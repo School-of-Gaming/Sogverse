@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
-import { Globe, MapPin, MapPinCheck, Plus } from "lucide-react";
+import { Globe, Info, MapPin, MapPinCheck, Plus } from "lucide-react";
 import { StatusLine } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -106,6 +106,13 @@ export interface SignupParticipantChoice {
    * the one that answers the parent's actual question.
    */
   ageBlock?: SignupAgeBlock | null;
+  /**
+   * When set, this child is outside the product's band but inside the soft
+   * limit the product allows on that side. The row stays selectable exactly
+   * like an in-band one, and notes where the band is in the place a refusal
+   * would sit. Never set alongside `ageBlock`: one answer decides which.
+   */
+  ageNote?: SignupAgeNote | null;
   /** True on the parent's own row. Selects the second-person copy, nothing else. */
   isSelf?: boolean;
 }
@@ -125,6 +132,17 @@ export interface SignupAgeBlock {
    * product with a gamer audience refuses a child for age, and the schema
    * requires such a product to declare both ends.
    */
+  min: number;
+  max: number;
+}
+
+/**
+ * Which side of the product's band a selectable child sits on, and that band.
+ * Decided in the same place a block is, from the same answer.
+ */
+export interface SignupAgeNote {
+  side: "below" | "above";
+  /** The product's `min_age` and `max_age`, as on a block. */
   min: number;
   max: number;
 }
@@ -947,7 +965,8 @@ function SignupForm(
   // replaced the form upstream — and `unlocked` renders nothing at all.
   const needsLocation = props.regionGate?.gate.kind === "no_location";
   // Whether anybody on the panel can be picked at all: a row holding no seat
-  // and inside the band — the same test the hook's preselection applies. A
+  // and not refused for age (a soft-zone child is pickable, and carries a note
+  // rather than a block) — the same test the hook's preselection applies. A
   // fact about who is on the panel, so it is read off the rows rather than
   // off the selection.
   const anyoneSelectable = props.participants.some(
@@ -1081,6 +1100,11 @@ function SignupForm(
               // actually asking about. So this is read only where there is no
               // seat, and the label below picks in the same order.
               const ageBlock = alreadyOn === null ? (g.ageBlock ?? null) : null;
+              // Not a refusal at all: a child outside the band but inside the
+              // product's soft limit is a target like any in-band child, and
+              // the band is noted in the slot a refusal would take. Read on
+              // the same terms as the block, below the seat.
+              const ageNote = alreadyOn === null ? (g.ageNote ?? null) : null;
               // One name for "this row is not a target", so the disabled
               // attribute, the muted fills and the muted name cannot come apart
               // as the reasons multiply.
@@ -1151,7 +1175,11 @@ function SignupForm(
                   {/* The right-hand slot says why a row cannot be acted on, in
                       the precedence set above: the seat first, the age band
                       only where there is no seat, and the selected marker only
-                      where the row is a target at all. */}
+                      where the row is a target at all. A soft-zone row is a
+                      target, but its slot keeps the note whether or not it is
+                      selected: the ring already says which row is picked, and
+                      the note is the one fact the parent should still be
+                      looking at as they pick it. */}
                   {alreadyOn !== null ? (
                     <span className="shrink-0 text-xs font-semibold text-muted-foreground">
                       {alreadyOn === "active"
@@ -1175,6 +1203,31 @@ function SignupForm(
                         {t("gamerBand", {
                           min: ageBlock.min,
                           max: ageBlock.max,
+                        })}
+                      </span>
+                    </span>
+                  ) : ageNote !== null ? (
+                    // The same two-line stack, place and size as the refusal,
+                    // so the reasoning above holds for it unchanged — but in
+                    // the info tone rather than muted, because it is a fact the
+                    // parent may pick past, not a refusal. The tone sits on the
+                    // label with its glyph, the band stays quiet beneath it.
+                    // Only the label line carries the glyph, so the band line
+                    // keeps the stack's full width: the label's copy is held
+                    // short enough for both to fit beside a long name at 360px.
+                    <span className="flex shrink-0 flex-col items-end text-xs text-muted-foreground">
+                      <span className="flex items-center gap-1 font-semibold text-info">
+                        <Info className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                        {/* The label names the end of the band the child is
+                            past ("Under 8"), with the whole band beneath. */}
+                        {ageNote.side === "below"
+                          ? t("gamerSoftBelow", { min: ageNote.min })
+                          : t("gamerSoftAbove", { max: ageNote.max })}
+                      </span>
+                      <span>
+                        {t("gamerSoftBand", {
+                          min: ageNote.min,
+                          max: ageNote.max,
                         })}
                       </span>
                     </span>

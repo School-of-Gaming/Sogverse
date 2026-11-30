@@ -207,6 +207,21 @@ const DEMO_GAMERS = [
 // different band from its heading would be a false picture of the page.
 const DEMO_AGE_BAND = { min: 8, max: 12 } as const;
 
+// One year of softness below that band: a seven-year-old may still be picked,
+// with a note, while the six-year-old below stays refused.
+const DEMO_SOFT_MIN_AGE = 7;
+
+// The sibling inside that soft year — selectable like the three above, with
+// the note where a refusal would sit. In the ordinary roster rather than a
+// scenario of its own, beside the refusals it is meant to be told apart from.
+// Its `ageNote` is a literal for the same reason the blocks below are.
+const DEMO_GAMER_SOFT_ZONE = {
+  id: "f9602e1b-e308-4362-a755-ea0828442410",
+  name: "Ilmari",
+  age: 7,
+  ageNote: { side: "below", ...DEMO_AGE_BAND },
+} as const satisfies SignupParticipantChoice;
+
 // The two siblings the product's own age band refuses, one at each end of it —
 // every product fixture with a gamer audience is 8–12, so a six-year-old and a
 // fourteen-year-old are outside it whichever scenario is being looked at. They
@@ -1306,6 +1321,7 @@ function buildAuthState(
             { ...DEMO_GAMERS[0] },
             { ...DEMO_GAMERS[1], signupState: childState },
             { ...DEMO_GAMERS[2] },
+            { ...DEMO_GAMER_SOFT_ZONE },
             // Last, where the picker's refused rows sit in the live page too:
             // the adapter builds the roster in the order the account holds it,
             // and these two are simply the siblings the band excludes.
@@ -1334,7 +1350,7 @@ function buildAuthState(
       ? 0
       : outOfBandOnly
         ? DEMO_GAMERS_OUT_OF_BAND.length
-        : DEMO_GAMERS.length + DEMO_GAMERS_OUT_OF_BAND.length,
+        : DEMO_GAMERS.length + 1 + DEMO_GAMERS_OUT_OF_BAND.length,
   };
 }
 
@@ -1395,7 +1411,9 @@ function buildBaseProduct(
     for_parents: audience !== "gamers",
     min_age: audience === "parents" ? null : DEMO_AGE_BAND.min,
     max_age: audience === "parents" ? null : DEMO_AGE_BAND.max,
-    soft_min_age: null,
+    // A soft lower limit the soft-zone sibling sits inside, and a hard upper
+    // end, so one product shows both kinds of end.
+    soft_min_age: audience === "parents" ? null : DEMO_SOFT_MIN_AGE,
     soft_max_age: null,
     // A real row field, like every other product column: the card, the detail
     // hero and the tag note all read `product.tag`, so nothing keyed by
