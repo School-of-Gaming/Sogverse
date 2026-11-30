@@ -236,6 +236,17 @@ export function setSoftEnd(gate: AgeGate, end: AgeGateEnd, on: boolean): AgeGate
 }
 
 /**
+ * Where an end's soft-zone toggle stands, as a position in ages: halfway
+ * between the core end and the next age outward. It is the same spot whether
+ * the end is hard or soft, so the toggle stays put as it switches, and a soft
+ * zone growing outward leaves it beside the core knob rather than taking it
+ * along with the soft handle.
+ */
+export function softToggleAt(gate: AgeGate, end: AgeGateEnd): number {
+  return end === "below" ? gate.coreMin - 0.5 : gate.coreMax + 0.5;
+}
+
+/**
  * The age a key takes a handle to, or null for a key the slider does not use.
  *
  * Arrows step a year (left and down are younger), PageUp and PageDown step

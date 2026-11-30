@@ -9,6 +9,7 @@ import {
   moveHandle,
   readAgeGate,
   setSoftEnd,
+  softToggleAt,
   summarizeAgeGate,
   zoneOf,
   type AgeGate,
@@ -131,6 +132,21 @@ describe("setSoftEnd", () => {
     const widest = { ...HARD, coreMin: MIN_PRODUCT_AGE, coreMax: MAX_PRODUCT_AGE };
     expect(setSoftEnd(widest, "below", true).softMin).toBe(MIN_ENROLLMENT_AGE);
     expect(setSoftEnd(widest, "above", true).softMax).toBe(MAX_ENROLLMENT_AGE);
+  });
+});
+
+describe("softToggleAt", () => {
+  it("stands between the core end and the next age out, wherever the soft handle is", () => {
+    expect(softToggleAt(HARD, "below")).toBe(8.5);
+    expect(softToggleAt(HARD, "above")).toBe(13.5);
+    expect(softToggleAt({ ...HARD, softMin: 6, softMax: 17 }, "below")).toBe(8.5);
+    expect(softToggleAt({ ...HARD, softMin: 6, softMax: 17 }, "above")).toBe(13.5);
+  });
+
+  it("always lands on the line, even with the core at the ends of the product range", () => {
+    const widest = { ...HARD, coreMin: MIN_PRODUCT_AGE, coreMax: MAX_PRODUCT_AGE };
+    expect(ageToFraction(softToggleAt(widest, "below"))).toBeGreaterThan(0);
+    expect(ageToFraction(softToggleAt(widest, "above"))).toBeLessThan(1);
   });
 });
 

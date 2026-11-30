@@ -838,9 +838,9 @@
         "softMax": "Oldest age with a soft limit"
       },
       "valueText": "{age} years old",
-      "softToggle": {
-        "below": "Soft limit for younger gamers",
-        "above": "Soft limit for older gamers"
+      "softLimit": {
+        "below": "Soft limit below {age}",
+        "above": "Soft limit above {age}"
       },
       "legend": {
         "core": "Made for",

@@ -838,9 +838,9 @@
         "softMax": "Äldsta ålder med mjuk gräns"
       },
       "valueText": "{age} år",
-      "softToggle": {
-        "below": "Mjuk gräns för yngre spelare",
-        "above": "Mjuk gräns för äldre spelare"
+      "softLimit": {
+        "below": "Mjuk gräns under {age} år",
+        "above": "Mjuk gräns över {age} år"
       },
       "legend": {
         "core": "Gjord för",

@@ -838,9 +838,9 @@
         "softMax": "Joustavan rajan vanhin ikä"
       },
       "valueText": "{age} vuotta",
-      "softToggle": {
-        "below": "Joustava raja nuoremmille pelaajille",
-        "above": "Joustava raja vanhemmille pelaajille"
+      "softLimit": {
+        "below": "Joustava raja alle {age}-vuotiaille",
+        "above": "Joustava raja yli {age}-vuotiaille"
       },
       "legend": {
         "core": "Kohdeikä",

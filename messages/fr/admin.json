@@ -838,9 +838,9 @@
         "softMax": "Âge maximum de la limite souple"
       },
       "valueText": "{age} ans",
-      "softToggle": {
-        "below": "Limite souple pour les gamers plus jeunes",
-        "above": "Limite souple pour les gamers plus âgés"
+      "softLimit": {
+        "below": "Limite souple avant {age} ans",
+        "above": "Limite souple après {age} ans"
       },
       "legend": {
         "core": "Public visé",

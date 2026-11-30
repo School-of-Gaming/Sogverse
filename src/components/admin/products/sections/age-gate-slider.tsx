@@ -2,10 +2,9 @@
 
 import { useId, useRef } from "react";
 import { useTranslations } from "next-intl";
-import { Checkbox } from "@/components/ui/checkbox";
+import { Plus, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import {
-  AGE_GATE_HANDLES,
   AGE_LINE_AGES,
   ageToFraction,
   dragHandleFor,
@@ -14,6 +13,7 @@ import {
   keyTargetAge,
   moveHandle,
   setSoftEnd,
+  softToggleAt,
   summarizeAgeGate,
   zoneOf,
   type AgeGate,
@@ -36,11 +36,15 @@ import {
  * settled by which way the drag goes (`dragHandleFor`), while the keyboard
  * reaches each handle as its own slider.
  *
- * **A soft zone is added with the checkbox under its end, not by dragging a
- * handle off the core.** A handle resting on the core's edge to mean "none"
- * would put two handles on one spot and make "no soft zone" a position a
- * keyboard user has to find; a checkbox says the choice in words and leaves
- * every handle on the line a real age.
+ * **A soft zone is switched on and off by a toggle on the line, just outside
+ * its core knob, not by dragging a handle off the core.** A handle resting on
+ * the core's edge to mean "none" would put two handles on one spot and make "no
+ * soft zone" a position a keyboard user has to find; the toggle is a button
+ * that names the choice in words, it sits where the admin is already looking
+ * when they widen the range, and every handle on the line stays a real age.
+ * It stands halfway between the core knob and the next age out
+ * (`softToggleAt`): a plus over the bare line while the end is hard, a cross
+ * inside the dashed zone once it is soft, in the same spot either way.
  *
  * The line is drawn in the tone grammar's control colours: the core is act, the
  * pressed fill a native range control gives its chosen span; a soft zone is the
@@ -72,14 +76,6 @@ export function AgeGateSlider({
     null,
   );
   const summary = summarizeAgeGate(gate);
-
-  // Only the handles that exist: a hard end has no soft handle to draw. In line
-  // order, so Tab walks the line left to right; a core handle is stacked above
-  // a soft one by z-index instead, where their hit areas meet.
-  const handles = AGE_GATE_HANDLES.flatMap((handle) => {
-    const age = gate[handle];
-    return age === null ? [] : [{ handle, age }];
-  });
 
   function move(handle: AgeGateHandle, age: number) {
     const next = moveHandle(gate, handle, age);
@@ -122,10 +118,62 @@ export function AgeGateSlider({
       : [{ key: "soft-above", from: gate.coreMax, to: gate.softMax, zone: "soft" as const }]),
   ];
 
-  const softEnds: { end: AgeGateEnd; on: boolean }[] = [
-    { end: "below", on: gate.softMin !== null },
-    { end: "above", on: gate.softMax !== null },
+  // What stands on the line, in line order, so Tab walks it left to right: a
+  // soft handle where that end has one, the end's toggle, then the core pair.
+  // A hard end has no soft handle to draw. Where hit areas meet, a core handle
+  // stacks above a soft one by z-index, and both above a toggle.
+  const stops: (
+    | { kind: "handle"; handle: AgeGateHandle; age: number }
+    | { kind: "toggle"; end: AgeGateEnd }
+  )[] = [
+    ...(gate.softMin === null
+      ? []
+      : [{ kind: "handle" as const, handle: "softMin" as const, age: gate.softMin }]),
+    { kind: "toggle", end: "below" },
+    { kind: "handle", handle: "coreMin", age: gate.coreMin },
+    { kind: "handle", handle: "coreMax", age: gate.coreMax },
+    { kind: "toggle", end: "above" },
+    ...(gate.softMax === null
+      ? []
+      : [{ kind: "handle" as const, handle: "softMax" as const, age: gate.softMax }]),
   ];
+
+  // A plain button with no z-index, so it paints under every handle: where its
+  // target meets a knob's, the knob takes the press. Dragging is what the line
+  // is for and a knob is never hidden, so on a crowded line the toggle gives up
+  // its edges rather than a knob giving up its own. Ages stand a twelfth of the
+  // line apart, so the whole target is clear on a line from about 580px wide and
+  // the chip itself from about 480px; narrower, on a phone, the keyboard still
+  // reaches it. Only a handle starts a drag, so a press on the toggle is a click.
+  function renderToggle(end: AgeGateEnd) {
+    const on = (end === "below" ? gate.softMin : gate.softMax) !== null;
+    const Icon = on ? X : Plus;
+    return (
+      <button
+        key={`toggle-${end}`}
+        type="button"
+        aria-pressed={on}
+        aria-label={t(`softLimit.${end}`, {
+          age: end === "below" ? gate.coreMin : gate.coreMax,
+        })}
+        className="group absolute top-1/2 flex h-6 w-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-act"
+        style={{ left: `${ageToFraction(softToggleAt(gate, end)) * 100}%` }}
+        onClick={() => onChange(setSoftEnd(gate, end, !on))}
+      >
+        <span
+          aria-hidden="true"
+          className={cn(
+            "flex h-4 w-4 items-center justify-center rounded-full border bg-card transition-colors group-hover:bg-hover",
+            on
+              ? "border-act text-act"
+              : "border-muted-foreground text-muted-foreground group-hover:text-foreground",
+          )}
+        >
+          <Icon className="h-2.5 w-2.5" strokeWidth={3} />
+        </span>
+      </button>
+    );
+  }
 
   return (
     <div
@@ -164,7 +212,9 @@ export function AgeGateSlider({
               />
             );
           })}
-          {handles.map(({ handle, age }) => {
+          {stops.map((stop) => {
+            if (stop.kind === "toggle") return renderToggle(stop.end);
+            const { handle, age } = stop;
             const { min, max } = handleBounds(gate, handle);
             const core = handle === "coreMin" || handle === "coreMax";
             return (
@@ -272,23 +322,6 @@ export function AgeGateSlider({
           <span className="h-3 w-5 rounded-sm border border-muted-foreground bg-lifted" />
           {t("legend.out")}
         </span>
-      </div>
-
-      {/* One toggle under each end of the line, so the left one adds the zone
-          on the left. */}
-      <div className="flex flex-wrap justify-between gap-x-6 gap-y-2">
-        {softEnds.map(({ end, on }) => (
-          <label
-            key={end}
-            className="inline-flex cursor-pointer items-center gap-2 text-sm"
-          >
-            <Checkbox
-              checked={on}
-              onChange={(e) => onChange(setSoftEnd(gate, end, e.target.checked))}
-            />
-            {t(`softToggle.${end}`)}
-          </label>
-        ))}
       </div>
     </div>
   );

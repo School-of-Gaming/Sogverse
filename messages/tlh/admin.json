@@ -838,9 +838,9 @@
         "softMax": "DIS tIn, veH ngaQHa’"
       },
       "valueText": "{age} DIS",
-      "softToggle": {
-        "below": "veH ngaQHa’, toy’wI’pu’ Qup",
-        "above": "veH ngaQHa’, toy’wI’pu’ qan"
+      "softLimit": {
+        "below": "veH ngaQHa’, {age} DIS bIng",
+        "above": "veH ngaQHa’, {age} DIS Dung"
       },
       "legend": {
         "core": "chenmoHlu’",
