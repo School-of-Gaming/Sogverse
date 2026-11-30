@@ -103,7 +103,7 @@
     },
     "gamerAlreadyWaitlisted": "En liste d’attente",
     "gamerTooYoung": "Trop jeune",
-    "gamerTooOld": "Trop âgé",
+    "gamerTooOld": "Âge dépassé",
     "gamerBand": "De {min} à {max} ans",
     "gamerSoftBelow": "Moins de {min} ans",
     "gamerSoftAbove": "Plus de {max} ans",
