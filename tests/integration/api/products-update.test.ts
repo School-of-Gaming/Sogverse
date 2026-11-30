@@ -84,6 +84,8 @@ const validBody = {
   for_parents: false,
   min_age: 7,
   max_age: 12,
+  soft_min_age: null,
+  soft_max_age: null,
   tag: null,
   region_lock_country: null,
   requires_gamer_creations: false,
@@ -238,6 +240,28 @@ describe("POST /api/admin/products/[id]/update", () => {
     const args = mockUserRpc.mock.calls[0][1];
     expect(args.p_min_age).toBeUndefined();
     expect(args.p_max_age).toBeUndefined();
+  });
+
+  it("passes the soft age limits through, and omits a hard end", async () => {
+    // The RPC assigns both on every call, so a hard end is an omission that
+    // its DEFAULT NULL turns into a cleared column.
+    mockAuthenticatedAdmin();
+    await POST(
+      updateRequest({ data: { ...validBody, soft_min_age: 6, soft_max_age: null } }),
+      { params },
+    );
+    const args = mockUserRpc.mock.calls[0][1];
+    expect(args.p_soft_min_age).toBe(6);
+    expect(args.p_soft_max_age).toBeUndefined();
+  });
+
+  it("returns 400 when the soft age limits are missing", async () => {
+    // Required on the wire, because an omission here would clear them.
+    mockAuthenticatedAdmin();
+    const { soft_max_age: _dropped, ...missing } = validBody;
+    const response = await POST(updateRequest({ data: missing }), { params });
+    expect(response.status).toBe(400);
+    expect(mockUserRpc).not.toHaveBeenCalled();
   });
 
   it("returns 400 when the audience flags are missing", async () => {

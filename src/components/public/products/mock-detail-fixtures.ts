@@ -1395,6 +1395,8 @@ function buildBaseProduct(
     for_parents: audience !== "gamers",
     min_age: audience === "parents" ? null : DEMO_AGE_BAND.min,
     max_age: audience === "parents" ? null : DEMO_AGE_BAND.max,
+    soft_min_age: null,
+    soft_max_age: null,
     // A real row field, like every other product column: the card, the detail
     // hero and the tag note all read `product.tag`, so nothing keyed by
     // scenario can leave two surfaces disagreeing about one club.

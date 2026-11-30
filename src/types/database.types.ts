@@ -3044,6 +3044,8 @@ export type Database = {
           registration_opens_at: string
           requires_gamer_creations: boolean
           seat_count: number | null
+          soft_max_age: number | null
+          soft_min_age: number | null
           spoken_language_code: Database["public"]["Enums"]["spoken_language"]
           start_date: string
           tag: Database["public"]["Enums"]["product_tag"] | null
@@ -3078,6 +3080,8 @@ export type Database = {
           registration_opens_at: string
           requires_gamer_creations?: boolean
           seat_count?: number | null
+          soft_max_age?: number | null
+          soft_min_age?: number | null
           spoken_language_code: Database["public"]["Enums"]["spoken_language"]
           start_date: string
           tag?: Database["public"]["Enums"]["product_tag"] | null
@@ -3112,6 +3116,8 @@ export type Database = {
           registration_opens_at?: string
           requires_gamer_creations?: boolean
           seat_count?: number | null
+          soft_max_age?: number | null
+          soft_min_age?: number | null
           spoken_language_code?: Database["public"]["Enums"]["spoken_language"]
           start_date?: string
           tag?: Database["public"]["Enums"]["product_tag"] | null
@@ -4876,6 +4882,8 @@ export type Database = {
           p_requires_gamer_creations?: boolean
           p_schedule_slots?: Json
           p_seat_count?: number
+          p_soft_max_age?: number
+          p_soft_min_age?: number
           p_spoken_language_code: Database["public"]["Enums"]["spoken_language"]
           p_start_date?: string
           p_tag?: Database["public"]["Enums"]["product_tag"]
@@ -6138,6 +6146,8 @@ export type Database = {
           p_requires_gamer_creations?: boolean
           p_schedule_slots?: Json
           p_seat_count?: number
+          p_soft_max_age?: number
+          p_soft_min_age?: number
           p_spoken_language_code: Database["public"]["Enums"]["spoken_language"]
           p_start_date?: string
           p_tag?: Database["public"]["Enums"]["product_tag"]

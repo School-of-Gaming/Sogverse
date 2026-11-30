@@ -205,10 +205,9 @@ export interface FormState {
   // as long as the form stays open.
   minAge: string;
   maxAge: string;
-  // The soft ends of the age gate (`age-gate.ts`), each strictly outside the
-  // range above, or `null` for a hard end. A prototype the owner is trying
-  // before deciding the model behind it: held by the form and never saved, so
-  // every form opens with both ends hard.
+  // The soft limits of the age gate (`age-gate.ts`), each strictly outside the
+  // range above, or `null` for a hard end. Saved with the range, and dropped
+  // the same way when the product has no gamer audience.
   softMinAge: number | null;
   softMaxAge: number | null;
   // Who the product was *designed* for, as the one optional badge families see

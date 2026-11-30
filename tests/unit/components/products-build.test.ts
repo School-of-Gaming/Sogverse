@@ -1075,6 +1075,33 @@ describe("audience and ages on the wire", () => {
     expect(out.max_age).toBeNull();
   });
 
+  it("sends the soft limits with the range, and drops them with it", () => {
+    const s = validConsumerState();
+    s.minAge = "9";
+    s.maxAge = "13";
+    s.softMinAge = 8;
+    s.softMaxAge = 15;
+    const out = buildCreateInput(s, "consumer_club", consumerConfig);
+    expect(out.soft_min_age).toBe(8);
+    expect(out.soft_max_age).toBe(15);
+
+    s.forGamers = false;
+    s.forParents = true;
+    const dropped = buildCreateInput(s, "consumer_club", consumerConfig);
+    expect(dropped.soft_min_age).toBeNull();
+    expect(dropped.soft_max_age).toBeNull();
+  });
+
+  it("sends a hard end as null", () => {
+    const out = buildCreateInput(
+      validConsumerState(),
+      "consumer_club",
+      consumerConfig,
+    );
+    expect(out.soft_min_age).toBeNull();
+    expect(out.soft_max_age).toBeNull();
+  });
+
   it("keeps the range on a both-audience product", () => {
     const s = validConsumerState();
     s.forParents = true;
@@ -1676,6 +1703,8 @@ function mockDetailRow(
     for_parents: false,
     min_age: 8,
     max_age: 12,
+    soft_min_age: 7,
+    soft_max_age: null,
     tag: null,
     region_lock_country: null,
     requires_gamer_creations: false,
@@ -1897,6 +1926,16 @@ describe("long description", () => {
 
     const withNone = existingFormState(mockDetailRow(), consumerConfig, "en");
     expect(withNone.translations.drafts.en?.longDescription).toBe("");
+  });
+
+  it("opens with the stored soft limits, and saves them back unchanged", () => {
+    const state = existingFormState(mockDetailRow(), consumerConfig, "en");
+    expect(state.softMinAge).toBe(7);
+    expect(state.softMaxAge).toBeNull();
+
+    const out = buildUpdateInput(state, consumerConfig);
+    expect(out.soft_min_age).toBe(7);
+    expect(out.soft_max_age).toBeNull();
   });
 });
 

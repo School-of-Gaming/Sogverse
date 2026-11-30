@@ -64,6 +64,8 @@ const PRODUCT_EDIT: UpdateProductInput = {
   for_parents: false,
   min_age: 7,
   max_age: 12,
+  soft_min_age: null,
+  soft_max_age: null,
   tag: null,
   region_lock_country: null,
   requires_gamer_creations: false,

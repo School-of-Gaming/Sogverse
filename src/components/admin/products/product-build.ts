@@ -488,13 +488,12 @@ function buildSharedFields(
   // a blank age on a for-gamers product, so that branch is unreachable from the
   // form; it is written for the value it emits, not for the case it handles.
   //
-  // Only the core range is sent. `state.softMinAge` and `state.softMaxAge`, the
-  // soft ends of the age gate, are dropped here on purpose: the age gate is a
-  // prototype the owner is trying before deciding the model behind it, so there
-  // is no column, RPC parameter or parent-side rule for a soft end yet, and
-  // nothing downstream of this payload changes.
+  // The soft limits follow the same flag, so a product with no gamer audience
+  // carries none: a CHECK on `products` refuses a soft end without its age.
   const minAge = state.forGamers ? ageOrNull(state.minAge) : null;
   const maxAge = state.forGamers ? ageOrNull(state.maxAge) : null;
+  const softMinAge = state.forGamers ? state.softMinAge : null;
+  const softMaxAge = state.forGamers ? state.softMaxAge : null;
   // Uncapped (no seat limit) → null for any product type; otherwise the count.
   //
   // The waitlist is derived from the same answer rather than submitted as the
@@ -575,6 +574,10 @@ function buildSharedFields(
     for_parents: state.forParents,
     min_age: minAge,
     max_age: maxAge,
+    // `DEFAULT NULL` parameters the RPC assigns on every call, like the tag
+    // below: `null` is a hard end, and it travels on every save.
+    soft_min_age: softMinAge,
+    soft_max_age: softMaxAge,
     // Round-tripped from state like the audience pair above, and for a sharper
     // version of the same reason: the RPC parameter is DEFAULT NULL, so a tag
     // left out of the payload does not preserve the stored one — it clears it.
@@ -897,10 +900,8 @@ export function existingFormState(
     // never a stringified null.
     minAge: product.min_age == null ? "" : String(product.min_age),
     maxAge: product.max_age == null ? "" : String(product.max_age),
-    // Never stored (see the payload builder), so a saved product opens with
-    // both ends of its age gate hard.
-    softMinAge: null,
-    softMaxAge: null,
+    softMinAge: product.soft_min_age,
+    softMaxAge: product.soft_max_age,
     // Straight through: the column is already `ProductTag | null` and the
     // picker's "no tag" option *is* null, so there is nothing to translate.
     tag: product.tag,

@@ -53,7 +53,7 @@
 -- Three are the ones to look at the app through:
 --
 --     admin@example.com    Admin Example    the admin who owns the catalogue
---     parent@example.com   Parent Example   three children, PIN 1111
+--     parent@example.com   Parent Example   four children, PIN 1111
 --     gedu@example.com     Gedu Example     certified, the busiest teaching load
 --
 -- Every other account this file creates exists to fill lists. These are the
@@ -155,7 +155,7 @@ SET client_encoding TO 'UTF8';
 -- a local stack that gets the rich seed is created with the CLI's own seed
 -- switched off — and the single check covers all three ways of being somewhere
 -- else: a stack built for the DB tests carries seed.sql's fixtures, a second run
--- finds this file's own 140 accounts, and any real environment has users in it.
+-- finds this file's own 154 accounts, and any real environment has users in it.
 -- It stops the script before its first write.
 --
 -- It is a count and not a lookup for an account this file writes, because this
@@ -363,6 +363,7 @@ BEGIN
     ('milo@gamer.example.com',   'Milo',   'Example', 'en'),
     ('nea@gamer.example.com',    'Nea',    'Example', 'en'),
     ('otso@gamer.example.com',   'Otso',   'Example', 'en'),
+    ('maximiliana@gamer.example.com', 'Maximiliana-Josefiina', 'Example', 'en'),
     ('elias@gamer.example.com',  'Elias',  'Korhonen', 'fi'),
     ('venla@gamer.example.com',  'Venla',  'Korhonen', 'fi'),
     ('onni@gamer.example.com',   'Onni',   'Mäkinen', 'fi'),
@@ -582,6 +583,9 @@ BEGIN
     ('milo@gamer.example.com',   'parent@example.com',          'Milo',   'Example',   10, 'boy',        'MiloBuilds',  NULL),
     ('nea@gamer.example.com',    'parent@example.com',          'Nea',    'Example',   13, 'girl',       NULL,          'NeaMakes'),
     ('otso@gamer.example.com',   'parent@example.com',          'Otso',   'Example',   8,  'boy',        'OtsoMC',      NULL),
+    -- The youngest, with no seat anywhere: a long first name for the narrow
+    -- layouts to wrap, and an age in the Minecraft Redstone Club's soft zone.
+    ('maximiliana@gamer.example.com', 'parent@example.com',     'Maximiliana-Josefiina', 'Example', 7, 'girl', NULL, NULL),
     ('elias@gamer.example.com',  'laura.korhonen@example.com',  'Elias',  'Korhonen',  9,  'boy',        'EliasCraft',  NULL),
     ('venla@gamer.example.com',  'laura.korhonen@example.com',  'Venla',  'Korhonen',  12, 'girl',       NULL,          'VenlaBuilds'),
     ('onni@gamer.example.com',   'petri.makinen@example.com',   'Onni',   'Mäkinen',   7,  'boy',        'OnniMC',      NULL),
@@ -1121,7 +1125,11 @@ BEGIN
   --     placed on the day after the build at the build's own time of day, so
   --     its next session is always about a day away on a fresh stack — the
   --     session section 11 seats gedu@example.com on as the sub, inside the
-  --     48 hours that open a substitution's workspace.
+  --     48 hours that open a substitution's workspace. Made for 8 to 12 with a
+  --     soft limit down to 7, and none of parent@example.com's children holds
+  --     a seat, so its signup panel shows every age state at once: Milo and
+  --     Otso inside the range, Maximiliana-Josefiina in the soft zone and Nea
+  --     past the top.
   PERFORM public.create_product(
     'consumer_club', 'free',
     jsonb_build_array(
@@ -1134,7 +1142,7 @@ BEGIN
     ),
     'minecraft_java', 'fi', 'in_person', v_tz,
     now() - interval '40 days', true, false,
-    p_min_age => 8, p_max_age => 12, p_is_visible => true,
+    p_min_age => 8, p_max_age => 12, p_soft_min_age => 7, p_is_visible => true,
     p_location_id => v_espoo,
     p_start_date => v_next::date - 28,
     p_seat_count => 10,

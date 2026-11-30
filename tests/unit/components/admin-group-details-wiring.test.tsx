@@ -257,6 +257,8 @@ function productRow(productType: ProductType): ProductAdminDetailRow {
     for_parents: false,
     min_age: 8,
     max_age: 12,
+    soft_min_age: null,
+    soft_max_age: null,
     tag: null,
     region_lock_country: null,
     requires_gamer_creations: false,

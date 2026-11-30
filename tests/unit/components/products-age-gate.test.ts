@@ -7,6 +7,7 @@ import {
   fractionToAge,
   keyTargetAge,
   moveHandle,
+  productSoftLimits,
   readAgeGate,
   setSoftEnd,
   softToggleAt,
@@ -54,12 +55,22 @@ describe("ageGateWrites", () => {
   const fields = { minAge: "13", maxAge: "18", softMinAge: null, softMaxAge: null };
   const read = readAgeGate(fields);
 
-  it("writes only the soft end a toggle adds, leaving a clamped core as stored", () => {
+  it("writes the soft end a toggle adds with its core end as drawn", () => {
     expect(ageGateWrites(read, setSoftEnd(read, "below", true))).toEqual({
+      minAge: "13",
       softMinAge: 12,
     });
+    // The stored 18 is saved as the 17 the line drew, so the soft limit of 18
+    // sits above it, as the database requires.
     expect(ageGateWrites(read, setSoftEnd(read, "above", true))).toEqual({
+      maxAge: "17",
       softMaxAge: 18,
+    });
+  });
+
+  it("leaves a clamped core as stored when the other end moves", () => {
+    expect(ageGateWrites(read, moveHandle(read, "coreMin", 11))).toEqual({
+      minAge: "11",
     });
   });
 
@@ -237,5 +248,21 @@ describe("zones and the summary", () => {
       kind: "single",
       age: 9,
     });
+  });
+});
+
+describe("productSoftLimits", () => {
+  it("lists a stored product's soft limits, youngest first", () => {
+    expect(productSoftLimits({ soft_min_age: 8, soft_max_age: 15 })).toEqual([
+      { side: "below", age: 8 },
+      { side: "above", age: 15 },
+    ]);
+  });
+
+  it("lists nothing for a hard end", () => {
+    expect(productSoftLimits({ soft_min_age: null, soft_max_age: 15 })).toEqual([
+      { side: "above", age: 15 },
+    ]);
+    expect(productSoftLimits({ soft_min_age: null, soft_max_age: null })).toEqual([]);
   });
 });

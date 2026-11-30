@@ -148,9 +148,8 @@ export function AudienceSection({
           it was. Nothing above the line moves when it appears or disappears,
           and the change is the direct result of the click that caused it.
 
-          A change writes only the fields it moved: a stored age the line
-          clamped for drawing survives a soft toggle or a move of the other
-          end. */}
+          A change writes only the end it touched: a stored age the line
+          clamped for drawing survives a move of the other end. */}
       {state.forGamers && (
         <Field label={t("ageGate.label")}>
           {({ labelId }) => {

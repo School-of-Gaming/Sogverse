@@ -8,14 +8,13 @@ import {
 /**
  * **A product's age gate, as the admin edits it on the age line.**
  *
- * A prototype: the owner is trying the control before deciding the model
- * behind it, so only the core range is stored (`products.min_age` / `max_age`)
- * and the soft ends live in the form alone.
- *
  * - The **core** range is the ages the product is made for, and the one the shop
- *   advertises. Both ends are inclusive, and a one-year range has them equal.
+ *   advertises (`products.min_age` / `max_age`). Both ends are inclusive, and a
+ *   one-year range has them equal.
  * - A **soft** end, where there is one, sits strictly outside the core: soft is
- *   always wider than hard. `null` is no soft zone, which makes that end hard.
+ *   always wider than hard. `null` is no soft zone, which makes that end hard
+ *   (`products.soft_min_age` / `soft_max_age`). A parent is shown a note for a
+ *   child in a soft zone; nothing refuses a seat on either.
  *
  * The core is bounded by the product range and a soft end by the enrolment
  * range, which is one year wider on each side. That padding is what guarantees a
@@ -123,8 +122,8 @@ export interface AgeGateFields {
  * A stored age outside the product range is clamped into it for drawing. The
  * column admits any age from zero, and a product saved before this control
  * existed may carry one; it reads as the nearest age the line can show, and
- * only a move of that end's own handle writes a new value over it
- * (`ageGateWrites`).
+ * only a move of that end's own handle, or a change to the soft zone beside it,
+ * writes a new value over it (`ageGateWrites`).
  *
  * The soft ends are taken as they are: only `moveHandle` and `setSoftEnd` write
  * them, and both keep a soft end strictly outside the core.
@@ -141,19 +140,28 @@ export function readAgeGate(fields: AgeGateFields): AgeGate {
 
 /**
  * The field writes that carry a change from the gate as read to the next one:
- * only the values that differ.
+ * only the values that differ, plus the core end beside a soft end that changed.
  *
  * A core end the line clamped for drawing is therefore rewritten only when its
- * own handle moves. Adding a soft zone, or moving the other end, leaves the
- * stored string as it was, so a range saved before this control existed is not
- * narrowed by a click that was about something else.
+ * own handle moves, or when the soft zone on its side changes. Moving the other
+ * end leaves the stored string as it was, so a range saved before this control
+ * existed is not narrowed by a click that was about something else. A soft
+ * zone, though, is placed against the core as drawn, and stored beside a
+ * clamped core it could land on it (a stored 6 drawn as 7, with a soft limit of
+ * 6), which the database refuses: so that end is saved as drawn.
  */
 export function ageGateWrites(read: AgeGate, next: AgeGate): Partial<AgeGateFields> {
+  const belowChanged = next.softMin !== read.softMin;
+  const aboveChanged = next.softMax !== read.softMax;
   return {
-    ...(next.coreMin !== read.coreMin ? { minAge: String(next.coreMin) } : {}),
-    ...(next.coreMax !== read.coreMax ? { maxAge: String(next.coreMax) } : {}),
-    ...(next.softMin !== read.softMin ? { softMinAge: next.softMin } : {}),
-    ...(next.softMax !== read.softMax ? { softMaxAge: next.softMax } : {}),
+    ...(next.coreMin !== read.coreMin || belowChanged
+      ? { minAge: String(next.coreMin) }
+      : {}),
+    ...(next.coreMax !== read.coreMax || aboveChanged
+      ? { maxAge: String(next.coreMax) }
+      : {}),
+    ...(belowChanged ? { softMinAge: next.softMin } : {}),
+    ...(aboveChanged ? { softMaxAge: next.softMax } : {}),
   };
 }
 
@@ -327,6 +335,24 @@ export function summarizeAgeGate(gate: AgeGate): AgeGateSummary {
         ? { kind: "hard", age: gate.coreMax }
         : { kind: "soft", age: gate.softMax },
   };
+}
+
+/**
+ * A stored product's soft limits, youngest first, each worded on the details
+ * page as the summary line words a soft end. A hard end has no entry.
+ */
+export function productSoftLimits(product: {
+  soft_min_age: number | null;
+  soft_max_age: number | null;
+}): { side: AgeGateEnd; age: number }[] {
+  return [
+    ...(product.soft_min_age === null
+      ? []
+      : [{ side: "below" as const, age: product.soft_min_age }]),
+    ...(product.soft_max_age === null
+      ? []
+      : [{ side: "above" as const, age: product.soft_max_age }]),
+  ];
 }
 
 function clamp(value: number, min: number, max: number): number {

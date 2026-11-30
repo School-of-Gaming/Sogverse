@@ -73,6 +73,7 @@ import {
 } from "@/lib/products/voice-room";
 import { useNow, useTimezone } from "@/providers";
 import { personName } from "@/components/admin/person-name";
+import { productSoftLimits } from "./age-gate";
 import { GroupsPanel } from "./groups/groups-panel";
 import { ProductStatusChip } from "./product-status-chip";
 import { PRODUCT_TYPE_CONFIG } from "./product-type-config";
@@ -538,6 +539,11 @@ function ProductDetailsCard({
   const location = formatProductLocation(product, uiLocale);
   const hasPlace = !productLocationLabelIsFormat(product.delivery_mode, location);
   const whoItsFor = productWhoItsFor(product);
+  const softLimits = productSoftLimits(product).map((end) =>
+    end.side === "below"
+      ? t("ageGate.below.soft", { age: end.age })
+      : t("ageGate.above.soft", { age: end.age }),
+  );
 
   const seatsLine =
     product.seat_count !== null
@@ -726,6 +732,10 @@ function ProductDetailsCard({
                   : whoItsFor.value.kind === "parents"
                     ? tAudience("parents")
                     : tAudience("familiesWithAges", whoItsFor.value)}
+                {/* The soft limits, in the age line's own words, after the
+                    range the shop advertises. A hard end is the ordinary
+                    state and adds nothing. */}
+                {softLimits.map((limit) => ` · ${limit}`).join("")}
               </DetailRow>
 
               <DetailRow label={t("labels.spokenLanguage")}>
