@@ -1,10 +1,12 @@
 "use client";
 
 import { Suspense, use, type ComponentProps } from "react";
+import { useLocale } from "next-intl";
 import PhoneInput, { type Country, type FlagProps } from "react-phone-number-input";
 import "react-phone-number-input/style.css";
 import { FLAGS } from "@/components/ui/flags";
 import { PHONE_FLAG_LOADERS } from "@/components/ui/phone-flag-loaders";
+import { formattingLocale } from "@/lib/constants/locales";
 import { PHONE_COUNTRIES_LISTED_FIRST } from "@/lib/constants/phone";
 import type { PhoneFieldSetup } from "@/lib/phone-field-setup";
 import { isKeyOf } from "@/lib/type-guards";
@@ -97,12 +99,17 @@ export function InternationalPhoneInput({
   id?: string;
   className?: string;
 }) {
+  // The library sorts the country names with `localeCompare`; left to the
+  // runtime's default locale, the server and a Finnish or Swedish browser order
+  // Å, Ä and Ö differently and the dropdown fails to hydrate.
+  const locale = useLocale();
   return (
     <PhoneInput
       id={id}
       international
       defaultCountry={defaultCountry}
       labels={labels}
+      locales={formattingLocale(locale)}
       countryOptionsOrder={countryOptionsOrder}
       addInternationalOption={true}
       flagComponent={PhoneFieldFlag}

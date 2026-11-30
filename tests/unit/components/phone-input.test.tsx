@@ -1,18 +1,36 @@
 import { describe, expect, it, vi } from "vitest";
+import type { ReactElement } from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { isValidPhoneNumber, type Country } from "react-phone-number-input";
+import { NextIntlClientProvider } from "next-intl";
+import { isValidPhoneNumber, type Country, type Labels } from "react-phone-number-input";
+import svLabels from "react-phone-number-input/locale/sv.json";
 import { InternationalPhoneInput } from "@/components/ui/phone-input";
 
-function renderField(defaultCountry: Country | undefined, value?: string) {
+/** The field reads only the page's locale from next-intl, never a message. */
+function inLocale(locale: string, ui: ReactElement) {
+  return (
+    <NextIntlClientProvider locale={locale} messages={{}}>
+      {ui}
+    </NextIntlClientProvider>
+  );
+}
+
+function renderField(
+  defaultCountry: Country | undefined,
+  { value, locale = "en", labels }: { value?: string; locale?: string; labels?: Labels } = {},
+) {
   const onChange = vi.fn<(value: string | undefined) => void>();
   const view = render(
-    <InternationalPhoneInput
-      id="phone"
-      defaultCountry={defaultCountry}
-      labels={undefined}
-      value={value}
-      onChange={onChange}
-    />,
+    inLocale(
+      locale,
+      <InternationalPhoneInput
+        id="phone"
+        defaultCountry={defaultCountry}
+        labels={labels}
+        value={value}
+        onChange={onChange}
+      />,
+    ),
   );
   const input = view.container.querySelector<HTMLInputElement>("#phone");
   if (!input) throw new Error("no #phone");
@@ -31,6 +49,10 @@ function flag(countryName: string): Element | null {
 /** The country the field's dropdown has selected; "ZZ" is International. */
 function selectedCountry(): string {
   return screen.getByRole<HTMLSelectElement>("combobox").value;
+}
+
+function optionValues(): string[] {
+  return screen.getAllByRole<HTMLOptionElement>("option").map((option) => option.value);
 }
 
 describe("InternationalPhoneInput", () => {
@@ -71,12 +93,15 @@ describe("InternationalPhoneInput", () => {
   it("keeps a saved number's own country whatever the starting country", async () => {
     await act(async () => {
       render(
-        <InternationalPhoneInput
-          defaultCountry="FI"
-          labels={undefined}
-          value="+4915123456789"
-          onChange={vi.fn()}
-        />,
+        inLocale(
+          "en",
+          <InternationalPhoneInput
+            defaultCountry="FI"
+            labels={undefined}
+            value="+4915123456789"
+            onChange={vi.fn()}
+          />,
+        ),
       );
     });
     expect(selectedCountry()).toBe("DE");
@@ -85,10 +110,19 @@ describe("InternationalPhoneInput", () => {
 
   it("offers every country, the listed-first ones at the top", () => {
     renderField(undefined);
-    const options = screen
-      .getAllByRole<HTMLOptionElement>("option")
-      .map((option) => option.value);
+    const options = optionValues();
     expect(options.slice(0, 7)).toEqual(["ZZ", "FI", "FR", "GB", "SE", "US", "|"]);
     expect(options.length).toBeGreaterThan(200);
+  });
+
+  it("sorts the other countries in the page's language, whatever the runtime's", () => {
+    // Swedish puts Å and Ö after Z; the runtime here sorts as English would.
+    renderField(undefined, { locale: "sv", labels: svLabels });
+    const options = optionValues();
+    const zimbabwe = options.indexOf("ZW");
+    expect(zimbabwe).toBeGreaterThan(7);
+    // Åland and Österrike (Austria) come after Zimbabwe, not among the A's and O's.
+    expect(options.indexOf("AX")).toBeGreaterThan(zimbabwe);
+    expect(options.indexOf("AT")).toBeGreaterThan(zimbabwe);
   });
 });

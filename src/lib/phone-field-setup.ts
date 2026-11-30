@@ -28,7 +28,7 @@ export const VISITOR_COUNTRY_HEADER = "x-vercel-ip-country";
  * With no country the field starts in international format and the visitor
  * types their calling code or picks a flag. There is deliberately no fallback
  * from the page's language — a language does not name a country — so a
- * missing header (local development, previews) and a value the field cannot
+ * missing header (local development, tests) and a value the field cannot
  * use (Vercel's `XX` for unknown, anything but an upper-case code) both answer
  * `undefined`.
  */
