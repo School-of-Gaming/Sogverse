@@ -935,6 +935,115 @@ describe("the Klaviyo sync", () => {
       expect(await eventRow("cancelled", waiting)).toBeNull();
       await clearEvents([TEST_IDS.CUSTOMER]);
     });
+
+    describe("a seat moved to another product", () => {
+      /** A move's unique id: the kind, the seat, the product the event names and the moment, in UTC to the microsecond. */
+      const MOVE_ID = /^(cancelled|enrolled):([0-9a-f-]{36}):([0-9a-f-]{36}):(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z)$/;
+
+      async function seatEvents(seatId: string): Promise<EventOutbox[]> {
+        const { data, error } = await admin
+          .from("klaviyo_event_outbox")
+          .select("*")
+          .eq("source_id", seatId)
+          .order("occurred_at")
+          // A move's pair shares its moment; its ids put the cancellation first.
+          .order("unique_id");
+        expect(error).toBeNull();
+        return data ?? [];
+      }
+
+      async function move(seatId: string, from: string, to: string) {
+        const staff = await createAuthenticatedClient(TEST_CREDENTIALS.ADMIN.email, TEST_CREDENTIALS.ADMIN.password);
+        const { error } = await staff.rpc("admin_move_unsubscribed_participation", {
+          p_participation_id: seatId,
+          p_target_product_id: to,
+          p_expected_source_product_id: from,
+        });
+        expect(error).toBeNull();
+      }
+
+      it("files a cancelled event on the product it left and an enrolled one on the product it joined, at one moment", async () => {
+        const seatId = await seat(FREE, "active");
+        await clearEvents([TEST_IDS.CUSTOMER]);
+
+        await move(seatId, FREE, MUNI);
+
+        const events = await seatEvents(seatId);
+        expect(events.map((e) => [e.kind, e.product_id])).toEqual([
+          ["cancelled", FREE],
+          ["enrolled", MUNI],
+        ]);
+        const [cancelled, enrolled] = events;
+        expect(cancelled.facts).toEqual({
+          seat_holder: "gamer",
+          gamer_birth_year: SEED.GAMER_BIRTH.birth_year,
+          gamer_gender: "boy",
+          reason: "moved",
+        });
+        expect(enrolled.facts).toEqual(GAMER_SEAT_UNTAGGED);
+        expect(cancelled.occurred_at).toBe(enrolled.occurred_at);
+
+        const cancelledId = MOVE_ID.exec(cancelled.unique_id);
+        const enrolledId = MOVE_ID.exec(enrolled.unique_id);
+        expect(cancelledId?.slice(1, 4)).toEqual(["cancelled", seatId, FREE]);
+        expect(enrolledId?.slice(1, 4)).toEqual(["enrolled", seatId, MUNI]);
+        expect(cancelledId?.[4]).toBe(enrolledId?.[4]);
+        expect(new Date(cancelledId?.[4] ?? "").getTime()).toBe(new Date(cancelled.occurred_at).getTime());
+
+        // The drain reads the move's reason through the contract.
+        const read = await admin.rpc("get_klaviyo_events", { p_event_ids: [cancelled.id] });
+        expect(read.error).toBeNull();
+        const [row] = (read.data ?? []).map((r) => klaviyoEventRow.parse(r));
+        expect(row).toMatchObject({ kind: "cancelled", properties: { reason: "moved", product: { id: FREE } } });
+
+        await eraseParticipations(admin, (q) => q.eq("id", seatId));
+        await clearEvents([TEST_IDS.CUSTOMER]);
+      });
+
+      it("files its own pair for every move, back and forth, and its end under the seat's own id", async () => {
+        const seatId = await seat(FREE, "active");
+        await clearEvents([TEST_IDS.CUSTOMER]);
+
+        await move(seatId, FREE, MUNI);
+        await move(seatId, MUNI, FREE);
+        await move(seatId, FREE, MUNI);
+        await move(seatId, MUNI, FREE);
+
+        const events = await seatEvents(seatId);
+        expect(events.map((e) => [e.kind, e.product_id])).toEqual([
+          ["cancelled", FREE], ["enrolled", MUNI],
+          ["cancelled", MUNI], ["enrolled", FREE],
+          ["cancelled", FREE], ["enrolled", MUNI],
+          ["cancelled", MUNI], ["enrolled", FREE],
+        ]);
+        expect(events.every((e) => MOVE_ID.test(e.unique_id))).toBe(true);
+        expect(new Set(events.map((e) => e.unique_id)).size).toBe(8);
+        expect(new Set(events.map((e) => e.occurred_at)).size).toBe(4);
+
+        // Ending the seat is not a move: it files what it always has, under the seat's own id.
+        await clearEvents([TEST_IDS.CUSTOMER]);
+        expect((await admin.rpc("end_participation", {
+          p_participation_id: seatId,
+          p_reason: "admin_removed",
+        })).error).toBeNull();
+        expect(await seatEvents(seatId)).toEqual([
+          expect.objectContaining({
+            kind: "cancelled",
+            product_id: FREE,
+            unique_id: `cancelled:${seatId}`,
+            facts: {
+              seat_holder: "gamer",
+              gamer_birth_year: SEED.GAMER_BIRTH.birth_year,
+              gamer_gender: "boy",
+              reason: "admin_removed",
+            },
+          }),
+        ]);
+
+        await eraseParticipations(admin, (q) => q.eq("id", seatId));
+        await clearEvents([TEST_IDS.CUSTOMER]);
+      });
+    });
   });
 
   // -------------------------------------------------------------------------

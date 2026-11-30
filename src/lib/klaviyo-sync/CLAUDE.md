@@ -88,6 +88,13 @@ always deliberate.
   (`subscription_cancelled` or `admin_removed`), but not the booking's UTM tag, which
   belongs to the moment of booking. A subscription set to cancel at the end of its period
   sends nothing until the seat actually ends.
+- **A seat an admin moves to another product sends a pair, and does not end.** At the
+  moment of the move it sends `SV Cancelled` for the product it left, with `reason`
+  `moved`, and `SV Enrolled` for the product it joined, carrying the booking's UTM tag and
+  never its marketing answer, so a move subscribes nobody. A seat moves back and forth, so
+  each of the pair's unique ids names the event, the seat, the product and the moment of
+  the move in UTC to the microsecond, and every move is its own pair. A segment counting
+  seats that ended leaves `moved` out.
 - `SV Session` is one event per attendance mark a gedu writes, present or absent. A mark
   changed to the other status is a new event, keyed by session, gamer and status, so a
   mark set back to what it was is the earlier event again and Klaviyo does not count it
