@@ -22,6 +22,7 @@ import {
 import { PIN_COOKIE_NAME, isPinTokenValid } from "@/lib/pin-session";
 import { COMPLETE_REGISTRATION_GEDU_QUERY } from "@/lib/navigation/post-auth-redirect";
 import { CONSENT_COOKIE_NAME, parseConsentCookie } from "@/lib/consent";
+import { AD_SCRIPTS_HEADER, mayCarryAdScripts } from "@/lib/ad-tracking-scope";
 import {
   UTM_COOKIE_NAME,
   UTM_HEADER,
@@ -205,14 +206,6 @@ const AUTH_ROUTES = [ROUTES.login, ROUTES.register, ROUTES.registerGedu];
 const LINK_PREVIEW_CRAWLER =
   /Slackbot|WhatsApp|Discordbot|TelegramBot|facebookexternalhit|Facebot|LinkedInBot|Twitterbot|SkypeUriPreview|MicrosoftPreview/i;
 
-/**
- * Build a Content-Security-Policy header value.
- * In production, uses a per-request nonce so only scripts explicitly tagged by
- * Next.js's SSR pipeline can execute (blocks injected inline scripts — the main
- * XSS vector CSP exists to stop).
- * In development, falls back to unsafe-inline/unsafe-eval because Next.js HMR
- * injects scripts outside the SSR pipeline that can't receive nonces.
- */
 // Pulled from NEXT_PUBLIC_SUPABASE_URL at module load so we don't hardcode the
 // project ref in CSP. Falls back to the wildcard host when the env var is
 // missing (e.g. early in test setup) — production builds always have it set.
@@ -230,101 +223,157 @@ const SUPABASE_HOST = (() => {
 // (an http://127.0.0.1 origin) they are the only entries that admit it.
 const SUPABASE_WS_HOST = SUPABASE_HOST.replace(/^http/, "ws");
 
-function buildCspHeader(nonce: string): string {
+/**
+ * The hosts the three approved ad platforms — Google Tag Manager with Google
+ * Analytics 4 and Google Ads, Meta's pixel and Reddit's pixel — need to work
+ * the way their vendors design them, directive by directive. Only the open
+ * policy names any of them (`buildCspHeader`); nothing else the app loads is
+ * served from one of these hosts.
+ *
+ * No production `script-src` entry: `strict-dynamic` trusts a script element
+ * created by code that was itself trusted, and every advertising script is
+ * inserted that way — the container and Reddit's library by the app's own
+ * bundle, Meta's library and Tag Manager's Preview mode by the container — and
+ * so is everything those load in turn. Development has no nonce and no
+ * `strict-dynamic`, so there the hosts that serve gtm.js, the Preview mode
+ * scripts, fbevents.js, pixel.js and Reddit's event setup tool are named.
+ *
+ * `img-src`, `connect-src`, `frame-src`, `style-src` and `font-src` are not
+ * reached by `strict-dynamic`, so these lists are needed in production, and a
+ * host missing from one stops that vendor's measurement silently there and
+ * nowhere else.
+ */
+const AD_PLATFORM_SOURCES = {
+  devScript: [
+    "https://www.googletagmanager.com",
+    "https://tagmanager.google.com",
+    "https://connect.facebook.net",
+    "https://www.redditstatic.com",
+    "https://ads.reddit.com",
+  ],
+  // Tag Manager's Preview mode draws its debug badge and panel with the
+  // stylesheets and the font Google serves for it.
+  style: [
+    "https://www.googletagmanager.com",
+    "https://tagmanager.google.com",
+    "https://fonts.googleapis.com",
+  ],
+  font: ["https://fonts.gstatic.com", "data:"],
+  // Image beacons, host by host:
+  // - www.googletagmanager.com: the container's own image transport, and
+  //   Preview mode's images with ssl.gstatic.com and www.gstatic.com.
+  // - *.google-analytics.com and *.analytics.google.com: GA4's collectors. A
+  //   property sends to either, and European traffic goes to a regional host
+  //   such as region1.analytics.google.com; the regional subdomain is Google's
+  //   choice, so both are wildcards, as Google documents them.
+  // - www.googleadservices.com, googleads.g.doubleclick.net and www.google.com:
+  //   an Ads conversion. stats.g.doubleclick.net: an analytics property's
+  //   advertising-features ping. td.doubleclick.net: the conversion linker.
+  //   pagead2.googlesyndication.com: Google Signals and Display remarketing.
+  //   They share a registrable domain and nothing else, so no one of them
+  //   covers another.
+  // - Google's guidance also names a per-country www.google.<TLD> host for the
+  //   analytics tag's ga-audiences ping. A policy allows no wildcard on the
+  //   TLD, so each country would have to be listed by hand, and none is: that
+  //   ping is an audience sync, never an analytics event or a conversion.
+  // - www.facebook.com: Meta's pixel reports by requesting /tr/ as an image.
+  // - alb.reddit.com: Reddit's pixel reports by requesting /rp.gif.
+  img: [
+    "https://www.googletagmanager.com",
+    "https://ssl.gstatic.com",
+    "https://www.gstatic.com",
+    "https://*.google-analytics.com",
+    "https://*.analytics.google.com",
+    "https://www.googleadservices.com",
+    "https://googleads.g.doubleclick.net",
+    "https://stats.g.doubleclick.net",
+    "https://td.doubleclick.net",
+    "https://pagead2.googlesyndication.com",
+    "https://www.google.com",
+    "https://www.facebook.com",
+    "https://alb.reddit.com",
+  ],
+  // Fetches and beacons: the same Google collectors as above, the container
+  // fetching its own configuration from www.googletagmanager.com, and
+  // ad.doubleclick.net for an Ads conversion. www.facebook.com and
+  // alb.reddit.com take each pixel's events by fetch beside its image beacon.
+  // pixel-config.reddit.com serves the configuration set in Reddit's Events
+  // Manager (event rules, automatic matching), and ads.reddit.com is where
+  // Reddit's point-and-click event setup tool talks to.
+  connect: [
+    "https://www.googletagmanager.com",
+    "https://*.google-analytics.com",
+    "https://*.analytics.google.com",
+    "https://www.googleadservices.com",
+    "https://googleads.g.doubleclick.net",
+    "https://stats.g.doubleclick.net",
+    "https://td.doubleclick.net",
+    "https://ad.doubleclick.net",
+    "https://pagead2.googlesyndication.com",
+    "https://www.google.com",
+    "https://www.facebook.com",
+    "https://alb.reddit.com",
+    "https://pixel-config.reddit.com",
+    "https://ads.reddit.com",
+  ],
+  // A conversion linker writes its cookie from a hidden iframe, and a
+  // remarketing tag injects one: www.googletagmanager.com is the host Google
+  // documents for it, td.doubleclick.net the conversion linker's own.
+  // ads.reddit.com is Reddit's event setup tool, which draws itself over the
+  // page it is configuring.
+  frame: [
+    "https://www.googletagmanager.com",
+    "https://td.doubleclick.net",
+    "https://ads.reddit.com",
+  ],
+} as const satisfies Record<string, readonly string[]>;
+
+/**
+ * Build the Content-Security-Policy header value, in one of two shapes.
+ *
+ * **Open** (`adScripts`), for a response whose document may load the Tag
+ * Manager container: production `script-src` adds `'unsafe-eval'`, which the
+ * container's Custom JavaScript variables need, and the other directives name
+ * every ad platform host above. **Strict**, for everything else: no
+ * `'unsafe-eval'` in production and no ad platform host anywhere, so a gamer's,
+ * a staff member's or a token page's document cannot reach one whatever script
+ * finds its way onto it.
+ *
+ * In production, a per-request nonce means only scripts tagged by Next.js's SSR
+ * pipeline run, plus what they insert (`'strict-dynamic'`), which blocks
+ * injected inline scripts — the main XSS vector CSP exists to stop. In
+ * development, both shapes fall back to `'unsafe-inline' 'unsafe-eval'`,
+ * because Next.js HMR injects scripts outside the SSR pipeline that cannot
+ * receive the nonce.
+ *
+ * Every host outside the ad platform lists is the app's own and is in both
+ * shapes: Supabase, Daily.co (with its bundled Sentry reporting), Stripe,
+ * the avatar renders and Vercel's analytics.
+ */
+function buildCspHeader(nonce: string, adScripts: boolean): string {
   const isProd = process.env.NODE_ENV === "production";
+  const ad = (hosts: readonly string[]): string =>
+    adScripts ? ` ${hosts.join(" ")}` : "";
 
   return [
     "default-src 'self'",
-    // Production needs no vendor host here: `strict-dynamic` trusts a script
-    // element created by code that was itself trusted, and every advertising
-    // script is inserted by trusted code rather than by an inline snippet: the
-    // Tag Manager container and Reddit's library by the app's own bundle
-    // (`src/lib/gtm.ts`, `src/lib/ad-pixel-stubs.ts`), Meta's library by the
-    // container's Meta tag. It also covers what those load in turn, which is
-    // what keeps a container's own tags off this line — so what a tag may
-    // inject is fenced by the container's template policy
-    // (`src/lib/gtm-policy.ts`), not here. Development has no nonce and no `strict-dynamic`,
-    // so the hosts that serve fbevents.js, pixel.js and gtm.js have to be named.
     isProd
-      ? `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'`
-      : "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://va.vercel-scripts.com https://c.daily.co https://connect.facebook.net https://www.redditstatic.com https://www.googletagmanager.com",
-    "style-src 'self' 'unsafe-inline'",
+      ? `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${adScripts ? " 'unsafe-eval'" : ""}`
+      : `script-src 'self' 'unsafe-inline' 'unsafe-eval' https://va.vercel-scripts.com https://c.daily.co${ad(AD_PLATFORM_SOURCES.devScript)}`,
+    `style-src 'self' 'unsafe-inline'${ad(AD_PLATFORM_SOURCES.style)}`,
     // mc-heads.net renders the Minecraft skin body, which the shared game-account
     // row derives straight from a username — so it loads anywhere an identity is
     // shown (settings, rosters, the admin panel, the voice room).
     // tr.rbxcdn.com serves the Roblox avatar bust render — the thumbnails API hands back that one
     // host for every completed render, so it is named rather than wildcarded across *.rbxcdn.com.
-    // www.facebook.com is the Meta Pixel's own transport: fbevents.js reports by
-    // requesting /tr/ as an image. `strict-dynamic` does not reach img-src, so
-    // it is needed in production too — removing it silently stops the pixel in
-    // the one environment where it matters. The same holds for every Google
-    // host below, none of which is reached by `strict-dynamic` either:
-    // www.googletagmanager.com is the container's own image transport;
-    // *.google-analytics.com and *.analytics.google.com are the analytics
-    // collectors, and a property sends to either: European traffic goes to a
-    // regional host such as region1.analytics.google.com, which the first
-    // wildcard does not cover. Both are wildcarded because the regional
-    // subdomain is Google's choice, not ours;
-    // www.googleadservices.com, googleads.g.doubleclick.net and
-    // www.google.com are the three an Ads conversion pings, which it does as an
-    // image as readily as by fetch; stats.g.doubleclick.net is where an
-    // analytics property with advertising features sends its remarketing and
-    // demographics ping; and td.doubleclick.net is the conversion linker's own
-    // host. None of the three is reached by naming `googleads` alone, which is
-    // the trap: they share a registrable domain and nothing else. Google's own
-    // guidance also names a per-country `google.<TLD>` host and
-    // pagead2.googlesyndication.com for Google Signals and Display remarketing;
-    // we leave both out deliberately, so the analytics tag's
-    // www.google.<TLD>/ads/ga-audiences ping is blocked by design. What that
-    // block costs is an advertising audience sync, never an analytics event or
-    // a conversion, and CSP allows no wildcard on the TLD, so the alternative
-    // is a list of every Google country domain that rots quietly.
-    // alb.reddit.com is the Reddit Pixel's transport, which reports by
-    // requesting /rp.gif as an image — needed in production for the same
-    // reason as Meta's host above.
-    `img-src 'self' data: blob: ${SUPABASE_HOST} https://mc-heads.net https://tr.rbxcdn.com https://www.facebook.com https://alb.reddit.com https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com https://www.googleadservices.com https://googleads.g.doubleclick.net https://td.doubleclick.net https://stats.g.doubleclick.net https://www.google.com`,
-    "font-src 'self'",
-    // wss: Supabase Realtime, Daily.co signaling; sentry: Daily.co's bundled error reporting.
-    // www.facebook.com is where the Meta Pixel sends events once its library has
-    // loaded — the fetch/beacon path beside the image one above. Also not
-    // covered by `strict-dynamic`, so both branches need it. Our own
-    // server-side reports go to graph.facebook.com and are named nowhere here:
-    // they leave a route handler, not the document.
-    // alb.reddit.com is where the Reddit Pixel posts events by fetch, beside
-    // its image beacon above. **Two other Reddit hosts are left out on
-    // purpose, and this line is the only thing that keeps them out.**
-    // pixel-config.reddit.com serves the configuration set in Reddit's Events
-    // Manager, which can add event rules fired on URL changes and clicks, turn
-    // on automatic matching that reads email and phone values out of the page,
-    // and scrape the page title and description; ads.reddit.com is where
-    // Reddit's point-and-click event setup tool loads itself from. Both are a
-    // web form nobody here reviews, able to make the pixel report private pages
-    // after a client navigation or lift form fields — and unlike Meta's
-    // `autoConfig` the base code has no switch for it, so refusing the fetch is
-    // the switch. The pixel runs on the calls the container's Reddit tag makes
-    // and nothing else. That holds only for the generic library: the copy
-    // Reddit's tag asks for, `pixel.js?pixel_id=…`, carries the configuration
-    // inline, so the container's policy refuses it and the app's own stub loads
-    // the generic one (`src/lib/gtm-policy.ts`, `src/lib/ad-pixel-stubs.ts`).
-    // The Google side is the same story, host for host:
-    // www.googletagmanager.com is where the container fetches its own
-    // configuration; *.google-analytics.com and *.analytics.google.com are
-    // where analytics events are beaconed — European traffic goes to a
-    // regional host under the second, so without it GA4 receives nothing;
-    // www.googleadservices.com and googleads.g.doubleclick.net take an Ads
-    // conversion; www.google.com is the redirect that conversion goes through;
-    // and stats.g.doubleclick.net and td.doubleclick.net take the analytics
-    // property's remarketing beacon and the conversion linker's. Nothing here
-    // is reached by `strict-dynamic` either.
-    `connect-src 'self' ${SUPABASE_HOST} ${SUPABASE_WS_HOST} https://*.supabase.co wss://*.supabase.co https://*.daily.co wss://*.daily.co https://*.ingest.sentry.io https://www.facebook.com https://alb.reddit.com https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com https://www.googleadservices.com https://googleads.g.doubleclick.net https://td.doubleclick.net https://stats.g.doubleclick.net https://www.google.com`,
-    // The Google hosts here are the third directive `strict-dynamic` does not
-    // reach, and the one easiest to forget because nothing in the app's own
-    // markup is a frame: a conversion linker writes its cookie from a hidden
-    // iframe, and a remarketing tag injects one. www.googletagmanager.com is
-    // the host Google documents for it; td.doubleclick.net is the conversion
-    // linker's own, and a policy without it loads the tag and then blocks its
-    // pings silently. Nothing else frames anything, so nothing else is added.
-    "frame-src 'self' https://*.daily.co https://*.stripe.com https://www.googletagmanager.com https://td.doubleclick.net",
+    `img-src 'self' data: blob: ${SUPABASE_HOST} https://mc-heads.net https://tr.rbxcdn.com${ad(AD_PLATFORM_SOURCES.img)}`,
+    `font-src 'self'${ad(AD_PLATFORM_SOURCES.font)}`,
+    // wss: Supabase Realtime, Daily.co signaling; sentry: Daily.co's bundled
+    // error reporting. Our own server-side conversion reports go to
+    // graph.facebook.com and Reddit's API and are named nowhere here: they
+    // leave a route handler, not the document.
+    `connect-src 'self' ${SUPABASE_HOST} ${SUPABASE_WS_HOST} https://*.supabase.co wss://*.supabase.co https://*.daily.co wss://*.daily.co https://*.ingest.sentry.io${ad(AD_PLATFORM_SOURCES.connect)}`,
+    `frame-src 'self' https://*.daily.co https://*.stripe.com${ad(AD_PLATFORM_SOURCES.frame)}`,
     // blob: workers used by Daily.co for WebRTC media processing
     "worker-src 'self' blob:",
     "frame-ancestors 'self'",
@@ -336,10 +385,19 @@ export async function proxy(request: NextRequest) {
   // lets Next.js's SSR pipeline read the nonce and apply it to every <script>
   // tag it renders (including next/script components like SpeedInsights).
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
-  const cspHeader = buildCspHeader(nonce);
+  // The strict policy until this request is known to be one whose document may
+  // load the ad scripts — which takes the role, so it is decided further down,
+  // once the role is settled. Every response built before then carries this
+  // one, and every one built after reads the variable again.
+  let cspHeader = buildCspHeader(nonce, false);
 
   request.headers.set("x-nonce", nonce);
   request.headers.set("Content-Security-Policy", cspHeader);
+  // The root layout reads this header to decide whether the document may ever
+  // load the Tag Manager container, so only this proxy may set it: a header the
+  // browser sent itself is deleted here, above every branch, and set again
+  // only where the policy is opened.
+  request.headers.delete(AD_SCRIPTS_HEADER);
 
   // UTM attribution: `utm_source` / `utm_medium` / `utm_campaign` /
   // `utm_content` / `utm_term` on the landing URL, with Meta's `fbclid` and
@@ -670,6 +728,25 @@ export async function proxy(request: NextRequest) {
         return redirect(unlockUrl);
       }
     }
+  }
+
+  // The role is settled here for every request that is still going, so this is
+  // where the policy's shape is chosen. Consent plays no part: a visitor can
+  // accept the banner inside a document whose policy was already issued, and
+  // the container then loads in that same document, so the open shape goes to
+  // every document that could come to load it — by role and page. The raw
+  // pathname and query are what the rule reads, locale prefix included, so a
+  // sign-in bounce off a token page stays strict through its `?redirect=`.
+  if (
+    mayCarryAdScripts(
+      { signedIn: userId !== null, role: userRole },
+      externalPathname,
+      request.nextUrl.search,
+    )
+  ) {
+    cspHeader = buildCspHeader(nonce, true);
+    request.headers.set("Content-Security-Policy", cspHeader);
+    request.headers.set(AD_SCRIPTS_HEADER, "1");
   }
 
   // Logged-in users on auth routes go to their dashboard.

@@ -1546,6 +1546,207 @@ describe("proxy", () => {
       );
     });
   });
+
+  // --- The policy's two shapes ------------------------------------------------
+  //
+  // A document that may load the Tag Manager container gets the open policy and
+  // the request header the root layout reads; every other one gets the strict
+  // policy and no header. Consent plays no part: it can be given inside a
+  // document whose policy was already issued.
+
+  describe("the ad scripts scope", () => {
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    function directive(csp: string | null, name: string): string {
+      const entry = (csp ?? "").split("; ").find((d) => d.startsWith(`${name} `));
+      return entry?.slice(name.length + 1) ?? "";
+    }
+
+    async function shapeOf(request: NextRequest) {
+      const response = await proxy(request);
+      const csp = response.headers.get("Content-Security-Policy");
+      return {
+        response,
+        csp,
+        header: request.headers.get("x-ad-scripts"),
+        forwardedCsp: request.headers.get("Content-Security-Policy"),
+      };
+    }
+
+    function expectOpen({ csp, header, forwardedCsp }: Awaited<ReturnType<typeof shapeOf>>) {
+      expect(header).toBe("1");
+      expect(forwardedCsp).toBe(csp);
+      expect(directive(csp, "connect-src")).toContain("https://www.googletagmanager.com");
+      expect(directive(csp, "connect-src")).toContain("https://pixel-config.reddit.com");
+      expect(directive(csp, "img-src")).toContain("https://www.facebook.com");
+      expect(directive(csp, "frame-src")).toContain("https://www.googletagmanager.com");
+    }
+
+    // No ad platform host in any directive — the hosts are spelled out rather
+    // than read from the proxy, so a host added to the wrong shape fails here.
+    const AD_HOST_FRAGMENTS = [
+      "googletagmanager",
+      "tagmanager.google",
+      "google-analytics",
+      "analytics.google",
+      "googleadservices",
+      "doubleclick",
+      "googlesyndication",
+      "www.google.com",
+      "gstatic",
+      "fonts.googleapis",
+      "facebook",
+      "reddit",
+    ];
+
+    function expectStrict({ csp, header, forwardedCsp }: Awaited<ReturnType<typeof shapeOf>>) {
+      expect(header).toBeNull();
+      expect(forwardedCsp).toBe(csp);
+      for (const fragment of AD_HOST_FRAGMENTS) {
+        expect(csp).not.toContain(fragment);
+      }
+    }
+
+    it("opens for an anonymous visitor on a public page", async () => {
+      mockNoUser();
+      const shape = await shapeOf(createNextRequest("/shop"));
+      expect(shape.response.status).toBe(200);
+      expectOpen(shape);
+    });
+
+    it("opens for an anonymous visitor on a translated slug", async () => {
+      mockNoUser();
+      expectOpen(await shapeOf(createNextRequest("/fi/kauppa")));
+    });
+
+    it("opens for a customer on a parent page", async () => {
+      mockUser("customer");
+      // The PIN-unlock cookie is what lets a customer reach `/parent` at all;
+      // without it the session is bounced to the unlock gate first.
+      const shape = await shapeOf(await unlockedCustomerRequest("/parent"));
+      expect(shape.response.status).toBe(200);
+      expectOpen(shape);
+    });
+
+    it("opens for a PIN-unlocked customer without reading the profile", async () => {
+      mockUser("gamer");
+      // The profile would say gamer, but a valid unlock cookie settles the
+      // role as customer before the profile is read.
+      const shape = await shapeOf(await unlockedCustomerRequest("/shop"));
+      expect(mockProfileQuery).not.toHaveBeenCalled();
+      expectOpen(shape);
+    });
+
+    it.each([
+      ["gamer", "/gamer"],
+      ["admin", "/admin"],
+      ["gedu", "/gedu"],
+    ])("stays strict for a %s, on their own dashboard", async (role, path) => {
+      mockUser(role);
+      const shape = await shapeOf(createNextRequest(path));
+      expect(shape.response.status).toBe(200);
+      expectStrict(shape);
+    });
+
+    it.each(["gamer", "admin", "gedu"])(
+      "stays strict for a %s on a public page",
+      async (role) => {
+        mockUser(role);
+        expectStrict(await shapeOf(createNextRequest("/shop")));
+      },
+    );
+
+    it("stays strict for a signed-in session whose role cannot be read", async () => {
+      mockGetClaims.mockResolvedValue({
+        data: { claims: { sub: TEST_USER_ID, session_id: TEST_SESSION_ID } },
+        error: null,
+      });
+      mockProfileQuery.mockResolvedValue({ data: null, error: { message: "down" } });
+      const shape = await shapeOf(createNextRequest("/shop"));
+      expect(shape.response.status).toBe(200);
+      expectStrict(shape);
+    });
+
+    it("stays strict for an anonymous visitor on a token page", async () => {
+      mockNoUser();
+      const shape = await shapeOf(createNextRequest("/en/reset-pin?token=x"));
+      expect(shape.response.status).toBe(200);
+      expectStrict(shape);
+    });
+
+    it("stays strict on a sign-in page whose redirect names a token page", async () => {
+      mockNoUser();
+      const redirect = encodeURIComponent("/en/link-discord?token=x");
+      expectStrict(await shapeOf(createNextRequest(`/en/login?redirect=${redirect}`)));
+    });
+
+    it("stays strict for an API request", async () => {
+      mockNoUser();
+      expectStrict(await shapeOf(createNextRequest("/api/some-endpoint")));
+    });
+
+    it("keeps the strict policy on a redirect issued before the role is read", async () => {
+      // The bare-path ladder answers ahead of the role lookup.
+      mockNoUser();
+      const shape = await shapeOf(createBareRequest("/shop"));
+      expect(shape.response.status).toBe(307);
+      expectStrict(shape);
+    });
+
+    it("deletes a browser-supplied x-ad-scripts header on a strict request", async () => {
+      mockUser("gamer");
+      const request = createNextRequest("/gamer", undefined, { "x-ad-scripts": "1" });
+      const shape = await shapeOf(request);
+      expectStrict(shape);
+      expect(shape.response.headers.get("x-middleware-request-x-ad-scripts")).toBeNull();
+    });
+
+    it("deletes a browser-supplied x-ad-scripts header on a token page", async () => {
+      mockNoUser();
+      const request = createNextRequest("/en/reset-pin?token=x", undefined, {
+        "x-ad-scripts": "1",
+      });
+      expectStrict(await shapeOf(request));
+    });
+
+    describe("in production", () => {
+      beforeEach(() => {
+        vi.stubEnv("NODE_ENV", "production");
+      });
+
+      it("adds 'unsafe-eval' to the open policy and keeps the nonce", async () => {
+        mockNoUser();
+        const { csp } = await shapeOf(createNextRequest("/shop"));
+        const scriptSrc = directive(csp, "script-src");
+        expect(scriptSrc).toMatch(/'nonce-[^']+'/);
+        expect(scriptSrc).toContain("'strict-dynamic'");
+        expect(scriptSrc).toContain("'unsafe-eval'");
+        expect(scriptSrc).not.toContain("'unsafe-inline'");
+      });
+
+      it("leaves 'unsafe-eval' out of the strict policy", async () => {
+        mockUser("gamer");
+        const shape = await shapeOf(createNextRequest("/gamer"));
+        const scriptSrc = directive(shape.csp, "script-src");
+        expect(scriptSrc).toMatch(/'nonce-[^']+'/);
+        expect(scriptSrc).toContain("'strict-dynamic'");
+        expect(scriptSrc).not.toContain("'unsafe-eval'");
+        expectStrict(shape);
+      });
+
+      it("names, in the open policy, the nonce the SSR pipeline reads", async () => {
+        mockNoUser();
+        const request = createNextRequest("/shop");
+        const response = await proxy(request);
+        const nonce = request.headers.get("x-nonce");
+        expect(response.headers.get("Content-Security-Policy")).toContain(
+          `'nonce-${nonce}'`,
+        );
+      });
+    });
+  });
   // --- One string, matched by both ends -------------------------------------
   //
   // Next hands the proxy a pathname still percent-encoded; next-intl's
