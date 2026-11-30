@@ -135,7 +135,11 @@ Each one exists to make the posture above hold by construction rather than by me
   bare path is a detector that redirects. Alternates and canonicals are per page, built
   from the pathnames map, never from a hand-written slug. Klingon is excluded from
   `hreflang` and the sitemap and serves `noindex`. All of it is specified in
-  `src/i18n/CLAUDE.md`, "Metadata, cards and crawlers".
+  `src/i18n/CLAUDE.md`, "Metadata, cards and crawlers". **Googlebot gets them inside
+  `<head>`**: Next streams a per-request page's metadata after the head to every client
+  but the bots on its `htmlLimitedBots` list, its default list leaves Googlebot off, and
+  Google ignores a canonical or `hreflang` outside the head, so `next.config.ts` extends
+  the default with Googlebot.
 - **`noindex` is always a tag, never a `robots.txt` disallow.** A disallowed URL is never
   fetched, so the tag is never read, and the bare URL can still be indexed off an
   external link. Allowing the crawl and serving the tag is what deindexes.
