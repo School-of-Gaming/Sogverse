@@ -1350,7 +1350,8 @@ function buildAuthState(
       ? 0
       : outOfBandOnly
         ? DEMO_GAMERS_OUT_OF_BAND.length
-        : DEMO_GAMERS.length + 1 + DEMO_GAMERS_OUT_OF_BAND.length,
+        : [...DEMO_GAMERS, DEMO_GAMER_SOFT_ZONE, ...DEMO_GAMERS_OUT_OF_BAND]
+            .length,
   };
 }
 

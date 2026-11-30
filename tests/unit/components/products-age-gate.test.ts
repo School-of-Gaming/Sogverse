@@ -68,13 +68,7 @@ describe("ageGateWrites", () => {
     });
   });
 
-  it("leaves a clamped core as stored when the other end moves", () => {
-    expect(ageGateWrites(read, moveHandle(read, "coreMin", 11))).toEqual({
-      minAge: "11",
-    });
-  });
-
-  it("writes only the core end whose handle moved", () => {
+  it("writes only the core end whose handle moved, leaving a clamped end as stored", () => {
     expect(ageGateWrites(read, moveHandle(read, "coreMin", 11))).toEqual({
       minAge: "11",
     });
