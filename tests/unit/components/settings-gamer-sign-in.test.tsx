@@ -19,6 +19,7 @@ import { NextIntlClientProvider } from "next-intl";
 import enSettings from "@/../messages/en/settings.json";
 import enCommon from "@/../messages/en/common.json";
 import { SettingsSectionContent } from "@/components/settings/settings-section-content";
+import { NO_COUNTRY_PHONE_FIELD } from "../../mocks/phone-field";
 import { createMockGamerProfile } from "../../mocks/supabase";
 import type { GamerSignIn, Profile } from "@/types";
 
@@ -80,7 +81,7 @@ function renderFor(signIn: GamerSignIn, profile: Partial<Profile> = {}) {
   auth.profile = createMockGamerProfile(profile);
   return render(
     <NextIntlClientProvider locale="en" messages={messages}>
-      <SettingsSectionContent gamerSignIn={signIn} />
+      <SettingsSectionContent phoneField={NO_COUNTRY_PHONE_FIELD} gamerSignIn={signIn} />
     </NextIntlClientProvider>,
   );
 }

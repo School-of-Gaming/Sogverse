@@ -48,6 +48,7 @@ import {
 import { useLocationsByIds } from "@/services/locations/locations.queries";
 import type { LocationWithChain } from "@/services/locations/locations.service";
 import { toE164Digits } from "@/lib/constants/phone";
+import type { PhoneFieldSetup } from "@/lib/phone-field-setup";
 import {
   useMyMinecraftAccount,
   useUpdateMyMinecraft,
@@ -121,6 +122,7 @@ export function SettingsSectionContent({
   mcpServerUrl,
   discordUsername,
   slackUsername,
+  phoneField,
 }: {
   /**
    * The Discord username this account has linked, read by the route; `null`
@@ -180,6 +182,12 @@ export function SettingsSectionContent({
    * no failed-read value to carry and no third state for the card to be in.
    */
   geduContractSeed?: GeduContractSeed;
+  /**
+   * The phone field's starting country and country names, read by the route.
+   * A saved number keeps its own country; the starting country only shows on
+   * an empty field.
+   */
+  phoneField: PhoneFieldSetup;
 }) {
   const t = useTranslations('settings');
   const c = useTranslations('common');
@@ -658,6 +666,7 @@ export function SettingsSectionContent({
           {!isGamer && (
             <Field label={c('phoneNumber')} htmlFor="phone" optional>
               <InternationalPhoneInput
+                {...phoneField}
                 id="phone"
                 value={phone || undefined}
                 onChange={(value) => setPhone(value ?? "")}

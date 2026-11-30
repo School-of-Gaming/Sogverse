@@ -7,6 +7,7 @@ import { ROLE_POST_LOGIN_PATHS } from "@/lib/constants/roles";
 import { cookies } from "next/headers";
 import { resolveCompleteRegistrationIntent } from "@/lib/navigation/post-auth-redirect";
 import { REGISTRATION_INTENT_COOKIE_NAME } from "@/lib/registration-intent-cookie";
+import { readPhoneFieldSetup } from "@/lib/phone-field-setup.server";
 import { CompleteRegistrationForm } from "@/components/auth";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -59,7 +60,10 @@ export default async function CompleteRegistrationPage({
   // Google's name for the account, off the verified token's metadata. The
   // halves when Google gave them, else the full name split at its last space.
   const supabase = await createClient();
-  const { data } = await supabase.auth.getClaims();
+  const [{ data }, phoneField] = await Promise.all([
+    supabase.auth.getClaims(),
+    readPhoneFieldSetup(),
+  ]);
   const { firstName, lastName } = namesFromMetadata(data?.claims.user_metadata);
 
   return (
@@ -69,6 +73,7 @@ export default async function CompleteRegistrationPage({
       initialFirstName={firstName}
       initialLastName={lastName}
       redirect={intent.redirect}
+      phoneField={phoneField}
     />
   );
 }
