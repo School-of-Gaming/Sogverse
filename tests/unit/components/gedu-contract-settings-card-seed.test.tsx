@@ -25,6 +25,7 @@ import enCommon from "@/../messages/en/common.json";
 import { GeduContractSettingsCard } from "@/components/gedu/contract/gedu-contract-settings-card";
 import { buildGeduContractAcceptance } from "@/components/gedu/contract/mock-contract-fixtures";
 import { SettingsSectionContent } from "@/components/settings/settings-section-content";
+import { NO_COUNTRY_PHONE_FIELD } from "../../mocks/phone-field";
 import { geduContractKeys } from "@/services/gedu/gedu-contract.keys";
 import { createMockProfile } from "../../mocks/supabase";
 import type { GeduContractAcceptance, Profile } from "@/types";
@@ -207,7 +208,7 @@ describe("the card's server seed", () => {
 describe("the settings page body's threading", () => {
   it("hands the route's seed down, so the card paints signed on first render", () => {
     renderWithQuery(
-      <SettingsSectionContent geduContractSeed={freshSeed([SIGNED_ROW])} />,
+      <SettingsSectionContent phoneField={NO_COUNTRY_PHONE_FIELD} geduContractSeed={freshSeed([SIGNED_ROW])} />,
     );
 
     expect(screen.getByText(ACCEPTED_TITLE)).toBeTruthy();
@@ -216,7 +217,7 @@ describe("the settings page body's threading", () => {
 
   it("renders no contract card at all for a non-gedu", () => {
     auth.profile = createMockProfile({ role: "customer" });
-    renderWithQuery(<SettingsSectionContent />);
+    renderWithQuery(<SettingsSectionContent phoneField={NO_COUNTRY_PHONE_FIELD} />);
 
     expect(screen.queryByText(CARD_TITLE)).toBeNull();
   });

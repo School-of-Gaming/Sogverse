@@ -21,6 +21,7 @@ import { REGISTER_WEAK_PASSWORD } from "@/services/users/parent-registration.con
 import { useAuthRedirect } from "@/hooks/use-auth-redirect";
 import { useAuth } from "@/providers";
 import { completeRegistrationQuery } from "@/lib/navigation/post-auth-redirect";
+import type { PhoneFieldSetup } from "@/lib/phone-field-setup";
 import { ContinueWithGoogle } from "./continue-with-google";
 import { NameFields, useNameSchemaFields } from "./name-fields";
 import { ParentAccountFields, useParentAccountFields } from "./parent-account-fields";
@@ -62,7 +63,13 @@ async function refusalKey(
   return "failed";
 }
 
-export function RegisterForm({ redirect: redirectParam }: { redirect: string | null }) {
+export function RegisterForm({
+  redirect: redirectParam,
+  phoneField,
+}: {
+  redirect: string | null;
+  phoneField: PhoneFieldSetup;
+}) {
   const t = useTranslations('auth');
   const c = useTranslations('common');
   const locale = useLocale();
@@ -332,7 +339,7 @@ export function RegisterForm({ redirect: redirectParam }: { redirect: string | n
               />
             </Field>
           </div>
-          <ParentAccountFields fields={account} disabled={isLoading} />
+          <ParentAccountFields fields={account} phoneField={phoneField} disabled={isLoading} />
         </CardContent>
         <CardFooter className="flex flex-col space-y-4">
           <Button type="submit" className="w-full" disabled={isLoading || googlePending}>

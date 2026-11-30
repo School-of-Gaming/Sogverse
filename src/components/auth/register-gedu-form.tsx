@@ -18,13 +18,20 @@ import { useAuthRedirect } from "@/hooks/use-auth-redirect";
 import { useAuth } from "@/providers";
 import { readErrorMessage } from "@/lib/api/json-response";
 import { completeRegistrationQuery } from "@/lib/navigation/post-auth-redirect";
+import type { PhoneFieldSetup } from "@/lib/phone-field-setup";
 import { ContinueWithGoogle } from "./continue-with-google";
 import { GeduProfileFields, useGeduProfileFields } from "./gedu-profile-fields";
 import { NameFields, useNameSchemaFields } from "./name-fields";
 
 const MIN_PASSWORD_LENGTH = 8;
 
-export function RegisterGeduForm({ redirect }: { redirect: string | null }) {
+export function RegisterGeduForm({
+  redirect,
+  phoneField,
+}: {
+  redirect: string | null;
+  phoneField: PhoneFieldSetup;
+}) {
   const t = useTranslations("auth");
   const c = useTranslations("common");
   const locale = useLocale();
@@ -220,7 +227,7 @@ export function RegisterGeduForm({ redirect }: { redirect: string | null }) {
               />
             </Field>
           </div>
-          <GeduProfileFields fields={profile} disabled={isLoading} />
+          <GeduProfileFields fields={profile} phoneField={phoneField} disabled={isLoading} />
         </CardContent>
         <CardFooter className="flex flex-col space-y-4">
           <Button type="submit" className="w-full" disabled={isLoading || googlePending}>

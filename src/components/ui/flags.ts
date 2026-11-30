@@ -5,7 +5,9 @@ import SE from "country-flag-icons/react/3x2/SE";
 import US from "country-flag-icons/react/3x2/US";
 
 /**
- * The only country flags the app renders, imported individually.
+ * The country flags the app bundles, imported individually. (The phone field
+ * can show any country; it fetches a flag not listed here when it shows it —
+ * see `phone-flag-loaders.ts`.)
  *
  * Why not `react-phone-number-input/flags`: that module re-exports
  * `country-flag-icons`' default export, which is a single object literal
@@ -16,9 +18,10 @@ import US from "country-flag-icons/react/3x2/US";
  * was ~56 KB gzipped of flag SVGs on every route. Named per-country imports are
  * separate export bindings, so only the handful listed here ship.
  *
- * Add a country here when a new locale, phone country, or spoken language needs
- * its flag. `FlagCountry` below is what makes that a compile-time obligation:
- * the locale config and the phone-country list are both typed against it, so a
+ * Add a country here when a new locale, listed-first phone country, or spoken
+ * language needs its flag. `FlagCountry` below is what makes that a
+ * compile-time obligation: the locale config and the phone field's
+ * listed-first countries are both typed against it, so a
  * country referenced without a flag registered fails the build rather than
  * rendering a blank space.
  */

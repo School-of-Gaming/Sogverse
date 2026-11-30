@@ -8,10 +8,11 @@ import {
   newsletterProperties,
   subscriptionSourceOnSend,
 } from "@/lib/klaviyo-sync/contract";
-import type {
-  KlaviyoEventRow,
-  KlaviyoParentSnapshot,
-  KlaviyoProduct,
+import {
+  klaviyoEventRow,
+  type KlaviyoEventRow,
+  type KlaviyoParentSnapshot,
+  type KlaviyoProduct,
 } from "@/lib/klaviyo-sync/snapshot.contracts";
 
 // An enrolment's `product_url` is the locale-prefixed, translated address the
@@ -587,6 +588,23 @@ describe("the events", () => {
     expect(subscriptionSourceOnSend(joined(false), answered(true))).toBeNull();
     expect(subscriptionSourceOnSend(joined(null), answered(true))).toBeNull();
     expect(subscriptionSourceOnSend(session, answered(true))).toBeNull();
+  });
+
+  it("reads a cancellation's reason as an end reason or a move, and nothing else", () => {
+    const cancelled = rows.find((row) => row.kind === "cancelled");
+    if (cancelled === undefined) throw new Error("fixture has no cancelled row");
+    const withReason = (reason: string) => ({
+      ...cancelled,
+      properties: { ...cancelled.properties, reason },
+    });
+    for (const reason of ["subscription_cancelled", "admin_removed", "moved"]) {
+      const row = klaviyoEventRow.parse(withReason(reason));
+      expect(klaviyoEventFor(row, FULL)).toMatchObject({
+        metric: "SV Cancelled",
+        properties: { reason },
+      });
+    }
+    expect(klaviyoEventRow.safeParse(withReason("expired")).success).toBe(false);
   });
 
   it("never sends the waitlist join's answer as an event property", () => {

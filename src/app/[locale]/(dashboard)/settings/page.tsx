@@ -3,6 +3,7 @@ import type { GeduContractSeed } from "@/components/gedu/contract/gedu-contract-
 import { SettingsSectionContent } from "@/components/settings/settings-section-content";
 import { ATTACHABLE_GAMER_PHOTO_CONSENT_TYPES } from "@/lib/constants/gamer-photo-consents";
 import { MCP_ENDPOINT_PATH } from "@/lib/mcp/auth";
+import { readPhoneFieldSetup } from "@/lib/phone-field-setup.server";
 import { createClient, getUserWithProfile } from "@/lib/supabase/server";
 import { getOrigin } from "@/lib/url";
 // Imported from the service module rather than the package index because that
@@ -165,7 +166,13 @@ async function readSlackUsername(
  * on its reads before the first byte.
  */
 export default async function SettingsPage() {
-  const userWithProfile = await getUserWithProfile();
+  // Every role's body takes the phone field's setup; a gamer's renders no
+  // phone field, but one shape for every role is simpler than a fourth role
+  // test.
+  const [userWithProfile, phoneField] = await Promise.all([
+    getUserWithProfile(),
+    readPhoneFieldSetup(),
+  ]);
 
   if (userWithProfile?.profile?.role === "gamer") {
     // The child's own rows, read with the child's own client: the
@@ -182,6 +189,7 @@ export default async function SettingsPage() {
       <SettingsSectionContent
         gamerSignIn={gamerSignIn}
         photoConsentGranted={photoConsentGranted}
+        phoneField={phoneField}
       />
     );
   }
@@ -202,12 +210,13 @@ export default async function SettingsPage() {
         mcpServerUrl={mcpServerUrl}
         discordUsername={discordUsername}
         slackUsername={slackUsername}
+        phoneField={phoneField}
       />
     );
   }
 
   if (userWithProfile?.profile?.role !== "gedu") {
-    return <SettingsSectionContent />;
+    return <SettingsSectionContent phoneField={phoneField} />;
   }
 
   // One client, threaded — the same shape the sibling /gedu/contract route
@@ -222,6 +231,7 @@ export default async function SettingsPage() {
     <SettingsSectionContent
       geduContractSeed={geduContractSeed}
       discordUsername={discordUsername}
+      phoneField={phoneField}
     />
   );
 }

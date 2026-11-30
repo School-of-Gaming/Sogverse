@@ -76,6 +76,7 @@ vi.mock("@/components/locations/home-location-field", () => ({
 }));
 
 import { RegisterForm } from "@/components/auth/register-form";
+import { NO_COUNTRY_PHONE_FIELD } from "../../mocks/phone-field";
 import { ROUTES } from "@/lib/constants/routes";
 
 const mockFetch = vi.fn();
@@ -88,7 +89,7 @@ const mockFetch = vi.fn();
  * it is not about.
  */
 function renderForm({ acceptTerms = true }: { acceptTerms?: boolean } = {}) {
-  const view = render(<RegisterForm redirect={null} />);
+  const view = render(<RegisterForm redirect={null} phoneField={NO_COUNTRY_PHONE_FIELD} />);
 
   function fill(id: string, value: string) {
     const input = view.container.querySelector<HTMLInputElement>(`#${id}`);
@@ -435,7 +436,7 @@ describe("the parent register page's Google button", () => {
   // path; the Google button comes directly after it and before any field, then
   // the "or" divider, then the fields, then the submit at the bottom.
   it("sits under the parent-account alert, above the divider, the fields and the submit", () => {
-    const view = render(<RegisterForm redirect={null} />);
+    const view = render(<RegisterForm redirect={null} phoneField={NO_COUNTRY_PHONE_FIELD} />);
 
     const alert = view.getByText("register.parentAccountAlertTitle");
     const google = view.getByRole("button", { name: "continue" });
@@ -461,7 +462,7 @@ describe("the parent register page's Google button", () => {
       data: { provider: "google", url: "https://accounts.google.test" },
       error: null,
     });
-    const view = render(<RegisterForm redirect={null} />);
+    const view = render(<RegisterForm redirect={null} phoneField={NO_COUNTRY_PHONE_FIELD} />);
     const button = [...view.container.querySelectorAll("button")].find(
       (candidate) => candidate.textContent.includes("continue"),
     );
@@ -488,7 +489,7 @@ describe("the parent register page's Google button", () => {
       data: { provider: "google", url: "https://accounts.google.test" },
       error: null,
     });
-    const view = render(<RegisterForm redirect="/fi/kauppa/abc-123" />);
+    const view = render(<RegisterForm redirect="/fi/kauppa/abc-123" phoneField={NO_COUNTRY_PHONE_FIELD} />);
     const button = [...view.container.querySelectorAll("button")].find(
       (candidate) => candidate.textContent.includes("continue"),
     );
