@@ -11,6 +11,7 @@ import { UtmProvider } from "./utm-provider";
 import { ConsentProvider } from "@/components/consent";
 import { LocaleSwitchPathsProvider } from "@/i18n/locale-switch-paths";
 import type { ConsentState } from "@/lib/consent";
+import type { DocumentAdScripts } from "@/lib/gtm";
 import type { Attribution } from "@/lib/utm";
 import type { AuthenticatedUser, Profile } from "@/types";
 import {
@@ -51,6 +52,13 @@ interface ProvidersProps {
    */
   initialConsent: ConsentState | null;
   /**
+   * Set when the proxy issued this document for the advertising scripts (the
+   * `x-ad-scripts` request header), with the request's CSP nonce; `null`
+   * otherwise. Handed to `ConsentProvider`, where the advertising gate reads
+   * it. A per-request fact the document keeps for its whole life.
+   */
+  adScripts: DocumentAdScripts | null;
+  /**
    * What this request's `Accept-Language` header negotiated to, or `"none"`
    * when the browser asked only for languages we don't ship. Read from the
    * header alone — the `locale` cookie and `profiles.locale` are deliberately
@@ -78,6 +86,7 @@ export function Providers({
   initialNow,
   initialUtm,
   initialConsent,
+  adScripts,
   detectedLocale,
   messages,
 }: ProvidersProps) {
@@ -100,7 +109,10 @@ export function Providers({
                         purpose: the banner and the footer's Privacy choices
                         link translate their own words, and the footer sits
                         inside `children`. */}
-                    <ConsentProvider initial={initialConsent}>
+                    <ConsentProvider
+                      initial={initialConsent}
+                      adScripts={adScripts}
+                    >
                       {children}
                     </ConsentProvider>
                   </UtmProvider>

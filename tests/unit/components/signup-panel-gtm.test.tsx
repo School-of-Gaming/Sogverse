@@ -9,8 +9,8 @@ import { asObject } from "../../helpers/json";
 /**
  * **Which signup outcomes the panel reports, and what it says about them.**
  *
- * The transport is not the subject here — whether a container was loaded, armed
- * or consented to is decided inside `pushGtmEvent` and has its own coverage. The
+ * The transport is not the subject here — whether the advertising gate is open
+ * is decided by `useAdEventPush` and has its own coverage. The
  * subject is the decision this panel makes before calling it, which is the half
  * no vendor can fix afterwards: an outcome reported once too often is a family
  * counted twice, and an outcome reported under the wrong word is an ad platform
@@ -126,8 +126,11 @@ vi.mock("@/services/gamer-photo-consents/gamer-photo-consents.queries", () => ({
 // The one call the panel makes. Everything past it — the container, the consent
 // gate, the queue — belongs to the pusher and is asserted where that lives.
 const pushed = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/gtm", () => ({
-  pushGtmEvent: (event: unknown) => pushed(event),
+vi.mock("@/components/consent/google-tag-manager", () => ({
+  useAdEventPush: () => ({
+    isOpen: true,
+    push: (event: unknown) => pushed(event),
+  }),
 }));
 
 import { SignupPanel } from "@/components/public/products/signup-panel";

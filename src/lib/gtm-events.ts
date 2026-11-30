@@ -8,17 +8,16 @@
  * click into the sign-up flow, the account, a child added, the enrolment and
  * the Stripe handoff, each with its own id and, where there is one, the product.
  *
- * **These are Google's names, not Meta's, and the difference is deliberate.**
- * `marketing-events.ts` holds Meta's vocabulary, where the platform optimises a
- * campaign on the event name. Google reads its own dictionary: a tag built on
- * `sign_up` or `begin_checkout` is recognised by GA4's reporting and by Ads
- * conversion import, where `Lead` or `InitiateCheckout` would arrive as an
- * unrecognised custom event and forfeit both. A Meta or Reddit tag in the
- * container maps each of these to its own platform's word, which is the
- * mapping `marketing-events.ts` states — and their checkout words do not even
- * name the same moment: `begin_checkout` is the handoff to Stripe, Meta's
- * `InitiateCheckout` the click into the sign-up flow before it, which is
- * `add_to_cart` here.
+ * **The `event` field holds Google's names**, because Google reads its own
+ * dictionary: a tag built on `sign_up` or `begin_checkout` is recognised by
+ * GA4's reporting and by Ads conversion import. **Each push also carries Meta's
+ * and Reddit's names for the same moment** (`vendorEventNames()` below), taken
+ * from the constants our servers report under, so a Meta or Reddit tag reads
+ * the name off the push and the browser and server can never use two words for
+ * one moment. Their checkout words do not name Google's checkout moment:
+ * `begin_checkout` is the handoff to Stripe and has no vendor name, while
+ * Meta's `InitiateCheckout` and Reddit's `AddToCart` are the click into the
+ * sign-up flow before it, which is `add_to_cart` here.
  *
  * Client-safe and React-free: the components that push these import it directly.
  *
@@ -33,15 +32,20 @@
  * data rather than twice in two places that can drift.
  */
 
-import type { EnrolmentOutcome, GtmEcommerce } from "./marketing-events";
+import {
+  META_CONVERSION_EVENTS,
+  REDDIT_CONVERSION_EVENTS,
+  REDDIT_CUSTOM_CONVERSION_EVENTS,
+  type EnrolmentOutcome,
+  type GtmEcommerce,
+} from "./marketing-events";
 
 /**
  * The event names, in Google's taxonomy.
  *
- *   - `page_view` — a marketing page was reached. Pushed by us rather than left
- *     to the tag, for the same reason Meta's automatic page view is turned off:
- *     an automatic one fires on every client navigation, including into the
- *     pages that carry a token or name a child.
+ *   - `page_view` — a page was reached: once per page, on every page that may
+ *     carry the advertising scripts. Pushed by us so that it states its own
+ *     `event_id` and `page_path`, which the server's twin of it shares.
  *   - `view_item` — a product page showed its product. GA4's recommended name
  *     for exactly that, and Meta's `ViewContent`.
  *   - `add_to_cart` — the parent clicked into the sign-up flow from a product's
@@ -57,9 +61,8 @@ import type { EnrolmentOutcome, GtmEcommerce } from "./marketing-events";
  *   - `child_added` — a parent added a child from a product's sign-up panel.
  *     Custom, as GA4's list has nothing between an account and a purchase;
  *     Meta's and Reddit's `ChildProfileCreated`. A child added outside a
- *     product's sign-up panel — on the family's own pages — pushes nothing:
- *     the container never loads on a private page, so that one is reported by
- *     our servers alone, under the dashboard's fixed path.
+ *     product's sign-up panel — on the family's own pages — pushes nothing and
+ *     is reported by our servers alone.
  *   - `enrolment` — a seat or a queue place was taken. Custom rather than
  *     recommended: GA4's list has no word for registering for a thing, and
  *     `purchase` would be a lie about the free ones.
@@ -92,8 +95,8 @@ interface GtmEventBase {
    * mints it, sends it to
    * the route that commits the action, and pushes under the same id once the
    * route has answered. For the browser's own three — `page_view`, `view_item`
-   * and `add_to_cart` — it pushes first and then posts the push, id and all,
-   * to `/api/page-events` (`@/lib/page-events`). Either way the server hands it
+   * and `add_to_cart` — it pushes and posts the same moment, id and all, to
+   * `/api/page-events` (`@/lib/page-events`). Either way the server hands it
    * to each platform as that platform's dedup key. A `begin_checkout` carries
    * one too, so a tag built on any event has an id to send without anybody
    * deciding which events deserve one.
@@ -108,20 +111,9 @@ interface GtmEventBase {
    * record's own id kept — `/shop/abc123`, never the address bar's
    * `/fi/kauppa/abc123` and never the `/shop/[id]` template.
    *
-   * **Never read from the address bar by the tag.** A tag left to its own
-   * devices reads `document.location` at the moment it fires, which is whatever
-   * the tab shows by then — and a push can outlive a navigation. Our servers
-   * already take this care on their side of the wire, building the source URL
-   * from a trusted origin and a path the caller states rather than from the
-   * incoming request. The browser side holds the same line: the page that
-   * authorised the event names itself, and a tag configured to read this field
-   * cannot report a page the visitor merely happened to reach.
-   *
-   * The id stays because a funnel is drawn across events that name their page
-   * the same way, and a template would collapse every product the shop has into
-   * one row. It is safe to keep: a product page is a public marketing URL naming
-   * a product, not a person, which is the whole distinction the page allowlist
-   * draws.
+   * One page is one row in every language, so a view and the enrolment that
+   * followed it meet in one funnel; the id stays because a template would
+   * collapse every product the shop has into one row.
    */
   page_path: string;
 }
@@ -141,7 +133,7 @@ interface GtmProductFields {
   advertised: boolean;
 }
 
-/** A marketing page was reached. */
+/** A page was reached. */
 export interface GtmPageViewEvent extends GtmEventBase {
   event: typeof GTM_EVENTS.pageView;
 }
@@ -157,7 +149,7 @@ export interface GtmProductViewEvent extends GtmEventBase, GtmProductFields {
 /**
  * The click into the sign-up flow from a product's page — creating an account
  * there while signed out, or the button that enrols — once per product page
- * reached, pushed inside the click while the address bar still shows the page.
+ * reached, pushed inside the click.
  */
 export interface GtmCheckoutStartEvent extends GtmEventBase, GtmProductFields {
   event: typeof GTM_EVENTS.checkoutStart;
@@ -219,12 +211,78 @@ export type GtmEvent =
 
 /**
  * A product event as a product page hands it over: everything but the id,
- * which is minted at the moment of pushing, and the path, which is filled in
- * from the address the push was authorised on.
+ * which is minted at the moment of pushing, and the path, which is the page
+ * the tab is on at that moment.
  */
 export type GtmProductPageEvent =
   | Omit<GtmProductViewEvent, "event_id" | "page_path">
   | Omit<GtmCheckoutStartEvent, "event_id" | "page_path">;
+
+/**
+ * Meta's and Reddit's names for one pushed moment, as plain fields on the push
+ * so a vendor tag reads its event name from a Data Layer Variable.
+ *
+ * `meta_event` is the name Meta's Conversions API is sent for the same moment,
+ * so the browser event and the server one deduplicate. `reddit_event` is
+ * Reddit's browser pixel spelling of the name its Conversions API is sent —
+ * the same word in PascalCase (`PAGE_VISIT` is `PageVisit`, `ADD_TO_CART` is
+ * `AddToCart`), derived here rather than written twice. A custom event is
+ * `reddit_event: "Custom"` with its name in `reddit_custom_event_name`, which
+ * is how Reddit's pixel takes one.
+ */
+export interface VendorEventNames {
+  meta_event: string;
+  reddit_event: string;
+  reddit_custom_event_name?: string;
+}
+
+/** Reddit's Conversions API `tracking_type` as its browser pixel spells it. */
+function redditPixelName(trackingType: string): string {
+  return trackingType
+    .toLowerCase()
+    .split("_")
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join("");
+}
+
+/** The tracking type Reddit's Conversions API gives every custom event. */
+const REDDIT_CUSTOM_TRACKING_TYPE = "CUSTOM";
+
+const VENDOR_EVENT_NAMES: Record<GtmEventName, VendorEventNames | null> = {
+  [GTM_EVENTS.pageView]: {
+    meta_event: META_CONVERSION_EVENTS.pageView,
+    reddit_event: redditPixelName(REDDIT_CONVERSION_EVENTS.pageView),
+  },
+  [GTM_EVENTS.productView]: {
+    meta_event: META_CONVERSION_EVENTS.productView,
+    reddit_event: redditPixelName(REDDIT_CONVERSION_EVENTS.productView),
+  },
+  [GTM_EVENTS.checkoutStart]: {
+    meta_event: META_CONVERSION_EVENTS.checkoutStart,
+    reddit_event: redditPixelName(REDDIT_CONVERSION_EVENTS.checkoutStart),
+  },
+  [GTM_EVENTS.accountCreated]: {
+    meta_event: META_CONVERSION_EVENTS.accountCreated,
+    reddit_event: redditPixelName(REDDIT_CONVERSION_EVENTS.accountCreated),
+  },
+  [GTM_EVENTS.childAdded]: {
+    meta_event: META_CONVERSION_EVENTS.childAdded,
+    reddit_event: redditPixelName(REDDIT_CUSTOM_TRACKING_TYPE),
+    reddit_custom_event_name: REDDIT_CUSTOM_CONVERSION_EVENTS.childAdded,
+  },
+  [GTM_EVENTS.enrolment]: {
+    meta_event: META_CONVERSION_EVENTS.enrolment,
+    reddit_event: redditPixelName(REDDIT_CONVERSION_EVENTS.enrolment),
+  },
+  // The handoff to Stripe: every platform's checkout start is the earlier
+  // click, so a vendor name here would count every paid attempt twice.
+  [GTM_EVENTS.checkout]: null,
+};
+
+/** The vendors' names for a pushed event, or `null` where it has none. */
+export function vendorEventNames(event: GtmEventName): VendorEventNames | null {
+  return VENDOR_EVENT_NAMES[event];
+}
 
 /**
  * A container id is `GTM-` and a run of capitals and digits.
