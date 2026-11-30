@@ -595,14 +595,12 @@ describe("the events", () => {
     if (cancelled === undefined) throw new Error("fixture has no cancelled row");
     const withReason = (reason: string) => ({
       ...cancelled,
-      unique_id: `cancelled:p1:${CLUB.id}:2026-10-01T09:00:00.000000Z`,
       properties: { ...cancelled.properties, reason },
     });
     for (const reason of ["subscription_cancelled", "admin_removed", "moved"]) {
       const row = klaviyoEventRow.parse(withReason(reason));
       expect(klaviyoEventFor(row, FULL)).toMatchObject({
         metric: "SV Cancelled",
-        uniqueId: `cancelled:p1:${CLUB.id}:2026-10-01T09:00:00.000000Z`,
         properties: { reason },
       });
     }

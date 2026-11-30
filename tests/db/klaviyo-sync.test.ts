@@ -1000,6 +1000,37 @@ describe("the Klaviyo sync", () => {
         await clearEvents([TEST_IDS.CUSTOMER]);
       });
 
+      it("carries a booked seat's campaign tag onto the product it joined, and never its School of Gaming answer", async () => {
+        await clearEvents([TEST_IDS.CUSTOMER]);
+        const { data, error } = await admin.rpc("create_booking", {
+          p_product_id: FREE,
+          p_participant_id: TEST_IDS.GAMER,
+          p_customer_id: TEST_IDS.CUSTOMER,
+          p_purchase_shape: "free",
+          p_currency: "eur",
+          p_utm_source: "lynx",
+          p_utm_campaign: "lynx-autumn",
+          p_school_of_gaming_marketing_opt_in: true,
+        });
+        expect(error).toBeNull();
+        const seatId = z.object({ participation_id: z.string() }).parse(data).participation_id;
+        await clearEvents([TEST_IDS.CUSTOMER]);
+
+        await move(seatId, FREE, MUNI);
+
+        const enrolled = (await seatEvents(seatId)).find((e) => e.kind === "enrolled");
+        expect(enrolled?.product_id).toBe(MUNI);
+        expect(enrolled?.facts).toEqual({
+          ...GAMER_SEAT_UNTAGGED,
+          utm_source: "lynx",
+          utm_campaign: "lynx-autumn",
+          marketing_opt_in: null,
+        });
+
+        await eraseParticipations(admin, (q) => q.eq("id", seatId));
+        await clearEvents([TEST_IDS.CUSTOMER]);
+      });
+
       it("files its own pair for every move, back and forth, and its end under the seat's own id", async () => {
         const seatId = await seat(FREE, "active");
         await clearEvents([TEST_IDS.CUSTOMER]);
