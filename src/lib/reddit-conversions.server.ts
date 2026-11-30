@@ -6,6 +6,7 @@ import {
   isValidRedditPixelId,
   REDDIT_CONVERSION_EVENTS,
   REDDIT_CUSTOM_CONVERSION_EVENTS,
+  type PricedProductDetails,
   type ReportedEnrolmentOutcome,
   type RedditProductDetails,
 } from "@/lib/marketing-events";
@@ -45,7 +46,8 @@ import { clickIdFromCookieHeader } from "@/lib/utm";
  *
  * **What is sent about the conversion** is the product in Reddit's product
  * fields — its id, English name and topic — with its price only on a seat
- * taken. Reddit's event has no field for our own words, so unlike Meta's
+ * taken and on a purchase, a paid seat reported beside its sign-up as
+ * `PURCHASE`. Reddit's event has no field for our own words, so unlike Meta's
  * report a seat and a queue place are not told apart by an `outcome`; the
  * missing value on a queue place is the only difference Reddit sees. A page
  * view names the page, its query included; a product view and a checkout
@@ -91,6 +93,12 @@ export type RedditConversion =
       sourcePath: string;
       eventId: string;
     }
+  | {
+      event: "purchase";
+      product: PricedProductDetails["reddit"];
+      sourcePath: string;
+      eventId: string;
+    }
   | { event: "page_view"; sourcePath: string; eventId: string }
   | {
       event: "product_view" | "checkout_start";
@@ -116,6 +124,8 @@ function eventTypeFor(
       };
     case "enrolment":
       return { tracking_type: REDDIT_CONVERSION_EVENTS.enrolment };
+    case "purchase":
+      return { tracking_type: REDDIT_CONVERSION_EVENTS.purchase };
     case "page_view":
       return { tracking_type: REDDIT_CONVERSION_EVENTS.pageView };
     case "product_view":
@@ -132,7 +142,8 @@ function eventTypeFor(
  * report. An account creation that did not start from a product page names
  * none, nor does a child added anywhere but an advertised product's sign-up
  * panel, nor a page view. A product view and a checkout start
- * carry the price, as the browser's own pushes of them do.
+ * carry the price, as the browser's own pushes of them do, and a purchase
+ * always carries it: its type cannot be built without one.
  */
 function productMetadataFor(
   conversion: RedditConversion,

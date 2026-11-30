@@ -6,7 +6,10 @@ import {
   serialiseConsent,
   type ConsentState,
 } from "@/lib/consent";
-import type { RedditProductDetails } from "@/lib/marketing-events";
+import type {
+  PricedProductDetails,
+  RedditProductDetails,
+} from "@/lib/marketing-events";
 import { reportRedditConversion } from "@/lib/reddit-conversions.server";
 import { UTM_COOKIE_NAME } from "@/lib/utm";
 import { asObject } from "../../helpers/json";
@@ -359,6 +362,44 @@ describe("reportRedditConversion — the request", () => {
       ...UNPRICED_PRODUCT,
       value: 49,
       currency: "EUR",
+    });
+  });
+
+  // A paid seat's purchase: PURCHASE with the value and currency, under the
+  // booking's id as its conversion id, naming the parent.
+  it("reports a purchase as PURCHASE with its value and currency, under its id, naming the parent", async () => {
+    const BOOKING_ID = "55555555-5555-4555-8555-555555555555";
+    const priced: PricedProductDetails["reddit"] = {
+      ...PRODUCT,
+      value: 49,
+      currency: "EUR",
+    };
+
+    await reportRedditConversion(
+      request(),
+      {
+        event: "purchase",
+        product: priced,
+        sourcePath: "/fi/kauppa/vahvistus?session_id=cs_test_abc",
+        eventId: BOOKING_ID,
+      },
+      PARENT,
+    );
+
+    const event = sentEvent();
+    expect(event.type).toEqual({ tracking_type: "PURCHASE" });
+    expect(event.event_source_url).toBe(
+      `${SITE_ORIGIN}/fi/kauppa/vahvistus?session_id=cs_test_abc`,
+    );
+    expect(event.metadata).toEqual({
+      conversion_id: BOOKING_ID,
+      ...UNPRICED_PRODUCT,
+      value: 49,
+      currency: "EUR",
+    });
+    expect(asObject(event.user)).toMatchObject({
+      email: PARENT_EMAIL_SHA256,
+      external_id: PARENT_ID_SHA256,
     });
   });
 

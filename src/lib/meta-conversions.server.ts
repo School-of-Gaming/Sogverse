@@ -7,6 +7,7 @@ import {
   META_CONVERSION_EVENTS,
   type ReportedEnrolmentOutcome,
   type MetaProductDetails,
+  type PricedProductDetails,
 } from "@/lib/marketing-events";
 import { getOrigin } from "@/lib/url";
 import { clickIdFromCookieHeader, type ClickId } from "@/lib/utm";
@@ -53,7 +54,7 @@ import { clickIdFromCookieHeader, type ClickId } from "@/lib/utm";
  * the promise the privacy policy makes; a field added here is a policy edit.
  *
  * **Every event kind carries the parent's details when there is a parent** —
- * the three conversions, and a page view, product view or checkout start a
+ * the four conversions, and a page view, product view or checkout start a
  * signed-in parent's browser made. An anonymous visitor's events carry none.
  *
  * **What is sent about the enrolment** is `outcome`, one of two fixed words,
@@ -63,6 +64,12 @@ import { clickIdFromCookieHeader, type ClickId } from "@/lib/utm";
  * learns that an identifiable parent signed up for that named club, camp or
  * event — which the privacy policy states. Nothing about the child goes with
  * it: not their name, age, account or anything else.
+ *
+ * **What is sent about a purchase**, a paid seat reported beside its
+ * enrolment, is the same product fields with the price as `value` and
+ * `currency` — the product's listed price, per month for a club, not the
+ * amount Stripe charged. Meta learns that an identifiable parent paid for that
+ * named club, camp or event, and nothing about the child.
  *
  * **What is sent about the account creation** is nothing, unless the sign-up
  * started from an advertised product's page: then the same product fields,
@@ -155,6 +162,12 @@ export type MetaConversion =
       sourcePath: string;
       eventId: string;
     }
+  | {
+      event: "purchase";
+      product: PricedProductDetails["meta"];
+      sourcePath: string;
+      eventId: string;
+    }
   | { event: "page_view"; sourcePath: string; eventId: string }
   | {
       event: "product_view" | "checkout_start";
@@ -210,6 +223,8 @@ function eventNameFor(conversion: MetaConversion): string {
       return META_CONVERSION_EVENTS.childAdded;
     case "enrolment":
       return META_CONVERSION_EVENTS.enrolment;
+    case "purchase":
+      return META_CONVERSION_EVENTS.purchase;
     case "page_view":
       return META_CONVERSION_EVENTS.pageView;
     case "product_view":
@@ -241,6 +256,10 @@ function unpriced(product: MetaProductDetails): Record<string, unknown> {
  * A product view and a checkout start name their product with its price, as
  * the browser's own pushes of them do — the price the page shows anyone, on a
  * moment that is not a conversion. A page view names nothing.
+ *
+ * A purchase names its product with the price, always: `value` and
+ * `currency` are what Meta requires of a `Purchase`, and its type cannot be
+ * built without them.
  */
 function customDataFor(
   conversion: MetaConversion,
@@ -256,6 +275,7 @@ function customDataFor(
     }
     case "page_view":
       return undefined;
+    case "purchase":
     case "product_view":
     case "checkout_start":
       return { ...conversion.product };

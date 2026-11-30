@@ -5,11 +5,10 @@ import {
   type AdConversion,
 } from "@/lib/ad-conversions.server";
 import { NO_AD_ACCOUNT, type AdAccount } from "@/lib/ad-identity";
-import { carriesToken, roleMayBeTracked } from "@/lib/ad-tracking-scope";
+import { reportablePage } from "@/lib/ad-source-page";
+import { roleMayBeTracked } from "@/lib/ad-tracking-scope";
 import { advertisedProductFor } from "@/lib/advertised-product.server";
 import { GTM_EVENTS } from "@/lib/gtm-events";
-import { resolveInternalPath } from "@/lib/navigation/internal-path";
-import { normalizeExternalPath } from "@/lib/navigation/locale-path";
 import {
   pageEventBody,
   type PageEventBody,
@@ -97,36 +96,6 @@ async function reportPageEvent(
   if (conversion === null) return;
 
   await reportAdConversion(request, conversion, account);
-}
-
-/** Any absolute base: the value has already been resolved to an internal path. */
-const PARSE_BASE = "https://internal.invalid";
-
-/**
- * The stated page, as its locale-stripped internal path, when a report may
- * name it — or `null`.
- *
- * The platforms are told the raw value, so the value judged has to be that
- * value and not a rewriting of it: it must come back from
- * `resolveInternalPath()` unchanged (no dot segment, `%2e%2e` or backslash for
- * the parser to collapse), its path must have no empty segment (`//`, a
- * trailing `/`) for the matcher to skip and no `%` at all, which the matcher
- * would decode — a `%2F` hidden in one segment reads as one id — and it must
- * carry no fragment, which `location.pathname + location.search` never does.
- * No page the app links to needs any of these. Then it must not be a token
- * page, an unknown path, or a page whose query returns to one.
- */
-function reportablePage(value: string): { internalPath: string } | null {
-  // The empty fallback would equal an empty value, so that refuses first.
-  if (value === "" || resolveInternalPath(value, "") !== value) return null;
-  const { pathname, search, hash: fragment } = new URL(value, PARSE_BASE);
-  if (pathname.includes("%")) return null;
-  if (pathname !== "/" && pathname.slice(1).split("/").includes("")) {
-    return null;
-  }
-  if (fragment !== "") return null;
-  if (carriesToken(pathname, search)) return null;
-  return { internalPath: normalizeExternalPath(pathname).pathname };
 }
 
 /**

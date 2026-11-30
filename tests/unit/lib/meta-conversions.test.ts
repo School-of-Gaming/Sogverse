@@ -7,7 +7,10 @@ import {
   serialiseConsent,
   type ConsentState,
 } from "@/lib/consent";
-import type { MetaProductDetails } from "@/lib/marketing-events";
+import type {
+  MetaProductDetails,
+  PricedProductDetails,
+} from "@/lib/marketing-events";
 import { reportMetaConversion } from "@/lib/meta-conversions.server";
 import { UTM_COOKIE_NAME } from "@/lib/utm";
 import { asObject } from "../../helpers/json";
@@ -453,6 +456,47 @@ describe("reportMetaConversion — the request", () => {
     expect(sentEvent().custom_data).toEqual({
       outcome: "enrolled",
       ...PRODUCT,
+    });
+  });
+
+  // A paid seat's purchase: Meta's `Purchase`, which requires the value and
+  // the currency, under the booking's id, naming the parent.
+  it("reports a purchase as Purchase with its value and currency, under its id, naming the parent", async () => {
+    const BOOKING_ID = "55555555-5555-4555-8555-555555555555";
+    const priced: PricedProductDetails["meta"] = {
+      ...PRODUCT,
+      value: 49,
+      currency: "EUR",
+    };
+
+    await reportMetaConversion(
+      request(),
+      {
+        event: "purchase",
+        product: priced,
+        sourcePath: "/fi/kauppa/vahvistus?session_id=cs_test_abc",
+        eventId: BOOKING_ID,
+      },
+      PARENT,
+    );
+
+    const event = sentEvent();
+    expect(event.event_name).toBe("Purchase");
+    expect(event.event_id).toBe(BOOKING_ID);
+    expect(event.event_source_url).toBe(
+      `${SITE_ORIGIN}/fi/kauppa/vahvistus?session_id=cs_test_abc`,
+    );
+    expect(event.custom_data).toEqual({
+      content_ids: ["abc-123"],
+      content_type: "product",
+      content_name: "Roblox Studio Club",
+      content_category: "roblox_studio",
+      value: 49,
+      currency: "EUR",
+    });
+    expect(asObject(event.user_data)).toMatchObject({
+      em: [PARENT_EMAIL_SHA256],
+      external_id: [PARENT_ID_SHA256],
     });
   });
 

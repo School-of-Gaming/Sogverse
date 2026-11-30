@@ -237,6 +237,7 @@ const TESTS = {
   partnerTraffic: "tests/integration/api/partner-traffic.test.ts",
   oauthConsent: "tests/integration/api/oauth-consent.test.ts",
   pageEvents: "tests/integration/api/page-events.test.ts",
+  purchaseEvents: "tests/integration/api/purchase-events.test.ts",
   consentAnswers: "tests/integration/api/consent-answers.test.ts",
   pin: "tests/integration/auth/pin.test.ts",
   adminPublication: "tests/integration/api/admin-publication.test.ts",
@@ -1474,6 +1475,18 @@ const ROUTE_REGISTRY: Record<string, RouteEntry> = {
         },
         body: { kind: "json", schema: "consentAnswerBody" },
         test: TESTS.consentAnswers,
+      },
+    },
+  },
+
+  "src/app/api/purchase-events/route.ts": {
+    adminClient:
+      "the once-only claim on a booking's advertising report, an UPDATE on bookings, which authenticated holds no write grant on; a client-side write there would let a parent clear or set the claim and so report a purchase twice or never. The booking is first read on the caller's own session, so only their own can be claimed, and the product read beside it names only the seat's own product",
+    handlers: {
+      POST: {
+        posture: { kind: "role-gated", roles: ["customer"] },
+        body: { kind: "json", schema: "purchaseEventBody" },
+        test: TESTS.purchaseEvents,
       },
     },
   },

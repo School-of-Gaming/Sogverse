@@ -194,4 +194,35 @@ describe("sendPageEventTwin", () => {
 
     expect(mockFetch).not.toHaveBeenCalled();
   });
+
+  // A purchase is reported by the route the confirmation page asked before
+  // pushing it.
+  it("sends nothing for a purchase", () => {
+    sendPageEventTwin(
+      {
+        event: "purchase",
+        event_id: EVENT_ID,
+        page_path: "/shop/confirmation",
+        ecommerce: {
+          items: [
+            {
+              item_id: EVENT_ID,
+              item_name: "Roblox Studio Club",
+              item_category: "roblox_studio",
+              price: 49,
+              quantity: 1,
+            },
+          ],
+          value: 49,
+          currency: "EUR",
+          transaction_id: EVENT_ID,
+        },
+        advertised: true,
+      },
+      "/shop/confirmation?session_id=cs_test_abc",
+      { immediately: true },
+    );
+
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
 });

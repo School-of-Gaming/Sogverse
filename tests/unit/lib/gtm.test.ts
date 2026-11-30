@@ -358,6 +358,34 @@ describe("what each push carries", () => {
     });
   });
 
+  it("pushes a purchase as Purchase to both vendors, with Meta's object priced", () => {
+    const BOOKING_ID = "55555555-5555-4555-8555-555555555555";
+    gtm.pushAdEvent(session(), {
+      event: "purchase",
+      event_id: BOOKING_ID,
+      page_path: "/shop/confirmation",
+      ecommerce: {
+        ...ECOMMERCE,
+        items: [{ ...ECOMMERCE.items[0] }],
+        transaction_id: BOOKING_ID,
+      },
+      advertised: true,
+    });
+
+    expect(events()[0]).toMatchObject({
+      event: "purchase",
+      event_id: BOOKING_ID,
+      meta_event: "Purchase",
+      reddit_event: "Purchase",
+      ecommerce: { transaction_id: BOOKING_ID, value: 49, currency: "EUR" },
+      meta: {
+        content_ids: [PRODUCT_ID],
+        value: 49,
+        currency: "EUR",
+      },
+    });
+  });
+
   it("names the checkout start InitiateCheckout and AddToCart", () => {
     tabIsOn(`/shop/${PRODUCT_ID}`);
 

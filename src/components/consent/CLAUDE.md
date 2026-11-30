@@ -98,7 +98,7 @@ names and why each).
 | `sign_up`, `child_added` | `ecommerce` and `meta` only when the server's report names an advertised product, otherwise `ecommerce: null`; no `advertised`, since the server reports every one |
 | `enrolment` | `ecommerce`, `meta`, `advertised`, `outcome` (`enrolled` or `waitlisted`) |
 | `begin_checkout` | as `enrolment`, `outcome: sent_to_checkout` — handed to Stripe; analytics only, no vendor names |
-| `purchase` | the paid product with its value and currency |
+| `purchase` | `ecommerce` with `transaction_id` (the booking's id, also its `event_id`), `value` and `currency`; `meta`, `advertised` — from the confirmation page after payment, beside the seat's `enrolment`, only when the server claimed the report (below) |
 
 - **`event_id` is minted per push**, and is the key each platform deduplicates a browser
   event against its server copy by. A second view of a page is a second event.
@@ -139,6 +139,15 @@ there, never at a call site.
 - **Committed outcomes** — an account created, a child added, an enrolment or waitlist
   place — are reported by the route that commits them, after the response, under the id the
   browser sent with the request.
+- **A paid seat** is reported from the confirmation page Stripe returns the parent to, since
+  the webhook's request carries no consent cookie, IP or vendor cookie: the page asks
+  `/api/purchase-events`, which takes a once-only claim on the booking
+  (`bookings.ad_purchase_reported_at`) after checking consent, and reports a `Purchase`
+  under the booking's id and the seat's `enrolment` under the seat's id. Only the request
+  that took the claim is answered `claimed: true`, and only then does the browser push the
+  two, so a reload reports nothing twice. A parent who closes the tab before the redirect is
+  not reported. A paid product with no price in the booking's currency is reported as the
+  enrolment alone, since a purchase must carry its value.
 - **The browser's three moments** — page view, product view, checkout start — are posted by
   the browser as twins to `/api/page-events`, which trusts nothing in the body and re-applies
   every gate from what the server can see: the consent cookie, the role, the scope rule, and

@@ -2,6 +2,7 @@ import "server-only";
 import type { AdAccount } from "@/lib/ad-identity";
 import type {
   AdvertisedProductDetails,
+  PricedProductDetails,
   ReportedEnrolmentOutcome,
 } from "@/lib/marketing-events";
 import { reportMetaConversion } from "@/lib/meta-conversions.server";
@@ -31,6 +32,11 @@ import { reportRedditConversion } from "@/lib/reddit-conversions.server";
  * report are one conversion to each platform. Absent, one is minted here, once
  * for every platform. It is untrusted input and is only ever a dedup key.
  *
+ * A `purchase` is a paid seat, reported beside that seat's `enrolment` from
+ * the confirmation page the parent lands on after paying
+ * (`/api/purchase-events`). Its product always states the price, and its id
+ * is the booking's own, which the browser's push of it shares.
+ *
  * The last three are the browser's own moments — a page reached, a product
  * page's product shown, the click into the sign-up flow — reported here as the
  * server twins of the pushes the browser has already made (`/api/page-events`).
@@ -54,6 +60,12 @@ export type AdConversion =
       product: AdvertisedProductDetails;
       sourcePath: string;
       eventId?: string;
+    }
+  | {
+      event: "purchase";
+      product: PricedProductDetails;
+      sourcePath: string;
+      eventId: string;
     }
   | {
       event: "page_view";
@@ -113,6 +125,13 @@ function forPlatform<Platform extends keyof AdvertisedProductDetails>(
       };
     case "page_view":
       return { event: conversion.event, sourcePath, eventId };
+    case "purchase":
+      return {
+        event: conversion.event,
+        product: conversion.product[platform],
+        sourcePath,
+        eventId,
+      };
     case "product_view":
     case "checkout_start":
       return {

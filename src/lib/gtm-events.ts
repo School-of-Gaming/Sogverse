@@ -69,6 +69,10 @@ import {
  *   - `begin_checkout` — the parent has been handed to Stripe and has paid
  *     nothing yet. Reporting this as an enrolment would teach an ad platform to
  *     find people who *start* paying.
+ *   - `purchase` — the parent paid, pushed from the confirmation page Stripe
+ *     returns them to, beside that seat's `enrolment`. GA4's recommended name,
+ *     with the booking's id as its `transaction_id`; Meta's and Reddit's
+ *     `Purchase`.
  */
 export const GTM_EVENTS = {
   pageView: "page_view",
@@ -78,6 +82,7 @@ export const GTM_EVENTS = {
   childAdded: "child_added",
   enrolment: "enrolment",
   checkout: "begin_checkout",
+  purchase: "purchase",
 } as const;
 
 export type GtmEventName = (typeof GTM_EVENTS)[keyof typeof GTM_EVENTS];
@@ -201,13 +206,32 @@ export interface GtmEnrolmentEvent extends GtmEventBase, GtmProductFields {
   outcome: EnrolmentOutcome;
 }
 
+/**
+ * A paid seat, pushed once — only when `/api/purchase-events` answers that
+ * this visit claimed the booking's report, so a reload or a later visit pushes
+ * nothing. `event_id` and `transaction_id` are both the booking's id, which the
+ * server's `Purchase` report goes out under. Always priced: a paid product with
+ * no price in the booking's currency is reported to no platform as a purchase,
+ * so it is not pushed as one either.
+ */
+export interface GtmPurchaseEvent extends GtmEventBase {
+  event: typeof GTM_EVENTS.purchase;
+  ecommerce: GtmEcommerce & {
+    transaction_id: string;
+    value: number;
+    currency: string;
+  };
+  advertised: boolean;
+}
+
 export type GtmEvent =
   | GtmPageViewEvent
   | GtmProductViewEvent
   | GtmCheckoutStartEvent
   | GtmSignUpEvent
   | GtmChildAddedEvent
-  | GtmEnrolmentEvent;
+  | GtmEnrolmentEvent
+  | GtmPurchaseEvent;
 
 /**
  * A product event as a product page hands it over: everything but the id,
@@ -277,6 +301,10 @@ const VENDOR_EVENT_NAMES: Record<GtmEventName, VendorEventNames | null> = {
   // The handoff to Stripe: every platform's checkout start is the earlier
   // click, so a vendor name here would count every paid attempt twice.
   [GTM_EVENTS.checkout]: null,
+  [GTM_EVENTS.purchase]: {
+    meta_event: META_CONVERSION_EVENTS.purchase,
+    reddit_event: redditPixelName(REDDIT_CONVERSION_EVENTS.purchase),
+  },
 };
 
 /** The vendors' names for a pushed event, or `null` where it has none. */
