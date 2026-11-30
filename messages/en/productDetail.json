@@ -107,7 +107,6 @@
     "gamerBand": "Ages {min} to {max}",
     "gamerSoftBelow": "Under {min}",
     "gamerSoftAbove": "Over {max}",
-    "gamerSoftBand": "Ages {min} to {max}",
     "nonCustomerNote": "Only parents can register a gamer here.",
     "nonCustomerNoteParents": "Only parents can sign up here.",
     "closedNote": "This one’s not open right now. Keep an eye out for the next one.",

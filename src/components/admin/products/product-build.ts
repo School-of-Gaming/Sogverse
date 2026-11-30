@@ -448,7 +448,7 @@ function buildSharedFields(
   //
   // Derived from the audience flag rather than cleared when the checkbox flips —
   // the same shape the waitlist tick below uses, and for the same two reasons: a
-  // range the admin typed survives an accidental untick for as long as the form
+  // range the admin set survives an accidental untick for as long as the form
   // is open, and one gate on the write beats one on every path to it.
   //
   // The soft limits follow the same flag, so a product with no gamer audience

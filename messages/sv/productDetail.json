@@ -107,7 +107,6 @@
     "gamerBand": "Ålder {min} till {max}",
     "gamerSoftBelow": "Under {min} år",
     "gamerSoftAbove": "Över {max} år",
-    "gamerSoftBand": "Ålder {min} till {max}",
     "nonCustomerNote": "Endast föräldrar kan anmäla en spelare här.",
     "nonCustomerNoteParents": "Endast föräldrar kan anmäla sig här.",
     "closedNote": "Den här är inte öppen just nu. Håll utkik efter nästa omgång.",

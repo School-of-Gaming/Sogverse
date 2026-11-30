@@ -15,6 +15,9 @@
 --    carries no soft limits either.
 -- 2. create_product and update_product take p_soft_min_age and p_soft_max_age,
 --    defaulted to NULL like the ages.
+-- 3. Live products move onto the age line's bounds: a range starting at 6
+--    starts at 7 with a soft limit of 6, and one ending at 18 ends at 17 with
+--    a soft limit of 18 (the data step at the end of this file).
 
 -- ---------------------------------------------------------------------------
 -- 1. The columns

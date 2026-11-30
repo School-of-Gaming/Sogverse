@@ -1225,7 +1225,7 @@ function SignupForm(
                           : t("gamerSoftAbove", { max: ageNote.max })}
                       </span>
                       <span>
-                        {t("gamerSoftBand", {
+                        {t("gamerBand", {
                           min: ageNote.min,
                           max: ageNote.max,
                         })}

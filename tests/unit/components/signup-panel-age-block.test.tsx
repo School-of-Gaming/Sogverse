@@ -295,7 +295,7 @@ describe("preselection skips a refused row", () => {
  * and not the CTA's "nobody fits".
  */
 describe("a row in the soft zone is selectable, with a note", () => {
-  const SOFT_BAND_LABEL = 'gamerSoftBand:{"min":8,"max":12}';
+  const SOFT_BAND_LABEL = 'gamerBand:{"min":8,"max":12}';
 
   it("leaves it enabled and notes it is below the band", () => {
     const { container } = render(

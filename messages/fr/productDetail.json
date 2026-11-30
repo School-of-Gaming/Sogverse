@@ -107,7 +107,6 @@
     "gamerBand": "De {min} à {max} ans",
     "gamerSoftBelow": "Moins de {min} ans",
     "gamerSoftAbove": "Plus de {max} ans",
-    "gamerSoftBand": "De {min} à {max} ans",
     "nonCustomerNote": "Seuls les parents peuvent inscrire un gamer ici.",
     "nonCustomerNoteParents": "Seuls les parents peuvent s’inscrire ici.",
     "closedNote": "Ce n’est pas ouvert pour le moment. Guettez la prochaine occasion.",
