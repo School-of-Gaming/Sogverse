@@ -1,331 +1,216 @@
 # Cookie consent and the advertising scripts
 
 This directory holds the consent question, the answer, and the one advertising script the
-answer switches on: the Google Tag Manager container. Meta's and Reddit's browser pixels
-are tags inside it, configured in Tag Manager by the partner who runs our campaigns. Our
-servers report the same moments to Meta and Reddit through their Conversions APIs. The
-strip's own layout rules live in `src/components/layout/`; what is written here is where
-the container may run, what leaves the browser, what leaves our servers, and how a
-withdrawal takes effect.
+answer switches on: the Google Tag Manager container. Meta's and Reddit's pixels, GA4 and
+Google Ads are tags inside it. Our servers report the same moments to Meta and Reddit
+through their Conversions APIs. The strip's own layout rules live in
+`src/components/layout/`.
 
-## Four gates in front of the container, and two more that are the page
+## Who holds what (owner's ruling, 2026-11-30)
 
-The container loads only when all of these hold, and every one of them is decided in the
-browser:
+**The ad platforms are used as their vendors design them, and the ad team — our marketing
+staff and the agency that runs our campaigns — is trusted with Tag Manager the way admins
+are trusted with the admin UI.** They add, change and debug tags, Custom HTML and Custom
+JavaScript included, with no engineering change and no runtime fence from the app. Don't
+build one back: no allowlist of tag types, no blocked triggers, no wrapped vendor globals.
 
-1. **Marketing is granted** on this device, from the consent cookie. A container mints a
-   persistent client id and carries advertising tags, so it is an advertising recipient
-   and nothing else; `analytics` covers Vercel's cookieless counting alone, which is what
-   the strip and the privacy policy describe it as. A refusal, and a question still
-   unanswered, loads nothing: no code, no request to any vendor. Consent Mode is sent all
-   the same — everything denied, then the granted state — because a Google tag that has
-   not been told what it may store is not permitted to guess for EEA or UK traffic.
-2. **This is a client render**, not the server one and not the hydration one — the gate
-   reads false on both, so the SSR HTML and the first client render agree.
-3. **The visitor is not, and cannot be, a signed-in gamer.** Anonymous is fine; a
-   signed-in visitor whose role is known and is not `gamer` is fine; anything else —
-   still loading, or signed in with a profile we could not read — is not. A child's
-   browsing never reaches an advertising platform on any surface, whatever a parent once
-   answered on a shared device.
-4. **The container id is configured**, and is a `GTM-` id rather than a placeholder.
-   Unset means no container and so no browser report to anyone. The Meta and Reddit pixel
-   ids in the environment are not browser gates: they name where our *servers* report,
-   and unset turns that platform's server reports off. The browser tags carry their own
-   copy of the id, typed into Tag Manager.
+**Two things are held by the app and are not the ad team's to change: nothing runs
+without marketing consent, and nothing runs for a child.** The rest of this file is how
+those two hold, what the app hands the container, and what our servers report.
 
-## Why it loads only on marketing pages
+## Who and where
 
-An advertising script reports the page it runs on: Meta's and Reddit's libraries send the
-page's own URL with every event, Meta's the document's referrer too, and any other tag
-reads whatever it is configured to read. Some of our URLs are secrets — a password reset,
-a PIN reset, an email verification and a seat offer each carry a single-use token in the
-query string — and others name a child by id. A script on every page would hand all of
-them to an advertising platform, and no amount of care about *what events we send* would
-help, because the URL travels with each one.
+**Ad scripts and server reports run only for a visitor who granted marketing and is
+anonymous or a signed-in `customer`.** Never for a `gamer`; never for staff (`admin`,
+`gedu`), who are not an ad audience and in whose session a publisher's custom code must
+not run; never for a signed-in session whose role cannot be read, since all that is known
+of it is that it is somebody's account, possibly a child's.
 
-So the container is allowed on an **allowlist of marketing pages**
-(`src/lib/marketing-pages.ts`) and nowhere else: public pages a stranger can be sent to by
-an ad, carrying no token and identifying nobody. The list is a **safe default rather than
-a forcing check** — a page missing from it simply gets no script, which costs a
-measurement, where a page wrongly on it costs a secret. That asymmetry is why there is no
-completeness test demanding every route be classified: such a test only adds a place for a
-new page to be waved through.
+**They run on every page, private parent pages included, except token pages.** An address
+carrying a record's id may travel: an id is not a secret. A token page is one whose
+address carries a single-use token or a capability link (password and PIN reset, email
+verification, seat offer, the Discord and Slack link pages, the OAuth consent page, a voice
+room's share link), any page whose return-path parameter points at one, and any address
+matching no route. A vendor library sends the page address with every event and the
+referrer with the next, so this is a security rule, not a privacy one.
 
-But a container stays loaded for the whole document, and the app client-navigates, so
-"it loaded on a marketing page" says nothing about which page it reports later. Six knobs
-hold the promise, and all six are load-bearing:
+**One module states the rule, `src/lib/ad-tracking-scope.ts`, and the browser gate, the
+page-event route and the proxy all ask it.** A new page carrying a secret in its address
+joins its token-page list; nothing else needs to.
 
-- **The allowlist** decides where the container may load and an event may be reported
-  from at all.
-- **The container runs inside fences it cannot lift**, pushed ahead of it into
-  `dataLayer` (`src/lib/gtm.ts`). The Tag Manager UI is a web form with no review and no
-  deploy, so these are the one control this repository keeps over it:
-  - an **allowlist** admitting Google's own tags and templates — Meta and Reddit ship
-    their tags only as templates;
-  - a **blocklist** refusing Custom HTML, Custom JavaScript variables, Custom Image tags,
-    Google's built-in non-Google tag types, the 1st-Party Cookie, JavaScript Variable and
-    DOM Element variables (the Supabase session cookies are readable by page script, and
-    any of the three could feed a session or a child's name into an admitted tag's field),
-    and **all nine automatic trigger listeners** —
-    click, link click, form submit, timer, history, scroll depth, element visibility,
-    JavaScript error and YouTube — each of which would fire with whatever page the tab
-    shows by then;
-  - a **template policy** (`src/lib/gtm-policy.ts`), because Google cannot admit one
-    template and not another: any template, a hand-written one included, may load scripts
-    only from Google, Meta's `fbevents.js` and Reddit's generic `pixel.js`, send beacons
-    and frames only to Google's hosts and the two vendors' transports, touch only the
-    vendors' globals and Google's, read only the vendors' and Google's own ad and
-    analytics cookies, and never run arbitrary JavaScript or HTML.
+**Children.** Nothing runs in a gamer's session, and the app never pushes or reports a
+fact about a child: a child-added event says only that a parent added one. What a tag
+reads off a page is the ad team's responsibility. Automatic matching (form scraping) is a
+switch in the vendors' dashboards that they are asked to leave off, because a child's first
+name is typed on product pages and the app already supplies the parent's own details.
+There is deliberately no code enforcing that and no obfuscation of form fields.
 
-  Under the production CSP's `'strict-dynamic'`, anything the container inserts is
-  trusted transitively, which is why the fences, not the CSP's host list, decide what a
-  tag may load.
-- **No vendor reports anything by itself.** The app installs Meta's and Reddit's globals
-  before the container (`src/lib/ad-pixel-stubs.ts`), and both vendors' templates use a
-  global they find rather than building their own. Ours keep Meta's library from reporting
-  a page view on every client navigation and from taking Automatic Advanced Matching —
-  lifting emails, phone numbers and names out of the page — from Meta's dashboard; no tag
-  setting can turn either back on. Reddit's library fetches a configuration from Reddit's
-  Events Manager that can add event rules fired on URL changes and clicks, automatic
-  matching and page scraping, and has no switch for any of it. **The CSP is that switch**:
-  it leaves the configuration host and the event setup tool's host out of `connect-src`,
-  so the fetch fails. That needs the generic library, because the copy Reddit serves when
-  asked by pixel id — which is what Reddit's template asks for — has the configuration
-  inlined, past any CSP. So the policy refuses the template's request and our Reddit
-  global loads the generic copy itself. Those two hosts stay out; adding one hands a web
-  form nobody here reviews the power to report private pages and lift form fields.
-- **The page identity the analytics library holds is pinned, from the moment the container
-  loads.** The blocklist reaches *triggers*, and the analytics tag's own automatic page
-  view is turned off in the container's configuration, but neither reaches the events the
-  library **generates for itself**, an engagement event on unload above all, which answers
-  to no trigger and reads the live document at the moment it sends. So a container loaded
-  on a marketing page and then client-navigated into a private one names that private
-  page; on a child's page that is the child's record id, and the page title can be the
-  child's name. The app therefore pins `page_location` and `page_title` through a `set`
-  command, whose values are **sticky** — they stand until the next pin replaces them.
+**Nothing before a yes.** Before the banner is answered, and after a refusal, no tag, no
+cookie, no report. Google's "advanced" Consent Mode, which loads tags before an answer, is
+ruled out. The one load-bearing thing in the loader is its order: the Consent Mode default
+(everything denied), then the granted update, then the container script — a tag that fires
+before it has read a consent state assumes it may store. All four signals follow marketing,
+`analytics_storage` included: `analytics` covers Vercel's cookieless counting alone.
 
-  **The pin is not a report, and is deliberately not gated like one.** It goes in as soon
-  as the container has loaded, on the marketing path and the vetted query that authorised
-  that load, *before* the checks that decide whether a page view may still be sent: the
-  library will hold *some* page, and the only alternative to one we chose is the live
-  document. The cost — engagement time on a private page attributed to the marketing page
-  the visitor came from — is the right way round. The location keeps its vetted query,
-  since the campaign keys and click ids are what the allowlist exists to let travel; the
-  title is a fixed string, because `document.title` can still be the *previous*, private
-  page's. Pinning the same fields in the container's configuration settings does **not**
-  work: they are ignored for the generated events, which was tested on the wire.
-- **`Referrer-Policy: strict-origin`** site-wide (set in `next.config.ts`), so a
-  same-origin navigation — from a reset link to the login page, say — cannot hand the next
-  document a referrer carrying the token.
-- **An event is pushed only while the address bar still shows the page that authorised
-  it, with an allowed query** — the paragraphs below.
+## The two CSP shapes
 
-**A page view is never queued for a script to replay.** It waits for the container to
-load, then re-reads the address bar: the tab must still be on the page that authorised the
-report, and the query must carry only campaign keys, the platforms' click ids, the shop's
-own filter state, or a `redirect` whose value is itself a reportable marketing page. The
-second check keeps `/login?redirect=/parent/gamers/<id>` — the proxy's bounce for a
-signed-out parent — from ever being reported; it also runs before the container is loaded,
-so such a page never has its code in it. The vendor globals hold the same line one step
-later: a vendor's own stub replays a report made before its library arrived against
-whatever URL the tab shows *then*, while ours drop it if the tab has left the page it was
-made on.
+**The proxy issues each document one of two policies, and the gate never loads the
+container in a document that did not get the open one.**
 
-**`redirect` is the one key judged by its value.** It travels only when the value, resolved
-through `resolveInternalPath()` and matched on its locale-stripped internal path, is itself
-a marketing page whose own query passes the plain list — so the register and login pages a
-parent reaches from a product page or a landing page's guide are reported, and the proxy's
-bounce is not. A `redirect` inside a `redirect` refuses rather than being followed, and
-every occurrence of a repeated one is checked. The value must already be in the canonical
-form it is matched in — handed back unchanged by the URL parser, with no empty path segment
-and no `%` in its path — because a vendor library reports the raw address, so a dot
-segment, a backslash or an encoded slash that a rewriting would turn into a marketing page
-refuses.
+- **Open**, for a request whose viewer and page pass the scope rule: production
+  `script-src` adds `'unsafe-eval'` (Tag Manager's Custom JavaScript variables need it),
+  and the image, connect, frame, style and font lists name every host the approved
+  platforms use, Tag Manager Preview and Reddit's configuration host included.
+- **Strict**, for everyone else and for any response issued before the role is known: no
+  `'unsafe-eval'` and no ad host at all.
 
-**The query allowlist is one list for every platform, so each platform's click id reaches
-all of them.** A page reached from a Reddit ad loads Meta's tag too, and it sees `rdt_cid`
-in the address, exactly as Reddit sees `fbclid` and `gclid`. That is accepted: a click id
-is an opaque token naming one ad click, the visitor has allowed marketing for every
-platform at once, and a per-platform list would split one gate into several for no
-protection a reader could name.
+**Consent is deliberately not part of the choice.** A visitor accepts inside a document
+whose policy was already issued, and the container then loads in that same document. A
+document's policy cannot change, so a strict document stays without the container even
+after a client-side navigation onto a page that would have qualified. The proxy tells the
+root layout which shape the document got through a request header, and strips any copy the
+client sent.
 
-**Any other event may sit in the container's queue**, because what makes a page view unsafe
-to queue is not its payload but its *permission* — whether the tab is still on the page
-that authorised it, an answer that expires. Every other event states its page as a field
-of its own, so it is still a true statement whenever the container gets to it.
+**The container's loader script carries the request's nonce.** Under `'strict-dynamic'` the
+container's external scripts are trusted because trusted code inserted them, but an inline
+script — a Custom HTML tag — still needs a nonce, and Tag Manager copies it from its own
+loader element.
+
+**The open shape's host lists are the one technical limit left on where container code can
+send data, and it is weak by design**: a publisher can send to their own account on an
+approved host. The design rests on trusting whoever can publish, so a compromised publisher
+account is equivalent to a compromised admin account for every consenting parent.
 
 ## What the container is pushed
 
-**`dataLayer` carries the whole funnel, complete enough that a tag can be built on any step
-without a change here** (`src/lib/gtm-events.ts` has the names and why each):
+This `dataLayer` contract is what the ad team builds on (`src/lib/gtm-events.ts` has the
+names and why each).
 
-- `page_view` — one per marketing page *reached*: a re-render is not a view, and coming
-  back to a page after another one is;
-- `view_item` — a product page showed its product, once per product page reached, once the
-  product has been read; it loads the container itself if the page view has not yet;
-- `add_to_cart` — the click into the sign-up flow from a product's page (below);
-- `sign_up` — a parent account was created;
-- `child_added` — a parent added a child from a product's sign-up panel, advertised or
-  not; one added anywhere else — the family's own pages — pushes nothing, since the
-  container never loads there, and is reported by our servers alone;
-- `enrolment` — a seat or a queue place was taken, with `outcome` saying which;
-- `begin_checkout` — the parent was handed to Stripe.
+| Push | Fields |
+|---|---|
+| Loader | consent default, consent update, `gtm.start`, then the script |
+| Parent identity | `user_data`, once per document, before its first event (below) |
+| Reset, before every event | `ecommerce`, `meta`, `meta_event`, `reddit_event`, `reddit_custom_event_name` set to null — the container's model keeps what it was last told |
+| Every event | `event`, `event_id`, `page_path`, and the vendor names `meta_event` / `reddit_event` (`reddit_custom_event_name` on the one custom event) |
+| `page_view` | every eligible page reached; a re-render is not a view |
+| `view_item` | `ecommerce`, `meta`, `advertised` |
+| `add_to_cart` | `ecommerce`, `meta`, `advertised` — the click into the sign-up flow from a product page, the platforms' checkout start |
+| `sign_up`, `child_added` | `ecommerce` and `meta` only when the server's report names an advertised product, otherwise `ecommerce: null`; no `advertised`, since the server reports every one |
+| `enrolment` | `ecommerce`, `meta`, `advertised`, `outcome` (`enrolled` or `waitlisted`) |
+| `begin_checkout` | as `enrolment`, `outcome: sent_to_checkout` — handed to Stripe; analytics only, no vendor names |
+| `purchase` | the paid product with its value and currency |
 
-- **Every push names its page as `page_path`, the internal path** — locale prefix removed
-  and the slug untranslated, with the record's own id kept — so one row covers every
-  language's slug while one product is still one page, and a view and the enrolment that
-  followed it meet in one funnel.
-- **Every push carries its own `event_id`**, the key each platform deduplicates a browser
-  event against its server twin by (next section). Minted per push, never per page: a
-  second view of a page is a second event.
-- **Every product event names its product in GA4's `ecommerce` shape**, built from the same
-  facts as the server reports' fields, plus the same product as `meta`, the object Meta's
-  template takes whole (Reddit's reads `ecommerce` itself), and **is pushed for every
-  product with `advertised` beside it**. Analytics counts them all; an advertising tag fires only where `advertised`
-  is `true`. A `sign_up` and a `child_added` carry no `advertised`: each names a product
-  only when the server's report of it would, so its tag fires on every one. A queue place, a lead and a child
-  added carry no value, on this side as on the server's.
-- **Every push is preceded by `{ ecommerce: null, meta: null }`.** The container merges
-  pushes into one model that keeps what it was last told, so without the reset an event
-  leaving a field out reads the previous event's — a queue place priced at the view before
-  it.
+- **`event_id` is minted per push**, and is the key each platform deduplicates a browser
+  event against its server copy by. A second view of a page is a second event.
+- **`page_path` is the internal path**: locale stripped, slug untranslated, ids kept, so one
+  page is one row in every language.
+- **The vendor names come from the same table the server reports use**, so a tag never types
+  an event name by hand and the browser and server cannot use two words for one moment.
+- **Every product is pushed, with `advertised` beside it.** Products we do not advertise
+  (municipality clubs, anything invoiced off-platform) are `advertised: false`, so analytics
+  counts them and an ad tag can skip them. `meta` is the same product in the shape Meta's
+  tag takes whole. A queue place, an account and a child added carry no value.
 
-**The checkout start is a click.** A parent on a product's page who clicks into the sign-up
-flow — the create-an-account link while signed out, or the button that enrols while signed
-in — pushes `add_to_cart`, for a free product exactly as for a paid one, once per product
-page reached however many times they click or retry. Joining a waitlist is not one, and
-neither is signing in. The click usually navigates, so the push is made inside the click
-handler while the address bar still shows the product page, or not at all, and it never
-loads the container or holds up the navigation.
+**`user_data` holds three platform-shaped objects of the signed-in parent's own details**:
+`meta` (`em`, `ph`, `fn`, `ln`, `ct`, `country`, `external_id`), `reddit` (`email`,
+`phone_number`, `external_id`) and `google` (`sha256_email_address`, `sha256_phone_number`,
+and `address` with `sha256_first_name`, `sha256_last_name` and plain `city` and `country`,
+the form Google asks for). Every other value is SHA-256 of the platform's own normalised
+form, computed by `src/lib/ad-identity.ts`, which the server reports share — so the browser
+and server send identical hashes. The platforms normalise differently (Reddit strips the
+dots and the `+` alias from every address, Google the dots from a Gmail address only, Meta
+neither), and none may be "fixed" to match another. Events pushed while it is being built
+wait for it, in order. An anonymous visitor gets none.
 
-**A checkout start counts attempts, not people, and that is accepted.** The once-per-page
-memory dies with the document, and every sign-in ends in a full load, so a parent who
-creates an account and comes back to enrol is two checkout starts for one sign-up, and so
-is one who abandons Stripe and retries; each has its own id, so the platforms keep both.
-The enrolment is still reported exactly once, and that is the number a campaign is judged
-on. Once per person would need storage of our own that the withdrawal sweep then has to
-clear — not worth building unless someone bids on checkout starts as a figure in itself.
+**A checkout start counts attempts, not people, and that is accepted.** It is pushed once
+per product page reached, so a parent who creates an account and comes back to enrol, or
+abandons Stripe and retries, is two. The enrolment is still reported once, and that is the
+number a campaign is judged on.
 
 ## What our servers report
 
-Through Meta's and Reddit's Conversions APIs, each sent after the response has gone out so
-it can neither delay nor fail what the family asked for:
-
-- **an account was created** — a lead (Meta's `Lead`, Reddit's `LEAD`): someone reachable
-  who has committed to nothing, naming the product whose page the sign-up started from
-  when that was an advertised product's page;
-- **a child was added** — every child a parent adds, from wherever (Meta's custom
-  `ChildProfileCreated`, and Reddit's custom event of the same name): past the account,
-  short of a seat. Like the lead, it names a product only when there is an advertised one
-  to name: a product's sign-up panel sends the product's id with the create, and the
-  report names that product, unpriced, when its row is one we advertise; no id (any add
-  outside a product's sign-up panel, on the family's own pages), an unknown product or an
-  unadvertised one sends the report without a product. It says nothing about the child;
-- **an enrolment** — a seat or a place in a queue (Meta's `CompleteRegistration`, Reddit's
-  `SIGN_UP`), carrying which of the two it was to Meta. Reddit's event has no field for
-  it, so Reddit tells the two apart only by the missing value on a queue place;
-- **the browser's three moments** — the page view, the product view and the checkout start
-  (Meta's `PageView`, `ViewContent` and `InitiateCheckout`; Reddit's `PAGE_VISIT`,
-  `VIEW_CONTENT` and `ADD_TO_CART`), as server twins of the pushes. Once a push has gone
-  out the browser posts it, id and all, to `/api/page-events` — a product event only for an
-  advertised product — so a browser that blocked a vendor's library still has the event
-  arrive, and one that let it through is counted once.
-
-**Every server report shares its id with the browser's push.** For the lead, the child
-added and the enrolment, the browser mints the id, sends it in the body of the request that commits the
-action, and pushes under it once the route has answered; absent, the server mints its own.
-A child added outside a product's sign-up panel still sends one — the dialog mints it on
-every create — though no push shares it there. For the three twins it is required, since a
-twin with no push to match is nothing. The
-server hands it to Meta as `event_id` and to Reddit as `conversion_id`. It is validated as
-a UUID and used for nothing else: the worst a forged one can do is make a platform discard
-one of that client's own events.
-
-**The page-event route trusts nothing in the body and re-applies every gate** from what the
-server can see: the request's consent cookie, a session that is not a gamer's (a session
-whose role cannot be read is refused), a marketing page whose query may travel — and for a
-product event, an advertised product on its own shop page, read from its row. It answers
-`204` at once whatever happened, so neither its status nor its timing says whether anything
-was reported.
-
-**A route reports once, to every platform at once** (`src/lib/ad-conversions.server.ts`),
-with the product already described in each platform's fields; each platform's reporter
-applies its own switch and the consent gate and swallows its own failures, so one platform
-refusing or switched off leaves the other's report untouched. A new platform is added
+Through Meta's and Reddit's Conversions APIs; Google gets nothing from our servers. The same
+moments, under the same `event_id`, so each platform counts a browser event and its server
+copy once. **A route reports once, to every platform at once**
+(`src/lib/ad-conversions.server.ts`); each platform's reporter applies its own switch and
+the consent gate, so one failing leaves the other untouched. A new platform is added
 there, never at a call site.
 
-Handing a parent to Stripe is reported to neither platform from either side: its checkout
-start is the earlier click, and a second report would count every paid attempt twice.
-Analytics still hears it, as `begin_checkout`. A completed purchase is reported nowhere
-today; when it is, it belongs on the server, from the payment webhook — the only place that
-knows money arrived.
+- **Committed outcomes** — an account created, a child added, an enrolment or waitlist
+  place — are reported by the route that commits them, after the response, under the id the
+  browser sent with the request.
+- **The browser's three moments** — page view, product view, checkout start — are posted by
+  the browser as twins to `/api/page-events`, which trusts nothing in the body and re-applies
+  every gate from what the server can see: the consent cookie, the role, the scope rule, and
+  for a product event an advertised product read from its row. It always answers 204, so
+  neither its status nor its timing says whether anything was reported.
+- **A twin does not depend on the container** (owner's ruling, 2026-11-30: the banner
+  answer is the answer). It is sent whenever the gate holds, so a blocker that stops Tag
+  Manager does not stop the server copy.
+- **A twin is held until the vendors' browser-id cookies exist, a few seconds pass, or the
+  page is hidden**, because a twin sent before the vendor script has written its cookie
+  reaches the platform without a browser id. A click about to navigate sends at once.
 
-Every event naming a product names it in Meta's standard product fields and in Reddit's,
-built from one place so they cannot describe one product two ways: its id, its English name
-whatever the visitor's locale, its topic as the category — an enum value, stable across
-renames, and the axis a campaign is run per — and the price the family pays with its
-currency, zero for a free product. A paid product with no price in the currency states no
-value at all rather than a guessed one. **A queue place, a lead and a child added carry
-no value**, dropped
-in the server report itself whatever the caller passed, because nobody has paid or committed
-to pay and a priced queue would train a campaign to count a full product's waitlist as
-revenue.
+**Every report is gated on the request's own consent cookie**, so a report for someone who
+refused is impossible rather than unlikely. **What identifies a person, exhaustively:** the
+user agent, the IP, the platform's own browser and click cookies (Meta's `_fbp` and `_fbc`,
+Reddit's `_rdt_uuid` and `_rdt_cid`, each sent only to its own platform) with the kept click
+id as fallback (the attribution cookie, below), and for a signed-in parent their hashed
+details — to Meta all seven keys, to Reddit email and account id. Reddit has no name or town
+fields, and the phone stays out of Reddit's server payload until its field name is confirmed
+from Reddit's own API reference; the browser `user_data` does carry it. Nothing about a
+child. The privacy policy describes each platform's set; adding a field is a privacy-policy
+edit.
 
-**Which product a lead names comes from the register page's own `?redirect=`**, the product
-page the visitor left to create an account. Both forms send it in the registration body —
-the password form from its address, the finish page of a Google sign-up from the intent it
-carried across the round trip — and the server treats it as untrusted: resolved through
-`resolveInternalPath()`, matched on its locale-stripped internal path, accepted only as a
-shop product page, and read through the anon client after the response has gone out.
-Anything else — no redirect, another page, an unknown or unadvertised product, a failed
-read — sends the lead without a product, and never touches the registration. The lead's
-`event_source_url` stays the register page, which is where the account was created.
+**One failed report is logged and dropped.** No retry, because retrying would mean storing
+the IP and cookies.
 
-**A child added is reported from the page the dialog was opened on, stated by the caller.**
-From a product's sign-up panel, that product's public page, whether or not the report
-names the product — so an unadvertised product's id still reaches a platform in the
-source path, as it does in the panel's `child_added` push, which fires for every panel
-add. That is accepted: a product id is not sensitive, and the product's fields are
-withheld for campaign noise, not secrecy. Any add outside a panel — the family's own
-pages — is reported under the dashboard's fixed path — **the one
-private path a server report may name**: a fixed path with no id in it names nobody,
-where a private page's address in general can name a child, so it is never one derived
-from a request or carrying a record. The browser side keeps the stricter rule: the
-container never loads on a private page, so it never reports one.
+**The purchase is reported when the parent lands back on the confirmation page from
+Stripe**, because that request carries consent, cookies, IP and user agent and nothing has
+to be stored; the payment webhook's request carries none of them. The page asks a
+customer-only route, which requires consent first, checks the caller's own settled booking,
+and claims the booking once (a timestamp only the service role writes). Only the first claim
+reports, and only then does the browser push, so a reload or a later visit counts nothing
+twice; bookings settled before the feature existed are marked claimed. A claimed paid seat
+sends two events: `purchase` (with value and currency) and `enrolment` (`enrolled`), so a
+registration count includes paying families. Both ids are derived on both sides — the
+booking's id for the purchase, the seat's for the enrolment — never sent by the client. The
+value is the product's price in the booking's currency (per month for a club), the same value
+the other events state, not the amount charged. A parent who pays and closes the tab before
+returning is not reported; that is accepted.
 
-Each server report is gated on the **request's own consent cookie**, so a report for
-someone who refused marketing is impossible rather than unlikely. Products we do not
-advertise — a municipality club, or anything invoiced off-platform — have their product
-fields refused **by the product row, never by the URL it was reached from**, because a
-campaign optimised on them is optimised on noise; their id may still travel in a child
-added's source path, as above. The lead, child-added and enrolment
-routes are customer-only, so a gamer cannot reach one; the page-event route makes its own gamer check.
+**Every event naming a product names it in each platform's fields from one place**: its id,
+its English name whatever the locale, its topic as the category, and its price with the
+currency. **A queue place, a lead and a child added carry no value**, dropped in the server
+report whatever the caller passed, because a priced queue would train a campaign to count a
+full product's waitlist as revenue. Unadvertised products have their product fields refused
+by the product row, never by the page they were reached from.
 
-**What identifies a person in a server report, exhaustively:** the user agent, the IP the
-request arrived from, the platform's own browser and click cookies if the browser carries
-them (Meta's `_fbp` and `_fbc`, Reddit's `_rdt_uuid` and `_rdt_cid` — each platform is sent
-only its own) or, where the click cookie is missing, that platform's click id kept in our
-attribution cookie (Meta's in the `_fbc` format, `fb.1.<landing ms>.<fbclid>`; Reddit's as
-the link carried it; where Meta has both, the later click is sent) — and, **on the lead,
-the child added and the enrolment only**, a SHA-256 hash of the parent's own account email and a SHA-256 hash of the parent's own account id
-(`external_id`), both hashed on our server, so neither the address nor the id is ever sent
-or logged, and never a gamer's. **The three page-event twins carry no account, even from a
-signed-in parent**: they tell a platform that a browser reached a page or a product, never
-that an identifiable parent did, which the privacy policy does not describe.
+## Adding an ad platform
 
-**The two platforms canonicalise the email differently before hashing**: Meta trims and
-lowercases; Reddit also removes every dot from the local part and drops everything from a
-`+` on, so one address hashes to two different values and neither may be "fixed" to match
-the other. The address is sent whether or not it has been verified; that is standard
-practice and accepted as such. The id hash is the same on every report for that account, so
-each platform can join one parent's leads, children added and enrolments across visits and
-devices. With the product fields, that tells the platform which product an identifiable
-parent signed up for, opened an account from, or was signing up for when they added a
-child. No
-name, and nothing about a child beyond that — the child-added event says only that this
-parent added one, never their name, age, account or its id, how many there are, or
-anything else. The privacy policy's entry for each platform says
-this in plain words; adding a field is a privacy-policy edit.
+**Adding one is engineering work, once (owner's ruling, 2026-11-30); then its dashboard and
+Tag Manager hold the controls.** Nothing else joins the places it touches:
+
+- the privacy policy names the recipient, in every locale (inside the existing purpose that
+  does not bump the consent version — below);
+- its hosts join the open CSP shape in `src/proxy.ts`;
+- its cookie prefixes and storage keys join the withdrawal sweep;
+- with a server API, a reporter joins the fan-out and its match keys join
+  `src/lib/ad-identity.ts` and `user_data`;
+- its event names join the vendor-name table.
+
+## What the ad team is told
+
+- It is an ordinary container: Preview and Tag Assistant work.
+- Use the pushed `event_id` as Meta's `eventID` and Reddit's `conversionId`, and the pushed
+  vendor event names, or every event counts twice.
+- Use `user_data` for manual advanced matching, and leave automatic matching off.
+- The app pushes a `page_view` on every page and pairs it with a server copy, so a tag that
+  also reports history changes by itself — Meta's automatic page views on navigation, GA4's
+  enhanced-measurement page views — double-counts.
+- A tag for a company the privacy policy does not name is raised with us first.
+- Who can publish, and two-step verification, are settings of the Tag Manager account, which
+  the repository cannot see; the account's administrator owns them.
 
 ## The answer tally
 
@@ -334,14 +219,15 @@ analytics runs only for a visitor who allowed it, and a refusal sends nothing an
 neither can say how often the banner is accepted. So a device's answer is posted to our own
 `/api/consent-answers`, which counts it: per UTC day, per answer — all, analytics only,
 marketing only, none — per page, a number. The page is the locale-stripped internal path
-when the marketing-page helpers accept it, never the query, and no page otherwise; the
-route vets it from the body itself and trusts nothing else in it.
+when it is one of the public marketing pages (`src/lib/marketing-pages.ts`, a list that
+exists for this tally alone, and feeds a partner API and admin analytics), never the query,
+and no page otherwise; the route vets it from the body itself and trusts nothing else in it.
 
 **It is the one request a refusal makes, and that is fine (owner's ruling, 2026-11-06).**
-It carries the answer and the path, no cookies, and nothing that identifies anyone, and the table holds
-no IP, user agent, cookie, session or account, so the tally needs no consent of its own.
-The privacy policy says so in a sentence. A field added to it that could single out a
-visitor ends that ruling.
+It carries the answer and the path, no cookies, and nothing that identifies anyone, and the
+table holds no IP, user agent, cookie, session or account, so the tally needs no consent of
+its own. The privacy policy says so in a sentence. A field added to it that could single out
+a visitor ends that ruling.
 
 **Only a device's first answer counts**: one given while the consent cookie holds no answer
 we can act on, so an answer to an older version of the question counts again. It is judged
@@ -369,10 +255,9 @@ clears nothing: Vercel's components leave their scripts installed when they unmo
 only a new document stops them, while the advertising scripts' state belongs to marketing,
 which is unchanged.
 
-**There is deliberately no way to tell a running container that the answer grew**, and it
-is worth knowing why rather than adding one back. The container loads on marketing and
-reads no other purpose, so a document with it running has nothing left to tell it: the one
-change it could need to hear is marketing taken away, which is the paragraph above.
+**There is deliberately no way to tell a running container that the answer grew.** The
+container loads on marketing and reads no other purpose, so the one change it could need to
+hear is marketing taken away, which is the paragraph above.
 
 Two things about the cookies. They are walked across every domain the page could have set
 them on, because the vendors may write on the registrable domain rather than on the page's
@@ -427,17 +312,16 @@ for a signed-in gamer, or for a session whose role is unknown.
 
 **The click ids are there for one reader: each platform's server report.** A vendor's
 library turns its platform's click id into its own click cookie only if it loads while the
-id is still in the address bar, and it loads only once marketing is granted, on a marketing
-page — so a parent who answers the banner a few pages after landing would otherwise convert
-with no click on record. The report sends the vendor's own cookie where there is one and the
-kept id where there is not, and never the other platform's. Meta's report, holding both,
-sends whichever records the later click: a visitor landing from a new ad has the new id
-kept before the pixel has rewritten `_fbc`, and the old cookie beside a page address
-carrying the new click reads to Meta as a modified `fbclid`. Reddit's sends its own cookie
-first, unchanged. A click id is never stored on
-an account or a booking and never reaches Klaviyo. Google's `gclid` is not kept, because no
-server report reads it. Keeping the click ids is newer than counsel's ruling on the tag and
-has not had a legal review of its own (`src/lib/utm.ts`).
+id is still in the address bar, and it loads only once marketing is granted — so a parent
+who answers the banner a few pages after landing would otherwise convert with no click on
+record. The report sends the vendor's own cookie where there is one and the kept id where
+there is not, and never the other platform's. Meta's report, holding both, sends whichever
+records the later click: a visitor landing from a new ad has the new id kept before the
+pixel has rewritten `_fbc`, and the old cookie beside a page address carrying the new click
+reads to Meta as a modified `fbclid`. Reddit's sends its own cookie first, unchanged. A
+click id is never stored on an account or a booking and never reaches Klaviyo. Google's
+`gclid` is not kept, because no server report reads it. Keeping the click ids is newer than
+counsel's ruling on the tag and has not had a legal review of its own (`src/lib/utm.ts`).
 
 **The tag stands ahead of the click ids in the byte budget.** The tag is measured alone and
 dropped whole when it does not fit; each click id is added only into the room the tag
@@ -469,63 +353,9 @@ would not have taken it to cover. A further recipient *inside* a purpose that al
 covers it is a privacy-policy edit alone: the sentence the visitor agreed to is unchanged,
 and re-asking would put the banner back up to collect the same answer to the same words.
 
-## Constraints on whoever configures the container
-
-The Tag Manager UI is edited in a web form, with no review, no deploy and nothing in git.
-The fences above are what this repository enforces; everything below is a promise the app
-makes that only the person configuring the container can keep, so each one has to reach
-the marketing team in whatever setup instructions they are sent.
-
-- **Only Meta's and Reddit's official gallery templates.** Any template is admitted, a
-  hand-written one or a third vendor's included, and the policy bounds what it can load and
-  where it can send, not what it reads off the page. A further vendor is a privacy-policy
-  edit and a change to the policy, never a tag added in the UI.
-- **Each ad tag fires only on our Custom Event triggers** — `page_view`, `view_item`,
-  `add_to_cart`, `sign_up`, `child_added`, `enrolment` — **with `advertised` equal to `true`** on every
-  event that carries it. Analytics is pushed every product, municipality clubs included; a
-  campaign optimised on them is optimised on noise. `begin_checkout` feeds no ad tag: the
-  checkout start is `add_to_cart`.
-- **Meta's `eventID` and Reddit's `conversionId` come from the `event_id` Data Layer
-  Variable**, and **the pixel ids are the same as the server's**
-  (`NEXT_PUBLIC_META_PIXEL_ID`, `NEXT_PUBLIC_REDDIT_PIXEL_ID`). A platform deduplicates
-  only an event with the same id on the same pixel; either one wrong and every event
-  counts twice.
-- **`child_added` is a custom event on both tags, named exactly `ChildProfileCreated`** —
-  Meta's tag as a custom event, Reddit's as `Custom` with that custom event name. Every
-  other event is a standard one whose name the vendor fixes; this one is named by whoever
-  builds the tag, and a platform deduplicates only on the same name as well as the same
-  id, so any other spelling counts every child added twice.
-- **No advanced matching fields** on either tag — no email, phone or name. The policy's
-  promise is that only the lead, the child added and the enrolment carry an identifier, hashed on our
-  server; a tag sending one would put it on every page view. The globals keep the vendors'
-  *automatic* matching off; they cannot vet a field typed into a tag.
-- **Meta's "Meta-enabled CAPI" opt-in box stays unticked.** Our servers already report
-  every event to the Conversions API under the browser's id. What the box would add on top,
-  and what Meta would then receive, has not been worked out; it stays off until it has.
-- **Reddit's tag shows as failed in Tag Manager, and that is expected.** Its template's own
-  script injection is the request the policy refuses; the events still go out through the
-  generic library our Reddit global loads. Never use Reddit's "link your GTM container"
-  flow; build the tag by hand from the template. Linking grants Reddit publish rights on
-  the container, so a third party could change tags outside anyone's review.
-- **Turn off enhanced measurement's page views in the Analytics property.** Enhanced
-  measurement reports a page view on every history change from inside the analytics tag,
-  which the blocklist cannot reach. Left on, it reports every private page the visitor
-  walks to after the marketing page that loaded the container. It is the one setting that
-  can undo the whole design from a screen no code here can see.
-- **Google's tags take the page from the pushed field, never from the address bar.** Set
-  `page_location` and `page_path` on each from the `page_path` the app pushes. A tag left
-  to its default reads `document.location` at the moment it fires, and a push can outlive
-  a navigation. Meta's and Reddit's libraries read the address bar themselves and have no
-  such field, which is why every push is made while the address bar still shows the page
-  the push names.
-- **Blocked tag types and triggers silently never fire**, so nothing may be built on one.
-  A real need for one is a conversation and a change in the loader, never a workaround in
-  the UI.
-
 ## Reading what the platforms received
 
-Checking a change against the vendors' own screens goes wrong in the same few ways, so
-they are written down here.
+Checking a change against the vendors' own screens goes wrong in the same few ways.
 
 - **Neither destination is Sogverse's alone.** The Sogverse and Sogverse Staging streams
   are web data streams inside the **sog.gg - GA4** property, not properties of their own,
@@ -535,14 +365,9 @@ they are written down here.
   Google's tag holds events for several seconds and sends whatever it holds as the page
   unloads, so a push followed by a full-page navigation is delivered but not visible in the
   tab afterwards, and the collect endpoint answers `204` whether it counts a hit or
-  discards it. GA4's DebugView and Realtime are the evidence — on a new stream Realtime can
-  lag 15 to 25 minutes — and for the ad tags, Meta's Events Manager Test Events and
-  Reddit's Events Manager, where a browser event and its server twin show as one.
-- **GTM Preview and Tag Assistant cannot work here.** Preview adds a `gtm_debug` parameter
-  to the URL, and the query allowlist refuses any parameter it does not know before the
-  container is fetched, so a previewed page never loads the container. That is the
-  privacy gate doing its job. Admitting the parameter would leak nothing, but it widens a
-  deliberately narrow gate.
+  discards it. Tag Manager Preview, GA4's DebugView and Realtime are the evidence — on a new
+  stream Realtime can lag 15 to 25 minutes — and for the ad tags, Meta's Events Manager Test
+  Events and Reddit's Events Manager, where a browser event and its server twin show as one.
 - **The property carries an `Internal Traffic` data filter in Testing state.** No stream
   defines internal-traffic rules for it to match, so it changes nothing. Switched to
   Active, office traffic vanishes from the reports, which looks exactly like the site
