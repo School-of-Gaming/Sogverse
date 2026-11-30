@@ -1,11 +1,14 @@
 import { after } from "next/server";
+import { readAdProfile } from "@/lib/ad-account.server";
 import {
   reportAdConversion,
   type AdConversion,
 } from "@/lib/ad-conversions.server";
+import { NO_AD_ACCOUNT, type AdAccount } from "@/lib/ad-identity";
+import { reportablePage } from "@/lib/ad-source-page";
+import { roleMayBeTracked } from "@/lib/ad-tracking-scope";
 import { advertisedProductFor } from "@/lib/advertised-product.server";
 import { GTM_EVENTS } from "@/lib/gtm-events";
-import { reportableMarketingPage } from "@/lib/marketing-pages";
 import {
   pageEventBody,
   type PageEventBody,
@@ -15,46 +18,43 @@ import { createClient } from "@/lib/supabase/server";
 /**
  * POST /api/page-events
  *
- * **The server half of the browser's three moments** — a marketing page
- * reached, a product page's product shown, the click into the sign-up flow.
- * The browser decides each one and pushes it for the container's Meta and
- * Reddit tags; it then posts the same moment here under the push's own id,
- * and this reports it through each platform's Conversions API
+ * **The server half of the browser's three moments** — a page reached, a
+ * product page's product shown, the click into the sign-up flow. The browser
+ * decides each one, pushes it for the container's Meta and Reddit tags where
+ * the container loaded, and posts the same moment here under the push's own
+ * id; this reports it through each platform's Conversions API
  * (`@/lib/ad-conversions.server`): Meta's `PageView`, `ViewContent` and
  * `InitiateCheckout`, Reddit's `PAGE_VISIT`, `VIEW_CONTENT` and `ADD_TO_CART`.
  * Each platform counts the pair once, and a tag whose vendor library the
- * browser blocked still has its event arrive. A push that never went out — no
- * container, a gate shut — has no twin either: the browser posts only after
- * pushing.
+ * browser blocked still has its event arrive.
  *
  * **Nothing in the body is trusted; every gate the browser passed is passed
  * again here**, from what the server can see for itself:
  *
  *   - **marketing consent**, from this request's own consent cookie — decided
  *     by each platform's reporter, which already refuses without it;
- *   - **never a signed-in gamer.** Anonymous is fine and a signed-in non-gamer
- *     is fine; a session whose role cannot be read is refused, which is the
- *     browser's own rule and resolves the doubt the same safe way;
- *   - **a marketing page with a query that may travel**, checked on the stated
- *     page's locale-stripped internal path by the helpers the browser uses
- *     (`@/lib/marketing-pages`). The report's `event_source_url` is the
- *     trusted origin and that vetted page, never this request's URL or its
- *     Referer;
+ *   - **an anonymous visitor or a signed-in parent** (`roleMayBeTracked`),
+ *     read from the session cookie: a gamer, an admin, a gedu, claims that fail
+ *     to verify and a profile that cannot be read are all refused;
+ *   - **any page but a token page** (`carriesToken`), judged on the stated
+ *     page's raw pathname and query, which have to be an internal path already
+ *     in canonical form. The report's `event_source_url` is the trusted origin
+ *     and that page, query included, exactly as the address bar showed it —
+ *     the URL the browser's pixel names for the same moment — never this
+ *     request's URL or its Referer;
  *   - **for the two product events, an advertised product on its own page.**
  *     The page has to be the shop page of the product the body names, and the
  *     product is re-read as a stranger would read it; its fields come from
  *     that row, never from the body.
  *
+ * **A signed-in parent is named.** Their twin carries their account, hashed in
+ * each platform's form, like every other report about them; an anonymous
+ * visitor's carries none.
+ *
  * **One answer, whatever happened: 204, at once.** The gates and the report run
  * after the response, so neither its status nor its timing says whether
  * anything was reported, and a malformed body gets the same answer as a
  * refused one. The browser fires this and forgets it.
- *
- * **It names nobody.** No report from here carries an account — no hashed
- * address, no hashed account id — even when a parent is signed in: a twin
- * tells a platform that this browser reached a page or a product, never that
- * an identifiable parent did, which the privacy policy does not describe. The
- * session is read only to refuse a gamer.
  */
 export async function POST(request: Request): Promise<Response> {
   let raw: unknown;
@@ -86,15 +86,37 @@ async function reportPageEvent(
   request: Request,
   body: PageEventBody,
 ): Promise<void> {
-  const page = reportableMarketingPage(body.pagePath);
+  const page = reportablePage(body.pagePath);
   if (page === null) return;
 
-  if (!(await sessionMayBeReported())) return;
+  const account = await trackedAccount();
+  if (account === null) return;
 
   const conversion = await conversionFor(body, page.internalPath);
   if (conversion === null) return;
 
-  await reportAdConversion(request, conversion, { id: null, email: null });
+  await reportAdConversion(request, conversion, account);
+}
+
+/**
+ * The account a report from this session may carry: `NO_AD_ACCOUNT` for an
+ * anonymous visitor, the parent's own for a signed-in parent — or `null`, and
+ * nothing is reported.
+ *
+ * Read from the session cookie, never the body. Claims that fail to verify are
+ * not an anonymous visitor, and a profile that cannot be read throws: the one
+ * thing known about either is that it is somebody's account, which may be a
+ * child's.
+ */
+async function trackedAccount(): Promise<AdAccount | null> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.auth.getClaims();
+  if (error) return null;
+  const userId = data?.claims.sub;
+  if (!userId) return NO_AD_ACCOUNT;
+
+  const { role, account } = await readAdProfile(supabase, userId);
+  return roleMayBeTracked({ signedIn: true, role }) ? account : null;
 }
 
 /**
@@ -106,8 +128,7 @@ async function conversionFor(
   body: PageEventBody,
   internalPath: string,
 ): Promise<AdConversion | null> {
-  // The vetted page, as the address bar held it: the URL the browser's pixel
-  // reports for the same moment, so the two sides name one page.
+  // The vetted page, as the address bar held it, query and all.
   const sourcePath = body.pagePath;
   if (body.event === GTM_EVENTS.pageView) {
     return { event: "page_view", sourcePath, eventId: body.eventId };
@@ -127,29 +148,4 @@ async function conversionFor(
     sourcePath,
     eventId: body.eventId,
   };
-}
-
-/**
- * Whether anything may be reported for this session.
- *
- * Read from the session cookie, never the body. No session is an anonymous
- * visitor and may be reported. A session is refused when its claims fail to
- * verify, when its profile cannot be read, and when it is a gamer's — the
- * browser's gate, which reports nothing for anyone it cannot prove is not a
- * child. Every other role may be reported, and none is named.
- */
-async function sessionMayBeReported(): Promise<boolean> {
-  const supabase = await createClient();
-  const { data, error } = await supabase.auth.getClaims();
-  if (error) return false;
-  const userId = data?.claims.sub;
-  if (!userId) return true;
-
-  const { data: profile, error: profileError } = await supabase
-    .from("profiles")
-    .select("role")
-    .eq("id", userId)
-    .maybeSingle();
-  if (profileError || !profile) return false;
-  return profile.role !== "gamer";
 }

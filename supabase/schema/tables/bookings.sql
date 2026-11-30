@@ -20,6 +20,7 @@ CREATE TABLE public.bookings (
     checkout_closes_at timestamp with time zone,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     settled_at timestamp with time zone,
+    ad_purchase_reported_at timestamp with time zone,
     CONSTRAINT chk_bookings_currency CHECK ((currency = ANY (ARRAY['eur'::text, 'gbp'::text, 'usd'::text]))),
     CONSTRAINT chk_bookings_no_shape_is_settled_without_session CHECK (((purchase_shape IS NOT NULL) OR ((status = 'settled'::public.booking_status) AND (stripe_checkout_session_id IS NULL)))),
     CONSTRAINT chk_bookings_purchase_shape CHECK ((purchase_shape = ANY (ARRAY['subscription_monthly'::text, 'single_payment'::text, 'free'::text, 'external'::text]))),
@@ -137,6 +138,13 @@ COMMENT ON COLUMN public.bookings.checkout_closes_at IS 'When the Checkout Sessi
 --
 
 COMMENT ON COLUMN public.bookings.settled_at IS 'When the booking left pending.';
+
+
+--
+-- Name: COLUMN bookings.ad_purchase_reported_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.bookings.ad_purchase_reported_at IS 'When the purchase in this booking was claimed for reporting to the advertising platforms, or NULL while it has not been. Set once, by the purchase-events route on the service role, with an UPDATE that matches only a NULL value, so of any number of requests for one booking exactly one reports. Set to settled_at for every booking that had left pending before reporting existed, so no earlier purchase can be reported as new. A booking with no Checkout Session is never claimed: the route reads the booking by its session.';
 
 
 --

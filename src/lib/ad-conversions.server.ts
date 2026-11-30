@@ -1,7 +1,8 @@
 import "server-only";
+import type { AdAccount } from "@/lib/ad-identity";
 import type {
   AdvertisedProductDetails,
-  ConversionAccount,
+  PricedProductDetails,
   ReportedEnrolmentOutcome,
 } from "@/lib/marketing-events";
 import { reportMetaConversion } from "@/lib/meta-conversions.server";
@@ -31,11 +32,20 @@ import { reportRedditConversion } from "@/lib/reddit-conversions.server";
  * report are one conversion to each platform. Absent, one is minted here, once
  * for every platform. It is untrusted input and is only ever a dedup key.
  *
- * The last three are the browser's own moments — a marketing page reached, a
- * product page's product shown, the click into the sign-up flow — reported
- * here as the server twins of the pushes the browser has already made
- * (`/api/page-events`). They always carry the browser's id, since a twin with
- * no browser event to match has nothing to be the twin of.
+ * A `purchase` is a paid seat, reported beside that seat's `enrolment` from
+ * the confirmation page the parent lands on after paying
+ * (`/api/purchase-events`). Its product always states the price, and its id
+ * is the booking's own, which the browser's push of it shares.
+ *
+ * The last three are the browser's own moments — a page reached, a product
+ * page's product shown, the click into the sign-up flow — reported here as the
+ * server twins of the pushes the browser has already made (`/api/page-events`).
+ * They always carry the browser's id, since a twin with no browser event to
+ * match has nothing to be the twin of.
+ *
+ * `account` is the parent the report is about — the one the request acts as,
+ * never a child or a participant — read whole by `readAdProfile()`, and every
+ * event kind carries it; `NO_AD_ACCOUNT` for an anonymous visitor.
  */
 export type AdConversion =
   | {
@@ -52,6 +62,12 @@ export type AdConversion =
       eventId?: string;
     }
   | {
+      event: "purchase";
+      product: PricedProductDetails;
+      sourcePath: string;
+      eventId: string;
+    }
+  | {
       event: "page_view";
       sourcePath: string;
       eventId: string;
@@ -66,7 +82,7 @@ export type AdConversion =
 export async function reportAdConversion(
   request: Request,
   conversion: AdConversion,
-  account: ConversionAccount,
+  account: AdAccount,
 ): Promise<void> {
   const eventId = conversion.eventId ?? crypto.randomUUID();
   await Promise.all([
@@ -109,6 +125,13 @@ function forPlatform<Platform extends keyof AdvertisedProductDetails>(
       };
     case "page_view":
       return { event: conversion.event, sourcePath, eventId };
+    case "purchase":
+      return {
+        event: conversion.event,
+        product: conversion.product[platform],
+        sourcePath,
+        eventId,
+      };
     case "product_view":
     case "checkout_start":
       return {

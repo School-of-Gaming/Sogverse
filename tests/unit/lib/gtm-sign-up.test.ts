@@ -7,9 +7,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
  * throw, because it sits inside the registration's own submit handler.
  */
 
-const armed = vi.hoisted(() => ({ value: true }));
-vi.mock("@/lib/gtm", () => ({ isGtmArmed: () => armed.value }));
-
 const read = vi.hoisted(() => ({
   from: vi.fn(),
   eq: vi.fn(),
@@ -45,7 +42,6 @@ const ROBLOX_CLUB = {
 };
 
 beforeEach(() => {
-  armed.value = true;
   read.result = { data: ROBLOX_CLUB, error: null };
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
@@ -68,13 +64,6 @@ describe("gtmSignUpProduct", () => {
       ],
     });
     expect(read.eq).toHaveBeenCalledWith("id", PRODUCT_ID);
-  });
-
-  it("reads nothing when no container is coming to take the push", async () => {
-    armed.value = false;
-
-    await expect(gtmSignUpProduct(`/shop/${PRODUCT_ID}`)).resolves.toBeNull();
-    expect(read.from).not.toHaveBeenCalled();
   });
 
   it.each([

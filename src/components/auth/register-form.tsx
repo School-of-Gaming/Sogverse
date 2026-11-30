@@ -12,7 +12,7 @@ import { PasswordInput } from "@/components/ui/password-input";
 import { Field } from "@/components/ui/field";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader } from "@/components/ui/card";
 import { getClient } from "@/lib/supabase/client";
-import { pushGtmEvent } from "@/lib/gtm";
+import { useAdEventPush } from "@/components/consent/google-tag-manager";
 import { GTM_EVENTS } from "@/lib/gtm-events";
 import { gtmSignUpProduct } from "@/lib/gtm-sign-up";
 import { SUPPORT_EMAIL } from "@/lib/constants/brand";
@@ -76,6 +76,7 @@ export function RegisterForm({
   const { redirect, safeRedirect, status, navigateAfterAuth } =
     useAuthRedirect(redirectParam);
   const { freezeUntilNavigation, unfreezeAuthState } = useAuth();
+  const adEvents = useAdEventPush();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -139,7 +140,9 @@ export function RegisterForm({
       // shares it; and the product that push names, read beside the post
       // rather than after it.
       const eventId = crypto.randomUUID();
-      const signUpProduct = gtmSignUpProduct(safeRedirect);
+      const signUpProduct = adEvents.isOpen
+        ? gtmSignUpProduct(safeRedirect)
+        : Promise.resolve(null);
       const response = await fetch("/api/auth/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -177,10 +180,9 @@ export function RegisterForm({
       // on its own schedule, and that is fine: the tag sends whatever it is
       // holding as the page unloads.
       //
-      // No consent check belongs at this call site. `pushGtmEvent` decides for
-      // itself whether the container was ever armed, and a second opinion here
-      // could only disagree with it.
-      pushGtmEvent({
+      // No consent check belongs at this call site: the push is behind the
+      // advertising gate, and a second opinion here could only disagree with it.
+      adEvents.push({
         event: GTM_EVENTS.accountCreated,
         event_id: eventId,
         ecommerce: await signUpProduct,

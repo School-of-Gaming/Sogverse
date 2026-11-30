@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field } from "@/components/ui/field";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader } from "@/components/ui/card";
-import { pushGtmEvent } from "@/lib/gtm";
+import { useAdEventPush } from "@/components/consent/google-tag-manager";
 import { GTM_EVENTS } from "@/lib/gtm-events";
 import { gtmSignUpProduct } from "@/lib/gtm-sign-up";
 import { ROUTES } from "@/lib/constants/routes";
@@ -217,6 +217,7 @@ function ParentCompletion({
   const c = useTranslations("common");
   const locale = useLocale();
   const { navigateAfterAuth } = useAuthRedirect(redirect);
+  const adEvents = useAdEventPush();
   const [firstName, setFirstName] = useState(initialFirstName);
   const [lastName, setLastName] = useState(initialLastName);
   const account = useParentAccountFields();
@@ -250,7 +251,9 @@ function ParentCompletion({
       // The `sign_up` below and the route's lead share this id, and the product
       // that push names is read beside the post — as on the register form.
       const eventId = crypto.randomUUID();
-      const signUpProduct = gtmSignUpProduct(redirect);
+      const signUpProduct = adEvents.isOpen
+        ? gtmSignUpProduct(redirect)
+        : Promise.resolve(null);
       const response = await fetch("/api/auth/complete-registration", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -280,7 +283,7 @@ function ParentCompletion({
 
       // The register form's event, from the register form's page: this is the
       // same account creation, finished on a second page.
-      pushGtmEvent({
+      adEvents.push({
         event: GTM_EVENTS.accountCreated,
         event_id: eventId,
         ecommerce: await signUpProduct,

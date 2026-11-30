@@ -23,6 +23,7 @@ import {
   type ConsentState,
 } from "@/lib/consent";
 import { sendConsentAnswer } from "@/lib/consent-answers";
+import type { DocumentAdScripts } from "@/lib/gtm";
 import {
   attributionCookieAfterLanding,
   UTM_COOKIE_MAX_AGE_SECONDS,
@@ -48,6 +49,14 @@ interface ConsentContextValue {
   open: () => void;
   /** Record an answer. Writes the cookie; see the withdrawal note below. */
   choose: (purposes: ConsentPurposes) => void;
+  /**
+   * Set when the proxy issued this document for the advertising scripts — its
+   * viewer and its address allowed them, so its CSP admits them — with the
+   * nonce the container's script carries; `null` otherwise. Fixed for the
+   * document's life: a client navigation onto another page does not change
+   * what the document was issued with.
+   */
+  adScripts: DocumentAdScripts | null;
 }
 
 const ConsentContext = createContext<ConsentContextValue | undefined>(
@@ -97,16 +106,30 @@ interface ConsentProviderProps {
    * cannot know anything it does not.
    */
   initial: ConsentState | null;
+  /**
+   * The document's grant for the advertising scripts, read by the root layout
+   * from the request headers the proxy sets, or `null` when it has none. Only
+   * the first value is used: a document's policy is fixed when it is issued,
+   * and a later render of the layout (a refresh, a locale switch) belongs to a
+   * later request, whose grant and nonce this document's policy never saw.
+   */
+  adScripts: DocumentAdScripts | null;
   children: ReactNode;
 }
 
-export function ConsentProvider({ initial, children }: ConsentProviderProps) {
+export function ConsentProvider({
+  initial,
+  adScripts: issuedAdScripts,
+  children,
+}: ConsentProviderProps) {
   const [consent, setConsent] = useState<ConsentState | null>(initial);
+  // Frozen at the first render — see the prop's comment.
+  const [adScripts] = useState(issuedAdScripts);
   const [isOpen, setIsOpen] = useState(false);
   const utm = useUtm();
   const { user, profile, isLoading } = useAuth();
-  // The advertising gates' own reading of who is signed in (`pixel-gates.ts`): a
-  // gamer's browsing keeps no attribution, and doubt counts as a gamer.
+  // The proxy's reading of who may keep attribution, mirrored here: a gamer's
+  // browsing keeps none, and doubt counts as a gamer.
   const isNotAGamer =
     !isLoading &&
     (user === null || (profile !== null && profile.role !== "gamer"));
@@ -237,8 +260,8 @@ export function ConsentProvider({ initial, children }: ConsentProviderProps) {
   }, [marketingGranted]);
 
   const value = useMemo<ConsentContextValue>(
-    () => ({ consent, isOpen, open, choose }),
-    [consent, isOpen, open, choose],
+    () => ({ consent, isOpen, open, choose, adScripts }),
+    [consent, isOpen, open, choose, adScripts],
   );
 
   return (

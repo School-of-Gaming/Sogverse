@@ -598,7 +598,10 @@ describe("bookings", () => {
   });
 
   describe("the confirmation page's read", () => {
-    async function settledBooking(): Promise<string> {
+    async function settledBooking(): Promise<{
+      session: string;
+      bookingId: string;
+    }> {
       const session = `cs_booking_confirmation_${crypto.randomUUID()}`;
       const bookingId = await insertPaidBooking(admin, {
         productId: PAID_CAMP,
@@ -611,11 +614,11 @@ describe("bookings", () => {
         p_checkout_session_id: session,
       });
       expect(error).toBeNull();
-      return session;
+      return { session, bookingId };
     }
 
     it("hands the parent who booked their settled booking's seat", async () => {
-      const session = await settledBooking();
+      const { session, bookingId } = await settledBooking();
       const [seat] = await seatsOn(PAID_CAMP);
 
       const answer = await new ParticipationsService(
@@ -624,6 +627,8 @@ describe("bookings", () => {
 
       expect(answer).toEqual({
         state: "settled",
+        bookingId,
+        currency: "eur",
         confirmation: {
           participationId: seat.id,
           status: "active",
@@ -636,7 +641,7 @@ describe("bookings", () => {
     });
 
     it("reads a seat that has since ended as gone, never as enrolled", async () => {
-      const session = await settledBooking();
+      const { session } = await settledBooking();
       const [seat] = await seatsOn(PAID_CAMP);
       await endSeatsOn(PAID_CAMP);
       const service = new ParticipationsService(customer);
@@ -648,7 +653,7 @@ describe("bookings", () => {
     });
 
     it("hands a different parent nothing", async () => {
-      const session = await settledBooking();
+      const { session } = await settledBooking();
 
       const answer = await new ParticipationsService(
         customer2,

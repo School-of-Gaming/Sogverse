@@ -79,6 +79,13 @@ vi.mock("@/lib/ad-conversions.server", () => ({
   reportAdConversion: (...args: unknown[]) => mockReportAdConversion(...args),
 }));
 
+// The parent's account is read by its own module; here only which client and
+// id the route hands it, and that its answer is what the report carries.
+const mockReadAdProfile = vi.fn();
+vi.mock("@/lib/ad-account.server", () => ({
+  readAdProfile: (...args: unknown[]) => mockReadAdProfile(...args),
+}));
+
 // The product a sign-up started from is resolved by its own module, unit-tested
 // beside it; here only what the route hands it and does with its answer.
 const mockSignUpProductFor = vi.fn();
@@ -140,6 +147,18 @@ const USER_ID = "77777777-7777-4777-8777-777777777777";
 const LOCATION_ID = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
 const EMAIL = "parent@example.test";
 
+/** The parent's own session client, which the account is read back on. */
+const PARENT_SESSION = { session: "the parent's" };
+const PARENT_ACCOUNT = {
+  id: USER_ID,
+  email: EMAIL,
+  phone: "358401234567",
+  firstName: "Marja",
+  lastName: "Virtanen",
+  city: "Espoo",
+  countryCode: "FI",
+};
+
 const validBody = {
   firstName: "Marja",
   lastName: "Virtanen",
@@ -168,7 +187,7 @@ function request(
   if (marketing !== undefined) {
     const value = encodeURIComponent(
       JSON.stringify({
-        v: 1,
+        v: 2,
         at: "2026-09-03T10:15:00.000Z",
         analytics: true,
         marketing,
@@ -197,7 +216,7 @@ function signedInCustomer(profile: Record<string, unknown> = {}) {
       registration_completed_at: null,
       ...profile,
     },
-    supabase: {},
+    supabase: PARENT_SESSION,
   });
 }
 
@@ -245,6 +264,10 @@ describe("POST /api/auth/complete-registration", () => {
     mockAccountConsentRpc.mockResolvedValue({ data: 1, error: null });
     mockResolveSignUpIntent.mockResolvedValue(null);
     mockSendTransactionalEmail.mockResolvedValue({ messageId: "msg-1" });
+    mockReadAdProfile.mockResolvedValue({
+      role: "customer",
+      account: PARENT_ACCOUNT,
+    });
   });
 
   // -- Posture --
@@ -599,8 +622,10 @@ describe("POST /api/auth/complete-registration", () => {
       product: undefined,
       sourcePath: ROUTES.register,
     });
-    // The signed-in account's own id and address, from its profile.
-    expect(account).toEqual({ id: USER_ID, email: EMAIL });
+    // The signed-in account, read back whole on its own session once the
+    // writes have landed.
+    expect(mockReadAdProfile).toHaveBeenCalledWith(PARENT_SESSION, USER_ID);
+    expect(account).toEqual(PARENT_ACCOUNT);
   });
 
   // The finish page sends the product page the Google sign-up set out from,

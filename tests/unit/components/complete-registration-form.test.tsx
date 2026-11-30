@@ -45,8 +45,11 @@ vi.mock("@/hooks/use-auth-redirect", () => ({
 }));
 
 const mockPushGtmEvent = vi.fn();
-vi.mock("@/lib/gtm", () => ({
-  pushGtmEvent: (...args: unknown[]) => mockPushGtmEvent(...args),
+vi.mock("@/components/consent/google-tag-manager", () => ({
+  useAdEventPush: () => ({
+    isOpen: true,
+    push: (...args: unknown[]) => mockPushGtmEvent(...args),
+  }),
 }));
 // Which product the push names is that helper's own subject; here it names none.
 vi.mock("@/lib/gtm-sign-up", () => ({
