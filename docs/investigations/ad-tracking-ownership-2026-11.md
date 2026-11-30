@@ -1,6 +1,7 @@
 # Ad tracking: who owns it, and how to stop it costing engineering time
 
-**Status: open, nothing decided. Researched 2026-11-24.** Vendor behaviour (Meta, Reddit,
+**Status: open, nothing decided. Researched 2026-11-24; Lynx's 25 November feedback and the
+owner and Mikko's 23–24 November positions on Meta added 2026-11-30.** Vendor behaviour (Meta, Reddit,
 Google, GTM) and the dashboard figures age fastest. Re-check them before acting. Code
 claims describe `dev` at that date. The full reasoning behind this doc, including the
 comparison with standard practice and every race checked, is in
@@ -82,6 +83,31 @@ The full architecture is in `src/components/consent/CLAUDE.md`. In outline:
 - The agency (Lynx) was told nothing needed deleting or rebuilding, with a note to forward to
   Reddit's ads team.
 - Issue School-of-Gaming/Sogverse#173 (server-side GTM) was closed: see option D.
+
+### Lynx's feedback after the 24 November note
+
+Lynx (Frances, with Kaushkey, who runs their Reddit ads) met Reddit's ads team on
+2026-11-25. Reddit still calls it unresolved, and Lynx links it to "close to 0
+registrations" from the Reddit paid campaign (Frances, 2026-11-23). They asked for three
+things before the next call with Reddit:
+
+1. **"Whitelist the Reddit and Google Tag Manager cookies in the website backend to resolve
+   the CSP blocking issue."** The CSP governs scripts and connections, not cookies, so this
+   reads as Reddit seeing the tag fail or a request refused. The likely source is the fences
+   in the diagnosis: the Reddit tag fails in GTM by design, and Custom HTML and automatic
+   triggers are blocked. It is the agency misreading the setup again, and the cost option C
+   removes.
+2. **"Which tag/event fires on which page/action specifically?"** The answer is the event
+   list in `src/components/consent/CLAUDE.md`: no doc that Lynx can read holds it. Under
+   options B and C the event names are pushed from code, so the container itself would show
+   it.
+3. **"Why the tags are named CAPI when the GTM container is a website container rather than
+   server-side?"** The 24 November rename put "server CAPI twin" in the tag names to say a
+   server copy exists. The server copy comes from Sogverse's own server, not from GTM, and
+   the name made it read as if the container sends it. The tag names should say what the
+   container sends and nothing more.
+
+They also asked for a meeting with Reddit on Monday 2026-11-30, in the afternoon.
 
 ## Evidence
 
@@ -367,6 +393,27 @@ matching, and signed-in parents' page events go server-only with the hashes. So 
 decision folds into decision 5 below. Mark the diagnostic as ignored in Events Manager only
 once that decision is made.
 
+### Where the owner and Mikko stand (Slack, 2026-11-23 and 24)
+
+- **Mikko's ask (2026-11-23):** add manual advanced matching to the pixel's init call, with
+  email and phone, as Meta's diagnostic suggests. Phone would be new data, as above.
+- **Mikko's position (DM, 2026-11-24):** return on ad spend is what matters; without
+  customers there is no business; the leads come from Meta, whose users have already shared
+  their lives with it; sending a parent important information isn't invading anyone's privacy.
+- **The owner's position (same DM):** the system was built to give ad platforms the minimum
+  they need, under Sogverse's control, and requests from Lynx and Mikko keep asking for more
+  data and control. His worry is what goes to Meta, not Klaviyo. A parent clicking "accept
+  all" doesn't understand what they give up, and the policy's permission isn't the bar he
+  holds himself to. Ad tracking is taking a lot of his time, and he has reworked it twice.
+  He suggested Google Search and AI-chat ads might bring customers less invasively.
+- **Tension with goal 2.** Goal 2 above treats adults as informed, consenting adults under
+  the law and normal practice; the owner's DM argues for a stricter bar than that. Settle
+  which one holds before decision 5, because it decides the answer there.
+- **Mikko is starting Meta Instant Forms (2026-11-23),** which feed leads from Meta straight
+  into Klaviyo. That is a data path Sogverse never sees: no consent check, no locale, no
+  link to an account. The owner suggested the leads could come to Sogverse first, to be
+  cleaned and passed on to Klaviyo.
+
 ## Decisions for the owner
 
 1. **Which option.** The lean is C.
@@ -408,3 +455,5 @@ once that decision is made.
 - Keeping click ids still lacks its own legal review (noted in
   `src/components/consent/CLAUDE.md`).
 - How many visitors block GTM. No data has been read.
+- Whether Meta Instant Form leads should reach Klaviyo directly, or through Sogverse
+  first, so they carry a language and a consent record and can be matched to an account.
