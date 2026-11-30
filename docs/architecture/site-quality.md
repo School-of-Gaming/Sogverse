@@ -183,7 +183,8 @@ Each one exists to make the posture above hold by construction rather than by me
   shown above the page, its last step the page's canonical — and on each
   promoted product page a `Course` for a club — one `CourseInstance`
   whose weekly `courseSchedule` is the club's slots in its own timezone — or an `Event`
-  for a camp or an event, naming the `Organization` as provider or organizer. A product
+  for a camp or an event, naming the `Organization` as provider, or as organizer and
+  performer of an `Event` that is always `EventScheduled`. A product
   block states the price but never seats or availability: those are live, and a stale
   "available" in a search result is worse than none. A club whose page shows no short
   description emits no `Course`. Google retired its Course info rich result in 2025, so the
