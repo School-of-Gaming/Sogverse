@@ -627,7 +627,7 @@ export const PREVIEW_SCENES = [
     surface: "age-gate",
     title: "Age gate (prototype)",
     description:
-      "The age line in the product form's audience section, before its model is decided. Handles and toggles work against local state.",
+      "The age line in the product form, to try before its model is decided.",
     chrome: "admin",
     scenarios: [
       { slug: "hard", label: "Ages 9 to 13, both ends hard" },

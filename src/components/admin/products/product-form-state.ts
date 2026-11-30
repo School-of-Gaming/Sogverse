@@ -197,11 +197,12 @@ export interface FormState {
   // every product an admin so much as renamed.
   forGamers: boolean;
   forParents: boolean;
-  // The gamer audience's age range, as typed. Blank means "no range" and reaches
-  // the database as NULL — which is legal exactly when `forGamers` is false, so
-  // the payload builder derives the pair from the flag rather than copying it.
-  // Unticking For gamers hides the fields without emptying them, so a mis-click
-  // costs nothing for as long as the form stays open.
+  // The gamer audience's core age range, as the strings the age line writes
+  // (`age-gate.ts`). Blank means "no range" and reaches the database as NULL —
+  // which is legal exactly when `forGamers` is false, so the payload builder
+  // derives the pair from the flag rather than copying it. Unticking For gamers
+  // hides the line without emptying the range, so a mis-click costs nothing for
+  // as long as the form stays open.
   minAge: string;
   maxAge: string;
   // The soft ends of the age gate (`age-gate.ts`), each strictly outside the

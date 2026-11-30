@@ -9,6 +9,7 @@ import {
 } from "@/components/admin/products/product-form-state";
 import { PRODUCT_TYPE_CONFIG } from "@/components/admin/products/product-type-config";
 import { resolveLocale } from "@/lib/constants/locales";
+import type { AgeGateSceneScenario } from "./age-gate-scenarios";
 
 /**
  * The age gate prototype, in the product form's audience section.
@@ -20,19 +21,6 @@ import { resolveLocale } from "@/lib/constants/locales";
  * local state, so each scenario is a starting point rather than the only state
  * it can show.
  */
-
-export const AGE_GATE_SCENARIOS = [
-  "hard",
-  "soft-below",
-  "soft-both",
-  "one-year",
-] as const;
-
-export type AgeGateSceneScenario = (typeof AGE_GATE_SCENARIOS)[number];
-
-export function isAgeGateScenario(s: string): s is AgeGateSceneScenario {
-  return (AGE_GATE_SCENARIOS as readonly string[]).includes(s);
-}
 
 const SEEDS: Record<
   AgeGateSceneScenario,

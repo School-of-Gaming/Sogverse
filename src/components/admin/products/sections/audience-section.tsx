@@ -10,7 +10,7 @@ import {
   productTagLabelKey,
 } from "@/components/public/products/product-tag";
 import type { ProductTag } from "@/types";
-import { NEW_PRODUCT_AGE_RANGE, readAgeGate } from "../age-gate";
+import { NEW_PRODUCT_AGE_RANGE, ageGateWrites, readAgeGate } from "../age-gate";
 import { FormSection } from "../form-primitives";
 import type { FormState } from "../product-form-state";
 import type { ProductTypeConfig } from "../product-type-config";
@@ -142,28 +142,29 @@ export function AudienceSection({
       </Field>
 
       {/* Ages describe the children a product serves, so they are collected
-          only while it serves any. Unticking For gamers takes the fields away
-          without emptying them — the payload builder derives null from the flag
-          — so re-ticking within the same session hands back what was typed.
-          Nothing above these fields moves when they appear or disappear, and
-          the change is the direct result of the click that caused it. */}
+          only while it serves any. Unticking For gamers takes the age line away
+          without emptying the range — the payload builder derives null from the
+          flag — so re-ticking within the same session hands back the range as
+          it was. Nothing above the line moves when it appears or disappears,
+          and the change is the direct result of the click that caused it.
+
+          A change writes only the fields it moved: a stored age the line
+          clamped for drawing survives a soft toggle or a move of the other
+          end. */}
       {state.forGamers && (
         <Field label={t("ageGate.label")}>
-          {({ labelId }) => (
-            <AgeGateSlider
-              gate={readAgeGate(state)}
-              labelId={labelId}
-              onChange={(gate) =>
-                setState((s) => ({
-                  ...s,
-                  minAge: String(gate.coreMin),
-                  maxAge: String(gate.coreMax),
-                  softMinAge: gate.softMin,
-                  softMaxAge: gate.softMax,
-                }))
-              }
-            />
-          )}
+          {({ labelId }) => {
+            const gate = readAgeGate(state);
+            return (
+              <AgeGateSlider
+                gate={gate}
+                labelId={labelId}
+                onChange={(next) =>
+                  setState((s) => ({ ...s, ...ageGateWrites(gate, next) }))
+                }
+              />
+            );
+          }}
         </Field>
       )}
 

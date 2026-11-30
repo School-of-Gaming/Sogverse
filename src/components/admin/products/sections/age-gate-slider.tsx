@@ -43,7 +43,9 @@ import {
  * The line is drawn in the tone grammar's control colours: the core is act, the
  * pressed fill a native range control gives its chosen span; a soft zone is the
  * same act as a dashed edge around the well, so it reads as part of the gate
- * without claiming the core's weight; out is the bare well. The numbers never
+ * without claiming the core's weight; out is the bare well, edged in the quiet
+ * ink like an unticked checkbox, since the lifted ground alone sits too close
+ * to the card's to be found. The numbers never
  * depend on the drawing: the sliders announce their own ages, and the summary
  * under the line states the whole gate in words.
  */
@@ -53,6 +55,7 @@ export function AgeGateSlider({
   labelId,
 }: {
   gate: AgeGate;
+  /** The gate after one move or toggle; `ageGateWrites` turns it into fields. */
   onChange: (gate: AgeGate) => void;
   /** The field label naming the whole control. */
   labelId: string;
@@ -62,10 +65,10 @@ export function AgeGateSlider({
   const trackRef = useRef<HTMLDivElement>(null);
   const summary = summarizeAgeGate(gate);
 
-  // Only the handles that exist: a hard end has no soft handle to draw. Soft
-  // handles come first so a core handle, drawn later, sits above a soft one
-  // where their hit areas meet.
-  const handles = (["softMin", "softMax", "coreMin", "coreMax"] as const).flatMap(
+  // Only the handles that exist: a hard end has no soft handle to draw. In line
+  // order, so Tab walks the line left to right; a core handle is stacked above
+  // a soft one by z-index instead, where their hit areas meet.
+  const handles = (["softMin", "coreMin", "coreMax", "softMax"] as const).flatMap(
     (handle) => {
       const age = gate[handle];
       return age === null ? [] : [{ handle, age }];
@@ -111,12 +114,14 @@ export function AgeGateSlider({
       aria-describedby={summaryId}
       className="space-y-3"
     >
-      {/* Side padding keeps the outermost handles' hit areas inside the card. */}
-      <div className="px-3">
+      {/* Side padding keeps the outermost handles' hit areas inside the card.
+          Not selectable, so a drag that strays off a handle moves it rather
+          than selecting the ages under the line. */}
+      <div className="select-none px-3">
         <div ref={trackRef} className="relative h-10">
           <div
             aria-hidden="true"
-            className="absolute inset-x-0 top-1/2 h-3 -translate-y-1/2 rounded-full bg-lifted"
+            className="absolute inset-x-0 top-1/2 h-3 -translate-y-1/2 rounded-full border border-muted-foreground bg-lifted"
           />
           {segments.map(({ key, from, to, zone }) => {
             const left = ageToFraction(from, "start");
@@ -152,7 +157,10 @@ export function AgeGateSlider({
                 aria-valuemax={max}
                 aria-valuenow={age}
                 aria-valuetext={t("valueText", { age })}
-                className="absolute top-0 flex h-10 w-6 -translate-x-1/2 cursor-grab touch-none items-center justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-act active:cursor-grabbing"
+                className={cn(
+                  "absolute top-0 flex h-10 w-6 -translate-x-1/2 cursor-grab touch-none items-center justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-act active:cursor-grabbing",
+                  core ? "z-20" : "z-10",
+                )}
                 style={{
                   left: `${ageToFraction(age, handleEdge(handle)) * 100}%`,
                 }}
@@ -163,6 +171,9 @@ export function AgeGateSlider({
                   move(handle, target);
                 }}
                 onPointerDown={(e) => {
+                  // The primary button alone drags; a right-click opens the
+                  // context menu and leaves the handle where it is.
+                  if (e.button !== 0) return;
                   e.currentTarget.setPointerCapture(e.pointerId);
                   e.currentTarget.focus();
                 }}
@@ -230,7 +241,7 @@ export function AgeGateSlider({
           {t("legend.soft")}
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-3 w-5 rounded-sm bg-lifted" />
+          <span className="h-3 w-5 rounded-sm border border-muted-foreground bg-lifted" />
           {t("legend.out")}
         </span>
       </div>

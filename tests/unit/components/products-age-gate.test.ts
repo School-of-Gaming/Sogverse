@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   AGE_LINE_AGES,
+  ageGateWrites,
   ageToFraction,
   fractionToAge,
   keyTargetAge,
@@ -38,16 +39,47 @@ describe("readAgeGate", () => {
     });
   });
 
-  it("keeps a soft end strictly outside the core it is read against", () => {
-    const gate = readAgeGate({ minAge: "9", maxAge: "13", softMinAge: 9, softMaxAge: 13 });
-    expect(gate.softMin).toBe(8);
-    expect(gate.softMax).toBe(14);
-  });
-
   it("throws on a blank age rather than drawing one", () => {
     expect(() =>
       readAgeGate({ minAge: "", maxAge: "13", softMinAge: null, softMaxAge: null }),
     ).toThrow();
+  });
+});
+
+describe("ageGateWrites", () => {
+  // Stored before the line existed: 18 is past the product range, so the line
+  // draws it as 17.
+  const fields = { minAge: "13", maxAge: "18", softMinAge: null, softMaxAge: null };
+  const read = readAgeGate(fields);
+
+  it("writes only the soft end a toggle adds, leaving a clamped core as stored", () => {
+    expect(ageGateWrites(read, setSoftEnd(read, "below", true))).toEqual({
+      softMinAge: 12,
+    });
+    expect(ageGateWrites(read, setSoftEnd(read, "above", true))).toEqual({
+      softMaxAge: 18,
+    });
+  });
+
+  it("writes only the core end whose handle moved", () => {
+    expect(ageGateWrites(read, moveHandle(read, "coreMin", 11))).toEqual({
+      minAge: "11",
+    });
+    expect(ageGateWrites(read, moveHandle(read, "coreMax", 15))).toEqual({
+      maxAge: "15",
+    });
+  });
+
+  it("writes a soft end the core pushed along with the core end", () => {
+    const soft = { ...HARD, softMin: 8 };
+    expect(ageGateWrites(soft, moveHandle(soft, "coreMin", 8))).toEqual({
+      minAge: "8",
+      softMinAge: 7,
+    });
+  });
+
+  it("writes nothing for a gate that did not change", () => {
+    expect(ageGateWrites(read, read)).toEqual({});
   });
 });
 

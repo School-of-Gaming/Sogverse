@@ -70,6 +70,14 @@ export function fractionToAge(fraction: number, edge: "start" | "end"): number {
   return MIN_ENROLLMENT_AGE + boundary - (edge === "end" ? 1 : 0);
 }
 
+/** The form fields an age gate is read from and written back to. */
+export interface AgeGateFields {
+  minAge: string;
+  maxAge: string;
+  softMinAge: number | null;
+  softMaxAge: number | null;
+}
+
 /**
  * The gate the form's fields describe.
  *
@@ -82,30 +90,38 @@ export function fractionToAge(fraction: number, edge: "start" | "end"): number {
  *
  * A stored age outside the product range is clamped into it for drawing. The
  * column admits any age from zero, and a product saved before this control
- * existed may carry one; it reads as the nearest age the line can show, and the
- * first touch of a handle writes that value back.
+ * existed may carry one; it reads as the nearest age the line can show, and
+ * only a move of that end's own handle writes a new value over it
+ * (`ageGateWrites`).
+ *
+ * The soft ends are taken as they are: only `moveHandle` and `setSoftEnd` write
+ * them, and both keep a soft end strictly outside the core.
  */
-export function readAgeGate(fields: {
-  minAge: string;
-  maxAge: string;
-  softMinAge: number | null;
-  softMaxAge: number | null;
-}): AgeGate {
-  const min = parseAge(fields.minAge);
-  const max = parseAge(fields.maxAge);
-  const coreMin = clamp(min, MIN_PRODUCT_AGE, MAX_PRODUCT_AGE);
-  const coreMax = clamp(Math.max(min, max), coreMin, MAX_PRODUCT_AGE);
+export function readAgeGate(fields: AgeGateFields): AgeGate {
+  const coreMin = clamp(parseAge(fields.minAge), MIN_PRODUCT_AGE, MAX_PRODUCT_AGE);
   return {
     coreMin,
-    coreMax,
-    softMin:
-      fields.softMinAge === null
-        ? null
-        : clamp(fields.softMinAge, MIN_ENROLLMENT_AGE, coreMin - 1),
-    softMax:
-      fields.softMaxAge === null
-        ? null
-        : clamp(fields.softMaxAge, coreMax + 1, MAX_ENROLLMENT_AGE),
+    coreMax: clamp(parseAge(fields.maxAge), coreMin, MAX_PRODUCT_AGE),
+    softMin: fields.softMinAge,
+    softMax: fields.softMaxAge,
+  };
+}
+
+/**
+ * The field writes that carry a change from the gate as read to the next one:
+ * only the values that differ.
+ *
+ * A core end the line clamped for drawing is therefore rewritten only when its
+ * own handle moves. Adding a soft zone, or moving the other end, leaves the
+ * stored string as it was, so a range saved before this control existed is not
+ * narrowed by a click that was about something else.
+ */
+export function ageGateWrites(read: AgeGate, next: AgeGate): Partial<AgeGateFields> {
+  return {
+    ...(next.coreMin !== read.coreMin ? { minAge: String(next.coreMin) } : {}),
+    ...(next.coreMax !== read.coreMax ? { maxAge: String(next.coreMax) } : {}),
+    ...(next.softMin !== read.softMin ? { softMinAge: next.softMin } : {}),
+    ...(next.softMax !== read.softMax ? { softMaxAge: next.softMax } : {}),
   };
 }
 

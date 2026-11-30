@@ -832,10 +832,10 @@
     "ageGate": {
       "label": "Âge",
       "handles": {
-        "softMin": "Âge minimum avec la limite souple",
+        "softMin": "Âge minimum de la limite souple",
         "coreMin": "Âge minimum visé",
         "coreMax": "Âge maximum visé",
-        "softMax": "Âge maximum avec la limite souple"
+        "softMax": "Âge maximum de la limite souple"
       },
       "valueText": "{age} ans",
       "softToggle": {
