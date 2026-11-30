@@ -64,7 +64,7 @@ function Harness({ initial }: { initial: ConsentState | null }) {
       messages={messages}
       timeZone="Europe/Helsinki"
     >
-      <ConsentProvider initial={initial}>
+      <ConsentProvider initial={initial} adScripts={null}>
         <ReopenButton />
         <ConsentBanner />
       </ConsentProvider>
@@ -660,7 +660,7 @@ describe("ConsentProvider", () => {
   /** Nothing to render: the invariant is the provider's, not the strip's. */
   function mount(initial: ConsentState | null) {
     return render(
-      <ConsentProvider initial={initial}>
+      <ConsentProvider initial={initial} adScripts={null}>
         <span>body</span>
       </ConsentProvider>,
     );

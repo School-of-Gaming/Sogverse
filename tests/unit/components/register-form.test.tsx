@@ -64,6 +64,12 @@ vi.mock("@/hooks/use-auth-redirect", () => ({
   }),
 }));
 
+// A shut ad gate: what the form pushes once it is open is the sibling GTM
+// suite's subject.
+vi.mock("@/components/consent/google-tag-manager", () => ({
+  useAdEventPush: () => ({ isOpen: false, push: () => {} }),
+}));
+
 // The picker browses the locations table; the form only needs a value from it.
 vi.mock("@/components/locations/home-location-field", () => ({
   HomeLocationField: () => <div data-testid="home-location" />,

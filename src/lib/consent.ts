@@ -7,9 +7,10 @@
  *
  * **Two purposes, each answered on its own.** `analytics` covers Vercel Web
  * Analytics and Speed Insights, which count visits without a cookie and without
- * an identifier; `marketing` covers the Meta Pixel in the browser, the
- * conversions our servers report to Meta, and the Tag Manager container, which
- * mints a persistent client id and carries advertising tags. The strip's first
+ * an identifier; `marketing` covers the Tag Manager container, which mints a
+ * persistent client id, and every advertising tool it carries (Meta, Reddit,
+ * Google Analytics and Google's ad tools), the conversions our servers report to
+ * Meta and Reddit, and our own attribution cookie. The strip's first
  * screen grants both or neither; its customise panel sets each one separately,
  * so every combination of the two is an answer the cookie can hold.
  */
