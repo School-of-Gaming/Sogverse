@@ -19,6 +19,7 @@ import {
   completeRegistrationQuery,
 } from "@/lib/navigation/post-auth-redirect";
 import { useAuthRedirect } from "@/hooks/use-auth-redirect";
+import type { PhoneFieldSetup } from "@/lib/phone-field-setup";
 import { GeduProfileFields, useGeduProfileFields } from "./gedu-profile-fields";
 import { NameFields, useNameSchemaFields } from "./name-fields";
 import { ParentAccountFields, useParentAccountFields } from "./parent-account-fields";
@@ -42,6 +43,8 @@ export interface CompleteRegistrationFormProps {
    * allowlist before anything navigates to it.
    */
   redirect: string | null;
+  /** The phone field's starting country and country names, from the page. */
+  phoneField: PhoneFieldSetup;
 }
 
 /**
@@ -208,6 +211,7 @@ function ParentCompletion({
   initialFirstName,
   initialLastName,
   redirect,
+  phoneField,
 }: CompleteRegistrationFormProps) {
   const t = useTranslations("auth");
   const c = useTranslations("common");
@@ -319,7 +323,7 @@ function ParentCompletion({
         setLastName={setLastName}
         disabled={isLoading}
       />
-      <ParentAccountFields fields={account} disabled={isLoading} />
+      <ParentAccountFields fields={account} phoneField={phoneField} disabled={isLoading} />
     </CompletionShell>
   );
 }
@@ -329,6 +333,7 @@ function GeduCompletion({
   initialFirstName,
   initialLastName,
   redirect,
+  phoneField,
 }: CompleteRegistrationFormProps) {
   const t = useTranslations("auth");
   const c = useTranslations("common");
@@ -421,7 +426,7 @@ function GeduCompletion({
         setLastName={setLastName}
         disabled={isLoading}
       />
-      <GeduProfileFields fields={profile} disabled={isLoading} />
+      <GeduProfileFields fields={profile} phoneField={phoneField} disabled={isLoading} />
     </CompletionShell>
   );
 }

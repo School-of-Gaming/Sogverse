@@ -84,6 +84,7 @@ vi.mock("@/components/game-account", () => ({
 
 import { CompleteRegistrationForm } from "@/components/auth/complete-registration-form";
 import { ROUTES } from "@/lib/constants/routes";
+import { NO_COUNTRY_PHONE_FIELD } from "../../mocks/phone-field";
 
 const mockFetch = vi.fn();
 
@@ -98,6 +99,7 @@ function renderForm(
       initialFirstName="Marja"
       initialLastName="Virtanen"
       redirect={redirect}
+      phoneField={NO_COUNTRY_PHONE_FIELD}
     />,
   );
   const form = view.container.querySelector<HTMLFormElement>(

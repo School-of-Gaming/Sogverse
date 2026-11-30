@@ -19,6 +19,7 @@ import enCommon from "@/../messages/en/common.json";
 import enAdmin from "@/../messages/en/admin.json";
 import { UserMarketingCard } from "@/components/admin/user-marketing-card";
 import { SettingsSectionContent } from "@/components/settings/settings-section-content";
+import { NO_COUNTRY_PHONE_FIELD } from "../../mocks/phone-field";
 import { createMockProfile } from "../../mocks/supabase";
 import type { UtmAttribution } from "@/lib/utm";
 import type { MarketingConsent, MarketingConsentType, Profile } from "@/types";
@@ -136,7 +137,7 @@ function renderIntl(ui: ReactNode) {
 /** The settings page as a parent meets it, with the marketing group on it. */
 function renderSettings() {
   auth.profile = createMockProfile({ role: "customer" });
-  return renderIntl(<SettingsSectionContent />);
+  return renderIntl(<SettingsSectionContent phoneField={NO_COUNTRY_PHONE_FIELD} />);
 }
 
 /**
@@ -151,7 +152,7 @@ function renderSettings() {
 function reseed(view: ReturnType<typeof renderIntl>) {
   view.rerender(
     <NextIntlClientProvider locale="en" messages={messages}>
-      <SettingsSectionContent />
+      <SettingsSectionContent phoneField={NO_COUNTRY_PHONE_FIELD} />
     </NextIntlClientProvider>,
   );
 }
@@ -480,14 +481,14 @@ describe("who gets the marketing preferences group", () => {
 
   it("renders none for a gedu, whose consents the database refuses to hold", () => {
     auth.profile = createMockProfile({ role: "gedu" });
-    renderIntl(<SettingsSectionContent />);
+    renderIntl(<SettingsSectionContent phoneField={NO_COUNTRY_PHONE_FIELD} />);
 
     expect(screen.queryByText(GROUP_TITLE)).toBeNull();
   });
 
   it("renders none for a gamer, whose address reaches nobody", () => {
     auth.profile = createMockProfile({ role: "gamer" });
-    renderIntl(<SettingsSectionContent />);
+    renderIntl(<SettingsSectionContent phoneField={NO_COUNTRY_PHONE_FIELD} />);
 
     expect(screen.queryByText(GROUP_TITLE)).toBeNull();
   });

@@ -71,6 +71,7 @@ vi.mock("@/lib/gtm-sign-up", () => ({
 }));
 
 import { RegisterForm } from "@/components/auth/register-form";
+import { NO_COUNTRY_PHONE_FIELD } from "../../mocks/phone-field";
 import { ROUTES } from "@/lib/constants/routes";
 
 const UUID =
@@ -86,7 +87,7 @@ const mockFetch = vi.fn();
 
 /** A rendered form with every required answer already given. */
 function renderForm({ acceptTerms = true }: { acceptTerms?: boolean } = {}) {
-  const view = render(<RegisterForm redirect={null} />);
+  const view = render(<RegisterForm redirect={null} phoneField={NO_COUNTRY_PHONE_FIELD} />);
 
   function fill(id: string, value: string) {
     const input = view.container.querySelector<HTMLInputElement>(`#${id}`);

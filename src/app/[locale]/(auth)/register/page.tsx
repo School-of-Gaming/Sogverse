@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { getLocale, getTranslations } from "next-intl/server";
 import { localizedPageMetadata } from "@/lib/metadata/localized-page";
+import { readPhoneFieldSetup } from "@/lib/phone-field-setup.server";
 import { RegisterForm } from "@/components/auth";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -35,6 +36,14 @@ export default async function RegisterPage({
 }: {
   searchParams: Promise<{ redirect?: string | string[] }>;
 }) {
-  const { redirect } = await searchParams;
-  return <RegisterForm redirect={typeof redirect === "string" ? redirect : null} />;
+  const [{ redirect }, phoneField] = await Promise.all([
+    searchParams,
+    readPhoneFieldSetup(),
+  ]);
+  return (
+    <RegisterForm
+      redirect={typeof redirect === "string" ? redirect : null}
+      phoneField={phoneField}
+    />
+  );
 }

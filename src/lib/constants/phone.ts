@@ -2,33 +2,28 @@ import type { Country } from "react-phone-number-input";
 import type { FlagCountry } from "@/components/ui/flags";
 
 /**
- * A country the phone-number field will accept a number from. Typed against
- * both registries it has to satisfy: `FlagCountry` (we own a flag for it — see
- * src/components/ui/flags.ts) and react-phone-number-input's `Country` (it
- * knows the dialling code and national format).
- */
-export type PhoneCountry = FlagCountry & Country;
-
-/**
- * Countries offered in the phone-number country dropdown, in the order they
- * appear. Finland is the default selection (see the phone input component).
+ * The countries listed first in the phone-number field's country dropdown, in
+ * this order, above every other country. A convenience for the countries most
+ * of our numbers come from — **not an allow-list**: the field accepts a valid
+ * number from any country.
+ *
+ * Typed against `FlagCountry` as well as react-phone-number-input's `Country`
+ * because these are the flags the field draws without loading anything (see
+ * src/components/ui/flags.ts); every other country's flag is fetched when it is
+ * shown.
  *
  * **Deliberately not the locale list.** The two drift on purpose and neither is
- * derived from the other:
- *   - `US` is here with no matching UI locale — plenty of families type a US
- *     number, none of them need the app in a US locale.
- *   - `tlh` is a UI locale with no country at all, so it could never appear
- *     here.
- * Shipping a new locale therefore does *not* imply adding its country here —
- * ask whether we expect phone numbers from there, and answer that separately.
+ * derived from the other: `US` is here with no matching UI locale, and `tlh` is
+ * a UI locale with no country at all. Shipping a new locale therefore does not
+ * imply adding its country here.
  */
-export const PHONE_COUNTRIES = [
+export const PHONE_COUNTRIES_LISTED_FIRST = [
   "FI",
   "FR",
   "GB",
   "SE",
   "US",
-] as const satisfies readonly PhoneCountry[];
+] as const satisfies readonly (FlagCountry & Country)[];
 
 /** Strip the leading '+' from an E.164 phone number for DB storage, or return null if empty. */
 export function toE164Digits(phone: string): string | null {
