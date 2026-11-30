@@ -5,11 +5,12 @@ import { useTranslations } from "next-intl";
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/cn";
 import {
+  AGE_GATE_HANDLES,
   AGE_LINE_AGES,
   ageToFraction,
+  dragHandleFor,
   fractionToAge,
   handleBounds,
-  handleEdge,
   keyTargetAge,
   moveHandle,
   setSoftEnd,
@@ -29,10 +30,11 @@ import {
  * is settled, with its states in the demo and a ruling behind it, and this one
  * is here to get that ruling.
  *
- * **Each age is a cell, and a handle stands on a cell's edge.** A range covers
- * whole ages, so the lower handles mark where their age begins and the upper
- * ones where theirs ends; four handles therefore never share a position, even
- * on a one-year core.
+ * **Each age is a point, and a handle stands on its age's point**, right above
+ * the label. A range runs from one handle's point to the other's, so a
+ * one-year core puts both its handles on the same point; a press there is
+ * settled by which way the drag goes (`dragHandleFor`), while the keyboard
+ * reaches each handle as its own slider.
  *
  * **A soft zone is added with the checkbox under its end, not by dragging a
  * handle off the core.** A handle resting on the core's edge to mean "none"
@@ -63,28 +65,46 @@ export function AgeGateSlider({
   const t = useTranslations("admin.products.ageGate");
   const summaryId = useId();
   const trackRef = useRef<HTMLDivElement>(null);
+  const handleEls = useRef(new Map<AgeGateHandle, HTMLDivElement>());
+  // The drag in progress: the handle pressed, and the one it moves once the
+  // first move has decided between handles stacked on one point.
+  const drag = useRef<{ pressed: AgeGateHandle; moving: AgeGateHandle | null } | null>(
+    null,
+  );
   const summary = summarizeAgeGate(gate);
 
   // Only the handles that exist: a hard end has no soft handle to draw. In line
   // order, so Tab walks the line left to right; a core handle is stacked above
   // a soft one by z-index instead, where their hit areas meet.
-  const handles = (["softMin", "coreMin", "coreMax", "softMax"] as const).flatMap(
-    (handle) => {
-      const age = gate[handle];
-      return age === null ? [] : [{ handle, age }];
-    },
-  );
+  const handles = AGE_GATE_HANDLES.flatMap((handle) => {
+    const age = gate[handle];
+    return age === null ? [] : [{ handle, age }];
+  });
 
   function move(handle: AgeGateHandle, age: number) {
     const next = moveHandle(gate, handle, age);
     if (next[handle] !== gate[handle]) onChange(next);
   }
 
-  function ageAtPointer(clientX: number, handle: AgeGateHandle): number {
+  function ageAtPointer(clientX: number): number {
     const track = trackRef.current;
     if (!track) throw new Error("The age line is not mounted");
     const rect = track.getBoundingClientRect();
-    return fractionToAge((clientX - rect.left) / rect.width, handleEdge(handle));
+    return fractionToAge((clientX - rect.left) / rect.width);
+  }
+
+  function dragTo(clientX: number) {
+    const current = drag.current;
+    if (!current) return;
+    const age = ageAtPointer(clientX);
+    if (current.moving === null) {
+      current.moving = dragHandleFor(gate, current.pressed, age);
+      if (current.moving === null) return;
+      // Focus follows the handle the drag took, so the arrow keys carry on
+      // with it.
+      handleEls.current.get(current.moving)?.focus();
+    }
+    move(current.moving, age);
   }
 
   const segments: {
@@ -95,11 +115,11 @@ export function AgeGateSlider({
   }[] = [
     ...(gate.softMin === null
       ? []
-      : [{ key: "soft-below", from: gate.softMin, to: gate.coreMin - 1, zone: "soft" as const }]),
+      : [{ key: "soft-below", from: gate.softMin, to: gate.coreMin, zone: "soft" as const }]),
     { key: "core", from: gate.coreMin, to: gate.coreMax, zone: "core" },
     ...(gate.softMax === null
       ? []
-      : [{ key: "soft-above", from: gate.coreMax + 1, to: gate.softMax, zone: "soft" as const }]),
+      : [{ key: "soft-above", from: gate.coreMax, to: gate.softMax, zone: "soft" as const }]),
   ];
 
   const softEnds: { end: AgeGateEnd; on: boolean }[] = [
@@ -114,8 +134,9 @@ export function AgeGateSlider({
       aria-describedby={summaryId}
       className="space-y-3"
     >
-      {/* Side padding keeps the outermost handles' hit areas inside the card.
-          Not selectable, so a drag that strays off a handle moves it rather
+      {/* The first and last ages stand on the line's very ends, so side
+          padding of half a handle's width keeps their handles' hit areas and
+          labels inside the card. Not selectable, so a drag that strays off a handle moves it rather
           than selecting the ages under the line. */}
       <div className="select-none px-3">
         <div ref={trackRef} className="relative h-10">
@@ -124,8 +145,8 @@ export function AgeGateSlider({
             className="absolute inset-x-0 top-1/2 h-3 -translate-y-1/2 rounded-full border border-muted-foreground bg-lifted"
           />
           {segments.map(({ key, from, to, zone }) => {
-            const left = ageToFraction(from, "start");
-            const right = ageToFraction(to, "end");
+            const left = ageToFraction(from);
+            const right = ageToFraction(to);
             return (
               <div
                 key={key}
@@ -149,6 +170,13 @@ export function AgeGateSlider({
             return (
               <div
                 key={handle}
+                ref={(el) => {
+                  if (!el) return;
+                  handleEls.current.set(handle, el);
+                  return () => {
+                    handleEls.current.delete(handle);
+                  };
+                }}
                 role="slider"
                 tabIndex={0}
                 aria-label={t(`handles.${handle}`)}
@@ -161,9 +189,7 @@ export function AgeGateSlider({
                   "absolute top-0 flex h-10 w-6 -translate-x-1/2 cursor-grab touch-none items-center justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-act active:cursor-grabbing",
                   core ? "z-20" : "z-10",
                 )}
-                style={{
-                  left: `${ageToFraction(age, handleEdge(handle)) * 100}%`,
-                }}
+                style={{ left: `${ageToFraction(age) * 100}%` }}
                 onKeyDown={(e) => {
                   const target = keyTargetAge(gate, handle, e.key);
                   if (target === null) return;
@@ -176,10 +202,14 @@ export function AgeGateSlider({
                   if (e.button !== 0) return;
                   e.currentTarget.setPointerCapture(e.pointerId);
                   e.currentTarget.focus();
+                  drag.current = { pressed: handle, moving: null };
                 }}
                 onPointerMove={(e) => {
                   if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
-                  move(handle, ageAtPointer(e.clientX, handle));
+                  dragTo(e.clientX);
+                }}
+                onLostPointerCapture={() => {
+                  drag.current = null;
                 }}
               >
                 <span
@@ -195,8 +225,8 @@ export function AgeGateSlider({
             );
           })}
         </div>
-        {/* The ages under their cells. Hidden from assistive tech, which hears
-            each handle's own age and the summary instead. */}
+        {/* The ages, each centred under its point. Hidden from assistive tech,
+            which hears each handle's own age and the summary instead. */}
         <div aria-hidden="true" className="relative h-4">
           {AGE_LINE_AGES.map((age) => (
             <span
@@ -207,9 +237,7 @@ export function AgeGateSlider({
                   ? "font-medium text-foreground"
                   : "text-muted-foreground",
               )}
-              style={{
-                left: `${((ageToFraction(age, "start") + ageToFraction(age, "end")) / 2) * 100}%`,
-              }}
+              style={{ left: `${ageToFraction(age) * 100}%` }}
             >
               {age}
             </span>

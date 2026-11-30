@@ -32,6 +32,14 @@ export interface AgeGate {
 /** The four handles on the age line, in the order they sit along it. */
 export type AgeGateHandle = "softMin" | "coreMin" | "coreMax" | "softMax";
 
+/** Every handle, in the order they sit along the line. */
+export const AGE_GATE_HANDLES: readonly AgeGateHandle[] = [
+  "softMin",
+  "coreMin",
+  "coreMax",
+  "softMax",
+];
+
 /** One end of the core range, the side a soft zone grows from. */
 export type AgeGateEnd = "below" | "above";
 
@@ -48,26 +56,50 @@ export const AGE_PAGE_STEP = 3;
 export const NEW_PRODUCT_AGE_RANGE = { min: MIN_PRODUCT_AGE, max: 12 } as const;
 
 /**
- * Whether a handle stands on the start (left) or the end (right) edge of its
- * age's cell. Each age is a cell on the line, and a range covers whole cells,
- * so a lower handle marks where its age begins and an upper one where its age
- * ends. That is also what keeps the four handles apart: a one-year core puts
- * its two handles a cell's width apart rather than on top of each other.
+ * Where an age sits along the line, from 0 (left) to 1 (right). Each age is a
+ * point, evenly spaced from the youngest at one end to the oldest at the other,
+ * and a handle stands on the point of the age it holds, right above its label.
  */
-export function handleEdge(handle: AgeGateHandle): "start" | "end" {
-  return handle === "softMin" || handle === "coreMin" ? "start" : "end";
+export function ageToFraction(age: number): number {
+  return (age - MIN_ENROLLMENT_AGE) / (AGE_LINE_AGES.length - 1);
 }
 
-/** Where a handle's age sits along the line, from 0 (left) to 1 (right). */
-export function ageToFraction(age: number, edge: "start" | "end"): number {
-  const offset = age - MIN_ENROLLMENT_AGE + (edge === "end" ? 1 : 0);
-  return offset / AGE_LINE_AGES.length;
+/** The age whose point is nearest a point along the line. */
+export function fractionToAge(fraction: number): number {
+  return MIN_ENROLLMENT_AGE + Math.round(fraction * (AGE_LINE_AGES.length - 1));
 }
 
-/** The age a handle on the given edge stands for at a point along the line. */
-export function fractionToAge(fraction: number, edge: "start" | "end"): number {
-  const boundary = Math.round(fraction * AGE_LINE_AGES.length);
-  return MIN_ENROLLMENT_AGE + boundary - (edge === "end" ? 1 : 0);
+/**
+ * The handle a drag that began on `pressed` moves, once the pointer has
+ * reached `pointerAge`; null while that is still undecided.
+ *
+ * A handle alone on its point is simply the one pressed. Handles holding the
+ * same age stand on the same point, so a press there lands on all of them, and
+ * the first move away decides: of the handles on that point, the ones that can
+ * step towards the pointer are the candidates, and the outermost of them in
+ * that direction is taken. A one-year core's pair thereby splits the way the
+ * drag goes, its lower handle leftward and its upper one rightward. Until the
+ * pointer leaves the point, or while no handle there can move its way, nothing
+ * is decided and the drag moves nothing.
+ */
+export function dragHandleFor(
+  gate: AgeGate,
+  pressed: AgeGateHandle,
+  pointerAge: number,
+): AgeGateHandle | null {
+  const age = gate[pressed];
+  if (age === null) {
+    throw new Error(`The ${pressed} handle is not on the line to be pressed`);
+  }
+  const stacked = AGE_GATE_HANDLES.filter((handle) => gate[handle] === age);
+  if (stacked.length === 1) return pressed;
+  if (pointerAge === age) return null;
+  const leftward = pointerAge < age;
+  const candidates = stacked.filter((handle) => {
+    const { min, max } = handleBounds(gate, handle);
+    return leftward ? min < age : max > age;
+  });
+  return (leftward ? candidates.at(0) : candidates.at(-1)) ?? null;
 }
 
 /** The form fields an age gate is read from and written back to. */

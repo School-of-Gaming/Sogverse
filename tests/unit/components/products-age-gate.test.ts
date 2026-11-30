@@ -3,6 +3,7 @@ import {
   AGE_LINE_AGES,
   ageGateWrites,
   ageToFraction,
+  dragHandleFor,
   fractionToAge,
   keyTargetAge,
   moveHandle,
@@ -150,17 +151,49 @@ describe("the line's geometry", () => {
     expect(AGE_LINE_AGES.at(-1)).toBe(MAX_ENROLLMENT_AGE);
   });
 
-  it("round-trips every age through a handle's position on either edge", () => {
+  it("puts the first and last ages on the line's ends, evenly spaced between", () => {
+    expect(ageToFraction(MIN_ENROLLMENT_AGE)).toBe(0);
+    expect(ageToFraction(MAX_ENROLLMENT_AGE)).toBe(1);
+    const step = 1 / (AGE_LINE_AGES.length - 1);
+    expect(ageToFraction(10) - ageToFraction(9)).toBeCloseTo(step);
+  });
+
+  it("round-trips every age through its point", () => {
     for (const age of AGE_LINE_AGES) {
-      expect(fractionToAge(ageToFraction(age, "start"), "start")).toBe(age);
-      expect(fractionToAge(ageToFraction(age, "end"), "end")).toBe(age);
+      expect(fractionToAge(ageToFraction(age))).toBe(age);
     }
   });
 
-  it("places a one-year core's two handles a cell apart", () => {
-    expect(ageToFraction(9, "end") - ageToFraction(9, "start")).toBeCloseTo(
-      1 / AGE_LINE_AGES.length,
-    );
+  it("reads a point between two ages as the nearer one", () => {
+    const step = ageToFraction(10) - ageToFraction(9);
+    expect(fractionToAge(ageToFraction(9) + step * 0.4)).toBe(9);
+    expect(fractionToAge(ageToFraction(9) + step * 0.6)).toBe(10);
+  });
+});
+
+describe("dragHandleFor", () => {
+  const single: AgeGate = { ...HARD, coreMin: 13, coreMax: 13 };
+
+  it("moves a handle alone on its point from the press", () => {
+    expect(dragHandleFor(HARD, "coreMin", 9)).toBe("coreMin");
+    expect(dragHandleFor(HARD, "coreMax", 5)).toBe("coreMax");
+  });
+
+  it("leaves stacked handles undecided until the pointer leaves their point", () => {
+    expect(dragHandleFor(single, "coreMax", 13)).toBeNull();
+  });
+
+  it("takes the stacked handle that can move the way the drag goes", () => {
+    for (const pressed of ["coreMin", "coreMax"] as const) {
+      expect(dragHandleFor(single, pressed, 11)).toBe("coreMin");
+      expect(dragHandleFor(single, pressed, 15)).toBe("coreMax");
+    }
+  });
+
+  it("decides nothing while no stacked handle can move that way", () => {
+    const youngest = { ...HARD, coreMin: MIN_PRODUCT_AGE, coreMax: MIN_PRODUCT_AGE };
+    expect(dragHandleFor(youngest, "coreMax", MIN_ENROLLMENT_AGE)).toBeNull();
+    expect(dragHandleFor(youngest, "coreMax", 9)).toBe("coreMax");
   });
 });
 
