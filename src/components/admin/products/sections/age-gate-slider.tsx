@@ -156,20 +156,20 @@ export function AgeGateSlider({
         aria-label={t(`softLimit.${end}`, {
           age: end === "below" ? gate.coreMin : gate.coreMax,
         })}
-        className="group absolute top-1/2 flex h-6 w-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-act"
+        className="group absolute top-1/2 flex h-8 w-8 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-act"
         style={{ left: `${ageToFraction(softToggleAt(gate, end)) * 100}%` }}
         onClick={() => onChange(setSoftEnd(gate, end, !on))}
       >
         <span
           aria-hidden="true"
           className={cn(
-            "flex h-4 w-4 items-center justify-center rounded-full border bg-card transition-colors group-hover:bg-hover",
+            "flex h-6 w-6 items-center justify-center rounded-full border bg-card transition-colors group-hover:bg-hover",
             on
               ? "border-act text-act"
               : "border-muted-foreground text-muted-foreground group-hover:text-foreground",
           )}
         >
-          <Icon className="h-2.5 w-2.5" strokeWidth={3} />
+          <Icon className="h-3.5 w-3.5" strokeWidth={3} />
         </span>
       </button>
     );
