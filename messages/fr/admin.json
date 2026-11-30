@@ -839,8 +839,8 @@
       },
       "valueText": "{age} ans",
       "softLimit": {
-        "below": "Limite souple avant {age} ans",
-        "above": "Limite souple après {age} ans"
+        "below": "Limite souple en dessous de {age} ans",
+        "above": "Limite souple au-dessus de {age} ans"
       },
       "legend": {
         "core": "Public visé",
@@ -854,11 +854,11 @@
       },
       "below": {
         "soft": "limite souple dès {age} ans",
-        "hard": "limite stricte avant {age} ans"
+        "hard": "minimum strict de {age} ans"
       },
       "above": {
         "soft": "limite souple jusqu’à {age} ans",
-        "hard": "limite stricte après {age} ans"
+        "hard": "maximum strict de {age} ans"
       }
     },
     "placeholders": {
@@ -1013,10 +1013,6 @@
       "topicRequired": "Le thème est obligatoire",
       "spokenLanguageRequired": "La langue parlée est obligatoire",
       "audienceRequired": "Choisissez au moins un public — gamers, parents ou les deux",
-      "minAgeRequired": "L’âge minimum est obligatoire",
-      "maxAgeRequired": "L’âge maximum est obligatoire",
-      "minAgeInvalid": "L’âge minimum doit être un entier positif ou nul",
-      "maxAgeInvalid": "L’âge maximum doit être supérieur ou égal à l’âge minimum",
       "municipalityRequired": "La commune est obligatoire pour les clubs municipaux en ligne",
       "siteRequired": "Le site est obligatoire pour les produits en présentiel",
       "externalVoiceUrlRequired": "Saisissez le lien de la réunion",

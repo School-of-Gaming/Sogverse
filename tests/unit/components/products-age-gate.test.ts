@@ -25,15 +25,15 @@ import {
 const HARD: AgeGate = { coreMin: 9, coreMax: 13, softMin: null, softMax: null };
 
 describe("readAgeGate", () => {
-  it("reads the form's strings as the core, with no soft ends", () => {
+  it("reads the form's ages as the core, with no soft ends", () => {
     expect(
-      readAgeGate({ minAge: "9", maxAge: "13", softMinAge: null, softMaxAge: null }),
+      readAgeGate({ minAge: 9, maxAge: 13, softMinAge: null, softMaxAge: null }),
     ).toEqual(HARD);
   });
 
   it("clamps a stored range outside the product range onto the line", () => {
     expect(
-      readAgeGate({ minAge: "0", maxAge: "99", softMinAge: null, softMaxAge: null }),
+      readAgeGate({ minAge: 0, maxAge: 99, softMinAge: null, softMaxAge: null }),
     ).toEqual({
       coreMin: MIN_PRODUCT_AGE,
       coreMax: MAX_PRODUCT_AGE,
@@ -42,45 +42,45 @@ describe("readAgeGate", () => {
     });
   });
 
-  it("throws on a blank age rather than drawing one", () => {
+  it("throws on a missing age rather than drawing one", () => {
     expect(() =>
-      readAgeGate({ minAge: "", maxAge: "13", softMinAge: null, softMaxAge: null }),
+      readAgeGate({ minAge: null, maxAge: 13, softMinAge: null, softMaxAge: null }),
     ).toThrow();
   });
 });
 
 describe("ageGateWrites", () => {
-  // Stored before the line existed: 18 is past the product range, so the line
-  // draws it as 17.
-  const fields = { minAge: "13", maxAge: "18", softMinAge: null, softMaxAge: null };
+  // A staging test product: 20 is past the product range, so the line draws it
+  // as 17.
+  const fields = { minAge: 13, maxAge: 20, softMinAge: null, softMaxAge: null };
   const read = readAgeGate(fields);
 
   it("writes the soft end a toggle adds with its core end as drawn", () => {
     expect(ageGateWrites(read, setSoftEnd(read, "below", true))).toEqual({
-      minAge: "13",
+      minAge: 13,
       softMinAge: 12,
     });
-    // The stored 18 is saved as the 17 the line drew, so the soft limit of 18
+    // The stored 20 is saved as the 17 the line drew, so the soft limit of 18
     // sits above it, as the database requires.
     expect(ageGateWrites(read, setSoftEnd(read, "above", true))).toEqual({
-      maxAge: "17",
+      maxAge: 17,
       softMaxAge: 18,
     });
   });
 
   it("writes only the core end whose handle moved, leaving a clamped end as stored", () => {
     expect(ageGateWrites(read, moveHandle(read, "coreMin", 11))).toEqual({
-      minAge: "11",
+      minAge: 11,
     });
     expect(ageGateWrites(read, moveHandle(read, "coreMax", 15))).toEqual({
-      maxAge: "15",
+      maxAge: 15,
     });
   });
 
   it("writes a soft end the core pushed along with the core end", () => {
     const soft = { ...HARD, softMin: 8 };
     expect(ageGateWrites(soft, moveHandle(soft, "coreMin", 8))).toEqual({
-      minAge: "8",
+      minAge: 8,
       softMinAge: 7,
     });
   });

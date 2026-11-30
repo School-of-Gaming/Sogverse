@@ -291,7 +291,8 @@ describe("preselection skips a refused row", () => {
  * Outside the band but inside the soft limit on that side: the row is a
  * target, its name is not muted, and the slot a refusal would take names the
  * side and the band instead. Nothing about it counts as a refusal — not the
- * preselection, and not the CTA's "nobody fits".
+ * preselection, which only prefers a child inside the band when there is one,
+ * and not the CTA's "nobody fits".
  */
 describe("a row in the soft zone is selectable, with a note", () => {
   const SOFT_BAND_LABEL = 'gamerSoftBand:{"min":8,"max":12}';
@@ -338,8 +339,12 @@ describe("a row in the soft zone is selectable, with a note", () => {
     expect(veeti.textContent).not.toContain("gamerSoftAbove");
   });
 
-  it("is preselected like an in-band child", () => {
+  it("is preselected when no child is inside the band", () => {
     expect(fieldsFor([ELIAS, AINO, SOFIA]).selectedParticipantId).toBe(AINO_ID);
+  });
+
+  it("gives way to a child inside the band in the preselection", () => {
+    expect(fieldsFor([AINO, VEETI, OONA]).selectedParticipantId).toBe(OONA_ID);
   });
 
   it("keeps the CTA live, not naming the band, beside refused siblings", () => {

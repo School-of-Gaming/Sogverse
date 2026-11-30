@@ -103,8 +103,8 @@ export function dragHandleFor(
 
 /** The form fields an age gate is read from and written back to. */
 export interface AgeGateFields {
-  minAge: string;
-  maxAge: string;
+  minAge: number | null;
+  maxAge: number | null;
   softMinAge: number | null;
   softMaxAge: number | null;
 }
@@ -112,27 +112,31 @@ export interface AgeGateFields {
 /**
  * The gate the form's fields describe.
  *
- * The core arrives as the two strings the form has always held, because the
- * payload builder and validation read them as typed. They are never blank here:
- * a product with a gamer audience carries both ages (a CHECK on `products`
- * demands it), a new product starts with them, and switching the gamer audience
- * on seeds them. So a value that is not a whole number is a broken invariant and
- * throws rather than drawing a range nobody chose.
+ * The core ages are null only on a form whose product has no gamer audience,
+ * and the line is drawn only for one that has: a product with a gamer audience
+ * carries both ages (a CHECK on `products` demands it), a new product starts
+ * with them, and switching the gamer audience on seeds them. So a missing age
+ * here is a broken invariant and throws rather than drawing a range nobody
+ * chose.
  *
  * A stored age outside the product range is clamped into it for drawing. The
- * column admits any age from zero, and a product saved before this control
- * existed may carry one; it reads as the nearest age the line can show, and
- * only a move of that end's own handle, or a change to the soft zone beside it,
- * writes a new value over it (`ageGateWrites`).
+ * column admits any age from zero, and test products on staging carry ages the
+ * line cannot show; one reads as the nearest age the line can, and only a move
+ * of that end's own handle, or a change to the soft zone beside it, writes a
+ * new value over it (`ageGateWrites`).
  *
  * The soft ends are taken as they are: only `moveHandle` and `setSoftEnd` write
  * them, and both keep a soft end strictly outside the core.
  */
 export function readAgeGate(fields: AgeGateFields): AgeGate {
-  const coreMin = clamp(parseAge(fields.minAge), MIN_PRODUCT_AGE, MAX_PRODUCT_AGE);
+  const { minAge, maxAge } = fields;
+  if (minAge === null || maxAge === null) {
+    throw new Error("An age gate is drawn only for a product with both ages");
+  }
+  const coreMin = clamp(minAge, MIN_PRODUCT_AGE, MAX_PRODUCT_AGE);
   return {
     coreMin,
-    coreMax: clamp(parseAge(fields.maxAge), coreMin, MAX_PRODUCT_AGE),
+    coreMax: clamp(maxAge, coreMin, MAX_PRODUCT_AGE),
     softMin: fields.softMinAge,
     softMax: fields.softMaxAge,
   };
@@ -144,33 +148,25 @@ export function readAgeGate(fields: AgeGateFields): AgeGate {
  *
  * A core end the line clamped for drawing is therefore rewritten only when its
  * own handle moves, or when the soft zone on its side changes. Moving the other
- * end leaves the stored string as it was, so a range saved before this control
- * existed is not narrowed by a click that was about something else. A soft
- * zone, though, is placed against the core as drawn, and stored beside a
- * clamped core it could land on it (a stored 6 drawn as 7, with a soft limit of
- * 6), which the database refuses: so that end is saved as drawn.
+ * end leaves the stored age as it was, so a range the line cannot show is not
+ * narrowed by a click that was about something else. A soft zone, though, is
+ * placed against the core as drawn, and stored beside a clamped core it could
+ * land on it (a stored 5 drawn as 7, with a soft limit of 6), which the
+ * database refuses: so that end is saved as drawn.
  */
 export function ageGateWrites(read: AgeGate, next: AgeGate): Partial<AgeGateFields> {
   const belowChanged = next.softMin !== read.softMin;
   const aboveChanged = next.softMax !== read.softMax;
   return {
     ...(next.coreMin !== read.coreMin || belowChanged
-      ? { minAge: String(next.coreMin) }
+      ? { minAge: next.coreMin }
       : {}),
     ...(next.coreMax !== read.coreMax || aboveChanged
-      ? { maxAge: String(next.coreMax) }
+      ? { maxAge: next.coreMax }
       : {}),
     ...(belowChanged ? { softMinAge: next.softMin } : {}),
     ...(aboveChanged ? { softMaxAge: next.softMax } : {}),
   };
-}
-
-function parseAge(raw: string): number {
-  const age = Number(raw);
-  if (raw.trim() === "" || !Number.isInteger(age)) {
-    throw new Error(`An age gate needs a whole-number age, got "${raw}"`);
-  }
-  return age;
 }
 
 /**

@@ -104,7 +104,7 @@
     "gamerAlreadyWaitlisted": "On waitlist",
     "gamerTooYoung": "Too young",
     "gamerTooOld": "Too old",
-    "gamerBand": "Ages {min}–{max}",
+    "gamerBand": "Ages {min} to {max}",
     "gamerSoftBelow": "Under {min}",
     "gamerSoftAbove": "Over {max}",
     "gamerSoftBand": "Ages {min} to {max}",

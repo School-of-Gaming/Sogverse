@@ -197,14 +197,15 @@ export interface FormState {
   // every product an admin so much as renamed.
   forGamers: boolean;
   forParents: boolean;
-  // The gamer audience's core age range, as the strings the age line writes
-  // (`age-gate.ts`). Blank means "no range" and reaches the database as NULL —
-  // which is legal exactly when `forGamers` is false, so the payload builder
-  // derives the pair from the flag rather than copying it. Unticking For gamers
-  // hides the line without emptying the range, so a mis-click costs nothing for
-  // as long as the form stays open.
-  minAge: string;
-  maxAge: string;
+  // The gamer audience's core age range, as the age line writes it
+  // (`age-gate.ts`). Null on a product loaded without a gamer audience, until
+  // switching that audience on seeds a range. The database takes NULL exactly
+  // when `forGamers` is false, so the payload builder derives the pair from the
+  // flag rather than copying it. Unticking For gamers hides the line without
+  // emptying the range, so a mis-click costs nothing for as long as the form
+  // stays open.
+  minAge: number | null;
+  maxAge: number | null;
   // The soft limits of the age gate (`age-gate.ts`), each strictly outside the
   // range above, or `null` for a hard end. Saved with the range, and dropped
   // the same way when the product has no gamer audience.
@@ -415,8 +416,8 @@ export function initialState(
     // every product has today, and the only one the form can currently express.
     forGamers: true,
     forParents: false,
-    minAge: String(NEW_PRODUCT_AGE_RANGE.min),
-    maxAge: String(NEW_PRODUCT_AGE_RANGE.max),
+    minAge: NEW_PRODUCT_AGE_RANGE.min,
+    maxAge: NEW_PRODUCT_AGE_RANGE.max,
     softMinAge: null,
     softMaxAge: null,
     // Untagged until somebody decides otherwise. There is no sensible default

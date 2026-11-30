@@ -65,10 +65,10 @@ export function AudienceSection({
         setState({
           ...state,
           forGamers: checked,
-          ...(checked && state.minAge.trim() === ""
+          ...(checked && state.minAge === null
             ? {
-                minAge: String(NEW_PRODUCT_AGE_RANGE.min),
-                maxAge: String(NEW_PRODUCT_AGE_RANGE.max),
+                minAge: NEW_PRODUCT_AGE_RANGE.min,
+                maxAge: NEW_PRODUCT_AGE_RANGE.max,
               }
             : {}),
         }),

@@ -463,3 +463,57 @@ REVOKE ALL ON FUNCTION public.update_product(p_id uuid, p_billing_mode public.bi
 GRANT ALL ON FUNCTION public.update_product(p_id uuid, p_billing_mode public.billing_mode, p_translations jsonb, p_topic public.product_topic, p_spoken_language_code public.spoken_language, p_delivery_mode public.delivery_mode, p_timezone text, p_registration_opens_at timestamp with time zone, p_for_gamers boolean, p_for_parents boolean, p_min_age integer, p_max_age integer, p_is_visible boolean, p_waitlist_enabled boolean, p_location_id uuid, p_start_date date, p_end_date date, p_seat_count integer, p_schedule_slots jsonb, p_prices jsonb, p_primary_gedu_fee_cents integer, p_assistant_gedu_fee_cents integer, p_municipality_fee_cents integer, p_material_url text, p_tag public.product_tag, p_region_lock_country text, p_required_consent_slugs text[], p_requires_gamer_creations boolean, p_invoice_customer_id uuid, p_holiday_calendar_ids uuid[], p_voice_room_mode public.voice_room_mode, p_external_voice_url text, p_soft_min_age integer, p_soft_max_age integer) TO authenticated;
 
 GRANT ALL ON FUNCTION public.update_product(p_id uuid, p_billing_mode public.billing_mode, p_translations jsonb, p_topic public.product_topic, p_spoken_language_code public.spoken_language, p_delivery_mode public.delivery_mode, p_timezone text, p_registration_opens_at timestamp with time zone, p_for_gamers boolean, p_for_parents boolean, p_min_age integer, p_max_age integer, p_is_visible boolean, p_waitlist_enabled boolean, p_location_id uuid, p_start_date date, p_end_date date, p_seat_count integer, p_schedule_slots jsonb, p_prices jsonb, p_primary_gedu_fee_cents integer, p_assistant_gedu_fee_cents integer, p_municipality_fee_cents integer, p_material_url text, p_tag public.product_tag, p_region_lock_country text, p_required_consent_slugs text[], p_requires_gamer_creations boolean, p_invoice_customer_id uuid, p_holiday_calendar_ids uuid[], p_voice_room_mode public.voice_room_mode, p_external_voice_url text, p_soft_min_age integer, p_soft_max_age integer) TO service_role;
+
+
+-- A product's age of six or eighteen becomes a soft limit.
+--
+-- The admin's age line sets a product's range within 7 to 17, and offers 6 and
+-- 18 only as soft limits beyond it. Products saved before the line existed may
+-- end their range on 6 or 18, which the line cannot show as a range end. The
+-- owner's ruling (2026-11-30): a lower end of 6 becomes a range starting at 7
+-- with a soft limit of 6, and an upper end of 18 becomes a range ending at 17
+-- with a soft limit of 18. A family sees the same welcome as before (a child of
+-- 6 or 18 can still be signed up, now with a note), and the shop advertises
+-- the narrower range.
+--
+-- Only an end of exactly 6 or 18 moves. A test product on staging with some
+-- other age outside 7 to 17 is left as it is; the age line draws it clamped.
+--
+-- A range of one year on 6 (6 to 6) or on 18 (18 to 18) is left alone too:
+-- moving its end would leave the range ending before it starts, which
+-- chk_products_age_range refuses, and widening the other end would advertise
+-- an age nobody chose. The notices below count what each step moved and what
+-- it left.
+--
+-- No row has a soft limit yet: the columns were added above, born NULL. So the
+-- soft limit is written without looking at what the column holds.
+
+DO $$
+DECLARE
+  lower_moved  integer;
+  upper_moved  integer;
+  lower_left   integer;
+  upper_left   integer;
+BEGIN
+  UPDATE public.products
+     SET min_age = 7, soft_min_age = 6
+   WHERE min_age = 6
+     AND max_age >= 7;
+  GET DIAGNOSTICS lower_moved = ROW_COUNT;
+
+  -- After the step above, so a product running from 6 to 18 moves at both ends.
+  UPDATE public.products
+     SET max_age = 17, soft_max_age = 18
+   WHERE max_age = 18
+     AND min_age <= 17;
+  GET DIAGNOSTICS upper_moved = ROW_COUNT;
+
+  SELECT count(*) INTO lower_left FROM public.products WHERE min_age = 6;
+  SELECT count(*) INTO upper_left FROM public.products WHERE max_age = 18;
+
+  RAISE NOTICE 'products: % lower ends of 6 moved to 7 with a soft limit of 6, % left as a one-year range',
+    lower_moved, lower_left;
+  RAISE NOTICE 'products: % upper ends of 18 moved to 17 with a soft limit of 18, % left as a one-year range',
+    upper_moved, upper_left;
+END;
+$$;
