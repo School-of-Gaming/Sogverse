@@ -202,6 +202,8 @@ describe("list_products", () => {
           forParents: false,
           minAge: 8,
           maxAge: 12,
+          softMinAge: null,
+          softMaxAge: null,
           startDate: "2026-09-01",
           endDate: null,
           timezone: "Europe/Helsinki",
