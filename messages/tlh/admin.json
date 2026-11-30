@@ -803,8 +803,6 @@
       "regionLock": "Sep ngaQmoH",
       "forGamers": "toy’wI’pu’vaD",
       "forParents": "vavpu’vaD",
-      "minAge": "DIS mach",
-      "maxAge": "DIS tIn",
       "spokenLanguage": "Hol jatlhlu’bogh",
       "online": "rurmey",
       "inPerson": "Daq",
@@ -830,6 +828,38 @@
       "waitlistToggle": "pa’ tebDI’, tetlh teb yIchu’",
       "makeVisible": "ngevwI’ tetlh veng ghomHommey tetlh je Doch yIchel",
       "seatLimit": "pa’ mI’ Sub"
+    },
+    "ageGate": {
+      "label": "DIS",
+      "handles": {
+        "softMin": "DIS mach, veH ngaQHa’",
+        "coreMin": "DIS mach",
+        "coreMax": "DIS tIn",
+        "softMax": "DIS tIn, veH ngaQHa’"
+      },
+      "valueText": "{age} DIS",
+      "softLimit": {
+        "below": "veH ngaQHa’, {age} DIS bIng",
+        "above": "veH ngaQHa’, {age} DIS Dung"
+      },
+      "legend": {
+        "core": "chenmoHlu’",
+        "soft": "veH ngaQHa’",
+        "out": "veH Hur"
+      },
+      "summary": "{core} · {below} · {above}",
+      "core": {
+        "range": "{min} DIS vo’ {max} DIS",
+        "single": "{age} DIS neH"
+      },
+      "below": {
+        "soft": "veH ngaQHa’ {age}",
+        "hard": "veH ngaQ {age}"
+      },
+      "above": {
+        "soft": "veH ngaQHa’ {age}",
+        "hard": "veH ngaQ {age}"
+      }
     },
     "placeholders": {
       "selectTopic": "Doch yIwIv…",
@@ -983,10 +1013,6 @@
       "topicRequired": "Doch poQlu’",
       "spokenLanguageRequired": "Hol poQ",
       "audienceRequired": "wa’ ghom yIwIv: toy’wI’pu’, vavpu’, pagh cha’",
-      "minAgeRequired": "DIS mach poQlu’",
-      "maxAgeRequired": "DIS tIn poQlu’",
-      "minAgeInvalid": "DIS mach mI’ ’oHnIS",
-      "maxAgeInvalid": "DIS tIn DIS mach tIn ’oHnIS",
       "municipalityRequired": "veng poQ rurmey ghomHom veng",
       "siteRequired": "Daq poQ Daq pa’ De’mey",
       "externalVoiceUrlRequired": "ghom rar yIghItlh",

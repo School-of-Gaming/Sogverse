@@ -274,23 +274,6 @@ describe("validate", () => {
   });
 
   describe("audience", () => {
-    it("rejects a non-integer min age", () => {
-      const s = validConsumerState();
-      s.minAge = "5.5";
-      expect(validate(s, consumerConfig)).toEqual({
-        messageKey: "minAgeInvalid",
-      });
-    });
-
-    it("rejects max age below min", () => {
-      const s = validConsumerState();
-      s.minAge = "10";
-      s.maxAge = "5";
-      expect(validate(s, consumerConfig)).toEqual({
-        messageKey: "maxAgeInvalid",
-      });
-    });
-
     // The DB CHECK the form is standing in front of: a product nobody can take
     // a seat on is not a product. The section makes the state unreachable by
     // disabling the last remaining tick; this is the backstop behind it.
@@ -303,60 +286,13 @@ describe("validate", () => {
       });
     });
 
-    // `Number("")` is 0, a perfectly valid age — so emptiness has to be its own
-    // question, asked before the parse, and answered in its own words.
-    it("rejects a blank min age while For gamers is ticked", () => {
-      const s = validConsumerState();
-      s.minAge = "";
-      expect(validate(s, consumerConfig)).toEqual({
-        messageKey: "minAgeRequired",
-      });
-    });
-
-    it("rejects a blank max age while For gamers is ticked", () => {
-      const s = validConsumerState();
-      s.maxAge = "";
-      expect(validate(s, consumerConfig)).toEqual({
-        messageKey: "maxAgeRequired",
-      });
-    });
-
-    it("rejects whitespace-only ages while For gamers is ticked", () => {
-      const s = validConsumerState();
-      s.minAge = "  ";
-      expect(validate(s, consumerConfig)).toEqual({
-        messageKey: "minAgeRequired",
-      });
-    });
-
-    it("accepts blank ages on a parents-only product", () => {
+    it("accepts a parents-only product with no ages", () => {
       const s = validConsumerState();
       s.forGamers = false;
       s.forParents = true;
-      s.minAge = "";
-      s.maxAge = "";
+      s.minAge = null;
+      s.maxAge = null;
       expect(validate(s, consumerConfig)).toBeNull();
-    });
-
-    // Unticking For gamers hides the fields without emptying them, so whatever
-    // was typed is still sitting in state at submit. It must not be judged: the
-    // payload builder is going to drop it on the floor either way.
-    it("ignores a stale, self-contradicting range once For gamers is unticked", () => {
-      const s = validConsumerState();
-      s.forGamers = false;
-      s.forParents = true;
-      s.minAge = "10";
-      s.maxAge = "5";
-      expect(validate(s, consumerConfig)).toBeNull();
-    });
-
-    it("still requires a valid range on a both-audience product", () => {
-      const s = validConsumerState();
-      s.forParents = true; // forGamers stays ticked
-      s.minAge = "";
-      expect(validate(s, consumerConfig)).toEqual({
-        messageKey: "minAgeRequired",
-      });
     });
   });
 
@@ -1041,45 +977,66 @@ describe("audience and ages on the wire", () => {
     expect(out.max_age).toBe(12);
   });
 
-  it("emits null ages for a parents-only product, not 0 and not \"null\"", () => {
+  it("emits null ages for a parents-only product", () => {
     const s = validConsumerState();
     s.forGamers = false;
     s.forParents = true;
-    s.minAge = "";
-    s.maxAge = "";
+    s.minAge = null;
+    s.maxAge = null;
     const out = buildCreateInput(s, "consumer_club", consumerConfig);
 
     expect(out.for_gamers).toBe(false);
     expect(out.for_parents).toBe(true);
-    // The two ways this has gone wrong: `Number("")` is 0 (a real age the DB
-    // would store, and a CHECK violation on a product with no gamer audience),
-    // and `String(null)` is "null" (which parses back as NaN).
     expect(out.min_age).toBeNull();
     expect(out.max_age).toBeNull();
-    expect(out.min_age).not.toBe(0);
-    expect(out.max_age).not.toBe(0);
   });
 
-  // Unticking For gamers hides the age fields without emptying them, so the
-  // typed range survives a mis-click for as long as the form is open. What must
-  // not survive is the range reaching the database — the flag decides, not the
-  // boxes.
-  it("drops a still-typed range once For gamers is unticked", () => {
+  // Unticking For gamers hides the age line without emptying the range, so it
+  // survives a mis-click for as long as the form is open. What must not survive
+  // is the range reaching the database — the flag decides, not the line.
+  it("drops a range still in state once For gamers is unticked", () => {
     const s = validConsumerState();
     s.forGamers = false;
     s.forParents = true;
-    s.minAge = "7";
-    s.maxAge = "12";
+    s.minAge = 7;
+    s.maxAge = 12;
     const out = buildCreateInput(s, "consumer_club", consumerConfig);
     expect(out.min_age).toBeNull();
     expect(out.max_age).toBeNull();
+  });
+
+  it("sends the soft limits with the range, and drops them with it", () => {
+    const s = validConsumerState();
+    s.minAge = 9;
+    s.maxAge = 13;
+    s.softMinAge = 8;
+    s.softMaxAge = 15;
+    const out = buildCreateInput(s, "consumer_club", consumerConfig);
+    expect(out.soft_min_age).toBe(8);
+    expect(out.soft_max_age).toBe(15);
+
+    s.forGamers = false;
+    s.forParents = true;
+    const dropped = buildCreateInput(s, "consumer_club", consumerConfig);
+    expect(dropped.soft_min_age).toBeNull();
+    expect(dropped.soft_max_age).toBeNull();
+  });
+
+  it("sends a hard end as null", () => {
+    const out = buildCreateInput(
+      validConsumerState(),
+      "consumer_club",
+      consumerConfig,
+    );
+    expect(out.soft_min_age).toBeNull();
+    expect(out.soft_max_age).toBeNull();
   });
 
   it("keeps the range on a both-audience product", () => {
     const s = validConsumerState();
     s.forParents = true;
-    s.minAge = "9";
-    s.maxAge = "14";
+    s.minAge = 9;
+    s.maxAge = 14;
     const out = buildCreateInput(s, "consumer_club", consumerConfig);
     expect(out.for_gamers).toBe(true);
     expect(out.for_parents).toBe(true);
@@ -1093,8 +1050,8 @@ describe("audience and ages on the wire", () => {
     const camp = validConsumerState();
     camp.forGamers = false;
     camp.forParents = true;
-    camp.minAge = "";
-    camp.maxAge = "";
+    camp.minAge = null;
+    camp.maxAge = null;
     camp.endDate = "2026-09-05";
     camp.prices = { eur: { session: "120.00", month: "" } };
     const out = buildCreateInput(camp, "camp", campConfig);
@@ -1676,6 +1633,8 @@ function mockDetailRow(
     for_parents: false,
     min_age: 8,
     max_age: 12,
+    soft_min_age: 7,
+    soft_max_age: null,
     tag: null,
     region_lock_country: null,
     requires_gamer_creations: false,
@@ -1897,6 +1856,16 @@ describe("long description", () => {
 
     const withNone = existingFormState(mockDetailRow(), consumerConfig, "en");
     expect(withNone.translations.drafts.en?.longDescription).toBe("");
+  });
+
+  it("opens with the stored soft limits, and saves them back unchanged", () => {
+    const state = existingFormState(mockDetailRow(), consumerConfig, "en");
+    expect(state.softMinAge).toBe(7);
+    expect(state.softMaxAge).toBeNull();
+
+    const out = buildUpdateInput(state, consumerConfig);
+    expect(out.soft_min_age).toBe(7);
+    expect(out.soft_max_age).toBeNull();
   });
 });
 

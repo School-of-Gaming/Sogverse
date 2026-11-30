@@ -668,6 +668,79 @@ describe("update_product", () => {
     expect(row?.tag).toBeNull();
   });
 
+  // Soft age limits: two more defaulted, nullable columns the RPC assigns on
+  // every call, so they carry the tag's pair of cases — set and read back,
+  // cleared by omission — plus the CHECK that keeps each outside the range.
+  function softLimitArgs(soft: { min?: number; max?: number }) {
+    return {
+      p_id: PRODUCT_ID,
+      p_billing_mode: "paid" as const,
+      p_translations: [{ locale: "en", name: "Soft", short_description: "" }],
+      p_topic: "minecraft_java" as const,
+      p_for_gamers: true,
+      p_for_parents: false,
+      p_min_age: 9,
+      p_max_age: 13,
+      p_soft_min_age: soft.min,
+      p_soft_max_age: soft.max,
+      p_spoken_language_code: "en" as const,
+      p_delivery_mode: "online" as const,
+      p_timezone: "Europe/Helsinki",
+      p_registration_opens_at: REGISTRATION_OPENS_AT,
+      p_start_date: "2099-01-01",
+      p_seat_count: 10,
+    };
+  }
+
+  async function softLimits() {
+    const { data: row } = await admin
+      .from("products")
+      .select("soft_min_age, soft_max_age")
+      .eq("id", PRODUCT_ID)
+      .single();
+    return row;
+  }
+
+  it("round-trips soft age limits, and clears them on omission", async () => {
+    await freshProduct();
+
+    const set = await adminAuth.rpc("update_product", softLimitArgs({ min: 8, max: 15 }));
+    expect(set.error).toBeNull();
+    expect(await softLimits()).toEqual({ soft_min_age: 8, soft_max_age: 15 });
+
+    const cleared = await adminAuth.rpc("update_product", softLimitArgs({}));
+    expect(cleared.error).toBeNull();
+    expect(await softLimits()).toEqual({ soft_min_age: null, soft_max_age: null });
+  });
+
+  it("refuses a soft limit that is not outside its end of the range", async () => {
+    await freshProduct();
+
+    const below = await adminAuth.rpc("update_product", softLimitArgs({ min: 9 }));
+    expect(below.error?.code).toBe("23514"); // check_violation
+    expect(below.error?.message).toMatch(/soft_min_below_range/);
+
+    const above = await adminAuth.rpc("update_product", softLimitArgs({ max: 13 }));
+    expect(above.error?.code).toBe("23514");
+    expect(above.error?.message).toMatch(/soft_max_above_range/);
+  });
+
+  it("refuses a soft limit on a product with no gamer audience", async () => {
+    // A soft limit needs its end of the range, and a product with no gamer
+    // audience has no range, so the soft limit cannot outlive the audience.
+    await freshProduct();
+
+    const { error } = await adminAuth.rpc("update_product", {
+      ...softLimitArgs({ min: 8 }),
+      p_for_gamers: false,
+      p_for_parents: true,
+      p_min_age: undefined,
+      p_max_age: undefined,
+    });
+    expect(error?.code).toBe("23514");
+    expect(error?.message).toMatch(/soft_min_below_range/);
+  });
+
   // Region lock. Another nullable column on the defaulted tail, so it
   // has the tag's three cases — set it, read it back, clear it by omission —
   // plus one the tag cannot have: the column carries a CHECK, and a value that

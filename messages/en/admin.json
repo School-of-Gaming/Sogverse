@@ -803,8 +803,6 @@
       "regionLock": "Region lock",
       "forGamers": "For gamers",
       "forParents": "For parents",
-      "minAge": "Min age",
-      "maxAge": "Max age",
       "spokenLanguage": "Spoken language",
       "online": "Online",
       "inPerson": "In person",
@@ -830,6 +828,38 @@
       "waitlistToggle": "Enable waitlist when seats are full",
       "makeVisible": "List this product on the Shop and Municipality Clubs pages",
       "seatLimit": "Seat limit"
+    },
+    "ageGate": {
+      "label": "Ages",
+      "handles": {
+        "softMin": "Youngest age with a soft limit",
+        "coreMin": "Youngest age it’s made for",
+        "coreMax": "Oldest age it’s made for",
+        "softMax": "Oldest age with a soft limit"
+      },
+      "valueText": "{age} years old",
+      "softLimit": {
+        "below": "Soft limit below {age}",
+        "above": "Soft limit above {age}"
+      },
+      "legend": {
+        "core": "Made for",
+        "soft": "Soft limit",
+        "out": "Out of range"
+      },
+      "summary": "{core} · {below} · {above}",
+      "core": {
+        "range": "Made for ages {min} to {max}",
+        "single": "Made for age {age}"
+      },
+      "below": {
+        "soft": "soft from {age}",
+        "hard": "hard below {age}"
+      },
+      "above": {
+        "soft": "soft up to {age}",
+        "hard": "hard above {age}"
+      }
     },
     "placeholders": {
       "selectTopic": "Select a topic…",
@@ -983,10 +1013,6 @@
       "topicRequired": "Topic is required",
       "spokenLanguageRequired": "Spoken language is required",
       "audienceRequired": "Pick at least one audience — gamers, parents, or both",
-      "minAgeRequired": "Min age is required",
-      "maxAgeRequired": "Max age is required",
-      "minAgeInvalid": "Min age must be a non-negative integer",
-      "maxAgeInvalid": "Max age must be greater than or equal to min age",
       "municipalityRequired": "Municipality is required for online municipality clubs",
       "siteRequired": "Site is required for in-person products",
       "externalVoiceUrlRequired": "Enter the meeting link",

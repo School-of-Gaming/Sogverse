@@ -165,6 +165,43 @@ describe("create_product", () => {
     return data!;
   }
 
+  it("stores the soft age limits it was given, and none when omitted", async () => {
+    const { data: id, error } = await adminAuth.rpc("create_product", {
+      p_product_type: "consumer_club",
+      p_billing_mode: "free",
+      p_translations: [{ locale: "en", name: "Soft", short_description: "" }],
+      p_topic: "minecraft_java",
+      p_spoken_language_code: "en",
+      p_delivery_mode: "online",
+      p_timezone: "Europe/Helsinki",
+      p_registration_opens_at: REGISTRATION_OPENS_AT,
+      p_start_date: "2099-01-01",
+      p_for_gamers: true,
+      p_for_parents: false,
+      p_min_age: 9,
+      p_max_age: 13,
+      p_soft_min_age: 8,
+      p_soft_max_age: 15,
+    });
+    expect(error).toBeNull();
+    created.push(id!);
+
+    const { data: row } = await admin
+      .from("products")
+      .select("soft_min_age, soft_max_age")
+      .eq("id", id!)
+      .single();
+    expect(row).toEqual({ soft_min_age: 8, soft_max_age: 15 });
+
+    const hard = await createProduct();
+    const { data: hardRow } = await admin
+      .from("products")
+      .select("soft_min_age, soft_max_age")
+      .eq("id", hard)
+      .single();
+    expect(hardRow).toEqual({ soft_min_age: null, soft_max_age: null });
+  });
+
   it("stores the tag it was given", async () => {
     const id = await createProduct("advanced");
 

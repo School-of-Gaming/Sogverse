@@ -803,8 +803,6 @@
       "regionLock": "Restriction par pays",
       "forGamers": "Pour les gamers",
       "forParents": "Pour les parents",
-      "minAge": "Âge min.",
-      "maxAge": "Âge max.",
       "spokenLanguage": "Langue parlée",
       "online": "En ligne",
       "inPerson": "En présentiel",
@@ -830,6 +828,38 @@
       "waitlistToggle": "Activer la liste d’attente quand les places sont complètes",
       "makeVisible": "Répertorier ce produit sur les pages Boutique et Clubs municipaux",
       "seatLimit": "Limite de places"
+    },
+    "ageGate": {
+      "label": "Âge",
+      "handles": {
+        "softMin": "Âge minimum de la limite souple",
+        "coreMin": "Âge minimum visé",
+        "coreMax": "Âge maximum visé",
+        "softMax": "Âge maximum de la limite souple"
+      },
+      "valueText": "{age} ans",
+      "softLimit": {
+        "below": "Limite souple en dessous de {age} ans",
+        "above": "Limite souple au-dessus de {age} ans"
+      },
+      "legend": {
+        "core": "Public visé",
+        "soft": "Limite souple",
+        "out": "Hors limite"
+      },
+      "summary": "{core} · {below} · {above}",
+      "core": {
+        "range": "Conçu pour les {min} à {max} ans",
+        "single": "Conçu pour les {age} ans"
+      },
+      "below": {
+        "soft": "limite souple dès {age} ans",
+        "hard": "minimum strict de {age} ans"
+      },
+      "above": {
+        "soft": "limite souple jusqu’à {age} ans",
+        "hard": "maximum strict de {age} ans"
+      }
     },
     "placeholders": {
       "selectTopic": "Choisir un thème…",
@@ -983,10 +1013,6 @@
       "topicRequired": "Le thème est obligatoire",
       "spokenLanguageRequired": "La langue parlée est obligatoire",
       "audienceRequired": "Choisissez au moins un public — gamers, parents ou les deux",
-      "minAgeRequired": "L’âge minimum est obligatoire",
-      "maxAgeRequired": "L’âge maximum est obligatoire",
-      "minAgeInvalid": "L’âge minimum doit être un entier positif ou nul",
-      "maxAgeInvalid": "L’âge maximum doit être supérieur ou égal à l’âge minimum",
       "municipalityRequired": "La commune est obligatoire pour les clubs municipaux en ligne",
       "siteRequired": "Le site est obligatoire pour les produits en présentiel",
       "externalVoiceUrlRequired": "Saisissez le lien de la réunion",

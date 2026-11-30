@@ -61,6 +61,12 @@ const productDataBase = z.object({
   // carries no range rather than a sentinel one.
   min_age: z.number().nullable(),
   max_age: z.number().nullable(),
+  // The soft limits beyond that range, null for a hard end. Required-nullable
+  // for the reason `tag` below is: the RPC parameters are `DEFAULT NULL`, so on
+  // an update an omitted limit would clear the stored one. The CHECKs on
+  // `products` keep each strictly outside its end of the range.
+  soft_min_age: z.number().nullable(),
+  soft_max_age: z.number().nullable(),
   // Who the product was *designed* for — a different question from the audience
   // above, which says who may hold a seat. One tag or none: null is untagged,
   // the ordinary state, and it renders nothing anywhere.

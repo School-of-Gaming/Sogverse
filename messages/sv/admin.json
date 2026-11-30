@@ -803,8 +803,6 @@
       "regionLock": "Landsbegränsning",
       "forGamers": "För spelare",
       "forParents": "För föräldrar",
-      "minAge": "Min ålder",
-      "maxAge": "Max ålder",
       "spokenLanguage": "Talat språk",
       "online": "Online",
       "inPerson": "På plats",
@@ -830,6 +828,38 @@
       "waitlistToggle": "Aktivera väntelista när platserna är fulla",
       "makeVisible": "Lista produkten på sidorna Butik och Kommunklubbar",
       "seatLimit": "Platsgräns"
+    },
+    "ageGate": {
+      "label": "Ålder",
+      "handles": {
+        "softMin": "Yngsta ålder med mjuk gräns",
+        "coreMin": "Yngsta ålder den är gjord för",
+        "coreMax": "Äldsta ålder den är gjord för",
+        "softMax": "Äldsta ålder med mjuk gräns"
+      },
+      "valueText": "{age} år",
+      "softLimit": {
+        "below": "Mjuk gräns under {age} år",
+        "above": "Mjuk gräns över {age} år"
+      },
+      "legend": {
+        "core": "Gjord för",
+        "soft": "Mjuk gräns",
+        "out": "Utanför"
+      },
+      "summary": "{core} · {below} · {above}",
+      "core": {
+        "range": "Gjord för åldrarna {min} till {max}",
+        "single": "Gjord för {age}-åringar"
+      },
+      "below": {
+        "soft": "mjuk gräns från {age}",
+        "hard": "hård gräns under {age}"
+      },
+      "above": {
+        "soft": "mjuk gräns upp till {age}",
+        "hard": "hård gräns över {age}"
+      }
     },
     "placeholders": {
       "selectTopic": "Välj ett ämne…",
@@ -983,10 +1013,6 @@
       "topicRequired": "Ämne krävs",
       "spokenLanguageRequired": "Talat språk krävs",
       "audienceRequired": "Välj minst en målgrupp – spelare, föräldrar eller båda",
-      "minAgeRequired": "Min ålder krävs",
-      "maxAgeRequired": "Max ålder krävs",
-      "minAgeInvalid": "Min ålder måste vara ett icke-negativt heltal",
-      "maxAgeInvalid": "Max ålder måste vara större än eller lika med min ålder",
       "municipalityRequired": "Kommun krävs för online-kommunklubbar",
       "siteRequired": "Lokal krävs för produkter på plats",
       "externalVoiceUrlRequired": "Ange möteslänken",

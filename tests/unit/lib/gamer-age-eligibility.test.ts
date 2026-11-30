@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
-import { computeAge, gamerAgeBlock } from "@/lib/gamer-age-eligibility";
+import { computeAge, gamerAgeFit } from "@/lib/gamer-age-eligibility";
 
 /**
  * **Which children a product's age band refuses, and — the part worth the
@@ -17,23 +17,29 @@ import { computeAge, gamerAgeBlock } from "@/lib/gamer-age-eligibility";
  * — so nothing in this file depends on the runtime's timezone.
  */
 
-/** An 8–12 band with no start date, which is the ordinary club. */
-const BAND = { minAge: 8, maxAge: 12, startDate: null };
+/** An 8–12 band with hard ends and no start date, which is the ordinary club. */
+const BAND = {
+  minAge: 8,
+  maxAge: 12,
+  softMinAge: null,
+  softMaxAge: null,
+  startDate: null,
+};
 
 describe("inside the band", () => {
   it("passes a child comfortably in range", () => {
     expect(
-      gamerAgeBlock({ ...BAND, birth: { year: 2016, month: 3 }, today: "2026-09-10" }),
+      gamerAgeFit({ ...BAND, birth: { year: 2016, month: 3 }, today: "2026-09-10" }),
     ).toBeNull();
   });
 
   it("passes a child at each end of it", () => {
     // Exactly 8, and exactly 12 with the month still to run.
     expect(
-      gamerAgeBlock({ ...BAND, birth: { year: 2018, month: 9 }, today: "2026-09-10" }),
+      gamerAgeFit({ ...BAND, birth: { year: 2018, month: 9 }, today: "2026-09-10" }),
     ).toBeNull();
     expect(
-      gamerAgeBlock({ ...BAND, birth: { year: 2014, month: 9 }, today: "2026-09-10" }),
+      gamerAgeFit({ ...BAND, birth: { year: 2014, month: 9 }, today: "2026-09-10" }),
     ).toBeNull();
   });
 });
@@ -42,7 +48,7 @@ describe("the lower end resolves the unknown day in the child's favour", () => {
   it("refuses a child who cannot be old enough on any day of their month", () => {
     // Born some time in September 2019: seven whichever day it was.
     expect(
-      gamerAgeBlock({ ...BAND, birth: { year: 2019, month: 9 }, today: "2026-09-10" }),
+      gamerAgeFit({ ...BAND, birth: { year: 2019, month: 9 }, today: "2026-09-10" }),
     ).toBe("under");
   });
 
@@ -53,14 +59,14 @@ describe("the lower end resolves the unknown day in the child's favour", () => {
     // are in — and a helper measuring the youngest would lock them out for
     // three weeks of the month they turn eight in.
     expect(
-      gamerAgeBlock({ ...BAND, birth: { year: 2018, month: 9 }, today: "2026-09-10" }),
+      gamerAgeFit({ ...BAND, birth: { year: 2018, month: 9 }, today: "2026-09-10" }),
     ).toBeNull();
   });
 
   it("refuses them on the last day before that month", () => {
     // One day earlier and no day of September can have happened yet.
     expect(
-      gamerAgeBlock({ ...BAND, birth: { year: 2018, month: 9 }, today: "2026-08-31" }),
+      gamerAgeFit({ ...BAND, birth: { year: 2018, month: 9 }, today: "2026-08-31" }),
     ).toBe("under");
   });
 });
@@ -71,9 +77,11 @@ describe("the lower end is measured at the start date, not at the click", () => 
     // seat in the weeks beforehand refuses them on a fact that is no longer
     // true by the time it matters.
     expect(
-      gamerAgeBlock({
+      gamerAgeFit({
         minAge: 8,
         maxAge: 12,
+        softMinAge: null,
+        softMaxAge: null,
         birth: { year: 2018, month: 11 },
         today: "2026-09-10",
         startDate: "2027-01-15",
@@ -85,9 +93,11 @@ describe("the lower end is measured at the start date, not at the click", () => 
     // The boundary the rule is written at: their eighth birthday is the first
     // day of the club.
     expect(
-      gamerAgeBlock({
+      gamerAgeFit({
         minAge: 8,
         maxAge: 12,
+        softMinAge: null,
+        softMaxAge: null,
         birth: { year: 2019, month: 1 },
         today: "2026-09-10",
         startDate: "2027-01-01",
@@ -97,9 +107,11 @@ describe("the lower end is measured at the start date, not at the click", () => 
 
   it("refuses a child who is still short on the start date", () => {
     expect(
-      gamerAgeBlock({
+      gamerAgeFit({
         minAge: 8,
         maxAge: 12,
+        softMinAge: null,
+        softMaxAge: null,
         birth: { year: 2019, month: 2 },
         today: "2026-09-10",
         startDate: "2027-01-01",
@@ -112,9 +124,11 @@ describe("the lower end is measured at the start date, not at the click", () => 
     // open-ended one is — the reference is the *later* of the two, and a past
     // start date is never it. Seven at the start, eight now, in either way.
     expect(
-      gamerAgeBlock({
+      gamerAgeFit({
         minAge: 8,
         maxAge: 12,
+        softMinAge: null,
+        softMaxAge: null,
         birth: { year: 2018, month: 6 },
         today: "2026-09-10",
         startDate: "2026-03-01",
@@ -129,14 +143,14 @@ describe("the upper end resolves the unknown day in the child's favour", () => {
     // nine days ago; born on the 30th they are still twelve. The youngest they
     // could be is what the maximum is tested against, so they are in.
     expect(
-      gamerAgeBlock({ ...BAND, birth: { year: 2013, month: 9 }, today: "2026-09-10" }),
+      gamerAgeFit({ ...BAND, birth: { year: 2013, month: 9 }, today: "2026-09-10" }),
     ).toBeNull();
   });
 
   it("refuses them once the month is over", () => {
     // October: no day of September 2013 leaves them under thirteen any more.
     expect(
-      gamerAgeBlock({ ...BAND, birth: { year: 2013, month: 9 }, today: "2026-10-01" }),
+      gamerAgeFit({ ...BAND, birth: { year: 2013, month: 9 }, today: "2026-10-01" }),
     ).toBe("over");
   });
 
@@ -146,10 +160,10 @@ describe("the upper end resolves the unknown day in the child's favour", () => {
     // thirteen. The day after, the youngest of them has had their birthday and
     // the band has nothing left to be generous with.
     expect(
-      gamerAgeBlock({ ...BAND, birth: { year: 2013, month: 9 }, today: "2026-09-29" }),
+      gamerAgeFit({ ...BAND, birth: { year: 2013, month: 9 }, today: "2026-09-29" }),
     ).toBeNull();
     expect(
-      gamerAgeBlock({ ...BAND, birth: { year: 2013, month: 9 }, today: "2026-09-30" }),
+      gamerAgeFit({ ...BAND, birth: { year: 2013, month: 9 }, today: "2026-09-30" }),
     ).toBe("over");
   });
 
@@ -160,10 +174,10 @@ describe("the upper end resolves the unknown day in the child's favour", () => {
     // long — or as any length past the 28th — this pair would come out the
     // other way round.
     expect(
-      gamerAgeBlock({ ...BAND, birth: { year: 2014, month: 2 }, today: "2027-02-27" }),
+      gamerAgeFit({ ...BAND, birth: { year: 2014, month: 2 }, today: "2027-02-27" }),
     ).toBeNull();
     expect(
-      gamerAgeBlock({ ...BAND, birth: { year: 2014, month: 2 }, today: "2027-02-28" }),
+      gamerAgeFit({ ...BAND, birth: { year: 2014, month: 2 }, today: "2027-02-28" }),
     ).toBe("over");
   });
 
@@ -174,12 +188,12 @@ describe("the upper end resolves the unknown day in the child's favour", () => {
     // A month taken as 28 days long (2029's own February) would refuse them a
     // day early; the length has to come from the BIRTH month.
     expect(
-      gamerAgeBlock({ ...BAND, birth: { year: 2016, month: 2 }, today: "2029-02-28" }),
+      gamerAgeFit({ ...BAND, birth: { year: 2016, month: 2 }, today: "2029-02-28" }),
     ).toBeNull();
     // The 1st of March is the first day past every possible birthday in that
     // month, leap day included.
     expect(
-      gamerAgeBlock({ ...BAND, birth: { year: 2016, month: 2 }, today: "2029-03-01" }),
+      gamerAgeFit({ ...BAND, birth: { year: 2016, month: 2 }, today: "2029-03-01" }),
     ).toBe("over");
   });
 
@@ -188,9 +202,11 @@ describe("the upper end resolves the unknown day in the child's favour", () => {
     // the upper end is about who the product is for, and the family has
     // already decided that. The start date only ever moves the lower end.
     expect(
-      gamerAgeBlock({
+      gamerAgeFit({
         minAge: 8,
         maxAge: 12,
+        softMinAge: null,
+        softMaxAge: null,
         birth: { year: 2013, month: 12 },
         today: "2026-09-10",
         startDate: "2027-06-01",
@@ -202,9 +218,11 @@ describe("the upper end resolves the unknown day in the child's favour", () => {
 describe("a null bound never blocks", () => {
   it("lets a very young child through a product with no minimum", () => {
     expect(
-      gamerAgeBlock({
+      gamerAgeFit({
         minAge: null,
         maxAge: 12,
+        softMinAge: null,
+        softMaxAge: null,
         birth: { year: 2023, month: 5 },
         today: "2026-09-10",
         startDate: null,
@@ -214,9 +232,11 @@ describe("a null bound never blocks", () => {
 
   it("lets a teenager through a product with no maximum", () => {
     expect(
-      gamerAgeBlock({
+      gamerAgeFit({
         minAge: 8,
         maxAge: null,
+        softMinAge: null,
+        softMaxAge: null,
         birth: { year: 2008, month: 5 },
         today: "2026-09-10",
         startDate: null,
@@ -226,14 +246,133 @@ describe("a null bound never blocks", () => {
 
   it("refuses nobody at all when the product names neither", () => {
     expect(
-      gamerAgeBlock({
+      gamerAgeFit({
         minAge: null,
         maxAge: null,
+        softMinAge: null,
+        softMaxAge: null,
         birth: { year: 2008, month: 5 },
         today: "2026-09-10",
         startDate: null,
       }),
     ).toBeNull();
+  });
+});
+
+/**
+ * **A soft limit lets a child just outside the band be picked, with a note.**
+ * The same 8–12 band, softened by two years at each end. What is worth pinning
+ * is that a soft limit is read by exactly the core band's rules — the start
+ * date and the family's side of the birth month at the lower end, today and the
+ * youngest they could be at the upper — so the soft zone's edges move with the
+ * band's and never contradict them.
+ */
+const SOFT_BAND = {
+  minAge: 8,
+  maxAge: 12,
+  softMinAge: 6,
+  softMaxAge: 14,
+  startDate: null,
+};
+
+describe("soft limits", () => {
+  it("still passes a child inside the band", () => {
+    expect(
+      gamerAgeFit({ ...SOFT_BAND, birth: { year: 2016, month: 3 }, today: "2026-09-10" }),
+    ).toBeNull();
+  });
+
+  it("marks a child below the band but inside the soft limit as soft", () => {
+    // Seven, and six exactly at the limit: both inside it.
+    expect(
+      gamerAgeFit({ ...SOFT_BAND, birth: { year: 2019, month: 3 }, today: "2026-09-10" }),
+    ).toBe("softUnder");
+    expect(
+      gamerAgeFit({ ...SOFT_BAND, birth: { year: 2020, month: 3 }, today: "2026-09-10" }),
+    ).toBe("softUnder");
+  });
+
+  it("refuses a child below the soft limit too", () => {
+    expect(
+      gamerAgeFit({ ...SOFT_BAND, birth: { year: 2021, month: 3 }, today: "2026-09-10" }),
+    ).toBe("under");
+  });
+
+  it("marks a child above the band but inside the soft limit as soft", () => {
+    // Thirteen, and fourteen exactly at the limit.
+    expect(
+      gamerAgeFit({ ...SOFT_BAND, birth: { year: 2013, month: 3 }, today: "2026-09-10" }),
+    ).toBe("softOver");
+    expect(
+      gamerAgeFit({ ...SOFT_BAND, birth: { year: 2012, month: 3 }, today: "2026-09-10" }),
+    ).toBe("softOver");
+  });
+
+  it("refuses a child above the soft limit too", () => {
+    expect(
+      gamerAgeFit({ ...SOFT_BAND, birth: { year: 2011, month: 3 }, today: "2026-09-10" }),
+    ).toBe("over");
+  });
+
+  it("keeps a side hard when only the other is softened", () => {
+    // No soft lower limit: a seven-year-old is refused exactly as before,
+    // while the softened upper end still lets a thirteen-year-old be picked.
+    const upperOnly = { ...SOFT_BAND, softMinAge: null };
+    expect(
+      gamerAgeFit({ ...upperOnly, birth: { year: 2019, month: 3 }, today: "2026-09-10" }),
+    ).toBe("under");
+    expect(
+      gamerAgeFit({ ...upperOnly, birth: { year: 2013, month: 3 }, today: "2026-09-10" }),
+    ).toBe("softOver");
+  });
+
+  it("measures the soft lower limit at the start date", () => {
+    // Five today, six by the first session: inside the soft limit when it
+    // matters. With no start date to look ahead to, five is refused.
+    expect(
+      gamerAgeFit({
+        ...SOFT_BAND,
+        birth: { year: 2020, month: 11 },
+        today: "2026-09-10",
+        startDate: "2027-01-15",
+      }),
+    ).toBe("softUnder");
+    expect(
+      gamerAgeFit({ ...SOFT_BAND, birth: { year: 2020, month: 11 }, today: "2026-09-10" }),
+    ).toBe("under");
+  });
+
+  it("resolves the birth month in the family's favour at the soft lower limit", () => {
+    // Born some time in September 2020: born on the 1st they are already six.
+    expect(
+      gamerAgeFit({ ...SOFT_BAND, birth: { year: 2020, month: 9 }, today: "2026-09-10" }),
+    ).toBe("softUnder");
+    expect(
+      gamerAgeFit({ ...SOFT_BAND, birth: { year: 2020, month: 9 }, today: "2026-08-31" }),
+    ).toBe("under");
+  });
+
+  it("resolves the birth month in the family's favour at the soft upper limit", () => {
+    // Born some time in September 2011: the youngest of them turns fifteen on
+    // the 30th, so the 29th is still inside the soft limit.
+    expect(
+      gamerAgeFit({ ...SOFT_BAND, birth: { year: 2011, month: 9 }, today: "2026-09-29" }),
+    ).toBe("softOver");
+    expect(
+      gamerAgeFit({ ...SOFT_BAND, birth: { year: 2011, month: 9 }, today: "2026-09-30" }),
+    ).toBe("over");
+  });
+
+  it("measures the soft upper limit today whatever the start date says", () => {
+    // Fourteen today and fifteen by the start: the upper end never looks ahead.
+    expect(
+      gamerAgeFit({
+        ...SOFT_BAND,
+        birth: { year: 2011, month: 12 },
+        today: "2026-09-10",
+        startDate: "2027-06-01",
+      }),
+    ).toBe("softOver");
   });
 });
 

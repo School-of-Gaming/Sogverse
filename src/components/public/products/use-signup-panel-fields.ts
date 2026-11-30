@@ -310,7 +310,8 @@ export function useSignupPanelFields(
 
   // Only participants the panel would actually accept are selectable — nobody
   // already on the product, and no child outside its age band. The default
-  // falls to the first of those; a user pick of a now-locked row is ignored.
+  // falls to the first of those inside the range itself, else the first in a
+  // soft zone; a user pick of a now-locked row is ignored.
   // When every row is refused, this resolves to null and the CTA stays disabled
   // — the page still renders, the picker just shows each row's reason.
   //
@@ -336,7 +337,7 @@ export function useSignupPanelFields(
       ? userPickedParticipantId !== null &&
         selectable.some((p) => p.id === userPickedParticipantId)
         ? userPickedParticipantId
-        : (selectable[0]?.id ?? null)
+        : ((selectable.find((p) => !p.ageNote) ?? selectable.at(0))?.id ?? null)
       : null;
 
   const [agreed, setAgreed] = useState(false);

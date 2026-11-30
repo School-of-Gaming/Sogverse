@@ -101,6 +101,8 @@ const validBody = {
   for_parents: false,
   min_age: 7,
   max_age: 12,
+  soft_min_age: null,
+  soft_max_age: null,
   tag: null,
   region_lock_country: null,
   requires_gamer_creations: false,
@@ -294,6 +296,16 @@ describe("POST /api/admin/products/create", () => {
     const args = mockUserRpc.mock.calls[0][1];
     expect(args.p_min_age).toBeUndefined();
     expect(args.p_max_age).toBeUndefined();
+  });
+
+  it("passes the soft age limits through, and omits a hard end", async () => {
+    mockAuthenticatedAdmin();
+    await POST(
+      createRequest({ data: { ...validBody, soft_min_age: 6, soft_max_age: null } }),
+    );
+    const args = mockUserRpc.mock.calls[0][1];
+    expect(args.p_soft_min_age).toBe(6);
+    expect(args.p_soft_max_age).toBeUndefined();
   });
 
   it("passes a tag through, and sends an omission for an untagged product", async () => {

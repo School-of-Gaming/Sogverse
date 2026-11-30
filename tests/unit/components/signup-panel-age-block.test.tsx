@@ -54,6 +54,8 @@ const OONA_ID = "6aaac864-5ea7-451b-8d02-93f9ae6f25b5";
 const ELIAS_ID = "c4f1a9e6-2b7d-4e83-95a1-6d0c3f8b2e57";
 const SOFIA_ID = "9b3e7c25-8d41-4a06-b7f9-1e5a0c6d3842";
 const PARENT_ID = "5b0f2b6d-6ad9-4a02-8f75-3a3d2a4a7c11";
+const AINO_ID = "3602b88d-9cf9-424e-86ea-80cca9c55cc6";
+const VEETI_ID = "58b1c671-4611-43cd-9982-d69ba155036c";
 
 /** A 8–12 product, the band every refused fixture below is outside of. */
 const BAND = { min: 8, max: 12 } as const;
@@ -73,6 +75,21 @@ const SOFIA: SignupParticipantChoice = {
   name: "Sofia",
   age: 14,
   ageBlock: { kind: "over", ...BAND },
+};
+
+/** A year short of the minimum, inside the product's soft lower limit. */
+const AINO: SignupParticipantChoice = {
+  id: AINO_ID,
+  name: "Aino",
+  age: 7,
+  ageNote: { side: "below", ...BAND },
+};
+/** A year past the maximum, inside its soft upper limit. */
+const VEETI: SignupParticipantChoice = {
+  id: VEETI_ID,
+  name: "Veeti",
+  age: 13,
+  ageNote: { side: "above", ...BAND },
 };
 
 /** The reader's own row, on a product whose audience admits adults. */
@@ -266,6 +283,76 @@ describe("preselection skips a refused row", () => {
     expect(fieldsFor([ELIAS, SOFIA, SELF]).selectedParticipantId).toBe(
       PARENT_ID,
     );
+  });
+});
+
+/**
+ * **A child in the product's soft zone is picked like any other, with a note.**
+ * Outside the band but inside the soft limit on that side: the row is a
+ * target, its name is not muted, and the slot a refusal would take names the
+ * side and the band instead. Nothing about it counts as a refusal — not the
+ * preselection, which only prefers a child inside the band when there is one,
+ * and not the CTA's "nobody fits".
+ */
+describe("a row in the soft zone is selectable, with a note", () => {
+  const SOFT_BAND_LABEL = 'gamerBand:{"min":8,"max":12}';
+
+  it("leaves it enabled and notes it is below the band", () => {
+    const { container } = render(
+      <SignupPanelView {...panel([OONA, AINO], OONA_ID)} />,
+    );
+    const [, aino] = rows(container);
+    expect(aino.disabled).toBe(false);
+    expect(aino.textContent).toContain('gamerSoftBelow:{"min":8}');
+    expect(aino.textContent).toContain(SOFT_BAND_LABEL);
+    expect(aino.textContent).not.toContain("gamerTooYoung");
+    expect(aino.querySelector(".text-muted-foreground.font-medium")).toBeNull();
+  });
+
+  it("leaves it enabled and notes it is above the band", () => {
+    const { container } = render(
+      <SignupPanelView {...panel([OONA, VEETI], OONA_ID)} />,
+    );
+    const [, veeti] = rows(container);
+    expect(veeti.disabled).toBe(false);
+    expect(veeti.textContent).toContain('gamerSoftAbove:{"max":12}');
+    expect(veeti.textContent).toContain(SOFT_BAND_LABEL);
+  });
+
+  it("keeps the note on the row once it is selected", () => {
+    const { container } = render(
+      <SignupPanelView {...panel([AINO], AINO_ID)} />,
+    );
+    const [aino] = rows(container);
+    expect(aino.getAttribute("aria-checked")).toBe("true");
+    expect(aino.textContent).toContain(SOFT_BAND_LABEL);
+  });
+
+  it("says the seat, not the note, on a soft-zone child already enrolled", () => {
+    const { container } = render(
+      <SignupPanelView
+        {...panel([{ ...VEETI, signupState: "active" }], null)}
+      />,
+    );
+    const [veeti] = rows(container);
+    expect(veeti.disabled).toBe(true);
+    expect(veeti.textContent).not.toContain("gamerSoftAbove");
+  });
+
+  it("is preselected when no child is inside the band", () => {
+    expect(fieldsFor([ELIAS, AINO, SOFIA]).selectedParticipantId).toBe(AINO_ID);
+  });
+
+  it("gives way to a child inside the band in the preselection", () => {
+    expect(fieldsFor([AINO, VEETI, OONA]).selectedParticipantId).toBe(OONA_ID);
+  });
+
+  it("keeps the CTA live, not naming the band, beside refused siblings", () => {
+    const { container } = render(
+      <SignupPanelView {...panel([ELIAS, VEETI, SOFIA], VEETI_ID)} />,
+    );
+    expect(cta(container).textContent).not.toContain("ctaOutOfBand");
+    expect(cta(container).disabled).toBe(false);
   });
 });
 
