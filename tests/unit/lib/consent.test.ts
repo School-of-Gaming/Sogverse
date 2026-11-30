@@ -53,10 +53,10 @@ describe("consent cookie", () => {
     ["an empty value", ""],
     ["something that is not JSON", "yes-please"],
     ["JSON that is not an object", "42"],
-    ["an object missing the purposes", '{"v":1,"at":"2026-09-03T10:15:00.000Z"}'],
+    ["an object missing the purposes", '{"v":2,"at":"2026-09-03T10:15:00.000Z"}'],
     [
       "a purpose that is not a boolean",
-      '{"v":1,"at":"2026-09-03T10:15:00.000Z","analytics":"yes","marketing":false}',
+      '{"v":2,"at":"2026-09-03T10:15:00.000Z","analytics":"yes","marketing":false}',
     ],
     [
       "a percent sign that does not decode",
