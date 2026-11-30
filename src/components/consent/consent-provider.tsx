@@ -108,7 +108,10 @@ interface ConsentProviderProps {
   initial: ConsentState | null;
   /**
    * The document's grant for the advertising scripts, read by the root layout
-   * from the request headers the proxy sets, or `null` when it has none.
+   * from the request headers the proxy sets, or `null` when it has none. Only
+   * the first value is used: a document's policy is fixed when it is issued,
+   * and a later render of the layout (a refresh, a locale switch) belongs to a
+   * later request, whose grant and nonce this document's policy never saw.
    */
   adScripts: DocumentAdScripts | null;
   children: ReactNode;
@@ -116,10 +119,12 @@ interface ConsentProviderProps {
 
 export function ConsentProvider({
   initial,
-  adScripts,
+  adScripts: issuedAdScripts,
   children,
 }: ConsentProviderProps) {
   const [consent, setConsent] = useState<ConsentState | null>(initial);
+  // Frozen at the first render — see the prop's comment.
+  const [adScripts] = useState(issuedAdScripts);
   const [isOpen, setIsOpen] = useState(false);
   const utm = useUtm();
   const { user, profile, isLoading } = useAuth();

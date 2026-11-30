@@ -17,7 +17,8 @@
 
 /**
  * The details a parent's account holds that a platform can match on. `phone` is
- * digits only, country code first, with no `+`; `city` is the home location's
+ * digits only, country code first, with no `+` — trusted as such and not
+ * cleaned here, because the schema's CHECK admits nothing else; `city` is the home location's
  * name in its own language; `countryCode` is ISO 3166-1 alpha-2 in either case.
  * An empty string means the same as `null`.
  */
@@ -66,7 +67,6 @@ async function hashed(value: string | null): Promise<string | undefined> {
 
 const PUNCTUATION_AND_SYMBOLS = /[\p{P}\p{S}]/gu;
 const DIGITS_PUNCTUATION_AND_SYMBOLS = /[\p{N}\p{P}\p{S}]/gu;
-const NON_DIGITS = /\D/g;
 
 /** The account id as every platform's `external_id`: trimmed and lowercased. */
 function normalisedAccountId(id: string | null): string | null {
@@ -95,8 +95,7 @@ export interface MetaUserData {
  */
 export async function metaUserData(account: AdAccount): Promise<MetaUserData> {
   const email = present(account.email)?.toLowerCase() ?? null;
-  const phone =
-    present(account.phone)?.replace(NON_DIGITS, "").replace(/^0+/, "") ?? null;
+  const phone = present(account.phone)?.replace(/^0+/, "") ?? null;
   const name = (value: string | null) =>
     present(value)?.toLowerCase().replace(PUNCTUATION_AND_SYMBOLS, "").trim() ??
     null;
@@ -150,8 +149,8 @@ function redditEmail(email: string | null): string | null {
 
 /** A phone number as E.164: `+` and the digits, country code first. */
 function e164(phone: string | null): string | null {
-  const digits = present(phone)?.replace(NON_DIGITS, "") ?? "";
-  return digits === "" ? null : `+${digits}`;
+  const digits = present(phone);
+  return digits === null ? null : `+${digits}`;
 }
 
 /**

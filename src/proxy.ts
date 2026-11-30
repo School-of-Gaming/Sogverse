@@ -335,9 +335,13 @@ const AD_PLATFORM_SOURCES = {
  * Manager container: production `script-src` adds `'unsafe-eval'`, which the
  * container's Custom JavaScript variables need, and the other directives name
  * every ad platform host above. **Strict**, for everything else: no
- * `'unsafe-eval'` in production and no ad platform host anywhere, so a gamer's,
- * a staff member's or a token page's document cannot reach one whatever script
- * finds its way onto it.
+ * `'unsafe-eval'` in production and no ad platform host in the image, connect,
+ * frame, style or font lists, so a gamer's, a staff member's or a token page's
+ * document can load no image, open no fetch or beacon connection, frame
+ * nothing and take no style or font from those hosts, and cannot `eval`. It is
+ * not a second gate on script loading: `'strict-dynamic'` lets a script that
+ * trusted code inserts load from any host. That gate is the app never
+ * inserting the container into such a document.
  *
  * In production, a per-request nonce means only scripts tagged by Next.js's SSR
  * pipeline run, plus what they insert (`'strict-dynamic'`), which blocks

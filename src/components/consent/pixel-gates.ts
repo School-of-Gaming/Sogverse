@@ -14,7 +14,7 @@ import { roleMayBeTracked } from "@/lib/ad-tracking-scope";
 import { isValidGtmContainerId } from "@/lib/gtm-events";
 import type { AdSession } from "@/lib/gtm";
 import { useAuth } from "@/providers/auth-provider";
-import { useConsentOptional } from "./consent-provider";
+import { useConsent } from "./consent-provider";
 
 /**
  * The gate in front of everything the browser reports to an advertising
@@ -59,12 +59,7 @@ function useIsClient(): boolean {
  * Memoised, because the report hooks re-run their effects on a new session.
  */
 export function useAdSession(): AdSession | null {
-  // Optional, as the footer's Privacy choices link reads it: a component
-  // rendered with no consent provider above it — a form or panel mounted on
-  // its own — has no answer to act on, so its gate is shut.
-  const consentContext = useConsentOptional();
-  const consent = consentContext?.consent ?? null;
-  const adScripts = consentContext?.adScripts ?? null;
+  const { consent, adScripts } = useConsent();
   const { user, profile, isLoading } = useAuth();
   const isClient = useIsClient();
 

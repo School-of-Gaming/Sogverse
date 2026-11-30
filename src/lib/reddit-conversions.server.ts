@@ -38,11 +38,13 @@ import { clickIdFromCookieHeader } from "@/lib/utm";
  * Conversions API reference that names the field in the `user` object could
  * not be read to confirm the key, and Reddit refuses a whole event over a
  * field it does not know. It joins the payload once the key is confirmed. No
- * name, no home town, no participation id, and nothing about a child beyond
- * the product named and, on the child-added event, the fact that one was
- * added — not their name, age, account or its id, nor how many there are.
- * This list is the promise the privacy policy makes; a field added here is a
- * policy edit.
+ * name, no home town, no participation id, and no field of the report carries
+ * anything about a child beyond the product named and, on the child-added
+ * event, the fact that one was added — not their name, age or account, nor how
+ * many there are. The reported page address (`event_source_url`) is the page
+ * the parent was on, and a parent's page address can carry a child's record
+ * id. This list is the promise the privacy policy makes; a field added here is
+ * a policy edit.
  *
  * **What is sent about the conversion** is the product in Reddit's product
  * fields — its id, English name and topic — with its price only on a seat

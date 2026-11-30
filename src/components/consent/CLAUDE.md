@@ -39,7 +39,10 @@ page-event route and the proxy all ask it.** A new page carrying a secret in its
 joins its token-page list; nothing else needs to.
 
 **Children.** Nothing runs in a gamer's session, and the app never pushes or reports a
-fact about a child: a child-added event says only that a parent added one. What a tag
+fact about a child: a child-added event says only that a parent added one. The address of
+the page travels with every event, and a parent's page address can carry a record's id (a
+child's profile, a seat); an id is not treated as a secret (owner's ruling, 2026-11-30),
+and a name never appears in an address or a page title. What a tag
 reads off a page is the ad team's responsibility. Automatic matching (form scraping) is a
 switch in the vendors' dashboards that they are asked to leave off, because a child's first
 name is typed on product pages and the app already supplies the parent's own details.
@@ -62,7 +65,10 @@ container in a document that did not get the open one.**
   and the image, connect, frame, style and font lists name every host the approved
   platforms use, Tag Manager Preview and Reddit's configuration host included.
 - **Strict**, for everyone else and for any response issued before the role is known: no
-  `'unsafe-eval'` and no ad host at all.
+  `'unsafe-eval'` and no ad host in those lists. That blocks images, connections, frames,
+  styles and fonts from those hosts, not scripts: `'strict-dynamic'` lets a script trusted
+  code inserts load from anywhere, so the gate on the container is the app never inserting
+  it into such a document.
 
 **Consent is deliberately not part of the choice.** A visitor accepts inside a document
 whose policy was already issued, and the container then loads in that same document. A
@@ -142,12 +148,17 @@ there, never at a call site.
 - **A paid seat** is reported from the confirmation page Stripe returns the parent to, since
   the webhook's request carries no consent cookie, IP or vendor cookie: the page asks
   `/api/purchase-events`, which takes a once-only claim on the booking
-  (`bookings.ad_purchase_reported_at`) after checking consent, and reports a `Purchase`
-  under the booking's id and the seat's `enrolment` under the seat's id. Only the request
-  that took the claim is answered `claimed: true`, and only then does the browser push the
-  two, so a reload reports nothing twice. A parent who closes the tab before the redirect is
-  not reported. A paid product with no price in the booking's currency is reported as the
-  enrolment alone, since a purchase must carry its value.
+  (`bookings.ad_purchase_reported_at`, a timestamp only the service role writes) after
+  checking consent, and reports a `Purchase` under the booking's id and the seat's
+  `enrolment` under the seat's id, so a registration count includes paying families. Only
+  the request that took the claim is answered `claimed: true`, and only then does the
+  browser push the two, so a reload or a later visit reports nothing twice. A parent who closes the tab before the redirect is
+  not reported. The route is customer-only, requires consent first and checks the caller's
+  own settled booking; bookings settled before the feature existed are marked claimed. Both
+  ids are derived on both sides, never sent by the client. The value is the product's
+  listed price in the booking's currency (per month for a club), the value the other
+  events state, not the amount charged; a paid product with no price in that currency is
+  reported as the enrolment alone, since a purchase must carry its value.
 - **The browser's three moments** — page view, product view, checkout start — are posted by
   the browser as twins to `/api/page-events`, which trusts nothing in the body and re-applies
   every gate from what the server can see: the consent cookie, the role, the scope rule, and
@@ -173,20 +184,6 @@ edit.
 
 **One failed report is logged and dropped.** No retry, because retrying would mean storing
 the IP and cookies.
-
-**The purchase is reported when the parent lands back on the confirmation page from
-Stripe**, because that request carries consent, cookies, IP and user agent and nothing has
-to be stored; the payment webhook's request carries none of them. The page asks a
-customer-only route, which requires consent first, checks the caller's own settled booking,
-and claims the booking once (a timestamp only the service role writes). Only the first claim
-reports, and only then does the browser push, so a reload or a later visit counts nothing
-twice; bookings settled before the feature existed are marked claimed. A claimed paid seat
-sends two events: `purchase` (with value and currency) and `enrolment` (`enrolled`), so a
-registration count includes paying families. Both ids are derived on both sides — the
-booking's id for the purchase, the seat's for the enrolment — never sent by the client. The
-value is the product's price in the booking's currency (per month for a club), the same value
-the other events state, not the amount charged. A parent who pays and closes the tab before
-returning is not reported; that is accepted.
 
 **Every event naming a product names it in each platform's fields from one place**: its id,
 its English name whatever the locale, its topic as the category, and its price with the
@@ -216,7 +213,9 @@ Tag Manager hold the controls.** Nothing else joins the places it touches:
 - Use `user_data` for manual advanced matching, and leave automatic matching off.
 - The app pushes a `page_view` on every page and pairs it with a server copy, so a tag that
   also reports history changes by itself — Meta's automatic page views on navigation, GA4's
-  enhanced-measurement page views — double-counts.
+  enhanced-measurement page views — double-counts. Those reports are also made by the
+  vendor's code rather than through the app's pushes, so they are the one way a token
+  page's address could be reported if a tab ever client-navigated onto one.
 - A tag for a company the privacy policy does not name is raised with us first.
 - Who can publish, and two-step verification, are settings of the Tag Manager account, which
   the repository cannot see; the account's administrator owns them.

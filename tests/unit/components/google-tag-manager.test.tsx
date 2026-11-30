@@ -385,12 +385,4 @@ describe("useAdEventPush", () => {
     expect(view.getByRole("button").dataset.open).toBe("false");
     expect(pushAdEvent).not.toHaveBeenCalled();
   });
-
-  it("is shut with no consent provider above it", () => {
-    const view = render(<PushButton />);
-
-    fireEvent.click(view.getByRole("button"));
-
-    expect(pushAdEvent).not.toHaveBeenCalled();
-  });
 });

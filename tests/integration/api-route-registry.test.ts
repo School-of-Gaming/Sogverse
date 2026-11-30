@@ -1471,7 +1471,7 @@ const ROUTE_REGISTRY: Record<string, RouteEntry> = {
         posture: {
           kind: "public",
           reason:
-            "the cookie banner's anonymous tally, sent by a visitor who has just answered it — refusals included, before any session or consent exists to gate on. It reads no cookie and no session and stores no identifier: only one of four answers, the UTC day and, when the stated path is one of the public marketing pages, its internal path — the query is not judged; any other path counts under no page. It answers 204 to everything, at once, so it reveals nothing. Anyone can inflate the counts with forged requests, which the owner accepted rather than defend against: the figure is a rate for admins and the partner, not money or access",
+            "the cookie banner's anonymous tally, sent by a visitor who has just answered it — refusals included, before any session or consent exists to gate on. It reads no cookie and no session and stores no identifier: only one of four answers, the UTC day and, when the stated path is one of the public marketing pages, its internal path — a value carrying a query or fragment, like any other path, counts under no page. It answers 204 to everything, at once, so it reveals nothing. Anyone can inflate the counts with forged requests, which the owner accepted rather than defend against: the figure is a rate for admins and the partner, not money or access",
         },
         body: { kind: "json", schema: "consentAnswerBody" },
         test: TESTS.consentAnswers,

@@ -47,11 +47,13 @@ import { clickIdFromCookieHeader, type ClickId } from "@/lib/utm";
  * address is sent whether or not it has been verified (standard practice,
  * accepted as such). The id hash is stable for the account, which is what lets
  * Meta recognise the same parent across visits and devices. A field the
- * account does not hold is left out. No participation id, and nothing about a
- * child beyond the product named below and, on the child-added event, the fact
- * that one was added — not their name, not their age, not their account or its
- * id, not their address, not how many children the family has. This list is
- * the promise the privacy policy makes; a field added here is a policy edit.
+ * account does not hold is left out. No participation id, and no field of the
+ * report carries anything about a child beyond the product named below and, on
+ * the child-added event, the fact that one was added — not their name, age,
+ * account, address or how many children the family has. The reported page
+ * address (`event_source_url`) is the page the parent was on, and a parent's
+ * page address can carry a child's record id. This list is the promise the
+ * privacy policy makes; a field added here is a policy edit.
  *
  * **Every event kind carries the parent's details when there is a parent** —
  * the four conversions, and a page view, product view or checkout start a
@@ -82,8 +84,8 @@ import { clickIdFromCookieHeader, type ClickId } from "@/lib/utm";
  * unless the child was added from an advertised product's sign-up panel: then
  * that product in the same fields without a price, so Meta learns the parent
  * added a child while signing up for that named club, camp or event. Nothing
- * about the child goes with it: not their name, age, account or its id, not
- * how many there now are.
+ * about the child is in the report's fields: not their name, age or account,
+ * not how many there now are.
  *
  * **What is sent about a page view** is the page, its query included, as the
  * address bar showed it; about a product view or a checkout start, the product
