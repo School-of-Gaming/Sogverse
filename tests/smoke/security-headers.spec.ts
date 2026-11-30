@@ -24,77 +24,36 @@ test.describe("Security Headers", () => {
     expect(csp).toContain("frame-ancestors 'self'");
   });
 
-  // The two directives `strict-dynamic` does not reach. In production the Meta
-  // Pixel's script is admitted by `strict-dynamic` itself — the Tag Manager
-  // container, which the app's own bundle inserts, inserts it in turn — so
-  // nothing in `script-src` names a vendor, which makes it easy
-  // to read the policy as "the pixel needs no hosts at all" and tidy these away.
-  // They are where the pixel actually sends: fbevents.js reports by requesting
-  // facebook.com/tr/ as an image and by fetch. Removing either stops marketing
-  // measurement silently, and only in production.
-  test("names the Meta Pixel's own host in img-src and connect-src", async ({
-    request,
-  }) => {
-    const response = await request.get("/");
-    const csp = response.headers()["content-security-policy"];
+  // The policy comes in two shapes. An anonymous visitor's public page may
+  // come to load the Tag Manager container (consent can be given inside the
+  // document), so it gets the open one; a token page never may, so it gets the
+  // strict one. Neither request signs in, so these are the two shapes an
+  // anonymous visitor meets.
+  const directive = (csp: string, name: string) =>
+    csp
+      .split("; ")
+      .find((entry) => entry.startsWith(`${name} `))
+      ?.slice(name.length + 1) ?? "";
 
-    const imgSrc = /(?:^|; )img-src ([^;]*)/.exec(csp)?.[1] ?? "";
-    const connectSrc = /(?:^|; )connect-src ([^;]*)/.exec(csp)?.[1] ?? "";
-
-    expect(imgSrc).toContain("https://www.facebook.com");
-    expect(connectSrc).toContain("https://www.facebook.com");
-  });
-
-  // The Reddit Pixel, both halves of it. Its transport is alb.reddit.com — an
-  // image beacon and a fetch — and missing it stops Reddit's measurement as
-  // silently as Meta's. Its two other hosts are absent on purpose:
-  // pixel-config.reddit.com serves the Events Manager configuration that can
-  // add URL- and click-triggered event rules, auto-match form fields and
-  // scrape page metadata, and ads.reddit.com is where its event setup tool
-  // loads from. Refusing those fetches is the only switch the app has over a
-  // web form nobody here reviews, so adding either is a decision, not a fix.
-  test("names the Reddit Pixel's transport and refuses its remote configuration", async ({
-    request,
-  }) => {
-    const response = await request.get("/");
-    const csp = response.headers()["content-security-policy"];
-
-    const imgSrc = /(?:^|; )img-src ([^;]*)/.exec(csp)?.[1] ?? "";
-    const connectSrc = /(?:^|; )connect-src ([^;]*)/.exec(csp)?.[1] ?? "";
-
-    expect(imgSrc).toContain("https://alb.reddit.com");
-    expect(connectSrc).toContain("https://alb.reddit.com");
-    expect(csp).not.toContain("pixel-config.reddit.com");
-    expect(csp).not.toContain("ads.reddit.com");
-    // Nor a wildcard that would admit them by the back door.
-    expect(csp).not.toContain("*.reddit.com");
-  });
-
-  // The same trap for the other advertising script — the container itself is
-  // admitted by `strict-dynamic`, so `script-src` names googletagmanager.com
-  // only in the development branch — and one directive further, because a
-  // container's tags frame as well as beacon.
+  // The directives `strict-dynamic` does not reach. In production the
+  // container, and the Meta and Reddit libraries it and the app insert, are
+  // admitted by `strict-dynamic` itself, so `script-src` names no vendor — which
+  // makes it easy to read the policy as "the vendors need no hosts at all" and
+  // tidy these away. They are where the tags actually send, frame and draw
+  // from, and a host missing here stops that vendor's measurement silently,
+  // and only in production.
   //
-  // This list is the contract rather than a transcript of the policy: it is the
-  // decided set for GA4 plus Ads conversion, so a host that is needed and was
-  // never added fails here instead of failing silently in production. Left out
-  // deliberately, and therefore absent from the list on purpose: the
-  // per-country `google.<TLD>` hosts (the analytics tag's ga-audiences ping)
-  // and pagead2.googlesyndication.com, which carry an advertising audience sync
-  // rather than an analytics event or a conversion.
-  test("names every host the container's tags reach", async ({ request }) => {
+  // This list is the contract rather than a transcript of the policy: a host
+  // that is needed and was never added fails here.
+  test("gives an anonymous public page the open policy", async ({ request }) => {
     const response = await request.get("/");
     const csp = response.headers()["content-security-policy"];
 
-    const imgSrc = /(?:^|; )img-src ([^;]*)/.exec(csp)?.[1] ?? "";
-    const connectSrc = /(?:^|; )connect-src ([^;]*)/.exec(csp)?.[1] ?? "";
-    const frameSrc = /(?:^|; )frame-src ([^;]*)/.exec(csp)?.[1] ?? "";
+    // The container's Custom JavaScript variables are evaluated.
+    const scriptSrc = directive(csp, "script-src");
+    expect(scriptSrc).toContain("'unsafe-eval'");
+    expect(scriptSrc).toContain("'strict-dynamic'");
 
-    // The collectors: the container's own image transport, the two analytics
-    // collector domains (European traffic is collected on a regional
-    // subdomain of analytics.google.com), the three an Ads conversion pings,
-    // and the two an analytics property with advertising features beacons its
-    // remarketing ping to.
     const collectors = [
       "https://www.googletagmanager.com",
       "https://*.google-analytics.com",
@@ -103,42 +62,88 @@ test.describe("Security Headers", () => {
       "https://googleads.g.doubleclick.net",
       "https://td.doubleclick.net",
       "https://stats.g.doubleclick.net",
+      "https://pagead2.googlesyndication.com",
       "https://www.google.com",
+      // Meta's pixel: fbevents.js reports to /tr/ as an image and by fetch.
+      "https://www.facebook.com",
+      // Reddit's pixel: /rp.gif as an image, and a fetch.
+      "https://alb.reddit.com",
     ];
     for (const host of collectors) {
-      expect(imgSrc).toContain(host);
-      expect(connectSrc).toContain(host);
+      expect(directive(csp, "img-src")).toContain(host);
+      expect(directive(csp, "connect-src")).toContain(host);
     }
 
-    // The directive that is easiest to forget, because nothing in the app's own
-    // markup is a frame: an Ads conversion-linker or remarketing tag works by
-    // injecting one, and an analytics property with advertising features frames
-    // its own.
+    // Reddit's Events Manager configuration and its event setup tool.
+    expect(directive(csp, "connect-src")).toContain("https://pixel-config.reddit.com");
+    expect(directive(csp, "connect-src")).toContain("https://ads.reddit.com");
+
+    // Nothing in the app's own markup is a frame, which is what makes this the
+    // directive easiest to forget: a conversion linker or remarketing tag works
+    // by injecting one.
     for (const host of [
       "https://www.googletagmanager.com",
       "https://td.doubleclick.net",
     ]) {
-      expect(frameSrc).toContain(host);
+      expect(directive(csp, "frame-src")).toContain(host);
+    }
+
+    // Tag Manager's Preview mode.
+    expect(directive(csp, "style-src")).toContain("https://tagmanager.google.com");
+    expect(directive(csp, "style-src")).toContain("https://fonts.googleapis.com");
+    expect(directive(csp, "img-src")).toContain("https://ssl.gstatic.com");
+    expect(directive(csp, "font-src")).toContain("https://fonts.gstatic.com");
+  });
+
+  // A page whose address carries a token would hand it to an ad platform, so
+  // nothing ad-related may load there — and the policy is what makes that
+  // true whatever script finds its way onto the page.
+  test("gives an anonymous token page the strict policy", async ({ request }) => {
+    const response = await request.get("/en/reset-pin?token=x");
+    const csp = response.headers()["content-security-policy"];
+
+    expect(directive(csp, "script-src")).toContain("'strict-dynamic'");
+    expect(directive(csp, "script-src")).not.toContain("'unsafe-eval'");
+    for (const fragment of [
+      "googletagmanager",
+      "tagmanager.google",
+      "google-analytics",
+      "analytics.google",
+      "googleadservices",
+      "doubleclick",
+      "googlesyndication",
+      "www.google.com",
+      "gstatic",
+      "fonts.googleapis",
+      "facebook",
+      "reddit",
+    ]) {
+      expect(csp).not.toContain(fragment);
     }
   });
 
   // A nonce repeated across requests is one an attacker can read off one page
   // and reuse in a script injected into the next, so the policy is only as good
   // as this difference.
-  test("each request should receive a unique CSP nonce", async ({ request }) => {
-    const nonceOf = async () => {
-      const response = await request.get("/");
-      const csp = response.headers()["content-security-policy"] ?? "";
-      return /'nonce-([^']+)'/.exec(csp)?.[1];
-    };
+  // Both shapes, since each is built on its own branch.
+  for (const path of ["/", "/en/reset-pin?token=x"]) {
+    test(`each request to ${path} should receive a unique CSP nonce`, async ({
+      request,
+    }) => {
+      const nonceOf = async () => {
+        const response = await request.get(path);
+        const csp = response.headers()["content-security-policy"] ?? "";
+        return /'nonce-([^']+)'/.exec(csp)?.[1];
+      };
 
-    const first = await nonceOf();
-    const second = await nonceOf();
+      const first = await nonceOf();
+      const second = await nonceOf();
 
-    expect(first).toBeTruthy();
-    expect(second).toBeTruthy();
-    expect(first).not.toBe(second);
-  });
+      expect(first).toBeTruthy();
+      expect(second).toBeTruthy();
+      expect(first).not.toBe(second);
+    });
+  }
   // The public folder's video: served from the build's own origin, cacheable
   // for a year because a changed file always ships under a new versioned name,
   // and never handled by the proxy — which would both locale-redirect it and,

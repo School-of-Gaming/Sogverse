@@ -1,12 +1,13 @@
 import "server-only";
+import { metaUserData, type AdAccount } from "@/lib/ad-identity";
 import { cookieValueFromHeader, parseConsentCookieHeader } from "@/lib/consent";
-import { clientIpFrom, sha256Hex } from "@/lib/conversion-request.server";
+import { clientIpFrom } from "@/lib/conversion-request.server";
 import {
   isValidPixelId,
   META_CONVERSION_EVENTS,
-  type ConversionAccount,
   type ReportedEnrolmentOutcome,
   type MetaProductDetails,
+  type PricedProductDetails,
 } from "@/lib/marketing-events";
 import { getOrigin } from "@/lib/url";
 import { clickIdFromCookieHeader, type ClickId } from "@/lib/utm";
@@ -37,26 +38,40 @@ import { clickIdFromCookieHeader, type ClickId } from "@/lib/utm";
  * **What is sent about a person, exhaustively:** the user agent, the IP address
  * the request arrived from, Meta's own `_fbp` / `_fbc` cookies if this browser
  * carries them — or, where it has no `_fbc`, the same value built from the
- * `fbclid` our own attribution cookie kept from the ad click (`@/lib/utm`), a
- * SHA-256 hash of the parent's own account email, and a SHA-256
- * hash of the parent's own account id (Meta's `external_id`). Both are hashed
- * here, so neither the address nor the id itself is ever sent or logged; the
+ * `fbclid` our own attribution cookie kept from the ad click (`@/lib/utm`) —
+ * and, when the report is about a signed-in parent, that parent's own details
+ * as Meta's customer-information parameters, each normalised by Meta's rules
+ * and SHA-256 hashed (`@/lib/ad-identity`): email (`em`), phone (`ph`), first
+ * and last name (`fn`, `ln`), home town (`ct`), country (`country`) and account
+ * id (`external_id`). None of them is ever sent or logged in the clear; the
  * address is sent whether or not it has been verified (standard practice,
  * accepted as such). The id hash is stable for the account, which is what lets
- * Meta recognise the same parent across visits and devices. No phone number,
- * no name, no participation id, and nothing about a child beyond the product
- * named below and, on the child-added event, the fact that one was added — not
- * their name, not their age, not their account or its id, not their address,
- * not how many children the family has. This list is the promise the privacy policy makes; a
- * field added here is a policy edit.
+ * Meta recognise the same parent across visits and devices. A field the
+ * account does not hold is left out. No participation id, and no field of the
+ * report carries anything about a child beyond the product named below and, on
+ * the child-added event, the fact that one was added — not their name, age,
+ * account, address or how many children the family has. The reported page
+ * address (`event_source_url`) is the page the parent was on, and a parent's
+ * page address can carry a child's record id. This list is the promise the
+ * privacy policy makes; a field added here is a policy edit.
+ *
+ * **Every event kind carries the parent's details when there is a parent** —
+ * the four conversions, and a page view, product view or checkout start a
+ * signed-in parent's browser made. An anonymous visitor's events carry none.
  *
  * **What is sent about the enrolment** is `outcome`, one of two fixed words,
  * and the product it was for in Meta's standard product fields — its id, name,
  * topic and price (no price on a queue place), the same facts the product's
- * public page shows anyone. On the same event as the two hashes, so Meta
+ * public page shows anyone. On the same event as the parent's details, so Meta
  * learns that an identifiable parent signed up for that named club, camp or
  * event — which the privacy policy states. Nothing about the child goes with
  * it: not their name, age, account or anything else.
+ *
+ * **What is sent about a purchase**, a paid seat reported beside its
+ * enrolment, is the same product fields with the price as `value` and
+ * `currency` — the product's listed price, per month for a club, not the
+ * amount Stripe charged. Meta learns that an identifiable parent paid for that
+ * named club, camp or event, and nothing about the child.
  *
  * **What is sent about the account creation** is nothing, unless the sign-up
  * started from an advertised product's page: then the same product fields,
@@ -69,24 +84,22 @@ import { clickIdFromCookieHeader, type ClickId } from "@/lib/utm";
  * unless the child was added from an advertised product's sign-up panel: then
  * that product in the same fields without a price, so Meta learns the parent
  * added a child while signing up for that named club, camp or event. Nothing
- * about the child goes with it: not their name, age, account or its id, not
- * how many there now are.
+ * about the child is in the report's fields: not their name, age or account,
+ * not how many there now are.
  *
- * **What is sent about a page view** is nothing but the page; about a product
- * view or a checkout start, the product in the same fields with its price, the
- * facts its public page shows anyone. None of these carries an account, even
- * from a signed-in parent, so neither hash goes with them: Meta learns that a
- * browser looked at, or stepped into signing up for, that named product, never
- * that an identifiable parent did.
+ * **What is sent about a page view** is the page, its query included, as the
+ * address bar showed it; about a product view or a checkout start, the product
+ * in the same fields with its price, the facts its public page shows anyone.
+ * From a signed-in parent they carry the parent's details like any other event.
  *
  * **Gated on the request's own consent cookie.** The send is refused unless the
  * request that triggered it carried marketing consent — decided here, on the
  * server, from the cookie the browser actually sent, so a report for someone who
  * refused is impossible rather than merely unlikely. No role check is made on
  * this side: the conversion routes are customer-only, and the page-event route
- * refuses a gamer — or a session whose role it cannot read — before it calls.
- * A report handed no account — an anonymous visitor's, or any page event —
- * carries neither hash.
+ * refuses anyone but an anonymous visitor or a signed-in parent before it
+ * calls. A report handed `NO_AD_ACCOUNT` — an anonymous visitor's — carries no
+ * account field.
  *
  * **It never throws and never delays anything.** It is reached through the
  * one fan-out to every platform (`@/lib/ad-conversions.server`), which callers
@@ -118,13 +131,12 @@ const REQUEST_TIMEOUT_MS = 10_000;
  * because it would train a campaign on abandoned checkouts, and the browser
  * already reports the checkout start under its own name.
  *
- * `sourcePath` is the path the conversion happened on, supplied by the caller:
- * a marketing page's own path, so the URL Meta is told is one of the pages the
- * browser pixel is already allowed to report — or, for a child added from the
- * family's own dashboard, that dashboard's fixed path, the one private path a
- * report may name, because it names nobody. It is never taken from the
- * request's own URL — that is an API route, and on some of these flows it
- * would carry a query string nobody vetted.
+ * `sourcePath` is the path the conversion happened on, supplied by the caller,
+ * query included where it has one: the page a conversion route names for its
+ * flow, or the page a browser event happened on, as the page-event route
+ * vetted it. It is never taken from the request's own URL — that is an API
+ * route, and on some of these flows it would carry a query string nobody
+ * vetted.
  *
  * `product` is built by `metaProductDetails()`, from the same product facts
  * the browser's pushes are built from (`gtmEcommerce()`), so the two sides
@@ -152,6 +164,12 @@ export type MetaConversion =
       sourcePath: string;
       eventId: string;
     }
+  | {
+      event: "purchase";
+      product: PricedProductDetails["meta"];
+      sourcePath: string;
+      eventId: string;
+    }
   | { event: "page_view"; sourcePath: string; eventId: string }
   | {
       event: "product_view" | "checkout_start";
@@ -159,25 +177,6 @@ export type MetaConversion =
       sourcePath: string;
       eventId: string;
     };
-
-/**
- * Meta's advanced-matching form of an email: trimmed, lowercased, SHA-256,
- * lowercase hex. Meta compares it with the hashes of its own users' addresses;
- * the plain address never leaves this function.
- */
-function hashEmailForMeta(email: string): string {
-  return sha256Hex(email.trim().toLowerCase());
-}
-
-/**
- * The account id as Meta's `external_id`: trimmed, lowercased, SHA-256,
- * lowercase hex. Meta never sees the id itself, only a value that is the same
- * every time this parent converts — so it joins their events to one another,
- * and to nothing of ours it could read back.
- */
-function hashAccountIdForMeta(id: string): string {
-  return sha256Hex(id.trim().toLowerCase());
-}
 
 /**
  * Meta's `fbc` for a click our attribution cookie kept, in the format Meta's own
@@ -226,6 +225,8 @@ function eventNameFor(conversion: MetaConversion): string {
       return META_CONVERSION_EVENTS.childAdded;
     case "enrolment":
       return META_CONVERSION_EVENTS.enrolment;
+    case "purchase":
+      return META_CONVERSION_EVENTS.purchase;
     case "page_view":
       return META_CONVERSION_EVENTS.pageView;
     case "product_view":
@@ -257,6 +258,10 @@ function unpriced(product: MetaProductDetails): Record<string, unknown> {
  * A product view and a checkout start name their product with its price, as
  * the browser's own pushes of them do — the price the page shows anyone, on a
  * moment that is not a conversion. A page view names nothing.
+ *
+ * A purchase names its product with the price, always: `value` and
+ * `currency` are what Meta requires of a `Purchase`, and its type cannot be
+ * built without them.
  */
 function customDataFor(
   conversion: MetaConversion,
@@ -272,6 +277,7 @@ function customDataFor(
     }
     case "page_view":
       return undefined;
+    case "purchase":
     case "product_view":
     case "checkout_start":
       return { ...conversion.product };
@@ -281,7 +287,7 @@ function customDataFor(
 export async function reportMetaConversion(
   request: Request,
   conversion: MetaConversion,
-  account: ConversionAccount,
+  account: AdAccount,
 ): Promise<void> {
   try {
     // The dataset the reports go to, and the switch for them: unset, or a
@@ -320,15 +326,16 @@ export async function reportMetaConversion(
       cookieValueFromHeader(cookieHeader, "_fbc"),
       clickIdFromCookieHeader(cookieHeader, "meta"),
     );
-    // Advanced matching: the hash, never the address, and only when there is
-    // an address to hash.
-    const email = account.email?.trim();
-    const emailHash = email ? hashEmailForMeta(email) : undefined;
-    // The same for the account id, as Meta's `external_id`.
-    const accountId = account.id?.trim();
-    const accountIdHash = accountId
-      ? hashAccountIdForMeta(accountId)
-      : undefined;
+    // Advanced matching: each of the parent's details hashed in Meta's
+    // normalisation, never the value itself, and only the ones the account
+    // holds. Each goes as a one-value list, the form Meta documents for every
+    // customer-information parameter.
+    const accountData = Object.fromEntries(
+      Object.entries(await metaUserData(account)).map(([key, hash]) => [
+        key,
+        [hash],
+      ]),
+    );
 
     const customData = customDataFor(conversion);
     const event = {
@@ -347,8 +354,7 @@ export async function reportMetaConversion(
         ...(clientIp && { client_ip_address: clientIp }),
         ...(fbp && { fbp }),
         ...(fbc && { fbc }),
-        ...(emailHash && { em: [emailHash] }),
-        ...(accountIdHash && { external_id: [accountIdHash] }),
+        ...accountData,
       },
       ...(customData && { custom_data: customData }),
     };

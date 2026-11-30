@@ -7,9 +7,10 @@
  *
  * **Two purposes, each answered on its own.** `analytics` covers Vercel Web
  * Analytics and Speed Insights, which count visits without a cookie and without
- * an identifier; `marketing` covers the Meta Pixel in the browser, the
- * conversions our servers report to Meta, and the Tag Manager container, which
- * mints a persistent client id and carries advertising tags. The strip's first
+ * an identifier; `marketing` covers the Tag Manager container, which mints a
+ * persistent client id, and every advertising tool it carries (Meta, Reddit,
+ * Google Analytics and Google's ad tools), the conversions our servers report to
+ * Meta and Reddit, and our own attribution cookie. The strip's first
  * screen grants both or neither; its customise panel sets each one separately,
  * so every combination of the two is an answer the cookie can hold.
  */
@@ -36,7 +37,7 @@ export const CONSENT_COOKIE_NAME = "sog_consent";
  * is unchanged, and re-asking would put the banner back up to collect the same
  * answer to the same words.
  */
-export const CONSENT_VERSION = 1;
+export const CONSENT_VERSION = 2;
 
 /**
  * Six months, in seconds.

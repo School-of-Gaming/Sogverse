@@ -32,6 +32,7 @@ import {
   advertisedProductDetails,
   isAdvertisedProduct,
 } from "@/lib/marketing-events";
+import { readAdProfile } from "@/lib/ad-account.server";
 import { reportAdConversion } from "@/lib/ad-conversions.server";
 import { getOrigin } from "@/lib/url";
 import { parseConsentCookieHeader } from "@/lib/consent";
@@ -83,7 +84,7 @@ export const POST = defineRoute({
   discloseErrorMessages:
     "create_booking's messages are the user-facing explanation of a refused signup, and the shop surface renders them as-is",
 
-  handler: async ({ request, user, profile, body }) => {
+  handler: async ({ request, user, profile, supabase, body }) => {
     const { productId, participantId, purchaseShape } = body;
     const currency: SupportedCurrency = body.currency;
 
@@ -294,7 +295,7 @@ export const POST = defineRoute({
       // request carried marketing consent. No role check is needed on this side
       // — the route is customer-only, so a gamer cannot reach it at all.
       if (rpcJson.kind === "free_active" && isAdvertisedProduct(product)) {
-        after(
+        after(async () =>
           reportAdConversion(
             request,
             {
@@ -306,9 +307,9 @@ export const POST = defineRoute({
               // answers, so the two are one conversion to each platform.
               eventId: body.eventId,
             },
-            // The signed-in customer's own id and address, never the
-            // participant's.
-            { id: user.id, email: profile.email },
+            // The signed-in customer's own account, read on their own
+            // session — never the participant's.
+            (await readAdProfile(supabase, user.id)).account,
           ),
         );
       }

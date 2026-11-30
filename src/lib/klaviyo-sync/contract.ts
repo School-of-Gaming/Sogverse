@@ -105,13 +105,13 @@ export function totalPaidProperty(currency: string): string {
 
 export const EVENT_METRICS = {
   account_created: "SV Account Created",
-  /** One per seat held, on a product of any billing mode. */
+  /** One per seat held, on a product of any billing mode, and one more each time it moves to another product. */
   enrolled: "SV Enrolled",
   /** One per attendance mark: attended, or marked absent. */
   session: "SV Session",
   waitlisted: "SV Waitlisted",
   seat_offered: "SV Seat Offered",
-  /** One per seat that ends, on a product of any billing mode: the counterpart of `SV Enrolled`. */
+  /** One per seat that ends, on a product of any billing mode, and one each time it moves off a product: the counterpart of `SV Enrolled`. */
   cancelled: "SV Cancelled",
 } as const satisfies Record<KlaviyoEventRow["kind"], string>;
 
@@ -151,7 +151,7 @@ export const EVENT_PROPERTIES = {
   sessionDate: "session_date",
   /** On a session: its scheduled start, an ISO instant. */
   sessionStartsAt: "session_starts_at",
-  /** On a cancellation: why the seat ended, its `end_reason`. */
+  /** On a cancellation: why the seat ended, its `end_reason`, or `moved` when it moved to another product. */
   reason: "reason",
 } as const;
 

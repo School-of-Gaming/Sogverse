@@ -114,7 +114,7 @@ System architecture lives in **colocated `CLAUDE.md` files** next to the code th
 |---|---|
 | Sogverse the web app — cross-cutting app rules | `src/` |
 | Layout & scrolling | `src/components/layout/` |
-| Cookie consent and the advertising scripts (Meta Pixel, Tag Manager) | `src/components/consent/` |
+| Cookie consent, the Tag Manager container and what it is pushed, the server conversion reports, and where and for whom ad tracking runs | `src/components/consent/` |
 | Game accounts (Minecraft, Roblox) | `src/components/game-account/` |
 | Partner brand assets (Roblox, Lynx marks) | `src/assets/partners/` |
 | Marketing photos and the home hero video — masters, encodes, the cache rule | `src/assets/marketing/` |

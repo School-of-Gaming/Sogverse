@@ -20,6 +20,7 @@ import enSettings from "@/../messages/en/settings.json";
 import enCommon from "@/../messages/en/common.json";
 import { NotificationPreferencesCard } from "@/components/settings/notification-preferences-card";
 import { SettingsSectionContent } from "@/components/settings/settings-section-content";
+import { NO_COUNTRY_PHONE_FIELD } from "../../mocks/phone-field";
 import { createMockProfile } from "../../mocks/supabase";
 import type { NotificationPreference, Profile } from "@/types";
 
@@ -99,7 +100,7 @@ beforeEach(() => {
 
 describe("the notification preferences card on the settings page", () => {
   it("is shown to an admin, as its own section", () => {
-    render(withMessages(<SettingsSectionContent />));
+    render(withMessages(<SettingsSectionContent phoneField={NO_COUNTRY_PHONE_FIELD} />));
 
     expect(screen.getByText(copy.title)).toBeTruthy();
     expect(
@@ -111,7 +112,7 @@ describe("the notification preferences card on the settings page", () => {
     "is absent for a %s, who has no toggle",
     (role) => {
       auth.profile = createMockProfile({ role });
-      render(withMessages(<SettingsSectionContent />));
+      render(withMessages(<SettingsSectionContent phoneField={NO_COUNTRY_PHONE_FIELD} />));
 
       expect(screen.queryByText(copy.title)).toBeNull();
     },

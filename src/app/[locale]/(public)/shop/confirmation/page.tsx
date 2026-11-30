@@ -12,6 +12,8 @@ import {
   type SignupOutcome,
 } from "@/components/public/products/purchase-confirmation-view";
 import { PurchaseConfirmationFinalizing } from "@/components/public/products/purchase-confirmation-finalizing";
+import { PurchaseAdReport } from "@/components/public/products/purchase-ad-report";
+import type { SupportedCurrency } from "@/lib/constants/currency";
 import type {
   ParticipationConfirmation,
 } from "@/services/participations/participations.service";
@@ -105,7 +107,11 @@ async function renderPaidConfirmation(
 
   switch (booking?.state) {
     case "settled":
-      return renderConfirmation(supabase, participations, booking.confirmation);
+      return renderConfirmation(supabase, participations, booking.confirmation, {
+        checkoutSessionId,
+        bookingId: booking.bookingId,
+        currency: booking.currency,
+      });
     case "duplicate":
       return <PurchaseConfirmationNotice kind="duplicatePayment" />;
     case "pending":
@@ -122,11 +128,20 @@ async function renderPaidConfirmation(
   return <PurchaseConfirmationFallback />;
 }
 
-/** The shared tail: resolve the product, then render the summary. */
+/**
+ * The shared tail: resolve the product, then render the summary. A paid
+ * checkout's settled booking also mounts its purchase report, which renders
+ * nothing and asks the server whether this visit reports the purchase.
+ */
 async function renderConfirmation(
   supabase: AppSupabaseClient,
   participations: ParticipationsService,
   confirmation: ParticipationConfirmation | null,
+  purchase?: {
+    checkoutSessionId: string;
+    bookingId: string;
+    currency: SupportedCurrency;
+  },
 ) {
   if (!confirmation) return <PurchaseConfirmationFallback />;
 
@@ -164,16 +179,28 @@ async function renderConfirmation(
   );
 
   return (
-    <PurchaseConfirmationView
-      product={product}
-      participantName={confirmation.participantName}
-      // Which of the two voices the page speaks in. The row answers it
-      // (participant = customer), so the same page is in the second person for
-      // a parent's own seat and in the third for a child's, whoever is reading.
-      isSelfSeat={confirmation.isSelfSeat}
-      outcome={outcome}
-      waitlistPosition={waitlistPosition}
-      recipientEmail={recipientEmail}
-    />
+    <>
+      <PurchaseConfirmationView
+        product={product}
+        participantName={confirmation.participantName}
+        // Which of the two voices the page speaks in. The row answers it
+        // (participant = customer), so the same page is in the second person
+        // for a parent's own seat and in the third for a child's, whoever is
+        // reading.
+        isSelfSeat={confirmation.isSelfSeat}
+        outcome={outcome}
+        waitlistPosition={waitlistPosition}
+        recipientEmail={recipientEmail}
+      />
+      {purchase && (
+        <PurchaseAdReport
+          checkoutSessionId={purchase.checkoutSessionId}
+          bookingId={purchase.bookingId}
+          participationId={confirmation.participationId}
+          currency={purchase.currency}
+          product={product}
+        />
+      )}
+    </>
   );
 }

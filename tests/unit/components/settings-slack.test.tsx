@@ -20,6 +20,7 @@ import { NextIntlClientProvider } from "next-intl";
 import enSettings from "@/../messages/en/settings.json";
 import enCommon from "@/../messages/en/common.json";
 import { SettingsSectionContent } from "@/components/settings/settings-section-content";
+import { NO_COUNTRY_PHONE_FIELD } from "../../mocks/phone-field";
 import { createMockProfile } from "../../mocks/supabase";
 import type { Profile } from "@/types";
 
@@ -77,7 +78,7 @@ const copy = {
 function renderSettings(slackUsername?: string | null) {
   return render(
     <NextIntlClientProvider locale="en" messages={messages}>
-      <SettingsSectionContent slackUsername={slackUsername} />
+      <SettingsSectionContent phoneField={NO_COUNTRY_PHONE_FIELD} slackUsername={slackUsername} />
     </NextIntlClientProvider>,
   );
 }

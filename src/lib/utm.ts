@@ -22,7 +22,8 @@
  * `fbclid` to the link and a Reddit ad `rdt_cid`. Each vendor's own pixel turns
  * its id into a click cookie of its own (`_fbc`, `_rdt_cid`), but only if the
  * pixel loads while the id is still in the address bar, and ours loads only
- * after marketing consent, on a marketing page with a clean query — so a parent
+ * after marketing consent, on any page that carries no token, for an anonymous
+ * visitor or a parent — so a parent
  * who accepts the banner a few pages later never gets one. So the proxy reads
  * each platform's id beside the tag, stamped with the landing time, and the
  * cookie keeps it on the same terms as the tag. The servers' conversion reports

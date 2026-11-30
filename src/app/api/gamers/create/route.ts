@@ -3,6 +3,7 @@ import { defineRoute } from "@/lib/api/define-route";
 import { ApiError } from "@/lib/api/api-error";
 import { isEmailAlreadyRegistered } from "@/lib/auth-email.server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { readAdProfile } from "@/lib/ad-account.server";
 import { reportAdConversion } from "@/lib/ad-conversions.server";
 import { advertisedProductFor } from "@/lib/advertised-product.server";
 import { ROUTES } from "@/lib/constants/routes";
@@ -59,7 +60,7 @@ export const POST = defineRoute({
   // exception the parent can act on: the missing-PIN refusal, which is mapped to
   // its own code below.
 
-  handler: async ({ request, user, profile, body }) => {
+  handler: async ({ request, user, profile, supabase, body }) => {
     const admin = createAdminClient();
     const {
       firstName,
@@ -314,8 +315,9 @@ export const POST = defineRoute({
               : ROUTES.shopProductPath(productId),
           eventId,
         },
-        // The signed-in parent's own id and address, never the child's.
-        { id: user.id, email: profile.email },
+        // The signed-in parent's own account, read on their own session —
+        // never the child's.
+        (await readAdProfile(supabase, user.id)).account,
       ),
     );
 

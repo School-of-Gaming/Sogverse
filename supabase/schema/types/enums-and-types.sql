@@ -220,7 +220,7 @@ CREATE TYPE public.klaviyo_event_kind AS ENUM (
 -- Name: TYPE klaviyo_event_kind; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON TYPE public.klaviyo_event_kind IS 'What happened to a parent, as a Klaviyo event: account_created (they accepted the terms for the first time, which only a parent''s registration does), enrolled (a participation on a product of any billing mode became active), waitlisted (a participation joined a waitlist), seat_offered (a waitlisted participation was offered a seat), cancelled (a participation on a product of any billing mode ended) and session (an attendance mark was written, or its status changed). The sync sends each with the unique id stored on its outbox row, so a retry, or the same transition happening twice, is never counted twice.';
+COMMENT ON TYPE public.klaviyo_event_kind IS 'What happened to a parent, as a Klaviyo event: account_created (they accepted the terms for the first time, which only a parent''s registration does), enrolled (a participation on a product of any billing mode became active, or a held one moved onto the product), waitlisted (a participation joined a waitlist), seat_offered (a waitlisted participation was offered a seat), cancelled (a participation on a product of any billing mode ended, or a held one moved off the product) and session (an attendance mark was written, or its status changed). The sync sends each with the unique id stored on its outbox row, so a retry, or the same transition happening twice, is never counted twice.';
 
 
 --

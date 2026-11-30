@@ -64,7 +64,7 @@ function Harness({ initial }: { initial: ConsentState | null }) {
       messages={messages}
       timeZone="Europe/Helsinki"
     >
-      <ConsentProvider initial={initial}>
+      <ConsentProvider initial={initial} adScripts={null}>
         <ReopenButton />
         <ConsentBanner />
       </ConsentProvider>
@@ -660,11 +660,40 @@ describe("ConsentProvider", () => {
   /** Nothing to render: the invariant is the provider's, not the strip's. */
   function mount(initial: ConsentState | null) {
     return render(
-      <ConsentProvider initial={initial}>
+      <ConsentProvider initial={initial} adScripts={null}>
         <span>body</span>
       </ConsentProvider>,
     );
   }
+
+  // A later render of the root layout belongs to a later request, whose grant
+  // and nonce the document's policy never saw: the first value stands.
+  describe("the document's ad-script grant", () => {
+    function AdScriptsProbe() {
+      const { adScripts } = useConsent();
+      return <span data-testid="ad-scripts">{adScripts?.nonce ?? "none"}</span>;
+    }
+
+    function tree(adScripts: { nonce: string } | null) {
+      return (
+        <ConsentProvider initial={null} adScripts={adScripts}>
+          <AdScriptsProbe />
+        </ConsentProvider>
+      );
+    }
+
+    it("stays shut when a later render brings a grant", () => {
+      const { rerender } = render(tree(null));
+      rerender(tree({ nonce: "later-request" }));
+      expect(screen.getByTestId("ad-scripts").textContent).toBe("none");
+    });
+
+    it("keeps the first nonce when a later render brings another", () => {
+      const { rerender } = render(tree({ nonce: "issued" }));
+      rerender(tree({ nonce: "later-request" }));
+      expect(screen.getByTestId("ad-scripts").textContent).toBe("issued");
+    });
+  });
 
   /** What a container leaves behind: the client id and the session state. */
   function seedGoogleCookies() {

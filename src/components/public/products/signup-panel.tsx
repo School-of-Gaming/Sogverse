@@ -12,7 +12,7 @@ import type {
 import { AddGamerDialog } from "@/components/family";
 import type { LocationPick } from "@/components/locations/location-picker-panel";
 import { ROUTES } from "@/lib/constants/routes";
-import { pushGtmEvent } from "@/lib/gtm";
+import { useAdEventPush } from "@/components/consent/google-tag-manager";
 import { GTM_EVENTS } from "@/lib/gtm-events";
 import { gtmEcommerce, isAdvertisedProduct } from "@/lib/marketing-events";
 import { localizedLocationName } from "@/lib/locations/localized-name";
@@ -164,6 +164,7 @@ export function SignupPanel({
   onCheckoutStart,
 }: SignupPanelProps) {
   const router = useRouter();
+  const { push: pushAdEvent } = useAdEventPush();
   const t = useTranslations("productDetail.signupPanel");
   const { user, refreshProfile } = useAuth();
 
@@ -348,7 +349,7 @@ export function SignupPanel({
    * child is selected, while nothing about the panel has moved yet.
    */
   const onGamerCreated = (gamerId: string, eventId: string) => {
-    pushGtmEvent({
+    pushAdEvent({
       event: GTM_EVENTS.childAdded,
       event_id: eventId,
       ecommerce: advertised ? ecommerceFor(false) : null,
@@ -399,7 +400,7 @@ export function SignupPanel({
           // is what GA4's tag uses. A tag that sends an ordinary fetch from here
           // may lose its leg to the navigation — a property of how the container
           // is configured, not something this call site can fix.
-          pushGtmEvent({
+          pushAdEvent({
             event: GTM_EVENTS.checkout,
             event_id: eventId,
             outcome: "sent_to_checkout",
@@ -438,7 +439,7 @@ export function SignupPanel({
           //
           // This path is a soft navigation, so the document survives the push
           // and a tag has as long as it likes.
-          pushGtmEvent({
+          pushAdEvent({
             event: GTM_EVENTS.enrolment,
             // The id the route's report of this seat went out under, when it
             // made one — a free seat on an advertised product.
@@ -500,7 +501,7 @@ export function SignupPanel({
           // `waitlisted` is a seat rather than a queue place, and must not be
           // reported as one.
           if (response.status === "waitlisted" && !response.idempotent) {
-            pushGtmEvent({
+            pushAdEvent({
               event: GTM_EVENTS.enrolment,
               event_id: eventId,
               outcome: "waitlisted",

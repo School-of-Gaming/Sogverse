@@ -72,7 +72,8 @@ always deliberate.
   the club's zone, and a camp's or event's last day. The profile describes the seats held
   now: an ended seat, and the subscription that ended with it, are kept in the database
   but left out of the snapshot, so the lists and the events are what keep history.
-- `SV Enrolled` is one event per held seat, with no money value: renewals reach Klaviyo
+- `SV Enrolled` is one event per held seat, and one more each time a seat moves to another
+  product, with no money value: renewals reach Klaviyo
   through Stripe's own integration, and payments are profile totals
   (`sog_first_payment_at`, `sog_last_payment_at`, `sog_total_paid_eur`), never events.
   They count money actually charged: a €0 checkout or invoice records nothing. It
@@ -83,11 +84,21 @@ always deliberate.
   it with no tag.
   `SV Waitlisted` carries the waitlist join's tag under the same five names.
 - `SV Cancelled` is `SV Enrolled`'s counterpart: one event per seat that ends, whatever
-  its product's type or billing mode, at the moment it ended. It carries the same seat
-  facts — product, `billing_mode`, who holds it — and `reason`, why it ended
-  (`subscription_cancelled` or `admin_removed`), but not the booking's UTM tag, which
+  its product's type or billing mode, at the moment it ended, and one each time a seat
+  moves off a product. It carries the same seat facts — product, `billing_mode`, who
+  holds it — and `reason`, why it ended (`subscription_cancelled` or `admin_removed`, or
+  `moved` for a move), but not the booking's UTM tag, which
   belongs to the moment of booking. A subscription set to cancel at the end of its period
   sends nothing until the seat actually ends.
+- **A seat an admin moves to another product sends a pair, and does not end.** At the
+  moment of the move it sends `SV Cancelled` for the product it left, with `reason`
+  `moved`, and `SV Enrolled` for the product it joined, carrying the booking's UTM tag and
+  never its marketing answer, so a move subscribes nobody. That `SV Enrolled` is the seat
+  being new to the product it joined, and nothing on it marks a move: `SV Cancelled`'s
+  `reason` is what tells a move apart. A seat moves back and forth, so
+  each of the pair's unique ids names the event, the seat, the product and the moment of
+  the move in UTC to the microsecond, and every move is its own pair. A segment counting
+  seats that ended leaves `moved` out.
 - `SV Session` is one event per attendance mark a gedu writes, present or absent. A mark
   changed to the other status is a new event, keyed by session, gamer and status, so a
   mark set back to what it was is the earlier event again and Klaviyo does not count it
@@ -115,7 +126,9 @@ own segment and flow filters can work out from those.** A derived property is a 
 copy of a fact that can only lag it, and every one is another public name to keep. So there
 is no youngest or oldest child (a segment filters the birth years), no commitment flag (a
 parent committing money is their first `SV Enrolled` whose `billing_mode` is paid, a
-deferred-billing club included; a seat taken on something free, `billing_mode` free or a
+deferred-billing club included — a seat an admin moves onto a paid camp or event also
+sends a paid `SV Enrolled` with no payment behind it, and `sog_first_payment_at` is when
+money was actually first charged; a seat taken on something free, `billing_mode` free or a
 municipality's contract, is the warm lead; a first booking of a kind is a filter over
 `SV Enrolled` too), and no last-attended date (a filter over `SV Session`).
 A new property earns its place only when Klaviyo cannot reach the answer from what is

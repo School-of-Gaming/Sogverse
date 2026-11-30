@@ -45,8 +45,11 @@ vi.mock("@/hooks/use-auth-redirect", () => ({
 }));
 
 const mockPushGtmEvent = vi.fn();
-vi.mock("@/lib/gtm", () => ({
-  pushGtmEvent: (...args: unknown[]) => mockPushGtmEvent(...args),
+vi.mock("@/components/consent/google-tag-manager", () => ({
+  useAdEventPush: () => ({
+    isOpen: true,
+    push: (...args: unknown[]) => mockPushGtmEvent(...args),
+  }),
 }));
 // Which product the push names is that helper's own subject; here it names none.
 vi.mock("@/lib/gtm-sign-up", () => ({
@@ -84,6 +87,7 @@ vi.mock("@/components/game-account", () => ({
 
 import { CompleteRegistrationForm } from "@/components/auth/complete-registration-form";
 import { ROUTES } from "@/lib/constants/routes";
+import { NO_COUNTRY_PHONE_FIELD } from "../../mocks/phone-field";
 
 const mockFetch = vi.fn();
 
@@ -98,6 +102,7 @@ function renderForm(
       initialFirstName="Marja"
       initialLastName="Virtanen"
       redirect={redirect}
+      phoneField={NO_COUNTRY_PHONE_FIELD}
     />,
   );
   const form = view.container.querySelector<HTMLFormElement>(

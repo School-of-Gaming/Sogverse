@@ -29,7 +29,7 @@ interface ClearableColorProps {
  *  called: a colour a person chooses for themselves means only "this one is
  *  mine", so there is nothing to name it after, and a name would be an opinion
  *  about the hue that no consumer may hold. The grid is one group labelled by
- *  the field around it ("Color"), each swatch with no label of its own, so
+ *  the field around it ("Colour"), each swatch with no label of its own, so
  *  assistive technology announces the group's name, the swatch's position in
  *  the set and whether it is chosen, and nothing more — the same information a
  *  sighted person gets from the grid. No tooltip, for the same reason.

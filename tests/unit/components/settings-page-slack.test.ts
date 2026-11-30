@@ -36,6 +36,10 @@ vi.mock("@/lib/supabase/server", () => ({
 vi.mock("next/headers", () => ({
   headers: () => Promise.resolve(new Headers()),
 }));
+vi.mock("@/lib/phone-field-setup.server", async () => {
+  const { NO_COUNTRY_PHONE_FIELD } = await import("../../mocks/phone-field");
+  return { readPhoneFieldSetup: () => Promise.resolve(NO_COUNTRY_PHONE_FIELD) };
+});
 vi.mock("@/lib/url", () => ({
   getOrigin: () => "https://sogverse.test",
 }));

@@ -33,8 +33,14 @@
  *     as `Lead` is for every account, naming the product only when the child
  *     was added from an advertised product's sign-up panel.
  *
+ *   - `Purchase` — a parent paid for a seat: reported beside the seat's
+ *     `CompleteRegistration`, never instead of it, so a paid seat counts as a
+ *     registration exactly as a free one does and also as revenue. It carries
+ *     the price, which Meta requires on this event, so a paid product with no
+ *     price in the booking's currency is reported as the registration alone.
+ *
  *   - `ViewContent` — a product page was looked at.
- *   - `PageView` — a marketing page was reached.
+ *   - `PageView` — a page was reached.
  *
  * **The browser's three moments — the page view, the product view and the
  * checkout start — are reported from both sides under one id.** No handler of
@@ -75,13 +81,14 @@ import { resolveRequiredTranslation } from "@/lib/i18n/resolve-translation";
 import type { BillingMode, ProductTopic, ProductType } from "@/types";
 
 /**
- * Meta's names for what our servers report: the three conversions, and the
+ * Meta's names for what our servers report: the four conversions, and the
  * server twins of the browser's page view, product view and checkout start.
  */
 export const META_CONVERSION_EVENTS = {
   accountCreated: "Lead",
   childAdded: "ChildProfileCreated",
   enrolment: "CompleteRegistration",
+  purchase: "Purchase",
   pageView: "PageView",
   productView: "ViewContent",
   checkoutStart: "InitiateCheckout",
@@ -96,6 +103,8 @@ export const META_CONVERSION_EVENTS = {
  *     registering through a sign-up form, which reads as registering *for* a
  *     thing exactly as Meta's `CompleteRegistration` does — so it is the
  *     enrolment's name and never the account's.
+ *   - `PURCHASE` — a paid seat, Meta's `Purchase`, beside its `SIGN_UP` and
+ *     with the price.
  *   - `PAGE_VISIT`, `VIEW_CONTENT` and `ADD_TO_CART` — the server twins of the
  *     container tag's `PageVisit`, `ViewContent` and `AddToCart`.
  *
@@ -105,6 +114,7 @@ export const META_CONVERSION_EVENTS = {
 export const REDDIT_CONVERSION_EVENTS = {
   accountCreated: "LEAD",
   enrolment: "SIGN_UP",
+  purchase: "PURCHASE",
   pageView: "PAGE_VISIT",
   productView: "VIEW_CONTENT",
   checkoutStart: "ADD_TO_CART",
@@ -135,21 +145,6 @@ export type EnrolmentOutcome = (typeof ENROLMENT_OUTCOMES)[number];
  * from here would count every paid attempt twice.
  */
 export type ReportedEnrolmentOutcome = Exclude<EnrolmentOutcome, "sent_to_checkout">;
-
-/**
- * The account a server report is about: the one the request acts as — the
- * parent it just registered, or the signed-in customer — and never anyone else.
- * It is always the parent's own address and account id, and never a gamer's or
- * a participant's: the conversion routes are customer-only. The page-event
- * route names no account, whoever is signed in. Either is `null` when the
- * caller has none to hand — an anonymous visitor has neither, and a page event
- * passes neither — and the report still goes, without that field's hash.
- */
-export interface ConversionAccount {
-  /** The parent's own account id — their auth user, which is their profile. */
-  id: string | null;
-  email: string | null;
-}
 
 /**
  * Whether a product is one we advertise, and therefore one whose signups are
@@ -258,6 +253,36 @@ export function advertisedProductDetails(
   return {
     meta: metaProductDetails(product, currency),
     reddit: redditProductDetails(product, currency),
+  };
+}
+
+/** A platform's product fields with the price stated. */
+type Priced<Details> = Details & { value: number; currency: string };
+
+/**
+ * A product described for a purchase, which always states its price: Meta
+ * refuses a `Purchase` without `value` and `currency`, and Reddit's carries
+ * them as the revenue it reports.
+ */
+export interface PricedProductDetails {
+  meta: Priced<MetaProductDetails>;
+  reddit: Priced<RedditProductDetails>;
+}
+
+/**
+ * The same details as a purchase's, or `null` when they state no price — a
+ * paid product with no price in the currency. Both platforms' fields are read
+ * from the same facts, so they are priced together or not at all.
+ */
+export function pricedProductDetails(
+  details: AdvertisedProductDetails,
+): PricedProductDetails | null {
+  const { meta, reddit } = details;
+  if (meta.value === undefined || meta.currency === undefined) return null;
+  if (reddit.value === undefined || reddit.currency === undefined) return null;
+  return {
+    meta: { ...meta, value: meta.value, currency: meta.currency },
+    reddit: { ...reddit, value: reddit.value, currency: reddit.currency },
   };
 }
 

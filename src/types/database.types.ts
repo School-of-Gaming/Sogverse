@@ -54,6 +54,7 @@ export type Database = {
       }
       bookings: {
         Row: {
+          ad_purchase_reported_at: string | null
           checkout_closes_at: string | null
           created_at: string
           currency: string | null
@@ -73,6 +74,7 @@ export type Database = {
           utm_term: string | null
         }
         Insert: {
+          ad_purchase_reported_at?: string | null
           checkout_closes_at?: string | null
           created_at?: string
           currency?: string | null
@@ -92,6 +94,7 @@ export type Database = {
           utm_term?: string | null
         }
         Update: {
+          ad_purchase_reported_at?: string | null
           checkout_closes_at?: string | null
           created_at?: string
           currency?: string | null

@@ -20,6 +20,7 @@ import { NextIntlClientProvider } from "next-intl";
 import enSettings from "@/../messages/en/settings.json";
 import enCommon from "@/../messages/en/common.json";
 import { SettingsSectionContent } from "@/components/settings/settings-section-content";
+import { NO_COUNTRY_PHONE_FIELD } from "../../mocks/phone-field";
 import { createMockProfile } from "../../mocks/supabase";
 import type { Profile } from "@/types";
 
@@ -65,7 +66,7 @@ const MCP_URL = `${SITE_ORIGIN}/api/mcp`;
 function renderSettings(mcpServerUrl?: string) {
   return render(
     <NextIntlClientProvider locale="en" messages={messages}>
-      <SettingsSectionContent mcpServerUrl={mcpServerUrl} />
+      <SettingsSectionContent phoneField={NO_COUNTRY_PHONE_FIELD} mcpServerUrl={mcpServerUrl} />
     </NextIntlClientProvider>,
   );
 }
