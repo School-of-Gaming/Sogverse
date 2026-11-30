@@ -9,6 +9,7 @@ import { phoneDigitsForStorage } from "@/lib/constants/phone";
 import { buildWelcomeParentEmail } from "@/lib/email-templates/welcome";
 import { getEmailTranslator } from "@/lib/email-templates/translator";
 import { createEmailVerificationToken } from "@/lib/email-verification";
+import { readAdProfile } from "@/lib/ad-account.server";
 import { reportAdConversion } from "@/lib/ad-conversions.server";
 import { signUpProductFor } from "@/lib/sign-up-product.server";
 import { registrationCompletedResponse } from "@/lib/registration-intent-cookie";
@@ -60,7 +61,7 @@ export const POST = defineRoute({
   allowRegistrationOwed: true,
   body: completeParentRegistrationBody,
 
-  handler: async ({ request, body, user, profile }) => {
+  handler: async ({ request, body, user, profile, supabase }) => {
     const {
       firstName,
       lastName,
@@ -239,6 +240,9 @@ export const POST = defineRoute({
     // only with the request's own marketing consent (the reporter decides).
     // The product is the advertised product page the sign-up started from, if
     // it did, read off the finish page's `redirect` after the response as well.
+    // The account is the parent's own, read back whole on their own session
+    // once the writes above have landed, so it carries the names, phone and
+    // home town this form just gave.
     after(async () =>
       reportAdConversion(
         request,
@@ -248,7 +252,7 @@ export const POST = defineRoute({
           sourcePath: ROUTES.register,
           eventId,
         },
-        { id: userId, email: profile.email },
+        (await readAdProfile(supabase, userId)).account,
       ),
     );
 

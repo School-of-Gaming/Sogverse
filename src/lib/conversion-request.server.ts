@@ -1,16 +1,10 @@
 import "server-only";
-import { createHash } from "node:crypto";
 
 /**
- * What every platform's server conversion report reads off the request and
- * hashes the same way — kept in one place so the platforms cannot disagree
- * about which address a person came from.
+ * What every platform's server conversion report reads off the request — kept
+ * in one place so the platforms cannot disagree about which address a person
+ * came from. What they send about the account is `@/lib/ad-identity`'s.
  */
-
-/** SHA-256 as lowercase hex, the form every platform takes a hashed field in. */
-export function sha256Hex(value: string): string {
-  return createHash("sha256").update(value).digest("hex");
-}
 
 /**
  * The address the request came from.

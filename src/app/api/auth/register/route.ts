@@ -12,6 +12,7 @@ import { getEmailTranslator } from "@/lib/email-templates/translator";
 import { createEmailVerificationToken } from "@/lib/email-verification";
 import { utmFromCookieHeader, utmMetadataForConsent } from "@/lib/utm";
 import { parseConsentCookieHeader } from "@/lib/consent";
+import { readAdProfile } from "@/lib/ad-account.server";
 import { reportAdConversion } from "@/lib/ad-conversions.server";
 import { signUpProductFor } from "@/lib/sign-up-product.server";
 import {
@@ -328,6 +329,10 @@ export const POST = defineRoute({
     // No role check, and none is possible to need: the account this just created
     // is an ordinary customer, and a gamer cannot reach a registration form at
     // all.
+    //
+    // The account is the one this request just created, read back whole —
+    // address, phone, names and home town as they were stored — with the
+    // service role, since no session exists yet to read it with.
     after(async () =>
       reportAdConversion(
         request,
@@ -337,9 +342,7 @@ export const POST = defineRoute({
           sourcePath: ROUTES.register,
           eventId,
         },
-        // The account this request just created — the parent's own id and
-        // address.
-        { id: userId, email: storedEmail },
+        (await readAdProfile(admin, userId)).account,
       ),
     );
 

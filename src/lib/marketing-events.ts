@@ -34,7 +34,7 @@
  *     was added from an advertised product's sign-up panel.
  *
  *   - `ViewContent` — a product page was looked at.
- *   - `PageView` — a marketing page was reached.
+ *   - `PageView` — a page was reached.
  *
  * **The browser's three moments — the page view, the product view and the
  * checkout start — are reported from both sides under one id.** No handler of
@@ -135,21 +135,6 @@ export type EnrolmentOutcome = (typeof ENROLMENT_OUTCOMES)[number];
  * from here would count every paid attempt twice.
  */
 export type ReportedEnrolmentOutcome = Exclude<EnrolmentOutcome, "sent_to_checkout">;
-
-/**
- * The account a server report is about: the one the request acts as — the
- * parent it just registered, or the signed-in customer — and never anyone else.
- * It is always the parent's own address and account id, and never a gamer's or
- * a participant's: the conversion routes are customer-only. The page-event
- * route names no account, whoever is signed in. Either is `null` when the
- * caller has none to hand — an anonymous visitor has neither, and a page event
- * passes neither — and the report still goes, without that field's hash.
- */
-export interface ConversionAccount {
-  /** The parent's own account id — their auth user, which is their profile. */
-  id: string | null;
-  email: string | null;
-}
 
 /**
  * Whether a product is one we advertise, and therefore one whose signups are

@@ -16,8 +16,8 @@ import { sendProductConfirmationEmail } from "@/services/participations/product-
 import {
   advertisedProductDetails,
   isAdvertisedProduct,
-  type ConversionAccount,
 } from "@/lib/marketing-events";
+import { readAdProfile } from "@/lib/ad-account.server";
 import { reportAdConversion } from "@/lib/ad-conversions.server";
 import { ROUTES } from "@/lib/constants/routes";
 import type { AppSupabaseClient } from "@/types";
@@ -148,9 +148,8 @@ export const POST = defineRoute({
           supabase,
           body.productId,
           body.eventId,
-          // The signed-in customer's own id and address, never the
-          // participant's.
-          { id: user.id, email: profile.email },
+          // The signed-in customer, never the participant.
+          user.id,
         ),
       );
     }
@@ -182,14 +181,15 @@ export const POST = defineRoute({
  * already have. **Decided by the product, never by the URL it was reached
  * from.** A read that fails, or a product that has vanished, reports nothing.
  * `eventId` is the one the panel pushes its own `enrolment` under, when it sent
- * one, so the two are one conversion to each platform.
+ * one, so the two are one conversion to each platform. The parent's own
+ * account is read on the same client, which can read its own profile.
  */
 async function reportWaitlistConversion(
   request: Request,
   client: AppSupabaseClient,
   productId: string,
   eventId: string | undefined,
-  account: ConversionAccount,
+  customerId: string,
 ): Promise<void> {
   try {
     const { data: product } = await client
@@ -211,7 +211,7 @@ async function reportWaitlistConversion(
         sourcePath: ROUTES.shopProductPath(productId),
         eventId,
       },
-      account,
+      (await readAdProfile(client, customerId)).account,
     );
   } catch (error) {
     console.error(

@@ -4,7 +4,16 @@ import {
   CONSENT_COOKIE_NAME,
   serialiseConsent,
 } from "@/lib/consent";
-import { reportAdConversion } from "@/lib/ad-conversions.server";
+import {
+  reportAdConversion,
+  type AdConversion,
+} from "@/lib/ad-conversions.server";
+import {
+  metaUserData,
+  NO_AD_ACCOUNT,
+  redditUserData,
+  type AdAccount,
+} from "@/lib/ad-identity";
 import { advertisedProductDetails } from "@/lib/marketing-events";
 import { asObject } from "../../helpers/json";
 
@@ -31,7 +40,16 @@ const PRODUCT = advertisedProductDetails({
   product_prices: [{ currency: "eur", price_cents: 4900 }],
 });
 
-const PARENT = { id: "6f1c2a4e-3b5d-4c7e-8f90-1a2b3c4d5e6f", email: "p@x.test" };
+/** A parent with every detail, a home location included. */
+const PARENT: AdAccount = {
+  id: "6f1c2a4e-3b5d-4c7e-8f90-1a2b3c4d5e6f",
+  email: "p@x.test",
+  phone: "358401234567",
+  firstName: "Aino",
+  lastName: "Virtanen",
+  city: "Espoo",
+  countryCode: "FI",
+};
 
 function request(): Request {
   const consent = encodeURIComponent(
@@ -223,6 +241,75 @@ describe("reportAdConversion", () => {
     expect(eventSentTo(healthy)).toBeDefined();
     expect(console.error).toHaveBeenCalledTimes(1);
   });
+
+  const EVENT_ID = "3f2b7c1e-9a4d-4e8b-b6c5-0d1e2f3a4b5c";
+  const EVERY_KIND: [string, AdConversion][] = [
+    ["account_created", { event: "account_created", sourcePath: "/register" }],
+    ["child_added", { event: "child_added", sourcePath: "/parent" }],
+    [
+      "enrolment",
+      {
+        event: "enrolment",
+        outcome: "enrolled",
+        product: PRODUCT,
+        sourcePath: "/shop/abc-123",
+      },
+    ],
+    ["page_view", { event: "page_view", sourcePath: "/fi/parent", eventId: EVENT_ID }],
+    [
+      "product_view",
+      {
+        event: "product_view",
+        product: PRODUCT,
+        sourcePath: "/shop/abc-123",
+        eventId: EVENT_ID,
+      },
+    ],
+    [
+      "checkout_start",
+      {
+        event: "checkout_start",
+        product: PRODUCT,
+        sourcePath: "/shop/abc-123",
+        eventId: EVENT_ID,
+      },
+    ],
+  ];
+
+  // Every event kind names the parent, by every detail each platform takes.
+  it.each(EVERY_KIND)(
+    "carries every hashed detail of the parent on a %s",
+    async (_label, conversion) => {
+      await reportAdConversion(request(), conversion, PARENT);
+
+      const metaHashes = await metaUserData(PARENT);
+      expect(Object.keys(metaHashes).sort()).toEqual(
+        ["country", "ct", "em", "external_id", "fn", "ln", "ph"],
+      );
+      expect(asObject(eventSentTo(META_URL).user_data)).toMatchObject(
+        Object.fromEntries(
+          Object.entries(metaHashes).map(([key, hash]) => [key, [hash]]),
+        ),
+      );
+
+      const { email, external_id } = await redditUserData(PARENT);
+      const redditUser = asObject(eventSentTo(REDDIT_URL).user);
+      expect(redditUser).toMatchObject({ email, external_id });
+      // Reddit's key for a phone number is unconfirmed, so none is sent.
+      expect(redditUser).not.toHaveProperty("phone_number");
+    },
+  );
+
+  // An anonymous visitor's event names nobody.
+  it.each(EVERY_KIND)(
+    "carries no account field on a %s with no account",
+    async (_label, conversion) => {
+      await reportAdConversion(request(), conversion, NO_AD_ACCOUNT);
+
+      expect(eventSentTo(META_URL).user_data).toEqual({});
+      expect(eventSentTo(REDDIT_URL).user).toEqual({});
+    },
+  );
 
   // Each platform's switch is its own: Reddit unset is Meta unaffected.
   it("reports to Meta alone when Reddit is not configured", async () => {

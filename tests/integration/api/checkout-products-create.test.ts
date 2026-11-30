@@ -51,6 +51,13 @@ vi.mock("@/lib/ad-conversions.server", () => ({
   reportAdConversion: (...args: unknown[]) => mockReportAdConversion(...args),
 }));
 
+// The parent's account is read by its own module; here only which client and
+// id the route hands it, and that its answer is what the report carries.
+const mockReadAdProfile = vi.fn();
+vi.mock("@/lib/ad-account.server", () => ({
+  readAdProfile: (...args: unknown[]) => mockReadAdProfile(...args),
+}));
+
 // --- The post-response hook ---
 //
 // The seat is committed before the mail is attempted, so the send is handed to
@@ -74,10 +81,14 @@ vi.mock("next/server", async (importOriginal) => {
  * already-running promise, so anything it rejects with would otherwise surface
  * as an unhandled rejection after the test had already passed — and a send left
  * mid-flight would land its Brevo call in whichever test happens to be running
- * when it resolves, which is why every test drains this in `afterEach`.
+ * when it resolves, which is why every test drains this in `afterEach`. Work
+ * handed over as a function — the conversion, which reads the parent's account
+ * first — is run here, as the platform would run it.
  */
 async function settleDeferred(): Promise<void> {
-  await Promise.all(deferred);
+  await Promise.all(
+    deferred.map((work) => (typeof work === "function" ? work() : work)),
+  );
 }
 
 // --- Stripe mock ---
@@ -413,12 +424,32 @@ function mockForbidden(role: string) {
   );
 }
 
+/** The parent's own session client, which their account is read on. */
+const PARENT_SESSION = { session: "the parent's" };
+
 function mockAuthenticatedCustomer(locale = "en") {
   mockRequireRole.mockResolvedValue({
     user: { id: CUSTOMER_ID },
     profile: { role: "customer", locale, email: CUSTOMER_EMAIL },
-    supabase: {},
+    supabase: PARENT_SESSION,
   });
+  mockReadAdProfile.mockResolvedValue({
+    role: "customer",
+    account: parentAccount(),
+  });
+}
+
+/** The parent's account as the read answers it. */
+function parentAccount() {
+  return {
+    id: CUSTOMER_ID,
+    email: CUSTOMER_EMAIL,
+    phone: "358401234567",
+    firstName: "Marja",
+    lastName: "Virtanen",
+    city: "Espoo",
+    countryCode: "FI",
+  };
 }
 
 function createRequest(
@@ -1523,8 +1554,10 @@ describe("POST /api/checkout/products/create", () => {
       const [request, conversion, account] =
         mockReportAdConversion.mock.calls[0];
       expect(request).toBeInstanceOf(Request);
-      // The signed-in customer's own id and address, never the participant's.
-      expect(account).toEqual({ id: CUSTOMER_ID, email: CUSTOMER_EMAIL });
+      // The signed-in customer's own account, read on their own session —
+      // never the participant's.
+      expect(mockReadAdProfile).toHaveBeenCalledWith(PARENT_SESSION, CUSTOMER_ID);
+      expect(account).toEqual(parentAccount());
       // The product's own public page, stated rather than taken from this
       // route's URL — which is an API path nobody browses.
       // And the product, valued at nothing because nothing was charged.
