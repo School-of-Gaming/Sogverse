@@ -487,6 +487,12 @@ function buildSharedFields(
   // otherwise a blank box submits as an age of zero. validate() already refuses
   // a blank age on a for-gamers product, so that branch is unreachable from the
   // form; it is written for the value it emits, not for the case it handles.
+  //
+  // Only the core range is sent. `state.softMinAge` and `state.softMaxAge`, the
+  // soft ends of the age gate, are dropped here on purpose: the age gate is a
+  // prototype the owner is trying before deciding the model behind it, so there
+  // is no column, RPC parameter or parent-side rule for a soft end yet, and
+  // nothing downstream of this payload changes.
   const minAge = state.forGamers ? ageOrNull(state.minAge) : null;
   const maxAge = state.forGamers ? ageOrNull(state.maxAge) : null;
   // Uncapped (no seat limit) → null for any product type; otherwise the count.
@@ -891,6 +897,10 @@ export function existingFormState(
     // never a stringified null.
     minAge: product.min_age == null ? "" : String(product.min_age),
     maxAge: product.max_age == null ? "" : String(product.max_age),
+    // Never stored (see the payload builder), so a saved product opens with
+    // both ends of its age gate hard.
+    softMinAge: null,
+    softMaxAge: null,
     // Straight through: the column is already `ProductTag | null` and the
     // picker's "no tag" option *is* null, so there is nothing to translate.
     tag: product.tag,

@@ -2,7 +2,6 @@
 
 import { useTranslations } from "next-intl";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/cn";
 import { Field } from "@/components/ui/field";
 import { TagGlyph } from "@/components/public/products/product-chips";
@@ -11,9 +10,11 @@ import {
   productTagLabelKey,
 } from "@/components/public/products/product-tag";
 import type { ProductTag } from "@/types";
+import { NEW_PRODUCT_AGE_RANGE, readAgeGate } from "../age-gate";
 import { FormSection } from "../form-primitives";
 import type { FormState } from "../product-form-state";
 import type { ProductTypeConfig } from "../product-type-config";
+import { AgeGateSlider } from "./age-gate-slider";
 import { RegionLockRadios } from "./region-lock-radios";
 import { SpokenLanguageRadios } from "./spoken-language-radios";
 
@@ -56,7 +57,21 @@ export function AudienceSection({
     {
       flag: "forGamers" as const,
       checked: state.forGamers,
-      apply: (checked: boolean) => setState({ ...state, forGamers: checked }),
+      // A product saved for parents alone has no ages, and the age line has
+      // no blank to draw, so switching gamers on seeds the range a new
+      // product starts with. A range already there (unticked and re-ticked
+      // within the form) is kept.
+      apply: (checked: boolean) =>
+        setState({
+          ...state,
+          forGamers: checked,
+          ...(checked && state.minAge.trim() === ""
+            ? {
+                minAge: String(NEW_PRODUCT_AGE_RANGE.min),
+                maxAge: String(NEW_PRODUCT_AGE_RANGE.max),
+              }
+            : {}),
+        }),
     },
     {
       flag: "forParents" as const,
@@ -133,28 +148,23 @@ export function AudienceSection({
           Nothing above these fields moves when they appear or disappear, and
           the change is the direct result of the click that caused it. */}
       {state.forGamers && (
-        <div className="grid grid-cols-2 gap-4">
-          <Field label={t("labels.minAge")} htmlFor="p-min-age">
-            <Input
-              id="p-min-age"
-              type="number"
-              min={0}
-              value={state.minAge}
-              onChange={(e) => setState({ ...state, minAge: e.target.value })}
-              required
+        <Field label={t("ageGate.label")}>
+          {({ labelId }) => (
+            <AgeGateSlider
+              gate={readAgeGate(state)}
+              labelId={labelId}
+              onChange={(gate) =>
+                setState((s) => ({
+                  ...s,
+                  minAge: String(gate.coreMin),
+                  maxAge: String(gate.coreMax),
+                  softMinAge: gate.softMin,
+                  softMaxAge: gate.softMax,
+                }))
+              }
             />
-          </Field>
-          <Field label={t("labels.maxAge")} htmlFor="p-max-age">
-            <Input
-              id="p-max-age"
-              type="number"
-              min={0}
-              value={state.maxAge}
-              onChange={(e) => setState({ ...state, maxAge: e.target.value })}
-              required
-            />
-          </Field>
-        </div>
+          )}
+        </Field>
       )}
 
       {/* Region lock — the geographic half of "who may hold a seat", so it sits

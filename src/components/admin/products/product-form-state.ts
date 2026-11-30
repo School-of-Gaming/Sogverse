@@ -20,6 +20,7 @@ import type {
 } from "@/types";
 import type { AttachableMarketingConsentType } from "@/lib/constants/marketing-consents";
 import type { AttachableGamerPhotoConsentType } from "@/lib/constants/gamer-photo-consents";
+import { NEW_PRODUCT_AGE_RANGE } from "./age-gate";
 import { effectiveBillingMode } from "./product-type-config";
 import type { PaidMode, ProductTypeConfig } from "./product-type-config";
 import type { ScheduleSlotDraft } from "./schedule-slots-editor";
@@ -203,6 +204,12 @@ export interface FormState {
   // costs nothing for as long as the form stays open.
   minAge: string;
   maxAge: string;
+  // The soft ends of the age gate (`age-gate.ts`), each strictly outside the
+  // range above, or `null` for a hard end. A prototype the owner is trying
+  // before deciding the model behind it: held by the form and never saved, so
+  // every form opens with both ends hard.
+  softMinAge: number | null;
+  softMaxAge: number | null;
   // Who the product was *designed* for, as the one optional badge families see
   // on the shop card and detail page. A different question from the audience
   // flags above — an audience says who may hold the seat, a tag says who the
@@ -408,8 +415,10 @@ export function initialState(
     // every product has today, and the only one the form can currently express.
     forGamers: true,
     forParents: false,
-    minAge: "7",
-    maxAge: "12",
+    minAge: String(NEW_PRODUCT_AGE_RANGE.min),
+    maxAge: String(NEW_PRODUCT_AGE_RANGE.max),
+    softMinAge: null,
+    softMaxAge: null,
     // Untagged until somebody decides otherwise. There is no sensible default
     // design tag — a wrong one advertises a promise to families we did not make.
     tag: null,

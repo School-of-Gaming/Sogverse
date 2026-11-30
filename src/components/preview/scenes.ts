@@ -624,6 +624,23 @@ export const PREVIEW_SCENES = [
     ],
   },
   {
+    surface: "age-gate",
+    title: "Age gate (prototype)",
+    description:
+      "The age line in the product form's audience section, before its model is decided. Handles and toggles work against local state.",
+    chrome: "admin",
+    scenarios: [
+      { slug: "hard", label: "Ages 9 to 13, both ends hard" },
+      { slug: "soft-below", label: "Ages 9 to 13, soft from 8" },
+      { slug: "soft-both", label: "Ages 9 to 13, soft from 8 and up to 15" },
+      {
+        slug: "one-year",
+        label: "Age 13 only, soft from 12",
+        description: "The partner case: a 12-year-old asking for a 13+ event.",
+      },
+    ],
+  },
+  {
     surface: "admin-substitutions",
     title: "Admin substitutions",
     description:

@@ -1,0 +1,275 @@
+import {
+  MAX_ENROLLMENT_AGE,
+  MAX_PRODUCT_AGE,
+  MIN_ENROLLMENT_AGE,
+  MIN_PRODUCT_AGE,
+} from "@/lib/constants/gamer-age";
+
+/**
+ * **A product's age gate, as the admin edits it on the age line.**
+ *
+ * A prototype: the owner is trying the control before deciding the model
+ * behind it, so only the core range is stored (`products.min_age` / `max_age`)
+ * and the soft ends live in the form alone.
+ *
+ * - The **core** range is the ages the product is made for, and the one the shop
+ *   advertises. Both ends are inclusive, and a one-year range has them equal.
+ * - A **soft** end, where there is one, sits strictly outside the core: soft is
+ *   always wider than hard. `null` is no soft zone, which makes that end hard.
+ *
+ * The core is bounded by the product range and a soft end by the enrolment
+ * range, which is one year wider on each side. That padding is what guarantees a
+ * soft zone always has room: the core can never reach an end of the line, so
+ * there is always at least one age left outside it.
+ */
+export interface AgeGate {
+  coreMin: number;
+  coreMax: number;
+  softMin: number | null;
+  softMax: number | null;
+}
+
+/** The four handles on the age line, in the order they sit along it. */
+export type AgeGateHandle = "softMin" | "coreMin" | "coreMax" | "softMax";
+
+/** One end of the core range, the side a soft zone grows from. */
+export type AgeGateEnd = "below" | "above";
+
+/** The ages the line draws, youngest first: every age a handle can reach. */
+export const AGE_LINE_AGES: readonly number[] = Array.from(
+  { length: MAX_ENROLLMENT_AGE - MIN_ENROLLMENT_AGE + 1 },
+  (_, i) => MIN_ENROLLMENT_AGE + i,
+);
+
+/** How far PageUp and PageDown move a handle, in years. */
+export const AGE_PAGE_STEP = 3;
+
+/** The core range a product starts with when its gamer audience is switched on. */
+export const NEW_PRODUCT_AGE_RANGE = { min: MIN_PRODUCT_AGE, max: 12 } as const;
+
+/**
+ * Whether a handle stands on the start (left) or the end (right) edge of its
+ * age's cell. Each age is a cell on the line, and a range covers whole cells,
+ * so a lower handle marks where its age begins and an upper one where its age
+ * ends. That is also what keeps the four handles apart: a one-year core puts
+ * its two handles a cell's width apart rather than on top of each other.
+ */
+export function handleEdge(handle: AgeGateHandle): "start" | "end" {
+  return handle === "softMin" || handle === "coreMin" ? "start" : "end";
+}
+
+/** Where a handle's age sits along the line, from 0 (left) to 1 (right). */
+export function ageToFraction(age: number, edge: "start" | "end"): number {
+  const offset = age - MIN_ENROLLMENT_AGE + (edge === "end" ? 1 : 0);
+  return offset / AGE_LINE_AGES.length;
+}
+
+/** The age a handle on the given edge stands for at a point along the line. */
+export function fractionToAge(fraction: number, edge: "start" | "end"): number {
+  const boundary = Math.round(fraction * AGE_LINE_AGES.length);
+  return MIN_ENROLLMENT_AGE + boundary - (edge === "end" ? 1 : 0);
+}
+
+/**
+ * The gate the form's fields describe.
+ *
+ * The core arrives as the two strings the form has always held, because the
+ * payload builder and validation read them as typed. They are never blank here:
+ * a product with a gamer audience carries both ages (a CHECK on `products`
+ * demands it), a new product starts with them, and switching the gamer audience
+ * on seeds them. So a value that is not a whole number is a broken invariant and
+ * throws rather than drawing a range nobody chose.
+ *
+ * A stored age outside the product range is clamped into it for drawing. The
+ * column admits any age from zero, and a product saved before this control
+ * existed may carry one; it reads as the nearest age the line can show, and the
+ * first touch of a handle writes that value back.
+ */
+export function readAgeGate(fields: {
+  minAge: string;
+  maxAge: string;
+  softMinAge: number | null;
+  softMaxAge: number | null;
+}): AgeGate {
+  const min = parseAge(fields.minAge);
+  const max = parseAge(fields.maxAge);
+  const coreMin = clamp(min, MIN_PRODUCT_AGE, MAX_PRODUCT_AGE);
+  const coreMax = clamp(Math.max(min, max), coreMin, MAX_PRODUCT_AGE);
+  return {
+    coreMin,
+    coreMax,
+    softMin:
+      fields.softMinAge === null
+        ? null
+        : clamp(fields.softMinAge, MIN_ENROLLMENT_AGE, coreMin - 1),
+    softMax:
+      fields.softMaxAge === null
+        ? null
+        : clamp(fields.softMaxAge, coreMax + 1, MAX_ENROLLMENT_AGE),
+  };
+}
+
+function parseAge(raw: string): number {
+  const age = Number(raw);
+  if (raw.trim() === "" || !Number.isInteger(age)) {
+    throw new Error(`An age gate needs a whole-number age, got "${raw}"`);
+  }
+  return age;
+}
+
+/**
+ * The ages a handle may take, given where the others stand.
+ *
+ * A core handle may not pass its partner (an equal pair is a one-year range)
+ * and is otherwise bounded by the product range alone: moving into a soft zone
+ * pushes the zone outward rather than stopping the core (`moveHandle`). A soft
+ * handle stays strictly outside the core and inside the enrolment range.
+ */
+export function handleBounds(
+  gate: AgeGate,
+  handle: AgeGateHandle,
+): { min: number; max: number } {
+  switch (handle) {
+    case "softMin":
+      return { min: MIN_ENROLLMENT_AGE, max: gate.coreMin - 1 };
+    case "coreMin":
+      return { min: MIN_PRODUCT_AGE, max: gate.coreMax };
+    case "coreMax":
+      return { min: gate.coreMin, max: MAX_PRODUCT_AGE };
+    case "softMax":
+      return { min: gate.coreMax + 1, max: MAX_ENROLLMENT_AGE };
+  }
+}
+
+/**
+ * Move one handle to an age, clamped to its bounds.
+ *
+ * A core end that moves into its soft zone pushes the soft handle ahead of it,
+ * so the zone keeps at least one year and soft stays wider than hard. A core end
+ * moving away leaves the soft handle where it stands, which widens the zone:
+ * the soft limit is an age the admin chose, not a distance from the core.
+ */
+export function moveHandle(
+  gate: AgeGate,
+  handle: AgeGateHandle,
+  age: number,
+): AgeGate {
+  const { min, max } = handleBounds(gate, handle);
+  const next = clamp(age, min, max);
+  switch (handle) {
+    case "softMin":
+      return gate.softMin === null ? gate : { ...gate, softMin: next };
+    case "softMax":
+      return gate.softMax === null ? gate : { ...gate, softMax: next };
+    case "coreMin":
+      return {
+        ...gate,
+        coreMin: next,
+        softMin: gate.softMin === null ? null : Math.min(gate.softMin, next - 1),
+      };
+    case "coreMax":
+      return {
+        ...gate,
+        coreMax: next,
+        softMax: gate.softMax === null ? null : Math.max(gate.softMax, next + 1),
+      };
+  }
+}
+
+/**
+ * Add or remove the soft zone at one end. A new zone starts one year wide,
+ * right against the core, which the enrolment padding always leaves room for.
+ */
+export function setSoftEnd(gate: AgeGate, end: AgeGateEnd, on: boolean): AgeGate {
+  if (end === "below") {
+    return { ...gate, softMin: on ? gate.coreMin - 1 : null };
+  }
+  return { ...gate, softMax: on ? gate.coreMax + 1 : null };
+}
+
+/**
+ * The age a key takes a handle to, or null for a key the slider does not use.
+ *
+ * Arrows step a year (left and down are younger), PageUp and PageDown step
+ * `AGE_PAGE_STEP`, and Home and End go to the handle's own bounds, which for a
+ * core handle facing its partner means meeting it.
+ */
+export function keyTargetAge(
+  gate: AgeGate,
+  handle: AgeGateHandle,
+  key: string,
+): number | null {
+  const age = gate[handle];
+  if (age === null) return null;
+  const { min, max } = handleBounds(gate, handle);
+  switch (key) {
+    case "ArrowLeft":
+    case "ArrowDown":
+      return age - 1;
+    case "ArrowRight":
+    case "ArrowUp":
+      return age + 1;
+    case "PageDown":
+      return age - AGE_PAGE_STEP;
+    case "PageUp":
+      return age + AGE_PAGE_STEP;
+    case "Home":
+      return min;
+    case "End":
+      return max;
+    default:
+      return null;
+  }
+}
+
+/** Which zone an age on the line falls in. */
+export type AgeZone = "core" | "soft" | "out";
+
+export function zoneOf(gate: AgeGate, age: number): AgeZone {
+  if (age >= gate.coreMin && age <= gate.coreMax) return "core";
+  if (gate.softMin !== null && age >= gate.softMin && age < gate.coreMin) {
+    return "soft";
+  }
+  if (gate.softMax !== null && age <= gate.softMax && age > gate.coreMax) {
+    return "soft";
+  }
+  return "out";
+}
+
+/** One end of the gate in words: soft from an age, or hard beyond the core. */
+export type AgeGateEndSummary =
+  | { kind: "soft"; age: number }
+  | { kind: "hard"; age: number };
+
+/**
+ * The gate as the facts its summary line states, for the caller to word.
+ *
+ * A soft end names the furthest age it admits; a hard end names the core age it
+ * stops at, so "hard above 13" reads true whatever the line looks like.
+ */
+export interface AgeGateSummary {
+  core: { kind: "range"; min: number; max: number } | { kind: "single"; age: number };
+  below: AgeGateEndSummary;
+  above: AgeGateEndSummary;
+}
+
+export function summarizeAgeGate(gate: AgeGate): AgeGateSummary {
+  return {
+    core:
+      gate.coreMin === gate.coreMax
+        ? { kind: "single", age: gate.coreMin }
+        : { kind: "range", min: gate.coreMin, max: gate.coreMax },
+    below:
+      gate.softMin === null
+        ? { kind: "hard", age: gate.coreMin }
+        : { kind: "soft", age: gate.softMin },
+    above:
+      gate.softMax === null
+        ? { kind: "hard", age: gate.coreMax }
+        : { kind: "soft", age: gate.softMax },
+  };
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(Math.max(value, min), max);
+}

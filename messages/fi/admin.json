@@ -803,8 +803,6 @@
       "regionLock": "Maakohtainen rajaus",
       "forGamers": "Pelaajille",
       "forParents": "Vanhemmille",
-      "minAge": "Alaikäraja",
-      "maxAge": "Yläikäraja",
       "spokenLanguage": "Puhuttu kieli",
       "online": "Verkossa",
       "inPerson": "Paikan päällä",
@@ -830,6 +828,38 @@
       "waitlistToggle": "Käytä jonotuslistaa, kun paikat täynnä",
       "makeVisible": "Listaa tuote Kauppa- ja Kuntakerhot-sivuille",
       "seatLimit": "Paikkaraja"
+    },
+    "ageGate": {
+      "label": "Ikä",
+      "handles": {
+        "softMin": "Joustavan rajan nuorin ikä",
+        "coreMin": "Nuorin kohdeikä",
+        "coreMax": "Vanhin kohdeikä",
+        "softMax": "Joustavan rajan vanhin ikä"
+      },
+      "valueText": "{age} vuotta",
+      "softToggle": {
+        "below": "Joustava raja nuoremmille pelaajille",
+        "above": "Joustava raja vanhemmille pelaajille"
+      },
+      "legend": {
+        "core": "Kohdeikä",
+        "soft": "Joustava raja",
+        "out": "Rajan ulkopuolella"
+      },
+      "summary": "{core} · {below} · {above}",
+      "core": {
+        "range": "Tarkoitettu {min}–{max}-vuotiaille",
+        "single": "Tarkoitettu {age}-vuotiaille"
+      },
+      "below": {
+        "soft": "joustava alaraja {age} vuotta",
+        "hard": "ehdoton alaraja {age} vuotta"
+      },
+      "above": {
+        "soft": "joustava yläraja {age} vuotta",
+        "hard": "ehdoton yläraja {age} vuotta"
+      }
     },
     "placeholders": {
       "selectTopic": "Valitse aihe…",

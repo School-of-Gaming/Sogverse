@@ -803,8 +803,6 @@
       "regionLock": "Restriction par pays",
       "forGamers": "Pour les gamers",
       "forParents": "Pour les parents",
-      "minAge": "Âge min.",
-      "maxAge": "Âge max.",
       "spokenLanguage": "Langue parlée",
       "online": "En ligne",
       "inPerson": "En présentiel",
@@ -830,6 +828,38 @@
       "waitlistToggle": "Activer la liste d’attente quand les places sont complètes",
       "makeVisible": "Répertorier ce produit sur les pages Boutique et Clubs municipaux",
       "seatLimit": "Limite de places"
+    },
+    "ageGate": {
+      "label": "Âge",
+      "handles": {
+        "softMin": "Âge minimum avec la limite souple",
+        "coreMin": "Âge minimum visé",
+        "coreMax": "Âge maximum visé",
+        "softMax": "Âge maximum avec la limite souple"
+      },
+      "valueText": "{age} ans",
+      "softToggle": {
+        "below": "Limite souple pour les gamers plus jeunes",
+        "above": "Limite souple pour les gamers plus âgés"
+      },
+      "legend": {
+        "core": "Public visé",
+        "soft": "Limite souple",
+        "out": "Hors limite"
+      },
+      "summary": "{core} · {below} · {above}",
+      "core": {
+        "range": "Conçu pour les {min} à {max} ans",
+        "single": "Conçu pour les {age} ans"
+      },
+      "below": {
+        "soft": "limite souple dès {age} ans",
+        "hard": "limite stricte avant {age} ans"
+      },
+      "above": {
+        "soft": "limite souple jusqu’à {age} ans",
+        "hard": "limite stricte après {age} ans"
+      }
     },
     "placeholders": {
       "selectTopic": "Choisir un thème…",

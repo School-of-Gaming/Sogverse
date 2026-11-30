@@ -34,6 +34,7 @@ import type { ProductTopic } from "@/types";
 import type { PreviewSurface } from "./scenes";
 import { AdminDashboardScene } from "./scenes/admin-dashboard-scene";
 import { AdminSubstitutionsScene } from "./scenes/admin-substitutions-scene";
+import { AgeGateScene, isAgeGateScenario } from "./scenes/age-gate-scene";
 import { ChatScene } from "./scenes/chat-scene";
 import { FamilyProductPageScene } from "./scenes/family-product-page-scene";
 import { GamerDashboardScene } from "./scenes/gamer-dashboard-scene";
@@ -251,6 +252,10 @@ const SCENE_RENDERERS: Record<
   "admin-dashboard": (scenario) => {
     if (!isAdminDashboardScenario(scenario)) notFound();
     return <AdminDashboardScene scenario={scenario} />;
+  },
+  "age-gate": (scenario) => {
+    if (!isAgeGateScenario(scenario)) notFound();
+    return <AgeGateScene scenario={scenario} />;
   },
   "admin-substitutions": (scenario) => {
     if (!isAdminSubstitutionsScenario(scenario)) notFound();
