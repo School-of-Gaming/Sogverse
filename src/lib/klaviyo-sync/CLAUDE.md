@@ -120,7 +120,9 @@ always deliberate.
   opens an account is one profile.
 - `SV Guide Claimed` is the one event the sync does not send: a landing page's guide
   section records it, after subscribing the address, each time a signed-out reader claims
-  its guide by email — every claim its own event, under a fresh unique id. It names its
+  its guide by email — every claim its own event, under the id the form posts with it,
+  which a retry repeats, so a claim retried after a download the browser lost is one
+  event. It names its
   profile by the address alone, since no account need own it, and carries `guide_id`,
   `page_id` and `locale`, the page's. It is the only record of a claim anywhere.
 

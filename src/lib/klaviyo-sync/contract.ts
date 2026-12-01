@@ -517,8 +517,9 @@ export function newsletterProperties(
 }
 
 /**
- * The event a guide claim records. Every claim is its own event, so the
- * caller names it with a fresh unique id and the moment it happened.
+ * The event a guide claim records, named by the caller's unique id and the
+ * moment it happened. A retry of one claim repeats the id, so Klaviyo keeps
+ * one event for it; a new claim brings a new id.
  */
 export function guideClaimEvent(claim: {
   guideId: string;
