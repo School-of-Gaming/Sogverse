@@ -2,6 +2,8 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { ApiError } from "@/lib/api/api-error";
 import type { SupportedLocale } from "@/lib/constants/locales";
+import { inLocaleOrder } from "@/lib/i18n/locale-order";
+import { resolveTranslation } from "@/lib/i18n/resolve-translation";
 import { IMMUTABLE_CACHE_CONTROL } from "@/lib/images/ingest-image.server";
 import type { AppSupabaseClient } from "@/types";
 import {
@@ -120,6 +122,53 @@ export function guideContentDisposition(type: "attachment" | "inline", fileName:
     (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`,
   );
   return `${type}; filename="${ascii}"; filename*=UTF-8''${encoded}`;
+}
+
+/** A guide's file as a claim hands it out: its bytes and the name it is offered as. */
+export interface ClaimedGuideFile {
+  fileName: string;
+  bytes: Blob;
+}
+
+/**
+ * The file a landing page's guide claim hands out: the guide's file in
+ * `locale` by the reader fallback, read whole from the private bucket.
+ *
+ * **The caller has already decided the reader may have it**, by finding the
+ * guide placed in a live page's published copy, read as an anonymous reader —
+ * which is the whole of the authorization, so this reads the file rows and the
+ * object on the service-role client, the only one that reaches either for a
+ * caller with no session. It is never asked about a guide the caller has not
+ * found on a live page.
+ *
+ * A guide always has a file, and the bucket holds every object a row names, so
+ * neither missing is a refusal: each is a fault, thrown as one.
+ */
+export async function readClaimedGuideFile(
+  admin: AppSupabaseClient,
+  guideId: string,
+  locale: SupportedLocale,
+): Promise<ClaimedGuideFile> {
+  const { data: rows, error } = await admin
+    .from("guide_files")
+    .select("locale, storage_path, file_name")
+    .eq("guide_id", guideId);
+  if (error) throw error;
+  const file = resolveTranslation(inLocaleOrder(rows), locale);
+  if (file === null) {
+    throw new ApiError(`guide ${guideId} has no file to hand out`, 500);
+  }
+
+  const { data: bytes, error: readError } = await admin.storage
+    .from(GUIDES_BUCKET)
+    .download(file.storage_path);
+  if (readError !== null) {
+    throw new ApiError(
+      `guide ${guideId} names ${file.storage_path}, which could not be read: ${readError.message}`,
+      500,
+    );
+  }
+  return { fileName: file.file_name, bytes };
 }
 
 /**

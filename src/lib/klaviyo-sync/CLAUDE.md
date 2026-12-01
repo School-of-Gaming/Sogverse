@@ -6,8 +6,8 @@ have ever held; and Klaviyo hears of what happens to them — an account opened,
 taken, a session attended or missed, a waitlist joined, a seat offered, a seat ended — as
 events. One way only:
 nothing Klaviyo holds is ever read back except the profile's own Klaviyo id. The newsletter
-form on landing pages writes to the same Klaviyo account (`src/services/landing-pages/`),
-through the same client. Klaviyo is the source of truth for School of Gaming's own mailing
+form on landing pages, and the guide claim that shares it, write to the same Klaviyo
+account (`src/services/landing-pages/`), through the same client. Klaviyo is the source of truth for School of Gaming's own mailing
 list; Sogverse stores no account-level answer for it.
 
 ## The database announces ids, never payloads
@@ -49,8 +49,8 @@ snapshot field and that one predicate in the drain, nothing more.
 ## The contract is public
 
 `contract.ts` is the only place a name Klaviyo sees is written: every profile property,
-every metric and every event property, the newsletter form's properties, and which lists a
-parent belongs to. **A name there is a dependency marketing
+every metric and every event property, the newsletter form's properties and the guide
+claim's event, and which lists a parent belongs to. **A name there is a dependency marketing
 has built on in Klaviyo**, where this repo cannot see it, so a rename is a breaking change:
 add the new name, send both, tell marketing, and drop the old only once nothing uses it.
 The unit test pins every name and its value type and fails on any change, so the change is
@@ -118,6 +118,11 @@ always deliberate.
 - The account's `sog_utm_…` properties — the tag the account was created with — and the
   newsletter's `sog_newsletter_…` ones are separate on purpose: a subscriber who later
   opens an account is one profile.
+- `SV Guide Claimed` is the one event the sync does not send: a landing page's guide
+  section records it, after subscribing the address, each time a signed-out reader claims
+  its guide by email — every claim its own event, under a fresh unique id. It names its
+  profile by the address alone, since no account need own it, and carries `guide_id`,
+  `page_id` and `locale`, the page's. It is the only record of a claim anywhere.
 
 ## Sogverse sends facts; Klaviyo derives
 

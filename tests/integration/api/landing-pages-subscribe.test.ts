@@ -6,10 +6,12 @@ import type { LandingSection } from "@/lib/landing-pages/sections";
 import type { PublishedLandingPage } from "@/services/landing-pages/landing-pages.contracts";
 
 /**
- * **A landing page's email sign-up, end to end through the route and the
- * Klaviyo client.** A public form a stranger controls, whose one power is
- * putting whatever address it is handed on the newsletter list. So what is
- * pinned is the shape of that power: a new and a known address get the same answer, the UTM
+ * **A landing page's email form, end to end through the route and the
+ * Klaviyo client.** A public form a stranger controls, whose powers are
+ * putting whatever address it is handed on the newsletter list and, from a
+ * guide section, taking the guide that section names. So what is pinned is
+ * the shape of those powers: the section decides what is handed out, a guide
+ * is read before Klaviyo hears anything, a new and a known address get the same answer, the UTM
  * values reach Klaviyo only under marketing consent, the two calls are exactly
  * Klaviyo's profile-import and subscribe contracts carrying nothing beyond
  * what the owner ruled, any Klaviyo refusal or timeout is a generic 502 whose
@@ -18,6 +20,27 @@ import type { PublishedLandingPage } from "@/services/landing-pages/landing-page
  */
 
 vi.mock("@/lib/supabase/anon", () => ({ createAnonClient: () => ({}) }));
+
+/** The guide's file rows and the bucket's objects, as the service-role client reads them. */
+const mockGuideFiles = vi.fn<(guideId: string) => { data: unknown; error: unknown }>();
+const mockDownload = vi.fn<(path: string) => { data: Blob | null; error: { message: string } | null }>();
+const mockAdminTables = vi.fn<(table: string) => void>();
+vi.mock("@/lib/supabase/admin", () => ({
+  createAdminClient: () => ({
+    from: (table: string) => {
+      mockAdminTables(table);
+      return {
+        select: () => ({ eq: (_column: string, guideId: string) => mockGuideFiles(guideId) }),
+      };
+    },
+    storage: {
+      from: (bucket: string) => {
+        mockAdminTables(`storage:${bucket}`);
+        return { download: async (path: string) => mockDownload(path) };
+      },
+    },
+  }),
+}));
 
 const mockGetPublishedPage = vi.fn();
 vi.mock("@/services/landing-pages/landing-pages.service", () => ({
@@ -34,6 +57,8 @@ const PAGE = "3f1c2a7e-8d4b-4e59-9a61-0b7c5d2e8f13";
 const HERO = "9d39dd23-2b00-43f4-a0f5-af63bd58ad67";
 const FORM = "5b0a3f0e-1c55-4c43-8d2e-6a7f3f0f2a90";
 const CTA = "0b3c6f52-6d0e-4b8e-9f0c-1f4e8e9c1a21";
+const GUIDE_SECTION = "7e2d4c1b-3a5f-4b6e-8c9d-0e1f2a3b4c5d";
+const GUIDE = "c4b3a2d1-e5f6-4a7b-8c9d-1e2f3a4b5c6d";
 const KEY = "pk_test_landing";
 const LIST = "Y6nRLr";
 
@@ -41,6 +66,17 @@ const SECTIONS: LandingSection[] = [
   { id: HERO, type: "hero" },
   { id: FORM, type: "subscribe", background: "default" },
   { id: CTA, type: "cta", background: "default", button: { kind: "internal", path: "/shop" } },
+  { id: GUIDE_SECTION, type: "guide", background: "default", guideId: GUIDE },
+];
+
+const FI_PATH = `${GUIDE}/fi/0d1e2f3a-4b5c-4d6e-8f7a-9b0c1d2e3f4a.pdf`;
+const EN_PATH = `${GUIDE}/en/1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d.pdf`;
+const PDF_BYTES = "%PDF-1.7 the guide";
+
+/** The guide's files: English and Finnish, the Finnish one named with a character a plain header cannot carry. */
+const GUIDE_FILES = [
+  { locale: "en", storage_path: EN_PATH, file_name: "Parents guide.pdf" },
+  { locale: "fi", storage_path: FI_PATH, file_name: "Vanhempien opas ä.pdf" },
 ];
 
 function livePage(sections: LandingSection[] = SECTIONS): PublishedLandingPage {
@@ -121,6 +157,11 @@ beforeEach(() => {
   mockFetch.mockReset();
   klaviyoAnswers(201, 202);
   vi.stubGlobal("fetch", mockFetch);
+  mockGuideFiles.mockReset().mockReturnValue({ data: GUIDE_FILES, error: null });
+  mockDownload
+    .mockReset()
+    .mockImplementation(() => ({ data: new Blob([PDF_BYTES], { type: "application/pdf" }), error: null }));
+  mockAdminTables.mockReset();
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
@@ -187,6 +228,102 @@ describe("POST /api/landing-pages/subscribe", () => {
         },
         relationships: { list: { data: { type: "list", id: LIST } } },
       },
+    });
+    // A sign-up records no event and reads nothing on the service role.
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+    expect(mockAdminTables).not.toHaveBeenCalled();
+  });
+
+  describe("a guide section's claim", () => {
+    const CLAIM = { ...VALID, sectionId: GUIDE_SECTION };
+
+    it("subscribes the address, records the claim, then answers with the guide in the page's locale", async () => {
+      klaviyoAnswers(202);
+      const response = await POST(
+        request(CLAIM, { cookie: `${consentCookie(true)}; ${ATTRIBUTION}` }),
+      );
+
+      expect(response.status).toBe(200);
+      expect(response.headers.get("content-type")).toBe("application/pdf");
+      expect(response.headers.get("cache-control")).toBe("private, no-store");
+      expect(response.headers.get("content-disposition")).toBe(
+        `attachment; filename="Vanhempien opas _.pdf"; filename*=UTF-8''Vanhempien%20opas%20%C3%A4.pdf`,
+      );
+      expect(await response.text()).toBe(PDF_BYTES);
+      expect(mockGuideFiles).toHaveBeenCalledWith(GUIDE);
+      expect(mockDownload).toHaveBeenCalledWith(FI_PATH);
+
+      const [profile, subscribe, event] = sentToKlaviyo();
+      expect(profile.body.data.attributes).toMatchObject({
+        email: "aino@example.com",
+        properties: { sog_newsletter_page: PAGE, sog_newsletter_utm_source: "newsletter" },
+      });
+      expect(subscribe.body.data.relationships).toEqual({
+        list: { data: { type: "list", id: LIST } },
+      });
+      expect(event.url).toBe("https://a.klaviyo.com/api/events");
+      expect(event.body).toEqual({
+        data: {
+          type: "event",
+          attributes: {
+            properties: { guide_id: GUIDE, page_id: PAGE, locale: "fi" },
+            time: expect.any(String),
+            unique_id: expect.any(String),
+            metric: { data: { type: "metric", attributes: { name: "SV Guide Claimed" } } },
+            // No account owns the address, so the profile is named by it alone.
+            profile: { data: { type: "profile", attributes: { email: "aino@example.com" } } },
+          },
+        },
+      });
+    });
+
+    it("hands out English where the page's locale has no file", async () => {
+      klaviyoAnswers(202);
+      mockGuideFiles.mockReturnValue({ data: [GUIDE_FILES[0]], error: null });
+      const response = await POST(request(CLAIM));
+      expect(response.status).toBe(200);
+      expect(mockDownload).toHaveBeenCalledWith(EN_PATH);
+    });
+
+    it("records every claim as its own event", async () => {
+      klaviyoAnswers(202, 201, 202, 202);
+      await POST(request(CLAIM));
+      await POST(request(CLAIM));
+      const events = sentToKlaviyo().filter((call) => call.url.endsWith("/events"));
+      expect(events).toHaveLength(2);
+      expect(events[0].body.data.attributes.unique_id).not.toBe(
+        events[1].body.data.attributes.unique_id,
+      );
+    });
+
+    it.each([
+      ["names no file", () => mockGuideFiles.mockReturnValue({ data: [], error: null })],
+      [
+        "names an object the bucket cannot read",
+        () => mockDownload.mockImplementation(() => ({ data: null, error: { message: "Object not found" } })),
+      ],
+    ])("fails, telling Klaviyo nothing, when the guide %s", async (_, arrange) => {
+      arrange();
+      const response = await POST(request(CLAIM));
+      expect(response.status).toBe(500);
+      expect(mockFetch).not.toHaveBeenCalled();
+    });
+
+    it("gives the generic 502, and no guide, when Klaviyo refuses the event", async () => {
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      klaviyoAnswers(400);
+      const response = await POST(request(CLAIM));
+      expect(response.status).toBe(502);
+      expect(response.headers.get("content-type")).not.toBe("application/pdf");
+      expect(mockFetch).toHaveBeenCalledTimes(3);
+    });
+
+    it("answers 404, reading no guide, for a guide section the live page no longer holds", async () => {
+      mockGetPublishedPage.mockResolvedValue(livePage(SECTIONS.slice(0, 3)));
+      const response = await POST(request(CLAIM));
+      expect(response.status).toBe(404);
+      expect(mockAdminTables).not.toHaveBeenCalled();
+      expect(mockFetch).not.toHaveBeenCalled();
     });
   });
 

@@ -169,6 +169,23 @@ export const NEWSLETTER_PROPERTIES = {
 } as const;
 
 /**
+ * A landing page's guide claimed by email: one event per claim, on the
+ * profile of the address that claimed it, which need not be an account's.
+ * Kept apart from `EVENT_METRICS`, whose events the parent sync files.
+ */
+export const GUIDE_CLAIM_EVENT = {
+  metric: "SV Guide Claimed",
+  properties: {
+    /** The guide's id: never changes, whichever file a reader got. */
+    guideId: "guide_id",
+    /** The landing page's id it was claimed from. */
+    pageId: "page_id",
+    /** The page's locale: the language the reader claimed it in. */
+    locale: "locale",
+  },
+} as const;
+
+/**
  * The lists a parent belongs to in production, each a Klaviyo list whose id is
  * deployment configuration (`lists.server.ts`): `SV Account`, `SV Club`,
  * `SV Camp`, `SV Event` and `SV Municipal club`. Membership is history —
@@ -497,4 +514,27 @@ export function newsletterProperties(
     if (value !== undefined) properties[NEWSLETTER_PROPERTIES.utm[field]] = value;
   }
   return properties;
+}
+
+/**
+ * The event a guide claim records. Every claim is its own event, so the
+ * caller names it with a fresh unique id and the moment it happened.
+ */
+export function guideClaimEvent(claim: {
+  guideId: string;
+  pageId: string;
+  locale: SupportedLocale;
+  uniqueId: string;
+  time: string;
+}): KlaviyoEvent {
+  return {
+    metric: GUIDE_CLAIM_EVENT.metric,
+    uniqueId: claim.uniqueId,
+    time: claim.time,
+    properties: {
+      [GUIDE_CLAIM_EVENT.properties.guideId]: claim.guideId,
+      [GUIDE_CLAIM_EVENT.properties.pageId]: claim.pageId,
+      [GUIDE_CLAIM_EVENT.properties.locale]: claim.locale,
+    },
+  };
 }

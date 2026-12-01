@@ -1,7 +1,5 @@
 {
   "guide": {
-    "download": "Ladda ner guiden",
-    "createAccountToDownload": "Skapa ett gratis konto för att ladda ner",
-    "alreadyHaveAccount": "Har du redan ett konto? <link>Logga in</link>"
+    "download": "Ladda ner guiden"
   }
 }

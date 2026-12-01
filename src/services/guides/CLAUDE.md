@@ -13,18 +13,27 @@ it, who last saved it, who uploaded each file, and through which AI app, are sta
 triggers. Readers get their language's file by `resolveTranslation()`.
 
 **The files never have a public URL.** They live in the private `guides` bucket, which
-only an admin's session can read; a reader gets one only through the download route,
-which asks the database on the reader's own session which files they may have and then
-reads the chosen object with the service role. Never sign or hand out a URL to an object
-another way, and never call the download read on the service role, which the database
-would answer for anyone.
+only an admin's session can read, and a reader gets one only as the bytes of a route's
+answer, by one of two ways. Never sign or hand out a URL to an object another way.
 
-**Who may download is the database's answer, not the route's**: any signed-in account,
-whatever its role, for a guide the published copy of some live landing page places; an
-admin for any guide, so a preview of a working copy downloads too. A signed-out visitor
-sees the section through the public read — the ids of the guides a live page places,
-nothing about their files — and has no download, which is the whole of the gate. No watermark and no download
-log, by the owner's ruling.
+- **A signed-in reader downloads**, through the download route, which asks the database
+  on the reader's own session which files they may have and then reads the chosen object
+  with the service role. **Who may is the database's answer, not the route's**: any
+  signed-in account, whatever its role, for a guide the published copy of some live
+  landing page places; an admin for any guide, so a preview of a working copy downloads
+  too. Never call that read on the service role, which the database would answer for
+  anyone.
+- **A signed-out reader claims it by email**, through the landing page's email form
+  (`src/services/landing-pages/CLAUDE.md`, "The email sign-up"): an address and the
+  consent box, which subscribe them in Klaviyo, and the route answers with the file. The
+  form names only the page and its section, never the guide; the route reads the live
+  page as a stranger would, and the guide that section names is the whole of the
+  authorization — a stranger may have any guide a live page offers them. So the claim
+  reads the file rows and the object on the service role, and only for that guide.
+
+No watermark, and Sogverse keeps no download log and nothing about a claimer, by the owner's
+ruling; a claim is recorded once, as a Klaviyo event on the claimer's profile
+(`src/lib/klaviyo-sync/`).
 
 **Every upload is a fresh object**, at `<guide id>/<locale>/<random uuid>.pdf`, which the
 database holds the path to, so a replaced file is never served stale from any cache. The

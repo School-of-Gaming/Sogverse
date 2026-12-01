@@ -1,10 +1,14 @@
-import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SITE_ORIGIN } from "../../../mocks/site-origin";
-import { render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
+import enCommon from "@/../messages/en/common.json";
 import enLandingPage from "@/../messages/en/landingPage.json";
+import enSubscribe from "@/../messages/en/landingSubscribe.json";
 import enRichText from "@/../messages/en/richText.json";
+import fiCommon from "@/../messages/fi/common.json";
 import fiLandingPage from "@/../messages/fi/landingPage.json";
+import fiSubscribe from "@/../messages/fi/landingSubscribe.json";
 import fiRichText from "@/../messages/fi/richText.json";
 import type { SupportedLocale } from "@/lib/constants/locales";
 import type { LandingSection, LandingSectionTexts } from "@/lib/landing-pages/sections";
@@ -14,27 +18,28 @@ vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://db.test");
 vi.stubEnv("NEXT_PUBLIC_SITE_URL", SITE_ORIGIN);
 afterAll(() => vi.unstubAllEnvs());
 
-/** The raw path the reader is on, as the register and sign-in links carry it. */
-const PAGE_PATH = "/fi/tutustu/vanhempien-opas";
-vi.mock("next/navigation", () => ({
-  usePathname: () => PAGE_PATH,
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(),
-  useParams: () => ({}),
-}));
-
 const mockAuth = vi.fn();
 vi.mock("@/providers/auth-provider", () => ({ useAuth: () => mockAuth() }));
 
-const en = { landingPage: enLandingPage, richText: enRichText };
-const fi = { landingPage: fiLandingPage, richText: fiRichText };
+const en = {
+  common: enCommon,
+  landingPage: enLandingPage,
+  landingSubscribe: enSubscribe,
+  richText: enRichText,
+};
+const fi = {
+  common: fiCommon,
+  landingPage: fiLandingPage,
+  landingSubscribe: fiSubscribe,
+  richText: fiRichText,
+};
 
 /**
  * **A landing page's guide section** shows every reader the same section, and
- * only its button depends on who is looking: signed in, whatever the role, a
- * link to the download route in the page's language; signed out, the button in
- * the same place opens a new account, with a sign-in line under it, both
- * coming back to this page. Pinned too: a guide the read did not answer
+ * only its download depends on who is looking: signed in, whatever the role, a
+ * link to the download route in the page's language; signed out, the email
+ * form in its guide offer, which posts the page and the section and saves the
+ * file the route answers with. Pinned too: a guide the read did not answer
  * leaving the section out.
  */
 
@@ -60,7 +65,8 @@ const TEXTS: LandingSectionTexts = {
 function renderGuide({
   guideIds = [GUIDE],
   locale = "en",
-}: { guideIds?: string[]; locale?: SupportedLocale } = {}) {
+  preview = false,
+}: { guideIds?: string[]; locale?: SupportedLocale; preview?: boolean } = {}) {
   return render(
     <NextIntlClientProvider locale={locale} messages={locale === "fi" ? fi : en}>
       <LandingPageBody
@@ -73,7 +79,7 @@ function renderGuide({
         locale={locale}
         products={null}
         pageId={id(4)}
-        preview={false}
+        preview={preview}
       />
     </NextIntlClientProvider>,
   );
@@ -109,27 +115,112 @@ describe("the guide section", () => {
       const download = screen.getByRole("link", { name: "Download the guide" });
       expect(download.getAttribute("href")).toBe(`/api/guides/${GUIDE}/download?locale=en`);
       expect(download.hasAttribute("download")).toBe(true);
-      expect(screen.queryByRole("link", { name: "Create a free account to download" })).toBeNull();
-      expect(screen.queryByRole("link", { name: "Sign in" })).toBeNull();
+      expect(screen.queryByRole("button", { name: enSubscribe.guideButton })).toBeNull();
     },
   );
 
-  it("asks a signed-out reader for an account, both ways leading back to this page", () => {
+  it("offers a signed-out reader the guide by email, naming it in the consent", () => {
     renderGuide();
     expect(screen.queryByRole("link", { name: "Download the guide" })).toBeNull();
-    const back = `redirect=${encodeURIComponent(PAGE_PATH)}`;
-    expect(
-      screen.getByRole("link", { name: "Create a free account to download" }).getAttribute("href"),
-    ).toBe(`/register?${back}`);
-    const signIn = screen.getByRole("link", { name: "Sign in" });
-    expect(signIn.getAttribute("href")).toBe(`/login?${back}`);
-    expect(signIn.parentElement?.textContent).toBe("Already have an account? Sign in");
+    expect(screen.getByLabelText(enSubscribe.email)).toBeTruthy();
+    expect(screen.getByRole("checkbox").closest("label, div")?.textContent).toContain(
+      "I want the guide",
+    );
+    const claim = screen.getByRole("button", { name: enSubscribe.guideButton });
+    expect(claim.hasAttribute("disabled")).toBe(true);
   });
 
   it("draws the signed-out look while the session is still being looked for", () => {
     mockAuth.mockReturnValue({ user: null, profile: null, isLoading: true });
     renderGuide();
-    expect(screen.getByRole("link", { name: "Create a free account to download" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: enSubscribe.guideButton })).toBeTruthy();
+  });
+
+  describe("a signed-out reader's claim", () => {
+    const BYTES = "%PDF-1.7 the guide";
+    const mockFetch = vi.fn();
+    const saved: { href: string; download: string }[] = [];
+
+    beforeEach(() => {
+      mockFetch.mockReset().mockResolvedValue(
+        new Response(BYTES, {
+          headers: {
+            "Content-Type": "application/pdf",
+            "Content-Disposition": `attachment; filename="Opas _.pdf"; filename*=UTF-8''Opas%20%C3%A4.pdf`,
+          },
+        }),
+      );
+      vi.stubGlobal("fetch", mockFetch);
+      // jsdom has no object URLs, and an anchor's click there navigates nowhere.
+      URL.createObjectURL = vi.fn(() => "blob:guide");
+      URL.revokeObjectURL = vi.fn();
+      saved.length = 0;
+      vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+        saved.push({ href: this.getAttribute("href") ?? "", download: this.download });
+      });
+    });
+
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      // The object URL stubs stay: the form lets its URL go when testing
+      // library unmounts it, after this hook.
+      vi.restoreAllMocks();
+    });
+
+    async function claim() {
+      fireEvent.change(screen.getByLabelText(enSubscribe.email), {
+        target: { value: "aino@example.com" },
+      });
+      fireEvent.click(screen.getByRole("checkbox"));
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: enSubscribe.guideButton }));
+      });
+    }
+
+    it("posts the page and the section, never the guide, and saves the answer at once", async () => {
+      renderGuide();
+      await claim();
+
+      const [url, init] = mockFetch.mock.calls[0];
+      expect(url).toBe("/api/landing-pages/subscribe");
+      const body = JSON.parse(init.body);
+      expect(body).toMatchObject({ pageId: id(4), sectionId: GUIDE_SECTION, locale: "en" });
+      expect(JSON.stringify(body)).not.toContain(GUIDE);
+
+      await waitFor(() => expect(saved).toEqual([{ href: "blob:guide", download: "Opas ä.pdf" }]));
+      expect(screen.getByText(enSubscribe.guideSuccessTitle)).toBeTruthy();
+    });
+
+    it("saves the same file again without posting again", async () => {
+      renderGuide();
+      await claim();
+      const again = await screen.findByRole("link", { name: enSubscribe.downloadAgain });
+      expect(again.getAttribute("href")).toBe("blob:guide");
+      expect(again.getAttribute("download")).toBe("Opas ä.pdf");
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+    });
+
+    it("says the guide did not download when the claim fails, and lets the reader try again", async () => {
+      mockFetch.mockResolvedValue(new Response(JSON.stringify({ error: "x" }), { status: 502 }));
+      renderGuide();
+      await claim();
+      await waitFor(() =>
+        expect(screen.getByRole("alert").textContent).toContain(enSubscribe.guideError),
+      );
+      expect(saved).toEqual([]);
+      expect(
+        screen.getByRole("button", { name: enSubscribe.guideButton }).hasAttribute("disabled"),
+      ).toBe(false);
+    });
+
+    it("draws the form in the admin's preview with its button disabled, posting nothing", async () => {
+      renderGuide({ preview: true });
+      await claim();
+      expect(
+        screen.getByRole("button", { name: enSubscribe.guideButton }).hasAttribute("disabled"),
+      ).toBe(true);
+      expect(mockFetch).not.toHaveBeenCalled();
+    });
   });
 
   it("asks for the download in the page's language", () => {
