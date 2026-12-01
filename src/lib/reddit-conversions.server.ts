@@ -6,7 +6,7 @@ import {
   isValidRedditPixelId,
   REDDIT_CONVERSION_EVENTS,
   REDDIT_CUSTOM_CONVERSION_EVENTS,
-  type PricedProductDetails,
+  type PurchasedProductDetails,
   type ReportedEnrolmentOutcome,
   type RedditProductDetails,
 } from "@/lib/marketing-events";
@@ -48,8 +48,9 @@ import { clickIdFromCookieHeader } from "@/lib/utm";
  *
  * **What is sent about the conversion** is the product in Reddit's product
  * fields — its id, English name and topic — with its price only on a seat
- * taken and on a purchase, a paid seat reported beside its sign-up as
- * `PURCHASE`. Reddit's event has no field for our own words, so unlike Meta's
+ * taken, and on a purchase, a paid seat reported beside its sign-up as
+ * `PURCHASE`, with the amount Stripe charged at checkout in its place.
+ * Reddit's event has no field for our own words, so unlike Meta's
  * report a seat and a queue place are not told apart by an `outcome`; the
  * missing value on a queue place is the only difference Reddit sees. A page
  * view names the page, its query included; a product view and a checkout
@@ -97,7 +98,7 @@ export type RedditConversion =
     }
   | {
       event: "purchase";
-      product: PricedProductDetails["reddit"];
+      product: PurchasedProductDetails["reddit"];
       sourcePath: string;
       eventId: string;
     }
@@ -145,7 +146,7 @@ function eventTypeFor(
  * none, nor does a child added anywhere but an advertised product's sign-up
  * panel, nor a page view. A product view and a checkout start
  * carry the price, as the browser's own pushes of them do, and a purchase
- * always carries it: its type cannot be built without one.
+ * always carries the amount paid: its type cannot be built without one.
  */
 function productMetadataFor(
   conversion: RedditConversion,

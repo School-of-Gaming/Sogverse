@@ -38,6 +38,7 @@ import {
   REDDIT_CUSTOM_CONVERSION_EVENTS,
   type EnrolmentOutcome,
   type GtmEcommerce,
+  type ReportedAmount,
 } from "./marketing-events";
 
 /**
@@ -210,17 +211,15 @@ export interface GtmEnrolmentEvent extends GtmEventBase, GtmProductFields {
  * A paid seat, pushed once — only when `/api/purchase-events` answers that
  * this visit claimed the booking's report, so a reload or a later visit pushes
  * nothing. `event_id` and `transaction_id` are both the booking's id, which the
- * server's `Purchase` report goes out under. Always priced: a paid product with
- * no price in the booking's currency is reported to no platform as a purchase,
- * so it is not pushed as one either.
+ * server's `Purchase` report goes out under. Its value, currency and item price
+ * are the amount Stripe charged at checkout, as the route answered it, so the
+ * push and the server's report state one amount. A checkout that charged
+ * nothing is reported to no platform as a purchase, so it is not pushed as one
+ * either.
  */
 export interface GtmPurchaseEvent extends GtmEventBase {
   event: typeof GTM_EVENTS.purchase;
-  ecommerce: GtmEcommerce & {
-    transaction_id: string;
-    value: number;
-    currency: string;
-  };
+  ecommerce: GtmEcommerce & ReportedAmount & { transaction_id: string };
   advertised: boolean;
 }
 

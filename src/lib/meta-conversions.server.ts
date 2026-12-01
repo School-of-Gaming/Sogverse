@@ -7,7 +7,7 @@ import {
   META_CONVERSION_EVENTS,
   type ReportedEnrolmentOutcome,
   type MetaProductDetails,
-  type PricedProductDetails,
+  type PurchasedProductDetails,
 } from "@/lib/marketing-events";
 import { getOrigin } from "@/lib/url";
 import { clickIdFromCookieHeader, type ClickId } from "@/lib/utm";
@@ -68,10 +68,12 @@ import { clickIdFromCookieHeader, type ClickId } from "@/lib/utm";
  * it: not their name, age, account or anything else.
  *
  * **What is sent about a purchase**, a paid seat reported beside its
- * enrolment, is the same product fields with the price as `value` and
- * `currency` — the product's listed price, per month for a club, not the
- * amount Stripe charged. Meta learns that an identifiable parent paid for that
- * named club, camp or event, and nothing about the child.
+ * enrolment, is the same product fields with the amount Stripe charged at
+ * checkout as `value` and `currency` — what the parent paid, which a
+ * discounted first month or a promotion code can put below the listed price.
+ * Meta learns that an identifiable parent paid that amount for that named
+ * club, camp or event, and nothing about the child. A checkout that charged
+ * nothing is no purchase and is not reported as one.
  *
  * **What is sent about the account creation** is nothing, unless the sign-up
  * started from an advertised product's page: then the same product fields,
@@ -166,7 +168,7 @@ export type MetaConversion =
     }
   | {
       event: "purchase";
-      product: PricedProductDetails["meta"];
+      product: PurchasedProductDetails["meta"];
       sourcePath: string;
       eventId: string;
     }
@@ -259,7 +261,7 @@ function unpriced(product: MetaProductDetails): Record<string, unknown> {
  * the browser's own pushes of them do — the price the page shows anyone, on a
  * moment that is not a conversion. A page view names nothing.
  *
- * A purchase names its product with the price, always: `value` and
+ * A purchase names its product with the amount paid, always: `value` and
  * `currency` are what Meta requires of a `Purchase`, and its type cannot be
  * built without them.
  */

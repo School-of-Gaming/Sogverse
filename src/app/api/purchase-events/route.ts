@@ -9,13 +9,16 @@ import type { SupportedCurrency } from "@/lib/constants/currency";
 import {
   advertisedProductDetails,
   isAdvertisedProduct,
-  pricedProductDetails,
+  purchasedProductDetails,
+  reportedAmount,
+  type ReportedAmount,
 } from "@/lib/marketing-events";
 import {
   purchaseEventBody,
   purchaseEventResponse,
   type PurchaseEventResponse,
 } from "@/lib/purchase-events.contracts";
+import { stripe } from "@/lib/stripe/client";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ParticipationsService } from "@/services/participations/participations.service";
 import type { AppSupabaseClient } from "@/types";
@@ -38,20 +41,30 @@ const CONFIRMATION_PATH = "/shop/confirmation";
  * carries a claim (`ad_purchase_reported_at`), taken atomically on the service
  * role by an update matching only an unclaimed row; the one request that takes
  * it reports and answers `claimed: true`, after which the browser pushes the
- * same two events. Every other request answers `claimed: false`, and neither
+ * same events. Every other request answers `claimed: false`, and neither
  * side reports anything.
  *
- * **Consent is checked before the claim**, on this request's own cookie, so a
- * visit without marketing consent never burns it; the reporters check it again.
+ * **Consent is checked first**, on this request's own cookie, so a visit
+ * without marketing consent neither asks Stripe nor burns the claim; the
+ * reporters check it again. **Stripe is asked before the claim**, so a Stripe
+ * failure leaves the booking unclaimed and a reload can try again.
+ *
+ * **The purchase's value is what Stripe charged at checkout** — the Checkout
+ * Session's total, in the booking's currency (Adaptive Pricing converts what
+ * the parent sees, but the Session reports our integration currency), never
+ * the product's listed price: a discounted first month or a promotion code
+ * puts the two apart. The route answers it, so the browser's push states the
+ * amount the server's report states. **A checkout that charged nothing is no
+ * purchase** — a 100% code, or a club bought before it starts, whose first
+ * charge is deferred — and is reported as the registration alone, with the
+ * claim still taken.
  *
  * **Two conversions, under ids derived here**, never taken from the body: the
- * purchase under the booking's id, with the product's price, and the seat's
- * registration — the `enrolment` a free seat is reported as — under the seat's
- * id. A paid seat thereby counts as a registration exactly as a free one does,
- * and additionally as a purchase. A paid product with no price in the
- * booking's currency states no value, and Meta refuses a `Purchase` without
- * one, so it is reported as the registration alone. A product we do not
- * advertise is claimed and reported to nobody.
+ * purchase under the booking's id, and the seat's registration — the
+ * `enrolment` a free seat is reported as, describing the product with its
+ * listed price — under the seat's id. A paid seat thereby counts as a
+ * registration exactly as a free one does, and additionally as a purchase. A
+ * product we do not advertise is claimed and reported to nobody.
  *
  * The page the reports name is the one the browser states, vetted as the
  * page-event route vets its own, and it has to be the confirmation page of
@@ -91,6 +104,8 @@ export const POST = defineRoute({
     if (booking === null) throw new ApiError("Booking not found", 404);
     if (booking.state !== "settled") return { claimed: false };
 
+    const paid = await amountPaid(body.checkoutSessionId, booking.currency);
+
     const admin = createAdminClient();
     const { data: claimed, error } = await admin
       .from("bookings")
@@ -108,6 +123,7 @@ export const POST = defineRoute({
           participationId: booking.confirmation.participationId,
           productId: booking.confirmation.productId,
           currency: booking.currency,
+          paid,
           sourcePath: body.pagePath,
         });
       } catch (reportError) {
@@ -118,9 +134,38 @@ export const POST = defineRoute({
       }
     });
 
-    return { claimed: true };
+    return { claimed: true, purchase: paid };
   },
 });
+
+/**
+ * What the checkout charged, or `null` when it charged nothing. A settled
+ * booking's Session is complete, and a complete Session states its total, so a
+ * missing one is a broken invariant rather than a state to report around.
+ *
+ * **The Session has to state the booking's currency.** Stripe documents that an
+ * Adaptive Pricing Session reports the integration currency, and the total is
+ * read as that; a Session answering in the parent's local currency would turn
+ * 59 euros into several hundred of something else under a euro label, with
+ * nothing to show it. So a mismatch throws, and the booking stays unclaimed.
+ */
+async function amountPaid(
+  checkoutSessionId: string,
+  currency: SupportedCurrency,
+): Promise<ReportedAmount | null> {
+  const { amount_total, currency: sessionCurrency } =
+    await stripe.checkout.sessions.retrieve(checkoutSessionId);
+  if (amount_total === null) {
+    throw new Error(`Checkout Session ${checkoutSessionId} states no total`);
+  }
+  if (sessionCurrency !== currency) {
+    throw new Error(
+      `Checkout Session ${checkoutSessionId} states its total in ${String(sessionCurrency)}, not the booking's ${currency}`,
+    );
+  }
+  if (amount_total === 0) return null;
+  return reportedAmount(amount_total, currency);
+}
 
 /** Report the claimed purchase and the seat's registration, if advertised. */
 async function reportPurchase(
@@ -132,6 +177,7 @@ async function reportPurchase(
     participationId: string;
     productId: string;
     currency: SupportedCurrency;
+    paid: ReportedAmount | null;
     sourcePath: string;
   },
 ): Promise<void> {
@@ -146,19 +192,18 @@ async function reportPurchase(
   if (!isAdvertisedProduct(product)) return;
 
   const details = advertisedProductDetails(product, purchase.currency);
-  const priced = pricedProductDetails(details);
   // The signed-in customer's own account, read on their own session — never
   // the participant's.
   const { account } = await readAdProfile(supabase, customerId);
-  const { sourcePath } = purchase;
+  const { paid, sourcePath } = purchase;
 
   await Promise.all([
-    priced !== null &&
+    paid !== null &&
       reportAdConversion(
         request,
         {
           event: "purchase",
-          product: priced,
+          product: purchasedProductDetails(details, paid),
           sourcePath,
           eventId: purchase.bookingId,
         },

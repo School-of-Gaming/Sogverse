@@ -104,7 +104,7 @@ names and why each).
 | `sign_up`, `child_added` | `ecommerce` and `meta` only when the server's report names an advertised product, otherwise `ecommerce: null`; no `advertised`, since the server reports every one |
 | `enrolment` | `ecommerce`, `meta`, `advertised`, `outcome` (`enrolled` or `waitlisted`) |
 | `begin_checkout` | as `enrolment`, `outcome: sent_to_checkout` — handed to Stripe; analytics only, no vendor names |
-| `purchase` | `ecommerce` with `transaction_id` (the booking's id, also its `event_id`), `value` and `currency`; `meta`, `advertised` — from the confirmation page after payment, beside the seat's `enrolment`, only when the server claimed the report (below) |
+| `purchase` | `ecommerce` with `transaction_id` (the booking's id, also its `event_id`), and `value`, `currency` and the item's `price` all the amount Stripe charged at checkout; `meta`, `advertised` — from the confirmation page after payment, beside the seat's `enrolment`, only when the server claimed the report and the checkout charged more than nothing (below) |
 
 - **`event_id` is minted per push**, and is the key each platform deduplicates a browser
   event against its server copy by. A second view of a page is a second event.
@@ -147,18 +147,24 @@ there, never at a call site.
   browser sent with the request.
 - **A paid seat** is reported from the confirmation page Stripe returns the parent to, since
   the webhook's request carries no consent cookie, IP or vendor cookie: the page asks
-  `/api/purchase-events`, which takes a once-only claim on the booking
-  (`bookings.ad_purchase_reported_at`, a timestamp only the service role writes) after
-  checking consent, and reports a `Purchase` under the booking's id and the seat's
-  `enrolment` under the seat's id, so a registration count includes paying families. Only
-  the request that took the claim is answered `claimed: true`, and only then does the
-  browser push the two, so a reload or a later visit reports nothing twice. A parent who closes the tab before the redirect is
+  `/api/purchase-events`, which checks consent, reads the Checkout Session's total from
+  Stripe, takes a once-only claim on the booking (`bookings.ad_purchase_reported_at`, a
+  timestamp only the service role writes), and reports a `Purchase` under the booking's id
+  and the seat's `enrolment` under the seat's id, so a registration count includes paying
+  families. Stripe is asked before the claim, so a Stripe failure leaves the booking
+  unclaimed for a reload to try again. Only the request that took the claim is answered
+  `claimed: true`, with the amount paid, and only then does the browser push, so a reload
+  or a later visit reports nothing twice. A parent who closes the tab before the redirect is
   not reported. The route is customer-only, requires consent first and checks the caller's
   own settled booking; bookings settled before the feature existed are marked claimed. Both
-  ids are derived on both sides, never sent by the client. The value is the product's
-  listed price in the booking's currency (per month for a club), the value the other
-  events state, not the amount charged; a paid product with no price in that currency is
-  reported as the enrolment alone, since a purchase must carry its value.
+  ids are derived on both sides, never sent by the client. **The purchase's value is the
+  amount Stripe charged at checkout**, in the booking's currency — a discounted first month
+  or a promotion code puts it below the listed price — and the browser's push states the
+  amount the route answered, so the two sides cannot differ. The enrolment still describes
+  the product at its listed price, as every other event does. **A checkout that charged
+  nothing is no purchase**: a 100% code, or a club bought before it starts, whose first
+  charge is deferred, is reported and pushed as the enrolment alone, with the claim still
+  taken.
 - **The browser's three moments** — page view, product view, checkout start — are posted by
   the browser as twins to `/api/page-events`, which trusts nothing in the body and re-applies
   every gate from what the server can see: the consent cookie, the role, the scope rule, and

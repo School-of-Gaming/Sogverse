@@ -4,7 +4,7 @@ import { SITE_ORIGIN } from "../../mocks/site-origin";
 import { CONSENT_COOKIE_NAME, serialiseConsent } from "@/lib/consent";
 import {
   advertisedProductDetails,
-  pricedProductDetails,
+  purchasedProductDetails,
 } from "@/lib/marketing-events";
 
 /**
@@ -14,9 +14,16 @@ import {
  *
  * The reporters are their own suites' subject; here, mocked at the fan-out,
  * only which conversions the route hands over, under which ids and whose
- * account, and that the booking's claim is taken only when a report may
- * follow and only once.
+ * account, with what amount, and that the booking's claim is taken only when a
+ * report may follow and only once.
  */
+
+const { stripeMock } = await vi.hoisted(async () => ({
+  stripeMock: (await import("../../mocks/stripe")).createStripeMock(),
+}));
+vi.mock("stripe", async () =>
+  (await import("../../mocks/stripe")).stripeModuleMock(stripeMock),
+);
 
 vi.mock("next/server", async (importOriginal) =>
   (await import("../../mocks/next-after")).nextServerWithImmediateAfter(
@@ -128,6 +135,14 @@ const SETTLED = {
   },
 };
 
+/** A discounted first month, below the club's listed €49. */
+const DISCOUNTED_FIRST_MONTH_CENTS = 900;
+
+/** The completed Checkout Session, as far as the route reads it. */
+function checkoutSession(amountTotal: number | null, currency = "eur") {
+  return { id: SESSION_ID, status: "complete", currency, amount_total: amountTotal };
+}
+
 function consentCookie(marketing: boolean): string {
   const value = encodeURIComponent(
     serialiseConsent({
@@ -178,6 +193,9 @@ beforeEach(() => {
   mockGetConfirmation.mockReset().mockResolvedValue(SETTLED);
   mockClaim.mockReset().mockResolvedValue({ data: [{ id: BOOKING_ID }], error: null });
   mockProductRead.mockReset().mockResolvedValue({ data: PAID_CLUB, error: null });
+  stripeMock.checkout.sessions.retrieve.mockReset().mockResolvedValue(
+    checkoutSession(DISCOUNTED_FIRST_MONTH_CENTS),
+  );
   asCustomer();
 });
 
@@ -239,6 +257,7 @@ describe("POST /api/purchase-events — the gate", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ claimed: false });
     expect(mockGetConfirmation).not.toHaveBeenCalled();
+    expect(stripeMock.checkout.sessions.retrieve).not.toHaveBeenCalled();
     expect(mockClaim).not.toHaveBeenCalled();
     expect(mockReportAdConversion).not.toHaveBeenCalled();
   });
@@ -262,18 +281,61 @@ describe("POST /api/purchase-events — the gate", () => {
       const response = await send(BODY);
 
       expect(await response.json()).toEqual({ claimed: false });
+      expect(stripeMock.checkout.sessions.retrieve).not.toHaveBeenCalled();
       expect(mockClaim).not.toHaveBeenCalled();
       expect(mockReportAdConversion).not.toHaveBeenCalled();
     },
   );
+
+  it("leaves the booking unclaimed when Stripe cannot be read, so a reload can report it", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    stripeMock.checkout.sessions.retrieve.mockRejectedValue(
+      new Error("Stripe is unreachable"),
+    );
+
+    const response = await send(BODY);
+
+    expect(response.status).toBe(500);
+    expect(mockClaim).not.toHaveBeenCalled();
+    expect(mockReportAdConversion).not.toHaveBeenCalled();
+  });
+
+  it("refuses a Session that states no total, claiming nothing", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    stripeMock.checkout.sessions.retrieve.mockResolvedValue(checkoutSession(null));
+
+    const response = await send(BODY);
+
+    expect(response.status).toBe(500);
+    expect(mockClaim).not.toHaveBeenCalled();
+    expect(mockReportAdConversion).not.toHaveBeenCalled();
+  });
+
+  it("refuses a Session whose total is not in the booking's currency, claiming nothing", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    stripeMock.checkout.sessions.retrieve.mockResolvedValue(
+      checkoutSession(68_000, "sek"),
+    );
+
+    const response = await send(BODY);
+
+    expect(response.status).toBe(500);
+    expect(mockClaim).not.toHaveBeenCalled();
+    expect(mockReportAdConversion).not.toHaveBeenCalled();
+  });
 });
 
 describe("POST /api/purchase-events — the report", () => {
-  it("claims the booking and reports the purchase and the registration under derived ids", async () => {
+  it("claims the booking and reports the amount charged as the purchase, and the registration, under derived ids", async () => {
     const response = await send(BODY);
 
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ claimed: true });
+    // The amount Stripe charged, answered for the browser's push.
+    expect(await response.json()).toEqual({
+      claimed: true,
+      purchase: { value: 9, currency: "EUR" },
+    });
+    expect(stripeMock.checkout.sessions.retrieve).toHaveBeenCalledWith(SESSION_ID);
 
     // Only an unclaimed booking, by its own id.
     expect(mockClaim).toHaveBeenCalledTimes(1);
@@ -293,10 +355,22 @@ describe("POST /api/purchase-events — the report", () => {
       expect.any(Request),
       {
         event: "purchase",
-        product: pricedProductDetails(details),
+        product: purchasedProductDetails(details, { value: 9, currency: "EUR" }),
         sourcePath: PAGE,
         eventId: BOOKING_ID,
       },
+      PARENT_ACCOUNT,
+    );
+    // What was charged, not the listed €49, on both platforms.
+    expect(mockReportAdConversion).toHaveBeenCalledWith(
+      expect.any(Request),
+      expect.objectContaining({
+        event: "purchase",
+        product: {
+          meta: expect.objectContaining({ value: 9, currency: "EUR" }),
+          reddit: expect.objectContaining({ value: 9, currency: "EUR" }),
+        },
+      }),
       PARENT_ACCOUNT,
     );
     expect(mockReportAdConversion).toHaveBeenCalledWith(
@@ -310,7 +384,8 @@ describe("POST /api/purchase-events — the report", () => {
       },
       PARENT_ACCOUNT,
     );
-    // The price, per month for a club, in the booking's currency.
+    // The enrolment describes the product at its listed price, per month for
+    // a club, in the booking's currency.
     expect(details.meta).toMatchObject({ value: 49, currency: "EUR" });
   });
 
@@ -334,25 +409,29 @@ describe("POST /api/purchase-events — the report", () => {
 
     const response = await send(BODY);
 
-    expect(await response.json()).toEqual({ claimed: true });
+    expect(await response.json()).toEqual({
+      claimed: true,
+      purchase: { value: 9, currency: "EUR" },
+    });
     expect(mockClaim).toHaveBeenCalledTimes(1);
     expect(mockReportAdConversion).not.toHaveBeenCalled();
   });
 
-  it("reports a paid product with no price in the currency as the registration alone", async () => {
-    const unpriced = { ...PAID_CLUB, product_prices: [] };
-    mockProductRead.mockResolvedValue({ data: unpriced, error: null });
+  it("claims a checkout that charged nothing and reports it as the registration alone", async () => {
+    // A 100% code, or a club bought before it starts: Checkout completes at €0.
+    stripeMock.checkout.sessions.retrieve.mockResolvedValue(checkoutSession(0));
 
     const response = await send(BODY);
 
-    expect(await response.json()).toEqual({ claimed: true });
+    expect(await response.json()).toEqual({ claimed: true, purchase: null });
+    expect(mockClaim).toHaveBeenCalledTimes(1);
     expect(mockReportAdConversion).toHaveBeenCalledTimes(1);
     expect(mockReportAdConversion).toHaveBeenCalledWith(
       expect.any(Request),
       {
         event: "enrolment",
         outcome: "enrolled",
-        product: advertisedProductDetails(unpriced, "eur"),
+        product: advertisedProductDetails(PAID_CLUB, "eur"),
         sourcePath: PAGE,
         eventId: PARTICIPATION_ID,
       },

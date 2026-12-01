@@ -36,8 +36,9 @@
  *   - `Purchase` — a parent paid for a seat: reported beside the seat's
  *     `CompleteRegistration`, never instead of it, so a paid seat counts as a
  *     registration exactly as a free one does and also as revenue. It carries
- *     the price, which Meta requires on this event, so a paid product with no
- *     price in the booking's currency is reported as the registration alone.
+ *     the amount Stripe charged at checkout, which can be less than the listed
+ *     price; a checkout that charged nothing — a 100% code, or a club bought
+ *     before it starts — is reported as the registration alone.
  *
  *   - `ViewContent` — a product page was looked at.
  *   - `PageView` — a page was reached.
@@ -104,7 +105,7 @@ export const META_CONVERSION_EVENTS = {
  *     thing exactly as Meta's `CompleteRegistration` does — so it is the
  *     enrolment's name and never the account's.
  *   - `PURCHASE` — a paid seat, Meta's `Purchase`, beside its `SIGN_UP` and
- *     with the price.
+ *     with the amount paid.
  *   - `PAGE_VISIT`, `VIEW_CONTENT` and `ADD_TO_CART` — the server twins of the
  *     container tag's `PageVisit`, `ViewContent` and `AddToCart`.
  *
@@ -256,33 +257,48 @@ export function advertisedProductDetails(
   };
 }
 
-/** A platform's product fields with the price stated. */
-type Priced<Details> = Details & { value: number; currency: string };
+/**
+ * A sum of money as every platform reads it: major units, and the ISO 4217
+ * code upper-case. Ours are stored lower-case because that is how Stripe
+ * spells them.
+ */
+export interface ReportedAmount {
+  value: number;
+  currency: string;
+}
+
+export function reportedAmount(
+  amountCents: number,
+  currency: SupportedCurrency,
+): ReportedAmount {
+  return { value: amountCents / 100, currency: currency.toUpperCase() };
+}
+
+/** A platform's product fields with an amount stated. */
+type Paid<Details> = Details & ReportedAmount;
 
 /**
- * A product described for a purchase, which always states its price: Meta
- * refuses a `Purchase` without `value` and `currency`, and Reddit's carries
- * them as the revenue it reports.
+ * A product described for a purchase: its fields with the amount Stripe
+ * charged at checkout as `value` and `currency`, which Meta requires of a
+ * `Purchase` and Reddit reports as its revenue.
  */
-export interface PricedProductDetails {
-  meta: Priced<MetaProductDetails>;
-  reddit: Priced<RedditProductDetails>;
+export interface PurchasedProductDetails {
+  meta: Paid<MetaProductDetails>;
+  reddit: Paid<RedditProductDetails>;
 }
 
 /**
- * The same details as a purchase's, or `null` when they state no price — a
- * paid product with no price in the currency. Both platforms' fields are read
- * from the same facts, so they are priced together or not at all.
+ * The product's details with what was paid in place of its listed price. A
+ * discounted first month or a promotion code makes the two differ, and a
+ * purchase reports the money that moved, never the price list.
  */
-export function pricedProductDetails(
+export function purchasedProductDetails(
   details: AdvertisedProductDetails,
-): PricedProductDetails | null {
-  const { meta, reddit } = details;
-  if (meta.value === undefined || meta.currency === undefined) return null;
-  if (reddit.value === undefined || reddit.currency === undefined) return null;
+  paid: ReportedAmount,
+): PurchasedProductDetails {
   return {
-    meta: { ...meta, value: meta.value, currency: meta.currency },
-    reddit: { ...reddit, value: reddit.value, currency: reddit.currency },
+    meta: { ...details.meta, ...paid },
+    reddit: { ...details.reddit, ...paid },
   };
 }
 
@@ -338,6 +354,19 @@ export function gtmEcommerce(
 }
 
 /**
+ * The product as a `purchase` push names it: the same item, with what was paid
+ * as both its `price` and the push's `value` — exactly the amount the server's
+ * `Purchase` report states, so the browser's twin cannot state another.
+ */
+export function gtmPurchaseEcommerce(
+  product: ProductFactsSource,
+  paid: ReportedAmount,
+): GtmEcommerce & ReportedAmount {
+  const [item] = gtmEcommerce(product, { priced: false }).items;
+  return { items: [{ ...item, price: paid.value }], ...paid };
+}
+
+/**
  * The product a push names, in the object Meta's gallery template takes whole
  * through its "Load Properties From Variable" field — so its tag is one Data
  * Layer Variable, `meta`, rather than six rows a configurer could get wrong.
@@ -389,7 +418,7 @@ function productFacts(
   id: string;
   name: string;
   category: ProductTopic;
-  price?: { value: number; currency: string };
+  price?: ReportedAmount;
 } {
   const name = resolveRequiredTranslation(product.product_translations, DEFAULT_LOCALE).name;
   const priceCents =
@@ -403,12 +432,7 @@ function productFacts(
     name,
     category: product.topic,
     ...(priceCents !== undefined && {
-      price: {
-        value: priceCents / 100,
-        // ISO 4217, which both platforms read upper-case; ours are stored
-        // lower-case because that is how Stripe spells them.
-        currency: currency.toUpperCase(),
-      },
+      price: reportedAmount(priceCents, currency),
     }),
   };
 }

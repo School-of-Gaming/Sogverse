@@ -9,7 +9,7 @@ import {
 } from "@/lib/consent";
 import type {
   MetaProductDetails,
-  PricedProductDetails,
+  PurchasedProductDetails,
 } from "@/lib/marketing-events";
 import { reportMetaConversion } from "@/lib/meta-conversions.server";
 import { UTM_COOKIE_NAME } from "@/lib/utm";
@@ -463,7 +463,7 @@ describe("reportMetaConversion — the request", () => {
   // the currency, under the booking's id, naming the parent.
   it("reports a purchase as Purchase with its value and currency, under its id, naming the parent", async () => {
     const BOOKING_ID = "55555555-5555-4555-8555-555555555555";
-    const priced: PricedProductDetails["meta"] = {
+    const priced: PurchasedProductDetails["meta"] = {
       ...PRODUCT,
       value: 49,
       currency: "EUR",

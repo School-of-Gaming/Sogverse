@@ -4,14 +4,17 @@ import {
   conversionEventIdValue,
   gtmEcommerce,
   gtmMetaProduct,
+  gtmPurchaseEcommerce,
   isAdvertisedProduct,
   isValidPixelId,
   isValidRedditPixelId,
   metaProductDetails,
   META_CONVERSION_EVENTS,
+  purchasedProductDetails,
   REDDIT_CONVERSION_EVENTS,
   REDDIT_CUSTOM_CONVERSION_EVENTS,
   redditProductDetails,
+  reportedAmount,
 } from "@/lib/marketing-events";
 import { Constants } from "@/types";
 import type { BillingMode, ProductType } from "@/types";
@@ -421,6 +424,66 @@ describe("gtmMetaProduct", () => {
       content_name: "Roblox Studio Club",
       content_category: "roblox_studio",
     });
+  });
+});
+
+/**
+ * A purchase states what Stripe charged, never the listed price — and the
+ * browser's push and the servers' reports must state the same amount, or a
+ * platform deduplicating the two keeps whichever arrived first.
+ */
+describe("a purchase's amount", () => {
+  const ROBLOX_CLUB = {
+    id: "8f0c1c55-6b0e-4a43-9d1a-2f4b8c7e9a10",
+    topic: "roblox_studio" as const,
+    billing_mode: "paid" as const,
+    product_translations: [{ locale: "en", name: "Roblox Studio Club" }],
+    product_prices: [{ currency: "eur", price_cents: 5900 }],
+  };
+  /** A discounted first month, below the listed €59. */
+  const PAID = reportedAmount(900, "eur");
+
+  it("is the charged amount in major units with the ISO code upper-case", () => {
+    expect(PAID).toEqual({ value: 9, currency: "EUR" });
+  });
+
+  it("replaces the listed price on both platforms' fields", () => {
+    const purchased = purchasedProductDetails(
+      advertisedProductDetails(ROBLOX_CLUB),
+      PAID,
+    );
+
+    expect(purchased.meta).toEqual({
+      ...metaProductDetails(ROBLOX_CLUB),
+      value: 9,
+      currency: "EUR",
+    });
+    expect(purchased.reddit).toEqual({
+      ...redditProductDetails(ROBLOX_CLUB),
+      value: 9,
+      currency: "EUR",
+    });
+  });
+
+  it("is what the browser's purchase push states, item price included", () => {
+    const ecommerce = gtmPurchaseEcommerce(ROBLOX_CLUB, PAID);
+
+    expect(ecommerce).toEqual({
+      items: [
+        {
+          item_id: ROBLOX_CLUB.id,
+          item_name: "Roblox Studio Club",
+          item_category: "roblox_studio",
+          price: 9,
+          quantity: 1,
+        },
+      ],
+      value: 9,
+      currency: "EUR",
+    });
+    expect(gtmMetaProduct(ecommerce)).toEqual(
+      purchasedProductDetails(advertisedProductDetails(ROBLOX_CLUB), PAID).meta,
+    );
   });
 });
 
