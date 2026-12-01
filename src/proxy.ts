@@ -320,12 +320,13 @@ const AD_PLATFORM_SOURCES = {
   // configuration set in its Events Manager from pixel-config.reddit.com, and
   // its event setup tool talking to ads.reddit.com.
   //
-  // The last two are Meta's hosted Conversions API for the live pixel ("Conversions
-  // API with Meta" in the dataset's settings): once that is switched on in Meta's
-  // dashboard, the pixel posts a copy of every event to a server Meta runs for
-  // that one dataset, on the first host, and on the second when the first fails.
-  // They are exact hosts and stay exact: the domains above them are public
-  // clouds, where a wildcard would admit anyone's app. Meta picks the hosts, so
+  // The on.aws and cloud.run hosts are Meta's hosted Conversions API for the
+  // live pixel ("Conversions API with Meta" in the dataset's settings): once
+  // that is switched on in Meta's dashboard, the pixel posts a copy of every
+  // event to a server Meta runs for that one dataset, on the on.aws host, and
+  // on the cloud.run one when the first fails. They are exact hosts and stay
+  // exact: on.aws and cloud.run are public clouds, where a wildcard at any
+  // depth would admit anyone's app. Meta picks the hosts, so
   // if the console reports a blocked host of this kind, the current pair is in
   // the pixel's settings file, connect.facebook.net/signals/config/<pixel id>,
   // in its "openbridge" entry, as `endpoint` and `fallbackDomain`.

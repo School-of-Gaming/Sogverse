@@ -1622,13 +1622,15 @@ describe("proxy", () => {
 
       // Meta's hosted Conversions API for the live pixel: the pixel posts a
       // copy of every event to these two hosts. Exact hosts on public clouds,
-      // so no wildcard on either domain may stand in for them.
+      // so no wildcard at any depth of either domain, a region's included,
+      // may stand in for them.
       expect(connect).toContain(
         "https://od-18c216b54e2045bdbb2d2f70bc4834b0.ecs.us-east-2.on.aws",
       );
       expect(connect).toContain("https://snofje0za8n8.cloud.run");
-      expect(allows(connect, "https://anyone-else.on.aws")).toBe(false);
-      expect(allows(connect, "https://anyone-else.cloud.run")).toBe(false);
+      expect(
+        connect.filter((s) => s.includes("*") && /(on\.aws|cloud\.run)$/.test(s)),
+      ).toEqual([]);
 
       // GA4 sends to the bare analytics.google.com as well as to its regional
       // subdomains. A CSP wildcard never matches the bare domain, so

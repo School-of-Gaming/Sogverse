@@ -87,12 +87,13 @@ test.describe("Security Headers", () => {
     expect(directive(csp, "style-src").split(" ")).toContain("https://*.redditstatic.com");
 
     // Meta's hosted Conversions API for the live pixel, which the pixel posts
-    // a copy of every event to: the two exact hosts, never a wildcard on the
-    // public clouds they sit on.
+    // a copy of every event to: the two exact hosts, never a wildcard at any
+    // depth of the public clouds they sit on.
     expect(connect).toContain("https://od-18c216b54e2045bdbb2d2f70bc4834b0.ecs.us-east-2.on.aws");
     expect(connect).toContain("https://snofje0za8n8.cloud.run");
-    expect(csp).not.toContain("*.on.aws");
-    expect(csp).not.toContain("*.cloud.run");
+    expect(
+      connect.filter((s) => s.includes("*") && /(on\.aws|cloud\.run)$/.test(s)),
+    ).toEqual([]);
 
     // Nothing in the app's own markup is a frame, which is what makes this the
     // directive easiest to forget: a conversion linker, a remarketing tag and
