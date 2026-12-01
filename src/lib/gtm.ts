@@ -274,16 +274,32 @@ function prepareDocument(session: AdSession): void {
  * was last told, so without the reset a field one event leaves out reads the
  * previous event's — a queue place would carry the price of the view before
  * it, and a `begin_checkout` would carry the previous push's vendor event
- * name. Google's own instruction for ecommerce pushes, applied to every field
- * an event may leave out.
+ * name, and an `advertised: false` would keep every later page view from the
+ * advertising tags. Google's own instruction for ecommerce pushes, applied to
+ * every field an event may leave out.
+ *
+ * The rule the type holds: a field every event carries overwrites itself on
+ * each push, and any field some event leaves out is reset — so the compiler
+ * refuses a field added to one event and missing here, or one listed here that
+ * no event carries. The first half is true of a plain value only: the
+ * container merges an object key by key, so an object every event carried
+ * would still need its place here, which the type would not ask for.
  */
 const RESET = {
   ecommerce: null,
+  advertised: null,
+  outcome: null,
   meta: null,
   meta_event: null,
   reddit_event: null,
   reddit_custom_event_name: null,
-} as const;
+} as const satisfies Record<
+  Exclude<KeysOfUnion<PushedEvent>, keyof GtmEvent>,
+  null
+>;
+
+/** Every key any member of a union may carry, where `keyof` gives only the shared ones. */
+type KeysOfUnion<T> = T extends unknown ? keyof T : never;
 
 /** The event as pushed: with its vendor names, and `meta` beside a product. */
 type PushedEvent = GtmEvent &
