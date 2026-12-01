@@ -324,11 +324,15 @@ const AD_PLATFORM_SOURCES = {
   // remarketing tag injects one: www.googletagmanager.com is the host Google
   // documents for it, td.doubleclick.net the conversion linker's own.
   // ads.reddit.com is Reddit's event setup tool, which draws itself over the
-  // page it is configuring.
+  // page it is configuring. www.facebook.com is how Meta's pixel reports an
+  // event too long for an image address: it posts a form into a hidden iframe
+  // on that host, which is every event from a signed-in parent once the tag
+  // sends their hashed details (advanced matching).
   frame: [
     "https://www.googletagmanager.com",
     "https://td.doubleclick.net",
     "https://ads.reddit.com",
+    "https://www.facebook.com",
   ],
 } as const satisfies Record<string, readonly string[]>;
 

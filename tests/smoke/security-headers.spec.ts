@@ -86,6 +86,7 @@ test.describe("Security Headers", () => {
     for (const host of [
       "https://www.googletagmanager.com",
       "https://td.doubleclick.net",
+      "https://www.facebook.com",
     ]) {
       expect(directive(csp, "frame-src")).toContain(host);
     }

@@ -1586,6 +1586,9 @@ describe("proxy", () => {
       expect(directive(csp, "connect-src")).toContain("https://pixel-config.reddit.com");
       expect(directive(csp, "img-src")).toContain("https://www.facebook.com");
       expect(directive(csp, "frame-src")).toContain("https://www.googletagmanager.com");
+      // Meta's pixel posts an event too long for an image address into a
+      // hidden iframe on its own host.
+      expect(directive(csp, "frame-src")).toContain("https://www.facebook.com");
       // The analytics tag's audience sync goes to the visitor's own country's
       // Google host, as an image or as a fetch.
       for (const host of [
