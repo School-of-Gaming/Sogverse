@@ -105,7 +105,7 @@ function registerRequestWithConsent(
 ): Request {
   const value = encodeURIComponent(
     JSON.stringify({
-      v: 1,
+      v: 2,
       at: "2026-09-14T10:15:00.000Z",
       analytics: consent.analytics,
       marketing: consent.marketing,
@@ -174,6 +174,14 @@ describe("POST /api/gedu/register", () => {
 
     expect(response.status).toBe(400);
     expect((await response.json()).error).toContain("email");
+    expect(mockCreateUser).not.toHaveBeenCalled();
+  });
+
+  it("returns 400 for a body naming no locale, before creating anything", async () => {
+    const { locale: _omitted, ...noLocale } = validBody;
+    const response = await POST(registerRequest(noLocale));
+
+    expect(response.status).toBe(400);
     expect(mockCreateUser).not.toHaveBeenCalled();
   });
 
@@ -255,6 +263,20 @@ describe("POST /api/gedu/register", () => {
     expect(mockRpc).toHaveBeenCalledWith(
       "register_gedu",
       expect.objectContaining({ p_user_id: NEW_USER_ID, p_first_name: "Aino" }),
+    );
+  });
+
+  it("creates the account with the registration locale in its signup metadata", async () => {
+    // The trigger stores it from there, and refuses the account without one.
+    const response = await POST(registerRequest(validBody));
+
+    expect(response.status).toBe(200);
+    expect(
+      asObject(asObject(mockCreateUser.mock.calls[0][0]).user_metadata).locale,
+    ).toBe("fi");
+    expect(mockRpc).toHaveBeenCalledWith(
+      "register_gedu",
+      expect.objectContaining({ p_locale: "fi" }),
     );
   });
 

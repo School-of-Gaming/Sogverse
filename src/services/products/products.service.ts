@@ -509,6 +509,13 @@ export type CreateProductInput = {
   min_age: number | null;
   max_age: number | null;
   /**
+   * The soft limits beyond the age range: null is a hard end. Required and
+   * nullable for the reason `tag` below is — the RPC parameters are
+   * `DEFAULT NULL`, so on an update an omitted limit would clear the stored one.
+   */
+  soft_min_age: number | null;
+  soft_max_age: number | null;
+  /**
    * Who the product was *designed* for — a different question from the audience
    * above, which says who may hold a seat. One tag or none: `null` is untagged,
    * the ordinary state, and it renders nothing on any family surface.
@@ -669,6 +676,9 @@ export type UpdateProductInput = {
   /** Null on a product with no gamer audience — never a sentinel adult range. */
   min_age: number | null;
   max_age: number | null;
+  /** Soft limits — see CreateProductInput. */
+  soft_min_age: number | null;
+  soft_max_age: number | null;
   /** Design tag — see CreateProductInput. Required and nullable on the update
    *  half too, and that is the load-bearing one: the RPC assigns every editable
    *  column, so an omitted tag clears the stored one. */
@@ -815,8 +825,8 @@ export class ProductsService {
   }
 
   /**
-   * The products a gedu holds a standing seat on: an assignment (primary or
-   * assistant) or a trainee seat, the two tables a seat can live in. The gedu
+   * The products a gedu holds a standing seat on now: a current assignment
+   * period (primary or assistant) or a trainee seat, the two tables a seat can live in. The gedu
    * filter asks who is on a product, and a trainee is on it as much as a lead
    * is — the difference is pay and permissions, not presence. A substitution is
    * not a seat: a sub covering one afternoon is not one of a club's educators.
@@ -832,7 +842,8 @@ export class ProductsService {
       this.supabase
         .from("gedu_group_assignments")
         .select("product_id")
-        .eq("gedu_id", geduId),
+        .eq("gedu_id", geduId)
+        .is("ended_at", null),
       this.supabase
         .from("gedu_group_trainees")
         .select("product_id")

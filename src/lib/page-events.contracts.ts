@@ -8,17 +8,19 @@ import { conversionEventIdValue } from "@/lib/marketing-events";
  * push's Conversions API twin.
  *
  * **Every field is a claim the route re-checks, never a fact it uses.** The
- * event name picks which checks apply; the page has to pass the marketing-page
- * allowlist on the server exactly as it did in the browser; the product is
- * re-read and has to be advertised, and has to be the one the page names.
- * Nothing about the product travels here but its id.
+ * event name picks which checks apply; the page has to be an internal path in
+ * canonical form and no token page, judged on the server exactly as in the
+ * browser (`@/lib/ad-tracking-scope`); the product is re-read and has to be
+ * advertised, and has to be the one the page names. Nothing about the product
+ * travels here but its id.
  *
  *   - `event` — one of the browser's three moments, under the name it was
  *     pushed with (`@/lib/gtm-events`).
  *   - `eventId` — the push's own id, required: a twin exists only to be
  *     deduplicated against the push that carries it.
- *   - `pagePath` — the raw path the address bar held, locale prefix and
- *     translated slug included, with the query the browser vetted.
+ *   - `pagePath` — `location.pathname + location.search` as the address bar
+ *     held them, locale prefix, translated slug and the whole query included:
+ *     the report names this page, so it names the URL the pixel does.
  *   - `productId` — on the two product events only, the product the push named.
  */
 const eventId = conversionEventIdValue.unwrap();

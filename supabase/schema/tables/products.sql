@@ -35,6 +35,8 @@ CREATE TABLE public.products (
     invoice_customer_id uuid,
     voice_room_mode public.voice_room_mode DEFAULT 'sogverse'::public.voice_room_mode NOT NULL,
     external_voice_url text,
+    soft_min_age integer,
+    soft_max_age integer,
     CONSTRAINT chk_products_age_range CHECK (((min_age IS NULL) OR (max_age IS NULL) OR (max_age >= min_age))),
     CONSTRAINT chk_products_ages_iff_for_gamers CHECK (
 CASE
@@ -57,13 +59,16 @@ END),
     CONSTRAINT chk_products_online_muni_has_location CHECK (((NOT ((delivery_mode = 'online'::public.delivery_mode) AND (product_type = 'municipality_club'::public.product_type))) OR (location_id IS NOT NULL))),
     CONSTRAINT chk_products_online_non_muni_no_location CHECK (((NOT ((delivery_mode = 'online'::public.delivery_mode) AND (product_type <> 'municipality_club'::public.product_type))) OR (location_id IS NULL))),
     CONSTRAINT chk_products_region_lock_country_shape CHECK (((region_lock_country IS NULL) OR (region_lock_country ~ '^[A-Z]{2}$'::text))),
+    CONSTRAINT chk_products_soft_max_above_range CHECK (((soft_max_age IS NULL) OR ((max_age IS NOT NULL) AND (soft_max_age > max_age)))),
+    CONSTRAINT chk_products_soft_min_below_range CHECK (((soft_min_age IS NULL) OR ((min_age IS NOT NULL) AND (soft_min_age < min_age)))),
     CONSTRAINT chk_products_sogverse_room_unless_online CHECK (((delivery_mode = 'online'::public.delivery_mode) OR (voice_room_mode = 'sogverse'::public.voice_room_mode))),
     CONSTRAINT products_assistant_gedu_fee_cents_check CHECK (((assistant_gedu_fee_cents IS NULL) OR (assistant_gedu_fee_cents >= 0))),
     CONSTRAINT products_max_age_check CHECK (((max_age IS NULL) OR (max_age >= 0))),
     CONSTRAINT products_min_age_check CHECK (((min_age IS NULL) OR (min_age >= 0))),
     CONSTRAINT products_municipality_fee_cents_check CHECK (((municipality_fee_cents IS NULL) OR (municipality_fee_cents > 0))),
     CONSTRAINT products_primary_gedu_fee_cents_check CHECK (((primary_gedu_fee_cents IS NULL) OR (primary_gedu_fee_cents >= 0))),
-    CONSTRAINT products_seat_count_check CHECK (((seat_count IS NULL) OR (seat_count >= 1)))
+    CONSTRAINT products_seat_count_check CHECK (((seat_count IS NULL) OR (seat_count >= 1))),
+    CONSTRAINT products_soft_min_age_check CHECK (((soft_min_age IS NULL) OR (soft_min_age >= 0)))
 );
 
 
@@ -142,6 +147,20 @@ COMMENT ON COLUMN public.products.voice_room_mode IS 'How this product''s sessio
 --
 
 COMMENT ON COLUMN public.products.external_voice_url IS 'PUBLIC TO EVERYONE, LOGGED-OUT VISITORS INCLUDED. products carries a table-level SELECT grant for anon and its read policy admits every product, so anybody can read this link through the Data API without an account, a seat or a session window. That is a KNOWN AND ACCEPTED RISK, decided by the owner: the meeting is marketed publicly anyway. Do not put a link here that must stay private. The meeting a family is sent to when voice_room_mode is external, and NULL otherwise (chk_products_external_voice_url_iff_external, which also requires an http or https address so a javascript: or mistyped value cannot be stored). Admin-supplied and otherwise unrestricted: any meeting service will do. A STOPGAP for audiences larger than a Sogverse room holds; remove the column, with the external mode, once Sogverse rooms can hold more than 50 people — see docs/investigations/voice-room-scale.md.';
+
+
+--
+-- Name: COLUMN products.soft_min_age; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.products.soft_min_age IS 'The youngest age a little below the range that is still welcome, or NULL for a hard lower end. Strictly below min_age, and only with min_age set (chk_products_soft_min_below_range), so a product with no gamer audience has none. A NOTE, NOT A RULE: a parent signing up a child of this age is shown a note beside the child''s name, and nothing in this database refuses the seat — nor one for a child outside the soft limit, since the age range is not enforced on the server either. The shop advertises the range alone.';
+
+
+--
+-- Name: COLUMN products.soft_max_age; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.products.soft_max_age IS 'The oldest age a little above the range that is still welcome, or NULL for a hard upper end. Strictly above max_age, and only with max_age set (chk_products_soft_max_above_range), so a product with no gamer audience has none. A NOTE, NOT A RULE: a parent signing up a child of this age is shown a note beside the child''s name, and nothing in this database refuses the seat — nor one for a child outside the soft limit, since the age range is not enforced on the server either. The shop advertises the range alone.';
 
 
 --

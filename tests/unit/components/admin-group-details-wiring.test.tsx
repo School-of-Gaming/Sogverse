@@ -257,6 +257,8 @@ function productRow(productType: ProductType): ProductAdminDetailRow {
     for_parents: false,
     min_age: 8,
     max_age: 12,
+    soft_min_age: null,
+    soft_max_age: null,
     tag: null,
     region_lock_country: null,
     requires_gamer_creations: false,
@@ -443,6 +445,7 @@ function groupFeed(productType: ProductType): GeduGroupFeed {
     planned_sessions: [],
     holiday_breaks: [],
     final_session_date: null,
+    viewer_temporary_seat: null,
   };
 }
 

@@ -35,8 +35,8 @@ describe("existingFormState", () => {
     });
     expect(state.translations.active).toBe("en");
     expect(state.topic).toBe("minecraft_java");
-    expect(state.minAge).toBe("7");
-    expect(state.maxAge).toBe("12");
+    expect(state.minAge).toBe(7);
+    expect(state.maxAge).toBe(12);
     expect(state.startDate).toBe("2026-09-01");
     expect(state.endDate).toBe("");
     // The stored requirement set, straight through. Unlike the region lock
@@ -77,9 +77,8 @@ describe("existingFormState", () => {
   });
 
   // A parents-only row carries no age range at all — never a sentinel adult
-  // one — so it has to load as the empty fields it is. `String(null)` would
-  // seed the literal "null", which the payload builder parses back as NaN.
-  it("loads a parents-only product's null ages as empty fields", () => {
+  // one — so it loads with no ages.
+  it("loads a parents-only product's null ages as null", () => {
     const product = syntheticConsumerProduct();
     product.for_gamers = false;
     product.for_parents = true;
@@ -89,8 +88,8 @@ describe("existingFormState", () => {
 
     expect(state.forGamers).toBe(false);
     expect(state.forParents).toBe(true);
-    expect(state.minAge).toBe("");
-    expect(state.maxAge).toBe("");
+    expect(state.minAge).toBeNull();
+    expect(state.maxAge).toBeNull();
   });
 
   it("loads price_cents into the month slot for a monthly product", () => {

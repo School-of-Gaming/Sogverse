@@ -51,6 +51,13 @@ vi.mock("@/lib/ad-conversions.server", () => ({
   reportAdConversion: (...args: unknown[]) => mockReportAdConversion(...args),
 }));
 
+// The parent's account is read by its own module; here only which client and
+// id the route hands it, and that its answer is what the report carries.
+const mockReadAdProfile = vi.fn();
+vi.mock("@/lib/ad-account.server", () => ({
+  readAdProfile: (...args: unknown[]) => mockReadAdProfile(...args),
+}));
+
 // --- The post-response hook ---
 //
 // The seat is committed before the mail is attempted, so the send is handed to
@@ -74,10 +81,14 @@ vi.mock("next/server", async (importOriginal) => {
  * already-running promise, so anything it rejects with would otherwise surface
  * as an unhandled rejection after the test had already passed — and a send left
  * mid-flight would land its Brevo call in whichever test happens to be running
- * when it resolves, which is why every test drains this in `afterEach`.
+ * when it resolves, which is why every test drains this in `afterEach`. Work
+ * handed over as a function — the conversion, which reads the parent's account
+ * first — is run here, as the platform would run it.
  */
 async function settleDeferred(): Promise<void> {
-  await Promise.all(deferred);
+  await Promise.all(
+    deferred.map((work) => (typeof work === "function" ? work() : work)),
+  );
 }
 
 // --- Stripe mock ---
@@ -295,7 +306,7 @@ type AdminMockOptions = {
    * the confirmation. Absent by default: a gamer created the ordinary way
    * signs in by switching from the parent and holds no mailbox at all.
    */
-  gamerContact?: { email: string | null; locale: string | null; sign_in: string } | null;
+  gamerContact?: { email: string | null; locale: string; sign_in: string } | null;
 };
 
 function mockAdmin(opts: AdminMockOptions = {}): void {
@@ -362,7 +373,7 @@ function mockAdmin(opts: AdminMockOptions = {}): void {
                   first_name: gamer.first_name ?? GAMER_FIRST_NAME,
                   last_name: "Virtanen",
                   email: gamerContact?.email ?? null,
-                  locale: gamerContact?.locale ?? null,
+                  locale: gamerContact?.locale ?? "en",
                   gamer_profiles: gamerContact
                     ? { sign_in: gamerContact.sign_in }
                     : { sign_in: "parent" },
@@ -413,12 +424,32 @@ function mockForbidden(role: string) {
   );
 }
 
-function mockAuthenticatedCustomer(locale: string | null = null) {
+/** The parent's own session client, which their account is read on. */
+const PARENT_SESSION = { session: "the parent's" };
+
+function mockAuthenticatedCustomer(locale = "en") {
   mockRequireRole.mockResolvedValue({
     user: { id: CUSTOMER_ID },
     profile: { role: "customer", locale, email: CUSTOMER_EMAIL },
-    supabase: {},
+    supabase: PARENT_SESSION,
   });
+  mockReadAdProfile.mockResolvedValue({
+    role: "customer",
+    account: parentAccount(),
+  });
+}
+
+/** The parent's account as the read answers it. */
+function parentAccount() {
+  return {
+    id: CUSTOMER_ID,
+    email: CUSTOMER_EMAIL,
+    phone: "358401234567",
+    firstName: "Marja",
+    lastName: "Virtanen",
+    city: "Espoo",
+    countryCode: "FI",
+  };
 }
 
 function createRequest(
@@ -1212,8 +1243,8 @@ describe("POST /api/checkout/products/create", () => {
     // Nor does it enable invoice creation: subscriptions already invoice.
     expect(params.invoice_creation).toBeUndefined();
     expect(params.payment_intent_data).toBeUndefined();
-    // No app locale on the profile → Stripe chrome falls back to 'auto'.
-    expect(params.locale).toBe("auto");
+    // The parent's app locale is the Stripe chrome's.
+    expect(params.locale).toBe("en");
     // Promotion-code entry is enabled on the subscription path too.
     expect(params.allow_promotion_codes).toBe(true);
   });
@@ -1523,8 +1554,10 @@ describe("POST /api/checkout/products/create", () => {
       const [request, conversion, account] =
         mockReportAdConversion.mock.calls[0];
       expect(request).toBeInstanceOf(Request);
-      // The signed-in customer's own id and address, never the participant's.
-      expect(account).toEqual({ id: CUSTOMER_ID, email: CUSTOMER_EMAIL });
+      // The signed-in customer's own account, read on their own session —
+      // never the participant's.
+      expect(mockReadAdProfile).toHaveBeenCalledWith(PARENT_SESSION, CUSTOMER_ID);
+      expect(account).toEqual(parentAccount());
       // The product's own public page, stated rather than taken from this
       // route's URL — which is an API path nobody browses.
       // And the product, valued at nothing because nothing was charged.
@@ -2353,7 +2386,7 @@ describe("POST /api/checkout/products/create", () => {
         product: FREE_EVENT,
         gamerContact: {
           email: "aino@gamer.sogverse.internal",
-          locale: null,
+          locale: "en",
           sign_in: "username",
         },
       });

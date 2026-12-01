@@ -10,7 +10,10 @@ import type {
   PurchaseShape,
   SessionAudience,
 } from "@/types";
-import type { SupportedCurrency } from "@/lib/constants/currency";
+import {
+  isSupportedCurrency,
+  type SupportedCurrency,
+} from "@/lib/constants/currency";
 import { HELD_SEAT_STATUSES } from "@/lib/constants/participations";
 import { gamersAttendSite } from "@/lib/products/delivery-mode";
 import type { QueryData } from "@supabase/supabase-js";
@@ -418,7 +421,14 @@ export type CreateParticipationInput = {
  * settled booking whose seat has since ended: an old link, revisited.
  */
 export type CheckoutConfirmation =
-  | { state: "settled"; confirmation: ParticipationConfirmation }
+  | {
+      state: "settled";
+      confirmation: ParticipationConfirmation;
+      /** The booking's own id: the purchase's id in every advertising report. */
+      bookingId: string;
+      /** The currency the purchase was made in. */
+      currency: SupportedCurrency;
+    }
   | { state: "duplicate" }
   | { state: "pending" }
   | { state: "seat_gone" };
@@ -828,7 +838,7 @@ export class ParticipationsService {
       .from("bookings")
       .select(
         `
-          status, participant_id, customer_id,
+          id, status, currency, participant_id, customer_id,
           participant:profiles!bookings_participant_id_fkey(first_name),
           seat:participations(id, status, product_id)
         `,
@@ -841,9 +851,18 @@ export class ParticipationsService {
 
     if (data.status !== "settled") return { state: data.status };
     if (!data.seat || data.seat.status === "ended") return { state: "seat_gone" };
+    // A booking with a Checkout Session has a paid shape, so a currency
+    // (chk_bookings_shape_iff_currency), and checkout takes only a supported one.
+    if (!isSupportedCurrency(data.currency)) {
+      throw new Error(
+        `booking ${data.id} is settled in an unsupported currency: ${data.currency}`,
+      );
+    }
 
     return {
       state: "settled",
+      bookingId: data.id,
+      currency: data.currency,
       confirmation: {
         participationId: data.seat.id,
         status: data.seat.status,

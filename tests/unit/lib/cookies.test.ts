@@ -87,9 +87,9 @@ describe("setCookie", () => {
   });
 
   it("url-encodes the value", () => {
-    setCookie("sog_consent", '{"v":1}');
+    setCookie("sog_consent", '{"v":2}');
 
-    expect(writes[0]).toContain(encodeURIComponent('{"v":1}'));
+    expect(writes[0]).toContain(encodeURIComponent('{"v":2}'));
   });
 });
 

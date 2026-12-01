@@ -91,6 +91,11 @@ export const POST = defineRoute({
       // audience CHECK refuses it on a product that still has a gamer audience.
       p_min_age: body.min_age ?? undefined,
       p_max_age: body.max_age ?? undefined,
+      // Making an end hard IS an omission here, exactly as clearing a tag is —
+      // the RPC assigns both on every call. Safe only because the contract
+      // demands the fields.
+      p_soft_min_age: body.soft_min_age ?? undefined,
+      p_soft_max_age: body.soft_max_age ?? undefined,
       // Clearing a tag IS an omission here — the RPC assigns `tag` on every call
       // and its parameter defaults to NULL, so undefined is the only way to
       // write "untagged". That is safe only because the contract schema demands

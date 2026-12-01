@@ -1,11 +1,12 @@
 import "server-only";
+import { redditUserData, type AdAccount } from "@/lib/ad-identity";
 import { cookieValueFromHeader, parseConsentCookieHeader } from "@/lib/consent";
-import { clientIpFrom, sha256Hex } from "@/lib/conversion-request.server";
+import { clientIpFrom } from "@/lib/conversion-request.server";
 import {
   isValidRedditPixelId,
   REDDIT_CONVERSION_EVENTS,
   REDDIT_CUSTOM_CONVERSION_EVENTS,
-  type ConversionAccount,
+  type PurchasedProductDetails,
   type ReportedEnrolmentOutcome,
   type RedditProductDetails,
 } from "@/lib/marketing-events";
@@ -25,24 +26,35 @@ import { clickIdFromCookieHeader } from "@/lib/utm";
  * the request arrived from, Reddit's own `_rdt_uuid` (its browser id) and
  * `_rdt_cid` (the click that brought the visitor) cookies if this browser
  * carries them — or, where it has no `_rdt_cid`, the `rdt_cid` our own
- * attribution cookie kept from the ad click (`@/lib/utm`), a SHA-256 hash of the parent's own account email in Reddit's
- * canonical form, and a SHA-256 hash of the parent's own account id
- * (`external_id`). Neither the address nor the id itself is ever sent or
- * logged. No phone number, no name, no participation id, and nothing about a
- * child beyond the product named and, on the child-added event, the fact that
- * one was added — not their name, age, account or its id, nor how many there
- * are.
- * This list is the promise the privacy policy makes; a field added here is a
- * policy edit.
+ * attribution cookie kept from the ad click (`@/lib/utm`) — and, when the
+ * report is about a signed-in parent, a SHA-256 hash of the parent's own
+ * account email in Reddit's canonical form and of their account id
+ * (`external_id`), both from `@/lib/ad-identity`. Neither the address nor the
+ * id itself is ever sent or logged. Every event kind carries them when there is
+ * a parent, as Meta's report does; an anonymous visitor's carry none.
+ *
+ * **No phone number**, although the shared module hashes one in Reddit's form:
+ * Reddit's help centre lists a phone number among its match keys, but the
+ * Conversions API reference that names the field in the `user` object could
+ * not be read to confirm the key, and Reddit refuses a whole event over a
+ * field it does not know. It joins the payload once the key is confirmed. No
+ * name, no home town, no participation id, and no field of the report carries
+ * anything about a child beyond the product named and, on the child-added
+ * event, the fact that one was added — not their name, age or account, nor how
+ * many there are. The reported page address (`event_source_url`) is the page
+ * the parent was on, and a parent's page address can carry a child's record
+ * id. This list is the promise the privacy policy makes; a field added here is
+ * a policy edit.
  *
  * **What is sent about the conversion** is the product in Reddit's product
  * fields — its id, English name and topic — with its price only on a seat
- * taken. Reddit's event has no field for our own words, so unlike Meta's
+ * taken, and on a purchase, a paid seat reported beside its sign-up as
+ * `PURCHASE`, with the amount Stripe charged at checkout in its place.
+ * Reddit's event has no field for our own words, so unlike Meta's
  * report a seat and a queue place are not told apart by an `outcome`; the
  * missing value on a queue place is the only difference Reddit sees. A page
- * view names nothing but the page; a product view and a checkout start name
- * the product with its price — and, like Meta's, none of the three carries an
- * account or its hashes, even from a signed-in parent.
+ * view names the page, its query included; a product view and a checkout
+ * start name the product with its price.
  *
  * **A child added** goes out as Reddit's custom event `ChildProfileCreated`
  * (`tracking_type` `CUSTOM`) beside the parent's hashes, for every child a
@@ -64,9 +76,9 @@ const REQUEST_TIMEOUT_MS = 10_000;
 /**
  * What happened, in our own words — the same moments Meta is told about, with
  * the product already described in Reddit's fields. `sourcePath` is the path
- * the conversion happened on, stated by the caller and never taken from the
- * request's own URL: a public page's, or the parent dashboard's fixed path for
- * a child added there, as Meta's report says. `eventId` is Reddit's `conversion_id`, its
+ * the conversion happened on, query included where it has one, stated by the
+ * caller and never taken from the request's own URL, as Meta's report says.
+ * `eventId` is Reddit's `conversion_id`, its
  * dedup key — the id the browser pushed its own event for the same moment
  * under, untrusted and read by nothing else.
  */
@@ -81,6 +93,12 @@ export type RedditConversion =
       event: "enrolment";
       outcome: ReportedEnrolmentOutcome;
       product: RedditProductDetails;
+      sourcePath: string;
+      eventId: string;
+    }
+  | {
+      event: "purchase";
+      product: PurchasedProductDetails["reddit"];
       sourcePath: string;
       eventId: string;
     }
@@ -109,6 +127,8 @@ function eventTypeFor(
       };
     case "enrolment":
       return { tracking_type: REDDIT_CONVERSION_EVENTS.enrolment };
+    case "purchase":
+      return { tracking_type: REDDIT_CONVERSION_EVENTS.purchase };
     case "page_view":
       return { tracking_type: REDDIT_CONVERSION_EVENTS.pageView };
     case "product_view":
@@ -119,31 +139,14 @@ function eventTypeFor(
 }
 
 /**
- * Reddit's canonical form of an email, which is not Meta's: trimmed and
- * lowercased, and then in the local part every `.` removed and everything from
- * the first `+` on dropped — so `Al.ice+Apple@Example.Com` is `alice@example.com`.
- * Then SHA-256, lowercase hex; the plain address never leaves this function.
- */
-function hashEmailForReddit(email: string): string {
-  const normalised = email.trim().toLowerCase();
-  const at = normalised.lastIndexOf("@");
-  const local = normalised.slice(0, at).split("+")[0].replaceAll(".", "");
-  return sha256Hex(`${local}${normalised.slice(at)}`);
-}
-
-/** The account id as `external_id`, hashed exactly as Meta's is. */
-function hashAccountIdForReddit(id: string): string {
-  return sha256Hex(id.trim().toLowerCase());
-}
-
-/**
  * The event's `metadata` product fields. **Only a seat carries a value**: a
  * queue place, an account creation and a child added name the product but drop the price,
  * whatever the caller passed — the same rule, for the same reason, as Meta's
  * report. An account creation that did not start from a product page names
  * none, nor does a child added anywhere but an advertised product's sign-up
  * panel, nor a page view. A product view and a checkout start
- * carry the price, as the browser's own pushes of them do.
+ * carry the price, as the browser's own pushes of them do, and a purchase
+ * always carries the amount paid: its type cannot be built without one.
  */
 function productMetadataFor(
   conversion: RedditConversion,
@@ -171,7 +174,7 @@ function productMetadataFor(
 export async function reportRedditConversion(
   request: Request,
   conversion: RedditConversion,
-  account: ConversionAccount,
+  account: AdAccount,
 ): Promise<void> {
   try {
     // The pixel the reports go to, and the switch for them, as Meta's is:
@@ -198,12 +201,9 @@ export async function reportRedditConversion(
     const clickId =
       cookieValueFromHeader(cookieHeader, "_rdt_cid") ??
       clickIdFromCookieHeader(cookieHeader, "reddit")?.id;
-    const email = account.email?.trim();
-    const emailHash = email ? hashEmailForReddit(email) : undefined;
-    const accountId = account.id?.trim();
-    const accountIdHash = accountId
-      ? hashAccountIdForReddit(accountId)
-      : undefined;
+    // The parent's hashed match keys, the phone left out (see above).
+    const { phone_number: _phone, ...accountKeys } =
+      await redditUserData(account);
 
     const event = {
       // Milliseconds, unlike Meta's seconds.
@@ -218,8 +218,7 @@ export async function reportRedditConversion(
         ...(userAgent && { user_agent: userAgent }),
         ...(clientIp && { ip_address: clientIp }),
         ...(uuid && { uuid }),
-        ...(emailHash && { email: emailHash }),
-        ...(accountIdHash && { external_id: accountIdHash }),
+        ...accountKeys,
       },
       metadata: {
         // Shared with the browser's event for the same moment, so a container

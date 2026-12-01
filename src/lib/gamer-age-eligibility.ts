@@ -5,10 +5,10 @@ import type { GamerBirthMonthYear } from "@/lib/gamer-birth";
  *
  * A product with a gamer audience carries a `min_age`/`max_age` pair (each side
  * nullable, and a null side never blocks), and the enrolment picker shows a
- * child outside that band as a disabled row with the reason in place — the same
- * treatment an already-enrolled child gets, and for the same reason: a row the
- * action cannot apply to is refused where the parent can see it, not after the
- * click.
+ * child outside that band (and outside any soft limit on that side, below) as
+ * a disabled row with the reason in place — the same treatment an
+ * already-enrolled child gets, and for the same reason: a row the action cannot
+ * apply to is refused where the parent can see it, not after the click.
  *
  * **The stored birth is a month, not a day.** `gamer_profiles` holds a birth
  * year and month and nothing finer, so a stored March 2017 means "born some
@@ -34,6 +34,17 @@ import type { GamerBirthMonthYear } from "@/lib/gamer-birth";
  * for, and the family has already decided that by the time they are looking at
  * the panel.
  *
+ * **A product may soften either end.** Beside the core band it may carry a
+ * soft limit on each side (`soft_min_age` below `min_age`, `soft_max_age`
+ * above `max_age`; a null soft end leaves that end hard). A child outside the
+ * core band but inside a soft limit is not refused: they can be picked like
+ * any other, and the picker only notes that they are outside the range. A soft
+ * limit is tested by exactly the rules above — the lower one at the later of
+ * today and the start date against the oldest the child could be, the upper
+ * one today against the youngest — so a child's side of a soft limit can never
+ * disagree with their side of the core band. A soft zone is a note to the
+ * family and nothing more; the shop still advertises the core band alone.
+ *
  * Pure, and takes "today" as a calendar date rather than reading a clock: today
  * is a date in *somebody's* IANA zone and this module has no way to know whose.
  * The caller resolves it (`formatInTimeZone(new Date(), tz, "yyyy-MM-dd")` with
@@ -42,16 +53,27 @@ import type { GamerBirthMonthYear } from "@/lib/gamer-birth";
  */
 
 /**
- * Which side of the product's band the child falls outside, or `null` when they
- * are inside it (or the product declares no bound on that side).
+ * Where a child stands against the product's ages, when it is anywhere but
+ * inside the core band:
+ *
+ * - `under` / `over` — outside the band and outside any soft limit on that
+ *   side (or the side has none): refused.
+ * - `softUnder` / `softOver` — outside the band but inside the soft limit on
+ *   that side: selectable, with a note.
+ *
+ * `null` is inside the band, or a side the product declares no bound on.
  */
-export type GamerAgeBlock = "under" | "over";
+export type GamerAgeFit = "under" | "softUnder" | "softOver" | "over";
 
 export interface GamerAgeEligibilityInput {
   /** `products.min_age` — null on a product that names no lower bound. */
   minAge: number | null;
   /** `products.max_age` — null on a product that names no upper bound. */
   maxAge: number | null;
+  /** `products.soft_min_age` — null where the lower end is hard. */
+  softMinAge: number | null;
+  /** `products.soft_max_age` — null where the upper end is hard. */
+  softMaxAge: number | null;
   /** `gamer_profiles.birth_year` and `birth_month`. */
   birth: GamerBirthMonthYear;
   /** Today as a calendar date in the viewer's zone, `YYYY-MM-DD`. */
@@ -60,13 +82,15 @@ export interface GamerAgeEligibilityInput {
   startDate: string | null;
 }
 
-export function gamerAgeBlock({
+export function gamerAgeFit({
   minAge,
   maxAge,
+  softMinAge,
+  softMaxAge,
   birth,
   today,
   startDate,
-}: GamerAgeEligibilityInput): GamerAgeBlock | null {
+}: GamerAgeEligibilityInput): GamerAgeFit | null {
   // Under first: a child can only ever be outside one end of a band, and
   // ordering the tests makes that explicit rather than leaving two truths to be
   // resolved by whichever branch happened to run.
@@ -77,16 +101,19 @@ export function gamerAgeBlock({
     const reference =
       startDate !== null && startDate > today ? startDate : today;
     // The oldest they could be: born on the 1st of the birth month, which is
-    // the age `ageOnDate` states.
-    if (ageOnDate(birth, reference) < minAge) {
-      return "under";
+    // the age `ageOnDate` states. One age, read once, against both limits on
+    // this side.
+    const oldest = ageOnDate(birth, reference);
+    if (oldest < minAge) {
+      return softMinAge !== null && oldest >= softMinAge ? "softUnder" : "under";
     }
   }
 
   if (maxAge !== null) {
     // The youngest they could be: born on the last day of the birth month.
-    if (possibleAgeOnDate(birth, today).min > maxAge) {
-      return "over";
+    const youngest = possibleAgeOnDate(birth, today).min;
+    if (youngest > maxAge) {
+      return softMaxAge !== null && youngest <= softMaxAge ? "softOver" : "over";
     }
   }
 

@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import { SITE_HOST, SITE_ORIGIN } from "../../mocks/site-origin";
+import {
+  metaUserData,
+  redditUserData,
+  type AdAccount,
+} from "@/lib/ad-identity";
 import { CONSENT_COOKIE_NAME, serialiseConsent } from "@/lib/consent";
 import { advertisedProductDetails } from "@/lib/marketing-events";
 import { asObject } from "../../helpers/json";
@@ -10,10 +15,10 @@ import { asObject } from "../../helpers/json";
  * ============================================================================
  *
  * Run against the real reporters with only `fetch` stubbed, so what is pinned
- * is end to end: which requests reach Meta and Reddit, under which names and
- * with the browser's id, and which reach neither. Every refusal answers the
- * same 204 as a report, so each case asserts on what was sent, never on the
- * status alone.
+ * is end to end: which requests reach Meta and Reddit, under which names, with
+ * the browser's id and whose account, and which reach neither. Every refusal
+ * answers the same 204 as a report, so each case asserts on what was sent,
+ * never on the status alone.
  */
 
 vi.mock("next/server", async (importOriginal) =>
@@ -33,7 +38,7 @@ vi.mock("@/lib/supabase/server", () => ({
       return {
         select: () => ({
           eq: (_column: string, id: string) => ({
-            maybeSingle: () => mockProfileRead(id),
+            single: () => mockProfileRead(id),
           }),
         }),
       };
@@ -68,9 +73,22 @@ const PRODUCT = advertisedProductDetails({
 const EVENT_ID = "3f2b7c1e-9a4d-4e8b-b6c5-0d1e2f3a4b5c";
 const PARENT_ID = "6f1c2a4e-3b5d-4c7e-8f90-1a2b3c4d5e6f";
 
+/** The signed-in parent, every detail on file. */
+const PARENT: AdAccount = {
+  id: PARENT_ID,
+  email: "parent@x.test",
+  phone: "358401234567",
+  firstName: "Aino",
+  lastName: "Virtanen",
+  city: "Espoo",
+  countryCode: "FI",
+};
+
 /** Finnish shop page, as the address bar holds it, with an ad link's query. */
 const SHOP_PAGE = "/fi/kauppa?utm_source=meta&fbclid=abc";
 const PRODUCT_PAGE = `/fi/kauppa/${PRODUCT_ID}`;
+/** A parent's own page about one of their children, behind sign-in. */
+const PARENT_PAGE = `/fi/parent/gamers/${PRODUCT_ID}`;
 
 function consentCookie(marketing: boolean): string {
   const value = encodeURIComponent(
@@ -94,7 +112,7 @@ function post(
       "content-type": "application/json",
       "user-agent": "Mozilla/5.0 (test)",
       // A Referer naming another page: the report must never use it.
-      referer: `${SITE_ORIGIN}/parent/gamers/123`,
+      referer: `${SITE_ORIGIN}/fi/kauppa`,
       cookie: consentCookie(marketing),
     },
     body: typeof body === "string" ? body : JSON.stringify(body),
@@ -120,15 +138,50 @@ function eventSentTo(url: string): Record<string, unknown> {
   return asObject(events[0]);
 }
 
+/** Assert both platforms' events name the signed-in parent. */
+async function expectParentNamed(): Promise<void> {
+  const metaHashes = await metaUserData(PARENT);
+  expect(asObject(eventSentTo(META_URL).user_data)).toMatchObject(
+    Object.fromEntries(
+      Object.entries(metaHashes).map(([key, hash]) => [key, [hash]]),
+    ),
+  );
+  const { email, external_id } = await redditUserData(PARENT);
+  expect(asObject(eventSentTo(REDDIT_URL).user)).toMatchObject({
+    email,
+    external_id,
+  });
+}
+
+/** Assert neither platform's event names anybody. */
+function expectNobodyNamed(): void {
+  const metaUser = asObject(eventSentTo(META_URL).user_data);
+  for (const key of ["em", "ph", "fn", "ln", "ct", "country", "external_id"]) {
+    expect(metaUser).not.toHaveProperty(key);
+  }
+  const redditUser = asObject(eventSentTo(REDDIT_URL).user);
+  expect(redditUser).not.toHaveProperty("email");
+  expect(redditUser).not.toHaveProperty("external_id");
+}
+
 const anonymous = () => mockGetClaims.mockResolvedValue({ data: null, error: null });
-function signedInAs(role: string, email = "parent@x.test") {
+function signedInAs(role: string) {
   mockGetClaims.mockResolvedValue({
     data: { claims: { sub: PARENT_ID } },
     error: null,
   });
-  // The address is on the profile row so a report that named the parent would
-  // have it to hash; the assertions are that none does.
-  mockProfileRead.mockResolvedValue({ data: { role, email }, error: null });
+  mockProfileRead.mockResolvedValue({
+    data: {
+      id: PARENT.id,
+      role,
+      email: PARENT.email,
+      phone: PARENT.phone,
+      first_name: PARENT.firstName,
+      last_name: PARENT.lastName,
+      home_location: { name: PARENT.city, country_code: PARENT.countryCode },
+    },
+    error: null,
+  });
 }
 
 beforeEach(() => {
@@ -157,7 +210,7 @@ afterEach(() => {
 });
 
 describe("POST /api/page-events — the happy paths", () => {
-  it("reports an anonymous page view to both platforms under the browser's id", async () => {
+  it("reports an anonymous page view to both platforms under the browser's id, naming nobody", async () => {
     const response = await send({
       event: "page_view",
       eventId: EVENT_ID,
@@ -170,18 +223,27 @@ describe("POST /api/page-events — the happy paths", () => {
     const meta = eventSentTo(META_URL);
     expect(meta.event_name).toBe("PageView");
     expect(meta.event_id).toBe(EVENT_ID);
-    // The trusted origin and the vetted page — never the Referer.
+    // The trusted origin and the page as the address bar showed it, query
+    // and all — never the Referer.
     expect(meta.event_source_url).toBe(`${SITE_ORIGIN}${SHOP_PAGE}`);
     expect(meta).not.toHaveProperty("custom_data");
-    // No account: nothing but what a report carries without one.
-    expect(asObject(meta.user_data)).not.toHaveProperty("em");
-    expect(asObject(meta.user_data)).not.toHaveProperty("external_id");
 
     const reddit = eventSentTo(REDDIT_URL);
     expect(reddit.type).toEqual({ tracking_type: "PAGE_VISIT" });
     expect(reddit.event_source_url).toBe(`${SITE_ORIGIN}${SHOP_PAGE}`);
     expect(asObject(reddit.metadata)).toEqual({ conversion_id: EVENT_ID });
-    expect(asObject(reddit.user)).not.toHaveProperty("email");
+
+    expectNobodyNamed();
+    expect(mockProfileRead).not.toHaveBeenCalled();
+  });
+
+  it("keeps any query on the reported page, not only an ad link's", async () => {
+    const page = "/fi/kauppa?aihe=minecraft&page=2";
+
+    await send({ event: "page_view", eventId: EVENT_ID, pagePath: page });
+
+    expect(eventSentTo(META_URL).event_source_url).toBe(`${SITE_ORIGIN}${page}`);
+    expect(eventSentTo(REDDIT_URL).event_source_url).toBe(`${SITE_ORIGIN}${page}`);
   });
 
   it("reports a product view with the product read from its row", async () => {
@@ -209,7 +271,7 @@ describe("POST /api/page-events — the happy paths", () => {
     });
   });
 
-  it("reports a signed-in parent's checkout start without naming the parent", async () => {
+  it("reports a signed-in parent's checkout start with the parent's account", async () => {
     signedInAs("customer");
 
     await send({
@@ -219,55 +281,53 @@ describe("POST /api/page-events — the happy paths", () => {
       productId: PRODUCT_ID,
     });
 
+    expect(mockProfileRead).toHaveBeenCalledWith(PARENT_ID);
     const meta = eventSentTo(META_URL);
     expect(meta.event_name).toBe("InitiateCheckout");
     expect(meta.event_id).toBe(EVENT_ID);
-    expect(asObject(meta.user_data)).not.toHaveProperty("em");
-    expect(asObject(meta.user_data)).not.toHaveProperty("external_id");
-
     const reddit = eventSentTo(REDDIT_URL);
     expect(reddit.type).toEqual({ tracking_type: "ADD_TO_CART" });
     expect(asObject(reddit.metadata).conversion_id).toBe(EVENT_ID);
-    expect(asObject(reddit.user)).not.toHaveProperty("email");
-    expect(asObject(reddit.user)).not.toHaveProperty("external_id");
+    await expectParentNamed();
   });
 
-  it.each(["customer", "admin", "gedu"])(
-    "reports for a signed-in %s, naming no account",
-    async (role) => {
-      signedInAs(role);
+  it("reports a page view from a parent's own private page, with their account", async () => {
+    signedInAs("customer");
 
-      await send({ event: "page_view", eventId: EVENT_ID, pagePath: SHOP_PAGE });
+    await send({ event: "page_view", eventId: EVENT_ID, pagePath: PARENT_PAGE });
 
-      expect(fetchMock).toHaveBeenCalledTimes(2);
-      const metaUser = asObject(eventSentTo(META_URL).user_data);
-      expect(metaUser).not.toHaveProperty("em");
-      expect(metaUser).not.toHaveProperty("external_id");
-      const redditUser = asObject(eventSentTo(REDDIT_URL).user);
-      expect(redditUser).not.toHaveProperty("email");
-      expect(redditUser).not.toHaveProperty("external_id");
-    },
-  );
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(eventSentTo(META_URL).event_source_url).toBe(
+      `${SITE_ORIGIN}${PARENT_PAGE}`,
+    );
+    await expectParentNamed();
+  });
 });
 
 describe("POST /api/page-events — every refusal is a silent 204", () => {
   const PAGE_VIEW = { event: "page_view", eventId: EVENT_ID, pagePath: SHOP_PAGE };
 
-  it("reports nothing without marketing consent", async () => {
+  it("reports nothing without marketing consent, signed in or not", async () => {
     const response = await send(PAGE_VIEW, { marketing: false });
-
     expect(response.status).toBe(204);
+
+    signedInAs("customer");
+    await send(PAGE_VIEW, { marketing: false });
+
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("reports nothing for a signed-in gamer", async () => {
-    signedInAs("gamer");
+  it.each(["gamer", "admin", "gedu"])(
+    "reports nothing for a signed-in %s",
+    async (role) => {
+      signedInAs(role);
 
-    const response = await send(PAGE_VIEW);
+      const response = await send(PAGE_VIEW);
 
-    expect(response.status).toBe(204);
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
+      expect(response.status).toBe(204);
+      expect(fetchMock).not.toHaveBeenCalled();
+    },
+  );
 
   it("reports nothing for a session whose role cannot be read", async () => {
     mockGetClaims.mockResolvedValue({
@@ -286,16 +346,21 @@ describe("POST /api/page-events — every refusal is a silent 204", () => {
   });
 
   it.each([
-    ["a page off the marketing allowlist", "/fi/parent/gamers/123"],
+    ["a token page", "/fi/reset-password?token=secret"],
+    ["a voice room's share link", "/fi/voice/abc123"],
     ["a page matching no route", "/fi/nowhere"],
-    ["a marketing page with an unvetted query", "/fi/login?token=secret"],
     [
-      "the login bounce carrying a child's page",
-      "/fi/login?redirect=/fi/parent/gamers/123",
+      "a sign-in bounce returning to a token page",
+      "/fi/login?redirect=/fi/seat-offer?token=secret",
     ],
     ["an absolute URL", "https://evil.test/fi/kauppa"],
     ["a non-canonical path", "/fi/../kauppa"],
+    ["an encoded path", "/fi/reset%2Dpassword"],
+    ["a trailing slash", "/fi/kauppa/"],
+    ["a fragment", "/fi/kauppa#top"],
   ])("reports nothing for %s", async (_label, pagePath) => {
+    signedInAs("customer");
+
     const response = await send({ ...PAGE_VIEW, pagePath });
 
     expect(response.status).toBe(204);

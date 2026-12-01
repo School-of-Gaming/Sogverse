@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/database.types";
-import { createAdminTestClient, createAuthenticatedClient } from "./helpers";
+import { createAdminTestClient, createAuthenticatedClient, dbNow } from "./helpers";
 import { TEST_CREDENTIALS, TEST_IDS } from "./constants";
 import {
   createScheduleSlot,
@@ -9,6 +9,7 @@ import {
   deleteTestProducts,
   eraseParticipations,
 } from "./product-helpers";
+import { seedAssignment } from "./assignment-helpers";
 
 /**
  * `gamer_profiles.sign_in` — who may write it, and what having a real
@@ -84,7 +85,7 @@ describe("gamer sign-in mode", () => {
     await createTestProduct(admin, {
       id: PRODUCT,
       seatCount: null,
-      startDate: new Date(Date.now() - 30 * 86_400_000)
+      startDate: new Date((await dbNow()).getTime() - 30 * 86_400_000)
         .toISOString()
         .slice(0, 10),
     });
@@ -105,11 +106,7 @@ describe("gamer sign-in mode", () => {
     await admin
       .from("product_groups")
       .insert({ id: GROUP, product_id: PRODUCT, name: "Boundary cohort" });
-    await admin.from("gedu_group_assignments").insert({
-      group_id: GROUP,
-      gedu_id: TEST_IDS.GEDU,
-      product_id: PRODUCT,
-    });
+    await seedAssignment(admin, { groupId: GROUP, geduId: TEST_IDS.GEDU, productId: PRODUCT });
 
     // A family of its own rather than the seeded one, because this child has to
     // hold a REAL address and the seeded gamer's synthetic handle is what half
@@ -118,7 +115,7 @@ describe("gamer sign-in mode", () => {
       email: PARENT_EMAIL,
       password: "testpassword123",
       email_confirm: true,
-      user_metadata: { first_name: "Boundary", last_name: "Parentson" },
+      user_metadata: { first_name: "Boundary", last_name: "Parentson", locale: "en" },
     });
     parentId = parent.user!.id;
     await admin.rpc("set_pin_for_user", { p_user_id: parentId, p_pin: "1234" });
@@ -128,7 +125,7 @@ describe("gamer sign-in mode", () => {
     const { data: child } = await admin.auth.admin.createUser({
       email: CHILD_EMAIL,
       email_confirm: true,
-      user_metadata: { first_name: "Boundary", last_name: "Parentson" },
+      user_metadata: { first_name: "Boundary", last_name: "Parentson", locale: "en" },
     });
     childId = child.user!.id;
 
@@ -315,9 +312,10 @@ describe("gamer sign-in mode", () => {
       // Admin-only rather than gedu-callable, and pinned here anyway: it emits
       // the same participant_email predicate from the same reasoning, and a
       // change made to one and not the other is precisely how this boundary
-      // would be lost. It names the parent rather than mailing them — first and
-      // last name, no address for either party — so the proof that the roster
-      // is not simply empty is the child's own name.
+      // would be lost. It carries the parent's real address beside their name
+      // and never the child's, so the proof that parent_email is the parent's
+      // mailbox — and that the roster is not simply empty — is the parent's
+      // address and the child's own name both being there.
       const { data, error } = await adminAuth.rpc(
         "get_product_groups_with_details",
         { p_product_id: PRODUCT },
@@ -326,6 +324,7 @@ describe("gamer sign-in mode", () => {
 
       const document = JSON.stringify(data);
       expect(document.includes(CHILD_EMAIL)).toBe(false);
+      expect(document).toContain(PARENT_EMAIL);
       expect(document).toContain("Boundary");
     });
   });

@@ -6,6 +6,9 @@ import {
   createAdminTestClient,
   createAnonTestClient,
   createAuthenticatedClient,
+  dbNow,
+  utcDayOffset,
+  uniqueSuffix,
 } from "./helpers";
 import { TEST_CREDENTIALS, TEST_IDS } from "./constants";
 import {
@@ -14,6 +17,7 @@ import {
   deleteTestProducts,
   eraseParticipations,
 } from "./product-helpers";
+import { seedAssignment, seedAssignments } from "./assignment-helpers";
 
 /**
  * `get_my_family_product_feed` — the one read behind every family club, camp
@@ -54,16 +58,15 @@ const ALL_PRODUCTS = [PRODUCT_MINE, PRODUCT_SITE, PRODUCT_UNPLACED];
 /** A participation id that belongs to nobody. */
 const NO_SUCH_PARTICIPATION = "00000000-0000-0000-0000-0000000006ff";
 
-/** `YYYY-MM-DD`, `offset` days from today. The fixture products run in UTC. */
-function dayOffset(offset: number): string {
-  const d = new Date();
-  d.setUTCDate(d.getUTCDate() + offset);
-  return d.toISOString().slice(0, 10);
-}
+/**
+ * The database's clock, read when the file loads: the dates below are built
+ * then, and the feed judges them against the database's today.
+ */
+const DB_NOW = await dbNow();
 
-const LONG_AGO = dayOffset(-40);
-const YESTERDAY = dayOffset(-1);
-const TWO_DAYS_AGO = dayOffset(-2);
+const LONG_AGO = utcDayOffset(DB_NOW, -40);
+const YESTERDAY = utcDayOffset(DB_NOW, -1);
+const TWO_DAYS_AGO = utcDayOffset(DB_NOW, -2);
 
 const GEDU_NOTE = "PRIVATE-STAFF-NOTE-must-never-reach-a-family";
 const MATERIAL_URL = "https://drive.sog.gg/PRIVATE-lesson-plans";
@@ -115,7 +118,7 @@ describe("family product feed", () => {
       await createTestProduct(admin, {
         id,
         seatCount: null,
-        startDate: dayOffset(-60),
+        startDate: utcDayOffset(DB_NOW, -60),
       });
       await admin.from("product_translations").insert({
         product_id: id,
@@ -162,9 +165,9 @@ describe("family product feed", () => {
       },
     ]);
 
-    await admin.from("gedu_group_assignments").insert([
-      { group_id: GROUP_MINE, gedu_id: TEST_IDS.GEDU, product_id: PRODUCT_MINE },
-      { group_id: GROUP_SITE, gedu_id: TEST_IDS.GEDU, product_id: PRODUCT_SITE },
+    await seedAssignments(admin, [
+      { groupId: GROUP_MINE, geduId: TEST_IDS.GEDU, productId: PRODUCT_MINE },
+      { groupId: GROUP_SITE, geduId: TEST_IDS.GEDU, productId: PRODUCT_SITE },
     ]);
 
     // The site: an admin writes the address, a gedu the two notes. Only the
@@ -436,9 +439,7 @@ describe("family product feed", () => {
         stripe_customer_id: "cus_feed_ended",
         currency: "eur",
         status: "cancelled",
-        current_period_end: new Date(
-          Date.now() + 30 * 24 * 60 * 60 * 1000,
-        ).toISOString(),
+        current_period_end: `${utcDayOffset(DB_NOW, 30)}T00:00:00.000Z`,
       });
       expect(sub.error).toBeNull();
       const ended = await admin
@@ -739,12 +740,12 @@ describe("family product feed", () => {
       // Unique per run: CI's database carries the seed fixtures AND whatever a
       // previous run left behind, so a fixed address is a collision waiting to
       // happen.
-      const email = `family-marker-${Date.now()}@test.local`;
+      const email = `family-marker-${uniqueSuffix()}@test.local`;
       const { data, error } = await admin.auth.admin.createUser({
         email,
         password: "testpassword123",
         email_confirm: true,
-        user_metadata: { first_name: "Ruut", last_name: "Marker" },
+        user_metadata: { first_name: "Ruut", last_name: "Marker", locale: "en" },
       });
       expect(error).toBeNull();
       markerId = data.user!.id;
@@ -757,10 +758,13 @@ describe("family product feed", () => {
         .from("gedu_profiles")
         .insert({ user_id: markerId, certified: true });
 
-      await admin.from("gedu_group_assignments").insert({
-        group_id: GROUP_SITE,
-        gedu_id: markerId,
-        product_id: PRODUCT_SITE,
+      await seedAssignment(admin, { groupId: GROUP_SITE, geduId: markerId, productId: PRODUCT_SITE });
+      // The marker once taught the gamer's remote group too, and was taken off it.
+      await seedAssignment(admin, {
+        groupId: GROUP_MINE,
+        geduId: markerId,
+        productId: PRODUCT_MINE,
+        endedAt: "2001-01-01T00:00:00Z",
       });
 
       marker = await createAuthenticatedClient(email, "testpassword123");
@@ -801,6 +805,15 @@ describe("family product feed", () => {
         .parse(data)
         .sessions.find((s) => s.session_date === date);
     }
+
+    it("leaves a gedu whose period on the group ended out of the gedus header", async () => {
+      const { data, error } = await gamerAuth.rpc("get_my_family_product_feed", {
+        p_participation_id: minePlaced,
+      });
+      expect(error).toBeNull();
+      const feed = familyProductFeed.parse(data);
+      expect(feed.gedus.map((g) => g.id)).toEqual([TEST_IDS.GEDU]);
+    });
 
     it("names the gedu who saved the report", async () => {
       const { error } = await geduAuth.rpc("set_group_session_notes", {

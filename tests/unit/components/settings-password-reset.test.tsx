@@ -20,6 +20,7 @@ import { NextIntlClientProvider } from "next-intl";
 import enSettings from "@/../messages/en/settings.json";
 import enCommon from "@/../messages/en/common.json";
 import { SettingsSectionContent } from "@/components/settings/settings-section-content";
+import { NO_COUNTRY_PHONE_FIELD } from "../../mocks/phone-field";
 import { createMockProfile, createMockGamerProfile } from "../../mocks/supabase";
 import type { Profile } from "@/types";
 
@@ -90,7 +91,7 @@ const SENDING = messages.common.sending;
 function renderSettings() {
   return render(
     <NextIntlClientProvider locale="en" messages={messages}>
-      <SettingsSectionContent />
+      <SettingsSectionContent phoneField={NO_COUNTRY_PHONE_FIELD} />
     </NextIntlClientProvider>,
   );
 }

@@ -88,6 +88,12 @@ vi.mock("@/services/gamer-photo-consents/gamer-photo-consents.queries", () => ({
   useSetGamerPhotoConsent: () => ({ mutate: vi.fn() }),
 }));
 
+// The ad pusher reads the consent context, which these renders do not mount;
+// what the panel pushes is `signup-panel-gtm.test.tsx`'s.
+vi.mock("@/components/consent/google-tag-manager", () => ({
+  useAdEventPush: () => ({ isOpen: false, push: () => {} }),
+}));
+
 import { SignupPanel } from "@/components/public/products/signup-panel";
 import type { AuthState } from "@/components/public/products/signup-panel-view";
 

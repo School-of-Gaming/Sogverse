@@ -11,6 +11,8 @@ import {
   createAdminTestClient,
   createAnonTestClient,
   createAuthenticatedClient,
+  dbNow,
+  utcDayOffset,
 } from "./helpers";
 import { TEST_CREDENTIALS, TEST_IDS } from "./constants";
 import {
@@ -18,6 +20,7 @@ import {
   createTestProduct,
   deleteTestProducts,
 } from "./product-helpers";
+import { seedAssignments } from "./assignment-helpers";
 
 /**
  * The admin session surface: one product-keyed read of its own, and the
@@ -83,21 +86,20 @@ const ALL_PRODUCTS = [PRODUCT, DECOY_PRODUCT];
  *
  * What that slot does **not** give is a session that has not *started*: from
  * 23:00 UTC onwards today's is under way and its register is legitimately open.
- * So the roll-call boundary is asked of TOMORROW, which is ahead of its own
+ * So the roll-call boundary is asked of tomorrow's, which is ahead of its own
  * start whatever the clock says.
  */
 const SLOT_START = "23:00";
 const SLOT_MINUTES = 60;
 
-/** `YYYY-MM-DD`, `offset` days from today. Both products run in UTC. */
-function dayOffset(offset: number): string {
-  const d = new Date();
-  d.setUTCDate(d.getUTCDate() + offset);
-  return d.toISOString().slice(0, 10);
-}
+/**
+ * The database's clock, read when the file loads: the dates below are built
+ * then, and they count from the database's today, the one its functions judge
+ * against.
+ */
+const DB_NOW = await dbNow();
 
-const YESTERDAY = dayOffset(-1);
-const TOMORROW = dayOffset(1);
+const YESTERDAY = utcDayOffset(DB_NOW, -1);
 
 describe("admin product sessions", () => {
   let admin: SupabaseClient<Database>;
@@ -141,7 +143,7 @@ describe("admin product sessions", () => {
       await createTestProduct(admin, {
         id,
         seatCount: null,
-        startDate: dayOffset(-30),
+        startDate: utcDayOffset(DB_NOW, -30),
       });
       await admin.from("product_translations").insert({
         product_id: id,
@@ -246,6 +248,57 @@ describe("admin product sessions", () => {
       expect(
         document.groups.some((group) => group.id === DECOY_GROUP),
       ).toBe(false);
+    });
+
+    it("hands every assignment period of a group, ended ones included, with its bounds", async () => {
+      // GEDU was an assistant on Cohort B for half of 1999, and has been its
+      // primary since 2000. The periods are removed again afterwards: every
+      // other case in this file is a pass by role with nobody assigned.
+      await seedAssignments(admin, [
+        {
+          groupId: GROUP_B,
+          geduId: TEST_IDS.GEDU,
+          productId: PRODUCT,
+          role: "assistant",
+          startedAt: "1999-01-01T00:00:00Z",
+          endedAt: "1999-06-01T00:00:00Z",
+        },
+        { groupId: GROUP_B, geduId: TEST_IDS.GEDU, productId: PRODUCT },
+      ]);
+      try {
+        const document = await readDocument();
+        const gedus = document.groups.find((group) => group.id === GROUP_B)?.gedus;
+
+        expect(
+          gedus?.map((gedu) => ({
+            id: gedu.id,
+            role: gedu.role,
+            started_at: Date.parse(gedu.started_at),
+            ended_at: gedu.ended_at === null ? null : Date.parse(gedu.ended_at),
+          })),
+        ).toEqual([
+          {
+            id: TEST_IDS.GEDU,
+            role: "assistant",
+            started_at: Date.parse("1999-01-01T00:00:00Z"),
+            ended_at: Date.parse("1999-06-01T00:00:00Z"),
+          },
+          {
+            id: TEST_IDS.GEDU,
+            role: "primary",
+            started_at: Date.parse("2000-01-01T00:00:00Z"),
+            ended_at: null,
+          },
+        ]);
+        expect(
+          document.groups.find((group) => group.id === GROUP_A)?.gedus,
+        ).toEqual([]);
+      } finally {
+        await admin
+          .from("gedu_group_assignments")
+          .delete()
+          .eq("group_id", GROUP_B);
+      }
     });
 
     it("carries the site and its two notes on an in-person product", async () => {
@@ -607,7 +660,7 @@ describe("admin product sessions", () => {
       // at every hour CI could run.
       const { error } = await adminAuth.rpc("record_attendance", {
         p_group_id: GROUP_A,
-        p_session_date: TOMORROW,
+        p_session_date: utcDayOffset(await dbNow(), 1),
         p_participant_id: TEST_IDS.GAMER,
         p_status: "present",
       });
@@ -619,7 +672,7 @@ describe("admin product sessions", () => {
       // however many weekday slots the product runs.
       const { error } = await adminAuth.rpc("set_group_session_notes", {
         p_group_id: GROUP_A,
-        p_session_date: dayOffset(-400),
+        p_session_date: utcDayOffset(DB_NOW, -400),
         p_report: "nope",
         p_gedu_note: "",
       });

@@ -72,7 +72,7 @@ export const klaviyoParentSnapshot = z.object({
     first_name: z.string(),
     last_name: z.string(),
     phone: z.string().nullable(),
-    locale: z.string().nullable(),
+    locale: z.string(),
     spoken_languages: z.array(z.enum(enums.spoken_language)),
     currency: z.string().nullable(),
     created_at: z.string(),
@@ -148,6 +148,13 @@ const bookingUtmFacts = {
 };
 
 /**
+ * The reason a cancellation carries when the seat did not end but moved to
+ * another product: the event names the product it left, and an enrolment on
+ * the product it joined is filed at the same moment.
+ */
+const SEAT_MOVED_REASON = "moved";
+
+/**
  * One row of `get_klaviyo_events`. A claimed id with no row belongs to a parent
  * who is gone: finish it unsent.
  */
@@ -199,13 +206,13 @@ export const klaviyoEventRow = z.discriminatedUnion("kind", [
   }),
   z.object({
     ...eventBase,
-    /** A seat ended, on a product of any billing mode. */
+    /** A seat ended, or moved off the product, on a product of any billing mode. */
     kind: z.literal("cancelled"),
     properties: z.object({
       ...eventProperties,
       ...seatHolderFacts,
-      /** Why the seat ended. */
-      reason: z.enum(enums.participation_end_reason),
+      /** Why the seat ended, or that it moved to another product. */
+      reason: z.union([z.enum(enums.participation_end_reason), z.literal(SEAT_MOVED_REASON)]),
     }),
   }),
 ]);

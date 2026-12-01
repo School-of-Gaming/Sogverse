@@ -1,4 +1,3 @@
-import { isGtmArmed } from "@/lib/gtm";
 import {
   gtmEcommerce,
   isAdvertisedProduct,
@@ -21,16 +20,16 @@ import { getClient } from "@/lib/supabase/client";
  * finished; it decides only what one push names, never whether the
  * registration goes ahead.
  *
- * **It never throws.** No container coming (nothing would take the push, so
- * nothing is read), no redirect, another page, an unknown or unadvertised
+ * **It never throws.** No redirect, another page, an unknown or unadvertised
  * product and a failed read all answer `null`, and the `sign_up` goes out
- * naming no product — exactly as the server's lead would.
+ * naming no product — exactly as the server's lead would. A form calls it only
+ * while the advertising gate is open, so nothing is read for a push nothing
+ * would take.
  */
 export async function gtmSignUpProduct(
   redirect: string | null | undefined,
 ): Promise<GtmEcommerce | null> {
   try {
-    if (!isGtmArmed()) return null;
     const productId = signUpShopProductId(redirect ?? undefined);
     if (!productId) return null;
 

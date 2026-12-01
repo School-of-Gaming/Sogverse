@@ -53,7 +53,7 @@
 -- Three are the ones to look at the app through:
 --
 --     admin@example.com    Admin Example    the admin who owns the catalogue
---     parent@example.com   Parent Example   three children, PIN 1111
+--     parent@example.com   Parent Example   four children, PIN 1111
 --     gedu@example.com     Gedu Example     certified, the busiest teaching load
 --
 -- Every other account this file creates exists to fill lists. These are the
@@ -99,6 +99,22 @@
 -- Substitutions page has an offer to approve, and gedu@example.com, who has
 -- not answered, finds it in their pool with Offer and Decline (section 11).
 --
+-- ONE GROUP WAS TAKEN OFF gedu@example.com AT THE BUILD. They taught the
+-- online Roblox Obby Club's Ryhmä A from its start, every Thursday written up
+-- as theirs, until the admin handed the group to lucas.moreau@example.com as
+-- the stack was built. Their latest session on it, within the week before,
+-- was one they were expected at, so their My SOG keeps a "Former group" card
+-- for it beside the groups they still teach and the substitutions they cover,
+-- until that session's substitute window closes fifteen days after it (16.7).
+--
+-- ONE GEDU CHANGED ROLE AT THE BUILD. gedu@example.com led the Schools Game
+-- Club's Ryhmä 1 from its start; as the stack was built the admin made
+-- mikko.lehtinen@example.com its primary and kept gedu@example.com on as his
+-- assistant. Their primary period ends at the instant the assistant one
+-- begins, so their Invoicing page for the build's month has two lines for the
+-- club: the Tuesdays before the build at the primary fee, the ones after it at
+-- the assistant fee (16.8).
+--
 -- ONE CLUB IS HYBRID. The Minecraft Build Club meets at Sogverse-studio,
 -- Kamppi, with gedu@example.com in its Sogverse voice room rather than in the
 -- room, and parent@example.com's Milo and Otso hold seats on it, so the admin,
@@ -139,7 +155,7 @@ SET client_encoding TO 'UTF8';
 -- a local stack that gets the rich seed is created with the CLI's own seed
 -- switched off — and the single check covers all three ways of being somewhere
 -- else: a stack built for the DB tests carries seed.sql's fixtures, a second run
--- finds this file's own 140 accounts, and any real environment has users in it.
+-- finds this file's own 154 accounts, and any real environment has users in it.
 -- It stops the script before its first write.
 --
 -- It is a count and not a lookup for an account this file writes, because this
@@ -168,12 +184,13 @@ $$;
 -- the profile promoted over psql.
 --
 -- The id is the helper's to choose and nobody else's. Callers pass an email.
--- `p_meta` is merged into the signup metadata, which is how a parent's UTM
--- attribution reaches the profile: the trigger reads it from there, exactly as
--- it does for a real registration.
+-- The locale goes into the signup metadata, where the trigger requires one for
+-- a password account, and `p_meta` is merged in after it, which is how a
+-- parent's UTM attribution reaches the profile: the trigger reads both from
+-- there, exactly as it does for a real registration.
 
 CREATE FUNCTION pg_temp.account(
-  p_email text, p_first text, p_last text, p_meta jsonb DEFAULT '{}'
+  p_email text, p_first text, p_last text, p_locale text, p_meta jsonb DEFAULT '{}'
 ) RETURNS uuid LANGUAGE plpgsql AS $$
 DECLARE
   v_id uuid := gen_random_uuid();
@@ -191,7 +208,7 @@ BEGIN
     extensions.crypt('password', extensions.gen_salt('bf')),
     now(), now(),
     '{"provider":"email","providers":["email"]}',
-    jsonb_build_object('first_name', p_first, 'last_name', p_last) || p_meta,
+    jsonb_build_object('first_name', p_first, 'last_name', p_last, 'locale', p_locale) || p_meta,
     '', '', '', '',
     now(), now()
   );
@@ -216,7 +233,7 @@ BEGIN;
 -- admin-gated below runs as it, so the catalogue, the venues, the groups and
 -- the comped seats all read as one person's work.
 DO $$
-DECLARE v_admin uuid := pg_temp.account('admin@example.com', 'Admin', 'Example');
+DECLARE v_admin uuid := pg_temp.account('admin@example.com', 'Admin', 'Example', 'en');
 BEGIN
   UPDATE public.profiles SET role = 'admin', email_verified_at = now()
    WHERE id = v_admin;
@@ -227,7 +244,7 @@ $$;
 -- A second admin, so the admin UI has one admin's profile for another admin
 -- to view and edit.
 DO $$
-DECLARE v_admin2 uuid := pg_temp.account('admin2@example.com', 'Anni', 'Salonen');
+DECLARE v_admin2 uuid := pg_temp.account('admin2@example.com', 'Anni', 'Salonen', 'fi');
 BEGIN
   UPDATE public.profiles SET role = 'admin', email_verified_at = now()
    WHERE id = v_admin2;
@@ -249,10 +266,10 @@ BEGIN
     ('daniel.okafor@example.com', 'Daniel', 'Okafor', 'en', ARRAY['en']::public.spoken_language[])
   ) AS t(email, first_name, last_name, locale, languages)
   LOOP
-    v_id := pg_temp.account(r.email, r.first_name, r.last_name);
+    v_id := pg_temp.account(r.email, r.first_name, r.last_name, r.locale);
     UPDATE public.profiles
        SET role = 'admin', email_verified_at = now(),
-           locale = r.locale, spoken_languages = r.languages
+           spoken_languages = r.languages
      WHERE id = v_id;
     DELETE FROM public.customer_profiles WHERE user_id = v_id;
   END LOOP;
@@ -267,24 +284,24 @@ DO $$
 DECLARE r record;
 BEGIN
   FOR r IN SELECT * FROM (VALUES
-    ('gedu@example.com',           'Gedu',   'Example'),
-    ('aino.virtanen@example.com',  'Aino',   'Virtanen'),
-    ('mikko.lehtinen@example.com', 'Mikko',  'Lehtinen'),
-    ('sofia.nieminen@example.com', 'Sofia',  'Nieminen'),
-    ('lucas.moreau@example.com',   'Lucas',  'Moreau'),
-    ('emma.koskinen@example.com',  'Emma',   'Koskinen'),
-    ('oliver.grant@example.com',   'Oliver', 'Grant'),
-    ('joonas.heinonen@example.com', 'Joonas', 'Heinonen'),
-    ('veera.laaksonen@example.com', 'Veera',  'Laaksonen'),
-    ('tuomas.rautio@example.com',   'Tuomas', 'Rautio'),
-    ('priya.nair@example.com',      'Priya',  'Nair'),
-    ('niklas.holmberg@example.com', 'Niklas', 'Holmberg'),
-    ('lotta.saarinen@example.com',  'Lotta',  'Saarinen'),
-    ('ben.carter@example.com',      'Ben',    'Carter'),
-    ('ronja.kallio@example.com',    'Ronja',  'Kallio')
-  ) AS t(email, first_name, last_name)
+    ('gedu@example.com',           'Gedu',   'Example', 'en'),
+    ('aino.virtanen@example.com',  'Aino',   'Virtanen', 'fi'),
+    ('mikko.lehtinen@example.com', 'Mikko',  'Lehtinen', 'fi'),
+    ('sofia.nieminen@example.com', 'Sofia',  'Nieminen', 'fi'),
+    ('lucas.moreau@example.com',   'Lucas',  'Moreau', 'en'),
+    ('emma.koskinen@example.com',  'Emma',   'Koskinen', 'fi'),
+    ('oliver.grant@example.com',   'Oliver', 'Grant', 'en'),
+    ('joonas.heinonen@example.com', 'Joonas', 'Heinonen', 'fi'),
+    ('veera.laaksonen@example.com', 'Veera',  'Laaksonen', 'fi'),
+    ('tuomas.rautio@example.com',   'Tuomas', 'Rautio', 'fi'),
+    ('priya.nair@example.com',      'Priya',  'Nair', 'en'),
+    ('niklas.holmberg@example.com', 'Niklas', 'Holmberg', 'fi'),
+    ('lotta.saarinen@example.com',  'Lotta',  'Saarinen', 'fi'),
+    ('ben.carter@example.com',      'Ben',    'Carter', 'en'),
+    ('ronja.kallio@example.com',    'Ronja',  'Kallio', 'fi')
+  ) AS t(email, first_name, last_name, locale)
   LOOP
-    PERFORM pg_temp.account(r.email, r.first_name, r.last_name);
+    PERFORM pg_temp.account(r.email, r.first_name, r.last_name, r.locale);
   END LOOP;
 END;
 $$;
@@ -324,13 +341,11 @@ BEGIN
       ('satu.rantanen@example.com',   '{"utm_source":"school-flyer"}'::jsonb)
     ) AS u(email, meta) WHERE u.email = r.email), '{}');
 
-    v_id := pg_temp.account(r.email, r.first_name, r.last_name, v_utm);
+    v_id := pg_temp.account(r.email, r.first_name, r.last_name, r.locale, v_utm);
 
-    -- The fields the registration form collects and no RPC owns. Done here
-    -- rather than later because create_gamer copies the parent's locale onto
-    -- each child, so it has to be right before the children exist.
+    -- The fields the registration form collects and no RPC owns.
     UPDATE public.profiles
-       SET locale = r.locale, spoken_languages = r.languages, phone = r.phone,
+       SET spoken_languages = r.languages, phone = r.phone,
            email_verified_at = now()
      WHERE id = v_id;
   END LOOP;
@@ -345,30 +360,31 @@ DO $$
 DECLARE r record;
 BEGIN
   FOR r IN SELECT * FROM (VALUES
-    ('milo@gamer.example.com',   'Milo',   'Example'),
-    ('nea@gamer.example.com',    'Nea',    'Example'),
-    ('otso@gamer.example.com',   'Otso',   'Example'),
-    ('elias@gamer.example.com',  'Elias',  'Korhonen'),
-    ('venla@gamer.example.com',  'Venla',  'Korhonen'),
-    ('onni@gamer.example.com',   'Onni',   'Mäkinen'),
-    ('aada@gamer.example.com',   'Aada',   'Salminen'),
-    ('vaino@gamer.example.com',  'Väinö',  'Salminen'),
-    ('sanni@gamer.example.com',  'Sanni',  'Salminen'),
-    ('eino@gamer.example.com',   'Eino',   'Heikkinen'),
-    ('iida@gamer.example.com',   'Iida',   'Laine'),
-    ('leevi@gamer.example.com',  'Leevi',  'Laine'),
-    ('oskari@gamer.example.com', 'Oskari', 'Järvinen'),
-    ('lea@gamer.example.com',    'Léa',    'Dubois'),
-    ('hugo@gamer.example.com',   'Hugo',   'Dubois'),
-    ('olivia@gamer.example.com', 'Olivia', 'Whitfield'),
-    ('noah@gamer.example.com',   'Noah',   'Whitfield'),
-    ('pihla@gamer.example.com',  'Pihla',  'Rantanen'),
-    ('aarne@gamer.example.com',  'Aarne',  'Rantanen'),
-    ('rasmus@gamer.example.com', 'Rasmus', 'Hakala'),
-    ('sointu@gamer.example.com', 'Sointu', 'Hakala')
-  ) AS t(email, first_name, last_name)
+    ('milo@gamer.example.com',   'Milo',   'Example', 'en'),
+    ('nea@gamer.example.com',    'Nea',    'Example', 'en'),
+    ('otso@gamer.example.com',   'Otso',   'Example', 'en'),
+    ('maximiliana@gamer.example.com', 'Maximiliana-Josefiina', 'Example', 'en'),
+    ('elias@gamer.example.com',  'Elias',  'Korhonen', 'fi'),
+    ('venla@gamer.example.com',  'Venla',  'Korhonen', 'fi'),
+    ('onni@gamer.example.com',   'Onni',   'Mäkinen', 'fi'),
+    ('aada@gamer.example.com',   'Aada',   'Salminen', 'fi'),
+    ('vaino@gamer.example.com',  'Väinö',  'Salminen', 'fi'),
+    ('sanni@gamer.example.com',  'Sanni',  'Salminen', 'fi'),
+    ('eino@gamer.example.com',   'Eino',   'Heikkinen', 'fi'),
+    ('iida@gamer.example.com',   'Iida',   'Laine', 'fi'),
+    ('leevi@gamer.example.com',  'Leevi',  'Laine', 'fi'),
+    ('oskari@gamer.example.com', 'Oskari', 'Järvinen', 'fi'),
+    ('lea@gamer.example.com',    'Léa',    'Dubois', 'fr'),
+    ('hugo@gamer.example.com',   'Hugo',   'Dubois', 'fr'),
+    ('olivia@gamer.example.com', 'Olivia', 'Whitfield', 'en'),
+    ('noah@gamer.example.com',   'Noah',   'Whitfield', 'en'),
+    ('pihla@gamer.example.com',  'Pihla',  'Rantanen', 'fi'),
+    ('aarne@gamer.example.com',  'Aarne',  'Rantanen', 'fi'),
+    ('rasmus@gamer.example.com', 'Rasmus', 'Hakala', 'fi'),
+    ('sointu@gamer.example.com', 'Sointu', 'Hakala', 'fi')
+  ) AS t(email, first_name, last_name, locale)
   LOOP
-    PERFORM pg_temp.account(r.email, r.first_name, r.last_name);
+    PERFORM pg_temp.account(r.email, r.first_name, r.last_name, r.locale);
   END LOOP;
 END;
 $$;
@@ -567,6 +583,9 @@ BEGIN
     ('milo@gamer.example.com',   'parent@example.com',          'Milo',   'Example',   10, 'boy',        'MiloBuilds',  NULL),
     ('nea@gamer.example.com',    'parent@example.com',          'Nea',    'Example',   13, 'girl',       NULL,          'NeaMakes'),
     ('otso@gamer.example.com',   'parent@example.com',          'Otso',   'Example',   8,  'boy',        'OtsoMC',      NULL),
+    -- The youngest, with no seat anywhere: a long first name for the narrow
+    -- layouts to wrap, and an age in the Minecraft Redstone Club's soft zone.
+    ('maximiliana@gamer.example.com', 'parent@example.com',     'Maximiliana-Josefiina', 'Example', 7, 'girl', NULL, NULL),
     ('elias@gamer.example.com',  'laura.korhonen@example.com',  'Elias',  'Korhonen',  9,  'boy',        'EliasCraft',  NULL),
     ('venla@gamer.example.com',  'laura.korhonen@example.com',  'Venla',  'Korhonen',  12, 'girl',       NULL,          'VenlaBuilds'),
     ('onni@gamer.example.com',   'petri.makinen@example.com',   'Onni',   'Mäkinen',   7,  'boy',        'OnniMC',      NULL),
@@ -901,7 +920,8 @@ BEGIN
     p_schedule_slots => jsonb_build_array(
       jsonb_build_object('weekday', 1, 'start_time', '14:00', 'duration_minutes', 60)),
     p_prices => jsonb_build_array(jsonb_build_object('currency','eur','price_cents',0)),
-    p_primary_gedu_fee_cents => 6000, p_municipality_fee_cents => 180000,
+    p_primary_gedu_fee_cents => 6000, p_assistant_gedu_fee_cents => 4000,
+    p_municipality_fee_cents => 180000,
     p_invoice_customer_id => (SELECT id FROM public.invoice_customers
                                WHERE fennoa_customer_no = 'F0204')
   );
@@ -1105,7 +1125,11 @@ BEGIN
   --     placed on the day after the build at the build's own time of day, so
   --     its next session is always about a day away on a fresh stack — the
   --     session section 11 seats gedu@example.com on as the sub, inside the
-  --     48 hours that open a substitution's workspace.
+  --     48 hours that open a substitution's workspace. Made for 8 to 12 with a
+  --     soft limit down to 7, and none of parent@example.com's children holds
+  --     a seat, so its signup panel shows every age state at once: Milo and
+  --     Otso inside the range, Maximiliana-Josefiina in the soft zone and Nea
+  --     past the top.
   PERFORM public.create_product(
     'consumer_club', 'free',
     jsonb_build_array(
@@ -1118,7 +1142,7 @@ BEGIN
     ),
     'minecraft_java', 'fi', 'in_person', v_tz,
     now() - interval '40 days', true, false,
-    p_min_age => 8, p_max_age => 12, p_is_visible => true,
+    p_min_age => 8, p_max_age => 12, p_soft_min_age => 7, p_is_visible => true,
     p_location_id => v_espoo,
     p_start_date => v_next::date - 28,
     p_seat_count => 10,
@@ -1375,6 +1399,21 @@ BEGIN
   );
 END;
 $$;
+
+-- apply_group_changes stamps a new assignment period with the moment it runs, which
+-- leaves every session the seeded product already held unstaffed. Backdate the
+-- periods to their product's start so the past sessions have their educator.
+-- Done as the database owner, because no RPC writes a timestamp it did not take
+-- itself, and with the period trigger off for the one statement, because a
+-- period's start never moves once written: this is the seed saying when it was
+-- written, not a period moving.
+RESET ROLE;
+ALTER TABLE public.gedu_group_assignments DISABLE TRIGGER trg_validate_gedu_assignment_periods;
+UPDATE public.gedu_group_assignments a
+   SET started_at = LEAST(a.started_at, p.start_date::timestamp AT TIME ZONE p.timezone)
+  FROM public.products p
+ WHERE p.id = a.product_id;
+ALTER TABLE public.gedu_group_assignments ENABLE TRIGGER trg_validate_gedu_assignment_periods;
 
 COMMIT;
 
@@ -1678,6 +1717,21 @@ BEGIN
                           'aada@gamer.example.com')));
 END;
 $$;
+
+-- apply_group_changes stamps a new assignment period with the moment it runs, which
+-- leaves every session the seeded product already held unstaffed. Backdate the
+-- periods to their product's start so the past sessions have their educator.
+-- Done as the database owner, because no RPC writes a timestamp it did not take
+-- itself, and with the period trigger off for the one statement, because a
+-- period's start never moves once written: this is the seed saying when it was
+-- written, not a period moving.
+RESET ROLE;
+ALTER TABLE public.gedu_group_assignments DISABLE TRIGGER trg_validate_gedu_assignment_periods;
+UPDATE public.gedu_group_assignments a
+   SET started_at = LEAST(a.started_at, p.start_date::timestamp AT TIME ZONE p.timezone)
+  FROM public.products p
+ WHERE p.id = a.product_id;
+ALTER TABLE public.gedu_group_assignments ENABLE TRIGGER trg_validate_gedu_assignment_periods;
 
 COMMIT;
 
@@ -3636,17 +3690,18 @@ DECLARE
 BEGIN
   FOR r IN SELECT * FROM history_family ORDER BY created_days DESC LOOP
     v_n := v_n + 1;
-    v_id := pg_temp.account(r.email, r.first_name, r.last_name);
+    v_id := pg_temp.account(r.email, r.first_name, r.last_name, r.locale);
     UPDATE public.profiles
-       SET locale = r.locale,
-           spoken_languages = CASE r.locale WHEN 'sv' THEN ARRAY['sv','fi']
+       SET spoken_languages = CASE r.locale WHEN 'sv' THEN ARRAY['sv','fi']
                                             ELSE ARRAY['fi'] END::public.spoken_language[],
            phone = '35840200' || lpad(v_n::text, 4, '0'),
            email_verified_at = now()
      WHERE id = v_id;
   END LOOP;
-  FOR r IN SELECT * FROM history_child LOOP
-    PERFORM pg_temp.account(r.email, r.first_name, r.last_name);
+  FOR r IN SELECT c.*, f.locale
+             FROM history_child c
+             JOIN history_family f ON f.email = c.parent_email LOOP
+    PERFORM pg_temp.account(r.email, r.first_name, r.last_name, r.locale);
   END LOOP;
 END;
 $$;
@@ -3846,10 +3901,11 @@ BEGIN
     p_invoice_customer_id => v_customer
   );
 
-  -- One group each, with the gedu who teaches it.
+  -- One group each, with the gedu who teaches it. The Roblox Obby Club's is
+  -- gedu@example.com until 16.7 hands the group to Lucas.
   FOR r IN SELECT * FROM (VALUES
     ('Minecraft Survival Club',   'Ryhmä A',      v_mikko),
-    ('Roblox Obby Club',          'Ryhmä A',      v_lucas),
+    ('Roblox Obby Club',          'Ryhmä A',      v_gedu),
     ('Holiday Minecraft Camp',    'Camp Group A', v_sofia),
     ('Esports Tournament Day',    'Turnaus',      v_gedu),
     ('Game Design Summer Camp',   'Camp Group A', v_aino),
@@ -4201,6 +4257,25 @@ END;
 $$;
 COMMIT;
 
+-- apply_group_changes stamped 16.3's assignment periods with the moment it
+-- ran, which leaves every session the seeded products already held unstaffed.
+-- Backdate the periods to their product's start so the past sessions have their
+-- educator — here, after 16.5 has moved the past camps and events back to when
+-- they ran, so their periods reach their sessions too. Done as the database
+-- owner, because no RPC writes a timestamp it did not take itself, and with the
+-- period trigger off for the one statement, because a period's start never
+-- moves once written: this is the seed saying when it was written, not a period
+-- moving.
+BEGIN;
+RESET ROLE;
+ALTER TABLE public.gedu_group_assignments DISABLE TRIGGER trg_validate_gedu_assignment_periods;
+UPDATE public.gedu_group_assignments a
+   SET started_at = LEAST(a.started_at, p.start_date::timestamp AT TIME ZONE p.timezone)
+  FROM public.products p
+ WHERE p.id = a.product_id;
+ALTER TABLE public.gedu_group_assignments ENABLE TRIGGER trg_validate_gedu_assignment_periods;
+COMMIT;
+
 -- 16.6 Every session of the year's products written up by the gedu who
 -- teaches it, as section 9 writes its own, so gedu invoicing pays for them.
 -- The camps and events ran every day they were open; the clubs every week.
@@ -4262,7 +4337,87 @@ $$;
 
 COMMIT;
 
--- 16.7 What the year adds up to, a line per Helsinki month: sign-ups, seats
+-- 16.7 gedu@example.com taken off the Roblox Obby Club. They taught its
+-- Ryhmä A from the start, and 16.6 wrote up its every weekly session as theirs;
+-- now the admin moves them off it and seats Lucas in their place, in one batch
+-- of the groups panel, so their period ends at the instant his begins. It runs
+-- after every backdate above, which would otherwise pull Lucas's new period
+-- back to the product's start.
+--
+-- The club meets on Thursdays, so its latest session to have started lies
+-- within a week before the build, inside the period that ended, and
+-- gedu@example.com filed no absence for it. A seed mails no report, so that
+-- session's substitute window runs fifteen product-local days from it, and
+-- their My SOG keeps a "Former group" card for the club for eight to fifteen
+-- days after the build.
+BEGIN;
+SELECT set_config('request.jwt.claims',
+  json_build_object('sub', (SELECT id::text FROM public.profiles
+                             WHERE email = 'admin@example.com'),
+                    'role', 'authenticated')::text, true);
+SET LOCAL ROLE authenticated;
+
+DO $$
+DECLARE
+  v_product uuid := (SELECT product_id FROM public.product_translations
+                      WHERE locale = 'en' AND name = 'Roblox Obby Club');
+  v_group   uuid := (SELECT id FROM public.product_groups
+                      WHERE product_id = v_product AND name = 'Ryhmä A');
+BEGIN
+  PERFORM public.apply_group_changes(
+    v_product,
+    p_gedu_assignments_removed => jsonb_build_array(jsonb_build_object(
+      'groupId', v_group,
+      'geduId', (SELECT id FROM public.profiles WHERE email = 'gedu@example.com'))),
+    p_gedu_assignments_added => jsonb_build_array(jsonb_build_object(
+      'groupId', v_group,
+      'geduId', (SELECT id FROM public.profiles WHERE email = 'lucas.moreau@example.com'),
+      'role', 'primary')));
+END;
+$$;
+
+COMMIT;
+
+-- 16.8 gedu@example.com stepping down to assistant on the Schools Game Club.
+-- They have led its Ryhmä 1 since it started; now the admin seats Mikko as the
+-- group's primary and changes gedu@example.com's role to assistant, in one
+-- batch of the groups panel. A role change ends the primary period and starts
+-- the assistant one at the same instant, so the Tuesdays already taught keep
+-- the primary fee and the ones from the build on pay the assistant fee: the
+-- club meets weekly, so the build's month holds sessions on both sides of it.
+-- Like 16.7 it runs after every backdate, which would otherwise pull the new
+-- periods back to the product's start.
+BEGIN;
+SELECT set_config('request.jwt.claims',
+  json_build_object('sub', (SELECT id::text FROM public.profiles
+                             WHERE email = 'admin@example.com'),
+                    'role', 'authenticated')::text, true);
+SET LOCAL ROLE authenticated;
+
+DO $$
+DECLARE
+  v_product uuid := (SELECT product_id FROM public.product_translations
+                      WHERE locale = 'en' AND name = 'Schools Game Club');
+  v_group   uuid := (SELECT id FROM public.product_groups
+                      WHERE product_id = v_product AND name = 'Ryhmä 1');
+BEGIN
+  PERFORM public.apply_group_changes(
+    v_product,
+    p_gedu_assignments_added => jsonb_build_array(
+      jsonb_build_object(
+        'groupId', v_group,
+        'geduId', (SELECT id FROM public.profiles WHERE email = 'mikko.lehtinen@example.com'),
+        'role', 'primary'),
+      jsonb_build_object(
+        'groupId', v_group,
+        'geduId', (SELECT id FROM public.profiles WHERE email = 'gedu@example.com'),
+        'role', 'assistant')));
+END;
+$$;
+
+COMMIT;
+
+-- 16.9 What the year adds up to, a line per Helsinki month: sign-ups, seats
 -- booked, subscriptions ended, and the EUR charged.
 DO $$
 DECLARE r record;
@@ -4342,6 +4497,21 @@ BEGIN
               AND sr.status = 'substituted'
               AND sr.session_date >= current_date
             ORDER BY sr.session_date
+  LOOP RAISE NOTICE '  % : %', r.k, r.n; END LOOP;
+
+  RAISE NOTICE 'rich-seed: groups gedu@example.com was taken off, still on their My SOG';
+  FOR r IN SELECT t.name || ' ' || g.name AS k,
+                  'card until the window of ' || to_char(max(d.session_date), 'Dy DD Mon')
+                  || ' closes' AS n
+             FROM public.gedu_group_assignments a
+             JOIN public.profiles pr ON pr.id = a.gedu_id
+             JOIN public.product_groups g ON g.id = a.group_id
+             JOIN public.product_translations t
+               ON t.product_id = g.product_id AND t.locale = 'en'
+            CROSS JOIN LATERAL public.gedu_unexpired_ended_assignment_dates(a.gedu_id, a.group_id) d
+            WHERE pr.email = 'gedu@example.com'
+              AND a.ended_at IS NOT NULL
+            GROUP BY t.name, g.name
   LOOP RAISE NOTICE '  % : %', r.k, r.n; END LOOP;
 
   RAISE NOTICE 'rich-seed: requests still open, in gedu@example.com''s pool';

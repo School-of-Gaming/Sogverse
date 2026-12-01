@@ -48,8 +48,12 @@ import type { ProductDetailRow } from "@/services/products/products.service";
  *   description is the one gap no honest value fills.
  *
  * Both name School of Gaming by the `@id` of the layout's `Organization` (as
- * the course's `provider` or the event's `organizer`), so a consumer joins the
- * two rather than meeting a second, thinner company.
+ * the course's `provider`, or the event's `organizer` and `performer`: our
+ * Gedus run every session, so the company is who performs it), so a consumer
+ * joins the two rather than meeting a second, thinner company.
+ *
+ * An event is always stated as scheduled: a product has no cancelled or
+ * postponed state, and its page stops being promoted once it has ended.
  *
  * **What is deliberately absent:** seats left, registration state and
  * availability. They are live — they change with every signup and with the
@@ -344,11 +348,13 @@ export function productJsonLd({
   return {
     ...common,
     "@type": "Event",
+    eventStatus: "https://schema.org/EventScheduled",
     ...eventDatesOf(product),
     eventAttendanceMode: EVENT_ATTENDANCE_MODE[product.delivery_mode],
     // An online product's place is its page; an in-person one names its site,
     // which the database requires it to have, and a hybrid one is at both.
     ...eventLocationOf(product.delivery_mode, place, virtualLocation),
     organizer: provider,
+    performer: provider,
   };
 }

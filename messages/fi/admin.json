@@ -803,8 +803,6 @@
       "regionLock": "Maakohtainen rajaus",
       "forGamers": "Pelaajille",
       "forParents": "Vanhemmille",
-      "minAge": "Alaikäraja",
-      "maxAge": "Yläikäraja",
       "spokenLanguage": "Puhuttu kieli",
       "online": "Verkossa",
       "inPerson": "Paikan päällä",
@@ -830,6 +828,38 @@
       "waitlistToggle": "Käytä jonotuslistaa, kun paikat täynnä",
       "makeVisible": "Listaa tuote Kauppa- ja Kuntakerhot-sivuille",
       "seatLimit": "Paikkaraja"
+    },
+    "ageGate": {
+      "label": "Ikä",
+      "handles": {
+        "softMin": "Joustavan rajan nuorin ikä",
+        "coreMin": "Nuorin kohdeikä",
+        "coreMax": "Vanhin kohdeikä",
+        "softMax": "Joustavan rajan vanhin ikä"
+      },
+      "valueText": "{age} vuotta",
+      "softLimit": {
+        "below": "Joustava raja alle {age}-vuotiaille",
+        "above": "Joustava raja yli {age}-vuotiaille"
+      },
+      "legend": {
+        "core": "Kohdeikä",
+        "soft": "Joustava raja",
+        "out": "Rajan ulkopuolella"
+      },
+      "summary": "{core} · {below} · {above}",
+      "core": {
+        "range": "Tarkoitettu {min}–{max}-vuotiaille",
+        "single": "Tarkoitettu {age}-vuotiaille"
+      },
+      "below": {
+        "soft": "joustava alaraja {age} vuotta",
+        "hard": "ehdoton alaraja {age} vuotta"
+      },
+      "above": {
+        "soft": "joustava yläraja {age} vuotta",
+        "hard": "ehdoton yläraja {age} vuotta"
+      }
     },
     "placeholders": {
       "selectTopic": "Valitse aihe…",
@@ -983,10 +1013,6 @@
       "topicRequired": "Aihe vaaditaan",
       "spokenLanguageRequired": "Kieli vaaditaan",
       "audienceRequired": "Valitse vähintään yksi kohderyhmä: pelaajat, vanhemmat tai molemmat",
-      "minAgeRequired": "Alaikäraja vaaditaan",
-      "maxAgeRequired": "Yläikäraja vaaditaan",
-      "minAgeInvalid": "Alaikärajan on oltava ei-negatiivinen kokonaisluku",
-      "maxAgeInvalid": "Yläikärajan on oltava vähintään alaikärajan suuruinen",
       "municipalityRequired": "Kunta vaaditaan verkossa toteutettaville kuntakerhoille",
       "siteRequired": "Toimipiste vaaditaan paikan päällä toteutettaville tuotteille",
       "externalVoiceUrlRequired": "Anna kokouslinkki",

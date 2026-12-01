@@ -71,7 +71,7 @@ const ATTRIBUTION = attributionCookie({ source: "newsletter", campaign: "autumn"
 
 function consentCookie(marketing: boolean): string {
   const value = encodeURIComponent(
-    JSON.stringify({ v: 1, at: "2026-10-01T10:00:00.000Z", analytics: true, marketing }),
+    JSON.stringify({ v: 2, at: "2026-10-01T10:00:00.000Z", analytics: true, marketing }),
   );
   return `${CONSENT_COOKIE_NAME}=${value}`;
 }

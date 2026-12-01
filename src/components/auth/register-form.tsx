@@ -12,7 +12,7 @@ import { PasswordInput } from "@/components/ui/password-input";
 import { Field } from "@/components/ui/field";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader } from "@/components/ui/card";
 import { getClient } from "@/lib/supabase/client";
-import { pushGtmEvent } from "@/lib/gtm";
+import { useAdEventPush } from "@/components/consent/google-tag-manager";
 import { GTM_EVENTS } from "@/lib/gtm-events";
 import { gtmSignUpProduct } from "@/lib/gtm-sign-up";
 import { SUPPORT_EMAIL } from "@/lib/constants/brand";
@@ -21,6 +21,7 @@ import { REGISTER_WEAK_PASSWORD } from "@/services/users/parent-registration.con
 import { useAuthRedirect } from "@/hooks/use-auth-redirect";
 import { useAuth } from "@/providers";
 import { completeRegistrationQuery } from "@/lib/navigation/post-auth-redirect";
+import type { PhoneFieldSetup } from "@/lib/phone-field-setup";
 import { ContinueWithGoogle } from "./continue-with-google";
 import { NameFields, useNameSchemaFields } from "./name-fields";
 import { ParentAccountFields, useParentAccountFields } from "./parent-account-fields";
@@ -62,13 +63,20 @@ async function refusalKey(
   return "failed";
 }
 
-export function RegisterForm({ redirect: redirectParam }: { redirect: string | null }) {
+export function RegisterForm({
+  redirect: redirectParam,
+  phoneField,
+}: {
+  redirect: string | null;
+  phoneField: PhoneFieldSetup;
+}) {
   const t = useTranslations('auth');
   const c = useTranslations('common');
   const locale = useLocale();
   const { redirect, safeRedirect, status, navigateAfterAuth } =
     useAuthRedirect(redirectParam);
   const { freezeUntilNavigation, unfreezeAuthState } = useAuth();
+  const adEvents = useAdEventPush();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -132,7 +140,9 @@ export function RegisterForm({ redirect: redirectParam }: { redirect: string | n
       // shares it; and the product that push names, read beside the post
       // rather than after it.
       const eventId = crypto.randomUUID();
-      const signUpProduct = gtmSignUpProduct(safeRedirect);
+      const signUpProduct = adEvents.isOpen
+        ? gtmSignUpProduct(safeRedirect)
+        : Promise.resolve(null);
       const response = await fetch("/api/auth/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -141,9 +151,8 @@ export function RegisterForm({ redirect: redirectParam }: { redirect: string | n
           password: validatedData.password,
           firstName: validatedData.firstName,
           lastName: validatedData.lastName,
-          // Which language to write the welcome mail in. The profile has no
-          // stored preference yet — it is created by this very request — so the
-          // locale the form is being read in is the best answer anyone has.
+          // The locale the form is being read in: the new account's stored
+          // locale, and the welcome mail's language.
           locale,
           // The product page this visit came from, so the account-creation
           // report can name it. The route re-checks it; nothing navigates on it.
@@ -171,10 +180,9 @@ export function RegisterForm({ redirect: redirectParam }: { redirect: string | n
       // on its own schedule, and that is fine: the tag sends whatever it is
       // holding as the page unloads.
       //
-      // No consent check belongs at this call site. `pushGtmEvent` decides for
-      // itself whether the container was ever armed, and a second opinion here
-      // could only disagree with it.
-      pushGtmEvent({
+      // No consent check belongs at this call site: the push is behind the
+      // advertising gate, and a second opinion here could only disagree with it.
+      adEvents.push({
         event: GTM_EVENTS.accountCreated,
         event_id: eventId,
         ecommerce: await signUpProduct,
@@ -331,7 +339,7 @@ export function RegisterForm({ redirect: redirectParam }: { redirect: string | n
               />
             </Field>
           </div>
-          <ParentAccountFields fields={account} disabled={isLoading} />
+          <ParentAccountFields fields={account} phoneField={phoneField} disabled={isLoading} />
         </CardContent>
         <CardFooter className="flex flex-col space-y-4">
           <Button type="submit" className="w-full" disabled={isLoading || googlePending}>

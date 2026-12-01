@@ -35,6 +35,24 @@ vi.mock("@/lib/ad-conversions.server", () => ({
   reportAdConversion: (...args: unknown[]) => mockReportAdConversion(...args),
 }));
 
+// The parent's account is read by its own module; here only which client and
+// id the route hands it, and that its answer is what the report carries.
+const PARENT_ACCOUNT = {
+  id: "11111111-1111-1111-1111-111111111111",
+  email: "parent@example.test",
+  phone: "358401234567",
+  firstName: "Marja",
+  lastName: "Virtanen",
+  city: "Espoo",
+  countryCode: "FI",
+};
+const mockReadAdProfile = vi
+  .fn()
+  .mockResolvedValue({ role: "customer", account: PARENT_ACCOUNT });
+vi.mock("@/lib/ad-account.server", () => ({
+  readAdProfile: (...args: unknown[]) => mockReadAdProfile(...args),
+}));
+
 // The spot is committed before the mail is even attempted, so the send is
 // handed to the platform's post-response hook rather than awaited inside the
 // answer — the parent's click never waits on Brevo. Capture the deferred work
@@ -248,7 +266,7 @@ function mockReadsForConfirmationEmail(
                   id: GAMER_ID,
                   first_name: participantFirstName,
                   email: null,
-                  locale: null,
+                  locale: "en",
                   gamer_profiles: { sign_in: "parent" },
                   ...gamer,
                 },
@@ -894,8 +912,13 @@ describe("POST /api/participations/waitlist", () => {
       const [request, conversion, account] =
         mockReportAdConversion.mock.calls[0];
       expect(request).toBeInstanceOf(Request);
-      // The signed-in customer's own id and address, never the participant's.
-      expect(account).toEqual({ id: CUSTOMER_ID, email: "parent@example.test" });
+      // The signed-in customer's own account, read on their own client —
+      // never the participant's.
+      expect(mockReadAdProfile).toHaveBeenCalledWith(
+        expect.objectContaining({ from: mockFrom }),
+        CUSTOMER_ID,
+      );
+      expect(account).toEqual(PARENT_ACCOUNT);
       // And which product the place in line is for, as the shared builder
       // describes it to each platform. The price it carries never reaches
       // either: each report itself drops value and currency from every

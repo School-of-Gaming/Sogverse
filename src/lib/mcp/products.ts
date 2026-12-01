@@ -16,7 +16,12 @@ import { productPageHref } from "@/lib/products/product-page-href";
 import { createBearerClient } from "@/lib/supabase/bearer";
 import { nextKeysetCursor, type KeysetCursor } from "@/lib/supabase/keyset";
 import { getOrigin } from "@/lib/url";
+import { SEAT_OFFER_WINDOW_DAYS } from "@/lib/constants/seat-offer";
 import { deriveRegistrationState } from "@/components/public/products/derive-registration-state";
+import { GamerPhotoConsentsService } from "@/services/gamer-photo-consents/gamer-photo-consents.service";
+import { ProductGamerPhotoConsentsService } from "@/services/gamer-photo-consents/product-gamer-photo-consents.service";
+import { resolveGamerPhotoConsents } from "@/services/gamer-photo-consents/resolve-gamer-photo-consents";
+import { GroupsService } from "@/services/groups/groups.service";
 import { HolidayBreaksService } from "@/services/holiday-breaks/holiday-breaks.service";
 import { listingAbsenceReasons } from "@/services/landing-pages/landing-pages.product-picks";
 import {
@@ -46,6 +51,11 @@ import { Constants } from "@/types";
  * shows, read over the span it reads, and whether
  * a products section shows a product is the listing's answer for that page of
  * products — the read the section draws by, over the same types.
+ *
+ * Who holds a product's seats is the admin Groups panel's own snapshot, passed
+ * on whole, with the photo consents read as the group page reads them: the
+ * product's ask set, and the answers on file for the seat-holders only where it
+ * asks something.
  */
 
 /** Whether a product shows in a landing page's products section now. */
@@ -126,7 +136,7 @@ export function registerProductTools(server: McpServer): void {
     "list_products",
     {
       title: "List products",
-      description: `School of Gaming's products, every type — clubs, municipality clubs, camps and events, listed or not — newest first, ${ADMIN_PRODUCT_LIST_PAGE_SIZE} to a page, as the admin product list in Sogverse shows them, narrowed by type, a search by name or full product ID, spoken language and weekday. Product names are not unique — two products may share a name and a date, such as back-to-back trial slots — so tell them apart by id and schedule. Raw facts, as stored: productId; names: its name and short description (shortDescription, empty where none is written) in every language it is written in; its type and topic; deliveryMode: online in a voice room, in_person at a site, or hybrid — children at a site and the gedu in the Sogverse voice room; spokenLanguage: the language it is delivered in; its audience (forGamers: children take seats, forParents: adults take seats themselves; at least one is true) and the children's age range (minAge and maxAge, both set exactly when forGamers is true, both null otherwise); startDate and endDate: calendar dates (a club may have no end); timezone: the IANA zone its dates and slots are in; slots: its weekly slots — weekday 0 for Monday to 6 for Sunday, as the weekday filter counts, startTime the wall-clock start in that zone as stored (HH:MM:SS), and durationMinutes; a club's slots repeat every week of its term except on the breaks listed in holidayBreaks, a camp's run on each of those weekdays between its dates, an event's one slot is on its date; slots is empty while no time is set; registrationOpensAt: the instant sign-ups open, ISO 8601 with its own offset; publiclyListed: whether the admin lists the product on the public site — the shop, a town's schools page and landing page products sections; false means unlisted, kept off every public page, yet anyone with pageLink can still open it and sign up, so it is not a sign the product is unavailable; billingMode and prices (the amount in each currency, in cents); seats: capacity (null when there is no seat limit), taken (seats held now), waitlisted (people on the waiting list) and waitlistEnabled. Derived, by the code the public pages run: schedule: exactly what the product's shop page shows a parent in the product's own timezone — kind "recurring" for a club (groups), "ranged" for a camp (its startDate and endDate as written dates, and groups), "single" for an event (its date, weekday and time with start and end, time null while no slot is set) or "tbd" for a club with no slots yet (a camp with no slots is "ranged" with no groups); each group is the weekdays (0 for Monday) sharing one startTime and endTime, with weekdaysLabel naming them in English; times are 24-hour HH:MM, an endTime at or before its startTime runs past midnight, tzAbbrev is the zone's short name, and tzAdjusted, always false here, since the tool passes the product's own zone; registration: exactly the sign-up state the shop's card and page show — kind "open" (seatCount, seatsLeft, both null without a seat limit, and waitlistEnabled), "closed_pre" (sign-ups open at opensAt, with the same seat fields), "full_waitlist" (every seat taken, the waiting list open), "full_closed" (every seat taken, no waiting list), "running_late" (no more sign-ups: phase "underway" for a camp already started, "over" for an event already held) or "ended" (its term is over); a municipality club signs up on its town's schools page (its pageLink), and its registration is any kind but "running_late"; location: where it is held, in English, as the product page names it — kind "site" is a venue children attend, with site its name and parent the place it is filed under (null when none); kind "muni" is an online municipality club, with name the municipality, region or country it serves; location is null for an online product with no place behind it; holidayBreaks: exactly the holiday breaks the product page lists — only clubs and municipality clubs follow holiday calendars, so a camp, an event and a club whose term is over have an empty list; otherwise every break still to come (its last day today or later in the product's timezone) that withdraws at least one of the club's sessions, by first day, over the rest of the term or, for a club with no end, the year ahead; each break has id, startDate and endDate (calendar dates, both inclusive), names (its name in every locale written, as locale and name) and withdrawnSessions (the sessions it removes from today on, or from the term's start if later, within the span read, so a break already under way lists only the sessions still to come — each with date, the product-local calendar date, startsAt and endsAt, ISO 8601 instants, and cancelled, always false here); pageLink: its public page (a municipality club's is under its town's schools page); and listing. ${LISTING} The first page says how many products match (total); when more follow, nextCursor is set: pass it back as cursor for the next page, with the same filters. Use the ids as a landing page products section's productIds. ${PICKING}`,
+      description: `School of Gaming's products, every type — clubs, municipality clubs, camps and events, listed or not — newest first, ${ADMIN_PRODUCT_LIST_PAGE_SIZE} to a page, as the admin product list in Sogverse shows them, narrowed by type, a search by name or full product ID, spoken language and weekday. Product names are not unique — two products may share a name and a date, such as back-to-back trial slots — so tell them apart by id and schedule. Raw facts, as stored: productId; names: its name and short description (shortDescription, empty where none is written) in every language it is written in; its type and topic; deliveryMode: online in a voice room, in_person at a site, or hybrid — children at a site and the gedu in the Sogverse voice room; spokenLanguage: the language it is delivered in; its audience (forGamers: children take seats, forParents: adults take seats themselves; at least one is true) and the children's age range (minAge and maxAge, both set exactly when forGamers is true, both null otherwise) — the ages the product is made for and the only ones the shop advertises; softMinAge and softMaxAge: soft limits beyond that range, below minAge and above maxAge, null where that end is hard — on the product page a parent can still sign up a child past the range but within a soft limit, with a note beside the child's name saying they are outside the age range, while a child beyond a soft limit, or past a hard end, is refused there; startDate and endDate: calendar dates (a club may have no end); timezone: the IANA zone its dates and slots are in; slots: its weekly slots — weekday 0 for Monday to 6 for Sunday, as the weekday filter counts, startTime the wall-clock start in that zone as stored (HH:MM:SS), and durationMinutes; a club's slots repeat every week of its term except on the breaks listed in holidayBreaks, a camp's run on each of those weekdays between its dates, an event's one slot is on its date; slots is empty while no time is set; registrationOpensAt: the instant sign-ups open, ISO 8601 with its own offset; publiclyListed: whether the admin lists the product on the public site — the shop, a town's schools page and landing page products sections; false means unlisted, kept off every public page, yet anyone with pageLink can still open it and sign up, so it is not a sign the product is unavailable; billingMode and prices (the amount in each currency, in cents); seats: capacity (null when there is no seat limit), taken (seats held now), waitlisted (people on the waiting list) and waitlistEnabled. Derived, by the code the public pages run: schedule: exactly what the product's shop page shows a parent in the product's own timezone — kind "recurring" for a club (groups), "ranged" for a camp (its startDate and endDate as written dates, and groups), "single" for an event (its date, weekday and time with start and end, time null while no slot is set) or "tbd" for a club with no slots yet (a camp with no slots is "ranged" with no groups); each group is the weekdays (0 for Monday) sharing one startTime and endTime, with weekdaysLabel naming them in English; times are 24-hour HH:MM, an endTime at or before its startTime runs past midnight, tzAbbrev is the zone's short name, and tzAdjusted, always false here, since the tool passes the product's own zone; registration: exactly the sign-up state the shop's card and page show — kind "open" (seatCount, seatsLeft, both null without a seat limit, and waitlistEnabled), "closed_pre" (sign-ups open at opensAt, with the same seat fields), "full_waitlist" (every seat taken, the waiting list open), "full_closed" (every seat taken, no waiting list), "running_late" (no more sign-ups: phase "underway" for a camp already started, "over" for an event already held) or "ended" (its term is over); a municipality club signs up on its town's schools page (its pageLink), and its registration is any kind but "running_late"; location: where it is held, in English, as the product page names it — kind "site" is a venue children attend, with site its name and parent the place it is filed under (null when none); kind "muni" is an online municipality club, with name the municipality, region or country it serves; location is null for an online product with no place behind it; holidayBreaks: exactly the holiday breaks the product page lists — only clubs and municipality clubs follow holiday calendars, so a camp, an event and a club whose term is over have an empty list; otherwise every break still to come (its last day today or later in the product's timezone) that withdraws at least one of the club's sessions, by first day, over the rest of the term or, for a club with no end, the year ahead; each break has id, startDate and endDate (calendar dates, both inclusive), names (its name in every locale written, as locale and name) and withdrawnSessions (the sessions it removes from today on, or from the term's start if later, within the span read, so a break already under way lists only the sessions still to come — each with date, the product-local calendar date, startsAt and endsAt, ISO 8601 instants, and cancelled, always false here); pageLink: its public page (a municipality club's is under its town's schools page); and listing. ${LISTING} The first page says how many products match (total); when more follow, nextCursor is set: pass it back as cursor for the next page, with the same filters. Use the ids as a landing page products section's productIds. ${PICKING}`,
       inputSchema: input,
       annotations: READ_ONLY,
     },
@@ -209,6 +219,8 @@ export function registerProductTools(server: McpServer): void {
               forParents: product.for_parents,
               minAge: product.min_age,
               maxAge: product.max_age,
+              softMinAge: product.soft_min_age,
+              softMaxAge: product.soft_max_age,
               startDate: product.start_date,
               endDate: product.end_date,
               timezone: product.timezone,
@@ -255,4 +267,77 @@ export function registerProductTools(server: McpServer): void {
       }
     },
   );
+
+  server.registerTool(
+    "get_product_registrations",
+    {
+      title: "Get product registrations",
+      description: REGISTRATIONS_DESCRIPTION,
+      inputSchema: registrationsInput,
+      annotations: READ_ONLY,
+    },
+    async ({ productId }, ctx) => {
+      const authInfo = ctx.http?.authInfo;
+      if (!authInfo || !readMcpCaller(authInfo)) {
+        // Unreachable behind the gate; said rather than assumed.
+        return refusal("No verified caller on this request.");
+      }
+      try {
+        const client = createBearerClient(authInfo.token);
+        const [snapshot, photoConsentTypesAsked] = await Promise.all([
+          new GroupsService(client).getProductGroups(productId),
+          new ProductGamerPhotoConsentsService(client).getForProduct(productId),
+        ]);
+        // Read as the group page reads them: only on a product that asks for
+        // one, and for everybody holding a live seat on it.
+        const seats = [
+          ...snapshot.groups.flatMap((group) => group.participations),
+          ...snapshot.unassigned,
+          ...snapshot.waitlist,
+        ];
+        const photoConsents =
+          photoConsentTypesAsked.length === 0
+            ? []
+            : await new GamerPhotoConsentsService(client).getForGamers([
+                ...new Set(seats.map((seat) => seat.participant_id)),
+              ]);
+        // The verdict is the group page's own resolver, never the tool's rule.
+        const photoAllowed =
+          photoConsentTypesAsked.length === 0
+            ? null
+            : Object.fromEntries(
+                resolveGamerPhotoConsents(photoConsents, photoConsentTypesAsked),
+              );
+        return answer({
+          ...snapshot,
+          photoConsentTypesAsked,
+          photoConsents,
+          photoAllowed,
+        });
+      } catch (error) {
+        if (isNoSuchProduct(error)) {
+          return refusal(
+            "No product has that id. Find the product with list_products and pass its productId.",
+          );
+        }
+        console.error("[mcp] product registrations tool failed:", error);
+        return refusal("Sogverse could not read this product's registrations. Try again.");
+      }
+    },
+  );
 }
+
+const registrationsInput = z.object({
+  productId: z.guid().describe("The product's id, as list_products returns it."),
+});
+
+/**
+ * The groups snapshot raises `no_data_found` for one thing: an id with no
+ * product behind it. Its sentence is written for a developer, so the tool says
+ * what the AI app can do instead.
+ */
+function isNoSuchProduct(error: unknown): boolean {
+  return typeof error === "object" && error !== null && "code" in error && error.code === "P0002";
+}
+
+const REGISTRATIONS_DESCRIPTION = `Who is signed up to one product, for a sign-in list, a roster or a headcount: every live seat on it — the active seats, placed in a group or not yet, and the waiting list — and nothing else; a seat that has ended (its subscription ended, or an admin removed it) is not included, and neither is anyone who has left the waiting list. One product per call: each time slot of an event is a product of its own, so find the products with list_products, whose names and schedule give each one's name, date and time, and call this once for each. Raw facts, as the product's Groups panel in Sogverse reads them: product_id; groups: the product's groups, oldest first, each with id, name, created_at, gedus (the game educators teaching it now, each with id, first_name, email and role, "primary" or "assistant"), trainees (gedus shadowing it, each with id, first_name and email) and participations (the active seats placed in it); unassigned: the active seats in no group yet; waitlist: the waiting list in queue order, first in line first. Every seat carries the same fields: id, the seat's own; participant_id and participant_first_name: whoever holds the seat — a child, or on a product for parents an adult holding a seat themselves; participant_birth_year, participant_birth_month and participant_gender: the child's, null on an adult's seat; participant_minecraft_username and participant_minecraft_uuid, participant_roblox_username and participant_roblox_user_id: the game accounts the person has given, null where none, the uuid and the user id set only once the account was confirmed to exist; parent_first_name, parent_last_name and parent_email: the child's parent — the first one linked to the child, where there are several — null on an adult's seat; participant_email: an adult seat-holder's own address, null on every child's seat — so a seat's contact address is parent_email for a child and participant_email for an adult; status: "active" or "waitlisted"; signed_up_at: when the seat was taken, ISO 8601; has_live_subscription: a monthly subscription that has not been cancelled is attached to the seat; has_payment_marker: money was once paid for the seat, which a later move to the waiting list does not undo; group_joined_at, note and note_updated_by_first_name: on a seat in a group, when it joined that group, the staff note about the person in that group, and who last wrote it — null on a seat in no group, and note null where none is written; seat_offer_sent_at: on the waiting list only, when the family was offered a seat that opened — the offer stands for ${SEAT_OFFER_WINDOW_DAYS} days from then — null where none was sent; seat_offer_expiry_notified_at: when staff were told that offer lapsed unanswered. Photo consent: photoConsentTypesAsked lists the photo consents the product asks parents for — "lynx_educate" is the one for the Roblox Programme delivered with Lynx Educate, permitting photos and video of the child — and is empty on a product that asks none, where there is no photo consent to report, photoConsents is empty and photoAllowed is null; photoConsents: the answers on file for the people holding these seats, each with gamer_id (a seat's participant_id), consent_type, granted and updated_at; photoAllowed: whether each person may be photographed, as the group's page in Sogverse decides it, keyed by participant_id — true may be photographed, and a participant_id mapped to false or missing from it may not, since a child nobody has answered for stays out of the photographs. Photo consent is answered by a parent for their child, so an adult holding a seat themselves never has an answer on file and is never in photoAllowed.`;

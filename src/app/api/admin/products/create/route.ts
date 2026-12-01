@@ -109,6 +109,10 @@ export const POST = defineRoute({
       // missing age on a for-gamers product fail loudly instead of silently.
       p_min_age: body.min_age ?? undefined,
       p_max_age: body.max_age ?? undefined,
+      // A hard end is an omission for the same reason an absent age is; the
+      // CHECKs refuse a soft limit inside the range or without its age.
+      p_soft_min_age: body.soft_min_age ?? undefined,
+      p_soft_max_age: body.soft_max_age ?? undefined,
       // Untagged is an omission for the same reason an absent age is: the RPC's
       // DEFAULT NULL writes the null. What keeps the omission deliberate is the
       // contract schema, which requires the field and admits an explicit null.

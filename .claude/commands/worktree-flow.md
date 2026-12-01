@@ -415,7 +415,7 @@ belong in one call — and prefer the script wherever one exists.
    that never follows a link, prunes it, checks the main checkout's
    `node_modules` survived, and deletes the branch. Pass `-DeleteRemote`
    whenever the branch was pushed for CI: delete it now rather than leaving it
-   to `cleanup-branches`, because the merge has just proved it safe to delete
+   to `/cleanup`, because the merge has just proved it safe to delete
    and that certainty decays.
 
    It stops rather than proceed when the worktree has uncommitted changes, or
@@ -469,14 +469,18 @@ conversation, its own context, its own Phase 5 on the user's word.
 
 - **Hands within one piece** — building, and every Phase 4 review — are agents,
   always. A harness that offers sessions does not change that; the review rule
-  in particular admits no exception.
-- **A piece that will need the user's own rulings and its own merge decision**
-  is its own session, started in the main checkout, running its own
-  `/worktree-flow` — wherever the harness can start one (a separate terminal tab
-  does the same job). This session does not coordinate it after the launch.
-- **A piece the user has handed over whole**, wanting a result rather than a
-  conversation, is a background agent in its own worktree while this session
-  coordinates, and lands through this session's Phase 5.
+  in particular admits no exception. An agent writes only where this session
+  is, so an agent never carries a piece in a worktree of its own.
+- **Every other piece is its own session, and the user opens it.** This session
+  writes the prompt; the user pastes it into a new session they start in the
+  main checkout, where it runs its own `/worktree-flow`. Never start it with the
+  harness's session tool: the app puts a session started that way in a worktree
+  it makes for it, nothing the session does can leave that worktree, and the
+  start check at the top of this command refuses it. The prompt is one fenced
+  block that opens with `/worktree-flow <short-name>` and carries everything the
+  new session cannot know: the goal, the decisions already made with the user,
+  the files to start from, and what done looks like. This session does not
+  coordinate the piece once it is handed over.
 
 - The shared upward `node_modules` is what makes parallel worktrees cheap:
   no per-worktree install (same dependency-change exception as Phase 1, and
@@ -484,10 +488,6 @@ conversation, its own context, its own Phase 5 on the user's word.
   shared, never install or repair it while another npm or node process is
   working the same tree — two concurrent `npm ci` runs kill each other with
   EPERM unlinks. Check running node processes' command lines and wait.
-- Give each agent its **absolute** worktree path and tell it to work only
-  there. An agent cannot be redirected from one worktree into another — if a
-  piece has to move, relaunch a fresh agent rather than re-aiming a running
-  one.
 - Each piece still lands through Phase 5 on its own gate, one at a time, in
   whatever order they become ready. Merging one piece re-bases the world for
   the rest only at their own Phase 5 — no cross-worktree rebasing mid-flight.

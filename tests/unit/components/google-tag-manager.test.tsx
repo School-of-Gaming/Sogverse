@@ -1,54 +1,47 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { ConsentProvider, GoogleTagManager } from "@/components/consent";
 import {
   GtmProductView,
+  useAdEventPush,
   useGtmCheckoutStart,
 } from "@/components/consent/google-tag-manager";
 import type { ConsentState } from "@/lib/consent";
+import type { DocumentAdScripts } from "@/lib/gtm";
 
 /**
  * ============================================================================
- * The container's gates: six of them, the pixel's six.
+ * The advertising gate, and the once-per-page counting behind it.
  * ============================================================================
  *
- * The container is loaded behind the same gates as the pixel, for the same
- * reason — a tag reports the page it fires on, several of our URLs are secrets,
- * and a child's browsing never reaches an advertising platform on any surface.
- * What this file is about is which visitor, on which page, gets a container at
- * all.
+ * The gate opens only for marketing consent, a client render, a document the
+ * proxy issued for the ad scripts, and a viewer who may be tracked — anonymous
+ * or a signed-in parent. What this file asserts is the *decision*: the
+ * functions it calls are standing in, and their own suite covers the token-page
+ * check they make at each event and what they push.
  *
- * **The consent gate is marketing, the same word as the pixel's.** A container
- * mints a persistent client id and carries advertising tags, so it is an
- * advertising recipient; `analytics` covers Vercel's cookieless counting alone,
- * which is what the strip and the privacy policy say it is. A visitor who took
- * analytics and refused marketing gets no script and no request to Google, and
- * so does one who refused everything or has not answered. All three are
- * asserted below.
- *
- * What is asserted is the *decision*, not the loading: the loader has its own
- * suite, and standing it in for here would make every case an assertion about
- * Google's queue rather than about who is allowed to reach it.
- *
- * The counting rule is worth stating outright, because two of the cases look
- * alike from the outside. One page view per marketing page **reached**: a
- * re-render is not a view, and a return to a page after another one is.
+ * One page view per page **reached**: a re-render is not a view, and a return
+ * to a page after another one is.
  */
 
 const CONTAINER_ID = "GTM-5WS8TXL4";
+const AD_SCRIPTS: DocumentAdScripts = { nonce: "bm9uY2U=" };
 
 const mockPathname = vi.hoisted(() => ({ value: "/" }));
 vi.mock("next/navigation", () => ({
-  // The RAW pathname the component reads, overriding the suite-wide stub so
-  // each case can put the visitor on a different page.
   usePathname: () => mockPathname.value,
 }));
 
 const mockAuth = vi.hoisted(() => ({
   user: null as { id: string } | null,
-  profile: null as { role: string } | null,
+  profile: null as { id: string; role: string } | null,
   isLoading: false,
 }));
+vi.mock("@/providers/auth-provider", () => ({
+  useAuth: () => mockAuth,
+}));
+
 vi.mock("@/providers/utm-provider", () => {
   const none = {
     utm: { source: null, medium: null, campaign: null, content: null, term: null },
@@ -58,25 +51,17 @@ vi.mock("@/providers/utm-provider", () => {
   return { useUtm: () => none };
 });
 
-vi.mock("@/providers/auth-provider", () => ({
-  useAuth: () => mockAuth,
-}));
-
-// The one call the component makes: "report a page view of this pathname, with
-// this answer". The loader's own suite covers what happens after — waiting for
-// the container, re-reading the address bar — so here the call itself is the
-// whole assertion.
-const mockReport = vi.hoisted(() =>
-  vi.fn((..._args: unknown[]) => Promise.resolve()),
+const reportPageView = vi.hoisted(() => vi.fn((..._args: unknown[]) => true));
+const reportProductView = vi.hoisted(() => vi.fn((..._args: unknown[]) => true));
+const reportCheckoutStart = vi.hoisted(() =>
+  vi.fn((..._args: unknown[]) => true),
 );
-const mockProductReport = vi.hoisted(() =>
-  vi.fn((..._args: unknown[]) => Promise.resolve()),
-);
-const mockPushNow = vi.hoisted(() => vi.fn((..._args: unknown[]) => true));
+const pushAdEvent = vi.hoisted(() => vi.fn((..._args: unknown[]) => true));
 vi.mock("@/lib/gtm", () => ({
-  reportGtmPageView: (...args: unknown[]) => mockReport(...args),
-  reportGtmProductEvent: (...args: unknown[]) => mockProductReport(...args),
-  pushGtmProductEventNow: (...args: unknown[]) => mockPushNow(...args),
+  reportPageView: (...args: unknown[]) => reportPageView(...args),
+  reportProductView: (...args: unknown[]) => reportProductView(...args),
+  reportCheckoutStart: (...args: unknown[]) => reportCheckoutStart(...args),
+  pushAdEvent: (...args: unknown[]) => pushAdEvent(...args),
 }));
 
 const GRANTED_BOTH: ConsentState = {
@@ -84,29 +69,39 @@ const GRANTED_BOTH: ConsentState = {
   marketing: true,
   decidedAt: "2026-09-01T08:00:00.000Z",
 };
-
 const ANALYTICS_ONLY: ConsentState = { ...GRANTED_BOTH, marketing: false };
 
-function renderContainer(consent: ConsentState | null = GRANTED_BOTH) {
-  return render(
-    <ConsentProvider initial={consent}>
-      <GoogleTagManager />
-    </ConsentProvider>,
+interface DocumentSetup {
+  consent?: ConsentState | null;
+  adScripts?: DocumentAdScripts | null;
+}
+
+function inDocument(
+  children: ReactNode,
+  { consent = GRANTED_BOTH, adScripts = AD_SCRIPTS }: DocumentSetup = {},
+) {
+  return (
+    <ConsentProvider initial={consent} adScripts={adScripts}>
+      {children}
+    </ConsentProvider>
   );
 }
 
-/** Move the visitor to another page in the same document. */
-function navigate(
-  rerender: ReturnType<typeof renderContainer>["rerender"],
-  pathname: string,
-  consent: ConsentState | null = GRANTED_BOTH,
-) {
-  mockPathname.value = pathname;
-  rerender(
-    <ConsentProvider initial={consent}>
-      <GoogleTagManager />
-    </ConsentProvider>,
-  );
+function renderContainer(document: DocumentSetup = {}) {
+  const view = render(inDocument(<GoogleTagManager />, document));
+  return {
+    ...view,
+    navigate: (pathname: string) => {
+      mockPathname.value = pathname;
+      view.rerender(inDocument(<GoogleTagManager />, document));
+    },
+  };
+}
+
+function signIn(role: string | null) {
+  mockAuth.user = { id: "11111111-1111-4111-8111-111111111111" };
+  mockAuth.profile =
+    role === null ? null : { id: "11111111-1111-4111-8111-111111111111", role };
 }
 
 beforeEach(() => {
@@ -123,152 +118,109 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-describe("GoogleTagManager — what stops it", () => {
+describe("the gate", () => {
   it.each([
-    ["no answer at all", null],
-    ["a refusal", { ...GRANTED_BOTH, analytics: false, marketing: false }],
-    // The gate that moved: a container is an advertising recipient, so the
-    // visitor who took Vercel's cookieless counting and nothing else gets none
-    // of it. Their page is still on the marketing-page allowlist and the
-    // container id is still set — the answer is the whole of what stops it.
-    ["an analytics-only answer", ANALYTICS_ONLY],
-  ])("loads nothing on %s", (_label, consent) => {
-    mockPathname.value = "/shop";
+    ["no answer at all", { consent: null }],
+    ["a refusal", { consent: { ...GRANTED_BOTH, analytics: false, marketing: false } }],
+    ["an analytics-only answer", { consent: ANALYTICS_ONLY }],
+    // The document's CSP is fixed at load: one issued without the ad scripts
+    // never loads them, whatever page the tab moves to.
+    ["a document not issued for the ad scripts", { adScripts: null }],
+  ] as [string, DocumentSetup][])("is shut for %s", (_label, document) => {
+    renderContainer(document);
 
-    renderContainer(consent);
-
-    expect(mockReport).not.toHaveBeenCalled();
+    expect(reportPageView).not.toHaveBeenCalled();
   });
 
-  it("loads nothing for a signed-in gamer", () => {
-    mockAuth.user = { id: "gamer-1" };
-    mockAuth.profile = { role: "gamer" };
+  it.each([
+    ["a gamer", "gamer"],
+    ["an admin", "admin"],
+    ["a gedu", "gedu"],
+    // Signed in, profile unreadable: it may be a child's account.
+    ["a signed-in viewer whose role is unknown", null],
+  ])("is shut for %s", (_label, role) => {
+    signIn(role);
 
     renderContainer();
 
-    expect(mockReport).not.toHaveBeenCalled();
+    expect(reportPageView).not.toHaveBeenCalled();
   });
 
-  // The doubt resolved in the safe direction: somebody is signed in and we
-  // could not read their profile, so they may be a child.
-  it("loads nothing for a signed-in visitor whose profile is unknown", () => {
-    mockAuth.user = { id: "someone" };
-    mockAuth.profile = null;
-
-    renderContainer();
-
-    expect(mockReport).not.toHaveBeenCalled();
-  });
-
-  it("loads nothing while the session is still loading", () => {
+  it("is shut while the session is still loading", () => {
     mockAuth.isLoading = true;
 
     renderContainer();
 
-    expect(mockReport).not.toHaveBeenCalled();
+    expect(reportPageView).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ["a page that carries a token", "/reset-password"],
-    ["a page that names a child", "/parent/gamers/abc"],
-    ["a dashboard", "/parent"],
-    ["a URL that matches no route", "/not-a-page-we-have"],
-  ])("loads nothing on %s", (_label, pathname) => {
-    mockPathname.value = pathname;
-
+  it("opens for an anonymous visitor, with no parent and the document's nonce", () => {
     renderContainer();
 
-    expect(mockReport).not.toHaveBeenCalled();
-  });
-
-  it.each([
-    ["an unset id", undefined],
-    ["a placeholder that is not a container id", "your-gtm-container-id"],
-  ])("loads nothing with %s", (_label, id) => {
-    vi.stubEnv("NEXT_PUBLIC_GTM_CONTAINER_ID", id);
-
-    renderContainer();
-
-    expect(mockReport).not.toHaveBeenCalled();
-  });
-});
-
-describe("GoogleTagManager — what it loads", () => {
-  it("loads the container and reports one page view on a marketing page", () => {
-    mockPathname.value = "/shop";
-
-    renderContainer();
-
-    expect(mockReport).toHaveBeenCalledTimes(1);
-    expect(mockReport).toHaveBeenCalledWith(
-      CONTAINER_ID,
-      "/shop",
-      GRANTED_BOTH,
+    expect(reportPageView).toHaveBeenCalledExactlyOnceWith(
+      {
+        containerId: CONTAINER_ID,
+        nonce: AD_SCRIPTS.nonce,
+        consent: GRANTED_BOTH,
+        parent: null,
+      },
+      {},
     );
   });
 
-  // The visitor's own URL, in their own language, with a real product id in it
-  // — the shape the normalizer exists for.
-  it("reports a translated, locale-prefixed product page", () => {
-    mockPathname.value = "/fi/kauppa/abc-123";
+  it("opens for a signed-in parent, carrying their profile", () => {
+    signIn("customer");
 
     renderContainer();
 
-    expect(mockReport).toHaveBeenCalledTimes(1);
+    expect(reportPageView.mock.calls[0][0]).toMatchObject({
+      parent: mockAuth.profile,
+    });
+  });
+
+  // The server twins run without a container.
+  it("opens with no container id configured, naming none", () => {
+    vi.stubEnv("NEXT_PUBLIC_GTM_CONTAINER_ID", "your-gtm-container-id");
+
+    renderContainer();
+
+    expect(reportPageView.mock.calls[0][0]).toMatchObject({ containerId: null });
+  });
+});
+
+describe("GoogleTagManager — the page view", () => {
+  it("reports a parent's private page like any other", () => {
+    signIn("customer");
+    mockPathname.value = "/fi/parent/gamers/abc";
+
+    renderContainer();
+
+    expect(reportPageView).toHaveBeenCalledTimes(1);
   });
 
   it("reports nothing more when the component merely re-renders", () => {
     mockPathname.value = "/shop";
-    const { rerender } = renderContainer();
+    const { navigate } = renderContainer();
 
-    navigate(rerender, "/shop");
+    navigate("/shop");
 
-    expect(mockReport).toHaveBeenCalledTimes(1);
+    expect(reportPageView).toHaveBeenCalledTimes(1);
   });
 
-  it("sends nothing when the visitor navigates into a private page", () => {
+  it("reports each page a visitor walks through, and a return to one", () => {
     mockPathname.value = "/shop";
-    const { rerender } = renderContainer();
+    const { navigate } = renderContainer();
 
-    navigate(rerender, "/parent/gamers/abc");
+    navigate("/parent");
+    navigate("/shop");
 
-    expect(mockReport).toHaveBeenCalledTimes(1);
-  });
-
-  // Coming back is a second view of the page, and the one case a naive
-  // "have we reported this pathname" guard gets wrong.
-  it("reports again when the visitor returns to a marketing page", () => {
-    mockPathname.value = "/shop";
-    const { rerender } = renderContainer();
-
-    navigate(rerender, "/parent/gamers/abc");
-    navigate(rerender, "/shop");
-
-    expect(mockReport).toHaveBeenCalledTimes(2);
-    // And nothing was asked for on the private page in between.
-    expect(mockReport).not.toHaveBeenCalledWith(
-      CONTAINER_ID,
-      "/parent/gamers/abc",
-      GRANTED_BOTH,
-    );
-  });
-
-  it("reports each marketing page a visitor walks through", () => {
-    mockPathname.value = "/";
-    const { rerender } = renderContainer();
-
-    navigate(rerender, "/shop");
-    navigate(rerender, "/shop/abc-123");
-
-    expect(mockReport).toHaveBeenCalledTimes(3);
+    expect(reportPageView).toHaveBeenCalledTimes(3);
   });
 });
 
 /**
  * A product page's two events: the view, once per product page reached, and
  * the click into the sign-up flow, once per page however often it is pressed.
- * Both stand behind the same visitor-level gates as the page view, and both
- * are pushed for every product with the advertising decision beside them.
  */
 const PRODUCT_ID = "8f0c1c55-6b0e-4a43-9d1a-2f4b8c7e9a10";
 
@@ -304,62 +256,46 @@ const ECOMMERCE = {
   currency: "EUR",
 };
 
-function renderProductView(
-  product: Product | null,
-  consent: ConsentState = GRANTED_BOTH,
-) {
-  const tree = (p: Product | null) => (
-    <ConsentProvider initial={consent}>
-      <GtmProductView product={p} />
-    </ConsentProvider>
-  );
-  const view = render(tree(product));
-  return { ...view, rerenderWith: (p: Product | null) => view.rerender(tree(p)) };
-}
-
 describe("GtmProductView", () => {
   beforeEach(() => {
     mockPathname.value = `/fi/kauppa/${PRODUCT_ID}`;
   });
 
   it("reports nothing until the product has been read, then reports it once", () => {
-    const { rerenderWith } = renderProductView(null);
-    expect(mockProductReport).not.toHaveBeenCalled();
+    const view = render(inDocument(<GtmProductView product={null} />));
+    expect(reportProductView).not.toHaveBeenCalled();
 
-    rerenderWith(ROBLOX_CLUB);
-    rerenderWith({ ...ROBLOX_CLUB });
+    view.rerender(inDocument(<GtmProductView product={ROBLOX_CLUB} />));
+    view.rerender(inDocument(<GtmProductView product={{ ...ROBLOX_CLUB }} />));
 
-    expect(mockProductReport).toHaveBeenCalledTimes(1);
-    expect(mockProductReport).toHaveBeenCalledWith(
-      { containerId: CONTAINER_ID, consent: GRANTED_BOTH },
-      `/fi/kauppa/${PRODUCT_ID}`,
-      { event: "view_item", ecommerce: ECOMMERCE, advertised: true },
-    );
+    expect(reportProductView).toHaveBeenCalledTimes(1);
+    expect(reportProductView.mock.calls[0][1]).toEqual({
+      event: "view_item",
+      ecommerce: ECOMMERCE,
+      advertised: true,
+    });
   });
 
-  // Analytics counts every product; an advertising tag reads the flag.
   it("reports a product we do not advertise, saying so", () => {
-    renderProductView({ ...ROBLOX_CLUB, product_type: "municipality_club" });
+    render(
+      inDocument(
+        <GtmProductView
+          product={{ ...ROBLOX_CLUB, product_type: "municipality_club" }}
+        />,
+      ),
+    );
 
-    expect(mockProductReport.mock.calls[0][2]).toMatchObject({
-      event: "view_item",
+    expect(reportProductView.mock.calls[0][1]).toMatchObject({
       advertised: false,
     });
   });
 
-  it("reports nothing for a signed-in gamer", () => {
-    mockAuth.user = { id: "gamer-1" };
-    mockAuth.profile = { role: "gamer" };
+  it("reports nothing behind a shut gate", () => {
+    signIn("gamer");
 
-    renderProductView(ROBLOX_CLUB);
+    render(inDocument(<GtmProductView product={ROBLOX_CLUB} />));
 
-    expect(mockProductReport).not.toHaveBeenCalled();
-  });
-
-  it("reports nothing without marketing consent", () => {
-    renderProductView(ROBLOX_CLUB, ANALYTICS_ONLY);
-
-    expect(mockProductReport).not.toHaveBeenCalled();
+    expect(reportProductView).not.toHaveBeenCalled();
   });
 });
 
@@ -368,53 +304,85 @@ function CheckoutButton({ product }: { product: Product | null }) {
   return <button onClick={report}>start</button>;
 }
 
-function renderCheckoutButton(product: Product | null = ROBLOX_CLUB) {
-  const view = render(
-    <ConsentProvider initial={GRANTED_BOTH}>
-      <CheckoutButton product={product} />
-    </ConsentProvider>,
-  );
-  const click = () => fireEvent.click(view.getByRole("button"));
-  return { ...view, click };
-}
-
 describe("useGtmCheckoutStart", () => {
   beforeEach(() => {
     mockPathname.value = `/shop/${PRODUCT_ID}`;
   });
 
-  it("pushes add_to_cart from the click, once per page however often it is pressed", () => {
-    const { click } = renderCheckoutButton();
+  function click(view: ReturnType<typeof render>) {
+    fireEvent.click(view.getByRole("button"));
+  }
 
-    click();
-    click();
+  it("reports add_to_cart from the click, once per page however often it is pressed", () => {
+    const view = render(inDocument(<CheckoutButton product={ROBLOX_CLUB} />));
 
-    expect(mockPushNow).toHaveBeenCalledTimes(1);
-    expect(mockPushNow).toHaveBeenCalledWith(`/shop/${PRODUCT_ID}`, {
+    click(view);
+    click(view);
+
+    expect(reportCheckoutStart).toHaveBeenCalledTimes(1);
+    expect(reportCheckoutStart.mock.calls[0][1]).toEqual({
       event: "add_to_cart",
       ecommerce: ECOMMERCE,
       advertised: true,
     });
   });
 
-  // A click that could not go out leaves the page's one report unspent.
-  it("tries again on the next click when the push did not go out", () => {
-    mockPushNow.mockReturnValueOnce(false);
-    const { click } = renderCheckoutButton();
+  // A click refused on a token page leaves the page's one report unspent.
+  it("tries again on the next click when the report did not go out", () => {
+    reportCheckoutStart.mockReturnValueOnce(false);
+    const view = render(inDocument(<CheckoutButton product={ROBLOX_CLUB} />));
 
-    click();
-    click();
+    click(view);
+    click(view);
 
-    expect(mockPushNow).toHaveBeenCalledTimes(2);
+    expect(reportCheckoutStart).toHaveBeenCalledTimes(2);
   });
 
-  it("pushes nothing for a signed-in gamer", () => {
-    mockAuth.user = { id: "gamer-1" };
-    mockAuth.profile = { role: "gamer" };
-    const { click } = renderCheckoutButton();
+  it("reports nothing behind a shut gate", () => {
+    signIn("gamer");
+    const view = render(inDocument(<CheckoutButton product={ROBLOX_CLUB} />));
 
-    click();
+    click(view);
 
-    expect(mockPushNow).not.toHaveBeenCalled();
+    expect(reportCheckoutStart).not.toHaveBeenCalled();
+  });
+});
+
+const SIGN_UP = {
+  event: "sign_up",
+  event_id: "3f2b7c1e-9a4d-4e8b-b6c5-0d1e2f3a4b5c",
+  ecommerce: null,
+  page_path: "/register",
+} as const;
+
+function PushButton() {
+  const { isOpen, push } = useAdEventPush();
+  return (
+    <button data-open={String(isOpen)} onClick={() => push(SIGN_UP)}>
+      push
+    </button>
+  );
+}
+
+describe("useAdEventPush", () => {
+  it("pushes through the open gate", () => {
+    const view = render(inDocument(<PushButton />));
+
+    fireEvent.click(view.getByRole("button"));
+
+    expect(view.getByRole("button").dataset.open).toBe("true");
+    expect(pushAdEvent).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ parent: null }),
+      SIGN_UP,
+    );
+  });
+
+  it("pushes nothing behind a shut gate", () => {
+    const view = render(inDocument(<PushButton />, { adScripts: null }));
+
+    fireEvent.click(view.getByRole("button"));
+
+    expect(view.getByRole("button").dataset.open).toBe("false");
+    expect(pushAdEvent).not.toHaveBeenCalled();
   });
 });

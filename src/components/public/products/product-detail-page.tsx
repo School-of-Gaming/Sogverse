@@ -14,8 +14,8 @@ import { useNow, useTimezone } from "@/providers";
 import type { GamerBirthMonthYear } from "@/lib/gamer-birth";
 import {
   ageOnDate,
-  gamerAgeBlock,
-  type GamerAgeBlock,
+  gamerAgeFit,
+  type GamerAgeFit,
 } from "@/lib/gamer-age-eligibility";
 import { useAuth } from "@/providers/auth-provider";
 import { useLocationsByIds } from "@/services/locations/locations.queries";
@@ -46,7 +46,7 @@ import {
 import type {
   AuthState,
   ConfirmedHomeLocation,
-  SignupAgeBlock,
+  SignupParticipantChoice,
 } from "./signup-panel-view";
 import { Heading } from "@sog/ui";
 
@@ -436,19 +436,20 @@ export function ProductDetailPage({
             id: g.id,
             name: g.first_name,
             age: birth === null ? null : ageOnDate(birth, today),
-            ageBlock:
+            ...describeAgeFit(
               birth === null
                 ? null
-                : describeAgeBlock(
-                    gamerAgeBlock({
-                      minAge: product.min_age,
-                      maxAge: product.max_age,
-                      birth,
-                      today,
-                      startDate: product.start_date,
-                    }),
-                    product,
-                  ),
+                : gamerAgeFit({
+                    minAge: product.min_age,
+                    maxAge: product.max_age,
+                    softMinAge: product.soft_min_age,
+                    softMaxAge: product.soft_max_age,
+                    birth,
+                    today,
+                    startDate: product.start_date,
+                  }),
+              product,
+            ),
             signupState: participantStates[g.id] ?? null,
           };
         })
@@ -566,24 +567,35 @@ export function ProductDetailPage({
 }
 
 /**
- * The eligibility answer, paired with the product's band — which is what the
- * picker row's label names, and what the CTA names when every child is outside
- * it, so the panel never has to be told the band separately.
+ * The eligibility answer as the picker row takes it, paired with the product's
+ * band — which is what the row's label names, and what the CTA names when every
+ * child is refused, so the panel never has to be told the band separately. A
+ * refusal becomes the row's `ageBlock`, a soft zone its `ageNote`, and inside
+ * the band neither.
  *
  * A product with a gamer audience always declares both ends (the `products`
- * CHECK requires them together), and only such a product refuses a child for
- * age, so a block always has a whole band to carry. A missing end resolves to
- * no block rather than to an unlabelable row, which satisfies the compiler
- * without an assertion.
+ * CHECK requires them together), and only such a product places a child
+ * outside its band, so either answer always has a whole band to carry. A
+ * missing end resolves to neither rather than to an unlabelable row, which
+ * satisfies the compiler without an assertion.
  */
-function describeAgeBlock(
-  block: GamerAgeBlock | null,
+function describeAgeFit(
+  fit: GamerAgeFit | null,
   product: { min_age: number | null; max_age: number | null },
-): SignupAgeBlock | null {
-  if (block === null || product.min_age === null || product.max_age === null) {
-    return null;
+): Pick<SignupParticipantChoice, "ageBlock" | "ageNote"> {
+  if (fit === null || product.min_age === null || product.max_age === null) {
+    return {};
   }
-  return { kind: block, min: product.min_age, max: product.max_age };
+  const band = { min: product.min_age, max: product.max_age };
+  switch (fit) {
+    case "under":
+    case "over":
+      return { ageBlock: { kind: fit, ...band } };
+    case "softUnder":
+      return { ageNote: { side: "below", ...band } };
+    case "softOver":
+      return { ageNote: { side: "above", ...band } };
+  }
 }
 
 /**

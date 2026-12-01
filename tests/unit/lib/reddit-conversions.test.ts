@@ -1,11 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import { SITE_HOST, SITE_ORIGIN } from "../../mocks/site-origin";
+import { NO_AD_ACCOUNT, type AdAccount } from "@/lib/ad-identity";
 import {
   CONSENT_COOKIE_NAME,
   serialiseConsent,
   type ConsentState,
 } from "@/lib/consent";
-import type { RedditProductDetails } from "@/lib/marketing-events";
+import type {
+  PurchasedProductDetails,
+  RedditProductDetails,
+} from "@/lib/marketing-events";
 import { reportRedditConversion } from "@/lib/reddit-conversions.server";
 import { UTM_COOKIE_NAME } from "@/lib/utm";
 import { asObject } from "../../helpers/json";
@@ -23,8 +27,8 @@ import { asObject } from "../../helpers/json";
  * **The body is the privacy policy, in JSON.** The user agent, the IP,
  * Reddit's own two cookies, and the parent's email (in Reddit's canonical
  * form) and account id as SHA-256 hashes — never the address or the id itself.
- * No name and nothing about a child. A field appearing here that this file
- * does not assert on is a field nobody promised.
+ * No phone, no name, no home town and nothing about a child. A field appearing
+ * here that this file does not assert on is a field nobody promised.
  */
 
 const PIXEL_ID = "a2_abc123def456";
@@ -46,8 +50,19 @@ const UNPRICED_PRODUCT = { item_count: 1, products: PRODUCT.products };
 /** The parent's own account id. */
 const PARENT_ID = "6f1c2a4e-3b5d-4c7e-8f90-1a2b3c4d5e6f";
 
-/** The parent the request acts as. */
-const PARENT = { id: PARENT_ID, email: "parent.example@sogverse.test" };
+/**
+ * The parent the request acts as, with every detail on file — Reddit is sent
+ * the email and the id, and none of the rest.
+ */
+const PARENT: AdAccount = {
+  id: PARENT_ID,
+  email: "parent.example@sogverse.test",
+  phone: "358401234567",
+  firstName: "Anna",
+  lastName: "Virtanen",
+  city: "Espoo",
+  countryCode: "FI",
+};
 
 /**
  * SHA-256 of `parentexample@sogverse.test` — Reddit's canonical form drops
@@ -261,7 +276,7 @@ describe("reportRedditConversion — the request", () => {
   it.each(["alice@example.com", "  Al.ice+Apple@Example.Com \n"])(
     "hashes %j in Reddit's canonical form",
     async (email) => {
-      await reportRedditConversion(request(), LEAD, { id: null, email });
+      await reportRedditConversion(request(), LEAD, { ...NO_AD_ACCOUNT, email });
 
       expect(asObject(sentEvent().user).email).toBe(
         "ff8d9819fc0e12bf0d24892e45987e249a28dce836a85cad60e28eaaa8c6d976",
@@ -275,7 +290,7 @@ describe("reportRedditConversion — the request", () => {
     await reportRedditConversion(
       request(),
       LEAD,
-      { id: null, email: "a.b@mail.example.co.uk" },
+      { ...NO_AD_ACCOUNT, email: "a.b@mail.example.co.uk" },
     );
 
     expect(asObject(sentEvent().user).email).toBe(
@@ -304,12 +319,18 @@ describe("reportRedditConversion — the request", () => {
     expect(sent).not.toContain("@sogverse.test");
     expect(sent).not.toContain(PARENT_ID);
     expect(sent).not.toContain("1a2b3c4d5e6f");
+    // Nor the details Reddit is not sent at all, in any form: the phone's key
+    // in the `user` object is unconfirmed, and Reddit takes no name or town.
+    expect(sent).not.toContain("phone");
+    expect(sent).not.toContain("358401234567");
+    expect(sent).not.toContain("virtanen");
+    expect(sent).not.toContain("espoo");
     expect(console.error).not.toHaveBeenCalled();
   });
 
   it.each([
-    ["no account id or email", { id: null, email: null }],
-    ["a blank account id and email", { id: "   ", email: "  " }],
+    ["no account id or email", NO_AD_ACCOUNT],
+    ["a blank account id and email", { ...NO_AD_ACCOUNT, id: "   ", email: "  " }],
   ])("sends the report without the hashes for %s", async (_label, account) => {
     await reportRedditConversion(request(), LEAD, account);
 
@@ -341,6 +362,44 @@ describe("reportRedditConversion — the request", () => {
       ...UNPRICED_PRODUCT,
       value: 49,
       currency: "EUR",
+    });
+  });
+
+  // A paid seat's purchase: PURCHASE with the value and currency, under the
+  // booking's id as its conversion id, naming the parent.
+  it("reports a purchase as PURCHASE with its value and currency, under its id, naming the parent", async () => {
+    const BOOKING_ID = "55555555-5555-4555-8555-555555555555";
+    const priced: PurchasedProductDetails["reddit"] = {
+      ...PRODUCT,
+      value: 49,
+      currency: "EUR",
+    };
+
+    await reportRedditConversion(
+      request(),
+      {
+        event: "purchase",
+        product: priced,
+        sourcePath: "/fi/kauppa/vahvistus?session_id=cs_test_abc",
+        eventId: BOOKING_ID,
+      },
+      PARENT,
+    );
+
+    const event = sentEvent();
+    expect(event.type).toEqual({ tracking_type: "PURCHASE" });
+    expect(event.event_source_url).toBe(
+      `${SITE_ORIGIN}/fi/kauppa/vahvistus?session_id=cs_test_abc`,
+    );
+    expect(event.metadata).toEqual({
+      conversion_id: BOOKING_ID,
+      ...UNPRICED_PRODUCT,
+      value: 49,
+      currency: "EUR",
+    });
+    expect(asObject(event.user)).toMatchObject({
+      email: PARENT_EMAIL_SHA256,
+      external_id: PARENT_ID_SHA256,
     });
   });
 

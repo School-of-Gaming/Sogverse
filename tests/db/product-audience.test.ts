@@ -11,6 +11,8 @@ import {
   callRpcRaw,
   createAdminTestClient,
   createAuthenticatedClient,
+  dbNow,
+  utcDayOffset,
 } from "./helpers";
 import { TEST_CREDENTIALS, TEST_IDS } from "./constants";
 import {
@@ -20,6 +22,7 @@ import {
   payForBooking,
   eraseParticipations,
 } from "./product-helpers";
+import { seedAssignment } from "./assignment-helpers";
 
 /**
  * A product's AUDIENCE, and the seat a parent may take on their own account.
@@ -56,16 +59,13 @@ const PRODUCT_ROSTER = "00000000-0000-0000-0000-000000000614";
 const PRODUCT_AGE_PROBE = "00000000-0000-0000-0000-000000000615";
 
 /**
- * `YYYY-MM-DD`, `offset` days from today. The fixture products run in UTC, so a
- * UTC-pinned walk is exact here rather than merely convenient.
+ * The database's clock, read when the file loads: the dates below are built
+ * then, and they count from the database's today, the one its functions judge
+ * against.
  */
-function dayOffset(offset: number): string {
-  const d = new Date();
-  d.setUTCDate(d.getUTCDate() + offset);
-  return d.toISOString().slice(0, 10);
-}
+const DB_NOW = await dbNow();
 
-const YESTERDAY = dayOffset(-1);
+const YESTERDAY = utcDayOffset(DB_NOW, -1);
 
 const ALL_PRODUCTS = [
   PRODUCT_GAMERS,
@@ -134,7 +134,7 @@ describe("product audience", () => {
       id: PRODUCT_ROSTER,
       forGamers: true,
       forParents: true,
-      startDate: dayOffset(-30),
+      startDate: utcDayOffset(DB_NOW, -30),
     });
     // A slot on yesterday's weekday, so the group has one finished session an
     // attendance mark can land on. 09:00 UTC has passed on any day already in
@@ -158,11 +158,7 @@ describe("product audience", () => {
     await admin
       .from("product_groups")
       .insert({ id: GROUP_ROSTER, product_id: PRODUCT_ROSTER, name: "Mixed" });
-    await admin.from("gedu_group_assignments").insert({
-      group_id: GROUP_ROSTER,
-      gedu_id: TEST_IDS.GEDU,
-      product_id: PRODUCT_ROSTER,
-    });
+    await seedAssignment(admin, { groupId: GROUP_ROSTER, geduId: TEST_IDS.GEDU, productId: PRODUCT_ROSTER });
     await admin.from("participations").insert([
       {
         product_id: PRODUCT_ROSTER,
@@ -228,7 +224,7 @@ describe("product audience", () => {
         // Required by the column. Nothing in these probes turns on it.
         start_date: "2099-01-01",
         spoken_language_code: "en" as const,
-        registration_opens_at: new Date().toISOString(),
+        registration_opens_at: "2020-01-01T00:00:00Z",
         created_by: TEST_IDS.ADMIN,
         ...fields,
       };
@@ -642,8 +638,58 @@ describe("product audience", () => {
       // mirror.
       expect(adult?.participant_email).toBe(TEST_CREDENTIALS.CUSTOMER.email);
       expect(adult?.parent_first_name).toBeNull();
+      expect(adult?.parent_email).toBeNull();
       expect(child?.participant_email).toBeNull();
       expect(child?.parent_first_name).not.toBeNull();
+      expect(child?.parent_email).toBe(TEST_CREDENTIALS.CUSTOMER.email);
+    });
+
+    it("carries the parent email on the unassigned and waitlist arms too", async () => {
+      const moveSeats = (
+        patch: Database["public"]["Tables"]["participations"]["Update"],
+      ) =>
+        admin
+          .from("participations")
+          .update(patch)
+          .eq("product_id", PRODUCT_ROSTER)
+          .in("participant_id", [TEST_IDS.CUSTOMER, TEST_IDS.GAMER]);
+      const snapshot = async () => {
+        const { data, error } = await adminAuth.rpc(
+          "get_product_groups_with_details",
+          { p_product_id: PRODUCT_ROSTER },
+        );
+        expect(error).toBeNull();
+        return productGroupsSnapshot.parse(data);
+      };
+      const expectContacts = (
+        rows: { participant_id: string; parent_email: string | null }[],
+      ) => {
+        const adult = rows.find((p) => p.participant_id === TEST_IDS.CUSTOMER);
+        const child = rows.find((p) => p.participant_id === TEST_IDS.GAMER);
+        expect(adult).toBeDefined();
+        expect(adult?.parent_email).toBeNull();
+        expect(child?.parent_email).toBe(TEST_CREDENTIALS.CUSTOMER.email);
+      };
+
+      try {
+        expect((await moveSeats({ group_id: null })).error).toBeNull();
+        expectContacts((await snapshot()).unassigned);
+
+        const { error } = await moveSeats({
+          status: "waitlisted",
+          waitlisted_at: (await dbNow()).toISOString(),
+        });
+        expect(error).toBeNull();
+        expectContacts((await snapshot()).waitlist);
+      } finally {
+        // Back into the group for the blocks that follow.
+        const restored = await moveSeats({
+          status: "active",
+          waitlisted_at: null,
+          group_id: GROUP_ROSTER,
+        });
+        expect(restored.error).toBeNull();
+      }
     });
 
     /**

@@ -218,7 +218,7 @@ describe("productJsonLd", () => {
     });
   });
 
-  it("states a camp as a dated Event at its place, organised by School of Gaming", () => {
+  it("states a camp as a scheduled, dated Event at its place, organised and run by School of Gaming", () => {
     const camp = build(
       product({
         product_type: "camp",
@@ -231,6 +231,7 @@ describe("productJsonLd", () => {
 
     expect(camp).toMatchObject({
       "@type": "Event",
+      eventStatus: "https://schema.org/EventScheduled",
       startDate: "2027-06-07",
       endDate: "2027-06-11",
       eventAttendanceMode: "https://schema.org/OfflineEventAttendanceMode",
@@ -240,6 +241,7 @@ describe("productJsonLd", () => {
         address: { "@type": "PostalAddress", addressLocality: "Espoo" },
       },
       organizer: { "@id": `${SITE}/#organization`, name: "School of Gaming", url: SITE },
+      performer: { "@id": `${SITE}/#organization`, name: "School of Gaming", url: SITE },
       offers: { price: "49.00", priceCurrency: "EUR", category: "Paid" },
     });
     expect(camp).not.toHaveProperty("hasCourseInstance");

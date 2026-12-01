@@ -29,6 +29,9 @@ import { deleteTestProducts } from "./product-helpers";
  */
 const CONSENT_TERMS = "roblox-programme-terms";
 const CONSENT_PRIVACY = "roblox-privacy-policy";
+// Only booking judges when registration opens, and nothing here books, so it
+// is data: a fixed instant rather than a clock read.
+const REGISTRATION_OPENS_AT = "2020-01-01T00:00:00Z";
 
 /**
  * The Fennoa invoice customer this file points a municipality club at.
@@ -129,7 +132,7 @@ describe("create_product", () => {
       p_spoken_language_code: "en",
       p_delivery_mode: "online",
       p_timezone: "Europe/Helsinki",
-      p_registration_opens_at: new Date(Date.now() - 60_000).toISOString(),
+      p_registration_opens_at: REGISTRATION_OPENS_AT,
       p_start_date: "2099-01-01",
       p_for_gamers: true,
       p_for_parents: false,
@@ -161,6 +164,43 @@ describe("create_product", () => {
     created.push(data!);
     return data!;
   }
+
+  it("stores the soft age limits it was given, and none when omitted", async () => {
+    const { data: id, error } = await adminAuth.rpc("create_product", {
+      p_product_type: "consumer_club",
+      p_billing_mode: "free",
+      p_translations: [{ locale: "en", name: "Soft", short_description: "" }],
+      p_topic: "minecraft_java",
+      p_spoken_language_code: "en",
+      p_delivery_mode: "online",
+      p_timezone: "Europe/Helsinki",
+      p_registration_opens_at: REGISTRATION_OPENS_AT,
+      p_start_date: "2099-01-01",
+      p_for_gamers: true,
+      p_for_parents: false,
+      p_min_age: 9,
+      p_max_age: 13,
+      p_soft_min_age: 8,
+      p_soft_max_age: 15,
+    });
+    expect(error).toBeNull();
+    created.push(id!);
+
+    const { data: row } = await admin
+      .from("products")
+      .select("soft_min_age, soft_max_age")
+      .eq("id", id!)
+      .single();
+    expect(row).toEqual({ soft_min_age: 8, soft_max_age: 15 });
+
+    const hard = await createProduct();
+    const { data: hardRow } = await admin
+      .from("products")
+      .select("soft_min_age, soft_max_age")
+      .eq("id", hard)
+      .single();
+    expect(hardRow).toEqual({ soft_min_age: null, soft_max_age: null });
+  });
 
   it("stores the tag it was given", async () => {
     const id = await createProduct("advanced");
@@ -282,7 +322,7 @@ describe("create_product", () => {
       p_spoken_language_code: "en",
       p_delivery_mode: "online",
       p_timezone: "Europe/Helsinki",
-      p_registration_opens_at: new Date(Date.now() - 60_000).toISOString(),
+      p_registration_opens_at: REGISTRATION_OPENS_AT,
       p_start_date: "2099-01-01",
       p_for_gamers: true,
       p_for_parents: false,
@@ -318,7 +358,7 @@ describe("create_product", () => {
       p_spoken_language_code: "en",
       p_delivery_mode: "online",
       p_timezone: "Europe/Helsinki",
-      p_registration_opens_at: new Date(Date.now() - 60_000).toISOString(),
+      p_registration_opens_at: REGISTRATION_OPENS_AT,
       p_start_date: "2099-06-01",
       p_end_date: "2099-06-05",
       p_for_gamers: true,
@@ -351,7 +391,7 @@ describe("create_product", () => {
       p_delivery_mode: "online",
       p_location_id: TEST_IDS.LOCATION_MUNICIPALITY,
       p_timezone: "Europe/Helsinki",
-      p_registration_opens_at: new Date(Date.now() - 60_000).toISOString(),
+      p_registration_opens_at: REGISTRATION_OPENS_AT,
       p_for_gamers: true,
       p_for_parents: false,
       p_min_age: 7,
@@ -407,7 +447,7 @@ describe("create_product", () => {
       p_spoken_language_code: "en",
       p_delivery_mode: "online",
       p_timezone: "Europe/Helsinki",
-      p_registration_opens_at: new Date(Date.now() - 60_000).toISOString(),
+      p_registration_opens_at: REGISTRATION_OPENS_AT,
       p_start_date: "2099-01-01",
       p_for_gamers: true,
       p_for_parents: false,
@@ -438,7 +478,7 @@ describe("create_product", () => {
       p_spoken_language_code: "en",
       p_delivery_mode: "online",
       p_timezone: "Europe/Helsinki",
-      p_registration_opens_at: new Date(Date.now() - 60_000).toISOString(),
+      p_registration_opens_at: REGISTRATION_OPENS_AT,
       p_start_date: "2099-01-01",
       p_for_gamers: true,
       p_for_parents: false,
@@ -482,7 +522,7 @@ describe("create_product", () => {
         p_spoken_language_code: "en",
         p_delivery_mode: "online",
         p_timezone: "Europe/Helsinki",
-        p_registration_opens_at: new Date(Date.now() - 60_000).toISOString(),
+        p_registration_opens_at: REGISTRATION_OPENS_AT,
         p_start_date: "2099-01-01",
         p_for_gamers: true,
         p_for_parents: false,
@@ -667,7 +707,7 @@ describe("create_product", () => {
       p_spoken_language_code: "en",
       p_delivery_mode: "online",
       p_timezone: "Europe/Helsinki",
-      p_registration_opens_at: new Date().toISOString(),
+      p_registration_opens_at: REGISTRATION_OPENS_AT,
       p_start_date: "2099-01-01",
       p_for_gamers: true,
       p_for_parents: false,

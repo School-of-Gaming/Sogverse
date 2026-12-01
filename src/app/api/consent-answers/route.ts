@@ -3,7 +3,7 @@ import {
   consentAnswerBody,
   type ConsentAnswerBody,
 } from "@/lib/consent-answers.contracts";
-import { reportableMarketingPage } from "@/lib/marketing-pages";
+import { marketingPagePath } from "@/lib/marketing-pages";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 /**
@@ -18,8 +18,9 @@ import { createAdminClient } from "@/lib/supabase/admin";
  *
  * **Nothing in the body is trusted beyond its shape.** The answer has to be one
  * of the four; the page is counted under its locale-stripped internal path only
- * when the marketing-page helpers accept it, and under no page otherwise, so a
- * forged path can add a count but never name a page the allowlist does not.
+ * when it is one of the public marketing pages (`@/lib/marketing-pages`), and
+ * under no page otherwise, so a forged path can add a count but never name a
+ * page that list does not.
  * Forging counts is open to anyone and accepted: there is no rate limit.
  *
  * **One answer, whatever happened: 204, at once.** The count is written after
@@ -52,10 +53,10 @@ function noContent(): Response {
 }
 
 async function countConsentAnswer(body: ConsentAnswerBody): Promise<void> {
-  const page = reportableMarketingPage(body.pagePath);
+  const page = marketingPagePath(body.pagePath);
   const { error } = await createAdminClient().rpc("count_consent_answer", {
     p_answer: body.answer,
-    p_page: page?.internalPath,
+    p_page: page ?? undefined,
   });
   if (error) throw error;
 }

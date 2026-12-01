@@ -33,8 +33,15 @@
  *     as `Lead` is for every account, naming the product only when the child
  *     was added from an advertised product's sign-up panel.
  *
+ *   - `Purchase` — a parent paid for a seat: reported beside the seat's
+ *     `CompleteRegistration`, never instead of it, so a paid seat counts as a
+ *     registration exactly as a free one does and also as revenue. It carries
+ *     the amount Stripe charged at checkout, which can be less than the listed
+ *     price; a checkout that charged nothing — a 100% code, or a club bought
+ *     before it starts — is reported as the registration alone.
+ *
  *   - `ViewContent` — a product page was looked at.
- *   - `PageView` — a marketing page was reached.
+ *   - `PageView` — a page was reached.
  *
  * **The browser's three moments — the page view, the product view and the
  * checkout start — are reported from both sides under one id.** No handler of
@@ -75,13 +82,14 @@ import { resolveRequiredTranslation } from "@/lib/i18n/resolve-translation";
 import type { BillingMode, ProductTopic, ProductType } from "@/types";
 
 /**
- * Meta's names for what our servers report: the three conversions, and the
+ * Meta's names for what our servers report: the four conversions, and the
  * server twins of the browser's page view, product view and checkout start.
  */
 export const META_CONVERSION_EVENTS = {
   accountCreated: "Lead",
   childAdded: "ChildProfileCreated",
   enrolment: "CompleteRegistration",
+  purchase: "Purchase",
   pageView: "PageView",
   productView: "ViewContent",
   checkoutStart: "InitiateCheckout",
@@ -96,6 +104,8 @@ export const META_CONVERSION_EVENTS = {
  *     registering through a sign-up form, which reads as registering *for* a
  *     thing exactly as Meta's `CompleteRegistration` does — so it is the
  *     enrolment's name and never the account's.
+ *   - `PURCHASE` — a paid seat, Meta's `Purchase`, beside its `SIGN_UP` and
+ *     with the amount paid.
  *   - `PAGE_VISIT`, `VIEW_CONTENT` and `ADD_TO_CART` — the server twins of the
  *     container tag's `PageVisit`, `ViewContent` and `AddToCart`.
  *
@@ -105,6 +115,7 @@ export const META_CONVERSION_EVENTS = {
 export const REDDIT_CONVERSION_EVENTS = {
   accountCreated: "LEAD",
   enrolment: "SIGN_UP",
+  purchase: "PURCHASE",
   pageView: "PAGE_VISIT",
   productView: "VIEW_CONTENT",
   checkoutStart: "ADD_TO_CART",
@@ -135,21 +146,6 @@ export type EnrolmentOutcome = (typeof ENROLMENT_OUTCOMES)[number];
  * from here would count every paid attempt twice.
  */
 export type ReportedEnrolmentOutcome = Exclude<EnrolmentOutcome, "sent_to_checkout">;
-
-/**
- * The account a server report is about: the one the request acts as — the
- * parent it just registered, or the signed-in customer — and never anyone else.
- * It is always the parent's own address and account id, and never a gamer's or
- * a participant's: the conversion routes are customer-only. The page-event
- * route names no account, whoever is signed in. Either is `null` when the
- * caller has none to hand — an anonymous visitor has neither, and a page event
- * passes neither — and the report still goes, without that field's hash.
- */
-export interface ConversionAccount {
-  /** The parent's own account id — their auth user, which is their profile. */
-  id: string | null;
-  email: string | null;
-}
 
 /**
  * Whether a product is one we advertise, and therefore one whose signups are
@@ -262,6 +258,51 @@ export function advertisedProductDetails(
 }
 
 /**
+ * A sum of money as every platform reads it: major units, and the ISO 4217
+ * code upper-case. Ours are stored lower-case because that is how Stripe
+ * spells them.
+ */
+export interface ReportedAmount {
+  value: number;
+  currency: string;
+}
+
+export function reportedAmount(
+  amountCents: number,
+  currency: SupportedCurrency,
+): ReportedAmount {
+  return { value: amountCents / 100, currency: currency.toUpperCase() };
+}
+
+/** A platform's product fields with an amount stated. */
+type Paid<Details> = Details & ReportedAmount;
+
+/**
+ * A product described for a purchase: its fields with the amount Stripe
+ * charged at checkout as `value` and `currency`, which Meta requires of a
+ * `Purchase` and Reddit reports as its revenue.
+ */
+export interface PurchasedProductDetails {
+  meta: Paid<MetaProductDetails>;
+  reddit: Paid<RedditProductDetails>;
+}
+
+/**
+ * The product's details with what was paid in place of its listed price. A
+ * discounted first month or a promotion code makes the two differ, and a
+ * purchase reports the money that moved, never the price list.
+ */
+export function purchasedProductDetails(
+  details: AdvertisedProductDetails,
+  paid: ReportedAmount,
+): PurchasedProductDetails {
+  return {
+    meta: { ...details.meta, ...paid },
+    reddit: { ...details.reddit, ...paid },
+  };
+}
+
+/**
  * The same product as the browser pushes it into `dataLayer`: GA4's ecommerce
  * object, read through the same facts as the two platforms' fields, so a
  * container tag cannot be told anything about a product that Meta's and
@@ -310,6 +351,19 @@ export function gtmEcommerce(
     ],
     ...(price !== undefined && price),
   };
+}
+
+/**
+ * The product as a `purchase` push names it: the same item, with what was paid
+ * as both its `price` and the push's `value` — exactly the amount the server's
+ * `Purchase` report states, so the browser's twin cannot state another.
+ */
+export function gtmPurchaseEcommerce(
+  product: ProductFactsSource,
+  paid: ReportedAmount,
+): GtmEcommerce & ReportedAmount {
+  const [item] = gtmEcommerce(product, { priced: false }).items;
+  return { items: [{ ...item, price: paid.value }], ...paid };
 }
 
 /**
@@ -364,7 +418,7 @@ function productFacts(
   id: string;
   name: string;
   category: ProductTopic;
-  price?: { value: number; currency: string };
+  price?: ReportedAmount;
 } {
   const name = resolveRequiredTranslation(product.product_translations, DEFAULT_LOCALE).name;
   const priceCents =
@@ -378,12 +432,7 @@ function productFacts(
     name,
     category: product.topic,
     ...(priceCents !== undefined && {
-      price: {
-        value: priceCents / 100,
-        // ISO 4217, which both platforms read upper-case; ours are stored
-        // lower-case because that is how Stripe spells them.
-        currency: currency.toUpperCase(),
-      },
+      price: reportedAmount(priceCents, currency),
     }),
   };
 }

@@ -9,6 +9,7 @@ import { InternationalPhoneInput } from "@/components/ui/phone-input";
 import { SpokenLanguageCheckboxes } from "@/components/ui/spoken-language-checkboxes";
 import { CoverageAreasField } from "@/components/gedu/coverage-areas-field";
 import { toggleCoverageTick, type CoverageTick } from "@/components/gedu/coverage-ticks";
+import type { PhoneFieldSetup } from "@/lib/phone-field-setup";
 import type { SpokenLanguageCode } from "@/types";
 
 /**
@@ -76,9 +77,11 @@ export type GeduProfileFieldsState = ReturnType<typeof useGeduProfileFields>;
 
 export function GeduProfileFields({
   fields,
+  phoneField,
   disabled,
 }: {
   fields: GeduProfileFieldsState;
+  phoneField: PhoneFieldSetup;
   disabled: boolean;
 }) {
   const t = useTranslations("auth");
@@ -128,6 +131,7 @@ export function GeduProfileFields({
       </div>
       <Field label={c("phoneNumber")} htmlFor="phone" optional>
         <InternationalPhoneInput
+          {...phoneField}
           id="phone"
           value={fields.phone || undefined}
           onChange={(value) => fields.setPhone(value ?? "")}

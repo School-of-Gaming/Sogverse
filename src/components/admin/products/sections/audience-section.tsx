@@ -2,7 +2,6 @@
 
 import { useTranslations } from "next-intl";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/cn";
 import { Field } from "@/components/ui/field";
 import { TagGlyph } from "@/components/public/products/product-chips";
@@ -11,9 +10,11 @@ import {
   productTagLabelKey,
 } from "@/components/public/products/product-tag";
 import type { ProductTag } from "@/types";
+import { NEW_PRODUCT_AGE_RANGE, ageGateWrites, readAgeGate } from "../age-gate";
 import { FormSection } from "../form-primitives";
 import type { FormState } from "../product-form-state";
 import type { ProductTypeConfig } from "../product-type-config";
+import { AgeGateSlider } from "./age-gate-slider";
 import { RegionLockRadios } from "./region-lock-radios";
 import { SpokenLanguageRadios } from "./spoken-language-radios";
 
@@ -56,7 +57,21 @@ export function AudienceSection({
     {
       flag: "forGamers" as const,
       checked: state.forGamers,
-      apply: (checked: boolean) => setState({ ...state, forGamers: checked }),
+      // A product saved for parents alone has no ages, and the age line has
+      // no blank to draw, so switching gamers on seeds the range a new
+      // product starts with. A range already there (unticked and re-ticked
+      // within the form) is kept.
+      apply: (checked: boolean) =>
+        setState({
+          ...state,
+          forGamers: checked,
+          ...(checked && state.minAge === null
+            ? {
+                minAge: NEW_PRODUCT_AGE_RANGE.min,
+                maxAge: NEW_PRODUCT_AGE_RANGE.max,
+              }
+            : {}),
+        }),
     },
     {
       flag: "forParents" as const,
@@ -127,34 +142,29 @@ export function AudienceSection({
       </Field>
 
       {/* Ages describe the children a product serves, so they are collected
-          only while it serves any. Unticking For gamers takes the fields away
-          without emptying them — the payload builder derives null from the flag
-          — so re-ticking within the same session hands back what was typed.
-          Nothing above these fields moves when they appear or disappear, and
-          the change is the direct result of the click that caused it. */}
+          only while it serves any. Unticking For gamers takes the age line away
+          without emptying the range — the payload builder derives null from the
+          flag — so re-ticking within the same session hands back the range as
+          it was. Nothing above the line moves when it appears or disappears,
+          and the change is the direct result of the click that caused it.
+
+          A change writes only the end it touched: a stored age the line
+          clamped for drawing survives a move of the other end. */}
       {state.forGamers && (
-        <div className="grid grid-cols-2 gap-4">
-          <Field label={t("labels.minAge")} htmlFor="p-min-age">
-            <Input
-              id="p-min-age"
-              type="number"
-              min={0}
-              value={state.minAge}
-              onChange={(e) => setState({ ...state, minAge: e.target.value })}
-              required
-            />
-          </Field>
-          <Field label={t("labels.maxAge")} htmlFor="p-max-age">
-            <Input
-              id="p-max-age"
-              type="number"
-              min={0}
-              value={state.maxAge}
-              onChange={(e) => setState({ ...state, maxAge: e.target.value })}
-              required
-            />
-          </Field>
-        </div>
+        <Field label={t("ageGate.label")}>
+          {({ labelId }) => {
+            const gate = readAgeGate(state);
+            return (
+              <AgeGateSlider
+                gate={gate}
+                labelId={labelId}
+                onChange={(next) =>
+                  setState((s) => ({ ...s, ...ageGateWrites(gate, next) }))
+                }
+              />
+            );
+          }}
+        </Field>
       )}
 
       {/* Region lock — the geographic half of "who may hold a seat", so it sits

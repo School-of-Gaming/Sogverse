@@ -1546,6 +1546,349 @@ describe("proxy", () => {
       );
     });
   });
+
+  // --- The policy's two shapes ------------------------------------------------
+  //
+  // A document that may load the Tag Manager container gets the open policy and
+  // the request header the root layout reads; every other one gets the strict
+  // policy and no header. Consent plays no part: it can be given inside a
+  // document whose policy was already issued.
+
+  describe("the ad scripts scope", () => {
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    function directive(csp: string | null, name: string): string {
+      const entry = (csp ?? "").split("; ").find((d) => d.startsWith(`${name} `));
+      return entry?.slice(name.length + 1) ?? "";
+    }
+
+    async function shapeOf(request: NextRequest) {
+      const response = await proxy(request);
+      const csp = response.headers.get("Content-Security-Policy");
+      return {
+        response,
+        csp,
+        header: request.headers.get("x-ad-scripts"),
+        forwardedCsp: request.headers.get("Content-Security-Policy"),
+      };
+    }
+
+    // Whether a directive's source list admits an https origin, by CSP's host
+    // matching: an exact origin, or `https://*.<domain>`, which matches every
+    // subdomain of <domain> at any depth and never <domain> itself.
+    function allows(sources: readonly string[], origin: string): boolean {
+      const host = new URL(origin).hostname;
+      return sources.some((source) =>
+        source.startsWith("https://*.")
+          ? host.endsWith(source.slice("https://*".length))
+          : source === origin,
+      );
+    }
+
+    // The forwarded request keeps the strict shape whatever the response gets:
+    // Next.js reads only the nonce from it.
+    function expectOpen({ csp, header, forwardedCsp }: Awaited<ReturnType<typeof shapeOf>>) {
+      expect(header).toBe("1");
+      for (const fragment of AD_HOST_FRAGMENTS) {
+        expect(forwardedCsp).not.toContain(fragment);
+      }
+      const img = directive(csp, "img-src").split(" ");
+      const connect = directive(csp, "connect-src").split(" ");
+      const frame = directive(csp, "frame-src").split(" ");
+      const style = directive(csp, "style-src").split(" ");
+
+      // Each vendor's documented pattern, in the vendor's own form, in both
+      // directives a beacon may take. Exact tokens, so a narrower host standing
+      // in for a pattern fails.
+      for (const pattern of [
+        "https://www.googletagmanager.com",
+        "https://*.google-analytics.com",
+        "https://*.google.com",
+        "https://*.g.doubleclick.net",
+        "https://www.googleadservices.com",
+        "https://pagead2.googlesyndication.com",
+        "https://td.doubleclick.net",
+        "https://www.facebook.com",
+        "https://*.reddit.com",
+      ]) {
+        expect(img).toContain(pattern);
+        expect(connect).toContain(pattern);
+      }
+      expect(connect).toContain("https://ad.doubleclick.net");
+      expect(connect).toContain("https://*.redditstatic.com");
+      expect(style).toContain("https://*.redditstatic.com");
+
+      // GA4 sends to the bare analytics.google.com as well as to its regional
+      // subdomains. A CSP wildcard never matches the bare domain, so
+      // *.analytics.google.com alone leaves the first blocked; *.google.com
+      // covers both.
+      for (const origin of [
+        "https://analytics.google.com",
+        "https://region1.analytics.google.com",
+      ]) {
+        expect(allows(img, origin)).toBe(true);
+        expect(allows(connect, origin)).toBe(true);
+      }
+
+      expect(frame).toContain("https://www.googletagmanager.com");
+      expect(frame).toContain("https://td.doubleclick.net");
+      // Meta's pixel posts an event too long for an image address into a
+      // hidden iframe on its own host.
+      expect(frame).toContain("https://www.facebook.com");
+      // The analytics tag's audience sync goes to the visitor's own country's
+      // Google domain, as an image or as a fetch, in Google's *.google.<TLD>
+      // form.
+      for (const pattern of [
+        "https://*.google.fi",
+        "https://*.google.se",
+        "https://*.google.co.uk",
+      ]) {
+        expect(img).toContain(pattern);
+        expect(connect).toContain(pattern);
+      }
+    }
+
+    // No ad platform host in any directive — the hosts are spelled out rather
+    // than read from the proxy, so a host added to the wrong shape fails here.
+    const AD_HOST_FRAGMENTS = [
+      "googletagmanager",
+      "tagmanager.google",
+      "google-analytics",
+      "analytics.google",
+      "googleadservices",
+      "doubleclick",
+      "googlesyndication",
+      // *.google.com and every country's *.google.<tld>.
+      ".google.",
+      "gstatic",
+      "fonts.googleapis",
+      "facebook",
+      "reddit",
+    ];
+
+    function expectStrict({ csp, header, forwardedCsp }: Awaited<ReturnType<typeof shapeOf>>) {
+      expect(header).toBeNull();
+      expect(forwardedCsp).toBe(csp);
+      for (const fragment of AD_HOST_FRAGMENTS) {
+        expect(csp).not.toContain(fragment);
+      }
+    }
+
+    it("opens for an anonymous visitor on a public page", async () => {
+      mockNoUser();
+      const shape = await shapeOf(createNextRequest("/shop"));
+      expect(shape.response.status).toBe(200);
+      expectOpen(shape);
+    });
+
+    it("opens for an anonymous visitor on a translated slug", async () => {
+      mockNoUser();
+      expectOpen(await shapeOf(createNextRequest("/fi/kauppa")));
+    });
+
+    it("opens for a customer on a parent page", async () => {
+      mockUser("customer");
+      // The PIN-unlock cookie is what lets a customer reach `/parent` at all;
+      // without it the session is bounced to the unlock gate first.
+      const shape = await shapeOf(await unlockedCustomerRequest("/parent"));
+      expect(shape.response.status).toBe(200);
+      expectOpen(shape);
+    });
+
+    it("opens for a PIN-unlocked customer without reading the profile", async () => {
+      mockUser("gamer");
+      // The profile would say gamer, but a valid unlock cookie settles the
+      // role as customer before the profile is read.
+      const shape = await shapeOf(await unlockedCustomerRequest("/shop"));
+      expect(mockProfileQuery).not.toHaveBeenCalled();
+      expectOpen(shape);
+    });
+
+    it.each([
+      ["gamer", "/gamer"],
+      ["admin", "/admin"],
+      ["gedu", "/gedu"],
+    ])("stays strict for a %s, on their own dashboard", async (role, path) => {
+      mockUser(role);
+      const shape = await shapeOf(createNextRequest(path));
+      expect(shape.response.status).toBe(200);
+      expectStrict(shape);
+    });
+
+    it.each(["gamer", "admin", "gedu"])(
+      "stays strict for a %s on a public page",
+      async (role) => {
+        mockUser(role);
+        expectStrict(await shapeOf(createNextRequest("/shop")));
+      },
+    );
+
+    it("stays strict for a signed-in session whose role cannot be read", async () => {
+      mockGetClaims.mockResolvedValue({
+        data: { claims: { sub: TEST_USER_ID, session_id: TEST_SESSION_ID } },
+        error: null,
+      });
+      mockProfileQuery.mockResolvedValue({ data: null, error: { message: "down" } });
+      const shape = await shapeOf(createNextRequest("/shop"));
+      expect(shape.response.status).toBe(200);
+      expectStrict(shape);
+    });
+
+    it("stays strict for an anonymous visitor on a token page", async () => {
+      mockNoUser();
+      const shape = await shapeOf(createNextRequest("/en/reset-pin?token=x"));
+      expect(shape.response.status).toBe(200);
+      expectStrict(shape);
+    });
+
+    it("stays strict on a sign-in page whose redirect names a token page", async () => {
+      mockNoUser();
+      const redirect = encodeURIComponent("/en/link-discord?token=x");
+      expectStrict(await shapeOf(createNextRequest(`/en/login?redirect=${redirect}`)));
+    });
+
+    it("stays strict for an API request", async () => {
+      mockNoUser();
+      expectStrict(await shapeOf(createNextRequest("/api/some-endpoint")));
+    });
+
+    it("keeps the strict policy on a redirect issued before the role is read", async () => {
+      // The bare-path ladder answers ahead of the role lookup.
+      mockNoUser();
+      const shape = await shapeOf(createBareRequest("/shop"));
+      expect(shape.response.status).toBe(307);
+      expectStrict(shape);
+    });
+
+    it("deletes a browser-supplied x-ad-scripts header on a strict request", async () => {
+      mockUser("gamer");
+      const request = createNextRequest("/gamer", undefined, { "x-ad-scripts": "1" });
+      const shape = await shapeOf(request);
+      expectStrict(shape);
+      expect(shape.response.headers.get("x-middleware-request-x-ad-scripts")).toBeNull();
+    });
+
+    it("deletes a browser-supplied x-ad-scripts header on a token page", async () => {
+      mockNoUser();
+      const request = createNextRequest("/en/reset-pin?token=x", undefined, {
+        "x-ad-scripts": "1",
+      });
+      expectStrict(await shapeOf(request));
+    });
+
+    // `Sec-Fetch-Dest` is the browser's statement of what a response is for.
+    // A policy governs only the document it arrives with, so a fetched response
+    // (the router's navigations and prefetches send `empty`) keeps the strict
+    // one; every other value, and none at all, is treated as a document. The
+    // cases above send no header and pin the absent case.
+    describe("the request's fetch destination", () => {
+      function withDest(path: string, dest: string) {
+        return createNextRequest(path, undefined, { "sec-fetch-dest": dest });
+      }
+
+      it.each(["document", "iframe"])(
+        "opens for an eligible viewer and page on a %s request",
+        async (dest) => {
+          mockNoUser();
+          const shape = await shapeOf(withDest("/shop", dest));
+          expect(shape.response.status).toBe(200);
+          expectOpen(shape);
+        },
+      );
+
+      it("keeps the response strict on a fetch, and still tells the layout the page may carry the ad scripts", async () => {
+        mockNoUser();
+        const shape = await shapeOf(withDest("/shop", "empty"));
+        expect(shape.response.status).toBe(200);
+        expect(shape.header).toBe("1");
+        expect(shape.forwardedCsp).toBe(shape.csp);
+        for (const fragment of AD_HOST_FRAGMENTS) {
+          expect(shape.csp).not.toContain(fragment);
+        }
+      });
+
+      it.each(["empty", "document"])(
+        "stays strict for a gamer on a %s request",
+        async (dest) => {
+          mockUser("gamer");
+          expectStrict(await shapeOf(withDest("/shop", dest)));
+        },
+      );
+
+      it.each(["empty", "document"])(
+        "stays strict on a token page on a %s request",
+        async (dest) => {
+          mockNoUser();
+          expectStrict(await shapeOf(withDest("/en/reset-pin?token=x", dest)));
+        },
+      );
+    });
+
+    describe("in production", () => {
+      beforeEach(() => {
+        vi.stubEnv("NODE_ENV", "production");
+      });
+
+      it("adds 'unsafe-eval' to the open policy and keeps the nonce", async () => {
+        mockNoUser();
+        const { csp } = await shapeOf(createNextRequest("/shop"));
+        const scriptSrc = directive(csp, "script-src");
+        expect(scriptSrc).toMatch(/'nonce-[^']+'/);
+        expect(scriptSrc).toContain("'strict-dynamic'");
+        expect(scriptSrc).toContain("'unsafe-eval'");
+        expect(scriptSrc).not.toContain("'unsafe-inline'");
+      });
+
+      it("leaves 'unsafe-eval' out of the strict policy", async () => {
+        mockUser("gamer");
+        const shape = await shapeOf(createNextRequest("/gamer"));
+        const scriptSrc = directive(shape.csp, "script-src");
+        expect(scriptSrc).toMatch(/'nonce-[^']+'/);
+        expect(scriptSrc).toContain("'strict-dynamic'");
+        expect(scriptSrc).not.toContain("'unsafe-eval'");
+        expectStrict(shape);
+      });
+
+      it("names, in the open policy, the nonce the SSR pipeline reads", async () => {
+        mockNoUser();
+        const request = createNextRequest("/shop");
+        const response = await proxy(request);
+        const nonce = request.headers.get("x-nonce");
+        expect(response.headers.get("Content-Security-Policy")).toContain(
+          `'nonce-${nonce}'`,
+        );
+      });
+
+      it("forwards the strict policy, with the response's nonce, beside the open one", async () => {
+        mockNoUser();
+        const shape = await shapeOf(createNextRequest("/shop"));
+        expectOpen(shape);
+        const responseScriptSrc = directive(shape.csp, "script-src");
+        const forwardedScriptSrc = directive(shape.forwardedCsp, "script-src");
+        expect(forwardedScriptSrc).not.toContain("'unsafe-eval'");
+        expect(forwardedScriptSrc).toContain(`'nonce-${shape.response.headers.get("x-middleware-request-x-nonce")}'`);
+        expect(forwardedScriptSrc.match(/'nonce-[^']+'/)?.[0]).toBe(
+          responseScriptSrc.match(/'nonce-[^']+'/)?.[0],
+        );
+        // What Next.js is handed, not only the mutated request object.
+        expect(
+          shape.response.headers.get("x-middleware-request-content-security-policy"),
+        ).toBe(shape.forwardedCsp);
+      });
+
+      it("names the SSR pipeline's nonce in the strict policy a fetch gets", async () => {
+        mockNoUser();
+        const request = createNextRequest("/shop", undefined, { "sec-fetch-dest": "empty" });
+        const shape = await shapeOf(request);
+        const scriptSrc = directive(shape.csp, "script-src");
+        expect(scriptSrc).toContain(`'nonce-${request.headers.get("x-nonce")}'`);
+        expect(scriptSrc).not.toContain("'unsafe-eval'");
+        expect(shape.header).toBe("1");
+      });
+    });
+  });
   // --- One string, matched by both ends -------------------------------------
   //
   // Next hands the proxy a pathname still percent-encoded; next-intl's

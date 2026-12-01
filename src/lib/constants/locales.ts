@@ -25,12 +25,13 @@
 //
 // Adding a locale is a checklist, not a one-liner: `LOCALE_CONFIG` entry → flag
 // registration → messages loader → the `messages/<code>/` directory → a slug
-// column in the pathnames map → the indexed-or-not decision → phone-country
-// decision. The full checklist lives in src/i18n/CLAUDE.md ("Adding a locale").
+// column in the pathnames map → the indexed-or-not decision → the phone
+// field's country names and listed-first countries. The full checklist lives in src/i18n/CLAUDE.md ("Adding a locale").
 // The translation-completeness CI script discovers each locale directory under
 // `messages/` on its own and needs no edit.
 
 import type Stripe from "stripe";
+import type { Labels } from "react-phone-number-input";
 import type { FlagCountry } from "@/components/ui/flags";
 
 /**
@@ -70,6 +71,12 @@ interface LocaleDefinition {
    * (`en-us` → `"en-US"`).
    */
   formatting: string;
+  /**
+   * The phone-number field's translated country names, from the field
+   * library's own label files, or `null` for the library's built-in English
+   * names. A loader, so a page loads only its own locale's file.
+   */
+  phoneCountryNames: (() => Promise<{ default: Labels }>) | null;
 }
 
 /**
@@ -119,6 +126,7 @@ export const LOCALE_CONFIG = {
     country: "GB",
     stripe: "en",
     formatting: "en-GB",
+    phoneCountryNames: null,
   },
   fi: {
     label: "Finnish",
@@ -126,6 +134,7 @@ export const LOCALE_CONFIG = {
     country: "FI",
     stripe: "fi",
     formatting: "fi",
+    phoneCountryNames: () => import("react-phone-number-input/locale/fi.json"),
   },
   sv: {
     label: "Swedish",
@@ -133,6 +142,7 @@ export const LOCALE_CONFIG = {
     country: "SE",
     stripe: "sv",
     formatting: "sv",
+    phoneCountryNames: () => import("react-phone-number-input/locale/sv.json"),
   },
   fr: {
     label: "French",
@@ -140,6 +150,7 @@ export const LOCALE_CONFIG = {
     country: "FR",
     stripe: "fr",
     formatting: "fr",
+    phoneCountryNames: () => import("react-phone-number-input/locale/fr.json"),
   },
   // Klingon stays last — see the ordering rule on SUPPORTED_LOCALES.
   tlh: {
@@ -149,6 +160,7 @@ export const LOCALE_CONFIG = {
     stripe: "auto",
     // Klingon formats its dates, clocks and lists as English.
     formatting: "en-GB",
+    phoneCountryNames: null,
   },
 } as const satisfies Record<SupportedLocale, LocaleDefinition>;
 
@@ -274,23 +286,22 @@ export function isSupportedLocale(value: unknown): value is SupportedLocale {
 }
 
 /**
- * Validate a user-supplied locale value and fall back to a default. Use this
- * when reading `profiles.locale` or a locale from a request body — it narrows
- * `unknown` to `SupportedLocale` in one step without per-call-site casts.
+ * Validate a user-supplied locale value and fall back to `DEFAULT_LOCALE`. Use
+ * this when reading `profiles.locale` or a locale from a request body — it
+ * narrows `unknown` to `SupportedLocale` in one step without per-call-site
+ * casts.
  *
- * For multi-source resolution with Accept-Language fallback, don't use this —
- * inline the chain (see src/app/api/auth/forgot-password/route.ts).
+ * Where a request's `Accept-Language` should be tried before English, don't use
+ * this: narrow with `isSupportedLocale` and fall through to
+ * `detectLocaleFromHeader` at the call site.
  */
-export function resolveLocale(
-  value: unknown,
-  fallback: SupportedLocale = DEFAULT_LOCALE,
-): SupportedLocale {
-  return isSupportedLocale(value) ? value : fallback;
+export function resolveLocale(value: unknown): SupportedLocale {
+  return isSupportedLocale(value) ? value : DEFAULT_LOCALE;
 }
 
 /**
  * The Stripe locale to render Stripe's own chrome in, for a locale value we do
- * not trust yet (a nullable `profiles.locale`, a resolved request locale).
+ * not trust yet (a stored `profiles.locale`, a resolved request locale).
  *
  * Anything we don't recognise — including a locale Stripe has no translation
  * for — becomes `"auto"`, which tells Stripe to read the browser's

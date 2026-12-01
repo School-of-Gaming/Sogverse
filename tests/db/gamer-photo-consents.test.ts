@@ -10,6 +10,7 @@ import {
 } from "./helpers";
 import { TEST_IDS, TEST_CREDENTIALS } from "./constants";
 import { createTestProduct, deleteTestProducts, eraseParticipations } from "./product-helpers";
+import { seedAssignment } from "./assignment-helpers";
 
 /**
  * Gamer photo consents: the marketing-consent system with the
@@ -176,12 +177,7 @@ describe("gamer photo consents", () => {
       });
     expect(group.error).toBeNull();
 
-    const assignment = await admin.from("gedu_group_assignments").insert({
-      group_id: GROUP_TAUGHT,
-      gedu_id: TEST_IDS.GEDU,
-      product_id: PRODUCT_TAUGHT,
-    });
-    expect(assignment.error).toBeNull();
+    await seedAssignment(admin, { groupId: GROUP_TAUGHT, geduId: TEST_IDS.GEDU, productId: PRODUCT_TAUGHT });
 
     const seat = await admin.from("participations").insert({
       product_id: PRODUCT_TAUGHT,
@@ -216,7 +212,7 @@ describe("gamer photo consents", () => {
       email: "photo-outsider@gamer.sogverse.internal",
       password: "testpassword123",
       email_confirm: true,
-      user_metadata: { first_name: "Outsider", last_name: "Child" },
+      user_metadata: { first_name: "Outsider", last_name: "Child", locale: "en" },
     });
     expect(created.error).toBeNull();
     const userId = created.data.user!.id;
@@ -587,7 +583,7 @@ describe("gamer photo consents", () => {
           .from("participations")
           .update({
             status: "ended",
-            ended_at: new Date().toISOString(),
+            ended_at: "2020-01-01T00:00:00Z",
             end_reason: "admin_removed",
           })
           .eq("group_id", GROUP_TAUGHT)

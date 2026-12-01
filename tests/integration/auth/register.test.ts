@@ -82,6 +82,13 @@ vi.mock("@/lib/ad-conversions.server", () => ({
   reportAdConversion: (...args: unknown[]) => mockReportAdConversion(...args),
 }));
 
+// The new account is read back by its own module; here only which client and
+// id the route hands it, and that its answer is what the report carries.
+const mockReadAdProfile = vi.fn();
+vi.mock("@/lib/ad-account.server", () => ({
+  readAdProfile: (...args: unknown[]) => mockReadAdProfile(...args),
+}));
+
 // The product a sign-up started from is resolved by its own module, unit-tested
 // beside it; here only what the route hands it and does with its answer.
 const mockSignUpProductFor = vi.fn();
@@ -146,6 +153,17 @@ import { asObject } from "../../helpers/json";
 const NEW_USER_ID = "88888888-8888-4888-8888-888888888888";
 const LOCATION_ID = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
 
+/** The new account as the read-back answers it. */
+const NEW_ACCOUNT = {
+  id: NEW_USER_ID,
+  email: "parent@example.test",
+  phone: "358401234567",
+  firstName: "Marja",
+  lastName: "Virtanen",
+  city: "Espoo",
+  countryCode: "FI",
+};
+
 const validBody = {
   email: "parent@example.test",
   password: "a-long-enough-password",
@@ -181,7 +199,7 @@ function registerRequestWithConsent(
     marketing: boolean;
   },
   body: unknown = validBody,
-  version = 1,
+  version = 2,
   attribution = "",
 ): Request {
   const value = encodeURIComponent(
@@ -229,6 +247,10 @@ describe("POST /api/auth/register", () => {
     vi.clearAllMocks();
     deferred.length = 0;
     mockSignUpProductFor.mockResolvedValue(undefined);
+    mockReadAdProfile.mockResolvedValue({
+      role: "customer",
+      account: NEW_ACCOUNT,
+    });
     mockCreateUser.mockResolvedValue({
       data: { user: { id: NEW_USER_ID, email: "parent@example.test" } },
       error: null,
@@ -348,9 +370,15 @@ describe("POST /api/auth/register", () => {
     const [request, conversion, account] =
       mockReportAdConversion.mock.calls[0];
     expect(request).toBeInstanceOf(Request);
-    // The id and address of the account this request just created, the address
-    // as GoTrue stored it.
-    expect(account).toEqual({ id: NEW_USER_ID, email: "parent@example.test" });
+    // The account this request just created, read back whole with the
+    // service role — no session exists yet to read it with.
+    expect(mockReadAdProfile).toHaveBeenCalledWith(
+      expect.objectContaining({
+        auth: expect.objectContaining({ admin: expect.anything() }),
+      }),
+      NEW_USER_ID,
+    );
+    expect(account).toEqual(NEW_ACCOUNT);
     // A bare account is a lead — someone reachable who has committed to
     // nothing — and the page it happened on is the registration form, stated
     // rather than taken from this route's own URL.
@@ -466,12 +494,12 @@ describe("POST /api/auth/register", () => {
     expect(deferred).toHaveLength(0);
   });
 
-  // The trigger reads first_name/last_name (and the five utm_* keys) straight
-  // out of this bag, so the shape is a contract with the database, not a
-  // detail. The two inert keys are kept because the Supabase Auth dashboard
-  // shows display_name and because a reader of the metadata should see what
-  // they saw before this moved off the browser.
-  it("sends the same signup metadata the browser used to send", async () => {
+  // The trigger reads first_name/last_name/locale (and the five utm_* keys)
+  // straight out of this bag, so the shape is a contract with the database,
+  // not a detail. The two inert keys are kept because the Supabase Auth
+  // dashboard shows display_name and because a reader of the metadata should
+  // see what they saw before this moved off the browser.
+  it("sends the signup metadata the profile trigger reads", async () => {
     await POST(registerRequest(validBody));
 
     expect(signupMetadata()).toEqual({
@@ -479,6 +507,7 @@ describe("POST /api/auth/register", () => {
       last_name: "Virtanen",
       display_name: "Marja Virtanen",
       role: "customer",
+      locale: "en",
     });
   });
 
@@ -513,7 +542,6 @@ describe("POST /api/auth/register", () => {
     expect(mockProfileUpdate).toHaveBeenCalledWith({
       row: {
         home_location_id: LOCATION_ID,
-        locale: "en",
         registration_marketing_consent: false,
       },
       column: "id",
@@ -596,7 +624,7 @@ describe("POST /api/auth/register", () => {
   });
 
   it("passes valid utm values through to the signup metadata when marketing consent was granted", async () => {
-    await POST(registerRequestWithConsent(GRANTED, validBody, 1, ATTRIBUTION));
+    await POST(registerRequestWithConsent(GRANTED, validBody, 2, ATTRIBUTION));
 
     const metadata = signupMetadata();
     expect(metadata.utm_source).toBe("Lynx");
@@ -701,7 +729,7 @@ describe("POST /api/auth/register", () => {
       registerRequestWithConsent(
         GRANTED,
         validBody,
-        1,
+        2,
         attributionCookie({ source: "=SUM(A1)", campaign: "lynx-summer-a" }),
       ),
     );
@@ -751,7 +779,7 @@ describe("POST /api/auth/register", () => {
     expect(response.status).toBe(200);
     expect(mockProfileUpdate).toHaveBeenCalledTimes(1);
     expect(mockProfileUpdate.mock.calls[0][0]).toEqual({
-      row: { locale: "en", registration_marketing_consent: true },
+      row: { registration_marketing_consent: true },
       column: "id",
       value: NEW_USER_ID,
     });
@@ -994,23 +1022,19 @@ describe("POST /api/auth/register", () => {
     expect(htmlContent).toContain(`${SITE_ORIGIN}/settings`);
   });
 
-  // The persisted locale is what a browserless sender consults later: without
-  // it, the Stripe webhook's confirmation mail for this parent falls through
-  // Accept-Language on Stripe's own request and lands on English.
-  it("persists the registration locale onto the profile", async () => {
+  // The trigger stores the locale from the signup metadata, and refuses the
+  // account without one — so it travels with the create, never as a second
+  // write after it.
+  it("creates the account with the registration locale in its signup metadata", async () => {
     const response = await POST(registerRequest({ ...validBody, locale: "fi" }));
 
     expect(response.status).toBe(200);
-    expect(mockProfileUpdate).toHaveBeenCalledWith({
-      row: { locale: "fi", registration_marketing_consent: false },
-      column: "id",
-      value: NEW_USER_ID,
-    });
+    expect(signupMetadata().locale).toBe("fi");
+    expect(mockProfileUpdate.mock.calls[0][0].row).not.toHaveProperty("locale");
   });
 
-  it("writes only the marketing answer when neither locale nor location was sent", async () => {
-    const { locale: _omitted, ...noLocale } = validBody;
-    const response = await POST(registerRequest(noLocale));
+  it("writes only the marketing answer when no location was sent", async () => {
+    const response = await POST(registerRequest(validBody));
 
     expect(response.status).toBe(200);
     expect(mockProfileUpdate).toHaveBeenCalledWith({
@@ -1029,21 +1053,12 @@ describe("POST /api/auth/register", () => {
     expect(subject).not.toBe("Welcome to School of Gaming");
   });
 
-  it("falls back to Accept-Language when the body names no locale", async () => {
+  it("returns 400 for a body naming no locale, before an account exists", async () => {
     const { locale: _omitted, ...noLocale } = validBody;
-    const request = new Request("http://localhost:3000/api/auth/register", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Accept-Language": "fi-FI,fi;q=0.9",
-      },
-      body: JSON.stringify(noLocale),
-    });
+    const response = await POST(registerRequest(noLocale));
 
-    await POST(request);
-
-    const { subject } = mockSendTransactionalEmail.mock.calls[0][0];
-    expect(subject).not.toBe("Welcome to School of Gaming");
+    expect(response.status).toBe(400);
+    expect(mockCreateUser).not.toHaveBeenCalled();
   });
 
   // Regression guard: the emailed link carries a signed token, so an origin

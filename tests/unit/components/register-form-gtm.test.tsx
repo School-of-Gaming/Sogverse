@@ -23,8 +23,8 @@ import { mockSupabaseClient } from "../../setup";
  * pushes nothing here. There is no event to assert on, which is the point — if
  * the push ever appears on that form, it was copied across from this one.
  *
- * As everywhere else, the transport is not the subject: whether a container was
- * ever armed is `pushGtmEvent`'s decision and has its own coverage.
+ * As everywhere else, the transport is not the subject: whether the gate is
+ * open is `useAdEventPush`'s decision and has its own coverage.
  */
 
 vi.mock("next-intl", () => ({
@@ -59,8 +59,12 @@ vi.mock("@/components/locations/home-location-field", () => ({
 }));
 
 const pushed = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/gtm", () => ({
-  pushGtmEvent: (event: unknown) => pushed(event),
+const gate = vi.hoisted(() => ({ isOpen: true }));
+vi.mock("@/components/consent/google-tag-manager", () => ({
+  useAdEventPush: () => ({
+    isOpen: gate.isOpen,
+    push: (event: unknown) => pushed(event),
+  }),
 }));
 
 // Which product a redirect names is that helper's own subject; here it is only
@@ -71,6 +75,7 @@ vi.mock("@/lib/gtm-sign-up", () => ({
 }));
 
 import { RegisterForm } from "@/components/auth/register-form";
+import { NO_COUNTRY_PHONE_FIELD } from "../../mocks/phone-field";
 import { ROUTES } from "@/lib/constants/routes";
 
 const UUID =
@@ -86,7 +91,7 @@ const mockFetch = vi.fn();
 
 /** A rendered form with every required answer already given. */
 function renderForm({ acceptTerms = true }: { acceptTerms?: boolean } = {}) {
-  const view = render(<RegisterForm redirect={null} />);
+  const view = render(<RegisterForm redirect={null} phoneField={NO_COUNTRY_PHONE_FIELD} />);
 
   function fill(id: string, value: string) {
     const input = view.container.querySelector<HTMLInputElement>(`#${id}`);
@@ -132,6 +137,7 @@ beforeEach(() => {
   );
   mockSupabaseClient.auth.signInWithPassword.mockResolvedValue({ error: null });
   signUpProduct.mockResolvedValue(null);
+  gate.isOpen = true;
 });
 
 describe("a parent account that now exists", () => {
@@ -178,6 +184,17 @@ describe("a parent account that now exists", () => {
       event: "sign_up",
       ecommerce: product,
     });
+  });
+
+  // A read for a push nothing would take is skipped.
+  it("reads no product while the advertising gate is shut", async () => {
+    gate.isOpen = false;
+    const form = renderForm();
+
+    await form.submit();
+
+    expect(signUpProduct).not.toHaveBeenCalled();
+    expect(pushed.mock.calls[0][0]).toMatchObject({ ecommerce: null });
   });
 
   it("sends a fresh id with every attempt", async () => {

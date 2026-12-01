@@ -135,7 +135,11 @@ Each one exists to make the posture above hold by construction rather than by me
   bare path is a detector that redirects. Alternates and canonicals are per page, built
   from the pathnames map, never from a hand-written slug. Klingon is excluded from
   `hreflang` and the sitemap and serves `noindex`. All of it is specified in
-  `src/i18n/CLAUDE.md`, "Metadata, cards and crawlers".
+  `src/i18n/CLAUDE.md`, "Metadata, cards and crawlers". **Googlebot gets them inside
+  `<head>`**: Next streams a per-request page's metadata after the head to every client
+  but the bots on its `htmlLimitedBots` list, its default list leaves Googlebot off, and
+  Google ignores a canonical or `hreflang` outside the head, so `next.config.ts` extends
+  the default with Googlebot.
 - **`noindex` is always a tag, never a `robots.txt` disallow.** A disallowed URL is never
   fetched, so the tag is never read, and the bare URL can still be indexed off an
   external link. Allowing the crawl and serving the tag is what deindexes.
@@ -183,7 +187,8 @@ Each one exists to make the posture above hold by construction rather than by me
   shown above the page, its last step the page's canonical — and on each
   promoted product page a `Course` for a club — one `CourseInstance`
   whose weekly `courseSchedule` is the club's slots in its own timezone — or an `Event`
-  for a camp or an event, naming the `Organization` as provider or organizer. A product
+  for a camp or an event, naming the `Organization` as provider, or as organizer and
+  performer of an `Event` that is always `EventScheduled`. A product
   block states the price but never seats or availability: those are live, and a stale
   "available" in a search result is worse than none. A club whose page shows no short
   description emits no `Course`. Google retired its Course info rich result in 2025, so the

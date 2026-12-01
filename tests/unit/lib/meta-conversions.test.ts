@@ -1,11 +1,16 @@
+import { createHash } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import { SITE_HOST, SITE_ORIGIN } from "../../mocks/site-origin";
+import { NO_AD_ACCOUNT, type AdAccount } from "@/lib/ad-identity";
 import {
   CONSENT_COOKIE_NAME,
   serialiseConsent,
   type ConsentState,
 } from "@/lib/consent";
-import type { MetaProductDetails } from "@/lib/marketing-events";
+import type {
+  MetaProductDetails,
+  PurchasedProductDetails,
+} from "@/lib/marketing-events";
 import { reportMetaConversion } from "@/lib/meta-conversions.server";
 import { UTM_COOKIE_NAME } from "@/lib/utm";
 import { asObject } from "../../helpers/json";
@@ -26,11 +31,11 @@ import { asObject } from "../../helpers/json";
  * client-side gate could slip, and this one cannot.
  *
  * **The body is the privacy policy, in JSON.** The user agent, the IP, Meta's
- * own two cookies, and the parent's email and account id as SHA-256 hashes —
- * never the address or the id itself. No name and nothing about a child. A
- * field appearing here that this file does not assert on is a field nobody
- * promised. An enrolment adds its outcome and the product it was for —
- * facts about the product, asserted whole.
+ * own two cookies, and the parent's email, phone, names, home town, country
+ * and account id as SHA-256 hashes — never the values themselves. Nothing
+ * about a child. A field appearing here that this file does not assert on is a
+ * field nobody promised. An enrolment adds its outcome and the product it was
+ * for — facts about the product, asserted whole.
  */
 
 const PIXEL_ID = "1234567890";
@@ -52,8 +57,12 @@ const EVENT_ID = "3f2b7c1e-9a4d-4e8b-b6c5-0d1e2f3a4b5c";
 
 const PARENT_ID = "6f1c2a4e-3b5d-4c7e-8f90-1a2b3c4d5e6f";
 
-/** The parent the request acts as. */
-const PARENT = { id: PARENT_ID, email: "parent.example@sogverse.test" };
+/** The parent the request acts as, with nothing on file but the two keys. */
+const PARENT: AdAccount = {
+  ...NO_AD_ACCOUNT,
+  id: PARENT_ID,
+  email: "parent.example@sogverse.test",
+};
 
 /** SHA-256 of `parent.example@sogverse.test`, as lowercase hex. */
 const PARENT_EMAIL_SHA256 =
@@ -278,7 +287,7 @@ describe("reportMetaConversion — the request", () => {
     await reportMetaConversion(
       request(),
       { event: "account_created", sourcePath: "/register", eventId: EVENT_ID },
-      { id: PARENT_ID, email: "  Parent.Example@Sogverse.TEST \n" },
+      { ...PARENT, email: "  Parent.Example@Sogverse.TEST \n" },
     );
 
     expect(asObject(sentEvent().user_data).em).toEqual([PARENT_EMAIL_SHA256]);
@@ -307,6 +316,43 @@ describe("reportMetaConversion — the request", () => {
     expect(console.error).not.toHaveBeenCalled();
   });
 
+  // Every customer-information parameter the account holds, each normalised
+  // the way Meta documents and hashed — the expected digests are of the
+  // normalised strings written out by hand, not of anything the code built.
+  it("sends every detail of the account, normalised and hashed, in arrays", async () => {
+    const sha256 = (value: string) =>
+      createHash("sha256").update(value).digest("hex");
+    await reportMetaConversion(
+      request(),
+      { event: "page_view", sourcePath: "/fi/parent", eventId: EVENT_ID },
+      {
+        id: PARENT_ID,
+        email: "parent.example@sogverse.test",
+        phone: "358401234567",
+        firstName: "Anna-Liisa",
+        lastName: "O'Brien",
+        city: "Mäntsälä Town",
+        countryCode: "FI",
+      },
+    );
+
+    expect(sentEvent().user_data).toEqual({
+      client_user_agent: "Mozilla/5.0 (test)",
+      em: [PARENT_EMAIL_SHA256],
+      ph: [sha256("358401234567")],
+      fn: [sha256("annaliisa")],
+      ln: [sha256("obrien")],
+      ct: [sha256("mäntsälätown")],
+      country: [sha256("fi")],
+      external_id: [PARENT_ID_SHA256],
+    });
+
+    const sent = String(fetchMock.mock.calls[0][1].body).toLowerCase();
+    for (const plain of ["358401234567", "anna", "brien", "mäntsälä", '"fi"']) {
+      expect(sent).not.toContain(plain);
+    }
+  });
+
   // `external_id` is the hash of the parent's own account id, in an array —
   // the expected value is the digest of the id, computed independently.
   it("sends the account id as a SHA-256 hash under `external_id`", async () => {
@@ -331,7 +377,7 @@ describe("reportMetaConversion — the request", () => {
     await reportMetaConversion(
       request(),
       { event: "account_created", sourcePath: "/register", eventId: EVENT_ID },
-      { id, email: PARENT.email },
+      { ...PARENT, id },
     );
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -350,7 +396,7 @@ describe("reportMetaConversion — the request", () => {
     await reportMetaConversion(
       request(),
       { event: "account_created", sourcePath: "/register", eventId: EVENT_ID },
-      { id: null, email },
+      { ...NO_AD_ACCOUNT, email },
     );
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -410,6 +456,47 @@ describe("reportMetaConversion — the request", () => {
     expect(sentEvent().custom_data).toEqual({
       outcome: "enrolled",
       ...PRODUCT,
+    });
+  });
+
+  // A paid seat's purchase: Meta's `Purchase`, which requires the value and
+  // the currency, under the booking's id, naming the parent.
+  it("reports a purchase as Purchase with its value and currency, under its id, naming the parent", async () => {
+    const BOOKING_ID = "55555555-5555-4555-8555-555555555555";
+    const priced: PurchasedProductDetails["meta"] = {
+      ...PRODUCT,
+      value: 49,
+      currency: "EUR",
+    };
+
+    await reportMetaConversion(
+      request(),
+      {
+        event: "purchase",
+        product: priced,
+        sourcePath: "/fi/kauppa/vahvistus?session_id=cs_test_abc",
+        eventId: BOOKING_ID,
+      },
+      PARENT,
+    );
+
+    const event = sentEvent();
+    expect(event.event_name).toBe("Purchase");
+    expect(event.event_id).toBe(BOOKING_ID);
+    expect(event.event_source_url).toBe(
+      `${SITE_ORIGIN}/fi/kauppa/vahvistus?session_id=cs_test_abc`,
+    );
+    expect(event.custom_data).toEqual({
+      content_ids: ["abc-123"],
+      content_type: "product",
+      content_name: "Roblox Studio Club",
+      content_category: "roblox_studio",
+      value: 49,
+      currency: "EUR",
+    });
+    expect(asObject(event.user_data)).toMatchObject({
+      em: [PARENT_EMAIL_SHA256],
+      external_id: [PARENT_ID_SHA256],
     });
   });
 

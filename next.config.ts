@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import type { NextConfig } from "next";
+import { HTML_LIMITED_BOT_UA_RE } from "next/dist/shared/lib/router/utils/html-bots";
 import createNextIntlPlugin from "next-intl/plugin";
 import { CATALOGUE_IMAGE_PURPOSES } from "./src/lib/images/catalogue-image-purposes";
 import { IMAGE_PURPOSES } from "./src/lib/images/image-purposes";
@@ -110,6 +111,14 @@ const nextConfig: NextConfig = {
   // instructions committed to the repo. Left on, the block reappears in
   // `git status` after every `next dev` and rewrites itself on every upgrade.
   agentRules: false,
+  // A page whose metadata is computed per request sends that metadata after
+  // `<head>` has gone out, except to the bots on this list, which get it inside
+  // `<head>`. Next's own list leaves Googlebot off, trusting it to run the page's
+  // scripts first, but Google reads `rel="canonical"` and `hreflang` only from
+  // `<head>`: Search Console reported product pages as declaring no canonical
+  // at all (URL Inspection, 2026-11-30). So the list is Next's default plus
+  // Googlebot, extended rather than copied so it follows Next's own updates.
+  htmlLimitedBots: new RegExp(`${HTML_LIMITED_BOT_UA_RE.source}|Googlebot`, "i"),
   // `next dev` serves its scripts to `localhost` only, and a page opened on any
   // other host loads without them, so a form on it submits as a plain GET. The
   // MCP OAuth flow against a local stack lands on `127.0.0.1` — the address the

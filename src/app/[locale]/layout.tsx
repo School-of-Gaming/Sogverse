@@ -17,6 +17,8 @@ import { isSupportedLocale, resolveLocale, toDetectedLocale } from "@/lib/consta
 import { ogCardImage } from "@/lib/og/card-metadata";
 import { SITE_TITLE_TEMPLATE } from "@/lib/metadata/site-title";
 import { getServerConsent } from "@/lib/consent.server";
+import { AD_SCRIPTS_HEADER } from "@/lib/ad-tracking-scope";
+import type { DocumentAdScripts } from "@/lib/gtm";
 import { JsonLd } from "@/components/seo/json-ld";
 import { siteJsonLd } from "@/lib/seo/organization";
 import {
@@ -142,6 +144,21 @@ export async function generateMetadata({
   };
 }
 
+/**
+ * The document's grant for the advertising scripts, from the request headers
+ * the proxy sets: `null` unless it set `x-ad-scripts`. The proxy sets the nonce
+ * on every request, so a grant without one is a broken proxy, not a document
+ * to serve without its container.
+ */
+function documentAdScripts(requestHeaders: Headers): DocumentAdScripts | null {
+  if (requestHeaders.get(AD_SCRIPTS_HEADER) !== "1") return null;
+  const nonce = requestHeaders.get("x-nonce");
+  if (nonce === null) {
+    throw new Error("The proxy granted the ad scripts without a CSP nonce");
+  }
+  return { nonce };
+}
+
 export default async function LocaleLayout({
   children,
   params,
@@ -201,6 +218,13 @@ export default async function LocaleLayout({
   // client render carry the same set of optional scripts — a client-only read
   // would mount (or unmount) a third-party script at hydration.
   const initialConsent = await getServerConsent();
+  // Whether the proxy issued this document for the advertising scripts: it
+  // sets the header only when the viewer may be tracked and the address
+  // carries no token, and gives exactly those documents the CSP the scripts
+  // need. The browser's gate never loads them in a document without it. The
+  // container's script element carries this request's nonce, which Tag Manager
+  // hands on to the inline scripts its Custom HTML tags add.
+  const adScripts = documentAdScripts(requestHeaders);
   // Strip server-only namespaces (email, metadata) from the client bundle.
   // Server components access full messages via getTranslations() directly.
   const { email: _email, metadata: _metadata, ...clientMessages } =
@@ -235,9 +259,14 @@ export default async function LocaleLayout({
           initialNow={initialNow}
           initialUtm={initialUtm}
           initialConsent={initialConsent}
+          adScripts={adScripts}
           detectedLocale={detectedLocale}
           messages={clientMessages}
         >
+          {/* Ahead of the page, so its page-view effect runs before the page's
+              own effects: a product page reports the page view before the
+              product view. It renders nothing. */}
+          <GoogleTagManager />
           {/* Header rendering is owned by each route group's layout — that's
               how a group can vary what sits around the header (the (voice)
               group renders the standard one with no footer, the (preview)
@@ -262,7 +291,6 @@ export default async function LocaleLayout({
               nothing already painted moves when it appears or goes. */}
           <ConsentBanner />
           <AnalyticsScripts />
-          <GoogleTagManager />
         </Providers>
       </body>
     </html>

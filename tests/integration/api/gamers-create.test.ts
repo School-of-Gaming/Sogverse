@@ -39,6 +39,13 @@ vi.mock("@/lib/ad-conversions.server", () => ({
   reportAdConversion: (...args: unknown[]) => mockReportAdConversion(...args),
 }));
 
+// The parent's account is read by its own module; here only which client and
+// id the route hands it, and that its answer is what the report carries.
+const mockReadAdProfile = vi.fn();
+vi.mock("@/lib/ad-account.server", () => ({
+  readAdProfile: (...args: unknown[]) => mockReadAdProfile(...args),
+}));
+
 // Whether a product is advertised is decided by its row, read by its own
 // module; here only what the route hands it and does with its answer.
 const mockAdvertisedProductFor = vi.fn();
@@ -70,11 +77,11 @@ async function runDeferred(): Promise<void> {
 
 // --- Helpers ---
 
-/** The parent's own profile, whose last name the new gamer inherits. */
+/** The parent's own profile, whose last name and locale the new gamer inherits. */
 function mockAuthenticated(lastName = "Parentson") {
   mockRequireRole.mockResolvedValue({
     user: { id: "customer-123" },
-    profile: { role: "customer", last_name: lastName },
+    profile: { role: "customer", last_name: lastName, locale: "fi" },
     supabase: {},
   });
 }
@@ -434,6 +441,19 @@ describe("POST /api/gamers/create — the sign-in modes", () => {
     expect(mockSendGamerWelcomeEmail).not.toHaveBeenCalled();
   });
 
+  // The trigger refuses an account without a locale, so every mode's create
+  // carries the parent's — the one `create_gamer` copies onto the child too.
+  it.each([
+    { signIn: "parent" },
+    { signIn: "username", username: "Aino", password: "a good password" },
+    { signIn: "email", email: "aino@example.com" },
+  ])("creates a `$signIn` account in the parent's locale", async (mode) => {
+    const response = await POST(createRequest({ ...base, ...mode }));
+
+    expect(response.status).toBe(200);
+    expect(mockCreateUser.mock.calls[0][0].user_metadata.locale).toBe("fi");
+  });
+
   it("normalises the address before it becomes the account", async () => {
     // GoTrue lowercases on the way in, so a parent typing capitals must produce
     // the row GoTrue will actually hold — not a second spelling of it that every
@@ -612,6 +632,18 @@ describe("POST /api/gamers/create — the child-added conversion", () => {
     product_prices: [{ currency: "eur", price_cents: 4900 }],
   });
 
+  /** The parent's own session client, which the account is read on. */
+  const PARENT_SESSION = { session: "the parent's" };
+  const PARENT_ACCOUNT = {
+    id: "customer-123",
+    email: "parent@example.test",
+    phone: "358401234567",
+    firstName: "Paula",
+    lastName: "Parentson",
+    city: "Espoo",
+    countryCode: "FI",
+  };
+
   beforeEach(() => {
     vi.clearAllMocks();
     deferred.length = 0;
@@ -622,7 +654,11 @@ describe("POST /api/gamers/create — the child-added conversion", () => {
         last_name: "Parentson",
         email: "parent@example.test",
       },
-      supabase: {},
+      supabase: PARENT_SESSION,
+    });
+    mockReadAdProfile.mockResolvedValue({
+      role: "customer",
+      account: PARENT_ACCOUNT,
     });
     mockCreateUser.mockResolvedValue({
       data: { user: { id: "new-gamer-id" } },
@@ -660,8 +696,10 @@ describe("POST /api/gamers/create — the child-added conversion", () => {
       sourcePath: `/shop/${PRODUCT_ID}`,
       eventId: EVENT_ID,
     });
-    // The parent's own id and address, never the new child's.
-    expect(account).toEqual({ id: "customer-123", email: "parent@example.test" });
+    // The parent's own account, read on their own session — never the new
+    // child's.
+    expect(mockReadAdProfile).toHaveBeenCalledWith(PARENT_SESSION, "customer-123");
+    expect(account).toEqual(PARENT_ACCOUNT);
   });
 
   // The family's own dashboard sends no product: the child is still reported,
@@ -683,7 +721,7 @@ describe("POST /api/gamers/create — the child-added conversion", () => {
       sourcePath: "/parent",
       eventId: EVENT_ID,
     });
-    expect(account).toEqual({ id: "customer-123", email: "parent@example.test" });
+    expect(account).toEqual(PARENT_ACCOUNT);
   });
 
   // An old client sending no id still reports; the fan-out mints one.
