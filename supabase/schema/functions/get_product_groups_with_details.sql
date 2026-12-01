@@ -79,11 +79,16 @@ BEGIN
                      'participant_roblox_username',    rba.roblox_username,
                      'participant_roblox_user_id',     rba.roblox_user_id,
                      -- The contact behind a CHILD's seat, which is what these
-                     -- two describe — not the participant. Hence `parent_`
+                     -- three describe — not the participant. Hence `parent_`
                      -- rather than `participant_parent_`: one prefix per
-                     -- subject, and parent_email next door already set it.
+                     -- subject, the one the gedu roster's parent_email uses
+                     -- too. All three come from the one parent the join below
+                     -- picks, and the email is that parent's real address. An
+                     -- adult seat has no linked parent, so all three are NULL
+                     -- there and its address is participant_email instead.
                      'parent_first_name',              parent.first_name,
                      'parent_last_name',               parent.last_name,
+                     'parent_email',                   parent.email,
                      -- An adult seat has no linked parent to name, so the chip
                      -- shows an address instead. NULL on every child row: a
                      -- gamer profile's email is the synthetic
@@ -145,7 +150,7 @@ BEGIN
                   AND gn.participant_id = p.participant_id
             LEFT JOIN public.profiles ned ON ned.id = gn.updated_by
             LEFT JOIN LATERAL (
-              SELECT pp.first_name, pp.last_name
+              SELECT pp.first_name, pp.last_name, pp.email
                 FROM parent_gamer pgm
                 JOIN profiles pp ON pp.id = pgm.parent_id
                WHERE pgm.gamer_id = p.participant_id
@@ -174,6 +179,7 @@ BEGIN
              'participant_roblox_user_id',     rba.roblox_user_id,
              'parent_first_name',              parent.first_name,
              'parent_last_name',               parent.last_name,
+             'parent_email',                   parent.email,
              'participant_email',
                CASE WHEN p.participant_id = p.customer_id
                      AND gmp.role = 'customer'
@@ -211,7 +217,7 @@ BEGIN
           AND gn.participant_id = p.participant_id
     LEFT JOIN public.profiles ned ON ned.id = gn.updated_by
     LEFT JOIN LATERAL (
-      SELECT pp.first_name, pp.last_name
+      SELECT pp.first_name, pp.last_name, pp.email
         FROM parent_gamer pgm
         JOIN profiles pp ON pp.id = pgm.parent_id
        WHERE pgm.gamer_id = p.participant_id
@@ -258,6 +264,7 @@ BEGIN
              'participant_roblox_user_id',     rba.roblox_user_id,
              'parent_first_name',              parent.first_name,
              'parent_last_name',               parent.last_name,
+             'parent_email',                   parent.email,
              'participant_email',
                CASE WHEN p.participant_id = p.customer_id
                      AND gmp.role = 'customer'
@@ -293,7 +300,7 @@ BEGIN
           AND gn.participant_id = p.participant_id
     LEFT JOIN public.profiles ned ON ned.id = gn.updated_by
     LEFT JOIN LATERAL (
-      SELECT pp.first_name, pp.last_name
+      SELECT pp.first_name, pp.last_name, pp.email
         FROM parent_gamer pgm
         JOIN profiles pp ON pp.id = pgm.parent_id
        WHERE pgm.gamer_id = p.participant_id
@@ -317,7 +324,7 @@ $$;
 -- Name: FUNCTION get_product_groups_with_details(p_product_id uuid); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.get_product_groups_with_details(p_product_id uuid) IS 'Admin-gated snapshot behind the product Groups panel: groups with their current gedus (one per current assignment period; an ended period is not shown) and active members, the unassigned actives, and the waitlist in derived (waitlisted_at, id) order. Every participation object carries the same fields, including the two the panel''s refusal dialogs are keyed to: has_live_subscription (a real read on ALL THREE branches — a LEFT JOIN to family_subscriptions excluding status ''cancelled'', so it means live rather than ever-existed) and has_payment_marker (whether the seat''s booking is a paid shape — money once arrived for this seat, which demotion does not clear, and which a waitlist join''s booking, having no shape, does not claim). Both are resolved here so the panel decides a drag from one snapshot rather than asking per chip. The person keys are participant_* (whoever holds the seat) and the contact behind a child''s seat is parent_first_name/parent_last_name; an adult seat names none of those and carries participant_email — its own address — instead. Each chip also carries participant_roblox_username/participant_roblox_user_id beside the Minecraft pair, so the panel can show whichever identity the product''s topic is about; the topic itself is NOT emitted here, because the page already holds the product row. All three branches also carry the staff-only flair — group_joined_at, note and note_updated_by_first_name — from one identical LEFT JOIN, which comes back NULL on the two group-less branches because that is the truth and because one expression is what keeps the three shapes one shape. The groups panel draws neither mark, and no admin surface reads either of them from THIS document — the group details page renders both and reads them off get_gedu_group_feed, the copy a note write invalidates — so all three fields ride here for shape parity across the three roster readers rather than for a reader of this one. All three branches also carry seat_offer_sent_at and seat_offer_expiry_notified_at, on exactly the same terms: only the WAITLIST branch can hold a non-NULL value (a CHECK forbids an offer stamp on any other status) and only the waitlist card reads them, but the expression is identical in all three so the shape stays one shape. Whether an offer is LIVE is derived on the reader''s side from sent_at plus the five-day window. Each entry of a group''s `gedus` carries the assignment `role` — primary or assistant — which is what the panel''s per-pill role select reads and writes back through apply_group_changes. This panel is the PERMANENT assignment editor; the session card''s staffing editor is a different tool, and nothing links the two, deliberately. Each group also carries `trainees`, its trainee seats as {id, first_name, email} in placement order, which the panel places and removes through apply_group_changes.';
+COMMENT ON FUNCTION public.get_product_groups_with_details(p_product_id uuid) IS 'Admin-gated snapshot behind the product Groups panel: groups with their current gedus (one per current assignment period; an ended period is not shown) and active members, the unassigned actives, and the waitlist in derived (waitlisted_at, id) order. Every participation object carries the same fields, including the two the panel''s refusal dialogs are keyed to: has_live_subscription (a real read on ALL THREE branches — a LEFT JOIN to family_subscriptions excluding status ''cancelled'', so it means live rather than ever-existed) and has_payment_marker (whether the seat''s booking is a paid shape — money once arrived for this seat, which demotion does not clear, and which a waitlist join''s booking, having no shape, does not claim). Both are resolved here so the panel decides a drag from one snapshot rather than asking per chip. The person keys are participant_* (whoever holds the seat) and the contact behind a child''s seat is parent_first_name/parent_last_name/parent_email, all three from the one first-linked parent, the email being that parent''s real address; an adult seat names none of those and carries participant_email — its own address — instead. Each chip also carries participant_roblox_username/participant_roblox_user_id beside the Minecraft pair, so the panel can show whichever identity the product''s topic is about; the topic itself is NOT emitted here, because the page already holds the product row. All three branches also carry the staff-only flair — group_joined_at, note and note_updated_by_first_name — from one identical LEFT JOIN, which comes back NULL on the two group-less branches because that is the truth and because one expression is what keeps the three shapes one shape. The groups panel draws neither mark, and no admin surface reads either of them from THIS document — the group details page renders both and reads them off get_gedu_group_feed, the copy a note write invalidates — so all three fields ride here for shape parity across the three roster readers rather than for a reader of this one. All three branches also carry seat_offer_sent_at and seat_offer_expiry_notified_at, on exactly the same terms: only the WAITLIST branch can hold a non-NULL value (a CHECK forbids an offer stamp on any other status) and only the waitlist card reads them, but the expression is identical in all three so the shape stays one shape. Whether an offer is LIVE is derived on the reader''s side from sent_at plus the five-day window. Each entry of a group''s `gedus` carries the assignment `role` — primary or assistant — which is what the panel''s per-pill role select reads and writes back through apply_group_changes. This panel is the PERMANENT assignment editor; the session card''s staffing editor is a different tool, and nothing links the two, deliberately. Each group also carries `trainees`, its trainee seats as {id, first_name, email} in placement order, which the panel places and removes through apply_group_changes.';
 
 
 --

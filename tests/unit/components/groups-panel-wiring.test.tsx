@@ -288,6 +288,7 @@ function participation(
     participant_roblox_user_id: null,
     parent_first_name: null,
     parent_last_name: null,
+    parent_email: null,
     participant_email: null,
     status: "active",
     signed_up_at: "2026-01-01T00:00:00Z",

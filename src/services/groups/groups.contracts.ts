@@ -122,11 +122,17 @@ export const groupParticipationDetail = z.object({
   participant_roblox_user_id: z.number().nullable(),
   /**
    * The contact standing behind a *child's* seat — not the participant, which
-   * is why these two carry neither a `gamer_` nor a `participant_` prefix.
+   * is why these three carry neither a `gamer_` nor a `participant_` prefix.
    * Null on an adult seat, which has no linked parent.
    */
   parent_first_name: z.string().nullable(),
   parent_last_name: z.string().nullable(),
+  /**
+   * The linked parent's real address on a child's seat, from the same parent
+   * the two names come from. Null on an adult seat, whose address is
+   * `participant_email`.
+   */
+  parent_email: z.string().nullable(),
   /**
    * The seat-holder's own address, emitted only for an adult participant —
    * who has no linked parent, so the two name fields above are null for them
