@@ -319,6 +319,16 @@ const AD_PLATFORM_SOURCES = {
   // *.redditstatic.com are Reddit's: its events to alb.reddit.com, the
   // configuration set in its Events Manager from pixel-config.reddit.com, and
   // its event setup tool talking to ads.reddit.com.
+  //
+  // The last two are Meta's hosted Conversions API for the live pixel ("Conversions
+  // API with Meta" in the dataset's settings): once that is switched on in Meta's
+  // dashboard, the pixel posts a copy of every event to a server Meta runs for
+  // that one dataset, on the first host, and on the second when the first fails.
+  // They are exact hosts and stay exact: the domains above them are public
+  // clouds, where a wildcard would admit anyone's app. Meta picks the hosts, so
+  // if the console reports a blocked host of this kind, the current pair is in
+  // the pixel's settings file, connect.facebook.net/signals/config/<pixel id>,
+  // in its "openbridge" entry, as `endpoint` and `fallbackDomain`.
   connect: [
     "https://www.googletagmanager.com",
     "https://*.google-analytics.com",
@@ -332,6 +342,8 @@ const AD_PLATFORM_SOURCES = {
     "https://www.facebook.com",
     "https://*.reddit.com",
     "https://*.redditstatic.com",
+    "https://od-18c216b54e2045bdbb2d2f70bc4834b0.ecs.us-east-2.on.aws",
+    "https://snofje0za8n8.cloud.run",
   ],
   // A conversion linker writes its cookie from a hidden iframe, and a
   // remarketing tag injects one: www.googletagmanager.com is the host Google
