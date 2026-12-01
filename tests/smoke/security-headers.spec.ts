@@ -81,8 +81,9 @@ test.describe("Security Headers", () => {
     expect(directive(csp, "connect-src")).toContain("https://ads.reddit.com");
 
     // Nothing in the app's own markup is a frame, which is what makes this the
-    // directive easiest to forget: a conversion linker or remarketing tag works
-    // by injecting one.
+    // directive easiest to forget: a conversion linker, a remarketing tag and
+    // Meta's pixel, for an event too long for an image address, each work by
+    // injecting one.
     for (const host of [
       "https://www.googletagmanager.com",
       "https://td.doubleclick.net",
