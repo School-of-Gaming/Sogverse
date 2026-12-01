@@ -1620,6 +1620,18 @@ describe("proxy", () => {
       expect(connect).toContain("https://*.redditstatic.com");
       expect(style).toContain("https://*.redditstatic.com");
 
+      // Meta's hosted Conversions API for the live pixel: the pixel posts a
+      // copy of every event to these two hosts. Exact hosts on public clouds,
+      // so no wildcard at any depth of either domain, a region's included,
+      // may stand in for them.
+      expect(connect).toContain(
+        "https://od-18c216b54e2045bdbb2d2f70bc4834b0.ecs.us-east-2.on.aws",
+      );
+      expect(connect).toContain("https://snofje0za8n8.cloud.run");
+      expect(
+        connect.filter((s) => s.includes("*") && /(on\.aws|cloud\.run)$/.test(s)),
+      ).toEqual([]);
+
       // GA4 sends to the bare analytics.google.com as well as to its regional
       // subdomains. A CSP wildcard never matches the bare domain, so
       // *.analytics.google.com alone leaves the first blocked; *.google.com
@@ -1666,6 +1678,9 @@ describe("proxy", () => {
       "fonts.googleapis",
       "facebook",
       "reddit",
+      // Meta's hosted Conversions API.
+      "on.aws",
+      "cloud.run",
     ];
 
     function expectStrict({ csp, header, forwardedCsp }: Awaited<ReturnType<typeof shapeOf>>) {

@@ -294,9 +294,8 @@ Supersedes the earlier "move role into JWT everywhere" framing. Ordered by value
 **All headline numbers are now measured.** Warm TTFB and payloads came from a same-day
 two-deployment staging A/B; the cold path was measured the same day on a **private**
 staging deployment after a genuine 27-minute idle, control-first — the control's 2.2 s of
-cold init is the proof the run was clean. Production re-measurement after the next
-release is a cheap confirmation, no longer load-bearing. Everything under *Why* was
-measured before the change.
+cold init is the proof the run was clean. Everything under *Why* was measured before the
+change.
 
 **What shipped.** Four changes across the three public `/schools` routes:
 
@@ -382,8 +381,7 @@ listing's first cold-ish reading), warm repeats 341 → 191 ms. The telling shap
 own control and ~200 ms above warm steady state. Caveat: the staging database is shared
 and was being browsed during the idle, so its caches were not fully cold — the new code's
 small DB-cold sensitivity is the design goal, and the number landing on-projection
-supports it. Re-run the same probe on production after the next release as confirmation.
-A burst test — many concurrent cold requests, to check the launch knee — deliberately
+supports it. A burst test — many concurrent cold requests, to check the launch knee — deliberately
 loads production and must be agreed with the owner first.
 
 **The method is the reusable part.** The question that mattered was whether the cold cost was lambda init — which no application change can fix — or work the app was doing. Warm requests cannot answer it, and neither can a slow route measured alone. What answered it was a **near-identical sibling route as a control**: `/shop/[id]` renders the same component with the same client-side fetches and differs only by the lookup, so its cold TTFB *is* lambda init plus baseline, and everything above that is attributable work. Ordering the probe to hit the control first, after a genuine idle, is what keeps the reading clean. Where such a sibling exists this beats instrumentation for a first cut; where one does not, Server-Timing is still the way in.
