@@ -47,9 +47,16 @@ const ITEM = {
 type FetchCall = (input: string, init: RequestInit) => Promise<Response>;
 let fetchMock: Mock<FetchCall>;
 
-function answer(claimed: boolean) {
+/** A discounted first month, below the club's listed €49. */
+const PAID = { value: 9, currency: "EUR" };
+
+function answer(
+  body:
+    | { claimed: false }
+    | { claimed: true; purchase: { value: number; currency: string } | null },
+) {
   fetchMock.mockResolvedValue(
-    new Response(JSON.stringify({ claimed }), {
+    new Response(JSON.stringify(body), {
       status: 200,
       headers: { "Content-Type": "application/json" },
     }),
@@ -72,7 +79,7 @@ beforeEach(() => {
   gate.isOpen = true;
   pushed.mockReset();
   fetchMock = vi.fn<FetchCall>();
-  answer(true);
+  answer({ claimed: true, purchase: PAID });
   vi.stubGlobal("fetch", fetchMock);
   window.history.pushState({}, "", PAGE);
 });
@@ -83,7 +90,7 @@ afterEach(() => {
 });
 
 describe("PurchaseAdReport", () => {
-  it("asks once, with the session and the page, and on a claim pushes the purchase and the enrolment under the derived ids", async () => {
+  it("asks once, with the session and the page, and on a claim pushes the amount paid as the purchase and the enrolment under the derived ids", async () => {
     const { rerender } = renderReport();
     await waitFor(() => expect(pushed).toHaveBeenCalledTimes(2));
 
@@ -99,14 +106,16 @@ describe("PurchaseAdReport", () => {
       event: "purchase",
       event_id: BOOKING_ID,
       page_path: "/shop/confirmation",
+      // What the server answered was charged, not the listed €49.
       ecommerce: {
-        items: [ITEM],
-        value: 49,
+        items: [{ ...ITEM, price: 9 }],
+        value: 9,
         currency: "EUR",
         transaction_id: BOOKING_ID,
       },
       advertised: true,
     });
+    // The enrolment describes the product at its listed price.
     expect(pushed).toHaveBeenNthCalledWith(2, {
       event: "enrolment",
       event_id: PARTICIPATION_ID,
@@ -130,7 +139,7 @@ describe("PurchaseAdReport", () => {
   });
 
   it("pushes nothing when the server says this visit did not claim it", async () => {
-    answer(false);
+    answer({ claimed: false });
     renderReport();
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     await Promise.resolve();
@@ -155,8 +164,9 @@ describe("PurchaseAdReport", () => {
     expect(pushed).not.toHaveBeenCalled();
   });
 
-  it("pushes the enrolment alone for a product with no price in the currency", async () => {
-    renderReport({ ...PRODUCT, product_prices: [] });
+  it("pushes the enrolment alone when the checkout charged nothing", async () => {
+    answer({ claimed: true, purchase: null });
+    renderReport();
     await waitFor(() => expect(pushed).toHaveBeenCalledTimes(1));
 
     expect(pushed).toHaveBeenCalledWith({
@@ -164,16 +174,7 @@ describe("PurchaseAdReport", () => {
       event_id: PARTICIPATION_ID,
       page_path: "/shop/confirmation",
       outcome: "enrolled",
-      ecommerce: {
-        items: [
-          {
-            item_id: PRODUCT_ID,
-            item_name: "Roblox Studio Club",
-            item_category: "roblox_studio",
-            quantity: 1,
-          },
-        ],
-      },
+      ecommerce: { items: [ITEM], value: 49, currency: "EUR" },
       advertised: true,
     });
   });

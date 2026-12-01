@@ -24,9 +24,23 @@ export type PurchaseEventBody = z.infer<typeof purchaseEventBody>;
 
 /**
  * `claimed` is true for exactly one request per booking — the one that
- * reports it, and after which the browser pushes it. Every other answer is
- * `false`, and the browser pushes nothing.
+ * reports it, and after which the browser pushes the seat's `enrolment`. Every
+ * other answer is `false`, and the browser pushes nothing.
+ *
+ * `purchase` is the amount Stripe charged at checkout, in major units and an
+ * upper-case ISO code — the amount the server's `Purchase` report states, so
+ * the browser's `purchase` push states it too. `null` when the checkout charged
+ * nothing (a 100% code, or a club bought before it starts), which is no
+ * purchase: the browser pushes the enrolment alone.
  */
-export const purchaseEventResponse = z.object({ claimed: z.boolean() });
+export const purchaseEventResponse = z.discriminatedUnion("claimed", [
+  z.object({ claimed: z.literal(false) }),
+  z.object({
+    claimed: z.literal(true),
+    purchase: z
+      .object({ value: z.number().positive(), currency: z.string().length(3) })
+      .nullable(),
+  }),
+]);
 
 export type PurchaseEventResponse = z.infer<typeof purchaseEventResponse>;

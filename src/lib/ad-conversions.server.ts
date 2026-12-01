@@ -2,7 +2,7 @@ import "server-only";
 import type { AdAccount } from "@/lib/ad-identity";
 import type {
   AdvertisedProductDetails,
-  PricedProductDetails,
+  PurchasedProductDetails,
   ReportedEnrolmentOutcome,
 } from "@/lib/marketing-events";
 import { reportMetaConversion } from "@/lib/meta-conversions.server";
@@ -34,8 +34,9 @@ import { reportRedditConversion } from "@/lib/reddit-conversions.server";
  *
  * A `purchase` is a paid seat, reported beside that seat's `enrolment` from
  * the confirmation page the parent lands on after paying
- * (`/api/purchase-events`). Its product always states the price, and its id
- * is the booking's own, which the browser's push of it shares.
+ * (`/api/purchase-events`). Its product always states the amount Stripe
+ * charged at checkout, and its id is the booking's own, which the browser's
+ * push of it shares.
  *
  * The last three are the browser's own moments — a page reached, a product
  * page's product shown, the click into the sign-up flow — reported here as the
@@ -63,7 +64,7 @@ export type AdConversion =
     }
   | {
       event: "purchase";
-      product: PricedProductDetails;
+      product: PurchasedProductDetails;
       sourcePath: string;
       eventId: string;
     }

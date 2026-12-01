@@ -5,11 +5,16 @@ import { useAdEventPush } from "@/components/consent/google-tag-manager";
 import { parseJsonResponse } from "@/lib/api/json-response";
 import type { SupportedCurrency } from "@/lib/constants/currency";
 import { GTM_EVENTS } from "@/lib/gtm-events";
-import { gtmEcommerce, isAdvertisedProduct } from "@/lib/marketing-events";
+import {
+  gtmEcommerce,
+  gtmPurchaseEcommerce,
+  isAdvertisedProduct,
+} from "@/lib/marketing-events";
 import { normalizeExternalPath } from "@/lib/navigation/locale-path";
 import {
   purchaseEventResponse,
   type PurchaseEventBody,
+  type PurchaseEventResponse,
 } from "@/lib/purchase-events.contracts";
 
 /** A product as the purchase and enrolment pushes read it. */
@@ -30,9 +35,11 @@ type ReportedProduct = Parameters<typeof gtmEcommerce>[0] &
  * **Two pushes, under the ids the server reported under**: `purchase`, with
  * the booking's id as both its `event_id` and its `transaction_id`, and the
  * seat's `enrolment` under the seat's id, as the sign-up panel pushes a free
- * seat's. Neither sends a server twin: the route has already reported both. A
- * product with no price in the booking's currency is reported as no purchase,
- * so it pushes the enrolment alone.
+ * seat's. Neither sends a server twin: the route has already reported both.
+ * The purchase states the amount the route answered — what Stripe charged at
+ * checkout, the amount its own report states — while the enrolment describes
+ * the product with its listed price. A checkout that charged nothing is
+ * answered as no purchase, so it pushes the enrolment alone.
  */
 export function PurchaseAdReport({
   checkoutSessionId,
@@ -58,22 +65,19 @@ export function PurchaseAdReport({
     void claimPurchase({
       checkoutSessionId,
       pagePath: `${pathname}${search}`,
-    }).then((claimed) => {
-      if (!claimed) return;
+    }).then((answer) => {
+      if (!answer.claimed) return;
       const pagePath = normalizeExternalPath(pathname).pathname;
       const advertised = isAdvertisedProduct(product);
-      const ecommerce = gtmEcommerce(product, { priced: true, currency });
 
-      if (ecommerce.value !== undefined && ecommerce.currency !== undefined) {
+      if (answer.purchase !== null) {
         push({
           event: GTM_EVENTS.purchase,
           event_id: bookingId,
           page_path: pagePath,
           ecommerce: {
-            ...ecommerce,
+            ...gtmPurchaseEcommerce(product, answer.purchase),
             transaction_id: bookingId,
-            value: ecommerce.value,
-            currency: ecommerce.currency,
           },
           advertised,
         });
@@ -83,7 +87,7 @@ export function PurchaseAdReport({
         event_id: participationId,
         page_path: pagePath,
         outcome: "enrolled",
-        ecommerce,
+        ecommerce: gtmEcommerce(product, { priced: true, currency }),
         advertised,
       });
     });
@@ -92,20 +96,25 @@ export function PurchaseAdReport({
   return null;
 }
 
+const NOT_CLAIMED: PurchaseEventResponse = { claimed: false };
+
 /**
- * Whether this visit claimed the purchase's report. A request that fails —
- * offline, refused — claimed nothing, and nothing is pushed.
+ * Whether this visit claimed the purchase's report, and what was paid. A
+ * request that fails — offline, refused, Stripe unreachable — claimed nothing,
+ * and nothing is pushed.
  */
-async function claimPurchase(body: PurchaseEventBody): Promise<boolean> {
+async function claimPurchase(
+  body: PurchaseEventBody,
+): Promise<PurchaseEventResponse> {
   try {
     const response = await fetch("/api/purchase-events", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
-    if (!response.ok) return false;
-    return (await parseJsonResponse(response, purchaseEventResponse)).claimed;
+    if (!response.ok) return NOT_CLAIMED;
+    return await parseJsonResponse(response, purchaseEventResponse);
   } catch {
-    return false;
+    return NOT_CLAIMED;
   }
 }

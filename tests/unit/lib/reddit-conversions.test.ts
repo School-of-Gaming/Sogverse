@@ -7,7 +7,7 @@ import {
   type ConsentState,
 } from "@/lib/consent";
 import type {
-  PricedProductDetails,
+  PurchasedProductDetails,
   RedditProductDetails,
 } from "@/lib/marketing-events";
 import { reportRedditConversion } from "@/lib/reddit-conversions.server";
@@ -369,7 +369,7 @@ describe("reportRedditConversion — the request", () => {
   // booking's id as its conversion id, naming the parent.
   it("reports a purchase as PURCHASE with its value and currency, under its id, naming the parent", async () => {
     const BOOKING_ID = "55555555-5555-4555-8555-555555555555";
-    const priced: PricedProductDetails["reddit"] = {
+    const priced: PurchasedProductDetails["reddit"] = {
       ...PRODUCT,
       value: 49,
       currency: "EUR",
