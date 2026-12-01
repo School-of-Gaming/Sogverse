@@ -291,8 +291,10 @@ describe("what each push carries", () => {
     expect(queue()[index - 1]).toEqual(RESET);
   });
 
-  // The container keeps the last value it was told, and its advertising
-  // triggers skip any event whose model reads `advertised: false`.
+  // The container merges every push into one model that keeps the last value
+  // it was told, and its advertising triggers skip any event whose model
+  // reads `advertised: false`. So this reads the model as the container holds
+  // it when the page view arrives: every push so far, merged in order.
   it("lets no unadvertised product view's `advertised: false` reach the page view after it", () => {
     tabIsOn(`/shop/${PRODUCT_ID}`);
     gtm.reportProductView(session(), { ...VIEW_ITEM, advertised: false });
@@ -302,8 +304,15 @@ describe("what each push carries", () => {
       (entry) => hasKey(entry, "event") && entry.event === "page_view",
     );
     expect(events()[0]).toMatchObject({ event: "view_item", advertised: false });
-    expect(queue()[index - 1]).toEqual(RESET);
-    expect(queue()[index]).not.toHaveProperty("advertised");
+    const model = queue()
+      .slice(0, index + 1)
+      .reduce<Record<string, unknown>>(
+        (merged, entry) =>
+          typeof entry === "object" ? { ...merged, ...entry } : merged,
+        {},
+      );
+    expect(model.event).toBe("page_view");
+    expect(model.advertised).toBeNull();
   });
 
   it.each([

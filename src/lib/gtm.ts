@@ -281,7 +281,9 @@ function prepareDocument(session: AdSession): void {
  * The rule the type holds: a field every event carries overwrites itself on
  * each push, and any field some event leaves out is reset — so the compiler
  * refuses a field added to one event and missing here, or one listed here that
- * no event carries.
+ * no event carries. The first half is true of a plain value only: the
+ * container merges an object key by key, so an object every event carried
+ * would still need its place here, which the type would not ask for.
  */
 const RESET = {
   ecommerce: null,
