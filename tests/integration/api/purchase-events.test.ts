@@ -139,8 +139,8 @@ const SETTLED = {
 const DISCOUNTED_FIRST_MONTH_CENTS = 900;
 
 /** The completed Checkout Session, as far as the route reads it. */
-function checkoutSession(amountTotal: number | null) {
-  return { id: SESSION_ID, status: "complete", currency: "eur", amount_total: amountTotal };
+function checkoutSession(amountTotal: number | null, currency = "eur") {
+  return { id: SESSION_ID, status: "complete", currency, amount_total: amountTotal };
 }
 
 function consentCookie(marketing: boolean): string {
@@ -303,6 +303,19 @@ describe("POST /api/purchase-events — the gate", () => {
   it("refuses a Session that states no total, claiming nothing", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     stripeMock.checkout.sessions.retrieve.mockResolvedValue(checkoutSession(null));
+
+    const response = await send(BODY);
+
+    expect(response.status).toBe(500);
+    expect(mockClaim).not.toHaveBeenCalled();
+    expect(mockReportAdConversion).not.toHaveBeenCalled();
+  });
+
+  it("refuses a Session whose total is not in the booking's currency, claiming nothing", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    stripeMock.checkout.sessions.retrieve.mockResolvedValue(
+      checkoutSession(68_000, "sek"),
+    );
 
     const response = await send(BODY);
 

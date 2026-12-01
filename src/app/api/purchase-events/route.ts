@@ -142,15 +142,26 @@ export const POST = defineRoute({
  * What the checkout charged, or `null` when it charged nothing. A settled
  * booking's Session is complete, and a complete Session states its total, so a
  * missing one is a broken invariant rather than a state to report around.
+ *
+ * **The Session has to state the booking's currency.** Stripe documents that an
+ * Adaptive Pricing Session reports the integration currency, and the total is
+ * read as that; a Session answering in the parent's local currency would turn
+ * 59 euros into several hundred of something else under a euro label, with
+ * nothing to show it. So a mismatch throws, and the booking stays unclaimed.
  */
 async function amountPaid(
   checkoutSessionId: string,
   currency: SupportedCurrency,
 ): Promise<ReportedAmount | null> {
-  const { amount_total } =
+  const { amount_total, currency: sessionCurrency } =
     await stripe.checkout.sessions.retrieve(checkoutSessionId);
   if (amount_total === null) {
     throw new Error(`Checkout Session ${checkoutSessionId} states no total`);
+  }
+  if (sessionCurrency !== currency) {
+    throw new Error(
+      `Checkout Session ${checkoutSessionId} states its total in ${String(sessionCurrency)}, not the booking's ${currency}`,
+    );
   }
   if (amount_total === 0) return null;
   return reportedAmount(amount_total, currency);
