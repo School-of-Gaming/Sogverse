@@ -349,3 +349,8 @@ fallback before Klaviyo hears anything, then makes the same upsert and subscript
 the claim as an `SV Guide Claimed` event, and answers with the PDF, which the browser saves
 at once and keeps for a "download again" that posts nothing. A sign-up answers as it always
 has. Nothing about the claimer is stored in Sogverse either.
+
+**Every accepted post of the form is a lead to the advertising platforms**, a sign-up's and
+a claim's alike: the browser's `generate_lead` and the route's Conversions API twin under
+one id, gated on marketing consent, never carrying the typed address
+(`src/components/consent/`).

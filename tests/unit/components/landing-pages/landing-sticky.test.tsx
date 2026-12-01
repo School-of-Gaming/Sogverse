@@ -21,6 +21,11 @@ afterAll(() => vi.unstubAllEnvs());
 const mockAuth = vi.fn(() => ({ user: null as { id: string } | null }));
 vi.mock("@/providers/auth-provider", () => ({ useAuth: () => mockAuth() }));
 
+// The email form's lead push is the subscribe and guide suites' subject; here the gate is shut.
+vi.mock("@/components/consent/google-tag-manager", () => ({
+  useAdEventPush: () => ({ isOpen: false, push: () => {} }),
+}));
+
 /**
  * **A page's sticky sections, as the body draws them.** jsdom has no layout
  * and no media queries, so what is pinned is the markup the layout follows:

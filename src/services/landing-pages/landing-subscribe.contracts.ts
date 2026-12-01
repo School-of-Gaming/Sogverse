@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { SUPPORTED_LOCALES } from "@/lib/constants/locales";
 import { landingId } from "@/lib/landing-pages/sections";
+import { conversionEventIdValue } from "@/lib/marketing-events";
 import { realEmailValue } from "@/services/users/parent-registration.contracts";
 
 /**
@@ -40,6 +41,11 @@ export const landingSubscribeBody = z.object({
   lastName: optionalName(LANDING_SUBSCRIBE_LAST_NAME_MAX),
   /** The consent box. The form will not post unticked, and the route refuses it. */
   consent: z.literal(true),
+  /**
+   * The id the form pushes its `generate_lead` under once this answers, so the
+   * route's report of the same lead shares it (`conversionEventIdValue`).
+   */
+  eventId: conversionEventIdValue,
 });
 
 export type LandingSubscribeBody = z.input<typeof landingSubscribeBody>;

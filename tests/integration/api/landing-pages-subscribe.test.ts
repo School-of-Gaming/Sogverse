@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CONSENT_COOKIE_NAME } from "@/lib/consent";
+import { metaUserData, redditUserData } from "@/lib/ad-identity";
+import { asObject } from "../../helpers/json";
 import { attributionCookie } from "../../mocks/attribution-cookie";
+import { SITE_HOST, SITE_ORIGIN } from "../../mocks/site-origin";
 import { KLAVIYO_REVISION } from "@/lib/klaviyo";
 import type { LandingSection } from "@/lib/landing-pages/sections";
 import type { PublishedLandingPage } from "@/services/landing-pages/landing-pages.contracts";
@@ -17,7 +20,32 @@ import type { PublishedLandingPage } from "@/services/landing-pages/landing-page
  * what the owner ruled, any Klaviyo refusal or timeout is a generic 502 whose
  * logs never carry the address, and a
  * misconfigured deployment refuses rather than swallowing sign-ups.
+ *
+ * And every accepted sign-up is a lead to Meta and Reddit, run against the
+ * real reporters with only `fetch` stubbed: under the form's id, naming the
+ * offer, carrying a signed-in parent's details but never the typed address,
+ * refused without marketing consent or for a session that may not be tracked,
+ * and never able to fail the sign-up.
  */
+
+vi.mock("next/server", async (importOriginal) =>
+  (await import("../../mocks/next-after")).nextServerWithImmediateAfter(importOriginal),
+);
+
+/** The session, as the cookie-bound server client reads it: anonymous unless a case says otherwise. */
+const mockGetClaims = vi.fn();
+const mockProfileRead = vi.fn();
+vi.mock("@/lib/supabase/server", () => ({
+  createClient: async () => ({
+    auth: { getClaims: () => mockGetClaims() },
+    from: (table: string) => {
+      if (table !== "profiles") throw new Error(`Unexpected table: ${table}`);
+      return {
+        select: () => ({ eq: (_column: string, id: string) => ({ single: () => mockProfileRead(id) }) }),
+      };
+    },
+  }),
+}));
 
 vi.mock("@/lib/supabase/anon", () => ({ createAnonClient: () => ({}) }));
 
@@ -52,6 +80,7 @@ vi.mock("@/services/landing-pages/landing-pages.service", () => ({
 }));
 
 const { POST } = await import("@/app/api/landing-pages/subscribe/route");
+const { settleAfter } = await import("../../mocks/next-after");
 
 const PAGE = "3f1c2a7e-8d4b-4e59-9a61-0b7c5d2e8f13";
 const HERO = "9d39dd23-2b00-43f4-a0f5-af63bd58ad67";
@@ -162,6 +191,11 @@ beforeEach(() => {
     .mockReset()
     .mockImplementation(() => ({ data: new Blob([PDF_BYTES], { type: "application/pdf" }), error: null }));
   mockAdminTables.mockReset();
+  mockGetClaims.mockReset().mockResolvedValue({ data: null, error: null });
+  mockProfileRead.mockReset();
+  // The advertising reports are off unless a case turns them on.
+  vi.stubEnv("NEXT_PUBLIC_META_PIXEL_ID", undefined);
+  vi.stubEnv("NEXT_PUBLIC_REDDIT_PIXEL_ID", undefined);
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
@@ -402,6 +436,7 @@ describe("POST /api/landing-pages/subscribe", () => {
       ["a last name over the length cap", { ...VALID, lastName: "V".repeat(101) }],
       ["a locale we do not ship", { ...VALID, locale: "de" }],
       ["a page id that is not an id", { ...VALID, pageId: "espoo" }],
+      ["an event id that is not a uuid", { ...VALID, eventId: "lead-1" }],
     ])("answers 400 to %s", async (_, body) => {
       const response = await POST(request(body));
       expect(response.status).toBe(400);
@@ -495,5 +530,191 @@ describe("POST /api/landing-pages/subscribe", () => {
       expect(mockFetch).toHaveBeenCalledTimes(1);
       expect(mockFetch.mock.calls[0][1].signal).toBeInstanceOf(AbortSignal);
     });
+  });
+});
+
+describe("the lead reported to Meta and Reddit", () => {
+  const META_URL = "https://graph.facebook.com/v25.0/1234567890/events";
+  const REDDIT_URL = "https://ads-api.reddit.com/api/v3/pixels/a2_abc123/conversion_events";
+  const EVENT_ID = "3f2b7c1e-9a4d-4e8b-b6c5-0d1e2f3a4b5c";
+  const PARENT_ID = "6f1c2a4e-3b5d-4c7e-8f90-1a2b3c4d5e6f";
+  const PARENT = {
+    id: PARENT_ID,
+    email: "parent@x.test",
+    phone: "358401234567",
+    firstName: "Maija",
+    lastName: "Korhonen",
+    city: "Espoo",
+    countryCode: "FI",
+  };
+
+  beforeEach(() => {
+    vi.stubEnv("NEXT_PUBLIC_META_PIXEL_ID", "1234567890");
+    vi.stubEnv("META_CONVERSIONS_API_ACCESS_TOKEN", "meta-token");
+    vi.stubEnv("META_CONVERSIONS_API_TEST_EVENT_CODE", undefined);
+    vi.stubEnv("NEXT_PUBLIC_REDDIT_PIXEL_ID", "a2_abc123");
+    vi.stubEnv("REDDIT_CONVERSIONS_API_ACCESS_TOKEN", "reddit-token");
+    vi.stubEnv("REDDIT_CONVERSIONS_API_TEST_ID", undefined);
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", SITE_ORIGIN);
+    // Klaviyo's answers are queued; the platforms answer whatever is left.
+    mockFetch.mockImplementation(async () => new Response("{}", { status: 200 }));
+  });
+
+  function signUp(body: Record<string, unknown>, { marketing = true }: { marketing?: boolean } = {}) {
+    return request(body, {
+      host: SITE_HOST,
+      "user-agent": "Mozilla/5.0 (test)",
+      cookie: consentCookie(marketing),
+    });
+  }
+
+  /** Post a sign-up and wait for the work the route deferred. */
+  async function send(body: Record<string, unknown>, options?: { marketing?: boolean }) {
+    const response = await POST(signUp(body, options));
+    await settleAfter();
+    return response;
+  }
+
+  function sentTo(url: string): string[] {
+    return mockFetch.mock.calls.filter(([sent]) => sent === url).map(([, init]) => String(init.body));
+  }
+
+  function eventSentTo(url: string): Record<string, unknown> {
+    const bodies = sentTo(url);
+    if (bodies.length === 0) throw new Error(`nothing was sent to ${url}`);
+    const parsed = asObject(JSON.parse(bodies[0]));
+    const events = url === META_URL ? parsed.data : asObject(parsed.data).events;
+    if (!Array.isArray(events)) throw new Error("the body carried no events");
+    return asObject(events[0]);
+  }
+
+  it("reports a newsletter sign-up as each platform's lead, under the form's id, from the page's id address", async () => {
+    const response = await send({ ...VALID, eventId: EVENT_ID });
+
+    expect(response.status).toBe(200);
+    const meta = eventSentTo(META_URL);
+    expect(meta).toMatchObject({
+      event_name: "Lead",
+      event_id: EVENT_ID,
+      event_source_url: `${SITE_ORIGIN}/discover/${PAGE}`,
+      custom_data: { lead_source: "newsletter" },
+    });
+    expect(asObject(meta.custom_data)).not.toHaveProperty("guide_id");
+    const reddit = eventSentTo(REDDIT_URL);
+    expect(reddit).toMatchObject({
+      type: { tracking_type: "LEAD" },
+      event_source_url: `${SITE_ORIGIN}/discover/${PAGE}`,
+      metadata: { conversion_id: EVENT_ID },
+    });
+  });
+
+  it("reports a guide claim as the same lead, naming the guide to Meta", async () => {
+    klaviyoAnswers(202);
+    const response = await send({ ...VALID, sectionId: GUIDE_SECTION, eventId: EVENT_ID });
+
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe(PDF_BYTES);
+    expect(eventSentTo(META_URL)).toMatchObject({
+      event_name: "Lead",
+      event_id: EVENT_ID,
+      custom_data: { lead_source: "guide", guide_id: GUIDE },
+    });
+    expect(eventSentTo(REDDIT_URL)).toMatchObject({
+      type: { tracking_type: "LEAD" },
+      metadata: { conversion_id: EVENT_ID },
+    });
+  });
+
+  // The address typed into the form is not an account, and the privacy
+  // policy promises the platforms a signed-in parent's details alone.
+  it("never sends the address or the names typed into the form", async () => {
+    await send({ ...VALID, eventId: EVENT_ID });
+
+    const metaUser = asObject(eventSentTo(META_URL).user_data);
+    for (const key of ["em", "ph", "fn", "ln", "ct", "country", "external_id"]) {
+      expect(metaUser).not.toHaveProperty(key);
+    }
+    const redditUser = asObject(eventSentTo(REDDIT_URL).user);
+    expect(redditUser).not.toHaveProperty("email");
+    expect(redditUser).not.toHaveProperty("external_id");
+    for (const body of [...sentTo(META_URL), ...sentTo(REDDIT_URL)]) {
+      expect(body.toLowerCase()).not.toContain("aino");
+    }
+  });
+
+  it("carries a signed-in parent's own details, not the address they typed", async () => {
+    mockGetClaims.mockResolvedValue({ data: { claims: { sub: PARENT_ID } }, error: null });
+    mockProfileRead.mockResolvedValue({
+      data: {
+        id: PARENT.id,
+        role: "customer",
+        email: PARENT.email,
+        phone: PARENT.phone,
+        first_name: PARENT.firstName,
+        last_name: PARENT.lastName,
+        home_location: { name: PARENT.city, country_code: PARENT.countryCode },
+      },
+      error: null,
+    });
+
+    await send({ ...VALID, eventId: EVENT_ID });
+
+    const metaHashes = await metaUserData(PARENT);
+    expect(asObject(eventSentTo(META_URL).user_data)).toMatchObject({ em: [metaHashes.em] });
+    const { email } = await redditUserData(PARENT);
+    expect(asObject(eventSentTo(REDDIT_URL).user)).toMatchObject({ email });
+  });
+
+  it("reports nothing without marketing consent, and the sign-up still succeeds", async () => {
+    const response = await send({ ...VALID, eventId: EVENT_ID }, { marketing: false });
+
+    expect(response.status).toBe(200);
+    expect(sentTo(META_URL)).toEqual([]);
+    expect(sentTo(REDDIT_URL)).toEqual([]);
+  });
+
+  it.each(["gamer", "admin", "gedu"])("reports nothing for a signed-in %s", async (role) => {
+    mockGetClaims.mockResolvedValue({ data: { claims: { sub: PARENT_ID } }, error: null });
+    mockProfileRead.mockResolvedValue({
+      data: { id: PARENT_ID, role, email: "x@x.test", phone: null, first_name: "X", last_name: "Y", home_location: null },
+      error: null,
+    });
+
+    const response = await send({ ...VALID, eventId: EVENT_ID });
+
+    expect(response.status).toBe(200);
+    expect(sentTo(META_URL)).toEqual([]);
+    expect(sentTo(REDDIT_URL)).toEqual([]);
+  });
+
+  it("reports nothing for a sign-up Klaviyo refused", async () => {
+    mockFetch.mockReset();
+    klaviyoAnswers(500);
+    mockFetch.mockImplementation(async () => new Response("{}", { status: 200 }));
+
+    const response = await send({ ...VALID, eventId: EVENT_ID });
+
+    expect(response.status).toBe(502);
+    expect(sentTo(META_URL)).toEqual([]);
+    expect(sentTo(REDDIT_URL)).toEqual([]);
+  });
+
+  it("keeps the sign-up whole when the session cannot be read, logging it", async () => {
+    mockGetClaims.mockResolvedValue({ data: { claims: { sub: PARENT_ID } }, error: null });
+    mockProfileRead.mockResolvedValue({ data: null, error: { message: "down" } });
+
+    const response = await send({ ...VALID, eventId: EVENT_ID });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ success: true });
+    expect(sentTo(META_URL)).toEqual([]);
+    expect(String(vi.mocked(console.error).mock.calls.at(-1))).toContain("could not report the lead");
+  });
+
+  it("mints an id of its own for a post that sent none", async () => {
+    await send(VALID);
+
+    expect(eventSentTo(META_URL).event_id).toEqual(expect.any(String));
+    expect(asObject(eventSentTo(REDDIT_URL).metadata).conversion_id).toBe(eventSentTo(META_URL).event_id);
   });
 });

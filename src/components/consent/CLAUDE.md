@@ -114,6 +114,7 @@ names and why each).
 | `view_item` | `ecommerce`, `meta`, `advertised` |
 | `add_to_cart` | `ecommerce`, `meta`, `advertised` — the click into the sign-up flow from a product page, the platforms' checkout start |
 | `sign_up`, `child_added` | `ecommerce` and `meta` only when the server's report names an advertised product, otherwise `ecommerce: null`; no `advertised`, since the server reports every one |
+| `generate_lead` | `lead_source` (`newsletter` or `guide`) and `guide_id` (`null` for the newsletter) — every post a landing page's email form makes that the route accepts, the newsletter sign-up's and a signed-out guide claim's alike; `page_path` is the landing page. Meta's and Reddit's `Lead`, the names `sign_up` also takes |
 | `enrolment` | `ecommerce`, `meta`, `advertised`, `outcome` (`enrolled` or `waitlisted`) |
 | `begin_checkout` | as `enrolment`, `outcome: sent_to_checkout` — handed to Stripe; analytics only, no vendor names |
 | `purchase` | `ecommerce` with `transaction_id` (the booking's id, also its `event_id`), and `value`, `currency` and the item's `price` all the amount Stripe charged at checkout; `meta`, `advertised` — from the confirmation page after payment, beside the seat's `enrolment`, only when the server claimed the report and the checkout charged more than nothing (below) |
@@ -154,9 +155,14 @@ copy once. **A route reports once, to every platform at once**
 the consent gate, so one failing leaves the other untouched. A new platform is added
 there, never at a call site.
 
-- **Committed outcomes** — an account created, a child added, an enrolment or waitlist
-  place — are reported by the route that commits them, after the response, under the id the
-  browser sent with the request.
+- **Committed outcomes** — an account created, an address left on a landing page's email
+  form, a child added, an enrolment or waitlist place — are reported by the route that
+  commits them, after the response, under the id the browser sent with the request.
+- **A landing page's lead** is reported from `/api/landing-pages/subscribe`, a public route,
+  so it gates the session as `/api/page-events` does: an anonymous reader reports with no
+  account, a signed-in parent with their own, anyone else not at all. To Meta it carries
+  `lead_source` and the guide's id in `custom_data`, for a custom conversion to split on;
+  Reddit's event has no field for them. `event_source_url` is the page's id address.
 - **A paid seat** is reported from the confirmation page Stripe returns the parent to, since
   the webhook's request carries no consent cookie, IP or vendor cookie: the page asks
   `/api/purchase-events`, which checks consent, reads the Checkout Session's total from
@@ -197,7 +203,8 @@ id as fallback (the attribution cookie, below), and for a signed-in parent their
 details — to Meta all seven keys, to Reddit email and account id. Reddit has no name or town
 fields, and the phone stays out of Reddit's server payload until its field name is confirmed
 from Reddit's own API reference; the browser `user_data` does carry it. Nothing about a
-child. The privacy policy describes each platform's set; adding a field is a privacy-policy
+child, and never the address or names a reader types into a landing page's email form,
+which are not an account. The privacy policy describes each platform's set; adding a field is a privacy-policy
 edit.
 
 **One failed report is logged and dropped.** No retry, because retrying would mean storing

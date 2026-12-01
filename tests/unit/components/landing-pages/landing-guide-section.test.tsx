@@ -21,6 +21,14 @@ afterAll(() => vi.unstubAllEnvs());
 const mockAuth = vi.fn();
 vi.mock("@/providers/auth-provider", () => ({ useAuth: () => mockAuth() }));
 
+// Whether the advertising gate is open is `useAdEventPush`'s own subject; here
+// only what the form hands it.
+const pushed = vi.hoisted(() => vi.fn());
+vi.mock("@/components/consent/google-tag-manager", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/components/consent/google-tag-manager")>()),
+  useAdEventPush: () => ({ isOpen: true, push: (event: unknown) => pushed(event) }),
+}));
+
 const en = {
   common: enCommon,
   landingPage: enLandingPage,
@@ -39,8 +47,8 @@ const fi = {
  * only its download depends on who is looking: signed in, whatever the role, a
  * link to the download route in the page's language; signed out, the email
  * form in its guide offer, which posts the page and the section and saves the
- * file the route answers with. Pinned too: a guide the read did not answer
- * leaving the section out.
+ * file the route answers with, pushing a `generate_lead` naming the guide.
+ * Pinned too: a guide the read did not answer leaving the section out.
  */
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -142,6 +150,7 @@ describe("the guide section", () => {
     const saved: { href: string; download: string }[] = [];
 
     beforeEach(() => {
+      pushed.mockReset();
       mockFetch.mockReset().mockResolvedValue(
         new Response(BYTES, {
           headers: {
@@ -191,6 +200,23 @@ describe("the guide section", () => {
       expect(screen.getByText(enSubscribe.guideSuccessTitle)).toBeTruthy();
     });
 
+    it("pushes a guide lead naming the guide, under the id it posted", async () => {
+      renderGuide();
+      await claim();
+
+      await waitFor(() => expect(pushed).toHaveBeenCalledTimes(1));
+      const { eventId } = JSON.parse(mockFetch.mock.calls[0][1].body);
+      expect(eventId).toMatch(/^[0-9a-f-]{36}$/);
+      expect(pushed).toHaveBeenCalledWith(
+        expect.objectContaining({
+          event: "generate_lead",
+          event_id: eventId,
+          lead_source: "guide",
+          guide_id: GUIDE,
+        }),
+      );
+    });
+
     it("saves the same file again without posting again", async () => {
       renderGuide();
       await claim();
@@ -208,6 +234,7 @@ describe("the guide section", () => {
         expect(screen.getByRole("alert").textContent).toContain(enSubscribe.guideError),
       );
       expect(saved).toEqual([]);
+      expect(pushed).not.toHaveBeenCalled();
       expect(
         screen.getByRole("button", { name: enSubscribe.guideButton }).hasAttribute("disabled"),
       ).toBe(false);

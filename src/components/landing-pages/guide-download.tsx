@@ -94,7 +94,7 @@ export function GuideDownload({
             pageId={pageId}
             sectionId={sectionId}
             locale={locale}
-            offer={{ kind: "guide" }}
+            offer={{ kind: "guide", guideId }}
             preview={preview}
             sticky={sticky}
           />

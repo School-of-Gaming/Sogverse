@@ -4,6 +4,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useTranslations } from "next-intl";
 import { Download, Send } from "lucide-react";
 import { NameFields } from "@/components/auth/name-fields";
+import { useAdEventPush } from "@/components/consent/google-tag-manager";
 import { Alert, AlertDescription, AlertTitle, StatusLine } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { CheckboxRow } from "@/components/ui/checkbox-row";
@@ -12,6 +13,8 @@ import { Input } from "@/components/ui/input";
 import { Link } from "@/i18n/navigation";
 import { ROUTES } from "@/lib/constants/routes";
 import type { SupportedLocale } from "@/lib/constants/locales";
+import { GTM_EVENTS } from "@/lib/gtm-events";
+import { normalizeExternalPath } from "@/lib/navigation/locale-path";
 import { guideFileNameFromDisposition } from "@/services/guides/guides.contracts";
 import {
   LANDING_SUBSCRIBE_FIRST_NAME_MAX,
@@ -40,7 +43,11 @@ export type LandingSubscribeOffer =
        */
       buttonLabelLang?: SupportedLocale;
     }
-  | { kind: "guide" };
+  | {
+      kind: "guide";
+      /** The guide the section offers, named by the form's lead push alone: the route reads the section's own. */
+      guideId: string;
+    };
 
 /** A claimed guide, saved once and kept to save again. */
 interface ClaimedGuide {
@@ -77,6 +84,11 @@ function saveFile({ url, fileName }: ClaimedGuide) {
  * file again, from the bytes already here, without posting again. Either swap
  * follows the reader's own submit, so nothing outlives it to move.
  *
+ * **Every accepted post is a lead**, the newsletter's and a guide's alike: the
+ * form mints an id, sends it with the post, and once the route has answered
+ * pushes `generate_lead` under it — the id the route's own report of the lead
+ * goes out under, so each platform counts the pair once.
+ *
  * The button holds its pending state from the click until the answer: a
  * success swaps the form away, so the flag is cleared only on a refusal the
  * reader has to retry.
@@ -106,6 +118,7 @@ export function LandingSubscribeForm({
   sticky?: boolean;
 }) {
   const t = useTranslations("landingSubscribe");
+  const adEvents = useAdEventPush();
   const [email, setEmail] = useState("");
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
@@ -170,6 +183,8 @@ export function LandingSubscribeForm({
     setRefusal(null);
     setCommitting(true);
 
+    // The id the lead is pushed under below, sent so the route's report shares it.
+    const eventId = crypto.randomUUID();
     const body: LandingSubscribeBody = {
       pageId,
       sectionId,
@@ -178,6 +193,7 @@ export function LandingSubscribeForm({
       firstName,
       lastName,
       consent: true,
+      eventId,
     };
     try {
       const response = await fetch("/api/landing-pages/subscribe", {
@@ -190,6 +206,16 @@ export function LandingSubscribeForm({
         setCommitting(false);
         return;
       }
+      // The lead is certain once the route has answered yes, whatever happens
+      // to the file afterwards — so the push matches the route's report. No
+      // consent check here: the push is behind the advertising gate.
+      adEvents.push({
+        event: GTM_EVENTS.lead,
+        event_id: eventId,
+        page_path: normalizeExternalPath(window.location.pathname).pathname,
+        lead_source: offer.kind,
+        guide_id: offer.kind === "guide" ? offer.guideId : null,
+      });
       if (offer.kind === "newsletter") {
         setSignedUp(true);
         return;

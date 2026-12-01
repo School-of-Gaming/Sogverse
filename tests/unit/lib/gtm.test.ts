@@ -292,6 +292,17 @@ describe("what each push carries", () => {
   it.each([
     ["sign_up", SIGN_UP, { meta_event: "Lead", reddit_event: "Lead" }],
     [
+      "generate_lead",
+      {
+        event: "generate_lead",
+        event_id: EVENT_ID,
+        page_path: "/discover/espoo-clubs",
+        lead_source: "guide",
+        guide_id: "c4b3a2d1-e5f6-4a7b-8c9d-1e2f3a4b5c6d",
+      },
+      { meta_event: "Lead", reddit_event: "Lead" },
+    ],
+    [
       "child_added",
       { ...SIGN_UP, event: "child_added" },
       {
