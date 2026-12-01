@@ -16,7 +16,11 @@ import { productPageHref } from "@/lib/products/product-page-href";
 import { createBearerClient } from "@/lib/supabase/bearer";
 import { nextKeysetCursor, type KeysetCursor } from "@/lib/supabase/keyset";
 import { getOrigin } from "@/lib/url";
+import { SEAT_OFFER_WINDOW_DAYS } from "@/lib/constants/seat-offer";
 import { deriveRegistrationState } from "@/components/public/products/derive-registration-state";
+import { GamerPhotoConsentsService } from "@/services/gamer-photo-consents/gamer-photo-consents.service";
+import { ProductGamerPhotoConsentsService } from "@/services/gamer-photo-consents/product-gamer-photo-consents.service";
+import { GroupsService } from "@/services/groups/groups.service";
 import { HolidayBreaksService } from "@/services/holiday-breaks/holiday-breaks.service";
 import { listingAbsenceReasons } from "@/services/landing-pages/landing-pages.product-picks";
 import {
@@ -46,6 +50,11 @@ import { Constants } from "@/types";
  * shows, read over the span it reads, and whether
  * a products section shows a product is the listing's answer for that page of
  * products — the read the section draws by, over the same types.
+ *
+ * Who holds a product's seats is the admin Groups panel's own snapshot, passed
+ * on whole, with the photo consents read as the group page reads them: the
+ * product's ask set, and the answers on file for the seat-holders only where it
+ * asks something.
  */
 
 /** Whether a product shows in a landing page's products section now. */
@@ -257,4 +266,65 @@ export function registerProductTools(server: McpServer): void {
       }
     },
   );
+
+  server.registerTool(
+    "get_product_registrations",
+    {
+      title: "Get product registrations",
+      description: REGISTRATIONS_DESCRIPTION,
+      inputSchema: registrationsInput,
+      annotations: READ_ONLY,
+    },
+    async ({ productId }, ctx) => {
+      const authInfo = ctx.http?.authInfo;
+      if (!authInfo || !readMcpCaller(authInfo)) {
+        // Unreachable behind the gate; said rather than assumed.
+        return refusal("No verified caller on this request.");
+      }
+      try {
+        const client = createBearerClient(authInfo.token);
+        const [snapshot, photoConsentTypesAsked] = await Promise.all([
+          new GroupsService(client).getProductGroups(productId),
+          new ProductGamerPhotoConsentsService(client).getForProduct(productId),
+        ]);
+        // Read as the group page reads them: only on a product that asks for
+        // one, and for everybody holding a live seat on it.
+        const seats = [
+          ...snapshot.groups.flatMap((group) => group.participations),
+          ...snapshot.unassigned,
+          ...snapshot.waitlist,
+        ];
+        const photoConsents =
+          photoConsentTypesAsked.length === 0
+            ? []
+            : await new GamerPhotoConsentsService(client).getForGamers([
+                ...new Set(seats.map((seat) => seat.participant_id)),
+              ]);
+        return answer({ ...snapshot, photoConsentTypesAsked, photoConsents });
+      } catch (error) {
+        if (isNoSuchProduct(error)) {
+          return refusal(
+            "No product has that id. Find the product with list_products and pass its productId.",
+          );
+        }
+        console.error("[mcp] product registrations tool failed:", error);
+        return refusal("Sogverse could not read this product's registrations. Try again.");
+      }
+    },
+  );
 }
+
+const registrationsInput = z.object({
+  productId: z.guid().describe("The product's id, as list_products returns it."),
+});
+
+/**
+ * The groups snapshot raises `no_data_found` for one thing: an id with no
+ * product behind it. Its sentence is written for a developer, so the tool says
+ * what the AI app can do instead.
+ */
+function isNoSuchProduct(error: unknown): boolean {
+  return typeof error === "object" && error !== null && "code" in error && error.code === "P0002";
+}
+
+const REGISTRATIONS_DESCRIPTION = `Who is signed up to one product, for a sign-in list, a roster or a headcount: every live seat on it — the active seats, placed in a group or not yet, and the waiting list — and nothing else; a seat that has ended, because the family cancelled or an admin removed it, is not included. One product per call: each time slot of an event is a product of its own, so find the products with list_products, whose names and schedule give each one's name, date and time, and call this once for each. Raw facts, as the product's Groups panel in Sogverse reads them: product_id; groups: the product's groups, oldest first, each with id, name, created_at, gedus (the game educators teaching it now, each with id, first_name, email and role, "primary" or "assistant"), trainees (gedus shadowing it, each with id, first_name and email) and participations (the active seats placed in it); unassigned: the active seats in no group yet; waitlist: the waiting list in queue order, first in line first. Every seat carries the same fields: id, the seat's own; participant_id and participant_first_name: whoever holds the seat — a child, or on a product for parents an adult holding a seat themselves; participant_birth_year, participant_birth_month and participant_gender: the child's, null on an adult's seat; participant_minecraft_username and participant_minecraft_uuid, participant_roblox_username and participant_roblox_user_id: the game accounts the person has given, null where none, the uuid and the user id set only once the account was confirmed to exist; parent_first_name, parent_last_name and parent_email: the child's parent — the first one linked to the child, where there are several — null on an adult's seat; participant_email: an adult seat-holder's own address, null on every child's seat — so a seat's contact address is parent_email for a child and participant_email for an adult; status: "active" or "waitlisted"; signed_up_at: when the seat was taken, ISO 8601; has_live_subscription: a monthly subscription that has not been cancelled is attached to the seat; has_payment_marker: money was once paid for the seat, which a later move to the waiting list does not undo; group_joined_at, note and note_updated_by_first_name: on a seat in a group, when it joined that group, the staff note about the person in that group, and who last wrote it — null on a seat in no group, and note null where none is written; seat_offer_sent_at: on the waiting list only, when the family was offered a seat that opened — the offer stands for ${SEAT_OFFER_WINDOW_DAYS} days from then — null where none was sent; seat_offer_expiry_notified_at: when staff were told that offer lapsed unanswered. Photo consent: photoConsentTypesAsked lists the photo consents the product asks parents for — "lynx_educate" is the one for the Roblox Programme delivered with Lynx Educate, permitting photos and video of the child — and is empty on a product that asks none, where there is no photo consent to report and photoConsents is empty; photoConsents: the answers on file for the people holding these seats, each with gamer_id (a seat's participant_id), consent_type, granted and updated_at. A child may be photographed only where every type the product asks for has a row with granted true; a child with no row has not allowed it, exactly as granted false.`;
