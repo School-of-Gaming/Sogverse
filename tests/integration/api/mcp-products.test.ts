@@ -629,6 +629,9 @@ describe("get_product_registrations", () => {
       ...SNAPSHOT,
       photoConsentTypesAsked: ["lynx_educate"],
       photoConsents: rows,
+      // The group page's verdict: an answer on file names the gamer, and a
+      // seat-holder with none (the unplaced child, the adult) is left out.
+      photoAllowed: { [GROUPED]: true, [QUEUED]: false },
     });
     expect(JSON.parse(resultText(result))).toEqual(result.structuredContent);
   });
@@ -643,6 +646,7 @@ describe("get_product_registrations", () => {
     expect(result.structuredContent).toMatchObject({
       photoConsentTypesAsked: [],
       photoConsents: [],
+      photoAllowed: null,
     });
   });
 

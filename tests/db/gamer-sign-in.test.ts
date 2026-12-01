@@ -312,9 +312,10 @@ describe("gamer sign-in mode", () => {
       // Admin-only rather than gedu-callable, and pinned here anyway: it emits
       // the same participant_email predicate from the same reasoning, and a
       // change made to one and not the other is precisely how this boundary
-      // would be lost. It names the parent rather than mailing them — first and
-      // last name, no address for either party — so the proof that the roster
-      // is not simply empty is the child's own name.
+      // would be lost. It carries the parent's real address beside their name
+      // and never the child's, so the proof that parent_email is the parent's
+      // mailbox — and that the roster is not simply empty — is the parent's
+      // address and the child's own name both being there.
       const { data, error } = await adminAuth.rpc(
         "get_product_groups_with_details",
         { p_product_id: PRODUCT },
@@ -323,6 +324,7 @@ describe("gamer sign-in mode", () => {
 
       const document = JSON.stringify(data);
       expect(document.includes(CHILD_EMAIL)).toBe(false);
+      expect(document).toContain(PARENT_EMAIL);
       expect(document).toContain("Boundary");
     });
   });

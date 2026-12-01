@@ -683,7 +683,12 @@ describe("product audience", () => {
         expectContacts((await snapshot()).waitlist);
       } finally {
         // Back into the group for the blocks that follow.
-        await moveSeats({ status: "active", waitlisted_at: null, group_id: GROUP_ROSTER });
+        const restored = await moveSeats({
+          status: "active",
+          waitlisted_at: null,
+          group_id: GROUP_ROSTER,
+        });
+        expect(restored.error).toBeNull();
       }
     });
 
