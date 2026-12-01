@@ -7,9 +7,11 @@ describe("GOOGLE_COUNTRY_HOSTS", () => {
     expect(GOOGLE_COUNTRY_HOSTS.length).toBeGreaterThan(0);
   });
 
-  it("names only www.google.<tld> origins", () => {
+  // The form Google's CSP guidance gives, so every subdomain of each country
+  // domain is covered, not only www.
+  it("names only https://*.google.<tld> patterns", () => {
     for (const host of GOOGLE_COUNTRY_HOSTS) {
-      const [scheme, tld] = host.split("://www.google.");
+      const [scheme, tld] = host.split("://*.google.");
       expect(scheme).toBe("https");
       const labels = tld.split(".");
       expect(labels.length).toBeLessThanOrEqual(2);
@@ -23,8 +25,8 @@ describe("GOOGLE_COUNTRY_HOSTS", () => {
     expect(new Set(GOOGLE_COUNTRY_HOSTS).size).toBe(GOOGLE_COUNTRY_HOSTS.length);
   });
 
-  // The proxy names www.google.com by hand beside the list.
-  it("leaves out www.google.com", () => {
-    expect(GOOGLE_COUNTRY_HOSTS).not.toContain("https://www.google.com");
+  // The proxy names *.google.com by hand beside the list.
+  it("leaves out *.google.com", () => {
+    expect(GOOGLE_COUNTRY_HOSTS).not.toContain("https://*.google.com");
   });
 });

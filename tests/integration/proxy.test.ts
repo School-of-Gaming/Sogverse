@@ -1575,6 +1575,18 @@ describe("proxy", () => {
       };
     }
 
+    // Whether a directive's source list admits an https origin, by CSP's host
+    // matching: an exact origin, or `https://*.<domain>`, which matches every
+    // subdomain of <domain> at any depth and never <domain> itself.
+    function allows(sources: readonly string[], origin: string): boolean {
+      const host = new URL(origin).hostname;
+      return sources.some((source) =>
+        source.startsWith("https://*.")
+          ? host.endsWith(source.slice("https://*".length))
+          : source === origin,
+      );
+    }
+
     // The forwarded request keeps the strict shape whatever the response gets:
     // Next.js reads only the nonce from it.
     function expectOpen({ csp, header, forwardedCsp }: Awaited<ReturnType<typeof shapeOf>>) {
@@ -1582,22 +1594,59 @@ describe("proxy", () => {
       for (const fragment of AD_HOST_FRAGMENTS) {
         expect(forwardedCsp).not.toContain(fragment);
       }
-      expect(directive(csp, "connect-src")).toContain("https://www.googletagmanager.com");
-      expect(directive(csp, "connect-src")).toContain("https://pixel-config.reddit.com");
-      expect(directive(csp, "img-src")).toContain("https://www.facebook.com");
-      expect(directive(csp, "frame-src")).toContain("https://www.googletagmanager.com");
+      const img = directive(csp, "img-src").split(" ");
+      const connect = directive(csp, "connect-src").split(" ");
+      const frame = directive(csp, "frame-src").split(" ");
+      const style = directive(csp, "style-src").split(" ");
+
+      // Each vendor's documented pattern, in the vendor's own form, in both
+      // directives a beacon may take. Exact tokens, so a narrower host standing
+      // in for a pattern fails.
+      for (const pattern of [
+        "https://www.googletagmanager.com",
+        "https://*.google-analytics.com",
+        "https://*.google.com",
+        "https://*.g.doubleclick.net",
+        "https://www.googleadservices.com",
+        "https://pagead2.googlesyndication.com",
+        "https://td.doubleclick.net",
+        "https://www.facebook.com",
+        "https://*.reddit.com",
+      ]) {
+        expect(img).toContain(pattern);
+        expect(connect).toContain(pattern);
+      }
+      expect(connect).toContain("https://ad.doubleclick.net");
+      expect(connect).toContain("https://*.redditstatic.com");
+      expect(style).toContain("https://*.redditstatic.com");
+
+      // GA4 sends to the bare analytics.google.com as well as to its regional
+      // subdomains. A CSP wildcard never matches the bare domain, so
+      // *.analytics.google.com alone leaves the first blocked; *.google.com
+      // covers both.
+      for (const origin of [
+        "https://analytics.google.com",
+        "https://region1.analytics.google.com",
+      ]) {
+        expect(allows(img, origin)).toBe(true);
+        expect(allows(connect, origin)).toBe(true);
+      }
+
+      expect(frame).toContain("https://www.googletagmanager.com");
+      expect(frame).toContain("https://td.doubleclick.net");
       // Meta's pixel posts an event too long for an image address into a
       // hidden iframe on its own host.
-      expect(directive(csp, "frame-src")).toContain("https://www.facebook.com");
+      expect(frame).toContain("https://www.facebook.com");
       // The analytics tag's audience sync goes to the visitor's own country's
-      // Google host, as an image or as a fetch.
-      for (const host of [
-        "https://www.google.fi",
-        "https://www.google.se",
-        "https://www.google.co.uk",
+      // Google domain, as an image or as a fetch, in Google's *.google.<TLD>
+      // form.
+      for (const pattern of [
+        "https://*.google.fi",
+        "https://*.google.se",
+        "https://*.google.co.uk",
       ]) {
-        expect(directive(csp, "img-src").split(" ")).toContain(host);
-        expect(directive(csp, "connect-src").split(" ")).toContain(host);
+        expect(img).toContain(pattern);
+        expect(connect).toContain(pattern);
       }
     }
 
@@ -1611,8 +1660,8 @@ describe("proxy", () => {
       "googleadservices",
       "doubleclick",
       "googlesyndication",
-      // www.google.com and every country's www.google.<tld>.
-      "www.google.",
+      // *.google.com and every country's *.google.<tld>.
+      ".google.",
       "gstatic",
       "fonts.googleapis",
       "facebook",

@@ -243,91 +243,105 @@ const SUPABASE_WS_HOST = SUPABASE_HOST.replace(/^http/, "ws");
  * reached by `strict-dynamic`, so these lists are needed in production, and a
  * host missing from one stops that vendor's measurement silently there and
  * nowhere else.
+ *
+ * Each list follows the vendor's published CSP guidance in the vendor's own
+ * pattern form — Google's "Use Tag Manager with a Content Security Policy"
+ * (developers.google.com/tag-platform/security/guides/csp), the Content
+ * Security Policy section of Meta's advanced pixel docs, and the wildcard
+ * option of Reddit's "About the Reddit Pixel" — because a vendor's tag picks
+ * among the hosts its pattern covers, and a narrower host chosen here is
+ * blocked the day the tag sends somewhere else. A wildcard such as
+ * `*.google.com` matches every subdomain at any depth but never the bare
+ * domain. A host the vendor does not document is kept only with the reason it
+ * is needed written beside it.
  */
 const AD_PLATFORM_SOURCES = {
+  // Google's script hosts for Tag Manager, its Preview mode and an Ads tag;
+  // Meta's connect.facebook.net; Reddit's *.redditstatic.com. ads.reddit.com,
+  // which Reddit does not document, serves its point-and-click event setup tool.
   devScript: [
     "https://www.googletagmanager.com",
     "https://tagmanager.google.com",
+    "https://www.googleadservices.com",
+    "https://www.google.com",
     "https://connect.facebook.net",
-    "https://www.redditstatic.com",
+    "https://*.redditstatic.com",
     "https://ads.reddit.com",
   ],
   // Tag Manager's Preview mode draws its debug badge and panel with the
-  // stylesheets and the font Google serves for it.
+  // stylesheets and the font Google serves for it; Reddit's pixel takes its
+  // styles from *.redditstatic.com.
   style: [
     "https://www.googletagmanager.com",
     "https://tagmanager.google.com",
     "https://fonts.googleapis.com",
+    "https://*.redditstatic.com",
   ],
   font: ["https://fonts.gstatic.com", "data:"],
-  // Image beacons, host by host:
+  // Image beacons, as each vendor documents them:
   // - www.googletagmanager.com: the container's own image transport, and
   //   Preview mode's images with ssl.gstatic.com and www.gstatic.com.
-  // - *.google-analytics.com and *.analytics.google.com: GA4's collectors. A
-  //   property sends to either, and European traffic goes to a regional host
-  //   such as region1.analytics.google.com; the regional subdomain is Google's
-  //   choice, so both are wildcards, as Google documents them.
-  // - www.googleadservices.com, googleads.g.doubleclick.net and www.google.com:
-  //   an Ads conversion. stats.g.doubleclick.net: an analytics property's
-  //   advertising-features ping. td.doubleclick.net: the conversion linker.
-  //   pagead2.googlesyndication.com: Google Signals and Display remarketing.
-  //   They share a registrable domain and nothing else, so no one of them
-  //   covers another.
-  // - www.google.<country TLD>: the analytics tag's audience sync
-  //   (/ads/ga-audiences) goes to the visitor's own country's Google host. A
-  //   policy allows no wildcard on a TLD, so every one is named, from the list
+  // - *.google-analytics.com and *.google.com: GA4's collectors and the Ads
+  //   endpoints on Google's own domain. *.google.com covers analytics.google.com
+  //   and its regional subdomains (region1.analytics.google.com), which GA4
+  //   picks for itself, and www.google.com.
+  // - *.google.<country TLD>: the analytics tag's audience sync and an Ads
+  //   conversion go to the visitor's own country's Google domain. A policy
+  //   allows no wildcard on a TLD, so every one is named, from the list
   //   generated out of Google's published file of its domains.
-  // - www.facebook.com: Meta's pixel reports by requesting /tr/ as an image.
-  // - alb.reddit.com: Reddit's pixel reports by requesting /rp.gif.
+  // - *.g.doubleclick.net (googleads., stats.), www.googleadservices.com and
+  //   pagead2.googlesyndication.com: an Ads conversion, remarketing and an
+  //   analytics property's advertising features.
+  // - td.doubleclick.net, which Google's guidance does not name: the
+  //   conversion linker's own host, which it reaches by image, fetch and frame.
+  // - www.facebook.com, which Meta's guidance does not name: its pixel reports
+  //   by requesting /tr/ as an image.
+  // - *.reddit.com: Reddit's pixel reports by requesting alb.reddit.com/rp.gif.
   img: [
     "https://www.googletagmanager.com",
     "https://ssl.gstatic.com",
     "https://www.gstatic.com",
     "https://*.google-analytics.com",
-    "https://*.analytics.google.com",
-    "https://www.googleadservices.com",
-    "https://googleads.g.doubleclick.net",
-    "https://stats.g.doubleclick.net",
-    "https://td.doubleclick.net",
-    "https://pagead2.googlesyndication.com",
-    "https://www.google.com",
+    "https://*.google.com",
     ...GOOGLE_COUNTRY_HOSTS,
+    "https://*.g.doubleclick.net",
+    "https://www.googleadservices.com",
+    "https://pagead2.googlesyndication.com",
+    "https://td.doubleclick.net",
     "https://www.facebook.com",
-    "https://alb.reddit.com",
+    "https://*.reddit.com",
   ],
-  // Fetches and beacons: the same Google collectors and country hosts as above,
-  // whose pings the tag sends by fetch or beacon where the browser offers one,
-  // the container fetching its own configuration from www.googletagmanager.com, and
-  // ad.doubleclick.net for an Ads conversion. www.facebook.com and
-  // alb.reddit.com take each pixel's events by fetch beside its image beacon.
-  // pixel-config.reddit.com serves the configuration set in Reddit's Events
-  // Manager (event rules, automatic matching), and ads.reddit.com is where
-  // Reddit's point-and-click event setup tool talks to.
+  // Fetches and beacons: the same Google patterns as above, whose pings the
+  // tag sends by fetch or beacon where the browser offers one, the container
+  // fetching its own configuration from www.googletagmanager.com, and
+  // ad.doubleclick.net for an Ads conversion. www.facebook.com takes the
+  // pixel's events by fetch beside its image beacon. *.reddit.com and
+  // *.redditstatic.com are Reddit's: its events to alb.reddit.com, the
+  // configuration set in its Events Manager from pixel-config.reddit.com, and
+  // its event setup tool talking to ads.reddit.com.
   connect: [
     "https://www.googletagmanager.com",
     "https://*.google-analytics.com",
-    "https://*.analytics.google.com",
-    "https://www.googleadservices.com",
-    "https://googleads.g.doubleclick.net",
-    "https://stats.g.doubleclick.net",
-    "https://td.doubleclick.net",
-    "https://ad.doubleclick.net",
-    "https://pagead2.googlesyndication.com",
-    "https://www.google.com",
+    "https://*.google.com",
     ...GOOGLE_COUNTRY_HOSTS,
+    "https://*.g.doubleclick.net",
+    "https://www.googleadservices.com",
+    "https://pagead2.googlesyndication.com",
+    "https://ad.doubleclick.net",
+    "https://td.doubleclick.net",
     "https://www.facebook.com",
-    "https://alb.reddit.com",
-    "https://pixel-config.reddit.com",
-    "https://ads.reddit.com",
+    "https://*.reddit.com",
+    "https://*.redditstatic.com",
   ],
   // A conversion linker writes its cookie from a hidden iframe, and a
   // remarketing tag injects one: www.googletagmanager.com is the host Google
   // documents for it, td.doubleclick.net the conversion linker's own.
-  // ads.reddit.com is Reddit's event setup tool, which draws itself over the
-  // page it is configuring. www.facebook.com is how Meta's pixel reports an
-  // event too long for an image address: it posts a form into a hidden iframe
-  // on that host, which is every event from a signed-in parent once the tag
-  // sends their hashed details (advanced matching).
+  // ads.reddit.com, which Reddit does not document, is its event setup tool,
+  // which draws itself over the page it is configuring. www.facebook.com,
+  // which Meta does not document, is how its pixel reports an event too long
+  // for an image address: it posts a form into a hidden iframe on that host,
+  // which is every event from a signed-in parent once the tag sends their
+  // hashed details (advanced matching).
   frame: [
     "https://www.googletagmanager.com",
     "https://td.doubleclick.net",

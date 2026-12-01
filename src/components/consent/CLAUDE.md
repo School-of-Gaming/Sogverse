@@ -63,8 +63,12 @@ container in a document that did not get the open one.**
 - **Open**, for a request whose viewer and page pass the scope rule: production
   `script-src` adds `'unsafe-eval'` (Tag Manager's Custom JavaScript variables need it),
   and the image, connect, frame, style and font lists name every host the approved
-  platforms use, Tag Manager Preview and Reddit's configuration host included. Google's
-  per-country `www.google.<tld>` hosts are generated from Google's published domain list
+  platforms use, Tag Manager Preview and Reddit's configuration host included. The lists
+  follow each vendor's published CSP guidance in the vendor's own pattern form
+  (`*.google.com`, not `www.google.com`): a tag picks among the hosts its pattern covers, so
+  a narrower hand-picked host is how measurement gets blocked silently, and a host no
+  vendor documents stays only with its reason written beside it. Google's per-country
+  `*.google.<tld>` patterns are generated from Google's published domain list
   into `src/lib/google-country-hosts.ts`; `node scripts/generate-google-country-hosts.mjs`
   refreshes it.
 - **Strict**, for everyone else and for any response issued before the role is known: no
