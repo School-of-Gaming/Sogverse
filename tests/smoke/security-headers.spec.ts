@@ -54,31 +54,37 @@ test.describe("Security Headers", () => {
     expect(scriptSrc).toContain("'unsafe-eval'");
     expect(scriptSrc).toContain("'strict-dynamic'");
 
+    // Each vendor's published pattern, as an exact token: a narrower host
+    // standing in for one is how a tag's request gets blocked silently.
+    const img = directive(csp, "img-src").split(" ");
+    const connect = directive(csp, "connect-src").split(" ");
     const collectors = [
       "https://www.googletagmanager.com",
       "https://*.google-analytics.com",
-      "https://*.analytics.google.com",
+      // GA4's collectors on Google's own domain, the bare analytics.google.com
+      // among them — which *.analytics.google.com would not match — and
+      // www.google.com.
+      "https://*.google.com",
+      "https://*.g.doubleclick.net",
       "https://www.googleadservices.com",
-      "https://googleads.g.doubleclick.net",
-      "https://td.doubleclick.net",
-      "https://stats.g.doubleclick.net",
       "https://pagead2.googlesyndication.com",
-      "https://www.google.com",
-      // The analytics tag's audience sync, to the visitor's country's host.
-      "https://www.google.fi",
+      "https://td.doubleclick.net",
+      // The analytics tag's audience sync, to the visitor's country's domain.
+      "https://*.google.fi",
       // Meta's pixel: fbevents.js reports to /tr/ as an image and by fetch.
       "https://www.facebook.com",
-      // Reddit's pixel: /rp.gif as an image, and a fetch.
-      "https://alb.reddit.com",
+      // Reddit's pixel: alb.reddit.com/rp.gif as an image, and a fetch.
+      "https://*.reddit.com",
     ];
     for (const host of collectors) {
-      expect(directive(csp, "img-src")).toContain(host);
-      expect(directive(csp, "connect-src")).toContain(host);
+      expect(img).toContain(host);
+      expect(connect).toContain(host);
     }
 
-    // Reddit's Events Manager configuration and its event setup tool.
-    expect(directive(csp, "connect-src")).toContain("https://pixel-config.reddit.com");
-    expect(directive(csp, "connect-src")).toContain("https://ads.reddit.com");
+    // An Ads conversion, and Reddit's pixel library host.
+    expect(connect).toContain("https://ad.doubleclick.net");
+    expect(connect).toContain("https://*.redditstatic.com");
+    expect(directive(csp, "style-src").split(" ")).toContain("https://*.redditstatic.com");
 
     // Nothing in the app's own markup is a frame, which is what makes this the
     // directive easiest to forget: a conversion linker, a remarketing tag and
@@ -110,7 +116,7 @@ test.describe("Security Headers", () => {
     expect(directive(csp, "script-src")).toContain("'strict-dynamic'");
     expect(directive(csp, "script-src")).not.toContain("'unsafe-eval'");
     expect(csp).not.toContain("googletagmanager");
-    expect(csp).not.toContain("www.google.");
+    expect(csp).not.toContain(".google.");
   });
 
   // A page whose address carries a token would hand it to an ad platform, so
@@ -130,8 +136,8 @@ test.describe("Security Headers", () => {
       "googleadservices",
       "doubleclick",
       "googlesyndication",
-      // www.google.com and every country's www.google.<tld>.
-      "www.google.",
+      // *.google.com and every country's *.google.<tld>.
+      ".google.",
       "gstatic",
       "fonts.googleapis",
       "facebook",
