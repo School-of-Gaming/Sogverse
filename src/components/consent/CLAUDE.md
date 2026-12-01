@@ -113,7 +113,7 @@ names and why each).
 |---|---|
 | Loader | consent default, consent update, `gtm.start`, then the script |
 | Parent identity | `user_data`, once per document, before its first event (below) |
-| Reset, before every event | `ecommerce`, `meta`, `meta_event`, `reddit_event`, `reddit_custom_event_name` set to null — the container's model keeps what it was last told |
+| Reset, before every event | `ecommerce`, `advertised`, `outcome`, `meta`, `meta_event`, `reddit_event`, `reddit_custom_event_name` set to null — the container's model keeps what it was last told, so every field some event leaves out is reset, and the compiler holds that list complete |
 | Every event | `event`, `event_id`, `page_path`, and the vendor names `meta_event` / `reddit_event` (`reddit_custom_event_name` on the one custom event) |
 | `page_view` | every eligible page reached; a re-render is not a view |
 | `view_item` | `ecommerce`, `meta`, `advertised` |
