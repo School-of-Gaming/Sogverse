@@ -12,6 +12,10 @@ import { MCP_TEST_ORIGIN as ORIGIN, callTool, resultText } from "../../helpers/m
  * shop's own schedule formatter and registration state make of the product.
  * Those two functions' own rules are their own tests'; here they are only
  * shown to reach the answer unchanged.
+ *
+ * The registrations tool is shown the same way, over the groups and photo
+ * consent services: the snapshot reaches the answer whole, the consents are
+ * read for exactly the people holding its seats, and a refusal is a tool error.
  */
 
 const mockGetClaims = vi.fn();
@@ -35,6 +39,21 @@ vi.mock("@/services/products/products.service", () => ({
 const participations = { getParticipationCounts: vi.fn() };
 vi.mock("@/services/participations/participations.service", () => ({
   ParticipationsService: vi.fn(() => participations),
+}));
+
+const groups = { getProductGroups: vi.fn() };
+vi.mock("@/services/groups/groups.service", () => ({
+  GroupsService: vi.fn(() => groups),
+}));
+
+const photoConsents = { getForGamers: vi.fn() };
+vi.mock("@/services/gamer-photo-consents/gamer-photo-consents.service", () => ({
+  GamerPhotoConsentsService: vi.fn(() => photoConsents),
+}));
+
+const productPhotoConsents = { getForProduct: vi.fn() };
+vi.mock("@/services/gamer-photo-consents/product-gamer-photo-consents.service", () => ({
+  ProductGamerPhotoConsentsService: vi.fn(() => productPhotoConsents),
 }));
 
 /** The counts read's answer: every id asked about, none taken unless given. */
@@ -131,6 +150,9 @@ beforeEach(() => {
   participations.getParticipationCounts.mockImplementation(countsFor());
   mockRpc.mockReset();
   mockRpc.mockResolvedValue({ data: [], error: null });
+  groups.getProductGroups.mockReset();
+  photoConsents.getForGamers.mockReset();
+  productPhotoConsents.getForProduct.mockReset();
 });
 
 afterEach(() => {
@@ -494,6 +516,164 @@ describe("list_products", () => {
 
     expect(result.isError).toBe(true);
     expect(resultText(result)).toBe("Sogverse could not read the products. Try again.");
+    spy.mockRestore();
+  });
+});
+
+describe("get_product_registrations", () => {
+  const EVENT = "c3000000-0000-4000-8000-000000000031";
+  const GROUPED = "e1000000-0000-4000-8000-000000000001";
+  const UNPLACED = "e1000000-0000-4000-8000-000000000002";
+  const QUEUED = "e1000000-0000-4000-8000-000000000003";
+  const ADULT = "e1000000-0000-4000-8000-000000000004";
+
+  /** A seat as the snapshot carries it: a child's, any field overridden. */
+  function seat(participantId: string, overrides: Record<string, unknown> = {}) {
+    return {
+      id: `f${participantId.slice(1)}`,
+      participant_id: participantId,
+      participant_first_name: "Aino",
+      participant_birth_year: 2016,
+      participant_birth_month: 4,
+      participant_gender: "female",
+      participant_minecraft_username: null,
+      participant_minecraft_uuid: null,
+      participant_roblox_username: "aino_builds",
+      participant_roblox_user_id: 123456,
+      parent_first_name: "Maija",
+      parent_last_name: "Virtanen",
+      parent_email: "maija@example.com",
+      participant_email: null,
+      status: "active",
+      signed_up_at: "2026-10-20T08:00:00+00:00",
+      has_live_subscription: false,
+      has_payment_marker: true,
+      group_joined_at: null,
+      note: null,
+      note_updated_by_first_name: null,
+      seat_offer_sent_at: null,
+      seat_offer_expiry_notified_at: null,
+      ...overrides,
+    };
+  }
+
+  const SNAPSHOT = {
+    product_id: EVENT,
+    groups: [
+      {
+        id: "a1000000-0000-4000-8000-000000000001",
+        name: "Group 1",
+        created_at: "2026-10-01T10:00:00+00:00",
+        gedus: [
+          {
+            id: "b1000000-0000-4000-8000-000000000001",
+            first_name: "Eero",
+            email: "eero@example.com",
+            role: "primary",
+          },
+        ],
+        trainees: [],
+        participations: [seat(GROUPED, { group_joined_at: "2026-10-21T08:00:00+00:00" })],
+      },
+    ],
+    unassigned: [
+      seat(UNPLACED),
+      seat(ADULT, {
+        participant_first_name: "Liisa",
+        participant_birth_year: null,
+        participant_birth_month: null,
+        participant_gender: null,
+        participant_roblox_username: null,
+        participant_roblox_user_id: null,
+        parent_first_name: null,
+        parent_last_name: null,
+        parent_email: null,
+        participant_email: "liisa@example.com",
+      }),
+    ],
+    waitlist: [seat(QUEUED, { status: "waitlisted", has_payment_marker: false })],
+  };
+
+  const registrations = (productId: string = EVENT) =>
+    callTool(POST, "get_product_registrations", { productId });
+
+  it("passes the groups snapshot on whole, with the photo consents on file for every seat-holder", async () => {
+    groups.getProductGroups.mockResolvedValue(SNAPSHOT);
+    productPhotoConsents.getForProduct.mockResolvedValue(["lynx_educate"]);
+    const rows = [
+      {
+        gamer_id: GROUPED,
+        consent_type: "lynx_educate",
+        granted: true,
+        updated_at: "2026-10-20T08:00:00+00:00",
+      },
+      {
+        gamer_id: QUEUED,
+        consent_type: "lynx_educate",
+        granted: false,
+        updated_at: "2026-10-22T08:00:00+00:00",
+      },
+    ];
+    photoConsents.getForGamers.mockResolvedValue(rows);
+
+    const result = await registrations();
+
+    expect(groups.getProductGroups).toHaveBeenCalledWith(EVENT);
+    expect(productPhotoConsents.getForProduct).toHaveBeenCalledWith(EVENT);
+    // Grouped, unassigned and waitlisted alike, and nobody else.
+    expect(photoConsents.getForGamers).toHaveBeenCalledTimes(1);
+    const [ids] = photoConsents.getForGamers.mock.calls[0];
+    expect([...ids].sort()).toEqual([GROUPED, UNPLACED, QUEUED, ADULT].sort());
+    expect(result.isError).toBeUndefined();
+    expect(result.structuredContent).toEqual({
+      ...SNAPSHOT,
+      photoConsentTypesAsked: ["lynx_educate"],
+      photoConsents: rows,
+      // The group page's verdict: an answer on file names the gamer, and a
+      // seat-holder with none (the unplaced child, the adult) is left out.
+      photoAllowed: { [GROUPED]: true, [QUEUED]: false },
+    });
+    expect(JSON.parse(resultText(result))).toEqual(result.structuredContent);
+  });
+
+  it("reads no consents on a product that asks for none", async () => {
+    groups.getProductGroups.mockResolvedValue(SNAPSHOT);
+    productPhotoConsents.getForProduct.mockResolvedValue([]);
+
+    const result = await registrations();
+
+    expect(photoConsents.getForGamers).not.toHaveBeenCalled();
+    expect(result.structuredContent).toMatchObject({
+      photoConsentTypesAsked: [],
+      photoConsents: [],
+      photoAllowed: null,
+    });
+  });
+
+  it("answers an id with no product by sending the app to list_products", async () => {
+    groups.getProductGroups.mockRejectedValue({ code: "P0002", message: "Product not found" });
+    productPhotoConsents.getForProduct.mockResolvedValue([]);
+
+    const result = await registrations();
+
+    expect(result.isError).toBe(true);
+    expect(resultText(result)).toBe(
+      "No product has that id. Find the product with list_products and pass its productId.",
+    );
+  });
+
+  it("answers any other failure with a generic line", async () => {
+    groups.getProductGroups.mockRejectedValue({ code: "42501", message: "permission denied" });
+    productPhotoConsents.getForProduct.mockResolvedValue([]);
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const result = await registrations();
+
+    expect(result.isError).toBe(true);
+    expect(resultText(result)).toBe(
+      "Sogverse could not read this product's registrations. Try again.",
+    );
+    expect(spy).toHaveBeenCalled();
     spy.mockRestore();
   });
 });

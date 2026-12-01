@@ -638,8 +638,58 @@ describe("product audience", () => {
       // mirror.
       expect(adult?.participant_email).toBe(TEST_CREDENTIALS.CUSTOMER.email);
       expect(adult?.parent_first_name).toBeNull();
+      expect(adult?.parent_email).toBeNull();
       expect(child?.participant_email).toBeNull();
       expect(child?.parent_first_name).not.toBeNull();
+      expect(child?.parent_email).toBe(TEST_CREDENTIALS.CUSTOMER.email);
+    });
+
+    it("carries the parent email on the unassigned and waitlist arms too", async () => {
+      const moveSeats = (
+        patch: Database["public"]["Tables"]["participations"]["Update"],
+      ) =>
+        admin
+          .from("participations")
+          .update(patch)
+          .eq("product_id", PRODUCT_ROSTER)
+          .in("participant_id", [TEST_IDS.CUSTOMER, TEST_IDS.GAMER]);
+      const snapshot = async () => {
+        const { data, error } = await adminAuth.rpc(
+          "get_product_groups_with_details",
+          { p_product_id: PRODUCT_ROSTER },
+        );
+        expect(error).toBeNull();
+        return productGroupsSnapshot.parse(data);
+      };
+      const expectContacts = (
+        rows: { participant_id: string; parent_email: string | null }[],
+      ) => {
+        const adult = rows.find((p) => p.participant_id === TEST_IDS.CUSTOMER);
+        const child = rows.find((p) => p.participant_id === TEST_IDS.GAMER);
+        expect(adult).toBeDefined();
+        expect(adult?.parent_email).toBeNull();
+        expect(child?.parent_email).toBe(TEST_CREDENTIALS.CUSTOMER.email);
+      };
+
+      try {
+        expect((await moveSeats({ group_id: null })).error).toBeNull();
+        expectContacts((await snapshot()).unassigned);
+
+        const { error } = await moveSeats({
+          status: "waitlisted",
+          waitlisted_at: (await dbNow()).toISOString(),
+        });
+        expect(error).toBeNull();
+        expectContacts((await snapshot()).waitlist);
+      } finally {
+        // Back into the group for the blocks that follow.
+        const restored = await moveSeats({
+          status: "active",
+          waitlisted_at: null,
+          group_id: GROUP_ROSTER,
+        });
+        expect(restored.error).toBeNull();
+      }
     });
 
     /**

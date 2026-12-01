@@ -187,6 +187,7 @@ describe("/api/mcp", () => {
       "get_analytics_summary",
       "get_analytics_breakdown",
       "list_products",
+      "get_product_registrations",
     ]);
     expect(tools.find((tool) => tool.name === "whoami")?.annotations.readOnlyHint).toBe(true);
   });
