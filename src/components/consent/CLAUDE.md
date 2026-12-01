@@ -63,7 +63,10 @@ container in a document that did not get the open one.**
 - **Open**, for a request whose viewer and page pass the scope rule: production
   `script-src` adds `'unsafe-eval'` (Tag Manager's Custom JavaScript variables need it),
   and the image, connect, frame, style and font lists name every host the approved
-  platforms use, Tag Manager Preview and Reddit's configuration host included.
+  platforms use, Tag Manager Preview and Reddit's configuration host included. Google's
+  per-country `www.google.<tld>` hosts are generated from Google's published domain list
+  into `src/lib/google-country-hosts.ts`; `node scripts/generate-google-country-hosts.mjs`
+  refreshes it.
 - **Strict**, for everyone else and for any response issued before the role is known: no
   `'unsafe-eval'` and no ad host in those lists. That blocks images, connections, frames,
   styles and fonts from those hosts, not scripts: `'strict-dynamic'` lets a script trusted
@@ -75,7 +78,12 @@ whose policy was already issued, and the container then loads in that same docum
 document's policy cannot change, so a strict document stays without the container even
 after a client-side navigation onto a page that would have qualified. The proxy tells the
 root layout which shape the document got through a request header, and strips any copy the
-client sent.
+client sent. The policy the proxy copies onto the forwarded request is always the strict
+one: Next.js reads only the nonce from it, and both shapes carry the same nonce. A
+response to a request the browser marks `Sec-Fetch-Dest: empty` (the router's in-app
+navigations and prefetches) is not a document, so it carries the strict policy even where
+the scope rule passes; that request header to the root layout still follows the scope rule
+alone, because a flight render must be told what the document render was.
 
 **The container's loader script carries the request's nonce.** Under `'strict-dynamic'` the
 container's external scripts are trusted because trusted code inserted them, but an inline

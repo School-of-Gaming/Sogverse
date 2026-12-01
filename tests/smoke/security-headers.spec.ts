@@ -64,6 +64,8 @@ test.describe("Security Headers", () => {
       "https://stats.g.doubleclick.net",
       "https://pagead2.googlesyndication.com",
       "https://www.google.com",
+      // The analytics tag's audience sync, to the visitor's country's host.
+      "https://www.google.fi",
       // Meta's pixel: fbevents.js reports to /tr/ as an image and by fetch.
       "https://www.facebook.com",
       // Reddit's pixel: /rp.gif as an image, and a fetch.
@@ -79,11 +81,13 @@ test.describe("Security Headers", () => {
     expect(directive(csp, "connect-src")).toContain("https://ads.reddit.com");
 
     // Nothing in the app's own markup is a frame, which is what makes this the
-    // directive easiest to forget: a conversion linker or remarketing tag works
-    // by injecting one.
+    // directive easiest to forget: a conversion linker, a remarketing tag and
+    // Meta's pixel, for an event too long for an image address, each work by
+    // injecting one.
     for (const host of [
       "https://www.googletagmanager.com",
       "https://td.doubleclick.net",
+      "https://www.facebook.com",
     ]) {
       expect(directive(csp, "frame-src")).toContain(host);
     }
@@ -93,6 +97,20 @@ test.describe("Security Headers", () => {
     expect(directive(csp, "style-src")).toContain("https://fonts.googleapis.com");
     expect(directive(csp, "img-src")).toContain("https://ssl.gstatic.com");
     expect(directive(csp, "font-src")).toContain("https://fonts.gstatic.com");
+  });
+
+  // The request fixture sends no `Sec-Fetch-Dest`, which the proxy treats as a
+  // document, as the test above relies on. A browser's `fetch()` sends `empty`,
+  // and a policy governs only the document it arrives with, so the same page
+  // fetched by the router gets the strict policy.
+  test("gives the same public page, fetched, the strict policy", async ({ request }) => {
+    const response = await request.get("/en", { headers: { "Sec-Fetch-Dest": "empty" } });
+    const csp = response.headers()["content-security-policy"];
+
+    expect(directive(csp, "script-src")).toContain("'strict-dynamic'");
+    expect(directive(csp, "script-src")).not.toContain("'unsafe-eval'");
+    expect(csp).not.toContain("googletagmanager");
+    expect(csp).not.toContain("www.google.");
   });
 
   // A page whose address carries a token would hand it to an ad platform, so
@@ -112,7 +130,8 @@ test.describe("Security Headers", () => {
       "googleadservices",
       "doubleclick",
       "googlesyndication",
-      "www.google.com",
+      // www.google.com and every country's www.google.<tld>.
+      "www.google.",
       "gstatic",
       "fonts.googleapis",
       "facebook",

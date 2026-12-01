@@ -1575,13 +1575,30 @@ describe("proxy", () => {
       };
     }
 
+    // The forwarded request keeps the strict shape whatever the response gets:
+    // Next.js reads only the nonce from it.
     function expectOpen({ csp, header, forwardedCsp }: Awaited<ReturnType<typeof shapeOf>>) {
       expect(header).toBe("1");
-      expect(forwardedCsp).toBe(csp);
+      for (const fragment of AD_HOST_FRAGMENTS) {
+        expect(forwardedCsp).not.toContain(fragment);
+      }
       expect(directive(csp, "connect-src")).toContain("https://www.googletagmanager.com");
       expect(directive(csp, "connect-src")).toContain("https://pixel-config.reddit.com");
       expect(directive(csp, "img-src")).toContain("https://www.facebook.com");
       expect(directive(csp, "frame-src")).toContain("https://www.googletagmanager.com");
+      // Meta's pixel posts an event too long for an image address into a
+      // hidden iframe on its own host.
+      expect(directive(csp, "frame-src")).toContain("https://www.facebook.com");
+      // The analytics tag's audience sync goes to the visitor's own country's
+      // Google host, as an image or as a fetch.
+      for (const host of [
+        "https://www.google.fi",
+        "https://www.google.se",
+        "https://www.google.co.uk",
+      ]) {
+        expect(directive(csp, "img-src").split(" ")).toContain(host);
+        expect(directive(csp, "connect-src").split(" ")).toContain(host);
+      }
     }
 
     // No ad platform host in any directive — the hosts are spelled out rather
@@ -1594,7 +1611,8 @@ describe("proxy", () => {
       "googleadservices",
       "doubleclick",
       "googlesyndication",
-      "www.google.com",
+      // www.google.com and every country's www.google.<tld>.
+      "www.google.",
       "gstatic",
       "fonts.googleapis",
       "facebook",
@@ -1711,6 +1729,54 @@ describe("proxy", () => {
       expectStrict(await shapeOf(request));
     });
 
+    // `Sec-Fetch-Dest` is the browser's statement of what a response is for.
+    // A policy governs only the document it arrives with, so a fetched response
+    // (the router's navigations and prefetches send `empty`) keeps the strict
+    // one; every other value, and none at all, is treated as a document. The
+    // cases above send no header and pin the absent case.
+    describe("the request's fetch destination", () => {
+      function withDest(path: string, dest: string) {
+        return createNextRequest(path, undefined, { "sec-fetch-dest": dest });
+      }
+
+      it.each(["document", "iframe"])(
+        "opens for an eligible viewer and page on a %s request",
+        async (dest) => {
+          mockNoUser();
+          const shape = await shapeOf(withDest("/shop", dest));
+          expect(shape.response.status).toBe(200);
+          expectOpen(shape);
+        },
+      );
+
+      it("keeps the response strict on a fetch, and still tells the layout the page may carry the ad scripts", async () => {
+        mockNoUser();
+        const shape = await shapeOf(withDest("/shop", "empty"));
+        expect(shape.response.status).toBe(200);
+        expect(shape.header).toBe("1");
+        expect(shape.forwardedCsp).toBe(shape.csp);
+        for (const fragment of AD_HOST_FRAGMENTS) {
+          expect(shape.csp).not.toContain(fragment);
+        }
+      });
+
+      it.each(["empty", "document"])(
+        "stays strict for a gamer on a %s request",
+        async (dest) => {
+          mockUser("gamer");
+          expectStrict(await shapeOf(withDest("/shop", dest)));
+        },
+      );
+
+      it.each(["empty", "document"])(
+        "stays strict on a token page on a %s request",
+        async (dest) => {
+          mockNoUser();
+          expectStrict(await shapeOf(withDest("/en/reset-pin?token=x", dest)));
+        },
+      );
+    });
+
     describe("in production", () => {
       beforeEach(() => {
         vi.stubEnv("NODE_ENV", "production");
@@ -1744,6 +1810,33 @@ describe("proxy", () => {
         expect(response.headers.get("Content-Security-Policy")).toContain(
           `'nonce-${nonce}'`,
         );
+      });
+
+      it("forwards the strict policy, with the response's nonce, beside the open one", async () => {
+        mockNoUser();
+        const shape = await shapeOf(createNextRequest("/shop"));
+        expectOpen(shape);
+        const responseScriptSrc = directive(shape.csp, "script-src");
+        const forwardedScriptSrc = directive(shape.forwardedCsp, "script-src");
+        expect(forwardedScriptSrc).not.toContain("'unsafe-eval'");
+        expect(forwardedScriptSrc).toContain(`'nonce-${shape.response.headers.get("x-middleware-request-x-nonce")}'`);
+        expect(forwardedScriptSrc.match(/'nonce-[^']+'/)?.[0]).toBe(
+          responseScriptSrc.match(/'nonce-[^']+'/)?.[0],
+        );
+        // What Next.js is handed, not only the mutated request object.
+        expect(
+          shape.response.headers.get("x-middleware-request-content-security-policy"),
+        ).toBe(shape.forwardedCsp);
+      });
+
+      it("names the SSR pipeline's nonce in the strict policy a fetch gets", async () => {
+        mockNoUser();
+        const request = createNextRequest("/shop", undefined, { "sec-fetch-dest": "empty" });
+        const shape = await shapeOf(request);
+        const scriptSrc = directive(shape.csp, "script-src");
+        expect(scriptSrc).toContain(`'nonce-${request.headers.get("x-nonce")}'`);
+        expect(scriptSrc).not.toContain("'unsafe-eval'");
+        expect(shape.header).toBe("1");
       });
     });
   });

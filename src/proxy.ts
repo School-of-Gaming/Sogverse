@@ -23,6 +23,7 @@ import { PIN_COOKIE_NAME, isPinTokenValid } from "@/lib/pin-session";
 import { COMPLETE_REGISTRATION_GEDU_QUERY } from "@/lib/navigation/post-auth-redirect";
 import { CONSENT_COOKIE_NAME, parseConsentCookie } from "@/lib/consent";
 import { AD_SCRIPTS_HEADER, mayCarryAdScripts } from "@/lib/ad-tracking-scope";
+import { GOOGLE_COUNTRY_HOSTS } from "@/lib/google-country-hosts";
 import {
   UTM_COOKIE_NAME,
   UTM_HEADER,
@@ -272,10 +273,10 @@ const AD_PLATFORM_SOURCES = {
   //   pagead2.googlesyndication.com: Google Signals and Display remarketing.
   //   They share a registrable domain and nothing else, so no one of them
   //   covers another.
-  // - Google's guidance also names a per-country www.google.<TLD> host for the
-  //   analytics tag's ga-audiences ping. A policy allows no wildcard on the
-  //   TLD, so each country would have to be listed by hand, and none is: that
-  //   ping is an audience sync, never an analytics event or a conversion.
+  // - www.google.<country TLD>: the analytics tag's audience sync
+  //   (/ads/ga-audiences) goes to the visitor's own country's Google host. A
+  //   policy allows no wildcard on a TLD, so every one is named, from the list
+  //   generated out of Google's published file of its domains.
   // - www.facebook.com: Meta's pixel reports by requesting /tr/ as an image.
   // - alb.reddit.com: Reddit's pixel reports by requesting /rp.gif.
   img: [
@@ -290,11 +291,13 @@ const AD_PLATFORM_SOURCES = {
     "https://td.doubleclick.net",
     "https://pagead2.googlesyndication.com",
     "https://www.google.com",
+    ...GOOGLE_COUNTRY_HOSTS,
     "https://www.facebook.com",
     "https://alb.reddit.com",
   ],
-  // Fetches and beacons: the same Google collectors as above, the container
-  // fetching its own configuration from www.googletagmanager.com, and
+  // Fetches and beacons: the same Google collectors and country hosts as above,
+  // whose pings the tag sends by fetch or beacon where the browser offers one,
+  // the container fetching its own configuration from www.googletagmanager.com, and
   // ad.doubleclick.net for an Ads conversion. www.facebook.com and
   // alb.reddit.com take each pixel's events by fetch beside its image beacon.
   // pixel-config.reddit.com serves the configuration set in Reddit's Events
@@ -311,6 +314,7 @@ const AD_PLATFORM_SOURCES = {
     "https://ad.doubleclick.net",
     "https://pagead2.googlesyndication.com",
     "https://www.google.com",
+    ...GOOGLE_COUNTRY_HOSTS,
     "https://www.facebook.com",
     "https://alb.reddit.com",
     "https://pixel-config.reddit.com",
@@ -320,11 +324,15 @@ const AD_PLATFORM_SOURCES = {
   // remarketing tag injects one: www.googletagmanager.com is the host Google
   // documents for it, td.doubleclick.net the conversion linker's own.
   // ads.reddit.com is Reddit's event setup tool, which draws itself over the
-  // page it is configuring.
+  // page it is configuring. www.facebook.com is how Meta's pixel reports an
+  // event too long for an image address: it posts a form into a hidden iframe
+  // on that host, which is every event from a signed-in parent once the tag
+  // sends their hashed details (advanced matching).
   frame: [
     "https://www.googletagmanager.com",
     "https://td.doubleclick.net",
     "https://ads.reddit.com",
+    "https://www.facebook.com",
   ],
 } as const satisfies Record<string, readonly string[]>;
 
@@ -396,6 +404,10 @@ export async function proxy(request: NextRequest) {
   let cspHeader = buildCspHeader(nonce, false);
 
   request.headers.set("x-nonce", nonce);
+  // The forwarded request always carries the strict shape, even where the
+  // response is given the open one. Next.js reads one thing from the request's
+  // policy, the script nonce, and both shapes carry the same nonce, so the open
+  // shape's host lists would only lengthen an internal header nothing reads.
   request.headers.set("Content-Security-Policy", cspHeader);
   // The root layout reads this header to decide whether the document may ever
   // load the Tag Manager container, so only this proxy may set it: a header the
@@ -741,6 +753,19 @@ export async function proxy(request: NextRequest) {
   // every document that could come to load it — by role and page. The raw
   // pathname and query are what the rule reads, locale prefix included, so a
   // sign-in bounce off a token page stays strict through its `?redirect=`.
+  // Only the response's policy opens: the forwarded request keeps the strict
+  // shape set above, which is all the SSR pipeline needs for the nonce.
+  //
+  // A response the browser fetched for a script — the router's in-app
+  // navigations and prefetches — keeps the strict policy: a policy governs the
+  // document it is delivered with, never the document that called `fetch()`,
+  // so the open shape's long host lists would be sent there for nothing.
+  // `Sec-Fetch-Dest` is the browser's own statement of what the response is
+  // for, and only its `empty` value marks a fetch; a request without the header
+  // (plain-HTTP origins, older Safari) is treated as a document. The ad-scripts
+  // header is set either way, because a flight render of the root layout must
+  // be told what a document render of the same page is told.
+  const isDeclaredFetch = request.headers.get("sec-fetch-dest") === "empty";
   if (
     mayCarryAdScripts(
       { signedIn: userId !== null, role: userRole },
@@ -748,8 +773,9 @@ export async function proxy(request: NextRequest) {
       request.nextUrl.search,
     )
   ) {
-    cspHeader = buildCspHeader(nonce, true);
-    request.headers.set("Content-Security-Policy", cspHeader);
+    if (!isDeclaredFetch) {
+      cspHeader = buildCspHeader(nonce, true);
+    }
     request.headers.set(AD_SCRIPTS_HEADER, "1");
   }
 
