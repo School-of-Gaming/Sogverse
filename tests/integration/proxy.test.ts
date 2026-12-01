@@ -1834,7 +1834,8 @@ describe("proxy", () => {
         expect(scriptSrc).toContain(`'nonce-${request.headers.get("x-nonce")}'`);
         expect(scriptSrc).not.toContain("'unsafe-eval'");
         expect(shape.header).toBe("1");
-      });    });
+      });
+    });
   });
   // --- One string, matched by both ends -------------------------------------
   //

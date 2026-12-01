@@ -102,7 +102,7 @@ test.describe("Security Headers", () => {
   // and a policy governs only the document it arrives with, so the same page
   // fetched by the router gets the strict policy.
   test("gives the same public page, fetched, the strict policy", async ({ request }) => {
-    const response = await request.get("/", { headers: { "Sec-Fetch-Dest": "empty" } });
+    const response = await request.get("/en", { headers: { "Sec-Fetch-Dest": "empty" } });
     const csp = response.headers()["content-security-policy"];
 
     expect(directive(csp, "script-src")).toContain("'strict-dynamic'");
