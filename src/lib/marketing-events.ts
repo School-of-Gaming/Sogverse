@@ -145,9 +145,7 @@ export const REDDIT_CUSTOM_CONVERSION_EVENTS = {
  * a report can separate the two without the name having to carry it — fixed
  * labels, spelled one way, as an enrolment's `outcome` is.
  */
-export const LEAD_SOURCES = ["newsletter", "guide"] as const;
-
-export type LeadSource = (typeof LEAD_SOURCES)[number];
+export type LeadSource = "newsletter" | "guide";
 
 /** The three ways a signup attempt can end in something worth reporting. */
 export const ENROLMENT_OUTCOMES = [

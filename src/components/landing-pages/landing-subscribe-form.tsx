@@ -127,6 +127,11 @@ export function LandingSubscribeForm({
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [signedUp, setSignedUp] = useState(false);
   const [claimed, setClaimed] = useState<ClaimedGuide | null>(null);
+  // The lead's id, one per form rather than per post: a retry after an answer
+  // the browser lost — a PDF cut off on a weak connection — reports the same
+  // lead and the same claim, which the platforms and Klaviyo then drop as
+  // repeats. A post the route refused was never reported, so reusing it is free.
+  const [eventId] = useState(() => crypto.randomUUID());
 
   // The saved file's bytes are held for "Download again" while the section is
   // on the page, and let go with it.
@@ -183,8 +188,6 @@ export function LandingSubscribeForm({
     setRefusal(null);
     setCommitting(true);
 
-    // The id the lead is pushed under below, sent so the route's report shares it.
-    const eventId = crypto.randomUUID();
     const body: LandingSubscribeBody = {
       pageId,
       sectionId,

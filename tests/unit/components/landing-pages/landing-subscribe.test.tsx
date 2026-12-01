@@ -199,7 +199,7 @@ describe("the email sign-up section", () => {
     });
   });
 
-  it("mints a fresh id for every post", async () => {
+  it("posts a retry under the same id, so a repeat is one lead", async () => {
     mockFetch.mockResolvedValue(new Response(JSON.stringify({ error: "x" }), { status: 502 }));
     renderPage();
     fillIn("aino@example.com");
@@ -209,7 +209,8 @@ describe("the email sign-up section", () => {
     await submit();
 
     const [first, second] = mockFetch.mock.calls.map(([, init]) => JSON.parse(init.body).eventId);
-    expect(first).not.toBe(second);
+    expect(first).toEqual(expect.any(String));
+    expect(second).toBe(first);
   });
 
   it("posts with no names typed, leaving them blank for the route to drop", async () => {

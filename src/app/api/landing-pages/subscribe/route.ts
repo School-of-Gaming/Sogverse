@@ -122,6 +122,11 @@ export const POST = defineRoute({
         ? await readClaimedGuideFile(createAdminClient(), section.guideId, body.locale)
         : null;
 
+    // One id per form: the form keeps it across retries, so a retry after a
+    // download that broke in the browser is the same lead to the platforms and
+    // the same claim to Klaviyo, each dropping the repeat by it.
+    const eventId = body.eventId ?? randomUUID();
+
     const cookieHeader = request.headers.get("cookie");
     const utm = utmMetadataForConsent(
       parseConsentCookieHeader(cookieHeader),
@@ -148,7 +153,7 @@ export const POST = defineRoute({
             guideId: section.guideId,
             pageId: page.id,
             locale: body.locale,
-            uniqueId: randomUUID(),
+            uniqueId: eventId,
             time: new Date().toISOString(),
           }),
         );
@@ -180,7 +185,7 @@ export const POST = defineRoute({
             leadSource: section.type === "guide" ? "guide" : "newsletter",
             guideId: section.type === "guide" ? section.guideId : null,
             sourcePath: ROUTES.landingPageIdPath(page.id),
-            eventId: body.eventId,
+            eventId,
           },
           account,
         );

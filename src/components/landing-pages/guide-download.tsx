@@ -31,7 +31,9 @@ const STICKY_PLACEMENT = "2xl:mt-6 2xl:items-stretch";
  * language by the reader fallback. Signed out, the reader claims it by email:
  * the email sign-up's form, in its guide offer, whose answer is the file. The
  * form keeps its fields start-aligned in a reading column whatever the words
- * above it do; in the admin's preview it is drawn with its button disabled.
+ * above it do. An admin previewing a page is signed in and sees the download;
+ * the form appears in a preview only if that tab's session goes away, and is
+ * then drawn with its button disabled.
  *
  * Centred like the section around it; beside a cover picture, centred on a
  * phone and start-aligned from `lg`, where the picture takes the other column;
@@ -68,7 +70,7 @@ export function GuideDownload({
   placement: GuideDownloadPlacement;
   /** The section is sticky: from `2xl` the download is the sticky card's. */
   sticky: boolean;
-  /** The admin's preview: a signed-out reader's form is drawn, but posts nothing. */
+  /** The admin's preview: should the form be drawn there, it posts nothing. */
   preview: boolean;
 }) {
   const t = useTranslations("landingPage.guide");
