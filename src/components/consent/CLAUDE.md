@@ -70,7 +70,12 @@ container in a document that did not get the open one.**
   vendor documents stays only with its reason written beside it. Google's per-country
   `*.google.<tld>` patterns are generated from Google's published domain list
   into `src/lib/google-country-hosts.ts`; `node scripts/generate-google-country-hosts.mjs`
-  refreshes it.
+  refreshes it. The one place a pattern is refused is Meta's hosted Conversions API, a
+  dataset setting the ad team switches on in Meta's dashboard, after which the pixel
+  posts a copy of every event to a server Meta runs for that dataset: its two hosts sit
+  on public clouds, so the connect list names them exactly and never by wildcard (owner
+  ruling, 2026-12-01). Meta chooses them per dataset, and the pixel's own settings file
+  states the current pair.
 - **Strict**, for everyone else and for any response issued before the role is known: no
   `'unsafe-eval'` and no ad host in those lists. That blocks images, connections, frames,
   styles and fonts from those hosts, not scripts: `'strict-dynamic'` lets a script trusted
