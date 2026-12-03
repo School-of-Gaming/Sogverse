@@ -569,17 +569,11 @@ function RevenueCard({ overview }: { overview: BusinessOverview }) {
                 formatter={(value, name, item) => {
                   const month = months.find((one) => one.month === item.payload?.month);
                   if (!isRevenueSeries(name) || month === undefined) return null;
-                  const clubs = name === "municipalityCents" ? month.municipalityClubsWithoutFee : 0;
                   return (
-                    <div className="w-full">
-                      <TooltipRow
-                        label={t(`series.${name}`)}
-                        value={amount(typeof value === "number" ? value : null)}
-                      />
-                      {clubs > 0 && (
-                        <p className="text-muted-foreground">{t("clubsWithoutFee", { count: clubs })}</p>
-                      )}
-                    </div>
+                    <TooltipRow
+                      label={t(`series.${name}`)}
+                      value={amount(typeof value === "number" ? value : null)}
+                    />
                   );
                 }}
               />

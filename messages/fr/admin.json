@@ -2008,8 +2008,7 @@
       "noData": "Aucune donnée",
       "startsFrom": "Paiements enregistrés depuis {month}.",
       "none": "Aucun paiement enregistré pour l’instant.",
-      "nonEur": "{count, plural, one {# paiement} other {# paiements}} dans une autre devise non comptés.",
-      "clubsWithoutFee": "{count, plural, one {# club sans tarif non compté} other {# clubs sans tarif non comptés}}"
+      "nonEur": "{count, plural, one {# paiement} other {# paiements}} dans une autre devise non comptés."
     },
     "families": {
       "heading": "Familles payantes par mois",

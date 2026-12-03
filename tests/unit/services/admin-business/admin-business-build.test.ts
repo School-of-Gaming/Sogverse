@@ -59,7 +59,7 @@ function facts(overrides: Partial<BusinessFacts> = {}): BusinessFacts {
       { product_id: "club2", currency: "eur", price_cents: 3900 },
     ],
     payments: [],
-    municipalityMonths: MONTHS.map((month) => ({ month, totalCents: 0, clubsWithoutFee: 0 })),
+    municipalityMonths: MONTHS.map((month) => ({ month, totalCents: 0 })),
     geduMonths: MONTHS.map((month) => ({ month, sessions: [] })),
     assignments: [],
     geduProfiles: [],
@@ -330,7 +330,6 @@ describe("revenue by month", () => {
         municipalityMonths: MONTHS.map((month) => ({
           month,
           totalCents: month === "2026-10-01" ? 65000 : 0,
-          clubsWithoutFee: month === "2026-10-01" ? 1 : 0,
         })),
       }),
       NOW,
@@ -344,7 +343,6 @@ describe("revenue by month", () => {
       unattributedCents: null,
       municipalityCents: 0,
       totalCents: null,
-      municipalityClubsWithoutFee: 0,
     });
     expect(byMonth.get("2026-09-01")?.subscriptionCents).toBe(4900);
     expect(byMonth.get("2026-10-01")).toEqual({
@@ -354,7 +352,6 @@ describe("revenue by month", () => {
       unattributedCents: 1000,
       municipalityCents: 65000,
       totalCents: 90800,
-      municipalityClubsWithoutFee: 1,
     });
     expect(overview.revenue.nonEurPayments).toBe(1);
     expect(overview.revenue.months.map((m) => m.month)).toEqual(MONTHS);
@@ -369,7 +366,7 @@ describe("revenue by month", () => {
     const overview = buildBusinessOverview(
       facts({
         payments: [payment("a", 4900, "2026-10-15T10:00:00Z", "club")],
-        municipalityMonths: MONTHS.map((month) => ({ month, totalCents: 1000, clubsWithoutFee: 0 })),
+        municipalityMonths: MONTHS.map((month) => ({ month, totalCents: 1000 })),
       }),
       NOW,
     );
@@ -380,7 +377,6 @@ describe("revenue by month", () => {
       unattributedCents: 0,
       municipalityCents: 1000,
       totalCents: 5900,
-      municipalityClubsWithoutFee: 0,
       monthBeforeCents: null,
     });
   });

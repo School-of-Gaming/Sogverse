@@ -2008,8 +2008,7 @@
       "noData": "Inga uppgifter",
       "startsFrom": "Betalningar registreras från {month}.",
       "none": "Inga betalningar registrerade än.",
-      "nonEur": "{count, plural, one {# betalning} other {# betalningar}} i en annan valuta utelämnade.",
-      "clubsWithoutFee": "{count, plural, one {# klubb utan avgift utelämnad} other {# klubbar utan avgift utelämnade}}"
+      "nonEur": "{count, plural, one {# betalning} other {# betalningar}} i en annan valuta utelämnade."
     },
     "families": {
       "heading": "Betalande familjer per månad",
