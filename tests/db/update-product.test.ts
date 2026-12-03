@@ -1,8 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Database, TablesInsert } from "@/types/database.types";
+import type { Database } from "@/types/database.types";
 import {
-  callServiceRoleRpcRaw,
   createAdminTestClient,
   createAuthenticatedClient,
 } from "./helpers";
@@ -79,16 +78,8 @@ const INVOICE_CUSTOMER_NUMBER = "F980B";
  */
 const SCHEDULE_SLOTS = [{ weekday: 0, start_time: "16:00", duration_minutes: 60 }];
 
-/**
- * Inserts a fixture products row with `SCHEDULE_SLOTS`, in one request: the
- * database refuses a product with no slot at commit.
- */
-async function insertProduct(row: TablesInsert<"products"> & { id: string }) {
-  await callServiceRoleRpcRaw("_test_create_product", {
-    p_product: row,
-    p_slots: SCHEDULE_SLOTS,
-  });
-}
+/** `SCHEDULE_SLOTS` in the shape `createTestProduct` takes. */
+const FIXTURE_SLOTS = [{ weekday: 0, startTime: "16:00", durationMinutes: 60 }];
 
 describe("update_product", () => {
   /** Service-role client — bypasses RLS, used to seed and to read back. */
@@ -147,28 +138,24 @@ describe("update_product", () => {
    */
   async function freshMuniProduct(): Promise<void> {
     await deleteTestProducts(admin, [MUNI_PRODUCT_ID]);
-    await insertProduct({
+    await createTestProduct(admin, {
       id: MUNI_PRODUCT_ID,
-      product_type: "municipality_club",
-      billing_mode: "external_contract",
-      topic: "minecraft_java",
-      min_age: 7,
-      max_age: 12,
-      spoken_language_code: "en",
-      delivery_mode: "online" as const,
+      productType: "municipality_club",
+      billingMode: "external_contract",
       // A municipality club needs a location, and an ONLINE one may point only
       // at a country, region or municipality — so the seeded municipality.
-      location_id: TEST_IDS.LOCATION_MUNICIPALITY,
+      locationId: TEST_IDS.LOCATION_MUNICIPALITY,
       timezone: "Europe/Helsinki",
-      start_date: "2099-01-01",
-      registration_opens_at: REGISTRATION_OPENS_AT,
-      seat_count: 10,
-      waitlist_enabled: false,
+      startDate: "2099-01-01",
+      registrationOpensAt: REGISTRATION_OPENS_AT,
+      seatCount: 10,
+      waitlistEnabled: false,
       // chk_products_non_consumer_has_end_date: a municipality club needs one,
       // always — there is no stored status that exempts a row from it.
-      end_date: "2099-12-31",
-      is_visible: false,
-      created_by: TEST_IDS.ADMIN,
+      endDate: "2099-12-31",
+      isVisible: false,
+      slots: FIXTURE_SLOTS,
+      columns: { min_age: 7, max_age: 12 },
     });
   }
 
@@ -209,22 +196,15 @@ describe("update_product", () => {
   // inserting through the fixture so we control exactly what's there to wipe.
   async function freshProduct(): Promise<void> {
     await deleteTestProducts(admin, [PRODUCT_ID]);
-    await insertProduct({
+    await createTestProduct(admin, {
       id: PRODUCT_ID,
-      product_type: "consumer_club",
-      billing_mode: "paid",
-      topic: "minecraft_java",
-      min_age: 7,
-      max_age: 12,
-      spoken_language_code: "en",
-      delivery_mode: "online" as const,
       timezone: "Europe/Helsinki",
-      start_date: "2099-01-01",
-      registration_opens_at: REGISTRATION_OPENS_AT,
-      seat_count: 10,
-      waitlist_enabled: true,
-      is_visible: false,
-      created_by: TEST_IDS.ADMIN,
+      startDate: "2099-01-01",
+      registrationOpensAt: REGISTRATION_OPENS_AT,
+      seatCount: 10,
+      isVisible: false,
+      slots: FIXTURE_SLOTS,
+      columns: { min_age: 7, max_age: 12 },
     });
     // Seed one of every child set so the wipe-and-replace assertions have
     // something to delete.

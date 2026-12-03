@@ -11,7 +11,7 @@ import {
   uniqueSuffix,
 } from "./helpers";
 import { TEST_IDS, TEST_CREDENTIALS } from "./constants";
-import { createTestProduct, deleteTestProducts } from "./product-helpers";
+import { createTestProduct, everyWeekday, deleteTestProducts } from "./product-helpers";
 import { addCalendarDays, addCalendarMonths } from "@/lib/calendar-date";
 import {
   adminDashboardSnapshot,
@@ -340,11 +340,7 @@ describe("get_admin_dashboard", () => {
     // The plan pair: a term clipped by the window at its start and by its own
     // end inside it, and an open-ended one the window's far edge clips. Both
     // meet every day at 10:00.
-    const daily = Array.from({ length: 7 }, (_, weekday) => ({
-      weekday,
-      startTime: "10:00",
-      durationMinutes: 60,
-    }));
+    const daily = everyWeekday("10:00", 60);
     await createTestProduct(admin, {
       id: P_PLANNED,
       seatCount: null,

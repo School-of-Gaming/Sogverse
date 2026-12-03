@@ -1,13 +1,12 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Database, TablesInsert } from "@/types/database.types";
+import type { Database } from "@/types/database.types";
 import type { CatalogueImageInsert } from "@/types";
 import {
-  callServiceRoleRpcRaw,
   createAdminTestClient,
   createAuthenticatedClient,
 } from "./helpers";
-import { TEST_CREDENTIALS, TEST_IDS } from "./constants";
+import { TEST_CREDENTIALS } from "./constants";
 import { createTestProduct, deleteTestProducts } from "./product-helpers";
 
 /**
@@ -137,18 +136,6 @@ describe("catalogue_images and the image_path trigger", () => {
     if (error) throw new Error(`seedEntries failed: ${error.message}`);
   }
 
-  /**
-   * Inserts a products row as written, with one slot in the same request: the
-   * database refuses a product with no slot at commit. It is a real INSERT, so
-   * the image trigger's INSERT branch runs on it. A failed write throws.
-   */
-  async function insertProduct(row: TablesInsert<"products"> & { id: string }) {
-    await callServiceRoleRpcRaw("_test_create_product", {
-      p_product: row,
-      p_slots: [SCHEDULE_SLOT],
-    });
-  }
-
   /** The pair the assertions are about, read back with RLS out of the way. */
   async function imageStateOf(
     productId: string,
@@ -259,26 +246,17 @@ describe("catalogue_images and the image_path trigger", () => {
     it("resolves the path on INSERT, not just UPDATE", async () => {
       await deleteTestProducts(admin, [LEGACY_PRODUCT]);
 
-      await insertProduct({
+      // A real INSERT, so the image trigger's INSERT branch runs on it.
+      await createTestProduct(admin, {
         id: LEGACY_PRODUCT,
-        product_type: "consumer_club",
-        billing_mode: "paid",
-        topic: "minecraft_java",
-        min_age: 8,
-        max_age: 18,
-        spoken_language_code: "en",
-        delivery_mode: "online",
-        timezone: "UTC",
-        start_date: "2099-01-01",
-        registration_opens_at: "2020-01-01T00:00:00Z",
-        seat_count: 1,
-        waitlist_enabled: true,
-        is_visible: false,
-        created_by: TEST_IDS.ADMIN,
-        image_id: ENTRY_A,
-        // Deliberately wrong, and deliberately present: the INSERT branch has
-        // to overwrite, not merely fill a NULL.
-        image_path: "inserted/wrong.png",
+        startDate: "2099-01-01",
+        isVisible: false,
+        columns: {
+          image_id: ENTRY_A,
+          // Deliberately wrong, and deliberately present: the INSERT branch has
+          // to overwrite, not merely fill a NULL.
+          image_path: "inserted/wrong.png",
+        },
       });
 
       expect(await imageStateOf(LEGACY_PRODUCT)).toEqual({
@@ -323,24 +301,11 @@ describe("catalogue_images and the image_path trigger", () => {
     it("blanks a path supplied on INSERT with no image_id", async () => {
       await deleteTestProducts(admin, [LEGACY_PRODUCT]);
 
-      await insertProduct({
+      await createTestProduct(admin, {
         id: LEGACY_PRODUCT,
-        product_type: "consumer_club",
-        billing_mode: "paid",
-        topic: "minecraft_java",
-        min_age: 8,
-        max_age: 18,
-        spoken_language_code: "en",
-        delivery_mode: "online",
-        timezone: "UTC",
-        start_date: "2099-01-01",
-        registration_opens_at: "2020-01-01T00:00:00Z",
-        seat_count: 1,
-        waitlist_enabled: true,
-        is_visible: false,
-        created_by: TEST_IDS.ADMIN,
-        image_id: null,
-        image_path: "legacy/before-the-catalogue.png",
+        startDate: "2099-01-01",
+        isVisible: false,
+        columns: { image_id: null, image_path: "legacy/before-the-catalogue.png" },
       });
 
       expect(await imageStateOf(LEGACY_PRODUCT)).toEqual({

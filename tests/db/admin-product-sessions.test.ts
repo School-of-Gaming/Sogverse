@@ -17,6 +17,7 @@ import {
 import { TEST_CREDENTIALS, TEST_IDS } from "./constants";
 import {
   createTestProduct,
+  everyWeekday,
   deleteTestProducts,
 } from "./product-helpers";
 import { seedAssignments } from "./assignment-helpers";
@@ -143,11 +144,7 @@ describe("admin product sessions", () => {
         id,
         seatCount: null,
         startDate: utcDayOffset(DB_NOW, -30),
-        slots: Array.from({ length: 7 }, (_, weekday) => ({
-          weekday,
-          startTime: SLOT_START,
-          durationMinutes: SLOT_MINUTES,
-        })),
+        slots: everyWeekday(SLOT_START, SLOT_MINUTES),
       });
       await admin.from("product_translations").insert({
         product_id: id,

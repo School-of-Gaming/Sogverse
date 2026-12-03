@@ -27,6 +27,7 @@ import {
 import { TEST_CREDENTIALS, TEST_IDS } from "./constants";
 import {
   createTestProduct,
+  everyWeekday,
   deleteTestProducts,
   eraseParticipations,
 } from "./product-helpers";
@@ -190,11 +191,7 @@ describe("gedu session feed", () => {
         startDate: utcDayOffset(DB_NOW, -30),
         // Every weekday, so any date in the run is a legal session date and the
         // tests can talk about "yesterday" without hunting for a matching one.
-        slots: Array.from({ length: 7 }, (_, weekday) => ({
-          weekday,
-          startTime: SLOT_START,
-          durationMinutes: SLOT_MINUTES,
-        })),
+        slots: everyWeekday(SLOT_START, SLOT_MINUTES),
       });
       await admin.from("product_translations").insert({
         product_id: id,

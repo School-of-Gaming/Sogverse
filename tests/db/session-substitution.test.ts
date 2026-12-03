@@ -15,7 +15,6 @@ import { substitutionNotificationSnapshot } from "@/lib/substitution-notificatio
 import { myAssignedProductRows } from "@/services/assignments/assignments.contracts";
 import { geduGroupFeed } from "@/services/gedu-sessions/gedu-sessions.contracts";
 import {
-  callServiceRoleRpcRaw,
   createAdminTestClient,
   createAnonTestClient,
   createAuthenticatedClient,
@@ -27,7 +26,12 @@ import {
   uniqueSuffix,
 } from "./helpers";
 import { TEST_IDS, TEST_CREDENTIALS } from "./constants";
-import { deleteTestProducts, eraseParticipations } from "./product-helpers";
+import {
+  createTestProduct,
+  deleteTestProducts,
+  eraseParticipations,
+  everyWeekday,
+} from "./product-helpers";
 import { seedAssignment, seedAssignments } from "./assignment-helpers";
 import { productRequiredQualifications } from "@/lib/products/session-requirements";
 
@@ -301,9 +305,9 @@ describe("session substitutions", () => {
       country_code: "FI",
     });
 
-    // Written through the fixture rather than createTestProduct: that helper
-    // always writes an ONLINE product and takes no fee arguments, and this file
-    // needs one of each and the two per-session fees the pool list reports.
+    // Every column is written out, so nothing here rests on createTestProduct's
+    // defaults: the file needs one online and one in-person product and the two
+    // per-session fees the pool list reports.
     const products = [
       {
         id: PRODUCT,
@@ -410,28 +414,16 @@ describe("session substitutions", () => {
     // one used below runs on every weekday, its twin on every weekday BUT
     // the one that date falls on — so on that twin the same date names a day
     // the schedule does not project, which is the orphan case.
-    const everyWeekday = [0, 1, 2, 3, 4, 5, 6];
     const orphanedWeekday = weekdayOf(middayDate(2));
     const slotsOf = (id: string) => {
-      if (id === LATE_PRODUCT) return everyWeekday.map((weekday) => [weekday, LATE_SLOT] as const);
+      if (id === LATE_PRODUCT) return everyWeekday(LATE_SLOT);
       if (id === ORPHAN_PRODUCT) {
-        return everyWeekday
-          .filter((weekday) => weekday !== orphanedWeekday)
-          .map((weekday) => [weekday, LATE_SLOT] as const);
+        return everyWeekday(LATE_SLOT).filter((slot) => slot.weekday !== orphanedWeekday);
       }
-      return everyWeekday.map((weekday) => [weekday, "10:00"] as const);
+      return everyWeekday("10:00");
     };
-    // Each product with its slots in one request: the database refuses a
-    // product with no slot at commit.
-    for (const product of products) {
-      await callServiceRoleRpcRaw("_test_create_product", {
-        p_product: product,
-        p_slots: slotsOf(product.id).map(([weekday, start_time]) => ({
-          weekday,
-          start_time,
-          duration_minutes: 60,
-        })),
-      });
+    for (const { id, ...columns } of products) {
+      await createTestProduct(admin, { id, columns, slots: slotsOf(id) });
     }
 
     await admin

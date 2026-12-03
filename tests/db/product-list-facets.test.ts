@@ -4,14 +4,13 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, TablesInsert } from "@/types/database.types";
 import { productListFacetsRow } from "@/services/products/products.contracts";
 import {
-  callServiceRoleRpcRaw,
   createAdminTestClient,
   createAnonTestClient,
   createAuthenticatedClient,
   uniqueSuffix,
 } from "./helpers";
 import { TEST_IDS, TEST_CREDENTIALS } from "./constants";
-import { deleteTestProducts } from "./product-helpers";
+import { createTestProduct, deleteTestProducts } from "./product-helpers";
 import { seedAssignments } from "./assignment-helpers";
 
 /**
@@ -142,12 +141,11 @@ describe("product_list_facets", () => {
         location_id: TEST_IDS.LOCATION_MUNICIPALITY,
       },
     ] satisfies (TablesInsert<"products"> & { id: string })[];
-    // Each with its Friday slot in the same request: the database refuses a
-    // product with no slot at commit.
-    for (const product of products) {
-      await callServiceRoleRpcRaw("_test_create_product", {
-        p_product: product,
-        p_slots: [{ weekday: 4, start_time: "09:00", duration_minutes: 60 }],
+    for (const { id, ...columns } of products) {
+      await createTestProduct(admin, {
+        id,
+        columns,
+        slots: [{ weekday: 4, startTime: "09:00" }],
       });
     }
 

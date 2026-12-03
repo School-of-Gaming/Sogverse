@@ -6,6 +6,7 @@ import { createAdminTestClient, createAuthenticatedClient, dbNow, utcDayOffset }
 import { TEST_CREDENTIALS, TEST_IDS } from "./constants";
 import {
   createTestProduct,
+  everyWeekday,
   deleteTestProducts,
 } from "./product-helpers";
 
@@ -93,11 +94,7 @@ describe("get_my_planned_sessions", () => {
       id: DAILY,
       seatCount: null,
       startDate: utcDayOffset(DB_NOW, -30),
-      slots: Array.from({ length: 7 }, (_, weekday) => ({
-        weekday,
-        startTime: "23:00",
-        durationMinutes: 60,
-      })),
+      slots: everyWeekday("23:00", 60),
     });
 
     await createTestProduct(admin, {

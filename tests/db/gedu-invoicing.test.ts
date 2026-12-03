@@ -2,7 +2,6 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, TablesInsert } from "@/types/database.types";
 import {
-  callServiceRoleRpcRaw,
   createAdminTestClient,
   createAnonTestClient,
   createAuthenticatedClient,
@@ -10,7 +9,7 @@ import {
   uniqueSuffix,
 } from "./helpers";
 import { TEST_IDS, TEST_CREDENTIALS } from "./constants";
-import { deleteTestProducts } from "./product-helpers";
+import { createTestProduct, deleteTestProducts } from "./product-helpers";
 import {
   geduInvoicingSnapshot,
   type GeduInvoicingSnapshot,
@@ -147,40 +146,26 @@ function sessionWindow(date: string) {
   };
 }
 
-function baseProduct(id: string) {
-  return {
-    id,
-    product_type: "consumer_club" as const,
-    billing_mode: "free" as const,
-    topic: "minecraft_java" as const,
-    spoken_language_code: "en" as const,
-    delivery_mode: "online" as const,
-    location_id: null,
-    timezone: "UTC",
-    registration_opens_at: "2025-12-01T00:00:00Z",
-    is_visible: true,
-    created_by: TEST_IDS.ADMIN,
-    start_date: "2026-01-07",
-    end_date: "2026-06-24",
-    min_age: 8,
-    max_age: 18,
-    seat_count: null,
-  };
-}
+const BASE_COLUMNS = {
+  product_type: "consumer_club" as const,
+  billing_mode: "free" as const,
+  topic: "minecraft_java" as const,
+  spoken_language_code: "en" as const,
+  delivery_mode: "online" as const,
+  location_id: null,
+  timezone: "UTC",
+  registration_opens_at: "2025-12-01T00:00:00Z",
+  is_visible: true,
+  created_by: TEST_IDS.ADMIN,
+  start_date: "2026-01-07",
+  end_date: "2026-06-24",
+  min_age: 8,
+  max_age: 18,
+  seat_count: null,
+} satisfies TablesInsert<"products">;
 
-/**
- * Inserts fixture clubs, each with the weekly slot the dates above fall on —
- * Wednesdays at 14:00 — in the same request, since the database refuses a
- * product with no slot at commit.
- */
-async function insertProducts(rows: (TablesInsert<"products"> & { id: string })[]) {
-  for (const row of rows) {
-    await callServiceRoleRpcRaw("_test_create_product", {
-      p_product: row,
-      p_slots: [{ weekday: 2, start_time: "14:00", duration_minutes: 60 }],
-    });
-  }
-}
+/** The weekly slot the dates above fall on: Wednesdays at 14:00. */
+const WEDNESDAY_SLOTS = [{ weekday: 2, startTime: "14:00" }];
 
 describe("gedu invoicing", () => {
   let admin: SupabaseClient<Database>;
@@ -229,23 +214,29 @@ describe("gedu invoicing", () => {
     subUser = await createAuthenticatedClient(email, "testpassword123");
 
     await deleteTestProducts(admin, ALL_PRODUCTS);
-    await insertProducts([
-      {
-        ...baseProduct(CONSUMER),
+    await createTestProduct(admin, {
+      id: CONSUMER,
+      slots: WEDNESDAY_SLOTS,
+      columns: {
+        ...BASE_COLUMNS,
         primary_gedu_fee_cents: 5000,
         assistant_gedu_fee_cents: 3000,
       },
-      {
-        ...baseProduct(MUNI),
-        product_type: "municipality_club" as const,
-        billing_mode: "external_contract" as const,
+    });
+    await createTestProduct(admin, {
+      id: MUNI,
+      slots: WEDNESDAY_SLOTS,
+      columns: {
+        ...BASE_COLUMNS,
+        product_type: "municipality_club",
+        billing_mode: "external_contract",
         location_id: TEST_IDS.LOCATION_MUNICIPALITY,
         primary_gedu_fee_cents: 6000,
         // A Friday inside the month, so its plan is clipped there.
         end_date: "2026-03-20",
       },
-      baseProduct(UNTAUGHT),
-    ]);
+    });
+    await createTestProduct(admin, { id: UNTAUGHT, slots: WEDNESDAY_SLOTS, columns: BASE_COLUMNS });
 
     const names = await admin.from("product_translations").insert(
       ALL_PRODUCTS.map((id) => ({
@@ -665,13 +656,17 @@ describe("gedu invoicing", () => {
 
     beforeAll(async () => {
       await deleteTestProducts(admin, PERIOD_PRODUCTS);
-      await insertProducts(
-        PERIOD_PRODUCTS.map((id) => ({
-          ...baseProduct(id),
-          primary_gedu_fee_cents: 5000,
-          assistant_gedu_fee_cents: 3000,
-        })),
-      );
+      for (const id of PERIOD_PRODUCTS) {
+        await createTestProduct(admin, {
+          id,
+          slots: WEDNESDAY_SLOTS,
+          columns: {
+            ...BASE_COLUMNS,
+            primary_gedu_fee_cents: 5000,
+            assistant_gedu_fee_cents: 3000,
+          },
+        });
+      }
       const names = await admin.from("product_translations").insert(
         PERIOD_PRODUCTS.map((id) => ({
           product_id: id,

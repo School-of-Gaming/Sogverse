@@ -20,6 +20,7 @@ import {
 import { TEST_CREDENTIALS, TEST_IDS } from "./constants";
 import {
   createTestProduct,
+  everyWeekday,
   deleteTestProducts,
 } from "./product-helpers";
 import { seedAssignment } from "./assignment-helpers";
@@ -165,11 +166,7 @@ describe("the session documents carry the holiday breaks", () => {
       id: DAILY,
       seatCount: null,
       startDate: utcDayOffset(DB_NOW, -30),
-      slots: Array.from({ length: 7 }, (_, weekday) => ({
-        weekday,
-        startTime: "10:00",
-        durationMinutes: 60,
-      })),
+      slots: everyWeekday("10:00", 60),
     });
 
     const groups = await admin.from("product_groups").insert([

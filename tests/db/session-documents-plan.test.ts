@@ -23,6 +23,7 @@ import {
 import { TEST_CREDENTIALS, TEST_IDS } from "./constants";
 import {
   createTestProduct,
+  everyWeekday,
   deleteTestProducts,
 } from "./product-helpers";
 import { seedAssignment } from "./assignment-helpers";
@@ -140,11 +141,7 @@ describe("the session documents carry the plan", () => {
       id: OPEN,
       seatCount: null,
       startDate: OPEN_START,
-      slots: Array.from({ length: 7 }, (_, weekday) => ({
-        weekday,
-        startTime: "23:00",
-        durationMinutes: 60,
-      })),
+      slots: everyWeekday("23:00", 60),
     });
 
     const groups = await admin.from("product_groups").insert([

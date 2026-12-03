@@ -15,6 +15,7 @@ import {
 import { TEST_CREDENTIALS, TEST_IDS } from "./constants";
 import {
   createTestProduct,
+  everyWeekday,
   deleteTestProducts,
 } from "./product-helpers";
 import { seedAssignment } from "./assignment-helpers";
@@ -187,7 +188,7 @@ describe("holiday calendars", () => {
       id: DAILY,
       seatCount: null,
       startDate: utcDayOffset(DB_NOW, -30),
-      slots: Array.from({ length: 7 }, (_, weekday) => ({ weekday, startTime: "23:00" })),
+      slots: everyWeekday("23:00"),
     });
 
     const groups = await admin.from("product_groups").insert([

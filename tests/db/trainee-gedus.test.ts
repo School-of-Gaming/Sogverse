@@ -21,6 +21,7 @@ import { ageOnDate } from "@/lib/gamer-age-eligibility";
 import type { GamerBirthMonthYear } from "@/lib/gamer-birth";
 import {
   createTestProduct,
+  everyWeekday,
   deleteTestProducts,
   eraseParticipations,
 } from "./product-helpers";
@@ -181,11 +182,7 @@ describe("trainee gedus", () => {
         id,
         seatCount: null,
         startDate: utcDayOffset(DB_NOW, -30),
-        slots: Array.from({ length: 7 }, (_, weekday) => ({
-          weekday,
-          startTime: "23:00",
-          durationMinutes: 60,
-        })),
+        slots: everyWeekday("23:00", 60),
       });
       await admin.from("product_translations").insert({
         product_id: id,

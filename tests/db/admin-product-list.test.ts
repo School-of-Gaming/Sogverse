@@ -8,12 +8,11 @@ import {
 } from "@/services/products/products.service";
 import { nextKeysetCursor } from "@/lib/supabase/keyset";
 import {
-  callServiceRoleRpcRaw,
   createAdminTestClient,
   createAuthenticatedClient,
 } from "./helpers";
 import { TEST_IDS, TEST_CREDENTIALS } from "./constants";
-import { deleteTestProducts } from "./product-helpers";
+import { createTestProduct, deleteTestProducts } from "./product-helpers";
 import { seedAssignments } from "./assignment-helpers";
 
 /**
@@ -189,14 +188,11 @@ describe("ProductsService.getAdminListPage", () => {
       [CAMP_AT_SITE]: [4],
       [MUNI_AT_MUNI]: [0],
     };
-    for (const product of products) {
-      await callServiceRoleRpcRaw("_test_create_product", {
-        p_product: product,
-        p_slots: (weekdays[product.id] ?? [3]).map((weekday) => ({
-          weekday,
-          start_time: "17:00",
-          duration_minutes: 60,
-        })),
+    for (const { id, ...columns } of products) {
+      await createTestProduct(admin, {
+        id,
+        columns,
+        slots: (weekdays[id] ?? [3]).map((weekday) => ({ weekday, startTime: "17:00" })),
       });
     }
 

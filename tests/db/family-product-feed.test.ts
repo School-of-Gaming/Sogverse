@@ -13,6 +13,7 @@ import {
 import { TEST_CREDENTIALS, TEST_IDS } from "./constants";
 import {
   createTestProduct,
+  everyWeekday,
   deleteTestProducts,
   eraseParticipations,
 } from "./product-helpers";
@@ -119,11 +120,7 @@ describe("family product feed", () => {
         seatCount: null,
         startDate: utcDayOffset(DB_NOW, -60),
         // Every weekday, so any date in the run is a legal session date.
-        slots: Array.from({ length: 7 }, (_, weekday) => ({
-          weekday,
-          startTime: "17:00",
-          durationMinutes: 90,
-        })),
+        slots: everyWeekday("17:00", 90),
       });
       await admin.from("product_translations").insert({
         product_id: id,

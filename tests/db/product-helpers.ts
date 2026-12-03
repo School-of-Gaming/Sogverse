@@ -495,6 +495,14 @@ export interface ProductOptions {
    * collides with `UNIQUE (product_id, weekday)` when the two agree.
    */
   slots?: readonly TestSlot[];
+  /**
+   * Any other `products` columns, merged over the defaults above and winning
+   * over the options that name the same column: the fees, the picture, an
+   * in-person location, a `created_at` that fixes the list order. A column
+   * named here replaces the default whole, so a row that must not have the
+   * default's `seat_count` or `is_visible` says so. The id goes in `id`.
+   */
+  columns?: Partial<Omit<TablesInsert<"products">, "id">>;
 }
 
 /** A weekly schedule slot as `createTestProduct` takes one. */
@@ -516,6 +524,18 @@ export const DEFAULT_TEST_SLOT: TestSlot = {
   startTime: "10:00",
   durationMinutes: 60,
 };
+
+/**
+ * A schedule slot on each of the seven weekdays at one time, for the tests
+ * that need any date in their run to be a legal session date.
+ */
+export function everyWeekday(startTime: string, durationMinutes = 60): TestSlot[] {
+  return Array.from({ length: 7 }, (_, weekday) => ({
+    weekday,
+    startTime,
+    durationMinutes,
+  }));
+}
 
 /**
  * Tomorrow as a calendar date, read in the product's OWN zone and on the
@@ -548,6 +568,8 @@ async function tomorrow(timeZone: string): Promise<string> {
  *
  * That raw call carries the service-role key itself, so the client argument
  * goes unused; it stays so the helper reads like its siblings at every call.
+ *
+ * `options.columns` carries any other `products` column the caller needs.
  *
  * The caller is responsible for deletion (CASCADE handles participations,
  * the slots and the seat-count rollup row).
@@ -610,6 +632,7 @@ export async function testProductRow(
     max_age: forGamers ? 18 : null,
     spoken_language_code: "en",
     created_by: TEST_IDS.ADMIN,
+    ...options.columns,
   };
 }
 

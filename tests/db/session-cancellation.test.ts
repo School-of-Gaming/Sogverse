@@ -26,6 +26,7 @@ import { TEST_CREDENTIALS, TEST_IDS } from "./constants";
 import {
   createScheduleSlot,
   createTestProduct,
+  everyWeekday,
   deleteTestProducts,
 } from "./product-helpers";
 import { seedAssignment } from "./assignment-helpers";
@@ -124,11 +125,7 @@ describe("session cancellation", () => {
       id: PRODUCT,
       seatCount: null,
       startDate: utcDayOffset(DB_NOW, -30),
-      slots: Array.from({ length: 7 }, (_, weekday) => ({
-        weekday,
-        startTime: "23:00",
-        durationMinutes: 60,
-      })),
+      slots: everyWeekday("23:00", 60),
     });
 
     await createTestProduct(admin, {
