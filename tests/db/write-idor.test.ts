@@ -619,7 +619,13 @@ describe("write-path IDOR (§3.4 check 3)", () => {
     await admin.from("whatsapp_contacts").delete().eq("phone", WHATSAPP_PHONE);
     await admin.from("catalogue_images").delete().eq("id", IMAGE);
 
-    await createTestProduct(admin, { id: PRODUCT, seatCount: null });
+    // Created with a Monday slot of its own so SLOT, inserted below with the
+    // fixed id the schedule_slots probe reads, is an added Wednesday one.
+    await createTestProduct(admin, {
+      id: PRODUCT,
+      seatCount: null,
+      slots: [{ weekday: 0, startTime: "16:00" }],
+    });
 
     // The table CHECKs the form of both columns — `sha256` is 64
     // lowercase hex characters and `path` is that hash plus a stored extension

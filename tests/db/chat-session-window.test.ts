@@ -5,11 +5,7 @@ import { VOICE_CONFIG } from "@/lib/constants/voice";
 import { ensureChatChannelResult } from "@/services/chat/chat.contracts";
 import { createAdminTestClient, createAuthenticatedClient, dbNow } from "./helpers";
 import { TEST_CREDENTIALS, TEST_IDS } from "./constants";
-import {
-  createScheduleSlot,
-  createTestProduct,
-  deleteTestProducts,
-} from "./product-helpers";
+import { createTestProduct, deleteTestProducts } from "./product-helpers";
 import { getStringRecord } from "../helpers/json";
 
 /**
@@ -82,10 +78,7 @@ describe("group_open_session_windows", () => {
     options: { timezone: string; startDate: string; endDate: string | null },
     slots: Array<{ weekday: number; startTime: string; durationMinutes: number }>,
   ): Promise<void> {
-    await createTestProduct(admin, { id: productId, seatCount: 50, ...options });
-    for (const slot of slots) {
-      await createScheduleSlot(admin, productId, slot);
-    }
+    await createTestProduct(admin, { id: productId, seatCount: 50, ...options, slots });
     const created = ok(
       await adminAuth.rpc("apply_group_changes", {
         p_product_id: productId,

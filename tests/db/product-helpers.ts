@@ -490,9 +490,8 @@ export interface ProductOptions {
   /**
    * The product's weekly schedule slots, written in the same transaction as
    * the product, since the database refuses a product with no slot at commit.
-   * Default: one, `DEFAULT_TEST_SLOT`. A test that adds its own slots with
-   * `createScheduleSlot` passes them here instead, or the default's weekday
-   * collides with `UNIQUE (product_id, weekday)` when the two agree.
+   * Default: one, `DEFAULT_TEST_SLOT`, and `createScheduleSlot` then refuses
+   * the product, so a test that wants its own slots names them all here.
    */
   slots?: readonly TestSlot[];
   /**
@@ -556,10 +555,20 @@ async function tomorrow(timeZone: string): Promise<string> {
 }
 
 /**
+ * The products this file's `createTestProduct` gave `DEFAULT_TEST_SLOT`, which
+ * `createScheduleSlot` refuses. Each test file loads its own copy of this
+ * module, so the set covers exactly the products that file created.
+ */
+const productsWithDefaultSlot = new Set<string>();
+
+/**
  * Creates a v2 product with sensible defaults: paid consumer_club, 1 seat,
  * starting tomorrow and with no end date — which derives as `pending`, so
  * create_booking accepts signups — registration already open, and one
  * weekly slot. Returns the product id.
+ *
+ * A test that wants particular slots passes them all in `slots`: a product
+ * created with the default slot takes no more through `createScheduleSlot`.
  *
  * The product and its slots go in through `_test_create_product`, a fixture
  * function defined only in `supabase/seed.sql`, because every request to the
@@ -579,6 +588,11 @@ export async function createTestProduct(
   options: ProductOptions = {},
 ): Promise<string> {
   const product = await testProductRow(options);
+  if (options.slots === undefined) {
+    productsWithDefaultSlot.add(product.id);
+  } else {
+    productsWithDefaultSlot.delete(product.id);
+  }
   const slots = (options.slots ?? [DEFAULT_TEST_SLOT]).map((slot) => ({
     weekday: slot.weekday,
     start_time: slot.startTime,
@@ -637,14 +651,23 @@ export async function testProductRow(
 }
 
 /**
- * Inserts a schedule slot for a v2 product. Used by the cron test to
- * make a session "fall in the lookback window."
+ * Adds a schedule slot to a product that already has its own. A product
+ * `createTestProduct` gave `DEFAULT_TEST_SLOT` is refused on every day of the
+ * week, since the added slot would collide with the default whenever the two
+ * share a weekday: pass that product's slots to `createTestProduct({ slots })`.
  */
 export async function createScheduleSlot(
   admin: SupabaseClient<Database>,
   productId: string,
-  slot: { weekday: number; startTime: string; durationMinutes?: number },
+  slot: TestSlot,
 ): Promise<void> {
+  if (productsWithDefaultSlot.has(productId)) {
+    throw new Error(
+      `createScheduleSlot: product ${productId} was created with DEFAULT_TEST_SLOT, ` +
+        "so a slot added to it collides with that one whenever the weekdays agree. " +
+        "Pass its slots to createTestProduct({ slots }) instead.",
+    );
+  }
   const { error } = await admin.from("schedule_slots").insert({
     product_id: productId,
     weekday: slot.weekday,

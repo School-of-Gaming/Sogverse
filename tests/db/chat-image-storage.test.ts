@@ -13,7 +13,6 @@ import {
 } from "./helpers";
 import { TEST_IDS, TEST_CREDENTIALS } from "./constants";
 import {
-  createScheduleSlot,
   createTestProduct,
   deleteTestProducts,
   eraseParticipations,
@@ -136,6 +135,11 @@ describe("chat image storage policy", () => {
     // Every time below is the database's: it is the clock that judges the
     // term, the open window and the family's read bound.
     const now = await dbNow();
+    // A slot whose window is open RIGHT NOW: the session started ten minutes
+    // ago and runs an hour, so `ensure_chat_channel` finds it however long this
+    // file takes. The product's timezone is UTC, so the weekday and wall clock
+    // come straight off the UTC fields.
+    const sessionStart = new Date(now.getTime() - 10 * 60_000);
     // The term started a week ago: a session is only a session inside its
     // product's term, and the helper's default start is tomorrow.
     await createTestProduct(admin, {
@@ -143,18 +147,14 @@ describe("chat image storage policy", () => {
       seatCount: 50,
       timezone: "UTC",
       startDate: new Date(now.getTime() - 7 * 86_400_000).toISOString().slice(0, 10),
-    });
-
-    // A slot whose window is open RIGHT NOW: the session started ten minutes
-    // ago and runs an hour, so `ensure_chat_channel` finds it however long this
-    // file takes. The product's timezone is UTC, so the weekday and wall clock
-    // come straight off the UTC fields.
-    const sessionStart = new Date(now.getTime() - 10 * 60_000);
-    await createScheduleSlot(admin, PRODUCT_LIVE, {
-      // schedule_slots.weekday is 0 = Monday; getUTCDay() is 0 = Sunday.
-      weekday: (sessionStart.getUTCDay() + 6) % 7,
-      startTime: `${pad(sessionStart.getUTCHours())}:${pad(sessionStart.getUTCMinutes())}`,
-      durationMinutes: 60,
+      slots: [
+        {
+          // schedule_slots.weekday is 0 = Monday; getUTCDay() is 0 = Sunday.
+          weekday: (sessionStart.getUTCDay() + 6) % 7,
+          startTime: `${pad(sessionStart.getUTCHours())}:${pad(sessionStart.getUTCMinutes())}`,
+          durationMinutes: 60,
+        },
+      ],
     });
 
     const { data: groups, error: groupError } = await adminAuth.rpc(
