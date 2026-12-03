@@ -9,6 +9,7 @@ import { CONFIRMATION_POLL_INTERVAL_MS } from "@/lib/constants/participations";
 import type { SessionAudience } from "@/types";
 import {
   ParticipationsService,
+  type CancelEnrolmentInput,
   type CheckoutConfirmation,
   type CreateParticipationInput,
   type InAppSeatOfferResponseInput,
@@ -153,6 +154,30 @@ export function useLeaveWaitlist() {
   const service = new ParticipationsService(supabase);
   return useMutation({
     mutationFn: (input: LeaveWaitlistInput) => service.leaveWaitlist(input),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: participationKeys.all }),
+        queryClient.invalidateQueries({ queryKey: productKeys.all }),
+      ]),
+  });
+}
+
+/**
+ * Cancel a seat the parent holds, with their optional reason and comment.
+ *
+ * Invalidates what leaving a waitlist does, for the same reasons: an ended seat
+ * leaves the family's own rows and frees a place in every product seat count.
+ * Returned, so React Query awaits the refetch before the caller's `onSuccess`.
+ * A `portal` answer changes nothing yet — the seat ends when Stripe cancels the
+ * subscription — and the caller navigates the whole page away on it, so the
+ * refetch it also triggers is harmless.
+ */
+export function useCancelEnrolment() {
+  const queryClient = useQueryClient();
+  const supabase = getClient();
+  const service = new ParticipationsService(supabase);
+  return useMutation({
+    mutationFn: (input: CancelEnrolmentInput) => service.cancelEnrolment(input),
     onSuccess: () =>
       Promise.all([
         queryClient.invalidateQueries({ queryKey: participationKeys.all }),

@@ -23,12 +23,15 @@ import {
   readErrorMessage,
 } from "@/lib/api/json-response";
 import {
+  cancelEnrolmentResponse,
   createParticipationResponse,
   joinWaitlistResponse,
   leaveWaitlistResponse,
   myPlannedSessions,
   myWaitlistPositions,
   waitlistPositionResult,
+  type CancelEnrolmentBody,
+  type CancelEnrolmentResponse,
   type CreateParticipationResponse,
   type JoinWaitlistResponse,
   type LeaveWaitlistResponse,
@@ -474,6 +477,7 @@ export interface ParticipationConfirmation {
 }
 
 export type {
+  CancelEnrolmentResponse,
   CreateParticipationResponse,
   JoinWaitlistResponse,
   LeaveWaitlistResponse,
@@ -510,6 +514,12 @@ function bookingBody<T extends { schoolOfGamingMarketingOptIn: boolean | null }>
 export type LeaveWaitlistInput = {
   participationId: string;
 };
+
+/**
+ * A parent cancelling a seat they hold: the seat, and the reason and comment
+ * they gave, either of which may be left out.
+ */
+export type CancelEnrolmentInput = CancelEnrolmentBody;
 
 /**
  * A parent's answer to a seat offer, given in My SOG. `accept: false` is a
@@ -959,6 +969,29 @@ export class ParticipationsService {
       );
     }
     return parseJsonResponse(response, leaveWaitlistResponse);
+  }
+
+  /**
+   * Cancel a seat the parent holds. `ended` means it is over; `portal` means
+   * it carries a subscription and is still held, and the caller navigates the
+   * whole page to the returned Stripe portal URL to cancel it there. Parent-only,
+   * enforced by the route's role gate and by the RPC keying on the seat's
+   * customer.
+   */
+  async cancelEnrolment(
+    input: CancelEnrolmentInput,
+  ): Promise<CancelEnrolmentResponse> {
+    const response = await fetch("/api/participations/cancel", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+    });
+    if (!response.ok) {
+      throw new Error(
+        await readErrorMessage(response, "Failed to cancel enrolment"),
+      );
+    }
+    return parseJsonResponse(response, cancelEnrolmentResponse);
   }
 
   /**

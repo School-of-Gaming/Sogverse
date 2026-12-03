@@ -38,13 +38,11 @@ const routeParams = z.object({
  *    billing the customer, with no refund. In the RPC that check shares a
  *    transaction and a product lock with the ending, so unlike the route-level
  *    version it has no window between checking and writing. It is what makes removal safe on
- *    every product type, including the paid consumer clubs a blanket type
- *    refusal used to stand in for — that refusal is gone, because without
- *    admin removal a *free* club has no exit at all (there is no parent-facing
- *    cancel for a free enrollment) and a hard-capped one could never free a
- *    seat. "Live" means a family_subscriptions row whose status is anything but
- *    `cancelled`; a dunning-dead subscription does not refuse, or removal —
- *    that seat's only exit — would be closed forever.
+ *    every product type, including the paid consumer clubs, so an admin can
+ *    free a seat in any product a family has stopped coming to. "Live" means a
+ *    family_subscriptions row whose status is anything but `cancelled`; a
+ *    dunning-dead subscription does not refuse, or the admin could never free
+ *    that seat.
  *
  * The live-subscription refusal is an ORDINARY OUTCOME of this route, not a
  * broken invariant, and the status it answers with says so (400, exactly as the

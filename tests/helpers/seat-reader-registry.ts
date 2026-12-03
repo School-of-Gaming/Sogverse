@@ -73,6 +73,7 @@ export const DB_SEAT_READERS: Record<string, SeatRead> = {
   "function:admin_move_participation": { kind: "by-id-gated", why: "refuses a seat that is not active" },
   "function:admin_move_unsubscribed_participation": { kind: "by-id-gated", why: "refuses a seat that is not active" },
   "function:admin_remove_participation": { kind: "by-id-gated", why: "hands the seat to end_participation, which answers noop on an ended one" },
+  "function:cancel_my_enrolment": { kind: "by-id-gated", why: "refuses a seat that is not active; its subscription read leaves cancelled out" },
   "function:demote_to_waitlist": { kind: "by-id-gated", why: "refuses a seat that is not active" },
   "function:get_waitlist_position": { kind: "by-id-gated", why: "answers only for a waitlisted row" },
   "function:leave_my_waitlist_spot": { kind: "by-id-gated", why: "answers noop unless the row is waitlisted" },

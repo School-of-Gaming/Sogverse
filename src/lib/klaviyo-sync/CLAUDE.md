@@ -86,8 +86,8 @@ always deliberate.
 - `SV Cancelled` is `SV Enrolled`'s counterpart: one event per seat that ends, whatever
   its product's type or billing mode, at the moment it ended, and one each time a seat
   moves off a product. It carries the same seat facts — product, `billing_mode`, who
-  holds it — and `reason`, why it ended (`subscription_cancelled` or `admin_removed`, or
-  `moved` for a move), but not the booking's UTM tag, which
+  holds it — and `reason`, why it ended (`subscription_cancelled`, `admin_removed` or
+  `parent_left`, or `moved` for a move), but not the booking's UTM tag, which
   belongs to the moment of booking. A subscription set to cancel at the end of its period
   sends nothing until the seat actually ends.
 - **A seat an admin moves to another product sends a pair, and does not end.** At the

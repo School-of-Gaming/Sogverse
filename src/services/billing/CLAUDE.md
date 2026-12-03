@@ -55,6 +55,12 @@ caller's own RLS-scoped client (never the service-role admin client), so
 Postgres is the access gate and the explicit `customer_id` filters are the
 second layer.
 
+The parent's cancel of a subscribed seat opens a portal too, from its own route: the
+customer is the one on that seat's subscription row, read by the cancel RPC under its
+ownership check, and the session lands on that subscription's cancel flow. Every portal
+session is created by one shared helper, so the configuration, return address and
+locale cannot drift between the two.
+
 **Rule: A refused target is refused, never silently downgraded to the caller's
 own customer.** Falling back would reintroduce exactly the wrong-page confusion
 this routing exists to remove.

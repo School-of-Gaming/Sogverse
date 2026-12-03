@@ -224,6 +224,26 @@ COMMENT ON TYPE public.klaviyo_event_kind IS 'What happened to a parent, as a Kl
 
 
 --
+-- Name: leaving_reason; Type: TYPE; Schema: public; Owner: -
+--
+
+CREATE TYPE public.leaving_reason AS ENUM (
+    'schedule_doesnt_fit',
+    'lost_interest',
+    'not_what_we_expected',
+    'moving_to_another_club',
+    'other'
+);
+
+
+--
+-- Name: TYPE leaving_reason; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TYPE public.leaving_reason IS 'The reasons a parent picks from when cancelling an enrolment, stored on leaving_feedback.';
+
+
+--
 -- Name: library_article_category; Type: TYPE; Schema: public; Owner: -
 --
 
@@ -311,7 +331,8 @@ COMMENT ON TYPE public.notification_kind IS 'What a notification a person can op
 
 CREATE TYPE public.participation_end_reason AS ENUM (
     'subscription_cancelled',
-    'admin_removed'
+    'admin_removed',
+    'parent_left'
 );
 
 
@@ -319,7 +340,7 @@ CREATE TYPE public.participation_end_reason AS ENUM (
 -- Name: TYPE participation_end_reason; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON TYPE public.participation_end_reason IS 'Why a seat ended. subscription_cancelled: its Stripe subscription was deleted (customer.subscription.deleted), whether the family cancelled in the portal or Stripe gave up on the payments. admin_removed: an admin took the seat away (admin_remove_participation).';
+COMMENT ON TYPE public.participation_end_reason IS 'Why a seat ended. subscription_cancelled: its Stripe subscription was deleted (customer.subscription.deleted), whether the family cancelled in the portal or Stripe gave up on the payments. admin_removed: an admin took the seat away (admin_remove_participation). parent_left: the parent who holds the seat cancelled it from My SOG, on a seat with no live subscription to cancel (cancel_my_enrolment).';
 
 
 --
