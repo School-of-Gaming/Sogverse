@@ -148,7 +148,7 @@ export function LockExplanationDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent role="dialog" aria-modal>
+      <DialogContent>
         <DialogHeader>
           <div className="flex items-center gap-2">
             <Lock className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />

@@ -125,13 +125,12 @@ export function FullscreenImageViewer({
   const image = index === null ? null : (images[index] ?? null);
   const open = image !== null;
 
-  // Focus the one control the overlay always owns as it opens. Without it a
-  // keyboard or screen-reader user stays parked on the thumbnail *behind* the
-  // overlay, with nothing announcing that anything happened. It deliberately
+  // Focus the one control the overlay always owns as it opens. The primitive
+  // would otherwise land focus on the box itself, which a keyboard reader can
+  // do nothing with; Close is what they came in able to press. It deliberately
   // does not re-run on a page — moving focus back to Close every time somebody
-  // pressed Next would take it off the button they are pressing. Where focus
-  // goes on the way back out is the gallery's business: it is the half that
-  // knows which thumbnail was pressed.
+  // pressed Next would take it off the button they are pressing. The way back
+  // out is the primitive's: focus returns to the thumbnail that opened it.
   useEffect(() => {
     if (open) closeRef.current?.focus();
   }, [open]);
@@ -168,12 +167,10 @@ export function FullscreenImageViewer({
         if (!next) onClose();
       }}
       size="fullscreen"
+      aria-label={index === null ? undefined : labels.viewer(index + 1, count)}
     >
       {image !== null && index !== null && (
         <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={labels.viewer(index + 1, count)}
           onClick={onClose}
           // The dark ground the picture is read against — a second scrim over
           // the primitive's own, filling the whole box so a 16:9 screenshot on

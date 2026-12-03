@@ -135,6 +135,12 @@ interface DialogProps {
   onOpenChange: (open: boolean) => void;
   /** Width cap for both the portal wrapper and `DialogContent`. */
   size?: DialogSize;
+  /**
+   * The dialog's name when it shows no `DialogTitle` — a picture opened to be
+   * looked at has no heading to point at. A rendered title names the dialog
+   * instead, and wins over this if both are present.
+   */
+  "aria-label"?: string;
   children: React.ReactNode;
 }
 
@@ -194,7 +200,177 @@ function topmostDialog(): DialogStackEntry | null {
   return top;
 }
 
-function Dialog({ open, onOpenChange, size = "default", children }: DialogProps) {
+/**
+ * **The panel names itself after the title and the description it actually
+ * renders, and they tell it their ids.** A screen reader announces a dialog by
+ * its `aria-labelledby` and `aria-describedby`, which have to point at ids the
+ * panel cannot know when it renders: the title and description render below it,
+ * a caller may hand either one an id of its own, and either may be absent. So
+ * each of them registers the id it rendered with, through this context, from a
+ * layout effect, and the panel lists every id registered — a dialog with two
+ * description paragraphs is described by both, in the order they mount.
+ *
+ * **The registry writes the two attributes straight onto the panel rather than
+ * through React state**, because of when the panel takes focus. A screen
+ * reader reads the name at the moment focus lands, so the panel has to carry
+ * it by then; state set from a child's layout effect only reaches the DOM in
+ * the *next* commit, after the panel's own layout effect has already moved
+ * focus. A child's layout effects run before its parent's, so a direct write
+ * from the registration lands first. React renders neither attribute, so it
+ * never overwrites the write.
+ *
+ * Null outside a dialog: a title or description rendered on its own registers
+ * nowhere.
+ */
+type DialogLabelKind = "title" | "description";
+
+/** Lists an id on the panel; the returned function takes it off again. */
+type RegisterDialogLabel = (kind: DialogLabelKind, id: string) => () => void;
+
+const DialogLabellingContext = React.createContext<RegisterDialogLabel | null>(null);
+
+const LABEL_ATTRIBUTE: Record<DialogLabelKind, string> = {
+  title: "aria-labelledby",
+  description: "aria-describedby",
+};
+
+function createDialogLabelling(): {
+  register: RegisterDialogLabel;
+  /** The panel's ref: the element arrives after the children's effects run. */
+  attach: (panel: HTMLDivElement | null) => void;
+  /** The panel element, once attached — for the focus move. */
+  attached: () => HTMLDivElement | null;
+} {
+  const entries: { kind: DialogLabelKind; id: string }[] = [];
+  let element: HTMLDivElement | null = null;
+
+  const write = () => {
+    if (element === null) return;
+    for (const kind of ["title", "description"] as const) {
+      const ids = entries.filter((entry) => entry.kind === kind).map((entry) => entry.id);
+      if (ids.length === 0) element.removeAttribute(LABEL_ATTRIBUTE[kind]);
+      else element.setAttribute(LABEL_ATTRIBUTE[kind], ids.join(" "));
+    }
+  };
+
+  return {
+    register: (kind, id) => {
+      const entry = { kind, id };
+      entries.push(entry);
+      write();
+      return () => {
+        entries.splice(entries.indexOf(entry), 1);
+        write();
+      };
+    },
+    // On the first commit the panel's ref attaches after every registration
+    // below it has run, so this write is the one that labels a fresh panel.
+    attach: (panel) => {
+      element = panel;
+      write();
+    },
+    attached: () => element,
+  };
+}
+
+/** Registers the id a title or description rendered with on its dialog's panel. */
+function useDialogLabel(kind: DialogLabelKind, id: string) {
+  const register = React.useContext(DialogLabellingContext);
+  React.useLayoutEffect(() => register?.(kind, id), [register, kind, id]);
+}
+
+/**
+ * The box a dialog's content sits in, and the element assistive technology
+ * meets as the dialog: `role="dialog"`, modal, named and described by what it
+ * renders.
+ *
+ * **It exists only while the dialog is open**, which is what gives each opening
+ * its own opener, its own registry and its own focus move without anything to
+ * reset on close.
+ *
+ * **Focus goes in on open and back out on close.** A keyboard or screen-reader
+ * user left on the control behind the scrim is told nothing happened. So on
+ * open the panel takes focus itself — unless something inside already holds
+ * it, which is a control the caller marked `autoFocus` (React focuses those
+ * during the commit, ahead of every effect) and is the better place to land.
+ * On close, focus returns to whatever held it when the dialog opened, as long
+ * as that element is still in the document.
+ *
+ * **The opener is read while the panel first renders**, the last moment before
+ * the commit. An effect would be too late: by then `autoFocus` has already
+ * moved focus inside, and the opener would be read as the dialog's own button.
+ *
+ * **The return is a passive effect's cleanup**, which React runs after the DOM
+ * has gone and from the outermost component inwards. So a nested dialog closing
+ * alone hands focus back to the control inside the outer one that opened it,
+ * and a pair closing together hands it to the outer one's opener — the inner
+ * one's opener has left the document by then and is skipped.
+ *
+ * **The element focused on open is remembered**, so a second run of the open
+ * effect (React's development double-invoke, which returns focus to the opener
+ * between the two runs) lands on the same element rather than mistaking the
+ * opener for "nothing inside" and taking focus off an `autoFocus` control.
+ *
+ * Its outline is suppressed, as SOG-UI's own heading does for a focus target
+ * that only ever receives focus from code: it is a landing point, not a control
+ * the reader can operate, and a ring around the whole dialog would read as one.
+ * Tabbing out of the dialog is not trapped.
+ */
+function DialogPanel({
+  size,
+  ariaLabel,
+  children,
+}: {
+  size: DialogSize;
+  ariaLabel: string | undefined;
+  children: React.ReactNode;
+}) {
+  const [{ register, attach, attached }] = React.useState(createDialogLabelling);
+  const [opener] = React.useState(() => document.activeElement);
+  const landedOn = React.useRef<HTMLElement | null>(null);
+
+  React.useLayoutEffect(() => {
+    const panel = attached();
+    // The panel's ref attaches before this effect runs, every time it runs.
+    if (panel === null) throw new Error("the dialog panel was not attached");
+    if (landedOn.current === null) {
+      const active = document.activeElement;
+      landedOn.current =
+        active instanceof HTMLElement && panel.contains(active) ? active : panel;
+    }
+    landedOn.current.focus();
+  }, [attached]);
+
+  React.useEffect(
+    () => () => {
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
+    },
+    [opener]
+  );
+
+  return (
+    <DialogLabellingContext.Provider value={register}>
+      <div
+        ref={attach}
+        role="dialog"
+        aria-modal="true"
+        aria-label={ariaLabel}
+        tabIndex={-1}
+        className={cn("relative z-50 w-full focus:outline-none", DIALOG_SIZE_CLASS[size])}
+      >
+        {children}
+      </div>
+    </DialogLabellingContext.Provider>
+  );
+}
+
+function Dialog({
+  open,
+  onOpenChange,
+  size = "default",
+  "aria-label": ariaLabel,
+  children,
+}: DialogProps) {
   const depth = React.useContext(DialogDepthContext);
   useDocumentScrollLock(open);
   // The register entry has to outlive a re-render with a new `onOpenChange`
@@ -271,9 +447,9 @@ function Dialog({ open, onOpenChange, size = "default", children }: DialogProps)
             className="fixed inset-0 bg-scrim"
             onClick={() => onOpenChange(false)}
           />
-          <div className={cn("relative z-50 w-full", DIALOG_SIZE_CLASS[size])}>
+          <DialogPanel size={size} ariaLabel={ariaLabel}>
             {children}
-          </div>
+          </DialogPanel>
         </div>
       </DialogSizeContext.Provider>
     </DialogDepthContext.Provider>,
@@ -330,7 +506,10 @@ function DialogHeader({
 
 interface DialogTitleProps {
   children: React.ReactNode;
-  /** For `aria-labelledby` on a control the title also names. */
+  /**
+   * For `aria-labelledby` on a control the title also names. Without one the
+   * title takes a generated id; the dialog points at whichever it renders.
+   */
   id?: string;
   /**
    * Overrides the header's alignment — for a header that starts its words at
@@ -346,8 +525,11 @@ interface DialogTitleProps {
  */
 function DialogTitle({ children, id, align }: DialogTitleProps) {
   const headerAlign = React.useContext(DialogTitleAlignContext);
+  const generatedId = React.useId();
+  const renderedId = id ?? generatedId;
+  useDialogLabel("title", renderedId);
   return (
-    <Heading level={2} step="card-title" id={id} align={align ?? headerAlign}>
+    <Heading level={2} step="card-title" id={renderedId} align={align ?? headerAlign}>
       {children}
     </Heading>
   );
@@ -355,10 +537,15 @@ function DialogTitle({ children, id, align }: DialogTitleProps) {
 
 function DialogDescription({
   className,
+  id,
   ...props
 }: React.HTMLAttributes<HTMLParagraphElement>) {
+  const generatedId = React.useId();
+  const renderedId = id ?? generatedId;
+  useDialogLabel("description", renderedId);
   return (
     <p
+      id={renderedId}
       className={cn("text-sm text-muted-foreground", className)}
       {...props}
     />
