@@ -20,7 +20,11 @@ import {
 } from "./feedback-place";
 import { FeedbackResponsesPage } from "./feedback-responses-page";
 import { FeedbackLoadFailure } from "./feedback-shell";
-import { loadFeedback, loadLeavingFeedback } from "./load-feedback.server";
+import {
+  loadFeedback,
+  loadLeavingFeedback,
+  loadLeavingFeedbackCount,
+} from "./load-feedback.server";
 
 /**
  * **The feedback routes' one shape**: read the whole history and hand the
@@ -40,10 +44,10 @@ async function failure(reason: string | null) {
 }
 
 export async function FeedbackOverviewRoute() {
-  const [load, leaving] = await Promise.all([loadFeedback(), loadLeavingFeedback()]);
+  const [load, leaving] = await Promise.all([loadFeedback(), loadLeavingFeedbackCount()]);
   if (!load.ok) return failure(load.reason);
   if (!leaving.ok) return failure(leaving.reason);
-  return <FeedbackOverviewPage read={load} leavingCount={leaving.rows.length} />;
+  return <FeedbackOverviewPage read={load} leavingCount={leaving.count} />;
 }
 
 export async function FeedbackListRoute({ dimension }: { dimension: FeedbackListDimension }) {

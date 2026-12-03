@@ -609,8 +609,7 @@ export function EnrollmentCard(props: EnrollmentCardProps) {
    */
   const onCancelEnrolment = billing?.onCancelEnrolment;
   const cancelCase: EnrollmentCancelCase | null =
-    onCancelEnrolment !== undefined && endedOn === null && !waitlisted
-      ? enrollment.cancelCase
+    onCancelEnrolment !== undefined && seated ? enrollment.cancelCase
       : null;
   /**
    * The line the "opens a page" chevron rides on: the card's last, read off

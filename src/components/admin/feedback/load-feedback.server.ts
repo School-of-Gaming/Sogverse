@@ -64,7 +64,7 @@ export type LeavingFeedbackLoad =
   | { ok: true; rows: AdminLeavingFeedback[] }
   | { ok: false; reason: string | null };
 
-/** **The read behind the leaving page and the overview's door to it**: every answer, newest first. */
+/** **The read behind the leaving page**: every answer, newest first. */
 export async function loadLeavingFeedback(): Promise<LeavingFeedbackLoad> {
   // Outside the `try`, for the reason `loadFeedback` gives.
   const supabase = await createClient();
@@ -73,6 +73,24 @@ export async function loadLeavingFeedback(): Promise<LeavingFeedbackLoad> {
 
   try {
     return { ok: true, rows: await service.getAdminLeavingFeedback(locale) };
+  } catch (error) {
+    return { ok: false, reason: wireErrorMessage(error) };
+  }
+}
+
+/** How many leaving answers there are, or why they could not be counted. */
+export type LeavingFeedbackCountLoad =
+  | { ok: true; count: number }
+  | { ok: false; reason: string | null };
+
+/** **The count behind the overview's door to the leaving page.** */
+export async function loadLeavingFeedbackCount(): Promise<LeavingFeedbackCountLoad> {
+  // Outside the `try`, for the reason `loadFeedback` gives.
+  const supabase = await createClient();
+  const service = new LeavingFeedbackService(supabase);
+
+  try {
+    return { ok: true, count: await service.countAdminLeavingFeedback() };
   } catch (error) {
     return { ok: false, reason: wireErrorMessage(error) };
   }

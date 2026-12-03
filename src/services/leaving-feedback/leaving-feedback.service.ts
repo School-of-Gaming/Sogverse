@@ -62,6 +62,16 @@ const LEAVING_FEEDBACK_COLUMNS = `id, reason, comment, created_at,
 export class LeavingFeedbackService {
   constructor(private supabase: AppSupabaseClient) {}
 
+  /** How many answers there are, without reading them. */
+  async countAdminLeavingFeedback(): Promise<number> {
+    const { count, error } = await this.supabase
+      .from("leaving_feedback")
+      .select("id", { count: "exact", head: true });
+    if (error) throw error;
+    if (count === null) throw new Error("An exact count came back without a count");
+    return count;
+  }
+
   /** Every answer, newest first, each product named in `locale`. */
   async getAdminLeavingFeedback(locale: SupportedLocale): Promise<AdminLeavingFeedback[]> {
     const rows = await walkPages("leavingFeedback", (from, to) =>

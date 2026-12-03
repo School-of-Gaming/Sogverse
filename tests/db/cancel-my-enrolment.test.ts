@@ -10,6 +10,10 @@ import {
   insertPaidBooking,
 } from "./product-helpers";
 import { cancelEnrolmentRpcResult } from "@/services/participations/participations.contracts";
+import {
+  ParticipationsService,
+  type SeatPayment,
+} from "@/services/participations/participations.service";
 
 /**
  * A parent cancelling a seat they hold: `cancel_my_enrolment` and the
@@ -25,6 +29,9 @@ import { cancelEnrolmentRpcResult } from "@/services/participations/participatio
  * a municipality club on an external contract, a paid club and a paid camp.
  * Both seeded gamers are children of CUSTOMER, so CUSTOMER_2 is the other
  * family throughout.
+ *
+ * It also pins the cancel dialog's payment split, which the parent's dashboard
+ * read derives in TypeScript, to the split this RPC makes in SQL.
  */
 
 const FREE_CLUB = "00000000-0000-0000-0000-000000000960";
@@ -371,6 +378,91 @@ describe("cancel_my_enrolment", () => {
 
       expect(await readSeat(id)).toEqual({ status: "ended", end_reason: "parent_left" });
       expect(await readFeedback(id)).toEqual([]);
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // The dialog's payment split agrees with the cancel
+  // -------------------------------------------------------------------------
+
+  /**
+   * The cancel dialog is chosen from the seat's payment as the parent's own
+   * dashboard read derives it, and the cancel then decides for itself in SQL.
+   * Each shape is read through the real service as the parent, then cancelled,
+   * so the two splits cannot drift apart unnoticed.
+   */
+  describe("the dashboard's payment split", () => {
+    const CANCEL_KINDS: Record<SeatPayment, readonly string[]> = {
+      none: ["ended"],
+      once: ["ended"],
+      subscription: ["subscription", "subscription_pending"],
+    };
+
+    async function book(
+      productId: string,
+      shape: "subscription_monthly" | "single_payment",
+    ): Promise<string> {
+      const { data, error } = await admin
+        .from("bookings")
+        .insert({
+          product_id: productId,
+          participant_id: TEST_IDS.GAMER,
+          customer_id: TEST_IDS.CUSTOMER,
+          purchase_shape: shape,
+          currency: "eur",
+          stripe_checkout_session_id: `cs_cancel_mine_${++subCounter}`,
+          checkout_closes_at: (await dbTime(1_800_000)).toISOString(),
+        })
+        .select("id")
+        .single();
+      expect(error).toBeNull();
+      return data!.id;
+    }
+
+    async function monthlySeat(status: FamilySubscriptionStatus | null): Promise<string> {
+      const id = await seat(PAID_CLUB, "active", await book(PAID_CLUB, "subscription_monthly"));
+      if (status !== null) await subscribe(id, status);
+      return id;
+    }
+
+    const SHAPES: {
+      name: string;
+      make: () => Promise<string>;
+      payment: SeatPayment;
+      kind: string;
+    }[] = [
+      { name: "a free club", make: () => seat(FREE_CLUB), payment: "none", kind: "ended" },
+      { name: "a municipality contract", make: () => seat(MUNI_CLUB), payment: "none", kind: "ended" },
+      { name: "a seat comped on a paid club", make: () => seat(PAID_CLUB), payment: "none", kind: "ended" },
+      {
+        name: "a camp paid once",
+        make: async () => seat(PAID_CAMP, "active", await book(PAID_CAMP, "single_payment")),
+        payment: "once",
+        kind: "ended",
+      },
+      { name: "a live subscription", make: () => monthlySeat("active"), payment: "subscription", kind: "subscription" },
+      { name: "a canceling subscription", make: () => monthlySeat("canceling"), payment: "subscription", kind: "subscription" },
+      { name: "a subscription Stripe gave up on", make: () => monthlySeat("cancelled"), payment: "none", kind: "ended" },
+      {
+        name: "a monthly booking whose subscription has not landed",
+        make: () => monthlySeat(null),
+        payment: "subscription",
+        kind: "subscription_pending",
+      },
+    ];
+
+    it.each(SHAPES)("$name", async ({ make, payment, kind }) => {
+      const id = await make();
+
+      const rows = await new ParticipationsService(customer).getMyUpcomingSessions("customer");
+      const row = rows.find((r) => r.participationId === id);
+      expect(row?.seatPayment).toBe(payment);
+
+      const res = await cancel(customer, id);
+      expect(res.error).toBeNull();
+      const parsed = cancelEnrolmentRpcResult.parse(res.data);
+      expect(parsed.kind).toBe(kind);
+      expect(CANCEL_KINDS[payment]).toContain(parsed.kind);
     });
   });
 

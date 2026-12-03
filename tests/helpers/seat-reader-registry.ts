@@ -153,6 +153,7 @@ export const TS_SEAT_READERS: Record<string, readonly TsSeatRead[]> = {
     { in: "getConfirmation", kind: "by-id-gated", why: "an ended seat reads as null" },
     { in: "getConfirmationByCheckoutSession", kind: "by-id-gated", why: "the booking's own seat; an ended one reads as seat_gone" },
     { in: "buildMyUpcomingSessionsQuery", kind: "history", why: "the dashboards keep an ended seat as a finished card" },
+    { in: "buildMyUpcomingSessionsQuery", kind: "live", why: "the cancel dialog's payment split, which leaves a cancelled subscription out" },
     { in: "buildMyWaitlistQuery", kind: "live", why: "waitlisted rows only" },
   ],
   "src/services/participations/switch-club.server.ts": [
