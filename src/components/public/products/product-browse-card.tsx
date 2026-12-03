@@ -244,9 +244,6 @@ export function useWhenLines(
   const now = useNow();
 
   switch (schedule.kind) {
-    case "tbd":
-      // The admin form refuses a product with no schedule, so none is listed.
-      throw new Error("A listed product always has a schedule");
     case "recurring": {
       const line = schedule.groups
         .map((group) => {

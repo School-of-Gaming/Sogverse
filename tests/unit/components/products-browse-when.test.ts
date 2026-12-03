@@ -7,7 +7,11 @@ import {
   weeklyWhenKey,
 } from "@/components/public/products/browse-when";
 import { EMPTY_FILTERS } from "@/components/public/products/filter-products";
-import { formatProductSchedule } from "@/lib/products/format-product-schedule";
+import {
+  formatProductSchedule,
+  mapScheduleSlots,
+  type ScheduleSlots,
+} from "@/lib/products/format-product-schedule";
 import type { ProductBrowseRow } from "@/types";
 import { browseRow } from "../../mocks/product-browse-row";
 
@@ -20,9 +24,11 @@ import { browseRow } from "../../mocks/product-browse-row";
 
 const NOW = new Date("2026-12-03T10:00:00Z"); // a Thursday
 
-function club(id: string, slots: { weekday: number; start: string; minutes?: number }[]) {
+type SlotSpec = { weekday: number; start: string; minutes?: number };
+
+function club(id: string, slots: ScheduleSlots<SlotSpec>) {
   return browseRow(id, {
-    schedule_slots: slots.map(({ weekday, start, minutes = 90 }) => ({
+    schedule_slots: mapScheduleSlots(slots, ({ weekday, start, minutes = 90 }) => ({
       weekday,
       start_time: `${start}:00`,
       duration_minutes: minutes,

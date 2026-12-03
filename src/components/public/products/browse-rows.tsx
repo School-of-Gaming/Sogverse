@@ -297,10 +297,10 @@ export function BrowseEventRow({
   );
   const shell = useBrowseCardShell(view.state, view.detailHref);
   const date = useEventDate(product);
-  // A listed event always has its one slot: the admin form refuses an event
-  // without a time, so a date-only event never reaches the shop.
-  if (schedule.kind !== "single" || schedule.time === null) {
-    throw new Error("A listed event always has a date and a time");
+  // Only an event's schedule is a single date; a club's or a camp's reaching
+  // here is a caller handing over the wrong section.
+  if (schedule.kind !== "single") {
+    throw new Error(`An event row needs a single date, not a ${schedule.kind} schedule`);
   }
   const time = withTz(
     `${schedule.time.start}–${schedule.time.end}`,

@@ -48,6 +48,14 @@ function club(id: string, weekday: number, start: string): ProductBrowseRow {
     min_age: 7,
     max_age: 9,
     schedule_slots: [{ weekday, start_time: `${start}:00`, duration_minutes: 90 }],
+    // An online municipality club is filed under the municipality it serves.
+    locations: {
+      id: "3d9b6f0e-5a41-4c2e-9f7d-8e1b2a3c4d5e",
+      name: "Espoo",
+      name_i18n: null,
+      type: "municipality",
+      parent: null,
+    },
   });
 }
 

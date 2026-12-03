@@ -30,12 +30,12 @@ function clockMinutes(clock: string): number {
 }
 
 /**
- * The summary's weekly times, for a schedule that must be a weekly club's.
- * A listed club always has one: the admin form refuses a club with no slot.
+ * The summary's weekly times. Only a club's schedule is weekly, so a camp's or
+ * an event's reaching here is a caller handing over the wrong section.
  */
 function weeklyGroups(schedule: ProductScheduleSummary) {
   if (schedule.kind !== "recurring") {
-    throw new Error(`A listed club meets weekly, not on a ${schedule.kind} schedule`);
+    throw new Error(`Only a club meets weekly, not a ${schedule.kind} schedule`);
   }
   return schedule.groups;
 }
