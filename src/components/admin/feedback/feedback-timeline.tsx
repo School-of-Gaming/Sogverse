@@ -122,7 +122,7 @@ export function FeedbackTimeline({
 
   const config = {
     scope: { label: scopeLabel, color: "var(--color-act)" },
-    platform: { label: t("timeline.platform"), color: "var(--color-muted-foreground)" },
+    platform: { label: t("timeline.platform"), color: "var(--color-muted-foreground)", dashed: true },
   } satisfies ChartConfig;
 
   const share = (value: number) => formatShare(value, locale);
