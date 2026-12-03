@@ -39,9 +39,9 @@ function categoryOf(productType: string): ShopCategory | undefined {
 /**
  * The shop storefront, over fixtures.
  *
- * It renders the same `ProductBrowseResults` the live `/shop` renders — the
- * body that owns the filter rail, the width budget, the headed grids and the
- * cards themselves. The live route's own shell does the fetching and the Type
+ * It renders the same `ProductBrowseBody` the live `/shop` renders — the lead
+ * and its doors, the finder bar, the width budget, the headed grids, the
+ * coming-soon panels and the cards themselves. The live route's own shell does the fetching and the Type
  * narrowing above it; here the sections are handed over directly, which is the
  * one honest difference.
  *
@@ -52,12 +52,12 @@ function categoryOf(productType: string): ShopCategory | undefined {
  * answers the price row too: the catalogue mixes free clubs and events with
  * paid ones, so both chips leave cards standing.
  *
- * It is also where the two shapes of the filter control are seen. Narrow the
- * window past `lg` and the rail becomes a bar over the cards — the rows move
- * into a bottom sheet it opens, and the lit chips stay on the bar as a summary
- * that wraps beneath its button. That is the whole reason this scene is worth opening on a phone
- * viewport rather than judged from a component demo: what the bar is worth is
- * how much of the first screen the cards get back.
+ * It is also where the two shapes of the finder bar are seen. Narrow the
+ * window past `lg` and Language and Format leave the bar for the bottom sheet
+ * its Filters button opens, leaving Age beside the button. That is the whole
+ * reason this scene is worth opening on a phone viewport rather than judged
+ * from a component demo: what the bar is worth is how much of the first screen
+ * the cards get back.
  *
  * The one price shape this grid cannot show is a product that states no price
  * at all and so answers neither chip — a school's municipality-funded club.
@@ -137,7 +137,6 @@ export function ShopBrowseScene() {
 
   return (
     <ProductBrowseBody
-      surface="shop"
       sections={sections}
       counts={counts}
       scopeHasProducts

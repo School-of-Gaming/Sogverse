@@ -9,8 +9,8 @@ import { visibleCategories } from "./shop-categories";
 import { useShopCategories } from "./use-shop-categories";
 
 // The shop storefront. Type (Clubs | Camps | Events) is an inclusive filter
-// living in the URL via useShopCategories, toggled from the "Type" row inside
-// the browse filters (see product-browse-filters.tsx). Selecting nothing is the
+// living in the URL via useShopCategories, set from the shop's doors (see
+// shop-storefront.tsx) and shown, removable, in the filter summary. Selecting nothing is the
 // default and shows every category; here that selection is expanded into the
 // list of sections the browse page renders. The page loads every shop type at
 // once (see SHOP_PRODUCT_TYPES) and splits them client-side, so toggling a

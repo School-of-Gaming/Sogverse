@@ -1,16 +1,15 @@
 {
-  "pageTitle": "Kauppa",
   "sections": {
-    "clubs": "Kerhot",
-    "camps": "Leirit",
+    "clubs": "Viikkokerhot",
+    "camps": "Lomaleirit",
     "events": "Tapahtumat"
   },
   "filters": {
     "type": "Tyyppi",
     "audience": "Kohderyhmä",
     "designedFor": "Kenelle",
-    "typeClubs": "Kerhot",
-    "typeCamps": "Leirit",
+    "typeClubs": "Viikkokerhot",
+    "typeCamps": "Lomaleirit",
     "typeEvents": "Tapahtumat",
     "topic": "Aihe",
     "format": "Muoto",
@@ -23,10 +22,10 @@
     "age": "Ikä",
     "days": "Päivät",
     "clearAll": "Tyhjennä",
-    "filterBy": "Suodata",
     "title": "Suodattimet",
     "activeCount": "{count, plural, one {# suodatin valittuna} other {# suodatinta valittuna}}",
-    "removeFilter": "Poista {label}"
+    "removeFilter": "Poista {label}",
+    "more": "Lisää suodattimia"
   },
   "card": {
     "ages": "Ikä {min}–{max}",
@@ -49,5 +48,40 @@
   "rail": {
     "previous": "Edelliset",
     "next": "Seuraavat"
+  },
+  "hero": {
+    "title": "Pelaamista turvallisen aikuisen kanssa",
+    "subtitle": "Viikoittaiset kerhot, lomaleirit ja tapahtumat Minecraftissa, Robloxissa ja muissa peleissä, verkossa ja paikan päällä.",
+    "trust": {
+      "everyLesson": "Pelikasvattaja ohjaa jokaista kertaa",
+      "trained": "Jokainen pelikasvattaja haastatellaan ja koulutetaan",
+      "noPrivateMessages": "Alustallamme ei ole yksityisviestejä"
+    }
+  },
+  "doors": {
+    "label": "Kaupan osiot",
+    "clubs": "Sama porukka, sama aika, joka viikko",
+    "camps": "Muutama päivä koulujen lomilla",
+    "freeTitle": "Kokeile maksutta",
+    "free": "Maksuton kokeilukerta",
+    "events": "Kertatapahtumia lapsille ja vanhemmille",
+    "new": "Uutta"
+  },
+  "comingSoon": {
+    "label": "Tulossa pian",
+    "notifyMe": "Ilmoita minulle",
+    "merch": "School of Gamingin oheistuotteet ovat tulossa pian.",
+    "parties": {
+      "name": "Synttärit",
+      "eyebrow": "Synttärit: tulossa pian",
+      "title": "Synttärit, jotka lapsi rakentaa itse",
+      "body": "Synttärijuhlat Minecraftissa tai Robloxissa, ja juhlia vetää yksi pelikasvattajistamme."
+    },
+    "gifts": {
+      "name": "Lahjakortit",
+      "eyebrow": "Lahjakortit: tulossa pian",
+      "title": "Lahja, joka ei jää kaappiin",
+      "body": "Lahjakortti kerhoon, leirille tai synttäreille."
+    }
   }
 }

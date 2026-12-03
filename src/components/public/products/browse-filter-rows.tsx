@@ -23,10 +23,10 @@ import { useShopCategories } from "./use-shop-categories";
 // own word, whether it is lit, and how to toggle itself — and only the rows the
 // page offers, so nothing reading the list has to ask that again.
 //
-// It is a module of its own because two readers take the same list and must
-// never disagree about it. The filter rows render every row; the trigger bar
-// below `lg` renders only the lit chips, as a summary of what is narrowing the
-// grid. Had the summary enumerated the vocabularies a second time it would
+// It is a module of its own because several readers take the same list and
+// must never disagree about it. The finder bar draws some rows itself, its
+// sheets draw the rest, and its summary renders only the lit chips, as a
+// summary of what is narrowing the grid. Had the summary enumerated the vocabularies a second time it would
 // have been a second set of label lookups free to drift from the first — a
 // chip that says one word in the sheet and another in the summary is the same
 // control described twice.
@@ -97,8 +97,9 @@ export function useBrowseFilterRows(surface: BrowseSurface): BrowseFilterRow[] {
   // read can hide it and a later one put it back, moving every row below on
   // data's own schedule.
   const languageName = useLanguageNames();
-  // Product category (Clubs | Camps | Events) leads the filter card as the
-  // "Type" row. Unlike the other filters it lives in its own URL param
+  // Product category (Clubs | Camps | Events) is the "Type" row. On the shop
+  // it is drawn by the doors rather than as chips, and its lit chip appears in
+  // the filter summary. Unlike the other filters it lives in its own URL param
   // (useShopCategories) and drives which sections render rather than which
   // cards survive a predicate — but it is still an ordinary filter to the
   // reader, so "Clear all" resets it too (the delete rides along inside
@@ -352,8 +353,9 @@ export function useBrowseFilterRows(surface: BrowseSurface): BrowseFilterRow[] {
   // Days matches any product whose schedule touches a selected weekday — a
   // club's recurring slot, a camp's day, an event's date all carry one. Chip
   // labels are responsive: the short weekday where the row is narrow, the full
-  // name once there is width for it, and the short form again inside the rail,
-  // where a Finnish "keskiviikko" would blow the column open. Both come from
+  // name once there is width for it, and the short form again from `lg`, where
+  // the row is inside the side sheet and a Finnish "keskiviikko" would wrap
+  // the week onto three lines. Both come from
   // Intl via `formatWeekday`, and the full name is what a screen reader is
   // given either way, as the chip's accessible name. That name still contains
   // the word on screen at every width: in every locale we ship, each short

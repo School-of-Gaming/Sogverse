@@ -23,7 +23,7 @@ import {
  * the page: a second one inside the Schedule section would be explaining, twice,
  * the vocabulary of a mark that is not local to it.
  *
- * The geometry follows the shop's filter rail exactly (`sticky` under the
+ * The geometry is a sticky side rail (`sticky` under the
  * header via `--header-height`, `self-start` so a stretched grid item does not
  * defeat the stick, its own scroll if it ever outgrows the viewport). Two things
  * are deliberately cheap: it is eleven rem wide, which is narrow enough that the

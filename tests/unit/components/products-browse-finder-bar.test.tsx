@@ -12,7 +12,8 @@ import enProductBrowse from "@/../messages/en/productBrowse.json";
 import enProductAudience from "@/../messages/en/productAudience.json";
 import enProductTag from "@/../messages/en/productTag.json";
 import enCommon from "@/../messages/en/common.json";
-import { ProductBrowseFilterPanel } from "@/components/public/products/product-browse-filter-panel";
+import { ProductBrowseFinderBar } from "@/components/public/products/product-browse-finder-bar";
+import type { BrowseSurface } from "@/components/public/products/browse-surface";
 
 const messages = {
   productBrowse: enProductBrowse,
@@ -22,41 +23,30 @@ const messages = {
 };
 
 /**
- * **The filter rows are mounted in one place at a time, and the sheet keeps
- * them for as long as it is on screen.**
+ * **The finder bar: which rows stand where, and the sheets that hold the
+ * rest.**
  *
- * Below `lg` the rows live in a bottom sheet that slides; from `lg` up they are
- * the rail. Both copies write the same URL params, so two mounted at once is a
- * defect however briefly it lasts — and a sheet that dropped its rows the
- * instant it was closed would slide down empty. Those two pull in opposite
- * directions across the close, which is where the tests concentrate: the rows
- * ride the panel down, and come back to the rail only once the slide has
- * reported its end or its fallback has run out.
+ * Age, Language and Format are the bar's own rows; every other row the page
+ * offers is in a sheet, and which sheet depends on the width — the phone's
+ * Filters sheet also holds Language and Format, which the bar cannot fit
+ * beside Age at 360px. Type is the shop's doors and is in neither.
  *
- * The rows themselves are stood in for by a component that counts how many of
- * it are mounted. It counts in a layout effect, whose cleanup for an unmounted
- * copy runs before the mount of a new one in the same commit — so a swap reads
- * one, and two copies in any committed tree read two.
+ * A sheet's rows are mounted only while it is on screen, and ride the panel
+ * down when it closes: a closed sheet waits off the screen, and a sheet that
+ * dropped its rows the instant it was closed would slide down empty. The rows
+ * are stood in for by a component that records which rows it was asked for.
  *
- * The bar's own shape is here too, for what it renders rather than how it is
- * drawn: Clear and the summary exist only while something is lit.
+ * The summary and Clear exist only while something is lit.
  */
 
-const mounted = vi.hoisted(() => ({ now: 0, most: 0 }));
-
 vi.mock("@/components/public/products/product-browse-filters", async () => {
-  const { useLayoutEffect } = await import("react");
-  function RowsStandIn({ variant = "card" }: { variant?: "card" | "sheet" }) {
-    useLayoutEffect(() => {
-      mounted.now += 1;
-      mounted.most = Math.max(mounted.most, mounted.now);
-      return () => {
-        mounted.now -= 1;
-      };
-    }, []);
-    return <div data-testid={`rows-${variant}`} />;
+  const actual = await vi.importActual<
+    typeof import("@/components/public/products/product-browse-filters")
+  >("@/components/public/products/product-browse-filters");
+  function RowsStandIn({ rowIds }: { rowIds: readonly string[] }) {
+    return <div data-testid="sheet-rows" data-rows={rowIds.join(",")} />;
   }
-  return { ProductBrowseFilters: RowsStandIn };
+  return { ...actual, ProductBrowseFilters: RowsStandIn };
 });
 
 // The global setup mocks `useSearchParams` as permanently empty, and the bar's
@@ -75,10 +65,10 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => mockSearch.value,
 }));
 
-// jsdom has no `matchMedia`, and the panel listens for the window widening
-// past the rail's breakpoint while the sheet is open. The stand-in hands the
-// test the listener, so a test can do the widening.
-let widen: ((event: MediaQueryListEvent) => void) | null = null;
+// jsdom has no `matchMedia`, and an open sheet listens for the window crossing
+// the `lg` breakpoint. The stand-in hands the test the listener, so a test can
+// do the resizing.
+let resize: ((event: MediaQueryListEvent) => void) | null = null;
 
 function WithMessages({ children }: { children: React.ReactNode }) {
   return (
@@ -94,17 +84,15 @@ function WithMessages({ children }: { children: React.ReactNode }) {
 
 beforeEach(() => {
   mockSearch.value = new URLSearchParams();
-  mounted.now = 0;
-  mounted.most = 0;
-  widen = null;
+  resize = null;
   vi.stubGlobal("matchMedia", (media: string) => ({
     matches: false,
     media,
-    addEventListener: (_type: string, listener: typeof widen) => {
-      widen = listener;
+    addEventListener: (_type: string, listener: typeof resize) => {
+      resize = listener;
     },
-    removeEventListener: (_type: string, listener: typeof widen) => {
-      if (widen === listener) widen = null;
+    removeEventListener: (_type: string, listener: typeof resize) => {
+      if (resize === listener) resize = null;
     },
   }));
 });
@@ -115,18 +103,19 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function renderPanel(query = "") {
+function renderBar(query = "", surface: BrowseSurface = "shop") {
   mockSearch.value = new URLSearchParams(query);
-  render(<ProductBrowseFilterPanel surface="shop" />, { wrapper: WithMessages });
+  render(<ProductBrowseFinderBar surface={surface} />, { wrapper: WithMessages });
 }
 
-const railRows = () => screen.queryByTestId("rows-card");
-const sheetRows = () => screen.queryByTestId("rows-sheet");
+const moreLabel = messages.productBrowse.filters.more;
+const clearLabel = messages.productBrowse.filters.clearAll;
+
+// The buttons' names start with their labels and go on to the count.
 const filtersButton = () => screen.getByRole("button", { name: /^Filters/ });
-
-function openSheet() {
-  fireEvent.click(filtersButton());
-}
+const moreButton = () => screen.getByRole("button", { name: /^More filters/ });
+const sheetRows = () => screen.queryByTestId("sheet-rows");
+const sheetRowIds = () => sheetRows()?.getAttribute("data-rows")?.split(",");
 
 function closeSheet() {
   fireEvent.click(screen.getByRole("button", { name: messages.common.close }));
@@ -134,7 +123,7 @@ function closeSheet() {
 
 /** The sheet's sliding panel: the portal's child that holds the rows. */
 function slidingPanel(): HTMLElement {
-  let node: HTMLElement | null = screen.getByTestId("rows-sheet");
+  let node: HTMLElement | null = screen.getByTestId("sheet-rows");
   while (node && node.parentElement?.parentElement !== document.body) {
     node = node.parentElement;
   }
@@ -160,10 +149,64 @@ function writtenParams(replaceState: {
   return new URL(String(call[2]), "http://localhost").searchParams;
 }
 
-describe("the rows across the sheet's open, slide down and close", () => {
-  it("are in the rail and not the sheet while the sheet is closed", () => {
-    renderPanel();
-    expect(railRows()).not.toBeNull();
+/** The labels of the row groups the bar itself draws. */
+function barGroups(): string[] {
+  return screen
+    .getAllByRole("group")
+    .map((group) => group.getAttribute("aria-labelledby"))
+    .map((id) => (id ? document.getElementById(id)?.textContent ?? "" : ""));
+}
+
+describe("which rows stand where", () => {
+  const f = messages.productBrowse.filters;
+
+  it("draws Age, Language and Format in the bar on both pages", () => {
+    renderBar();
+    expect(barGroups()).toEqual([f.age, f.language, f.format]);
+    cleanup();
+    renderBar("", "municipality");
+    expect(barGroups()).toEqual([f.age, f.language, f.format]);
+  });
+
+  it("puts every other row the shop offers in the wide sheet, Type left to the doors", () => {
+    renderBar();
+    fireEvent.click(moreButton());
+    expect(sheetRowIds()).toEqual(["audiences", "tags", "topics", "price", "days"]);
+  });
+
+  it("adds Language and Format to the phone's sheet", () => {
+    renderBar();
+    fireEvent.click(filtersButton());
+    expect(sheetRowIds()).toEqual([
+      "audiences",
+      "tags",
+      "topics",
+      "format",
+      "price",
+      "languages",
+      "days",
+    ]);
+  });
+
+  it("holds only what a school page offers in its sheets", () => {
+    renderBar("", "municipality");
+    fireEvent.click(moreButton());
+    expect(sheetRowIds()).toEqual(["tags", "topics", "days"]);
+  });
+
+  it("counts on each button only the lit filters its own sheet holds", () => {
+    renderBar("age=7-9&lang=fi&days=0&category=clubs");
+    // The phone's sheet holds Language and Days; Age is in the bar beside it
+    // and Type is the doors.
+    expect(within(filtersButton()).getByText("2 filters active")).toBeTruthy();
+    // The wide sheet holds Days alone.
+    expect(within(moreButton()).getByText("1 filter active")).toBeTruthy();
+  });
+});
+
+describe("a sheet's rows across its open, slide down and close", () => {
+  it("are not mounted while the sheet is closed", () => {
+    renderBar();
     expect(sheetRows()).toBeNull();
     // Nothing of the sheet's own is there to be tabbed to either.
     expect(
@@ -171,84 +214,67 @@ describe("the rows across the sheet's open, slide down and close", () => {
     ).toBeNull();
   });
 
-  it("move into the sheet as it opens", () => {
-    renderPanel();
-    openSheet();
-    expect(sheetRows()).not.toBeNull();
-    expect(railRows()).toBeNull();
-    expect(mounted.most).toBe(1);
-  });
-
-  it("ride the panel down, and return to the rail when its slide ends", () => {
-    renderPanel();
-    openSheet();
+  it("ride the panel down, and leave when its slide ends", () => {
+    renderBar();
+    fireEvent.click(filtersButton());
     expect(document.documentElement.style.overflow).toBe("hidden");
 
     closeSheet();
     // Closed, so the page scrolls again at once — but still in the sheet.
     expect(document.documentElement.style.overflow).toBe("");
     expect(sheetRows()).not.toBeNull();
-    expect(railRows()).toBeNull();
 
     const panel = slidingPanel();
     // A transition finishing on something inside the panel, or on some other
     // property of the panel, is not the slide.
-    endTransition(screen.getByTestId("rows-sheet"), "translate");
+    endTransition(screen.getByTestId("sheet-rows"), "translate");
     endTransition(panel, "opacity");
     expect(sheetRows()).not.toBeNull();
 
     endTransition(panel, "translate");
     expect(sheetRows()).toBeNull();
-    expect(railRows()).not.toBeNull();
-    expect(mounted.most).toBe(1);
   });
 
-  it("return to the rail when the slide never reports its end", () => {
+  it("leave when the slide never reports its end", () => {
     vi.useFakeTimers();
-    renderPanel();
-    openSheet();
+    renderBar();
+    fireEvent.click(filtersButton());
     closeSheet();
 
     // Well past the slide's own length, the rows are still in the sheet: a
-    // slide started late by a long frame may still be on screen, and pulling
-    // the rows out then would empty the panel on its way down.
+    // slide started late by a long frame may still be on screen.
     act(() => {
       vi.advanceTimersByTime(400);
     });
     expect(sheetRows()).not.toBeNull();
-    expect(railRows()).toBeNull();
 
     act(() => {
       vi.advanceTimersByTime(200);
     });
     expect(sheetRows()).toBeNull();
-    expect(railRows()).not.toBeNull();
-    expect(mounted.most).toBe(1);
   });
 
   it("stay in a sheet reopened before its slide down had finished", () => {
     vi.useFakeTimers();
-    renderPanel();
-    openSheet();
+    renderBar();
+    fireEvent.click(filtersButton());
     closeSheet();
     act(() => {
       vi.advanceTimersByTime(100);
     });
 
-    openSheet();
+    fireEvent.click(filtersButton());
     act(() => {
       vi.advanceTimersByTime(1000);
     });
     expect(sheetRows()).not.toBeNull();
-    expect(railRows()).toBeNull();
     expect(document.documentElement.style.overflow).toBe("hidden");
-    expect(mounted.most).toBe(1);
   });
 
-  it("leave the sheet and its scroll lock when Escape closes it", () => {
+  it("leave with the scroll lock when Escape closes the sheet", () => {
     vi.useFakeTimers();
-    renderPanel();
-    openSheet();
+    renderBar();
+    fireEvent.click(filtersButton());
 
     fireEvent.keyDown(document, { key: "Escape" });
     expect(document.documentElement.style.overflow).toBe("");
@@ -257,71 +283,63 @@ describe("the rows across the sheet's open, slide down and close", () => {
       vi.advanceTimersByTime(1000);
     });
     expect(sheetRows()).toBeNull();
-    expect(railRows()).not.toBeNull();
-    expect(mounted.most).toBe(1);
   });
 
-  it("leave the sheet and its scroll lock when the window widens past the rail's breakpoint", () => {
-    vi.useFakeTimers();
-    renderPanel();
-    openSheet();
-    expect(widen).not.toBeNull();
+  it.each([
+    ["the phone's sheet", "widens past", true],
+    ["the wide sheet", "narrows below", false],
+  ])(
+    "leave %s when the window %s the breakpoint",
+    (_sheet, _direction, matches) => {
+      vi.useFakeTimers();
+      renderBar();
+      fireEvent.click(matches ? filtersButton() : moreButton());
+      expect(resize).not.toBeNull();
 
-    act(() => {
-      widen?.(
-        Object.assign(new Event("change"), {
-          matches: true,
-          media: "(min-width: 1024px)",
-        }),
-      );
-    });
-    expect(document.documentElement.style.overflow).toBe("");
+      act(() => {
+        resize?.(
+          Object.assign(new Event("change"), {
+            matches,
+            media: "(min-width: 1024px)",
+          }),
+        );
+      });
+      expect(document.documentElement.style.overflow).toBe("");
 
-    act(() => {
-      vi.advanceTimersByTime(1000);
-    });
-    expect(sheetRows()).toBeNull();
-    expect(railRows()).not.toBeNull();
-    expect(mounted.most).toBe(1);
-  });
+      act(() => {
+        vi.advanceTimersByTime(1000);
+      });
+      expect(sheetRows()).toBeNull();
+    },
+  );
 });
 
-describe("the bar", () => {
-  const clearLabel = messages.productBrowse.filters.clearAll;
-
-  it("is the Filters button alone with nothing lit", () => {
-    renderPanel();
-    // Absent, not merely hidden: the bar holds no slot open for it.
-    expect(screen.queryByText(clearLabel)).toBeNull();
+describe("the summary", () => {
+  it("is absent with nothing lit, and holds no Clear", () => {
+    renderBar();
+    expect(screen.queryByRole("button", { name: clearLabel })).toBeNull();
     expect(screen.queryAllByRole("button", { name: /^Remove / })).toEqual([]);
-
-    const topLine = filtersButton().parentElement;
-    expect(topLine?.children).toHaveLength(1);
-    // And no summary row beneath that line.
-    expect(topLine?.parentElement?.children).toHaveLength(1);
   });
 
-  it("puts Clear on the button's line and every lit filter on a row of its own", () => {
-    renderPanel("category=clubs&topic=fortnite&days=0");
-
-    const topLine = filtersButton().parentElement;
-    const clearButton = screen.getByRole("button", { name: clearLabel });
-    expect(clearButton.parentElement).toBe(topLine);
+  it("lists every lit filter in row order, Clear at its end", () => {
+    renderBar("category=clubs&topic=fortnite&age=7-9&days=0");
 
     const chips = screen.getAllByRole("button", { name: /^Remove / });
     expect(chips.map((chip) => chip.getAttribute("aria-label"))).toEqual([
-      "Remove Type Clubs",
+      "Remove Type Weekly clubs",
       "Remove Topic Fortnite",
+      "Remove Age 7–9",
       "Remove Days Monday",
     ]);
     const summary = chips[0].parentElement;
-    expect(summary).not.toBe(topLine);
-    expect(summary?.parentElement).toBe(topLine?.parentElement);
     for (const chip of chips) expect(chip.parentElement).toBe(summary);
+    const clearButton = screen.getByRole("button", { name: clearLabel });
+    expect(clearButton.parentElement).toBe(summary);
+    expect(summary?.lastElementChild).toBe(clearButton);
   });
 
-  it("drops a filter from the summary when its chip is tapped", () => {
-    renderPanel("days=0&topic=fortnite&mock=1");
+  it("drops a filter when its chip is tapped", () => {
+    renderBar("days=0&topic=fortnite&mock=1");
     const replaceState = vi
       .spyOn(window.history, "replaceState")
       .mockImplementation(() => {});
@@ -338,20 +356,18 @@ describe("the bar", () => {
 });
 
 describe("the sheet's header", () => {
-  const clearLabel = messages.productBrowse.filters.clearAll;
   const closeButton = () =>
     screen.getByRole("button", { name: messages.common.close });
 
   it("holds no Clear while nothing is lit", () => {
-    renderPanel();
-    openSheet();
-    // Absent, not merely hidden: the header holds no slot open for it.
+    renderBar();
+    fireEvent.click(filtersButton());
     expect(screen.queryByRole("button", { name: clearLabel })).toBeNull();
   });
 
   it("puts Clear beside Close, not on a line under the title", () => {
-    renderPanel("days=0");
-    openSheet();
+    renderBar("days=0");
+    fireEvent.click(moreButton());
 
     const closeGroup = closeButton().parentElement;
     if (!closeGroup) throw new Error("Close has no group");
@@ -361,16 +377,16 @@ describe("the sheet's header", () => {
     // The title is on the same line, not in the group with it.
     expect(within(closeGroup).queryByRole("heading")).toBeNull();
     expect(closeGroup.parentElement).toBe(
-      screen.getByRole("heading", { name: messages.productBrowse.filters.title })
-        .parentElement?.parentElement,
+      screen.getByRole("heading", { name: moreLabel }).parentElement
+        ?.parentElement,
     );
     // An X in this header means "close the sheet"; Clear does not wear one.
     expect(headerClear.querySelector("svg")).toBeNull();
   });
 
-  it("clears the filters when its Clear is tapped", () => {
-    renderPanel("category=clubs&topic=fortnite&days=0&price=paid&mock=1");
-    openSheet();
+  it("clears every filter, Type included, when its Clear is tapped", () => {
+    renderBar("category=clubs&topic=fortnite&days=0&price=paid&mock=1");
+    fireEvent.click(filtersButton());
     const replaceState = vi
       .spyOn(window.history, "replaceState")
       .mockImplementation(() => {});
@@ -378,8 +394,6 @@ describe("the sheet's header", () => {
     const closeGroup = closeButton().parentElement;
     if (!closeGroup) throw new Error("Close has no group");
     fireEvent.click(within(closeGroup).getByRole("button", { name: clearLabel }));
-    // Every filter goes, Type included, and the one param that is no filter
-    // is all that is written back.
     expect([...writtenParams(replaceState).entries()]).toEqual([["mock", "1"]]);
     replaceState.mockRestore();
   });

@@ -1,16 +1,15 @@
 {
-  "pageTitle": "ngevwI’",
   "sections": {
-    "clubs": "ghom’a’mey",
-    "camps": "raghmey",
+    "clubs": "Hoch Hogh ghom’a’mey",
+    "camps": "DuSaQ raghmey",
     "events": "wanI’mey"
   },
   "filters": {
     "type": "mIw",
     "audience": "ghotpu’",
     "designedFor": "’IvvaD",
-    "typeClubs": "ghom’a’mey",
-    "typeCamps": "raghmey",
+    "typeClubs": "Hoch Hogh ghom’a’mey",
+    "typeCamps": "DuSaQ raghmey",
     "typeEvents": "wanI’mey",
     "topic": "qech",
     "format": "rurmeH",
@@ -23,10 +22,10 @@
     "age": "qan",
     "days": "jajmey",
     "clearAll": "yISay’moH",
-    "filterBy": "yIH’lu’",
     "title": "yIHmey",
     "activeCount": "{count, plural, one {# yIH vum} other {# yIHmey vum}}",
-    "removeFilter": "{label} yIteq"
+    "removeFilter": "{label} yIteq",
+    "more": "latlh yIHmey"
   },
   "card": {
     "ages": "ben {min}–{max}",
@@ -49,5 +48,40 @@
   "rail": {
     "previous": "ret",
     "next": "veb"
+  },
+  "hero": {
+    "title": "Quj, yaS pa’Daq ghaHtaHvIS",
+    "subtitle": "Hoch Hogh ghom’a’mey, DuSaQ raghmey, wanI’mey je: Minecraft, Roblox, latlh je. De’wI’Daq naDevDaq je.",
+    "trust": {
+      "everyLesson": "Hoch qep Gedu’ DevtaH",
+      "trained": "Hoch Gedu’ yu’lu’, ghojmoHlu’ je",
+      "noPrivateMessages": "QIn pegh tu’be’lu’"
+    }
+  },
+  "doors": {
+    "label": "ngevwI’ ’ay’mey",
+    "clubs": "rap ghom, rap poH, Hoch Hogh",
+    "camps": "’op jajmey, DuSaQ yupma’Daq",
+    "freeTitle": "Huch Hutlh yInID",
+    "free": "Huch Hutlh qep, maH DaSovmeH",
+    "events": "wa’logh wanI’mey, Qup puqpu’ vavpu’ je",
+    "new": "chu’"
+  },
+  "comingSoon": {
+    "label": "tugh pawlu’",
+    "notifyMe": "jIHvaD yIja’",
+    "merch": "School of Gaming Sut tugh pawlu’.",
+    "parties": {
+      "name": "qoS lopmey",
+      "eyebrow": "qoS lopmey: tugh pawlu’",
+      "title": "qoS lop chenmoH ghaH’e’",
+      "body": "qoS lop Minecraft pagh Roblox Daq, Gedu’ DevtaH."
+    },
+    "gifts": {
+      "name": "nob chaw’mey",
+      "eyebrow": "nob chaw’mey: tugh pawlu’",
+      "title": "Quj nob, Hutlhbe’",
+      "body": "ghom’a’, ragh pagh qoS lop nob chaw’."
+    }
   }
 }

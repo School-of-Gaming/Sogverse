@@ -33,7 +33,7 @@ export function useShopCategories() {
   // selected category off drops the param entirely, returning to all types and
   // keeping `/shop` as the canonical URL.
   //
-  // This is not the only writer of the param: the filter card's "Clear all"
+  // This is not the only writer of the param: the filters' "Clear"
   // resets Type along with the chips, and deletes `category` from inside
   // `useBrowseFilters`'s own write so the whole reset is one `replaceState`
   // (two sequential writes would each rebuild the query string from the same
@@ -66,5 +66,24 @@ export function useShopCategories() {
     [categories, pathname, searchParams],
   );
 
-  return { categories, toggleCategory };
+  // The shop's doors pick one category outright rather than adding to the
+  // selection: a door is "show me just this", and tapping Camps while Clubs is
+  // lit means camps instead, not both. `null` returns to every category. Same
+  // write as the toggle above, for the same reasons.
+  const showOnly = useCallback(
+    (value: ShopCategory | null) => {
+      const params = new URLSearchParams(searchParams.toString());
+      if (value === null) params.delete(CATEGORY_PARAM);
+      else params.set(CATEGORY_PARAM, value);
+      const qs = params.toString();
+      window.history.replaceState(
+        null,
+        "",
+        qs ? `${pathname}?${qs}` : pathname,
+      );
+    },
+    [pathname, searchParams],
+  );
+
+  return { categories, toggleCategory, showOnly };
 }

@@ -18,7 +18,7 @@ import {
   type ShopCategory,
 } from "./shop-categories";
 import { ProductBrowseResults } from "./product-browse-results";
-import { Heading } from "@sog/ui";
+import { ShopComingSoonPanels, ShopLead } from "./shop-storefront";
 
 interface ProductBrowsePageProps {
   /** Categories to render as sections, in display order — already expanded
@@ -52,29 +52,39 @@ export function sectionHeading(
   }
 }
 
+/** The section the coming-soon panels follow. */
+const PANELS_FOLLOW: ShopCategory = "clubs";
+
 /**
- * The storefront's presentational shell — the vertical rhythm wrapper and the
- * invisible page title — over `<ProductBrowseResults>`, which owns the
- * horizontal width budget for both browse surfaces (from `lg` up it breaks out
- * of the centred container to put its rail in the gutter).
+ * The storefront's presentational shell — the vertical rhythm wrapper, and the
+ * shop's own lead (title, trust list, doors, merch strip) and coming-soon
+ * panels — over `<ProductBrowseResults>`, which owns the width budget and the
+ * filters for both browse surfaces.
  *
  * One body, two shells: the live route's data shell below and the shop preview
- * scene both render this, so the storefront's rhythm and title cannot fork.
- * The storefront carries no *visible* title — the section headings say what
- * each block is, and a banner above them would only repeat the nav item that
- * got the reader here; the h1 stays in the document so the section h2s hang
- * off something.
+ * scene both render this, so the storefront cannot fork.
+ *
+ * The coming-soon panels follow the weekly clubs. With a door narrowing the
+ * page to camps or events there are no clubs to follow, and they go after
+ * whatever is shown.
  */
 export function ProductBrowseBody(
-  props: ComponentProps<typeof ProductBrowseResults>,
+  props: Omit<
+    ComponentProps<typeof ProductBrowseResults>,
+    "surface" | "lead" | "interlude" | "municipalityScoped"
+  >,
 ) {
-  const t = useTranslations("productBrowse");
   return (
     <div className="py-8 sm:py-12">
-      <Heading level={1} step="page-title" srOnly>
-        {t("pageTitle")}
-      </Heading>
-      <ProductBrowseResults {...props} />
+      <ProductBrowseResults
+        {...props}
+        surface="shop"
+        lead={<ShopLead />}
+        interlude={{
+          afterSectionId: PANELS_FOLLOW,
+          content: <ShopComingSoonPanels />,
+        }}
+      />
     </div>
   );
 }
@@ -121,7 +131,6 @@ export function ProductBrowsePage({
 
   return (
     <ProductBrowseBody
-      surface="shop"
       sections={sections}
       counts={counts ?? []}
       // From the un-narrowed fetch: `sections` only cover the selected

@@ -1,16 +1,15 @@
 {
-  "pageTitle": "Butik",
   "sections": {
-    "clubs": "Klubbar",
-    "camps": "Läger",
+    "clubs": "Veckoklubbar",
+    "camps": "Lovläger",
     "events": "Evenemang"
   },
   "filters": {
     "type": "Typ",
     "audience": "Målgrupp",
     "designedFor": "Utformad för",
-    "typeClubs": "Klubbar",
-    "typeCamps": "Läger",
+    "typeClubs": "Veckoklubbar",
+    "typeCamps": "Lovläger",
     "typeEvents": "Evenemang",
     "topic": "Ämne",
     "format": "Format",
@@ -23,10 +22,10 @@
     "age": "Ålder",
     "days": "Dagar",
     "clearAll": "Rensa",
-    "filterBy": "Filtrera",
     "title": "Filter",
     "activeCount": "{count, plural, one {# filter aktivt} other {# filter aktiva}}",
-    "removeFilter": "Ta bort {label}"
+    "removeFilter": "Ta bort {label}",
+    "more": "Fler filter"
   },
   "card": {
     "ages": "Ålder {min}–{max}",
@@ -49,5 +48,40 @@
   "rail": {
     "previous": "Föregående",
     "next": "Nästa"
+  },
+  "hero": {
+    "title": "Spel, med en vuxen i rummet",
+    "subtitle": "Klubbar varje vecka, lovläger och evenemang i Minecraft, Roblox och mer, online och på plats.",
+    "trust": {
+      "everyLesson": "En spelfostrare leder varje tillfälle",
+      "trained": "Varje spelfostrare intervjuas och utbildas",
+      "noPrivateMessages": "Inga privata meddelanden på vår plattform"
+    }
+  },
+  "doors": {
+    "label": "Butikens delar",
+    "clubs": "Samma grupp, samma tid, varje vecka",
+    "camps": "Några dagar under skollovet",
+    "freeTitle": "Prova gratis",
+    "free": "Ett gratis tillfälle att prova på",
+    "events": "Enstaka evenemang för gamers och föräldrar",
+    "new": "Nytt"
+  },
+  "comingSoon": {
+    "label": "Kommer snart",
+    "notifyMe": "Meddela mig",
+    "merch": "Merch från School of Gaming kommer snart.",
+    "parties": {
+      "name": "Kalas",
+      "eyebrow": "Kalas: kommer snart",
+      "title": "Ett kalas de bygger själva",
+      "body": "Ett födelsedagskalas i Minecraft eller Roblox, som en av våra spelfostrare håller i."
+    },
+    "gifts": {
+      "name": "Presentkort",
+      "eyebrow": "Presentkort: kommer snart",
+      "title": "En present som blir spelad",
+      "body": "Ett presentkort till en klubb, ett läger eller ett kalas."
+    }
   }
 }

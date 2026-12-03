@@ -1,16 +1,15 @@
 {
-  "pageTitle": "Shop",
   "sections": {
-    "clubs": "Clubs",
-    "camps": "Camps",
+    "clubs": "Weekly clubs",
+    "camps": "Holiday camps",
     "events": "Events"
   },
   "filters": {
     "type": "Type",
     "audience": "Audience",
     "designedFor": "Designed for",
-    "typeClubs": "Clubs",
-    "typeCamps": "Camps",
+    "typeClubs": "Weekly clubs",
+    "typeCamps": "Holiday camps",
     "typeEvents": "Events",
     "topic": "Topic",
     "format": "Format",
@@ -23,10 +22,10 @@
     "age": "Age",
     "days": "Days",
     "clearAll": "Clear",
-    "filterBy": "Filter by",
     "title": "Filters",
     "activeCount": "{count, plural, one {# filter active} other {# filters active}}",
-    "removeFilter": "Remove {label}"
+    "removeFilter": "Remove {label}",
+    "more": "More filters"
   },
   "card": {
     "ages": "Ages {min}–{max}",
@@ -49,5 +48,40 @@
   "rail": {
     "previous": "Previous",
     "next": "Next"
+  },
+  "hero": {
+    "title": "Gaming, with a grown-up in the room",
+    "subtitle": "Weekly clubs, holiday camps and events in Minecraft, Roblox and more, online and in person.",
+    "trust": {
+      "everyLesson": "A Game Educator leads every lesson",
+      "trained": "Every Game Educator is interviewed and trained",
+      "noPrivateMessages": "No private messages on our platform"
+    }
+  },
+  "doors": {
+    "label": "Shop sections",
+    "clubs": "Same group, same time, every week",
+    "camps": "A few days in the school holidays",
+    "freeTitle": "Try for free",
+    "free": "A free session to try us out",
+    "events": "One-off events for gamers and parents",
+    "new": "New"
+  },
+  "comingSoon": {
+    "label": "Coming soon",
+    "notifyMe": "Notify me",
+    "merch": "School of Gaming merch is coming soon.",
+    "parties": {
+      "name": "Birthday parties",
+      "eyebrow": "Birthday parties: coming soon",
+      "title": "A birthday they build themselves",
+      "body": "A birthday party in Minecraft or Roblox, hosted by one of our Game Educators."
+    },
+    "gifts": {
+      "name": "Gift cards",
+      "eyebrow": "Gift cards: coming soon",
+      "title": "A gift that gets played with",
+      "body": "A gift card for a club, a camp or a party."
+    }
   }
 }
