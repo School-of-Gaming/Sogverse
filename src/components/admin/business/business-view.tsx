@@ -495,6 +495,9 @@ const REVENUE_COLOUR: Record<RevenueSeries, ChartColor> = {
   unattributedCents: "var(--color-muted-foreground)",
 };
 
+/** The band behind the month being read, as the line charts' cursor marks theirs. */
+const REVENUE_CURSOR = { fill: "var(--color-lifted)" } as const;
+
 function isRevenueSeries(name: unknown): name is RevenueSeries {
   return REVENUE_SERIES.some((series) => series === name);
 }
@@ -517,8 +520,9 @@ function RevenueCard({ overview }: { overview: BusinessOverview }) {
   const series = REVENUE_SERIES.filter(
     (key) => key !== "unattributedCents" || hasUnattributedRevenue(months),
   );
+  // Listed top of the stack first, so the tooltip reads down the bar; drawn bottom first.
   const config = Object.fromEntries(
-    series.map((key) => [key, { label: t(`series.${key}`), color: REVENUE_COLOUR[key] }]),
+    series.toReversed().map((key) => [key, { label: t(`series.${key}`), color: REVENUE_COLOUR[key] }]),
   ) satisfies ChartConfig;
 
   const notes = [
@@ -550,10 +554,18 @@ function RevenueCard({ overview }: { overview: BusinessOverview }) {
             width={56}
           />
           <ChartTooltip
-            cursor={false}
+            cursor={REVENUE_CURSOR}
             content={
               <ChartTooltipContent
-                labelFormatter={monthLabel}
+                labelFormatter={(label, payload) => {
+                  const month = months.find((one) => one.month === payload[0]?.payload?.month);
+                  return (
+                    <p className="flex w-full justify-between gap-4 tabular-nums">
+                      {monthLabel(label, payload)}
+                      {month !== undefined && <span>{amount(month.totalCents)}</span>}
+                    </p>
+                  );
+                }}
                 formatter={(value, name, item) => {
                   const month = months.find((one) => one.month === item.payload?.month);
                   if (!isRevenueSeries(name) || month === undefined) return null;
