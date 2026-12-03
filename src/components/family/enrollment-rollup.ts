@@ -16,6 +16,7 @@ import type { FamilyMember } from "@/services/family/family.service";
 import type {
   MyUpcomingSessionRow,
   MyWaitlistRow,
+  SeatPayment,
 } from "@/services/participations/participations.service";
 import type { DeliveryMode, ProductTopic, ProductType } from "@/types";
 import {
@@ -194,11 +195,58 @@ export interface FamilyEnrollmentSummary {
   /** Set when the parent has cancelled this club's subscription. */
   cancellation: SessionCancellation | null;
   /**
+   * Which of the four cancel dialogs this seat opens, or `null` where there is
+   * nothing to cancel from here: a place in line, an ended seat, and every card
+   * on a gamer's own read, which is not the seat's adult.
+   *
+   * One derived answer rather than the payment facts behind it, so nothing
+   * about money rides on a child's summary beyond which form to show.
+   */
+  cancelCase: EnrollmentCancelCase | null;
+  /**
    * The product's schedule in words ("Mondays 16:30–18:00"), from the shared
    * product-schedule formatter, so a family reads the same sentence the public
    * product page shows them.
    */
   scheduleLines: readonly string[];
+}
+
+/**
+ * What cancelling a held seat does, decided from how money touches it.
+ *
+ * - `free` — no money touched it (free, municipality, comped): it ends now.
+ * - `oneOff` — paid once at checkout: it ends now, and a refund is asked for
+ *   by email.
+ * - `monthly` — a subscription that renews: the parent finishes on Stripe.
+ * - `ending` — a subscription already set to stop on `endsAt`: there is
+ *   nothing left to cancel, only billing to visit.
+ */
+export type EnrollmentCancelCase =
+  | { kind: "free" }
+  | { kind: "oneOff" }
+  | { kind: "monthly" }
+  | { kind: "ending"; endsAt: Date };
+
+/**
+ * The cancel dialog a held seat opens. `accessUntil` is the instant a
+ * subscription already set to stop runs out — the same value the card's
+ * won't-renew line is drawn from, so a card that says it will not renew always
+ * opens the form that says so too.
+ */
+export function enrollmentCancelCase(
+  payment: SeatPayment,
+  accessUntil: Date | null,
+): EnrollmentCancelCase {
+  switch (payment) {
+    case "none":
+      return { kind: "free" };
+    case "once":
+      return { kind: "oneOff" };
+    case "subscription":
+      return accessUntil === null
+        ? { kind: "monthly" }
+        : { kind: "ending", endsAt: accessUntil };
+  }
 }
 
 /**
@@ -922,6 +970,12 @@ function sessionSummary(
     // session still to come is one this surface is entitled to state. See
     // `cancellationFor`.
     cancellation: cancellationFor(subEnd, running),
+    // An ended seat has nothing left to cancel, and a gamer's read carries no
+    // payment at all — it is not the seat's adult.
+    cancelCase:
+      ended || row.seatPayment === null
+        ? null
+        : enrollmentCancelCase(row.seatPayment, subEnd),
     scheduleLines: scheduleLinesFor(
       {
         type: product.type,
@@ -981,6 +1035,8 @@ function waitlistSummary(
     // past due on and nothing to wind down.
     paymentProblem: false,
     cancellation: null,
+    // A place in line has its own leave; nothing here is a seat to cancel.
+    cancelCase: null,
     scheduleLines: scheduleLinesFor(
       {
         type: product.type,

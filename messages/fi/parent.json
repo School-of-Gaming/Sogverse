@@ -26,6 +26,60 @@
       "error": "Jokin meni pieleen, eikä vastaustasi tallennettu. Yritä uudelleen tai kirjoita meille osoitteeseen {supportEmail}."
     }
   },
+  "cancelEnrolment": {
+    "menu": {
+      "trigger": "Peru ilmoittautuminen",
+      "moreOptions": "Lisää toimintoja: {product}"
+    },
+    "free": {
+      "title": "Perutaanko paikka?",
+      "titleSelf": "Perutko paikkasi?",
+      "body": "{child} menettää paikkansa heti ({product}). Jos muutat mielesi, voit ilmoittautua uudelleen tavalliseen tapaan.",
+      "bodySelf": "Menetät paikkasi heti ({product}). Jos muutat mielesi, voit ilmoittautua uudelleen tavalliseen tapaan.",
+      "confirm": "Peru paikka",
+      "dismiss": "Pidä paikka"
+    },
+    "oneOff": {
+      "title": "Perutaanko paikka?",
+      "titleSelf": "Perutko paikkasi?",
+      "body": "{child} menettää paikkansa heti ({product}). Peruminen ei palauta maksua automaattisesti. Jos haluat maksunpalautuksen, lähetä sähköpostia osoitteeseen {supportEmail}. Palautettava summa määräytyy peruutusehtojemme mukaan.",
+      "bodySelf": "Menetät paikkasi heti ({product}). Peruminen ei palauta maksua automaattisesti. Jos haluat maksunpalautuksen, lähetä sähköpostia osoitteeseen {supportEmail}. Palautettava summa määräytyy peruutusehtojemme mukaan.",
+      "confirm": "Peru paikka",
+      "dismiss": "Pidä paikka"
+    },
+    "monthly": {
+      "title": "Perutaanko paikka?",
+      "titleSelf": "Perutko paikkasi?",
+      "body": "{child} jatkaa kerhossa ({product}) sen kuukauden loppuun, jonka olet jo maksanut. Vahvistat perumisen turvallisella laskutussivulla, jota maksupalvelumme Stripe ylläpitää.",
+      "bodySelf": "Jatkat kerhossa ({product}) sen kuukauden loppuun, jonka olet jo maksanut. Vahvistat perumisen turvallisella laskutussivulla, jota maksupalvelumme Stripe ylläpitää.",
+      "confirm": "Siirry laskutukseen",
+      "dismiss": "Pidä paikka"
+    },
+    "ending": {
+      "title": "Paikka päättyy {date}",
+      "titleSelf": "Paikkasi päättyy {date}",
+      "body": "Olet jo perunut tämän paikan ({product}). Jos {child} haluaa sittenkin jatkaa, voit jatkaa jäsenyyttä laskutussivulla.",
+      "bodySelf": "Olet jo perunut paikkasi ({product}). Jos haluat sittenkin jatkaa, voit jatkaa jäsenyyttä laskutussivulla.",
+      "confirm": "Siirry laskutukseen",
+      "dismiss": "Sulje"
+    },
+    "reason": {
+      "label": "Miksi lopetatte?",
+      "labelSelf": "Miksi lopetat?",
+      "hint": "Ei pakollinen, mutta se auttaa meitä.",
+      "dayOrTime": "Päivä tai kellonaika ei enää sovi",
+      "lostInterest": "Kiinnostus lopahti",
+      "lostInterestSelf": "Kiinnostus lopahti",
+      "notExpected": "Ei vastannut odotuksia",
+      "notExpectedSelf": "Ei vastannut odotuksia",
+      "otherClub": "Vaihto toiseen School of Gamingin kerhoon",
+      "other": "Jokin muu syy",
+      "detailLabel": "Haluatko kertoa lisää?",
+      "detailPlaceholder": "Muutama sana, jos haluat"
+    },
+    "tryAgainShortly": "Ostoksesi käsittely on vielä kesken, joten paikkaa ei voi perua ihan vielä. Yritä uudelleen minuutin päästä.",
+    "error": "Jokin meni pieleen. Yritä uudelleen tai kirjoita meille osoitteeseen {supportEmail}."
+  },
   "billing": {
     "manage": {
       "title": "Maksut ja laskutus",

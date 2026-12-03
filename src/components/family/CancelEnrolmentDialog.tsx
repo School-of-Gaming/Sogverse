@@ -1,0 +1,345 @@
+"use client";
+
+import { useEffect, useId, useRef, useState, type RefObject } from "react";
+import { Loader2 } from "lucide-react";
+import { useLocale, useTranslations } from "next-intl";
+import { Button } from "@/components/ui/button";
+import { StatusLine } from "@/components/ui/alert";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Field } from "@/components/ui/field";
+import { Textarea } from "@/components/ui/textarea";
+import { useTimezone } from "@/providers";
+import { cn } from "@/lib/cn";
+import { formatDate } from "@/lib/date-format";
+import { SUPPORT_EMAIL } from "@/lib/constants/brand";
+import { Constants, type LeavingReason } from "@/types";
+import {
+  LEAVING_COMMENT_MAX_LENGTH,
+  type CancelEnrolmentResponse,
+} from "@/services/participations/participations.contracts";
+import type { EnrollmentCancelCase } from "./enrollment-rollup";
+
+/** What the parent said on their way out — either half may be left out. */
+export interface CancelEnrolmentFeedback {
+  reason?: LeavingReason;
+  comment?: string;
+}
+
+/**
+ * The reasons, in the order they are offered — read off the generated enum, so
+ * a reason the team adds is offered the day the database has it.
+ */
+const LEAVING_REASONS = Constants.public.Enums.leaving_reason;
+
+/**
+ * **The one place a reason becomes words.** The list is provisional and the
+ * team will change it, so the mapping lives here and nowhere else: a renamed or
+ * added enum value fails the type here rather than rendering a key. Each reason
+ * names its label for a child's place and for the reader's own; where a
+ * language says both the same way the two keys carry the same words.
+ */
+const REASON_LABEL = {
+  schedule_doesnt_fit: { child: "reason.dayOrTime", self: "reason.dayOrTime" },
+  lost_interest: { child: "reason.lostInterest", self: "reason.lostInterestSelf" },
+  not_what_we_expected: {
+    child: "reason.notExpected",
+    self: "reason.notExpectedSelf",
+  },
+  moving_to_another_club: { child: "reason.otherClub", self: "reason.otherClub" },
+  other: { child: "reason.other", self: "reason.other" },
+} as const satisfies Record<
+  LeavingReason,
+  { child: `reason.${string}`; self: `reason.${string}` }
+>;
+
+/**
+ * "Cancel enrolment", behind the card's `⋯`: one dialog, four forms of it,
+ * decided by how money touches the seat (`EnrollmentCancelCase`).
+ *
+ * - **`free` and `oneOff` end the seat on the press.** The paid-once form adds
+ *   that a refund is asked for by email, because cancelling refunds nothing on
+ *   its own and a parent would otherwise assume it does.
+ * - **`monthly` asks here and finishes on Stripe.** The press opens the billing
+ *   portal on that subscription's cancel flow — a full-page navigation.
+ * - **`ending` has nothing left to cancel.** It states the day the place ends
+ *   and takes the parent to billing, where the cancellation can be undone.
+ *
+ * The reason picker and the comment box are on the first three: single choice,
+ * both optional, and nothing is sent for a half left untouched.
+ *
+ * **Not the shared confirm dialog**, because it carries form content: the
+ * fields are disabled by the same committing flag as the buttons, so the flag
+ * is kept here, inline, and the dialog closes itself. The flag is set before
+ * the request and stays set on the two outcomes where the dialog is about to
+ * go anyway — `ended`, whose refetch takes the menu (and this dialog) off the
+ * card, and `portal`, where the page unloads — and is cleared on the two a
+ * parent retries from: a subscription still being set up, and a failure.
+ * `not_active` and `not_found` mean the seat is no longer one to cancel, and
+ * the refetch that already ran says what it is now, so the dialog closes.
+ *
+ * Two audiences, as the leave-waitlist dialog splits them: a child's place
+ * names the child, and the reader's own place speaks to "you".
+ */
+export function CancelEnrolmentDialog({
+  open,
+  onOpenChange,
+  cancelCase,
+  productName,
+  gamerFirstName,
+  onCancel,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  cancelCase: EnrollmentCancelCase;
+  productName: string;
+  /** Whose place it is, or `null` when it is the reader's own. */
+  gamerFirstName: string | null;
+  /**
+   * The cancel, resolving with the server's answer once the reads that follow
+   * it have settled.
+   */
+  onCancel: (feedback: CancelEnrolmentFeedback) => Promise<CancelEnrolmentResponse>;
+}) {
+  /**
+   * Whether the request is in the air — out here, because the two close paths
+   * the primitive owns (backdrop, Escape) have to be refused while it is, and
+   * the rest of the state lives in the body, which unmounts on close.
+   */
+  const committingRef = useRef(false);
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (committingRef.current) return;
+        onOpenChange(next);
+      }}
+    >
+      <CancelEnrolmentBody
+        cancelCase={cancelCase}
+        productName={productName}
+        gamerFirstName={gamerFirstName}
+        onCancel={onCancel}
+        close={() => onOpenChange(false)}
+        committingRef={committingRef}
+      />
+    </Dialog>
+  );
+}
+
+/**
+ * Everything the dialog holds while it is open. Mounted only while it is, so
+ * the answers, the committing flag and the notice start empty on every open
+ * without anything resetting them.
+ */
+function CancelEnrolmentBody({
+  cancelCase,
+  productName,
+  gamerFirstName,
+  onCancel,
+  close,
+  committingRef,
+}: {
+  cancelCase: EnrollmentCancelCase;
+  productName: string;
+  gamerFirstName: string | null;
+  onCancel: (feedback: CancelEnrolmentFeedback) => Promise<CancelEnrolmentResponse>;
+  /** Closes past the committing guard — for the outcomes that end the dialog. */
+  close: () => void;
+  committingRef: RefObject<boolean>;
+}) {
+  const t = useTranslations("parent.cancelEnrolment");
+  const locale = useLocale();
+  const timeZone = useTimezone();
+  const reasonName = useId();
+  const [reason, setReason] = useState<LeavingReason | null>(null);
+  const [comment, setComment] = useState("");
+  const [committing, setCommitting] = useState(false);
+  const [notice, setNotice] = useState<"tryAgainShortly" | "error" | null>(null);
+
+  // The flag is deliberately still set when this unmounts on the paths that
+  // end the dialog, and the ref outlives the unmount — so it is handed back
+  // here rather than where it was raised.
+  useEffect(
+    () => () => {
+      committingRef.current = false;
+    },
+    [committingRef],
+  );
+
+  const self = gamerFirstName === null;
+  const kind = cancelCase.kind;
+  const values = {
+    child: gamerFirstName ?? "",
+    product: productName,
+    supportEmail: SUPPORT_EMAIL,
+    date:
+      cancelCase.kind === "ending"
+        ? formatDate(cancelCase.endsAt, locale, {
+            month: "short",
+            day: "numeric",
+            timeZone,
+          })
+        : "",
+  };
+  const asksWhy = kind !== "ending";
+
+  async function confirm() {
+    // The ref rather than the state: a second click in the same tick gets here
+    // before React has rendered the disabled button.
+    if (committingRef.current) return;
+    committingRef.current = true;
+    setCommitting(true);
+    setNotice(null);
+
+    const trimmed = comment.trim();
+    let outcome: CancelEnrolmentResponse;
+    try {
+      outcome = await onCancel(
+        asksWhy
+          ? {
+              ...(reason !== null && { reason }),
+              ...(trimmed !== "" && { comment: trimmed }),
+            }
+          : {},
+      );
+    } catch {
+      committingRef.current = false;
+      setCommitting(false);
+      setNotice("error");
+      return;
+    }
+
+    switch (outcome.kind) {
+      case "portal":
+        // Stripe, as a full-page navigation; the flag stays set while the page
+        // unloads under it.
+        window.location.href = outcome.url;
+        return;
+      case "subscription_pending":
+        committingRef.current = false;
+        setCommitting(false);
+        setNotice("tryAgainShortly");
+        return;
+      case "ended":
+      case "not_active":
+      case "not_found":
+        // The reads have already refetched: the card now shows what the seat
+        // is, and on `ended` it has lost this menu.
+        close();
+        return;
+    }
+  }
+
+  return (
+    <DialogContent className="max-h-[90svh] overflow-y-auto">
+      <DialogHeader>
+        <DialogTitle>{t(`${kind}.${self ? "titleSelf" : "title"}`, values)}</DialogTitle>
+        <DialogDescription>
+          {t(`${kind}.${self ? "bodySelf" : "body"}`, values)}
+        </DialogDescription>
+      </DialogHeader>
+
+      {asksWhy && (
+        <div className="mt-6 space-y-6">
+          <Field
+            label={t(self ? "reason.labelSelf" : "reason.label")}
+            hint={t("reason.hint")}
+          >
+            {({ labelId, hintId }) => (
+              <div
+                role="radiogroup"
+                aria-labelledby={labelId}
+                aria-describedby={hintId}
+                className="flex flex-col gap-2"
+              >
+                {LEAVING_REASONS.map((value) => {
+                  const selected = reason === value;
+                  return (
+                    <label
+                      key={value}
+                      className={cn(
+                        "flex cursor-pointer items-center gap-3 rounded-md border border-border px-3 py-2.5 text-sm transition-colors",
+                        selected && "border-act",
+                        committing && "cursor-not-allowed opacity-50",
+                      )}
+                    >
+                      <input
+                        type="radio"
+                        name={reasonName}
+                        value={value}
+                        className="h-4 w-4 shrink-0 accent-act"
+                        checked={selected}
+                        disabled={committing}
+                        onChange={() => setReason(value)}
+                      />
+                      <span className="min-w-0 flex-1">
+                        {t(REASON_LABEL[value][self ? "self" : "child"], values)}
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            )}
+          </Field>
+
+          <Field label={t("reason.detailLabel")} htmlFor={`${reasonName}-comment`}>
+            <Textarea
+              id={`${reasonName}-comment`}
+              rows={3}
+              maxLength={LEAVING_COMMENT_MAX_LENGTH}
+              placeholder={t("reason.detailPlaceholder")}
+              value={comment}
+              disabled={committing}
+              onChange={(event) => setComment(event.target.value)}
+            />
+          </Field>
+        </div>
+      )}
+
+      {/* Above the footer, so the footer is settled the moment the dialog
+          opens and a notice can never reorder it. It reserves nothing: the
+          line arrives as the direct result of the press just made. */}
+      {notice !== null && (
+        <StatusLine
+          status={notice === "error" ? "destructive" : "warning"}
+          size="xs"
+          role="alert"
+          className="mt-4"
+        >
+          {t(notice, values)}
+        </StatusLine>
+      )}
+
+      <DialogFooter>
+        <Button
+          type="button"
+          variant="outline"
+          disabled={committing}
+          onClick={close}
+        >
+          {t(`${kind}.dismiss`)}
+        </Button>
+        <Button
+          type="button"
+          // Red where the press ends the place; plain where it only goes to
+          // billing, which ends nothing by itself.
+          variant={kind === "free" || kind === "oneOff" ? "destructive" : "default"}
+          disabled={committing}
+          onClick={() => void confirm()}
+          className="gap-1.5"
+        >
+          {committing && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
+          {t(`${kind}.confirm`)}
+        </Button>
+      </DialogFooter>
+    </DialogContent>
+  );
+}

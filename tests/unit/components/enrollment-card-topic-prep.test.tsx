@@ -111,6 +111,7 @@ function enrollment(
     awaiting: false,
     paymentProblem: false,
     cancellation: null,
+    cancelCase: null,
     scheduleLines: [],
     ...overrides,
   };

@@ -26,6 +26,60 @@
       "error": "Something went wrong and your answer was not saved. Please try again, or write to us at {supportEmail}."
     }
   },
+  "cancelEnrolment": {
+    "menu": {
+      "trigger": "Cancel enrolment",
+      "moreOptions": "More options for {product}"
+    },
+    "free": {
+      "title": "Cancel {child}’s place?",
+      "titleSelf": "Cancel your place?",
+      "body": "{child} will lose their place in {product} straight away. If you change your mind, you can sign up again in the usual way.",
+      "bodySelf": "You’ll lose your place in {product} straight away. If you change your mind, you can sign up again in the usual way.",
+      "confirm": "Cancel the place",
+      "dismiss": "Keep the place"
+    },
+    "oneOff": {
+      "title": "Cancel {child}’s place?",
+      "titleSelf": "Cancel your place?",
+      "body": "{child} will lose their place in {product} straight away. Cancelling doesn’t refund the payment by itself: to ask for a refund, email {supportEmail}. Our cancellation terms decide what we refund.",
+      "bodySelf": "You’ll lose your place in {product} straight away. Cancelling doesn’t refund the payment by itself: to ask for a refund, email {supportEmail}. Our cancellation terms decide what we refund.",
+      "confirm": "Cancel the place",
+      "dismiss": "Keep the place"
+    },
+    "monthly": {
+      "title": "Cancel {child}’s place?",
+      "titleSelf": "Cancel your place?",
+      "body": "{child} keeps going to {product} until the end of the month you’ve already paid for. You confirm the cancellation on our secure billing page, run by Stripe.",
+      "bodySelf": "You keep going to {product} until the end of the month you’ve already paid for. You confirm the cancellation on our secure billing page, run by Stripe.",
+      "confirm": "Continue to billing",
+      "dismiss": "Keep the place"
+    },
+    "ending": {
+      "title": "{child}’s place ends on {date}",
+      "titleSelf": "Your place ends on {date}",
+      "body": "You’ve already cancelled {child}’s place in {product}. If you’d like {child} to keep going, you can undo the cancellation on the billing page.",
+      "bodySelf": "You’ve already cancelled your place in {product}. If you’d like to keep going, you can undo the cancellation on the billing page.",
+      "confirm": "Go to billing",
+      "dismiss": "Close"
+    },
+    "reason": {
+      "label": "Why are you leaving?",
+      "labelSelf": "Why are you leaving?",
+      "hint": "Optional, but it helps us.",
+      "dayOrTime": "The day or time doesn’t work any more",
+      "lostInterest": "{child} lost interest",
+      "lostInterestSelf": "I lost interest",
+      "notExpected": "It wasn’t what we expected",
+      "notExpectedSelf": "It wasn’t what I expected",
+      "otherClub": "Moving to another School of Gaming club",
+      "other": "Something else",
+      "detailLabel": "Anything you’d like to add?",
+      "detailPlaceholder": "A few words, if you like"
+    },
+    "tryAgainShortly": "We’re still finishing your purchase, so this place can’t be cancelled just yet. Please try again in a minute.",
+    "error": "Something went wrong. Please try again, or write to us at {supportEmail}."
+  },
   "billing": {
     "manage": {
       "title": "Payment & billing",

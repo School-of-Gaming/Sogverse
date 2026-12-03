@@ -26,6 +26,60 @@
       "error": "Une erreur est survenue et votre réponse n’a pas été enregistrée. Réessayez ou écrivez-nous à {supportEmail}."
     }
   },
+  "cancelEnrolment": {
+    "menu": {
+      "trigger": "Annuler l’inscription",
+      "moreOptions": "Plus d’options pour {product}"
+    },
+    "free": {
+      "title": "Annuler l’inscription de {child} ?",
+      "titleSelf": "Annuler votre inscription ?",
+      "body": "{child} perdra immédiatement sa place pour {product}. Si vous changez d’avis, vous pourrez l’inscrire à nouveau comme d’habitude.",
+      "bodySelf": "Vous perdrez immédiatement votre place pour {product}. Si vous changez d’avis, vous pourrez vous réinscrire comme d’habitude.",
+      "confirm": "Annuler l’inscription",
+      "dismiss": "Garder la place"
+    },
+    "oneOff": {
+      "title": "Annuler l’inscription de {child} ?",
+      "titleSelf": "Annuler votre inscription ?",
+      "body": "{child} perdra immédiatement sa place pour {product}. L’annulation ne vous rembourse pas automatiquement : pour demander un remboursement, écrivez à {supportEmail}. Nos conditions d’annulation fixent le montant remboursé.",
+      "bodySelf": "Vous perdrez immédiatement votre place pour {product}. L’annulation ne vous rembourse pas automatiquement : pour demander un remboursement, écrivez à {supportEmail}. Nos conditions d’annulation fixent le montant remboursé.",
+      "confirm": "Annuler l’inscription",
+      "dismiss": "Garder la place"
+    },
+    "monthly": {
+      "title": "Annuler l’inscription de {child} ?",
+      "titleSelf": "Annuler votre inscription ?",
+      "body": "{child} garde sa place pour {product} jusqu’à la fin du mois déjà payé. Vous confirmez la résiliation sur notre page de facturation sécurisée, gérée par Stripe.",
+      "bodySelf": "Vous gardez votre place pour {product} jusqu’à la fin du mois déjà payé. Vous confirmez la résiliation sur notre page de facturation sécurisée, gérée par Stripe.",
+      "confirm": "Aller à la facturation",
+      "dismiss": "Garder la place"
+    },
+    "ending": {
+      "title": "La place de {child} prend fin le {date}",
+      "titleSelf": "Votre place prend fin le {date}",
+      "body": "Vous avez déjà résilié la place de {child} pour {product}. Si {child} souhaite continuer, vous pouvez annuler la résiliation sur la page de facturation.",
+      "bodySelf": "Vous avez déjà résilié votre place pour {product}. Si vous souhaitez continuer, vous pouvez annuler la résiliation sur la page de facturation.",
+      "confirm": "Aller à la facturation",
+      "dismiss": "Fermer"
+    },
+    "reason": {
+      "label": "Pourquoi partez-vous ?",
+      "labelSelf": "Pourquoi partez-vous ?",
+      "hint": "Facultatif, mais cela nous aide.",
+      "dayOrTime": "Le jour ou l’horaire ne convient plus",
+      "lostInterest": "{child} n’est plus intéressé par le club",
+      "lostInterestSelf": "Je ne suis plus intéressé",
+      "notExpected": "Ce n’était pas ce que nous attendions",
+      "notExpectedSelf": "Ce n’était pas ce que j’attendais",
+      "otherClub": "Passage à un autre club School of Gaming",
+      "other": "Autre chose",
+      "detailLabel": "Vous voulez nous en dire plus ?",
+      "detailPlaceholder": "Quelques mots, si vous le souhaitez"
+    },
+    "tryAgainShortly": "Votre achat est encore en cours de finalisation, l’inscription ne peut donc pas encore être annulée. Réessayez dans une minute.",
+    "error": "Une erreur est survenue. Réessayez ou écrivez-nous à {supportEmail}."
+  },
   "billing": {
     "manage": {
       "title": "Paiement et facturation",

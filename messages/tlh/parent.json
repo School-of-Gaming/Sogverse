@@ -26,6 +26,60 @@
       "error": "Qagh! polbe’lu’ jangwI’lIj. yInIDqa’ pagh {supportEmail}-Daq maHvaD yIghItlh."
     }
   },
+  "cancelEnrolment": {
+    "menu": {
+      "trigger": "quS yIlon",
+      "moreOptions": "latlh DuHmey: {product}"
+    },
+    "free": {
+      "title": "{child} quS Dalon’a’?",
+      "titleSelf": "quSlIj Dalon’a’?",
+      "body": "DaH quS chIl {child}. ({product}) bIchoHchugh, yIghItlhqa’.",
+      "bodySelf": "DaH quSlIj DachIl. ({product}) bIchoHchugh, yIghItlhqa’.",
+      "confirm": "quS yIlon",
+      "dismiss": "quS yIpol"
+    },
+    "oneOff": {
+      "title": "{child} quS Dalon’a’?",
+      "titleSelf": "quSlIj Dalon’a’?",
+      "body": "DaH quS chIl {child}. ({product}) Huch nobHa’be’ quS longhach. Huch DaneHchugh, {supportEmail}-Daq maHvaD yIghItlh. chutmaj wIpab.",
+      "bodySelf": "DaH quSlIj DachIl. ({product}) Huch nobHa’be’ quS longhach. Huch DaneHchugh, {supportEmail}-Daq maHvaD yIghItlh. chutmaj wIpab.",
+      "confirm": "quS yIlon",
+      "dismiss": "quS yIpol"
+    },
+    "monthly": {
+      "title": "{child} quS Dalon’a’?",
+      "titleSelf": "quSlIj Dalon’a’?",
+      "body": "jar DaDIlpu’bogh Qav, Suvchu’taH {child}. ({product}) Stripe Huch juHDaq longhach DaHISmoH.",
+      "bodySelf": "jar DaDIlpu’bogh Qav, bISuvchu’taH. ({product}) Stripe Huch juHDaq longhach DaHISmoH.",
+      "confirm": "Huch juHDaq yIjaH",
+      "dismiss": "quS yIpol"
+    },
+    "ending": {
+      "title": "{date}Daq rIn {child} quS",
+      "titleSelf": "{date}Daq rIn quSlIj",
+      "body": "quS Dalonpu’. ({product}) Suvqa’ {child} DaneHchugh, Huch juHDaq longhach yIchoHHa’.",
+      "bodySelf": "quSlIj Dalonpu’. ({product}) bISuvqa’ DaneHchugh, Huch juHDaq longhach yIchoHHa’.",
+      "confirm": "Huch juHDaq yIjaH",
+      "dismiss": "yImev"
+    },
+    "reason": {
+      "label": "qatlh bImej?",
+      "labelSelf": "qatlh bImej?",
+      "hint": "DaneHbe’chugh yIjangQo’. ’ach maQaH.",
+      "dayOrTime": "jaj pagh rep mIl",
+      "lostInterest": "Qu’ luSaHbe’",
+      "lostInterestSelf": "Qu’ luSaHbe’",
+      "notExpected": "wIpIHbe’pu’",
+      "notExpectedSelf": "wIpIHbe’pu’",
+      "otherClub": "latlh School of Gaming ghom’a’Daq maghoS",
+      "other": "latlh meq",
+      "detailLabel": "latlh Daja’ DaneH’a’?",
+      "detailPlaceholder": "mu’mey puS yIghItlh"
+    },
+    "tryAgainShortly": "Huch DaH Qatlh. wa’ tup yIloS ’ej yInIDqa’.",
+    "error": "Qagh! yInIDqa’ pagh {supportEmail}-Daq maHvaD yIghItlh."
+  },
   "billing": {
     "manage": {
       "title": "Huch je tlhob",
