@@ -127,6 +127,16 @@ function Harness({
 }
 
 describe("the confirm dialog, closing on the press", () => {
+  it("is a modal dialog named by its title and described by its message", () => {
+    render(<Harness onConfirm={() => Promise.resolve()} />);
+
+    const dialog = screen.getByRole("dialog", {
+      name: TITLE,
+      description: "Everyone who offered is told.",
+    });
+    expect(dialog.getAttribute("aria-modal")).toBe("true");
+  });
+
   it("runs onConfirm before it asks to close, in the same tick", () => {
     const order: string[] = [];
     render(
