@@ -32,7 +32,7 @@ describe("ensure_product_keeps_at_least_one_translation trigger", () => {
     locales: string[],
   ): Promise<void> {
     await deleteTestProducts(admin, [PRODUCT_ID]);
-    await createTestProduct(admin, { id: PRODUCT_ID });
+    await createTestProduct({ id: PRODUCT_ID });
     const rows = locales.map((locale) => ({
       product_id: PRODUCT_ID,
       locale,

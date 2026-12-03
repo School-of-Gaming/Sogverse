@@ -111,25 +111,25 @@ describe("product audience", () => {
       waitlistEnabled: true,
     };
 
-    await createTestProduct(admin, {
+    await createTestProduct({
       ...common,
       id: PRODUCT_GAMERS,
       forGamers: true,
       forParents: false,
     });
-    await createTestProduct(admin, {
+    await createTestProduct({
       ...common,
       id: PRODUCT_PARENTS,
       forGamers: false,
       forParents: true,
     });
-    await createTestProduct(admin, {
+    await createTestProduct({
       ...common,
       id: PRODUCT_BOTH,
       forGamers: true,
       forParents: true,
     });
-    await createTestProduct(admin, {
+    await createTestProduct({
       ...common,
       id: PRODUCT_ROSTER,
       forGamers: true,

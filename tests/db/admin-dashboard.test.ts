@@ -276,22 +276,22 @@ describe("get_admin_dashboard", () => {
     //
     // Every one of them is uncapped and waitlist-free unless the case is about
     // seats, so a fixture built for one issue cannot accidentally raise another.
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: P_UNASSIGNED,
       seatCount: null,
       waitlistEnabled: false,
     });
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: P_VOLUNTEER,
       seatCount: null,
       waitlistEnabled: false,
     });
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: P_WAITLIST,
       seatCount: 2,
       waitlistEnabled: true,
     });
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: P_MUNI,
       productType: "municipality_club",
       billingMode: "external_contract",
@@ -300,7 +300,7 @@ describe("get_admin_dashboard", () => {
       seatCount: null,
       waitlistEnabled: false,
     });
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: P_CLEAN,
       seatCount: null,
       waitlistEnabled: false,
@@ -308,7 +308,7 @@ describe("get_admin_dashboard", () => {
       endDate: utcDayOffset(DB_NOW, 60),
       slots: [{ weekday: 2, startTime: "17:00", durationMinutes: 90 }],
     });
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: P_EMPTY_GROUP,
       seatCount: null,
       waitlistEnabled: false,
@@ -316,7 +316,7 @@ describe("get_admin_dashboard", () => {
     // Effectively over: the start and end are both in the past, so this one is
     // neither pending nor running, and its end date is far outside the window
     // the schedule keeps recent runs in.
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: P_ENDED,
       seatCount: null,
       waitlistEnabled: false,
@@ -327,7 +327,7 @@ describe("get_admin_dashboard", () => {
     // every respect the queue reads except the buyer. One cannot be both, which
     // is why there are two.
     for (const id of [P_MUNI_NO_CUSTOMER, P_MUNI_INVOICEABLE]) {
-      await createTestProduct(admin, {
+      await createTestProduct({
         id,
         productType: "municipality_club",
         billingMode: "external_contract",
@@ -341,7 +341,7 @@ describe("get_admin_dashboard", () => {
     // end inside it, and an open-ended one the window's far edge clips. Both
     // meet every day at 10:00.
     const daily = everyWeekday("10:00", 60);
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: P_PLANNED,
       seatCount: null,
       waitlistEnabled: false,
@@ -349,7 +349,7 @@ describe("get_admin_dashboard", () => {
       endDate: utcDayOffset(DB_NOW, 20),
       slots: daily,
     });
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: P_PLANNED_OPEN,
       seatCount: null,
       waitlistEnabled: false,

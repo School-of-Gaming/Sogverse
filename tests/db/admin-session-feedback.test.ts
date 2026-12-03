@@ -129,7 +129,7 @@ describe("get_admin_session_feedback", () => {
     await admin.from("gedu_group_assignments").delete().eq("group_id", GROUP);
     await deleteTestProducts(admin, [PRODUCT]);
 
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: PRODUCT,
       seatCount: 10,
       startDate: "2025-01-01",

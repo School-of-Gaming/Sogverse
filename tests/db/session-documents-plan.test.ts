@@ -129,7 +129,7 @@ describe("the session documents carry the plan", () => {
 
     await deleteTestProducts(admin, ALL_PRODUCTS);
 
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: DATED,
       seatCount: null,
       startDate: "2030-01-07",
@@ -137,7 +137,7 @@ describe("the session documents carry the plan", () => {
       slots: [{ weekday: 0, startTime: "10:00", durationMinutes: 60 }],
     });
 
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: OPEN,
       seatCount: null,
       startDate: OPEN_START,

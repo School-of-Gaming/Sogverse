@@ -149,7 +149,7 @@ describe("a product needs at least one schedule slot", () => {
 
     it("update_product with an empty p_schedule_slots, leaving the slots as they were", async () => {
       await deleteTestProducts(admin, [PRODUCT_ID]);
-      await createTestProduct(admin, { id: PRODUCT_ID, slots: [MONDAY] });
+      await createTestProduct({ id: PRODUCT_ID, slots: [MONDAY] });
 
       const { error } = await adminAuth.rpc(
         "update_product",
@@ -163,7 +163,7 @@ describe("a product needs at least one schedule slot", () => {
 
     it("deleting a product's last slot on its own", async () => {
       await deleteTestProducts(admin, [PRODUCT_ID]);
-      await createTestProduct(admin, { id: PRODUCT_ID, slots: [MONDAY] });
+      await createTestProduct({ id: PRODUCT_ID, slots: [MONDAY] });
 
       const { error } = await admin
         .from("schedule_slots")
@@ -177,8 +177,8 @@ describe("a product needs at least one schedule slot", () => {
 
     it("moving a product's last slot to another product", async () => {
       await deleteTestProducts(admin, [PRODUCT_ID, OTHER_PRODUCT_ID]);
-      await createTestProduct(admin, { id: PRODUCT_ID, slots: [MONDAY] });
-      await createTestProduct(admin, { id: OTHER_PRODUCT_ID, slots: [WEDNESDAY] });
+      await createTestProduct({ id: PRODUCT_ID, slots: [MONDAY] });
+      await createTestProduct({ id: OTHER_PRODUCT_ID, slots: [WEDNESDAY] });
 
       const { error } = await admin
         .from("schedule_slots")
@@ -209,7 +209,7 @@ describe("a product needs at least one schedule slot", () => {
 
     it("the fixture, with the product and its slots in one commit", async () => {
       await deleteTestProducts(admin, [PRODUCT_ID]);
-      await createTestProduct(admin, {
+      await createTestProduct({
         id: PRODUCT_ID,
         slots: [MONDAY, WEDNESDAY],
       });
@@ -219,7 +219,7 @@ describe("a product needs at least one schedule slot", () => {
 
     it("update_product replacing every slot with a new set", async () => {
       await deleteTestProducts(admin, [PRODUCT_ID]);
-      await createTestProduct(admin, { id: PRODUCT_ID, slots: [MONDAY] });
+      await createTestProduct({ id: PRODUCT_ID, slots: [MONDAY] });
 
       const { data, error } = await adminAuth.rpc(
         "update_product",
@@ -236,7 +236,7 @@ describe("a product needs at least one schedule slot", () => {
 
     it("deleting one slot while another remains", async () => {
       await deleteTestProducts(admin, [PRODUCT_ID]);
-      await createTestProduct(admin, {
+      await createTestProduct({
         id: PRODUCT_ID,
         slots: [MONDAY, WEDNESDAY],
       });
@@ -253,7 +253,7 @@ describe("a product needs at least one schedule slot", () => {
 
     it("deleting the product itself, its slots cascading with it", async () => {
       await deleteTestProducts(admin, [PRODUCT_ID]);
-      await createTestProduct(admin, { id: PRODUCT_ID, slots: [MONDAY] });
+      await createTestProduct({ id: PRODUCT_ID, slots: [MONDAY] });
 
       const { error } = await admin
         .from("products")

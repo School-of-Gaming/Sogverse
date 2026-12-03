@@ -83,7 +83,7 @@ describe("an ended assignment keeps a substitute's window", () => {
     );
 
     await deleteTestProducts(admin, [PRODUCT]);
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: PRODUCT,
       billingMode: "free",
       seatCount: null,

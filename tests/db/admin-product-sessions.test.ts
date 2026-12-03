@@ -140,7 +140,7 @@ describe("admin product sessions", () => {
     });
 
     for (const id of ALL_PRODUCTS) {
-      await createTestProduct(admin, {
+      await createTestProduct({
         id,
         seatCount: null,
         startDate: utcDayOffset(DB_NOW, -30),

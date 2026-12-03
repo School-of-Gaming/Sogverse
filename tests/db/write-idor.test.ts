@@ -621,7 +621,7 @@ describe("write-path IDOR (§3.4 check 3)", () => {
 
     // Created with a Monday slot of its own so SLOT, inserted below with the
     // fixed id the schedule_slots probe reads, is an added Wednesday one.
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: PRODUCT,
       seatCount: null,
       slots: [{ weekday: 0, startTime: "16:00" }],

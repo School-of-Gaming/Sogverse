@@ -82,7 +82,7 @@ describe("gamer sign-in mode", () => {
     );
 
     await deleteTestProducts(admin, [PRODUCT]);
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: PRODUCT,
       seatCount: null,
       startDate: new Date((await dbNow()).getTime() - 30 * 86_400_000)

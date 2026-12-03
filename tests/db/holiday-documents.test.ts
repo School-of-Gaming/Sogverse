@@ -155,14 +155,14 @@ describe("the session documents carry the holiday breaks", () => {
     await deleteTestProducts(admin, ALL_PRODUCTS);
     await removeCalendars();
 
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: CLUB,
       seatCount: null,
       startDate: "2030-09-02",
       endDate: "2030-12-30",
       slots: [{ weekday: 0, startTime: "10:00", durationMinutes: 60 }],
     });
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: DAILY,
       seatCount: null,
       startDate: utcDayOffset(DB_NOW, -30),

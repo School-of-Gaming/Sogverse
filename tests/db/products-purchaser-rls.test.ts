@@ -75,14 +75,14 @@ describe("purchaser dashboard: product join shapes on an ended term", () => {
     // reaches the *children*, not just the product row — an empty slots array
     // drops the session from the dashboard and an empty translations array
     // renders a blank product name.
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: CLOSED_ACTIVE_PRODUCT,
       endDate: CLOSED_END,
       seatCount: 10,
       slots: [{ weekday: 1, startTime: "10:00" }],
     });
     for (const id of [CLOSED_WAITLISTED_PRODUCT, ENDED_SEAT_PRODUCT]) {
-      await createTestProduct(admin, { id, endDate: CLOSED_END, seatCount: 10 });
+      await createTestProduct({ id, endDate: CLOSED_END, seatCount: 10 });
     }
 
     // CUSTOMER's participations, one of each kind the rail renders.

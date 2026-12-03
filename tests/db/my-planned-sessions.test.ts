@@ -90,14 +90,14 @@ describe("get_my_planned_sessions", () => {
 
     await deleteTestProducts(admin, ALL_PRODUCTS);
 
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: DAILY,
       seatCount: null,
       startDate: utcDayOffset(DB_NOW, -30),
       slots: everyWeekday("23:00", 60),
     });
 
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: WEEKLY,
       seatCount: null,
       startDate: utcDayOffset(DB_NOW, -30),

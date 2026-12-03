@@ -189,7 +189,7 @@ describe("ProductsService.getAdminListPage", () => {
       [MUNI_AT_MUNI]: [0],
     };
     for (const { id, ...columns } of products) {
-      await createTestProduct(admin, {
+      await createTestProduct({
         id,
         columns,
         slots: (weekdays[id] ?? [3]).map((weekday) => ({ weekday, startTime: "17:00" })),

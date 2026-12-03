@@ -100,8 +100,8 @@ describe("v2 participations / payments / family subscriptions RLS", () => {
     await resetFamilySubs(admin);
     await deleteTestProducts(admin, ALL_PRODUCTS);
 
-    await createTestProduct(admin, { id: PRODUCT_A, seatCount: 10 });
-    await createTestProduct(admin, { id: PRODUCT_B, seatCount: 10 });
+    await createTestProduct({ id: PRODUCT_A, seatCount: 10 });
+    await createTestProduct({ id: PRODUCT_B, seatCount: 10 });
 
     // CUSTOMER's participation on PRODUCT_A.
     const partA = await admin

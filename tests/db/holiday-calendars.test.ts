@@ -171,20 +171,20 @@ describe("holiday calendars", () => {
     await deleteTestProducts(admin, ALL_PRODUCTS);
     await removeCalendars();
 
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: CLUB,
       seatCount: null,
       startDate: "2030-09-02",
       endDate: "2030-12-30",
       slots: [{ weekday: 0, startTime: "10:00" }],
     });
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: CAMP,
       productType: "camp",
       startDate: "2030-06-03",
       endDate: "2030-06-07",
     });
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: DAILY,
       seatCount: null,
       startDate: utcDayOffset(DB_NOW, -30),

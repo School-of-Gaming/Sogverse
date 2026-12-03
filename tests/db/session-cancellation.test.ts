@@ -121,14 +121,14 @@ describe("session cancellation", () => {
 
     await deleteTestProducts(admin, ALL_PRODUCTS);
 
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: PRODUCT,
       seatCount: null,
       startDate: utcDayOffset(DB_NOW, -30),
       slots: everyWeekday("23:00", 60),
     });
 
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: CLUB,
       productType: "municipality_club",
       billingMode: "external_contract",

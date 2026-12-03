@@ -146,9 +146,9 @@ describe("the Klaviyo sync", () => {
       TEST_CREDENTIALS.CUSTOMER.password,
     );
     await deleteTestProducts(admin, PRODUCTS);
-    await createTestProduct(admin, { id: CLUB, seatCount: null, topic: "roblox_studio" });
-    await createTestProduct(admin, { id: FREE, seatCount: null, billingMode: "free" });
-    await createTestProduct(admin, {
+    await createTestProduct({ id: CLUB, seatCount: null, topic: "roblox_studio" });
+    await createTestProduct({ id: FREE, seatCount: null, billingMode: "free" });
+    await createTestProduct({
       id: MUNI,
       seatCount: null,
       productType: "municipality_club",
@@ -157,7 +157,7 @@ describe("the Klaviyo sync", () => {
       endDate: "2099-06-01",
       startDate: "2099-01-01",
     });
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: ENDED,
       seatCount: null,
       productType: "camp",

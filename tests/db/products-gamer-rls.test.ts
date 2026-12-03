@@ -75,13 +75,13 @@ describe("gamer dashboard: product join shapes on an ended term", () => {
     // policies: without them the dashboard sees an empty slots array (→ dropped
     // row, the empty-Sessions bug) and an empty translations array (→ blank
     // product name).
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: CLOSED_ACTIVE_PRODUCT,
       endDate: CLOSED_END,
       seatCount: 10,
       slots: [{ weekday: 1, startTime: "10:00" }],
     });
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: CLOSED_WAITLISTED_PRODUCT,
       endDate: CLOSED_END,
       seatCount: 10,

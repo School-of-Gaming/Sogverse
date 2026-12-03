@@ -78,7 +78,7 @@ describe("group_open_session_windows", () => {
     options: { timezone: string; startDate: string; endDate: string | null },
     slots: Array<{ weekday: number; startTime: string; durationMinutes: number }>,
   ): Promise<void> {
-    await createTestProduct(admin, { id: productId, seatCount: 50, ...options, slots });
+    await createTestProduct({ id: productId, seatCount: 50, ...options, slots });
     const created = ok(
       await adminAuth.rpc("apply_group_changes", {
         p_product_id: productId,

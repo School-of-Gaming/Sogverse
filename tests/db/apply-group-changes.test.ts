@@ -50,7 +50,7 @@ describe("apply_group_changes", () => {
     );
     await deleteTestProducts(admin, ALL_PRODUCTS);
     for (const id of ALL_PRODUCTS) {
-      await createTestProduct(admin, { id, seatCount: 50 });
+      await createTestProduct({ id, seatCount: 50 });
     }
   });
 
@@ -615,7 +615,7 @@ describe("get_product_groups_with_details", () => {
       TEST_CREDENTIALS.ADMIN.password,
     );
     await deleteTestProducts(admin, [PRODUCT_DETAILS]);
-    await createTestProduct(admin, { id: PRODUCT_DETAILS, seatCount: 50 });
+    await createTestProduct({ id: PRODUCT_DETAILS, seatCount: 50 });
   });
 
   afterAll(async () => {

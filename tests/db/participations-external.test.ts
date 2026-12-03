@@ -33,7 +33,7 @@ describe("create_booking — external_contract (municipality) registration", () 
     admin = createAdminTestClient();
     await deleteTestProducts(admin, ALL_TEST_PRODUCTS);
 
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: PRODUCT_MUNI,
       productType: "municipality_club",
       billingMode: "external_contract",
@@ -43,7 +43,7 @@ describe("create_booking — external_contract (municipality) registration", () 
     });
 
     // A paid consumer club, for the billing-mode guard test.
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: PRODUCT_PAID,
       seatCount: 10,
     });

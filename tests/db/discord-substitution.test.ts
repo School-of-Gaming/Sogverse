@@ -134,7 +134,7 @@ describe("substitutions from Discord", () => {
     secondGeduAuth = await createAuthenticatedClient(secondGedu.email, "testpassword123");
 
     await deleteTestProducts(admin, [PRODUCT]);
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: PRODUCT,
       billingMode: "free",
       seatCount: null,

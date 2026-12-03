@@ -142,7 +142,7 @@ describe("chat image storage policy", () => {
     const sessionStart = new Date(now.getTime() - 10 * 60_000);
     // The term started a week ago: a session is only a session inside its
     // product's term, and the helper's default start is tomorrow.
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: PRODUCT_LIVE,
       seatCount: 50,
       timezone: "UTC",

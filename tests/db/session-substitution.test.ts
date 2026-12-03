@@ -423,7 +423,7 @@ describe("session substitutions", () => {
       return everyWeekday("10:00");
     };
     for (const { id, ...columns } of products) {
-      await createTestProduct(admin, { id, columns, slots: slotsOf(id) });
+      await createTestProduct({ id, columns, slots: slotsOf(id) });
     }
 
     await admin

@@ -575,18 +575,12 @@ const productsWithDefaultSlot = new Set<string>();
  * Data API commits on its own and a product committed without a slot is
  * refused.
  *
- * That raw call carries the service-role key itself, so the client argument
- * goes unused; it stays so the helper reads like its siblings at every call.
- *
  * `options.columns` carries any other `products` column the caller needs.
  *
  * The caller is responsible for deletion (CASCADE handles participations,
  * the slots and the seat-count rollup row).
  */
-export async function createTestProduct(
-  _admin: SupabaseClient<Database>,
-  options: ProductOptions = {},
-): Promise<string> {
+export async function createTestProduct(options: ProductOptions = {}): Promise<string> {
   const product = await testProductRow(options);
   if (options.slots === undefined) {
     productsWithDefaultSlot.add(product.id);

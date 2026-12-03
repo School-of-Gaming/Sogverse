@@ -36,6 +36,8 @@ import {
  *   - a schedule slot's `start_time` arrives as a bare `HH:MM` wall clock, which
  *     is what the client contract parses and what the projection reads
  *   - a club whose sessions and term both fall outside the month is absent
+ *   - a club the month plans nothing for ships its plan and its sessions as
+ *     empty arrays, never null
  *   - a club carries the holiday breaks touching the month, each with the
  *     planned dates it withdrew, and lists no cancellation on a holiday
  *   - a club whose location chain reaches NO municipality takes the whole read
@@ -97,8 +99,14 @@ const P_NO_SESSIONS = "00000000-0000-0000-0000-0000000007f7";
  * The online club whose own location IS a municipality, which is why the walk is
  * ancestor-or-*self*: there is nothing above it to climb to, and a walk that
  * insisted on a parent would invoice nobody for it.
+ *
+ * Its term starts on the month's last day and it meets on Mondays, a weekday
+ * that day is not, so the month holds its term but plans none of its sessions:
+ * it is the club whose plan and session arrays are both empty.
  */
 const P_AT_MUNICIPALITY = "00000000-0000-0000-0000-0000000007f8";
+/** The last day of the month under test, a Tuesday. */
+const AT_MUNICIPALITY_START = "2026-03-31";
 /**
  * The club that cannot be invoiced: its own location is a *site* hanging
  * directly off the seeded region, with no municipality anywhere in the chain.
@@ -184,18 +192,25 @@ describe("get_admin_municipality_invoicing", () => {
     // fourth stays online where it was created, on the municipality itself.
     for (const id of SEEDED_PRODUCTS) {
       const outside = id === P_OUT_OF_MONTH;
-      await createTestProduct(admin, {
+      await createTestProduct({
         id,
         productType: "municipality_club",
         billingMode: "external_contract",
         locationId: TEST_IDS.LOCATION_MUNICIPALITY,
-        startDate: outside ? "2026-06-01" : "2026-01-12",
+        startDate: outside
+          ? "2026-06-01"
+          : id === P_AT_MUNICIPALITY
+            ? AT_MUNICIPALITY_START
+            : "2026-01-12",
         endDate: outside ? "2026-07-31" : "2026-05-29",
         seatCount: null,
         waitlistEnabled: false,
         // The club that recorded a session meets Wednesdays at 16:00, which is
         // what its schedule and planned dates are asserted against.
         ...(id === P_IN_MONTH && { slots: [{ weekday: 2, startTime: "16:00" }] }),
+        // The club on the municipality meets on Mondays, a weekday its first
+        // day is not, so March plans none of its sessions.
+        ...(id === P_AT_MUNICIPALITY && { slots: [{ weekday: 0, startTime: "16:00" }] }),
       });
     }
 
@@ -423,7 +438,7 @@ describe("get_admin_municipality_invoicing", () => {
     expect(site.error).toBeNull();
 
     try {
-      await createTestProduct(admin, {
+      await createTestProduct({
         id: P_NO_MUNICIPALITY,
         productType: "municipality_club",
         billingMode: "external_contract",
@@ -565,5 +580,16 @@ describe("get_admin_municipality_invoicing", () => {
     // with it — and that this very document exists is the proof.
     expect(invoiced(P_NO_SESSIONS)?.invoice_customer).toBeNull();
     expect(invoiced(P_AT_MUNICIPALITY)?.invoice_customer).toBeNull();
+  });
+
+  it("ships an empty plan and no sessions as arrays, never a null", () => {
+    // The month holds this club's term from its last day, a Tuesday, and the
+    // club meets on Mondays, so nothing is planned and nothing was recorded —
+    // the case where a `jsonb_agg` over nothing would have produced null and
+    // broken the parse.
+    const club = invoiced(P_AT_MUNICIPALITY);
+    expect(club?.start_date).toBe(AT_MUNICIPALITY_START);
+    expect(club?.planned_dates).toEqual([]);
+    expect(club?.sessions).toEqual([]);
   });
 });

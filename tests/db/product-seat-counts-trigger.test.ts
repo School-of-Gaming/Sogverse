@@ -51,7 +51,7 @@ describe("product_seat_counts trigger", () => {
   beforeAll(async () => {
     admin = createAdminTestClient();
     await deleteTestProducts(admin, [PRODUCT_TRIG]);
-    await createTestProduct(admin, { id: PRODUCT_TRIG, seatCount: 10 });
+    await createTestProduct({ id: PRODUCT_TRIG, seatCount: 10 });
   });
 
   afterAll(async () => {

@@ -93,12 +93,12 @@ describe("get_gedu_assigned_product", () => {
     // PRODUCT_GEDU_ON's slot makes the RPCs' embedded schedule array non-empty,
     // which is what exercises the nested scheduleSlotSummary element schema
     // against real Postgres output.
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: PRODUCT_GEDU_ON,
       seatCount: 50,
       slots: [{ weekday: 2, startTime: "16:00", durationMinutes: 90 }],
     });
-    await createTestProduct(admin, { id: PRODUCT_GEDU_OFF, seatCount: 50 });
+    await createTestProduct({ id: PRODUCT_GEDU_OFF, seatCount: 50 });
 
     // createTestProduct writes no translation. Give PRODUCT_GEDU_ON one so the
     // embedded productTranslationSummary array is non-empty too. It

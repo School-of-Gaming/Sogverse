@@ -138,7 +138,7 @@ describe("update_product", () => {
    */
   async function freshMuniProduct(): Promise<void> {
     await deleteTestProducts(admin, [MUNI_PRODUCT_ID]);
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: MUNI_PRODUCT_ID,
       productType: "municipality_club",
       billingMode: "external_contract",
@@ -163,7 +163,8 @@ describe("update_product", () => {
    * A complete, valid `update_product` call for the municipality club — every
    * non-defaulted argument, plus `p_start_date`, which is defaulted but backed
    * by a NOT NULL column and so has to be passed on every call, and
-   * `p_schedule_slots`, which the RPC refuses to take empty, and nothing else. Cases add the one argument they are about, which is what makes an
+   * `p_schedule_slots`, which the RPC refuses to take empty, and nothing else.
+   * Cases add the one argument they are about, which is what makes an
    * OMISSION assertable: the RPC assigns every editable column on every call,
    * so the omitted arguments here are writing their defaults deliberately.
    */
@@ -196,7 +197,7 @@ describe("update_product", () => {
   // inserting through the fixture so we control exactly what's there to wipe.
   async function freshProduct(): Promise<void> {
     await deleteTestProducts(admin, [PRODUCT_ID]);
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: PRODUCT_ID,
       timezone: "Europe/Helsinki",
       startDate: "2099-01-01",
@@ -1191,14 +1192,14 @@ describe("update_product", () => {
      */
     async function freshWaitlistProduct(): Promise<void> {
       await deleteTestProducts(admin, [WAITLIST_PRODUCT_ID, DECOY_PRODUCT_ID]);
-      await createTestProduct(admin, {
+      await createTestProduct({
         id: WAITLIST_PRODUCT_ID,
         productType: "consumer_club",
         billingMode: "paid",
         seatCount: 10,
         waitlistEnabled: true,
       });
-      await createTestProduct(admin, {
+      await createTestProduct({
         id: DECOY_PRODUCT_ID,
         productType: "consumer_club",
         billingMode: "paid",

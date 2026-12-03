@@ -82,7 +82,7 @@ describe("participations race + idempotency", () => {
 
   describe("confirm_booking — concurrent payments on a 1-seat product", () => {
     beforeAll(async () => {
-      await createTestProduct(admin, {
+      await createTestProduct({
         id: PRODUCT_RACE_1SEAT,
         seatCount: 1,
       });
@@ -201,7 +201,7 @@ describe("participations race + idempotency", () => {
 
   describe("confirm_booking", () => {
     beforeAll(async () => {
-      await createTestProduct(admin, {
+      await createTestProduct({
         id: PRODUCT_CONFIRM,
         seatCount: 5,
       });
@@ -316,7 +316,7 @@ describe("participations race + idempotency", () => {
   // idempotency under test are the engine's own.
   describe("join_waitlist (via join_product_waitlist)", () => {
     beforeAll(async () => {
-      await createTestProduct(admin, {
+      await createTestProduct({
         id: PRODUCT_WAITLIST,
         seatCount: 1,
         waitlistEnabled: true,
@@ -414,7 +414,7 @@ describe("participations race + idempotency", () => {
 
   describe("create_booking — free product with seat_count enforces cap", () => {
     beforeAll(async () => {
-      await createTestProduct(admin, {
+      await createTestProduct({
         id: PRODUCT_FREE_CAP,
         billingMode: "free",
         seatCount: 1,
@@ -469,7 +469,7 @@ describe("participations race + idempotency", () => {
 
   describe("seat caps are soft on paid products", () => {
     beforeAll(async () => {
-      await createTestProduct(admin, {
+      await createTestProduct({
         id: PRODUCT_PAID_CAP,
         billingMode: "paid",
         seatCount: 1,

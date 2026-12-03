@@ -167,7 +167,7 @@ describe("member flair", () => {
     for (const id of ALL_PRODUCTS) {
       // consumer_club by default — the badge is drawn on club products only, so
       // the fixture is the side of that rule where `product_type` matters.
-      await createTestProduct(admin, { id, seatCount: null });
+      await createTestProduct({ id, seatCount: null });
     }
 
     await admin.from("product_groups").insert([

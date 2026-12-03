@@ -142,7 +142,7 @@ describe("product_list_facets", () => {
       },
     ] satisfies (TablesInsert<"products"> & { id: string })[];
     for (const { id, ...columns } of products) {
-      await createTestProduct(admin, {
+      await createTestProduct({
         id,
         columns,
         slots: [{ weekday: 4, startTime: "09:00" }],

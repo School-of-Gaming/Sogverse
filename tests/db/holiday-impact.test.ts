@@ -129,7 +129,7 @@ describe("preview_holiday_calendar_change", () => {
     await deleteTestProducts(admin, ALL_PRODUCTS);
     await removeCalendars();
 
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: CLUB,
       seatCount: null,
       startDate: "2021-01-04",
@@ -143,7 +143,7 @@ describe("preview_holiday_calendar_change", () => {
       short_description: "A club whose holidays are previewed",
     });
     expect(translation.error).toBeNull();
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: SHORT,
       seatCount: null,
       startDate: "2025-01-06",

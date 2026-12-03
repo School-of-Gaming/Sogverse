@@ -214,7 +214,7 @@ describe("gedu invoicing", () => {
     subUser = await createAuthenticatedClient(email, "testpassword123");
 
     await deleteTestProducts(admin, ALL_PRODUCTS);
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: CONSUMER,
       slots: WEDNESDAY_SLOTS,
       columns: {
@@ -223,7 +223,7 @@ describe("gedu invoicing", () => {
         assistant_gedu_fee_cents: 3000,
       },
     });
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: MUNI,
       slots: WEDNESDAY_SLOTS,
       columns: {
@@ -236,7 +236,7 @@ describe("gedu invoicing", () => {
         end_date: "2026-03-20",
       },
     });
-    await createTestProduct(admin, { id: UNTAUGHT, slots: WEDNESDAY_SLOTS, columns: BASE_COLUMNS });
+    await createTestProduct({ id: UNTAUGHT, slots: WEDNESDAY_SLOTS, columns: BASE_COLUMNS });
 
     const names = await admin.from("product_translations").insert(
       ALL_PRODUCTS.map((id) => ({
@@ -657,7 +657,7 @@ describe("gedu invoicing", () => {
     beforeAll(async () => {
       await deleteTestProducts(admin, PERIOD_PRODUCTS);
       for (const id of PERIOD_PRODUCTS) {
-        await createTestProduct(admin, {
+        await createTestProduct({
           id,
           slots: WEDNESDAY_SLOTS,
           columns: {

@@ -31,7 +31,7 @@ async function readCache() {
 describe("product_subscription_prices — Stripe Price cache", () => {
   beforeAll(async () => {
     await deleteTestProducts(admin, [PRODUCT_PRICE_CACHE]);
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: PRODUCT_PRICE_CACHE,
       productType: "consumer_club",
       billingMode: "paid",

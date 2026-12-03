@@ -80,7 +80,7 @@ describe("gedu assignment periods", () => {
     );
 
     await deleteTestProducts(admin, [PRODUCT]);
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: PRODUCT,
       billingMode: "free",
       seatCount: null,

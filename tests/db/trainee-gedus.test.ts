@@ -178,7 +178,7 @@ describe("trainee gedus", () => {
 
     await deleteTestProducts(admin, ALL_PRODUCTS);
     for (const id of ALL_PRODUCTS) {
-      await createTestProduct(admin, {
+      await createTestProduct({
         id,
         seatCount: null,
         startDate: utcDayOffset(DB_NOW, -30),

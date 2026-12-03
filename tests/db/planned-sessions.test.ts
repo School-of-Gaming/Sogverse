@@ -108,7 +108,7 @@ describe("the session plan", () => {
     options: ProductOptions,
     slots: SlotShape[],
   ): Promise<void> {
-    await createTestProduct(admin, { id, ...options, slots });
+    await createTestProduct({ id, ...options, slots });
   }
 
   async function plan(product: string, from: string, to: string) {

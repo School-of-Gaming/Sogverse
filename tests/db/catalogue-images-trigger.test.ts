@@ -175,7 +175,7 @@ describe("catalogue_images and the image_path trigger", () => {
   describe("the trigger keeps image_path equal to the linked entry's path", () => {
     it("follows a link, a relink and an unlink", async () => {
       await deleteTestProducts(admin, [LINKED_PRODUCT]);
-      await createTestProduct(admin, { id: LINKED_PRODUCT });
+      await createTestProduct({ id: LINKED_PRODUCT });
 
       expect(await imageStateOf(LINKED_PRODUCT)).toEqual({
         image_id: null,
@@ -216,7 +216,7 @@ describe("catalogue_images and the image_path trigger", () => {
       // column list buys, and it is the whole of the guarantee — there is no
       // constraint standing behind it.
       await deleteTestProducts(admin, [LINKED_PRODUCT]);
-      await createTestProduct(admin, { id: LINKED_PRODUCT });
+      await createTestProduct({ id: LINKED_PRODUCT });
 
       await admin
         .from("products")
@@ -247,7 +247,7 @@ describe("catalogue_images and the image_path trigger", () => {
       await deleteTestProducts(admin, [LEGACY_PRODUCT]);
 
       // A real INSERT, so the image trigger's INSERT branch runs on it.
-      await createTestProduct(admin, {
+      await createTestProduct({
         id: LEGACY_PRODUCT,
         startDate: "2099-01-01",
         isVisible: false,
@@ -273,7 +273,7 @@ describe("catalogue_images and the image_path trigger", () => {
 
     it("blanks a path written to an unlinked product on UPDATE", async () => {
       await deleteTestProducts(admin, [LEGACY_PRODUCT]);
-      await createTestProduct(admin, { id: LEGACY_PRODUCT });
+      await createTestProduct({ id: LEGACY_PRODUCT });
 
       const written = await admin
         .from("products")
@@ -301,7 +301,7 @@ describe("catalogue_images and the image_path trigger", () => {
     it("blanks a path supplied on INSERT with no image_id", async () => {
       await deleteTestProducts(admin, [LEGACY_PRODUCT]);
 
-      await createTestProduct(admin, {
+      await createTestProduct({
         id: LEGACY_PRODUCT,
         startDate: "2099-01-01",
         isVisible: false,
@@ -323,7 +323,7 @@ describe("catalogue_images and the image_path trigger", () => {
     // case that proves both columns end up NULL together, which is what makes
     // "no entry" and "no picture" one state rather than two.
     await deleteTestProducts(admin, [LINKED_PRODUCT]);
-    await createTestProduct(admin, { id: LINKED_PRODUCT });
+    await createTestProduct({ id: LINKED_PRODUCT });
     await seedEntries();
 
     await admin
@@ -354,7 +354,7 @@ describe("catalogue_images and the image_path trigger", () => {
     // what the admin form relies on, since it sends no image field to the RPC.
     await deleteTestProducts(admin, [RPC_PRODUCT]);
     await seedEntries();
-    await createTestProduct(admin, { id: RPC_PRODUCT });
+    await createTestProduct({ id: RPC_PRODUCT });
     await admin.from("product_translations").insert({
       product_id: RPC_PRODUCT,
       locale: "en",
@@ -569,7 +569,7 @@ describe("catalogue_images and the image_path trigger", () => {
       // job is the ON DELETE SET NULL action, covered by the entry-delete case
       // above.
       await deleteTestProducts(admin, [LEGACY_PRODUCT]);
-      await createTestProduct(admin, { id: LEGACY_PRODUCT });
+      await createTestProduct({ id: LEGACY_PRODUCT });
 
       const { error } = await admin
         .from("products")
@@ -594,7 +594,7 @@ describe("catalogue_images and the image_path trigger", () => {
       // loudly a state the UI cannot produce — on INSERT and UPDATE alike,
       // since the trigger is what derives the path on both.
       await deleteTestProducts(admin, [LEGACY_PRODUCT]);
-      await createTestProduct(admin, { id: LEGACY_PRODUCT });
+      await createTestProduct({ id: LEGACY_PRODUCT });
       await seedEntries();
 
       const { error } = await admin

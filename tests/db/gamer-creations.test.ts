@@ -181,7 +181,7 @@ describe("gamer creations", () => {
     await deleteTestProducts(admin, ALL_PRODUCTS);
 
     for (const id of [PRODUCT_CLUB, PRODUCT_OFF]) {
-      await createTestProduct(admin, {
+      await createTestProduct({
         id,
         seatCount: null,
         startDate: utcDayOffset(DB_NOW, -30),
@@ -197,7 +197,7 @@ describe("gamer creations", () => {
     // The flagged product: its run ENDED yesterday, and it runs every weekday,
     // so yesterday is the last occurrence the schedule projects on or before
     // end_date — which is the one session the fourth condition can attach to.
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: PRODUCT_OWED,
       seatCount: null,
       startDate: utcDayOffset(DB_NOW, -30),

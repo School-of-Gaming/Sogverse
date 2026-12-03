@@ -209,7 +209,7 @@ describe("chat RPCs", () => {
       [PRODUCT_SILENT, (liveWeekday + 3) % 7],
     ] as const;
     for (const [id, weekday] of weekdays) {
-      await createTestProduct(admin, {
+      await createTestProduct({
         id,
         seatCount: 50,
         timezone: "UTC",
