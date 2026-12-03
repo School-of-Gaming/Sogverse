@@ -36,6 +36,11 @@ export interface CancelEnrolmentFeedback {
  */
 const LEAVING_REASONS = Constants.public.Enums.leaving_reason;
 
+/** The picker's value back as a reason; its empty first option is none. */
+function toLeavingReason(value: string): LeavingReason | null {
+  return LEAVING_REASONS.find((reason) => reason === value) ?? null;
+}
+
 /**
  * **The one place a reason becomes words.** The list is provisional and the
  * team will change it, so the mapping lives here and nowhere else: a renamed or
@@ -240,56 +245,47 @@ function CancelEnrolmentBody({
           {/* The hint is a description of the question, so it sits under the
               label rather than in the field's own hint slot below the options,
               where a reader meets it only after choosing. */}
-          <Field label={t(self ? "reason.labelSelf" : "reason.label")}>
-            {({ labelId }) => (
-              <>
-                <p
-                  id={`${reasonName}-hint`}
-                  className="-mt-1.5 text-xs text-muted-foreground"
-                >
-                  {t("reason.hint")}
-                </p>
-                <div
-                  role="radiogroup"
-                  aria-labelledby={labelId}
-                  aria-describedby={`${reasonName}-hint`}
-                  className="flex flex-col gap-2"
-                >
-                  {LEAVING_REASONS.map((value) => {
-                    const selected = reason === value;
-                    return (
-                      <label
-                        key={value}
-                        className={cn(
-                          "flex cursor-pointer items-center gap-3 rounded-md border border-border px-3 py-2.5 text-sm transition-colors",
-                          selected && "border-act",
-                          committing && "cursor-not-allowed opacity-50",
-                        )}
-                      >
-                        <input
-                          type="radio"
-                          name={reasonName}
-                          value={value}
-                          className="h-4 w-4 shrink-0 accent-act"
-                          checked={selected}
-                          disabled={committing}
-                          onChange={() => setReason(value)}
-                        />
-                        <span className="min-w-0 flex-1">
-                          {t(REASON_LABEL[value][self ? "self" : "child"], values)}
-                        </span>
-                      </label>
-                    );
-                  })}
-                </div>
-              </>
-            )}
+          <Field
+            label={t(self ? "reason.labelSelf" : "reason.label")}
+            htmlFor={`${reasonName}-reason`}
+          >
+            <p
+              id={`${reasonName}-hint`}
+              className="-mt-1.5 text-xs text-muted-foreground"
+            >
+              {t("reason.hint")}
+            </p>
+            {/* A native select, so a phone opens its own picker rather than
+                the dialog growing by a row per reason. The empty first option
+                is the invitation, and leaving it there sends no reason. */}
+            <select
+              id={`${reasonName}-reason`}
+              aria-describedby={`${reasonName}-hint`}
+              value={reason ?? ""}
+              disabled={committing}
+              onChange={(event) => setReason(toLeavingReason(event.target.value))}
+              className={cn(
+                // text-base for the same reason `Input` has it: under 16px,
+                // iOS Safari zooms the page when the control takes focus.
+                // pr-9 keeps a picked reason's text clear of the native arrow,
+                // and truncate ends a long one with an ellipsis rather than a cut.
+                "flex h-10 w-full truncate rounded-md border border-border bg-background py-2 pl-3 pr-9 text-base ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-act focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 [&>option]:text-foreground",
+                reason === null && "text-muted-foreground",
+              )}
+            >
+              <option value="">{t("reason.placeholder")}</option>
+              {LEAVING_REASONS.map((value) => (
+                <option key={value} value={value}>
+                  {t(REASON_LABEL[value][self ? "self" : "child"], values)}
+                </option>
+              ))}
+            </select>
           </Field>
 
           <Field label={t("reason.detailLabel")} htmlFor={`${reasonName}-comment`}>
             <Textarea
               id={`${reasonName}-comment`}
-              rows={3}
+              rows={2}
               maxLength={LEAVING_COMMENT_MAX_LENGTH}
               placeholder={t("reason.detailPlaceholder")}
               value={comment}

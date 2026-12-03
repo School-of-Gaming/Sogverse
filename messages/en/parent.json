@@ -67,6 +67,7 @@
       "label": "Why are you leaving?",
       "labelSelf": "Why are you leaving?",
       "hint": "Optional, but it helps us.",
+      "placeholder": "Choose a reason",
       "dayOrTime": "The day or time doesn’t work any more",
       "lostInterest": "{child} lost interest",
       "lostInterestSelf": "I lost interest",

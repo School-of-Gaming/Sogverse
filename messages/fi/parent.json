@@ -67,6 +67,7 @@
       "label": "Miksi lopetatte?",
       "labelSelf": "Miksi lopetat?",
       "hint": "Ei pakollinen, mutta se auttaa meitä.",
+      "placeholder": "Valitse syy",
       "dayOrTime": "Päivä tai kellonaika ei enää sovi",
       "lostInterest": "{child} ei ole enää kiinnostunut",
       "lostInterestSelf": "Kiinnostus lopahti",

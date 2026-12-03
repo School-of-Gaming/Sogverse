@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { EnrollmentCard } from "@/components/family/EnrollmentCard";
 import type {
   EnrollmentCancelCase,
@@ -119,6 +119,13 @@ function openCancelDialog(): void {
   });
 }
 
+/** The reason picker, by its label, or `null` where the form asks none. */
+function reasonPicker(): HTMLSelectElement | null {
+  return screen.queryByRole("combobox", {
+    name: new RegExp(`^${NS}\\.reason\\.label`),
+  });
+}
+
 function chevron(container: HTMLElement): Element | null {
   return container.querySelector(".lucide-chevron-right");
 }
@@ -222,7 +229,14 @@ describe("the form the dialog opens in", () => {
     expect(screen.getByText(`${NS}.${kind}.confirm`)).toBeTruthy();
     // The reasons are asked everywhere but on a subscription already set to
     // stop, which has nothing left to cancel.
-    expect(screen.queryAllByRole("radio")).toHaveLength(kind === "ending" ? 0 : 5);
+    // The empty first option is the invitation, then the five reasons.
+    const picker = reasonPicker();
+    if (kind === "ending") {
+      expect(picker).toBeNull();
+    } else {
+      expect(within(picker!).getAllByRole("option")).toHaveLength(6);
+      expect(picker!.value).toBe("");
+    }
   });
 
   it("speaks to the reader on their own seat", () => {
@@ -240,7 +254,7 @@ describe("the form the dialog opens in", () => {
       screen.getByRole("heading", { name: new RegExp(`^${NS}\\.free\\.titleSelf`) }),
     ).toBeTruthy();
     expect(
-      screen.getByRole("radio", {
+      within(reasonPicker()!).getByRole("option", {
         name: new RegExp(`^${NS}\\.reason\\.lostInterestSelf\\(`),
       }),
     ).toBeTruthy();
@@ -265,13 +279,7 @@ describe("pressing the affirmative", () => {
     renderChildCard({ cancelCase: { kind: "oneOff" } }, onCancel);
     openCancelDialog();
 
-    act(() => {
-      screen
-        .getByRole("radio", {
-          name: new RegExp(`^${NS}\\.reason\\.dayOrTime\\(`),
-        })
-        .click();
-    });
+    fireEvent.change(reasonPicker()!, { target: { value: "schedule_doesnt_fit" } });
     const box = screen.getByRole("textbox");
     act(() => {
       // React listens for the native input event; set the value the way a
