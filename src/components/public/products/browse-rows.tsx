@@ -244,7 +244,7 @@ function DayGroup({
       <Heading level={level} step="label">
         {heading}
       </Heading>
-      <ul className="grid gap-3 lg:grid-cols-2">{children}</ul>
+      <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2">{children}</ul>
     </section>
   );
 }
@@ -377,7 +377,7 @@ export function BrowseEventList({
 }) {
   const scheduled = useScheduled(products);
   return (
-    <ul className="grid gap-3 lg:grid-cols-2">
+    <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2">
       {scheduled.map(({ product, schedule }) => (
         <li key={product.id}>
           <BrowseEventRow product={product} context={context} schedule={schedule} />
