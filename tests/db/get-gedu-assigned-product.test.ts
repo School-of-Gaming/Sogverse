@@ -9,7 +9,6 @@ import { applyGroupChangesResult } from "@/services/groups/groups.contracts";
 import { createAdminTestClient, createAuthenticatedClient } from "./helpers";
 import { SEED, TEST_IDS, TEST_CREDENTIALS } from "./constants";
 import {
-  createScheduleSlot,
   createTestProduct,
   deleteTestProducts,
   eraseParticipations,
@@ -91,25 +90,24 @@ describe("get_gedu_assigned_product", () => {
     );
 
     await deleteTestProducts(admin, ALL_PRODUCTS);
-    for (const id of ALL_PRODUCTS) {
-      await createTestProduct(admin, { id, seatCount: 50 });
-    }
+    // PRODUCT_GEDU_ON's slot makes the RPCs' embedded schedule array non-empty,
+    // which is what exercises the nested scheduleSlotSummary element schema
+    // against real Postgres output.
+    await createTestProduct({
+      id: PRODUCT_GEDU_ON,
+      seatCount: 50,
+      slots: [{ weekday: 2, startTime: "16:00", durationMinutes: 90 }],
+    });
+    await createTestProduct({ id: PRODUCT_GEDU_OFF, seatCount: 50 });
 
-    // createTestProduct seeds only the products row. Give PRODUCT_GEDU_ON one
-    // translation and one schedule slot so the RPCs' embedded jsonb arrays are
-    // non-empty — that's what exercises the nested productTranslationSummary /
-    // scheduleSlotSummary element schemas against real Postgres output. Both
-    // cascade-delete with the product in afterAll.
+    // createTestProduct writes no translation. Give PRODUCT_GEDU_ON one so the
+    // embedded productTranslationSummary array is non-empty too. It
+    // cascade-deletes with the product in afterAll.
     await admin.from("product_translations").insert({
       product_id: PRODUCT_GEDU_ON,
       locale: "en",
       name: "Gedu Cohort Club",
       short_description: "A club the assigned gedu teaches.",
-    });
-    await createScheduleSlot(admin, PRODUCT_GEDU_ON, {
-      weekday: 2,
-      startTime: "16:00",
-      durationMinutes: 90,
     });
 
     // PRODUCT_GEDU_ON: Cohort A owned by GEDU, Cohort B a sister group with

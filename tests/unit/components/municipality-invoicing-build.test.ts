@@ -108,15 +108,15 @@ function build(
 }
 
 /**
- * A club that bills its stored rows and nothing else: no weekly slots, so
- * nothing is planned and no passed date is billed on assumption. For the cases
- * about arithmetic, customers and totals, where a planned Wednesday billing
- * beside the rows would be a second rule in a case about something else.
+ * A club that bills its stored rows and nothing else: nothing is planned, so
+ * no passed date is billed on assumption. For the cases about arithmetic,
+ * customers and totals, where a planned Wednesday billing beside the rows
+ * would be a second rule in a case about something else.
  */
 function rowsOnly(
   overrides: Partial<MunicipalityInvoicingClub> & { id: string },
 ): MunicipalityInvoicingClub {
-  return club({ schedule_slots: [], planned_dates: [], ...overrides });
+  return club({ planned_dates: [], ...overrides });
 }
 
 /** The one club of the one municipality, for the single-club cases. */
@@ -1075,20 +1075,6 @@ describe("buildMunicipalityInvoicing", () => {
       expect(built.scheduleSummary).toBe("Wednesday · 16:00–17:30");
       expect(built.compactSchedule).toBe("Wed 16:00–17:30");
     });
-
-    it("has neither rendering where the club has no weekly slots", () => {
-      const built = onlyClub([
-        club({
-          id: "a",
-          schedule_slots: [],
-          planned_dates: [],
-          sessions: [{ group_id: "g1", session_date: "2026-09-02" }],
-        }),
-      ]);
-
-      expect(built.scheduleSummary).toBeNull();
-      expect(built.compactSchedule).toBeNull();
-    });
   });
 
   describe("grouping and order", () => {
@@ -1220,52 +1206,12 @@ describe("buildMunicipalityInvoicing", () => {
     });
   });
 
-  describe("a club with no weekly slots", () => {
-    // Staging had no such club and production does: a municipality club whose
-    // schedule was never filled in, or was emptied after the term started. It
-    // is on the invoice on the strength of its stored rows alone, and the one
-    // thing the page must not do is fall over on it — a single club with no
-    // slots would otherwise take the whole month's invoice down with it.
-    const slotless = () =>
-      club({
-        id: "a",
-        schedule_slots: [],
-        planned_dates: [],
-        sessions: [
-          { group_id: "g1", session_date: "2026-09-02" },
-          { group_id: "g1", session_date: "2026-09-09" },
-        ],
-      });
-
-    it("builds without throwing, and bills its stored rows", () => {
-      const built = onlyClub([slotless()]);
-
-      expect(built.billedCount).toBe(2);
-      expect(built.totalCents).toBe(2 * 8_750);
-      expect(built.sessions.map((s) => s.date)).toEqual([
-        "2026-09-02",
-        "2026-09-09",
-      ]);
-    });
-
-    it("has no schedule summary rather than an empty one", () => {
-      // The summary line is omitted entirely — not printed blank, and not
-      // printed as a weekday list with nothing in it. The component hangs the
-      // club's "where and when" line on this being null.
-      expect(onlyClub([slotless()]).scheduleSummary).toBeNull();
-    });
-
-    it("plans nothing, so it contributes no unrecorded lines", () => {
-      const built = onlyClub([slotless()]);
-
-      expect(built.sessions.every((s) => s.kind === "recorded")).toBe(true);
-    });
-
+  describe("a club with nothing planned in the month", () => {
     it("is left off the invoice when it has no rows either", () => {
       // Nothing stored and nothing planned is a club that did nothing in a
       // month it may not even have been running in. An empty row would say
       // otherwise.
-      const view = build([club({ id: "a", schedule_slots: [], planned_dates: [], sessions: [] })]);
+      const view = build([rowsOnly({ id: "a", sessions: [] })]);
 
       expect(view.municipalities).toHaveLength(0);
       expect(view.totalCents).toBe(0);

@@ -513,10 +513,6 @@ describe("the days the plan does not hold", () => {
 });
 
 describe("the products that carry no invitation at all", () => {
-  it("has none for a product with no schedule slots", () => {
-    expect(compose({ slots: [] })).toBeNull();
-  });
-
   it("has none for a run whose last day is behind us", () => {
     expect(compose({ endDate: "2026-12-31" })).toBeNull();
   });

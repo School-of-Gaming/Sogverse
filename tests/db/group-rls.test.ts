@@ -61,7 +61,7 @@ describe("product_groups + gedu_group_assignments RLS", () => {
 
     await deleteTestProducts(admin, ALL_PRODUCTS);
     for (const id of ALL_PRODUCTS) {
-      await createTestProduct(admin, { id, seatCount: 50 });
+      await createTestProduct({ id, seatCount: 50 });
     }
 
     // Group on product X with GEDU assigned + GAMER participating.
@@ -249,7 +249,7 @@ describe("ended participation loses RLS visibility on v2 groups", () => {
     );
 
     await deleteTestProducts(admin, [PRODUCT_Z]);
-    await createTestProduct(admin, { id: PRODUCT_Z, seatCount: 50 });
+    await createTestProduct({ id: PRODUCT_Z, seatCount: 50 });
 
     const created = await adminAuth.rpc("apply_group_changes", {
       p_product_id: PRODUCT_Z,

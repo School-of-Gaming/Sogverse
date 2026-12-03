@@ -25,12 +25,11 @@ import type { ProductBrowseRow } from "@/types";
 // localised "your time" note, since this module is pure and can't translate.
 
 export type ProductScheduleSummary =
-  | { kind: "tbd" }
   | {
       kind: "recurring"; // consumer_club / municipality_club
       tzAbbrev: string;
       tzAdjusted: boolean;
-      groups: ScheduleTimeGroup[]; // always >= 1 (otherwise we return tbd)
+      groups: ScheduleTimeGroups;
     }
   | {
       kind: "ranged"; // camp
@@ -38,16 +37,19 @@ export type ProductScheduleSummary =
       tzAdjusted: boolean;
       startDate: string; // UTC-pinned date-only — does NOT shift with viewer
       endDate: string; // UTC-pinned date-only — does NOT shift with viewer
-      groups: ScheduleTimeGroup[]; // 0+ — empty if camp has no slots yet
+      groups: ScheduleTimeGroups;
     }
   | {
       kind: "single"; // event
       tzAbbrev: string;
       tzAdjusted: boolean;
-      date: string; // viewer-local when the event has a time (may shift); else UTC-pinned
+      date: string; // viewer-local (may shift across the day boundary)
       weekday: string; // viewer-local long weekday of `date`
-      time: { start: string; end: string } | null; // null when no slot exists
+      time: { start: string; end: string };
     };
+
+/** A schedule's time groups: never empty, since they are grouped from a product's slots. */
+export type ScheduleTimeGroups = readonly [ScheduleTimeGroup, ...ScheduleTimeGroup[]];
 
 export interface ScheduleTimeGroup {
   /** Viewer-zone weekdays (0=Mon..6=Sun) sharing this start/end. Sorted ascending. */
@@ -73,14 +75,66 @@ export interface ScheduleTimeGroup {
  */
 export interface ProductScheduleSubject {
   product_type: ProductBrowseRow["product_type"];
-  start_date: string | null;
+  start_date: string;
+  /** Null only on a consumer club: the schema requires it of every other type. */
   end_date: string | null;
   timezone: string;
-  schedule_slots: readonly {
+  schedule_slots: ScheduleSlots<{
     weekday: number;
     start_time: string;
     duration_minutes: number;
-  }[];
+  }>;
+}
+
+/**
+ * A saved product's schedule slots: never empty, because the database refuses
+ * to commit a product without one. A form for a product not yet saved holds a
+ * plain array, which may be empty; this type is for what was read back.
+ */
+export type ScheduleSlots<Slot> = readonly [Slot, ...Slot[]];
+
+/**
+ * What an empty slot list read back from a saved product is refused with — by
+ * `requireScheduleSlots` below, and by a contract handing it to zod's
+ * `.nonempty()`, which is the same check made where a read is parsed.
+ */
+export const SAVED_PRODUCT_SLOTS = { message: "A saved product has no schedule slots" };
+
+/**
+ * The read boundary's check that a saved product's slot rows are the non-empty
+ * list the database guarantees. Called where a product read shapes its row,
+ * never where a schedule renders: the generated types type an embedded list
+ * as possibly empty, which is looser than the truth.
+ */
+export function requireScheduleSlots<Slot>(slots: readonly Slot[]): ScheduleSlots<Slot> {
+  if (!isNonEmpty(slots)) throw new Error(SAVED_PRODUCT_SLOTS.message);
+  return slots;
+}
+
+function isNonEmpty<T>(list: readonly T[]): list is readonly [T, ...T[]] {
+  return list.length > 0;
+}
+
+/** `map` over a slot list that keeps it typed non-empty, which `Array.map` does not. */
+export function mapScheduleSlots<Slot, Out>(
+  slots: ScheduleSlots<Slot>,
+  toOut: (slot: Slot) => Out,
+): ScheduleSlots<Out> {
+  const [first, ...rest] = slots;
+  return [toOut(first), ...rest.map(toOut)];
+}
+
+/** A product row read back from the database, its slot list typed non-empty. */
+export type WithScheduleSlots<Row extends { schedule_slots: readonly unknown[] }> = Omit<
+  Row,
+  "schedule_slots"
+> & { schedule_slots: ScheduleSlots<Row["schedule_slots"][number]> };
+
+/** `requireScheduleSlots` over a whole row, for a read that returns rows. */
+export function withScheduleSlots<Row extends { schedule_slots: readonly unknown[] }>(
+  row: Row,
+): WithScheduleSlots<Row> {
+  return { ...row, schedule_slots: requireScheduleSlots(row.schedule_slots) };
 }
 
 export interface FormatScheduleArgs {
@@ -164,35 +218,41 @@ interface SlotInstant {
 // duration to the INSTANT and re-formatting in the viewer zone; never string-add
 // the viewer-local start, or a DST transition inside the session corrupts it.
 function buildViewerGroups(
-  entries: readonly SlotInstant[],
+  entries: ScheduleSlots<SlotInstant>,
   locale: string,
   timeZone: string,
-): { groups: ScheduleTimeGroup[]; sample: Date | null } {
-  const buckets = new Map<string, { weekdays: Set<number>; start: string; end: string }>();
-  for (const { instant, durationMinutes } of entries) {
-    const start = clockFace(instant, timeZone);
-    const endInstant = new Date(instant.getTime() + durationMinutes * 60_000);
-    const end = clockFace(endInstant, timeZone);
-    const weekday = viewerWeekdayIndex(instant, timeZone);
-    const key = `${start}|${end}`;
-    const bucket = buckets.get(key);
-    if (bucket) bucket.weekdays.add(weekday);
-    else buckets.set(key, { weekdays: new Set([weekday]), start, end });
+): { groups: ScheduleTimeGroups; sample: Date } {
+  const faces = mapScheduleSlots(entries, ({ instant, durationMinutes }) => ({
+    start: clockFace(instant, timeZone),
+    end: clockFace(new Date(instant.getTime() + durationMinutes * 60_000), timeZone),
+    weekday: viewerWeekdayIndex(instant, timeZone),
+  }));
+  type Bucket = { weekdays: Set<number>; start: string; end: string };
+  const bucketOf = (face: (typeof faces)[number]): Bucket => ({
+    weekdays: new Set([face.weekday]),
+    start: face.start,
+    end: face.end,
+  });
+  const [first, ...rest] = faces;
+  const buckets: [Bucket, ...Bucket[]] = [bucketOf(first)];
+  for (const face of rest) {
+    const bucket = buckets.find((b) => b.start === face.start && b.end === face.end);
+    if (bucket) bucket.weekdays.add(face.weekday);
+    else buckets.push(bucketOf(face));
   }
+  buckets.sort((a, b) => Math.min(...a.weekdays) - Math.min(...b.weekdays));
 
-  const groups: ScheduleTimeGroup[] = [];
-  for (const { weekdays, start, end } of buckets.values()) {
+  const groups = mapScheduleSlots(buckets, ({ weekdays, start, end }) => {
     const sorted = [...weekdays].sort((a, b) => a - b);
     const form: "long" | "short" = sorted.length === 1 ? "long" : "short";
-    groups.push({
+    return {
       weekdays: sorted,
       weekdaysLabel: sorted.map((w) => formatWeekday(w, locale, form)).join(", "),
       startTime: start,
       endTime: end,
-    });
-  }
-  groups.sort((a, b) => a.weekdays[0] - b.weekdays[0]);
-  return { groups, sample: entries.length > 0 ? entries[0].instant : null };
+    };
+  });
+  return { groups, sample: entries[0].instant };
 }
 
 // First calendar date on/after `startDate` whose weekday is `weekday` (0=Mon..
@@ -248,17 +308,16 @@ export function joinScheduleGroups(
  */
 export type ScheduleZoneNaming = "always" | "whenAdjusted";
 
-// The tz abbrev to append, or "" where the schedule states no time to hang it
-// on. The abbrev is for the zone the times were rendered in — the viewer's on a
-// page, the product's own in a mail, since that is the zone the caller passed —
-// and it is already locale-formatted by Intl, so no translation is needed: we
-// show the bare short zone, e.g. "(GMT+9)". Only time-bearing lines get it (the
-// camp date RANGE is UTC-pinned and unadjusted, so it never does).
+// The tz abbrev to append, or "" where the zone goes unnamed. The abbrev is
+// for the zone the times were rendered in — the viewer's on a page, the
+// product's own in a mail, since that is the zone the caller passed — and it is
+// already locale-formatted by Intl, so no translation is needed: we show the
+// bare short zone, e.g. "(GMT+9)". Only time-bearing lines get it (the camp
+// date RANGE is UTC-pinned and unadjusted, so it never does).
 function tzAbbrevFor(
   schedule: ProductScheduleSummary,
   nameZone: ScheduleZoneNaming,
 ): string {
-  if (schedule.kind === "tbd") return "";
   return nameZone === "always" || schedule.tzAdjusted ? schedule.tzAbbrev : "";
 }
 
@@ -266,34 +325,34 @@ function withTz(line: string, abbrev: string): string {
   return abbrev ? `${line} (${abbrev})` : line;
 }
 
-// 0-2 schedule lines for a card. The viewer-tz abbrev is appended to the line
+// 1-2 schedule lines for a card. The viewer-tz abbrev is appended to the line
 // that carries TIMES (not the camp date range).
 export function scheduleCardLines(schedule: ProductScheduleSummary): string[] {
   const abbrev = tzAbbrevFor(schedule, "whenAdjusted");
   switch (schedule.kind) {
-    case "tbd":
-      return [];
     case "recurring":
       return [withTz(joinScheduleGroups(schedule.groups), abbrev)];
     case "ranged": {
       const dateLine = `${schedule.startDate} – ${schedule.endDate}`;
-      if (schedule.groups.length === 0) return [dateLine];
       // Always name the weekdays a camp runs. The date range alone never tells a
       // parent *which* days within it have sessions — a single daily time slot
       // could mean every day, or just Mon/Wed/Fri — so the weekday list isn't
       // redundant the way it would be for a true every-day camp.
       return [dateLine, withTz(joinScheduleGroups(schedule.groups), abbrev)];
     }
-    case "single": {
-      const line = schedule.time
-        ? withTz(
-            `${schedule.date}${SCHEDULE_PART_SEPARATOR}${schedule.time.start}–${schedule.time.end}`,
-            abbrev,
-          )
-        : schedule.date;
-      return [line];
-    }
+    case "single":
+      return [singleLine(schedule, abbrev)];
   }
+}
+
+function singleLine(
+  schedule: Extract<ProductScheduleSummary, { kind: "single" }>,
+  abbrev: string,
+): string {
+  return withTz(
+    `${schedule.date}${SCHEDULE_PART_SEPARATOR}${schedule.time.start}–${schedule.time.end}`,
+    abbrev,
+  );
 }
 
 // Multi-line schedule for detail surfaces — the parent/gedu "When & where"
@@ -307,8 +366,6 @@ export function renderScheduleLinesForDetail(
 ): string[] {
   const abbrev = tzAbbrevFor(schedule, nameZone);
   switch (schedule.kind) {
-    case "tbd":
-      return ["—"];
     case "recurring":
       return schedule.groups.map((g, idx) => {
         const line = `${g.weekdaysLabel}${SCHEDULE_PART_SEPARATOR}${g.startTime}–${g.endTime}`;
@@ -321,15 +378,8 @@ export function renderScheduleLinesForDetail(
       );
       return [dateLine, ...groupLines];
     }
-    case "single": {
-      const line = schedule.time
-        ? withTz(
-            `${schedule.date}${SCHEDULE_PART_SEPARATOR}${schedule.time.start}–${schedule.time.end}`,
-            abbrev,
-          )
-        : schedule.date;
-      return [line];
-    }
+    case "single":
+      return [singleLine(schedule, abbrev)];
   }
 }
 
@@ -346,27 +396,28 @@ export function formatProductSchedule({
   switch (product.product_type) {
     case "consumer_club":
     case "municipality_club": {
-      if (slots.length === 0) return { kind: "tbd" };
       // Recurring: anchor each slot to its next occurrence from `now` (no
       // concrete date exists for an open-ended weekly schedule).
-      const entries: SlotInstant[] = slots.map((s) => ({
+      const entries = mapScheduleSlots(slots, (s) => ({
         instant: nextOccurrenceInstant(s.weekday, s.start_time, sourceTz, now),
         durationMinutes: s.duration_minutes,
       }));
       const { groups, sample } = buildViewerGroups(entries, locale, timeZone);
       return {
         kind: "recurring",
-        tzAbbrev: zoneAbbrev(sample ?? now, locale, timeZone),
+        tzAbbrev: zoneAbbrev(sample, locale, timeZone),
         tzAdjusted,
         groups,
       };
     }
     case "camp": {
-      if (!product.start_date || !product.end_date) return { kind: "tbd" };
+      // The column is nullable for consumer clubs alone; the schema requires
+      // it of a camp, so a null here is a broken invariant.
+      if (product.end_date === null) throw new Error("A camp has no end_date");
       // Camp: anchor each slot to its first in-range date so the offset (DST)
       // matches the actual camp, not "now". The date RANGE stays UTC-pinned.
       const start = product.start_date;
-      const entries: SlotInstant[] = slots.map((s) => ({
+      const entries = mapScheduleSlots(slots, (s) => ({
         instant: dateTimeInstant(
           firstDateForWeekday(start, s.weekday),
           s.start_time,
@@ -377,7 +428,7 @@ export function formatProductSchedule({
       const { groups, sample } = buildViewerGroups(entries, locale, timeZone);
       return {
         kind: "ranged",
-        tzAbbrev: zoneAbbrev(sample ?? now, locale, timeZone),
+        tzAbbrev: zoneAbbrev(sample, locale, timeZone),
         tzAdjusted,
         startDate: formatDateOnly(start, locale),
         endDate: formatDateOnly(product.end_date, locale),
@@ -385,20 +436,9 @@ export function formatProductSchedule({
       };
     }
     case "event": {
-      if (!product.start_date) return { kind: "tbd" };
-      if (slots.length === 0) {
-        // No time of day → the date is zoneless; keep it UTC-pinned, no shift.
-        return {
-          kind: "single",
-          tzAbbrev: zoneAbbrev(now, locale, timeZone),
-          tzAdjusted,
-          date: formatDateOnly(product.start_date, locale),
-          weekday: formatDateOnly(product.start_date, locale, { weekday: "long" }),
-          time: null,
-        };
-      }
-      // Event with a time = an instant → render date/weekday/time in viewer
-      // zone; the displayed date may shift across the boundary.
+      // The event's date and its slot's time make an instant → render date/
+      // weekday/time in viewer zone; the displayed date may shift across the
+      // boundary.
       const slot = slots[0];
       const instant = dateTimeInstant(product.start_date, slot.start_time, sourceTz);
       const endInstant = new Date(instant.getTime() + slot.duration_minutes * 60_000);

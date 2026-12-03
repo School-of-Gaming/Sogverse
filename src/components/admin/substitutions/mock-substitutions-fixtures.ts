@@ -1,3 +1,4 @@
+import { requireScheduleSlots } from "@/lib/products/format-product-schedule";
 import { fixtureWireWindowOf } from "@/components/preview/fixture-clock";
 import type {
   AdminSubstitutionRequest,
@@ -97,15 +98,17 @@ function product(args: {
     delivery_mode: args.site === "remote" ? "online" : "in_person",
     voice_room_mode: "sogverse",
     external_voice_url: null,
-    start_date: null,
+    start_date: "2026-08-10",
     end_date: null,
     site_name: args.site === "remote" ? null : args.site.building,
     translations: [{ locale: "en", name: args.name, description: "", voice_join_instructions: null }],
-    schedule_slots: args.slots.map((slot) => ({
-      weekday: slot.weekday,
-      start_time: slot.startTime,
-      duration_minutes: slot.minutes,
-    })),
+    schedule_slots: requireScheduleSlots(
+      args.slots.map((slot) => ({
+        weekday: slot.weekday,
+        start_time: slot.startTime,
+        duration_minutes: slot.minutes,
+      })),
+    ),
   };
 }
 

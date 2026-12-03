@@ -28,7 +28,7 @@ describe("end_participation", () => {
   beforeAll(async () => {
     admin = createAdminTestClient();
     await deleteTestProducts(admin, [PRODUCT]);
-    await createTestProduct(admin, { id: PRODUCT, seatCount: 5 });
+    await createTestProduct({ id: PRODUCT, seatCount: 5 });
     const { error } = await admin
       .from("product_groups")
       .insert({ id: GROUP, product_id: PRODUCT, name: "Cohort End" });

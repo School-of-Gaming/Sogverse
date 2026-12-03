@@ -115,22 +115,22 @@ describe("product required consents", () => {
     // Seat counts well above what any case here enrolls: the seat cap is a gate
     // that sits ABOVE the consent gate, so a product that could fill up would
     // start answering `full` to cases asserting a consent refusal.
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: PRODUCT_FREE_REQUIRES,
       billingMode: "free",
       seatCount: 10,
     });
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: PRODUCT_PAID_REQUIRES,
       billingMode: "paid",
       seatCount: 10,
     });
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: PRODUCT_REQUIRES_NOTHING,
       billingMode: "free",
       seatCount: 10,
     });
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: PRODUCT_WAITLIST_REQUIRES,
       billingMode: "free",
       seatCount: 10,

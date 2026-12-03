@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { filterProducts } from "@/components/public/products/filter-products";
+import { requireScheduleSlots } from "@/lib/products/format-product-schedule";
 import { PRODUCT_TAG_VALUES } from "@/components/public/products/product-tag";
 import type {
   BillingMode,
@@ -28,8 +29,8 @@ function row(overrides: {
   forParents?: boolean;
   // Null is untagged — the ordinary state, and the factory's default.
   tag?: ProductTag | null;
-  // Weekdays (0=Mon..6=Sun) the product's schedule touches. Each becomes a
-  // schedule_slot; only `weekday` matters for filterProducts().
+  // Weekdays (0=Mon..6=Sun) the product's schedule touches, Monday by default.
+  // Each becomes a schedule_slot; only `weekday` matters for filterProducts().
   weekdays?: number[];
   // How the product is billed. `paid` by default, which — with no price row
   // below — is a product whose card can state no amount, so the default row
@@ -63,11 +64,13 @@ function row(overrides: {
       overrides.priceCents === undefined
         ? []
         : [{ currency: "eur", price_cents: overrides.priceCents }],
-    schedule_slots: (overrides.weekdays ?? []).map((weekday) => ({
-      weekday,
-      start_time: "16:00:00",
-      duration_minutes: 60,
-    })),
+    schedule_slots: requireScheduleSlots(
+      (overrides.weekdays ?? [0]).map((weekday) => ({
+        weekday,
+        start_time: "16:00:00",
+        duration_minutes: 60,
+      })),
+    ),
     locations: null,
   };
 }
@@ -97,7 +100,7 @@ const C = row({
   spokenLanguageCode: "fi",
   minAge: 7,
   maxAge: 17,
-  weekdays: [], // schedule TBD — no slots
+  weekdays: [6], // Sun
 });
 
 const ALL = [A, B, C];
@@ -355,7 +358,7 @@ describe("filterProducts", () => {
   });
 
   it("days matches products whose schedule touches a selected weekday", () => {
-    // A meets Mon/Wed (0,2), B meets Fri (4), C has no slots.
+    // A meets Mon/Wed (0,2), B meets Fri (4), C meets Sun (6).
     const ids = filterProducts(ALL, {
       topics: [],
       format: null,
@@ -380,11 +383,11 @@ describe("filterProducts", () => {
       age: null,
       days: [0, 4], // Mon or Fri
     }).map((p) => p.id);
-    // A meets Mon, B meets Fri; C has no slots so it never matches.
+    // A meets Mon, B meets Fri; C meets Sun, so it does not match.
     expect(ids.sort()).toEqual(["a", "b"]);
   });
 
-  it("days excludes products with no schedule slots", () => {
+  it("days excludes products meeting on none of the selected days", () => {
     const ids = filterProducts(ALL, {
       topics: [],
       format: null,

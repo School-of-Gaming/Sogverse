@@ -17,13 +17,16 @@ import { computeAge, gamerAgeFit } from "@/lib/gamer-age-eligibility";
  * — so nothing in this file depends on the runtime's timezone.
  */
 
-/** An 8–12 band with hard ends and no start date, which is the ordinary club. */
+/**
+ * An 8–12 band with hard ends, on a club that started before every `today`
+ * below, which is the ordinary club: its lower end is measured today.
+ */
 const BAND = {
   minAge: 8,
   maxAge: 12,
   softMinAge: null,
   softMaxAge: null,
-  startDate: null,
+  startDate: "2026-01-01",
 };
 
 describe("inside the band", () => {
@@ -225,7 +228,7 @@ describe("a null bound never blocks", () => {
         softMaxAge: null,
         birth: { year: 2023, month: 5 },
         today: "2026-09-10",
-        startDate: null,
+        startDate: "2026-01-01",
       }),
     ).toBeNull();
   });
@@ -239,7 +242,7 @@ describe("a null bound never blocks", () => {
         softMaxAge: null,
         birth: { year: 2008, month: 5 },
         today: "2026-09-10",
-        startDate: null,
+        startDate: "2026-01-01",
       }),
     ).toBeNull();
   });
@@ -253,7 +256,7 @@ describe("a null bound never blocks", () => {
         softMaxAge: null,
         birth: { year: 2008, month: 5 },
         today: "2026-09-10",
-        startDate: null,
+        startDate: "2026-01-01",
       }),
     ).toBeNull();
   });
@@ -272,7 +275,7 @@ const SOFT_BAND = {
   maxAge: 12,
   softMinAge: 6,
   softMaxAge: 14,
-  startDate: null,
+  startDate: "2026-01-01",
 };
 
 describe("soft limits", () => {

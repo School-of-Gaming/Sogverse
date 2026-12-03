@@ -90,25 +90,25 @@ describe("seat offers", () => {
     await deleteTestProducts(admin, ALL_PRODUCTS);
 
     // The offerable shape: no charge, capped, waitlist on, exactly one group.
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: P_CLUB,
       billingMode: "free",
       seatCount: 1,
       waitlistEnabled: true,
     });
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: P_PAID,
       billingMode: "paid",
       seatCount: 1,
       waitlistEnabled: true,
     });
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: P_TWO_GROUPS,
       billingMode: "free",
       seatCount: 1,
       waitlistEnabled: true,
     });
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: P_NO_GROUPS,
       billingMode: "free",
       seatCount: 1,
@@ -116,7 +116,7 @@ describe("seat offers", () => {
     });
     // Capped, queued, group-less, and with its gedu fee set, so the waitlist
     // flag is the only attention issue it can raise.
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: P_DASHBOARD,
       billingMode: "free",
       seatCount: 2,

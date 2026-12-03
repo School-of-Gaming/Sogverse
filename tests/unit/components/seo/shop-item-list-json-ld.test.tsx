@@ -46,7 +46,7 @@ function row(
       short_description: "",
     })),
     product_prices: [],
-    schedule_slots: [],
+    schedule_slots: [{ weekday: 0, start_time: "16:00:00", duration_minutes: 90 }],
     locations: null,
   };
 }

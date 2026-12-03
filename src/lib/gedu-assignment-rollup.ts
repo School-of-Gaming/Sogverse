@@ -138,7 +138,7 @@ export interface GeduAssignmentSummary {
   timezone: string;
   /**
    * Start of the soonest session still worth showing, or `null` once the
-   * schedule has run out (a finished camp, a club with no slots).
+   * schedule has run out (a finished camp or club).
    */
   nextSessionStart: Date | null;
   /** End of that session — drives the start–end range label. */

@@ -1,3 +1,7 @@
+import {
+  mapScheduleSlots,
+  type ScheduleSlots,
+} from "@/lib/products/format-product-schedule";
 import { formatInTimeZone, fromZonedTime, toZonedTime } from "date-fns-tz";
 import {
   calendarDate,
@@ -159,9 +163,8 @@ export function buildGeduSubstitutionsFixture(
  * different question from what a term of weekly clubs does to a list.
  */
 function pickerSeats(now: Date): GeduAssignmentRow[] {
-  const slot = (daysAhead: number, startTime: string, minutes: number) => [
-    futureSlot(now, daysAhead, startTime, minutes, SESSION_FEED_TIMEZONE),
-  ];
+  const slot = (daysAhead: number, startTime: string, minutes: number) =>
+    [futureSlot(now, daysAhead, startTime, minutes, SESSION_FEED_TIMEZONE)] as const;
 
   const seat = (opts: {
     id: string;
@@ -346,7 +349,7 @@ function ownLiveRequests(
         end_date: seat.product.endDate,
         site_name: seat.product.siteName,
         translations: seat.product.translations,
-        schedule_slots: seat.slots.map((slot) => ({
+        schedule_slots: mapScheduleSlots(seat.slots, (slot) => ({
           weekday: slot.weekday,
           start_time: slot.startTime,
           duration_minutes: slot.durationMinutes,
@@ -416,7 +419,7 @@ function openRequestsWithoutInstants(
         start_time: built.startTime,
         duration_minutes: built.durationMinutes,
       },
-    ];
+    ] as const;
   };
 
   const soon = upcomingOccurrence(now, 150, 90);
@@ -616,7 +619,7 @@ function upcomingOccurrence(
   durationMinutes: number,
 ): {
   sessionDate: string;
-  slots: { weekday: number; start_time: string; duration_minutes: number }[];
+  slots: ScheduleSlots<{ weekday: number; start_time: string; duration_minutes: number }>;
 } {
   const at = toZonedTime(
     new Date(now.getTime() + minutesAhead * 60_000),

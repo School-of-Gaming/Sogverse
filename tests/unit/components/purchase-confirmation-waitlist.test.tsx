@@ -1,7 +1,10 @@
 import { describe, it, expect, vi } from "vitest";
 import { render } from "@testing-library/react";
 import { PurchaseConfirmationView } from "@/components/public/products/purchase-confirmation-view";
-import { buildScenarioFixture } from "@/components/public/products/mock-detail-fixtures";
+import {
+  buildScenarioFixture,
+  type PreviewScenario,
+} from "@/components/public/products/mock-detail-fixtures";
 import type { ProductBrowseRow, ProductType } from "@/types";
 
 /**
@@ -29,12 +32,19 @@ vi.mock("@/providers", () => ({
   useTimezone: () => "Europe/Helsinki",
 }));
 
-// One fixture product, re-typed per case. Only `product_type` is under test
-// here, and taking it from the shared scenario fixture keeps the row honest
-// (a complete `ProductBrowseRow`, no casts) instead of hand-rolling a partial.
+// One shared scenario fixture per type. Only `product_type` is under test
+// here, and taking each from the shared scenario fixtures keeps the row honest
+// (a complete `ProductBrowseRow` a product of that type can be, no casts)
+// instead of hand-rolling a partial.
+const SCENARIO_OF_TYPE: Record<ProductType, PreviewScenario> = {
+  consumer_club: "consumer-club-full-waitlist",
+  municipality_club: "muni-full-waitlist",
+  camp: "camp-full-closed",
+  event: "free-event",
+};
+
 function productOfType(productType: ProductType): ProductBrowseRow {
-  const { product } = buildScenarioFixture("consumer-club-full-waitlist");
-  return { ...product, product_type: productType };
+  return buildScenarioFixture(SCENARIO_OF_TYPE[productType]).product;
 }
 
 function renderWaitlisted(productType: ProductType) {

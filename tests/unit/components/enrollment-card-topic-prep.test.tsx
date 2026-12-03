@@ -352,11 +352,10 @@ describe("the prep guide on the cards with no Join", () => {
     expect(screen.getByText(TRIGGER)).toBeTruthy();
   });
 
-  it("draws the footer for the guide alone on a remote seat with nothing scheduled", () => {
-    // The product has a room but no slots yet, so there is no session for a
-    // Join to name — and the guide is precisely what this family can be doing
-    // while the schedule is settled. With nothing scheduled there is nothing
-    // to bound the offer with either.
+  it("draws the footer for the guide alone on a remote seat with no session left ahead", () => {
+    // The product has a room, and its run has not ended, but every session it
+    // still plans is cancelled — so there is no session for a Join to name, and
+    // nothing ahead to bound the offer with either.
     renderCard({
       nextSessionStart: null,
       nextSessionEnd: null,

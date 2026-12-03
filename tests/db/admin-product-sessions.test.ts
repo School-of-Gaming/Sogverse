@@ -16,8 +16,8 @@ import {
 } from "./helpers";
 import { TEST_CREDENTIALS, TEST_IDS } from "./constants";
 import {
-  createScheduleSlot,
   createTestProduct,
+  everyWeekday,
   deleteTestProducts,
 } from "./product-helpers";
 import { seedAssignments } from "./assignment-helpers";
@@ -140,10 +140,11 @@ describe("admin product sessions", () => {
     });
 
     for (const id of ALL_PRODUCTS) {
-      await createTestProduct(admin, {
+      await createTestProduct({
         id,
         seatCount: null,
         startDate: utcDayOffset(DB_NOW, -30),
+        slots: everyWeekday(SLOT_START, SLOT_MINUTES),
       });
       await admin.from("product_translations").insert({
         product_id: id,
@@ -151,13 +152,6 @@ describe("admin product sessions", () => {
         name: "Admin sessions fixture",
         short_description: "Seeded by admin-product-sessions.test.ts",
       });
-      for (let weekday = 0; weekday < 7; weekday++) {
-        await createScheduleSlot(admin, id, {
-          weekday,
-          startTime: SLOT_START,
-          durationMinutes: SLOT_MINUTES,
-        });
-      }
     }
 
     // In person, so the document carries a site and the site-notes writer has a

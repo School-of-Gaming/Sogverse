@@ -1,7 +1,10 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/database.types";
-import { createAdminTestClient, createAuthenticatedClient } from "./helpers";
+import {
+  createAdminTestClient,
+  createAuthenticatedClient,
+} from "./helpers";
 import { TEST_CREDENTIALS, TEST_IDS } from "./constants";
 import { createTestProduct, deleteTestProducts } from "./product-helpers";
 
@@ -68,6 +71,15 @@ const WAITLISTED_AT = "2020-01-01T00:00:00Z";
  */
 const INVOICE_CUSTOMER = "00000000-0000-0000-0000-00000000080b";
 const INVOICE_CUSTOMER_NUMBER = "F980B";
+/**
+ * The weekly slot the fixture products are seeded with, and the one every save
+ * below hands back unchanged: the RPC refuses a save with no slot, and a case
+ * not about the slots should leave them as they were.
+ */
+const SCHEDULE_SLOTS = [{ weekday: 0, start_time: "16:00", duration_minutes: 60 }];
+
+/** `SCHEDULE_SLOTS` in the shape `createTestProduct` takes. */
+const FIXTURE_SLOTS = [{ weekday: 0, startTime: "16:00", durationMinutes: 60 }];
 
 describe("update_product", () => {
   /** Service-role client — bypasses RLS, used to seed and to read back. */
@@ -126,37 +138,33 @@ describe("update_product", () => {
    */
   async function freshMuniProduct(): Promise<void> {
     await deleteTestProducts(admin, [MUNI_PRODUCT_ID]);
-    const inserted = await admin.from("products").insert({
+    await createTestProduct({
       id: MUNI_PRODUCT_ID,
-      product_type: "municipality_club",
-      billing_mode: "external_contract",
-      topic: "minecraft_java",
-      min_age: 7,
-      max_age: 12,
-      spoken_language_code: "en",
-      delivery_mode: "online" as const,
+      productType: "municipality_club",
+      billingMode: "external_contract",
       // A municipality club needs a location, and an ONLINE one may point only
       // at a country, region or municipality — so the seeded municipality.
-      location_id: TEST_IDS.LOCATION_MUNICIPALITY,
+      locationId: TEST_IDS.LOCATION_MUNICIPALITY,
       timezone: "Europe/Helsinki",
-      start_date: "2099-01-01",
-      registration_opens_at: REGISTRATION_OPENS_AT,
-      seat_count: 10,
-      waitlist_enabled: false,
+      startDate: "2099-01-01",
+      registrationOpensAt: REGISTRATION_OPENS_AT,
+      seatCount: 10,
+      waitlistEnabled: false,
       // chk_products_non_consumer_has_end_date: a municipality club needs one,
       // always — there is no stored status that exempts a row from it.
-      end_date: "2099-12-31",
-      is_visible: false,
-      created_by: TEST_IDS.ADMIN,
+      endDate: "2099-12-31",
+      isVisible: false,
+      slots: FIXTURE_SLOTS,
+      columns: { min_age: 7, max_age: 12 },
     });
-    expect(inserted.error).toBeNull();
   }
 
   /**
    * A complete, valid `update_product` call for the municipality club — every
    * non-defaulted argument, plus `p_start_date`, which is defaulted but backed
-   * by a NOT NULL column and so has to be passed on every call, and nothing
-   * else. Cases add the one argument they are about, which is what makes an
+   * by a NOT NULL column and so has to be passed on every call, and
+   * `p_schedule_slots`, which the RPC refuses to take empty, and nothing else.
+   * Cases add the one argument they are about, which is what makes an
    * OMISSION assertable: the RPC assigns every editable column on every call,
    * so the omitted arguments here are writing their defaults deliberately.
    */
@@ -178,6 +186,7 @@ describe("update_product", () => {
       p_timezone: "Europe/Helsinki",
       p_registration_opens_at: REGISTRATION_OPENS_AT,
       p_start_date: "2099-01-01",
+      p_schedule_slots: SCHEDULE_SLOTS,
       p_end_date: "2099-12-31",
       p_seat_count: 10,
     };
@@ -185,25 +194,18 @@ describe("update_product", () => {
 
   // Recreate a fresh product before each path so we're testing update,
   // not the residue of a previous test. Bypassing create_product() and
-  // inserting directly so we control exactly what's there to wipe.
+  // inserting through the fixture so we control exactly what's there to wipe.
   async function freshProduct(): Promise<void> {
     await deleteTestProducts(admin, [PRODUCT_ID]);
-    await admin.from("products").insert({
+    await createTestProduct({
       id: PRODUCT_ID,
-      product_type: "consumer_club",
-      billing_mode: "paid",
-      topic: "minecraft_java",
-      min_age: 7,
-      max_age: 12,
-      spoken_language_code: "en",
-      delivery_mode: "online" as const,
       timezone: "Europe/Helsinki",
-      start_date: "2099-01-01",
-      registration_opens_at: REGISTRATION_OPENS_AT,
-      seat_count: 10,
-      waitlist_enabled: true,
-      is_visible: false,
-      created_by: TEST_IDS.ADMIN,
+      startDate: "2099-01-01",
+      registrationOpensAt: REGISTRATION_OPENS_AT,
+      seatCount: 10,
+      isVisible: false,
+      slots: FIXTURE_SLOTS,
+      columns: { min_age: 7, max_age: 12 },
     });
     // Seed one of every child set so the wipe-and-replace assertions have
     // something to delete.
@@ -211,9 +213,6 @@ describe("update_product", () => {
       { product_id: PRODUCT_ID, locale: "en", name: "Old", short_description: "Old desc" },
       { product_id: PRODUCT_ID, locale: "fi", name: "Vanha", short_description: "Vanha kuvaus" },
     ]);
-    await admin
-      .from("schedule_slots")
-      .insert({ product_id: PRODUCT_ID, weekday: 0, start_time: "16:00", duration_minutes: 60 });
     await admin
       .from("product_prices")
       .insert({ product_id: PRODUCT_ID, currency: "eur", price_cents: 4000 });
@@ -318,6 +317,7 @@ describe("update_product", () => {
       p_timezone: "Europe/Helsinki",
       p_registration_opens_at: REGISTRATION_OPENS_AT,
       p_start_date: "2099-01-01",
+      p_schedule_slots: SCHEDULE_SLOTS,
     });
     expect(error).not.toBeNull();
     expect(error?.code).toBe("42501");
@@ -343,6 +343,7 @@ describe("update_product", () => {
       p_timezone: "Europe/Helsinki",
       p_registration_opens_at: REGISTRATION_OPENS_AT,
       p_start_date: "2099-01-01",
+      p_schedule_slots: SCHEDULE_SLOTS,
       p_seat_count: 10,
     });
     expect(error).toBeNull();
@@ -371,6 +372,7 @@ describe("update_product", () => {
       p_timezone: "Europe/Helsinki",
       p_registration_opens_at: REGISTRATION_OPENS_AT,
       p_start_date: "2099-01-01",
+      p_schedule_slots: SCHEDULE_SLOTS,
     });
     expect(error?.code).toBe("23514"); // check_violation
     expect(error?.message).toMatch(/at least one translation/i);
@@ -392,6 +394,7 @@ describe("update_product", () => {
       p_timezone: "Europe/Helsinki",
       p_registration_opens_at: REGISTRATION_OPENS_AT,
       p_start_date: "2099-01-01",
+      p_schedule_slots: SCHEDULE_SLOTS,
     });
     // SQLSTATE P0002 — PL/pgSQL's `no_data_found` condition (the function
     // uses `USING ERRCODE = 'no_data_found'`, which maps to P0002, not the
@@ -431,6 +434,7 @@ describe("update_product", () => {
       p_timezone: "Europe/Helsinki",
       p_registration_opens_at: REGISTRATION_OPENS_AT,
       p_start_date: "2099-01-01",
+      p_schedule_slots: SCHEDULE_SLOTS,
       p_seat_count: 10,
     });
     expect(error).toBeNull();
@@ -484,6 +488,7 @@ describe("update_product", () => {
       p_timezone: "Europe/Helsinki",
       p_registration_opens_at: REGISTRATION_OPENS_AT,
       p_start_date: "2099-01-01",
+      p_schedule_slots: SCHEDULE_SLOTS,
       p_seat_count: 10,
       // fee → cents, volunteer → 0. The muni-only column is left unset (the
       // RPC defaults it to NULL); the muni round-trip lives in the muni test.
@@ -614,6 +619,7 @@ describe("update_product", () => {
       p_timezone: "Europe/Helsinki",
       p_registration_opens_at: REGISTRATION_OPENS_AT,
       p_start_date: "2099-01-01",
+      p_schedule_slots: SCHEDULE_SLOTS,
       p_seat_count: 10,
       p_tag: "neuroinclusive",
     });
@@ -655,6 +661,7 @@ describe("update_product", () => {
       p_timezone: "Europe/Helsinki",
       p_registration_opens_at: REGISTRATION_OPENS_AT,
       p_start_date: "2099-01-01",
+      p_schedule_slots: SCHEDULE_SLOTS,
       p_seat_count: 10,
       // p_tag deliberately absent.
     });
@@ -688,6 +695,7 @@ describe("update_product", () => {
       p_timezone: "Europe/Helsinki",
       p_registration_opens_at: REGISTRATION_OPENS_AT,
       p_start_date: "2099-01-01",
+      p_schedule_slots: SCHEDULE_SLOTS,
       p_seat_count: 10,
     };
   }
@@ -762,6 +770,7 @@ describe("update_product", () => {
       p_timezone: "Europe/Helsinki",
       p_registration_opens_at: REGISTRATION_OPENS_AT,
       p_start_date: "2099-01-01",
+      p_schedule_slots: SCHEDULE_SLOTS,
       p_seat_count: 10,
       p_region_lock_country: "FI",
     });
@@ -805,6 +814,7 @@ describe("update_product", () => {
       p_timezone: "Europe/Helsinki",
       p_registration_opens_at: REGISTRATION_OPENS_AT,
       p_start_date: "2099-01-01",
+      p_schedule_slots: SCHEDULE_SLOTS,
       p_seat_count: 10,
       // p_region_lock_country deliberately absent.
     });
@@ -841,6 +851,7 @@ describe("update_product", () => {
       p_timezone: "Europe/Helsinki",
       p_registration_opens_at: REGISTRATION_OPENS_AT,
       p_start_date: "2099-01-01",
+      p_schedule_slots: SCHEDULE_SLOTS,
       p_seat_count: 10,
       p_region_lock_country: "Finland",
     });
@@ -895,6 +906,7 @@ describe("update_product", () => {
       p_timezone: "Europe/Helsinki",
       p_registration_opens_at: REGISTRATION_OPENS_AT,
       p_start_date: "2099-01-01",
+      p_schedule_slots: SCHEDULE_SLOTS,
       p_seat_count: 10,
     };
   }
@@ -1066,6 +1078,7 @@ describe("update_product", () => {
         p_timezone: "Europe/Helsinki",
         p_registration_opens_at: REGISTRATION_OPENS_AT,
         p_start_date: "2099-01-01",
+        p_schedule_slots: SCHEDULE_SLOTS,
         p_seat_count: 10,
       };
     }
@@ -1179,14 +1192,14 @@ describe("update_product", () => {
      */
     async function freshWaitlistProduct(): Promise<void> {
       await deleteTestProducts(admin, [WAITLIST_PRODUCT_ID, DECOY_PRODUCT_ID]);
-      await createTestProduct(admin, {
+      await createTestProduct({
         id: WAITLIST_PRODUCT_ID,
         productType: "consumer_club",
         billingMode: "paid",
         seatCount: 10,
         waitlistEnabled: true,
       });
-      await createTestProduct(admin, {
+      await createTestProduct({
         id: DECOY_PRODUCT_ID,
         productType: "consumer_club",
         billingMode: "paid",
@@ -1263,6 +1276,7 @@ describe("update_product", () => {
         p_timezone: "Europe/Helsinki",
         p_registration_opens_at: REGISTRATION_OPENS_AT,
         p_start_date: "2099-01-01",
+        p_schedule_slots: SCHEDULE_SLOTS,
         p_seat_count: fields.seatCount,
         p_waitlist_enabled: fields.waitlistEnabled,
       });

@@ -109,13 +109,6 @@ describe("the schedule is the card's timing row", () => {
       ),
     );
   });
-
-  it("keeps a row for a product whose schedule is not set yet", () => {
-    // The one case with nothing to say, so the row says that rather than
-    // collapsing and taking a line off the card's height.
-    const html = cardHtml({ ...lockedRemoteCard, scheduleLines: [] });
-    expect(html).toContain(messages.activityCard.noSchedule);
-  });
 });
 
 describe("every card is the same height whatever its footer holds", () => {

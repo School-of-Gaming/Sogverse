@@ -1,3 +1,7 @@
+import {
+  mapScheduleSlots,
+  type ScheduleSlots,
+} from "@/lib/products/format-product-schedule";
 import { formatInTimeZone } from "date-fns-tz";
 import type {
   BrowseRowLocation,
@@ -1636,7 +1640,7 @@ function copyFor(
 function pickSchedule(productType: ProductType): {
   startDate: string;
   endDate: string;
-  scheduleSlots: { weekday: number; start_time: string; duration_minutes: number }[];
+  scheduleSlots: ScheduleSlots<{ weekday: number; start_time: string; duration_minutes: number }>;
 } {
   switch (productType) {
     case "consumer_club":
@@ -1656,7 +1660,7 @@ function pickSchedule(productType: ProductType): {
       return {
         startDate: "2026-02-23", // Mon
         endDate: "2026-03-06", // Fri, two weeks later
-        scheduleSlots: [0, 2, 4].map((weekday) => ({
+        scheduleSlots: mapScheduleSlots([0, 2, 4] as const, (weekday) => ({
           weekday,
           start_time: "10:00:00",
           duration_minutes: 240,

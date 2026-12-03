@@ -79,10 +79,10 @@ describe("get_my_participation_subscription_states", () => {
   beforeAll(async () => {
     admin = createAdminTestClient();
     await deleteTestProducts(admin, ALL_TEST_PRODUCTS);
-    await createTestProduct(admin, { id: PRODUCT_PAST_DUE, seatCount: 5 });
-    await createTestProduct(admin, { id: PRODUCT_ACTIVE, seatCount: 5 });
-    await createTestProduct(admin, { id: PRODUCT_OTHER_FAMILY, seatCount: 5 });
-    await createTestProduct(admin, { id: PRODUCT_CANCELING, seatCount: 5 });
+    await createTestProduct({ id: PRODUCT_PAST_DUE, seatCount: 5 });
+    await createTestProduct({ id: PRODUCT_ACTIVE, seatCount: 5 });
+    await createTestProduct({ id: PRODUCT_OTHER_FAMILY, seatCount: 5 });
+    await createTestProduct({ id: PRODUCT_CANCELING, seatCount: 5 });
 
     // Ours, past_due — must surface for both CUSTOMER and GAMER.
     pastDueParticipationId = await seedParticipation(

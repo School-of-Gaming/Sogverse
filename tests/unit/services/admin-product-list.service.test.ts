@@ -35,11 +35,15 @@ const NO_FILTERS: AdminProductListFilters = {
   municipalityId: null,
 };
 
-/** Rows carrying only what a cursor is derived from; the read passes them through. */
+/**
+ * Rows carrying only what a cursor is derived from, and the one slot every
+ * saved product has; the read passes them through.
+ */
 function listRows(count: number) {
   return Array.from({ length: count }, (_, i) => ({
     id: `product-${i}`,
     created_at: `2026-01-0${(i % 9) + 1}T00:00:00.000Z`,
+    schedule_slots: [{ weekday: 0, start_time: "16:00:00", duration_minutes: 90 }],
   }));
 }
 

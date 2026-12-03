@@ -26,8 +26,8 @@ import {
 } from "./helpers";
 import { TEST_CREDENTIALS, TEST_IDS } from "./constants";
 import {
-  createScheduleSlot,
   createTestProduct,
+  everyWeekday,
   deleteTestProducts,
   eraseParticipations,
 } from "./product-helpers";
@@ -185,10 +185,13 @@ describe("gedu session feed", () => {
     await deleteTestProducts(admin, ALL_PRODUCTS);
 
     for (const id of ALL_PRODUCTS) {
-      await createTestProduct(admin, {
+      await createTestProduct({
         id,
         seatCount: null,
         startDate: utcDayOffset(DB_NOW, -30),
+        // Every weekday, so any date in the run is a legal session date and the
+        // tests can talk about "yesterday" without hunting for a matching one.
+        slots: everyWeekday(SLOT_START, SLOT_MINUTES),
       });
       await admin.from("product_translations").insert({
         product_id: id,
@@ -196,15 +199,6 @@ describe("gedu session feed", () => {
         name: "Session feed fixture",
         short_description: "Seeded by gedu-session-feed.test.ts",
       });
-      // Every weekday, so any date in the run is a legal session date and the
-      // tests can talk about "yesterday" without hunting for a matching one.
-      for (let weekday = 0; weekday < 7; weekday++) {
-        await createScheduleSlot(admin, id, {
-          weekday,
-          startTime: SLOT_START,
-          durationMinutes: SLOT_MINUTES,
-        });
-      }
     }
 
     // PRODUCT_SITE is the in-person one: it is the only way to exercise the

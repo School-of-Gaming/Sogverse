@@ -32,6 +32,9 @@ const CONSENT_PRIVACY = "roblox-privacy-policy";
 // Only booking judges when registration opens, and nothing here books, so it
 // is data: a fixed instant rather than a clock read.
 const REGISTRATION_OPENS_AT = "2020-01-01T00:00:00Z";
+// Every product has at least one weekly slot, and the RPC refuses a create
+// without one; no case here is about which.
+const SCHEDULE_SLOTS = [{ weekday: 1, start_time: "16:00", duration_minutes: 60 }];
 
 /**
  * The Fennoa invoice customer this file points a municipality club at.
@@ -175,6 +178,7 @@ describe("create_product", () => {
       p_delivery_mode: "online",
       p_timezone: "Europe/Helsinki",
       p_registration_opens_at: REGISTRATION_OPENS_AT,
+      p_schedule_slots: SCHEDULE_SLOTS,
       p_start_date: "2099-01-01",
       p_for_gamers: true,
       p_for_parents: false,
@@ -323,6 +327,7 @@ describe("create_product", () => {
       p_delivery_mode: "online",
       p_timezone: "Europe/Helsinki",
       p_registration_opens_at: REGISTRATION_OPENS_AT,
+      p_schedule_slots: SCHEDULE_SLOTS,
       p_start_date: "2099-01-01",
       p_for_gamers: true,
       p_for_parents: false,
@@ -359,6 +364,7 @@ describe("create_product", () => {
       p_delivery_mode: "online",
       p_timezone: "Europe/Helsinki",
       p_registration_opens_at: REGISTRATION_OPENS_AT,
+      p_schedule_slots: SCHEDULE_SLOTS,
       p_start_date: "2099-06-01",
       p_end_date: "2099-06-05",
       p_for_gamers: true,
@@ -392,6 +398,7 @@ describe("create_product", () => {
       p_location_id: TEST_IDS.LOCATION_MUNICIPALITY,
       p_timezone: "Europe/Helsinki",
       p_registration_opens_at: REGISTRATION_OPENS_AT,
+      p_schedule_slots: SCHEDULE_SLOTS,
       p_for_gamers: true,
       p_for_parents: false,
       p_min_age: 7,
@@ -448,6 +455,7 @@ describe("create_product", () => {
       p_delivery_mode: "online",
       p_timezone: "Europe/Helsinki",
       p_registration_opens_at: REGISTRATION_OPENS_AT,
+      p_schedule_slots: SCHEDULE_SLOTS,
       p_start_date: "2099-01-01",
       p_for_gamers: true,
       p_for_parents: false,
@@ -479,6 +487,7 @@ describe("create_product", () => {
       p_delivery_mode: "online",
       p_timezone: "Europe/Helsinki",
       p_registration_opens_at: REGISTRATION_OPENS_AT,
+      p_schedule_slots: SCHEDULE_SLOTS,
       p_start_date: "2099-01-01",
       p_for_gamers: true,
       p_for_parents: false,
@@ -523,6 +532,7 @@ describe("create_product", () => {
         p_delivery_mode: "online",
         p_timezone: "Europe/Helsinki",
         p_registration_opens_at: REGISTRATION_OPENS_AT,
+        p_schedule_slots: SCHEDULE_SLOTS,
         p_start_date: "2099-01-01",
         p_for_gamers: true,
         p_for_parents: false,
@@ -708,6 +718,7 @@ describe("create_product", () => {
       p_delivery_mode: "online",
       p_timezone: "Europe/Helsinki",
       p_registration_opens_at: REGISTRATION_OPENS_AT,
+      p_schedule_slots: SCHEDULE_SLOTS,
       p_start_date: "2099-01-01",
       p_for_gamers: true,
       p_for_parents: false,

@@ -13,6 +13,7 @@ import {
 // beside them, in the shared module's test.
 import { runEndedOn, runLiveness } from "@/lib/product-run";
 import { INERT_HREF } from "@/lib/constants/routes";
+import { mapScheduleSlots } from "@/lib/products/format-product-schedule";
 import { geduSeatHrefs } from "@/components/gedu/gedu-seat-rows";
 import { planSessions } from "../../mocks/planned-sessions";
 
@@ -44,18 +45,18 @@ function row(over: {
   siteName?: string | null;
   slots?: GeduAssignmentRow["slots"];
   cancelledDates?: string[];
+  /** Nothing left in the plan — a run whose last session has already happened. */
+  nothingPlannedAhead?: boolean;
 }): GeduAssignmentRow {
   const startDate = over.startDate ?? "2025-01-06";
   const endDate = over.endDate ?? null;
-  const slots =
-    over.slots ??
-    [
-      {
-        weekday: over.weekday ?? 0,
-        startTime: over.startTime ?? "16:30",
-        durationMinutes: over.durationMinutes ?? 90,
-      },
-    ];
+  const slots: GeduAssignmentRow["slots"] = over.slots ?? [
+    {
+      weekday: over.weekday ?? 0,
+      startTime: over.startTime ?? "16:30",
+      durationMinutes: over.durationMinutes ?? 90,
+    },
+  ];
   const cancelled = new Set(over.cancelledDates ?? []);
   return {
     product: {
@@ -76,13 +77,15 @@ function row(over: {
     // card's, and a live substitution is its own small card keyed to one date.
     kind: "assignment",
     substitutionDate: null,
-    upcomingSessions: planSessions({
-      timezone: TZ,
-      slots,
-      startDate,
-      endDate: endDate ?? PLAN_THROUGH,
-      now: new Date(),
-    }).map((session) => ({ ...session, cancelled: cancelled.has(session.date) })),
+    upcomingSessions: over.nothingPlannedAhead
+      ? []
+      : planSessions({
+          timezone: TZ,
+          slots,
+          startDate,
+          endDate: endDate ?? PLAN_THROUGH,
+          now: new Date(),
+        }).map((session) => ({ ...session, cancelled: cancelled.has(session.date) })),
     substitutionCancelled: false,
     substitutionStartsAt: null,
     substitutionEndsAt: null,
@@ -140,7 +143,7 @@ describe("rollUpGeduAssignments", () => {
         row({
           id: "camp",
           name: "Builders Camp",
-          slots: [0, 1, 2, 3, 4].map((weekday) => ({
+          slots: mapScheduleSlots([0, 1, 2, 3, 4] as const, (weekday) => ({
             weekday,
             startTime: "10:00",
             durationMinutes: 180,
@@ -306,9 +309,9 @@ describe("rollUpGeduAssignments", () => {
     expect(runEndedOn(summaries[0], now)).toBeNull();
   });
 
-  it("reports no next session for an assignment with no slots", () => {
+  it("reports no next session for an assignment with nothing planned ahead", () => {
     const summaries = rollUp(
-      [row({ id: "empty", name: "Unscheduled Club", slots: [] })],
+      [row({ id: "empty", name: "Unscheduled Club", nothingPlannedAhead: true })],
       now,
     );
     expect(summaries[0].nextSessionStart).toBeNull();
@@ -330,7 +333,7 @@ describe("rollUpGeduAssignments", () => {
   it("sinks assignments with nothing scheduled to the bottom", () => {
     const summaries = rollUp(
       [
-        row({ id: "none", name: "Unscheduled", slots: [] }),
+        row({ id: "none", name: "Unscheduled", nothingPlannedAhead: true }),
         row({ id: "mon", name: "Monday", weekday: 0 }),
       ],
       now,
@@ -371,7 +374,7 @@ describe("rollUpGeduAssignments", () => {
           startDate: "2025-06-02",
           endDate: "2025-06-13",
         }),
-        row({ id: "none", name: "Unscheduled", slots: [] }),
+        row({ id: "none", name: "Unscheduled", nothingPlannedAhead: true }),
       ],
       now,
     );

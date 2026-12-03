@@ -642,8 +642,6 @@ function buildComingUp(
   };
 
   for (const product of products) {
-    if (product.start_date === null) continue;
-
     if (product.end_date === product.start_date) {
       if (inHorizon(product.start_date)) add(product.start_date, "runs", product);
       continue;

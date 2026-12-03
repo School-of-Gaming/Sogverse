@@ -55,19 +55,19 @@ describe("bookings", () => {
     );
 
     await deleteTestProducts(admin, ALL_PRODUCTS);
-    await createTestProduct(admin, { id: PAID_CLUB, seatCount: 5 });
-    await createTestProduct(admin, {
+    await createTestProduct({ id: PAID_CLUB, seatCount: 5 });
+    await createTestProduct({
       id: PAID_CAMP,
       seatCount: 5,
       productType: "camp",
       endDate: "2099-12-31",
     });
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: FREE_CLUB,
       seatCount: 5,
       billingMode: "free",
     });
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: MUNI_CLUB,
       seatCount: 5,
       billingMode: "external_contract",
@@ -75,7 +75,7 @@ describe("bookings", () => {
       locationId: TEST_IDS.LOCATION_MUNICIPALITY,
       endDate: "2099-12-31",
     });
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: WAITLIST_CLUB,
       seatCount: 1,
       waitlistEnabled: true,

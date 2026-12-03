@@ -560,26 +560,14 @@ describe("templateRegistry render()", () => {
     describe("its `none` tokens", () => {
       const untouched = untouchedParams(templateRegistry.productConfirmation);
 
-      it("sends the plain mail, with no file and no text body, for `none` slots", () => {
-        const { html, text, attachments } = templateRegistry.productConfirmation.render(
-          { ...untouched, slots: "none" },
-          t,
-          "en",
-        );
-
-        expect(html).not.toContain("Session times");
-        expect(text).toBeUndefined();
-        expect(attachments).toBeUndefined();
-      });
-
       it("takes the token however it was cased or spaced", () => {
         const { attachments } = templateRegistry.productConfirmation.render(
-          { ...untouched, slots: "  NONE " },
+          { ...untouched, endDate: "  NONE " },
           t,
           "en",
         );
 
-        expect(attachments).toBeUndefined();
+        expect(attachments?.[0].text).not.toContain("UNTIL=");
       });
 
       /**
@@ -666,45 +654,6 @@ describe("templateRegistry render()", () => {
       expect(html).toContain("Schedule");
       expect(html).toContain("Language");
     });
-  });
-});
-
-/**
- * The same token design, on the other template that took it: a product with no
- * schedule to state drops the row rather than printing an empty one.
- *
- * It is here rather than in the product confirmation's own `none` block because
- * that block is scoped to one template — but it is the same rule, and the
- * `not.toContain("none")` is the same load-bearing half: a resolver that took
- * the token as content would put the word into a fact table staff read as data.
- */
-describe("templateRegistry seatOfferStaff", () => {
-  let t: EmailTranslator;
-
-  beforeAll(async () => {
-    t = await getEmailTranslator("en");
-  });
-
-  it("drops the schedule row for a `none` schedule line", () => {
-    const render = (typed: Record<string, string> = {}) =>
-      templateRegistry.seatOfferStaff.render(
-        untouchedParams(templateRegistry.seatOfferStaff, typed),
-        t,
-        "en",
-      ).html;
-
-    const withSchedule = render();
-    const without = render({ productSchedule: "none" });
-
-    expect(withSchedule).toContain("Tue 16:00, Thu 16:00 (Europe/Helsinki)");
-    expect(withSchedule).toContain(t("seatOfferStaff.schedule"));
-    expect(without).not.toContain("Tue 16:00");
-    expect(without).not.toContain(t("seatOfferStaff.schedule"));
-    // The token as a *cell's* content, rather than the bare word: an email's
-    // inline CSS is full of `none` and a plain search would answer about that.
-    expect(without).not.toMatch(/>\s*none\s*</);
-    // Every other row is still there — only the schedule answered the token.
-    expect(without).toContain("Minecraft 101");
   });
 });
 

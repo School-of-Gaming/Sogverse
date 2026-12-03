@@ -41,6 +41,11 @@ import {
 } from "./seat-offer.contracts";
 import type { PlannedSession } from "@/lib/planned-sessions";
 import {
+  mapScheduleSlots,
+  requireScheduleSlots,
+  type ScheduleSlots,
+} from "@/lib/products/format-product-schedule";
+import {
   productVoiceRoom,
   type ProductVoiceRoom,
 } from "@/lib/products/voice-room";
@@ -104,7 +109,7 @@ export interface MyUpcomingSessionRow {
      * Inclusive start date in the product's local calendar (YYYY-MM-DD). Read
      * by the schedule sentence, which anchors a dated run's slots to it.
      */
-    startDate: string | null;
+    startDate: string;
     /**
      * Inclusive end date in the product's local calendar (YYYY-MM-DD), null
      * for ongoing clubs. Read by the schedule sentence and by whether the run
@@ -182,7 +187,7 @@ export interface MyUpcomingSessionRow {
    * The product's weekly slots, for the schedule sentence alone: which
    * sessions are planned comes from `plan`, never from walking these.
    */
-  slots: Array<{
+  slots: ScheduleSlots<{
     weekday: number;
     startTime: string;
     durationMinutes: number;
@@ -261,12 +266,11 @@ export interface MyWaitlistRow {
     /** The zone the slot times below are wall-clock times **in**. */
     timezone: string;
     /**
-     * Inclusive start date in the product's local calendar (YYYY-MM-DD), or
-     * null on an open-ended club. The schedule formatter anchors a camp's slots
-     * to their first in-range date from this, so a dated run with no start date
-     * renders as "no schedule set yet" rather than as a wrong one.
+     * Inclusive start date in the product's local calendar (YYYY-MM-DD). The
+     * schedule formatter anchors a camp's slots to their first in-range date
+     * from this.
      */
-    startDate: string | null;
+    startDate: string;
     /** Inclusive end date in the product's local calendar, null when open-ended. */
     endDate: string | null;
     /**
@@ -289,7 +293,7 @@ export interface MyWaitlistRow {
     translations: ProductTranslation[];
   };
   /** The product's weekly slots, for the schedule sentence. */
-  slots: Array<{
+  slots: ScheduleSlots<{
     weekday: number;
     startTime: string;
     durationMinutes: number;
@@ -1151,7 +1155,7 @@ function toMyUpcomingSessionRow(
     groupJoinedAt:
       row.group_joined_at === null ? null : new Date(row.group_joined_at),
     endedAt: row.ended_at === null ? null : new Date(row.ended_at),
-    slots: product.schedule_slots.map((s) => ({
+    slots: mapScheduleSlots(requireScheduleSlots(product.schedule_slots), (s) => ({
       weekday: s.weekday,
       startTime: s.start_time,
       durationMinutes: s.duration_minutes,
@@ -1181,7 +1185,7 @@ function toMyWaitlistRow(
       voiceRoom: productVoiceRoom(product, product.product_translations),
       translations: product.product_translations,
     },
-    slots: product.schedule_slots.map((s) => ({
+    slots: mapScheduleSlots(requireScheduleSlots(product.schedule_slots), (s) => ({
       weekday: s.weekday,
       startTime: s.start_time,
       durationMinutes: s.duration_minutes,

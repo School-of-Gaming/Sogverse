@@ -145,7 +145,7 @@ describe("gamer photo consents", () => {
 
     // Published, so `can_read_product` is true for everybody including anon —
     // which is the state a shop page is read in.
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: PRODUCT_PUBLISHED,
       isVisible: true,
       seatCount: null,
@@ -154,14 +154,14 @@ describe("gamer photo consents", () => {
     // to close a read, on one product. Its ask set is seeded identically to the
     // published one's, so a difference in what comes back could only be the
     // predicate, and there is no longer a difference to find.
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: PRODUCT_FINISHED,
       endDate: FINISHED_END,
       isVisible: false,
       seatCount: null,
     });
     // The club whose roster the gedu arm of the read policy is asserted on.
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: PRODUCT_TAUGHT,
       startDate: "2026-01-12",
       isVisible: true,

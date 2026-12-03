@@ -244,9 +244,9 @@ function translations(name: string): ProductTranslation[] {
 }
 
 /**
- * Where a fixture's plan starts when its product states no start date: well
- * before any seat stamp a case uses, as the database's span reaches back to the
- * day the seat became the family's.
+ * Where a fixture's product starts, and so its plan: well before any seat
+ * stamp a case uses, as the database's span reaches back to the day the seat
+ * became the family's.
  */
 const PLAN_FROM = "2025-10-01";
 
@@ -268,7 +268,7 @@ function sessionRow(
     type: "consumer_club",
     topic: "minecraft_java",
     timezone: PRODUCT_TZ,
-    startDate: null,
+    startDate: PLAN_FROM,
     endDate: null,
     deliveryMode: "online",
     voiceRoom: { mode: "sogverse" },
@@ -281,7 +281,7 @@ function sessionRow(
   const plan = planSessions({
     timezone: product.timezone,
     slots,
-    startDate: product.startDate ?? PLAN_FROM,
+    startDate: product.startDate,
     endDate: product.endDate,
     now: NOW,
   }).map((session) =>
@@ -319,7 +319,7 @@ function waitlistRow(
       type: "consumer_club",
       topic: "fortnite",
       timezone: PRODUCT_TZ,
-      startDate: null,
+      startDate: PLAN_FROM,
       endDate: null,
       deliveryMode: "online",
       voiceRoom: { mode: "sogverse" },
@@ -1266,7 +1266,7 @@ describe("toFamilyEnrollments — the prep window on a row", () => {
     const summary = mapOne({
       sessionRows: [
         sessionRow({
-          product: { type: "camp" },
+          product: { type: "camp", endDate: "2026-02-27" },
           slots: [
             { weekday: 0, startTime: "17:00", durationMinutes: 90 },
             { weekday: 2, startTime: "17:00", durationMinutes: 90 },

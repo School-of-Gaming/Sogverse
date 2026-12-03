@@ -1046,9 +1046,9 @@ describe("landing pages", () => {
 
     beforeAll(async () => {
       await deleteTestProducts(admin, [LISTED, UNLISTED, ENDED]);
-      await createTestProduct(admin, { id: LISTED, seatCount: null });
-      await createTestProduct(admin, { id: UNLISTED, seatCount: null, isVisible: false });
-      await createTestProduct(admin, {
+      await createTestProduct({ id: LISTED, seatCount: null });
+      await createTestProduct({ id: UNLISTED, seatCount: null, isVisible: false });
+      await createTestProduct({
         id: ENDED,
         seatCount: null,
         startDate: "2025-01-06",
@@ -1126,7 +1126,7 @@ describe("landing pages", () => {
     it("checks only the picks a save adds, so a pick gone since never blocks the page's other writes", async () => {
       await reseed();
       // A minted id, so no fixture range is spent on a product deleted mid-case.
-      const doomed = await createTestProduct(admin, { seatCount: null });
+      const doomed = await createTestProduct({ seatCount: null });
       try {
         await service.saveStructure(PAGE_A, [...withPicks([doomed, LISTED]), aside(PIC_A)]);
         await deleteTestProducts(admin, [doomed]);
@@ -1170,14 +1170,14 @@ describe("landing pages", () => {
     it("shows a listed municipality club like any other pick, and reports an unlisted one as unlisted", async () => {
       await reseed();
       // Minted ids, so no fixture range is spent on them.
-      const club = await createTestProduct(admin, {
+      const club = await createTestProduct({
         seatCount: null,
         productType: "municipality_club",
         billingMode: "external_contract",
         locationId: TEST_IDS.LOCATION_MUNICIPALITY,
         endDate: "2099-05-31",
       });
-      const hidden = await createTestProduct(admin, {
+      const hidden = await createTestProduct({
         seatCount: null,
         productType: "municipality_club",
         billingMode: "external_contract",
@@ -2061,7 +2061,7 @@ describe("landing pages", () => {
 
     beforeAll(async () => {
       await deleteTestProducts(admin, [PICKED]);
-      await createTestProduct(admin, { id: PICKED, seatCount: null });
+      await createTestProduct({ id: PICKED, seatCount: null });
       const { error } = await admin.from("testimonials").insert({ id: TESTIMONIAL });
       expect(error).toBeNull();
       const words = await admin

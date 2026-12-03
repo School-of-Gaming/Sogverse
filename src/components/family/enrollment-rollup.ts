@@ -1,7 +1,9 @@
 import { formatInTimeZone } from "date-fns-tz";
 import {
   formatProductSchedule,
+  mapScheduleSlots,
   scheduleCardLines,
+  type ScheduleSlots,
 } from "@/lib/products/format-product-schedule";
 import { INERT_HREF, ROUTES } from "@/lib/constants/routes";
 import { formattingLocale, type SupportedLocale } from "@/lib/constants/locales";
@@ -88,8 +90,8 @@ export interface FamilyEnrollmentSummary {
    * **The end travels, not an is-it-open boolean**, because the card holds the
    * live clock and the summary does not: a window closing while a page is open
    * has to close on the card too. `null` means no end — a seat nobody has been
-   * placed in yet, or a product with nothing on its schedule — and there the
-   * offer stands until the family says they are ready.
+   * placed in yet, or a run with no session left ahead — and there the offer
+   * stands until the family says they are ready.
    */
   prepWindowEnd: Date | null;
   /**
@@ -194,7 +196,7 @@ export interface FamilyEnrollmentSummary {
   /**
    * The product's schedule in words ("Mondays 16:30–18:00"), from the shared
    * product-schedule formatter, so a family reads the same sentence the public
-   * product page shows them. Empty when the product has no slots yet.
+   * product page shows them.
    */
   scheduleLines: readonly string[];
 }
@@ -267,10 +269,9 @@ export const TOPIC_PREP_WINDOW_SESSIONS = 2;
  * - exactly one ahead → the end of that one, which is what a single-afternoon
  *   event has and all it could ever have;
  * - none ahead → **`null`, meaning no end at all.** A seat nobody has been
- *   placed in yet and a product with nothing on its schedule both land here,
- *   and both are a family with the whole setup ahead of them and no date to
- *   measure it against. Closing the offer on them would withhold the guide from
- *   precisely the reader it is written for.
+ *   placed in yet lands here, a family with the whole setup ahead of them and
+ *   no date to measure it against. Closing the offer on them would withhold
+ *   the guide from precisely the reader it is written for.
  *
  * Takes the occurrences rather than fetching them, so the same rule serves the
  * live roll-up and a fixture. They are expected soonest-first, which is the
@@ -1004,10 +1005,10 @@ function waitlistSummary(
 function scheduleLinesFor(
   product: {
     type: ProductType;
-    startDate: string | null;
+    startDate: string;
     endDate: string | null;
     timezone: string;
-    slots: readonly { weekday: number; startTime: string; durationMinutes: number }[];
+    slots: ScheduleSlots<{ weekday: number; startTime: string; durationMinutes: number }>;
   },
   { locale, timeZone, now }: { locale: SupportedLocale; timeZone: string; now: Date },
 ): string[] {
@@ -1018,7 +1019,7 @@ function scheduleLinesFor(
         start_date: product.startDate,
         end_date: product.endDate,
         timezone: product.timezone,
-        schedule_slots: product.slots.map((slot) => ({
+        schedule_slots: mapScheduleSlots(product.slots, (slot) => ({
           weekday: slot.weekday,
           start_time: slot.startTime,
           duration_minutes: slot.durationMinutes,

@@ -1,3 +1,4 @@
+import { mapScheduleSlots } from "@/lib/products/format-product-schedule";
 import { formatInTimeZone, fromZonedTime, toZonedTime } from "date-fns-tz";
 import {
   CLUB_FUTURE_SPECS,
@@ -264,8 +265,8 @@ const ASSIGNED_GROUP_GEDUS: readonly StaffingAssignment[] = [
 ];
 
 /** A camp's five weekday slots; a club's single weekly one. */
-const CLUB_SLOTS = [{ weekday: 0, start_time: "16:30", duration_minutes: 90 }];
-const CAMP_SLOTS = [0, 1, 2, 3, 4].map((weekday) => ({
+const CLUB_SLOTS = [{ weekday: 0, start_time: "16:30", duration_minutes: 90 }] as const;
+const CAMP_SLOTS = mapScheduleSlots([0, 1, 2, 3, 4] as const, (weekday) => ({
   weekday,
   start_time: "10:00",
   duration_minutes: 180,

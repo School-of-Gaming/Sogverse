@@ -29,7 +29,7 @@ describe("ProductsService.listVisibleByTypes", () => {
     return {
       start_date: "2026-01-01",
       timezone: "Europe/Helsinki",
-      schedule_slots: [],
+      schedule_slots: [{ weekday: 3, start_time: "16:00:00" }],
       ...overrides,
     };
   }

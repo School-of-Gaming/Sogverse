@@ -162,17 +162,17 @@ describe("admin_move_participation", () => {
     // Uncapped on purpose: the cap is deliberately NOT enforced by this RPC, so
     // a fixture that could hit one would be asserting on a rule that is not
     // there.
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: CLUB_A,
       productType: "consumer_club",
       seatCount: null,
     });
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: CLUB_B,
       productType: "consumer_club",
       seatCount: null,
     });
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: FREE_CLUB,
       productType: "consumer_club",
       billingMode: "free",

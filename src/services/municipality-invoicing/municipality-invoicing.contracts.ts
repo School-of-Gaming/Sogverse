@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { SAVED_PRODUCT_SLOTS } from "@/lib/products/format-product-schedule";
 import { holidayBreakRows } from "@/lib/holiday-breaks";
 import { Constants } from "@/types";
 // The one definition of a Fennoa customer, imported rather than restated: the
@@ -114,7 +115,7 @@ export const municipalityInvoicingClub = z.object({
   end_date: z.string(),
   municipality_fee_cents: z.number().nullable(),
   product_translations: z.array(productName),
-  schedule_slots: z.array(municipalityInvoicingScheduleSlot),
+  schedule_slots: z.array(municipalityInvoicingScheduleSlot).nonempty(SAVED_PRODUCT_SLOTS).readonly(),
   /**
    * The dates the club was due to meet: its planned session dates inside the
    * month, already clipped to its term, one per date, ascending — the

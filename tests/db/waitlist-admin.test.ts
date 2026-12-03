@@ -65,7 +65,7 @@ describe("waitlist — admin read + promote/demote + self position", () => {
     );
 
     await deleteTestProducts(admin, [PRODUCT_MUNI, PRODUCT_FREE_CLUB]);
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: PRODUCT_MUNI,
       productType: "municipality_club",
       billingMode: "external_contract",
@@ -74,7 +74,7 @@ describe("waitlist — admin read + promote/demote + self position", () => {
       seatCount: 1,
       waitlistEnabled: true,
     });
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: PRODUCT_FREE_CLUB,
       productType: "consumer_club",
       billingMode: "free",

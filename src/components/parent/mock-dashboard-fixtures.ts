@@ -1,3 +1,4 @@
+import { mapScheduleSlots } from "@/lib/products/format-product-schedule";
 import { sortFamilyEnrollments } from "@/components/family/enrollment-rollup";
 import {
   FIXTURE_TIMEZONE,
@@ -289,7 +290,7 @@ export function buildParentDashboardFixture(
               // steps (School of Gaming brings the machines) and its button
               // sits under the site line, where a Join never was.
               topic: "roblox_studio",
-              slots: [0, 1, 2, 3, 4].map((weekday) => ({
+              slots: mapScheduleSlots([0, 1, 2, 3, 4] as const, (weekday) => ({
                 weekday,
                 startTime: "10:00",
                 durationMinutes: 180,
@@ -356,7 +357,7 @@ export function buildParentDashboardFixture(
               // that is over: a finished card offers nothing to get ready for,
               // and the pair is what shows that.
               topic: "roblox_studio",
-              slots: [0, 1, 2, 3, 4].map((weekday) => ({
+              slots: mapScheduleSlots([0, 1, 2, 3, 4] as const, (weekday) => ({
                 weekday,
                 startTime: "10:00",
                 durationMinutes: 180,

@@ -17,7 +17,6 @@ import {
 } from "./helpers";
 import { TEST_IDS } from "./constants";
 import {
-  createScheduleSlot,
   createTestProduct,
   deleteTestProducts,
   type ProductOptions,
@@ -109,14 +108,7 @@ describe("the session plan", () => {
     options: ProductOptions,
     slots: SlotShape[],
   ): Promise<void> {
-    await createTestProduct(admin, { id, ...options });
-    for (const slot of slots) {
-      await createScheduleSlot(admin, id, {
-        weekday: slot.weekday,
-        startTime: slot.startTime,
-        durationMinutes: slot.durationMinutes,
-      });
-    }
+    await createTestProduct({ id, ...options, slots });
   }
 
   async function plan(product: string, from: string, to: string) {

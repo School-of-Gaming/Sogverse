@@ -5,8 +5,8 @@ import { myPlannedSessions } from "@/services/participations/participations.cont
 import { createAdminTestClient, createAuthenticatedClient, dbNow, utcDayOffset } from "./helpers";
 import { TEST_CREDENTIALS, TEST_IDS } from "./constants";
 import {
-  createScheduleSlot,
   createTestProduct,
+  everyWeekday,
   deleteTestProducts,
 } from "./product-helpers";
 
@@ -90,28 +90,18 @@ describe("get_my_planned_sessions", () => {
 
     await deleteTestProducts(admin, ALL_PRODUCTS);
 
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: DAILY,
       seatCount: null,
       startDate: utcDayOffset(DB_NOW, -30),
+      slots: everyWeekday("23:00", 60),
     });
-    for (let weekday = 0; weekday < 7; weekday++) {
-      await createScheduleSlot(admin, DAILY, {
-        weekday,
-        startTime: "23:00",
-        durationMinutes: 60,
-      });
-    }
 
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: WEEKLY,
       seatCount: null,
       startDate: utcDayOffset(DB_NOW, -30),
-    });
-    await createScheduleSlot(admin, WEEKLY, {
-      weekday: weekdayOf(TOMORROW),
-      startTime: "23:00",
-      durationMinutes: 60,
+      slots: [{ weekday: weekdayOf(TOMORROW), startTime: "23:00", durationMinutes: 60 }],
     });
 
     const groups = await admin.from("product_groups").insert([

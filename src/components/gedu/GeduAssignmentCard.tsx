@@ -181,11 +181,8 @@ interface GeduAssignmentCardProps {
  * whose last day was behind it read as the anomaly state — a "no session"
  * line where every other card named a date — when in fact it is the ordinary
  * and permanent end of a perfectly normal run. The row answers what the
- * *product* meets like, which a finished run still has an answer to, and the
- * fallback beneath it ("No schedule set yet", the same line the family card
- * shows) now belongs only to the card that genuinely has nothing to say: a
- * product with no slots on it yet. Two things change on a finished card, and
- * both are subtractions:
+ * *product* meets like, which a finished run still has an answer to. Two
+ * things change on a finished card, and both are subtractions:
  *
  * - **The type label, name, group and schedule all drop a tone.** A gedu sweeping
  *   this page is looking for what is still running, and the finished runs have
@@ -385,23 +382,16 @@ export function GeduAssignmentCard({
               locked Join names it ("Opens Thu 12 Feb at 17:00"), and on a live
               one the badge in the corner says it is happening now.
 
-              **The row is always here**, and holds the "nothing scheduled" line
-              on a product with no slots yet, so the card cannot lose a row to a
-              missing schedule. That is not a reserved space — a schedule is a
-              fact every product has an answer to, and "none set" is the answer
-              for a product still being put together. */}
+              **The row is always here**, because every product has a
+              schedule. */}
           <div className="flex min-w-0 items-start gap-1.5 text-sm text-muted-foreground">
             <CalendarClock className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
             <span className="min-w-0">
-              {scheduleLines.length > 0 ? (
-                scheduleLines.map((line) => (
-                  <span key={line} className="block tabular-nums">
-                    {line}
-                  </span>
-                ))
-              ) : (
-                <span className="block">{c("noSchedule")}</span>
-              )}
+              {scheduleLines.map((line) => (
+                <span key={line} className="block tabular-nums">
+                  {line}
+                </span>
+              ))}
             </span>
           </div>
 

@@ -105,7 +105,7 @@ describe("automatic placement into a single group", () => {
     // to build three times over. seatCount null so no case can be answered by
     // the seat cap instead of by the placement rule.
     for (const id of [FREE_ONE_GROUP, FREE_NO_GROUPS, FREE_TWO_GROUPS]) {
-      await createTestProduct(admin, {
+      await createTestProduct({
         id,
         productType: "consumer_club",
         billingMode: "free",
@@ -113,7 +113,7 @@ describe("automatic placement into a single group", () => {
       });
     }
 
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: MUNI_ONE_GROUP,
       productType: "municipality_club",
       billingMode: "external_contract",
@@ -124,7 +124,7 @@ describe("automatic placement into a single group", () => {
 
     // The same free club, capped at a single seat: the one product here whose
     // seat cap can be reached, so it is where "the cap answers first" is asked.
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: CAPPED_FREE_ONE_GROUP,
       productType: "consumer_club",
       billingMode: "free",
@@ -134,7 +134,7 @@ describe("automatic placement into a single group", () => {
     // Paid, and comp-enrollable: the refusal in admin_enroll_participant is the
     // pair (consumer_club, paid), so a paid CAMP is the product that reaches
     // the INSERT while still having money on its seat.
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: PAID_CAMP_ONE_GROUP,
       productType: "camp",
       billingMode: "paid",

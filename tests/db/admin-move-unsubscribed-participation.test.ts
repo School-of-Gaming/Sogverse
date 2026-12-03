@@ -145,32 +145,32 @@ describe("admin_move_unsubscribed_participation", () => {
 
     await deleteTestProducts(admin, ALL_PRODUCTS);
     // Uncapped: the seat cap is deliberately not enforced by this RPC.
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: SOURCE,
       billingMode: "free",
       forParents: true,
       seatCount: null,
     });
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: FREE_TARGET,
       billingMode: "free",
       forParents: true,
       seatCount: null,
     });
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: PAID_CAMP,
       productType: "camp",
       billingMode: "paid",
       endDate: "2099-12-31",
       seatCount: null,
     });
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: SUBSCRIPTION_CLUB,
       productType: "consumer_club",
       billingMode: "paid",
       seatCount: null,
     });
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: PARENTS_ONLY,
       productType: "camp",
       billingMode: "free",

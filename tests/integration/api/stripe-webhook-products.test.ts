@@ -380,21 +380,26 @@ function mockAdmin(opts: AdminMockOptions = {}) {
           eq: () => ({
             // Two reads end here: the product with its translations, and the
             // confirmation mail's second read — the schedule and the site its
-            // calendar invitation would be composed from. No slots there on
-            // purpose — what this file covers about that mail is which webhook
-            // outcome sends it and to whom, and a fixture schedule would put a
-            // calendar document nobody asserts on into every render.
+            // calendar invitation is composed from. One slot, the fewest a
+            // saved product has: what this file covers about that mail is which
+            // webhook outcome sends it and to whom.
             single: () =>
               Promise.resolve(
                 !columns.includes("product_translations")
-                  ? { data: { schedule_slots: [], locations: null }, error: null }
+                  ? {
+                      data: {
+                        schedule_slots: [{ weekday: 0, start_time: "16:00:00", duration_minutes: 60 }],
+                        locations: null,
+                      },
+                      error: null,
+                    }
                   : {
                       data: {
                         product_type: "consumer_club",
                         billing_mode: "paid",
                         topic: "minecraft_java",
                         timezone: "Europe/Helsinki",
-                        start_date: null,
+                        start_date: "2026-01-05",
                         end_date: null,
                         delivery_mode: "online",
                         // The "Good to know" facts the mail mirrors from the

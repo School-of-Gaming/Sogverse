@@ -26,6 +26,10 @@ import {
 import { getOrigin } from "@/lib/url";
 import { DAYS_OF_WEEK } from "@/lib/constants/days-of-week";
 import { formatDate } from "@/lib/date-format";
+import {
+  withScheduleSlots,
+  type ScheduleSlots,
+} from "@/lib/products/format-product-schedule";
 import type { AppSupabaseClient } from "@/types";
 
 /**
@@ -279,7 +283,7 @@ async function readContext(
   if (peopleResult.error) throw peopleResult.error;
 
   return {
-    product: productResult.data,
+    product: withScheduleSlots(productResult.data),
     customer: peopleResult.data.find((row) => row.id === customerId),
     participant: peopleResult.data.find((row) => row.id === participantId),
   };
@@ -511,7 +515,7 @@ function formatDeadline(
 
 /**
  * The weekly slots as one line an admin can recognise a run by — "Tue 16:00,
- * Thu 16:00 (Europe/Helsinki)" — or null when the product has no schedule.
+ * Thu 16:00 (Europe/Helsinki)".
  *
  * English weekday names from the shared constant rather than translated copy:
  * this string appears only in the staff mail, which is written in one language
@@ -519,10 +523,9 @@ function formatDeadline(
  * read everywhere else too.
  */
 function formatWeeklySchedule(
-  slots: Array<{ weekday: number; start_time: string }>,
+  slots: ScheduleSlots<{ weekday: number; start_time: string }>,
   timeZone: string,
-): string | null {
-  if (slots.length === 0) return null;
+): string {
   const line = [...slots]
     .sort((a, b) =>
       a.weekday === b.weekday

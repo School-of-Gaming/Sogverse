@@ -78,14 +78,14 @@ describe("admin participation RPCs", () => {
     );
 
     await deleteTestProducts(admin, [CAMP, CLUB, FREE_CLUB]);
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: CAMP,
       productType: "camp",
       seatCount: null,
       startDate: "2099-06-01",
       endDate: "2099-06-05",
     });
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: CLUB,
       productType: "consumer_club",
       seatCount: null,
@@ -93,7 +93,7 @@ describe("admin participation RPCs", () => {
     // The shape the subscription-keyed refusal allows: a consumer club billed
     // free. It has no subscription behind any seat, so neither RPC has
     // anything to protect.
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: FREE_CLUB,
       productType: "consumer_club",
       billingMode: "free",

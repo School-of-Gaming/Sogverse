@@ -4,11 +4,7 @@ import type { Database } from "@/types/database.types";
 import { applyGroupChangesResult } from "@/services/groups/groups.contracts";
 import { createAdminTestClient, createAuthenticatedClient } from "./helpers";
 import { TEST_IDS, TEST_CREDENTIALS } from "./constants";
-import {
-  createScheduleSlot,
-  createTestProduct,
-  deleteTestProducts,
-} from "./product-helpers";
+import { createTestProduct, deleteTestProducts } from "./product-helpers";
 
 /**
  * Regression gate for the gamer dashboard's own read of a club whose term ended
@@ -72,9 +68,24 @@ describe("gamer dashboard: product join shapes on an ended term", () => {
     );
 
     await deleteTestProducts(admin, ALL_PRODUCTS);
-    for (const id of ALL_PRODUCTS) {
-      await createTestProduct(admin, { id, endDate: CLOSED_END, seatCount: 10 });
-    }
+    // The dashboard query (`getMyUpcomingSessions`) embeds the product's
+    // schedule slots and translations *under* the product. The active product
+    // carries both so the join assertion below can prove the *children*
+    // survive RLS — not just the product row. The child tables carry their own
+    // policies: without them the dashboard sees an empty slots array (→ dropped
+    // row, the empty-Sessions bug) and an empty translations array (→ blank
+    // product name).
+    await createTestProduct({
+      id: CLOSED_ACTIVE_PRODUCT,
+      endDate: CLOSED_END,
+      seatCount: 10,
+      slots: [{ weekday: 1, startTime: "10:00" }],
+    });
+    await createTestProduct({
+      id: CLOSED_WAITLISTED_PRODUCT,
+      endDate: CLOSED_END,
+      seatCount: 10,
+    });
 
     // The active product gets a real group so the gamer's participation can
     // be placed — this lets the dashboard join-shape assertion (which
@@ -105,17 +116,6 @@ describe("gamer dashboard: product join shapes on an ended term", () => {
     ]);
     if (seed.error) throw seed.error;
 
-    // The dashboard query (`getMyUpcomingSessions`) embeds the product's
-    // schedule slots and translations *under* the product. Seed both on the
-    // active product so the join assertion below can prove the *children*
-    // survive RLS — not just the product row. The child tables carry their own
-    // policies: without them the dashboard sees an empty slots array (→ dropped
-    // row, the empty-Sessions bug) and an empty translations array (→ blank
-    // product name).
-    await createScheduleSlot(admin, CLOSED_ACTIVE_PRODUCT, {
-      weekday: 1,
-      startTime: "10:00",
-    });
     const trans = await admin.from("product_translations").insert({
       product_id: CLOSED_ACTIVE_PRODUCT,
       locale: "en",

@@ -279,10 +279,10 @@ describe("productJsonLd", () => {
 
   it("puts an online event at its page", () => {
     expect(
-      build(product({ product_type: "event", end_date: "2026-09-01", schedule_slots: [] })),
+      build(product({ product_type: "event", end_date: "2026-09-01" })),
     ).toMatchObject({
       "@type": "Event",
-      startDate: "2026-09-01",
+      startDate: "2026-09-01T17:00:00+03:00",
       eventAttendanceMode: "https://schema.org/OnlineEventAttendanceMode",
       location: { "@type": "VirtualLocation", url: `${SITE}${PATH}` },
     });

@@ -43,8 +43,8 @@ import {
  * It lives with the family components rather than the parent's because both
  * dashboards render it: a card the child's page draws is not a parent component
  * that the child's page borrows. Its copy sits in role-neutral namespaces for
- * the same reason, and then one step further — the type noun, the "ended" date,
- * the "no schedule" line and the Live badge are the *same* keys the gedu's
+ * the same reason, and then one step further — the type noun, the "ended" date
+ * and the Live badge are the *same* keys the gedu's
  * assignment card reads, because they are the same concepts and a duplicate is
  * a drift waiting to happen.
  *
@@ -72,14 +72,10 @@ import {
  *   family's place in line and what happens when a seat opens; a finished one
  *   with the day it ended. Those are exclusive by construction, apart from a
  *   hybrid card's pair, so the row is populated rather than
- *   reserved — and on the one card where every branch comes up empty (a running
- *   enrollment whose product has no schedule slots yet, so there is no session
- *   for a Join to name and no site to name instead) the row is not drawn at
- *   all. The schedule row above it has already said "No schedule set yet", which
- *   is the whole of what that card knows; an empty flex row underneath would add
- *   a band of nothing to say it a second time. The footer is still drawn there
- *   when the prep guide is on offer, because the guide is something to do rather
- *   than a second way of saying nothing.
+ *   reserved — and on a card where every branch comes up empty the row is not
+ *   drawn at all, since an empty flex row would add a band of nothing under the
+ *   schedule. The footer is still drawn there when the prep guide is on offer,
+ *   because the guide is something to do rather than a way of saying nothing.
  * - **The Live badge's slot is reserved; nothing else is.** It is the one thing
  *   here that appears on a *clock tick* rather than on something the reader did,
  *   so mounting it as a flex sibling would widen the corner cluster and reflow
@@ -484,8 +480,8 @@ export function EnrollmentCard(props: EnrollmentCardProps) {
    * second one they have been turning up for as long as anybody could learn
    * anything from it, and a card asking them to confirm a "Before the first
    * session" dialog to get its Join button back would be an insult with an
-   * extra click on it. `null` is no end at all — an unplaced seat, a product
-   * with nothing scheduled — and the offer stands until it is answered.
+   * extra click on it. `null` is no end at all — an unplaced seat, a run with
+   * no session left ahead — and the offer stands until it is answered.
    */
   const prepWindowOpen =
     prepWindowEnd === null || now.getTime() < prepWindowEnd.getTime();
@@ -552,9 +548,8 @@ export function EnrollmentCard(props: EnrollmentCardProps) {
   const showsWaitlistPosition = waitlisted && seatOffer === null;
   // Whether the footer has anything to say, asked before it is drawn. The four
   // branches below are exclusive by construction, and on a card where none of
-  // them lands — a seat whose product has no slots yet — the row is left out
-  // rather than rendered empty. A waitlisted card with an
-  // offer standing on it is now a second such card: its position line is
+  // them lands the row is left out rather than rendered empty. A waitlisted card
+  // with an offer standing on it is such a card: its position line is
   // superseded and its leave link has stood down, so the row would be a band of
   // nothing between the schedule and the block.
   //
@@ -662,20 +657,15 @@ export function EnrollmentCard(props: EnrollmentCardProps) {
               session is a fact about one imminent evening, and the affordance
               that acts on it already carries it — the locked Join reads "Opens
               Thu 12 Feb at 17:00", and once it starts the corner badge says so.
-              The row is always here, and holds the "nothing scheduled yet" line
-              for a product still being put together. */}
+              The row is always here: every product has a schedule. */}
           <div className="flex min-w-0 items-start gap-1.5 text-sm text-muted-foreground">
             <CalendarClock className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
             <span className="min-w-0">
-              {scheduleLines.length > 0 ? (
-                scheduleLines.map((line) => (
-                  <span key={line} className="block tabular-nums">
-                    {line}
-                  </span>
-                ))
-              ) : (
-                <span className="block">{c("noSchedule")}</span>
-              )}
+              {scheduleLines.map((line) => (
+                <span key={line} className="block tabular-nums">
+                  {line}
+                </span>
+              ))}
             </span>
           </div>
 

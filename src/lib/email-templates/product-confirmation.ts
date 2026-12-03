@@ -22,7 +22,11 @@ import {
 } from "./product-confirmation-invitation";
 import { languageNameIn } from "@/lib/i18n/language-name";
 import { formatDate } from "@/lib/date-format";
-import { clockFace, zoneAbbrev } from "@/lib/products/format-product-schedule";
+import {
+  clockFace,
+  zoneAbbrev,
+  type ScheduleSlots,
+} from "@/lib/products/format-product-schedule";
 import {
   productLocationLabelIsFormat,
   renderProductLocationLine,
@@ -140,16 +144,16 @@ export type ProductConfirmationMode = (typeof PRODUCT_CONFIRMATION_MODES)[number
  */
 export interface ProductConfirmationOverviewInput {
   timezone: string;
-  /** Product-local `YYYY-MM-DD`, or `null` on a product with no declared start. */
-  startDate: string | null;
+  /** Product-local `YYYY-MM-DD`. */
+  startDate: string;
   /** Product-local `YYYY-MM-DD`, or `null` on an open-ended run. */
   endDate: string | null;
   /** The schedule rows as the database holds them. */
-  slots: readonly {
+  slots: ScheduleSlots<{
     weekday: number;
     start_time: string;
     duration_minutes: number;
-  }[];
+  }>;
   deliveryMode: DeliveryMode;
   /**
    * Where it happens, already resolved to display names in the reader's locale
@@ -238,8 +242,7 @@ export interface ProductConfirmationEmailOptions {
    * that yields no calendar object: a place in a queue is not a seat, and an
    * entry in somebody's calendar for sessions they may never attend would be
    * the wrong promise. Everything else hands the schedule over and lets the
-   * composer decide, which is where the "product has no slots yet" and "product
-   * is over" answers are made.
+   * composer decide, which is where the "product is over" answer is made.
    */
   invitation: ProductConfirmationInvitationInput | null;
   /**
@@ -383,7 +386,7 @@ export function resolveProductConfirmation(
  * weekday.
  *
  * `null` on a waitlist join and wherever no invitation input was handed over,
- * and where the plan has nothing ahead — no slots, or a product that is over.
+ * and where the plan has nothing ahead, on a product that is over.
  * A planned session always carries a clock face, so there is no date-only form.
  *
  * In the product's own zone with its short name always beside the time, as the
@@ -488,9 +491,7 @@ function resolveOverview(
     lines: [
       renderProductLocationLine({
         location: input.location,
-        deliveryMode: input.deliveryMode,
         online: t("productConfirmation.overview.online"),
-        tbd: t("productConfirmation.overview.tbd"),
       }),
       // A hybrid product's place is its site, and it is joined online as
       // well: the line under the site says so.

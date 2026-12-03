@@ -173,11 +173,11 @@ export interface InvoiceClub {
    * "Oulu - Oulu - Verkkoklubi".
    */
   locationIsMunicipality: boolean;
-  /** One line of weekdays and clock faces, or null where it has no slots. */
-  scheduleSummary: string | null;
+  /** One line of weekdays and clock faces. */
+  scheduleSummary: string;
   /**
    * The same weekly cadence in its shortest form — two-letter weekdays and an
-   * en dash, e.g. `ma 14:15–15:30` — or null where the club has no slots.
+   * en dash, e.g. `ma 14:15–15:30`.
    *
    * A second rendering rather than a reformatting of the line above, because
    * the two are read in different places: a ledger column has room for the
@@ -186,7 +186,7 @@ export interface InvoiceClub {
    * schedule formatter and in the one locale the build was asked for, so they
    * cannot disagree about which day or which clock face.
    */
-  compactSchedule: string | null;
+  compactSchedule: string;
   /** The club's current per-session fee in cents, or null where it is unset. */
   feeCents: number | null;
   /**
@@ -663,10 +663,8 @@ function buildClub(
     // type, because a `municipality` row that is not this club's own
     // municipality would still be a place worth naming.
     locationIsMunicipality: club.location.id === club.municipality.id,
-    scheduleSummary:
-      schedule === null ? null : joinScheduleGroups(schedule.groups) || null,
-    compactSchedule:
-      schedule === null ? null : compactSchedule(schedule, locale),
+    scheduleSummary: joinScheduleGroups(schedule.groups),
+    compactSchedule: compactSchedule(schedule, locale),
     feeCents,
     // Straight through. Nothing here reads it — a missing customer changes no
     // count and no total — and that is the point: it is carried so the file the
@@ -736,7 +734,7 @@ function scheduleSummary(
   club: MunicipalityInvoicingClub,
   locale: SupportedLocale,
   now: Date,
-): RecurringSchedule | null {
+): RecurringSchedule {
   const summary = formatProductSchedule({
     product: {
       product_type: "municipality_club",
@@ -749,7 +747,10 @@ function scheduleSummary(
     timeZone: club.timezone,
     now,
   });
-  return summary.kind === "recurring" ? summary : null;
+  // A club's schedule is always recurring: the formatter is handed the club's
+  // own product type above, and answers it with no other kind.
+  if (summary.kind !== "recurring") throw new Error("A club's schedule is not recurring");
+  return summary;
 }
 
 /**
@@ -766,12 +767,12 @@ function scheduleSummary(
 function compactSchedule(
   summary: RecurringSchedule,
   locale: SupportedLocale,
-): string | null {
+): string {
   const parts = summary.groups.map((group) => {
     const days = group.weekdays
       .map((weekday) => formatWeekday(weekday, locale, "short"))
       .join(", ");
     return `${days} ${group.startTime}–${group.endTime}`;
   });
-  return parts.join(", ") || null;
+  return parts.join(", ");
 }

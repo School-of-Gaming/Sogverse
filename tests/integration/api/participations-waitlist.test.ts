@@ -221,12 +221,18 @@ function mockReadsForConfirmationEmail(
             single: () =>
               Promise.resolve(
                 !columns.includes("product_translations")
-                  ? { data: { schedule_slots: [], locations: null }, error: null }
+                  ? {
+                      data: {
+                        schedule_slots: [{ weekday: 0, start_time: "16:00:00", duration_minutes: 60 }],
+                        locations: null,
+                      },
+                      error: null,
+                    }
                   : {
                       data: {
                         product_type: "consumer_club",
                         timezone: "Europe/Helsinki",
-                        start_date: null,
+                        start_date: "2026-01-05",
                         end_date: null,
                         delivery_mode: "online",
                         min_age: 8,

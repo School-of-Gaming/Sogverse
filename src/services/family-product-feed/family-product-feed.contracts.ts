@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { SAVED_PRODUCT_SLOTS } from "@/lib/products/format-product-schedule";
 import { Constants } from "@/types";
 import { holidayBreakRows } from "@/lib/holiday-breaks";
 import { plannedSessionRows } from "@/lib/planned-sessions";
@@ -273,14 +274,14 @@ export const familyProductFeed = z
         product_type: z.enum(Constants.public.Enums.product_type),
         timezone: z.string(),
         /** Bare calendar dates — UTC-pinned, never re-anchored to a viewer zone. */
-        start_date: z.string().nullable(),
+        start_date: z.string(),
         end_date: z.string().nullable(),
         delivery_mode: z.enum(Constants.public.Enums.delivery_mode),
         /** How the sessions are joined — `src/lib/products/voice-room.ts`. */
         ...voiceRoomWireFields,
         /** The product's names live here; `products` has no name column. */
         translations: z.array(productTranslationSummary),
-        schedule_slots: z.array(scheduleSlotSummary),
+        schedule_slots: z.array(scheduleSlotSummary).nonempty(SAVED_PRODUCT_SLOTS).readonly(),
       })
       // Strict here as well as at the root: `material_url` is a product-level
       // field, so this is the object a staff leak would actually land in.

@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   formatProductSchedule,
   formatWeekday,
+  mapScheduleSlots,
   scheduleCardLines,
 } from "@/lib/products/format-product-schedule";
 import type { ProductBrowseRow } from "@/types";
@@ -16,7 +17,7 @@ function product(over: Partial<ProductBrowseRow>): Args["product"] {
     start_date: "2026-01-05",
     end_date: null,
     timezone: "Europe/Helsinki",
-    schedule_slots: [],
+    schedule_slots: [{ weekday: 0, start_time: "16:00:00", duration_minutes: 90 }],
     ...over,
   } as Args["product"];
 }
@@ -108,10 +109,6 @@ describe("formatProductSchedule — same-zone passthrough (clubs)", () => {
     expect(s.groups[0]).toMatchObject({ weekdaysLabel: "Monday", startTime: "16:00", endTime: "17:30" });
     expect(s.groups[1]).toMatchObject({ weekdaysLabel: "Wednesday", startTime: "17:00", endTime: "18:30" });
   });
-
-  it("returns tbd when a club has no schedule slots yet", () => {
-    expect(summary({ product_type: "consumer_club", schedule_slots: [] }).kind).toBe("tbd");
-  });
 });
 
 describe("formatProductSchedule — same-zone passthrough (camps)", () => {
@@ -134,24 +131,6 @@ describe("formatProductSchedule — same-zone passthrough (camps)", () => {
     expect(s.groups[0].weekdaysLabel).toBe("Mon, Wed, Fri");
     expect(s.groups[0].startTime).toBe("09:00");
     expect(s.groups[0].endTime).toBe("15:00");
-  });
-
-  it("camp with no slots: ranged with empty groups (date range still useful)", () => {
-    const s = summary({
-      product_type: "camp",
-      start_date: "2026-06-15",
-      end_date: "2026-06-19",
-      schedule_slots: [],
-    });
-    if (s.kind !== "ranged") throw new Error("expected ranged");
-    expect(s.groups).toEqual([]);
-  });
-
-  it("returns tbd when a camp has no end_date", () => {
-    expect(
-      summary({ product_type: "camp", start_date: "2026-06-15", end_date: null })
-        .kind,
-    ).toBe("tbd");
   });
 
   it("date range is UTC-pinned near a DST boundary (no previous-day slip)", () => {
@@ -178,18 +157,6 @@ describe("formatProductSchedule — same-zone passthrough (events)", () => {
     expect(s.date).toMatch(/May/);
     expect(s.time).toEqual({ start: "18:00", end: "20:00" });
     expect(s.tzAdjusted).toBe(false);
-  });
-
-  it("event without a slot: date with null time (UTC-pinned, never shifts)", () => {
-    const s = summary({
-      product_type: "event",
-      start_date: "2026-05-04",
-      end_date: "2026-05-04",
-      schedule_slots: [],
-    });
-    if (s.kind !== "single") throw new Error("expected single");
-    expect(s.time).toBeNull();
-    expect(s.date).toMatch(/May/);
   });
 
   it("event end-time crossing midnight wraps to the next day's clock", () => {
@@ -249,7 +216,7 @@ describe("formatProductSchedule — viewer-tz conversion", () => {
   // English formats as en-GB, which names a US zone by its offset (GMT-5 /
   // GMT-4) rather than the American abbreviation (EST / EDT).
   it("tz abbrev reflects the SESSION's DST, not 'now' (GMT-5 in winter, GMT-4 in summer)", () => {
-    const slots = [{ weekday: 0, start_time: "16:00:00", duration_minutes: 90 }];
+    const slots = [{ weekday: 0, start_time: "16:00:00", duration_minutes: 90 }] as const;
     const winter = summary(
       { product_type: "consumer_club", schedule_slots: slots },
       { timeZone: "America/New_York", now: WINTER_MON },
@@ -313,7 +280,7 @@ describe("scheduleCardLines — camp weekdays", () => {
       product_type: "camp",
       start_date: "2026-02-23", // Mon
       end_date: "2026-03-06", // Fri, two weeks later
-      schedule_slots: [0, 2, 4].map((weekday) => ({
+      schedule_slots: mapScheduleSlots([0, 2, 4] as const, (weekday) => ({
         weekday,
         start_time: "10:00:00",
         duration_minutes: 240,
@@ -329,7 +296,7 @@ describe("scheduleCardLines — camp weekdays", () => {
       product_type: "camp",
       start_date: "2026-02-23",
       end_date: "2026-02-27",
-      schedule_slots: [0, 1, 2, 3, 4].map((weekday) => ({
+      schedule_slots: mapScheduleSlots([0, 1, 2, 3, 4] as const, (weekday) => ({
         weekday,
         start_time: "09:00:00",
         duration_minutes: 360,
