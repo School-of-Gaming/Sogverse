@@ -2008,8 +2008,7 @@
       "noData": "No data",
       "startsFrom": "Payments are recorded from {month}.",
       "none": "No payments recorded yet.",
-      "nonEur": "{count, plural, one {# payment} other {# payments}} in another currency left out.",
-      "clubsWithoutFee": "{count, plural, one {# club without a fee left out} other {# clubs without a fee left out}}"
+      "nonEur": "{count, plural, one {# payment} other {# payments}} in another currency left out."
     },
     "families": {
       "heading": "Paying families by month",

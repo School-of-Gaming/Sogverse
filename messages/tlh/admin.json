@@ -2008,8 +2008,7 @@
       "noData": "De’ tu’lu’be’",
       "startsFrom": "{month} Daqvo’ Huch qonlu’.",
       "none": "Huch qonlu’be’ wej.",
-      "nonEur": "{count, plural, other {# Huch latlh Huch Segh lajbe’lu’.}}",
-      "clubsWithoutFee": "{count, plural, other {# ghom DIlbe’lu’}}"
+      "nonEur": "{count, plural, other {# Huch latlh Huch Segh lajbe’lu’.}}"
     },
     "families": {
       "heading": "jar Huch nobbogh qorDu’",

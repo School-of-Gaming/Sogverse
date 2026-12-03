@@ -23,7 +23,6 @@ function revenueMonth(overrides: Partial<RevenueMonth>): RevenueMonth {
     unattributedCents: 0,
     municipalityCents: 0,
     totalCents: 0,
-    municipalityClubsWithoutFee: 0,
     ...overrides,
   };
 }

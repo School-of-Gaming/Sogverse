@@ -2008,8 +2008,7 @@
       "noData": "Ei tietoa",
       "startsFrom": "Ensimmäinen kirjattu maksu: {month}.",
       "none": "Maksuja ei ole vielä kirjattu.",
-      "nonEur": "{count, plural, one {# muussa valuutassa veloitettu maksu} other {# muussa valuutassa veloitettua maksua}} jätetty pois.",
-      "clubsWithoutFee": "{count, plural, one {# hinnaton kerho jätetty pois} other {# hinnatonta kerhoa jätetty pois}}"
+      "nonEur": "{count, plural, one {# muussa valuutassa veloitettu maksu} other {# muussa valuutassa veloitettua maksua}} jätetty pois."
     },
     "families": {
       "heading": "Maksavat perheet kuukausittain",

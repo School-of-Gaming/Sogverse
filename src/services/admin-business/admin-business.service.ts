@@ -191,7 +191,7 @@ export class AdminBusinessService {
   ): Promise<MunicipalityMonthTotal> {
     const snapshot = await new MunicipalityInvoicingService(this.supabase).getMonth(month);
     const view = buildMunicipalityInvoicing({ snapshot, locale: DEFAULT_LOCALE, now });
-    return { month, totalCents: view.totalCents, clubsWithoutFee: view.clubsWithoutFee };
+    return { month, totalCents: view.totalCents };
   }
 
   /** Every gedu's group assignment now: the current periods only. */
