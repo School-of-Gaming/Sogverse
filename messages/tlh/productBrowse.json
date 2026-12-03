@@ -45,7 +45,6 @@
   "empty": {
     "noProducts": "DaH pagh tu’lu’ — chu’ chenmoH.",
     "noMatches": "pagh Sam. tetlh yISay’moH.",
-    "joinThis": "jIjeSmeH vIneH!",
     "closeMatches": "Sum Dochmey",
     "without": "{filter} Hutlh",
     "missing": "{what} {details} tu’lu’be’ ’ach",
@@ -86,7 +85,6 @@
   },
   "comingSoon": {
     "label": "tugh pawlu’",
-    "notifyMe": "jIHvaD yIja’",
     "merch": "School of Gaming Sut tugh pawlu’.",
     "parties": {
       "name": "qoS lopmey",
@@ -99,40 +97,11 @@
       "eyebrow": "nob chaw’mey: tugh pawlu’",
       "title": "Quj nob, Hutlhbe’",
       "body": "ghom’a’, ragh pagh qoS lop nob chaw’."
-    },
-    "merchName": "SoG Doch"
+    }
   },
   "view": {
     "label": "ghommey ’ang",
     "cards": "chaw’mey",
     "byDay": "jaj ghom"
-  },
-  "interest": {
-    "title": {
-      "match": "jIjeS vIneH",
-      "open": "nuq DanejtaH?",
-      "comingSoon": "pa’ ghoS ’ej jIHvaD ja’"
-    },
-    "about": "Danejbogh",
-    "times": {
-      "label": "ghorgh Dalo’laH?",
-      "weekdayAfternoons": "rammeH pov",
-      "weekdayEvenings": "ram ram",
-      "weekends": "Hogh bertlham"
-    },
-    "message": {
-      "label": "latlh Dochmey?",
-      "open": "nuq DaneH?"
-    },
-    "news": "School of Gaming De’ chu’ HIngeH je",
-    "submit": "ngeH",
-    "sent": {
-      "title": "Qapla’!",
-      "body": "QIn Dalaj. nuja’qa’."
-    },
-    "catchAll": {
-      "text": "Quj, jaj, Hol joq Danej’a’?",
-      "action": "maHvaD ja’"
-    }
   }
 }

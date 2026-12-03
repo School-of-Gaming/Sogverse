@@ -13,9 +13,9 @@ import { browseRow, emptyCounts } from "../../mocks/product-browse-row";
 
 /**
  * **The browse body lists by when, switches the weekly clubs to By day in the
- * URL, and turns an empty search into a sentence and a way to say "I'd join
- * this".** Rendered as a school page, whose one section is clubs, so the shop's
- * lead and doors stay out of it.
+ * URL, and turns an empty search into a sentence naming what is missing.**
+ * Rendered as a school page, whose one section is clubs, so the shop's lead and
+ * doors stay out of it.
  */
 
 const messages = {
@@ -80,19 +80,11 @@ let replaceState: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
   mockSearch.value = new URLSearchParams();
   replaceState = vi.spyOn(window.history, "replaceState").mockImplementation(() => {});
-  // Wide enough for the dialog rather than the phone's sheet.
-  vi.stubGlobal("matchMedia", (media: string) => ({
-    matches: true,
-    media,
-    addEventListener: () => {},
-    removeEventListener: () => {},
-  }));
 });
 
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
-  vi.unstubAllGlobals();
 });
 
 describe("the browse body", () => {
@@ -115,29 +107,22 @@ describe("the browse body", () => {
     expect(screen.getByRole("button", { name: "By day" }).getAttribute("aria-pressed")).toBe("true");
   });
 
-  it("names an empty search in the reader's terms, and takes an I'd join this", () => {
+  it("names an empty search in the reader's terms, with a way to clear it", () => {
     mockSearch.value = new URLSearchParams("lang=fr&age=10-12");
     renderResults();
-    expect(screen.getByText("No clubs for ages 10 to 12 in French yet")).toBeTruthy();
-
-    fireEvent.click(screen.getByRole("button", { name: "I’d join this" }));
-    const dialog = screen.getByRole("heading", { name: "Tell us you’d join" }).closest("form");
-    if (dialog === null) throw new Error("The form renders inside the dialog");
-    const form = within(dialog);
-    // The lit filters arrive as removable tags, the language by its name.
-    expect(form.getByRole("button", { name: "Remove French" })).toBeTruthy();
-    fireEvent.click(form.getByRole("button", { name: "Remove 10–12" }));
-    expect(form.queryByRole("button", { name: "Remove 10–12" })).toBeNull();
-
-    // Saves nothing yet; the reader still gets the confirmation.
-    fireEvent.change(form.getByLabelText("Email"), { target: { value: "parent@example.com" } });
-    fireEvent.submit(dialog);
-    return screen.findByRole("heading", { name: "Thanks, we’ve got it" });
+    const sentence = screen.getByText("No clubs for ages 10 to 12 in French yet");
+    // The finder bar has a Clear of its own; this is the one under the sentence.
+    const block = sentence.parentElement;
+    if (block === null) throw new Error("The sentence sits in the empty state");
+    expect(
+      within(block).getByRole("button", { name: enProductBrowse.filters.clearAll }),
+    ).toBeTruthy();
   });
 
   it("tells an empty school page apart from an empty search", () => {
     render(page([]));
-    expect(screen.getByText(enProductBrowse.empty.noProducts)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "I’d join this" })).toBeNull();
+    const line = screen.getByText(enProductBrowse.empty.noProducts);
+    // Nothing to clear: the line stands alone.
+    expect(line.parentElement?.querySelector("button")).toBeNull();
   });
 });

@@ -12,7 +12,6 @@ import { useBrowseFilterRows, type BrowseFilterRow } from "./browse-filter-rows"
 import { BrowseProductRow, type BrowseRowContext } from "./browse-rows";
 import type { BrowseFilterState, BrowseSurface } from "./browse-surface";
 import { closeMatches } from "./browse-when";
-import { useRegisterInterest } from "./register-interest";
 import type { ShopCategory } from "./shop-categories";
 import { useOfferedBrowseFilters } from "./use-browse-filters";
 
@@ -24,10 +23,9 @@ const ALL_KINDS: readonly ShopCategory[] = ["clubs", "camps", "events"];
  *
  * Two different things, told apart by whether the page's scope holds any
  * products before filtering. **Nothing in the catalogue at all**: a plain line
- * saying so, and the open register-interest form, since there is nothing to
- * clear. **Nothing matching the filters**: a line naming what is missing in
- * the reader's own terms, a way to say they would join it, Clear, and a couple
- * of products that match every filter but one.
+ * saying so, since there is nothing to clear. **Nothing matching the
+ * filters**: a line naming what is missing in the reader's own terms, Clear,
+ * and a couple of products that match every filter but one.
  *
  * No box around it: there is nothing for a box to contain, and the vertical
  * room keeps the page from collapsing to a strip under the filters.
@@ -46,9 +44,7 @@ export function BrowseEmptyState({
   context: BrowseRowContext;
 }) {
   const t = useTranslations("productBrowse.empty");
-  const tInterest = useTranslations("productBrowse.interest");
   const tFilters = useTranslations("productBrowse.filters");
-  const openInterest = useRegisterInterest();
   const { filters, clear } = useOfferedBrowseFilters(surface);
   const rows = useBrowseFilterRows(surface);
   const languageName = useLanguageNames();
@@ -59,15 +55,6 @@ export function BrowseEmptyState({
     return (
       <div className="py-16 text-center">
         <p className="text-sm text-muted-foreground">{t("noProducts")}</p>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="mt-4"
-          onClick={() => openInterest({ kind: "open" })}
-        >
-          {tInterest("catchAll.action")}
-        </Button>
       </div>
     );
   }
@@ -78,7 +65,6 @@ export function BrowseEmptyState({
     row.chips
       .filter((chip) => chip.active)
       .map((chip) => (row.id === "languages" ? languageName(chip.key) : chip.text));
-  const tags = [...new Set(rows.flatMap(wordsOf))];
   const rowLabel = (key: string) => {
     // A close match only ever drops a lit filter, and a lit filter is one the
     // page offers, so its row is always there.
@@ -91,16 +77,9 @@ export function BrowseEmptyState({
     <div className="py-12">
       <div className="text-center">
         <p className="text-base font-medium text-foreground">{missing}</p>
-        {/* Clear is the way back to everything; joining is what the page is
-            asking about here, so it is the affirmative, last and on top. */}
-        <div className="mt-4 flex flex-col-reverse items-center justify-center gap-2 sm:flex-row">
-          <Button type="button" variant="outline" onClick={clear}>
-            {tFilters("clearAll")}
-          </Button>
-          <Button type="button" onClick={() => openInterest({ kind: "match", tags })}>
-            {t("joinThis")}
-          </Button>
-        </div>
+        <Button type="button" variant="outline" className="mt-4" onClick={clear}>
+          {tFilters("clearAll")}
+        </Button>
       </div>
 
       {matches.length > 0 && (

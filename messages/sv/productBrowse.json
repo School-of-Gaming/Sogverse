@@ -45,7 +45,6 @@
   "empty": {
     "noProducts": "Inget här ännu – nya är på väg.",
     "noMatches": "Inga träffar. Prova att rensa filtren.",
-    "joinThis": "Jag skulle vara med",
     "closeMatches": "Nära träffar",
     "without": "Utan {filter}",
     "missing": "Inga {what} {details} än",
@@ -86,7 +85,6 @@
   },
   "comingSoon": {
     "label": "Kommer snart",
-    "notifyMe": "Meddela mig",
     "merch": "Merch från School of Gaming kommer snart.",
     "parties": {
       "name": "Kalas",
@@ -99,40 +97,11 @@
       "eyebrow": "Presentkort: kommer snart",
       "title": "En present som blir spelad",
       "body": "Ett presentkort till en klubb, ett läger eller ett kalas."
-    },
-    "merchName": "Merch"
+    }
   },
   "view": {
     "label": "Visa klubbar som",
     "cards": "Kort",
     "byDay": "Per dag"
-  },
-  "interest": {
-    "title": {
-      "match": "Berätta att du skulle vara med",
-      "open": "Berätta vad du letar efter",
-      "comingSoon": "Meddela mig när det finns"
-    },
-    "about": "Det du letar efter",
-    "times": {
-      "label": "Vilka tider passar?",
-      "weekdayAfternoons": "Vardagseftermiddagar",
-      "weekdayEvenings": "Vardagskvällar",
-      "weekends": "Helger"
-    },
-    "message": {
-      "label": "Något mer vi borde veta?",
-      "open": "Vad skulle du vilja att vi ordnade?"
-    },
-    "news": "Skicka mig också nyheter från School of Gaming",
-    "submit": "Skicka",
-    "sent": {
-      "title": "Tack, vi har fått det",
-      "body": "Vi mejlar dig om vi startar något som passar."
-    },
-    "catchAll": {
-      "text": "Letar du efter ett spel, en dag eller ett språk som vi inte har än?",
-      "action": "Berätta"
-    }
   }
 }

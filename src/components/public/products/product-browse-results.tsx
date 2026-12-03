@@ -23,7 +23,6 @@ import { ProductBrowseFinderBar } from "./product-browse-finder-bar";
 import { BrowseDayList, BrowseEventList, type BrowseRowContext } from "./browse-rows";
 import { BrowseEmptyState } from "./browse-empty-state";
 import { datedWhenKey, orderByWhen, weeklyWhenKey } from "./browse-when";
-import { RegisterInterestProvider, RegisterInterestStrip } from "./register-interest";
 import { ProductTypeTile } from "./product-type-mark";
 import { CATEGORY_TYPE, type ShopCategory } from "./shop-categories";
 import type { AppHrefObject } from "@/lib/constants/routes";
@@ -238,24 +237,21 @@ export function ProductBrowseResults({
       if (interludeBlock && index === interludeIndex) blocks.push(interludeBlock);
     });
     if (interludeBlock && interludeIndex === -1) blocks.push(interludeBlock);
-    blocks.push(<RegisterInterestStrip key="catch-all" />);
   }
 
   return (
-    <RegisterInterestProvider>
-      {/* Reserve the document scrollbar gutter: the chip filters can shrink
-          the sections back above the fold, flipping the document scrollbar off
-          and shifting the centred column sideways — see the html:has() rule in
-          globals.css. */}
-      <div
-        className="container mx-auto px-4 lg:max-w-6xl"
-        data-reserve-scroll-gutter
-      >
-        {lead}
-        <ProductBrowseFinderBar surface={surface} />
-        <div className="mt-8 space-y-10">{blocks}</div>
-      </div>
-    </RegisterInterestProvider>
+    // Reserve the document scrollbar gutter: the chip filters can shrink the
+    // sections back above the fold, flipping the document scrollbar off and
+    // shifting the centred column sideways — see the html:has() rule in
+    // globals.css.
+    <div
+      className="container mx-auto px-4 lg:max-w-6xl"
+      data-reserve-scroll-gutter
+    >
+      {lead}
+      <ProductBrowseFinderBar surface={surface} />
+      <div className="mt-8 space-y-10">{blocks}</div>
+    </div>
   );
 }
 

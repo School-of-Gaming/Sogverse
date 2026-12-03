@@ -45,7 +45,6 @@
   "empty": {
     "noProducts": "Täällä ei ole vielä mitään – uusia on tulossa.",
     "noMatches": "Ei osumia. Kokeile tyhjentää suodattimet.",
-    "joinThis": "Liittyisin tähän",
     "closeMatches": "Lähes osuvat",
     "without": "Ilman suodatinta {filter}",
     "missing": "Ei vielä {what} {details}",
@@ -86,7 +85,6 @@
   },
   "comingSoon": {
     "label": "Tulossa pian",
-    "notifyMe": "Ilmoita minulle",
     "merch": "School of Gamingin oheistuotteet ovat tulossa pian.",
     "parties": {
       "name": "Synttärit",
@@ -99,40 +97,11 @@
       "eyebrow": "Lahjakortit: tulossa pian",
       "title": "Lahja, joka ei jää kaappiin",
       "body": "Lahjakortti kerhoon, leirille tai synttäreille."
-    },
-    "merchName": "Oheistuotteet"
+    }
   },
   "view": {
     "label": "Näytä kerhot",
     "cards": "Kortteina",
     "byDay": "Päivittäin"
-  },
-  "interest": {
-    "title": {
-      "match": "Kerro, että liittyisit",
-      "open": "Kerro, mitä etsit",
-      "comingSoon": "Kerro minulle, kun tämä on saatavilla"
-    },
-    "about": "Mitä etsit",
-    "times": {
-      "label": "Mitkä ajat sopisivat?",
-      "weekdayAfternoons": "Arki-iltapäivät",
-      "weekdayEvenings": "Arki-illat",
-      "weekends": "Viikonloput"
-    },
-    "message": {
-      "label": "Muuta kerrottavaa?",
-      "open": "Mitä toivoisit meidän järjestävän?"
-    },
-    "news": "Lähetä minulle myös School of Gamingin uutisia",
-    "submit": "Lähetä",
-    "sent": {
-      "title": "Kiitos, viestisi tuli perille",
-      "body": "Lähetämme sinulle sähköpostia, jos avaamme jotain sopivaa."
-    },
-    "catchAll": {
-      "text": "Etsitkö peliä, päivää tai kieltä, jota meillä ei vielä ole?",
-      "action": "Kerro meille"
-    }
   }
 }
