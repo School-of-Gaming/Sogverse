@@ -63,10 +63,10 @@
 -- leadership with the owner's: juha.makela@, helena.strand@ and
 -- daniel.okafor@example.com. Another is the trainee, oliver.grant@example.com
 -- (Oliver Grant): uncertified, shadowing the Minecraft Java club's Ryhmä A, so
--- the trainee's workspace can be looked at. Eight certified Gedus teach nothing
--- here and exist to fill the public team page: joonas.heinonen@,
--- veera.laaksonen@, tuomas.rautio@, priya.nair@, niklas.holmberg@,
--- lotta.saarinen@, ben.carter@ and ronja.kallio@example.com.
+-- the trainee's workspace can be looked at. Eight certified Gedus teach only
+-- the shop's breadth (16.4a) and exist to fill the public team page:
+-- joonas.heinonen@, veera.laaksonen@, tuomas.rautio@, priya.nair@,
+-- niklas.holmberg@, lotta.saarinen@, ben.carter@ and ronja.kallio@example.com.
 --
 -- ONE CLUB IS LIVE WHEN THE STACK IS BUILT. The Minecraft Bedrock Club's one
 -- weekly slot is placed on the build's own weekday, starting ten minutes before
@@ -160,6 +160,13 @@
 -- is moved back to when it would have happened, so /admin/business draws
 -- twelve full months whenever the stack is built (section 16). They fill
 -- lists like the rest; none is meant to be signed in as.
+--
+-- THE SHOP HAS PRODUCTION'S SHAPE. Besides one example of everything, the
+-- catalogue holds what the shop and /schools are built for: one club in a
+-- dozen copies across days, ages and languages, smaller clubs in two or three,
+-- winter-break camps in two runs, a Saturday taster four weeks running, a
+-- French workshop day in four slots, and forty school clubs, thirty of them in
+-- Helsinki. Some are full and three have a queue (16.4a).
 --
 -- IDS ARE GENERATED, NEVER WRITTEN OUT. Every account gets `gen_random_uuid()`,
 -- because the avatar identicon derives its pattern from the id's hex bytes and
@@ -326,8 +333,8 @@ $$;
 -- Educators. Thirteen are certified below, two are not: a brand-new hire whose
 -- record check is in and an applicant with nothing recorded yet. The owner's
 -- gedu is first and carries the heaviest teaching load. The last eight teach
--- nothing in this file; they are here for the public team page. Only the auth
--- user is made here; create_gedu makes the account in section 2.
+-- only the shop's breadth (16.4a); they are here for the public team page.
+-- Only the auth user is made here; create_gedu makes the account in section 2.
 DO $$
 DECLARE r record;
 BEGIN
@@ -732,7 +739,9 @@ COMMIT;
 -- now()-relative so the catalogue never goes stale. Prices are plain EUR cents
 -- and exist to render; no Stripe object stands behind any of them.
 --
--- A product is looked up again later by its English title, which is unique here.
+-- A product is looked up again later by its English title, which is unique among
+-- this section's and 16.3's. The shop's breadth (16.4a) repeats titles on purpose
+-- and carries its products by id instead.
 --
 -- A NAME CARRIES NEITHER ITS DAY NOR ITS PLACE. The schedule slots say which
 -- weekday a product runs and the location says where, so a name repeating
@@ -3464,6 +3473,10 @@ COMMIT;
 --   * Every session of the new products written up by its gedu, so gedu
 --     invoicing pays someone in every month and the number who taught moves
 --     with the season.
+--   * The shop's breadth (16.4a): eighty-two more products, a club in several
+--     copies across days, ages and languages, a winter break's camps, a run
+--     of tasters and a French workshop day, and forty school clubs in
+--     Helsinki and Espoo, so the shop and /schools have production's shape.
 --
 -- AND IT DATES WHAT IS ALREADY HERE. The families, seats and bookings above
 -- were all written a moment ago; here their sign-ups move back to when they
@@ -4166,6 +4179,759 @@ END;
 $$;
 COMMIT;
 
+-- 16.4a The shop's breadth. Everything above gives each product type and
+-- state an example or two, but the shop and the /schools pages are built for
+-- the catalogue production has, where one club runs as several copies: the
+-- same club on different days, for different ages, in Finnish, Swedish and
+-- English, some of them tagged and priced differently. This step adds that
+-- shape, every name, school and venue in it invented:
+--
+--   * Weekly clubs. The flagship, the Minecraft Adventure Club, in ten online
+--     copies across the weekday afternoons and evenings (the two
+--     neuroinclusive ones dearer) and two at the Kamppi studio; Roblox Game
+--     Makers in three copies, one of them advanced; Coding with Minecraft in
+--     two; a teens' club; a cheap monthly pass to the server's open
+--     evenings; and a club that has ended.
+--   * Camps. Two winter-holiday camps, each run twice over two weeks, a
+--     four-day and a three-day run priced by length, in Finnish and English.
+--   * Events. A free taster on each of the next four Saturdays in Finnish and
+--     English; a French workshop day in Lyon in four time slots, with a
+--     parents' workshop at the same venue that evening; and a Finnish online
+--     parents' evening.
+--   * School clubs. Thirty in Helsinki across eight schools and youth
+--     centres, with no customer named, like section 6's Helsinki club; and ten
+--     in Espoo across three, invoiced to Espoo's customer. Their term starts a
+--     week into the current quarter, so the last finished quarter's invoicing
+--     (section 6) reads as it did.
+--
+-- A few are full, three of those with a queue, and two open their
+-- registration a few days after the build.
+--
+-- It sits after the year's bookings and before the clock is turned back for
+-- two reasons. Its seats go to children who already hold a seat on a club,
+-- camp or event, the year's families' among them, each only on a product
+-- made for their age; parent@example.com's children are left out, so that
+-- family's pages stay as section 8 describes them. And 16.5 and 16.6 then
+-- treat everything here as they treat the rest: the paid seats get their
+-- money, every seat its group join, every group's period its backdate, and
+-- every session that has been held its write-up. Only the sign-ups are moved
+-- back here, since 16.1 ran before these existed.
+--
+-- THESE PRODUCTS SHARE THEIR TITLES, which is the point of them, so none is
+-- ever looked up by title the way section 6's are: `shop_breadth` carries
+-- each one's id with the seats it has taken, how many queue, and its gedu.
+
+-- The words, one row per club, in every language its copies are written in.
+CREATE FUNCTION pg_temp.tr(p_locale text, p_name text, p_short text, p_long text)
+RETURNS jsonb LANGUAGE sql IMMUTABLE AS $$
+  SELECT jsonb_build_object('locale', p_locale, 'name', p_name,
+                            'short_description', p_short, 'long_description', p_long)
+$$;
+
+-- One weekly slot.
+CREATE FUNCTION pg_temp.weekly(p_weekday integer, p_start text, p_minutes integer)
+RETURNS jsonb LANGUAGE sql IMMUTABLE AS $$
+  SELECT jsonb_build_array(jsonb_build_object(
+           'weekday', p_weekday, 'start_time', p_start, 'duration_minutes', p_minutes))
+$$;
+
+CREATE TEMP TABLE shop_copy (copy text PRIMARY KEY, translations jsonb NOT NULL);
+CREATE TEMP TABLE shop_breadth (
+  product_id uuid PRIMARY KEY, taken integer NOT NULL, waitlisted integer NOT NULL,
+  gedu text NOT NULL, group_name text NOT NULL
+);
+
+-- The children who may take these seats: everyone holding a live seat on a
+-- club, camp or event once 16.4 has booked, but parent@example.com's.
+-- Read as the owner, once, with the parent who booked them.
+CREATE TEMP TABLE shop_pool AS
+SELECT DISTINCT ON (pa.participant_id)
+       pa.participant_id AS gamer_id, pa.customer_id AS parent_id,
+       EXTRACT(YEAR FROM age(current_date, make_date(gp.birth_year, gp.birth_month, 1)))::integer AS age
+  FROM public.participations pa
+  JOIN public.products p ON p.id = pa.product_id
+  JOIN public.gamer_profiles gp ON gp.user_id = pa.participant_id
+ WHERE pa.status = 'active'
+   AND p.product_type <> 'municipality_club'
+   AND NOT EXISTS (SELECT 1 FROM public.parent_gamer pg
+                     JOIN public.profiles par ON par.id = pg.parent_id
+                    WHERE pg.gamer_id = pa.participant_id
+                      AND par.email = 'parent@example.com')
+ ORDER BY pa.participant_id, pa.signed_up_at;
+
+GRANT SELECT ON shop_copy, shop_pool TO service_role, authenticated;
+GRANT SELECT, INSERT ON shop_breadth TO service_role, authenticated;
+
+INSERT INTO shop_copy (copy, translations) VALUES
+  ('adventure', jsonb_build_array(
+    pg_temp.tr('en', 'Minecraft Adventure Club',
+      'Explore, build and solve challenges together in a small online group.',
+      'Each week the group sets off on a new adventure on our own Minecraft server: a build challenge, a puzzle to crack or a new world to explore together.\n\n- Small groups with the same educator every week\n- A closed server with no strangers on it\n- Voice chat moderated by the educator throughout'),
+    pg_temp.tr('fi', 'Minecraft-seikkailukerho',
+      'Tutkitaan, rakennetaan ja ratkotaan haasteita yhdessä pienessä verkkoryhmässä.',
+      'Joka viikko ryhmä lähtee uuteen seikkailuun omalla Minecraft-palvelimellamme: vuorossa on rakennushaaste, ratkaistava arvoitus tai yhdessä tutkittava uusi maailma.\n\n- Pienet ryhmät ja joka viikko sama ohjaaja\n- Suljettu palvelin, jolle ei pääse ulkopuolisia\n- Ohjaaja moderoi puhekanavaa koko ajan'),
+    pg_temp.tr('sv', 'Minecraft-äventyrsklubben',
+      'Utforska, bygg och lös utmaningar tillsammans i en liten grupp på nätet.',
+      'Varje vecka ger sig gruppen ut på ett nytt äventyr på vår egen Minecraft-server: en byggutmaning, en gåta att lösa eller en ny värld att utforska tillsammans.\n\n- Små grupper med samma ledare varje vecka\n- En stängd server utan främlingar\n- Ledaren modererar röstchatten hela tiden'))),
+  ('adventure_calm', jsonb_build_array(
+    pg_temp.tr('en', 'Minecraft Adventure Club',
+      'A calmer, smaller group with the same structure every week.',
+      'The Minecraft Adventure Club in a smaller group, designed with neurodivergent children in mind: every session follows the same structure, the educator says what comes next before it comes, and nobody has to speak on voice chat.\n\n- At most six children\n- The same educator and the same routine every week\n- Typing in the chat is always fine instead of speaking'),
+    pg_temp.tr('fi', 'Minecraft-seikkailukerho',
+      'Rauhallisempi ja pienempi ryhmä, jossa kerta etenee joka viikko samalla tavalla.',
+      'Minecraft-seikkailukerho pienemmässä ryhmässä, suunniteltu erityisesti neuroepätyypillisiä lapsia ajatellen: kerta etenee joka viikko samalla rakenteella, ohjaaja kertoo etukäteen, mitä seuraavaksi tehdään, eikä kenenkään tarvitse puhua puhekanavalla.\n\n- Enintään kuusi lasta\n- Joka viikko sama ohjaaja ja sama rytmi\n- Puhumisen sijaan voi aina kirjoittaa chattiin'),
+    pg_temp.tr('sv', 'Minecraft-äventyrsklubben',
+      'En lugnare, mindre grupp med samma upplägg varje vecka.',
+      'Minecraft-äventyrsklubben i en mindre grupp, utformad med neurodivergenta barn i åtanke: varje träff följer samma upplägg, ledaren berättar vad som kommer härnäst och ingen behöver prata i röstchatten.\n\n- Högst sex barn\n- Samma ledare och samma rutin varje vecka\n- Det går alltid bra att skriva i stället för att prata'))),
+  ('adventure_studio', jsonb_build_array(
+    pg_temp.tr('en', 'Minecraft Adventure Club',
+      'Explore, build and solve challenges together, side by side at the studio.',
+      'The Minecraft Adventure Club in person: the group meets at our Kamppi studio once a week, plays on the studio''s computers and takes on a new adventure together, with the educator in the room.'),
+    pg_temp.tr('fi', 'Minecraft-seikkailukerho',
+      'Tutkitaan, rakennetaan ja ratkotaan haasteita yhdessä, vierekkäin studiolla.',
+      'Minecraft-seikkailukerho paikan päällä: ryhmä kokoontuu kerran viikossa Kampin studiollamme, pelaa studion koneilla ja lähtee yhdessä uuteen seikkailuun ohjaajan ollessa samassa tilassa.'))),
+  ('game_makers', jsonb_build_array(
+    pg_temp.tr('en', 'Roblox Game Makers',
+      'Design, build and script your own Roblox games.',
+      'From the first part to a published game: the group learns Roblox Studio step by step and plays each other''s games at the end of every session.'),
+    pg_temp.tr('fi', 'Roblox-pelintekijät',
+      'Suunnittele, rakenna ja ohjelmoi omia Roblox-pelejä.',
+      'Ensimmäisestä palikasta julkaistuun peliin: ryhmä opettelee Roblox Studion käytön askel kerrallaan ja pelaa toistensa pelejä jokaisen kerran lopuksi.'))),
+  ('coding', jsonb_build_array(
+    pg_temp.tr('en', 'Coding with Minecraft',
+      'First steps in programming with Minecraft Education''s code builder.',
+      'Children learn the basics of programming by letting the game do the work: loops build towers, conditions open doors and functions plant whole forests.'),
+    pg_temp.tr('fi', 'Ohjelmointia Minecraftilla',
+      'Ensiaskeleet ohjelmointiin Minecraft Educationin koodityökalulla.',
+      'Lapset oppivat ohjelmoinnin perusteet antamalla pelin tehdä työn: silmukat rakentavat torneja, ehtolauseet avaavat ovia ja funktiot istuttavat kokonaisia metsiä.'),
+    pg_temp.tr('sv', 'Programmering med Minecraft',
+      'De första stegen i programmering med Minecraft Educations kodverktyg.',
+      'Barnen lär sig grunderna i programmering genom att låta spelet göra jobbet: loopar bygger torn, villkor öppnar dörrar och funktioner planterar hela skogar.'))),
+  ('teen_studio', jsonb_build_array(
+    pg_temp.tr('en', 'Teen Game Studio',
+      'For teenagers who want to make games, not only play them.',
+      'A relaxed weekly session for 13 to 17-year-olds: game ideas, level design and playtesting, with a small team project running through the term.'),
+    pg_temp.tr('fi', 'Nuorten pelistudio',
+      'Nuorille, jotka haluavat tehdä pelejä eivätkä vain pelata niitä.',
+      'Rento viikkotapaaminen 13–17-vuotiaille: peli-ideoita, kenttäsuunnittelua ja testipelaamista sekä pieni tiimiprojekti koko kauden ajan.'))),
+  ('server_pass', jsonb_build_array(
+    pg_temp.tr('en', 'Minecraft Server Pass',
+      'A month of open evenings on our moderated Minecraft server.',
+      'No lessons and no group to keep up with: for a month the pass lets your child onto our moderated server on its open evenings, to play with friends somewhere safe. Our team keeps an eye on the server and its chat.'),
+    pg_temp.tr('fi', 'Minecraft-palvelinpassi',
+      'Kuukausi avoimia iltoja valvotulla Minecraft-palvelimellamme.',
+      'Ei oppitunteja eikä ryhmää, jonka tahdissa pitää pysyä: passilla lapsesi pääsee kuukauden ajan valvotulle palvelimellemme sen avoimina iltoina pelaamaan kavereiden kanssa turvallisessa paikassa. Tiimimme pitää silmällä palvelinta ja sen chattia.'))),
+  ('fortnite_build', jsonb_build_array(
+    pg_temp.tr('en', 'Fortnite Build Club',
+      'Building and level design in Fortnite Creative. Finished.',
+      'A term of building maps together in Fortnite Creative and playing them at the end of each session.'),
+    pg_temp.tr('fi', 'Fortnite-rakennuskerho',
+      'Rakentamista ja kenttäsuunnittelua Fortnite Creativessa. Päättynyt.',
+      'Kauden verran karttojen rakentamista yhdessä Fortnite Creativessa ja niiden pelaamista jokaisen kerran lopuksi.'))),
+  ('winter_camp', jsonb_build_array(
+    pg_temp.tr('en', 'Minecraft Winter Camp',
+      'Winter holiday days of building at the studio, from ten to three.',
+      'A small group spends the winter holiday building one big shared world, with a new challenge every morning and a show-and-tell every afternoon. Bring a packed lunch; snacks and drinks are on us.'),
+    pg_temp.tr('fi', 'Minecraft-talvileiri',
+      'Talviloman rakennuspäiviä studiolla kymmenestä kolmeen.',
+      'Pieni ryhmä rakentaa talviloman aikana yhden ison yhteisen maailman. Joka aamu on uusi haaste, ja joka iltapäivä esitellään, mitä on saatu aikaan. Ota omat eväät mukaan, välipalan ja juotavaa saat meiltä.'))),
+  ('creator_camp', jsonb_build_array(
+    pg_temp.tr('en', 'Roblox Creator Camp',
+      'Make a Roblox game of your own over the winter holiday, online.',
+      'Three hours a day online with an educator. By the last day every child has a small game of their own to share with friends and family.'),
+    pg_temp.tr('fi', 'Roblox-tekijäleiri',
+      'Tee oma Roblox-peli talviloman aikana verkossa.',
+      'Kolme tuntia päivässä verkossa ohjaajan kanssa. Viimeisenä päivänä jokaisella on oma pieni peli, jonka voi jakaa kavereille ja perheelle.'))),
+  ('taster', jsonb_build_array(
+    pg_temp.tr('en', 'Minecraft Taster Session',
+      'A free hour online to try a club session before signing up.',
+      'Meet an educator and a few other children on our server and see what a club session is like. Free, and nothing to commit to.'),
+    pg_temp.tr('fi', 'Minecraft-maistiainen',
+      'Maksuton tunti verkossa: kokeile kerhokertaa ennen ilmoittautumista.',
+      'Tapaa ohjaaja ja muutama muu lapsi palvelimellamme ja katso, millainen kerhokerta on. Maksuton, eikä sido mihinkään.'))),
+  ('workshop_fr', jsonb_build_array(
+    pg_temp.tr('en', 'Minecraft Workshop',
+      'Ninety minutes of building together, led by an educator.',
+      'A small-group workshop at the Maison des Jeux Numériques: a building challenge, teamwork and a show-and-tell at the end.'),
+    pg_temp.tr('fr', 'Atelier Minecraft',
+      'Une heure et demie de construction en groupe, avec un animateur.',
+      'Un atelier en petit groupe à la Maison des Jeux Numériques : un défi de construction, du travail d''équipe et une présentation des créations à la fin.'))),
+  ('parents_fr', jsonb_build_array(
+    pg_temp.tr('en', 'Parents'' Workshop: Gaming as a Family',
+      'Understand the games your children play, and talk about them together.',
+      'A workshop for parents: what children actually do in Minecraft and Roblox, what the age ratings say, and how to agree on rules that last.'),
+    pg_temp.tr('fr', 'Atelier parents : jouer en famille',
+      'Comprendre les jeux de vos enfants et en parler ensemble.',
+      'Un atelier pour les parents : ce que les enfants font vraiment dans Minecraft et Roblox, ce que disent les classifications d''âge et comment fixer des règles qui tiennent.'))),
+  ('parents_roblox', jsonb_build_array(
+    pg_temp.tr('en', 'Parents'' Evening: Roblox Explained',
+      'An online evening for parents on what children do in Roblox and how to keep it safe.',
+      'How Roblox works, what is bought inside its games and which settings are worth getting right, with time for questions at the end.'),
+    pg_temp.tr('fi', 'Vanhempainilta: Roblox tutuksi',
+      'Verkkoilta vanhemmille siitä, mitä lapset Robloxissa tekevät ja miten pelata turvallisesti.',
+      'Käydään läpi, miten Roblox toimii, mitä peleissä ostetaan ja mitkä asetukset kannattaa laittaa kuntoon. Lopuksi on aikaa kysymyksille.'))),
+  ('school_minecraft', jsonb_build_array(
+    pg_temp.tr('en', 'School Minecraft Club',
+      'An after-school Minecraft Education club. Free to families.',
+      'One afternoon a week at school: building projects, teamwork and a little coding in Minecraft Education, paid for by the city.'),
+    pg_temp.tr('fi', 'Koulun Minecraft-kerho',
+      'Koulun iltapäiväkerho Minecraft Educationin parissa. Perheille maksuton.',
+      'Kerran viikossa iltapäivällä koululla: rakennusprojekteja, yhteistyötä ja vähän ohjelmointia Minecraft Educationissa, kaupungin kustantamana.'),
+    pg_temp.tr('sv', 'Skolans Minecraft-klubb',
+      'En eftermiddagsklubb med Minecraft Education i skolan. Gratis för familjer.',
+      'En eftermiddag i veckan i skolan: byggprojekt, samarbete och lite programmering i Minecraft Education, betalt av staden.'))),
+  ('school_roblox', jsonb_build_array(
+    pg_temp.tr('en', 'School Roblox Club',
+      'An after-school club for building games in Roblox Studio. Free to families.',
+      'One afternoon a week the group builds and tests its own Roblox games, paid for by the city.'),
+    pg_temp.tr('fi', 'Koulun Roblox-kerho',
+      'Iltapäiväkerho pelien rakentamiseen Roblox Studiossa. Perheille maksuton.',
+      'Kerran viikossa iltapäivällä ryhmä rakentaa ja testaa omia Roblox-pelejään, kaupungin kustantamana.'),
+    pg_temp.tr('sv', 'Skolans Roblox-klubb',
+      'En eftermiddagsklubb för att bygga spel i Roblox Studio. Gratis för familjer.',
+      'En eftermiddag i veckan bygger och testar gruppen egna Roblox-spel, betalt av staden.'))),
+  ('school_design', jsonb_build_array(
+    pg_temp.tr('en', 'School Game Design Club',
+      'From a paper prototype to a playable game, after school. Free to families.',
+      'The group designs its games on paper first, then builds and playtests them, one afternoon a week at school, paid for by the city.'),
+    pg_temp.tr('fi', 'Koulun pelisuunnittelukerho',
+      'Paperiprototyypistä pelattavaksi peliksi koulupäivän jälkeen. Perheille maksuton.',
+      'Ryhmä suunnittelee pelinsä ensin paperilla ja sitten rakentaa ja testaa ne, kerran viikossa iltapäivällä koululla, kaupungin kustantamana.'),
+    pg_temp.tr('sv', 'Skolans speldesignklubb',
+      'Från pappersprototyp till spelbart spel efter skolan. Gratis för familjer.',
+      'Gruppen designar sina spel först på papper och bygger och testar dem sedan, en eftermiddag i veckan i skolan, betalt av staden.'))),
+  ('youth_esports', jsonb_build_array(
+    pg_temp.tr('en', 'Youth Centre Esports Club',
+      'Team play and fair play at the youth centre. Free to families.',
+      'Coached team games once a week at the youth centre, paid for by the city, with as much attention on playing fair as on playing well.'),
+    pg_temp.tr('fi', 'Nuorisotalon e-urheilukerho',
+      'Joukkuepelaamista ja reilua peliä nuorisotalolla. Perheille maksuton.',
+      'Valmennettuja joukkuepelejä kerran viikossa nuorisotalolla, kaupungin kustantamana. Reilu peli on yhtä tärkeää kuin hyvä peli.'),
+    pg_temp.tr('sv', 'Ungdomsgårdens e-sportklubb',
+      'Lagspel och schysst spel på ungdomsgården. Gratis för familjer.',
+      'Lagspel med tränare en gång i veckan på ungdomsgården, betalt av staden. Att spela schysst är lika viktigt som att spela bra.'))),
+  ('youth_creator', jsonb_build_array(
+    pg_temp.tr('en', 'Youth Centre Creator Club',
+      'Videos, thumbnails and streams, made together at the youth centre. Free to families.',
+      'A weekly club for making content, paid for by the city: filming and editing gameplay videos, designing thumbnails and trying out a safe practice stream.'),
+    pg_temp.tr('fi', 'Nuorisotalon sisällöntuotantokerho',
+      'Videoita, kansikuvia ja striimejä yhdessä nuorisotalolla. Perheille maksuton.',
+      'Viikkokerho sisällön tekemiseen, kaupungin kustantamana: pelivideoiden kuvaamista ja editointia, kansikuvien suunnittelua ja turvallinen harjoitusstriimi.'),
+    pg_temp.tr('sv', 'Ungdomsgårdens kreatörsklubb',
+      'Videor, miniatyrbilder och streamar tillsammans på ungdomsgården. Gratis för familjer.',
+      'En klubb varje vecka för att skapa innehåll, betald av staden: filma och redigera spelvideor, designa miniatyrbilder och prova en trygg övningsstream.')));
+
+-- One product through the admin RPC, and its row in `shop_breadth`. Every
+-- one is listed and carries one EUR price (0 when it charges nothing); the
+-- audience is the children unless the product is for parents, who have no
+-- ages. Called under the admin's claims.
+CREATE FUNCTION pg_temp.shop_product(
+  p_copy text, p_type public.product_type, p_billing public.billing_mode,
+  p_topic public.product_topic, p_lang public.spoken_language,
+  p_delivery public.delivery_mode, p_location uuid, p_tz text,
+  p_opens timestamptz, p_start date, p_end date,
+  p_min integer, p_max integer, p_tag public.product_tag,
+  p_seats integer, p_slots jsonb, p_price integer, p_gedu_fee integer,
+  p_gedu text, p_taken integer, p_waitlisted integer DEFAULT 0,
+  p_for_parents boolean DEFAULT false, p_muni_fee integer DEFAULT NULL,
+  p_customer text DEFAULT NULL
+) RETURNS void LANGUAGE plpgsql AS $$
+DECLARE
+  v_id uuid;
+BEGIN
+  v_id := public.create_product(
+    p_type, p_billing, (SELECT translations FROM shop_copy WHERE copy = p_copy),
+    p_topic, p_lang, p_delivery, p_tz, p_opens, NOT p_for_parents, p_for_parents,
+    p_min_age => p_min, p_max_age => p_max, p_is_visible => true,
+    p_location_id => p_location,
+    p_start_date => p_start, p_end_date => p_end,
+    p_seat_count => p_seats, p_schedule_slots => p_slots,
+    p_prices => jsonb_build_array(jsonb_build_object('currency', 'eur', 'price_cents', p_price)),
+    p_primary_gedu_fee_cents => p_gedu_fee,
+    p_municipality_fee_cents => p_muni_fee,
+    p_tag => p_tag,
+    p_invoice_customer_id => (SELECT id FROM public.invoice_customers
+                               WHERE fennoa_customer_no = p_customer));
+  INSERT INTO shop_breadth VALUES (
+    v_id, p_taken, p_waitlisted, p_gedu || '@example.com',
+    CASE p_lang WHEN 'fi' THEN 'Ryhmä A' WHEN 'sv' THEN 'Grupp A'
+                WHEN 'fr' THEN 'Groupe A' ELSE 'Group A' END);
+END;
+$$;
+
+-- The venues, the products and their groups, on the admin's session.
+BEGIN;
+SELECT set_config('request.jwt.claims',
+  json_build_object('sub', (SELECT id::text FROM public.profiles
+                             WHERE email = 'admin@example.com'),
+                    'role', 'authenticated')::text, true);
+SET LOCAL ROLE authenticated;
+
+INSERT INTO public.locations (name, type, parent_id, country_code)
+SELECT v.name, 'site'::public.location_type, m.id, v.country
+  FROM (VALUES
+    ('Tähtikallion koulu',            'Helsinki', 'FI'),
+    ('Merituulen koulu',              'Helsinki', 'FI'),
+    ('Kuusiniemen koulu',             'Helsinki', 'FI'),
+    ('Lehtorinteen koulu',            'Helsinki', 'FI'),
+    ('Havsdals svenska skola',        'Helsinki', 'FI'),
+    ('Nuorisotalo Kipinä',            'Helsinki', 'FI'),
+    ('Nuorisotalo Pajakulma',         'Helsinki', 'FI'),
+    ('Lakeview International School', 'Helsinki', 'FI'),
+    ('Kivikummun koulu',              'Espoo',    'FI'),
+    ('Lehtovaaran koulu',             'Espoo',    'FI'),
+    ('Nuorisotila Aallokko',          'Espoo',    'FI'),
+    ('Maison des Jeux Numériques',    'Lyon',     'FR')
+  ) AS v(name, municipality, country)
+  JOIN public.locations m
+    ON m.name = v.municipality AND m.type = 'municipality'
+   AND m.country_code = v.country AND m.geonames_id IS NOT NULL;
+
+INSERT INTO public.site_details (location_id, address, notes)
+SELECT l.id, v.address, v.notes
+  FROM (VALUES
+    ('Tähtikallion koulu', 'Tähtikalliontie 4, 00840 Helsinki',
+     'Computer room 2, first floor. Sign in at the school office.'),
+    ('Merituulen koulu', 'Merituulentie 12, 00980 Helsinki',
+     'The library, through the main entrance and left.'),
+    ('Kuusiniemen koulu', 'Kuusiniemenkuja 2, 00650 Helsinki',
+     'Room B104. The laptops are in the trolley by the door.'),
+    ('Lehtorinteen koulu', 'Lehtorinne 7, 00760 Helsinki',
+     'Computer room on the ground floor, beside the gym.'),
+    ('Havsdals svenska skola', 'Havsdalsvägen 3, 00570 Helsingfors',
+     'Datasalen, andra våningen.'),
+    ('Nuorisotalo Kipinä', 'Kipinäkatu 9, 00510 Helsinki',
+     'The gaming room upstairs. The youth worker on duty has the keys.'),
+    ('Nuorisotalo Pajakulma', 'Pajakulma 1, 00700 Helsinki',
+     'Entrance from the yard. Consoles and PCs are in the back room.'),
+    ('Lakeview International School', 'Järvinäkymä 5, 00330 Helsinki',
+     'ICT room 3. Visitors sign in at reception.'),
+    ('Kivikummun koulu', 'Kivikumpu 3, 02230 Espoo',
+     'Computer room, second floor.'),
+    ('Lehtovaaran koulu', 'Lehtovaarantie 6, 02760 Espoo',
+     'The school library. Ask the caretaker for the laptop cabinet.'),
+    ('Nuorisotila Aallokko', 'Aallokonkuja 2, 02320 Espoo',
+     'Downstairs gaming room; the door code is with the youth worker.'),
+    ('Maison des Jeux Numériques', '14 rue des Artisans, 69007 Lyon',
+     'Salle 2, au premier étage. Accueil au rez-de-chaussée.')
+  ) AS v(name, address, notes)
+  JOIN public.locations l ON l.name = v.name AND l.type = 'site';
+
+-- Two more Gedus may run the neuroinclusive copies.
+SELECT public.set_gedu_qualification(
+  (SELECT id FROM public.profiles WHERE email = e), 'neuroinclusive', true)
+  FROM unnest(ARRAY['aino.virtanen@example.com', 'veera.laaksonen@example.com']) AS e;
+
+DO $$
+DECLARE
+  v_tz     text := 'Europe/Helsinki';
+  -- This week's Monday, which every term below is counted from.
+  v_mon    date := date_trunc('week', current_date)::date;
+  v_run    date := date_trunc('week', current_date)::date - 35;
+  v_next   date := date_trunc('week', current_date)::date + 35;
+  -- The school clubs' term: a week into the current quarter, through the
+  -- spring; the spring intake starts six weeks on.
+  v_term   date := (date_trunc('quarter', current_date) + interval '7 days')::date;
+  v_spring date := date_trunc('week', current_date)::date + 42;
+  v_term_end date := date_trunc('week', current_date)::date + 180;
+  -- The next Saturday after today.
+  v_sat    date := current_date + 7 - (EXTRACT(ISODOW FROM current_date)::integer + 1) % 7;
+  -- The winter holiday: the Monday about ten weeks on, and the week after.
+  v_break  date := date_trunc('week', current_date + 70)::date;
+  v_fr_day date := current_date + 7 - (EXTRACT(ISODOW FROM current_date)::integer + 1) % 7 + 35;
+  v_studio uuid := (SELECT id FROM public.locations
+                     WHERE type = 'site' AND name = 'Sogverse-studio, Kamppi');
+  v_lyon   uuid := (SELECT id FROM public.locations
+                     WHERE type = 'site' AND name = 'Maison des Jeux Numériques');
+  r        record;
+BEGIN
+  -- The weekly clubs. `phase` is running (five weeks in), next_term (starts
+  -- in five weeks, open now), opens_later (the same, registration a few days
+  -- off) or ended.
+  FOR r IN SELECT * FROM (VALUES
+    ('adventure',        'minecraft_java',      'fi', 'online',    0,    '16:00', 90,   7,  9, 'beginner',       5900, 'running',     8,    5, 0, 'mikko.lehtinen'),
+    ('adventure',        'minecraft_java',      'fi', 'online',    0,    '18:00', 90,   9, 12, NULL,             5900, 'running',     8,    8, 2, 'joonas.heinonen'),
+    ('adventure',        'minecraft_java',      'sv', 'online',    1,    '16:00', 90,   7,  9, NULL,             5900, 'running',     8,    3, 0, 'sofia.nieminen'),
+    ('adventure_calm',   'minecraft_java',      'fi', 'online',    1,    '17:30', 90,   9, 12, 'neuroinclusive', 8900, 'running',     6,    6, 1, 'aino.virtanen'),
+    ('adventure',        'minecraft_java',      'en', 'online',    2,    '16:00', 90,   9, 12, NULL,             5900, 'running',     8,    4, 0, 'lucas.moreau'),
+    ('adventure_calm',   'minecraft_java',      'fi', 'online',    2,    '18:00', 90,   7,  9, 'neuroinclusive', 8900, 'next_term',   6,    2, 0, 'veera.laaksonen'),
+    ('adventure',        'minecraft_java',      'fi', 'online',    3,    '16:30', 90,   7,  9, 'beginner',       5900, 'running',     8,    6, 0, 'ronja.kallio'),
+    ('adventure',        'minecraft_java',      'en', 'online',    3,    '18:00', 90,   7,  9, 'beginner',       5900, 'next_term',   8,    1, 0, 'ben.carter'),
+    ('adventure',        'minecraft_java',      'sv', 'online',    4,    '16:00', 90,   9, 12, NULL,             5900, 'opens_later', 8,    0, 0, 'sofia.nieminen'),
+    ('adventure',        'minecraft_java',      'fi', 'online',    4,    '17:30', 90,   9, 12, NULL,             5900, 'running',     8,    4, 0, 'mikko.lehtinen'),
+    ('adventure_studio', 'minecraft_java',      'fi', 'in_person', 1,    '17:00', 90,   7,  9, NULL,             6900, 'running',     10,   5, 0, 'tuomas.rautio'),
+    ('adventure_studio', 'minecraft_java',      'fi', 'in_person', 3,    '17:00', 90,   9, 12, NULL,             6900, 'running',     10,   7, 0, 'joonas.heinonen'),
+    ('game_makers',      'roblox_studio',       'fi', 'online',    0,    '17:00', 90,  10, 13, NULL,             5900, 'running',     8,    4, 0, 'ronja.kallio'),
+    ('game_makers',      'roblox_studio',       'en', 'online',    2,    '17:00', 90,  10, 13, NULL,             5900, 'running',     8,    3, 0, 'ben.carter'),
+    ('game_makers',      'roblox_studio',       'fi', 'online',    5,    '10:00', 120, 12, 15, 'advanced',       6500, 'next_term',   8,    2, 0, 'veera.laaksonen'),
+    ('coding',           'minecraft_education', 'fi', 'online',    1,    '16:00', 60,   8, 11, NULL,             5900, 'running',     8,    5, 0, 'aino.virtanen'),
+    ('coding',           'minecraft_education', 'sv', 'online',    3,    '16:00', 60,   8, 11, NULL,             5900, 'running',     8,    2, 0, 'niklas.holmberg'),
+    ('teen_studio',      'game_studio',         'en', 'online',    4,    '18:00', 90,  13, 17, NULL,             5900, 'running',     10,   3, 0, 'priya.nair'),
+    ('server_pass',      'minecraft_java',      'fi', 'online',    2,    '17:00', 180,  7, 17, NULL,             1500, 'running',     NULL, 9, 0, 'mikko.lehtinen'),
+    ('fortnite_build',   'fortnite',            'en', 'online',    4,    '17:00', 90,  10, 14, NULL,             5900, 'ended',       10,   0, 0, 'lucas.moreau')
+  ) AS t(copy, topic, lang, delivery, weekday, starts, minutes, min_age, max_age, tag,
+         price, phase, seats, taken, waits, gedu)
+  LOOP
+    PERFORM pg_temp.shop_product(
+      p_copy => r.copy, p_type => 'consumer_club', p_billing => 'paid',
+      p_topic => r.topic::public.product_topic, p_lang => r.lang::public.spoken_language,
+      p_delivery => r.delivery::public.delivery_mode,
+      p_location => CASE WHEN r.delivery = 'online' THEN NULL ELSE v_studio END,
+      p_tz => v_tz,
+      p_opens => CASE r.phase WHEN 'running'     THEN now() - interval '50 days'
+                              WHEN 'ended'       THEN now() - interval '170 days'
+                              WHEN 'opens_later' THEN now() + interval '5 days'
+                              ELSE now() - interval '6 days' END,
+      p_start => CASE r.phase WHEN 'running' THEN v_run
+                              WHEN 'ended'   THEN v_mon - 150
+                              ELSE v_next END,
+      p_end => CASE WHEN r.phase = 'ended' THEN current_date - 14 END,
+      p_min => r.min_age, p_max => r.max_age, p_tag => r.tag::public.product_tag,
+      p_seats => r.seats, p_slots => pg_temp.weekly(r.weekday, r.starts, r.minutes),
+      p_price => r.price, p_gedu_fee => 6000,
+      p_gedu => r.gedu, p_taken => r.taken, p_waitlisted => r.waits);
+  END LOOP;
+
+  -- The winter-holiday camps: the first run Monday to Thursday, the second
+  -- Monday to Wednesday of the week after, each priced by its length.
+  FOR r IN SELECT * FROM (VALUES
+    ('winter_camp',  'minecraft_java', 'fi', 'in_person', 1, 21900, 14, 14, 'tuomas.rautio'),
+    ('winter_camp',  'minecraft_java', 'fi', 'in_person', 2, 16900, 14,  6, 'tuomas.rautio'),
+    ('winter_camp',  'minecraft_java', 'en', 'in_person', 1, 21900, 14,  4, 'ben.carter'),
+    ('winter_camp',  'minecraft_java', 'en', 'in_person', 2, 16900, 14,  2, 'ben.carter'),
+    ('creator_camp', 'roblox_studio',  'fi', 'online',    1, 14900, 10,  5, 'ronja.kallio'),
+    ('creator_camp', 'roblox_studio',  'fi', 'online',    2, 11900, 10,  3, 'ronja.kallio'),
+    ('creator_camp', 'roblox_studio',  'en', 'online',    1, 14900, 10,  2, 'lucas.moreau'),
+    ('creator_camp', 'roblox_studio',  'en', 'online',    2, 11900, 10,  1, 'lucas.moreau')
+  ) AS t(copy, topic, lang, delivery, run, price, seats, taken, gedu)
+  LOOP
+    PERFORM pg_temp.shop_product(
+      p_copy => r.copy, p_type => 'camp', p_billing => 'paid',
+      p_topic => r.topic::public.product_topic, p_lang => r.lang::public.spoken_language,
+      p_delivery => r.delivery::public.delivery_mode,
+      p_location => CASE WHEN r.delivery = 'online' THEN NULL ELSE v_studio END,
+      p_tz => v_tz, p_opens => now() - interval '3 days',
+      p_start => v_break + (r.run - 1) * 7,
+      p_end => v_break + (r.run - 1) * 7 + CASE r.run WHEN 1 THEN 3 ELSE 2 END,
+      p_min => CASE r.copy WHEN 'winter_camp' THEN 8 ELSE 9 END,
+      p_max => CASE r.copy WHEN 'winter_camp' THEN 12 ELSE 13 END,
+      p_tag => NULL, p_seats => r.seats,
+      p_slots => (SELECT jsonb_agg(jsonb_build_object(
+                     'weekday', d, 'start_time', '10:00',
+                     'duration_minutes', CASE r.delivery WHEN 'online' THEN 180 ELSE 300 END))
+                    FROM generate_series(0, CASE r.run WHEN 1 THEN 3 ELSE 2 END) d),
+      p_price => r.price,
+      p_gedu_fee => CASE r.delivery WHEN 'online' THEN 20000 ELSE 30000 END,
+      p_gedu => r.gedu, p_taken => r.taken);
+  END LOOP;
+
+  -- The events, each on one date, its slot on that date's weekday. The
+  -- tasters run on the next four Saturdays; the French day five weeks after
+  -- the first, in four slots and a parents' workshop that evening; the
+  -- parents' evening on the Tuesday after next.
+  FOR r IN SELECT * FROM (VALUES
+    ('taster',         'minecraft_java', 'fi', 'online',    'Europe/Helsinki', v_sat,      '11:00', 60,  7,    12,   0,    10, 10, 'joonas.heinonen', false),
+    ('taster',         'minecraft_java', 'en', 'online',    'Europe/Helsinki', v_sat,      '13:00', 60,  7,    12,   0,    10,  4, 'ben.carter',      false),
+    ('taster',         'minecraft_java', 'fi', 'online',    'Europe/Helsinki', v_sat + 7,  '11:00', 60,  7,    12,   0,    10,  6, 'joonas.heinonen', false),
+    ('taster',         'minecraft_java', 'en', 'online',    'Europe/Helsinki', v_sat + 7,  '13:00', 60,  7,    12,   0,    10,  2, 'ben.carter',      false),
+    ('taster',         'minecraft_java', 'fi', 'online',    'Europe/Helsinki', v_sat + 14, '11:00', 60,  7,    12,   0,    10,  3, 'joonas.heinonen', false),
+    ('taster',         'minecraft_java', 'en', 'online',    'Europe/Helsinki', v_sat + 14, '13:00', 60,  7,    12,   0,    10,  1, 'ben.carter',      false),
+    ('taster',         'minecraft_java', 'fi', 'online',    'Europe/Helsinki', v_sat + 21, '11:00', 60,  7,    12,   0,    10,  1, 'joonas.heinonen', false),
+    ('taster',         'minecraft_java', 'en', 'online',    'Europe/Helsinki', v_sat + 21, '13:00', 60,  7,    12,   0,    10,  0, 'ben.carter',      false),
+    ('workshop_fr',    'minecraft_java', 'fr', 'in_person', 'Europe/Paris',    v_fr_day,   '10:00', 90,  8,    12,   2500, 10,  4, 'lucas.moreau',    false),
+    ('workshop_fr',    'minecraft_java', 'fr', 'in_person', 'Europe/Paris',    v_fr_day,   '11:45', 90,  8,    12,   2500, 10, 10, 'lucas.moreau',    false),
+    ('workshop_fr',    'minecraft_java', 'fr', 'in_person', 'Europe/Paris',    v_fr_day,   '14:00', 90,  8,    12,   2500, 10,  2, 'lucas.moreau',    false),
+    ('workshop_fr',    'minecraft_java', 'fr', 'in_person', 'Europe/Paris',    v_fr_day,   '15:45', 90,  8,    12,   2500, 10,  0, 'lucas.moreau',    false),
+    ('parents_fr',     'game_studio',    'fr', 'in_person', 'Europe/Paris',    v_fr_day,   '17:30', 90,  NULL, NULL, 0,    30,  3, 'lucas.moreau',    true),
+    ('parents_roblox', 'roblox_studio',  'fi', 'online',    'Europe/Helsinki', v_mon + 15, '18:30', 90,  NULL, NULL, 0,    80,  6, 'sofia.nieminen',  true)
+  ) AS t(copy, topic, lang, delivery, tz, day, starts, minutes, min_age, max_age,
+         price, seats, taken, gedu, for_parents)
+  LOOP
+    PERFORM pg_temp.shop_product(
+      p_copy => r.copy, p_type => 'event',
+      p_billing => CASE WHEN r.price = 0 THEN 'free' ELSE 'paid' END::public.billing_mode,
+      p_topic => r.topic::public.product_topic, p_lang => r.lang::public.spoken_language,
+      p_delivery => r.delivery::public.delivery_mode,
+      p_location => CASE WHEN r.delivery = 'online' THEN NULL ELSE v_lyon END,
+      p_tz => r.tz, p_opens => now() - interval '10 days',
+      p_start => r.day, p_end => r.day,
+      p_min => r.min_age, p_max => r.max_age, p_tag => NULL, p_seats => r.seats,
+      p_slots => pg_temp.weekly(EXTRACT(ISODOW FROM r.day)::integer - 1, r.starts, r.minutes),
+      p_price => r.price,
+      p_gedu_fee => CASE WHEN r.for_parents THEN 12000 WHEN r.price = 0 THEN 3000 ELSE 9000 END,
+      p_gedu => r.gedu, p_taken => r.taken, p_for_parents => r.for_parents);
+  END LOOP;
+
+  -- The school clubs. `phase` is term (from a week into the quarter), spring
+  -- (open now, starting six weeks on) or opens_later (the spring intake,
+  -- registration a few days off). Espoo's are invoiced to its customer.
+  FOR r IN SELECT * FROM (VALUES
+    ('Tähtikallion koulu',            'school_minecraft', 'minecraft_education', 'fi', 0, '14:00', 60,  7,  9, NULL,             'term',        14,  6, 0, 'joonas.heinonen'),
+    ('Tähtikallion koulu',            'school_minecraft', 'minecraft_education', 'fi', 2, '14:00', 60,  9, 12, NULL,             'term',        14,  9, 0, 'joonas.heinonen'),
+    ('Tähtikallion koulu',            'school_roblox',    'roblox_studio',       'fi', 3, '14:30', 60, 10, 12, NULL,             'term',        12,  5, 0, 'joonas.heinonen'),
+    ('Tähtikallion koulu',            'school_design',    'game_studio',         'fi', 1, '14:00', 60,  9, 12, NULL,             'term',        12,  4, 0, 'joonas.heinonen'),
+    ('Merituulen koulu',              'school_minecraft', 'minecraft_education', 'fi', 1, '14:00', 60,  7,  9, NULL,             'term',        10, 10, 0, 'mikko.lehtinen'),
+    ('Merituulen koulu',              'school_minecraft', 'minecraft_education', 'fi', 3, '14:00', 60,  9, 12, NULL,             'term',        14,  7, 0, 'mikko.lehtinen'),
+    ('Merituulen koulu',              'school_roblox',    'roblox_studio',       'fi', 0, '14:30', 60, 10, 12, NULL,             'term',        12,  3, 0, 'mikko.lehtinen'),
+    ('Kuusiniemen koulu',             'school_minecraft', 'minecraft_education', 'fi', 0, '13:30', 60,  7,  9, 'beginner',       'term',        14,  4, 0, 'tuomas.rautio'),
+    ('Kuusiniemen koulu',             'school_minecraft', 'minecraft_education', 'fi', 2, '13:30', 60,  9, 12, NULL,             'term',        14,  8, 0, 'tuomas.rautio'),
+    ('Kuusiniemen koulu',             'school_design',    'game_studio',         'fi', 4, '13:30', 60, 10, 12, NULL,             'term',        12,  3, 0, 'tuomas.rautio'),
+    ('Kuusiniemen koulu',             'school_roblox',    'roblox_studio',       'fi', 1, '14:00', 60,  9, 12, NULL,             'term',        12,  5, 0, 'tuomas.rautio'),
+    ('Lehtorinteen koulu',            'school_minecraft', 'minecraft_education', 'fi', 1, '14:15', 60,  7,  9, NULL,             'term',        14,  5, 0, 'aino.virtanen'),
+    ('Lehtorinteen koulu',            'school_minecraft', 'minecraft_education', 'fi', 3, '14:15', 60,  9, 12, 'neuroinclusive', 'term',         8,  6, 0, 'aino.virtanen'),
+    ('Lehtorinteen koulu',            'school_roblox',    'roblox_studio',       'fi', 2, '14:15', 60, 10, 12, NULL,             'term',        12,  4, 0, 'aino.virtanen'),
+    ('Havsdals svenska skola',        'school_minecraft', 'minecraft_education', 'sv', 0, '14:00', 60,  7,  9, NULL,             'term',        12,  3, 0, 'niklas.holmberg'),
+    ('Havsdals svenska skola',        'school_minecraft', 'minecraft_education', 'sv', 2, '14:00', 60,  9, 12, NULL,             'term',        12,  4, 0, 'niklas.holmberg'),
+    ('Havsdals svenska skola',        'school_roblox',    'roblox_studio',       'sv', 3, '14:00', 60, 10, 12, NULL,             'term',        12,  2, 0, 'niklas.holmberg'),
+    ('Havsdals svenska skola',        'school_design',    'game_studio',         'sv', 1, '14:00', 60,  9, 12, NULL,             'term',        12,  3, 0, 'niklas.holmberg'),
+    ('Nuorisotalo Kipinä',            'youth_esports',    'esports',             'fi', 0, '16:00', 90, 10, 15, NULL,             'term',        14,  6, 0, 'veera.laaksonen'),
+    ('Nuorisotalo Kipinä',            'youth_creator',    'creator_studio',      'fi', 2, '16:00', 90, 10, 15, NULL,             'term',        12,  4, 0, 'veera.laaksonen'),
+    ('Nuorisotalo Kipinä',            'school_roblox',    'roblox_studio',       'fi', 4, '15:00', 60,  9, 12, NULL,             'term',        12,  3, 0, 'veera.laaksonen'),
+    ('Nuorisotalo Kipinä',            'youth_esports',    'esports',             'fi', 3, '16:00', 90, 12, 15, NULL,             'term',        14,  4, 0, 'veera.laaksonen'),
+    ('Nuorisotalo Pajakulma',         'youth_esports',    'esports',             'fi', 1, '16:00', 90, 10, 13, NULL,             'term',        10, 10, 2, 'ronja.kallio'),
+    ('Nuorisotalo Pajakulma',         'youth_creator',    'creator_studio',      'fi', 2, '16:00', 90, 10, 13, NULL,             'term',        12,  5, 0, 'ronja.kallio'),
+    ('Nuorisotalo Pajakulma',         'school_minecraft', 'minecraft_education', 'fi', 4, '15:00', 60,  9, 12, NULL,             'term',        14,  6, 0, 'ronja.kallio'),
+    ('Lakeview International School', 'school_minecraft', 'minecraft_education', 'en', 0, '14:30', 60,  7,  9, NULL,             'term',        14,  4, 0, 'priya.nair'),
+    ('Lakeview International School', 'school_minecraft', 'minecraft_education', 'en', 2, '14:30', 60,  9, 12, NULL,             'term',        14,  5, 0, 'priya.nair'),
+    ('Lakeview International School', 'school_roblox',    'roblox_studio',       'en', 1, '14:30', 60, 10, 12, NULL,             'term',        12,  3, 0, 'ben.carter'),
+    ('Lakeview International School', 'school_design',    'game_studio',         'en', 3, '14:30', 60,  9, 12, NULL,             'term',        12,  2, 0, 'ben.carter'),
+    ('Lakeview International School', 'school_minecraft', 'minecraft_education', 'en', 4, '14:30', 60,  7,  9, NULL,             'opens_later', 14,  0, 0, 'priya.nair'),
+    ('Kivikummun koulu',              'school_minecraft', 'minecraft_education', 'fi', 0, '14:00', 60,  7,  9, NULL,             'term',        14,  5, 0, 'lotta.saarinen'),
+    ('Kivikummun koulu',              'school_minecraft', 'minecraft_education', 'fi', 2, '14:00', 60,  9, 12, NULL,             'term',        14,  7, 0, 'lotta.saarinen'),
+    ('Kivikummun koulu',              'school_roblox',    'roblox_studio',       'fi', 3, '14:00', 60, 10, 12, NULL,             'term',        12,  4, 0, 'lotta.saarinen'),
+    ('Lehtovaaran koulu',             'school_minecraft', 'minecraft_education', 'fi', 1, '14:00', 60,  7,  9, NULL,             'term',        14,  4, 0, 'lotta.saarinen'),
+    ('Lehtovaaran koulu',             'school_design',    'game_studio',         'fi', 3, '14:00', 60,  9, 12, NULL,             'term',         8,  8, 0, 'tuomas.rautio'),
+    ('Lehtovaaran koulu',             'school_minecraft', 'minecraft_education', 'en', 4, '13:30', 60,  9, 12, NULL,             'spring',      14,  2, 0, 'priya.nair'),
+    ('Nuorisotila Aallokko',          'youth_esports',    'esports',             'fi', 0, '16:00', 90, 10, 15, NULL,             'term',        14,  5, 0, 'niklas.holmberg'),
+    ('Nuorisotila Aallokko',          'youth_creator',    'creator_studio',      'fi', 2, '16:00', 90, 10, 15, NULL,             'term',        12,  3, 0, 'niklas.holmberg'),
+    ('Nuorisotila Aallokko',          'school_roblox',    'roblox_studio',       'fi', 1, '16:00', 60,  9, 12, NULL,             'term',        12,  3, 0, 'niklas.holmberg'),
+    ('Nuorisotila Aallokko',          'youth_esports',    'esports',             'fi', 4, '16:00', 90, 12, 15, NULL,             'term',        14,  3, 0, 'niklas.holmberg')
+  ) AS t(site, copy, topic, lang, weekday, starts, minutes, min_age, max_age, tag,
+         phase, seats, taken, waits, gedu)
+  LOOP
+    PERFORM pg_temp.shop_product(
+      p_copy => r.copy, p_type => 'municipality_club', p_billing => 'external_contract',
+      p_topic => r.topic::public.product_topic, p_lang => r.lang::public.spoken_language,
+      p_delivery => 'in_person',
+      p_location => (SELECT id FROM public.locations WHERE type = 'site' AND name = r.site),
+      p_tz => v_tz,
+      p_opens => CASE r.phase
+                   WHEN 'term'   THEN (v_term - 28)::timestamp AT TIME ZONE v_tz
+                   WHEN 'spring' THEN now() - interval '5 days'
+                   ELSE now() + interval '5 days' END,
+      p_start => CASE r.phase WHEN 'term' THEN v_term ELSE v_spring END,
+      p_end => v_term_end,
+      p_min => r.min_age, p_max => r.max_age, p_tag => r.tag::public.product_tag,
+      p_seats => r.seats, p_slots => pg_temp.weekly(r.weekday, r.starts, r.minutes),
+      p_price => 0, p_gedu_fee => 6000,
+      p_gedu => r.gedu, p_taken => r.taken, p_waitlisted => r.waits,
+      p_muni_fee => 16000,
+      p_customer => CASE WHEN EXISTS (
+                      SELECT 1 FROM public.locations s
+                        JOIN public.locations m ON m.id = s.parent_id
+                       WHERE s.type = 'site' AND s.name = r.site AND m.name = 'Espoo')
+                    THEN 'F0204' END);
+  END LOOP;
+
+  -- One group each, with its Gedu, through the groups panel's RPC.
+  FOR r IN SELECT * FROM shop_breadth LOOP
+    PERFORM public.apply_group_changes(
+      r.product_id,
+      p_added_groups => jsonb_build_array(jsonb_build_object(
+        'tempId', 'a', 'name', r.group_name,
+        'gedus', jsonb_build_array(jsonb_build_object(
+          'geduId', (SELECT id FROM public.profiles WHERE email = r.gedu),
+          'role', 'primary')))));
+  END LOOP;
+END;
+$$;
+
+COMMIT;
+
+-- The seats, through section 8's checkout path: each product's children in
+-- a stable order of their own, of the product's ages only, or for a
+-- parents' event the parents themselves. A product that cannot fill what it
+-- asks for fails the build by name rather than coming up short.
+BEGIN;
+SET LOCAL ROLE service_role;
+
+DO $$
+DECLARE
+  r        record;
+  c        record;
+  v_result jsonb;
+  v_session text;
+BEGIN
+  FOR r IN SELECT sb.product_id, sb.taken, p.product_type, p.billing_mode,
+                  p.for_parents, p.min_age, p.max_age, t.name
+             FROM shop_breadth sb
+             JOIN public.products p ON p.id = sb.product_id
+             JOIN public.product_translations t ON t.product_id = p.id AND t.locale = 'en'
+            WHERE sb.taken > 0
+  LOOP
+    FOR c IN
+      SELECT * FROM (
+        SELECT gamer_id AS participant, parent_id AS customer
+          FROM shop_pool
+         WHERE NOT r.for_parents AND age BETWEEN r.min_age AND r.max_age
+        UNION
+        SELECT parent_id, parent_id FROM shop_pool WHERE r.for_parents
+      ) s
+      ORDER BY md5(r.product_id::text || s.participant::text)
+      LIMIT r.taken
+    LOOP
+      v_result := public.create_booking(
+        r.product_id, c.participant, c.customer,
+        CASE WHEN r.billing_mode = 'free' THEN 'free'
+             WHEN r.billing_mode = 'external_contract' THEN 'external'
+             WHEN r.product_type = 'consumer_club' THEN 'subscription_monthly'
+             ELSE 'single_payment' END,
+        'eur');
+      IF v_result->>'kind' = 'full' THEN
+        RAISE EXCEPTION 'rich-seed: % is full before its % seats are taken', r.name, r.taken;
+      END IF;
+      IF v_result->>'kind' = 'pending' THEN
+        v_session := 'cs_test_' || md5(r.product_id::text || c.participant::text);
+        UPDATE public.bookings
+           SET stripe_checkout_session_id = v_session
+         WHERE id = (v_result->>'booking_id')::uuid;
+        PERFORM public.confirm_booking((v_result->>'booking_id')::uuid, v_session);
+      END IF;
+    END LOOP;
+
+    IF (SELECT count(*) FROM public.participations
+         WHERE product_id = r.product_id AND status = 'active') < r.taken THEN
+      RAISE EXCEPTION 'rich-seed: too few children of % to % for the % seats taken on %',
+        r.min_age, r.max_age, r.taken, r.name;
+    END IF;
+  END LOOP;
+END;
+$$;
+
+COMMIT;
+
+-- The queues on the full ones, each parent joining for their own child, and
+-- every paid seat placed in its product's one group, as an admin would.
+BEGIN;
+SELECT set_config('request.jwt.claims',
+  json_build_object('sub', (SELECT id::text FROM public.profiles
+                             WHERE email = 'admin@example.com'),
+                    'role', 'authenticated')::text, true);
+SET LOCAL ROLE authenticated;
+
+DO $$
+DECLARE
+  v_admin_claims text := current_setting('request.jwt.claims');
+  v_queue jsonb;
+  q       jsonb;
+  r       record;
+BEGIN
+  -- Who queues, read under the admin's claims before any parent's go on.
+  SELECT jsonb_agg(jsonb_build_object('product', w.product_id, 'gamer', w.gamer_id,
+                                      'parent', w.parent_id) ORDER BY w.product_id, w.ord)
+    INTO v_queue
+    FROM (
+      SELECT sb.product_id, s.gamer_id, s.parent_id,
+             row_number() OVER (PARTITION BY sb.product_id
+                                ORDER BY md5(sb.product_id::text || s.gamer_id::text)) AS ord,
+             sb.waitlisted
+        FROM shop_breadth sb
+        JOIN public.products p ON p.id = sb.product_id
+        JOIN shop_pool s ON s.age BETWEEN p.min_age AND p.max_age
+       WHERE sb.waitlisted > 0
+         AND NOT EXISTS (SELECT 1 FROM public.participations pa
+                          WHERE pa.product_id = sb.product_id
+                            AND pa.participant_id = s.gamer_id)
+    ) w
+   WHERE w.ord <= w.waitlisted;
+
+  FOR q IN SELECT * FROM jsonb_array_elements(COALESCE(v_queue, '[]'::jsonb)) LOOP
+    PERFORM set_config('request.jwt.claims',
+      json_build_object('sub', q->>'parent', 'role', 'authenticated')::text, true);
+    PERFORM public.join_product_waitlist((q->>'product')::uuid, (q->>'gamer')::uuid);
+    PERFORM set_config('request.jwt.claims', v_admin_claims, true);
+  END LOOP;
+
+  FOR r IN SELECT DISTINCT pa.product_id
+             FROM public.participations pa
+             JOIN shop_breadth sb ON sb.product_id = pa.product_id
+            WHERE pa.group_id IS NULL AND pa.status = 'active'
+  LOOP
+    PERFORM public.apply_group_changes(
+      r.product_id,
+      p_participation_moves => (
+        SELECT jsonb_agg(jsonb_build_object(
+                 'participationId', pa.id,
+                 'toGroupId', (SELECT g.id FROM public.product_groups g
+                                WHERE g.product_id = r.product_id)))
+          FROM public.participations pa
+         WHERE pa.product_id = r.product_id AND pa.group_id IS NULL
+           AND pa.status = 'active'));
+  END LOOP;
+END;
+$$;
+
+COMMIT;
+
+-- The sign-ups moved back, as 16.1 moves the ones before them: each after
+-- its product's registration opened and after its family's account did, and
+-- before the product's first day, or within a club's first month, never
+-- later than an hour ago. Done as the database owner, because no RPC writes
+-- a timestamp it did not take itself.
+BEGIN;
+DO $$
+BEGIN
+  UPDATE public.participations pa
+     SET signed_up_at = v.at, created_at = v.at
+    FROM (
+      SELECT pa2.id,
+             LEAST(now() - interval '1 hour',
+                   w.lo + (GREATEST(w.lo, w.hi) - w.lo)
+                          * ((abs(hashtext('booked' || pa2.id::text)) % 1000) / 1000.0)) AS at
+        FROM public.participations pa2
+        JOIN shop_breadth sb ON sb.product_id = pa2.product_id
+        JOIN public.products p ON p.id = pa2.product_id
+        JOIN public.profiles c ON c.id = pa2.customer_id
+        LEFT JOIN history_family f ON f.email = c.email
+        CROSS JOIN LATERAL (
+          SELECT GREATEST(p.registration_opens_at,
+                          now() - make_interval(days => f.created_days - 2)) AS lo,
+                 LEAST(now() - interval '1 hour',
+                       (p.start_date + CASE p.product_type WHEN 'consumer_club' THEN 30
+                                                           ELSE 0 END)::timestamp
+                         AT TIME ZONE p.timezone) AS hi
+        ) w
+       WHERE pa2.status = 'active'
+    ) v
+   WHERE v.id = pa.id;
+
+  UPDATE public.bookings b
+     SET created_at = pa.signed_up_at
+    FROM public.participations pa
+    JOIN shop_breadth sb ON sb.product_id = pa.product_id
+   WHERE b.id = pa.booking_id AND pa.status = 'active';
+END;
+$$;
+COMMIT;
+
+DO $$
+DECLARE r record;
+BEGIN
+  RAISE NOTICE 'rich-seed: the shop''s breadth, by type, municipality and derived status';
+  FOR r IN SELECT p.product_type::text || ' / '
+                  || COALESCE((SELECT m.name FROM public.locations s
+                                 JOIN public.locations m ON m.id = s.parent_id
+                                WHERE s.id = p.location_id AND p.product_type = 'municipality_club'),
+                              '-')
+                  || ' / ' || public.effective_status(p.id)::text AS k,
+                  count(*) || ' products, ' || sum(sb.taken) || ' seats taken' AS n
+             FROM shop_breadth sb
+             JOIN public.products p ON p.id = sb.product_id
+            GROUP BY 1 ORDER BY 1
+  LOOP RAISE NOTICE '  % : %', r.k, r.n; END LOOP;
+END;
+$$;
+
 -- 16.5 Turning the clock back on what 16.3 and 16.4 wrote: the new seats'
 -- bookings and ends, the past camps' dates, then the money, then the
 -- accounts. Done as the database owner, because no RPC writes a timestamp
@@ -4374,9 +5140,10 @@ UPDATE public.gedu_group_assignments a
 ALTER TABLE public.gedu_group_assignments ENABLE TRIGGER trg_validate_gedu_assignment_periods;
 COMMIT;
 
--- 16.6 Every session of the year's products written up by the gedu who
--- teaches it, as section 9 writes its own, so gedu invoicing pays for them.
--- The camps and events ran every day they were open; the clubs every week.
+-- 16.6 Every session of the year's products and the shop's breadth (16.4a)
+-- written up by the gedu who teaches it, as section 9 writes its own, so gedu
+-- invoicing pays for them. The camps and events ran every day they were
+-- open; the clubs every week.
 BEGIN;
 SELECT set_config('request.jwt.claims',
   json_build_object('sub', (SELECT id::text FROM public.profiles
@@ -4404,6 +5171,7 @@ BEGIN
                       'Holiday Minecraft Camp', 'Esports Tournament Day',
                       'Game Design Summer Camp', 'Roblox Summer Camp',
                       'School Year Game Club', 'After-School Esports Club')
+        OR p.id IN (SELECT product_id FROM shop_breadth)
      GROUP BY g.id, a.gedu_id, p.start_date, p.end_date
   LOOP
     v_dates := ARRAY(
