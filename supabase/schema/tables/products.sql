@@ -256,6 +256,20 @@ CREATE TRIGGER trg_products_apply_image_path BEFORE INSERT OR UPDATE ON public.p
 
 
 --
+-- Name: products trg_products_require_a_schedule_slot; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE CONSTRAINT TRIGGER trg_products_require_a_schedule_slot AFTER INSERT ON public.products DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ensure_product_has_a_schedule_slot();
+
+
+--
+-- Name: TRIGGER trg_products_require_a_schedule_slot ON products; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TRIGGER trg_products_require_a_schedule_slot ON public.products IS 'Refuses, at commit, a transaction that inserts a product and leaves it with no schedule slot. Deferred, because the slots are written after the product they point at; the companion on schedule_slots holds the rule for the product''s life after this.';
+
+
+--
 -- Name: products trg_products_seed_seat_counts; Type: TRIGGER; Schema: public; Owner: -
 --
 

@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Database } from "@/types/database.types";
+import type { Database, TablesInsert } from "@/types/database.types";
 import {
+  callServiceRoleRpcRaw,
   createAdminTestClient,
   createAnonTestClient,
   createAuthenticatedClient,
@@ -57,7 +58,7 @@ import {
  */
 
 const MONTH_START = "2026-03-01";
-/** Wednesdays, matching the weekly slot below. */
+/** Wednesdays, matching every fixture club's weekly slot. */
 const RAN = "2026-03-04";
 const CANCELLED = "2026-03-11";
 const SUBSTITUTED = "2026-03-18";
@@ -167,6 +168,20 @@ function baseProduct(id: string) {
   };
 }
 
+/**
+ * Inserts fixture clubs, each with the weekly slot the dates above fall on —
+ * Wednesdays at 14:00 — in the same request, since the database refuses a
+ * product with no slot at commit.
+ */
+async function insertProducts(rows: (TablesInsert<"products"> & { id: string })[]) {
+  for (const row of rows) {
+    await callServiceRoleRpcRaw("_test_create_product", {
+      p_product: row,
+      p_slots: [{ weekday: 2, start_time: "14:00", duration_minutes: 60 }],
+    });
+  }
+}
+
 describe("gedu invoicing", () => {
   let admin: SupabaseClient<Database>;
   let adminUser: SupabaseClient<Database>;
@@ -214,7 +229,7 @@ describe("gedu invoicing", () => {
     subUser = await createAuthenticatedClient(email, "testpassword123");
 
     await deleteTestProducts(admin, ALL_PRODUCTS);
-    const products = await admin.from("products").insert([
+    await insertProducts([
       {
         ...baseProduct(CONSUMER),
         primary_gedu_fee_cents: 5000,
@@ -231,7 +246,6 @@ describe("gedu invoicing", () => {
       },
       baseProduct(UNTAUGHT),
     ]);
-    expect(products.error).toBeNull();
 
     const names = await admin.from("product_translations").insert(
       ALL_PRODUCTS.map((id) => ({
@@ -242,16 +256,6 @@ describe("gedu invoicing", () => {
       })),
     );
     expect(names.error).toBeNull();
-
-    const slots = await admin.from("schedule_slots").insert(
-      ALL_PRODUCTS.map((id) => ({
-        product_id: id,
-        weekday: 2,
-        start_time: "14:00",
-        duration_minutes: 60,
-      })),
-    );
-    expect(slots.error).toBeNull();
 
     const groups = await admin.from("product_groups").insert([
       { id: GROUP_CONSUMER, product_id: CONSUMER, name: "Invoicing consumer group" },
@@ -661,14 +665,13 @@ describe("gedu invoicing", () => {
 
     beforeAll(async () => {
       await deleteTestProducts(admin, PERIOD_PRODUCTS);
-      const products = await admin.from("products").insert(
+      await insertProducts(
         PERIOD_PRODUCTS.map((id) => ({
           ...baseProduct(id),
           primary_gedu_fee_cents: 5000,
           assistant_gedu_fee_cents: 3000,
         })),
       );
-      expect(products.error).toBeNull();
       const names = await admin.from("product_translations").insert(
         PERIOD_PRODUCTS.map((id) => ({
           product_id: id,
@@ -678,15 +681,6 @@ describe("gedu invoicing", () => {
         })),
       );
       expect(names.error).toBeNull();
-      const slots = await admin.from("schedule_slots").insert(
-        PERIOD_PRODUCTS.map((id) => ({
-          product_id: id,
-          weekday: 2,
-          start_time: "14:00",
-          duration_minutes: 60,
-        })),
-      );
-      expect(slots.error).toBeNull();
       const groups = await admin.from("product_groups").insert(
         PERIOD_PRODUCTS.map((id, index) => ({
           id: PERIOD_GROUPS[index],

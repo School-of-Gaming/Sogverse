@@ -306,6 +306,7 @@ describe("get_admin_dashboard", () => {
       waitlistEnabled: false,
       startDate: utcDayOffset(DB_NOW, -7),
       endDate: utcDayOffset(DB_NOW, 60),
+      slots: [{ weekday: 2, startTime: "17:00", durationMinutes: 90 }],
     });
     await createTestProduct(admin, {
       id: P_EMPTY_GROUP,
@@ -337,19 +338,27 @@ describe("get_admin_dashboard", () => {
       });
     }
     // The plan pair: a term clipped by the window at its start and by its own
-    // end inside it, and an open-ended one the window's far edge clips.
+    // end inside it, and an open-ended one the window's far edge clips. Both
+    // meet every day at 10:00.
+    const daily = Array.from({ length: 7 }, (_, weekday) => ({
+      weekday,
+      startTime: "10:00",
+      durationMinutes: 60,
+    }));
     await createTestProduct(admin, {
       id: P_PLANNED,
       seatCount: null,
       waitlistEnabled: false,
       startDate: utcDayOffset(DB_NOW, -40),
       endDate: utcDayOffset(DB_NOW, 20),
+      slots: daily,
     });
     await createTestProduct(admin, {
       id: P_PLANNED_OPEN,
       seatCount: null,
       waitlistEnabled: false,
       startDate: utcDayOffset(DB_NOW, 5),
+      slots: daily,
     });
 
     // The buyer. Deleted by id AND by number first, because the number is
@@ -481,27 +490,7 @@ describe("get_admin_dashboard", () => {
     ]);
     expect(participations.error).toBeNull();
 
-    // --- the schedule facts -------------------------------------------------
-    const slot = await admin.from("schedule_slots").insert({
-      product_id: P_CLEAN,
-      weekday: 2,
-      start_time: "17:00",
-      duration_minutes: 90,
-    });
-    expect(slot.error).toBeNull();
-
     // --- the plan -----------------------------------------------------------
-    const daily = await admin.from("schedule_slots").insert(
-      [P_PLANNED, P_PLANNED_OPEN].flatMap((productId) =>
-        [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({
-          product_id: productId,
-          weekday,
-          start_time: "10:00",
-          duration_minutes: 60,
-        })),
-      ),
-    );
-    expect(daily.error).toBeNull();
     const plannedGroups = await admin.from("product_groups").insert([
       { id: GROUP_PLANNED_A, product_id: P_PLANNED, name: "Plan group A" },
       { id: GROUP_PLANNED_B, product_id: P_PLANNED, name: "Plan group B" },

@@ -14,7 +14,6 @@ import {
 } from "./helpers";
 import { TEST_CREDENTIALS, TEST_IDS } from "./constants";
 import {
-  createScheduleSlot,
   createTestProduct,
   deleteTestProducts,
 } from "./product-helpers";
@@ -176,8 +175,8 @@ describe("holiday calendars", () => {
       seatCount: null,
       startDate: "2030-09-02",
       endDate: "2030-12-30",
+      slots: [{ weekday: 0, startTime: "10:00" }],
     });
-    await createScheduleSlot(admin, CLUB, { weekday: 0, startTime: "10:00" });
     await createTestProduct(admin, {
       id: CAMP,
       productType: "camp",
@@ -188,10 +187,8 @@ describe("holiday calendars", () => {
       id: DAILY,
       seatCount: null,
       startDate: utcDayOffset(DB_NOW, -30),
+      slots: Array.from({ length: 7 }, (_, weekday) => ({ weekday, startTime: "23:00" })),
     });
-    for (let weekday = 0; weekday < 7; weekday++) {
-      await createScheduleSlot(admin, DAILY, { weekday, startTime: "23:00" });
-    }
 
     const groups = await admin.from("product_groups").insert([
       { id: CLUB_GROUP, product_id: CLUB, name: "Holiday cohort" },

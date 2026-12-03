@@ -69,7 +69,7 @@ const CLUB_SILENT_GROUP = "00000000-0000-0000-0000-00000000ca06";
 const ALL_PRODUCTS = [PRODUCT, CLUB];
 
 const CLUB_MONTH = "2031-02-01";
-/** A Wednesday; the club runs Wednesdays (weekday 2). */
+/** A Wednesday; the club runs Wednesdays (weekday 2), and Mondays. */
 const CLUB_DATE = "2031-02-12";
 
 /**
@@ -124,14 +124,12 @@ describe("session cancellation", () => {
       id: PRODUCT,
       seatCount: null,
       startDate: utcDayOffset(DB_NOW, -30),
-    });
-    for (let weekday = 0; weekday < 7; weekday++) {
-      await createScheduleSlot(admin, PRODUCT, {
+      slots: Array.from({ length: 7 }, (_, weekday) => ({
         weekday,
         startTime: "23:00",
         durationMinutes: 60,
-      });
-    }
+      })),
+    });
 
     await createTestProduct(admin, {
       id: CLUB,
@@ -142,8 +140,13 @@ describe("session cancellation", () => {
       endDate: "2031-05-30",
       seatCount: null,
       waitlistEnabled: false,
+      // Wednesdays, which CLUB_DATE is, and Mondays as well: a product keeps at
+      // least one slot, so removing the Wednesday one needs another to remain.
+      slots: [
+        { weekday: 2, startTime: "14:00" },
+        { weekday: 0, startTime: "14:00" },
+      ],
     });
-    await createScheduleSlot(admin, CLUB, { weekday: 2, startTime: "14:00" });
 
     const groups = await admin.from("product_groups").insert([
       { id: GROUP, product_id: PRODUCT, name: "Cancellation cohort" },

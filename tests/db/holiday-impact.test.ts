@@ -7,7 +7,7 @@ import {
 } from "@/services/holiday-calendars/holiday-calendars.contracts";
 import { createAdminTestClient, createAuthenticatedClient } from "./helpers";
 import { TEST_CREDENTIALS, TEST_IDS } from "./constants";
-import { createScheduleSlot, createTestProduct, deleteTestProducts } from "./product-helpers";
+import { createTestProduct, deleteTestProducts } from "./product-helpers";
 
 /**
  * The preview an admin is shown before saving a holiday calendar some club
@@ -134,8 +134,8 @@ describe("preview_holiday_calendar_change", () => {
       seatCount: null,
       startDate: "2021-01-04",
       endDate: "2034-12-25",
+      slots: [{ weekday: 0, startTime: "10:00", durationMinutes: 60 }],
     });
-    await createScheduleSlot(admin, CLUB, { weekday: 0, startTime: "10:00", durationMinutes: 60 });
     const translation = await admin.from("product_translations").insert({
       product_id: CLUB,
       locale: "en",
@@ -148,8 +148,8 @@ describe("preview_holiday_calendar_change", () => {
       seatCount: null,
       startDate: "2025-01-06",
       endDate: "2025-03-31",
+      slots: [{ weekday: 0, startTime: "10:00", durationMinutes: 60 }],
     });
-    await createScheduleSlot(admin, SHORT, { weekday: 0, startTime: "10:00", durationMinutes: 60 });
 
     const group = await admin
       .from("product_groups")

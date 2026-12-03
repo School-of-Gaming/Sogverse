@@ -1,9 +1,10 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Database } from "@/types/database.types";
+import type { Database, TablesInsert } from "@/types/database.types";
 import { productListFacetsRow } from "@/services/products/products.contracts";
 import {
+  callServiceRoleRpcRaw,
   createAdminTestClient,
   createAnonTestClient,
   createAuthenticatedClient,
@@ -123,7 +124,7 @@ describe("product_list_facets", () => {
       max_age: 18,
       created_by: TEST_IDS.ADMIN,
     } as const;
-    const products = await admin.from("products").insert([
+    const products = [
       {
         ...common,
         id: CAMP,
@@ -140,16 +141,15 @@ describe("product_list_facets", () => {
         delivery_mode: "online" as const,
         location_id: TEST_IDS.LOCATION_MUNICIPALITY,
       },
-    ]);
-    if (products.error) throw new Error(`seed products failed: ${products.error.message}`);
-
-    const slot = await admin.from("schedule_slots").insert({
-      product_id: CAMP,
-      weekday: 4,
-      start_time: "09:00",
-      duration_minutes: 60,
-    });
-    if (slot.error) throw new Error(`seed slot failed: ${slot.error.message}`);
+    ] satisfies (TablesInsert<"products"> & { id: string })[];
+    // Each with its Friday slot in the same request: the database refuses a
+    // product with no slot at commit.
+    for (const product of products) {
+      await callServiceRoleRpcRaw("_test_create_product", {
+        p_product: product,
+        p_slots: [{ weekday: 4, start_time: "09:00", duration_minutes: 60 }],
+      });
+    }
 
     const group = await admin.from("product_groups").insert([
       { id: GROUP, product_id: CAMP, name: "Facet crew" },

@@ -4,7 +4,6 @@ import type { Database } from "@/types/database.types";
 import { createAdminTestClient, createAuthenticatedClient } from "./helpers";
 import { TEST_IDS, TEST_CREDENTIALS } from "./constants";
 import {
-  createScheduleSlot,
   createTestProduct,
   deleteTestProducts,
 } from "./product-helpers";
@@ -85,7 +84,7 @@ const P_OUT_OF_MONTH = "00000000-0000-0000-0000-0000000007fc";
 const GROUP_OUT_OF_MONTH = "00000000-0000-0000-0000-0000000007fd";
 /**
  * The club that was running right across the month and recorded nothing at all:
- * no group, no session row, no schedule slot.
+ * no group and no session row, only its term and its weekly slot.
  *
  * It pins the *second* half of the candidate union — a term overlapping the
  * month — which nothing else in this file reaches, because every
@@ -194,6 +193,9 @@ describe("get_admin_municipality_invoicing", () => {
         endDate: outside ? "2026-07-31" : "2026-05-29",
         seatCount: null,
         waitlistEnabled: false,
+        // The club that recorded a session meets Wednesdays at 16:00, which is
+        // what its schedule and planned dates are asserted against.
+        ...(id === P_IN_MONTH && { slots: [{ weekday: 2, startTime: "16:00" }] }),
       });
     }
 
@@ -206,14 +208,6 @@ describe("get_admin_municipality_invoicing", () => {
       .update({ delivery_mode: "in_person", location_id: TEST_IDS.LOCATION_SITE })
       .in("id", IN_PERSON_PRODUCTS);
     expect(inPerson.error).toBeNull();
-
-    // One slot on the club that recorded a session, so the document carries a
-    // non-empty schedule somewhere. The zero-session club keeps none, which is
-    // what makes the empty-array case below a real empty case.
-    await createScheduleSlot(admin, P_IN_MONTH, {
-      weekday: 2,
-      startTime: "16:00",
-    });
 
     const fee = await admin
       .from("products")
@@ -353,9 +347,10 @@ describe("get_admin_municipality_invoicing", () => {
 
   it("carries a club that recorded nothing but ran all month", () => {
     // The second half of the candidate union, and the only fixture here that
-    // reaches it: no group, no row, nothing but a term. A read that
-    // kept only the clubs with stored rows would hide exactly the club a CFO has
-    // to look at before invoicing, and the omission would look like a quiet month.
+    // reaches it: no group, no row, nothing but a term and its schedule. A
+    // read that kept only the clubs with stored rows would hide exactly the club
+    // a CFO has to look at before invoicing, and the omission would look like a
+    // quiet month.
     const club = invoiced(P_NO_SESSIONS);
     expect(club).toBeDefined();
     expect(club?.sessions).toEqual([]);
@@ -570,15 +565,5 @@ describe("get_admin_municipality_invoicing", () => {
     // with it — and that this very document exists is the proof.
     expect(invoiced(P_NO_SESSIONS)?.invoice_customer).toBeNull();
     expect(invoiced(P_AT_MUNICIPALITY)?.invoice_customer).toBeNull();
-  });
-
-  it("ships every array, never a null", () => {
-    const club = invoiced(P_NO_SESSIONS);
-    // This club has no slots and no rows, so both arrays are the empty case —
-    // the one where a `jsonb_agg` over nothing would have produced null and
-    // broken the parse.
-    expect(club?.schedule_slots).toEqual([]);
-    expect(club?.planned_dates).toEqual([]);
-    expect(club?.sessions).toEqual([]);
   });
 });

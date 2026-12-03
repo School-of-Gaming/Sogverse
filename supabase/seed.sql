@@ -308,3 +308,59 @@ INSERT INTO locations (id, name, type, parent_id, country_code, name_i18n) VALUE
 
 INSERT INTO help_requests (user_id, message) VALUES
   ('00000000-0000-0000-0000-000000000002', 'Test help request from customer');
+
+-- =============================================================================
+-- 7. Fixture functions
+-- =============================================================================
+-- Functions the DB tests call and nothing else may. They are defined here and
+-- never in a migration, so they exist only in the tests' database: never on
+-- staging or prod, and never in the generated types. Each is granted to
+-- service_role alone, so no signed-in caller can reach one and the
+-- authorization spine, which classifies what `authenticated` can call, never
+-- sees them.
+
+-- A product and its schedule slots, in one transaction.
+--
+-- Every product must have a slot by commit, and the tests reach the database
+-- only through the Data API, where each request is its own transaction: a
+-- product inserted in one request and its slots in the next is refused at the
+-- first commit. create_product writes both in one go but is admin-gated and
+-- mints its own id, while a fixture wants a fixed id and columns the admin form
+-- never sets. So this inserts the product row as given — p_product is an object
+-- of products columns, and only the columns it names are written, so every
+-- other one keeps its default — then each slot in p_slots, an array of
+-- { weekday, start_time, duration_minutes } as create_product takes them, and
+-- returns the product's id.
+CREATE FUNCTION public._test_create_product(p_product jsonb, p_slots jsonb)
+RETURNS uuid
+LANGUAGE plpgsql
+SET search_path TO ''
+AS $$
+DECLARE
+  v_columns    text;
+  v_product_id uuid;
+BEGIN
+  SELECT string_agg(quote_ident(key), ', ')
+    INTO v_columns
+    FROM jsonb_object_keys(p_product) AS key;
+
+  EXECUTE format(
+    'INSERT INTO public.products (%1$s) '
+    'SELECT %1$s FROM jsonb_populate_record(NULL::public.products, $1) '
+    'RETURNING id',
+    v_columns
+  )
+  INTO v_product_id
+  USING p_product;
+
+  INSERT INTO public.schedule_slots (product_id, weekday, start_time, duration_minutes)
+  SELECT v_product_id, s.weekday, s.start_time, s.duration_minutes
+    FROM jsonb_to_recordset(p_slots)
+      AS s(weekday smallint, start_time time, duration_minutes integer);
+
+  RETURN v_product_id;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public._test_create_product(jsonb, jsonb) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public._test_create_product(jsonb, jsonb) TO service_role;

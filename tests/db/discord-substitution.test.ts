@@ -20,7 +20,7 @@ import {
   uniqueSuffix,
 } from "./helpers";
 import { TEST_IDS } from "./constants";
-import { deleteTestProducts } from "./product-helpers";
+import { createTestProduct, deleteTestProducts } from "./product-helpers";
 import { seedAssignments } from "./assignment-helpers";
 
 /**
@@ -134,39 +134,20 @@ describe("substitutions from Discord", () => {
     secondGeduAuth = await createAuthenticatedClient(secondGedu.email, "testpassword123");
 
     await deleteTestProducts(admin, [PRODUCT]);
-    const { error: productError } = await admin.from("products").insert({
+    await createTestProduct(admin, {
       id: PRODUCT,
-      product_type: "consumer_club",
-      billing_mode: "free",
-      topic: "minecraft_java",
-      spoken_language_code: "en",
-      delivery_mode: "online",
-      location_id: null,
-      timezone: "UTC",
-      registration_opens_at: "2020-01-01T00:00:00Z",
-      is_visible: true,
-      created_by: TEST_IDS.ADMIN,
-      start_date: utcDayOffset(DB_NOW, -30),
-      end_date: utcDayOffset(DB_NOW, 60),
-      min_age: 8,
-      max_age: 18,
-      seat_count: null,
+      billingMode: "free",
+      seatCount: null,
+      startDate: utcDayOffset(DB_NOW, -30),
+      endDate: utcDayOffset(DB_NOW, 60),
+      slots: [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({ weekday, startTime: "10:00" })),
     });
-    expect(productError).toBeNull();
     await admin.from("product_translations").insert({
       product_id: PRODUCT,
       locale: "en",
       name: "Discord Club",
       short_description: "x",
     });
-    await admin.from("schedule_slots").insert(
-      [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({
-        product_id: PRODUCT,
-        weekday,
-        start_time: "10:00",
-        duration_minutes: 60,
-      })),
-    );
     await admin.from("product_groups").insert([
       { id: GROUP, product_id: PRODUCT, name: "Discord Cohort" },
       { id: OTHER_GROUP, product_id: PRODUCT, name: "Elsewhere Cohort" },

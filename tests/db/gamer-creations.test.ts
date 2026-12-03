@@ -21,7 +21,6 @@ import {
 } from "./helpers";
 import { TEST_CREDENTIALS, TEST_IDS } from "./constants";
 import {
-  createScheduleSlot,
   createTestProduct,
   deleteTestProducts,
   eraseParticipations,
@@ -202,6 +201,11 @@ describe("gamer creations", () => {
       seatCount: null,
       startDate: utcDayOffset(DB_NOW, -30),
       endDate: YESTERDAY,
+      slots: Array.from({ length: 7 }, (_, weekday) => ({
+        weekday,
+        startTime: SLOT_START,
+        durationMinutes: SLOT_MINUTES,
+      })),
     });
     await admin.from("product_translations").insert({
       product_id: PRODUCT_OWED,
@@ -216,13 +220,6 @@ describe("gamer creations", () => {
       .from("products")
       .update({ requires_gamer_creations: true })
       .eq("id", PRODUCT_OWED);
-    for (let weekday = 0; weekday < 7; weekday++) {
-      await createScheduleSlot(admin, PRODUCT_OWED, {
-        weekday,
-        startTime: SLOT_START,
-        durationMinutes: SLOT_MINUTES,
-      });
-    }
 
     await admin.from("product_groups").insert([
       { id: GROUP_A, product_id: PRODUCT_CLUB, name: "Cohort A" },

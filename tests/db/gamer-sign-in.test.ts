@@ -4,7 +4,6 @@ import type { Database } from "@/types/database.types";
 import { createAdminTestClient, createAuthenticatedClient, dbNow } from "./helpers";
 import { TEST_CREDENTIALS, TEST_IDS } from "./constants";
 import {
-  createScheduleSlot,
   createTestProduct,
   deleteTestProducts,
   eraseParticipations,
@@ -88,6 +87,11 @@ describe("gamer sign-in mode", () => {
       startDate: new Date((await dbNow()).getTime() - 30 * 86_400_000)
         .toISOString()
         .slice(0, 10),
+      slots: Array.from({ length: 7 }, (_, weekday) => ({
+        weekday,
+        startTime: "23:00",
+        durationMinutes: 60,
+      })),
     });
     await admin.from("product_translations").insert({
       product_id: PRODUCT,
@@ -95,13 +99,6 @@ describe("gamer sign-in mode", () => {
       name: "Sign-in boundary fixture",
       short_description: "Seeded by gamer-sign-in.test.ts",
     });
-    for (let weekday = 0; weekday < 7; weekday++) {
-      await createScheduleSlot(admin, PRODUCT, {
-        weekday,
-        startTime: "23:00",
-        durationMinutes: 60,
-      });
-    }
 
     await admin
       .from("product_groups")

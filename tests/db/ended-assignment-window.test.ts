@@ -14,7 +14,7 @@ import {
   utcDayOffset,
 } from "./helpers";
 import { TEST_IDS, TEST_CREDENTIALS } from "./constants";
-import { createScheduleSlot, createTestProduct, deleteTestProducts } from "./product-helpers";
+import { createTestProduct, deleteTestProducts } from "./product-helpers";
 import { seedAssignment, seedAssignments } from "./assignment-helpers";
 
 /**
@@ -89,10 +89,8 @@ describe("an ended assignment keeps a substitute's window", () => {
       seatCount: null,
       startDate: utcDayOffset(DB_NOW, -30),
       endDate: utcDayOffset(DB_NOW, -1),
+      slots: [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({ weekday, startTime: "10:00" })),
     });
-    for (const weekday of [0, 1, 2, 3, 4, 5, 6]) {
-      await createScheduleSlot(admin, PRODUCT, { weekday, startTime: "10:00" });
-    }
     const groups = await admin.from("product_groups").insert([
       { id: GROUP, product_id: PRODUCT, name: "Ended One" },
       { id: GROUP_2, product_id: PRODUCT, name: "Ended Two" },

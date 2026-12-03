@@ -1,8 +1,12 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Database } from "@/types/database.types";
+import type { Database, TablesInsert } from "@/types/database.types";
 import type { CatalogueImageInsert } from "@/types";
-import { createAdminTestClient, createAuthenticatedClient } from "./helpers";
+import {
+  callServiceRoleRpcRaw,
+  createAdminTestClient,
+  createAuthenticatedClient,
+} from "./helpers";
 import { TEST_CREDENTIALS, TEST_IDS } from "./constants";
 import { createTestProduct, deleteTestProducts } from "./product-helpers";
 
@@ -70,6 +74,13 @@ const ENTRY_WIDE = "00000000-0000-0000-0000-000000000638";
 const ENTRY_A_AS_COVER = "00000000-0000-0000-0000-000000000639";
 
 const PRODUCTS = [LINKED_PRODUCT, RPC_PRODUCT, LEGACY_PRODUCT];
+
+/**
+ * The weekly slot a product written here carries: every product has at least
+ * one, and nothing here is about which. It is `createTestProduct`'s own, so a
+ * save of RPC_PRODUCT hands back the slot it was created with.
+ */
+const SCHEDULE_SLOT = { weekday: 5, start_time: "10:00", duration_minutes: 60 };
 const ENTRIES = [ENTRY_A, ENTRY_B, ENTRY_DOOMED, ENTRY_RPC, ENTRY_WIDE];
 
 /**
@@ -124,6 +135,18 @@ describe("catalogue_images and the image_path trigger", () => {
       .in("id", [...ENTRIES, ENTRY_A_AS_COVER]);
     const { error } = await admin.from("catalogue_images").insert(ENTRY_ROWS);
     if (error) throw new Error(`seedEntries failed: ${error.message}`);
+  }
+
+  /**
+   * Inserts a products row as written, with one slot in the same request: the
+   * database refuses a product with no slot at commit. It is a real INSERT, so
+   * the image trigger's INSERT branch runs on it. A failed write throws.
+   */
+  async function insertProduct(row: TablesInsert<"products"> & { id: string }) {
+    await callServiceRoleRpcRaw("_test_create_product", {
+      p_product: row,
+      p_slots: [SCHEDULE_SLOT],
+    });
   }
 
   /** The pair the assertions are about, read back with RLS out of the way. */
@@ -236,7 +259,7 @@ describe("catalogue_images and the image_path trigger", () => {
     it("resolves the path on INSERT, not just UPDATE", async () => {
       await deleteTestProducts(admin, [LEGACY_PRODUCT]);
 
-      const { error } = await admin.from("products").insert({
+      await insertProduct({
         id: LEGACY_PRODUCT,
         product_type: "consumer_club",
         billing_mode: "paid",
@@ -257,7 +280,6 @@ describe("catalogue_images and the image_path trigger", () => {
         // to overwrite, not merely fill a NULL.
         image_path: "inserted/wrong.png",
       });
-      expect(error).toBeNull();
 
       expect(await imageStateOf(LEGACY_PRODUCT)).toEqual({
         image_id: ENTRY_A,
@@ -301,7 +323,7 @@ describe("catalogue_images and the image_path trigger", () => {
     it("blanks a path supplied on INSERT with no image_id", async () => {
       await deleteTestProducts(admin, [LEGACY_PRODUCT]);
 
-      const { error } = await admin.from("products").insert({
+      await insertProduct({
         id: LEGACY_PRODUCT,
         product_type: "consumer_club",
         billing_mode: "paid",
@@ -320,7 +342,6 @@ describe("catalogue_images and the image_path trigger", () => {
         image_id: null,
         image_path: "legacy/before-the-catalogue.png",
       });
-      expect(error).toBeNull();
 
       expect(await imageStateOf(LEGACY_PRODUCT)).toEqual({
         image_id: null,
@@ -401,6 +422,7 @@ describe("catalogue_images and the image_path trigger", () => {
       p_timezone: "UTC",
       p_registration_opens_at: "2020-01-01T00:00:00Z",
       p_start_date: "2099-01-01",
+      p_schedule_slots: [SCHEDULE_SLOT],
       p_seat_count: 5,
     });
     expect(error).toBeNull();

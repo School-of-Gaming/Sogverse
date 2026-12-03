@@ -12,7 +12,6 @@ import {
 } from "./helpers";
 import { TEST_CREDENTIALS, TEST_IDS } from "./constants";
 import {
-  createScheduleSlot,
   createTestProduct,
   deleteTestProducts,
   eraseParticipations,
@@ -159,6 +158,11 @@ describe("session photos", () => {
         id,
         seatCount: null,
         startDate: utcDayOffset(DB_NOW, -30),
+        slots: Array.from({ length: 7 }, (_, weekday) => ({
+          weekday,
+          startTime: SLOT_START,
+          durationMinutes: SLOT_MINUTES,
+        })),
       });
       await admin.from("product_translations").insert({
         product_id: id,
@@ -166,13 +170,6 @@ describe("session photos", () => {
         name: "Session photo fixture",
         short_description: "Seeded by session-images.test.ts",
       });
-      for (let weekday = 0; weekday < 7; weekday++) {
-        await createScheduleSlot(admin, id, {
-          weekday,
-          startTime: SLOT_START,
-          durationMinutes: SLOT_MINUTES,
-        });
-      }
     }
 
     await admin.from("product_groups").insert([

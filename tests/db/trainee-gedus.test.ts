@@ -20,7 +20,6 @@ import { SEED, TEST_CREDENTIALS, TEST_IDS } from "./constants";
 import { ageOnDate } from "@/lib/gamer-age-eligibility";
 import type { GamerBirthMonthYear } from "@/lib/gamer-birth";
 import {
-  createScheduleSlot,
   createTestProduct,
   deleteTestProducts,
   eraseParticipations,
@@ -178,16 +177,22 @@ describe("trainee gedus", () => {
 
     await deleteTestProducts(admin, ALL_PRODUCTS);
     for (const id of ALL_PRODUCTS) {
-      await createTestProduct(admin, { id, seatCount: null, startDate: utcDayOffset(DB_NOW, -30) });
+      await createTestProduct(admin, {
+        id,
+        seatCount: null,
+        startDate: utcDayOffset(DB_NOW, -30),
+        slots: Array.from({ length: 7 }, (_, weekday) => ({
+          weekday,
+          startTime: "23:00",
+          durationMinutes: 60,
+        })),
+      });
       await admin.from("product_translations").insert({
         product_id: id,
         locale: "en",
         name: "Trainee fixture",
         short_description: "Seeded by trainee-gedus.test.ts",
       });
-      for (let weekday = 0; weekday < 7; weekday++) {
-        await createScheduleSlot(admin, id, { weekday, startTime: "23:00", durationMinutes: 60 });
-      }
     }
     await admin
       .from("product_staff_details")
