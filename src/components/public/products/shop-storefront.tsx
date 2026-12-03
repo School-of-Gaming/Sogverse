@@ -146,7 +146,9 @@ function ShopDoors() {
   ];
 
   return (
-    <nav aria-label={t("doors.label")}>
+    // A group, not a navigation landmark: most doors are filter toggles
+    // (`aria-pressed`) rather than links.
+    <div role="group" aria-label={t("doors.label")}>
       {/* Two across on a phone, six across from `lg`. The tiles' own top
           padding leaves room for a "New" mark riding over their top edge. */}
       <ul className="grid grid-cols-2 gap-3 pt-2 lg:grid-cols-6">
@@ -156,7 +158,7 @@ function ShopDoors() {
           </li>
         ))}
       </ul>
-    </nav>
+    </div>
   );
 }
 

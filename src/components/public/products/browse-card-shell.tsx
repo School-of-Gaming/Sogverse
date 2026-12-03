@@ -45,8 +45,8 @@ export interface ProductBrowseCardViewProps {
   /**
    * When the product runs, as the card's first line: what tells one product
    * apart from another of the same name. A club's weekly day and time
-   * ("Thursdays · 18:00–19:30"), a camp's dates and how many days hold a
-   * session, an event's date and time, or the words for a time not set yet.
+   * ("Thursdays · 18:00–19:30"), a camp's dates, an event's date and time, or
+   * the words for a time not set yet.
    * Already formatted in the viewer's zone by the adapter.
    */
   whenLead: string;
@@ -242,24 +242,7 @@ export function BrowseCardFooter({
            CTA to the price, so the two read as one phrase that has drifted
            apart. They are not one phrase. */
         <div className="flex items-center justify-between gap-6">
-          {/* Seats or a price — the slot's own type says it is exactly one of
-              them, so there is no third combination for this branch to get
-              wrong. A `seats` slot with no cap set renders nothing, leaving the
-              footer-left empty. */}
-          {footerLeft.kind === "seats" ? (
-            <SeatAvailabilityBar
-              className="flex-1"
-              seatCount={footerLeft.seats.total}
-              seatsLeft={
-                footerLeft.seats.total === null
-                  ? 0
-                  : Math.max(0, footerLeft.seats.total - footerLeft.seats.filled)
-              }
-              waitlistEnabled={footerLeft.seats.waitlistEnabled}
-            />
-          ) : (
-            <BrowsePrice price={footerLeft.price} />
-          )}
+          <BrowseFooterLeft footerLeft={footerLeft} className="flex-1" />
           {/* An openable card answers with a worded hint and a chevron; a
               dead end answers in the same place, at the same size, muted and
               without one. The chevron's presence is the whole distinction.
@@ -331,15 +314,41 @@ export function StretchedCardLink({
 }
 
 /**
- * What a priced product costs, in the words a browse card's footer uses.
+ * The price-or-seats slot: what a product costs, or how full a school's club
+ * is. The slot's own type says it is exactly one of them, so there is no third
+ * combination to get wrong; a `seats` slot with no cap set renders nothing.
  *
  * Exported for the browse rows (the By day list, the event rows), which state
- * the same price: one renderer, so a row and a card cannot price one product
- * two ways. There were five branches until the externally-funded one was
- * removed: no card could reach it, because a municipality club takes the
- * seat-bar half of the slot instead, and it now cannot be expressed.
+ * the same slot: one renderer, so a row and a card cannot price or fill one
+ * product two ways. `className` sizes the seat bar to where it sits; a price
+ * sizes itself.
  */
-export function BrowsePrice({ price }: { price: ProductPriceLine }) {
+export function BrowseFooterLeft({
+  footerLeft,
+  className,
+}: {
+  footerLeft: BrowseCardFooterLeft;
+  className?: string;
+}) {
+  if (footerLeft.kind === "price") return <BrowsePrice price={footerLeft.price} />;
+  const { total, filled, waitlistEnabled } = footerLeft.seats;
+  return (
+    <SeatAvailabilityBar
+      className={className}
+      seatCount={total}
+      seatsLeft={total === null ? 0 : Math.max(0, total - filled)}
+      waitlistEnabled={waitlistEnabled}
+    />
+  );
+}
+
+/**
+ * What a priced product costs, in the words a browse card's footer uses.
+ * There were five branches until the externally-funded one was removed: no
+ * card could reach it, because a municipality club takes the seat-bar half of
+ * the slot instead, and it now cannot be expressed.
+ */
+function BrowsePrice({ price }: { price: ProductPriceLine }) {
   const t = useTranslations("productBrowse.card");
 
   switch (price.kind) {

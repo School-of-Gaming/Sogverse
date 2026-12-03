@@ -279,7 +279,13 @@ function BrowseSection({
   if (section.kind === "events") {
     body = <BrowseEventList products={section.products} context={context} />;
   } else if (isClubs && view === "day") {
-    body = <BrowseDayList products={section.products} context={context} />;
+    body = (
+      <BrowseDayList
+        products={section.products}
+        context={context}
+        headingLevel={section.heading ? 3 : 2}
+      />
+    );
   } else {
     body = (
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

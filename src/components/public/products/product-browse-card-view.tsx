@@ -98,14 +98,14 @@ export function ProductBrowseCardView({
             fetches a card-sized file rather than a viewport-sized one. Read
             off the grid in `product-browse-results.tsx`: one column in a
             `px-4` container below `sm`; two columns from `sm` inside the
-            640/768 container caps (296px, then 360px); two columns from `lg`
-            in the ~688–944px cards track (336–464px); three from `xl`
-            (~304–330px, so 352 covers it). Rounded up, never down — an
-            under-claimed width is a blurry card. */}
+            640/768 container caps (296px, then 360px); three from `lg` in
+            the column capped at `max-w-6xl` (~320px at 1024, ~362px once the
+            cap is reached, so one 368 covers all of it). Rounded up, never
+            down — an under-claimed width is a blurry card. */}
         <ProductBanner
           src={imageSrc}
           zoomOnHover={shell.openHref !== undefined}
-          sizes="(min-width: 1280px) 352px, (min-width: 1024px) 464px, (min-width: 768px) 360px, (min-width: 640px) 296px, calc(100vw - 2rem)"
+          sizes="(min-width: 1024px) 368px, (min-width: 768px) 360px, (min-width: 640px) 296px, calc(100vw - 2rem)"
         />
 
         {/* Only the tag rides on the picture. Who the product is for moved

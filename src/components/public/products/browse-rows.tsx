@@ -21,7 +21,7 @@ import { useNow, useTimezone } from "@/providers";
 import type { ParticipationCounts } from "@/services/participations/participations.service";
 import type { ProductBrowseRow } from "@/types";
 import {
-  BrowsePrice,
+  BrowseFooterLeft,
   StretchedCardLink,
   useBrowseCardShell,
   type BrowseCardFooterLeft,
@@ -31,7 +31,6 @@ import { groupByDay } from "./browse-when";
 import { useBrowseCardViewProps } from "./product-browse-card";
 import { ProductFacts } from "./product-facts";
 import { ScheduleLine } from "./schedule-line";
-import { SeatAvailabilityBar } from "./seat-availability-bar";
 
 // The browse surfaces' list rows: the By day list of weekly clubs, the dated
 // rows events are listed in, and the short list of close matches under an
@@ -68,20 +67,6 @@ function RowCta({ shell }: { shell: BrowseCardShell }) {
   );
 }
 
-/** Bottom right of a row: the price, or how full a school's club is. */
-function RowPrice({ footerLeft }: { footerLeft: BrowseCardFooterLeft }) {
-  if (footerLeft.kind === "price") return <BrowsePrice price={footerLeft.price} />;
-  const { total, filled, waitlistEnabled } = footerLeft.seats;
-  return (
-    <SeatAvailabilityBar
-      className="w-28"
-      seatCount={total}
-      seatsLeft={total === null ? 0 : Math.max(0, total - filled)}
-      waitlistEnabled={waitlistEnabled}
-    />
-  );
-}
-
 /** The two columns every row shares: what it is on the left, the way in and
  *  the price on the right. */
 function RowBody({
@@ -106,7 +91,8 @@ function RowBody({
       </div>
       <div className="flex shrink-0 flex-col items-end justify-between gap-2">
         <RowCta shell={shell} />
-        <RowPrice footerLeft={footerLeft} />
+        {/* Bottom right: the price, or how full a school's club is. */}
+        <BrowseFooterLeft footerLeft={footerLeft} className="w-28" />
       </div>
     </>
   );
@@ -191,13 +177,18 @@ function useScheduled(products: readonly ProductBrowseRow[]): Scheduled[] {
  * A club meeting on two days is listed under both. Under its day a row states
  * only the time, since the heading already says the day; a club with no time
  * yet is listed last, under the words the cards use for it.
+ *
+ * `headingLevel` is the weekday headings' outline level: an H3 under the
+ * section's own H2, an H2 where the section has no heading of its own.
  */
 export function BrowseDayList({
   products,
   context,
+  headingLevel,
 }: {
   products: readonly ProductBrowseRow[];
   context: BrowseRowContext;
+  headingLevel: 2 | 3;
 }) {
   const t = useTranslations("productBrowse.card");
   const locale = useLocale();
@@ -210,7 +201,11 @@ export function BrowseDayList({
   return (
     <div className="space-y-6">
       {days.map((day) => (
-        <DayGroup key={day.weekday} heading={formatWeekday(day.weekday, locale, "long")}>
+        <DayGroup
+          key={day.weekday}
+          heading={formatWeekday(day.weekday, locale, "long")}
+          level={headingLevel}
+        >
           {day.entries.map(({ item, startTime, endTime }) => (
             <li key={`${item.product.id}:${startTime}`}>
               <BrowseProductRow
@@ -224,7 +219,7 @@ export function BrowseDayList({
         </DayGroup>
       ))}
       {unscheduled.length > 0 && (
-        <DayGroup heading={t("whenTbd")}>
+        <DayGroup heading={t("whenTbd")} level={headingLevel}>
           {unscheduled.map(({ product }) => (
             <li key={product.id}>
               <BrowseProductRow product={product} context={context} />
@@ -236,10 +231,18 @@ export function BrowseDayList({
   );
 }
 
-function DayGroup({ heading, children }: { heading: string; children: ReactNode }) {
+function DayGroup({
+  heading,
+  level,
+  children,
+}: {
+  heading: string;
+  level: 2 | 3;
+  children: ReactNode;
+}) {
   return (
     <section className="space-y-2">
-      <Heading level={3} step="label">
+      <Heading level={level} step="label">
         {heading}
       </Heading>
       <ul className="grid gap-3 lg:grid-cols-2">{children}</ul>

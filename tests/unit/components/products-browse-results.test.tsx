@@ -109,7 +109,8 @@ describe("the browse body", () => {
 
     mockSearch.value = new URLSearchParams("view=day");
     rerender(page());
-    const days = screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
+    // The section has no heading of its own, so the days are H2s.
+    const days = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
     expect(days).toEqual(["Monday", "Thursday"]);
     expect(screen.getByRole("button", { name: "By day" }).getAttribute("aria-pressed")).toBe("true");
   });

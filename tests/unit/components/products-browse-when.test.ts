@@ -171,22 +171,34 @@ describe("closeMatches", () => {
     ]);
   });
 
-  it("offers each product once and caps each group", () => {
+  it("offers a product found by two relaxations only under the first", () => {
+    // Only a product matching every filter is found whichever one is dropped:
+    // "fi-10" is Finnish and 10–12, so dropping the language finds it and so
+    // does dropping the age. It is listed under the language, tried first.
+    const matches = closeMatches(
+      [
+        browseRow("fi-10", { spoken_language_code: "fi", min_age: 10, max_age: 12 }),
+        browseRow("en-10", { spoken_language_code: "en", min_age: 10, max_age: 12 }),
+        browseRow("fi-7", { spoken_language_code: "fi", min_age: 7, max_age: 9 }),
+      ],
+      { ...EMPTY_FILTERS, languages: ["fi"], age: { min: 10, max: 12 } },
+    );
+    expect(matches.map((m) => ({ without: m.without, ids: ids(m.products) }))).toEqual([
+      { without: "languages", ids: ["fi-10", "en-10"] },
+      { without: "age", ids: ["fi-7"] },
+    ]);
+  });
+
+  it("caps each group at perFilter, keeping the first ones handed in", () => {
+    // Dropping the language finds both 10–12 products; only the first is kept.
     const matches = closeMatches(
       products,
-      { ...EMPTY_FILTERS, languages: ["sv"], format: "in_person" },
+      { ...EMPTY_FILTERS, languages: ["en"], age: { min: 10, max: 12 } },
       { perFilter: 1 },
     );
-    // Without the format nothing is in Swedish; without the language every
-    // product is online, so nothing is in person either.
-    expect(matches).toEqual([]);
-    const relaxed = closeMatches(
-      products,
-      { ...EMPTY_FILTERS, languages: ["fi"], format: "in_person" },
-      { perFilter: 1 },
-    );
-    expect(relaxed.map((m) => ({ without: m.without, ids: ids(m.products) }))).toEqual([
-      { without: "format", ids: ["fi-10"] },
+    expect(matches.map((m) => ({ without: m.without, ids: ids(m.products) }))).toEqual([
+      { without: "languages", ids: ["fi-10"] },
+      { without: "age", ids: ["en-7"] },
     ]);
   });
 });
