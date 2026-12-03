@@ -204,8 +204,7 @@ export function FullscreenImageViewer({
               opening — nothing above it is keyed and it survives paging — so
               a page never pulls focus back here off the arrow being pressed.
               On the way out the gallery returns focus to the pressed
-              thumbnail, and the primitive's restore lands on the same element
-              whenever the press focused it. */}
+              thumbnail, and the primitive's restore leaves it there. */}
           <button
             autoFocus
             type="button"

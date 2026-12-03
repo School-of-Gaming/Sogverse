@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { StrictMode, useState } from "react";
+import { StrictMode, useRef, useState } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import {
   Dialog,
@@ -19,7 +19,7 @@ import {
  * (whatever id they rendered with), a label for a dialog with no title, focus
  * moving into the panel on open (and staying on a control the caller
  * autofocused), and focus going back to the opener on close — the inner opener,
- * for a nested pair.
+ * for a nested pair — unless the caller or another dialog has already taken it.
  *
  * **One case is about timing rather than markup**: a screen reader announces the
  * dialog's name as focus lands on it, so the panel has to be labelled *at* that
@@ -349,5 +349,79 @@ describe("focus", () => {
     // skipped rather than focused on its way out.
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(document.activeElement).toBe(outerOpener);
+  });
+
+  // Safari's click never focuses a button, so a gallery's opener is whatever
+  // held focus before the thumbnail was pressed; the gallery focuses the
+  // thumbnail itself, and that has to survive the restore.
+  it("leaves focus where the caller put it on close", () => {
+    function Returning() {
+      const [open, setOpen] = useState(false);
+      const target = useRef<HTMLButtonElement>(null);
+      return (
+        <>
+          <button type="button">composer</button>
+          <button type="button" ref={target} onClick={() => setOpen(true)}>
+            thumbnail
+          </button>
+          <Dialog
+            open={open}
+            onOpenChange={(next) => {
+              setOpen(next);
+              if (!next) target.current?.focus();
+            }}
+          >
+            <DialogContent>
+              <DialogTitle>Photo</DialogTitle>
+            </DialogContent>
+          </Dialog>
+        </>
+      );
+    }
+    render(<Returning />);
+
+    const composer = screen.getByRole("button", { name: "composer" });
+    composer.focus();
+    fireEvent.click(screen.getByRole("button", { name: "thumbnail" }));
+    fireEvent.keyDown(document, { key: "Escape" });
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(composer.isConnected).toBe(true);
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "thumbnail" }),
+    );
+  });
+
+  it("leaves focus in a dialog that opens as another closes", () => {
+    function Steps() {
+      const [step, setStep] = useState<"none" | "first" | "second">("none");
+      return (
+        <>
+          <button type="button" onClick={() => setStep("first")}>
+            start
+          </button>
+          <Dialog open={step === "first"} onOpenChange={() => setStep("none")}>
+            <DialogContent>
+              <DialogTitle>First</DialogTitle>
+              <button type="button" onClick={() => setStep("second")}>
+                next
+              </button>
+            </DialogContent>
+          </Dialog>
+          <Dialog open={step === "second"} onOpenChange={() => setStep("none")}>
+            <DialogContent>
+              <DialogTitle>Second</DialogTitle>
+            </DialogContent>
+          </Dialog>
+        </>
+      );
+    }
+    render(<Steps />);
+
+    openFrom("start");
+    fireEvent.click(screen.getByRole("button", { name: "next" }));
+
+    expect(screen.queryByRole("dialog", { name: "First" })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("dialog", { name: "Second" }));
   });
 });

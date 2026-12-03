@@ -296,6 +296,15 @@ function useDialogLabel(kind: DialogLabelKind, id: string) {
  * On close, focus returns to whatever held it when the dialog opened, as long
  * as that element is still in the document.
  *
+ * **The return is a fallback, and only for focus that was lost.** Focus left
+ * inside a panel as it leaves the document falls to the page, and that is the
+ * one state the return answers. If anything else holds focus by the time it
+ * runs, somebody put it there on purpose and it stays: a caller that focuses
+ * its own target as it closes (a gallery handing focus to the thumbnail that
+ * was pressed, where Safari's click never focused it and the opener is
+ * something else), or a dialog opening in the same commit as this one closes,
+ * whose panel took focus first.
+ *
  * **The opener is read while the panel first renders**, the last moment before
  * the commit. An effect would be too late: by then `autoFocus` has already
  * moved focus inside, and the opener would be read as the dialog's own button.
@@ -310,17 +319,10 @@ function useDialogLabel(kind: DialogLabelKind, id: string) {
  * scroll-padding (a sticky header, the bottom tab bar) or inside an inner
  * scroller — moving an element that survived the dialog.
  *
- * **Two known gaps.** A nested pair mounting already open ends with focus on
+ * **One known gap.** A nested pair mounting already open ends with focus on
  * the outer panel: the inner one's focus move runs first, and the outer one's
- * cannot see it, since the inner panel is a portal outside it. And if one
- * dialog closes and a sibling opens in the same commit — a step handing off to
- * the next — the closing one's restore runs after the opening one's focus move
- * and pulls focus back to the first opener. No caller does either today.
- *
- * **The element focused on open is remembered**, so a second run of the open
- * effect (React's development double-invoke, which returns focus to the opener
- * between the two runs) lands on the same element rather than mistaking the
- * opener for "nothing inside" and taking focus off an `autoFocus` control.
+ * cannot see it, since the inner panel is a portal outside it. No caller does
+ * that today.
  *
  * Its outline is suppressed, as SOG-UI's own heading does for a focus target
  * that only ever receives focus from code: it is a landing point, not a control
@@ -338,22 +340,18 @@ function DialogPanel({
 }) {
   const [{ register, attach, attached }] = React.useState(createDialogLabelling);
   const [opener] = React.useState(() => document.activeElement);
-  const landedOn = React.useRef<HTMLElement | null>(null);
 
   React.useLayoutEffect(() => {
     const panel = attached();
     // The panel's ref attaches before this effect runs, every time it runs.
     if (panel === null) throw new Error("the dialog panel was not attached");
-    if (landedOn.current === null) {
-      const active = document.activeElement;
-      landedOn.current =
-        active instanceof HTMLElement && panel.contains(active) ? active : panel;
-    }
-    landedOn.current.focus();
+    if (!panel.contains(document.activeElement)) panel.focus();
   }, [attached]);
 
   React.useEffect(
     () => () => {
+      const active = document.activeElement;
+      if (active !== null && active !== document.body) return;
       if (opener instanceof HTMLElement && opener.isConnected) {
         opener.focus({ preventScroll: true });
       }
