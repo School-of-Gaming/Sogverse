@@ -1,6 +1,5 @@
 "use client";
 
-import { CalendarClock } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { ProductBanner } from "@/components/ui/product-banner";
 import {
@@ -11,6 +10,7 @@ import {
 } from "./browse-card-shell";
 import { ProductMediaChips } from "./product-chips";
 import { ProductFacts } from "./product-facts";
+import { ProductTypeGlyph } from "./product-type-mark";
 import { ScheduleLine } from "./schedule-line";
 import { Heading } from "@sog/ui";
 
@@ -58,6 +58,7 @@ import { Heading } from "@sog/ui";
  */
 export function ProductBrowseCardView({
   name,
+  productType,
   description,
   topicLabel,
   whenLead,
@@ -120,11 +121,13 @@ export function ProductBrowseCardView({
         <div className="flex flex-col gap-1.5">
           {/* When it runs leads, above the name: the same name appears on
               several cards (another language, another age, another day), and
-              the time is what tells them apart. */}
+              the time is what tells them apart. Its glyph is the product
+              type's, in its hue: the owner's experiment with product-type
+              colour on public pages (`product-type-mark.tsx`). */}
           <p className="flex items-start gap-1.5 text-sm font-semibold text-foreground">
-            <CalendarClock
-              className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground"
-              aria-hidden
+            <ProductTypeGlyph
+              productType={productType}
+              className="mt-0.5 h-4 w-4 shrink-0"
             />
             <span className="min-w-0">
               <ScheduleLine line={whenLead} />

@@ -1,22 +1,14 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import {
-  Cake,
-  Check,
-  Gamepad2,
-  Gift,
-  PartyPopper,
-  Play,
-  Shirt,
-  Tent,
-  type LucideIcon,
-} from "lucide-react";
+import { Cake, Check, Gift, Play, Shirt, type LucideIcon } from "lucide-react";
 import { Heading } from "@sog/ui";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 import { useRegisterInterest } from "./register-interest";
-import type { ShopCategory } from "./shop-categories";
+import { ProductTypeTile, productTypeEdge } from "./product-type-mark";
+import { CATEGORY_TYPE, type ShopCategory } from "./shop-categories";
+import type { ProductType } from "@/types";
 import { useBrowseFilters } from "./use-browse-filters";
 import { useShopCategories } from "./use-shop-categories";
 
@@ -27,9 +19,10 @@ import { useShopCategories } from "./use-shop-categories";
 //
 // Colour: the shop is a page where a parent is asked to pay, so it spends act
 // as its one accent — the trust list's ticks, a lit door's edge, the "New"
-// marks. The doors' glyph tiles stay the plain lifted neutral with the quiet
-// ink: their kinds are not coloured, because colouring a product by its kind
-// is an admin-only convenience never shown to a family.
+// marks. The doors that are product types are the exception, an owner-requested
+// experiment departing from the "admin-only" note on `PRODUCT_KIND_GRAMMAR`
+// pending his ruling (`product-type-mark.tsx`): they wear their type's glyph
+// tile, and lit, their type's hue on the door's edge in place of act.
 
 /** Where the doors for products we do not sell yet take the reader. */
 export const COMING_SOON_ANCHORS = {
@@ -72,9 +65,8 @@ function ShopHero() {
   );
 }
 
-interface Door {
+type Door = {
   key: string;
-  icon: LucideIcon;
   title: string;
   description: string;
   /** Whether the door is the view on screen. Absent on a door that only
@@ -82,7 +74,12 @@ interface Door {
   active?: boolean;
   isNew?: boolean;
   onClick: () => void;
-}
+} & (
+  /** A door into one product type wears that type's glyph tile. */
+  | { productType: ProductType }
+  /** Any other door keeps a neutral tile with its own glyph. */
+  | { icon: LucideIcon }
+);
 
 function ShopDoors() {
   const t = useTranslations("productBrowse");
@@ -94,14 +91,13 @@ function ShopDoors() {
   // chip it lights in the filter summary say the same thing.
   const categoryDoor = (
     category: ShopCategory,
-    icon: LucideIcon,
     title: string,
     description: string,
   ): Door => {
     const active = categories.includes(category);
     return {
       key: category,
-      icon,
+      productType: CATEGORY_TYPE[category],
       title,
       description,
       active,
@@ -115,8 +111,8 @@ function ShopDoors() {
     document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
 
   const doors: Door[] = [
-    categoryDoor("clubs", Gamepad2, t("filters.typeClubs"), t("doors.clubs")),
-    categoryDoor("camps", Tent, t("filters.typeCamps"), t("doors.camps")),
+    categoryDoor("clubs", t("filters.typeClubs"), t("doors.clubs")),
+    categoryDoor("camps", t("filters.typeCamps"), t("doors.camps")),
     {
       // Try for free is the Price row's Free chip under a parent's words.
       key: "free",
@@ -126,7 +122,7 @@ function ShopDoors() {
       active: price === "free",
       onClick: () => togglePrice("free"),
     },
-    categoryDoor("events", PartyPopper, t("filters.typeEvents"), t("doors.events")),
+    categoryDoor("events", t("filters.typeEvents"), t("doors.events")),
     {
       key: "parties",
       icon: Cake,
@@ -163,7 +159,8 @@ function ShopDoors() {
 }
 
 function DoorTile({ door, newLabel }: { door: Door; newLabel: string }) {
-  const Icon = door.icon;
+  // A lit door's edge is its type's hue where it has one, act where it has not.
+  const litEdge = "productType" in door ? productTypeEdge(door.productType) : "border-act";
   return (
     <button
       type="button"
@@ -171,19 +168,28 @@ function DoorTile({ door, newLabel }: { door: Door; newLabel: string }) {
       aria-pressed={door.active}
       className={cn(
         "relative flex w-full items-center gap-3 rounded-xl border bg-card p-3 text-left transition-colors hover:bg-hover lg:flex-col lg:items-start lg:p-4",
-        door.active ? "border-act" : "border-border",
+        door.active ? litEdge : "border-border",
       )}
     >
-      {/* A lit door draws its glyph tile in act too, so the door on screen is
-          the one with colour in it, not only the one with a brighter edge. */}
-      <span
-        className={cn(
-          "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border bg-lifted",
-          door.active ? "border-act text-act" : "border-transparent text-muted-foreground",
-        )}
-      >
-        <Icon className="h-5 w-5" aria-hidden />
-      </span>
+      {"icon" in door ? (
+        // A lit neutral door draws its glyph tile in act too, so the door on
+        // screen is the one with colour in it, not only the one with a
+        // brighter edge. A product type's tile is coloured lit or not.
+        <span
+          className={cn(
+            "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border bg-lifted",
+            door.active ? "border-act text-act" : "border-transparent text-muted-foreground",
+          )}
+        >
+          <door.icon className="h-5 w-5" aria-hidden />
+        </span>
+      ) : (
+        <ProductTypeTile
+          productType={door.productType}
+          className="h-9 w-9 rounded-lg"
+          glyphClassName="h-5 w-5"
+        />
+      )}
       <span className="min-w-0">
         <span className="block text-sm font-semibold text-foreground">
           {door.title}

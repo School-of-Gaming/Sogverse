@@ -186,6 +186,7 @@ export function useBrowseCardViewProps(
 
   return {
     name: tr.name,
+    productType: product.product_type,
     description: tr.short_description,
     // The shared row-level resolution owns the empty-string-means-no-image
     // rule; null paints the wordmark banner.

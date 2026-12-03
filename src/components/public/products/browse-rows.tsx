@@ -30,6 +30,7 @@ import {
 import { groupByDay } from "./browse-when";
 import { useBrowseCardViewProps } from "./product-browse-card";
 import { ProductFacts } from "./product-facts";
+import { ProductTypeGlyph, productTypeEdge } from "./product-type-mark";
 import { ScheduleLine } from "./schedule-line";
 
 // The browse surfaces' list rows: the By day list of weekly clubs, the dated
@@ -105,7 +106,9 @@ function RowPicture({ src }: { src: string | null }) {
 
 /**
  * A product as one row: its picture small on the left, then when it runs, its
- * name and its facts. `when` is the row's first line where the list already
+ * name and its facts. The when line leads with the product type's glyph in its
+ * hue, as a card's does (the owner's experiment with product-type colour on
+ * public pages, `product-type-mark.tsx`). `when` is the row's first line where the list already
  * says the rest (the By day list states only the time under its weekday); it
  * defaults to the card's own lead.
  */
@@ -133,8 +136,14 @@ export function BrowseProductRow({
         footerLeft={view.footerLeft}
         name={view.name}
         lead={
-          <p className="text-sm font-semibold text-foreground">
-            <ScheduleLine line={when ?? view.whenLead} />
+          <p className="flex items-start gap-1.5 text-sm font-semibold text-foreground">
+            <ProductTypeGlyph
+              productType={view.productType}
+              className="mt-0.5 h-4 w-4 shrink-0"
+            />
+            <span className="min-w-0">
+              <ScheduleLine line={when ?? view.whenLead} />
+            </span>
           </p>
         }
         facts={
@@ -301,11 +310,15 @@ export function BrowseEventRow({
   return (
     <div className={rowClassName(shell)}>
       <div className="flex w-24 shrink-0 flex-col gap-2 self-start sm:w-auto sm:flex-row sm:gap-3">
-        {/* A small object on the row, so the lifted grey rather than an edge:
-            an edge inside a bordered row would be a box in a box. */}
+        {/* A small object on the row, so the lifted grey, edged in the event
+            type's hue the way a glyph tile is: the owner's experiment with
+            product-type colour on public pages (`product-type-mark.tsx`). */}
         <div
           aria-hidden
-          className="flex shrink-0 flex-col items-center justify-center rounded-md bg-lifted py-2 text-center sm:w-14"
+          className={cn(
+            "flex shrink-0 flex-col items-center justify-center rounded-md border bg-lifted py-2 text-center sm:w-14",
+            productTypeEdge(view.productType),
+          )}
         >
           <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
             {date.weekday}
@@ -324,12 +337,18 @@ export function BrowseEventRow({
         // The leaf is hidden from a screen reader, so the row's first line
         // carries the whole date for one: the card's own lead.
         lead={
-          <p className="text-sm font-semibold text-foreground">
-            <span className="sr-only">
-              <ScheduleLine line={view.whenLead} />
-            </span>
-            <span aria-hidden>
-              <ScheduleLine line={time} />
+          <p className="flex items-start gap-1.5 text-sm font-semibold text-foreground">
+            <ProductTypeGlyph
+              productType={view.productType}
+              className="mt-0.5 h-4 w-4 shrink-0"
+            />
+            <span className="min-w-0">
+              <span className="sr-only">
+                <ScheduleLine line={view.whenLead} />
+              </span>
+              <span aria-hidden>
+                <ScheduleLine line={time} />
+              </span>
             </span>
           </p>
         }

@@ -24,7 +24,8 @@ import { BrowseDayList, BrowseEventList, type BrowseRowContext } from "./browse-
 import { BrowseEmptyState } from "./browse-empty-state";
 import { datedWhenKey, orderByWhen, weeklyWhenKey } from "./browse-when";
 import { RegisterInterestProvider, RegisterInterestStrip } from "./register-interest";
-import type { ShopCategory } from "./shop-categories";
+import { ProductTypeTile } from "./product-type-mark";
+import { CATEGORY_TYPE, type ShopCategory } from "./shop-categories";
 import type { AppHrefObject } from "@/lib/constants/routes";
 
 /** One headed block of products. The shop passes one per visible category
@@ -306,9 +307,18 @@ function BrowseSection({
       {(section.heading || isClubs) && (
         <div className="flex flex-wrap items-end justify-between gap-3">
           {section.heading && (
-            <Heading level={2} step="section">
-              {section.heading}
-            </Heading>
+            // The type's glyph tile beside its heading: the owner's experiment
+            // with product-type colour on public pages (`product-type-mark.tsx`).
+            <div className="flex items-center gap-3">
+              <ProductTypeTile
+                productType={CATEGORY_TYPE[section.kind]}
+                className="h-8 w-8 rounded-md"
+                glyphClassName="h-4.5 w-4.5"
+              />
+              <Heading level={2} step="section">
+                {section.heading}
+              </Heading>
+            </div>
           )}
           {isClubs && <ViewSwitch view={view} onChange={setView} />}
         </div>
