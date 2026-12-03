@@ -43,12 +43,18 @@ export interface ProductBrowseCardViewProps {
   tag: ProductCardTag | null;
   topicLabel: string | null;
   /**
-   * Pre-formatted lines describing when the product runs. Typically 1
-   * (clubs/events) or 2 (camps). Already split by the shared schedule
-   * formatter the adapter calls — the splitting rule lives with the
-   * formatter, beside the separator it splits on, not here.
+   * When the product runs, as the card's first line: what tells one product
+   * apart from another of the same name. A club's weekly day and time
+   * ("Thursdays · 18:00–19:30"), a camp's dates and how many days hold a
+   * session, an event's date and time, or the words for a time not set yet.
+   * Already formatted in the viewer's zone by the adapter.
    */
-  scheduleLines: readonly string[];
+  whenLead: string;
+  /**
+   * A second schedule line under the facts, where the lead leaves one out: a
+   * camp's weekdays and times beneath its dates. Null on everything else.
+   */
+  whenDetail: string | null;
   /**
    * Null on a product with no age range — an adults-only product has none.
    * Rendered only when `audienceLabel` is null: a badged card shows the badge
@@ -112,12 +118,12 @@ export type SeatBarValue = {
  * The footer's left-hand slot — one value, not two props that have to agree.
  *
  * A municipality club is funded off-platform and says how full it is; every
- * other product says what it costs. Those are alternatives, so they are one
- * union rather than a required `price` plus an optional seat bar whose
- * *presence* would be the muni signal — a comment doing a type's job, and a
- * price line sitting unread behind every muni card. As a union the slot holds
- * exactly one of the two, and `ProductPriceLine` carries no external shape at
- * all: a product whose cost we do not state cannot be
+ * other product says what it costs. Those are alternatives, and they used to be
+ * modelled as a required `price` plus an optional `seatBar` whose *presence*
+ * was documented as "the muni signal" — a comment doing a type's job, and one
+ * that left a price line sitting unread behind every muni card. As a union the
+ * slot holds exactly one of the two, and `ProductPriceLine` no longer carries
+ * an external shape at all: a product whose cost we do not state cannot be
  * handed to the price block, because there is no line to hand it.
  *
  * The seat bar is the *only* seat information any browse card carries, and it
@@ -252,7 +258,7 @@ export function BrowseCardFooter({
               waitlistEnabled={footerLeft.seats.waitlistEnabled}
             />
           ) : (
-            <PriceBlock price={footerLeft.price} />
+            <BrowsePrice price={footerLeft.price} />
           )}
           {/* An openable card answers with a worded hint and a chevron; a
               dead end answers in the same place, at the same size, muted and
@@ -325,15 +331,15 @@ export function StretchedCardLink({
 }
 
 /**
- * The footer's left-hand slot on a priced product.
+ * What a priced product costs, in the words a browse card's footer uses.
  *
- * Private to this module: the four branches are the footer's business and
- * nothing outside it has a reason to reach for one, so a second copy could
- * only ever drift from this one. None is externally funded: a municipality
- * club takes the seat-bar half of the slot instead, so that case cannot be
- * expressed here.
+ * Exported for the browse rows (the By day list, the event rows), which state
+ * the same price: one renderer, so a row and a card cannot price one product
+ * two ways. There were five branches until the externally-funded one was
+ * removed: no card could reach it, because a municipality club takes the
+ * seat-bar half of the slot instead, and it now cannot be expressed.
  */
-function PriceBlock({ price }: { price: ProductPriceLine }) {
+export function BrowsePrice({ price }: { price: ProductPriceLine }) {
   const t = useTranslations("productBrowse.card");
 
   switch (price.kind) {

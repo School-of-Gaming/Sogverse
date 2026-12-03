@@ -15,6 +15,7 @@ import {
 import { Heading } from "@sog/ui";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
+import { useRegisterInterest } from "./register-interest";
 import type { ShopCategory } from "./shop-categories";
 import { useBrowseFilters } from "./use-browse-filters";
 import { useShopCategories } from "./use-shop-categories";
@@ -207,7 +208,7 @@ function MerchStrip() {
     <div className="flex items-center gap-3 rounded-xl border border-border bg-card px-4 py-3">
       <Shirt className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />
       <p className="min-w-0 flex-1 text-sm text-foreground">{t("merch")}</p>
-      <NotifyMeButton />
+      <NotifyMeButton about={t("merchName")} />
     </div>
   );
 }
@@ -230,6 +231,7 @@ export function ShopComingSoonPanels() {
         eyebrow={t("parties.eyebrow")}
         title={t("parties.title")}
         body={t("parties.body")}
+        about={t("parties.name")}
       />
       <ComingSoonPanel
         id={COMING_SOON_ANCHORS.gifts}
@@ -237,6 +239,7 @@ export function ShopComingSoonPanels() {
         eyebrow={t("gifts.eyebrow")}
         title={t("gifts.title")}
         body={t("gifts.body")}
+        about={t("gifts.name")}
       />
     </div>
   );
@@ -248,12 +251,15 @@ function ComingSoonPanel({
   eyebrow,
   title,
   body,
+  about,
 }: {
   id: string;
   edgeClassName: string;
   eyebrow: string;
   title: string;
   body: string;
+  /** What Notify me is about, as the form names it. */
+  about: string;
 }) {
   return (
     <section
@@ -272,19 +278,26 @@ function ComingSoonPanel({
         {title}
       </Heading>
       <p className="text-sm text-muted-foreground">{body}</p>
-      <NotifyMeButton />
+      <NotifyMeButton about={about} />
     </section>
   );
 }
 
 /**
- * Notify me, for a product we do not sell yet. It does nothing yet: what it
- * will open, a way to register interest, is still to be built.
+ * Notify me, for a product we do not sell yet: opens the register-interest
+ * form, already about that product.
  */
-function NotifyMeButton() {
+function NotifyMeButton({ about }: { about: string }) {
   const t = useTranslations("productBrowse.comingSoon");
+  const openInterest = useRegisterInterest();
   return (
-    <Button type="button" variant="outline" size="sm" className="shrink-0">
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      className="shrink-0"
+      onClick={() => openInterest({ kind: "comingSoon", tag: about })}
+    >
       {t("notifyMe")}
     </Button>
   );

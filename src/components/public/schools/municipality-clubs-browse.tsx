@@ -75,7 +75,7 @@ export function MunicipalityClubsBrowse({
   });
 
   const sections = useMemo(
-    () => [{ id: "municipality-clubs", products: clubs }],
+    () => [{ id: "municipality-clubs", kind: "clubs" as const, products: clubs }],
     [clubs],
   );
 

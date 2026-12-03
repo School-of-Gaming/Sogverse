@@ -1,0 +1,367 @@
+"use client";
+
+import { useMemo, type ReactNode } from "react";
+import { useLocale, useTranslations } from "next-intl";
+import { Heading } from "@sog/ui";
+import { NavChevron } from "@/components/ui/nav-chevron";
+import { ProductBanner } from "@/components/ui/product-banner";
+import { cn } from "@/lib/cn";
+import { resolveLocale } from "@/lib/constants/locales";
+import type { AppHref } from "@/lib/constants/routes";
+import { formatDate, formatDateOnly } from "@/lib/date-format";
+import {
+  formatProductSchedule,
+  formatWeekday,
+  pageZoneAbbrev,
+  withTz,
+  type ProductScheduleSummary,
+} from "@/lib/products/format-product-schedule";
+import { dateTimeInstant } from "@/lib/schedule-occurrence";
+import { useNow, useTimezone } from "@/providers";
+import type { ParticipationCounts } from "@/services/participations/participations.service";
+import type { ProductBrowseRow } from "@/types";
+import {
+  BrowsePrice,
+  StretchedCardLink,
+  useBrowseCardShell,
+  type BrowseCardFooterLeft,
+  type BrowseCardShell,
+} from "./browse-card-shell";
+import { groupByDay } from "./browse-when";
+import { useBrowseCardViewProps } from "./product-browse-card";
+import { ProductFacts } from "./product-facts";
+import { ScheduleLine } from "./schedule-line";
+import { SeatAvailabilityBar } from "./seat-availability-bar";
+
+// The browse surfaces' list rows: the By day list of weekly clubs, the dated
+// rows events are listed in, and the short list of close matches under an
+// empty search. A row is a card turned on its side. It resolves its product
+// through the card's own adapter and decides whether it opens through the
+// card's own shell, so a row and a card for one product never disagree about
+// what it costs, who it is for, or whether it can be opened.
+
+/** What every row needs from the list it sits in. */
+export interface BrowseRowContext {
+  countsByProduct: ReadonlyMap<string, ParticipationCounts>;
+  detailHrefFor: (id: string) => AppHref;
+  municipalityScoped: boolean;
+}
+
+function rowClassName(shell: BrowseCardShell): string {
+  return cn(
+    // `relative` is what the stretched link is positioned against.
+    "relative flex h-full gap-3 rounded-lg border border-border bg-card p-3 transition-colors",
+    shell.isEnded && "opacity-70 grayscale-[40%]",
+    shell.openHref && "cursor-pointer hover:bg-hover focus-within:bg-hover",
+  );
+}
+
+/** Top right of a row: a chevron where it opens, the reason in words where it
+ *  does not, nothing on a run that has ended. */
+function RowCta({ shell }: { shell: BrowseCardShell }) {
+  if (shell.cta === null) return null;
+  if (shell.openHref) return <NavChevron size="sm" className="text-act" />;
+  return (
+    <span className="whitespace-nowrap text-xs text-muted-foreground">
+      {shell.cta.labelText}
+    </span>
+  );
+}
+
+/** Bottom right of a row: the price, or how full a school's club is. */
+function RowPrice({ footerLeft }: { footerLeft: BrowseCardFooterLeft }) {
+  if (footerLeft.kind === "price") return <BrowsePrice price={footerLeft.price} />;
+  const { total, filled, waitlistEnabled } = footerLeft.seats;
+  return (
+    <SeatAvailabilityBar
+      className="w-28"
+      seatCount={total}
+      seatsLeft={total === null ? 0 : Math.max(0, total - filled)}
+      waitlistEnabled={waitlistEnabled}
+    />
+  );
+}
+
+/** The two columns every row shares: what it is on the left, the way in and
+ *  the price on the right. */
+function RowBody({
+  shell,
+  footerLeft,
+  lead,
+  name,
+  facts,
+}: {
+  shell: BrowseCardShell;
+  footerLeft: BrowseCardFooterLeft;
+  lead: ReactNode;
+  name: string;
+  facts: ReactNode;
+}) {
+  return (
+    <>
+      <div className="min-w-0 flex-1 space-y-1">
+        {lead}
+        <p className="line-clamp-2 text-sm text-foreground">{name}</p>
+        {facts}
+      </div>
+      <div className="flex shrink-0 flex-col items-end justify-between gap-2">
+        <RowCta shell={shell} />
+        <RowPrice footerLeft={footerLeft} />
+      </div>
+    </>
+  );
+}
+
+/**
+ * A product as one row: its picture small on the left, then when it runs, its
+ * name and its facts. `when` is the row's first line where the list already
+ * says the rest (the By day list states only the time under its weekday); it
+ * defaults to the card's own lead.
+ */
+export function BrowseProductRow({
+  product,
+  context,
+  when,
+}: {
+  product: ProductBrowseRow;
+  context: BrowseRowContext;
+  when?: string;
+}) {
+  const view = useBrowseCardViewProps(
+    product,
+    context.countsByProduct.get(product.id) ?? null,
+    context.detailHrefFor(product.id),
+    context.municipalityScoped,
+  );
+  const shell = useBrowseCardShell(view.state, view.detailHref);
+  return (
+    <div className={rowClassName(shell)}>
+      <ProductBanner
+        src={view.imageSrc}
+        className="w-24 shrink-0 self-start rounded-md"
+        sizes="96px"
+      />
+      <RowBody
+        shell={shell}
+        footerLeft={view.footerLeft}
+        name={view.name}
+        lead={
+          <p className="text-sm font-semibold text-foreground">
+            <ScheduleLine line={when ?? view.whenLead} />
+          </p>
+        }
+        facts={
+          <ProductFacts
+            topicLabel={null}
+            spokenLanguageCode={view.spokenLanguageCode}
+            whoLabel={view.audienceLabel ?? view.ageLine}
+            locationLine={view.locationLine}
+            tag={view.tag}
+          />
+        }
+      />
+      <StretchedCardLink shell={shell} name={view.name} />
+    </div>
+  );
+}
+
+interface Scheduled {
+  product: ProductBrowseRow;
+  schedule: ProductScheduleSummary;
+}
+
+/** A list's products with their schedule summaries, in the viewer's zone. */
+function useScheduled(products: readonly ProductBrowseRow[]): Scheduled[] {
+  const locale = resolveLocale(useLocale());
+  const timeZone = useTimezone();
+  const now = useNow();
+  return useMemo(
+    () =>
+      products.map((product) => ({
+        product,
+        schedule: formatProductSchedule({ product, locale, timeZone, now }),
+      })),
+    [products, locale, timeZone, now],
+  );
+}
+
+/**
+ * Weekly clubs under the days of the week they meet, Monday first.
+ *
+ * A club meeting on two days is listed under both. Under its day a row states
+ * only the time, since the heading already says the day; a club with no time
+ * yet is listed last, under the words the cards use for it.
+ */
+export function BrowseDayList({
+  products,
+  context,
+}: {
+  products: readonly ProductBrowseRow[];
+  context: BrowseRowContext;
+}) {
+  const t = useTranslations("productBrowse.card");
+  const locale = useLocale();
+  const scheduled = useScheduled(products);
+  const { days, unscheduled } = useMemo(
+    () => groupByDay(scheduled, (item) => item.schedule),
+    [scheduled],
+  );
+
+  return (
+    <div className="space-y-6">
+      {days.map((day) => (
+        <DayGroup key={day.weekday} heading={formatWeekday(day.weekday, locale, "long")}>
+          {day.entries.map(({ item, startTime, endTime }) => (
+            <li key={`${item.product.id}:${startTime}`}>
+              <BrowseProductRow
+                product={item.product}
+                context={context}
+                // The times are the summary's, so the zone is named on its terms.
+                when={withTz(`${startTime}–${endTime}`, pageZoneAbbrev(item.schedule))}
+              />
+            </li>
+          ))}
+        </DayGroup>
+      ))}
+      {unscheduled.length > 0 && (
+        <DayGroup heading={t("whenTbd")}>
+          {unscheduled.map(({ product }) => (
+            <li key={product.id}>
+              <BrowseProductRow product={product} context={context} />
+            </li>
+          ))}
+        </DayGroup>
+      )}
+    </div>
+  );
+}
+
+function DayGroup({ heading, children }: { heading: string; children: ReactNode }) {
+  return (
+    <section className="space-y-2">
+      <Heading level={3} step="label">
+        {heading}
+      </Heading>
+      <ul className="grid gap-3 lg:grid-cols-2">{children}</ul>
+    </section>
+  );
+}
+
+/** An event's date as a calendar leaf: weekday, day, month. In the viewer's
+ *  zone when the event has a time (an instant), UTC-pinned when it has only a
+ *  date, exactly as the schedule formatter decides it. */
+function useEventDate(product: ProductBrowseRow) {
+  const locale = resolveLocale(useLocale());
+  const timeZone = useTimezone();
+  const start = product.start_date;
+  // The formatter reads an event's one time off its first slot, so this does.
+  const instant =
+    product.schedule_slots.length > 0
+      ? dateTimeInstant(start, product.schedule_slots[0].start_time, product.timezone)
+      : null;
+  const part = (options: Intl.DateTimeFormatOptions) =>
+    instant === null
+      ? formatDateOnly(start, locale, options)
+      : formatDate(instant, locale, { ...options, timeZone });
+  return {
+    weekday: part({ weekday: "short" }),
+    day: part({ day: "numeric" }),
+    month: part({ month: "short" }),
+  };
+}
+
+/**
+ * An event as a dated row: a calendar leaf on the left, then its time, name
+ * and facts, its price and the way in on the right. Events are one-off, so the
+ * date is the first thing read.
+ */
+export function BrowseEventRow({
+  product,
+  context,
+  schedule,
+}: {
+  product: ProductBrowseRow;
+  context: BrowseRowContext;
+  schedule: ProductScheduleSummary;
+}) {
+  const view = useBrowseCardViewProps(
+    product,
+    context.countsByProduct.get(product.id) ?? null,
+    context.detailHrefFor(product.id),
+    context.municipalityScoped,
+  );
+  const shell = useBrowseCardShell(view.state, view.detailHref);
+  const date = useEventDate(product);
+  const time =
+    schedule.kind === "single" && schedule.time !== null
+      ? withTz(`${schedule.time.start}–${schedule.time.end}`, pageZoneAbbrev(schedule))
+      : null;
+
+  return (
+    <div className={rowClassName(shell)}>
+      {/* A small object on the row, so the lifted grey rather than an edge:
+          an edge inside a bordered row would be a box in a box. */}
+      <div
+        aria-hidden
+        className="flex w-14 shrink-0 flex-col items-center justify-center self-start rounded-md bg-lifted py-2 text-center"
+      >
+        <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+          {date.weekday}
+        </span>
+        <span className="text-xl font-semibold leading-tight text-foreground tabular-nums">
+          {date.day}
+        </span>
+        <span className="text-xs text-muted-foreground">{date.month}</span>
+      </div>
+      <RowBody
+        shell={shell}
+        footerLeft={view.footerLeft}
+        name={view.name}
+        // The leaf is hidden from a screen reader, so the row's first line
+        // carries the whole date for one: the card's own lead.
+        lead={
+          <p className="text-sm font-semibold text-foreground">
+            <span className="sr-only">
+              <ScheduleLine line={view.whenLead} />
+            </span>
+            {time !== null && (
+              <span aria-hidden>
+                <ScheduleLine line={time} />
+              </span>
+            )}
+          </p>
+        }
+        facts={
+          <ProductFacts
+            topicLabel={view.topicLabel}
+            spokenLanguageCode={view.spokenLanguageCode}
+            whoLabel={view.audienceLabel ?? view.ageLine}
+            locationLine={view.locationLine}
+            tag={view.tag}
+          />
+        }
+      />
+      <StretchedCardLink shell={shell} name={view.name} />
+    </div>
+  );
+}
+
+/** Events as dated rows, in the order handed in (soonest first). */
+export function BrowseEventList({
+  products,
+  context,
+}: {
+  products: readonly ProductBrowseRow[];
+  context: BrowseRowContext;
+}) {
+  const scheduled = useScheduled(products);
+  return (
+    <ul className="grid gap-3 lg:grid-cols-2">
+      {scheduled.map(({ product, schedule }) => (
+        <li key={product.id}>
+          <BrowseEventRow product={product} context={context} schedule={schedule} />
+        </li>
+      ))}
+    </ul>
+  );
+}

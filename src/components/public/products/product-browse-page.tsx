@@ -121,6 +121,7 @@ export function ProductBrowsePage({
     () =>
       categories.map((category) => ({
         id: category,
+        kind: category,
         heading: sectionHeading(t, category),
         products: (products ?? []).filter(
           (p) => p.product_type === CATEGORY_TYPE[category],

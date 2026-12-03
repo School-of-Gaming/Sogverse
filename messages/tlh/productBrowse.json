@@ -39,11 +39,29 @@
     "manage": "yIche’",
     "fullDisabled": "buy’",
     "alreadyEnded": "rIntaH",
-    "online": "QumDaq"
+    "online": "QumDaq",
+    "weekly": "{day, select, mon {Hoch DaSjaj} tue {Hoch povjaj} wed {Hoch ghItlhjaj} thu {Hoch loghjaj} fri {Hoch buqjaj} sat {Hoch ghInjaj} sun {Hoch lojmItjaj} other {}}",
+    "whenTbd": "poH tu’lu’be’ ’ach"
   },
   "empty": {
     "noProducts": "DaH pagh tu’lu’ — chu’ chenmoH.",
-    "noMatches": "pagh Sam. tetlh yISay’moH."
+    "noMatches": "pagh Sam. tetlh yISay’moH.",
+    "joinThis": "jIjeSmeH vIneH!",
+    "closeMatches": "Sum Dochmey",
+    "without": "{filter} Hutlh",
+    "missing": "{what} {details} tu’lu’be’ ’ach",
+    "missingPlain": "{what} tu’lu’be’ ’ach",
+    "gameKind": "{games} {kind}",
+    "kinds": {
+      "clubs": "ghommey",
+      "camps": "raQmey",
+      "events": "wanI’mey"
+    },
+    "forAges": "{min}–{max} ben puqpu’vaD",
+    "inLanguages": "{languages} Hol",
+    "online": "De’wI’ Daq",
+    "inPerson": "naDev",
+    "onDays": "{days} jaj"
   },
   "rail": {
     "previous": "ret",
@@ -82,6 +100,40 @@
       "eyebrow": "nob chaw’mey: tugh pawlu’",
       "title": "Quj nob, Hutlhbe’",
       "body": "ghom’a’, ragh pagh qoS lop nob chaw’."
+    },
+    "merchName": "SoG Doch"
+  },
+  "view": {
+    "label": "ghommey ’ang",
+    "cards": "chaw’mey",
+    "byDay": "jaj ghom"
+  },
+  "interest": {
+    "title": {
+      "match": "jIjeS vIneH",
+      "open": "nuq DanejtaH?",
+      "comingSoon": "pa’ ghoS ’ej jIHvaD ja’"
+    },
+    "about": "Danejbogh",
+    "times": {
+      "label": "ghorgh Dalo’laH?",
+      "weekdayAfternoons": "rammeH pov",
+      "weekdayEvenings": "ram ram",
+      "weekends": "Hogh bertlham"
+    },
+    "message": {
+      "label": "latlh Dochmey?",
+      "open": "nuq DaneH?"
+    },
+    "news": "School of Gaming De’ chu’ HIngeH je",
+    "submit": "ngeH",
+    "sent": {
+      "title": "Qapla’!",
+      "body": "QIn Dalaj. nuja’qa’."
+    },
+    "catchAll": {
+      "text": "Quj, jaj, Hol joq Danej’a’?",
+      "action": "maHvaD ja’"
     }
   }
 }

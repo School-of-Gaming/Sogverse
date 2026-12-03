@@ -39,11 +39,29 @@
     "manage": "Gérer",
     "fullDisabled": "Complet",
     "alreadyEnded": "Déjà terminé",
-    "online": "En ligne"
+    "online": "En ligne",
+    "weekly": "{day, select, mon {Le lundi} tue {Le mardi} wed {Le mercredi} thu {Le jeudi} fri {Le vendredi} sat {Le samedi} sun {Le dimanche} other {}}",
+    "whenTbd": "Horaires bientôt disponibles"
   },
   "empty": {
     "noProducts": "Rien ici pour l’instant — de nouvelles offres arrivent.",
-    "noMatches": "Aucun résultat. Essayez d’effacer vos filtres."
+    "noMatches": "Aucun résultat. Essayez d’effacer vos filtres.",
+    "joinThis": "Ça m’intéresse",
+    "closeMatches": "Résultats proches",
+    "without": "Sans {filter}",
+    "missing": "Aucun {what} {details} pour l’instant",
+    "missingPlain": "Aucun {what} pour l’instant",
+    "gameKind": "{kind} {games}",
+    "kinds": {
+      "clubs": "club",
+      "camps": "camp",
+      "events": "événement"
+    },
+    "forAges": "pour les {min}–{max} ans",
+    "inLanguages": "en {languages}",
+    "online": "en ligne",
+    "inPerson": "sur place",
+    "onDays": "le {days}"
   },
   "rail": {
     "previous": "Précédents",
@@ -82,6 +100,40 @@
       "eyebrow": "Cartes cadeaux : bientôt disponible",
       "title": "Un cadeau qui ne prendra pas la poussière",
       "body": "Une carte cadeau pour un club, un stage ou un anniversaire."
+    },
+    "merchName": "Produits dérivés"
+  },
+  "view": {
+    "label": "Afficher les clubs",
+    "cards": "Cartes",
+    "byDay": "Par jour"
+  },
+  "interest": {
+    "title": {
+      "match": "Dites-nous ce qui vous intéresse",
+      "open": "Dites-nous ce que vous cherchez",
+      "comingSoon": "Prévenez-moi quand ce sera disponible"
+    },
+    "about": "Ce que vous cherchez",
+    "times": {
+      "label": "Quels créneaux vous conviennent ?",
+      "weekdayAfternoons": "Après-midi en semaine",
+      "weekdayEvenings": "Soirées en semaine",
+      "weekends": "Week-ends"
+    },
+    "message": {
+      "label": "Autre chose à nous dire ?",
+      "open": "Qu’aimeriez-vous que nous proposions ?"
+    },
+    "news": "Envoyez-moi aussi les nouvelles de School of Gaming",
+    "submit": "Envoyer",
+    "sent": {
+      "title": "Merci, c’est bien reçu",
+      "body": "Nous vous écrirons si nous ouvrons quelque chose qui vous correspond."
+    },
+    "catchAll": {
+      "text": "Vous cherchez un jeu, un jour ou une langue que nous ne proposons pas encore ?",
+      "action": "Dites-le-nous"
     }
   }
 }

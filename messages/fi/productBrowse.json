@@ -39,11 +39,29 @@
     "manage": "Hallitse",
     "fullDisabled": "Täynnä",
     "alreadyEnded": "Päättynyt",
-    "online": "Verkossa"
+    "online": "Verkossa",
+    "weekly": "{day, select, mon {Maanantaisin} tue {Tiistaisin} wed {Keskiviikkoisin} thu {Torstaisin} fri {Perjantaisin} sat {Lauantaisin} sun {Sunnuntaisin} other {}}",
+    "whenTbd": "Ajat tulossa pian"
   },
   "empty": {
     "noProducts": "Täällä ei ole vielä mitään – uusia on tulossa.",
-    "noMatches": "Ei osumia. Kokeile tyhjentää suodattimet."
+    "noMatches": "Ei osumia. Kokeile tyhjentää suodattimet.",
+    "joinThis": "Liittyisin tähän",
+    "closeMatches": "Lähes osuvat",
+    "without": "Ilman suodatinta {filter}",
+    "missing": "Ei vielä {what} {details}",
+    "missingPlain": "Ei vielä {what}",
+    "gameKind": "{kind} pelissä {games}",
+    "kinds": {
+      "clubs": "kerhoja",
+      "camps": "leirejä",
+      "events": "tapahtumia"
+    },
+    "forAges": "{min}–{max}-vuotiaille",
+    "inLanguages": "opetuskielenä {languages}",
+    "online": "verkossa",
+    "inPerson": "paikan päällä",
+    "onDays": "viikonpäivänä {days}"
   },
   "rail": {
     "previous": "Edelliset",
@@ -82,6 +100,40 @@
       "eyebrow": "Lahjakortit: tulossa pian",
       "title": "Lahja, joka ei jää kaappiin",
       "body": "Lahjakortti kerhoon, leirille tai synttäreille."
+    },
+    "merchName": "Oheistuotteet"
+  },
+  "view": {
+    "label": "Näytä kerhot",
+    "cards": "Kortteina",
+    "byDay": "Päivittäin"
+  },
+  "interest": {
+    "title": {
+      "match": "Kerro, että liittyisit",
+      "open": "Kerro, mitä etsit",
+      "comingSoon": "Kerro minulle, kun tämä on saatavilla"
+    },
+    "about": "Mitä etsit",
+    "times": {
+      "label": "Mitkä ajat sopisivat?",
+      "weekdayAfternoons": "Arki-iltapäivät",
+      "weekdayEvenings": "Arki-illat",
+      "weekends": "Viikonloput"
+    },
+    "message": {
+      "label": "Muuta kerrottavaa?",
+      "open": "Mitä toivoisit meidän järjestävän?"
+    },
+    "news": "Lähetä minulle myös School of Gamingin uutisia",
+    "submit": "Lähetä",
+    "sent": {
+      "title": "Kiitos, viestisi tuli perille",
+      "body": "Lähetämme sinulle sähköpostia, jos avaamme jotain sopivaa."
+    },
+    "catchAll": {
+      "text": "Etsitkö peliä, päivää tai kieltä, jota meillä ei vielä ole?",
+      "action": "Kerro meille"
     }
   }
 }

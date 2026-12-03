@@ -1,9 +1,13 @@
 "use client";
 
 import { useMemo, type ReactNode } from "react";
+import { useLocale, useTranslations } from "next-intl";
 import { useSearchParams } from "next/navigation";
-import { useTranslations } from "next-intl";
-import { Button } from "@/components/ui/button";
+import { Heading } from "@sog/ui";
+import { FilterChip } from "@/components/ui/filter-chip";
+import { resolveLocale } from "@/lib/constants/locales";
+import { formatProductSchedule } from "@/lib/products/format-product-schedule";
+import { useNow, useTimezone } from "@/providers";
 import type {
   SeatCounts,
 } from "@/services/enrollments/enrollments.service";
@@ -11,43 +15,59 @@ import type { ProductBrowseRow } from "@/types";
 import { filterProducts } from "./filter-products";
 import type { BrowseSurface } from "./browse-surface";
 import { useOfferedBrowseFilters } from "./use-browse-filters";
+import { useBrowseView } from "./use-browse-view";
 import { withBrowseState } from "./browse-state";
 import { ROUTES } from "@/lib/constants/routes";
 import { ProductBrowseCard } from "./product-browse-card";
 import { ProductBrowseFinderBar } from "./product-browse-finder-bar";
+import { BrowseDayList, BrowseEventList, type BrowseRowContext } from "./browse-rows";
+import { BrowseEmptyState } from "./browse-empty-state";
+import { datedWhenKey, orderByWhen, weeklyWhenKey } from "./browse-when";
+import { RegisterInterestProvider, RegisterInterestStrip } from "./register-interest";
+import type { ShopCategory } from "./shop-categories";
 import type { AppHrefObject } from "@/lib/constants/routes";
-import { Heading } from "@sog/ui";
 
-/** One headed block of cards. The shop passes one per visible category (Clubs →
- *  Camps → Events, in that fixed order); the municipality page passes a single
- *  unheaded one, which renders as a plain grid. */
+/** One headed block of products. The shop passes one per visible category
+ *  (Clubs → Camps → Events, in that fixed order); the municipality page passes
+ *  a single unheaded one of clubs. */
 export interface ProductBrowseSection {
   /** Stable identity for the block — the shop uses the category name. */
   id: string;
+  /** What the block holds, which decides how it is ordered and laid out:
+   *  weekly clubs by their day and time, as cards or By day; camps as cards and
+   *  events as dated rows, soonest first. */
+  kind: ShopCategory;
   /** The block's h2. Omitted where the page's own h1 already names the scope
-   *  (the municipality page), so the grid stands alone with no redundant
+   *  (the municipality page), so the list stands alone with no redundant
    *  heading above it. */
   heading?: string;
   /** Products in this block, before the chip filters run. */
   products: ProductBrowseRow[];
 }
 
-/** Content that is not cards, placed among the sections. */
+/** Content that is not products, placed among the sections. */
 export interface ProductBrowseInterlude {
   /** The section it follows. It holds that place whether or not the chip
-   *  filters leave the section any cards, because it is not one of them; on a
+   *  filters leave the section anything, because it is not one of them; on a
    *  page that does not hold that section at all it goes after the last. */
   afterSectionId: string;
   content: ReactNode;
 }
 
-// The shared body of a browse page: the finder bar, the headed card grids, and
+// The shared body of a browse page: the finder bar, the headed lists, and
 // the empty states. The shop (a section per visible product category) and the
 // per-municipality page (one municipality's clubs) both render this — they
 // differ only in the sections they hand over, the surface they name, which
 // decides the filters on offer, and the shop's own lead and interlude. Keeping
-// the filters and the grids here is what stops the two pages from drifting: a
+// the filters and the lists here is what stops the two pages from drifting: a
 // parent arriving from their school's page finds the shop works the same way.
+//
+// **Every list is in order of when.** Product names repeat (one club runs in
+// several languages, for several ages, on several days), so the lists are
+// ordered by time and every card and row leads with it, and the repeats read
+// as different times to choose between. Weekly clubs go by weekday then start
+// time in the viewer's week, Monday first; camps and events soonest first;
+// anything with no time yet last.
 //
 // Width budget: one centred column, capped at 72rem (`6xl`) from `lg` up, with
 // the finder bar across the top of the cards rather than a rail beside them.
@@ -77,10 +97,10 @@ interface ProductBrowseResultsProps {
    *  lit Type chip is the cause. Omitted where `sections` already carry the
    *  whole scope (the municipality page). */
   scopeHasProducts?: boolean;
-  /** Detail-page URL builder for each card. Defaults to the storefront
+  /** Detail-page URL builder for each product. Defaults to the storefront
    *  `/shop/[id]`; the municipality page passes `/schools/<slug>/[id]`.
    *
-   *  It supplies the PATH only — the grid's live filter state is appended here,
+   *  It supplies the PATH only — the list's live URL state is appended here,
    *  for both surfaces at once, so neither host can forget it and the two
    *  cannot carry different things. */
   productHref?: (id: string) => AppHrefObject;
@@ -91,7 +111,7 @@ interface ProductBrowseResultsProps {
    *  doors. Passed in rather than wrapped around this so the two share one
    *  width by construction. */
   lead?: ReactNode;
-  /** Non-card content placed among the sections — the shop's coming-soon
+  /** Non-product content placed among the sections — the shop's coming-soon
    *  panels. */
   interlude?: ProductBrowseInterlude;
 }
@@ -102,30 +122,21 @@ export function ProductBrowseResults({
   surface,
   scopeHasProducts,
   productHref,
-  municipalityScoped,
+  municipalityScoped = false,
   lead,
   interlude,
 }: ProductBrowseResultsProps) {
-  const t = useTranslations("productBrowse");
-  // The empty state's clear affordance is the summary's button in another
-  // place, so it reuses that button's label rather than authoring a second
-  // word for the same action.
-  const tFilters = useTranslations("productBrowse.filters");
   // The filters as this page offers them, not as the URL spells them: a param
   // for a row the page does not draw must not empty the grid with nothing on
   // screen to say why.
-  const { filters, clear } = useOfferedBrowseFilters(surface);
+  const { filters } = useOfferedBrowseFilters(surface);
   // The raw params, not the parsed filters above: what a card carries is the
-  // grid's URL state verbatim, so the listing the back link rebuilds is the one
+  // list's URL state verbatim, so the listing the back link rebuilds is the one
   // the reader actually left rather than a re-serialization of it.
   const searchParams = useSearchParams();
-
-  // A card's href, with the grid's filter state stapled on. The default lives
-  // here rather than in the card so that BOTH browse surfaces pick the state up
-  // from one place — the shop passes no `productHref` at all, and a card left to
-  // fall back on its own `/shop/[id]` would silently drop the filters.
-  const detailHrefFor = (id: string) =>
-    withBrowseState(productHref?.(id) ?? ROUTES.shopProduct(id), searchParams);
+  const locale = resolveLocale(useLocale());
+  const timeZone = useTimezone();
+  const now = useNow();
 
   const countsByProduct = useMemo(() => {
     const map = new Map<string, SeatCounts>();
@@ -135,18 +146,49 @@ export function ProductBrowseResults({
     return map;
   }, [counts]);
 
+  // Every card and row's href, with the list's URL state stapled on. The
+  // default lives here rather than in the card so that BOTH browse surfaces
+  // pick the state up from one place — the shop passes no `productHref` at
+  // all, and a card left to fall back on its own `/shop/[id]` would silently
+  // drop the filters.
+  const rowContext = useMemo<BrowseRowContext>(
+    () => ({
+      countsByProduct,
+      detailHrefFor: (id: string) =>
+        withBrowseState(productHref?.(id) ?? ROUTES.shopProduct(id), searchParams),
+      municipalityScoped,
+    }),
+    [countsByProduct, productHref, searchParams, municipalityScoped],
+  );
+
+  // A section's products in order of when. A club's place in the week is read
+  // off the shared schedule formatter's viewer-space summary, the same one its
+  // card prints, so the order and the printed times cannot disagree.
+  const ordered = useMemo(() => {
+    const order = (kind: ShopCategory, products: readonly ProductBrowseRow[]) =>
+      kind === "clubs"
+        ? orderByWhen(products, (product) =>
+            weeklyWhenKey(formatProductSchedule({ product, locale, timeZone, now })),
+          )
+        : orderByWhen(products, datedWhenKey);
+    return sections.map((section) => ({
+      ...section,
+      products: order(section.kind, section.products),
+    }));
+  }, [sections, locale, timeZone, now]);
+
   // A section that survives the chip filters with nothing left is dropped
-  // outright — an empty heading over an empty grid says less than its absence
+  // outright — an empty heading over an empty list says less than its absence
   // does, and the removal is the direct result of the tap that caused it.
   const visibleSections = useMemo(
     () =>
-      sections
+      ordered
         .map((section) => ({
           ...section,
           products: filterProducts(section.products, filters),
         }))
         .filter((section) => section.products.length > 0),
-    [sections, filters],
+    [ordered, filters],
   );
 
   // "Nothing here yet" vs "no matches" is decided before *all* filtering, Type
@@ -156,6 +198,13 @@ export function ProductBrowseResults({
   const hasProducts =
     scopeHasProducts ??
     sections.some((section) => section.products.length > 0);
+
+  // The close matches under an empty search look across every section, each
+  // already in order of when.
+  const scope = useMemo(
+    () => ordered.flatMap((section) => section.products),
+    [ordered],
+  );
 
   // The interlude goes after its section's place, or after the last section
   // where the page holds no such section.
@@ -169,36 +218,13 @@ export function ProductBrowseResults({
   const blocks: ReactNode[] = [];
   if (visibleSections.length === 0) {
     blocks.push(
-      /* No box: a card is a container for something, and an empty grid has
-         nothing for it to contain — the border only draws attention to the
-         absence. Plain centred text instead, with the vertical room a grid of
-         cards would have had so the page doesn't collapse to a strip under
-         the filters. Nothing survives the swap between the grid and this (or
-         between its two messages), so there is no position to preserve. */
-      <div key="empty" className="py-16 text-center">
-        <p className="text-sm text-muted-foreground">
-          {hasProducts ? t("empty.noMatches") : t("empty.noProducts")}
-        </p>
-        {/* Only on "no matches": the filters are what hid the cards, so the
-            summary's own Clear — the same `clear` from the same hook — is
-            worth repeating where the reader is actually looking. On an empty
-            scope there is nothing for it to reveal, and a button that changes
-            nothing is a control lying. */}
-        {hasProducts && (
-          <Button
-            type="button"
-            variant="link"
-            // `sm` for the 36px tap target a phone wants, with the body's
-            // text size back on top of it — the size's own `text-xs` reads
-            // as fine print under a line it is the answer to.
-            size="sm"
-            className="mt-1 text-sm"
-            onClick={clear}
-          >
-            {tFilters("clearAll")}
-          </Button>
-        )}
-      </div>,
+      <BrowseEmptyState
+        key="empty"
+        surface={surface}
+        hasProducts={hasProducts}
+        scope={scope}
+        context={rowContext}
+      />,
     );
     if (interludeBlock) blocks.push(interludeBlock);
   } else {
@@ -206,43 +232,104 @@ export function ProductBrowseResults({
       const visible = visibleSections.find((s) => s.id === section.id);
       if (visible) {
         blocks.push(
-          <section key={visible.id} className="space-y-3">
-            {visible.heading && (
-              <Heading level={2} step="section">
-                {visible.heading}
-              </Heading>
-            )}
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {visible.products.map((p) => (
-                <ProductBrowseCard
-                  key={p.id}
-                  product={p}
-                  counts={countsByProduct.get(p.id) ?? null}
-                  detailHref={detailHrefFor(p.id)}
-                  municipalityScoped={municipalityScoped}
-                />
-              ))}
-            </div>
-          </section>,
+          <BrowseSection key={visible.id} section={visible} context={rowContext} />,
         );
       }
       if (interludeBlock && index === interludeIndex) blocks.push(interludeBlock);
     });
     if (interludeBlock && interludeIndex === -1) blocks.push(interludeBlock);
+    blocks.push(<RegisterInterestStrip key="catch-all" />);
   }
 
   return (
-    // Reserve the document scrollbar gutter: the chip filters can shrink the
-    // sections back above the fold, flipping the document scrollbar off and
-    // shifting the centred column sideways — see the html:has() rule in
-    // globals.css.
-    <div
-      className="container mx-auto px-4 lg:max-w-6xl"
-      data-reserve-scroll-gutter
-    >
-      {lead}
-      <ProductBrowseFinderBar surface={surface} />
-      <div className="mt-8 space-y-10">{blocks}</div>
+    <RegisterInterestProvider>
+      {/* Reserve the document scrollbar gutter: the chip filters can shrink
+          the sections back above the fold, flipping the document scrollbar off
+          and shifting the centred column sideways — see the html:has() rule in
+          globals.css. */}
+      <div
+        className="container mx-auto px-4 lg:max-w-6xl"
+        data-reserve-scroll-gutter
+      >
+        {lead}
+        <ProductBrowseFinderBar surface={surface} />
+        <div className="mt-8 space-y-10">{blocks}</div>
+      </div>
+    </RegisterInterestProvider>
+  );
+}
+
+/**
+ * One section: its heading, and its products laid out for what they are.
+ * Weekly clubs carry the Cards | By day switch beside the heading (alone, at
+ * the end of the line, where the section has no heading); camps are cards;
+ * events are dated rows.
+ */
+function BrowseSection({
+  section,
+  context,
+}: {
+  section: ProductBrowseSection;
+  context: BrowseRowContext;
+}) {
+  const { view, setView } = useBrowseView();
+  const isClubs = section.kind === "clubs";
+
+  let body: ReactNode;
+  if (section.kind === "events") {
+    body = <BrowseEventList products={section.products} context={context} />;
+  } else if (isClubs && view === "day") {
+    body = <BrowseDayList products={section.products} context={context} />;
+  } else {
+    body = (
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {section.products.map((p) => (
+          <ProductBrowseCard
+            key={p.id}
+            product={p}
+            counts={context.countsByProduct.get(p.id) ?? null}
+            detailHref={context.detailHrefFor(p.id)}
+            municipalityScoped={context.municipalityScoped}
+          />
+        ))}
+      </div>
+    );
+  }
+
+  return (
+    <section className="space-y-3">
+      {(section.heading || isClubs) && (
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          {section.heading && (
+            <Heading level={2} step="section">
+              {section.heading}
+            </Heading>
+          )}
+          {isClubs && <ViewSwitch view={view} onChange={setView} />}
+        </div>
+      )}
+      {body}
+    </section>
+  );
+}
+
+/** Cards or By day, for the weekly clubs. */
+function ViewSwitch({
+  view,
+  onChange,
+}: {
+  view: "cards" | "day";
+  onChange: (view: "cards" | "day") => void;
+}) {
+  const t = useTranslations("productBrowse.view");
+  return (
+    <div role="group" aria-label={t("label")} className="ml-auto flex gap-1.5">
+      <FilterChip active={view === "cards"} onClick={() => onChange("cards")}>
+        {t("cards")}
+      </FilterChip>
+      <FilterChip active={view === "day"} onClick={() => onChange("day")}>
+        {t("byDay")}
+      </FilterChip>
     </div>
   );
 }

@@ -111,6 +111,7 @@ export function ShopBrowseScene() {
     );
     const built: ProductBrowseSection[] = visible.map((category) => ({
       id: category,
+      kind: category,
       heading: sectionHeading(t, category),
       products: products
         .filter(({ product }) => categoryOf(product.product_type) === category)

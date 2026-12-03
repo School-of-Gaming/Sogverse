@@ -39,11 +39,29 @@
     "manage": "Manage",
     "fullDisabled": "Full",
     "alreadyEnded": "Already over",
-    "online": "Online"
+    "online": "Online",
+    "weekly": "{day, select, mon {Mondays} tue {Tuesdays} wed {Wednesdays} thu {Thursdays} fri {Fridays} sat {Saturdays} sun {Sundays} other {}}",
+    "whenTbd": "Times coming soon"
   },
   "empty": {
     "noProducts": "Nothing here yet — new ones are on the way.",
-    "noMatches": "No matches. Try clearing your filters."
+    "noMatches": "No matches. Try clearing your filters.",
+    "joinThis": "I’d join this",
+    "closeMatches": "Close matches",
+    "without": "Without {filter}",
+    "missing": "No {what} {details} yet",
+    "missingPlain": "No {what} yet",
+    "gameKind": "{games} {kind}",
+    "kinds": {
+      "clubs": "clubs",
+      "camps": "camps",
+      "events": "events"
+    },
+    "forAges": "for ages {min} to {max}",
+    "inLanguages": "in {languages}",
+    "online": "online",
+    "inPerson": "in person",
+    "onDays": "on {days}"
   },
   "rail": {
     "previous": "Previous",
@@ -82,6 +100,40 @@
       "eyebrow": "Gift cards: coming soon",
       "title": "A gift that gets played with",
       "body": "A gift card for a club, a camp or a party."
+    },
+    "merchName": "Merch"
+  },
+  "view": {
+    "label": "Show clubs as",
+    "cards": "Cards",
+    "byDay": "By day"
+  },
+  "interest": {
+    "title": {
+      "match": "Tell us you’d join",
+      "open": "Tell us what you’re after",
+      "comingSoon": "Tell me when it’s here"
+    },
+    "about": "What you’re after",
+    "times": {
+      "label": "Which times suit you?",
+      "weekdayAfternoons": "Weekday afternoons",
+      "weekdayEvenings": "Weekday evenings",
+      "weekends": "Weekends"
+    },
+    "message": {
+      "label": "Anything else we should know?",
+      "open": "What would you like us to run?"
+    },
+    "news": "Also send me School of Gaming news",
+    "submit": "Send",
+    "sent": {
+      "title": "Thanks, we’ve got it",
+      "body": "We’ll email you if we open something that fits."
+    },
+    "catchAll": {
+      "text": "Looking for a game, day or language we don’t run yet?",
+      "action": "Tell us"
     }
   }
 }
