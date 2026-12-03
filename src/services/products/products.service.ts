@@ -36,6 +36,10 @@ import {
 import { weekdayOf } from "@/lib/calendar-date";
 import { dateTimeInstant } from "@/lib/schedule-occurrence";
 import {
+  withScheduleSlots,
+  type WithScheduleSlots,
+} from "@/lib/products/format-product-schedule";
+import {
   productIdResponse,
   productListFacetsRow,
   type ProductListFacetsRow,
@@ -220,9 +224,9 @@ function sortSameDayByFirstSession(rows: ProductBrowseRow[]): ProductBrowseRow[]
 // It is narrower than the products table on purpose (see `BROWSE_SELECT`), so
 // it is not the type to reach for when a surface needs a whole product row —
 // the detail and admin rows below are.
-export type ProductBrowseRow = QueryData<
-  ReturnType<typeof buildBrowseQuery>
->[number];
+export type ProductBrowseRow = WithScheduleSlots<
+  QueryData<ReturnType<typeof buildBrowseQuery>>[number]
+>;
 
 /**
  * The narrow half of the same listing: a visible product's location embed and
@@ -367,14 +371,14 @@ function buildAdminProductListQuery(
 
 // `topic` is a column on Product (the product_topic enum) — its label is
 // resolved client-side via PRODUCT_TOPICS, so no join is needed here.
-export type ProductWithDetails = QueryData<
-  ReturnType<typeof buildProductsByTypeQuery>
->[number];
+export type ProductWithDetails = WithScheduleSlots<
+  QueryData<ReturnType<typeof buildProductsByTypeQuery>>[number]
+>;
 
 /** One row of the admin product list. */
-export type AdminProductListRow = QueryData<
-  ReturnType<typeof buildAdminProductListQuery>
->[number];
+export type AdminProductListRow = WithScheduleSlots<
+  QueryData<ReturnType<typeof buildAdminProductListQuery>>[number]
+>;
 
 /**
  * How many products one page of the admin product list carries: a screenful
@@ -430,8 +434,8 @@ export interface AdminProductListPage {
 // all. Deriving it from the browse row is what used to force `BROWSE_SELECT` to
 // stay wide, so the two are deliberately independent now. The signup panel reads
 // `product_prices` off this row.
-export type ProductDetailRow = NonNullable<
-  QueryData<ReturnType<typeof buildProductDetailQuery>>
+export type ProductDetailRow = WithScheduleSlots<
+  NonNullable<QueryData<ReturnType<typeof buildProductDetailQuery>>>
 >;
 
 // Admin-only single-product detail, inferred from buildAdminProductQuery
@@ -447,7 +451,10 @@ export type ProductDetailRow = NonNullable<
 type AdminProductQueryRow = NonNullable<
   QueryData<ReturnType<typeof buildAdminProductQuery>>
 >;
-export type ProductAdminDetailRow = Omit<AdminProductQueryRow, "creator"> & {
+export type ProductAdminDetailRow = Omit<
+  WithScheduleSlots<AdminProductQueryRow>,
+  "creator"
+> & {
   creator: AdminProductQueryRow["creator"] | null;
 };
 
@@ -753,7 +760,7 @@ export class ProductsService {
     const { data, error } = await buildProductsByTypeQuery(this.supabase, type);
 
     if (error) throw error;
-    return data;
+    return data.map(withScheduleSlots);
   }
 
   /**
@@ -821,7 +828,7 @@ export class ProductsService {
     });
 
     if (error) throw error;
-    return { rows: data, total: withCount ? count : null };
+    return { rows: data.map(withScheduleSlots), total: withCount ? count : null };
   }
 
   /**
@@ -886,7 +893,7 @@ export class ProductsService {
     const { data, error } = await buildBrowseQuery(this.supabase, types);
 
     if (error) throw error;
-    return sortSameDayByFirstSession(dropEndedProducts(data));
+    return sortSameDayByFirstSession(dropEndedProducts(data).map(withScheduleSlots));
   }
 
   // The same listing, narrowed to each product's location. `/schools` groups
@@ -968,7 +975,7 @@ export class ProductsService {
     const { data, error } = await buildProductDetailQuery(this.supabase, id);
 
     if (error) throw error;
-    return data;
+    return data === null ? null : withScheduleSlots(data);
   }
 
   // Plain JSON both ways. The picture travels as the id of a catalogue entry
@@ -1004,7 +1011,7 @@ export class ProductsService {
     const { data, error } = await buildAdminProductQuery(this.supabase, id);
 
     if (error) throw error;
-    return data;
+    return data === null ? null : withScheduleSlots(data);
   }
 
   /**

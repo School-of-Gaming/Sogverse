@@ -560,26 +560,14 @@ describe("templateRegistry render()", () => {
     describe("its `none` tokens", () => {
       const untouched = untouchedParams(templateRegistry.productConfirmation);
 
-      it("sends the plain mail, with no file and no text body, for `none` slots", () => {
-        const { html, text, attachments } = templateRegistry.productConfirmation.render(
-          { ...untouched, slots: "none" },
-          t,
-          "en",
-        );
-
-        expect(html).not.toContain("Session times");
-        expect(text).toBeUndefined();
-        expect(attachments).toBeUndefined();
-      });
-
       it("takes the token however it was cased or spaced", () => {
         const { attachments } = templateRegistry.productConfirmation.render(
-          { ...untouched, slots: "  NONE " },
+          { ...untouched, endDate: "  NONE " },
           t,
           "en",
         );
 
-        expect(attachments).toBeUndefined();
+        expect(attachments?.[0].text).not.toContain("UNTIL=");
       });
 
       /**

@@ -28,6 +28,7 @@ import { resolveRequiredTranslation } from "@/lib/i18n/resolve-translation";
 import { localizedLocationName } from "@/lib/locations/localized-name";
 import { plannedSessionRows, type PlannedSession } from "@/lib/planned-sessions";
 import { formatProductLocation } from "@/lib/products/format-product-location";
+import { requireScheduleSlots } from "@/lib/products/format-product-schedule";
 import {
   holidayBreakLines,
   holidayBreaksSpan,
@@ -334,7 +335,7 @@ async function send({
   // and a spoofed Host would send a family somewhere we do not own.
   const origin = getOrigin(request);
   const site = scheduleResult.data.locations;
-  const slots = scheduleResult.data.schedule_slots;
+  const slots = requireScheduleSlots(scheduleResult.data.schedule_slots);
 
   for (const recipient of recipients) {
     const locale = recipient.locale;

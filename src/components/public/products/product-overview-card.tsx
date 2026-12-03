@@ -169,9 +169,7 @@ export function ProductOverviewCard({
           >
             {renderProductLocationLine({
               location,
-              deliveryMode: product.delivery_mode,
               online: t("info.online"),
-              tbd: t("info.tbd"),
             })}
             {/* The site is half of a hybrid product's answer; the other half
                 is that the group also meets in the voice room. */}

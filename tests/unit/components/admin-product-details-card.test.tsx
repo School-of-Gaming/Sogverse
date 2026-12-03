@@ -165,6 +165,14 @@ describe("the admin product details card", () => {
     renderPage({
       ...syntheticConsumerProduct(),
       product_type: "municipality_club",
+      // An online municipality club names the area it serves.
+      locations: {
+        id: "3d9b6f0e-5a41-4c2e-9f7d-8e1b2a3c4d5e",
+        name: "Espoo",
+        name_i18n: null,
+        type: "municipality",
+        parent: null,
+      },
       invoice_customer_id: customerId,
       invoice_customer: {
         id: customerId,

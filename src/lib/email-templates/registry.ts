@@ -19,12 +19,16 @@ import {
 } from "./product-confirmation-invitation";
 import { formatProductLocation } from "@/lib/products/format-product-location";
 import {
+  mapScheduleSlots,
+  requireScheduleSlots,
+  type ScheduleSlots,
+} from "@/lib/products/format-product-schedule";
+import {
   fail,
   isNoneToken,
   listEntries,
   noneOrDate,
   noneOrText,
-  optionalDate,
   requireAgeRange,
   requireDate,
   requireEmail,
@@ -562,17 +566,11 @@ function resolveHelpRequest(params: Record<string, string>): TemplateParams {
  * many minutes the session runs, several of them separated by commas.
  *
  * The same shape the explorer's override lines take, for the same reason: the
- * testing form's fields are single values, and a schedule is a list. **A
- * product with no slots is a real state** — it is the one that sends the plain
- * mail with no invitation at all — and it is stated with the `none` token
- * rather than by clearing the field, because this is a text input and an
- * untouched one posts its placeholder. That is deliberate: the untouched form
- * composes an ordinary invitation, which is the document worth looking at, and
- * the empty state stays one word away.
+ * testing form's fields are single values, and a schedule is a list. At least
+ * one entry, because a saved product always has a slot.
  */
-function parseInvitationSlots(value: string): InvitationSlot[] {
-  if (isNoneToken(value)) return [];
-  return listEntries(value).map((line) => {
+function parseInvitationSlots(value: string): ScheduleSlots<InvitationSlot> {
+  const slots = listEntries(value).map((line) => {
     const parts = line.split(/\s+/);
     if (parts.length !== 3) {
       fail("Schedule", "a weekday, a start time and a duration in minutes", line);
@@ -584,6 +582,8 @@ function parseInvitationSlots(value: string): InvitationSlot[] {
       durationMinutes: requireWholeNumber(duration, "Schedule duration", 1),
     };
   });
+  if (slots.length === 0) fail("Schedule", "at least one entry", value);
+  return requireScheduleSlots(slots);
 }
 
 /**
@@ -604,12 +604,11 @@ function formPlannedSessions({
   now,
 }: {
   slots: readonly InvitationSlot[];
-  startDate: string | null;
+  startDate: string;
   endDate: string | null;
   timezone: string;
   now: Date;
 }): InvitationPlannedSession[] {
-  if (startDate === null) return [];
   const window = invitationPlanWindow({ now, timezone, endDate });
   const first = Date.parse(`${startDate > window.from ? startDate : window.from}T00:00:00Z`);
   const last = Date.parse(`${window.to}T00:00:00Z`);
@@ -675,7 +674,7 @@ function resolveProductConfirmationOptions(
   now: Date,
   locale: string,
 ): ProductConfirmationEmailOptions {
-  const startDate = optionalDate(params.startDate, "Start date");
+  const startDate = requireDate(params.startDate, "Start date");
   const endDate = noneOrDate(params.endDate, "End date");
   const slots = parseInvitationSlots(params.slots);
   const { deliveryMode } = params;
@@ -734,7 +733,7 @@ function resolveProductConfirmationOptions(
       // spelling the page's formatter reads. One list, two consumers: a form
       // that could feed the words and the file different times would be a form
       // whose mail and attachment disagree.
-      slots: slots.map((slot) => ({
+      slots: mapScheduleSlots(slots, (slot) => ({
         weekday: slot.weekday,
         start_time: slot.startTime,
         duration_minutes: slot.durationMinutes,
@@ -1760,7 +1759,7 @@ export const templateRegistry: Record<string, TemplateDefinition> = {
 
       {
         key: "slots",
-        label: `Invite – Schedule, comma-separated \`mon 16:00 60\` entries (\`${FORM_NONE_TOKEN}\` sends the mail with no invitation)`,
+        label: "Invite – Schedule, comma-separated `mon 16:00 60` entries",
         placeholder: "mon 16:00 60, wed 16:00 60",
       },
       {

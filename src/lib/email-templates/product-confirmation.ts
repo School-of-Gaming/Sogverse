@@ -22,7 +22,11 @@ import {
 } from "./product-confirmation-invitation";
 import { languageNameIn } from "@/lib/i18n/language-name";
 import { formatDate } from "@/lib/date-format";
-import { clockFace, zoneAbbrev } from "@/lib/products/format-product-schedule";
+import {
+  clockFace,
+  zoneAbbrev,
+  type ScheduleSlots,
+} from "@/lib/products/format-product-schedule";
 import {
   productLocationLabelIsFormat,
   renderProductLocationLine,
@@ -140,16 +144,16 @@ export type ProductConfirmationMode = (typeof PRODUCT_CONFIRMATION_MODES)[number
  */
 export interface ProductConfirmationOverviewInput {
   timezone: string;
-  /** Product-local `YYYY-MM-DD`, or `null` on a product with no declared start. */
-  startDate: string | null;
+  /** Product-local `YYYY-MM-DD`. */
+  startDate: string;
   /** Product-local `YYYY-MM-DD`, or `null` on an open-ended run. */
   endDate: string | null;
   /** The schedule rows as the database holds them. */
-  slots: readonly {
+  slots: ScheduleSlots<{
     weekday: number;
     start_time: string;
     duration_minutes: number;
-  }[];
+  }>;
   deliveryMode: DeliveryMode;
   /**
    * Where it happens, already resolved to display names in the reader's locale
@@ -488,9 +492,7 @@ function resolveOverview(
     lines: [
       renderProductLocationLine({
         location: input.location,
-        deliveryMode: input.deliveryMode,
         online: t("productConfirmation.overview.online"),
-        tbd: t("productConfirmation.overview.tbd"),
       }),
       // A hybrid product's place is its site, and it is joined online as
       // well: the line under the site says so.

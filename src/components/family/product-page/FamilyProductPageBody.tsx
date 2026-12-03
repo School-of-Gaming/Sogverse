@@ -18,6 +18,7 @@ import { JoinVoiceButton } from "@/components/voice/JoinVoiceButton";
 import {
   formatProductSchedule,
   renderScheduleLinesForDetail,
+  type ScheduleSlots,
 } from "@/lib/products/format-product-schedule";
 import { cn } from "@/lib/cn";
 import { formatDate } from "@/lib/date-format";
@@ -270,13 +271,13 @@ export interface FamilyProductSchedule {
   product_type: "consumer_club" | "municipality_club" | "camp" | "event";
   /** IANA zone the slots were authored in. */
   timezone: string;
-  start_date: string | null;
+  start_date: string;
   end_date: string | null;
-  schedule_slots: {
+  schedule_slots: ScheduleSlots<{
     weekday: number;
     start_time: string;
     duration_minutes: number;
-  }[];
+  }>;
 }
 
 export function FamilyProductPageBody({

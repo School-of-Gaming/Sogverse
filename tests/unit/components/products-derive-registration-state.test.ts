@@ -19,7 +19,7 @@ function product(
     seat_count: null,
     waitlist_enabled: false,
     product_type: "consumer_club",
-    schedule_slots: [],
+    schedule_slots: [{ start_time: "16:00:00", duration_minutes: 90 }],
     ...over,
   };
 }
@@ -35,7 +35,7 @@ const NOW = new Date("2026-04-29T12:00:00Z");
 const EVENT_DATE = "2026-04-29";
 const EVENT_SLOT = [
   { weekday: 2, start_time: "18:00:00", duration_minutes: 120 },
-];
+] as const;
 
 function event(over: Partial<RegistrationStateInputs> = {}) {
   return product({
@@ -235,18 +235,6 @@ describe("deriveRegistrationState", () => {
     expect(state).toEqual({ kind: "running_late", phase: "over" });
   });
 
-  it("event with no schedule slot falls back to the midnight lock", () => {
-    // Schema-impossible (the admin form requires a slot) but type-possible:
-    // with nothing to time against, the camp rule applies — locked from
-    // local midnight on start_date.
-    const state = deriveRegistrationState({
-      product: event({ schedule_slots: [] }),
-      now: new Date("2026-04-29T09:00:00Z"),
-      participationsCount: 0,
-    });
-    expect(state).toEqual({ kind: "running_late", phase: "underway" });
-  });
-
   it("camps ignore schedule slots — locked from midnight on start_date", () => {
     // Same 18:00 slot, same "before doors" instant as the open-event case
     // above; a camp is a cohort that starts together, so it stays locked.
@@ -271,7 +259,7 @@ describe("deriveRegistrationState", () => {
     // both ends agree. Pinned here because the doc claims it.
     const lateNightSlot = [
       { weekday: 2, start_time: "23:00:00", duration_minutes: 180 },
-    ];
+    ] as const;
     const lateNight = event({ schedule_slots: lateNightSlot });
     // 21:00Z = 00:00 Helsinki on 04-30 — one hour into the session, two hours
     // before its end instant.

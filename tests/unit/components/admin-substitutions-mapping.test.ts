@@ -1,4 +1,8 @@
 import { describe, it, expect } from "vitest";
+import {
+  mapScheduleSlots,
+  type ScheduleSlots,
+} from "@/lib/products/format-product-schedule";
 import { buildAdminSubstitutionsData } from "@/components/admin/substitutions/build-admin-substitutions-data";
 import type {
   AdminSubstitutionRequest,
@@ -43,7 +47,7 @@ const MON = 0;
 function product(args: {
   id: string;
   timezone: string;
-  slots: readonly { weekday: number; startTime: string }[];
+  slots: ScheduleSlots<{ weekday: number; startTime: string }>;
 }): AdminSubstitutionRequest["product"] {
   return {
     id: args.id,
@@ -55,11 +59,11 @@ function product(args: {
     delivery_mode: "online",
     voice_room_mode: "sogverse",
     external_voice_url: null,
-    start_date: null,
+    start_date: "2026-08-10",
     end_date: null,
     site_name: null,
     translations: [{ locale: "en", name: `Club ${args.id}`, description: "", voice_join_instructions: null }],
-    schedule_slots: args.slots.map((slot) => ({
+    schedule_slots: mapScheduleSlots(args.slots, (slot) => ({
       weekday: slot.weekday,
       start_time: slot.startTime,
       duration_minutes: 60,

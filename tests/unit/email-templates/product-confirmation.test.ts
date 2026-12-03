@@ -417,13 +417,6 @@ describe("buildProductConfirmationEmail", () => {
       expect(render(base)).toContain("16:00–17:00 (EET)");
     });
 
-    it("appends no abbrev where the schedule states no time", () => {
-      const html = render({
-        overview: { ...OVERVIEW, slots: [], startDate: null, endDate: null },
-      });
-      expect(html).not.toContain("(GMT+");
-    });
-
     it("names a site and its parent under Where", () => {
       const html = render({
         overview: {

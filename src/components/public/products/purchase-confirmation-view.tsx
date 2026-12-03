@@ -106,21 +106,18 @@ export function PurchaseConfirmationView({
 
   // The schedule as the detail surfaces print it, minus the club's term range:
   // the start date below covers what a parent needs from it on this page, and
-  // the email states the full term. A schedule not yet set states nothing
-  // here rather than a placeholder dash.
-  const schedule = formatProductSchedule({
-    product,
-    locale,
-    timeZone: viewerTimezone,
-    now,
-  });
-  const scheduleLines =
-    schedule.kind === "tbd" ? [] : renderScheduleLinesForDetail(schedule);
+  // the email states the full term.
+  const scheduleLines = renderScheduleLinesForDetail(
+    formatProductSchedule({
+      product,
+      locale,
+      timeZone: viewerTimezone,
+      now,
+    }),
+  );
   const where = renderProductLocationLine({
     location: formatProductLocation(product, locale),
-    deliveryMode: product.delivery_mode,
     online: tProduct("info.online"),
-    tbd: tProduct("info.tbd"),
   });
 
   // A club's start, while it is still ahead. Camps and events carry their

@@ -15,6 +15,7 @@ import {
 import type { GeduAssignmentCardData } from "@/components/gedu/GeduAssignmentsSectionView";
 import {
   formatProductSchedule,
+  mapScheduleSlots,
   scheduleCardLines,
 } from "@/lib/products/format-product-schedule";
 import { gamersAttendSite } from "@/lib/products/delivery-mode";
@@ -368,7 +369,7 @@ export function buildGeduDashboardFixture(
       // obvious the camp card is missing a button by design rather than
       // showing a locked one that will never open.
       deliveryMode: "in_person",
-      slots: [0, 1, 2, 3, 4].map((weekday) => ({
+      slots: mapScheduleSlots([0, 1, 2, 3, 4] as const, (weekday) => ({
         weekday,
         startTime: "10:00",
         durationMinutes: 180,
@@ -499,7 +500,7 @@ export function buildGeduDashboardFixture(
       name: "Coding Camp",
       productType: "camp",
       deliveryMode: "in_person",
-      slots: [0, 1, 2, 3, 4].map((weekday) => ({
+      slots: mapScheduleSlots([0, 1, 2, 3, 4] as const, (weekday) => ({
         weekday,
         startTime: "09:00",
         durationMinutes: 240,
@@ -592,7 +593,7 @@ export function buildGeduDashboardFixture(
                     start_date: row.product.startDate,
                     end_date: row.product.endDate,
                     timezone: row.product.timezone,
-                    schedule_slots: row.slots.map((slot) => ({
+                    schedule_slots: mapScheduleSlots(row.slots, (slot) => ({
                       weekday: slot.weekday,
                       start_time: slot.startTime,
                       duration_minutes: slot.durationMinutes,

@@ -115,7 +115,7 @@ function row(overrides: {
 
 /** Weekly on the given weekday (0 = Monday), in the product's own zone. */
 function weekly(weekday: number, startTime: string, durationMinutes = 90) {
-  return [{ weekday, startTime, durationMinutes }];
+  return [{ weekday, startTime, durationMinutes }] as const;
 }
 
 describe("the gedu's own upcoming sessions", () => {

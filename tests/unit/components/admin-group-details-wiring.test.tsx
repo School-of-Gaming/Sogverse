@@ -293,7 +293,7 @@ function productRow(productType: ProductType): ProductAdminDetailRow {
       },
     ],
     product_prices: [{ currency: "eur", price_cents: 3000 }],
-    schedule_slots: [],
+    schedule_slots: [{ weekday: 0, start_time: "16:00:00", duration_minutes: 90 }],
     locations: null,
     product_required_consents: [],
     product_marketing_consents: [],
@@ -352,7 +352,7 @@ function adminSessions(): AdminProductSessions {
       // In person, so the site's section — and the details fields on it —
       // render.
       delivery_mode: "in_person",
-      schedule_slots: [],
+      schedule_slots: [{ weekday: 0, start_time: "16:00:00", duration_minutes: 90 }],
     },
     site: {
       location_id: IDS.location,
@@ -416,7 +416,7 @@ function groupFeed(productType: ProductType): GeduGroupFeed {
       material_url: null,
       requires_gamer_creations: false,
       translations: [{ locale: "en", name: "Monday Club", description: "", voice_join_instructions: null }],
-      schedule_slots: [],
+      schedule_slots: [{ weekday: 0, start_time: "16:00:00", duration_minutes: 90 }],
     },
     group: {
       id: IDS.group,

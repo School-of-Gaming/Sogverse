@@ -63,8 +63,7 @@ const BROWSE_CURRENCY = DEFAULT_CURRENCY;
 //   AND Wed expects to see either). Empty means "any day". It applies to every
 //   product type: a club's recurring slot, a camp's day and an event's date all
 //   carry a weekday, and "which days of the week is my child busy" is the same
-//   question in all three cases. A product with no slots at all (schedule TBD)
-//   therefore drops out of any day selection.
+//   question in all three cases.
 //
 // Filters AND together: a product must pass every active filter.
 // Empty filter values are no-ops, so unset filters always pass.

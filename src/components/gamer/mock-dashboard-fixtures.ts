@@ -1,3 +1,4 @@
+import { mapScheduleSlots } from "@/lib/products/format-product-schedule";
 import {
   sortFamilyEnrollments,
   type FamilyEnrollmentSummary,
@@ -147,7 +148,7 @@ export function buildGamerDashboardFixture(
       // against the Minecraft club above it, the pair is the whole window rule
       // — a new seat is offered the guide, a long-standing one is not.
       topic: "roblox_studio",
-      slots: [0, 1, 2, 3, 4].map((weekday) => ({
+      slots: mapScheduleSlots([0, 1, 2, 3, 4] as const, (weekday) => ({
         weekday,
         startTime: "10:00",
         durationMinutes: 180,

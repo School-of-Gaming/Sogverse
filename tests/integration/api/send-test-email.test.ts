@@ -280,10 +280,9 @@ describe("POST /api/admin/send-test-email", () => {
       audience: "gamers",
       spokenLanguageCode: "fi",
       holidayBreaks: "none",
-      // The calendar half of the form, which the schema requires whole. No
-      // slots, so these sends carry no invitation — what is checked here is the
-      // route's param handling, and a schedule would drag a calendar document
-      // into every assertion.
+      // The calendar half of the form, which the schema requires whole: one
+      // slot, the fewest a product has, online so no site is named — what is
+      // checked here is the route's param handling.
       participationId: "",
       attendeeName: "Marja Virtanen",
       attendeeEmail: "marja@example.com",
@@ -291,8 +290,8 @@ describe("POST /api/admin/send-test-email", () => {
       timezone: "Europe/Helsinki",
       startDate: "2027-01-04",
       endDate: "",
-      slots: "",
-      deliveryMode: "in_person",
+      slots: "mon 16:00 60",
+      deliveryMode: "online",
       siteName: "",
       siteAddress: "",
       siteNote: "",

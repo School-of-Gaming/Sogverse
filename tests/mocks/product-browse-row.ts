@@ -3,9 +3,9 @@ import type { ProductBrowseRow } from "@/types";
 
 /**
  * A shop listing row as the browse read returns it — an online, free Roblox
- * Studio club open now, which is the Roblox programme's rail slice — with any
- * field overridden. For the surfaces fed by the shop's listing: the product
- * rails and their structured data.
+ * Studio club open now, meeting on Tuesdays, which is the Roblox programme's
+ * rail slice — with any field overridden. For the surfaces fed by the shop's
+ * listing: the product rails and their structured data.
  */
 export function browseRow(
   id: string,
@@ -33,7 +33,7 @@ export function browseRow(
     timezone: "Europe/Helsinki",
     product_translations: [{ locale: "en", name, short_description: "" }],
     product_prices: [],
-    schedule_slots: [],
+    schedule_slots: [{ weekday: 1, start_time: "16:00:00", duration_minutes: 90 }],
     locations: null,
     ...rest,
   };

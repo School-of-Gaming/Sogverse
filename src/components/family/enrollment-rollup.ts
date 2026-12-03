@@ -1,7 +1,9 @@
 import { formatInTimeZone } from "date-fns-tz";
 import {
   formatProductSchedule,
+  mapScheduleSlots,
   scheduleCardLines,
+  type ScheduleSlots,
 } from "@/lib/products/format-product-schedule";
 import { INERT_HREF, ROUTES } from "@/lib/constants/routes";
 import { formattingLocale, type SupportedLocale } from "@/lib/constants/locales";
@@ -194,7 +196,7 @@ export interface FamilyEnrollmentSummary {
   /**
    * The product's schedule in words ("Mondays 16:30–18:00"), from the shared
    * product-schedule formatter, so a family reads the same sentence the public
-   * product page shows them. Empty when the product has no slots yet.
+   * product page shows them.
    */
   scheduleLines: readonly string[];
 }
@@ -1004,10 +1006,10 @@ function waitlistSummary(
 function scheduleLinesFor(
   product: {
     type: ProductType;
-    startDate: string | null;
+    startDate: string;
     endDate: string | null;
     timezone: string;
-    slots: readonly { weekday: number; startTime: string; durationMinutes: number }[];
+    slots: ScheduleSlots<{ weekday: number; startTime: string; durationMinutes: number }>;
   },
   { locale, timeZone, now }: { locale: SupportedLocale; timeZone: string; now: Date },
 ): string[] {
@@ -1018,7 +1020,7 @@ function scheduleLinesFor(
         start_date: product.startDate,
         end_date: product.endDate,
         timezone: product.timezone,
-        schedule_slots: product.slots.map((slot) => ({
+        schedule_slots: mapScheduleSlots(product.slots, (slot) => ({
           weekday: slot.weekday,
           start_time: slot.startTime,
           duration_minutes: slot.durationMinutes,

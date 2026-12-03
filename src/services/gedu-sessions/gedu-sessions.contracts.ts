@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { SAVED_PRODUCT_SLOTS } from "@/lib/products/format-product-schedule";
 import { Constants } from "@/types";
 import { MAX_IMAGE_EDGE } from "@/lib/images/image-purposes";
 import { NORMALIZE_IMAGE_ERROR_CODES } from "@/lib/images/normalize-image";
@@ -316,7 +317,7 @@ export const geduGroupFeed = z.object({
     id: z.string(),
     product_type: z.enum(Constants.public.Enums.product_type),
     timezone: z.string(),
-    start_date: z.string().nullable(),
+    start_date: z.string(),
     end_date: z.string().nullable(),
     delivery_mode: z.enum(Constants.public.Enums.delivery_mode),
     /** How the sessions are joined — `src/lib/products/voice-room.ts`. */
@@ -335,7 +336,7 @@ export const geduGroupFeed = z.object({
      */
     requires_gamer_creations: z.boolean(),
     translations: z.array(productTranslationSummary),
-    schedule_slots: z.array(scheduleSlotSummary),
+    schedule_slots: z.array(scheduleSlotSummary).nonempty(SAVED_PRODUCT_SLOTS).readonly(),
   }),
   group: z.object({
     id: z.string(),

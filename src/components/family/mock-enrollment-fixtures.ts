@@ -5,6 +5,8 @@ import {
 } from "@/components/preview/fixture-clock";
 import {
   formatProductSchedule,
+  mapScheduleSlots,
+  type ScheduleSlots,
   scheduleCardLines,
 } from "@/lib/products/format-product-schedule";
 import type { SupportedLocale } from "@/lib/constants/locales";
@@ -76,7 +78,7 @@ export interface EnrollmentFixtureSpec {
    * checklist, which is the one worth judging a scrolling dialog against.
    */
   topic?: ProductTopic;
-  slots: FixtureSlot[];
+  slots: ScheduleSlots<FixtureSlot>;
   startedDaysAgo: number;
   /**
    * Days ago the seat became this family's — the moment the prep window is
@@ -196,7 +198,7 @@ export function buildEnrollmentFixture(
         start_date: startDate,
         end_date: endDate,
         timezone: FIXTURE_TIMEZONE,
-        schedule_slots: spec.slots.map((slot) => ({
+        schedule_slots: mapScheduleSlots(spec.slots, (slot) => ({
           weekday: slot.weekday,
           start_time: slot.startTime,
           duration_minutes: slot.durationMinutes,
@@ -299,7 +301,7 @@ function nextOccurrence({
   lockedJoin,
 }: {
   now: Date;
-  slots: FixtureSlot[];
+  slots: ScheduleSlots<FixtureSlot>;
   startDate: string;
   endDate: string | null;
   cancelledUpcoming: number;
@@ -347,7 +349,7 @@ function prepWindowEndFromSchedule({
   startDate,
   endDate,
 }: {
-  slots: FixtureSlot[];
+  slots: ScheduleSlots<FixtureSlot>;
   startMoment: Date;
   startDate: string;
   endDate: string | null;

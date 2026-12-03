@@ -89,11 +89,10 @@ interface ClubSpec {
   location?: MunicipalityInvoicingClub["location"];
   feeCents?: number | null;
   invoiceCustomer?: InvoiceCustomerRow | null;
-  /**
-   * Monday 14:15 for 75 minutes unless a case wants something else. A club
-   * with no slots has nothing planned, so it bills its stored rows and no more.
-   */
+  /** Monday 14:15 for 75 minutes unless a case wants something else. */
   slots?: MunicipalityInvoicingClub["schedule_slots"];
+  /** Nothing planned, so the club bills its stored rows and no more. */
+  rowsOnly?: boolean;
   /** Dates with a stored row. Mondays in May 2026 are 4, 11, 18 and 25. */
   dates?: readonly string[];
   /** Dates an admin cancelled for the club's one group. */
@@ -116,7 +115,7 @@ function club(spec: ClubSpec): MunicipalityInvoicingClub {
     schedule_slots: spec.slots ?? [
       { weekday: 0, start_time: "14:15", duration_minutes: 75 },
     ],
-    planned_dates: spec.slots?.length === 0 ? [] : MAY_MONDAYS,
+    planned_dates: spec.rowsOnly ? [] : MAY_MONDAYS,
     holiday_breaks: [],
     location:
       spec.location === undefined
@@ -180,10 +179,10 @@ const ALL_DUE_MONDAYS = ["2026-05-04", "2026-05-11", "2026-05-18"] as const;
 describe("the money rule", () => {
   it("rounds one row's VAT half up at the standard Finnish rate", () => {
     // 65.00 at 25.5 % is 16.575, which is the awkward half-cent the whole rule
-    // exists for. Half up is 16.58. No slots, so the one stored row is the one
-    // session billed.
+    // exists for. Half up is 16.58. Nothing planned, so the one stored row is
+    // the one session billed.
     const invoice = invoiceFor([
-      club({ id: "a", name: "Peliklubi Purola", slots: [] }),
+      club({ id: "a", name: "Peliklubi Purola", rowsOnly: true }),
     ]);
 
     expect(invoice.rows).toHaveLength(1);
@@ -199,9 +198,9 @@ describe("the money rule", () => {
     // rows, so 49.74 is the answer that foots — and 49.73 is what the previous
     // system's files carried.
     const invoice = invoiceFor([
-      club({ id: "a", name: "Klubi A", slots: [] }),
-      club({ id: "b", name: "Klubi B", slots: [] }),
-      club({ id: "c", name: "Klubi C", slots: [] }),
+      club({ id: "a", name: "Klubi A", rowsOnly: true }),
+      club({ id: "b", name: "Klubi B", rowsOnly: true }),
+      club({ id: "c", name: "Klubi C", rowsOnly: true }),
     ]);
 
     expect(invoice.rows.map((row) => row.vatCents)).toEqual([1_658, 1_658, 1_658]);
@@ -421,12 +420,6 @@ describe("a row's free text", () => {
     expect(invoice.rows[0].text).toBe(
       "Espoo - Purolan koulu - Klubi A ma 14:15–15:30, ke 17:00–18:30",
     );
-  });
-
-  it("says nothing about a schedule where the club has no slots", () => {
-    const invoice = invoiceFor([club({ id: "a", name: "Klubi A", slots: [] })]);
-
-    expect(invoice.rows[0].text).toBe("Espoo - Purolan koulu - Klubi A");
   });
 
   it("strips zero-width characters out of every name", () => {
@@ -704,7 +697,7 @@ describe("what refuses a file", () => {
     // file for it would be a third alarm, and one that stops the month's real
     // clubs being invoiced.
     const invoice = invoiceFor([
-      club({ id: "a", name: "Klubi A", slots: [] }),
+      club({ id: "a", name: "Klubi A", rowsOnly: true }),
       club({
         id: "b",
         name: "Klubi B",
