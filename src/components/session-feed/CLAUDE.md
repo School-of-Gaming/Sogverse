@@ -553,8 +553,9 @@ of the set to fall out of step. A position is what "the next one" can be said ag
 which is what paging needs; the viewer reads through it defensively because a list can
 shorten underneath it, and an empty list takes the gallery and its overlay off the page
 outright. Focus returns to the thumbnail that was *pressed*, never to whichever one the
-overlay ended on — the reader's place on the page never moved — and the overlay cannot do
-that itself, because it does not know which thumbnail that was.
+overlay ended on — the reader's place on the page never moved. The gallery does that
+itself: the overlay returns focus to whatever held it on opening, and where a click does
+not focus a button (Safari) that is the page rather than the thumbnail.
 
 ## Contracts the shell holds (and why they are load-bearing)
 

@@ -4,7 +4,6 @@ import {
   forwardRef,
   useCallback,
   useId,
-  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -81,10 +80,6 @@ export function lockOf(value: unknown): LockExplanation | null {
  * attendance marks, a thumbnail's ✕ — where the control keeps its own shape and
  * only its press is redirected here. A plain button takes {@link LockedButton},
  * which is this plus the button.
- *
- * Focus goes back to whatever was focused when the explanation opened, because
- * the dialog primitive leaves focus where it lands and a keyboard reader who
- * pressed a locked Save should come back to that Save.
  */
 export function useLockExplanation(explanation: LockExplanation | null): {
   open: () => void;
@@ -92,24 +87,8 @@ export function useLockExplanation(explanation: LockExplanation | null): {
   dialog: ReactNode;
 } {
   const [isOpen, setIsOpen] = useState(false);
-  const returnFocus = useRef<HTMLElement | null>(null);
 
-  const open = useCallback(() => {
-    const active = document.activeElement;
-    returnFocus.current = active instanceof HTMLElement ? active : null;
-    setIsOpen(true);
-  }, []);
-
-  const close = () => {
-    setIsOpen(false);
-    const target = returnFocus.current;
-    returnFocus.current = null;
-    if (target !== null && target.isConnected) {
-      // After the commit that removes the dialog, so the focus is not taken
-      // back by a node that is on its way out.
-      requestAnimationFrame(() => target.focus({ preventScroll: true }));
-    }
-  };
+  const open = useCallback(() => setIsOpen(true), []);
 
   const dialog =
     explanation === null ? null : (
@@ -117,7 +96,7 @@ export function useLockExplanation(explanation: LockExplanation | null): {
         explanation={explanation}
         open={isOpen}
         onOpenChange={(next) => {
-          if (!next) close();
+          if (!next) setIsOpen(false);
         }}
       />
     );

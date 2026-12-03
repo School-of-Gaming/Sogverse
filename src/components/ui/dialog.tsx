@@ -304,7 +304,18 @@ function useDialogLabel(kind: DialogLabelKind, id: string) {
  * has gone and from the outermost component inwards. So a nested dialog closing
  * alone hands focus back to the control inside the outer one that opened it,
  * and a pair closing together hands it to the outer one's opener — the inner
- * one's opener has left the document by then and is skipped.
+ * one's opener has left the document by then and is skipped. The restore does
+ * not scroll: the opener was on screen when pressed and the page is still
+ * scroll-locked, and a plain `focus()` can still scroll an opener under
+ * scroll-padding (a sticky header, the bottom tab bar) or inside an inner
+ * scroller — moving an element that survived the dialog.
+ *
+ * **Two known gaps.** A nested pair mounting already open ends with focus on
+ * the outer panel: the inner one's focus move runs first, and the outer one's
+ * cannot see it, since the inner panel is a portal outside it. And if one
+ * dialog closes and a sibling opens in the same commit — a step handing off to
+ * the next — the closing one's restore runs after the opening one's focus move
+ * and pulls focus back to the first opener. No caller does either today.
  *
  * **The element focused on open is remembered**, so a second run of the open
  * effect (React's development double-invoke, which returns focus to the opener
@@ -343,7 +354,9 @@ function DialogPanel({
 
   React.useEffect(
     () => () => {
-      if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
+      if (opener instanceof HTMLElement && opener.isConnected) {
+        opener.focus({ preventScroll: true });
+      }
     },
     [opener]
   );

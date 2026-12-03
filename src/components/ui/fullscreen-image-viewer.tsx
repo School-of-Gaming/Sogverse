@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import Image from "next/image";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { Dialog } from "@/components/ui/dialog";
@@ -108,8 +108,6 @@ export function FullscreenImageViewer({
    */
   unoptimized?: boolean;
 }) {
-  const closeRef = useRef<HTMLButtonElement | null>(null);
-
   const count = images.length;
   // An index is a claim about a list that can change underneath it, and the one
   // thing this must never do is resolve to nothing while the overlay is up. A
@@ -124,16 +122,6 @@ export function FullscreenImageViewer({
   // dropped by the owner of the position, which is the only half that can.
   const image = index === null ? null : (images[index] ?? null);
   const open = image !== null;
-
-  // Focus the one control the overlay always owns as it opens. The primitive
-  // would otherwise land focus on the box itself, which a keyboard reader can
-  // do nothing with; Close is what they came in able to press. It deliberately
-  // does not re-run on a page — moving focus back to Close every time somebody
-  // pressed Next would take it off the button they are pressing. The way back
-  // out is the primitive's: focus returns to the thumbnail that opened it.
-  useEffect(() => {
-    if (open) closeRef.current?.focus();
-  }, [open]);
 
   // The arrows are the pointer's way through the set and these are the
   // keyboard's. On `document` rather than on the dialog box, because the box is
@@ -210,8 +198,16 @@ export function FullscreenImageViewer({
             </>
           )}
 
+          {/* Focused as the overlay opens: the primitive would otherwise land
+              on the box itself, which a keyboard reader can do nothing with,
+              and Close is what they came in able to press. It mounts once per
+              opening — nothing above it is keyed and it survives paging — so
+              a page never pulls focus back here off the arrow being pressed.
+              On the way out the gallery returns focus to the pressed
+              thumbnail, and the primitive's restore lands on the same element
+              whenever the press focused it. */}
           <button
-            ref={closeRef}
+            autoFocus
             type="button"
             onClick={onClose}
             aria-label={labels.close}
