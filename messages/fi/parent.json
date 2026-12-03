@@ -29,6 +29,7 @@
   "cancelEnrolment": {
     "menu": {
       "trigger": "Peru ilmoittautuminen",
+      "alreadyCancelled": "Jo peruttu",
       "moreOptions": "Lisää toimintoja: {product}"
     },
     "free": {
@@ -54,14 +55,6 @@
       "bodySelf": "Viimeistelet perumisen laskutussivulla ({product}).",
       "confirm": "Siirry laskutukseen",
       "dismiss": "Pidä paikka"
-    },
-    "ending": {
-      "title": "{child}: paikka on jo peruttu",
-      "titleSelf": "Paikkasi on jo peruttu",
-      "body": "Jos muutat mielesi ({product}), voit jatkaa jäsenyyttä laskutussivulla.",
-      "bodySelf": "Olet jo perunut paikkasi ({product}). Jos muutat mielesi, voit jatkaa jäsenyyttä laskutussivulla.",
-      "confirm": "Siirry laskutukseen",
-      "dismiss": "Sulje"
     },
     "reason": {
       "label": "Miksi lopetatte?",

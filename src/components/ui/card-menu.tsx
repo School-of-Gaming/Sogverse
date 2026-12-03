@@ -14,11 +14,17 @@ export interface CardMenuItem {
   label: string;
   onSelect: () => void;
   /**
-   * The row is a locked action: it wears the padlock after its label, says the
-   * locked hint to a screen reader, and its `onSelect` opens the explanation
-   * rather than the flow. The caller owns both halves; the menu only draws it.
+   * The row is a locked action, and wears the padlock after its label.
+   *
+   * - **`{ hint }`** — an action this reader may not take: the hint is said to
+   *   a screen reader after the label, and `onSelect` opens the explanation
+   *   rather than the flow.
+   * - **`true`** — an action with nothing left to do, whose label already says
+   *   why ("Already cancelled"): no hint, and `onSelect` opens nothing.
+   *
+   * The caller owns both halves; the menu only draws it.
    */
-  lockedHint?: string;
+  locked?: true | { hint: string };
 }
 
 /**
@@ -280,6 +286,11 @@ export function CardMenu({
           data-card-menu-item=""
           onClick={() => {
             setOpen(false);
+            // The row goes with the panel, so focus is handed to the trigger
+            // first: a row that opens nothing leaves the reader on the `⋯`
+            // rather than on `<body>`, and a flow a row opens moves it on
+            // from there.
+            triggerRef.current?.focus();
             item.onSelect();
           }}
           // The account menu's row, to the class — the fill tokens, the focus
@@ -287,14 +298,14 @@ export function CardMenu({
           className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm transition-colors hover:bg-hover hover:text-foreground focus:bg-lifted focus:text-foreground focus:outline-none"
         >
           {item.label}
-          {item.lockedHint !== undefined && (
-            <>
-              <LockGlyph className="ml-auto text-muted-foreground" />
-              <span className="sr-only">
-                {" "}
-                {item.lockedHint}
-              </span>
-            </>
+          {item.locked !== undefined && (
+            <LockGlyph className="ml-auto text-muted-foreground" />
+          )}
+          {typeof item.locked === "object" && (
+            <span className="sr-only">
+              {" "}
+              {item.locked.hint}
+            </span>
           )}
         </button>
       ))}

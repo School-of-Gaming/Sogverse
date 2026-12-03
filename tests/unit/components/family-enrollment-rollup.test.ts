@@ -1335,7 +1335,7 @@ describe("toFamilyEnrollments — the prep window on a row", () => {
   });
 });
 
-describe("toFamilyEnrollments — the cancel form a seat opens", () => {
+describe("toFamilyEnrollments — the cancel case a seat carries", () => {
   const ACCESS_UNTIL = new Date("2026-03-01T00:00:00.000Z");
 
   it("follows how money touches the seat", () => {
@@ -1351,7 +1351,7 @@ describe("toFamilyEnrollments — the cancel form a seat opens", () => {
     ).toEqual({ kind: "monthly" });
   });
 
-  it("is the ending form exactly when the card says it will not renew", () => {
+  it("is already cancelled exactly when the card says it will not renew", () => {
     const summary = mapOne({
       sessionRows: [
         sessionRow({
@@ -1361,7 +1361,7 @@ describe("toFamilyEnrollments — the cancel form a seat opens", () => {
       ],
     });
     expect(summary.cancellation).not.toBeNull();
-    expect(summary.cancelCase).toEqual({ kind: "ending" });
+    expect(summary.cancelCase).toEqual({ kind: "alreadyCancelled" });
   });
 
   it("names none on a gamer's read, an ended seat, or a place in line", () => {

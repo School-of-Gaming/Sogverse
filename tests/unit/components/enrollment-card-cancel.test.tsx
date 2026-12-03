@@ -9,17 +9,18 @@ import type { CancelEnrolmentResponse } from "@/services/participations/particip
 import { INERT_HREF } from "@/lib/constants/routes";
 
 /**
- * Cancelling from the enrolment card: who meets the `⋯`, which of the four
+ * Cancelling from the enrolment card: who meets the `⋯`, which of the three
  * forms its dialog opens in, what reaches the shell, and — on the same card —
  * which cards carry the "opens a page" chevron.
  *
  *  1. **The menu is the seat's own adult's.** Both adult arms draw it on a held
- *     seat, placed in a group or not, when the summary names a cancel form and
+ *     seat, placed in a group or not, when the summary names a cancel case and
  *     the surface passed a cancel. A gamer's card, a finished run, a place in
- *     line and a summary with no form (a read that is not the seat's adult)
+ *     line and a summary with no case (a read that is not the seat's adult)
  *     draw none.
- *  2. **The form follows the seat's cancel case**, and the reason picker is on
- *     every form but the one for a subscription already set to stop.
+ *  2. **The form follows the seat's cancel case**, every form asks why, and a
+ *     subscription already set to stop gets a locked "Already cancelled" row
+ *     that opens nothing.
  *  3. **Nothing is sent for a half left untouched**, and a purchase still
  *     being set up is answered in the dialog, which hands its buttons back.
  *  4. **The chevron is on exactly the cards that open a page.**
@@ -214,7 +215,6 @@ describe("the form the dialog opens in", () => {
     [{ kind: "free" }, "free"],
     [{ kind: "oneOff" }, "oneOff"],
     [{ kind: "monthly" }, "monthly"],
-    [{ kind: "ending" }, "ending"],
   ];
 
   it.each(cases)("opens the %o form, naming the child", (cancelCase, kind) => {
@@ -227,16 +227,36 @@ describe("the form the dialog opens in", () => {
       }),
     ).toBeTruthy();
     expect(screen.getByText(`${NS}.${kind}.confirm`)).toBeTruthy();
-    // The reasons are asked everywhere but on a subscription already set to
-    // stop, which has nothing left to cancel.
     // The empty first option is the invitation, then the five reasons.
     const picker = reasonPicker();
-    if (kind === "ending") {
-      expect(picker).toBeNull();
-    } else {
-      expect(within(picker!).getAllByRole("option")).toHaveLength(6);
-      expect(picker!.value).toBe("");
-    }
+    expect(within(picker!).getAllByRole("option")).toHaveLength(6);
+    expect(picker!.value).toBe("");
+  });
+
+  it("offers a locked row and no dialog where the place is already cancelled", () => {
+    renderChildCard({ cancelCase: { kind: "alreadyCancelled" } });
+    act(() => {
+      trigger()!.click();
+    });
+
+    // The label is the row's whole name: no hint rides after it.
+    const row = screen.getByRole("menuitem", {
+      name: `${NS}.menu.alreadyCancelled`,
+    });
+    expect(row.querySelector(".lucide-lock")).not.toBeNull();
+    expect(screen.queryByRole("menuitem", { name: `${NS}.menu.trigger` })).toBeNull();
+
+    act(() => {
+      row.click();
+    });
+
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(
+      screen.queryByRole("heading", { name: (name) => name.startsWith(`${NS}.`) }),
+    ).toBeNull();
+    expect(reasonPicker()).toBeNull();
+    // Nothing opened, so the reader is left on the `⋯` they started from.
+    expect(document.activeElement).toBe(trigger());
   });
 
   it("speaks to the reader on their own seat", () => {

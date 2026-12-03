@@ -29,6 +29,7 @@
   "cancelEnrolment": {
     "menu": {
       "trigger": "Cancel enrolment",
+      "alreadyCancelled": "Already cancelled",
       "moreOptions": "More options for {product}"
     },
     "free": {
@@ -54,14 +55,6 @@
       "bodySelf": "You’ll finish cancelling {product} on the billing page.",
       "confirm": "Continue to billing",
       "dismiss": "Keep the place"
-    },
-    "ending": {
-      "title": "{child}’s place is already cancelled",
-      "titleSelf": "Your place is already cancelled",
-      "body": "If you change your mind about {product}, you can undo it on the billing page.",
-      "bodySelf": "If you change your mind about {product}, you can undo it on the billing page.",
-      "confirm": "Go to billing",
-      "dismiss": "Close"
     },
     "reason": {
       "label": "Why are you leaving?",

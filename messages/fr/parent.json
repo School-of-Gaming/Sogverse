@@ -29,6 +29,7 @@
   "cancelEnrolment": {
     "menu": {
       "trigger": "Annuler l’inscription",
+      "alreadyCancelled": "Inscription déjà annulée",
       "moreOptions": "Plus d’options pour {product}"
     },
     "free": {
@@ -54,14 +55,6 @@
       "bodySelf": "Vous finaliserez la résiliation de {product} sur la page de facturation.",
       "confirm": "Aller à la facturation",
       "dismiss": "Garder la place"
-    },
-    "ending": {
-      "title": "La place de {child} est déjà résiliée",
-      "titleSelf": "Votre place est déjà résiliée",
-      "body": "Si vous changez d’avis pour {product}, vous pouvez revenir en arrière sur la page de facturation.",
-      "bodySelf": "Si vous changez d’avis pour {product}, vous pouvez revenir en arrière sur la page de facturation.",
-      "confirm": "Aller à la facturation",
-      "dismiss": "Fermer"
     },
     "reason": {
       "label": "Pourquoi partez-vous ?",

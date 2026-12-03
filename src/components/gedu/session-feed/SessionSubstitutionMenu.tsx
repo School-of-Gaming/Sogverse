@@ -93,7 +93,7 @@ function LockedSubstitutionMenu({ lock }: { lock: LockExplanation }) {
           {
             key: MENU_ITEM_KEY,
             label: t("substitutionRequestAction"),
-            lockedHint: lock.lockedHint,
+            locked: { hint: lock.lockedHint },
             onSelect: explanation.open,
           },
         ]}

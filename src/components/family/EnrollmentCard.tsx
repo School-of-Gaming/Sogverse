@@ -174,7 +174,9 @@ import {
  *
  * **Cancelling sits behind the `⋯`, and only the seat's own adult meets it.**
  * One item, "Cancel enrolment", opening a dialog whose form depends on how
- * money touches the seat. It is drawn only on the adult arms, only on a held
+ * money touches the seat — or, on a seat whose subscription is already set to
+ * stop, a locked "Already cancelled" that opens nothing. It is drawn only on
+ * the adult arms, only on a held
  * seat — placed in a group or not — and only where the summary carries a
  * cancel form, which the read gives exactly the adult the seat is billed to.
  * Never on a finished run, never on a place in line (it has its own leave),
@@ -599,9 +601,9 @@ export function EnrollmentCard(props: EnrollmentCardProps) {
   /** The won't-renew line under the schedule — adults only, on a held seat. */
   const showsCancellation = billing !== null && cancellation !== null && seated;
   /**
-   * The cancel form behind this card's `⋯`, or `null` for no menu at all.
+   * What this card's `⋯` offers, or `null` for no menu at all.
    *
-   * The summary names a form only on the adult's own read of a held seat —
+   * The summary names a case only on the adult's own read of a held seat —
    * the read is keyed to the seat's customer, so whoever sees the menu is the
    * one adult the cancel will accept. The card then withholds it from a run
    * that has finished by its dates and from a place in line, which has its own
@@ -1123,6 +1125,11 @@ const CANCEL_MENU_ITEM_KEY = "cancel";
 /**
  * The `⋯` and the cancel dialog it opens — the card's half of cancelling.
  *
+ * **A seat already cancelled gets a locked row and no dialog.** Its
+ * subscription is already set to stop, so there is nothing left to cancel: the
+ * row says "Already cancelled", wears the padlock, and choosing it only closes
+ * the menu. The label is the whole of what it says, to a screen reader too.
+ *
  * Private to the card for the same reason the leave link is: the copy names the
  * product and, on a child's seat, the child, and where the trigger sits is a
  * statement about the card's own top row.
@@ -1152,11 +1159,18 @@ function CancelEnrolmentAffordance({
       <CardMenu
         label={t("menu.moreOptions", { product: productName })}
         items={[
-          {
-            key: CANCEL_MENU_ITEM_KEY,
-            label: t("menu.trigger"),
-            onSelect: () => setOpen(true),
-          },
+          cancelCase.kind === "alreadyCancelled"
+            ? {
+                key: CANCEL_MENU_ITEM_KEY,
+                label: t("menu.alreadyCancelled"),
+                locked: true,
+                onSelect: () => {},
+              }
+            : {
+                key: CANCEL_MENU_ITEM_KEY,
+                label: t("menu.trigger"),
+                onSelect: () => setOpen(true),
+              },
         ]}
         flowOpen={open}
         // The top row is a 20px line, and the payment badge hangs over the
@@ -1167,14 +1181,16 @@ function CancelEnrolmentAffordance({
         portal
         aboveStretchedLink
       />
-      <CancelEnrolmentDialog
-        open={open}
-        onOpenChange={setOpen}
-        cancelCase={cancelCase}
-        productName={productName}
-        gamerFirstName={gamerFirstName}
-        onCancel={onCancel}
-      />
+      {cancelCase.kind !== "alreadyCancelled" && (
+        <CancelEnrolmentDialog
+          open={open}
+          onOpenChange={setOpen}
+          cancelCase={cancelCase}
+          productName={productName}
+          gamerFirstName={gamerFirstName}
+          onCancel={onCancel}
+        />
+      )}
     </>
   );
 }

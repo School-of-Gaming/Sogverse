@@ -63,18 +63,24 @@ const REASON_LABEL = {
 >;
 
 /**
- * "Cancel enrolment", behind the card's `⋯`: one dialog, four forms of it,
+ * The cancel cases with something left to cancel. A seat whose subscription is
+ * already set to stop gets a locked menu row instead, and never this dialog.
+ */
+type CancellableCase = Exclude<EnrollmentCancelCase, { kind: "alreadyCancelled" }>;
+
+/**
+ * "Cancel enrolment", behind the card's `⋯`: one dialog, three forms of it,
  * decided by how money touches the seat (`EnrollmentCancelCase`).
  *
  * - **`free` and `oneOff` end the seat on the press.** The paid-once form adds
  *   that a refund is asked for by email, because cancelling refunds nothing on
  *   its own and a parent would otherwise assume it does.
  * - **`monthly` asks here and finishes on Stripe.** The press opens the billing
- *   portal on that subscription's cancel flow — a full-page navigation.
- * - **`ending` has nothing left to cancel.** It states the day the place ends
- *   and takes the parent to billing, where the cancellation can be undone.
+ *   portal on that subscription's cancel flow — a full-page navigation. A tab
+ *   left open while the parent cancelled elsewhere gets the portal's front page
+ *   back instead, and goes there the same way.
  *
- * The reason picker and the comment box are on the first three: single choice,
+ * Every form carries the reason picker and the comment box: single choice,
  * both optional, and nothing is sent for a half left untouched.
  *
  * **Not the shared confirm dialog**, because it carries form content: the
@@ -100,7 +106,7 @@ export function CancelEnrolmentDialog({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  cancelCase: EnrollmentCancelCase;
+  cancelCase: CancellableCase;
   productName: string;
   /** Whose place it is, or `null` when it is the reader's own. */
   gamerFirstName: string | null;
@@ -150,7 +156,7 @@ function CancelEnrolmentBody({
   close,
   committingRef,
 }: {
-  cancelCase: EnrollmentCancelCase;
+  cancelCase: CancellableCase;
   productName: string;
   gamerFirstName: string | null;
   onCancel: (feedback: CancelEnrolmentFeedback) => Promise<CancelEnrolmentResponse>;
@@ -182,7 +188,6 @@ function CancelEnrolmentBody({
     product: productName,
     supportEmail: SUPPORT_EMAIL,
   };
-  const asksWhy = kind !== "ending";
 
   async function confirm() {
     // The ref rather than the state: a second click in the same tick gets here
@@ -195,14 +200,10 @@ function CancelEnrolmentBody({
     const trimmed = comment.trim();
     let outcome: CancelEnrolmentResponse;
     try {
-      outcome = await onCancel(
-        asksWhy
-          ? {
-              ...(reason !== null && { reason }),
-              ...(trimmed !== "" && { comment: trimmed }),
-            }
-          : {},
-      );
+      outcome = await onCancel({
+        ...(reason !== null && { reason }),
+        ...(trimmed !== "" && { comment: trimmed }),
+      });
     } catch {
       committingRef.current = false;
       setCommitting(false);
@@ -240,61 +241,59 @@ function CancelEnrolmentBody({
         </DialogDescription>
       </DialogHeader>
 
-      {asksWhy && (
-        <div className="mt-6 space-y-6">
-          {/* The hint is a description of the question, so it sits under the
-              label rather than in the field's own hint slot below the options,
-              where a reader meets it only after choosing. */}
-          <Field
-            label={t(self ? "reason.labelSelf" : "reason.label")}
-            htmlFor={`${reasonName}-reason`}
+      <div className="mt-6 space-y-6">
+        {/* The hint is a description of the question, so it sits under the
+            label rather than in the field's own hint slot below the options,
+            where a reader meets it only after choosing. */}
+        <Field
+          label={t(self ? "reason.labelSelf" : "reason.label")}
+          htmlFor={`${reasonName}-reason`}
+        >
+          <p
+            id={`${reasonName}-hint`}
+            className="-mt-1.5 text-xs text-muted-foreground"
           >
-            <p
-              id={`${reasonName}-hint`}
-              className="-mt-1.5 text-xs text-muted-foreground"
-            >
-              {t("reason.hint")}
-            </p>
-            {/* A native select, so a phone opens its own picker rather than
-                the dialog growing by a row per reason. The empty first option
-                is the invitation, and leaving it there sends no reason. */}
-            <select
-              id={`${reasonName}-reason`}
-              aria-describedby={`${reasonName}-hint`}
-              value={reason ?? ""}
-              disabled={committing}
-              onChange={(event) => setReason(toLeavingReason(event.target.value))}
-              className={cn(
-                // text-base for the same reason `Input` has it: under 16px,
-                // iOS Safari zooms the page when the control takes focus.
-                // pr-9 keeps a picked reason's text clear of the native arrow,
-                // and truncate ends a long one with an ellipsis rather than a cut.
-                "flex h-10 w-full truncate rounded-md border border-border bg-background py-2 pl-3 pr-9 text-base ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-act focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 [&>option]:text-foreground",
-                reason === null && "text-muted-foreground",
-              )}
-            >
-              <option value="">{t("reason.placeholder")}</option>
-              {LEAVING_REASONS.map((value) => (
-                <option key={value} value={value}>
-                  {t(REASON_LABEL[value][self ? "self" : "child"], values)}
-                </option>
-              ))}
-            </select>
-          </Field>
+            {t("reason.hint")}
+          </p>
+          {/* A native select, so a phone opens its own picker rather than
+              the dialog growing by a row per reason. The empty first option
+              is the invitation, and leaving it there sends no reason. */}
+          <select
+            id={`${reasonName}-reason`}
+            aria-describedby={`${reasonName}-hint`}
+            value={reason ?? ""}
+            disabled={committing}
+            onChange={(event) => setReason(toLeavingReason(event.target.value))}
+            className={cn(
+              // text-base for the same reason `Input` has it: under 16px,
+              // iOS Safari zooms the page when the control takes focus.
+              // pr-9 keeps a picked reason's text clear of the native arrow,
+              // and truncate ends a long one with an ellipsis rather than a cut.
+              "flex h-10 w-full truncate rounded-md border border-border bg-background py-2 pl-3 pr-9 text-base ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-act focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 [&>option]:text-foreground",
+              reason === null && "text-muted-foreground",
+            )}
+          >
+            <option value="">{t("reason.placeholder")}</option>
+            {LEAVING_REASONS.map((value) => (
+              <option key={value} value={value}>
+                {t(REASON_LABEL[value][self ? "self" : "child"], values)}
+              </option>
+            ))}
+          </select>
+        </Field>
 
-          <Field label={t("reason.detailLabel")} htmlFor={`${reasonName}-comment`}>
-            <Textarea
-              id={`${reasonName}-comment`}
-              rows={2}
-              maxLength={LEAVING_COMMENT_MAX_LENGTH}
-              placeholder={t("reason.detailPlaceholder")}
-              value={comment}
-              disabled={committing}
-              onChange={(event) => setComment(event.target.value)}
-            />
-          </Field>
-        </div>
-      )}
+        <Field label={t("reason.detailLabel")} htmlFor={`${reasonName}-comment`}>
+          <Textarea
+            id={`${reasonName}-comment`}
+            rows={2}
+            maxLength={LEAVING_COMMENT_MAX_LENGTH}
+            placeholder={t("reason.detailPlaceholder")}
+            value={comment}
+            disabled={committing}
+            onChange={(event) => setComment(event.target.value)}
+          />
+        </Field>
+      </div>
 
       {/* Above the footer, so the footer is settled the moment the dialog
           opens and a notice can never reorder it. It reserves nothing: the

@@ -195,7 +195,7 @@ export interface FamilyEnrollmentSummary {
   /** Set when the parent has cancelled this club's subscription. */
   cancellation: SessionCancellation | null;
   /**
-   * Which of the four cancel dialogs this seat opens, or `null` where there is
+   * What the card's cancel menu offers for this seat, or `null` where there is
    * nothing to cancel from here: a place in line, an ended seat, and every card
    * on a gamer's own read, which is not the seat's adult.
    *
@@ -218,20 +218,20 @@ export interface FamilyEnrollmentSummary {
  * - `oneOff` — paid once at checkout: it ends now, and a refund is asked for
  *   by email.
  * - `monthly` — a subscription that renews: the parent finishes on Stripe.
- * - `ending` — a subscription already set to stop: there is
- *   nothing left to cancel, only billing to visit.
+ * - `alreadyCancelled` — a subscription already set to stop: there is nothing
+ *   left to cancel, so the menu says so and opens nothing.
  */
 export type EnrollmentCancelCase =
   | { kind: "free" }
   | { kind: "oneOff" }
   | { kind: "monthly" }
-  | { kind: "ending" };
+  | { kind: "alreadyCancelled" };
 
 /**
- * The cancel dialog a held seat opens. `accessUntil` is the instant a
+ * What cancelling a held seat does. `accessUntil` is the instant a
  * subscription already set to stop runs out — the same value the card's
  * won't-renew line is drawn from, so a card that says it will not renew always
- * opens the form that says so too.
+ * says it is already cancelled too.
  */
 export function enrollmentCancelCase(
   payment: SeatPayment,
@@ -245,7 +245,7 @@ export function enrollmentCancelCase(
     case "subscription":
       return accessUntil === null
         ? { kind: "monthly" }
-        : { kind: "ending" };
+        : { kind: "alreadyCancelled" };
   }
 }
 

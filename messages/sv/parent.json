@@ -29,6 +29,7 @@
   "cancelEnrolment": {
     "menu": {
       "trigger": "Avanmäl",
+      "alreadyCancelled": "Redan avanmäld",
       "moreOptions": "Fler alternativ för {product}"
     },
     "free": {
@@ -54,14 +55,6 @@
       "bodySelf": "Du slutför uppsägningen av {product} på faktureringssidan.",
       "confirm": "Gå till fakturering",
       "dismiss": "Behåll platsen"
-    },
-    "ending": {
-      "title": "Platsen för {child} är redan uppsagd",
-      "titleSelf": "Din plats är redan uppsagd",
-      "body": "Om du ändrar dig om {product} kan du ångra det på faktureringssidan.",
-      "bodySelf": "Om du ändrar dig om {product} kan du ångra det på faktureringssidan.",
-      "confirm": "Gå till fakturering",
-      "dismiss": "Stäng"
     },
     "reason": {
       "label": "Varför slutar ni?",

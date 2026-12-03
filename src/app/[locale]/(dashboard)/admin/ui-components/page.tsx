@@ -2453,7 +2453,7 @@ function CardMenuDemo() {
     {
       key: "request-substitute",
       label: "I need a substitute",
-      lockedHint: "Only the session's own gedu can ask for a substitute.",
+      locked: { hint: "Only the session's own gedu can ask for a substitute." },
       onSelect: () => setPicked(`${where}: the locked row`),
     },
   ];

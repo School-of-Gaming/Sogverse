@@ -29,6 +29,7 @@
   "cancelEnrolment": {
     "menu": {
       "trigger": "quS yIlon",
+      "alreadyCancelled": "quS lonlu’pu’",
       "moreOptions": "latlh DuHmey: {product}"
     },
     "free": {
@@ -54,14 +55,6 @@
       "bodySelf": "Huch juHDaq longhach yIrIn. ({product})",
       "confirm": "Huch juHDaq yIjaH",
       "dismiss": "quS yIpol"
-    },
-    "ending": {
-      "title": "{child} quS lonlu’pu’",
-      "titleSelf": "quSlIj lonlu’pu’",
-      "body": "{product} DachoHchugh, Huch juHDaq yIchoHHa’.",
-      "bodySelf": "{product} DachoHchugh, Huch juHDaq yIchoHHa’.",
-      "confirm": "Huch juHDaq yIjaH",
-      "dismiss": "yImev"
     },
     "reason": {
       "label": "qatlh bImej?",
