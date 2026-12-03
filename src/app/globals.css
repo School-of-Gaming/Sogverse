@@ -145,10 +145,12 @@ input[type="checkbox"] {
    own — a disabled checkbox row that only set a utility kept the pointer.
    A `label[for]` cannot be matched by its control's state, since CSS cannot
    follow `for`; inside a `Field` (marked `data-field`) the control is the
-   label's neighbour, so the field's own disabled control decides it. */
+   label's neighbour, so the field's own disabled control decides it.
+   `aria-disabled` is matched on any element, not only a role="button": a menu
+   row or a chip that stays focusable while unavailable is just as unclickable. */
 button:disabled,
 [type="button"]:disabled,
-[role="button"][aria-disabled="true"],
+[aria-disabled="true"],
 input[type="checkbox"]:disabled,
 label:has(input[type="checkbox"]:disabled),
 [data-field]:has(:is(input, textarea, select):disabled) label[for] {

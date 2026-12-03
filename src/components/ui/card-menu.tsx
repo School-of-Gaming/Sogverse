@@ -309,7 +309,7 @@ export function CardMenu({
           className={cn(
             "flex w-full items-center gap-2 px-3 py-2 text-left text-sm transition-colors focus:bg-lifted focus:outline-none",
             item.disabled
-              ? "cursor-default text-muted-foreground"
+              ? "text-muted-foreground"
               : "hover:bg-hover hover:text-foreground focus:text-foreground",
           )}
         >
