@@ -19,7 +19,7 @@ import { INERT_HREF } from "@/lib/constants/routes";
  *     line and a summary with no case (a read that is not the seat's adult)
  *     draw none.
  *  2. **The form follows the seat's cancel case**, every form asks why, and a
- *     subscription already set to stop gets a locked "Already cancelled" row
+ *     subscription already set to stop gets a disabled "Already cancelled" row
  *     that opens nothing.
  *  3. **Nothing is sent for a half left untouched**, and a purchase still
  *     being set up is answered in the dialog, which hands its buttons back.
@@ -233,17 +233,18 @@ describe("the form the dialog opens in", () => {
     expect(picker!.value).toBe("");
   });
 
-  it("offers a locked row and no dialog where the place is already cancelled", () => {
+  it("offers a disabled row and no dialog where the place is already cancelled", () => {
     renderChildCard({ cancelCase: { kind: "alreadyCancelled" } });
     act(() => {
       trigger()!.click();
     });
 
-    // The label is the row's whole name: no hint rides after it.
+    // The label is the row's whole name, and the row is announced as
+    // unavailable rather than offered as an action.
     const row = screen.getByRole("menuitem", {
       name: `${NS}.menu.alreadyCancelled`,
     });
-    expect(row.querySelector(".lucide-lock")).not.toBeNull();
+    expect(row.getAttribute("aria-disabled")).toBe("true");
     expect(screen.queryByRole("menuitem", { name: `${NS}.menu.trigger` })).toBeNull();
 
     act(() => {

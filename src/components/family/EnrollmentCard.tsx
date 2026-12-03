@@ -175,7 +175,7 @@ import {
  * **Cancelling sits behind the `⋯`, and only the seat's own adult meets it.**
  * One item, "Cancel enrolment", opening a dialog whose form depends on how
  * money touches the seat — or, on a seat whose subscription is already set to
- * stop, a locked "Already cancelled" that opens nothing. It is drawn only on
+ * stop, a disabled "Already cancelled" that opens nothing. It is drawn only on
  * the adult arms, only on a held
  * seat — placed in a group or not — and only where the summary carries a
  * cancel form, which the read gives exactly the adult the seat is billed to.
@@ -1125,10 +1125,10 @@ const CANCEL_MENU_ITEM_KEY = "cancel";
 /**
  * The `⋯` and the cancel dialog it opens — the card's half of cancelling.
  *
- * **A seat already cancelled gets a locked row and no dialog.** Its
+ * **A seat already cancelled gets a disabled row and no dialog.** Its
  * subscription is already set to stop, so there is nothing left to cancel: the
- * row says "Already cancelled", wears the padlock, and choosing it only closes
- * the menu. The label is the whole of what it says, to a screen reader too.
+ * row says "Already cancelled", muted and announced as unavailable, and
+ * choosing it only closes the menu. The label is the whole of what it says.
  *
  * Private to the card for the same reason the leave link is: the copy names the
  * product and, on a child's seat, the child, and where the trigger sits is a
@@ -1163,8 +1163,7 @@ function CancelEnrolmentAffordance({
             ? {
                 key: CANCEL_MENU_ITEM_KEY,
                 label: t("menu.alreadyCancelled"),
-                locked: true,
-                onSelect: () => {},
+                disabled: true,
               }
             : {
                 key: CANCEL_MENU_ITEM_KEY,

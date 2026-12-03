@@ -6,26 +6,31 @@ import { MoreHorizontal } from "lucide-react";
 import { LockGlyph } from "@/components/ui/locked-control";
 import { cn } from "@/lib/cn";
 
-/** One row of a card's overflow menu. */
-export interface CardMenuItem {
+interface CardMenuRow {
   /** React key, and what a test names the row by. */
   key: string;
   /** The row's words, already translated. */
   label: string;
-  onSelect: () => void;
-  /**
-   * The row is a locked action, and wears the padlock after its label.
-   *
-   * - **`{ hint }`** — an action this reader may not take: the hint is said to
-   *   a screen reader after the label, and `onSelect` opens the explanation
-   *   rather than the flow.
-   * - **`true`** — an action with nothing left to do, whose label already says
-   *   why ("Already cancelled"): no hint, and `onSelect` opens nothing.
-   *
-   * The caller owns both halves; the menu only draws it.
-   */
-  locked?: true | { hint: string };
 }
+
+/**
+ * One row of a card's overflow menu: an action, or a disabled row.
+ *
+ * - **An action** runs `onSelect`. A **locked** one is an action this reader
+ *   may not take: it wears the padlock, its hint is said to a screen reader
+ *   after the label, and `onSelect` opens the explanation rather than the flow
+ *   — the caller owns both halves; the menu only draws it.
+ * - **A disabled row** has nothing to do and says why in its own label
+ *   ("Already cancelled"): it is muted, has no hover fill, is announced as
+ *   unavailable, and choosing it only closes the menu.
+ */
+export type CardMenuItem =
+  | (CardMenuRow & {
+      onSelect: () => void;
+      locked?: { hint: string };
+      disabled?: never;
+    })
+  | (CardMenuRow & { disabled: true; onSelect?: never; locked?: never });
 
 /**
  * How the trigger sits in the row that holds it. Whichever it is, the tap area
@@ -284,6 +289,10 @@ export function CardMenu({
           type="button"
           role="menuitem"
           data-card-menu-item=""
+          // `aria-disabled` rather than `disabled`: the row stays reachable by
+          // the arrow keys, as a menu's unavailable items are, and is announced
+          // as unavailable rather than skipped.
+          aria-disabled={item.disabled}
           onClick={() => {
             setOpen(false);
             // The row goes with the panel, so focus is handed to the trigger
@@ -291,17 +300,24 @@ export function CardMenu({
             // rather than on `<body>`, and a flow a row opens moves it on
             // from there.
             triggerRef.current?.focus();
-            item.onSelect();
+            item.onSelect?.();
           }}
           // The account menu's row, to the class — the fill tokens, the focus
-          // ground, the padding and the text size all come from there.
-          className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm transition-colors hover:bg-hover hover:text-foreground focus:bg-lifted focus:text-foreground focus:outline-none"
+          // ground, the padding and the text size all come from there. A
+          // disabled row keeps the focus ground, so a keyboard reader still
+          // sees where they are, and drops the hover fill that offers a click.
+          className={cn(
+            "flex w-full items-center gap-2 px-3 py-2 text-left text-sm transition-colors focus:bg-lifted focus:outline-none",
+            item.disabled
+              ? "cursor-default text-muted-foreground"
+              : "hover:bg-hover hover:text-foreground focus:text-foreground",
+          )}
         >
           {item.label}
           {item.locked !== undefined && (
             <LockGlyph className="ml-auto text-muted-foreground" />
           )}
-          {typeof item.locked === "object" && (
+          {item.locked !== undefined && (
             <span className="sr-only">
               {" "}
               {item.locked.hint}
