@@ -760,6 +760,8 @@ export const ROUTES = {
       ({ pathname: ADMIN_FEEDBACK_DETAIL_PATHNAMES[kind], params: { id } }) as const,
     /** Every response, worth reading first. */
     feedbackResponses: "/admin/feedback/responses",
+    /** Why parents cancelled, newest first. */
+    feedbackLeaving: "/admin/feedback/leaving",
     /**
      * The Fennoa customers a municipality club can be invoiced to — the contract
      * parties the CFO's monthly files are addressed to.

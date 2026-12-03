@@ -4,6 +4,10 @@ import { getLocale } from "next-intl/server";
 import { wireErrorMessage } from "@/lib/api/wire-error-message";
 import { DEFAULT_TIMEZONE, resolveLocale } from "@/lib/constants/locales";
 import { createClient } from "@/lib/supabase/server";
+import {
+  LeavingFeedbackService,
+  type AdminLeavingFeedback,
+} from "@/services/leaving-feedback/leaving-feedback.service";
 import { FEEDBACK_SOURCES } from "@/services/session-feedback/admin-feedback.contracts";
 import { SessionFeedbackService } from "@/services/session-feedback/session-feedback.service";
 import { feedbackHistory, type FeedbackRead } from "./aggregate-feedback";
@@ -50,6 +54,25 @@ export async function loadFeedback(): Promise<FeedbackLoad> {
       locale,
     );
     return { ok: true, source, dataset, history: feedbackHistory(dataset, source, today) };
+  } catch (error) {
+    return { ok: false, reason: wireErrorMessage(error) };
+  }
+}
+
+/** Parents' leaving feedback, or why it could not be read. */
+export type LeavingFeedbackLoad =
+  | { ok: true; rows: AdminLeavingFeedback[] }
+  | { ok: false; reason: string | null };
+
+/** **The read behind the leaving page and the overview's door to it**: every answer, newest first. */
+export async function loadLeavingFeedback(): Promise<LeavingFeedbackLoad> {
+  // Outside the `try`, for the reason `loadFeedback` gives.
+  const supabase = await createClient();
+  const service = new LeavingFeedbackService(supabase);
+  const locale = resolveLocale(await getLocale());
+
+  try {
+    return { ok: true, rows: await service.getAdminLeavingFeedback(locale) };
   } catch (error) {
     return { ok: false, reason: wireErrorMessage(error) };
   }

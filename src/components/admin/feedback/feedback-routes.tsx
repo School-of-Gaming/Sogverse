@@ -9,6 +9,7 @@ import {
   type FeedbackScopeKind,
 } from "./aggregate-feedback";
 import { FeedbackDetailPage } from "./feedback-detail-page";
+import { FeedbackLeavingPage } from "./feedback-leaving-page";
 import { FeedbackListPage } from "./feedback-list-page";
 import { FeedbackOverviewPage } from "./feedback-overview-page";
 import {
@@ -19,7 +20,7 @@ import {
 } from "./feedback-place";
 import { FeedbackResponsesPage } from "./feedback-responses-page";
 import { FeedbackLoadFailure } from "./feedback-shell";
-import { loadFeedback } from "./load-feedback.server";
+import { loadFeedback, loadLeavingFeedback } from "./load-feedback.server";
 
 /**
  * **The feedback routes' one shape**: read the whole history and hand the
@@ -39,9 +40,10 @@ async function failure(reason: string | null) {
 }
 
 export async function FeedbackOverviewRoute() {
-  const load = await loadFeedback();
+  const [load, leaving] = await Promise.all([loadFeedback(), loadLeavingFeedback()]);
   if (!load.ok) return failure(load.reason);
-  return <FeedbackOverviewPage read={load} />;
+  if (!leaving.ok) return failure(leaving.reason);
+  return <FeedbackOverviewPage read={load} leavingCount={leaving.rows.length} />;
 }
 
 export async function FeedbackListRoute({ dimension }: { dimension: FeedbackListDimension }) {
@@ -84,4 +86,10 @@ export async function FeedbackResponsesRoute() {
   const load = await loadFeedback();
   if (!load.ok) return failure(load.reason);
   return <FeedbackResponsesPage read={load} />;
+}
+
+export async function FeedbackLeavingRoute() {
+  const leaving = await loadLeavingFeedback();
+  if (!leaving.ok) return failure(leaving.reason);
+  return <FeedbackLeavingPage rows={leaving.rows} />;
 }

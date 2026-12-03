@@ -1746,7 +1746,8 @@
   "feedback": {
     "title": "Avis",
     "sources": {
-      "gamerOnline": "Des gamers après les séances en ligne"
+      "gamerOnline": "Des gamers après les séances en ligne",
+      "parentLeaving": "Des parents quand ils annulent"
     },
     "empty": "Aucun avis n’a encore été donné.",
     "loadError": "Les avis n’ont pas pu être chargés. Rechargez la page pour réessayer.",
@@ -1799,12 +1800,14 @@
       "titles": {
         "product": "Produits",
         "gedu": "Gedus",
-        "responses": "Gamers"
+        "responses": "Gamers",
+        "leaving": "Parents"
       },
       "counts": {
         "product": "{count, plural, one {# produit} other {# produits}}",
         "gedu": "{count, plural, one {# Gedu} other {# Gedus}}",
-        "responses": "{count, plural, one {# réponse} other {# réponses}}"
+        "responses": "{count, plural, one {# réponse} other {# réponses}}",
+        "leaving": "{count, plural, one {# réponse} other {# réponses}}"
       }
     },
     "rows": {
@@ -1850,6 +1853,31 @@
       "filterLabel": "Quelles réponses",
       "worthReading": "À lire en priorité ({count})",
       "all": "Toutes ({count})"
+    },
+    "leaving": {
+      "title": "Pourquoi les parents ont annulé",
+      "columns": {
+        "date": "Date",
+        "product": "Produit",
+        "who": "Qui",
+        "reason": "Raison",
+        "place": "Statut"
+      },
+      "noReason": "Aucune raison choisie",
+      "reasons": {
+        "schedule_doesnt_fit": "Les horaires ne conviennent pas",
+        "lost_interest": "Plus d’intérêt",
+        "not_what_we_expected": "Pas ce qu’ils attendaient",
+        "moving_to_another_club": "Passe à un autre club",
+        "other": "Autre"
+      },
+      "place": {
+        "ended": "Fin le {date}",
+        "endsOn": "Fin prévue le {date}",
+        "ending": "Fin prévue",
+        "waitlisted": "Sur la liste d’attente",
+        "held": "Toujours en cours"
+      }
     }
   },
   "analytics": {

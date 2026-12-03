@@ -257,6 +257,7 @@ export const PATHNAMES = {
   "/admin/feedback/gedus/[id]": "/admin/feedback/gedus/[id]",
   "/admin/feedback/gamers/[id]": "/admin/feedback/gamers/[id]",
   "/admin/feedback/responses": "/admin/feedback/responses",
+  "/admin/feedback/leaving": "/admin/feedback/leaving",
   "/admin/gedu-invoicing": "/admin/gedu-invoicing",
   "/admin/holiday-calendars": "/admin/holiday-calendars",
   "/admin/holiday-calendars/new": "/admin/holiday-calendars/new",

@@ -138,6 +138,10 @@ export const TS_SEAT_READERS: Record<string, readonly TsSeatRead[]> = {
     { in: "resolveParticipationStripeCustomerId", kind: "by-id-gated", why: "the Stripe customer behind one seat, which stays the family's after it ends" },
     { in: "ownsStripeCustomer", kind: "history", why: "an ownership proof: any subscription the parent ever had shows the Stripe customer is theirs" },
   ],
+  "src/services/leaving-feedback/leaving-feedback.service.ts": [
+    { in: "LEAVING_FEEDBACK_COLUMNS", kind: "history", why: "an answer stays whatever became of its seat: whether the place ended is what the admin page shows" },
+    { in: "LEAVING_FEEDBACK_COLUMNS", kind: "history", why: "the seat's subscription, ended or not, says whether the place is ending" },
+  ],
   "src/services/participations/move-seat.server.ts": [
     { in: "hasLiveSubscription", kind: "live", why: "leaves cancelled out" },
     { in: "checkNoSubscriptionMove", kind: "by-id-gated", why: "refuses a seat that is not active" },

@@ -1,0 +1,96 @@
+import type { SupportedLocale } from "@/lib/constants/locales";
+import { resolveRequiredTranslation } from "@/lib/i18n/resolve-translation";
+import { walkPages } from "@/lib/supabase/paging";
+import type {
+  AppSupabaseClient,
+  LeavingReason,
+  ParticipationStatus,
+  ProductType,
+} from "@/types";
+
+/**
+ * What became of the place a parent was cancelling, read now: ended, ending on
+ * the date its subscription runs to (`null` where Stripe sent no period end),
+ * back on the waitlist (an admin demoted it), or still held — a parent sent to
+ * Stripe who backed out.
+ */
+export type LeavingPlace =
+  | { kind: "ended"; at: string }
+  | { kind: "ending"; at: string | null }
+  | { kind: "waitlisted" }
+  | { kind: "held" };
+
+/** One answer a parent gave when cancelling, for the admin feedback pages. */
+export interface AdminLeavingFeedback {
+  id: string;
+  givenAt: string;
+  reason: LeavingReason | null;
+  comment: string | null;
+  product: { id: string; type: ProductType; name: string };
+  /** Who held the place: a gamer, or the adult on their own place. */
+  participant: { id: string; name: string };
+  place: LeavingPlace;
+}
+
+/** What the place is now, from the seat and its subscription as they stand. */
+export function leavingPlace(
+  seat: { status: ParticipationStatus; ended_at: string | null },
+  subscription: { status: string; current_period_end: string | null } | null,
+): LeavingPlace {
+  if (seat.status === "ended") {
+    if (seat.ended_at === null) throw new Error("An ended seat arrived with no end");
+    return { kind: "ended", at: seat.ended_at };
+  }
+  if (subscription?.status === "canceling") {
+    return { kind: "ending", at: subscription.current_period_end };
+  }
+  return seat.status === "waitlisted" ? { kind: "waitlisted" } : { kind: "held" };
+}
+
+const LEAVING_FEEDBACK_COLUMNS = `id, reason, comment, created_at,
+  seat:participations(status, ended_at,
+    product:products(id, product_type, translations:product_translations(locale, name)),
+    participant:profiles!participations_participant_id_fkey(id, first_name, last_name),
+    subscription:family_subscriptions(status, current_period_end))` as const;
+
+/**
+ * Parents' leaving feedback, read directly under the admin read policy on
+ * `leaving_feedback` and the admin policies on the seat, product, profile and
+ * subscription it joins: an admin may already see every one of those rows, so
+ * there is no boundary for a function to cross.
+ */
+export class LeavingFeedbackService {
+  constructor(private supabase: AppSupabaseClient) {}
+
+  /** Every answer, newest first, each product named in `locale`. */
+  async getAdminLeavingFeedback(locale: SupportedLocale): Promise<AdminLeavingFeedback[]> {
+    const rows = await walkPages("leavingFeedback", (from, to) =>
+      this.supabase
+        .from("leaving_feedback")
+        .select(LEAVING_FEEDBACK_COLUMNS, { count: "exact" })
+        .order("created_at", { ascending: false })
+        .order("id")
+        .range(from, to),
+    );
+
+    return rows.map(({ id, reason, comment, created_at, seat }) => {
+      const { product, participant, subscription } = seat;
+      return {
+        id,
+        givenAt: created_at,
+        reason,
+        comment,
+        product: {
+          id: product.id,
+          type: product.product_type,
+          name: resolveRequiredTranslation(product.translations, locale).name,
+        },
+        participant: {
+          id: participant.id,
+          name: [participant.first_name, participant.last_name].filter(Boolean).join(" "),
+        },
+        place: leavingPlace(seat, subscription),
+      };
+    });
+  }
+}

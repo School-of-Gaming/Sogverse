@@ -1746,7 +1746,8 @@
   "feedback": {
     "title": "ja'chuq",
     "sources": {
-      "gamerOnline": "QujwI'pu' ja'chuq, De'wI' ghommey pItlh"
+      "gamerOnline": "QujwI'pu' ja'chuq, De'wI' ghommey pItlh",
+      "parentLeaving": "vavpu' SoSpu' je, mejDI'"
     },
     "empty": "DaH ja'chuq pagh.",
     "loadError": "ja'chuq lI'laHbe'. nIqHom yIchu'qa'.",
@@ -1799,12 +1800,14 @@
       "titles": {
         "product": "Dochmey",
         "gedu": "Gedupu'",
-        "responses": "QujwI'pu'"
+        "responses": "QujwI'pu'",
+        "leaving": "vavpu' SoSpu' je"
       },
       "counts": {
         "product": "{count, plural, one {# Doch} other {# Dochmey}}",
         "gedu": "{count, plural, one {# Gedu} other {# Gedupu’}}",
-        "responses": "{count, plural, one {# jang} other {# jangmey}}"
+        "responses": "{count, plural, one {# jang} other {# jangmey}}",
+        "leaving": "{count, plural, one {# jang} other {# jangmey}}"
       }
     },
     "rows": {
@@ -1850,6 +1853,31 @@
       "filterLabel": "jangmey yIwIv",
       "worthReading": "laDnIS ({count})",
       "all": "Hoch ({count})"
+    },
+    "leaving": {
+      "title": "qatlh mejpu' qorDu'pu'",
+      "columns": {
+        "date": "jaj",
+        "product": "Doch",
+        "who": "'Iv",
+        "reason": "meq",
+        "place": "Dotlh"
+      },
+      "noReason": "meq wIvbe'",
+      "reasons": {
+        "schedule_doesnt_fit": "poH QaQbe'",
+        "lost_interest": "tlhIjpu'",
+        "not_what_we_expected": "pIHbe'pu'",
+        "moving_to_another_club": "latlh ghom ghoS",
+        "other": "latlh"
+      },
+      "place": {
+        "ended": "rInpu' {date}",
+        "endsOn": "rIn {date}",
+        "ending": "rInlI'",
+        "waitlisted": "loStaH",
+        "held": "taHtaH"
+      }
     }
   },
   "analytics": {
