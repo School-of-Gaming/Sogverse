@@ -207,7 +207,7 @@ describe("the form the dialog opens in", () => {
     [{ kind: "free" }, "free"],
     [{ kind: "oneOff" }, "oneOff"],
     [{ kind: "monthly" }, "monthly"],
-    [{ kind: "ending", endsAt: new Date("2026-03-01T00:00:00.000Z") }, "ending"],
+    [{ kind: "ending" }, "ending"],
   ];
 
   it.each(cases)("opens the %o form, naming the child", (cancelCase, kind) => {

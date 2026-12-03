@@ -218,14 +218,14 @@ export interface FamilyEnrollmentSummary {
  * - `oneOff` — paid once at checkout: it ends now, and a refund is asked for
  *   by email.
  * - `monthly` — a subscription that renews: the parent finishes on Stripe.
- * - `ending` — a subscription already set to stop on `endsAt`: there is
+ * - `ending` — a subscription already set to stop: there is
  *   nothing left to cancel, only billing to visit.
  */
 export type EnrollmentCancelCase =
   | { kind: "free" }
   | { kind: "oneOff" }
   | { kind: "monthly" }
-  | { kind: "ending"; endsAt: Date };
+  | { kind: "ending" };
 
 /**
  * The cancel dialog a held seat opens. `accessUntil` is the instant a
@@ -245,7 +245,7 @@ export function enrollmentCancelCase(
     case "subscription":
       return accessUntil === null
         ? { kind: "monthly" }
-        : { kind: "ending", endsAt: accessUntil };
+        : { kind: "ending" };
   }
 }
 

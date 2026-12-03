@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import { Loader2 } from "lucide-react";
-import { useLocale, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { StatusLine } from "@/components/ui/alert";
 import {
@@ -15,9 +15,7 @@ import {
 } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
-import { useTimezone } from "@/providers";
 import { cn } from "@/lib/cn";
-import { formatDate } from "@/lib/date-format";
 import { SUPPORT_EMAIL } from "@/lib/constants/brand";
 import { Constants, type LeavingReason } from "@/types";
 import {
@@ -156,8 +154,6 @@ function CancelEnrolmentBody({
   committingRef: RefObject<boolean>;
 }) {
   const t = useTranslations("parent.cancelEnrolment");
-  const locale = useLocale();
-  const timeZone = useTimezone();
   const reasonName = useId();
   const [reason, setReason] = useState<LeavingReason | null>(null);
   const [comment, setComment] = useState("");
@@ -180,14 +176,6 @@ function CancelEnrolmentBody({
     child: gamerFirstName ?? "",
     product: productName,
     supportEmail: SUPPORT_EMAIL,
-    date:
-      cancelCase.kind === "ending"
-        ? formatDate(cancelCase.endsAt, locale, {
-            month: "short",
-            day: "numeric",
-            timeZone,
-          })
-        : "",
   };
   const asksWhy = kind !== "ending";
 

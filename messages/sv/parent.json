@@ -34,32 +34,32 @@
     "free": {
       "title": "Vill du avanmäla {child}?",
       "titleSelf": "Vill du avanmäla dig?",
-      "body": "{child} förlorar sin plats direkt ({product}). Om du ändrar dig kan du göra en ny anmälan på vanligt sätt.",
-      "bodySelf": "Du förlorar din plats direkt ({product}). Om du ändrar dig kan du anmäla dig igen på vanligt sätt.",
+      "body": "{child} förlorar sin plats i {product}.",
+      "bodySelf": "Du förlorar din plats i {product}.",
       "confirm": "Avanmäl",
       "dismiss": "Behåll platsen"
     },
     "oneOff": {
       "title": "Vill du avanmäla {child}?",
       "titleSelf": "Vill du avanmäla dig?",
-      "body": "{child} förlorar sin plats direkt ({product}). Avanmälan betalar inte tillbaka avgiften av sig själv. Vill du ha pengarna tillbaka, mejla {supportEmail}. Våra avbokningsvillkor avgör vad vi betalar tillbaka.",
-      "bodySelf": "Du förlorar din plats direkt ({product}). Avanmälan betalar inte tillbaka avgiften av sig själv. Vill du ha pengarna tillbaka, mejla {supportEmail}. Våra avbokningsvillkor avgör vad vi betalar tillbaka.",
+      "body": "{child} förlorar sin plats i {product}. För att be om återbetalning, mejla {supportEmail}.",
+      "bodySelf": "Du förlorar din plats i {product}. För att be om återbetalning, mejla {supportEmail}.",
       "confirm": "Avanmäl",
       "dismiss": "Behåll platsen"
     },
     "monthly": {
       "title": "Vill du avanmäla {child}?",
       "titleSelf": "Vill du avanmäla dig?",
-      "body": "{child} fortsätter i {product} till slutet av den månad du redan har betalat för. Du bekräftar uppsägningen på vår säkra faktureringssida, som Stripe sköter.",
-      "bodySelf": "Du fortsätter i {product} till slutet av den månad du redan har betalat för. Du bekräftar uppsägningen på vår säkra faktureringssida, som Stripe sköter.",
+      "body": "Du slutför uppsägningen av {product} på faktureringssidan.",
+      "bodySelf": "Du slutför uppsägningen av {product} på faktureringssidan.",
       "confirm": "Gå till fakturering",
       "dismiss": "Behåll platsen"
     },
     "ending": {
-      "title": "Platsen för {child} tar slut {date}",
-      "titleSelf": "Din plats tar slut {date}",
-      "body": "Du har redan sagt upp platsen för {child} i {product}. Om {child} ändå vill fortsätta kan du ångra uppsägningen på faktureringssidan.",
-      "bodySelf": "Du har redan sagt upp din plats i {product}. Vill du ändå fortsätta kan du ångra uppsägningen på faktureringssidan.",
+      "title": "Platsen för {child} är redan uppsagd",
+      "titleSelf": "Din plats är redan uppsagd",
+      "body": "Om du ändrar dig om {product} kan du ångra det på faktureringssidan.",
+      "bodySelf": "Om du ändrar dig om {product} kan du ångra det på faktureringssidan.",
       "confirm": "Gå till fakturering",
       "dismiss": "Stäng"
     },
@@ -77,7 +77,7 @@
       "detailLabel": "Vill du berätta mer?",
       "detailPlaceholder": "Några ord, om du vill"
     },
-    "tryAgainShortly": "Vi håller fortfarande på att slutföra ditt köp, så platsen går inte att avanmäla riktigt än. Försök igen om en minut.",
+    "tryAgainShortly": "Platsen går inte att avanmäla riktigt än. Försök igen om en minut.",
     "error": "Något gick fel. Försök igen eller skriv till oss på {supportEmail}."
   },
   "billing": {

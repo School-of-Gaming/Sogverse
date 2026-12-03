@@ -34,32 +34,32 @@
     "free": {
       "title": "Annuler l’inscription de {child} ?",
       "titleSelf": "Annuler votre inscription ?",
-      "body": "{child} perdra immédiatement sa place pour {product}. Si vous changez d’avis, vous pourrez l’inscrire à nouveau comme d’habitude.",
-      "bodySelf": "Vous perdrez immédiatement votre place pour {product}. Si vous changez d’avis, vous pourrez vous réinscrire comme d’habitude.",
+      "body": "{child} perdra sa place pour {product}.",
+      "bodySelf": "Vous perdrez votre place pour {product}.",
       "confirm": "Annuler l’inscription",
       "dismiss": "Garder la place"
     },
     "oneOff": {
       "title": "Annuler l’inscription de {child} ?",
       "titleSelf": "Annuler votre inscription ?",
-      "body": "{child} perdra immédiatement sa place pour {product}. L’annulation ne vous rembourse pas automatiquement : pour demander un remboursement, écrivez à {supportEmail}. Nos conditions d’annulation fixent le montant remboursé.",
-      "bodySelf": "Vous perdrez immédiatement votre place pour {product}. L’annulation ne vous rembourse pas automatiquement : pour demander un remboursement, écrivez à {supportEmail}. Nos conditions d’annulation fixent le montant remboursé.",
+      "body": "{child} perdra sa place pour {product}. Pour demander un remboursement, écrivez à {supportEmail}.",
+      "bodySelf": "Vous perdrez votre place pour {product}. Pour demander un remboursement, écrivez à {supportEmail}.",
       "confirm": "Annuler l’inscription",
       "dismiss": "Garder la place"
     },
     "monthly": {
       "title": "Annuler l’inscription de {child} ?",
       "titleSelf": "Annuler votre inscription ?",
-      "body": "{child} garde sa place pour {product} jusqu’à la fin du mois déjà payé. Vous confirmez la résiliation sur notre page de facturation sécurisée, gérée par Stripe.",
-      "bodySelf": "Vous gardez votre place pour {product} jusqu’à la fin du mois déjà payé. Vous confirmez la résiliation sur notre page de facturation sécurisée, gérée par Stripe.",
+      "body": "Vous finaliserez la résiliation de {product} sur la page de facturation.",
+      "bodySelf": "Vous finaliserez la résiliation de {product} sur la page de facturation.",
       "confirm": "Aller à la facturation",
       "dismiss": "Garder la place"
     },
     "ending": {
-      "title": "La place de {child} prend fin le {date}",
-      "titleSelf": "Votre place prend fin le {date}",
-      "body": "Vous avez déjà résilié la place de {child} pour {product}. Si {child} souhaite continuer, vous pouvez annuler la résiliation sur la page de facturation.",
-      "bodySelf": "Vous avez déjà résilié votre place pour {product}. Si vous souhaitez continuer, vous pouvez annuler la résiliation sur la page de facturation.",
+      "title": "La place de {child} est déjà résiliée",
+      "titleSelf": "Votre place est déjà résiliée",
+      "body": "Si vous changez d’avis pour {product}, vous pouvez revenir en arrière sur la page de facturation.",
+      "bodySelf": "Si vous changez d’avis pour {product}, vous pouvez revenir en arrière sur la page de facturation.",
       "confirm": "Aller à la facturation",
       "dismiss": "Fermer"
     },
@@ -77,7 +77,7 @@
       "detailLabel": "Vous voulez nous en dire plus ?",
       "detailPlaceholder": "Quelques mots, si vous le souhaitez"
     },
-    "tryAgainShortly": "Votre achat est encore en cours de finalisation, l’inscription ne peut donc pas encore être annulée. Réessayez dans une minute.",
+    "tryAgainShortly": "L’inscription ne peut pas encore être annulée. Réessayez dans une minute.",
     "error": "Une erreur est survenue. Réessayez ou écrivez-nous à {supportEmail}."
   },
   "billing": {

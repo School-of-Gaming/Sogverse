@@ -34,32 +34,32 @@
     "free": {
       "title": "{child}: perutaanko paikka?",
       "titleSelf": "Perutko paikkasi?",
-      "body": "{child} menettää paikkansa heti ({product}). Jos muutat mielesi, voit ilmoittautua uudelleen tavalliseen tapaan.",
-      "bodySelf": "Menetät paikkasi heti ({product}). Jos muutat mielesi, voit ilmoittautua uudelleen tavalliseen tapaan.",
+      "body": "{child} menettää paikkansa ({product}).",
+      "bodySelf": "Menetät paikkasi ({product}).",
       "confirm": "Peru paikka",
       "dismiss": "Pidä paikka"
     },
     "oneOff": {
       "title": "{child}: perutaanko paikka?",
       "titleSelf": "Perutko paikkasi?",
-      "body": "{child} menettää paikkansa heti ({product}). Peruminen ei palauta maksua automaattisesti. Jos haluat maksunpalautuksen, lähetä sähköpostia osoitteeseen {supportEmail}. Palautettava summa määräytyy peruutusehtojemme mukaan.",
-      "bodySelf": "Menetät paikkasi heti ({product}). Peruminen ei palauta maksua automaattisesti. Jos haluat maksunpalautuksen, lähetä sähköpostia osoitteeseen {supportEmail}. Palautettava summa määräytyy peruutusehtojemme mukaan.",
+      "body": "{child} menettää paikkansa ({product}). Jos haluat pyytää maksunpalautusta, lähetä sähköpostia osoitteeseen {supportEmail}.",
+      "bodySelf": "Menetät paikkasi ({product}). Jos haluat pyytää maksunpalautusta, lähetä sähköpostia osoitteeseen {supportEmail}.",
       "confirm": "Peru paikka",
       "dismiss": "Pidä paikka"
     },
     "monthly": {
       "title": "{child}: perutaanko paikka?",
       "titleSelf": "Perutko paikkasi?",
-      "body": "{child} jatkaa kerhossa ({product}) sen kuukauden loppuun, jonka olet jo maksanut. Vahvistat perumisen turvallisella laskutussivulla, jota maksupalvelumme Stripe ylläpitää.",
-      "bodySelf": "Jatkat kerhossa ({product}) sen kuukauden loppuun, jonka olet jo maksanut. Vahvistat perumisen turvallisella laskutussivulla, jota maksupalvelumme Stripe ylläpitää.",
+      "body": "Viimeistelet perumisen laskutussivulla ({product}).",
+      "bodySelf": "Viimeistelet perumisen laskutussivulla ({product}).",
       "confirm": "Siirry laskutukseen",
       "dismiss": "Pidä paikka"
     },
     "ending": {
-      "title": "{child}: paikka päättyy {date}",
-      "titleSelf": "Paikkasi päättyy {date}",
-      "body": "Olet jo perunut paikan, joten {child} jää pois kerhosta ({product}). Jos {child} haluaa sittenkin jatkaa, voit jatkaa jäsenyyttä laskutussivulla.",
-      "bodySelf": "Olet jo perunut paikkasi ({product}). Jos haluat sittenkin jatkaa, voit jatkaa jäsenyyttä laskutussivulla.",
+      "title": "{child}: paikka on jo peruttu",
+      "titleSelf": "Paikkasi on jo peruttu",
+      "body": "Jos muutat mielesi ({product}), voit jatkaa jäsenyyttä laskutussivulla.",
+      "bodySelf": "Olet jo perunut paikkasi ({product}). Jos muutat mielesi, voit jatkaa jäsenyyttä laskutussivulla.",
       "confirm": "Siirry laskutukseen",
       "dismiss": "Sulje"
     },
@@ -77,7 +77,7 @@
       "detailLabel": "Haluatko kertoa lisää?",
       "detailPlaceholder": "Muutama sana, jos haluat"
     },
-    "tryAgainShortly": "Ostoksesi käsittely on vielä kesken, joten paikkaa ei voi perua ihan vielä. Yritä uudelleen minuutin päästä.",
+    "tryAgainShortly": "Paikkaa ei voi perua ihan vielä. Yritä uudelleen minuutin päästä.",
     "error": "Jokin meni pieleen. Yritä uudelleen tai kirjoita meille osoitteeseen {supportEmail}."
   },
   "billing": {

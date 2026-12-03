@@ -34,32 +34,32 @@
     "free": {
       "title": "{child} quS Dalon’a’?",
       "titleSelf": "quSlIj Dalon’a’?",
-      "body": "DaH quS chIl {child}. ({product}) bIchoHchugh, yIghItlhqa’.",
-      "bodySelf": "DaH quSlIj DachIl. ({product}) bIchoHchugh, yIghItlhqa’.",
+      "body": "quS chIl {child}. ({product})",
+      "bodySelf": "quSlIj DachIl. ({product})",
       "confirm": "quS yIlon",
       "dismiss": "quS yIpol"
     },
     "oneOff": {
       "title": "{child} quS Dalon’a’?",
       "titleSelf": "quSlIj Dalon’a’?",
-      "body": "DaH quS chIl {child}. ({product}) Huch nobHa’be’ quS longhach. Huch DaneHchugh, {supportEmail}-Daq maHvaD yIghItlh. chutmaj wIpab.",
-      "bodySelf": "DaH quSlIj DachIl. ({product}) Huch nobHa’be’ quS longhach. Huch DaneHchugh, {supportEmail}-Daq maHvaD yIghItlh. chutmaj wIpab.",
+      "body": "quS chIl {child}. ({product}) Huch DaneHchugh, {supportEmail}-Daq maHvaD yIghItlh.",
+      "bodySelf": "quSlIj DachIl. ({product}) Huch DaneHchugh, {supportEmail}-Daq maHvaD yIghItlh.",
       "confirm": "quS yIlon",
       "dismiss": "quS yIpol"
     },
     "monthly": {
       "title": "{child} quS Dalon’a’?",
       "titleSelf": "quSlIj Dalon’a’?",
-      "body": "jar DaDIlpu’bogh Qav, Suvchu’taH {child}. ({product}) Stripe Huch juHDaq longhach DaHISmoH.",
-      "bodySelf": "jar DaDIlpu’bogh Qav, bISuvchu’taH. ({product}) Stripe Huch juHDaq longhach DaHISmoH.",
+      "body": "Huch juHDaq longhach yIrIn. ({product})",
+      "bodySelf": "Huch juHDaq longhach yIrIn. ({product})",
       "confirm": "Huch juHDaq yIjaH",
       "dismiss": "quS yIpol"
     },
     "ending": {
-      "title": "{date}Daq rIn {child} quS",
-      "titleSelf": "{date}Daq rIn quSlIj",
-      "body": "{child} quS Dalonpu’. ({product}) Suvqa’ {child} DaneHchugh, Huch juHDaq longhach yIchoHHa’.",
-      "bodySelf": "quSlIj Dalonpu’. ({product}) bISuvqa’ DaneHchugh, Huch juHDaq longhach yIchoHHa’.",
+      "title": "{child} quS lonlu’pu’",
+      "titleSelf": "quSlIj lonlu’pu’",
+      "body": "{product} DachoHchugh, Huch juHDaq yIchoHHa’.",
+      "bodySelf": "{product} DachoHchugh, Huch juHDaq yIchoHHa’.",
       "confirm": "Huch juHDaq yIjaH",
       "dismiss": "yImev"
     },
@@ -77,7 +77,7 @@
       "detailLabel": "latlh Daja’ DaneH’a’?",
       "detailPlaceholder": "mu’mey puS yIghItlh"
     },
-    "tryAgainShortly": "Huch DaH Qatlh. wa’ tup yIloS ’ej yInIDqa’.",
+    "tryAgainShortly": "wa’ tup yIloS ’ej yInIDqa’.",
     "error": "Qagh! yInIDqa’ pagh {supportEmail}-Daq maHvaD yIghItlh."
   },
   "billing": {
