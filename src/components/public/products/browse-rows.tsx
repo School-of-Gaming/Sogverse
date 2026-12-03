@@ -288,10 +288,15 @@ export function BrowseEventRow({
   );
   const shell = useBrowseCardShell(view.state, view.detailHref);
   const date = useEventDate(product);
-  const time =
-    schedule.kind === "single" && schedule.time !== null
-      ? withTz(`${schedule.time.start}–${schedule.time.end}`, pageZoneAbbrev(schedule))
-      : null;
+  // A listed event always has its one slot: the admin form refuses an event
+  // without a time, so a date-only event never reaches the shop.
+  if (schedule.kind !== "single" || schedule.time === null) {
+    throw new Error("A listed event always has a date and a time");
+  }
+  const time = withTz(
+    `${schedule.time.start}–${schedule.time.end}`,
+    pageZoneAbbrev(schedule),
+  );
 
   return (
     <div className={rowClassName(shell)}>
@@ -323,11 +328,9 @@ export function BrowseEventRow({
             <span className="sr-only">
               <ScheduleLine line={view.whenLead} />
             </span>
-            {time !== null && (
-              <span aria-hidden>
-                <ScheduleLine line={time} />
-              </span>
-            )}
+            <span aria-hidden>
+              <ScheduleLine line={time} />
+            </span>
           </p>
         }
         facts={
