@@ -30,8 +30,8 @@ import { seatOfferState, type SeatOfferState } from "@/lib/seat-offer-state";
 import type { SeatOfferRespondResponse } from "@/services/participations/seat-offer.contracts";
 import type { CancelEnrolmentResponse } from "@/services/participations/participations.contracts";
 import { CancelledAheadNotice } from "@/components/session-feed/CancelledAheadNotice";
+import { CardMenu } from "@/components/ui/card-menu";
 import { SeatOfferBlock } from "./SeatOfferBlock";
-import { EnrollmentCardMenu } from "./EnrollmentCardMenu";
 import {
   CancelEnrolmentDialog,
   type CancelEnrolmentFeedback,
@@ -1117,6 +1117,9 @@ function OpensAPageChevron({ onLastLine = false }: { onLastLine?: boolean }) {
   );
 }
 
+/** React's key for the cancel menu's one row — never rendered. */
+const CANCEL_MENU_ITEM_KEY = "cancel";
+
 /**
  * The `⋯` and the cancel dialog it opens — the card's half of cancelling.
  *
@@ -1146,16 +1149,23 @@ function CancelEnrolmentAffordance({
 
   return (
     <>
-      <EnrollmentCardMenu
+      <CardMenu
         label={t("menu.moreOptions", { product: productName })}
         items={[
           {
+            key: CANCEL_MENU_ITEM_KEY,
             label: t("menu.trigger"),
             onSelect: () => setOpen(true),
           },
         ]}
-        clearsCornerBadge={clearsCornerBadge}
         flowOpen={open}
+        // The top row is a 20px line, and the payment badge hangs over the
+        // card's corner when there is one.
+        trigger={clearsCornerBadge ? "lineUnderCornerBadge" : "line"}
+        // The card clips its own overflow, so a panel hanging inside it would
+        // be cut off at the card's edge.
+        portal
+        aboveStretchedLink
       />
       <CancelEnrolmentDialog
         open={open}
