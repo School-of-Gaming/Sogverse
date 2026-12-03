@@ -30,17 +30,25 @@ function clockMinutes(clock: string): number {
 }
 
 /**
- * Where in the week a weekly club first meets: minutes since Monday 00:00 in
- * the viewer's zone, read off the schedule summary's viewer-space groups. Null
- * for a club with no time yet, which every ordering puts last.
+ * The summary's weekly times, for a schedule that must be a weekly club's.
+ * A listed club always has one: the admin form refuses a club with no slot.
  */
-export function weeklyWhenKey(schedule: ProductScheduleSummary): number | null {
-  if (schedule.kind !== "recurring") return null;
-  let earliest: number | null = null;
-  for (const group of schedule.groups) {
+function weeklyGroups(schedule: ProductScheduleSummary) {
+  if (schedule.kind !== "recurring") {
+    throw new Error(`A listed club meets weekly, not on a ${schedule.kind} schedule`);
+  }
+  return schedule.groups;
+}
+
+/**
+ * Where in the week a weekly club first meets: minutes since Monday 00:00 in
+ * the viewer's zone, read off the schedule summary's viewer-space groups.
+ */
+export function weeklyWhenKey(schedule: ProductScheduleSummary): number {
+  let earliest = Infinity;
+  for (const group of weeklyGroups(schedule)) {
     for (const weekday of group.weekdays) {
-      const key = weekday * MINUTES_PER_DAY + clockMinutes(group.startTime);
-      if (earliest === null || key < earliest) earliest = key;
+      earliest = Math.min(earliest, weekday * MINUTES_PER_DAY + clockMinutes(group.startTime));
     }
   }
   return earliest;
@@ -64,23 +72,13 @@ export function datedWhenKey(product: WhenSubject): number {
 }
 
 /**
- * The items in order of their key, ascending, with every keyless item after
- * them. Stable: items sharing a key, and the keyless ones, keep the order they
- * arrived in.
+ * The items in order of their key, ascending. Stable: items sharing a key keep
+ * the order they arrived in.
  */
-export function orderByWhen<T>(
-  items: readonly T[],
-  keyOf: (item: T) => number | null,
-): T[] {
+export function orderByWhen<T>(items: readonly T[], keyOf: (item: T) => number): T[] {
   return items
-    .map((item, index) => ({ item, index, key: keyOf(item) }))
-    .sort((a, b) => {
-      if (a.key === null || b.key === null) {
-        if (a.key === b.key) return a.index - b.index;
-        return a.key === null ? 1 : -1;
-      }
-      return a.key - b.key || a.index - b.index;
-    })
+    .map((item) => ({ item, key: keyOf(item) }))
+    .sort((a, b) => a.key - b.key)
     .map(({ item }) => item);
 }
 
@@ -104,23 +102,15 @@ export interface ByDayGroup<T> {
  *
  * A club meeting on two days appears under each of them, because a parent
  * reading Wednesday needs to see it there. The days are the viewer's, so a
- * Helsinki Monday evening read from Tokyo sits under Tuesday. A club with no
- * time yet has no day to sit under and comes back in `unscheduled`, in the
- * order it arrived.
+ * Helsinki Monday evening read from Tokyo sits under Tuesday.
  */
 export function groupByDay<T>(
   items: readonly T[],
   scheduleOf: (item: T) => ProductScheduleSummary,
-): { days: ByDayGroup<T>[]; unscheduled: T[] } {
+): ByDayGroup<T>[] {
   const byWeekday = new Map<number, ByDayEntry<T>[]>();
-  const unscheduled: T[] = [];
   for (const item of items) {
-    const schedule = scheduleOf(item);
-    if (schedule.kind !== "recurring") {
-      unscheduled.push(item);
-      continue;
-    }
-    for (const group of schedule.groups) {
+    for (const group of weeklyGroups(scheduleOf(item))) {
       for (const weekday of group.weekdays) {
         const entries = byWeekday.get(weekday) ?? [];
         entries.push({ item, startTime: group.startTime, endTime: group.endTime });
@@ -128,7 +118,7 @@ export function groupByDay<T>(
       }
     }
   }
-  const days = [...byWeekday.entries()]
+  return [...byWeekday.entries()]
     .sort(([a], [b]) => a - b)
     .map(([weekday, entries]) => ({
       weekday,
@@ -139,7 +129,6 @@ export function groupByDay<T>(
           clockMinutes(a.endTime) - clockMinutes(b.endTime),
       ),
     }));
-  return { days, unscheduled };
 }
 
 /** A filter the close matches may drop, in the order they try dropping them. */

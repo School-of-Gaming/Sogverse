@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, type ReactNode } from "react";
-import { useLocale, useTranslations } from "next-intl";
+import { useLocale } from "next-intl";
 import { Heading } from "@sog/ui";
 import { NavChevron } from "@/components/ui/nav-chevron";
 import { ProductBanner } from "@/components/ui/product-banner";
@@ -98,6 +98,11 @@ function RowBody({
   );
 }
 
+/** A row's product picture, small: 96px wide at the picture's own ratio. */
+function RowPicture({ src }: { src: string | null }) {
+  return <ProductBanner src={src} className="w-24 shrink-0 self-start rounded-md" sizes="96px" />;
+}
+
 /**
  * A product as one row: its picture small on the left, then when it runs, its
  * name and its facts. `when` is the row's first line where the list already
@@ -122,11 +127,7 @@ export function BrowseProductRow({
   const shell = useBrowseCardShell(view.state, view.detailHref);
   return (
     <div className={rowClassName(shell)}>
-      <ProductBanner
-        src={view.imageSrc}
-        className="w-24 shrink-0 self-start rounded-md"
-        sizes="96px"
-      />
+      <RowPicture src={view.imageSrc} />
       <RowBody
         shell={shell}
         footerLeft={view.footerLeft}
@@ -175,8 +176,7 @@ function useScheduled(products: readonly ProductBrowseRow[]): Scheduled[] {
  * Weekly clubs under the days of the week they meet, Monday first.
  *
  * A club meeting on two days is listed under both. Under its day a row states
- * only the time, since the heading already says the day; a club with no time
- * yet is listed last, under the words the cards use for it.
+ * only the time, since the heading already says the day.
  *
  * `headingLevel` is the weekday headings' outline level: an H3 under the
  * section's own H2, an H2 where the section has no heading of its own.
@@ -190,10 +190,9 @@ export function BrowseDayList({
   context: BrowseRowContext;
   headingLevel: 2 | 3;
 }) {
-  const t = useTranslations("productBrowse.card");
   const locale = useLocale();
   const scheduled = useScheduled(products);
-  const { days, unscheduled } = useMemo(
+  const days = useMemo(
     () => groupByDay(scheduled, (item) => item.schedule),
     [scheduled],
   );
@@ -218,15 +217,6 @@ export function BrowseDayList({
           ))}
         </DayGroup>
       ))}
-      {unscheduled.length > 0 && (
-        <DayGroup heading={t("whenTbd")} level={headingLevel}>
-          {unscheduled.map(({ product }) => (
-            <li key={product.id}>
-              <BrowseProductRow product={product} context={context} />
-            </li>
-          ))}
-        </DayGroup>
-      )}
     </div>
   );
 }
@@ -274,9 +264,12 @@ function useEventDate(product: ProductBrowseRow) {
 }
 
 /**
- * An event as a dated row: a calendar leaf on the left, then its time, name
- * and facts, its price and the way in on the right. Events are one-off, so the
- * date is the first thing read.
+ * An event as a dated row: a calendar leaf on the left with the event's
+ * picture beside it, then its time, name and facts, its price and the way in
+ * on the right. Events are one-off, so the date is the first thing read: the
+ * leaf comes first, and below `sm` the picture drops under it rather than
+ * beside it, because a leaf, a picture and the price side by side would leave
+ * the name almost no width at 360px.
  */
 export function BrowseEventRow({
   product,
@@ -302,19 +295,22 @@ export function BrowseEventRow({
 
   return (
     <div className={rowClassName(shell)}>
-      {/* A small object on the row, so the lifted grey rather than an edge:
-          an edge inside a bordered row would be a box in a box. */}
-      <div
-        aria-hidden
-        className="flex w-14 shrink-0 flex-col items-center justify-center self-start rounded-md bg-lifted py-2 text-center"
-      >
-        <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-          {date.weekday}
-        </span>
-        <span className="text-xl font-semibold leading-tight text-foreground tabular-nums">
-          {date.day}
-        </span>
-        <span className="text-xs text-muted-foreground">{date.month}</span>
+      <div className="flex w-24 shrink-0 flex-col gap-2 self-start sm:w-auto sm:flex-row sm:gap-3">
+        {/* A small object on the row, so the lifted grey rather than an edge:
+            an edge inside a bordered row would be a box in a box. */}
+        <div
+          aria-hidden
+          className="flex shrink-0 flex-col items-center justify-center rounded-md bg-lifted py-2 text-center sm:w-14"
+        >
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+            {date.weekday}
+          </span>
+          <span className="text-xl font-semibold leading-tight text-foreground tabular-nums">
+            {date.day}
+          </span>
+          <span className="text-xs text-muted-foreground">{date.month}</span>
+        </div>
+        <RowPicture src={view.imageSrc} />
       </div>
       <RowBody
         shell={shell}

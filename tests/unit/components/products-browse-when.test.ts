@@ -63,17 +63,6 @@ describe("weekly clubs in order of when", () => {
     expect(ids(ordered)).toEqual(["wed-and-mon", "tue"]);
   });
 
-  it("puts a club with no time yet last, keeping arrival order", () => {
-    const clubs = [
-      club("tbd-a", []),
-      club("fri", [{ weekday: 4, start: "15:00" }]),
-      club("tbd-b", []),
-      club("mon", [{ weekday: 0, start: "15:00" }]),
-    ];
-    const ordered = orderByWhen(clubs, (p) => weeklyWhenKey(helsinki(p)));
-    expect(ids(ordered)).toEqual(["mon", "fri", "tbd-a", "tbd-b"]);
-  });
-
   it("orders in the viewer's week, not the product's", () => {
     // Helsinki Sunday 23:30 is Monday 06:30 in Tokyo, earlier in a Tokyo
     // viewer's week than Helsinki Monday 18:00 (Tuesday 01:00 there).
@@ -125,9 +114,8 @@ describe("By day", () => {
         { weekday: 0, start: "16:00" },
         { weekday: 2, start: "16:00" },
       ]),
-      club("tbd", []),
     ];
-    const { days, unscheduled } = groupByDay(clubs, scheduleIn("Europe/Helsinki"));
+    const days = groupByDay(clubs, scheduleIn("Europe/Helsinki"));
     expect(
       days.map((day) => ({
         weekday: day.weekday,
@@ -137,12 +125,11 @@ describe("By day", () => {
       { weekday: 0, entries: ["mon-and-wed@16:00", "late-mon@19:00"] },
       { weekday: 2, entries: ["mon-and-wed@16:00"] },
     ]);
-    expect(ids(unscheduled)).toEqual(["tbd"]);
   });
 
   it("groups under the viewer's weekday", () => {
     const clubs = [club("hel-sun-2330", [{ weekday: 6, start: "23:30" }])];
-    const { days } = groupByDay(clubs, scheduleIn("Asia/Tokyo"));
+    const days = groupByDay(clubs, scheduleIn("Asia/Tokyo"));
     expect(days.map((day) => day.weekday)).toEqual([0]);
     expect(days[0].entries[0].startTime).toBe("06:30");
   });

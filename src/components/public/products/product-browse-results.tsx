@@ -66,8 +66,7 @@ export interface ProductBrowseInterlude {
 // several languages, for several ages, on several days), so the lists are
 // ordered by time and every card and row leads with it, and the repeats read
 // as different times to choose between. Weekly clubs go by weekday then start
-// time in the viewer's week, Monday first; camps and events soonest first;
-// anything with no time yet last.
+// time in the viewer's week, Monday first; camps and events soonest first.
 //
 // Width budget: one centred column, capped at 72rem (`6xl`) from `lg` up, with
 // the finder bar across the top of the cards rather than a rail beside them.

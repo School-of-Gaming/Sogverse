@@ -232,8 +232,6 @@ const WEEKDAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
  *   read does not carry, and walking the weekdays here would be a second
  *   expansion of it.
  * - **An event** leads with its date and time, the line it always had.
- * - **Nothing set yet** still gets a lead, saying so, so every card opens on
- *   the same line.
  */
 export function useWhenLines(
   product: ProductBrowseRow,
@@ -246,7 +244,8 @@ export function useWhenLines(
 
   switch (schedule.kind) {
     case "tbd":
-      return { whenLead: t("whenTbd"), whenDetail: null };
+      // The admin form refuses a product with no schedule, so none is listed.
+      throw new Error("A listed product always has a schedule");
     case "recurring": {
       const line = schedule.groups
         .map((group) => {

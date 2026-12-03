@@ -40,8 +40,7 @@
     "fullDisabled": "buy’",
     "alreadyEnded": "rIntaH",
     "online": "QumDaq",
-    "weekly": "{day, select, mon {Hoch DaSjaj} tue {Hoch povjaj} wed {Hoch ghItlhjaj} thu {Hoch loghjaj} fri {Hoch buqjaj} sat {Hoch ghInjaj} sun {Hoch lojmItjaj} other {}}",
-    "whenTbd": "poH tu’lu’be’ ’ach"
+    "weekly": "{day, select, mon {Hoch DaSjaj} tue {Hoch povjaj} wed {Hoch ghItlhjaj} thu {Hoch loghjaj} fri {Hoch buqjaj} sat {Hoch ghInjaj} sun {Hoch lojmItjaj} other {}}"
   },
   "empty": {
     "noProducts": "DaH pagh tu’lu’ — chu’ chenmoH.",

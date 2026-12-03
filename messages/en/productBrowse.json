@@ -40,8 +40,7 @@
     "fullDisabled": "Full",
     "alreadyEnded": "Already over",
     "online": "Online",
-    "weekly": "{day, select, mon {Mondays} tue {Tuesdays} wed {Wednesdays} thu {Thursdays} fri {Fridays} sat {Saturdays} sun {Sundays} other {}}",
-    "whenTbd": "Times coming soon"
+    "weekly": "{day, select, mon {Mondays} tue {Tuesdays} wed {Wednesdays} thu {Thursdays} fri {Fridays} sat {Saturdays} sun {Sundays} other {}}"
   },
   "empty": {
     "noProducts": "Nothing here yet — new ones are on the way.",

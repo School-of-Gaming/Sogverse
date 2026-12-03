@@ -40,8 +40,7 @@
     "fullDisabled": "Complet",
     "alreadyEnded": "Déjà terminé",
     "online": "En ligne",
-    "weekly": "{day, select, mon {Le lundi} tue {Le mardi} wed {Le mercredi} thu {Le jeudi} fri {Le vendredi} sat {Le samedi} sun {Le dimanche} other {}}",
-    "whenTbd": "Horaires bientôt disponibles"
+    "weekly": "{day, select, mon {Le lundi} tue {Le mardi} wed {Le mercredi} thu {Le jeudi} fri {Le vendredi} sat {Le samedi} sun {Le dimanche} other {}}"
   },
   "empty": {
     "noProducts": "Rien ici pour l’instant — de nouvelles offres arrivent.",

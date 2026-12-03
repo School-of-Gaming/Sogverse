@@ -40,8 +40,7 @@
     "fullDisabled": "Fullt",
     "alreadyEnded": "Avslutat",
     "online": "Online",
-    "weekly": "{day, select, mon {Måndagar} tue {Tisdagar} wed {Onsdagar} thu {Torsdagar} fri {Fredagar} sat {Lördagar} sun {Söndagar} other {}}",
-    "whenTbd": "Tider kommer snart"
+    "weekly": "{day, select, mon {Måndagar} tue {Tisdagar} wed {Onsdagar} thu {Torsdagar} fri {Fredagar} sat {Lördagar} sun {Söndagar} other {}}"
   },
   "empty": {
     "noProducts": "Inget här ännu – nya är på väg.",
