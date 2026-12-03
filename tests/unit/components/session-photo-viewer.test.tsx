@@ -118,8 +118,9 @@ describe("the session photo viewer", () => {
     fireEvent.click(getByRole("button", { name: copy.next }));
     expect(queryByRole("dialog", { name: viewerLabel(2, 3) })).not.toBeNull();
 
-    // The ground around the picture does.
-    fireEvent.click(getByRole("dialog", { name: viewerLabel(2, 3) }));
+    // The ground around the picture does: the dark box filling the dialog.
+    const dialog = getByRole("dialog", { name: viewerLabel(2, 3) });
+    fireEvent.click(dialog.firstElementChild!);
     expect(queryByRole("dialog")).toBeNull();
   });
 

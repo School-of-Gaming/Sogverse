@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import Image from "next/image";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { Dialog } from "@/components/ui/dialog";
@@ -108,8 +108,6 @@ export function FullscreenImageViewer({
    */
   unoptimized?: boolean;
 }) {
-  const closeRef = useRef<HTMLButtonElement | null>(null);
-
   const count = images.length;
   // An index is a claim about a list that can change underneath it, and the one
   // thing this must never do is resolve to nothing while the overlay is up. A
@@ -124,17 +122,6 @@ export function FullscreenImageViewer({
   // dropped by the owner of the position, which is the only half that can.
   const image = index === null ? null : (images[index] ?? null);
   const open = image !== null;
-
-  // Focus the one control the overlay always owns as it opens. Without it a
-  // keyboard or screen-reader user stays parked on the thumbnail *behind* the
-  // overlay, with nothing announcing that anything happened. It deliberately
-  // does not re-run on a page — moving focus back to Close every time somebody
-  // pressed Next would take it off the button they are pressing. Where focus
-  // goes on the way back out is the gallery's business: it is the half that
-  // knows which thumbnail was pressed.
-  useEffect(() => {
-    if (open) closeRef.current?.focus();
-  }, [open]);
 
   // The arrows are the pointer's way through the set and these are the
   // keyboard's. On `document` rather than on the dialog box, because the box is
@@ -168,12 +155,10 @@ export function FullscreenImageViewer({
         if (!next) onClose();
       }}
       size="fullscreen"
+      aria-label={index === null ? undefined : labels.viewer(index + 1, count)}
     >
       {image !== null && index !== null && (
         <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={labels.viewer(index + 1, count)}
           onClick={onClose}
           // The dark ground the picture is read against — a second scrim over
           // the primitive's own, filling the whole box so a 16:9 screenshot on
@@ -213,8 +198,15 @@ export function FullscreenImageViewer({
             </>
           )}
 
+          {/* Focused as the overlay opens: the primitive would otherwise land
+              on the box itself, which a keyboard reader can do nothing with,
+              and Close is what they came in able to press. It mounts once per
+              opening — nothing above it is keyed and it survives paging — so
+              a page never pulls focus back here off the arrow being pressed.
+              On the way out the gallery returns focus to the pressed
+              thumbnail, and the primitive's restore leaves it there. */}
           <button
-            ref={closeRef}
+            autoFocus
             type="button"
             onClick={onClose}
             aria-label={labels.close}
