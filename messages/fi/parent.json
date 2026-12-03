@@ -32,7 +32,7 @@
       "moreOptions": "Lisää toimintoja: {product}"
     },
     "free": {
-      "title": "Perutaanko paikka?",
+      "title": "{child}: perutaanko paikka?",
       "titleSelf": "Perutko paikkasi?",
       "body": "{child} menettää paikkansa heti ({product}). Jos muutat mielesi, voit ilmoittautua uudelleen tavalliseen tapaan.",
       "bodySelf": "Menetät paikkasi heti ({product}). Jos muutat mielesi, voit ilmoittautua uudelleen tavalliseen tapaan.",
@@ -40,7 +40,7 @@
       "dismiss": "Pidä paikka"
     },
     "oneOff": {
-      "title": "Perutaanko paikka?",
+      "title": "{child}: perutaanko paikka?",
       "titleSelf": "Perutko paikkasi?",
       "body": "{child} menettää paikkansa heti ({product}). Peruminen ei palauta maksua automaattisesti. Jos haluat maksunpalautuksen, lähetä sähköpostia osoitteeseen {supportEmail}. Palautettava summa määräytyy peruutusehtojemme mukaan.",
       "bodySelf": "Menetät paikkasi heti ({product}). Peruminen ei palauta maksua automaattisesti. Jos haluat maksunpalautuksen, lähetä sähköpostia osoitteeseen {supportEmail}. Palautettava summa määräytyy peruutusehtojemme mukaan.",
@@ -48,7 +48,7 @@
       "dismiss": "Pidä paikka"
     },
     "monthly": {
-      "title": "Perutaanko paikka?",
+      "title": "{child}: perutaanko paikka?",
       "titleSelf": "Perutko paikkasi?",
       "body": "{child} jatkaa kerhossa ({product}) sen kuukauden loppuun, jonka olet jo maksanut. Vahvistat perumisen turvallisella laskutussivulla, jota maksupalvelumme Stripe ylläpitää.",
       "bodySelf": "Jatkat kerhossa ({product}) sen kuukauden loppuun, jonka olet jo maksanut. Vahvistat perumisen turvallisella laskutussivulla, jota maksupalvelumme Stripe ylläpitää.",
@@ -56,9 +56,9 @@
       "dismiss": "Pidä paikka"
     },
     "ending": {
-      "title": "Paikka päättyy {date}",
+      "title": "{child}: paikka päättyy {date}",
       "titleSelf": "Paikkasi päättyy {date}",
-      "body": "Olet jo perunut tämän paikan ({product}). Jos {child} haluaa sittenkin jatkaa, voit jatkaa jäsenyyttä laskutussivulla.",
+      "body": "Olet jo perunut paikan, joten {child} jää pois kerhosta ({product}). Jos {child} haluaa sittenkin jatkaa, voit jatkaa jäsenyyttä laskutussivulla.",
       "bodySelf": "Olet jo perunut paikkasi ({product}). Jos haluat sittenkin jatkaa, voit jatkaa jäsenyyttä laskutussivulla.",
       "confirm": "Siirry laskutukseen",
       "dismiss": "Sulje"
@@ -68,7 +68,7 @@
       "labelSelf": "Miksi lopetat?",
       "hint": "Ei pakollinen, mutta se auttaa meitä.",
       "dayOrTime": "Päivä tai kellonaika ei enää sovi",
-      "lostInterest": "Kiinnostus lopahti",
+      "lostInterest": "{child} ei ole enää kiinnostunut",
       "lostInterestSelf": "Kiinnostus lopahti",
       "notExpected": "Ei vastannut odotuksia",
       "notExpectedSelf": "Ei vastannut odotuksia",

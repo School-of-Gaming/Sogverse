@@ -249,44 +249,52 @@ function CancelEnrolmentBody({
 
       {asksWhy && (
         <div className="mt-6 space-y-6">
-          <Field
-            label={t(self ? "reason.labelSelf" : "reason.label")}
-            hint={t("reason.hint")}
-          >
-            {({ labelId, hintId }) => (
-              <div
-                role="radiogroup"
-                aria-labelledby={labelId}
-                aria-describedby={hintId}
-                className="flex flex-col gap-2"
-              >
-                {LEAVING_REASONS.map((value) => {
-                  const selected = reason === value;
-                  return (
-                    <label
-                      key={value}
-                      className={cn(
-                        "flex cursor-pointer items-center gap-3 rounded-md border border-border px-3 py-2.5 text-sm transition-colors",
-                        selected && "border-act",
-                        committing && "cursor-not-allowed opacity-50",
-                      )}
-                    >
-                      <input
-                        type="radio"
-                        name={reasonName}
-                        value={value}
-                        className="h-4 w-4 shrink-0 accent-act"
-                        checked={selected}
-                        disabled={committing}
-                        onChange={() => setReason(value)}
-                      />
-                      <span className="min-w-0 flex-1">
-                        {t(REASON_LABEL[value][self ? "self" : "child"], values)}
-                      </span>
-                    </label>
-                  );
-                })}
-              </div>
+          {/* The hint is a description of the question, so it sits under the
+              label rather than in the field's own hint slot below the options,
+              where a reader meets it only after choosing. */}
+          <Field label={t(self ? "reason.labelSelf" : "reason.label")}>
+            {({ labelId }) => (
+              <>
+                <p
+                  id={`${reasonName}-hint`}
+                  className="-mt-1.5 text-xs text-muted-foreground"
+                >
+                  {t("reason.hint")}
+                </p>
+                <div
+                  role="radiogroup"
+                  aria-labelledby={labelId}
+                  aria-describedby={`${reasonName}-hint`}
+                  className="flex flex-col gap-2"
+                >
+                  {LEAVING_REASONS.map((value) => {
+                    const selected = reason === value;
+                    return (
+                      <label
+                        key={value}
+                        className={cn(
+                          "flex cursor-pointer items-center gap-3 rounded-md border border-border px-3 py-2.5 text-sm transition-colors",
+                          selected && "border-act",
+                          committing && "cursor-not-allowed opacity-50",
+                        )}
+                      >
+                        <input
+                          type="radio"
+                          name={reasonName}
+                          value={value}
+                          className="h-4 w-4 shrink-0 accent-act"
+                          checked={selected}
+                          disabled={committing}
+                          onChange={() => setReason(value)}
+                        />
+                        <span className="min-w-0 flex-1">
+                          {t(REASON_LABEL[value][self ? "self" : "child"], values)}
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </>
             )}
           </Field>
 

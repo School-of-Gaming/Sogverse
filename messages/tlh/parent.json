@@ -58,7 +58,7 @@
     "ending": {
       "title": "{date}Daq rIn {child} quS",
       "titleSelf": "{date}Daq rIn quSlIj",
-      "body": "quS Dalonpu’. ({product}) Suvqa’ {child} DaneHchugh, Huch juHDaq longhach yIchoHHa’.",
+      "body": "{child} quS Dalonpu’. ({product}) Suvqa’ {child} DaneHchugh, Huch juHDaq longhach yIchoHHa’.",
       "bodySelf": "quSlIj Dalonpu’. ({product}) bISuvqa’ DaneHchugh, Huch juHDaq longhach yIchoHHa’.",
       "confirm": "Huch juHDaq yIjaH",
       "dismiss": "yImev"
@@ -68,7 +68,7 @@
       "labelSelf": "qatlh bImej?",
       "hint": "DaneHbe’chugh yIjangQo’. ’ach maQaH.",
       "dayOrTime": "jaj pagh rep mIl",
-      "lostInterest": "Qu’ luSaHbe’",
+      "lostInterest": "Qu’ SaHbe’ {child}",
       "lostInterestSelf": "Qu’ luSaHbe’",
       "notExpected": "wIpIHbe’pu’",
       "notExpectedSelf": "wIpIHbe’pu’",

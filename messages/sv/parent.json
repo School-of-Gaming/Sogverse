@@ -34,7 +34,7 @@
     "free": {
       "title": "Vill du avanmäla {child}?",
       "titleSelf": "Vill du avanmäla dig?",
-      "body": "{child} förlorar sin plats direkt ({product}). Om du ändrar dig kan du anmäla {child} igen på vanligt sätt.",
+      "body": "{child} förlorar sin plats direkt ({product}). Om du ändrar dig kan du göra en ny anmälan på vanligt sätt.",
       "bodySelf": "Du förlorar din plats direkt ({product}). Om du ändrar dig kan du anmäla dig igen på vanligt sätt.",
       "confirm": "Avanmäl",
       "dismiss": "Behåll platsen"
@@ -56,7 +56,7 @@
       "dismiss": "Behåll platsen"
     },
     "ending": {
-      "title": "Platsen tar slut {date}",
+      "title": "Platsen för {child} tar slut {date}",
       "titleSelf": "Din plats tar slut {date}",
       "body": "Du har redan sagt upp platsen för {child} i {product}. Om {child} ändå vill fortsätta kan du ångra uppsägningen på faktureringssidan.",
       "bodySelf": "Du har redan sagt upp din plats i {product}. Vill du ändå fortsätta kan du ångra uppsägningen på faktureringssidan.",
@@ -68,7 +68,7 @@
       "labelSelf": "Varför slutar du?",
       "hint": "Frivilligt, men det hjälper oss.",
       "dayOrTime": "Dagen eller tiden passar inte längre",
-      "lostInterest": "Intresset tog slut",
+      "lostInterest": "{child} tappade intresset",
       "lostInterestSelf": "Intresset tog slut",
       "notExpected": "Det motsvarade inte förväntningarna",
       "notExpectedSelf": "Det motsvarade inte förväntningarna",
