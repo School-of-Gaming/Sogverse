@@ -18,7 +18,6 @@ import {
 } from "./helpers";
 import { TEST_IDS, TEST_CREDENTIALS } from "./constants";
 import {
-  createScheduleSlot,
   createTestProduct,
   deleteTestProducts,
   eraseParticipations,
@@ -55,8 +54,9 @@ import { seedAssignment } from "./assignment-helpers";
  *                   active seats, and a schedule slot placed so its session
  *                   window is OPEN while this file runs. ADMIN is a member of
  *                   every group by role; CUSTOMER_2 is the stranger.
- *   PRODUCT_SILENT— one group with no schedule slots at all, so
- *                   `ensure_chat_channel` has no window to find.
+ *   PRODUCT_SILENT— one group, on a product whose one slot falls three
+ *                   weekdays away from today, so `ensure_chat_channel` has no
+ *                   window open to find.
  *
  * One channel is materialized by the RPC; a second, EXPIRED one is fabricated
  * through the service-role client, because the read bound it exists to prove is
@@ -191,14 +191,6 @@ describe("chat RPCs", () => {
     // product's term, and the helper's default start is tomorrow.
     const dbClock = await dbNow();
     const weekAgo = new Date(dbClock.getTime() - 7 * 86_400_000).toISOString().slice(0, 10);
-    for (const id of ALL_PRODUCTS) {
-      await createTestProduct(admin, {
-        id,
-        seatCount: 50,
-        timezone: "UTC",
-        startDate: weekAgo,
-      });
-    }
 
     // A slot whose window is open RIGHT NOW: the session started ten minutes
     // ago by the database's clock and runs an hour, so `ensure_chat_channel` finds it however long this
@@ -207,12 +199,24 @@ describe("chat RPCs", () => {
     // midnight the slot lands on yesterday's weekday, and the session is
     // yesterday's, still running.
     const sessionStart = new Date(dbClock.getTime() - 10 * 60_000);
-    await createScheduleSlot(admin, PRODUCT_LIVE, {
-      // schedule_slots.weekday is 0 = Monday; getUTCDay() is 0 = Sunday.
-      weekday: (sessionStart.getUTCDay() + 6) % 7,
-      startTime: `${pad(sessionStart.getUTCHours())}:${pad(sessionStart.getUTCMinutes())}`,
-      durationMinutes: 60,
-    });
+    // schedule_slots.weekday is 0 = Monday; getUTCDay() is 0 = Sunday.
+    const liveWeekday = (sessionStart.getUTCDay() + 6) % 7;
+    const startTime = `${pad(sessionStart.getUTCHours())}:${pad(sessionStart.getUTCMinutes())}`;
+    // Every product has a slot, so the silent one's is placed where no window
+    // can be open while this file runs: three weekdays from the live one.
+    const weekdays = [
+      [PRODUCT_LIVE, liveWeekday],
+      [PRODUCT_SILENT, (liveWeekday + 3) % 7],
+    ] as const;
+    for (const [id, weekday] of weekdays) {
+      await createTestProduct(admin, {
+        id,
+        seatCount: 50,
+        timezone: "UTC",
+        startDate: weekAgo,
+        slots: [{ weekday, startTime, durationMinutes: 60 }],
+      });
+    }
 
     const live = ok(
       await adminAuth.rpc("apply_group_changes", {

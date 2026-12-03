@@ -13,6 +13,7 @@ import { SENDER_NAME, SUPPORT_EMAIL } from "@/lib/constants/brand";
 import { VOICE_CONFIG } from "@/lib/constants/voice";
 import type { PlannedSession } from "@/lib/planned-sessions";
 import { gamersAttendSite, hasVoiceRoom } from "@/lib/products/delivery-mode";
+import type { ScheduleSlots } from "@/lib/products/format-product-schedule";
 import type { DeliveryMode, ProductType } from "@/types";
 import type { EmailTranslator } from "./translator";
 
@@ -81,7 +82,7 @@ export interface ProductConfirmationInvitationInput {
   /** Product-local `YYYY-MM-DD`, or `null` on an open-ended run. */
   endDate: string | null;
   /** The weekly slots: the rule's shape, never its dates. */
-  slots: readonly InvitationSlot[];
+  slots: ScheduleSlots<InvitationSlot>;
   /**
    * The product's planned sessions over `invitationPlanWindow`'s span, soonest
    * first, exactly as the database plans them. Every date the document states
@@ -207,21 +208,17 @@ function faceOf(
  * product's start only for a seat taken before the run begins: a family joining
  * a club mid-term starts at the next session. An event is one session on one
  * day, so it is that session — the earliest, should its day carry two — and an
- * event whose session has begun has none. No slots, or nothing planned ahead,
- * is `null` too.
+ * event whose session has begun has none. Nothing planned ahead is `null` too.
  */
 export function firstSessionAhead({
-  slots,
   productType,
   plannedSessions,
   now,
 }: {
-  slots: readonly InvitationSlot[];
   productType: ProductType;
   plannedSessions: readonly InvitationPlannedSession[];
   now: Date;
 }): InvitationPlannedSession | null {
-  if (slots.length === 0) return null;
   if (productType === "event") {
     const session = plannedSessions.at(0);
     return session === undefined || session.startsAt.getTime() < now.getTime()
@@ -268,7 +265,7 @@ interface ResolvedSchedule {
  * plan's, and the plan is read without them.
  *
  * Four shapes answer `null`, and each of them is a real product rather than a
- * fault: no slots or no planned session still ahead, an event whose one
+ * fault: no planned session still ahead, an event whose one
  * session has begun, two different sessions on one weekday, and the one shape
  * RFC 5545 cannot express under a single identifier — a mixed-time run with no
  * last day. The caller sends the plain mail for all of them.
@@ -281,14 +278,14 @@ function resolveSchedule({
   plannedSessions,
   now,
 }: {
-  slots: readonly InvitationSlot[];
+  slots: ScheduleSlots<InvitationSlot>;
   productType: ProductType;
   endDate: string | null;
   timezone: string;
   plannedSessions: readonly InvitationPlannedSession[];
   now: Date;
 }): ResolvedSchedule | null {
-  const first = firstSessionAhead({ slots, productType, plannedSessions, now });
+  const first = firstSessionAhead({ productType, plannedSessions, now });
   if (first === null) return null;
 
   if (productType === "event") {
@@ -541,8 +538,8 @@ function descriptionOf({
  * calendar object at all.
  *
  * **`null` is silence, not an error.** Every shape behind it is a product a
- * family can legitimately sign up to — one with no schedule yet, one that has
- * finished, a waitlist join with no seat behind it, one whose stored zone this
+ * family can legitimately sign up to — one that has finished, a waitlist join
+ * with no seat behind it, one whose stored zone this
  * build ships no transition rules for — and the mail those families get is the
  * mail this feature replaced, with nothing attached and no session-times
  * section. A confirmation that failed because a calendar could not be composed

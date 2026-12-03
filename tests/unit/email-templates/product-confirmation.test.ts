@@ -45,7 +45,7 @@ const NOW = new Date("2027-01-04T08:00:00Z");
 /**
  * A schedule that composes a real invitation, for the cases that are about the
  * invitation. Everything else runs with `invitation: null`, which is the mail a
- * waitlist join gets and the mail a product with no schedule gets.
+ * waitlist join gets.
  */
 const SCHEDULE: ProductConfirmationInvitationInput = {
   participationId: PARTICIPATION_ID,
@@ -683,9 +683,6 @@ describe("buildProductConfirmationEmail", () => {
       expect(render({ invitation: { ...FUTURE_START, plannedSessions: [] } })).not.toContain(
         "first session is on",
       );
-      expect(render({ invitation: { ...FUTURE_START, slots: [] } })).not.toContain(
-        "first session is on",
-      );
     });
 
     it("states the same bullet, unescaped, in the text twin", () => {
@@ -984,7 +981,7 @@ describe("the calendar invitation", () => {
    * entry however complete the product's schedule is — the resolver refuses it
    * before the composer is asked.
    */
-  it("composes nothing for a waitlist join, schedule or no schedule", () => {
+  it("composes nothing for a waitlist join, whatever the schedule", () => {
     const content = resolve({
       mode: "waitlist",
       priceAmount: null,

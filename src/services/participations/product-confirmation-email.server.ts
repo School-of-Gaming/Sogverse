@@ -28,7 +28,10 @@ import { resolveRequiredTranslation } from "@/lib/i18n/resolve-translation";
 import { localizedLocationName } from "@/lib/locations/localized-name";
 import { plannedSessionRows, type PlannedSession } from "@/lib/planned-sessions";
 import { formatProductLocation } from "@/lib/products/format-product-location";
-import { requireScheduleSlots } from "@/lib/products/format-product-schedule";
+import {
+  mapScheduleSlots,
+  requireScheduleSlots,
+} from "@/lib/products/format-product-schedule";
 import {
   holidayBreakLines,
   holidayBreaksSpan,
@@ -434,7 +437,8 @@ async function send({
             timezone: product.timezone,
             endDate: product.end_date,
             plannedSessions,
-            slots: slots.map(
+            slots: mapScheduleSlots(
+              slots,
               (slot): InvitationSlot => ({
                 weekday: slot.weekday,
                 // `time without time zone` comes back as `HH:MM:SS`.

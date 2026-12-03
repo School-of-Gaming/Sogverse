@@ -242,8 +242,7 @@ export interface ProductConfirmationEmailOptions {
    * that yields no calendar object: a place in a queue is not a seat, and an
    * entry in somebody's calendar for sessions they may never attend would be
    * the wrong promise. Everything else hands the schedule over and lets the
-   * composer decide, which is where the "product has no slots yet" and "product
-   * is over" answers are made.
+   * composer decide, which is where the "product is over" answer is made.
    */
   invitation: ProductConfirmationInvitationInput | null;
   /**
@@ -387,7 +386,7 @@ export function resolveProductConfirmation(
  * weekday.
  *
  * `null` on a waitlist join and wherever no invitation input was handed over,
- * and where the plan has nothing ahead — no slots, or a product that is over.
+ * and where the plan has nothing ahead, on a product that is over.
  * A planned session always carries a clock face, so there is no date-only form.
  *
  * In the product's own zone with its short name always beside the time, as the

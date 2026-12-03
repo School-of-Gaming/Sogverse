@@ -10,11 +10,11 @@ import type { ProductType } from "@/types";
 //
 // The range string itself (separator, single-date collapse, UTC pinning) is
 // `formatDateRange`'s job; this helper only adds the club gate. Returns `null`
-// for a non-club or a club with no start date.
+// for a non-club.
 export function formatClubTermDates(
   product: {
     product_type: ProductType;
-    start_date: string | null;
+    start_date: string;
     end_date: string | null;
   },
   locale: string,
@@ -25,7 +25,6 @@ export function formatClubTermDates(
   ) {
     return null;
   }
-  if (!product.start_date) return null;
   return formatDateRange(product.start_date, product.end_date, locale);
 }
 

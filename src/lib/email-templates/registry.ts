@@ -1072,8 +1072,7 @@ const seatOfferStaffParamsSchema = z.object({
   contactName: z.string().min(1),
   contactEmail: z.string().email(),
   productName: z.string().min(1),
-  /** Empty means "this product has no schedule", which drops the row. */
-  productSchedule: z.string().nullable(),
+  productSchedule: z.string().min(1),
   offeredAt: z.string().min(1),
   adminProductUrl: z.string().url(),
 });
@@ -1082,16 +1081,6 @@ const seatOfferStaffParamsSchema = z.object({
 function resolveSeatOffer(params: Record<string, string>): TemplateParams {
   const { seat, ...rest } = params;
   return { ...rest, isSelfSeat: seat === "self" };
-}
-
-/**
- * An untouched text field posts its placeholder, so the no-schedule variant is
- * reached by typing the token — the same rule the confirmation's fields follow;
- * see `FORM_NONE_TOKEN`.
- */
-function resolveSeatOfferStaff(params: Record<string, string>): TemplateParams {
-  const { productSchedule, ...rest } = params;
-  return { ...rest, productSchedule: noneOrText(productSchedule) };
 }
 
 const SEAT_OFFER_STAFF_REASON_LABELS: Record<
@@ -1921,7 +1910,7 @@ export const templateRegistry: Record<string, TemplateDefinition> = {
       { key: "productName", label: "Product Name", placeholder: "Minecraft 101" },
       {
         key: "productSchedule",
-        label: `Schedule line (\`${FORM_NONE_TOKEN}\` for none)`,
+        label: "Schedule line",
         placeholder: "Tue 16:00, Thu 16:00 (Europe/Helsinki)",
       },
       {
@@ -1941,7 +1930,6 @@ export const templateRegistry: Record<string, TemplateDefinition> = {
     schema: seatOfferStaffParamsSchema,
     build: (p, t, locale) => buildSeatOfferStaffEmail(t, locale, p),
     subject: (p, t) => seatOfferStaffSubject(t, p),
-    resolveParams: resolveSeatOfferStaff,
     // No `replyTo` override, and that is the accurate answer rather than an
     // omission: the live send replies to the support inbox, which is what the
     // default here already produces. It used to point at the family, back when

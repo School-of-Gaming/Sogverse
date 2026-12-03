@@ -106,15 +106,6 @@ session is recording one that ran. This is the one place the invoice is delibera
 smaller than the stored evidence would make it, and the direction is the point — a total
 that is short is a question somebody asks, and a total that is long is one nobody does.
 
-**A club with no weekly slots has nothing planned, and renders without a schedule
-line at all.** It is a shape production has and staging did not — a club whose schedule was
-never filled in, or emptied after the term began — and it reaches the invoice on the
-strength of its stored rows alone. Nothing about it is exceptional: it has no planned
-dates, so nothing is due beyond its rows and nothing bills unrecorded, and its schedule
-column is simply empty rather than printing a weekly cadence it does not have. What it must
-never do is fail: one such club would otherwise take the whole month's invoice down with it, so the
-build is required to survive every document the wire contract accepts.
-
 **The term is the whole of the "had it begun" rule**: the plan is clipped to it, so a term
 that starts after the month being invoiced plans nothing there without a second test for it.
 

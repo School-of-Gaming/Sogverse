@@ -36,7 +36,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /** The product columns the list is decided from. */
 export interface HolidayBreaksProduct {
   product_type: ProductType;
-  start_date: string | null;
+  start_date: string;
+  /** Null only on a consumer club, whose run is open-ended. */
   end_date: string | null;
   timezone: string;
 }
@@ -66,10 +67,7 @@ export function holidayBreaksSpan(
     return { from: today, to: addDays(today, OPEN_ENDED_HORIZON_DAYS) };
   }
   if (product.end_date < today) return null;
-  const from =
-    product.start_date !== null && product.start_date > today
-      ? product.start_date
-      : today;
+  const from = product.start_date > today ? product.start_date : today;
   return { from, to: product.end_date };
 }
 

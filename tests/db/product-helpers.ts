@@ -179,8 +179,8 @@ import { callServiceRoleRpcRaw, dbNow, dbTime } from "./helpers";
  *   7e1-7e2        chat-rpcs.test.ts (7e1 is the club whose schedule slot is
  *                  placed so its session window is OPEN while the file runs —
  *                  which is what lets ensure_chat_channel find one — and 7e2 is
- *                  its opposite: a club with NO schedule slot at all, so the
- *                  window search has nothing to find and the refusal is about
+ *                  its opposite: a club whose one slot is three weekdays away,
+ *                  so the window search has nothing to find and the refusal is about
  *                  the search rather than about membership. One product cannot
  *                  hold both answers)
  *   7e3            chat-image-storage.test.ts (one club, shaped like 7e1 — a

@@ -90,8 +90,8 @@ export interface FamilyEnrollmentSummary {
    * **The end travels, not an is-it-open boolean**, because the card holds the
    * live clock and the summary does not: a window closing while a page is open
    * has to close on the card too. `null` means no end — a seat nobody has been
-   * placed in yet, or a product with nothing on its schedule — and there the
-   * offer stands until the family says they are ready.
+   * placed in yet, or a run with no session left ahead — and there the offer
+   * stands until the family says they are ready.
    */
   prepWindowEnd: Date | null;
   /**
@@ -269,10 +269,9 @@ export const TOPIC_PREP_WINDOW_SESSIONS = 2;
  * - exactly one ahead → the end of that one, which is what a single-afternoon
  *   event has and all it could ever have;
  * - none ahead → **`null`, meaning no end at all.** A seat nobody has been
- *   placed in yet and a product with nothing on its schedule both land here,
- *   and both are a family with the whole setup ahead of them and no date to
- *   measure it against. Closing the offer on them would withhold the guide from
- *   precisely the reader it is written for.
+ *   placed in yet lands here, a family with the whole setup ahead of them and
+ *   no date to measure it against. Closing the offer on them would withhold
+ *   the guide from precisely the reader it is written for.
  *
  * Takes the occurrences rather than fetching them, so the same rule serves the
  * live roll-up and a fixture. They are expected soonest-first, which is the

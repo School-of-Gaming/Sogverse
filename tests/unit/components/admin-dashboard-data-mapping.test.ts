@@ -58,7 +58,7 @@ function scheduleProduct(
     product_type: "consumer_club" as const,
     translations: [{ locale: "en", name: `Product ${overrides.id}` }],
     timezone: HELSINKI,
-    start_date: "2026-08-10" as string | null,
+    start_date: "2026-08-10",
     end_date: null as string | null,
     seat_count: 12 as number | null,
     active_count: 9,
@@ -74,24 +74,20 @@ function scheduleProduct(
   const productToday = formatInTimeZone(now, product.timezone, "yyyy-MM-dd");
   const windowStart = addCalendarDays(productToday, -30);
   const windowLast = addCalendarDays(addCalendarMonths(productToday, 4), -1);
-  const plan =
-    product.start_date === null
-      ? []
-      : planSessions({
-          timezone: product.timezone,
-          slots: product.schedule_slots.map((slot) => ({
-            weekday: slot.weekday,
-            startTime: slot.start_time,
-            durationMinutes: slot.duration_minutes,
-          })),
-          startDate:
-            product.start_date > windowStart ? product.start_date : windowStart,
-          endDate:
-            product.end_date !== null && product.end_date < windowLast
-              ? product.end_date
-              : windowLast,
-          now,
-        });
+  const plan = planSessions({
+    timezone: product.timezone,
+    slots: product.schedule_slots.map((slot) => ({
+      weekday: slot.weekday,
+      startTime: slot.start_time,
+      durationMinutes: slot.duration_minutes,
+    })),
+    startDate: product.start_date > windowStart ? product.start_date : windowStart,
+    endDate:
+      product.end_date !== null && product.end_date < windowLast
+        ? product.end_date
+        : windowLast,
+    now,
+  });
 
   return {
     ...product,
@@ -273,18 +269,6 @@ describe("resolving a week's sessions", () => {
 
     expect(week(data, "2026-08-17").chips).toHaveLength(0);
     expect(week(data, "2026-09-07").chips).toHaveLength(1);
-  });
-
-  it("resolves nothing for a product with no first day", () => {
-    const data = build(
-      snapshot({
-        schedule_products: [
-          scheduleProduct({ id: "club", start_date: null }),
-        ],
-      }),
-    );
-
-    expect(data.weeks.every((entry) => entry.chips.length === 0)).toBe(true);
   });
 
   it("marks a chip when its product is in the attention queue, and only then", () => {

@@ -584,9 +584,7 @@ function rowText(club: InvoiceClub): string {
     .filter((part): part is string => part !== null && part.trim() !== "")
     .map(stripZeroWidth);
 
-  const line = names.join(" - ");
-  const schedule = club.compactSchedule;
-  return schedule === null ? line : `${line} ${stripZeroWidth(schedule)}`;
+  return `${names.join(" - ")} ${stripZeroWidth(club.compactSchedule)}`;
 }
 
 /**

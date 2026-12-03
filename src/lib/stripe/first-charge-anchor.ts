@@ -86,8 +86,8 @@ export function productLocalStartInstant(
  * The instant Stripe should raise the first invoice on, or `null` when billing
  * should start immediately (today's behaviour, unchanged).
  *
- * Returns `null` for a product with no start date and for one starting in the
- * past, now, or inside the next hour — a stale date or a launch-day club is
+ * Returns `null` for a product starting in the past, now, or inside the next
+ * hour — a stale date or a launch-day club is
  * charged at checkout, which is exactly what happens without an anchor, and the
  * hour is the floor that keeps an anchor from expiring inside the Checkout
  * Session's own lifetime (see `MIN_ANCHOR_LEAD_MS`).
@@ -99,12 +99,10 @@ export function productLocalStartInstant(
  * can never reject it, so no per-purchase error path exists.
  */
 export function firstChargeAnchor(
-  startDate: string | null,
+  startDate: string,
   timezone: string,
   now: Date,
 ): Date | null {
-  if (!startDate) return null;
-
   const startMs = productLocalStartInstant(startDate, timezone).getTime();
   // A malformed stored date parses to NaN; treat it as "no deferral" rather
   // than sending Stripe a nonsense anchor.
@@ -156,16 +154,13 @@ export function isFirstChargeAtProductStart(
  */
 export function formatFirstChargeDate(
   chargeAt: Date | string,
-  startDate: string | null,
+  startDate: string,
   timezone: string,
   locale: string,
   viewerTimezone: string,
 ): string {
   const instant = typeof chargeAt === "string" ? new Date(chargeAt) : chargeAt;
-  if (
-    startDate !== null &&
-    isFirstChargeAtProductStart(instant, startDate, timezone)
-  ) {
+  if (isFirstChargeAtProductStart(instant, startDate, timezone)) {
     return formatDateOnly(startDate, locale);
   }
   return formatDate(instant, locale, {
