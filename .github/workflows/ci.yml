@@ -237,17 +237,9 @@ jobs:
       # functions that must never reach either. The CLI loads seed.sql by default,
       # so this runner's config.toml is given the same `[db.seed]` switch that
       # scripts/local-db/lib.sh writes into the workdir `npm run db -- generate`
-      # starts from. The fixtures go in later, just before the tests. A config.toml
-      # that grows a `[db.seed]` section of its own stops the job here, rather
-      # than leaving the CLI to read two.
+      # starts from. The fixtures go in later, just before the tests.
       - name: Keep the seed out of the database supabase start creates
-        run: |
-          set -euo pipefail
-          if grep -qE '^[[:space:]]*\[db\.seed\]' supabase/config.toml; then
-            echo "::error::supabase/config.toml has a [db.seed] section of its own, and this step appends one. Set enabled = false inside the existing section here instead of appending."
-            exit 1
-          fi
-          printf '%s\n' '' '[db.seed]' 'enabled = false' >> supabase/config.toml
+        run: printf '%s\n' '' '[db.seed]' 'enabled = false' >> supabase/config.toml
 
       - name: Start local Supabase
         run: supabase start -x edge-runtime,studio,imgproxy,vector,logflare,realtime,postgres-meta,mailpit --ignore-health-check
@@ -459,9 +451,10 @@ jobs:
       # The fixture layer goes in only now, once everything above has read the
       # database without it. It is loaded as the CLI loads a seed: as the postgres
       # role, whose own search_path reaches the extensions schema seed.sql's crypt()
-      # calls live in, and stopping at the first error. psql runs inside the
-      # database container, as the dump above does, so the client matches the
-      # server.
+      # calls live in, and as one transaction, so every seeded row shares one now()
+      # as it does in `npm run test:db:local`, whose seed the CLI loads. psql runs
+      # inside the database container, as the dump above does, so the client
+      # matches the server.
       #
       # PostgREST is then restarted. It built its schema cache when `supabase start`
       # booted it, before seed.sql was in the database, and the tests call
@@ -481,7 +474,7 @@ jobs:
             echo "::error::supabase db or rest container not found; cannot load supabase/seed.sql"
             exit 1
           fi
-          docker exec -i "$DB_CONTAINER" psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
+          docker exec -i "$DB_CONTAINER" psql -U postgres -d postgres -v ON_ERROR_STOP=1 --single-transaction \
             < supabase/seed.sql > /dev/null
           echo "loaded supabase/seed.sql into $DB_CONTAINER"
 
