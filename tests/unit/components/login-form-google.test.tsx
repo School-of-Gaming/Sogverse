@@ -12,13 +12,14 @@ import { mockSupabaseClient } from "../../setup";
  * reaches for rather than about wording in `messages/`.
  */
 
+let pageLocale = "en";
 vi.mock("next-intl", () => ({
   useTranslations: () => {
     const t = (key: string) => key;
     t.rich = (key: string) => key;
     return t;
   },
-  useLocale: () => "en",
+  useLocale: () => pageLocale,
 }));
 
 vi.mock("@/providers", () => ({
@@ -64,6 +65,7 @@ function redirectTo(): URL {
 beforeEach(() => {
   vi.clearAllMocks();
   safeRedirect = null;
+  pageLocale = "en";
   // Supabase navigates away on success, so the promise's value is never
   // read; a pending redirect is what the page sees.
   signInWithOAuth.mockResolvedValue({
@@ -101,6 +103,21 @@ describe("the login form's Google button", () => {
     expect(target.pathname).toBe("/api/auth/callback");
     // No safe `?redirect=`, so the callback routes by role.
     expect(target.searchParams.has("next")).toBe(false);
+    // A sign-in that finds no account sets out to create a parent's.
+    expect(target.searchParams.get("as")).toBe("parent");
+  });
+
+  // A Google sign-in from the Finnish login page that finds no account must
+  // show the sign-up page in Finnish, whatever the browser's own language.
+  it("carries the page's language", async () => {
+    pageLocale = "fi";
+    render(<LoginForm redirect={null} />);
+
+    await act(async () => {
+      fireEvent.click(googleButton());
+    });
+
+    expect(redirectTo().searchParams.get("locale")).toBe("fi");
   });
 
   it("stays disabled after the press, and holds the password submit too", async () => {
@@ -146,6 +163,16 @@ describe("a failed Google sign-in bounced back to /login", () => {
     render(<LoginForm redirect={null} oauthError="google_gamer" />);
 
     expect(screen.getByText("login.errors.googleGamer")).toBeTruthy();
+  });
+
+  it.each([
+    ["oauth_no_email", "login.errors.oauthNoEmail"],
+    ["sign_up_retry", "login.errors.signUpRetry"],
+    ["sign_up_expired", "login.errors.signUpExpired"],
+  ] as const)("shows %s as its own sentence", (code, key) => {
+    render(<LoginForm redirect={null} oauthError={code} />);
+
+    expect(screen.getByText(key)).toBeTruthy();
   });
 
   it("shows nothing without a code", () => {

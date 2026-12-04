@@ -1,7 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
   completeRegistrationQuery,
-  readCompleteRegistrationTarget,
   resolveCompleteRegistrationIntent,
   resolveSafeRedirect,
 } from "@/lib/navigation/post-auth-redirect";
@@ -134,92 +133,15 @@ describe("resolveSafeRedirect", () => {
 });
 
 /**
- * **The finish page is admitted only when the caller asks for it.** The OAuth
- * callback does, because the register pages' Google buttons send it as their
- * `next`; the login form's `?redirect=` never does, so a crafted link cannot
- * route a password sign-in there.
+ * **Neither page an account is finished or created on is a destination.** A
+ * sign-in lands on a page the reader set out for; the sign-up page is reached
+ * only from the OAuth callback, which names it itself.
  */
-describe("resolveSafeRedirect with the finish page allowed", () => {
-  const allow = { allowCompleteRegistration: true };
-
-  it("is refused by default", () => {
+describe("resolveSafeRedirect and the account pages", () => {
+  it("refuses the finish page and the sign-up page", () => {
     expect(resolveSafeRedirect("/en/complete-registration")).toBe(null);
-  });
-
-  it("is admitted, locale prefix and all, when allowed", () => {
-    expect(resolveSafeRedirect("/fi/complete-registration", allow)).toBe(
-      "/fi/complete-registration",
-    );
-    expect(
-      resolveSafeRedirect("/sv/complete-registration?as=gedu", allow),
-    ).toBe("/sv/complete-registration?as=gedu");
-  });
-
-  it("does not widen the allowlist to anything else", () => {
-    expect(resolveSafeRedirect("/admin", allow)).toBe(null);
-    expect(resolveSafeRedirect("/complete-registration/../admin", allow)).toBe(
-      null,
-    );
-    expect(resolveSafeRedirect("/shop/abc-123", allow)).toBe("/shop/abc-123");
-  });
-});
-
-describe("readCompleteRegistrationTarget", () => {
-  it("splits the raw pathname from the variant it asked for", () => {
-    expect(readCompleteRegistrationTarget("/fr/complete-registration")).toEqual(
-      {
-        pathname: "/fr/complete-registration",
-        asGedu: null,
-        redirect: null,
-      },
-    );
-    expect(
-      readCompleteRegistrationTarget("/fi/complete-registration?as=gedu&x=1"),
-    ).toEqual({
-      pathname: "/fi/complete-registration",
-      asGedu: true,
-      redirect: null,
-    });
-    expect(
-      readCompleteRegistrationTarget("/complete-registration?as=parent"),
-    ).toMatchObject({ asGedu: false });
-    expect(
-      readCompleteRegistrationTarget("/complete-registration?as=admin"),
-    ).toMatchObject({ asGedu: null });
-  });
-
-  it("carries no attribution an old address still holds", () => {
-    expect(
-      readCompleteRegistrationTarget("/complete-registration?utm_source=Lynx"),
-    ).toEqual({
-      pathname: "/complete-registration",
-      asGedu: null,
-      redirect: null,
-    });
-  });
-
-  it("reads the product page through the post-auth allowlist", () => {
-    expect(
-      readCompleteRegistrationTarget(
-        `/complete-registration?redirect=${encodeURIComponent("/fi/kauppa/abc-123")}`,
-      ),
-    ).toMatchObject({ redirect: "/fi/kauppa/abc-123" });
-    for (const unsafe of [
-      "/admin",
-      "//evil.example/shop/abc",
-      "/shop/../admin",
-      "/complete-registration",
-    ]) {
-      expect(
-        readCompleteRegistrationTarget(
-          `/complete-registration?redirect=${encodeURIComponent(unsafe)}`,
-        ),
-      ).toMatchObject({ redirect: null });
-    }
-  });
-
-  it("is null for any other page", () => {
-    expect(readCompleteRegistrationTarget("/shop/abc-123")).toBe(null);
+    expect(resolveSafeRedirect("/fi/complete-registration?as=gedu")).toBe(null);
+    expect(resolveSafeRedirect("/fi/sign-up")).toBe(null);
   });
 });
 

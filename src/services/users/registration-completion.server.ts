@@ -1,7 +1,8 @@
 import "server-only";
 
-import type { SupabaseClient, UserIdentity } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { parseConsentCookieHeader } from "@/lib/consent";
+import { hasProviderVerifiedAddress } from "@/lib/provider-identity.server";
 import {
   UTM_FIELDS,
   UTM_QUERY_PARAMS,
@@ -20,8 +21,7 @@ import type { Database } from "@/types/database.types";
 
 /**
  * Whether the identity provider that created this account vouched for the
- * address the profile holds: a `google` identity reporting its email verified,
- * and that email being the profile's own, compared case-insensitively.
+ * address the profile holds (`hasProviderVerifiedAddress`).
  *
  * A failed lookup answers `false` — the account is then mailed a verification
  * link it did not strictly need, which is the safe direction to be wrong in.
@@ -36,28 +36,7 @@ export async function isEmailVerifiedByGoogle(
     console.error("[registration-completion] could not read the auth user", error);
     return false;
   }
-  return hasGoogleVerifiedAddress(data.user.identities, profileEmail);
-}
-
-/**
- * The comparison itself, over identities already in hand: a `google` identity
- * that reports its email verified, the email being `profileEmail`, compared
- * case-insensitively. The OAuth callback asks this of the user its code
- * exchange returned, so it needs no second read.
- */
-export function hasGoogleVerifiedAddress(
-  identities: readonly UserIdentity[] | undefined,
-  profileEmail: string,
-): boolean {
-  const google = (identities ?? []).find(
-    (identity) => identity.provider === "google",
-  );
-  const identityData: Record<string, unknown> = google?.identity_data ?? {};
-  return (
-    identityData.email_verified === true &&
-    typeof identityData.email === "string" &&
-    identityData.email.toLowerCase() === profileEmail.toLowerCase()
-  );
+  return hasProviderVerifiedAddress(data.user.identities, profileEmail);
 }
 
 /**

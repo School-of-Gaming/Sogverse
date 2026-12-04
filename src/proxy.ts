@@ -20,7 +20,6 @@ import {
   normalizeExternalPath,
 } from "@/lib/navigation/locale-path";
 import { PIN_COOKIE_NAME, isPinTokenValid } from "@/lib/pin-session";
-import { COMPLETE_REGISTRATION_GEDU_QUERY } from "@/lib/navigation/post-auth-redirect";
 import { CONSENT_COOKIE_NAME, parseConsentCookie } from "@/lib/consent";
 import { AD_SCRIPTS_HEADER, mayCarryAdScripts } from "@/lib/ad-tracking-scope";
 import { GOOGLE_COUNTRY_HOSTS } from "@/lib/google-country-hosts";
@@ -112,11 +111,6 @@ function isNonPagePath(pathname: string): boolean {
 // case rather than the edge one: the parent presses the button while unlocked,
 // then opens the mail an hour later, or on their phone, where the session has
 // re-locked or never existed.
-//
-// `completeRegistration` is exempt because the account it is for owes its
-// registration and so has no PIN yet — the unlock gate would be asking for
-// four digits that do not exist. The page creates no PIN; it sends a visitor
-// who has already registered on to where their role belongs.
 function isPinExemptPath(pathname: string, isAuthRoute: boolean): boolean {
   if (isNonPagePath(pathname) || isAuthRoute) return true;
   const exempt = [
@@ -127,7 +121,6 @@ function isPinExemptPath(pathname: string, isAuthRoute: boolean): boolean {
     ROUTES.seatOffer,
     ROUTES.forgotPassword,
     ROUTES.resetPassword,
-    ROUTES.completeRegistration,
   ];
   return exempt.some((route) => pathname === route || pathname.startsWith(`${route}/`));
 }
@@ -197,7 +190,7 @@ const PUBLIC_ROUTES = [ROUTES.home, ROUTES.shop, ROUTES.schools, ROUTES.about, R
 const AUTH_REQUIRED_VOICE_PREFIX = ROUTES.voice.groupSessionPrefix;
 
 // Routes for authentication (login, register, etc.)
-const AUTH_ROUTES = [ROUTES.login, ROUTES.register, ROUTES.registerGedu];
+const AUTH_ROUTES = [ROUTES.login, ROUTES.register, ROUTES.registerGedu, ROUTES.signUp];
 
 // The crawlers that fetch a pasted link to draw its preview card, matched on the
 // token each one's User-Agent carries: Slack, WhatsApp, Discord, Telegram, Meta's
@@ -552,7 +545,9 @@ export async function proxy(request: NextRequest) {
   // the expiry margin — writing new cookies via the handler above — so the
   // proxy remains the single token-refresh point. See docs/architecture/performance.md.
   const { data: claimsData } = await supabase.auth.getClaims();
-  const userId = claimsData?.claims.sub ?? null;
+  // `let`: a session with no profile behind it counts as signed out, which the
+  // role lookup below only finds out once it has asked.
+  let userId = claimsData?.claims.sub ?? null;
   const sessionId = claimsData?.claims.session_id ?? null;
 
   // Resolved further down, once the ladder has run; declared here because
@@ -721,43 +716,25 @@ export async function proxy(request: NextRequest) {
     } else {
       const { data: profile, error: profileError } = await supabase
         .from("profiles")
-        .select("role, registration_completed_at")
+        .select("role")
         .eq("id", userId)
-        .single();
-      if (!profileError) userRole = profile.role;
+        .maybeSingle();
+      if (!profileError && profile) userRole = profile.role;
 
-      // Registration gate: an account created through Google owes its name,
-      // the terms and the consents until the finish page has them, and it is
-      // sent there from every protected page. Only a customer can owe — every
-      // account is born one, and completing is what promotes a gedu. The
-      // unlock-cookie short-circuit above never skips an owing session, and
-      // that holds because the API refuses to mint one: requireRole answers
-      // an owing customer REGISTRATION_REQUIRED on every route but the two
-      // that finish the registration, the PIN routes included, so no unlock
-      // cookie can exist before the stamp does. An owing account has no PIN,
-      // which is why this runs instead of the PIN gate rather than after it.
-      // Public pages stay readable, because the finish page links to the terms
-      // it asks them to accept; `/api/*` is public here, so the sign-out form
-      // and the completion routes are never caught.
-      const registrationOwed =
-        !profileError &&
-        profile.role === "customer" &&
-        profile.registration_completed_at === null;
+      // **A session with no profile is signed out.** An account exists only
+      // once its profile does, and an auth row without one can be made by
+      // anyone — a direct sign-up against GoTrue, or a PKCE code exchanged by
+      // hand — so it is no one's sign-in. Its cookies are cleared on this
+      // response (signing out through this client writes the removals into
+      // the response every branch below copies from), and the request carries
+      // on as an anonymous one. A failed read is not this: that keeps its
+      // session, with no role, as before.
+      if (!profileError && profile === null) {
+        await supabase.auth.signOut({ scope: "local" });
+        userId = null;
+      }
 
-      if (registrationOwed) {
-        if (!isPublicRoute && pathname !== ROUTES.completeRegistration) {
-          const finishUrl = localizedUrl(ROUTES.completeRegistration);
-          // Bounced off the Gedu register page (its Google button pressed a
-          // second time): the Gedu form, said on the address as well as in
-          // the intent cookie the callback set.
-          if (pathname === ROUTES.registerGedu) {
-            for (const [key, value] of Object.entries(COMPLETE_REGISTRATION_GEDU_QUERY)) {
-              finishUrl.searchParams.set(key, value);
-            }
-          }
-          return redirect(finishUrl);
-        }
-      } else if (userRole === "customer" && !isPinExemptPath(pathname, isAuthRoute)) {
+      if (userRole === "customer" && !isPinExemptPath(pathname, isAuthRoute)) {
         // Parent-PIN gate: a locked customer session may not act as the parent
         // ANYWHERE — including public pages like /shop — so this runs before the
         // public-route early return. The boundary is the session's state, not the

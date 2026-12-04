@@ -399,6 +399,12 @@ export const ROUTES = {
   register: "/register",
   /** Public gedu self-registration page (the gedu analogue of /register). */
   registerGedu: "/register-gedu",
+  /**
+   * Where a provider sign-in that found no account creates one, signed out:
+   * the OAuth callback hands it the pending sign-up cookie instead of a
+   * session. An auth route, so a signed-in visitor is sent to their dashboard.
+   */
+  signUp: "/sign-up",
   forgotPassword: "/forgot-password",
   resetPassword: "/reset-password",
   // Landing page for the parent-PIN reset email link. Public (no session): the

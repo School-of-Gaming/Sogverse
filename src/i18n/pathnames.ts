@@ -207,6 +207,7 @@ export const PATHNAMES = {
   "/login": "/login",
   "/register": "/register",
   "/register-gedu": "/register-gedu",
+  "/sign-up": "/sign-up",
   "/forgot-password": "/forgot-password",
   "/reset-password": "/reset-password",
   "/reset-pin": "/reset-pin",

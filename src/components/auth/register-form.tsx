@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Link, getPathname } from "@/i18n/navigation";
+import { Link } from "@/i18n/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { Heading } from "@sog/ui";
 import { z } from "zod";
@@ -17,10 +17,10 @@ import { GTM_EVENTS } from "@/lib/gtm-events";
 import { gtmSignUpProduct } from "@/lib/gtm-sign-up";
 import { SUPPORT_EMAIL } from "@/lib/constants/brand";
 import { ROUTES } from "@/lib/constants/routes";
+import { resolveLocale } from "@/lib/constants/locales";
 import { REGISTER_WEAK_PASSWORD } from "@/services/users/parent-registration.contracts";
 import { useAuthRedirect } from "@/hooks/use-auth-redirect";
 import { useAuth } from "@/providers";
-import { completeRegistrationQuery } from "@/lib/navigation/post-auth-redirect";
 import type { PhoneFieldSetup } from "@/lib/phone-field-setup";
 import { ContinueWithGoogle } from "./continue-with-google";
 import { NameFields, useNameSchemaFields } from "./name-fields";
@@ -72,7 +72,7 @@ export function RegisterForm({
 }) {
   const t = useTranslations('auth');
   const c = useTranslations('common');
-  const locale = useLocale();
+  const locale = resolveLocale(useLocale());
   const { redirect, safeRedirect, status, navigateAfterAuth } =
     useAuthRedirect(redirectParam);
   const { freezeUntilNavigation, unfreezeAuthState } = useAuth();
@@ -259,22 +259,15 @@ export function RegisterForm({
               <AlertDescription>{error}</AlertDescription>
             </Alert>
           )}
-          {/* A Google account arrives with no name, terms or consents, so it
-              lands on the finish page, in the language this page is read in —
-              the ticks below are this form's and do not travel with it. The
-              product page this visit came from does, on the address, and the
-              finish page lands on it. */}
+          {/* A Google sign-in that finds no account goes on to the parent
+              sign-up page, in the language this page is read in — the ticks
+              below are this form's and do not travel with it. The product
+              page this visit came from does, and is landed on once the
+              account exists. */}
           <ContinueWithGoogle
-            next={getPathname({
-              href: {
-                pathname: ROUTES.completeRegistration,
-                query: completeRegistrationQuery({
-                  asGedu: false,
-                  redirect: safeRedirect,
-                }),
-              },
-              locale,
-            })}
+            next={safeRedirect}
+            as="parent"
+            locale={locale}
             disabled={isLoading}
             onBegin={() => {
               setError(null);

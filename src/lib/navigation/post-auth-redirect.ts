@@ -1,6 +1,6 @@
 import { ROUTES } from "@/lib/constants/routes";
 import { resolveInternalPath } from "@/lib/navigation/internal-path";
-import { normalizeExternalPath, toInternalPathname } from "@/lib/navigation/locale-path";
+import { normalizeExternalPath } from "@/lib/navigation/locale-path";
 
 /**
  * Where a sign-in may land when the caller named the destination: the one
@@ -37,16 +37,6 @@ const SAFE_REDIRECT_PREFIXES: readonly string[] = [
 // it is not a destination.
 const LANDING_PAGE_TEMPLATE = ROUTES.landingPage("").pathname;
 
-interface SafeRedirectOptions {
-  /**
-   * Also admit the finish page an account created through Google completes
-   * its registration on. Only the OAuth callback passes this: the register
-   * pages' Google buttons send it as their `next`, while a password sign-in
-   * has no reason to land there.
-   */
-  allowCompleteRegistration?: boolean;
-}
-
 /**
  * Returns `redirect` if it points to a known safe destination, else `null`.
  *
@@ -58,10 +48,7 @@ interface SafeRedirectOptions {
  * destination would disagree. Checking the post-normalization path closes that
  * gap while keeping the narrow intent.
  */
-export function resolveSafeRedirect(
-  redirect: string | null,
-  { allowCompleteRegistration = false }: SafeRedirectOptions = {},
-): string | null {
+export function resolveSafeRedirect(redirect: string | null): string | null {
   const path = resolveInternalPath(redirect, "");
   if (!path) return null;
   // **Matched on the internal pathname, navigated to raw.** The value arrives
@@ -74,9 +61,6 @@ export function resolveSafeRedirect(
   const { pathname: internal, template } = normalizeExternalPath(
     new URL(path, SENTINEL).pathname,
   );
-  if (allowCompleteRegistration && internal === ROUTES.completeRegistration) {
-    return path;
-  }
   // The OAuth consent page, exactly: an admin signed out when their AI app
   // sent them there signs in and comes back to the same authorization, whose
   // id rides on the query this path keeps.
@@ -90,12 +74,8 @@ export function resolveSafeRedirect(
     : null;
 }
 
-/**
- * The query that asks the finish page for its Gedu variant — sent by the Gedu
- * register page, and carried by the callback and by the proxy's bounce off
- * `/register-gedu`.
- */
-export const COMPLETE_REGISTRATION_GEDU_QUERY = { as: "gedu" } as const;
+/** The query that asks the finish page for its Gedu variant. */
+const COMPLETE_REGISTRATION_GEDU_QUERY = { as: "gedu" } as const;
 
 /**
  * The query that asks for the parent variant outright. Only the finish page's
@@ -121,11 +101,6 @@ export interface CompleteRegistrationIntent {
   redirect: string | null;
 }
 
-/** The finish page's parts, as the callback rebuilds its address from them. */
-export interface CompleteRegistrationTarget extends CompleteRegistrationIntent {
-  pathname: string;
-}
-
 /**
  * The finish page's intent as a query carries it: the variant and the redirect
  * through the post-auth allowlist. Anything else in the query is ignored.
@@ -142,25 +117,6 @@ export function readCompleteRegistrationIntent(
           ? false
           : null,
     redirect: resolveSafeRedirect(params.get(REDIRECT_PARAM)),
-  };
-}
-
-/**
- * The finish page a safe `next` names, split into the raw (locale-prefixed)
- * pathname and the intent it carried — or `null` when `next` is some other
- * page. The callback rebuilds the destination from these parts rather than
- * forwarding the query, so nothing else a caller appended survives the trip.
- */
-export function readCompleteRegistrationTarget(
-  safePath: string,
-): CompleteRegistrationTarget | null {
-  const url = new URL(safePath, SENTINEL);
-  if (toInternalPathname(url.pathname) !== ROUTES.completeRegistration) {
-    return null;
-  }
-  return {
-    pathname: url.pathname,
-    ...readCompleteRegistrationIntent(url.searchParams),
   };
 }
 

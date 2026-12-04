@@ -3,16 +3,12 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { mockSupabaseClient } from "../../setup";
 
 /**
- * **The Gedu register page's Google button asks for the Gedu finish page.** A
- * Google account arrives with none of the fields on the form, so the callback
- * sends a new one to the finish page — and only a `next` carrying `as=gedu`
- * gets the Gedu variant of it.
- *
- * The wrapped navigation mock builds paths with no locale prefix, so the
- * assertion is about the route and its query, not the language.
+ * **The Gedu register page's Google button asks for a Gedu account.** A Google
+ * sign-in that finds no account goes on to the sign-up page, and only `as=gedu`
+ * gets its Gedu variant — in the language this form is read in.
  *
  * The password path's one form-side refusal of its own, a Gedu with no spoken
- * language, is pinned at the end: the finish page's Gedu variant shares it.
+ * language, is pinned at the end.
  */
 
 vi.mock("next-intl", () => ({
@@ -103,7 +99,7 @@ describe("the Gedu register page's Google button", () => {
     expect(precedes(firstName, submit)).toBe(true);
   });
 
-  it("sends the Gedu finish page as next", async () => {
+  it("asks for a Gedu account, in the form's language", async () => {
     render(<RegisterGeduForm redirect={null} phoneField={NO_COUNTRY_PHONE_FIELD} />);
 
     await act(async () => {
@@ -117,11 +113,9 @@ describe("the Gedu register page's Google button", () => {
     expect(target.origin).toBe(window.location.origin);
     expect(target.pathname).toBe("/api/auth/callback");
 
-    const next = target.searchParams.get("next");
-    if (!next) throw new Error("no next");
-    const nextUrl = new URL(next, "https://internal.invalid");
-    expect(nextUrl.pathname).toBe("/complete-registration");
-    expect(nextUrl.searchParams.get("as")).toBe("gedu");
+    expect(target.searchParams.get("as")).toBe("gedu");
+    expect(target.searchParams.get("locale")).toBe("fi");
+    expect(target.searchParams.has("next")).toBe(false);
   });
 });
 

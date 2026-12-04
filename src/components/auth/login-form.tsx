@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Link } from "@/i18n/navigation";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { Heading } from "@sog/ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,7 +15,7 @@ import { identifierToLoginEmail } from "@/lib/gamer-sign-in";
 import { SUPPORT_EMAIL } from "@/lib/constants/brand";
 import { ROLE_POST_LOGIN_PATHS } from "@/lib/constants/roles";
 import { ROUTES } from "@/lib/constants/routes";
-import { isSupportedLocale } from "@/lib/constants/locales";
+import { isSupportedLocale, resolveLocale } from "@/lib/constants/locales";
 import { setCookie } from "@/lib/cookies";
 import { LOCALE_COOKIE_NAME } from "@/lib/locale-cookie";
 import type { OAuthLoginError } from "@/lib/google-sign-in";
@@ -31,6 +31,9 @@ const OAUTH_ERROR_KEYS = {
   oauth_cancelled: "login.errors.oauthCancelled",
   auth_callback_error: "login.errors.authCallbackError",
   google_gamer: "login.errors.googleGamer",
+  oauth_no_email: "login.errors.oauthNoEmail",
+  sign_up_retry: "login.errors.signUpRetry",
+  sign_up_expired: "login.errors.signUpExpired",
 } as const satisfies Record<OAuthLoginError, string>;
 
 export function LoginForm({
@@ -43,6 +46,7 @@ export function LoginForm({
 }) {
   const t = useTranslations('auth');
   const c = useTranslations('common');
+  const locale = resolveLocale(useLocale());
   const { redirect, safeRedirect, status, navigateAfterAuth } =
     useAuthRedirect(redirectParam);
   const { freezeUntilNavigation, unfreezeAuthState } = useAuth();
@@ -115,7 +119,7 @@ export function LoginForm({
 
       const { data: profile } = await supabase
         .from("profiles")
-        .select("role, locale, registration_completed_at")
+        .select("role, locale")
         .eq("id", data.user.id)
         .single();
 
@@ -131,16 +135,7 @@ export function LoginForm({
       //
       // The cookie is a preference, not a credential, which is what makes a
       // client-side write fine here.
-      //
-      // An account still owing its registration (a Google sign-up that set a
-      // password through forgot-password) holds a placeholder locale, not a
-      // choice, so nothing is written: the bare path then follows the
-      // browser's language, and the finish page doesn't take the placeholder
-      // for the reader's pick.
-      if (
-        profile?.registration_completed_at != null &&
-        isSupportedLocale(profile.locale)
-      ) {
+      if (isSupportedLocale(profile?.locale)) {
         setCookie(LOCALE_COOKIE_NAME, profile.locale);
       }
 
@@ -196,11 +191,13 @@ export function LoginForm({
               <AlertDescription>{error}</AlertDescription>
             </Alert>
           )}
-          {/* The page's own safe `?redirect=` rides along — onto the finish
-              page, too, for an account that still owes its registration;
-              without one the callback routes by role. */}
+          {/* The page's own safe `?redirect=` rides along; without one the
+              callback routes by role. A Google sign-in that finds no account
+              goes on to the parent sign-up page, in this page's language. */}
           <ContinueWithGoogle
             next={safeRedirect}
+            as="parent"
+            locale={locale}
             disabled={isLoading}
             onBegin={() => {
               setError(null);
