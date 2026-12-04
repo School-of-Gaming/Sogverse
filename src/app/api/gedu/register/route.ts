@@ -1,13 +1,14 @@
 import { NextResponse } from "next/server";
 import { defineRoute } from "@/lib/api/define-route";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { createAuthUserReplacingLeftover } from "@/lib/auth-email.server";
 import { phoneDigitsForStorage } from "@/lib/constants/phone";
 import { registerGeduBody } from "@/services/gedu/gedu-registration.contracts";
 import {
-  promoteToGedu,
+  createGeduAccount,
   resolveGeduGameHandles,
 } from "@/services/gedu/gedu-registration.server";
-import { utmFromCookieHeader, utmMetadataForConsent } from "@/lib/utm";
+import { utmCreateArgsForConsent, utmFromCookieHeader } from "@/lib/utm";
 import { parseConsentCookieHeader } from "@/lib/consent";
 import { sendTransactionalEmail } from "@/lib/brevo";
 import { SENDER_EMAIL, SENDER_NAME, SUPPORT_EMAIL } from "@/lib/constants/brand";
@@ -30,7 +31,7 @@ export const POST = defineRoute({
     "educators self-register, so no session can exist yet. The highest-value public route on the surface: it creates an account, and the account it creates is unverified until an admin approves it",
   body: registerGeduBody,
 
-  // The promotion RPC's failure used to be returned to the registrant as a 500
+  // The account-creation RPC's failure used to be returned to the registrant as a 500
   // carrying its raw message. That is closed: it is logged and answered
   // generically. Nothing here opts into disclosure, because an unauthenticated
   // caller is the last one who should be shown database text.
@@ -56,13 +57,13 @@ export const POST = defineRoute({
     //
     // GATED ON MARKETING CONSENT, read off this request's own `Cookie` header,
     // exactly as the parent route does it: counsel reads the UTM parameters on
-    // a landing link as tracking under the marketing purpose, so the three
+    // a landing link as tracking under the marketing purpose, so the five
     // `profiles.utm_*` columns are written only for a visitor whose stored
     // answer granted it. An educator who refused the banner, chose
-    // analytics-only or never answered creates an account with all three NULL.
+    // analytics-only or never answered creates an account with all five NULL.
     // `src/lib/utm.ts` has the ruling.
     const cookieHeader = request.headers.get("cookie");
-    const utmMetadata = utmMetadataForConsent(
+    const utmArgs = utmCreateArgsForConsent(
       parseConsentCookieHeader(cookieHeader),
       utmFromCookieHeader(cookieHeader),
     );
@@ -87,31 +88,19 @@ export const POST = defineRoute({
       robloxUsername,
     });
 
-    // Step 1: create the auth user. The handle_new_user trigger seeds a
-    // customer-role profile + customer_profiles row; email_confirm
-    // short-circuits the (disabled) confirmation flow so the gedu can sign in
-    // immediately.
+    // Step 1: create the sign-in, and only that — no profile exists until
+    // step 2. The metadata carries only the label the Supabase Auth dashboard
+    // shows; nothing reads it to build the account. An address held by a
+    // profile-less leftover is freed by deleting that row, never by adopting
+    // it. email_confirm short-circuits the (disabled) confirmation flow so the
+    // gedu can sign in immediately.
     const composedDisplayName = [firstName, lastName].filter(Boolean).join(" ");
     const { data: authData, error: authError } =
-      await admin.auth.admin.createUser({
+      await createAuthUserReplacingLeftover(admin, {
         email,
         password,
         email_confirm: true,
-        user_metadata: {
-          first_name: firstName,
-          last_name: lastName,
-          display_name: composedDisplayName,
-          // The language the educator registered in; the trigger refuses the
-          // account without one.
-          locale,
-          // The same five metadata keys the parent path uses, reaching the same
-          // trigger, which writes profiles.utm_source / utm_medium /
-          // utm_campaign / utm_content / utm_term and re-sanitises on the way
-          // in. Each is omitted when absent so its column simply stays null.
-          // The promotion RPC below names a targeted column list that
-          // mentions none of them, so the trigger-written values survive.
-          ...utmMetadata,
-        },
+        user_metadata: { display_name: composedDisplayName },
       });
 
     if (authError) {
@@ -130,22 +119,23 @@ export const POST = defineRoute({
 
     const userId = authData.user.id;
 
-    // Step 2: atomic promotion. The RPC swaps customer→gedu, writes the profile
-    // fields, coverage, and Minecraft account in one transaction. On any
-    // failure we delete the auth user so no half-promoted debris survives — the
-    // narrow remaining gap (process death between createUser and the RPC) is
-    // far smaller than the old multi-step invite route's exposure.
-    const { error: rpcError } = await promoteToGedu(admin, {
+    // Step 2: the account, whole. The RPC writes the gedu profile, its
+    // attribution, coverage and game accounts in one transaction. On any
+    // failure we delete the auth user so no sign-in without an account
+    // survives — and should the process die between the two, the profile-less
+    // row left behind is deleted by the next create for that address.
+    const { error: rpcError } = await createGeduAccount(admin, {
       userId,
       fields: { firstName, lastName, spokenLanguages, locationIds },
       locale,
       phoneDigits,
       handles,
+      utmArgs,
     });
 
     if (rpcError) {
       await admin.auth.admin.deleteUser(userId);
-      console.error("[gedu/register] register_gedu failed", rpcError);
+      console.error("[gedu/register] create_gedu failed", rpcError);
       return NextResponse.json(
         { error: "Registration could not be completed. Please try again." },
         { status: 500 },

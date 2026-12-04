@@ -36,6 +36,9 @@ const mockGetUserById = vi.fn();
 const mockUpdateUserById = vi.fn();
 const mockProfileUpdate = vi.fn();
 const mockRpc = vi.fn();
+const mockDeleteUser = vi.fn();
+/** Whether the address is held by a profile-less leftover sign-in, and whose. */
+let leftoverId: string | null = null;
 
 const mockSendGamerWelcomeEmail = vi.fn();
 vi.mock("@/lib/gamer-welcome.server", () => ({
@@ -54,9 +57,21 @@ vi.mock("@/lib/supabase/admin", () => ({
           calls.push("auth.updateUserById");
           return mockUpdateUserById(...args);
         },
+        deleteUser: (...args: unknown[]) => {
+          calls.push("auth.deleteUser");
+          return mockDeleteUser(...args);
+        },
       },
     },
-    rpc: (...args: unknown[]) => mockRpc(...args),
+    rpc: (fn: string, args: unknown) => {
+      // The shared update helper's question, asked only after GoTrue refuses
+      // the address as taken.
+      if (fn === "leftover_auth_user_for_email") {
+        calls.push("rpc.leftover_auth_user_for_email");
+        return Promise.resolve({ data: leftoverId, error: null });
+      }
+      return mockRpc(fn, args);
+    },
     from: (table: string) => ({
       select: () => ({
         eq: () => ({
@@ -137,6 +152,8 @@ describe("PATCH /api/admin/users/[id]/email", () => {
     calls = [];
     profileWriteResult = { error: null };
     gamerProfileRow = null;
+    leftoverId = null;
+    mockDeleteUser.mockResolvedValue({ data: { user: null }, error: null });
   });
 
   // -- Auth --
@@ -415,7 +432,48 @@ describe("PATCH /api/admin/users/[id]/email", () => {
 
     expect(response.status).toBe(409);
     expect((await response.json()).code).toBe("EMAIL_TAKEN");
-    expect(calls).toEqual(["auth.getUserById", "auth.updateUserById"]);
+    // Asked whether the holder is a leftover; it is an account, so nothing is
+    // deleted and nothing else is written.
+    expect(calls).toEqual([
+      "auth.getUserById",
+      "auth.updateUserById",
+      "rpc.leftover_auth_user_for_email",
+    ]);
+  });
+
+  // An auth user with no profile is not another account but a sign-in that
+  // never became one. It is deleted to free the address — never adopted, and
+  // never merged into the account being moved.
+  it("deletes a leftover sign-in holding the address, then moves the account onto it", async () => {
+    const LEFTOVER = "5a5a5a5a-5a5a-4a5a-8a5a-5a5a5a5a5a5a";
+    leftoverId = LEFTOVER;
+    mockAdmin({ email: OLD });
+    mockGetUserById
+      .mockResolvedValueOnce(authUser(OLD))
+      .mockResolvedValueOnce(authUser(NEW));
+    mockUpdateUserById
+      .mockResolvedValueOnce({
+        data: { user: null },
+        error: { code: "email_exists", message: "already registered" },
+      })
+      .mockResolvedValueOnce(authUser(NEW, OLD));
+    const spy = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+
+    const response = await PATCH(...createRequest(TARGET, { email: NEW }));
+
+    expect(response.status).toBe(200);
+    expect(mockDeleteUser).toHaveBeenCalledWith(LEFTOVER);
+    expect(calls).toEqual([
+      "auth.getUserById",
+      "auth.updateUserById",
+      "rpc.leftover_auth_user_for_email",
+      "auth.deleteUser",
+      "auth.updateUserById",
+      "auth.getUserById",
+      "profiles.update",
+    ]);
+    expect(mockUpdateUserById.mock.calls.map(([id]) => id)).toEqual([TARGET, TARGET]);
+    spy.mockRestore();
   });
 
   it("recognises the duplicate refusal by its prose when the code is missing", async () => {

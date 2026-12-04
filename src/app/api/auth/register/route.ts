@@ -1,6 +1,9 @@
 import { NextResponse, after } from "next/server";
 import { defineRoute } from "@/lib/api/define-route";
-import { isEmailAlreadyRegistered } from "@/lib/auth-email.server";
+import {
+  createAuthUserReplacingLeftover,
+  isEmailAlreadyRegistered,
+} from "@/lib/auth-email.server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sendTransactionalEmail } from "@/lib/brevo";
 import { SENDER_EMAIL, SENDER_NAME, SUPPORT_EMAIL } from "@/lib/constants/brand";
@@ -10,15 +13,12 @@ import { phoneDigitsForStorage } from "@/lib/constants/phone";
 import { buildWelcomeParentEmail } from "@/lib/email-templates/welcome";
 import { getEmailTranslator } from "@/lib/email-templates/translator";
 import { createEmailVerificationToken } from "@/lib/email-verification";
-import { utmFromCookieHeader, utmMetadataForConsent } from "@/lib/utm";
+import { utmCreateArgsForConsent, utmFromCookieHeader } from "@/lib/utm";
 import { parseConsentCookieHeader } from "@/lib/consent";
 import { readAdProfile } from "@/lib/ad-account.server";
 import { reportAdConversion } from "@/lib/ad-conversions.server";
 import { signUpProductFor } from "@/lib/sign-up-product.server";
-import {
-  resolveSignUpIntent,
-  signUpIntentColumns,
-} from "@/lib/sign-up-intent.server";
+import { resolveSignUpIntent } from "@/lib/sign-up-intent.server";
 import { getOrigin } from "@/lib/url";
 import {
   REGISTER_WEAK_PASSWORD,
@@ -52,16 +52,18 @@ import {
  * lesser evil.
  *
  * The account it creates is an ordinary customer, which is the whole of its
- * privilege story: `handle_new_user` hardcodes the role, so nothing in this
- * body — including a `role` key a caller invents — can influence what the new
- * profile is granted.
+ * privilege story: `create_parent` writes the `customer` role itself, so
+ * nothing in this body — including a `role` key a caller invents — can
+ * influence what the new profile is granted.
  *
- * What the parent path does NOT need, and the gedu path does: a promotion RPC.
- * A customer profile is exactly what the signup trigger already produces, so
- * there is no second write to unwind and no orphaned auth user to compensate
- * for. The optional extras — the phone number and the home location — are
- * deliberately not fatal (see below), so this route has no rollback path at
- * all. That is a property of the flow, not an omission.
+ * **Two writes, and the second makes the account.** `createUser` makes only the
+ * sign-in; `create_parent` makes the account whole in one transaction — the
+ * profile with every field the form gave, the terms the parent ticked, the
+ * marketing answer, the attribution and the Klaviyo filing. When it fails the
+ * auth user is deleted again, so a failed registration leaves no sign-in behind
+ * and the parent can simply retry. The narrow remaining gap (the process dying
+ * between the two) leaves a profile-less auth user, which the next create for
+ * that address deletes and replaces.
  */
 export const POST = defineRoute({
   posture: "public",
@@ -110,7 +112,7 @@ export const POST = defineRoute({
     // list, a different question with a different answer, and either way a
     // client can send whatever it likes. `src/lib/utm.ts` has the ruling.
     const cookieHeader = request.headers.get("cookie");
-    const utmMetadata = utmMetadataForConsent(
+    const utmArgs = utmCreateArgsForConsent(
       parseConsentCookieHeader(cookieHeader),
       utmFromCookieHeader(cookieHeader),
     );
@@ -123,40 +125,22 @@ export const POST = defineRoute({
 
     const admin = createAdminClient();
 
-    // The metadata shape is exactly what the browser `signUp()` sent before, and
-    // it has to stay that way: `handle_new_user` reads `first_name`,
-    // `last_name`, `locale`, the five `utm_*` keys and the two
-    // `signup_intent_*` keys out of it to build the profile row. The locale is
-    // the language the parent registered in, and the trigger refuses the
-    // account without one.
-    // `display_name` is not read by the trigger — it is the label the Supabase
-    // Auth dashboard shows for the user — and `role` is not read either, since
-    // the trigger hardcodes `customer`. Both are kept because the dashboard and
-    // any future reader of the metadata should see the same thing they saw
-    // before this moved server-side.
+    // The sign-in only. Nothing in the metadata is read to build the account —
+    // `create_parent` below is handed every field — so it carries only the
+    // label the Supabase Auth dashboard shows for the user.
+    //
+    // An address held by a profile-less leftover (a sign-in that never became
+    // an account) is freed by deleting that row, never by adopting it.
     //
     // `email_confirm` short-circuits the (disabled) confirmation flow, so the
     // parent can sign in immediately. Confirmation mail is ours, not Supabase's
     // — the verification link below is the whole of it.
-    const composedDisplayName = `${firstName} ${lastName}`;
     const { data: authData, error: authError } =
-      await admin.auth.admin.createUser({
+      await createAuthUserReplacingLeftover(admin, {
         email,
         password,
         email_confirm: true,
-        user_metadata: {
-          first_name: firstName,
-          last_name: lastName,
-          display_name: composedDisplayName,
-          role: "customer",
-          locale,
-          // Each field omitted entirely when absent, so its column simply stays
-          // null. The trigger re-sanitises whatever arrives, so a junk value
-          // costs this registration nothing.
-          ...utmMetadata,
-          // Both or neither; the trigger re-checks the shape.
-          ...signUpIntentColumns(signUpIntent),
-        },
+        user_metadata: { display_name: `${firstName} ${lastName}` },
       });
 
     if (authError) {
@@ -204,44 +188,40 @@ export const POST = defineRoute({
     // verify.
     const storedEmail = authData.user.email ?? email;
 
-    // The optional phone number and home location, written here rather than
-    // passed through signup metadata for `handle_new_user` to store. That
-    // trigger is the one function in the schema that assigns roles, runs
-    // SECURITY DEFINER past RLS, and has a test suite whose whole subject is
-    // that client-supplied metadata cannot influence what it grants. Teaching
-    // it to read more caller-supplied values — the home location a foreign key
-    // at that — is real surface added to the most sensitive object here, to
-    // save one statement.
-    //
-    // NEVER FATAL. The account exists, these fields are optional, and all are
-    // re-pickable from settings — deleting a working account over either, or
-    // stranding the parent on the registration form, would both be strictly
-    // worse than losing the value.
-    //
-    // THE MARKETING ANSWER RIDES ALONG. `registration_marketing_consent` is the
-    // write-once record of what the sign-up form was told about School of
-    // Gaming's own mailing list; the current answer lives in Klaviyo, which the
-    // parent sync sends this to. The column carries no Data API write grant,
-    // so only this service-role write can set it. Written even when they
-    // declined — false is "asked and said no", NULL is "never asked" — and an
+    // The account, whole. The marketing answer is the write-once record of what
+    // the sign-up form was told about School of Gaming's own mailing list (the
+    // current answer lives in Klaviyo, which the parent sync sends it to); an
     // absent field is read as a decline for the same reason the form always
-    // sends one: see the contract. Losing it under-markets, which is the safe
-    // direction to fail in, so it shares the extras' never-fatal handling.
-    const profileExtras: {
-      phone?: string;
-      home_location_id?: string;
-      registration_marketing_consent: boolean;
-    } = { registration_marketing_consent: marketingConsent ?? false };
-    if (phoneDigits) profileExtras.phone = phoneDigits;
-    if (homeLocationId) profileExtras.home_location_id = homeLocationId;
-    const { error: extrasError } = await admin
-      .from("profiles")
-      .update(profileExtras)
-      .eq("id", userId);
-    if (extrasError) {
-      console.error(
-        "[auth/register] could not save the profile extras",
-        extrasError,
+    // sends one — see the contract. The terms are recorded against the
+    // versions current right now: the contract refused the request unless the
+    // box was ticked, so reaching this line means the agreement happened, and
+    // this is what makes it provable.
+    const { error: createError } = await admin.rpc("create_parent", {
+      p_user_id: userId,
+      p_first_name: firstName,
+      p_last_name: lastName,
+      p_locale: locale,
+      p_phone: phoneDigits,
+      p_home_location_id: homeLocationId,
+      p_marketing_consent: marketingConsent ?? false,
+      ...utmArgs,
+      p_signup_intent_kind: signUpIntent?.kind,
+      p_signup_intent_id: signUpIntent?.id,
+      p_consent_document_slugs: [...REGISTRATION_CONSENT_DOCUMENTS],
+    });
+
+    if (createError) {
+      console.error("[auth/register] create_parent failed", createError);
+      const { error: deleteError } = await admin.auth.admin.deleteUser(userId);
+      if (deleteError) {
+        console.error(
+          `[auth/register] could not delete auth user ${userId} after create_parent failed`,
+          deleteError,
+        );
+      }
+      return NextResponse.json(
+        { error: "Registration could not be completed. Please try again." },
+        { status: 500 },
       );
     }
 
@@ -276,35 +256,6 @@ export const POST = defineRoute({
       });
     } catch (error) {
       console.error("[auth/register] welcome email failed", error);
-    }
-
-    // What the account was opened under: the Terms and Conditions and the
-    // guardian declaration, each recorded against the version that is current
-    // right now. The contract already refused the request unless the
-    // box was ticked, so reaching this line means the agreement happened; this
-    // write is what makes it provable, and which TEXT it was given for.
-    //
-    // After everything that must succeed: nothing above it may be delayed or
-    // broken by a consent write. It is NOT fatal for the same reason either — the account exists,
-    // the parent has been mailed, and destroying a working account here would
-    // cost them more than the missing row costs us.
-    //
-    // But it is not the same *kind* of loss, which is why the failure is logged
-    // at error level with the id rather than shrugged off: a lost marketing
-    // opt-in under-markets, while a lost record here is the legal value of the
-    // tick going missing on an account that really did tick it. The id is in
-    // the line so the row can be written by hand afterwards.
-    try {
-      const { error: termsError } = await admin.rpc("record_account_consents", {
-        p_customer_id: userId,
-        p_document_slugs: [...REGISTRATION_CONSENT_DOCUMENTS],
-      });
-      if (termsError) throw termsError;
-    } catch (error) {
-      console.error(
-        `[auth/register] account consent write failed for ${userId}`,
-        error,
-      );
     }
 
     const response = NextResponse.json({ userId });

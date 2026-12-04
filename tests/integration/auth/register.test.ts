@@ -6,12 +6,12 @@ import { advertisedProductDetails } from "@/lib/marketing-events";
 // surface, and the twin of the educator one. It creates an account with no
 // session in play, from a body a stranger controls, and then sends mail to the
 // address in that body. So what this file covers is the shape of that power —
-// the account it creates is never privileged, the metadata reaching the profile
-// trigger is exactly what the browser used to send, the welcome mail is bound
-// to the address Supabase actually stored, and a send that fails costs the
-// registration nothing. It also covers the write-once answers only this
-// route's service-role client can make: the registration's marketing answer
-// and the signup intent the parent set out from.
+// the account it creates is never privileged, `create_parent` is handed every
+// field the account is made of, a failed creation leaves no sign-in behind, the
+// welcome mail is bound to the address Supabase actually stored, and a send
+// that fails costs the registration nothing. It also covers the write-once
+// answers only this route's service-role client can make: the registration's
+// marketing answer and the signup intent the parent set out from.
 
 // The verification token is an HMAC over PIN_COOKIE_SECRET, read lazily at mint
 // time — set before the route is imported.
@@ -29,8 +29,8 @@ vi.mock("@/lib/auth", () => ({
 
 const mockCreateUser = vi.fn();
 const mockDeleteUser = vi.fn();
-const mockProfileUpdate = vi.fn();
-const mockAccountConsentRpc = vi.fn();
+const mockCreateParent = vi.fn();
+const mockLeftoverLookup = vi.fn();
 
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
@@ -40,28 +40,15 @@ vi.mock("@/lib/supabase/admin", () => ({
         deleteUser: (...args: unknown[]) => mockDeleteUser(...args),
       },
     },
-    // One table and no more: the profile, for the optional home location, the
-    // locale and the registration's marketing answer. School of Gaming's own
-    // consent lives in Klaviyo now, so a `from("marketing_consents")` here
-    // fails the mock.
+    // No table at all: the account is made whole by one function, so a
+    // `from(...)` write here would be a second, non-atomic half of it.
     from: (table: string) => {
-      if (table === "profiles") {
-        return {
-          update: (row: Record<string, unknown>) => ({
-            eq: (column: string, value: string) =>
-              mockProfileUpdate({ row, column, value }),
-          }),
-        };
-      }
       throw new Error(`Unexpected table in admin mock: ${table}`);
     },
     rpc: (fn: string, args: Record<string, unknown>) => {
-      // The account-level record of what this account was opened under.
-      // Service-role only: it names its subject in an argument because no
-      // session exists yet.
-      if (fn === "record_account_consents") {
-        return mockAccountConsentRpc(args);
-      }
+      if (fn === "create_parent") return mockCreateParent(args);
+      // Asked only after GoTrue refuses the address as taken.
+      if (fn === "leftover_auth_user_for_email") return mockLeftoverLookup(args);
       throw new Error(`Unexpected rpc in admin mock: ${fn}`);
     },
   }),
@@ -234,6 +221,28 @@ function signupMetadata(): Record<string, unknown> {
   return asObject(asObject(mockCreateUser.mock.calls[0][0]).user_metadata);
 }
 
+/** The arguments the account was created with. */
+function createArgs(): Record<string, unknown> {
+  expect(mockCreateParent).toHaveBeenCalledTimes(1);
+  return asObject(mockCreateParent.mock.calls[0][0]);
+}
+
+const UTM_ARGS = [
+  "p_utm_source",
+  "p_utm_medium",
+  "p_utm_campaign",
+  "p_utm_content",
+  "p_utm_term",
+] as const;
+
+/** Whether no attribution argument reached the account creation. */
+function expectNoUtmArgs(): void {
+  const args = createArgs();
+  for (const key of UTM_ARGS) {
+    expect(args[key], key).toBeUndefined();
+  }
+}
+
 /** The single link the welcome mail carries a signed token on. */
 function sentVerificationUrl(): string {
   const { htmlContent } = mockSendTransactionalEmail.mock.calls[0][0];
@@ -255,9 +264,10 @@ describe("POST /api/auth/register", () => {
       data: { user: { id: NEW_USER_ID, email: "parent@example.test" } },
       error: null,
     });
-    mockProfileUpdate.mockResolvedValue({ error: null });
+    mockDeleteUser.mockResolvedValue({ data: { user: null }, error: null });
+    mockCreateParent.mockResolvedValue({ data: null, error: null });
+    mockLeftoverLookup.mockResolvedValue({ data: null, error: null });
     mockResolveSignUpIntent.mockResolvedValue(null);
-    mockAccountConsentRpc.mockResolvedValue({ data: 2, error: null });
     mockSendTransactionalEmail.mockResolvedValue({ messageId: "msg-1" });
   });
 
@@ -494,102 +504,106 @@ describe("POST /api/auth/register", () => {
     expect(deferred).toHaveLength(0);
   });
 
-  // The trigger reads first_name/last_name/locale (and the five utm_* keys)
-  // straight out of this bag, so the shape is a contract with the database,
-  // not a detail. The two inert keys are kept because the Supabase Auth
-  // dashboard shows display_name and because a reader of the metadata should
-  // see what they saw before this moved off the browser.
-  it("sends the signup metadata the profile trigger reads", async () => {
+  // The auth user is only the sign-in: nothing reads its metadata to build the
+  // account, so it carries the dashboard label and nothing a caller could
+  // hope to have honoured.
+  it("sends only the dashboard label as signup metadata", async () => {
     await POST(registerRequest(validBody));
 
-    expect(signupMetadata()).toEqual({
-      first_name: "Marja",
-      last_name: "Virtanen",
-      display_name: "Marja Virtanen",
-      role: "customer",
-      locale: "en",
+    expect(signupMetadata()).toEqual({ display_name: "Marja Virtanen" });
+  });
+
+  it("creates the account whole with the form's fields", async () => {
+    const response = await POST(registerRequest(validBody));
+
+    expect(response.status).toBe(200);
+    expect(createArgs()).toEqual({
+      p_user_id: NEW_USER_ID,
+      p_first_name: "Marja",
+      p_last_name: "Virtanen",
+      p_locale: "en",
+      p_phone: "",
+      p_home_location_id: undefined,
+      p_marketing_consent: false,
+      p_signup_intent_kind: undefined,
+      p_signup_intent_id: undefined,
+      p_consent_document_slugs: [...REGISTRATION_CONSENT_DOCUMENTS],
     });
   });
 
-  it("trims the names before they reach the profile trigger", async () => {
+  // The account exists only once `create_parent` has run, so the mail and the
+  // conversion follow it.
+  it("creates the account before mailing or reporting it", async () => {
+    await POST(registerRequest(validBody));
+
+    expect(mockCreateParent.mock.invocationCallOrder[0]).toBeGreaterThan(
+      mockCreateUser.mock.invocationCallOrder[0],
+    );
+    expect(mockSendTransactionalEmail.mock.invocationCallOrder[0]).toBeGreaterThan(
+      mockCreateParent.mock.invocationCallOrder[0],
+    );
+  });
+
+  it("trims the names before they reach the account", async () => {
     await POST(
       registerRequest({ ...validBody, firstName: "  Marja  ", lastName: " Virtanen " }),
     );
 
-    expect(signupMetadata().first_name).toBe("Marja");
-    expect(signupMetadata().last_name).toBe("Virtanen");
+    expect(createArgs()).toMatchObject({
+      p_first_name: "Marja",
+      p_last_name: "Virtanen",
+    });
   });
 
-  // The role in the metadata is inert — handle_new_user hardcodes `customer` —
-  // and this route must not start honouring one either.
+  // `create_parent` writes the customer role itself, and takes no role
+  // argument — so nothing the body says can reach a grant.
   it("never lets the body name its own privileges", async () => {
     await POST(
       registerRequest({ ...validBody, role: "admin", isVerified: true }),
     );
 
-    expect(signupMetadata().role).toBe("customer");
+    expect(JSON.stringify(createArgs())).not.toContain("admin");
     expect(JSON.stringify(signupMetadata())).not.toContain("admin");
+  });
+
+  it("creates the account in the registration locale", async () => {
+    const response = await POST(registerRequest({ ...validBody, locale: "fi" }));
+
+    expect(response.status).toBe(200);
+    expect(createArgs().p_locale).toBe("fi");
   });
 
   // -- Home location --
 
-  it("writes the optional home location onto the new profile", async () => {
+  it("passes the optional home location to the account creation", async () => {
     const response = await POST(
       registerRequest({ ...validBody, homeLocationId: LOCATION_ID }),
     );
 
     expect(response.status).toBe(200);
-    expect(mockProfileUpdate).toHaveBeenCalledWith({
-      row: {
-        home_location_id: LOCATION_ID,
-        registration_marketing_consent: false,
-      },
-      column: "id",
-      value: NEW_USER_ID,
-    });
-  });
-
-  // The one place this route deliberately has NO rollback. The account is the
-  // outcome the parent asked for and it exists; the location is optional and
-  // re-pickable from settings, so deleting a working account over it — or
-  // stranding them on the form — would both be strictly worse than losing it.
-  it("still succeeds when the home-location write fails, and keeps the account", async () => {
-    mockProfileUpdate.mockResolvedValue({
-      error: { code: "23503", message: "locations fk violation" },
-    });
-    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
-
-    const response = await POST(
-      registerRequest({ ...validBody, homeLocationId: LOCATION_ID }),
-    );
-
-    expect(response.status).toBe(200);
-    expect(mockDeleteUser).not.toHaveBeenCalled();
-    expect(mockSendTransactionalEmail).toHaveBeenCalledTimes(1);
-    spy.mockRestore();
+    expect(createArgs().p_home_location_id).toBe(LOCATION_ID);
   });
 
   // -- Phone number --
 
-  it("writes the phone onto the new profile as the digits the column stores", async () => {
+  it("passes the phone as the digits the column stores", async () => {
     const response = await POST(
       registerRequest({ ...validBody, phone: "+358401234567" }),
     );
 
     expect(response.status).toBe(200);
-    expect(mockProfileUpdate.mock.calls[0][0].row).toMatchObject({
-      phone: "358401234567",
-    });
+    expect(createArgs().p_phone).toBe("358401234567");
   });
 
   it.each([
     ["absent", undefined],
     ["empty", ""],
-  ])("writes no phone when it is %s", async (_label, phone) => {
+  ])("passes no phone when it is %s", async (_label, phone) => {
     const response = await POST(registerRequest({ ...validBody, phone }));
 
     expect(response.status).toBe(200);
-    expect(mockProfileUpdate.mock.calls[0][0].row).not.toHaveProperty("phone");
+    // The empty string is the function's "no phone", stored as NULL.
+    expect(createArgs().p_phone).toBe("");
   });
 
   // Refused before `createUser`, so a number the profiles CHECK would reject
@@ -601,7 +615,7 @@ describe("POST /api/auth/register", () => {
 
     expect(response.status).toBe(400);
     expect(mockCreateUser).not.toHaveBeenCalled();
-    expect(mockProfileUpdate).not.toHaveBeenCalled();
+    expect(mockCreateParent).not.toHaveBeenCalled();
   });
 
   // -- UTM attribution --
@@ -623,33 +637,31 @@ describe("POST /api/auth/register", () => {
     term: "roblox club",
   });
 
-  it("passes valid utm values through to the signup metadata when marketing consent was granted", async () => {
+  it("passes valid utm values to the account creation when marketing consent was granted", async () => {
     await POST(registerRequestWithConsent(GRANTED, validBody, 2, ATTRIBUTION));
 
-    const metadata = signupMetadata();
-    expect(metadata.utm_source).toBe("Lynx");
-    expect(metadata.utm_medium).toBe("email");
-    expect(metadata.utm_campaign).toBe("lynx-summer-a");
-    expect(metadata.utm_content).toBe("hero");
-    expect(metadata.utm_term).toBe("roblox club");
+    expect(createArgs()).toMatchObject({
+      p_utm_source: "Lynx",
+      p_utm_medium: "email",
+      p_utm_campaign: "lynx-summer-a",
+      p_utm_content: "hero",
+      p_utm_term: "roblox club",
+    });
+    // The sign-in carries none of it.
+    expect(signupMetadata()).not.toHaveProperty("utm_campaign");
   });
 
-  it("drops every utm key when the attribution cookie arrives with no consent cookie", async () => {
+  it("drops every utm argument when the attribution cookie arrives with no consent cookie", async () => {
     // No cookie is not an answer, and an unanswered banner is not consent — so
     // the account is created and all five columns stay NULL, whatever else the
     // browser still holds.
     const response = await POST(registerRequestCarrying(ATTRIBUTION));
 
     expect(response.status).toBe(200);
-    const metadata = signupMetadata();
-    expect(metadata).not.toHaveProperty("utm_source");
-    expect(metadata).not.toHaveProperty("utm_medium");
-    expect(metadata).not.toHaveProperty("utm_campaign");
-    expect(metadata).not.toHaveProperty("utm_content");
-    expect(metadata).not.toHaveProperty("utm_term");
+    expectNoUtmArgs();
   });
 
-  it("drops every utm key on analytics-only, which is the case the ruling turns on", async () => {
+  it("drops every utm argument on analytics-only, which is the case the ruling turns on", async () => {
     // The one answer that would look like consent if the purpose had been read
     // as analytics. It was not: a parent who agreed to measurement and refused
     // advertising produces no attribution tag.
@@ -663,15 +675,10 @@ describe("POST /api/auth/register", () => {
     );
 
     expect(response.status).toBe(200);
-    const metadata = signupMetadata();
-    expect(metadata).not.toHaveProperty("utm_source");
-    expect(metadata).not.toHaveProperty("utm_medium");
-    expect(metadata).not.toHaveProperty("utm_campaign");
-    expect(metadata).not.toHaveProperty("utm_content");
-    expect(metadata).not.toHaveProperty("utm_term");
+    expectNoUtmArgs();
   });
 
-  it("drops every utm key when the parent rejected the banner outright", async () => {
+  it("drops every utm argument when the parent rejected the banner outright", async () => {
     await POST(
       registerRequestWithConsent(
         { analytics: false, marketing: false },
@@ -681,19 +688,14 @@ describe("POST /api/auth/register", () => {
       ),
     );
 
-    const metadata = signupMetadata();
-    expect(metadata).not.toHaveProperty("utm_source");
-    expect(metadata).not.toHaveProperty("utm_medium");
-    expect(metadata).not.toHaveProperty("utm_campaign");
-    expect(metadata).not.toHaveProperty("utm_content");
-    expect(metadata).not.toHaveProperty("utm_term");
+    expectNoUtmArgs();
   });
 
-  it("drops every utm key when the stored answer is from a superseded version of the question", async () => {
+  it("drops every utm argument when the stored answer is from a superseded version of the question", async () => {
     // The one refusal the gate cannot express on its own: the version stamp
-    // never reaches the metadata builder, because the parser collapses a cookie
-    // written under an earlier version of the banner into the same `null` that
-    // "no cookie at all" produces. So it can only be exercised here, from the
+    // never reaches the gate, because the parser collapses a cookie written
+    // under an earlier version of the banner into the same `null` that "no
+    // cookie at all" produces. So it can only be exercised here, from the
     // route, with the bytes a returning visitor's browser would actually carry
     // — a grant on every purpose, stamped with a version we no longer honour.
     const response = await POST(
@@ -701,12 +703,7 @@ describe("POST /api/auth/register", () => {
     );
 
     expect(response.status).toBe(200);
-    const metadata = signupMetadata();
-    expect(metadata).not.toHaveProperty("utm_source");
-    expect(metadata).not.toHaveProperty("utm_medium");
-    expect(metadata).not.toHaveProperty("utm_campaign");
-    expect(metadata).not.toHaveProperty("utm_content");
-    expect(metadata).not.toHaveProperty("utm_term");
+    expectNoUtmArgs();
   });
 
   it("ignores the body's own marketing checkbox, which answers a different question", async () => {
@@ -717,14 +714,14 @@ describe("POST /api/auth/register", () => {
       registerRequestCarrying(ATTRIBUTION, { ...validBody, marketingConsent: true }),
     );
 
-    const metadata = signupMetadata();
-    expect(metadata).not.toHaveProperty("utm_campaign");
+    expectNoUtmArgs();
   });
 
-  it("registers successfully with no key at all when a value is malformed", async () => {
+  it("registers successfully with no argument at all when a value is malformed", async () => {
     // A 400 here would let whoever authored the marketing link break somebody
     // else's registration. The fields are independent, so the well-formed
-    // campaign beside the refused source still lands.
+    // campaign beside the refused source still lands — and the refused one is
+    // never handed to the function, whose CHECK would fail the whole account.
     const response = await POST(
       registerRequestWithConsent(
         GRANTED,
@@ -735,9 +732,8 @@ describe("POST /api/auth/register", () => {
     );
 
     expect(response.status).toBe(200);
-    const metadata = signupMetadata();
-    expect(metadata).not.toHaveProperty("utm_source");
-    expect(metadata.utm_campaign).toBe("lynx-summer-a");
+    expect(createArgs()).not.toHaveProperty("p_utm_source");
+    expect(createArgs().p_utm_campaign).toBe("lynx-summer-a");
   });
 
   // A tab open across the deploy still posts the tag it held in memory. It must
@@ -751,38 +747,28 @@ describe("POST /api/auth/register", () => {
     );
 
     expect(response.status).toBe(200);
-    expect(signupMetadata()).not.toHaveProperty("utm_campaign");
+    expectNoUtmArgs();
   });
 
-  it("sends no utm keys at all when the parent arrived without any", async () => {
+  it("passes no utm arguments at all when the parent arrived without any", async () => {
     await POST(registerRequestWithConsent(GRANTED));
 
-    const metadata = signupMetadata();
-    expect(metadata).not.toHaveProperty("utm_source");
-    expect(metadata).not.toHaveProperty("utm_medium");
-    expect(metadata).not.toHaveProperty("utm_campaign");
-    expect(metadata).not.toHaveProperty("utm_content");
-    expect(metadata).not.toHaveProperty("utm_term");
+    expectNoUtmArgs();
   });
 
   // -- The registration's marketing answer --
   //
   // School of Gaming's own mailing-list consent lives in Klaviyo; what Sogverse
   // keeps is the write-once record of what this form was told, on the profile,
-  // written by this route's service-role client alone.
+  // written at the account's creation.
 
-  it("records a ticked opt-in on the new profile", async () => {
+  it("records a ticked opt-in on the new account", async () => {
     const response = await POST(
       registerRequest({ ...validBody, marketingConsent: true }),
     );
 
     expect(response.status).toBe(200);
-    expect(mockProfileUpdate).toHaveBeenCalledTimes(1);
-    expect(mockProfileUpdate.mock.calls[0][0]).toEqual({
-      row: { registration_marketing_consent: true },
-      column: "id",
-      value: NEW_USER_ID,
-    });
+    expect(createArgs().p_marketing_consent).toBe(true);
   });
 
   // NULL would mean "never asked"; this form asked, so a parent who left the
@@ -791,37 +777,16 @@ describe("POST /api/auth/register", () => {
     const response = await POST(registerRequest(validBody));
 
     expect(response.status).toBe(200);
-    expect(mockProfileUpdate.mock.calls[0][0].row).toMatchObject({
-      registration_marketing_consent: false,
-    });
-  });
-
-  // Losing an opt-in under-markets, which is the safe direction to fail in.
-  // Destroying a working account over one is not.
-  it("still registers when the profile write is refused", async () => {
-    mockProfileUpdate.mockResolvedValue({
-      error: { code: "42501", message: "permission denied" },
-    });
-    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
-
-    const response = await POST(
-      registerRequest({ ...validBody, marketingConsent: true }),
-    );
-
-    expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ userId: NEW_USER_ID });
-    expect(mockDeleteUser).not.toHaveBeenCalled();
-    expect(mockSendTransactionalEmail).toHaveBeenCalledTimes(1);
-    spy.mockRestore();
+    expect(createArgs().p_marketing_consent).toBe(false);
   });
 
   // -- The signup intent --
   //
   // Which of our pages the parent set out to reach, as the resolver decides it
-  // from the row — handed to `handle_new_user` in the metadata, exactly as the
-  // utm_* keys are, so the column is written once at creation.
+  // from the row — handed to `create_parent`, so the column is written once at
+  // creation.
 
-  it("hands the redirect to the resolver and its answer to the profile trigger", async () => {
+  it("hands the redirect to the resolver and its answer to the account creation", async () => {
     mockResolveSignUpIntent.mockResolvedValue({
       kind: "landing_page",
       id: LANDING_PAGE_ID,
@@ -832,14 +797,15 @@ describe("POST /api/auth/register", () => {
 
     expect(response.status).toBe(200);
     expect(mockResolveSignUpIntent).toHaveBeenCalledWith(redirect);
-    expect(signupMetadata()).toMatchObject({
-      signup_intent_kind: "landing_page",
-      signup_intent_id: LANDING_PAGE_ID,
+    expect(createArgs()).toMatchObject({
+      p_signup_intent_kind: "landing_page",
+      p_signup_intent_id: LANDING_PAGE_ID,
     });
   });
 
-  // First-party, so unlike the utm_* keys it is not gated on the marketing
-  // cookie: a visitor who refused marketing still has an intent recorded.
+  // First-party, so unlike the utm_* arguments it is not gated on the
+  // marketing cookie: a visitor who refused marketing still has an intent
+  // recorded.
   it("records the intent whatever the consent cookie says", async () => {
     mockResolveSignUpIntent.mockResolvedValue({
       kind: "product",
@@ -853,17 +819,17 @@ describe("POST /api/auth/register", () => {
       ),
     );
 
-    expect(signupMetadata()).toMatchObject({
-      signup_intent_kind: "product",
-      signup_intent_id: SIGN_UP_PRODUCT_ID,
+    expect(createArgs()).toMatchObject({
+      p_signup_intent_kind: "product",
+      p_signup_intent_id: SIGN_UP_PRODUCT_ID,
     });
   });
 
-  it("sends neither intent key when the resolver names nothing", async () => {
+  it("passes neither intent argument when the resolver names nothing", async () => {
     await POST(registerRequest({ ...validBody, redirect: "/en/somewhere" }));
 
-    expect(signupMetadata()).not.toHaveProperty("signup_intent_kind");
-    expect(signupMetadata()).not.toHaveProperty("signup_intent_id");
+    expect(createArgs().p_signup_intent_kind).toBeUndefined();
+    expect(createArgs().p_signup_intent_id).toBeUndefined();
   });
 
   // -- The acknowledgement the account is opened under --
@@ -873,7 +839,8 @@ describe("POST /api/auth/register", () => {
   // before an adult starts creating child accounts. So unlike the marketing
   // answer above, this one is a precondition of the account rather than a
   // preference recorded alongside it — refused at the schema, and then written
-  // against the version of each document that was current.
+  // in the same transaction as the account, against the version of each
+  // document that was current.
 
   it("returns 400 when the acknowledgement is missing", async () => {
     const { acceptedTerms: _omitted, ...withoutTerms } = validBody;
@@ -884,7 +851,7 @@ describe("POST /api/auth/register", () => {
     // any terms — which is the whole reason this is a schema refusal and not a
     // best-effort write after the fact.
     expect(mockCreateUser).not.toHaveBeenCalled();
-    expect(mockAccountConsentRpc).not.toHaveBeenCalled();
+    expect(mockCreateParent).not.toHaveBeenCalled();
   });
 
   it("returns 400 when the acknowledgement is explicitly false", async () => {
@@ -897,65 +864,19 @@ describe("POST /api/auth/register", () => {
 
     expect(response.status).toBe(400);
     expect(mockCreateUser).not.toHaveBeenCalled();
-    expect(mockAccountConsentRpc).not.toHaveBeenCalled();
+    expect(mockCreateParent).not.toHaveBeenCalled();
   });
 
-  it("records both documents through the one account-consent RPC", async () => {
+  it("records both documents with the account, by slug alone", async () => {
     const response = await POST(registerRequest(validBody));
 
     expect(response.status).toBe(200);
-    expect(mockAccountConsentRpc).toHaveBeenCalledTimes(1);
-    // The route names the account and the set, and nothing else: the VERSION of
-    // each document is resolved inside the function, so nothing a caller sends
-    // can claim an acceptance of a text that was never on screen.
-    expect(mockAccountConsentRpc).toHaveBeenCalledWith({
-      p_customer_id: NEW_USER_ID,
-      p_document_slugs: [...REGISTRATION_CONSENT_DOCUMENTS],
-    });
-  });
-
-  // After everything that must succeed: nothing above it may be delayed or
-  // broken by a consent write. It is also what files the new parent for the
-  // Klaviyo sync, so the profile it reads already carries the extras. Pinned
-  // here because the ordering is a decision rather than an accident of where
-  // the code was typed.
-  it("writes the acknowledgement after the welcome mail and after the profile extras", async () => {
-    await POST(registerRequest(validBody));
-
-    expect(mockAccountConsentRpc.mock.invocationCallOrder[0]).toBeGreaterThan(
-      mockSendTransactionalEmail.mock.invocationCallOrder[0],
-    );
-    expect(mockAccountConsentRpc.mock.invocationCallOrder[0]).toBeGreaterThan(
-      mockProfileUpdate.mock.invocationCallOrder[0],
-    );
-  });
-
-  // The account exists and the parent has been mailed; destroying that over a
-  // failed record would cost them more than the missing row costs us. But it is
-  // not the same loss as a missing opt-in, so the id goes in the log line and
-  // the row can be written by hand afterwards.
-  it("still registers when the acknowledgement write is refused, and logs the id", async () => {
-    mockAccountConsentRpc.mockResolvedValue({
-      data: null,
-      error: { code: "42501", message: "permission denied" },
-    });
-    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
-
-    const response = await POST(registerRequest(validBody));
-
-    expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ userId: NEW_USER_ID });
-    expect(mockDeleteUser).not.toHaveBeenCalled();
-    expect(mockSendTransactionalEmail).toHaveBeenCalledTimes(1);
-    expect(
-      spy.mock.calls.some((call) =>
-        call.some(
-          (arg) => typeof arg === "string" && arg.includes(NEW_USER_ID),
-        ),
-      ),
-      "the failure was logged without the account id",
-    ).toBe(true);
-    spy.mockRestore();
+    // The route names the set, and nothing else: the VERSION of each document
+    // is resolved inside the function, so nothing a caller sends can claim an
+    // acceptance of a text that was never on screen.
+    expect(createArgs().p_consent_document_slugs).toEqual([
+      ...REGISTRATION_CONSENT_DOCUMENTS,
+    ]);
   });
 
   it("returns 400 for a marketing answer that is not a boolean", async () => {
@@ -1020,28 +941,6 @@ describe("POST /api/auth/register", () => {
     expect(htmlContent).toContain(`${SITE_ORIGIN}/shop`);
     expect(htmlContent).toContain(`${SITE_ORIGIN}/parent`);
     expect(htmlContent).toContain(`${SITE_ORIGIN}/settings`);
-  });
-
-  // The trigger stores the locale from the signup metadata, and refuses the
-  // account without one — so it travels with the create, never as a second
-  // write after it.
-  it("creates the account with the registration locale in its signup metadata", async () => {
-    const response = await POST(registerRequest({ ...validBody, locale: "fi" }));
-
-    expect(response.status).toBe(200);
-    expect(signupMetadata().locale).toBe("fi");
-    expect(mockProfileUpdate.mock.calls[0][0].row).not.toHaveProperty("locale");
-  });
-
-  it("writes only the marketing answer when no location was sent", async () => {
-    const response = await POST(registerRequest(validBody));
-
-    expect(response.status).toBe(200);
-    expect(mockProfileUpdate).toHaveBeenCalledWith({
-      row: { registration_marketing_consent: false },
-      column: "id",
-      value: NEW_USER_ID,
-    });
   });
 
   it("renders the mail in the locale the form was being read in", async () => {
@@ -1110,6 +1009,71 @@ describe("POST /api/auth/register", () => {
     // part of the contract rather than an incidental choice.
     expect(response.status).toBe(409);
     expect(mockSendTransactionalEmail).not.toHaveBeenCalled();
+    spy.mockRestore();
+  });
+
+  // An address held by an account refuses; one held only by a profile-less
+  // leftover — a sign-in that never became an account — does not.
+  it("asks whether the taken address is a leftover, and answers 409 when it is an account", async () => {
+    mockCreateUser.mockResolvedValue({
+      data: null,
+      error: { code: "email_exists", message: "already registered" },
+    });
+    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    const response = await POST(registerRequest(validBody));
+
+    expect(response.status).toBe(409);
+    expect(mockLeftoverLookup).toHaveBeenCalledWith({
+      p_email: "parent@example.test",
+    });
+    expect(mockDeleteUser).not.toHaveBeenCalled();
+    expect(mockCreateParent).not.toHaveBeenCalled();
+    spy.mockRestore();
+  });
+
+  it("replaces a leftover sign-in holding the address with a fresh one, never adopting it", async () => {
+    const LEFTOVER_ID = "99999999-9999-4999-8999-999999999999";
+    mockCreateUser
+      .mockResolvedValueOnce({
+        data: null,
+        error: { code: "email_exists", message: "already registered" },
+      })
+      .mockResolvedValueOnce({
+        data: { user: { id: NEW_USER_ID, email: "parent@example.test" } },
+        error: null,
+      });
+    mockLeftoverLookup.mockResolvedValue({ data: LEFTOVER_ID, error: null });
+    const spy = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+
+    const response = await POST(registerRequest(validBody));
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ userId: NEW_USER_ID });
+    expect(mockDeleteUser).toHaveBeenCalledWith(LEFTOVER_ID);
+    expect(mockCreateUser).toHaveBeenCalledTimes(2);
+    // The account is created on the fresh row, not the leftover.
+    expect(createArgs().p_user_id).toBe(NEW_USER_ID);
+    spy.mockRestore();
+  });
+
+  // The auth user exists by the time the account creation can fail, so it is
+  // deleted again: a failed registration leaves no sign-in without an account.
+  it("deletes the new sign-in and answers 500 when the account cannot be created", async () => {
+    mockCreateParent.mockResolvedValue({
+      data: null,
+      error: { code: "23514", message: "profiles_phone_check" },
+    });
+    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    const response = await POST(registerRequest(validBody));
+    const data = await response.json();
+
+    expect(response.status).toBe(500);
+    expect(data.error).not.toContain("profiles_phone_check");
+    expect(mockDeleteUser).toHaveBeenCalledWith(NEW_USER_ID);
+    expect(mockSendTransactionalEmail).not.toHaveBeenCalled();
+    expect(deferred).toHaveLength(0);
     spy.mockRestore();
   });
 

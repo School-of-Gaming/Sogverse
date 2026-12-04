@@ -5,6 +5,7 @@ import { ApiError } from "@/lib/api/api-error";
 import {
   identitiesHoldEmail,
   isEmailAlreadyRegistered,
+  updateAuthUserReplacingLeftover,
 } from "@/lib/auth-email.server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
@@ -593,10 +594,16 @@ async function writeAuthCredentials(args: {
 }): Promise<void> {
   const { admin, gamerId, newEmail, newPassword, mode } = args;
 
-  const { error: authError } = await admin.auth.admin.updateUserById(gamerId, {
-    ...(newEmail !== null ? { email: newEmail, email_confirm: true } : {}),
-    ...(newPassword !== null ? { password: newPassword } : {}),
-  });
+  // An address held by a profile-less leftover sign-in is freed by deleting
+  // that row and retrying, never by adopting it.
+  const { error: authError } = await updateAuthUserReplacingLeftover(
+    admin,
+    gamerId,
+    {
+      ...(newEmail !== null ? { email: newEmail, email_confirm: true } : {}),
+      ...(newPassword !== null ? { password: newPassword } : {}),
+    },
+  );
 
   if (authError) {
     if (isEmailAlreadyRegistered(authError)) {
@@ -648,7 +655,8 @@ async function copyAddressToProfile(args: {
     );
   }
 
-  // Nothing syncs this; the signup trigger copies the address on INSERT only.
+  // Nothing syncs this from auth.users; the profile took the address once, when
+  // the account was created.
   // Its own trigger clears `email_verified_at`, which retires every outstanding
   // verification link for this child in the same statement.
   const { error: profileError } = await admin

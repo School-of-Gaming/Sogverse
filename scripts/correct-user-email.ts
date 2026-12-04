@@ -31,10 +31,10 @@
  *    working on the *old* email and the change looks like it worked. The Admin
  *    API moves `auth.users` and `auth.identities` together. This script
  *    therefore reads the identity back and fails loudly if it did not move.
- * 2. **`public.profiles`.** Nothing syncs it; the signup trigger copies the
- *    address on INSERT only. `service_role` does hold UPDATE on the column, so
- *    both writes happen here and the psql step the procedure used to require is
- *    gone.
+ * 2. **`public.profiles`.** Nothing syncs it from `auth.users`; the profile took
+ *    the address once, when the account was created. `service_role` does hold
+ *    UPDATE on the column, so both writes happen here and the psql step the
+ *    procedure used to require is gone.
  *
  * Auth goes **first**, because it is the only write that enforces uniqueness
  * and so the only one that can legitimately fail. If it fails, `profiles` has
@@ -54,10 +54,15 @@
  *
  * ## What it refuses
  *
- * A target address already held by a *different* auth user. That is the
+ * A target address already held by a *different* account. That is the
  * duplicate-account case, not a typo: the address cannot be freed without
  * deciding what happens to the other account's data, which is a judgement call
  * this script will not make for you. It names the blocking user and stops.
+ *
+ * An address held by an auth user with **no profile** is not an account but a
+ * leftover sign-in that never became one, holding no data. The report names
+ * it, and `--apply` deletes it before the move — never adopts it, since its
+ * identity may be a stranger's provider sign-in on that address.
  *
  * ## What it does not check
  *
@@ -233,7 +238,20 @@ async function main() {
   }
 
   const conflict = await findConflict(admin, newEmail, userId);
-  if (conflict) {
+  const { data: leftoverId, error: leftoverError } = await admin.rpc(
+    "leftover_auth_user_for_email",
+    { p_email: newEmail },
+  );
+  if (leftoverError) {
+    throw new Error(`leftover lookup failed: ${leftoverError.message}`);
+  }
+  const conflictIsLeftover = conflict !== null && conflict.id === leftoverId;
+  if (conflictIsLeftover) {
+    console.log(
+      `${newEmail} is held by auth user ${conflict.id}, which has no profile: a leftover\n` +
+        "sign-in that never became an account. It will be deleted (never adopted) before the move.\n",
+    );
+  } else if (conflict) {
     throw new Error(
       `REFUSING: ${newEmail} already belongs to auth user ${conflict.id}.\n` +
         "That is the duplicate-account case. Decide what happens to that account's data\n" +
@@ -244,6 +262,15 @@ async function main() {
   if (!apply) {
     console.log("Report only — re-run with --apply to write.");
     return;
+  }
+
+  if (conflictIsLeftover) {
+    console.log("--- deleting the leftover auth user ---");
+    const { error: deleteError } = await admin.auth.admin.deleteUser(conflict.id);
+    if (deleteError) {
+      throw new Error(`leftover delete failed, nothing else written: ${deleteError.message}`);
+    }
+    console.log(`  deleted         : ${conflict.id}\n`);
   }
 
   // Auth first: the only write that enforces uniqueness, so the only one that

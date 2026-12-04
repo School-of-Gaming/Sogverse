@@ -5,8 +5,9 @@ import { SITE_ORIGIN } from "../../mocks/site-origin";
 // session in play, from a body a stranger controls. There is no wrong-role case
 // — there is no role — so what this file covers instead is the shape of that
 // power: the account it creates is never privileged, the auth user is created
-// only after every rejectable precondition has been checked, a failed promotion
-// leaves no orphaned auth user behind, and no database text reaches the caller.
+// only after every rejectable precondition has been checked, a failed account
+// creation leaves no orphaned auth user behind, and no database text reaches
+// the caller.
 
 // The welcome mail's verification token is an HMAC over PIN_COOKIE_SECRET, read
 // lazily at mint time — set before the route is imported. The links come from
@@ -29,10 +30,13 @@ vi.mock("@/lib/brevo", () => ({
 const mockCreateUser = vi.fn();
 const mockDeleteUser = vi.fn();
 const mockRpc = vi.fn();
+const mockLeftoverLookup = vi.fn();
 
 // No `from` here on purpose: the route reaches the database only through the
-// promotion RPC. It used to query `minecraft_accounts` first to reject an
-// already-linked account; sharing one is allowed now, so that read is gone.
+// account-creation RPC. It used to query `minecraft_accounts` first to reject
+// an already-linked account; sharing one is allowed now, so that read is gone.
+// The leftover lookup is the shared create helper's, asked only after GoTrue
+// refuses the address as taken.
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
     auth: {
@@ -41,7 +45,10 @@ vi.mock("@/lib/supabase/admin", () => ({
         deleteUser: (...args: unknown[]) => mockDeleteUser(...args),
       },
     },
-    rpc: (...args: unknown[]) => mockRpc(...args),
+    rpc: (fn: string, args: unknown) =>
+      fn === "leftover_auth_user_for_email"
+        ? mockLeftoverLookup(args)
+        : mockRpc(fn, args),
   }),
 }));
 
@@ -137,6 +144,7 @@ describe("POST /api/gedu/register", () => {
       error: null,
     });
     mockRpc.mockResolvedValue({ error: null });
+    mockLeftoverLookup.mockResolvedValue({ data: null, error: null });
     mockDeleteUser.mockResolvedValue({ error: null });
     mockSendTransactionalEmail.mockResolvedValue({ messageId: "msg-1" });
   });
@@ -255,29 +263,35 @@ describe("POST /api/gedu/register", () => {
 
   // -- Happy path --
 
-  it("creates the auth user and promotes it, returning only the new id", async () => {
+  it("creates the auth user and then the account on it, returning only the new id", async () => {
     const response = await POST(registerRequest(validBody));
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ userId: NEW_USER_ID });
     expect(mockRpc).toHaveBeenCalledWith(
-      "register_gedu",
+      "create_gedu",
       expect.objectContaining({ p_user_id: NEW_USER_ID, p_first_name: "Aino" }),
     );
   });
 
-  it("creates the account with the registration locale in its signup metadata", async () => {
-    // The trigger stores it from there, and refuses the account without one.
+  it("creates the account in the registration locale", async () => {
     const response = await POST(registerRequest(validBody));
 
     expect(response.status).toBe(200);
-    expect(
-      asObject(asObject(mockCreateUser.mock.calls[0][0]).user_metadata).locale,
-    ).toBe("fi");
     expect(mockRpc).toHaveBeenCalledWith(
-      "register_gedu",
+      "create_gedu",
       expect.objectContaining({ p_locale: "fi" }),
     );
+  });
+
+  // The auth user is only the sign-in: nothing reads its metadata to build the
+  // account, so it carries the dashboard label and nothing else.
+  it("sends only the dashboard label as signup metadata", async () => {
+    await POST(registerRequest(validBody));
+
+    expect(
+      asObject(asObject(mockCreateUser.mock.calls[0][0]).user_metadata),
+    ).toEqual({ display_name: "Aino Virtanen" });
   });
 
   it("normalizes the phone to the digits the profile CHECK accepts", async () => {
@@ -288,7 +302,7 @@ describe("POST /api/gedu/register", () => {
     );
   });
 
-  it("never asks for a role — the account is created unverified by the RPC", async () => {
+  it("never passes a role — the account is created an unverified gedu by the RPC", async () => {
     // Self-registration must not be able to name its own privileges, so no
     // role, verification flag or admin field is passed from the request.
     await POST(
@@ -439,8 +453,8 @@ describe("POST /api/gedu/register", () => {
   // -- UTM attribution --
   //
   // The tag is read off the attribution cookie this request carried, and reaches
-  // the profile-creation trigger through the same five user-metadata keys the
-  // parent path uses. The educator never typed the values and cannot see them,
+  // `create_gedu` as the same five `p_utm_*` arguments the parent path hands
+  // `create_parent`. The educator never typed the values and cannot see them,
   // so a malformed one must not 400 them.
   //
   // And they are persisted only when the request's own consent cookie grants
@@ -456,31 +470,33 @@ describe("POST /api/gedu/register", () => {
     term: "game educator",
   });
 
-  function signupMetadata() {
-    return asObject(asObject(mockCreateUser.mock.calls[0][0]).user_metadata);
+  function createArgs() {
+    expect(mockRpc).toHaveBeenCalledTimes(1);
+    return asObject(mockRpc.mock.calls[0][1]);
   }
 
   function expectNoUtmKeys() {
-    const metadata = signupMetadata();
-    expect(metadata).not.toHaveProperty("utm_source");
-    expect(metadata).not.toHaveProperty("utm_medium");
-    expect(metadata).not.toHaveProperty("utm_campaign");
-    expect(metadata).not.toHaveProperty("utm_content");
-    expect(metadata).not.toHaveProperty("utm_term");
+    const args = createArgs();
+    expect(args).not.toHaveProperty("p_utm_source");
+    expect(args).not.toHaveProperty("p_utm_medium");
+    expect(args).not.toHaveProperty("p_utm_campaign");
+    expect(args).not.toHaveProperty("p_utm_content");
+    expect(args).not.toHaveProperty("p_utm_term");
   }
 
-  it("passes valid utm values through to the signup metadata when marketing consent was granted", async () => {
+  it("passes valid utm values to the account creation when marketing consent was granted", async () => {
     const response = await POST(
       registerRequestWithConsent(GRANTED, validBody, ATTRIBUTION),
     );
 
     expect(response.status).toBe(200);
-    const metadata = signupMetadata();
-    expect(metadata.utm_source).toBe("Lynx");
-    expect(metadata.utm_medium).toBe("email");
-    expect(metadata.utm_campaign).toBe("lynx-summer-a");
-    expect(metadata.utm_content).toBe("jobs-board");
-    expect(metadata.utm_term).toBe("game educator");
+    expect(createArgs()).toMatchObject({
+      p_utm_source: "Lynx",
+      p_utm_medium: "email",
+      p_utm_campaign: "lynx-summer-a",
+      p_utm_content: "jobs-board",
+      p_utm_term: "game educator",
+    });
   });
 
   it("drops every utm key when the attribution cookie arrives with no consent cookie", async () => {
@@ -538,9 +554,8 @@ describe("POST /api/gedu/register", () => {
     // else's registration. The fields are independent, so the well-formed
     // campaign beside the refused source still lands.
     expect(response.status).toBe(200);
-    const metadata = signupMetadata();
-    expect(metadata).not.toHaveProperty("utm_source");
-    expect(metadata.utm_campaign).toBe("lynx-summer-a");
+    expect(createArgs()).not.toHaveProperty("p_utm_source");
+    expect(createArgs().p_utm_campaign).toBe("lynx-summer-a");
   });
 
   it("sends no utm keys at all when the educator arrived without any", async () => {
@@ -562,19 +577,6 @@ describe("POST /api/gedu/register", () => {
 
     expect(response.status).toBe(200);
     expectNoUtmKeys();
-  });
-
-  it("never passes the utm values to the promotion RPC", async () => {
-    // register_gedu names a targeted column list and mentions none of the
-    // five, so the trigger-written values survive promotion untouched.
-    await POST(registerRequestWithConsent(GRANTED, validBody, ATTRIBUTION));
-
-    const args = asObject(mockRpc.mock.calls[0][1]);
-    expect(Object.keys(args)).not.toContain("p_utm_source");
-    expect(Object.keys(args)).not.toContain("p_utm_medium");
-    expect(Object.keys(args)).not.toContain("p_utm_campaign");
-    expect(Object.keys(args)).not.toContain("p_utm_content");
-    expect(Object.keys(args)).not.toContain("p_utm_term");
   });
 
   // -- The welcome mail --
@@ -655,7 +657,7 @@ describe("POST /api/gedu/register", () => {
     spy.mockRestore();
   });
 
-  it("sends nothing when the promotion failed and the account was rolled back", async () => {
+  it("sends nothing when the account creation failed and the sign-in was rolled back", async () => {
     mockRpc.mockResolvedValue({
       error: { code: "23514", message: "check constraint" },
     });
@@ -682,6 +684,37 @@ describe("POST /api/gedu/register", () => {
 
     expect(response.status).toBe(400);
     expect(data.error).not.toContain("already been registered");
+    // Taken by an account, so nothing was deleted to free it.
+    expect(mockLeftoverLookup).toHaveBeenCalledWith({
+      p_email: validBody.email,
+    });
+    expect(mockDeleteUser).not.toHaveBeenCalled();
+    spy.mockRestore();
+  });
+
+  it("replaces a leftover sign-in holding the address with a fresh one, never adopting it", async () => {
+    const LEFTOVER_ID = "77777777-7777-4777-8777-777777777777";
+    mockCreateUser
+      .mockResolvedValueOnce({
+        data: null,
+        error: { code: "email_exists", message: "already registered" },
+      })
+      .mockResolvedValueOnce({
+        data: { user: { id: NEW_USER_ID, email: validBody.email } },
+        error: null,
+      });
+    mockLeftoverLookup.mockResolvedValue({ data: LEFTOVER_ID, error: null });
+    const spy = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+
+    const response = await POST(registerRequest(validBody));
+
+    expect(response.status).toBe(200);
+    expect(mockDeleteUser).toHaveBeenCalledWith(LEFTOVER_ID);
+    expect(mockCreateUser).toHaveBeenCalledTimes(2);
+    expect(mockRpc).toHaveBeenCalledWith(
+      "create_gedu",
+      expect.objectContaining({ p_user_id: NEW_USER_ID }),
+    );
     spy.mockRestore();
   });
 

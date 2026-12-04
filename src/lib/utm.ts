@@ -11,10 +11,11 @@
  * to the root layout on the `x-utm` request header and a client context
  * provider holds them for the document's life, for the consent banner to write
  * the cookie if marketing is accepted. Every server route that stores
- * attribution reads the cookie off its own request. At registration the values
- * travel in the new user's auth metadata and the profile-creation trigger
- * writes them to `profiles.utm_source`, `profiles.utm_medium`,
- * `profiles.utm_campaign`, `profiles.utm_content` and `profiles.utm_term`.
+ * attribution reads the cookie off its own request. At registration the route
+ * passes the sanitised values to the account-creation function (`create_parent`
+ * or `create_gedu`), which writes them to `profiles.utm_source`,
+ * `profiles.utm_medium`, `profiles.utm_campaign`, `profiles.utm_content` and
+ * `profiles.utm_term`.
  * Those columns are first touch for the account, since they are written once;
  * the cookie is last touch.
  *
@@ -108,8 +109,8 @@
  *     visit in memory, because by point 1 the read has already happened on the
  *     landing request, before any answer could exist; persisting them is the
  *     part consent can still decide. The gate on a stored value is
- *     {@link utmMetadataForConsent}, which is the only exported way to build
- *     the signup metadata, and it is applied **on the server**, from the
+ *     {@link utmMetadataForConsent}, which every exported way to build the
+ *     stored values goes through, and it is applied **on the server**, from the
  *     consent cookie the request itself carried — never from a flag a client
  *     sends, since a client can send whatever it likes.
  *
@@ -150,8 +151,8 @@
  *     their parent as one family unit, so a join through the existing parent
  *     relationship answers "which campaign brought this family" without copying
  *     a marketing attribute onto a child's record. Gamer rows keep all five
- *     columns NULL by construction: the gamer-creation route passes only name
- *     fields in metadata. Nor does a signed-in gamer's browsing write the
+ *     columns NULL by construction: `create_gamer` takes no attribution
+ *     arguments. Nor does a signed-in gamer's browsing write the
  *     attribution cookie: the proxy and the banner both skip it for a gamer, or
  *     for a session whose role could not be read. A cookie a parent left on a
  *     shared device stays where it is. The booking and waitlist routes that
@@ -368,7 +369,7 @@ const UTM_CONTROL_CHARACTER = /\p{Cc}/u;
  * Tab and carriage return are on the list as belt and braces, not because
  * anything needs them: both are control characters, so the rule above already
  * refuses a value containing one anywhere, on both sides — `[[:cntrl:]]` in the
- * trigger and the five column CHECKs, `\p{Cc}` here. The SQL copy names them in
+ * five column CHECKs, `\p{Cc}` here. The SQL copy names them in
  * its own lead-character list for the same redundant-by-design reason. Neither
  * entry is reachable, and both are kept because a lead-character rule that
  * silently depends on a *different* rule catching two of its members is one
@@ -405,19 +406,19 @@ const UTM_MAX_LENGTH = 200;
  * campaign is a different campaign, and would attribute a family to an outreach
  * that did not bring them.
  *
- * The same four rules are mirrored in the profile-creation trigger and, as a
- * backstop, in the five column CHECKs. Three deliberate divergences, every one
- * of them fail-closed on the database side:
+ * The same four rules are mirrored in the five column CHECKs, which refuse —
+ * and with it the whole account creation — rather than degrade: the
+ * account-creation functions store what they are handed, so this function is
+ * the one place a junk value becomes NULL. What it returns always passes them,
+ * because it stores the trimmed value it tested. Two deliberate divergences,
+ * both fail-closed on the database side:
  *
- *  1. The trigger's `btrim` strips spaces only, where `String.trim()` strips the
- *     full Unicode whitespace set — so a tab-padded value degrades to NULL in
- *     the database instead of being accepted.
- *  2. The trigger tests `[[:cntrl:]]` against the **untrimmed** raw value, where
- *     this tests the trimmed one. Unreachable through the app, since a value
- *     carrying a control character anywhere is refused here before it could
- *     reach a route: it only matters for a hypothetical direct write, and it
- *     refuses more than this does.
- *  3. The length comparison below counts code points, matching `char_length()`,
+ *  1. The CHECKs' `btrim` strips spaces only, where `String.trim()` strips the
+ *     full Unicode whitespace set, and they test `[[:cntrl:]]` against the
+ *     whole stored value. Neither reaches a value from here, which is already
+ *     trimmed; they matter only for a hypothetical direct write, and refuse
+ *     more than this does.
+ *  2. The length comparison below counts code points, matching `char_length()`,
  *     rather than UTF-16 code units.
  *
  * Pure string and regex work only, no Node APIs — the proxy runs this and is not
@@ -698,8 +699,8 @@ export function attributionCookieAfterLanding(
 }
 
 /**
- * The signup-metadata object a registration route would hand to
- * `admin.auth.admin.createUser`, built from (unsanitised) attribution values.
+ * The attribution as stored values keyed by column, built from (unsanitised)
+ * attribution values.
  *
  * **Not exported, and that is the mechanism.** Every caller goes through
  * {@link utmMetadataForConsent}, so there is no way to build this payload
@@ -707,14 +708,13 @@ export function attributionCookieAfterLanding(
  * forgotten at a call site because no call site can reach this function.
  *
  * **A field that does not survive is omitted entirely, not sent as null**, so
- * the column simply stays NULL and the metadata a future reader inspects says
- * only what was actually true. The keys are the query-param names deliberately:
- * one vocabulary from the link a family clicked, through the metadata, to the
- * column, so nobody has to hold a translation in their head at any hop.
+ * the column simply stays NULL. The keys are the query-param names deliberately:
+ * one vocabulary from the link a family clicked to the column, so nobody has to
+ * hold a translation in their head at any hop.
  *
- * Lives here rather than in either route because both routes need it and both
- * feed the same trigger; a second copy is how the two would come to disagree
- * about a key name, which fails silently with the column always NULL.
+ * Lives here rather than in any route because every writer of attribution
+ * needs it; a second copy is how two would come to disagree about a key name,
+ * which fails silently with the column always NULL.
  */
 function buildUtmMetadata(utm: UtmInput | undefined): Record<string, string> {
   const metadata: Record<string, string> = {};
@@ -729,10 +729,10 @@ function buildUtmMetadata(utm: UtmInput | undefined): Record<string, string> {
 }
 
 /**
- * The signup metadata for a registration, **or nothing at all when the visitor
- * did not consent to marketing**.
+ * The attribution values to store, keyed by column, **or nothing at all when
+ * the visitor did not consent to marketing**.
  *
- * The one exported way to build the payload, and the single greppable home of
+ * The one gate every stored value passes, and the single greppable home of
  * the rule in point 2 of this module's header: the five `profiles.utm_*`
  * columns are written at account creation only for a visitor whose stored
  * consent answer grants the marketing purpose. Anything else — no cookie at
@@ -755,6 +755,30 @@ export function utmMetadataForConsent(
 ): Record<string, string> {
   if (consent?.marketing !== true) return {};
   return buildUtmMetadata(utm);
+}
+
+/** The five attribution arguments the account-creation functions take. */
+export type UtmCreateArgs = Partial<
+  Record<`p_${(typeof UTM_QUERY_PARAMS)[UtmField]}`, string>
+>;
+
+/**
+ * The attribution as the `p_utm_*` arguments of `create_parent` and
+ * `create_gedu`, through the same consent gate as {@link utmMetadataForConsent}
+ * — every argument omitted without a marketing grant, and each one that did not
+ * survive sanitising omitted on its own, so the function stores NULL for it.
+ */
+export function utmCreateArgsForConsent(
+  consent: ConsentState | null,
+  utm: UtmInput | undefined,
+): UtmCreateArgs {
+  const metadata = utmMetadataForConsent(consent, utm);
+  const args: UtmCreateArgs = {};
+  for (const field of UTM_FIELDS) {
+    const key = UTM_QUERY_PARAMS[field];
+    if (Object.hasOwn(metadata, key)) args[`p_${key}`] = metadata[key];
+  }
+  return args;
 }
 
 /**

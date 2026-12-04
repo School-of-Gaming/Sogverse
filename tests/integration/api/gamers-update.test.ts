@@ -17,13 +17,26 @@ const mockAdminAuthAdmin = {
   // The identity re-read after an address move: `auth.identities.email` is a
   // generated column, and the update's own payload reports it stale.
   getUserById: vi.fn(),
+  // Freeing an address held by a profile-less leftover sign-in.
+  deleteUser: vi.fn(),
 };
+// The shared update helper's question, asked only after GoTrue refuses an
+// address as taken: is it held by a leftover sign-in with no profile?
+const mockLeftoverLookup = vi.fn(
+  async (_args: unknown): Promise<{ data: string | null; error: null }> => ({
+    data: null,
+    error: null,
+  }),
+);
 // Removing a password is the database's: GoTrue's Admin API cannot write NULL.
 const mockAdminRpc = vi.fn<(fn: string, args: { p_user_id: string }) => unknown>();
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: vi.fn(() => ({
     from: (...args: unknown[]) => mockAdminFrom(...args),
-    rpc: (fn: string, args: { p_user_id: string }) => mockAdminRpc(fn, args),
+    rpc: (fn: string, args: { p_user_id: string }) =>
+      fn === "leftover_auth_user_for_email"
+        ? mockLeftoverLookup(args)
+        : mockAdminRpc(fn, args),
     auth: { admin: mockAdminAuthAdmin },
   })),
 }));
@@ -1143,6 +1156,42 @@ describe("PATCH /api/gamers/[id]", () => {
       // In username mode the address IS the username, so naming the email field
       // would point at a form field this parent does not have.
       expect(data.code).toBe("USERNAME_TAKEN");
+    });
+
+    // A sign-in that never became an account holds no family's data. It is
+    // deleted to free the address, never adopted: its identity may be a
+    // stranger's provider sign-in on that address.
+    it("takes an address held only by a leftover sign-in, deleting it rather than adopting it", async () => {
+      const LEFTOVER_ID = "4b4b4b4b-4b4b-4b4b-8b4b-4b4b4b4b4b4b";
+      currentSignIn = "parent";
+      mockCredentialChange();
+      mockAdminAuthAdmin.updateUserById.mockResolvedValueOnce({
+        data: null,
+        error: { code: "email_exists", message: "email already registered" },
+      });
+      mockLeftoverLookup.mockResolvedValueOnce({ data: LEFTOVER_ID, error: null });
+      mockAdminAuthAdmin.deleteUser.mockResolvedValueOnce({
+        data: { user: null },
+        error: null,
+      });
+      const spy = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+
+      const [req, ctx] = createRequest(GAMER_ID, {
+        signIn: "email",
+        email: "aino@example.com",
+      });
+      const response = await PATCH(req, ctx);
+
+      expect(response.status).toBe(200);
+      expect(mockLeftoverLookup).toHaveBeenCalledWith({
+        p_email: "aino@example.com",
+      });
+      expect(mockAdminAuthAdmin.deleteUser).toHaveBeenCalledWith(LEFTOVER_ID);
+      // Both writes move this gamer; nothing is written to the leftover.
+      expect(
+        mockAdminAuthAdmin.updateUserById.mock.calls.map(([id]) => id),
+      ).toEqual([GAMER_ID, GAMER_ID]);
+      spy.mockRestore();
     });
 
     it("answers 409 EMAIL_TAKEN when the address already has an account", async () => {

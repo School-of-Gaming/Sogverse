@@ -22,6 +22,7 @@ import {
   utmFromCookieHeader,
   utmInputFromAttribution,
   utmMetadataForConsent,
+  utmCreateArgsForConsent,
   type Attribution,
   type UtmAttribution,
 } from "@/lib/utm";
@@ -409,6 +410,50 @@ describe("utmMetadataForConsent", () => {
   it("is empty when the body carried no utm object at all", () => {
     expect(utmMetadataForConsent(GRANTED, undefined)).toEqual({});
     expect(utmMetadataForConsent(GRANTED, {})).toEqual({});
+  });
+});
+
+describe("utmCreateArgsForConsent", () => {
+  const GRANTED: ConsentState = {
+    analytics: true,
+    marketing: true,
+    decidedAt: "2026-09-14T10:15:00.000Z",
+  };
+
+  it("names each surviving value as the account-creation argument it fills", () => {
+    expect(
+      utmCreateArgsForConsent(GRANTED, {
+        source: "Lynx",
+        medium: "email",
+        campaign: "lynx-summer-a",
+        content: "header-link",
+        term: "roblox",
+      }),
+    ).toEqual({
+      p_utm_source: "Lynx",
+      p_utm_medium: "email",
+      p_utm_campaign: "lynx-summer-a",
+      p_utm_content: "header-link",
+      p_utm_term: "roblox",
+    });
+  });
+
+  // The function's CHECKs refuse a malformed value — and with it the whole
+  // account — so a refused field must never reach it, not even as null.
+  it("omits a refused field rather than passing it", () => {
+    expect(
+      utmCreateArgsForConsent(GRANTED, {
+        source: "=SUM(A1)",
+        campaign: "lynx-summer-a",
+      }),
+    ).toEqual({ p_utm_campaign: "lynx-summer-a" });
+  });
+
+  it("passes nothing without a marketing grant", () => {
+    expect(
+      utmCreateArgsForConsent({ ...GRANTED, marketing: false }, { campaign: "lynx" }),
+    ).toEqual({});
+    expect(utmCreateArgsForConsent(null, { campaign: "lynx" })).toEqual({});
   });
 });
 

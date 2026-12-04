@@ -11,7 +11,7 @@ import { realEmailValue } from "@/services/users/parent-registration.contracts";
  * Request body for public gedu self-registration (`POST /api/gedu/register`).
  * Shared by the route (which validates with it) and the register-gedu form.
  *
- * Optional text fields are sent through as-is and the `register_gedu` RPC
+ * Optional text fields are sent through as-is and the `create_gedu` RPC
  * NULLIFs them server-side; the form simply omits a field nobody filled in.
  * Location ids are validated for *shape* here — the locations FK is the source
  * of truth for whether a row exists. Spoken languages are different: the
