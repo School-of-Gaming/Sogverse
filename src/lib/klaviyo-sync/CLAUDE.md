@@ -156,12 +156,6 @@ always deliberate.
 - A gamer is `sog_gamer_birth_years` — one string per gamer, so twins appear twice and a
   segment asks whether the list contains `2016` — and `sog_gamer_genders`, the distinct
   genders given. Never an age, which would be stale a year after it was sent.
-- `sog_env` is `production` on the production deployment and `staging` everywhere else,
-  preview and local included. It does not separate the environments — staging has a
-  Klaviyo account of its own — but segments and flows in production's account still
-  filter on it, and a parent arriving without it would silently fall out of them. **Keep
-  sending it** until marketing has taken the condition out of every one of them and
-  production's account holds no staging profiles; only then does it leave the contract.
 - **Staging accounts use addresses the tester owns** — a plus-address of their own mailbox
   (`name+staging-1@…`) is the usual one — because a staging registration with the
   mailing-list box ticked subscribes that address in staging's Klaviyo account.
