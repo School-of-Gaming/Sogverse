@@ -36,13 +36,30 @@ export interface CancelEnrolmentFeedback {
  */
 const LEAVING_REASONS = Constants.public.Enums.leaving_reason;
 
+/** What decides whether a reason can apply to the place being cancelled. */
+interface PlaceTraits {
+  /** The place cost something: anything but the `free` form. */
+  paid: boolean;
+  /** Gamers come to a site for it, in person or hybrid. */
+  attendsSite: boolean;
+}
+
 /**
- * The reasons only a place that cost something can have, left off the `free`
- * form. The dialog decides this; the database takes any reason from any seat.
+ * The reasons that can only apply to some places, each with the test a place
+ * must pass for it to be offered; every reason not named here is offered on
+ * every place. The dialog decides this; the database takes any reason from any
+ * seat.
  */
-const PAID_ONLY_REASONS: ReadonlySet<LeavingReason> = new Set<LeavingReason>([
-  "too_expensive",
-]);
+const REASON_APPLIES: Partial<Record<LeavingReason, (place: PlaceTraits) => boolean>> = {
+  too_expensive: (place) => place.paid,
+  too_far: (place) => place.attendsSite,
+  moving_away: (place) => place.attendsSite,
+};
+
+/** The reasons offered for this place, in the enum's order. */
+function reasonsFor(place: PlaceTraits): LeavingReason[] {
+  return LEAVING_REASONS.filter((reason) => REASON_APPLIES[reason]?.(place) ?? true);
+}
 
 /** The picker's value back as a reason; its empty first option is none. */
 function toLeavingReason(value: string): LeavingReason | null {
@@ -58,8 +75,18 @@ function toLeavingReason(value: string): LeavingReason | null {
  */
 const REASON_LABEL = {
   too_expensive: { child: "reason.tooExpensive", self: "reason.tooExpensive" },
+  no_time: { child: "reason.noTime", self: "reason.noTimeSelf" },
   schedule_doesnt_fit: { child: "reason.dayOrTime", self: "reason.dayOrTime" },
   lost_interest: { child: "reason.lostInterest", self: "reason.lostInterestSelf" },
+  too_demanding: { child: "reason.tooDemanding", self: "reason.tooDemandingSelf" },
+  friends_left: { child: "reason.friendsLeft", self: "reason.friendsLeftSelf" },
+  not_good_enough: {
+    child: "reason.notGoodEnough",
+    self: "reason.notGoodEnoughSelf",
+  },
+  too_far: { child: "reason.tooFar", self: "reason.tooFar" },
+  gedu_mismatch: { child: "reason.geduMismatch", self: "reason.geduMismatchSelf" },
+  moving_away: { child: "reason.movingAway", self: "reason.movingAwaySelf" },
   not_what_we_expected: {
     child: "reason.notExpected",
     self: "reason.notExpectedSelf",
@@ -91,7 +118,8 @@ type CancellableCase = Exclude<EnrollmentCancelCase, { kind: "alreadyCancelled" 
  *
  * Every form carries the reason picker and the comment box: single choice,
  * both optional, and nothing is sent for a half left untouched. The `free`
- * form leaves out the reasons about cost.
+ * form leaves out the reasons about cost, and an online-only place the ones
+ * about getting there.
  *
  * **Not the shared confirm dialog**, because it carries form content: the
  * fields are disabled by the same committing flag as the buttons, so the flag
@@ -112,6 +140,7 @@ export function CancelEnrolmentDialog({
   cancelCase,
   productName,
   gamerFirstName,
+  attendsSite,
   onCancel,
 }: {
   open: boolean;
@@ -120,6 +149,8 @@ export function CancelEnrolmentDialog({
   productName: string;
   /** Whose place it is, or `null` when it is the reader's own. */
   gamerFirstName: string | null;
+  /** Gamers come to a site for this place (in person or hybrid). */
+  attendsSite: boolean;
   /**
    * The cancel, resolving with the server's answer once the reads that follow
    * it have settled.
@@ -145,6 +176,7 @@ export function CancelEnrolmentDialog({
         cancelCase={cancelCase}
         productName={productName}
         gamerFirstName={gamerFirstName}
+        attendsSite={attendsSite}
         onCancel={onCancel}
         close={() => onOpenChange(false)}
         committingRef={committingRef}
@@ -162,6 +194,7 @@ function CancelEnrolmentBody({
   cancelCase,
   productName,
   gamerFirstName,
+  attendsSite,
   onCancel,
   close,
   committingRef,
@@ -169,6 +202,7 @@ function CancelEnrolmentBody({
   cancelCase: CancellableCase;
   productName: string;
   gamerFirstName: string | null;
+  attendsSite: boolean;
   onCancel: (feedback: CancelEnrolmentFeedback) => Promise<CancelEnrolmentResponse>;
   /** Closes past the committing guard — for the outcomes that end the dialog. */
   close: () => void;
@@ -193,10 +227,7 @@ function CancelEnrolmentBody({
 
   const self = gamerFirstName === null;
   const kind = cancelCase.kind;
-  const reasons =
-    kind === "free"
-      ? LEAVING_REASONS.filter((value) => !PAID_ONLY_REASONS.has(value))
-      : LEAVING_REASONS;
+  const reasons = reasonsFor({ paid: kind !== "free", attendsSite });
   const values = {
     child: gamerFirstName ?? "",
     product: productName,

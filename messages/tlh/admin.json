@@ -1866,8 +1866,15 @@
       "noReason": "meq wIvbe'",
       "reasons": {
         "too_expensive": "Huch law'qu'",
+        "no_time": "poH ghajbe'",
         "schedule_doesnt_fit": "poH QaQbe'",
         "lost_interest": "tlhIjpu'",
+        "too_demanding": "Qatlh law'qu'",
+        "friends_left": "jupmey mejpu'",
+        "not_good_enough": "po'be'",
+        "too_far": "Hop law'qu'",
+        "gedu_mismatch": "Gedu Qochpu'",
+        "moving_away": "Daq chu' ghoS",
         "not_what_we_expected": "pIHbe'pu'",
         "moving_to_another_club": "latlh ghom ghoS",
         "other": "latlh"

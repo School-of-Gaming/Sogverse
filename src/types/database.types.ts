@@ -6277,8 +6277,15 @@ export type Database = {
         | "session"
       leaving_reason:
         | "too_expensive"
+        | "no_time"
         | "schedule_doesnt_fit"
         | "lost_interest"
+        | "too_demanding"
+        | "friends_left"
+        | "not_good_enough"
+        | "too_far"
+        | "gedu_mismatch"
+        | "moving_away"
         | "not_what_we_expected"
         | "moving_to_another_club"
         | "other"
@@ -6487,8 +6494,15 @@ export const Constants = {
       ],
       leaving_reason: [
         "too_expensive",
+        "no_time",
         "schedule_doesnt_fit",
         "lost_interest",
+        "too_demanding",
+        "friends_left",
+        "not_good_enough",
+        "too_far",
+        "gedu_mismatch",
+        "moving_away",
         "not_what_we_expected",
         "moving_to_another_club",
         "other",

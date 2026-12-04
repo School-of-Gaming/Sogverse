@@ -1866,8 +1866,15 @@
       "noReason": "No reason picked",
       "reasons": {
         "too_expensive": "Too expensive",
+        "no_time": "No time",
         "schedule_doesnt_fit": "Schedule doesn't fit",
         "lost_interest": "Lost interest",
+        "too_demanding": "Too demanding",
+        "friends_left": "Friends left",
+        "not_good_enough": "Didn't feel good enough",
+        "too_far": "Too far away",
+        "gedu_mismatch": "Didn't get on with the Gedu",
+        "moving_away": "Moving away",
         "not_what_we_expected": "Not what they expected",
         "moving_to_another_club": "Moving to another club",
         "other": "Other"

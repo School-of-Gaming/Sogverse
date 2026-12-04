@@ -1866,8 +1866,15 @@
       "noReason": "Ingen orsak vald",
       "reasons": {
         "too_expensive": "För dyrt",
+        "no_time": "Ingen tid",
         "schedule_doesnt_fit": "Schemat passar inte",
         "lost_interest": "Tappat intresset",
+        "too_demanding": "För krävande",
+        "friends_left": "Kompisarna slutade",
+        "not_good_enough": "Kände sig inte tillräckligt duktig",
+        "too_far": "För långt bort",
+        "gedu_mismatch": "Passade inte ihop med Gedun",
+        "moving_away": "Flyttar",
         "not_what_we_expected": "Inte vad de väntat sig",
         "moving_to_another_club": "Byter till en annan klubb",
         "other": "Annat"
