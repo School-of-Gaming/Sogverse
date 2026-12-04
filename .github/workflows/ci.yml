@@ -230,6 +230,17 @@ jobs:
       # Together the exclusions cut boot well below the ~5 min full stack; the
       # baseline and per-container drift move around with runner weather, so treat
       # the step's own timing in the run as the current number.
+      #
+      # The database `supabase start` creates is migrations/ and nothing else: the
+      # types and the schema directory below are generated from it, and
+      # supabase/seed.sql, the DB tests' fixture layer, may define test-only
+      # functions that must never reach either. The CLI loads seed.sql by default,
+      # so this runner's config.toml is given the same `[db.seed]` switch that
+      # scripts/local-db/lib.sh writes into the workdir `npm run db -- generate`
+      # starts from. The fixtures go in later, just before the tests.
+      - name: Keep the seed out of the database supabase start creates
+        run: printf '%s\n' '' '[db.seed]' 'enabled = false' >> supabase/config.toml
+
       - name: Start local Supabase
         run: supabase start -x edge-runtime,studio,imgproxy,vector,logflare,realtime,postgres-meta,mailpit --ignore-health-check
 
@@ -254,13 +265,13 @@ jobs:
 
       # Two files are committed that migrations/ alone decide the contents of:
       # src/types/database.types.ts and the schema directory supabase/schema/. Both are
-      # generated here from the stack `supabase start` just built out of migrations/,
-      # uploaded as artifacts, and compared against what is committed — on every branch,
-      # because a committed file that disagrees with migrations/ is stale wherever it is
-      # found, and catching it on the feature branch is the point. The local
-      # `npm run db -- generate` runs the identical commands against an identical stack;
-      # it is the fast path, not a second source of truth, and when the two disagree
-      # this job's output is the authority.
+      # generated here from the database `supabase start` just built out of migrations/
+      # alone, uploaded as artifacts, and compared against what is committed — on every
+      # branch, because a committed file that disagrees with migrations/ is stale
+      # wherever it is found, and catching it on the feature branch is the point. The
+      # local `npm run db -- generate` runs the identical commands against a database
+      # built the same way, seed switched off; it is the fast path, not a second source
+      # of truth, and when the two disagree this job's output is the authority.
       #
       # Neither is generated from a long-lived database, and that is the whole point: a
       # hosted database can be (and has been) edited outside migrations, and generating
@@ -436,6 +447,48 @@ jobs:
           diff -ru supabase/schema /tmp/schema-from-migrations | head -200 || true
           echo "::error::supabase/schema/ does not match the schema generated from migrations/. Regenerate with 'npm run db -- generate' and commit the result — or, if the local database will not start, download the 'schema-from-migrations' artifact from this run and replace supabase/schema/ with it."
           exit 1
+
+      # The fixture layer goes in only now, once everything above has read the
+      # database without it. It is loaded as the CLI loads a seed: as the postgres
+      # role, whose own search_path reaches the extensions schema seed.sql's crypt()
+      # calls live in, and as one transaction, so every seeded row shares one now()
+      # as it does in `npm run test:db:local`, whose seed the CLI loads. psql runs
+      # inside the database container, as the dump above does, so the client
+      # matches the server.
+      #
+      # PostgREST is then restarted. It built its schema cache when `supabase start`
+      # booted it, before seed.sql was in the database, and the tests call
+      # seed.sql's fixture functions through it. A DDL event trigger does ask it to
+      # reload, but that reload is asynchronous, so a test could outrun it and see
+      # the function as missing. A restarted PostgREST answers nothing but 503 until
+      # its cache is loaded, and the gateway answers 502 while it is down, so the
+      # first 200 from it is a cache that holds the whole seed.
+      - name: Load the DB tests' fixtures
+        env:
+          SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6ImFub24iLCJleHAiOjE5ODM4MTI5OTZ9.CRXP1A7WOeoJeXxjNni43kdQwgnWNReilDMblYTn_I0
+        run: |
+          set -euo pipefail
+          DB_CONTAINER=$(docker ps --filter "name=supabase_db_" --format '{{.Names}}' | head -1)
+          REST_CONTAINER=$(docker ps --filter "name=supabase_rest_" --format '{{.Names}}' | head -1)
+          if [ -z "$DB_CONTAINER" ] || [ -z "$REST_CONTAINER" ]; then
+            echo "::error::supabase db or rest container not found; cannot load supabase/seed.sql"
+            exit 1
+          fi
+          docker exec -i "$DB_CONTAINER" psql -U postgres -d postgres -v ON_ERROR_STOP=1 --single-transaction \
+            < supabase/seed.sql > /dev/null
+          echo "loaded supabase/seed.sql into $DB_CONTAINER"
+
+          docker restart "$REST_CONTAINER" > /dev/null
+          tries=0
+          until [ "$(curl -s -o /dev/null -w '%{http_code}' -H "apikey: $SUPABASE_ANON_KEY" http://127.0.0.1:54321/rest/v1/)" = 200 ]; do
+            tries=$((tries + 1))
+            if [ "$tries" -ge 60 ]; then
+              echo "::error::PostgREST did not answer within 60s of its restart, so its schema cache may not hold seed.sql's functions"
+              exit 1
+            fi
+            sleep 1
+          done
+          echo "PostgREST restarted with seed.sql in its schema cache"
 
       - name: Run database tests
         run: npm run test:db
