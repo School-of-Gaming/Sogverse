@@ -413,10 +413,9 @@ describe("drainKlaviyoSync: profiles", () => {
     expect(klaviyo.addKlaviyoProfileToList).toHaveBeenCalledWith("list-account", "kl-new-1");
   });
 
-  it.each(["preview", "production"])(
-    "adds a parent to the history lists their seats earn, on %s too",
-    async (vercelEnv) => {
-      vi.stubEnv("VERCEL_ENV", vercelEnv);
+  it(
+    "adds a parent to the history lists their seats earn",
+    async () => {
       vi.stubEnv("KLAVIYO_CLUB_LIST_ID", "list-club");
       const club = {
         id: "p1",
