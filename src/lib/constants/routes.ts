@@ -437,15 +437,6 @@ export const ROUTES = {
   seatOffer: "/seat-offer",
   selectProfile: "/select-profile",
   /**
-   * Where an account created through Google finishes registering — its name,
-   * the terms and the consents, none of which Google hands over. Signed-in
-   * only, and not an auth route: an auth route bounces a signed-in visitor to
-   * their dashboard, and this page's every visitor is signed in. The proxy
-   * sends a customer whose `profiles.registration_completed_at` is NULL here
-   * from every protected page.
-   */
-  completeRegistration: "/complete-registration",
-  /**
    * Where Supabase Auth's OAuth server sends an admin to approve an AI app
    * connecting to the MCP endpoint, carrying `?authorization_id=`. The path is
    * fixed by `[auth.oauth_server]` in `supabase/config.toml` (and the hosted

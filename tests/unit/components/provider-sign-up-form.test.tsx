@@ -1,13 +1,13 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterAll } from "vitest";
 import { act, fireEvent, render } from "@testing-library/react";
 
 /**
- * The finish page's form: the register form's questions minus the address and
- * password a Google account already supplied. What this pins is what it must
- * share with the register forms — the terms refusal before anything is sent,
- * the prefilled but editable names, and each variant posting to its own
- * completion route — plus the one thing it adds: a full-page navigation once
- * the account is registered.
+ * The sign-up page's form: the register form's questions minus the address and
+ * password a provider sign-in already supplied. What this pins is what it must
+ * share with the register forms (the terms refusal before anything is sent,
+ * the prefilled but editable names), that both variants post to the one
+ * sign-up route saying which account they create, the full-page navigation
+ * once the account exists, and what each refusal the route names does.
  *
  * Translations echo the key, so assertions are about which key the form
  * reaches for.
@@ -16,8 +16,8 @@ import { act, fireEvent, render } from "@testing-library/react";
 vi.mock("next-intl", () => ({
   useTranslations: () => {
     const t = (key: string) => key;
-    // A `link` tag renders its link around the key, so the switch line's
-    // address can be asserted on; every other rich string is just its key.
+    // A `link` tag renders its link around the key, so a link's address can
+    // be asserted on; every other rich string is just its key.
     t.rich = (
       key: string,
       values?: { link?: (chunks: string) => React.ReactNode },
@@ -27,9 +27,9 @@ vi.mock("next-intl", () => ({
   useLocale: () => "fi",
 }));
 
-// The hook's own job — the allowlist, then the redirect or the fallback — is
-// not this file's; what is, is which redirect the form hands it and which
-// fallback it asks for.
+// The hook's own job (the allowlist, then the redirect or the fallback) is not
+// this file's; what is, is which redirect the form hands it and which fallback
+// it asks for.
 const mockUseAuthRedirect = vi.fn<(redirect: string | null) => void>();
 const mockNavigateAfterAuth = vi.fn();
 vi.mock("@/hooks/use-auth-redirect", () => ({
@@ -85,9 +85,28 @@ vi.mock("@/components/game-account", () => ({
   GameUsernameEditableRow: () => <div />,
 }));
 
-import { CompleteRegistrationForm } from "@/components/auth/complete-registration-form";
+import { ProviderSignUpForm } from "@/components/auth/provider-sign-up-form";
 import { ROUTES } from "@/lib/constants/routes";
 import { NO_COUNTRY_PHONE_FIELD } from "../../mocks/phone-field";
+
+const CANCEL_ACTION = "/api/auth/sign-up/cancel";
+
+// A refusal that ends the sign-up leaves with `window.location.href = …`,
+// which jsdom refuses to navigate. A plain object makes the assignment
+// observable: the full-page move to the login page is the point.
+const realLocation = window.location;
+Object.defineProperty(window, "location", {
+  configurable: true,
+  writable: true,
+  value: { href: "http://localhost/" },
+});
+afterAll(() => {
+  Object.defineProperty(window, "location", {
+    configurable: true,
+    writable: true,
+    value: realLocation,
+  });
+});
 
 const mockFetch = vi.fn();
 
@@ -96,7 +115,7 @@ function renderForm(
   { redirect = null }: { redirect?: string | null } = {},
 ) {
   const view = render(
-    <CompleteRegistrationForm
+    <ProviderSignUpForm
       variant={variant}
       email="parent@example.test"
       initialFirstName="Marja"
@@ -106,7 +125,7 @@ function renderForm(
     />,
   );
   const form = view.container.querySelector<HTMLFormElement>(
-    'form:not([action="/api/auth/signout"])',
+    `form:not([action="${CANCEL_ACTION}"])`,
   );
   if (!form) throw new Error("no form");
   const input = (id: string) => {
@@ -146,16 +165,31 @@ function sentBody(): Record<string, unknown> {
   return JSON.parse(init.body);
 }
 
+function refusedWith(status: number, code?: string) {
+  mockFetch.mockResolvedValue(
+    new Response(JSON.stringify({ error: "Refused in English", code }), { status }),
+  );
+}
+
+/** A parent form, filled and submitted. */
+async function submitParent() {
+  const rendered = renderForm("parent");
+  tickTerms(rendered.view);
+  await rendered.submit();
+  return rendered;
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
+  window.location.href = "http://localhost/";
   vi.stubGlobal("fetch", mockFetch);
   mockFetch.mockResolvedValue(
     new Response(JSON.stringify({ ok: true }), { status: 200 }),
   );
 });
 
-describe("CompleteRegistrationForm", () => {
-  it("prefills the names Google gave, and shows the address as settings does: disabled", () => {
+describe("ProviderSignUpForm", () => {
+  it("prefills the names the provider gave, and shows the address as settings does: disabled", () => {
     const { input } = renderForm("parent");
 
     expect(input("firstName").value).toBe("Marja");
@@ -164,13 +198,14 @@ describe("CompleteRegistrationForm", () => {
     expect(input("email").disabled).toBe(true);
   });
 
-  it("offers a sign-out that is a form post of its own", () => {
+  it("offers another account through a form post to the cancel route", () => {
     const { view } = renderForm("parent");
 
-    const signOut = view.container.querySelector<HTMLFormElement>(
-      'form[action="/api/auth/signout"]',
+    const cancel = view.container.querySelector<HTMLFormElement>(
+      `form[action="${CANCEL_ACTION}"]`,
     );
-    expect(signOut?.method).toBe("post");
+    expect(cancel?.method).toBe("post");
+    expect(cancel?.textContent).toContain("useAnotherAccount");
   });
 
   it("refuses the parent submit without the terms tick, and posts nothing", async () => {
@@ -183,16 +218,14 @@ describe("CompleteRegistrationForm", () => {
     expect(submitButton().disabled).toBe(false);
   });
 
-  it("posts the parent's answers to the parent route and navigates in full", async () => {
-    const { view, submit, submitButton } = renderForm("parent");
-    tickTerms(view);
-
-    await submit();
+  it("posts the parent's answers as a parent sign-up and navigates in full", async () => {
+    const { submitButton } = await submitParent();
 
     expect(mockFetch).toHaveBeenCalledTimes(1);
-    expect(mockFetch.mock.calls[0][0]).toBe("/api/auth/complete-registration");
+    expect(mockFetch.mock.calls[0][0]).toBe("/api/auth/sign-up");
     const { eventId, ...answers } = sentBody();
     expect(answers).toEqual({
+      as: "parent",
       firstName: "Marja",
       lastName: "Virtanen",
       locale: "fi",
@@ -219,24 +252,7 @@ describe("CompleteRegistrationForm", () => {
     expect(submitButton().disabled).toBe(true);
   });
 
-  it("re-enables and shows the translated try-again line, never the route's English, when the route refuses", async () => {
-    mockFetch.mockResolvedValue(
-      new Response(JSON.stringify({ error: "Invalid request" }), { status: 400 }),
-    );
-    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
-    const { view, submit, submitButton } = renderForm("parent");
-    tickTerms(view);
-
-    await submit();
-    consoleError.mockRestore();
-
-    expect(view.container.textContent).toContain("completeRegistration.failed");
-    expect(view.container.textContent).not.toContain("Invalid request");
-    expect(submitButton().disabled).toBe(false);
-    expect(mockNavigateAfterAuth).not.toHaveBeenCalled();
-  });
-
-  it("posts the Gedu variant to the Gedu route, with no terms to tick", async () => {
+  it("posts the Gedu variant as a Gedu sign-up, with no terms to tick", async () => {
     const { view, submit } = renderForm("gedu");
 
     expect(
@@ -247,8 +263,9 @@ describe("CompleteRegistrationForm", () => {
     await submit();
 
     expect(mockFetch).toHaveBeenCalledTimes(1);
-    expect(mockFetch.mock.calls[0][0]).toBe("/api/gedu/complete-registration");
+    expect(mockFetch.mock.calls[0][0]).toBe("/api/auth/sign-up");
     expect(sentBody()).toMatchObject({
+      as: "gedu",
       firstName: "Marja",
       lastName: "Virtanen",
       locale: "fi",
@@ -260,7 +277,7 @@ describe("CompleteRegistrationForm", () => {
   });
 
   // A Gedu is offered substitutions only in a language they speak, so the
-  // form refuses none — before anything is sent, and leaving it usable.
+  // form refuses none, before anything is sent and leaving it usable.
   it("refuses the Gedu submit with no spoken language, and posts nothing", async () => {
     const { view, submit, submitButton } = renderForm("gedu");
 
@@ -271,15 +288,10 @@ describe("CompleteRegistrationForm", () => {
       "registerGedu.spokenLanguagesRequired",
     );
     expect(submitButton().disabled).toBe(false);
-
-    pickFinnish(view);
-    await submit();
-
-    expect(mockFetch).toHaveBeenCalledTimes(1);
   });
 
   it.each(["parent", "gedu"] as const)(
-    "hands the %s variant's navigation the product page it came from",
+    "hands the %s variant's navigation the page it came from",
     async (variant) => {
       const { view, submit } = renderForm(variant, {
         redirect: "/fi/kauppa/abc-123",
@@ -294,6 +306,57 @@ describe("CompleteRegistrationForm", () => {
     },
   );
 
+  describe("a refusal", () => {
+    it.each([
+      ["SIGN_UP_EXPIRED", 401, "sign_up_expired"],
+      ["SIGN_UP_RETRY", 401, "sign_up_retry"],
+    ])("%s sends the person to login to start again", async (code, status, error) => {
+      refusedWith(status, code);
+
+      const { submitButton } = await submitParent();
+
+      expect(window.location.href).toBe(`${ROUTES.login}?error=${error}`);
+      // Still busy: the document is about to unload.
+      expect(submitButton().disabled).toBe(true);
+      expect(mockNavigateAfterAuth).not.toHaveBeenCalled();
+      expect(mockPushGtmEvent).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["ACCOUNT_EXISTS", 409, "alreadyExists"],
+      ["ACCOUNT_CREATED_SIGN_IN_FAILED", 500, "signInFailed"],
+    ])(
+      "%s says the account is there, links to login and keeps the button disabled",
+      async (code, status, key) => {
+        refusedWith(status, code);
+
+        const { view, submitButton } = await submitParent();
+
+        const link = [...view.container.querySelectorAll("a")].find(
+          (anchor) => anchor.textContent === key,
+        );
+        expect(link?.getAttribute("href")).toBe(ROUTES.login);
+        // Sending again would be refused: the account exists.
+        expect(submitButton().disabled).toBe(true);
+        expect(window.location.href).toBe("http://localhost/");
+        expect(mockNavigateAfterAuth).not.toHaveBeenCalled();
+      },
+    );
+
+    it("of any other kind re-enables and shows the translated try-again line, never the route's English", async () => {
+      refusedWith(500);
+      const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+
+      const { view, submitButton } = await submitParent();
+      consoleError.mockRestore();
+
+      expect(view.container.textContent).toContain("failed");
+      expect(view.container.textContent).not.toContain("Refused in English");
+      expect(submitButton().disabled).toBe(false);
+      expect(mockNavigateAfterAuth).not.toHaveBeenCalled();
+    });
+  });
+
   function findSwitchLink(view: ReturnType<typeof render>) {
     return [...view.container.querySelectorAll("a")].find((anchor) =>
       anchor.textContent.startsWith("switchTo"),
@@ -303,21 +366,20 @@ describe("CompleteRegistrationForm", () => {
   it("gives the parent form no way to the Gedu one", () => {
     // A Gedu registers from the Gedu registration page. Someone on the parent
     // form started anywhere else, and the parent form is where they belong.
-    const { view } = renderForm("parent", { redirect: "/shop/abc-123" });
+    const { view } = renderForm("parent");
 
     expect(findSwitchLink(view)).toBeUndefined();
   });
 
   it("offers the Gedu form a way to the parent one, asked for outright", () => {
-    // A bare address would fall back to the intent cookie, which says Gedu.
-    const { view } = renderForm("gedu", { redirect: "/shop/abc-123" });
+    // A bare address shows the form the sign-in asked for, which is the Gedu one.
+    const { view } = renderForm("gedu");
 
     const link = findSwitchLink(view);
     if (!link) throw new Error("no switch link");
     const url = new URL(link.getAttribute("href") ?? "", "https://internal.invalid");
     expect(link.textContent).toBe("switchToParent");
-    expect(url.pathname).toBe(ROUTES.completeRegistration);
+    expect(url.pathname).toBe(ROUTES.signUp);
     expect(url.searchParams.get("as")).toBe("parent");
-    expect(url.searchParams.get("redirect")).toBe("/shop/abc-123");
   });
 });

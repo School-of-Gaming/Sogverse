@@ -311,7 +311,7 @@ describe("GET /api/auth/callback", () => {
       expect(destination(response)).toBe("/fi/kauppa/abc-123");
     });
 
-    it.each(["/admin", "/fi/complete-registration?as=gedu", "/fi/sign-up"])(
+    it.each(["/admin", "/fi/sign-up?as=gedu", "/fi/sign-up"])(
       "ignores the next %s, outside the allowlist",
       async (next) => {
         signedInAs({ role: "customer" });

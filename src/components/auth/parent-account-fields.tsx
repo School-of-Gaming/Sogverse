@@ -73,7 +73,7 @@ export function useParentAccountFields() {
       // The required acknowledgement. Always `true` when it is sent at all:
       // `validate` refuses the submit unless the box is ticked, and the
       // routes' schemas take nothing else.
-      acceptedTerms: true,
+      acceptedTerms: true as const,
     },
   };
 }

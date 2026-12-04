@@ -56,15 +56,10 @@ export const registerGeduBody = z.object({
 export type RegisterGeduBody = z.infer<typeof registerGeduBody>;
 
 /**
- * Request body for finishing an educator registration that began with Google
- * (`POST /api/gedu/complete-registration`): the register body without the
- * address and the password, which the Google account already supplied.
+ * The Gedu half of the provider sign-up body (`POST /api/auth/sign-up`): the
+ * register body without the address and the password, which the provider
+ * sign-in already supplied.
  */
-export const completeGeduRegistrationBody = registerGeduBody.omit({
-  email: true,
-  password: true,
-});
-
-export type CompleteGeduRegistrationBody = z.infer<
-  typeof completeGeduRegistrationBody
->;
+export const providerGeduSignUpBody = registerGeduBody
+  .omit({ email: true, password: true })
+  .extend({ as: z.literal("gedu") });

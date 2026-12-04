@@ -4,14 +4,14 @@ import { lookupMinecraftUser } from "@/lib/mojang";
 import { lookupRobloxProfile } from "@/lib/roblox";
 import type { UtmCreateArgs } from "@/lib/utm";
 import type { AppSupabaseClient, SpokenLanguageCode } from "@/types";
-import type { CompleteGeduRegistrationBody } from "./gedu-registration.contracts";
+import type { RegisterGeduBody } from "./gedu-registration.contracts";
 
 /**
  * The educator half of a registration that both registration routes share: the
  * form's own fields, prepared, and the account creation that writes them. What
  * stays in each route is how the sign-in came to exist — created in the same
- * request by the register route, already signed in through Google for the
- * completion route — and what a failed creation means for it.
+ * request by the register route, left by a provider sign-in for the sign-up
+ * route — and what a failed creation means for it.
  */
 
 /** Each handle the educator gave, with the platform's account key if it has one. */
@@ -38,10 +38,7 @@ export interface ResolvedGeduHandles {
 export async function resolveGeduGameHandles({
   minecraftUsername,
   robloxUsername,
-}: Pick<
-  CompleteGeduRegistrationBody,
-  "minecraftUsername" | "robloxUsername"
->): Promise<ResolvedGeduHandles> {
+}: Pick<RegisterGeduBody, "minecraftUsername" | "robloxUsername">): Promise<ResolvedGeduHandles> {
   const mcName = minecraftUsername || null;
   const robloxName = robloxUsername || null;
 

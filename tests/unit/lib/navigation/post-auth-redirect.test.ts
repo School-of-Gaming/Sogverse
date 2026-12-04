@@ -1,9 +1,5 @@
 import { describe, it, expect } from "vitest";
-import {
-  completeRegistrationQuery,
-  resolveCompleteRegistrationIntent,
-  resolveSafeRedirect,
-} from "@/lib/navigation/post-auth-redirect";
+import { resolveSafeRedirect } from "@/lib/navigation/post-auth-redirect";
 
 describe("resolveSafeRedirect", () => {
   it("returns null when no redirect is provided", () => {
@@ -133,93 +129,13 @@ describe("resolveSafeRedirect", () => {
 });
 
 /**
- * **Neither page an account is finished or created on is a destination.** A
- * sign-in lands on a page the reader set out for; the sign-up page is reached
- * only from the OAuth callback, which names it itself.
+ * **The page an account is created on is not a destination.** A sign-in lands
+ * on a page the reader set out for; the sign-up page is reached only from the
+ * OAuth callback, which names it itself.
  */
-describe("resolveSafeRedirect and the account pages", () => {
-  it("refuses the finish page and the sign-up page", () => {
-    expect(resolveSafeRedirect("/en/complete-registration")).toBe(null);
-    expect(resolveSafeRedirect("/fi/complete-registration?as=gedu")).toBe(null);
+describe("resolveSafeRedirect and the sign-up page", () => {
+  it("refuses the sign-up page", () => {
     expect(resolveSafeRedirect("/fi/sign-up")).toBe(null);
-  });
-});
-
-describe("completeRegistrationQuery", () => {
-  it("puts the variant first, then the product page", () => {
-    expect(
-      Object.entries(
-        completeRegistrationQuery({
-          asGedu: true,
-          redirect: "/fi/kauppa/abc-123",
-        }),
-      ),
-    ).toEqual([
-      ["as", "gedu"],
-      ["redirect", "/fi/kauppa/abc-123"],
-    ]);
-  });
-
-  it("emits a redirect only once it has passed the allowlist", () => {
-    for (const unsafe of ["/admin", "https://evil.example/shop/x", "/shop/../admin"]) {
-      expect(
-        completeRegistrationQuery({ asGedu: false, redirect: unsafe }),
-      ).not.toHaveProperty("redirect");
-    }
-  });
-
-  it("is empty for a parent with nothing to carry", () => {
-    expect(completeRegistrationQuery({ asGedu: false })).toEqual({});
-  });
-});
-
-/**
- * The proxy's registration gate bounces an owing account to a bare finish
- * page, so the page falls back to the intent cookie the callback set for
- * whatever its own address lacks.
- */
-describe("resolveCompleteRegistrationIntent", () => {
-  const COOKIE = "as=gedu&utm_source=Lynx&redirect=%2Ffi%2Fkauppa%2Fabc-123";
-
-  it("falls back to the cookie for everything a bare address lacks", () => {
-    expect(
-      resolveCompleteRegistrationIntent(new URLSearchParams(), COOKIE),
-    ).toEqual({
-      asGedu: true,
-      redirect: "/fi/kauppa/abc-123",
-    });
-  });
-
-  it("lets the address win for each part it carries", () => {
-    expect(
-      resolveCompleteRegistrationIntent(
-        new URLSearchParams("as=parent&redirect=%2Fshop%2Fxyz"),
-        COOKIE,
-      ),
-    ).toEqual({
-      asGedu: false,
-      redirect: "/shop/xyz",
-    });
-  });
-
-  it("is the parent form, with nothing carried, when neither says", () => {
-    expect(
-      resolveCompleteRegistrationIntent(new URLSearchParams(), undefined),
-    ).toEqual({
-      asGedu: false,
-      redirect: null,
-    });
-  });
-
-  it("reads the cookie through the same checks as the address", () => {
-    expect(
-      resolveCompleteRegistrationIntent(
-        new URLSearchParams(),
-        "as=admin&redirect=%2Fadmin",
-      ),
-    ).toEqual({
-      asGedu: false,
-      redirect: null,
-    });
+    expect(resolveSafeRedirect("/en/sign-up?as=gedu")).toBe(null);
   });
 });

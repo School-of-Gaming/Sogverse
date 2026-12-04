@@ -14,10 +14,9 @@ import { conversionEventIdValue } from "@/lib/marketing-events";
  * genuinely do — a parent claims no coverage, no spoken languages and no game
  * handles, and may name a home location an educator has no equivalent of.
  *
- * **The names are trimmed here, not in the route.** Sign-up writes them into the
- * auth user's metadata, which the `handle_new_user` trigger copies verbatim into
- * the profile, so nothing further down the path is positioned to clean up a
- * stray trailing space — and trimming before the length checks is also what
+ * **The names are trimmed here, not in the route.** The route hands them to
+ * `create_parent`, which stores them as given, so nothing further down the
+ * path is positioned to clean up a stray trailing space — and trimming before the length checks is also what
  * makes them measure the name rather than the whitespace around it (`" A"` is
  * not a two-character first name).
  */
@@ -175,33 +174,22 @@ export type RegisterParentBody = z.infer<typeof registerParentBody>;
 export const REGISTER_WEAK_PASSWORD = "WEAK_PASSWORD";
 
 /**
- * Request body for finishing a parent registration that began with Google
- * (`POST /api/auth/complete-registration`): everything the register form asks
- * except the credential and the address, which the Google account already
- * supplied. Picked from `registerParentBody` so the two forms of one
- * registration hold every shared field to the same rule, the terms tick
- * included.
+ * The parent half of the provider sign-up body (`POST /api/auth/sign-up`):
+ * everything the register form asks except the credential and the address,
+ * which the provider sign-in already supplied. Picked from
+ * `registerParentBody` so the two ways of opening one account hold every
+ * shared field to the same rule, the terms tick included. The page to land on
+ * is not here: the pending sign-up cookie carries it.
  */
-export const completeParentRegistrationBody = registerParentBody.pick({
-  firstName: true,
-  lastName: true,
-  phone: true,
-  homeLocationId: true,
-  locale: true,
-  redirect: true,
-  eventId: true,
-  marketingConsent: true,
-  acceptedTerms: true,
-});
-
-export type CompleteParentRegistrationBody = z.infer<
-  typeof completeParentRegistrationBody
->;
-
-/**
- * The code both registration-completion routes answer their 409 with: the
- * caller's account is not one that owes a registration — it finished already,
- * or it is not a customer. The finish form reads it as "sign in again", which
- * lands the account wherever it now belongs.
- */
-export const REGISTRATION_ALREADY_COMPLETE = "REGISTRATION_ALREADY_COMPLETE";
+export const providerParentSignUpBody = registerParentBody
+  .pick({
+    firstName: true,
+    lastName: true,
+    phone: true,
+    homeLocationId: true,
+    locale: true,
+    eventId: true,
+    marketingConsent: true,
+    acceptedTerms: true,
+  })
+  .extend({ as: z.literal("parent") });

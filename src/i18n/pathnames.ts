@@ -214,7 +214,6 @@ export const PATHNAMES = {
   "/seat-offer": "/seat-offer",
   "/verify-email": "/verify-email",
   "/select-profile": "/select-profile",
-  "/complete-registration": "/complete-registration",
   "/oauth/consent": "/oauth/consent",
   "/link-discord": "/link-discord",
   "/link-slack": "/link-slack",

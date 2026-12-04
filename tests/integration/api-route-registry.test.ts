@@ -188,7 +188,6 @@ const TESTS = {
   chatImageRead: "tests/integration/api/chat-image-read.test.ts",
   chatImageUpload: "tests/integration/api/chat-image-upload.test.ts",
   checkout: "tests/integration/api/checkout-products-create.test.ts",
-  completeRegistration: "tests/integration/auth/complete-registration.test.ts",
   discordInteractions: "tests/integration/api/discord-interactions.test.ts",
   discordLink: "tests/integration/api/discord-link.test.ts",
   familyList: "tests/integration/api/family-list.test.ts",
@@ -199,8 +198,6 @@ const TESTS = {
     "tests/integration/api/gamers-verification-send.test.ts",
   geduGamerMinecraft: "tests/integration/api/gedu-gamer-minecraft.test.ts",
   geduGamerRoblox: "tests/integration/api/gedu-gamer-roblox.test.ts",
-  geduCompleteRegistration:
-    "tests/integration/api/gedu-complete-registration.test.ts",
   geduInvoicingExport: "tests/integration/api/gedu-invoicing-export.test.ts",
   geduRegister: "tests/integration/api/gedu-register.test.ts",
   geduSessionEmailReport:
@@ -269,6 +266,8 @@ const TESTS = {
   sendTestEmail: "tests/integration/api/send-test-email.test.ts",
   sendTestSlackMessage: "tests/integration/api/send-test-slack-message.test.ts",
   signout: "tests/integration/auth/signout.test.ts",
+  signUp: "tests/integration/auth/sign-up.test.ts",
+  signUpCancel: "tests/integration/auth/sign-up-cancel.test.ts",
   slackInteractions: "tests/integration/api/slack-interactions.test.ts",
   slackLink: "tests/integration/api/slack-link.test.ts",
   substitutionNotificationsObserve:
@@ -328,7 +327,7 @@ const ROUTE_REGISTRY: Record<string, RouteEntry> = {
 
   "src/app/api/admin/users/[id]/email/route.ts": {
     adminClient:
-      "the Auth Admin API, which alone moves auth.users and auth.identities together and enforces the address's uniqueness, and the profiles.email write that follows it, which authenticated holds no UPDATE grant on; and a read of the target gamer's gamer_profiles.sign_in, which decides whether the account admits a mailbox, a username or neither and so must come from the authoritative row. The caller is established as an admin by this route's own role gate, and the target's profile is read on the user client first",
+      "the Auth Admin API, which alone moves auth.users and auth.identities together and enforces the address's uniqueness, and the profiles.email write that follows it, which authenticated holds no UPDATE grant on; and a read of the target gamer's gamer_profiles.sign_in, which decides whether the account admits a mailbox, a username or neither and so must come from the authoritative row. The caller is established as an admin by this route's own role gate, and the target's profile is read on the user client first; a profile-less leftover auth user holding the target address is deleted (never adopted) and the move retried once",
     handlers: {
       PATCH: {
         posture: ADMIN_ONLY,
@@ -634,37 +633,16 @@ const ROUTE_REGISTRY: Record<string, RouteEntry> = {
 
   "src/app/api/auth/callback/route.ts": {
     adminClient:
-      "one write, on the signed-in caller's own profile: email_verified_at, which authenticated has no UPDATE grant on, when the account's address was never proven and the Google identity just signed in with reports that same address verified. A Google sign-in proves the address, and the account must be left holding only the prover's session — the revoke of every other session runs first, on the session's own client, and the stamp is written only after it succeeds",
+      "two uses. First, an account that exists: one write on the signed-in caller's own profile, email_verified_at, which authenticated has no UPDATE grant on, plus forfeit_password. This happens when the account's address was never proven and a provider identity on the account reports that same address verified. The revoke of every other session runs first, on the session's own client, and the stamp is written only after it and the forfeit succeed. Second, a sign-in that found no profile: auth_user_sign_up_state reads the exchanged user's auth row, which no API role can read, and auth.admin.deleteUser removes that same user when the row has no address or is not clean (a password, more or fewer than one identity, or an email identity). It may be a squatter's row that the victim's Google identity was linked into, and deleting it also ends the squatter's sessions. A row that has gained a profile is never deleted.",
     handlers: {
       GET: {
         posture: {
           kind: "session-mutating-public",
           reason:
-            "the Google sign-in redirect target: it exchanges the provider's code for a session, so it must be reachable before one exists. Returns only redirects, on the trusted origin. Its caller-supplied `next` must resolve to an internal path and pass the post-auth allowlist (product pages, plus the registration finish page); a customer account that has not finished registering is sent to the finish page whatever `next` says (carrying an allowlisted product-page `next` as the finish page's `redirect`), with the finish page's sanitised query also set in an httpOnly, SameSite=Lax intent cookie the finish page falls back to, and a gamer account's freshly minted session is signed out and refused, as is any session whose profile cannot be read. A non-gamer account whose address was never verified, signed into by a Google identity that verified the same address, has every other session revoked and the address stamped verified",
+            "the Google sign-in redirect target: it exchanges the provider's code for a session, so it must be reachable before one exists. Returns only redirects, on the trusted origin. Its caller-supplied `next` must resolve to an internal path and pass the post-auth allowlist; `as` is read as gedu only when it says so exactly, and `locale` only when it is a supported locale. Any session whose profile cannot be read is signed out and refused, and a gamer account's freshly minted session is signed out and refused. A sign-in that finds no profile never keeps its session: it is signed out on the response. A clean auth row (no password, exactly one non-email identity, an address) is handed to the sign-up page with a signed, httpOnly, SameSite=Lax pending sign-up cookie (HMAC under PIN_COOKIE_SECRET, 30 minutes) carrying the user id, `as` and the allowlisted `next`. Any other row is deleted and the person is sent back to login to try again. A non-gamer account whose address was never verified, with a provider identity that verified the same address, has every other session revoked, its password forfeited and the address stamped verified.",
         },
         body: { kind: "none" },
         test: TESTS.callback,
-      },
-    },
-  },
-
-  "src/app/api/auth/complete-registration/route.ts": {
-    adminClient:
-      "finishes a registration begun with Google, on the caller's own profile and only while it still owes one: the profile columns authenticated has no UPDATE grant on — the five utm_* columns (their one consent-gated write, since a provider-created row has no signup metadata), email_verified_at (when Google verified the same address), the write-once signup intent and registration marketing answer, and registration_completed_at (the stamp, written last); the auth user read (getUserById) for the Google identity's verification; and the account-consent write the register route makes for the same reason it makes it — record_account_consents is granted to service_role alone, because it takes the customer as a parameter",
-    handlers: {
-      POST: {
-        posture: {
-          kind: "role-gated",
-          roles: ["customer"],
-          // A fresh Google account has no PIN yet: the finish page stands in
-          // the PIN gate's place. The handler's own guard is the narrowing —
-          // it writes nothing unless registration_completed_at is still NULL.
-          allowUnverified: true,
-          allowRegistrationOwed:
-            "this is where a parent's owed registration is paid: it records the names, terms and consents and then stamps registration_completed_at",
-        },
-        body: { kind: "json", schema: "completeParentRegistrationBody" },
-        test: TESTS.completeRegistration,
       },
     },
   },
@@ -691,13 +669,13 @@ const ROUTE_REGISTRY: Record<string, RouteEntry> = {
 
   "src/app/api/auth/register/route.ts": {
     adminClient:
-      "Auth Admin API (self-registration creates the auth user before any session exists), plus the write onto the profile that same request creates — the optional home location and locale, and the write-once registration marketing answer, which authenticated has no UPDATE grant on — plus the account-consent write — record_account_consents is granted to service_role alone for the same reason, and records what the account was opened under (the terms; the guardian declaration belongs to create_gamer, where it is a statement about one named child) against the version that was current",
+      "Auth Admin API (self-registration creates the auth user before any session exists, deleting a profile-less leftover auth user holding the address, and deleting the new one again when the account cannot be created), plus create_parent — granted to service_role alone because it grants the customer role and writes, in one transaction, the profile, the write-once registration marketing answer authenticated has no UPDATE grant on, the terms against their current versions, and the Klaviyo filing; plus the leftover lookup, leftover_auth_user_for_email, service_role only because it reads auth.users",
     handlers: {
       POST: {
         posture: {
           kind: "public",
           reason:
-            "parents self-register, so no session can exist yet. It creates an account and mails a verification link to the address that account was created with — the same creation power as the educator registration route. The exposure is one step wider, on purpose: an address that already has an account gets a distinct 409, where the educator route collapses every refusal into one 400. That confirms account existence to anyone who asks, and it is accepted because registration has to tell the parent which of the two problems they have, and because the client-side flow this replaced leaked the same fact through the empty identities array signUp() returns. Unlike forgot-password, which answers 200 whatever it finds because nobody needs to be told anything by it. The account it creates is never privileged: handle_new_user hardcodes the customer role, so no key in the body can influence what is granted",
+            "parents self-register, so no session can exist yet. It creates an account and mails a verification link to the address that account was created with — the same creation power as the educator registration route. The exposure is one step wider, on purpose: an address that already has an account gets a distinct 409, where the educator route collapses every refusal into one 400. That confirms account existence to anyone who asks, and it is accepted because registration has to tell the parent which of the two problems they have, and because the client-side flow this replaced leaked the same fact through the empty identities array signUp() returns. Unlike forgot-password, which answers 200 whatever it finds because nobody needs to be told anything by it. The account it creates is never privileged: create_parent writes the customer role itself and takes no role argument, so no key in the body can influence what is granted",
         },
         body: { kind: "json", schema: "registerParentBody" },
         test: TESTS.register,
@@ -825,6 +803,36 @@ const ROUTE_REGISTRY: Record<string, RouteEntry> = {
         },
         body: { kind: "json", schema: "switchAccountBody" },
         test: TESTS.switchAccount,
+      },
+    },
+  },
+
+  "src/app/api/auth/sign-up/route.ts": {
+    adminClient:
+      "the pending sign-up's auth-state read (auth_user_sign_up_state, which reads auth.users, readable by no API role) and the auth user read for the provider identity, both in the shared pending sign-up module; create_parent and create_gedu, granted to service_role alone because they grant a role and write, in one transaction, the profile and the columns authenticated has no write grant on; auth.admin.deleteUser for a row that is not clean, in the same module; generateLink, which mints the new account's magic link server-side so its session can be verified onto this response once the create has succeeded; and the read-backs after the response: email_verified_at for the welcome mail, and the new parent's account for the conversion report",
+    handlers: {
+      POST: {
+        posture: {
+          kind: "signed-token",
+          reason:
+            "creates the account a provider sign-in found missing, so no session can exist: the OAuth callback signs the provider's session out and sets a signed, httpOnly, SameSite=Lax pending sign-up cookie (HMAC under PIN_COOKIE_SECRET, 30 minutes) naming the auth user, and that cookie is the whole authorization. The auth row it names is read again before anything is written: a missing, forged or expired cookie or a vanished row answers 401, a row that has gained a profile 409, and a row that is not clean (no address, a password, more or fewer than one identity, an email identity) is deleted and answered 401. The account takes the row's own address, never one from the body, and only when it equals the provider identity's address (403 otherwise). A session is minted only by the request whose create succeeded. `as` chooses a parent or a Gedu account, both of which anyone may open, so the body cannot influence the role beyond that choice",
+        },
+        body: { kind: "json", schema: "providerSignUpBody" },
+        test: TESTS.signUp,
+      },
+    },
+  },
+
+  "src/app/api/auth/sign-up/cancel/route.ts": {
+    handlers: {
+      POST: {
+        posture: {
+          kind: "public",
+          reason:
+            "the sign-up page's way out for someone signed out by definition: it only expires the pending sign-up cookie and answers a 303 to the login page. Ending a sign-up costs its owner one more press of the provider's button, and nothing else is read or written",
+        },
+        body: { kind: "none" },
+        test: TESTS.signUpCancel,
       },
     },
   },
@@ -994,7 +1002,7 @@ const ROUTE_REGISTRY: Record<string, RouteEntry> = {
 
   "src/app/api/gamers/[id]/route.ts": {
     adminClient:
-      "Auth Admin API (metadata and password updates) interleaved with writes to a LINKED user's rows",
+      "Auth Admin API (metadata and password updates) interleaved with writes to a LINKED user's rows; a profile-less leftover auth user holding the target address is deleted (never adopted) and the move retried once",
     handlers: {
       PATCH: {
         posture: { kind: "role-gated", roles: ["customer"] },
@@ -1006,7 +1014,7 @@ const ROUTE_REGISTRY: Record<string, RouteEntry> = {
 
   "src/app/api/gamers/create/route.ts": {
     adminClient:
-      "Auth Admin API (user creation, with delete-on-failure compensation), plus the promote-and-link RPC — create_gamer is granted to service_role alone because it takes both the gamer and the parent as parameters (the child has no session and the parent's own client cannot promote a profile), and it is what records the parent's guardian declaration about this child in the same transaction",
+      "Auth Admin API (user creation, deleting a profile-less leftover auth user holding the address so a direct sign-up cannot squat a username, with delete-on-failure compensation), plus the create-and-link RPC — create_gamer is granted to service_role alone because it takes both the gamer and the parent as parameters (the child has no session and the parent's own client cannot create another account's profile), and it is what records the parent's guardian declaration about this child in the same transaction",
     handlers: {
       POST: {
         posture: { kind: "role-gated", roles: ["customer"] },
@@ -1075,30 +1083,9 @@ const ROUTE_REGISTRY: Record<string, RouteEntry> = {
 
   // --- Educator self-registration ------------------------------------------
 
-  "src/app/api/gedu/complete-registration/route.ts": {
-    adminClient:
-      "finishes an educator registration begun with Google, on the caller's own account and only while it still owes one: register_gedu (service_role only, because it grants the gedu role) promotes it exactly as the register route does and stamps registration_completed_at in the same transaction, then the profile columns authenticated has no UPDATE grant on — the five utm_* columns (their one consent-gated write) and email_verified_at (when Google verified the same address) — plus the auth user read (getUserById) for the Google identity's verification. It never deletes the user: the account is the person's own, and a failed promotion leaves it owing registration for a retry",
-    handlers: {
-      POST: {
-        posture: {
-          kind: "role-gated",
-          roles: ["customer"],
-          // The caller is still the customer the new-user trigger made; a
-          // fresh Google account has no PIN yet, and the handler's guard on
-          // registration_completed_at is the narrowing.
-          allowUnverified: true,
-          allowRegistrationOwed:
-            "this is where an educator's owed registration is paid: register_gedu promotes the account and stamps registration_completed_at in the same transaction",
-        },
-        body: { kind: "json", schema: "completeGeduRegistrationBody" },
-        test: TESTS.geduCompleteRegistration,
-      },
-    },
-  },
-
   "src/app/api/gedu/register/route.ts": {
     adminClient:
-      "Auth Admin API (self-registration creates the auth user before any session exists)",
+      "Auth Admin API (self-registration creates the auth user before any session exists, deleting a profile-less leftover auth user holding the address, and deleting the new one again when the account cannot be created), plus create_gedu — service_role only because it grants the gedu role — and the leftover lookup",
     handlers: {
       POST: {
         posture: {
@@ -1847,6 +1834,10 @@ const NON_ROUTE_ADMIN_CLIENT_SITES: Record<string, string> = {
   "src/lib/supabase/admin.ts": "the client factory itself",
   "src/lib/pin-session-server.ts":
     "resolves a PIN-reset token to a user id with no session in hand; shared by the reset page and the reset route",
+  "src/lib/pending-sign-up.server.ts":
+    "reads the auth row a pending sign-up cookie names, for the sign-up page and its submit route alike: auth_user_sign_up_state and the auth user itself, neither readable by any API role, and no session exists to read with since the callback signed it out. It deletes that row when it is not clean, never one that has gained a profile",
+  "src/lib/auth-email.server.ts":
+    "names the service-role client's type only: the helpers that create or move an auth user, deleting a profile-less leftover holding the address, take the caller's service-role client as an argument and construct none of their own",
   "src/lib/password-reset.server.ts":
     "mints the recovery link and mails it, for a caller who by definition cannot sign in — and for the verify page, acting on a token it just validated rather than on a session. The route that used to hold this import now delegates to it",
   "src/lib/gamer-welcome.server.ts":

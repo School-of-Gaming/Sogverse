@@ -25,6 +25,7 @@ import {
   mintPendingSignUp,
   pendingSignUpCookieOptions,
 } from "@/lib/pending-sign-up";
+import { isCleanSignUpRow } from "@/lib/pending-sign-up.server";
 
 type SessionClient = Awaited<ReturnType<typeof createClient>>;
 
@@ -221,12 +222,7 @@ async function startSignUp(
     return toLogin("auth_callback_error");
   }
 
-  const clean =
-    !state.has_password &&
-    state.identity_providers.length === 1 &&
-    state.identity_providers[0] !== "email";
-
-  if (!state.email || !clean) {
+  if (!isCleanSignUpRow(state)) {
     const { error: deleteError } = await admin.auth.admin.deleteUser(userId);
     if (deleteError) {
       // The row stays as it was, so the next press finds it and deletes it.
