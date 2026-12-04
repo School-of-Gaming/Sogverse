@@ -10,8 +10,17 @@ import type { LandingSection, LandingSectionTexts } from "@/lib/landing-pages/se
  * **The email sign-up section as a reader meets it**: the page's own heading
  * and button over the site's form, the button held disabled until an address
  * is typed and the consent box ticked (the names are optional), what is
- * posted, and the form giving way to "you are signed up" once it is accepted.
+ * posted, and the form giving way to "you are signed up" once it is accepted
+ * — pushing a `generate_lead` under the id it posted, and only then.
  */
+
+// Whether the advertising gate is open is `useAdEventPush`'s own subject; here
+// only what the form hands it.
+const pushed = vi.hoisted(() => vi.fn());
+vi.mock("@/components/consent/google-tag-manager", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/components/consent/google-tag-manager")>()),
+  useAdEventPush: () => ({ isOpen: true, push: (event: unknown) => pushed(event) }),
+}));
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const PAGE = id(500);
@@ -39,12 +48,14 @@ const t = messages.landingSubscribe;
 const mockFetch = vi.fn();
 
 beforeEach(() => {
+  pushed.mockReset();
   mockFetch.mockReset().mockResolvedValue(new Response(JSON.stringify({ success: true })));
   vi.stubGlobal("fetch", mockFetch);
 });
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  window.history.pushState({}, "", "/");
 });
 
 function renderPage({
@@ -166,7 +177,40 @@ describe("the email sign-up section", () => {
       firstName: "Aino",
       lastName: "Virtanen",
       consent: true,
+      eventId: expect.stringMatching(/^[0-9a-f-]{36}$/),
     });
+  });
+
+  it("pushes a newsletter lead once accepted, under the id it posted, from the page it is on", async () => {
+    window.history.pushState({}, "", "/fi/tutustu/espoon-kerhot");
+    renderPage();
+    fillIn("aino@example.com", "Aino");
+    fireEvent.click(screen.getByRole("checkbox"));
+    await submit();
+
+    await waitFor(() => expect(pushed).toHaveBeenCalledTimes(1));
+    const { eventId } = JSON.parse(mockFetch.mock.calls[0][1].body);
+    expect(pushed).toHaveBeenCalledWith({
+      event: "generate_lead",
+      event_id: eventId,
+      page_path: "/discover/espoon-kerhot",
+      lead_source: "newsletter",
+      guide_id: null,
+    });
+  });
+
+  it("posts a retry under the same id, so a repeat is one lead", async () => {
+    mockFetch.mockResolvedValue(new Response(JSON.stringify({ error: "x" }), { status: 502 }));
+    renderPage();
+    fillIn("aino@example.com");
+    fireEvent.click(screen.getByRole("checkbox"));
+    await submit();
+    await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
+    await submit();
+
+    const [first, second] = mockFetch.mock.calls.map(([, init]) => JSON.parse(init.body).eventId);
+    expect(first).toEqual(expect.any(String));
+    expect(second).toBe(first);
   });
 
   it("posts with no names typed, leaving them blank for the route to drop", async () => {
@@ -207,6 +251,7 @@ describe("the email sign-up section", () => {
 
     await waitFor(() => expect(screen.getByRole("alert").textContent).toContain(sentence));
     expect(isDisabled()).toBe(false);
+    expect(pushed).not.toHaveBeenCalled();
   });
 
   it("draws the form in the admin's preview with its button disabled, posting nothing", async () => {

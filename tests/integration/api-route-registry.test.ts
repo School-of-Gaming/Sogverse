@@ -1246,12 +1246,14 @@ const ROUTE_REGISTRY: Record<string, RouteEntry> = {
   // --- Landing pages -------------------------------------------------------
 
   "src/app/api/landing-pages/subscribe/route.ts": {
+    adminClient:
+      "a guide claim alone: the guide's file rows and its object in the private guides bucket, read for the one guide the live page's published copy names in the section the reader posted from — found on the anonymous client first, which is the whole of the authorization. Neither the rows nor the bucket admit a caller with no session, and no URL to an object is ever handed out",
     handlers: {
       POST: {
         posture: {
           kind: "public",
           reason:
-            "a landing page's reader signs up for email with no account and no session. It stores nothing about them and writes the address to Klaviyo's single opt-in newsletter list, answering a new address and one already on the list identically so it reveals nothing about who is subscribed",
+            "a landing page's reader signs up for email, or claims a guide by email, with no account and no session. It stores nothing about them and writes the address to Klaviyo's single opt-in newsletter list, answering a new address and one already on the list identically so it reveals nothing about who is subscribed. A guide claim hands out only the guide the live page's own section names, which any stranger reading that page is offered",
         },
         body: { kind: "json", schema: "landingSubscribeBody" },
         test: TESTS.landingSubscribe,

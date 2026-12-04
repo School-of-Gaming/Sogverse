@@ -13,8 +13,14 @@
  * platform learns "find more people who do *this*", so the name decides what it
  * goes looking for, and a name used loosely trains it on the wrong thing.
  *
- *   - `Lead` — someone reachable who has committed to nothing: an account
- *     exists, and that is all. Reported when a parent registers.
+ *   - `Lead` — someone reachable who has committed to nothing. Reported for
+ *     two moments: a parent registered, so an account exists and that is all;
+ *     and a reader left their address on a landing page's email form — the
+ *     newsletter sign-up or a guide claimed by email — so we may write to them
+ *     and that is all. Both are the same promise to a campaign, a person it
+ *     can now reach, which is why they share the name; `event_source_url`
+ *     tells them apart (the registration page or the landing page), and the
+ *     landing page's carries which of its two offers it was.
  *   - `CompleteRegistration` — registering *for* something: a seat on a product
  *     or a place in its queue. The word in Meta's taxonomy is about signing up
  *     for a thing, not about creating a login, which is why account creation is
@@ -82,11 +88,12 @@ import { resolveRequiredTranslation } from "@/lib/i18n/resolve-translation";
 import type { BillingMode, ProductTopic, ProductType } from "@/types";
 
 /**
- * Meta's names for what our servers report: the four conversions, and the
+ * Meta's names for what our servers report: the five conversions, and the
  * server twins of the browser's page view, product view and checkout start.
  */
 export const META_CONVERSION_EVENTS = {
   accountCreated: "Lead",
+  lead: "Lead",
   childAdded: "ChildProfileCreated",
   enrolment: "CompleteRegistration",
   purchase: "Purchase",
@@ -99,7 +106,8 @@ export const META_CONVERSION_EVENTS = {
  * Reddit's names for what our servers report, as its Conversions API spells a
  * `tracking_type` — upper snake case, unlike the names its browser pixel takes.
  *
- *   - `LEAD` — an account was created, Meta's `Lead`.
+ *   - `LEAD` — an account was created, or an address was left on a landing
+ *     page's email form: Meta's `Lead`, for both of its moments.
  *   - `SIGN_UP` — an enrolment, a seat or a queue place: Reddit's event for
  *     registering through a sign-up form, which reads as registering *for* a
  *     thing exactly as Meta's `CompleteRegistration` does — so it is the
@@ -114,6 +122,7 @@ export const META_CONVERSION_EVENTS = {
  */
 export const REDDIT_CONVERSION_EVENTS = {
   accountCreated: "LEAD",
+  lead: "LEAD",
   enrolment: "SIGN_UP",
   purchase: "PURCHASE",
   pageView: "PAGE_VISIT",
@@ -129,6 +138,35 @@ export const REDDIT_CONVERSION_EVENTS = {
 export const REDDIT_CUSTOM_CONVERSION_EVENTS = {
   childAdded: META_CONVERSION_EVENTS.childAdded,
 } as const;
+
+/**
+ * What a landing page's email form gave the reader who left their address:
+ * the newsletter, or a guide's PDF. Travels beside a lead as `lead_source`, so
+ * a report can separate the two without the name having to carry it — fixed
+ * labels, spelled one way, as an enrolment's `outcome` is.
+ */
+export type LeadSource = "newsletter" | "guide";
+
+/**
+ * A lead in Meta's custom properties: which offer it was, and the guide's id
+ * where it was one. Built here for the browser's push and the server's report
+ * alike, because Meta keeps whichever copy of the pair it received and a
+ * custom conversion filtering on `lead_source` has to find it in both.
+ */
+export interface MetaLeadDetails {
+  lead_source: LeadSource;
+  guide_id?: string;
+}
+
+export function metaLeadDetails(
+  leadSource: LeadSource,
+  guideId: string | null,
+): MetaLeadDetails {
+  return {
+    lead_source: leadSource,
+    ...(guideId !== null && { guide_id: guideId }),
+  };
+}
 
 /** The three ways a signup attempt can end in something worth reporting. */
 export const ENROLMENT_OUTCOMES = [

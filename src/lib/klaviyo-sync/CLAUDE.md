@@ -6,8 +6,8 @@ have ever held; and Klaviyo hears of what happens to them — an account opened,
 taken, a session attended or missed, a waitlist joined, a seat offered, a seat ended — as
 events. One way only:
 nothing Klaviyo holds is ever read back except the profile's own Klaviyo id. The newsletter
-form on landing pages writes to the same Klaviyo account (`src/services/landing-pages/`),
-through the same client. Klaviyo is the source of truth for School of Gaming's own mailing
+form on landing pages, and the guide claim that shares it, write to the same Klaviyo
+account (`src/services/landing-pages/`), through the same client. Klaviyo is the source of truth for School of Gaming's own mailing
 list; Sogverse stores no account-level answer for it.
 
 ## The database announces ids, never payloads
@@ -49,8 +49,8 @@ snapshot field and that one predicate in the drain, nothing more.
 ## The contract is public
 
 `contract.ts` is the only place a name Klaviyo sees is written: every profile property,
-every metric and every event property, the newsletter form's properties, and which lists a
-parent belongs to. **A name there is a dependency marketing
+every metric and every event property, the newsletter form's properties and the guide
+claim's event, and which lists a parent belongs to. **A name there is a dependency marketing
 has built on in Klaviyo**, where this repo cannot see it, so a rename is a breaking change:
 add the new name, send both, tell marketing, and drop the old only once nothing uses it.
 The unit test pins every name and its value type and fails on any change, so the change is
@@ -107,17 +107,24 @@ always deliberate.
   segment asks whether the list contains `2016` — and `sog_gamer_genders`, the distinct
   genders given. Never an age, which would be stale a year after it was sent.
 - `sog_env` is `production` on the production deployment and `staging` everywhere else,
-  preview and local included: one Klaviyo account holds both, and every segment and flow
-  has to filter on it.
-- **The property filters segments; it does not separate the two.** Klaviyo identifies a
-  profile by its email address, so a staging account under an address that also exists
-  in production writes onto that production profile, or collides with it and fails, and a
-  staging registration with the mailing-list box ticked subscribes that real address.
-  Staging accounts therefore use addresses that exist nowhere in production — a
-  plus-address of a mailbox the tester owns (`name+staging-1@…`) is the usual one.
+  preview and local included. It does not separate the environments — staging has a
+  Klaviyo account of its own — but segments and flows in production's account still
+  filter on it, and a parent arriving without it would silently fall out of them. **Keep
+  sending it** until marketing has taken the condition out of every one of them and
+  production's account holds no staging profiles; only then does it leave the contract.
+- **Staging accounts use addresses the tester owns** — a plus-address of their own mailbox
+  (`name+staging-1@…`) is the usual one — because a staging registration with the
+  mailing-list box ticked subscribes that address in staging's Klaviyo account.
 - The account's `sog_utm_…` properties — the tag the account was created with — and the
   newsletter's `sog_newsletter_…` ones are separate on purpose: a subscriber who later
   opens an account is one profile.
+- `SV Guide Claimed` is the one event the sync does not send: a landing page's guide
+  section records it, after subscribing the address, each time a signed-out reader claims
+  its guide by email — every claim its own event, under the id the form posts with it,
+  which a retry repeats, so a claim retried after a download the browser lost is one
+  event. It names its
+  profile by the address alone, since no account need own it, and carries `guide_id`,
+  `page_id` and `locale`, the page's. It is the only record of a claim anywhere.
 
 ## Sogverse sends facts; Klaviyo derives
 
@@ -136,14 +143,15 @@ already sent.
 
 ## Lists are history
 
-**Lists are only ever added to.** Every profile sync in production adds the parent to
+**Lists are only ever added to.** Every profile sync adds the parent to
 `SV Account`, and for every seat held, whatever its billing mode, to its type's list:
 `SV Club` for a consumer club, `SV Camp`, `SV Event` and `SV Municipal club`. Klaviyo's add is a no-op for a
 member, so repeating it every sync costs nothing, and nothing ever removes anyone: a list
-answers "ever had", which the snapshot alone cannot, since it holds only the seats held now. **Staging adds
-to `SV Staging` and to no other list**, so staging traffic never lands in a production
-list. The ids are deployment configuration (`lists.server.ts`), and an unset id fails the
-row, naming the variable, before anything is written.
+answers "ever had", which the snapshot alone cannot, since it holds only the seats held now.
+**Staging's Klaviyo account mirrors production's**: the same lists under the same names,
+written by the same code, so every deployment needs every list id. The ids are deployment
+configuration (`lists.server.ts`), and an unset id fails the row, naming the variable,
+before anything is written.
 
 ## Consent rides on the event that recorded it
 
@@ -163,8 +171,8 @@ it was given, and never sends a no.** Two moments give one:
   waitlist join. A later promotion or demotion never carries it, so a parent who has
   unsubscribed since is not subscribed again. The answer is never an event property.
 
-Both subscribe to email marketing into the marketing-consent list — `SV Marketing consent`
-in production, `SV Staging` elsewhere, the same list the newsletter form subscribes into.
+Both subscribe to email marketing into the marketing-consent list, `SV Marketing consent`,
+the same list the newsletter form subscribes into.
 The profile sync never sends a subscription status, and an unticked or never-asked answer
 sends nothing, so an unsubscribe in Klaviyo is undone only by a fresh yes the parent gives
 later.
@@ -216,24 +224,32 @@ that latency is accepted. A parked row waits for its own parent to change.
 
 ## Operator setup
 
-These are writes to a hosted project, its deployments and the Klaviyo account, made by the
-owner or with the owner's say — never by a session on its own initiative.
+These are writes to a hosted project, its deployments and the Klaviyo accounts, made by the
+owner or with the owner's say — never by a session on its own initiative. Each environment
+has its own Klaviyo account: `School of Gaming Staging` for the local server and Vercel
+Preview, `School of Gaming` for Production. Every value below comes as a pair in
+`.env.local` — the unsuffixed name holds staging's, `…_PRODUCTION` holds production's — and
+is set on Vercel under the unsuffixed name, Preview from the one and Production from the
+other. The code reads only the unsuffixed names.
 
-- **The key.** `KLAVIYO_PRIVATE_API_KEY` is one private key for the one Klaviyo account,
+- **The key.** `KLAVIYO_PRIVATE_API_KEY`, a private key for that environment's account,
   full access, or custom with at least Profiles read and write, Lists write, Subscriptions
   write, Events write and Data Privacy write. A key missing a scope fails every call that
   needs it.
-- **The lists**, all single opt-in, their ids from Lists & segments → the list → Settings:
-  `KLAVIYO_MARKETING_CONSENT_LIST_ID` on Preview (`SV Staging`) and Production
-  (`SV Marketing consent`, from `…_PRODUCTION`), and `KLAVIYO_ACCOUNT_LIST_ID`,
-  `KLAVIYO_CLUB_LIST_ID`, `KLAVIYO_CAMP_LIST_ID`, `KLAVIYO_EVENT_LIST_ID` and
-  `KLAVIYO_MUNICIPAL_CLUB_LIST_ID` on Production alone (each from its `…_PRODUCTION`). The code reads only the unsuffixed names.
-  The sign-up and the registration tick fail without `KLAVIYO_MARKETING_CONSENT_LIST_ID`,
-  and without `KLAVIYO_EVENT_LIST_ID` every parent holding a seat on an event fails their
-  profile row until it is set.
-- **The secret.** `KLAVIYO_SYNC_SECRET`, one random value per environment, on Vercel
-  Preview (the unsuffixed value) and Production (`KLAVIYO_SYNC_SECRET_PRODUCTION`),
-  sensitive, then a redeploy. An unset secret refuses every call to the sync route.
+- **The lists**, the same six in both accounts, all single opt-in, their ids from Lists &
+  segments → the list → Settings: `KLAVIYO_MARKETING_CONSENT_LIST_ID`
+  (`SV Marketing consent`), `KLAVIYO_ACCOUNT_LIST_ID` (`SV Account`),
+  `KLAVIYO_CLUB_LIST_ID` (`SV Club`), `KLAVIYO_CAMP_LIST_ID` (`SV Camp`),
+  `KLAVIYO_EVENT_LIST_ID` (`SV Event`) and `KLAVIYO_MUNICIPAL_CLUB_LIST_ID`
+  (`SV Municipal club`). The sign-up and the registration tick fail without
+  `KLAVIYO_MARKETING_CONSENT_LIST_ID`, every profile row fails without
+  `KLAVIYO_ACCOUNT_LIST_ID`, and without a type's list every parent holding a seat of
+  that type fails their profile row until it is set.
+- **The secret.** `KLAVIYO_SYNC_SECRET`, one random value per environment, sensitive,
+  then a redeploy. An unset secret refuses every call to the sync route.
+- **A deployment pointed at an account it has never written to starts with that account
+  empty**: the drain sends only parents whose outbox row is due, so every parent has to be
+  re-filed before the account holds them.
 - **Vault, per hosted Supabase project**: where its deployment's sync route is, and that
   deployment's secret.
 

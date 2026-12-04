@@ -152,6 +152,39 @@ describe("reportAdConversion", () => {
     );
   });
 
+  // An address left on a landing page goes by the account's name on both
+  // platforms; Meta is told which offer it was, Reddit has no field for it.
+  it("tells each platform about a landing page's lead, naming its offer to Meta", async () => {
+    await reportAdConversion(
+      request(),
+      {
+        event: "lead",
+        leadSource: "guide",
+        guideId: "c4b3a2d1-e5f6-4a7b-8c9d-1e2f3a4b5c6d",
+        sourcePath: "/discover/abc-123",
+      },
+      NO_AD_ACCOUNT,
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const meta = eventSentTo(META_URL);
+    expect(meta.event_name).toBe("Lead");
+    expect(meta.custom_data).toEqual({
+      lead_source: "guide",
+      guide_id: "c4b3a2d1-e5f6-4a7b-8c9d-1e2f3a4b5c6d",
+    });
+    const reddit = eventSentTo(REDDIT_URL);
+    expect(reddit.type).toEqual({ tracking_type: "LEAD" });
+    expect(Object.keys(asObject(reddit.metadata))).toEqual(["conversion_id"]);
+
+    fetchMock.mockClear();
+    await reportAdConversion(
+      request(),
+      { event: "lead", leadSource: "newsletter", guideId: null, sourcePath: "/discover/abc-123" },
+      NO_AD_ACCOUNT,
+    );
+    expect(eventSentTo(META_URL).custom_data).toEqual({ lead_source: "newsletter" });
+  });
+
   it("tells each platform about a child added, unpriced, under its custom name", async () => {
     await reportAdConversion(
       request(),
@@ -246,6 +279,10 @@ describe("reportAdConversion", () => {
   const EVERY_KIND: [string, AdConversion][] = [
     ["account_created", { event: "account_created", sourcePath: "/register" }],
     ["child_added", { event: "child_added", sourcePath: "/parent" }],
+    [
+      "lead",
+      { event: "lead", leadSource: "newsletter", guideId: null, sourcePath: "/discover/abc-123" },
+    ],
     [
       "enrolment",
       {

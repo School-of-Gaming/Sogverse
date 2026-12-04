@@ -322,11 +322,13 @@ export interface KlaviyoEvent {
 }
 
 /**
- * Record one event on a profile (202: validated and queued). Email and
- * external id together name the one profile it happened to.
+ * Record one event on a profile (202: validated and queued). The address
+ * names the profile it happened to, together with the external id when the
+ * person is an account's; an address alone is a profile no account owns, as a
+ * landing page's guide claim makes.
  */
 export async function createKlaviyoEvent(
-  profile: { email: string; externalId: string },
+  profile: { email: string; externalId?: string },
   event: KlaviyoEvent,
 ): Promise<void> {
   await klaviyoCall("POST", "/events", {
@@ -340,7 +342,10 @@ export async function createKlaviyoEvent(
         profile: {
           data: {
             type: "profile",
-            attributes: { email: profile.email, external_id: profile.externalId },
+            attributes: {
+              email: profile.email,
+              ...(profile.externalId === undefined ? {} : { external_id: profile.externalId }),
+            },
           },
         },
       },

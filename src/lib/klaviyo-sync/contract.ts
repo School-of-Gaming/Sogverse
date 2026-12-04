@@ -47,7 +47,11 @@ export type KlaviyoProperties = Record<string, KlaviyoPropertyValue>;
 // ---------------------------------------------------------------- names
 
 export const PROFILE_PROPERTIES = {
-  /** `production` or `staging` — one Klaviyo account holds both. */
+  /**
+   * `production` or `staging`. Kept only while production's segments and flows
+   * still filter on it: staging has its own Klaviyo account, so this no longer
+   * separates the two (`CLAUDE.md` in this directory).
+   */
   environment: "sog_env",
   accountCreatedAt: "sog_account_created_at",
   emailVerifiedAt: "sog_email_verified_at",
@@ -169,7 +173,24 @@ export const NEWSLETTER_PROPERTIES = {
 } as const;
 
 /**
- * The lists a parent belongs to in production, each a Klaviyo list whose id is
+ * A landing page's guide claimed by email: one event per claim, on the
+ * profile of the address that claimed it, which need not be an account's.
+ * Kept apart from `EVENT_METRICS`, whose events the parent sync files.
+ */
+export const GUIDE_CLAIM_EVENT = {
+  metric: "SV Guide Claimed",
+  properties: {
+    /** The guide's id: never changes, whichever file a reader got. */
+    guideId: "guide_id",
+    /** The landing page's id it was claimed from. */
+    pageId: "page_id",
+    /** The page's locale: the language the reader claimed it in. */
+    locale: "locale",
+  },
+} as const;
+
+/**
+ * The lists a parent belongs to, each a Klaviyo list whose id is
  * deployment configuration (`lists.server.ts`): `SV Account`, `SV Club`,
  * `SV Camp`, `SV Event` and `SV Municipal club`. Membership is history —
  * added, never removed.
@@ -321,7 +342,7 @@ export function klaviyoProfileFor(snapshot: KlaviyoParentSnapshot): ParentProfil
 }
 
 /**
- * The production lists this parent belongs to: `SV Account` always, and for
+ * The lists this parent belongs to: `SV Account` always, and for
  * every seat held, whatever its billing mode, its type's list — `SV Club`,
  * `SV Camp`, `SV Event` or `SV Municipal club`. The sync only ever adds, so a
  * seat that has since ended keeps its list.
@@ -497,4 +518,28 @@ export function newsletterProperties(
     if (value !== undefined) properties[NEWSLETTER_PROPERTIES.utm[field]] = value;
   }
   return properties;
+}
+
+/**
+ * The event a guide claim records, named by the caller's unique id and the
+ * moment it happened. A retry of one claim repeats the id, so Klaviyo keeps
+ * one event for it; a new claim brings a new id.
+ */
+export function guideClaimEvent(claim: {
+  guideId: string;
+  pageId: string;
+  locale: SupportedLocale;
+  uniqueId: string;
+  time: string;
+}): KlaviyoEvent {
+  return {
+    metric: GUIDE_CLAIM_EVENT.metric,
+    uniqueId: claim.uniqueId,
+    time: claim.time,
+    properties: {
+      [GUIDE_CLAIM_EVENT.properties.guideId]: claim.guideId,
+      [GUIDE_CLAIM_EVENT.properties.pageId]: claim.pageId,
+      [GUIDE_CLAIM_EVENT.properties.locale]: claim.locale,
+    },
+  };
 }

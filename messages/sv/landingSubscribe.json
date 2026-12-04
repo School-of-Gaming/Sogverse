@@ -6,5 +6,10 @@
   "error": "Något gick fel och du prenumererar inte ännu. Försök igen om en stund.",
   "invalid": "Kontrollera din e-postadress och försök igen.",
   "successTitle": "Du prenumererar nu",
-  "successBody": "Tack! Vårt nyhetsbrev kommer snart till din inkorg."
+  "successBody": "Tack! Vårt nyhetsbrev kommer snart till din inkorg.",
+  "guideConsent": "Jag vill ha guiden, och School of Gaming får skicka mig nyheter och erbjudanden via e-post. Jag har läst <privacy>integritetspolicyn</privacy>.",
+  "guideButton": "Hämta guiden",
+  "guideError": "Något gick fel och guiden laddades inte ner. Försök igen om en stund.",
+  "guideSuccessTitle": "Guiden laddas ner",
+  "downloadAgain": "Ladda ner igen"
 }

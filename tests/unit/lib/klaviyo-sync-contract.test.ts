@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SITE_ORIGIN } from "../../mocks/site-origin";
 import {
   EVENT_METRICS,
+  guideClaimEvent,
   klaviyoEventFor,
   klaviyoListsFor,
   klaviyoProfileFor,
@@ -623,6 +624,31 @@ describe("the newsletter", () => {
         "sog_newsletter_page": "page-id",
         "sog_newsletter_utm_source": "meta",
         "sog_newsletter_utm_term": "roblox",
+      }
+    `);
+  });
+});
+
+describe("a guide claim", () => {
+  it("names its metric and its properties, keeping the claim's unique id and time", () => {
+    expect(
+      guideClaimEvent({
+        guideId: "guide-id",
+        pageId: "page-id",
+        locale: "fi",
+        uniqueId: "claim-id",
+        time: "2026-12-01T10:00:00.000Z",
+      }),
+    ).toMatchInlineSnapshot(`
+      {
+        "metric": "SV Guide Claimed",
+        "properties": {
+          "guide_id": "guide-id",
+          "locale": "fi",
+          "page_id": "page-id",
+        },
+        "time": "2026-12-01T10:00:00.000Z",
+        "uniqueId": "claim-id",
       }
     `);
   });

@@ -5,6 +5,8 @@ import { clientIpFrom } from "@/lib/conversion-request.server";
 import {
   isValidPixelId,
   META_CONVERSION_EVENTS,
+  metaLeadDetails,
+  type LeadSource,
   type ReportedEnrolmentOutcome,
   type MetaProductDetails,
   type PurchasedProductDetails,
@@ -56,7 +58,7 @@ import { clickIdFromCookieHeader, type ClickId } from "@/lib/utm";
  * privacy policy makes; a field added here is a policy edit.
  *
  * **Every event kind carries the parent's details when there is a parent** —
- * the four conversions, and a page view, product view or checkout start a
+ * the five conversions, and a page view, product view or checkout start a
  * signed-in parent's browser made. An anonymous visitor's events carry none.
  *
  * **What is sent about the enrolment** is `outcome`, one of two fixed words,
@@ -79,6 +81,13 @@ import { clickIdFromCookieHeader, type ClickId } from "@/lib/utm";
  * started from an advertised product's page: then the same product fields,
  * without a price, so Meta learns that an identifiable parent opened an
  * account from that named club, camp or event's page.
+ *
+ * **What is sent about a lead** — an address left on a landing page's email
+ * form, under `Lead` like the account creation — is which of the form's two
+ * offers it was (`lead_source`, `newsletter` or `guide`) and the guide's id
+ * where it was one, so a custom conversion can count either alone. The
+ * address and names typed into the form are not sent: they are not an
+ * account, and only a signed-in parent's own details ever are. No value.
  *
  * **What is sent about a child added**, under the custom name
  * `ChildProfileCreated`, is that an identifiable parent added one — every
@@ -160,6 +169,13 @@ export type MetaConversion =
       eventId: string;
     }
   | {
+      event: "lead";
+      leadSource: LeadSource;
+      guideId: string | null;
+      sourcePath: string;
+      eventId: string;
+    }
+  | {
       event: "enrolment";
       outcome: ReportedEnrolmentOutcome;
       product: MetaProductDetails;
@@ -223,6 +239,8 @@ function eventNameFor(conversion: MetaConversion): string {
   switch (conversion.event) {
     case "account_created":
       return META_CONVERSION_EVENTS.accountCreated;
+    case "lead":
+      return META_CONVERSION_EVENTS.lead;
     case "child_added":
       return META_CONVERSION_EVENTS.childAdded;
     case "enrolment":
@@ -272,6 +290,8 @@ function customDataFor(
     case "account_created":
     case "child_added":
       return conversion.product && unpriced(conversion.product);
+    case "lead":
+      return { ...metaLeadDetails(conversion.leadSource, conversion.guideId) };
     case "enrolment": {
       const { outcome, product } = conversion;
       if (outcome === "waitlisted") return { outcome, ...unpriced(product) };
