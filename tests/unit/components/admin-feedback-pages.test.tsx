@@ -93,7 +93,7 @@ describe("admin feedback pages", () => {
   });
 
   it("opens the overview on no list of products, groups or Gedus", () => {
-    wrap(<FeedbackOverviewPage read={read(dataset)} />);
+    wrap(<FeedbackOverviewPage read={read(dataset)} leavingCount={2} />);
     expect(screen.getByText("positive")).toBeTruthy();
     expect(screen.getByText("89%")).toBeTruthy();
     expect(screen.queryByText("B1")).toBeNull();
@@ -101,7 +101,7 @@ describe("admin feedback pages", () => {
   });
 
   it("draws the whole history over a labelled scale, its readings also given as text", () => {
-    wrap(<FeedbackOverviewPage read={read(dataset)} />);
+    wrap(<FeedbackOverviewPage read={read(dataset)} leavingCount={2} />);
     const chart = screen.getByRole("group", { name: "Positive answers by week" });
     for (const label of ["0%", "25%", "50%", "75%", "100%", "Jul 2026", "Aug", "Sept"]) {
       expect(within(chart).getByText(label)).toBeTruthy();
@@ -111,7 +111,7 @@ describe("admin feedback pages", () => {
   });
 
   it("names the chart's focusable surface and describes it with the readings", () => {
-    wrap(<FeedbackOverviewPage read={read(dataset)} />);
+    wrap(<FeedbackOverviewPage read={read(dataset)} leavingCount={2} />);
     const surface = screen.getByRole("application", { name: "Positive answers by week" });
     expect(surface.getAttribute("tabindex")).toBe("0");
     const readings = document.getElementById(surface.getAttribute("aria-describedby") ?? "");
@@ -123,6 +123,7 @@ describe("admin feedback pages", () => {
     wrap(
       <FeedbackOverviewPage
         read={{ ...read(dataset), history: { from: "2026-03-10", to: "2026-05-20" } }}
+        leavingCount={2}
       />,
     );
     const chart = screen.getByRole("group", { name: "Positive answers by week" });
@@ -155,7 +156,7 @@ describe("admin feedback pages", () => {
   });
 
   it("states a statement's negative share before its positive one, as the meter reads", () => {
-    wrap(<FeedbackOverviewPage read={read(dataset)} />);
+    wrap(<FeedbackOverviewPage read={read(dataset)} leavingCount={2} />);
     const line = screen.getByText("I had fun.").closest("li");
     expect(line?.textContent).toMatch(/negative.*positive/);
   });
@@ -169,17 +170,32 @@ describe("admin feedback pages", () => {
     expect(within(weak).getByText(/Below average/)).toBeTruthy();
   });
 
-  it("opens on three doors: products, Gedus and gamers", () => {
-    wrap(<FeedbackOverviewPage read={read(dataset)} />);
+  it("opens on four doors: products, Gedus, gamers and parents", () => {
+    wrap(<FeedbackOverviewPage read={read(dataset)} leavingCount={2} />);
     const explore = screen.getByRole("heading", { name: "Explore" }).closest("section");
     if (explore === null) throw new Error("No explore section");
     const doors = within(explore).getAllByRole("link");
-    expect(doors.map((door) => door.querySelector("p")?.textContent)).toEqual(["Products", "Gedus", "Gamers"]);
+    expect(doors.map((door) => door.querySelector("p")?.textContent)).toEqual([
+      "Products",
+      "Gedus",
+      "Gamers",
+      "Parents",
+    ]);
     expect(doors.map((door) => door.getAttribute("href"))).toEqual([
       expect.stringMatching(/\/admin\/feedback\/products$/),
       expect.stringMatching(/\/admin\/feedback\/gedus$/),
       expect.stringMatching(/\/admin\/feedback\/responses$/),
+      expect.stringMatching(/\/admin\/feedback\/leaving$/),
     ]);
+    expect(within(doors[3]).getByText("2 answers")).toBeTruthy();
+  });
+
+  it("keeps the doors when no gamer has answered, parents' answers among them", () => {
+    wrap(<FeedbackOverviewPage read={read(feedbackDataset([]))} leavingCount={1} />);
+    expect(screen.getByText("No feedback has been given yet.")).toBeTruthy();
+    const explore = screen.getByRole("heading", { name: "Explore" }).closest("section");
+    if (explore === null) throw new Error("No explore section");
+    expect(within(explore).getByText("1 answer")).toBeTruthy();
   });
 
   it("breaks a multi-group product down by group, each named with its product, saying so for one with none", () => {

@@ -26,6 +26,61 @@
       "error": "Något gick fel och ditt svar sparades inte. Försök igen eller skriv till oss på {supportEmail}."
     }
   },
+  "cancelEnrolment": {
+    "menu": {
+      "trigger": "Avanmäl",
+      "alreadyCancelled": "Redan avanmäld",
+      "moreOptions": "Fler alternativ för {product}"
+    },
+    "free": {
+      "title": "Vill du avanmäla {child}?",
+      "titleSelf": "Vill du avanmäla dig?",
+      "body": "{child} förlorar sin plats i {product}.",
+      "bodySelf": "Du förlorar din plats i {product}.",
+      "confirm": "Avanmäl",
+      "dismiss": "Behåll platsen"
+    },
+    "oneOff": {
+      "title": "Vill du avanmäla {child}?",
+      "titleSelf": "Vill du avanmäla dig?",
+      "body": "{child} förlorar sin plats i {product}. För att be om återbetalning, mejla {supportEmail}.",
+      "bodySelf": "Du förlorar din plats i {product}. För att be om återbetalning, mejla {supportEmail}.",
+      "confirm": "Avanmäl",
+      "dismiss": "Behåll platsen"
+    },
+    "monthly": {
+      "title": "Vill du avanmäla {child}?",
+      "titleSelf": "Vill du avanmäla dig?",
+      "body": "Du slutför uppsägningen av {product} på faktureringssidan.",
+      "bodySelf": "Du slutför uppsägningen av {product} på faktureringssidan.",
+      "confirm": "Gå till fakturering",
+      "dismiss": "Behåll platsen"
+    },
+    "reason": {
+      "label": "Varför slutar ni?",
+      "labelSelf": "Varför slutar du?",
+      "hint": "Frivilligt, men det hjälper oss.",
+      "placeholder": "Välj en anledning",
+      "tooExpensive": "Det kostar för mycket",
+      "dayOrTime": "Dagen eller tiden passar inte längre",
+      "friendsLeft": "Kompisarna slutade och {child} vill inte fortsätta",
+      "friendsLeftSelf": "Mina kompisar slutade",
+      "geduMismatch": "{child} och Gedun passade inte ihop",
+      "geduMismatchSelf": "Gedun och jag passade inte ihop",
+      "notExpected": "Det motsvarade inte förväntningarna",
+      "notExpectedSelf": "Det motsvarade inte förväntningarna",
+      "otherClub": "Byter till en annan klubb hos School of Gaming",
+      "technicalProblems": "Vi hade tekniska problem",
+      "technicalProblemsSelf": "Jag hade tekniska problem",
+      "outgrown": "{child} har vuxit ifrån det",
+      "outgrownSelf": "Jag har vuxit ifrån det",
+      "other": "Något annat",
+      "detailLabel": "Vill du berätta mer?",
+      "detailPlaceholder": "Några ord, om du vill"
+    },
+    "tryAgainShortly": "Platsen går inte att avanmäla riktigt än. Försök igen om en minut.",
+    "error": "Något gick fel. Försök igen eller skriv till oss på {supportEmail}."
+  },
   "billing": {
     "manage": {
       "title": "Betalning och fakturering",

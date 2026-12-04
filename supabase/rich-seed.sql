@@ -4417,7 +4417,33 @@ $$;
 
 COMMIT;
 
--- 16.9 What the year adds up to, a line per Helsinki month: sign-ups, seats
+-- 16.9 Why four families cancelled, as admin Feedback reads it: two whose
+-- seats have since ended, one whose subscription is cancelling, and one who
+-- was sent to Stripe and backed out, so the place is still held. Each answer
+-- is given a little before its seat ended, as a parent cancelling a
+-- subscription does. Written as the database owner, because the one writer,
+-- cancel_my_enrolment, stamps the answer now and refuses a seat that has
+-- already ended.
+BEGIN;
+RESET ROLE;
+INSERT INTO public.leaving_feedback (participation_id, reason, comment, given_by, created_at)
+SELECT pa.id, a.reason::public.leaving_reason, a.comment, pa.customer_id,
+       COALESCE(pa.ended_at - interval '18 days', now() - make_interval(days => a.days_ago))
+  FROM (VALUES
+    ('Roblox Obby Club',        'joel',   'schedule_doesnt_fit',
+     'Hockey moved to Thursdays, so he can''t make it any more.', NULL),
+    ('Minecraft Survival Club', 'saga',   'not_what_we_expected',
+     'We hoped for more building together. She mostly played on her own.', NULL),
+    ('Roblox Obby Club',        'aleksi', 'outgrown', NULL, 9),
+    ('Roblox Obby Club',        'hilla',  NULL,
+     'A bit much with two children in clubs. Thinking it over.', 4)
+  ) AS a(product, participant, reason, comment, days_ago)
+  JOIN public.product_translations t ON t.locale = 'en' AND t.name = a.product
+  JOIN public.profiles g ON g.email = a.participant || '@gamer.example.com'
+  JOIN public.participations pa ON pa.product_id = t.product_id AND pa.participant_id = g.id;
+COMMIT;
+
+-- 16.10 What the year adds up to, a line per Helsinki month: sign-ups, seats
 -- booked, subscriptions ended, and the EUR charged.
 DO $$
 DECLARE r record;

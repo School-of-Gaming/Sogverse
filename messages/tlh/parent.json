@@ -26,6 +26,61 @@
       "error": "Qagh! polbe’lu’ jangwI’lIj. yInIDqa’ pagh {supportEmail}-Daq maHvaD yIghItlh."
     }
   },
+  "cancelEnrolment": {
+    "menu": {
+      "trigger": "quS yIlon",
+      "alreadyCancelled": "quS lonlu’pu’",
+      "moreOptions": "latlh DuHmey: {product}"
+    },
+    "free": {
+      "title": "{child} quS Dalon’a’?",
+      "titleSelf": "quSlIj Dalon’a’?",
+      "body": "quS chIl {child}. ({product})",
+      "bodySelf": "quSlIj DachIl. ({product})",
+      "confirm": "quS yIlon",
+      "dismiss": "quS yIpol"
+    },
+    "oneOff": {
+      "title": "{child} quS Dalon’a’?",
+      "titleSelf": "quSlIj Dalon’a’?",
+      "body": "quS chIl {child}. ({product}) Huch DaneHchugh, {supportEmail}-Daq maHvaD yIghItlh.",
+      "bodySelf": "quSlIj DachIl. ({product}) Huch DaneHchugh, {supportEmail}-Daq maHvaD yIghItlh.",
+      "confirm": "quS yIlon",
+      "dismiss": "quS yIpol"
+    },
+    "monthly": {
+      "title": "{child} quS Dalon’a’?",
+      "titleSelf": "quSlIj Dalon’a’?",
+      "body": "Huch juHDaq longhach yIrIn. ({product})",
+      "bodySelf": "Huch juHDaq longhach yIrIn. ({product})",
+      "confirm": "Huch juHDaq yIjaH",
+      "dismiss": "quS yIpol"
+    },
+    "reason": {
+      "label": "qatlh bImej?",
+      "labelSelf": "qatlh bImej?",
+      "hint": "DaneHbe’chugh yIjangQo’. ’ach maQaH.",
+      "placeholder": "meq yIwIv",
+      "tooExpensive": "Huch law’qu’ poQ",
+      "dayOrTime": "jaj pagh rep mIl",
+      "friendsLeft": "mejpu’ {child} juppu’",
+      "friendsLeftSelf": "mejpu’ jupwI’pu’",
+      "geduMismatch": "Qochpu’ Gedu {child} je",
+      "geduMismatchSelf": "Gedu vIQochpu’",
+      "notExpected": "wIpIHbe’pu’",
+      "notExpectedSelf": "wIpIHbe’pu’",
+      "otherClub": "latlh School of Gaming ghom’a’Daq maghoS",
+      "technicalProblems": "Qaghpu’ De’wI’maj",
+      "technicalProblemsSelf": "Qaghpu’ De’wI’wIj",
+      "outgrown": "tIn law’qu’ {child} DaH",
+      "outgrownSelf": "jItIn law’qu’ DaH",
+      "other": "latlh meq",
+      "detailLabel": "latlh Daja’ DaneH’a’?",
+      "detailPlaceholder": "mu’mey puS yIghItlh"
+    },
+    "tryAgainShortly": "wa’ tup yIloS ’ej yInIDqa’.",
+    "error": "Qagh! yInIDqa’ pagh {supportEmail}-Daq maHvaD yIghItlh."
+  },
   "billing": {
     "manage": {
       "title": "Huch je tlhob",

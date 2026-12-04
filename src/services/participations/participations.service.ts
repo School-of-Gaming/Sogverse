@@ -23,12 +23,15 @@ import {
   readErrorMessage,
 } from "@/lib/api/json-response";
 import {
+  cancelEnrolmentResponse,
   createParticipationResponse,
   joinWaitlistResponse,
   leaveWaitlistResponse,
   myPlannedSessions,
   myWaitlistPositions,
   waitlistPositionResult,
+  type CancelEnrolmentBody,
+  type CancelEnrolmentResponse,
   type CreateParticipationResponse,
   type JoinWaitlistResponse,
   type LeaveWaitlistResponse,
@@ -212,6 +215,19 @@ export interface MyUpcomingSessionRow {
    */
   subscriptionEndsAt: Date | null;
   /**
+   * How money touches this seat, for the adult cancelling it — `null` on a
+   * gamer's read, which has no cancel and no right to the billing rows.
+   *
+   * On the customer read it is the seat's customer asking, by the read's own
+   * filter, so a value here also says the reader is the one adult who may
+   * cancel the seat. Mirrors the cancel RPC's own split: a subscription that
+   * can still bill (anything but cancelled), or a subscription checkout whose
+   * subscription row has not landed yet, is `subscription`; a seat paid for at
+   * checkout in one go is `once`; everything else — free, municipality,
+   * comped, a subscription Stripe gave up on — is `none`.
+   */
+  seatPayment: SeatPayment | null;
+  /**
    * The seat's planned sessions, soonest first, each flagged when the seat's
    * group cancelled it (never on an unplaced seat). The span runs from the day
    * before the earlier of today and the day the seat became the family's, to
@@ -222,6 +238,12 @@ export interface MyUpcomingSessionRow {
    */
   plan: readonly PlannedSession[];
 }
+
+/**
+ * How money touches a held seat: never, once at checkout, or through a
+ * subscription. See `MyUpcomingSessionRow.seatPayment`.
+ */
+export type SeatPayment = "none" | "once" | "subscription";
 
 /**
  * Row shape returned by `getMyWaitlistEntries()` — one waitlisted
@@ -474,6 +496,7 @@ export interface ParticipationConfirmation {
 }
 
 export type {
+  CancelEnrolmentResponse,
   CreateParticipationResponse,
   JoinWaitlistResponse,
   LeaveWaitlistResponse,
@@ -510,6 +533,12 @@ function bookingBody<T extends { schoolOfGamingMarketingOptIn: boolean | null }>
 export type LeaveWaitlistInput = {
   participationId: string;
 };
+
+/**
+ * A parent cancelling a seat they hold: the seat, and the reason and comment
+ * they gave, either of which may be left out.
+ */
+export type CancelEnrolmentInput = CancelEnrolmentBody;
 
 /**
  * A parent's answer to a seat offer, given in My SOG. `accept: false` is a
@@ -655,6 +684,9 @@ export class ParticipationsService {
         problemIds.has(row.id),
         cancelEnds.get(row.id) ?? null,
         planByParticipation.get(row.id) ?? [],
+        // Only the customer read is the seat's own adult; a gamer's read sees
+        // neither embed (no policy on either table) and may not cancel anyway.
+        audience === "customer" ? seatPaymentOf(row) : null,
       ),
     );
   }
@@ -962,6 +994,29 @@ export class ParticipationsService {
   }
 
   /**
+   * Cancel a seat the parent holds. `ended` means it is over; `portal` means
+   * it carries a subscription and is still held, and the caller navigates the
+   * whole page to the returned Stripe portal URL to cancel it there. Parent-only,
+   * enforced by the route's role gate and by the RPC keying on the seat's
+   * customer.
+   */
+  async cancelEnrolment(
+    input: CancelEnrolmentInput,
+  ): Promise<CancelEnrolmentResponse> {
+    const response = await fetch("/api/participations/cancel", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+    });
+    if (!response.ok) {
+      throw new Error(
+        await readErrorMessage(response, "Failed to cancel enrolment"),
+      );
+    }
+    return parseJsonResponse(response, cancelEnrolmentResponse);
+  }
+
+  /**
    * Answer a seat offer from inside My SOG — the same yes-or-no the emailed
    * links carry, given by a parent who is already signed in.
    *
@@ -1056,7 +1111,9 @@ function buildMyUpcomingSessionsQuery(
         ),
         participant:profiles!participations_participant_id_fkey!inner(
           first_name
-        )
+        ),
+        booking:bookings(purchase_shape),
+        subscription:family_subscriptions(status)
       `,
     )
     .eq(audienceColumn, userId)
@@ -1127,6 +1184,7 @@ function toMyUpcomingSessionRow(
   paymentProblem: boolean,
   subscriptionEndsAt: Date | null,
   plan: readonly PlannedSession[],
+  seatPayment: SeatPayment | null,
 ): MyUpcomingSessionRow {
   // Both non-null via the `!inner` joins in buildMyUpcomingSessionsQuery.
   const { product, participant } = row;
@@ -1162,8 +1220,28 @@ function toMyUpcomingSessionRow(
     })),
     paymentProblem,
     subscriptionEndsAt,
+    seatPayment,
     plan,
   };
+}
+
+/**
+ * How money touches a seat, from its subscription row and the booking that
+ * bought it — the same split `cancel_my_enrolment` makes, so the dialog a
+ * parent opens describes what the cancel will actually do.
+ */
+function seatPaymentOf(row: RawMyUpcomingSessionRow): SeatPayment {
+  const { subscription, booking } = row;
+  if (subscription !== null && subscription.status !== "cancelled") {
+    return "subscription";
+  }
+  const shape = booking?.purchase_shape ?? null;
+  // Bought through a subscription Checkout whose subscription row has not
+  // landed yet: the cancel answers "try again shortly", from the monthly form.
+  if (shape === "subscription_monthly" && subscription === null) {
+    return "subscription";
+  }
+  return shape === "single_payment" ? "once" : "none";
 }
 
 function toMyWaitlistRow(

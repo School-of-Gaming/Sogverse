@@ -11,9 +11,11 @@ import { useFamilyEnrollments } from "@/components/family/use-family-enrollments
 import { HelpRequestCard } from "@/components/help/help-request-card";
 import type { FamilyMember } from "@/services/family/family.service";
 import {
+  useCancelEnrolment,
   useLeaveWaitlist,
   useRespondToSeatOffer,
 } from "@/services/participations/participations.queries";
+import type { CancelEnrolmentFeedback } from "@/components/family/CancelEnrolmentDialog";
 import {
   type MyUpcomingSessionRow,
   type MyWaitlistRow,
@@ -92,6 +94,7 @@ export function ParentDashboardShell({
   });
   const leaveWaitlist = useLeaveWaitlist();
   const respondToSeatOffer = useRespondToSeatOffer();
+  const cancelEnrolment = useCancelEnrolment();
 
   const [addGamerOpen, setAddGamerOpen] = useState(false);
 
@@ -218,6 +221,22 @@ export function ParentDashboardShell({
       .then(({ outcome }) => outcome);
   }
 
+  /**
+   * A parent's cancel, past the card's dialog. `mutateAsync` for the reason the
+   * seat-offer answer uses it: the dialog hears the outcome only once the
+   * hook's invalidation has refetched the rows, so on `ended` the card already
+   * shows the finished seat, without its `⋯`, by the time the dialog closes.
+   */
+  function handleCancelEnrolment(
+    { enrollment }: ParentEnrollmentAction,
+    feedback: CancelEnrolmentFeedback,
+  ) {
+    return cancelEnrolment.mutateAsync({
+      participationId: enrollment.participationId,
+      ...feedback,
+    });
+  }
+
   return (
     <>
       <ParentDashboardPageBody
@@ -241,6 +260,7 @@ export function ParentDashboardShell({
         onLeaveWaitlist={handleLeaveWaitlist}
         leavingParticipationIds={leavingIds}
         onRespondToSeatOffer={handleRespondToSeatOffer}
+        onCancelEnrolment={handleCancelEnrolment}
       />
 
       <AddGamerDialog open={addGamerOpen} onOpenChange={setAddGamerOpen} />

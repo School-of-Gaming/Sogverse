@@ -38,10 +38,7 @@ import type {
   SessionRequirements,
 } from "@/lib/products/session-requirements";
 import { MissingRequirementsWarning } from "@/components/admin/missing-requirements-warning";
-import {
-  SessionCardMenu,
-  type SessionCardMenuItem,
-} from "@/components/gedu/session-feed";
+import { CardMenu, type CardMenuItem } from "@/components/ui/card-menu";
 import {
   GeduPickerSheet,
   type GeduPickerUnavailability,
@@ -84,7 +81,7 @@ export interface SessionStaffingEditorProps {
    * Rows the surface adds after the staffing ones, in the same `⋯` — the
    * cancel action. One menu per card, whatever it holds.
    */
-  extraItems?: readonly SessionCardMenuItem[];
+  extraItems?: readonly CardMenuItem[];
   /** Whether an overlay one of `extraItems` opened is up, for focus return. */
   extraFlowOpen?: boolean;
 }
@@ -175,7 +172,7 @@ export function SessionStaffingEditor({
     (seat) => seat.request === null || seat.request.status !== "substituted",
   );
 
-  const items: SessionCardMenuItem[] = [];
+  const items: CardMenuItem[] = [];
   if (settable.length > 0) {
     items.push({
       key: "set",
@@ -229,7 +226,7 @@ export function SessionStaffingEditor({
   // card the same session draws for the gedu who runs it.
   return (
     <>
-      <SessionCardMenu
+      <CardMenu
         label={t("menuLabel")}
         items={items}
         flowOpen={flow !== null || pending !== null || extraFlowOpen}

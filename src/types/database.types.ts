@@ -2070,6 +2070,55 @@ export type Database = {
           },
         ]
       }
+      leaving_feedback: {
+        Row: {
+          comment: string | null
+          created_at: string
+          given_by: string | null
+          id: string
+          participation_id: string
+          reason: Database["public"]["Enums"]["leaving_reason"] | null
+        }
+        Insert: {
+          comment?: string | null
+          created_at?: string
+          given_by?: string | null
+          id?: string
+          participation_id: string
+          reason?: Database["public"]["Enums"]["leaving_reason"] | null
+        }
+        Update: {
+          comment?: string | null
+          created_at?: string
+          given_by?: string | null
+          id?: string
+          participation_id?: string
+          reason?: Database["public"]["Enums"]["leaving_reason"] | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "leaving_feedback_given_by_fkey"
+            columns: ["given_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "leaving_feedback_given_by_fkey"
+            columns: ["given_by"]
+            isOneToOne: false
+            referencedRelation: "user_list_entries"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "leaving_feedback_participation_id_fkey"
+            columns: ["participation_id"]
+            isOneToOne: false
+            referencedRelation: "participations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       library_article_publication_translations: {
         Row: {
           article_id: string
@@ -4723,6 +4772,14 @@ export type Database = {
       }
       can_edit_team_profile: { Args: { p_user_id: string }; Returns: boolean }
       can_read_product: { Args: { p_product_id: string }; Returns: boolean }
+      cancel_my_enrolment: {
+        Args: {
+          p_comment?: string
+          p_participation_id: string
+          p_reason?: Database["public"]["Enums"]["leaving_reason"]
+        }
+        Returns: Json
+      }
       cancel_session: {
         Args: { p_group_id: string; p_reason?: string; p_session_date: string }
         Returns: Json
@@ -6275,6 +6332,16 @@ export type Database = {
         | "seat_offered"
         | "cancelled"
         | "session"
+      leaving_reason:
+        | "too_expensive"
+        | "schedule_doesnt_fit"
+        | "friends_left"
+        | "gedu_mismatch"
+        | "not_what_we_expected"
+        | "moving_to_another_club"
+        | "technical_problems"
+        | "outgrown"
+        | "other"
       library_article_category:
         | "online_safety"
         | "screen_time"
@@ -6285,7 +6352,10 @@ export type Database = {
       marketing_consent_type: "school_of_gaming" | "lynx_educate"
       notification_channel: "email"
       notification_kind: "session_report_copy"
-      participation_end_reason: "subscription_cancelled" | "admin_removed"
+      participation_end_reason:
+        | "subscription_cancelled"
+        | "admin_removed"
+        | "parent_left"
       participation_status: "active" | "waitlisted" | "ended"
       payment_purpose:
         | "bundle"
@@ -6475,6 +6545,17 @@ export const Constants = {
         "cancelled",
         "session",
       ],
+      leaving_reason: [
+        "too_expensive",
+        "schedule_doesnt_fit",
+        "friends_left",
+        "gedu_mismatch",
+        "not_what_we_expected",
+        "moving_to_another_club",
+        "technical_problems",
+        "outgrown",
+        "other",
+      ],
       library_article_category: [
         "online_safety",
         "screen_time",
@@ -6486,7 +6567,11 @@ export const Constants = {
       marketing_consent_type: ["school_of_gaming", "lynx_educate"],
       notification_channel: ["email"],
       notification_kind: ["session_report_copy"],
-      participation_end_reason: ["subscription_cancelled", "admin_removed"],
+      participation_end_reason: [
+        "subscription_cancelled",
+        "admin_removed",
+        "parent_left",
+      ],
       participation_status: ["active", "waitlisted", "ended"],
       payment_purpose: [
         "bundle",

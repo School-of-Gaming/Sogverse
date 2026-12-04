@@ -15,6 +15,7 @@ import { InertHelpRequestCard } from "@/components/preview/inert-help-request-ca
 import { NO_TOPIC_PREP_READY } from "@/components/topic-prep/topic-prep-cookie";
 import { resolveLocale } from "@/lib/constants/locales";
 import { useNow, useTimezone } from "@/providers";
+import type { CancelEnrolmentResponse } from "@/services/participations/participations.contracts";
 
 /**
  * The parent dashboard as a parent meets it: a section per child, then the
@@ -86,6 +87,11 @@ export function ParentDashboardScene({
       // show — and a scene that let the buttons spring back would be showing a
       // frame the disabled-state rule exists to prevent.
       onRespondToSeatOffer={acceptedForever}
+      // The `⋯` and the dialog behind it are real, and each card opens the
+      // form its seat really would. Confirming leaves the dialog where a real
+      // press leaves it before the outcome lands: committed, spinner running,
+      // everything disabled — the state the disabled-state rule is about.
+      onCancelEnrolment={committedForever}
     />
   );
 }
@@ -148,4 +154,9 @@ function noop() {}
 /** Answers yes and then never changes anything — see the prop's note above. */
 function acceptedForever() {
   return Promise.resolve("accepted" as const);
+}
+
+/** Never answers — see the prop's note above. */
+function committedForever(): Promise<CancelEnrolmentResponse> {
+  return new Promise(() => {});
 }

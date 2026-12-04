@@ -872,6 +872,10 @@ const SELF_SCOPING: Record<string, { scopeTest: string; why: string }> = {
     scopeTest: "tests/db/waitlist-self-service.test.ts",
     why: "takes no argument at all: the set it answers with is defined by auth.uid() on the row's two owner columns, so rows ahead of the caller in a queue are counted but never returned",
   },
+  cancel_my_enrolment: {
+    scopeTest: "tests/db/cancel-my-enrolment.test.ts",
+    why: "both reads of the seat carry customer_id = auth.uid(), so another family's seat is answered not_found exactly like one that does not exist; the feedback row it writes names the caller as given_by, and the seat it ends or reports a subscription for is the one that read proved theirs. A gamer is never a seat's customer, so a gamer is refused the same way",
+  },
   leave_my_waitlist_spot: {
     scopeTest: "tests/db/waitlist-self-service.test.ts",
     why: "the only write here: both the lookup and the DELETE carry customer_id = auth.uid(), and a row belonging to someone else is answered identically to one that does not exist",

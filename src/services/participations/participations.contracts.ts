@@ -135,6 +135,46 @@ export const leaveWaitlistResponse = z.object({
 
 export type LeaveWaitlistResponse = z.infer<typeof leaveWaitlistResponse>;
 
+/** The longest leaving comment the database keeps (chk_leaving_feedback_comment_length). */
+export const LEAVING_COMMENT_MAX_LENGTH = 2000;
+
+/**
+ * Request body of POST /api/participations/cancel — a parent cancelling a seat
+ * they hold, with an optional reason and comment. Who may cancel is decided
+ * from `auth.uid()` inside the RPC, never from the body. A blank comment is
+ * stored as none.
+ */
+export const cancelEnrolmentBody = z.object({
+  participationId: z.string().uuid("participationId must be a UUID"),
+  reason: z.enum(Constants.public.Enums.leaving_reason).optional(),
+  comment: z.string().max(LEAVING_COMMENT_MAX_LENGTH).optional(),
+});
+
+export type CancelEnrolmentBody = z.infer<typeof cancelEnrolmentBody>;
+
+/**
+ * Response of POST /api/participations/cancel.
+ *
+ * - `ended` — the seat has ended; refetch.
+ * - `portal` — the seat has a live subscription and is still held; navigate
+ *   the whole page to `url`, Stripe's portal, where the parent cancels it.
+ * - `subscription_pending` — the seat's subscription is still being set up by
+ *   the payment that bought it; nothing changed, try again shortly.
+ * - `not_active` / `not_found` — the seat is no longer one the caller can
+ *   cancel (it ended, or is a place in line, or is not theirs); refetch.
+ *   Answered as 200s like the waitlist leave, so a prober learns nothing from
+ *   a status code.
+ */
+export const cancelEnrolmentResponse = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("ended") }),
+  z.object({ kind: z.literal("portal"), url: z.string() }),
+  z.object({ kind: z.literal("subscription_pending") }),
+  z.object({ kind: z.literal("not_active") }),
+  z.object({ kind: z.literal("not_found") }),
+]);
+
+export type CancelEnrolmentResponse = z.infer<typeof cancelEnrolmentResponse>;
+
 /**
  * Response of POST /api/participations/waitlist.
  *
@@ -347,6 +387,30 @@ export const leaveWaitlistRpcResult = z.discriminatedUnion("kind", [
     product_id: z.string(),
   }),
   z.object({ kind: z.literal("noop"), status: z.string() }),
+  z.object({ kind: z.literal("not_found") }),
+]);
+
+/**
+ * `cancel_my_enrolment` RPC result (Json in codegen; structure from
+ * supabase/schema/functions/). `ended` when the seat ended with reason
+ * `parent_left`; `subscription` when it carries a live subscription and was
+ * left held, with what the portal session needs; `subscription_pending` when
+ * its subscription has not been recorded yet; `not_active` when it is not a
+ * held seat; `not_found` when no seat with that id belongs to the caller.
+ */
+export const cancelEnrolmentRpcResult = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("ended"), product_id: z.string() }),
+  z.object({
+    kind: z.literal("subscription"),
+    stripe_subscription_id: z.string(),
+    stripe_customer_id: z.string(),
+    subscription_status: z.enum(["active", "past_due", "incomplete", "canceling"]),
+  }),
+  z.object({ kind: z.literal("subscription_pending") }),
+  z.object({
+    kind: z.literal("not_active"),
+    status: z.enum(Constants.public.Enums.participation_status),
+  }),
   z.object({ kind: z.literal("not_found") }),
 ]);
 

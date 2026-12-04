@@ -1751,7 +1751,8 @@
   "feedback": {
     "title": "Feedback",
     "sources": {
-      "gamerOnline": "From gamers after online sessions"
+      "gamerOnline": "From gamers after online sessions",
+      "parentLeaving": "From parents when they cancel"
     },
     "empty": "No feedback has been given yet.",
     "loadError": "The feedback could not be loaded. Reload the page to try again.",
@@ -1804,12 +1805,14 @@
       "titles": {
         "product": "Products",
         "gedu": "Gedus",
-        "responses": "Gamers"
+        "responses": "Gamers",
+        "leaving": "Parents"
       },
       "counts": {
         "product": "{count, plural, one {# product} other {# products}}",
         "gedu": "{count, plural, one {# Gedu} other {# Gedus}}",
-        "responses": "{count, plural, one {# response} other {# responses}}"
+        "responses": "{count, plural, one {# response} other {# responses}}",
+        "leaving": "{count, plural, one {# answer} other {# answers}}"
       }
     },
     "rows": {
@@ -1855,6 +1858,35 @@
       "filterLabel": "Which responses",
       "worthReading": "Worth reading ({count})",
       "all": "All ({count})"
+    },
+    "leaving": {
+      "title": "Why parents cancelled",
+      "columns": {
+        "date": "Date",
+        "product": "Product",
+        "who": "Who",
+        "reason": "Reason",
+        "place": "Status"
+      },
+      "noReason": "No reason picked",
+      "reasons": {
+        "too_expensive": "Too expensive",
+        "schedule_doesnt_fit": "Schedule doesn't fit",
+        "friends_left": "Friends left",
+        "gedu_mismatch": "Not a good match with the Gedu",
+        "not_what_we_expected": "Not what they expected",
+        "moving_to_another_club": "Moving to another club",
+        "technical_problems": "Technical problems",
+        "outgrown": "Outgrown",
+        "other": "Other"
+      },
+      "place": {
+        "ended": "Ended {date}",
+        "endsOn": "Ends {date}",
+        "ending": "Ending",
+        "waitlisted": "On the waitlist",
+        "held": "Still enrolled"
+      }
     }
   },
   "analytics": {
