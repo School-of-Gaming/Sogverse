@@ -18,6 +18,14 @@
 -- the claim will not take, and the sync files them for a profile sync — which
 -- binds them — before each claim of events. A parent unbound because Klaviyo no
 -- longer holds their profile is filed the same way, by the unbind itself.
+--
+-- Klaviyo keeps email consent with the address, so a subscribed parent whose
+-- address the profile sync moves is subscribed again at the new one. That
+-- carry is owed from the moment the sync decides to move the address until the
+-- subscribe has been sent, and the profile outbox row now keeps it owed across
+-- a failed sync, its backoff and a fresh filing, so a retry finishes it.
+--
+-- An admin reads which Klaviyo profile a parent is bound to, to link to it.
 
 -- ---------------------------------------------------------------------------
 -- The binding
@@ -41,7 +49,7 @@ REVOKE ALL ON TABLE public.klaviyo_profile_links FROM PUBLIC, anon, authenticate
 GRANT ALL ON TABLE public.klaviyo_profile_links TO service_role;
 
 -- The profile outbox deletes a gone parent's Klaviyo profile by the bound id.
-COMMENT ON TABLE public.klaviyo_profile_outbox IS 'Parents whose Klaviyo profile has something not yet told: one row per parent, filed by enqueue_klaviyo_profiles from triggers on every table the Klaviyo snapshot reads, and deleted by finish_klaviyo_profile_job once a sync has told everything up to the row''s seq. NO foreign key to profiles, on purpose: a deleted parent stays filed, the snapshot then returns nothing for them, and the sync deletes their Klaviyo profile by the id klaviyo_profile_links keeps for them. The sync route works it through claim_klaviyo_profile_jobs, which leases rows, because no lock can be held across the HTTP calls a sync makes. A row whose sync has failed 12 times in a row stays, with next_attempt_at at infinity, until the parent changes again. While a parent has a row here, in any state, claim_klaviyo_event_jobs holds their events back. Service role only; RLS on with no policy.';
+COMMENT ON TABLE public.klaviyo_profile_outbox IS 'Parents whose Klaviyo profile has something not yet told: one row per parent, filed by enqueue_klaviyo_profiles from triggers on every table the Klaviyo snapshot reads, and deleted by finish_klaviyo_profile_job once a sync has told everything up to the row''s seq and owes no consent carry. NO foreign key to profiles, on purpose: a deleted parent stays filed, the snapshot then returns nothing for them, and the sync deletes their Klaviyo profile by the id klaviyo_profile_links keeps for them. The sync route works it through claim_klaviyo_profile_jobs, which leases rows, because no lock can be held across the HTTP calls a sync makes. A row whose sync has failed 12 times in a row stays, with next_attempt_at at infinity, until the parent changes again. While a parent has a row here, in any state, claim_klaviyo_event_jobs holds their events back. Service role only; RLS on with no policy.';
 
 -- ---------------------------------------------------------------------------
 -- The sync's three calls on it
@@ -216,5 +224,149 @@ COMMENT ON FUNCTION public.claim_klaviyo_event_jobs(p_limit integer, p_customer_
 
 REVOKE ALL ON FUNCTION public.claim_klaviyo_event_jobs(p_limit integer, p_customer_ids uuid[]) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.claim_klaviyo_event_jobs(p_limit integer, p_customer_ids uuid[]) TO service_role;
+
+-- ---------------------------------------------------------------------------
+-- A consent carry survives a retry
+-- ---------------------------------------------------------------------------
+
+ALTER TABLE public.klaviyo_profile_outbox
+  ADD COLUMN consent_carry_owed boolean NOT NULL DEFAULT false;
+
+COMMENT ON COLUMN public.klaviyo_profile_outbox.consent_carry_owed IS 'Whether the parent''s Klaviyo profile owes the address it holds a subscription. Klaviyo keeps email consent with the address, so a subscribed profile moved to a new address is left never subscribed there. The profile sync sets this through record_klaviyo_consent_carry when it finds the profile subscribed at another address than the parent''s, before it moves the address; from then on every sync of the row reads the profile''s standing after its write and subscribes the address it now holds unless that address is subscribed already, unsubscribed or suppressed, and clears this through settle_klaviyo_consent_carry once it has. A parent who changes address again before then is carried to the latest one, since every sync writes the address the parent has now. A failed sync, its backoff, parking and a fresh filing leave it owed; finish_klaviyo_profile_job keeps the row while it is owed, so the row is never finished with the carry undone. A sync that deletes the parent''s Klaviyo profile, the parent being gone, settles it unsent.';
+
+-- The claim hands the sync whether a carry is owed.
+DROP FUNCTION public.claim_klaviyo_profile_jobs(p_limit integer, p_customer_ids uuid[]);
+
+CREATE FUNCTION public.claim_klaviyo_profile_jobs(p_limit integer, p_customer_ids uuid[] DEFAULT NULL::uuid[])
+RETURNS TABLE(customer_id uuid, seq bigint, consent_carry_owed boolean)
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  WITH due AS (
+    SELECT o.customer_id
+      FROM public.klaviyo_profile_outbox o
+     WHERE o.next_attempt_at <= now()
+       AND (o.leased_until IS NULL OR o.leased_until <= now())
+       AND (p_customer_ids IS NULL OR o.customer_id = ANY (p_customer_ids))
+     ORDER BY o.next_attempt_at, o.customer_id
+     LIMIT greatest(p_limit, 0)
+       FOR UPDATE SKIP LOCKED
+  )
+  UPDATE public.klaviyo_profile_outbox o
+     SET leased_until = now() + interval '2 minutes',
+         attempts     = o.attempts + 1
+    FROM due
+   WHERE o.customer_id = due.customer_id
+  RETURNING o.customer_id, o.seq, o.consent_carry_owed;
+$$;
+
+COMMENT ON FUNCTION public.claim_klaviyo_profile_jobs(p_limit integer, p_customer_ids uuid[]) IS 'Leases up to p_limit due rows of the Klaviyo profile outbox for two minutes and returns each parent id with the seq the sync must finish against and whether a consent carry is owed (see klaviyo_profile_outbox.consent_carry_owed). Due means next_attempt_at has come and no live lease is held; SKIP LOCKED lets two syncs claim at once without waiting on each other. p_customer_ids narrows the claim to named parents. Each claim counts one attempt. Service role only.';
+
+REVOKE ALL ON FUNCTION public.claim_klaviyo_profile_jobs(p_limit integer, p_customer_ids uuid[]) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.claim_klaviyo_profile_jobs(p_limit integer, p_customer_ids uuid[]) TO service_role;
+
+-- A row is finished only once its carry is done.
+CREATE OR REPLACE FUNCTION public.finish_klaviyo_profile_job(p_customer_id uuid, p_seq bigint, p_error text DEFAULT NULL::text)
+RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+BEGIN
+  IF p_error IS NULL THEN
+    DELETE FROM public.klaviyo_profile_outbox o
+     WHERE o.customer_id = p_customer_id
+       AND o.seq         = p_seq
+       AND NOT o.consent_carry_owed;
+    IF FOUND THEN
+      RETURN false;
+    END IF;
+
+    -- The parent changed while the sync ran, or a consent carry is still owed
+    -- — recorded by a sync that ran alongside this one once its lease lapsed:
+    -- hand the row back, due now, and tell the caller to run it again. No row
+    -- at all means another sync already finished it, and there is nothing left
+    -- to tell.
+    UPDATE public.klaviyo_profile_outbox o
+       SET leased_until = NULL
+     WHERE o.customer_id = p_customer_id;
+    RETURN FOUND;
+  END IF;
+
+  -- Backoff of 2^attempts minutes, capped at an hour; after 12 attempts the
+  -- row stops being scheduled, and stays until the parent changes again.
+  UPDATE public.klaviyo_profile_outbox o
+     SET leased_until    = NULL,
+         last_error      = left(p_error, 2000),
+         next_attempt_at = CASE
+                             WHEN o.attempts >= 12 THEN 'infinity'::timestamp with time zone
+                             ELSE now() + make_interval(mins => least(power(2, o.attempts), 60)::integer)
+                           END
+   WHERE o.customer_id = p_customer_id;
+  RETURN false;
+END;
+$$;
+
+COMMENT ON FUNCTION public.finish_klaviyo_profile_job(p_customer_id uuid, p_seq bigint, p_error text) IS 'Ends a sync of one claimed Klaviyo profile outbox row, and answers whether to run it again. Success (p_error null) deletes the row when its seq is still p_seq and no consent carry is owed, and answers false; when the seq moved — the parent changed while the sync ran — or a carry is still owed, it releases the lease, leaving the row due, and answers true. Failure releases the lease, records p_error (cut to 2000 characters) and pushes next_attempt_at out by 2^attempts minutes, capped at an hour; once the row has been claimed 12 times it is pushed to infinity and stays until the next enqueue resets it. Failure answers false, and leaves an owed carry owed. Service role only.';
+
+CREATE FUNCTION public.record_klaviyo_consent_carry(p_customer_id uuid)
+RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+BEGIN
+  UPDATE public.klaviyo_profile_outbox o
+     SET consent_carry_owed = true
+   WHERE o.customer_id = p_customer_id;
+  -- The sync holds the row it is syncing; with no row there is nowhere to keep
+  -- the carry, so the address must not move.
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'The parent has no Klaviyo profile outbox row to owe a consent carry on'
+      USING ERRCODE = 'no_data_found';
+  END IF;
+END;
+$$;
+
+COMMENT ON FUNCTION public.record_klaviyo_consent_carry(p_customer_id uuid) IS 'Marks a consent carry owed on the parent''s Klaviyo profile outbox row (klaviyo_profile_outbox.consent_carry_owed). The profile sync calls it before it moves a subscribed profile to the parent''s new address, so a sync failing after the move leaves the subscribe for a retry. Raises no_data_found when the parent has no row. Service role only.';
+
+REVOKE ALL ON FUNCTION public.record_klaviyo_consent_carry(p_customer_id uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.record_klaviyo_consent_carry(p_customer_id uuid) TO service_role;
+
+CREATE FUNCTION public.settle_klaviyo_consent_carry(p_customer_id uuid)
+RETURNS void
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  UPDATE public.klaviyo_profile_outbox o
+     SET consent_carry_owed = false
+   WHERE o.customer_id = p_customer_id;
+$$;
+
+COMMENT ON FUNCTION public.settle_klaviyo_consent_carry(p_customer_id uuid) IS 'Clears a consent carry owed on the parent''s Klaviyo profile outbox row (klaviyo_profile_outbox.consent_carry_owed): the profile sync calls it once the address the profile holds is subscribed, or was found subscribed, unsubscribed or suppressed already, and once it has deleted the Klaviyo profile of a parent who is gone. A parent with no row is left as they are. Service role only.';
+
+REVOKE ALL ON FUNCTION public.settle_klaviyo_consent_carry(p_customer_id uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.settle_klaviyo_consent_carry(p_customer_id uuid) TO service_role;
+
+-- ---------------------------------------------------------------------------
+-- An admin reads a parent's binding
+-- ---------------------------------------------------------------------------
+
+CREATE FUNCTION public.get_admin_klaviyo_profile_id(p_customer_id uuid)
+RETURNS text
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+BEGIN
+  PERFORM public.assert_admin();
+
+  RETURN (SELECT l.klaviyo_profile_id
+            FROM public.klaviyo_profile_links l
+           WHERE l.customer_id = p_customer_id);
+END;
+$$;
+
+COMMENT ON FUNCTION public.get_admin_klaviyo_profile_id(p_customer_id uuid) IS 'The Klaviyo profile id the parent is bound to in klaviyo_profile_links, or NULL when they are not bound, for the admin user page''s link to the profile. Admin-only, guard-first on assert_admin; it crosses the boundary of klaviyo_profile_links, which grants authenticated nothing.';
+
+REVOKE ALL ON FUNCTION public.get_admin_klaviyo_profile_id(p_customer_id uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.get_admin_klaviyo_profile_id(p_customer_id uuid) TO authenticated;
 
 COMMENT ON FUNCTION public.klaviyo_parent_owes_registration(p_customer_id uuid) IS 'Whether this id is a customer row still owing its registration. bind_klaviyo_profile refuses such a parent, which is what holds their events back in claim_klaviyo_event_jobs: the finish page records a Google parent''s terms — filing account_created — a moment before it stamps the registration, and a sync claiming the event in between would find no snapshot and drop it, and with it the one subscription Sogverse ever sends. A row that is gone or not a customer answers false. Granted to nobody.';

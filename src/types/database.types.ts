@@ -1846,6 +1846,7 @@ export type Database = {
       klaviyo_profile_outbox: {
         Row: {
           attempts: number
+          consent_carry_owed: boolean
           customer_id: string
           last_error: string | null
           leased_until: string | null
@@ -1854,6 +1855,7 @@ export type Database = {
         }
         Insert: {
           attempts?: number
+          consent_carry_owed?: boolean
           customer_id: string
           last_error?: string | null
           leased_until?: string | null
@@ -1862,6 +1864,7 @@ export type Database = {
         }
         Update: {
           attempts?: number
+          consent_carry_owed?: boolean
           customer_id?: string
           last_error?: string | null
           leased_until?: string | null
@@ -4768,6 +4771,7 @@ export type Database = {
       claim_klaviyo_profile_jobs: {
         Args: { p_customer_ids?: string[]; p_limit: number }
         Returns: {
+          consent_carry_owed: boolean
           customer_id: string
           seq: number
         }[]
@@ -5158,6 +5162,10 @@ export type Database = {
       get_admin_gedu_invoicing: {
         Args: { p_month_start: string }
         Returns: Json
+      }
+      get_admin_klaviyo_profile_id: {
+        Args: { p_customer_id: string }
+        Returns: string
       }
       get_admin_municipality_invoicing: {
         Args: { p_month_start: string }
@@ -5728,6 +5736,10 @@ export type Database = {
         }
         Returns: Json
       }
+      record_klaviyo_consent_carry: {
+        Args: { p_customer_id: string }
+        Returns: undefined
+      }
       record_required_consents: {
         Args: {
           p_accepted_by: string
@@ -6112,6 +6124,10 @@ export type Database = {
       }
       set_team_profile_approval: {
         Args: { p_approved: boolean; p_user_id: string }
+        Returns: undefined
+      }
+      settle_klaviyo_consent_carry: {
+        Args: { p_customer_id: string }
         Returns: undefined
       }
       submit_help_request: {

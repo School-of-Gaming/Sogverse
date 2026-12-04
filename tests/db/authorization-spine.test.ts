@@ -117,6 +117,11 @@ const ROLE_GATED_RPCS: Record<string, RoleGatedRpc> = {
   // guard and select no day, so a permitted admin gets an empty answer and the
   // positive half is assertable with no fixture.
   get_admin_consent_answer_totals: { permittedRoles: ["admin"] },
+  // Which Klaviyo profile a parent is bound to, for the admin user page's link;
+  // klaviyo_profile_links grants authenticated nothing. All-NULL arguments get
+  // past the guard and name no parent, so a permitted admin gets NULL and the
+  // positive half is assertable with no fixture.
+  get_admin_klaviyo_profile_id: { permittedRoles: ["admin"] },
   // One month of municipality invoicing. The guard runs before the
   // month check, which is what makes the all-NULL convention work on both
   // halves: a forbidden role is refused with 42501 and never reaches the

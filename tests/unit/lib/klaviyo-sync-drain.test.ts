@@ -10,7 +10,8 @@ import type { KlaviyoParentSnapshot } from "@/lib/klaviyo-sync/snapshot.contract
  * address unless another Sogverse account's id is on it — and a concurrent
  * bind's id wins; a bound profile Klaviyo no longer holds is unbound and bound
  * afresh in the same sync; a subscribed parent whose address moves stays
- * subscribed at the new one unless it had unsubscribed there; a gone parent's
+ * subscribed at the new one unless it had unsubscribed there, through a carry
+ * owed on the outbox row that a failed sync leaves for its retry; a gone parent's
  * profile is deleted by the bound id and unbound; every row's failure is its
  * own; and an event is sent by the bound id only once Klaviyo is seen to hold
  * that profile at the parent's address, with a subscription only for a
@@ -135,6 +136,8 @@ function snapshot(id: string, consent: boolean | null = null): KlaviyoParentSnap
 
 /** Which Klaviyo id each parent is bound to: the database's binding. */
 const bindings = new Map<string, string>();
+/** The parents whose profile outbox row owes a consent carry. */
+const carries = new Set<string>();
 
 /** A Klaviyo profile, and the parent bound to it when one is named. */
 function holds(id: string, profile: Partial<FakeProfile> & { email: string }, boundTo?: string) {
@@ -157,7 +160,22 @@ function outbox({
   rpcHandler = (name, args) => {
     switch (name) {
       case "claim_klaviyo_profile_jobs":
-        return { data: profileClaims++ === 0 ? profiles : [], error: null };
+        return {
+          data:
+            profileClaims++ === 0
+              ? profiles.map((job) => ({
+                  ...job,
+                  consent_carry_owed: carries.has(job.customer_id),
+                }))
+              : [],
+          error: null,
+        };
+      case "record_klaviyo_consent_carry":
+        carries.add(args.p_customer_id ?? "");
+        return { data: null, error: null };
+      case "settle_klaviyo_consent_carry":
+        carries.delete(args.p_customer_id ?? "");
+        return { data: null, error: null };
       case "claim_klaviyo_event_jobs":
         return { data: eventClaims++ === 0 ? events : [], error: null };
       case "file_unbound_klaviyo_parents":
@@ -213,6 +231,7 @@ beforeEach(() => {
   store.clear();
   addressStanding.clear();
   bindings.clear();
+  carries.clear();
   created = 0;
   vi.clearAllMocks();
   klaviyo.isKlaviyoConfigured.mockReturnValue(true);
@@ -479,6 +498,14 @@ describe("drainKlaviyoSync: profiles", () => {
 
     it("subscribes a subscribed parent again at the new address, which Klaviyo left never subscribed", async () => {
       holds("kl-kept", { email: "old@example.com", externalId: KEPT, consent: "SUBSCRIBED" }, KEPT);
+      // The carry is owed on the row before the address moves.
+      klaviyo.updateKlaviyoProfile.mockImplementationOnce(async (id, profile) => {
+        expect(carries.has(KEPT)).toBe(true);
+        const held = store.get(id);
+        if (held === undefined) return "missing" as const;
+        Object.assign(held, { email: profile.email, consent: "NEVER_SUBSCRIBED" });
+        return "updated" as const;
+      });
 
       await drainKlaviyoSync();
 
@@ -487,19 +514,23 @@ describe("drainKlaviyoSync: profiles", () => {
         listId: "list-consent",
         customSource: "Sogverse address change",
       });
+      expect(calls("record_klaviyo_consent_carry")).toEqual([{ p_customer_id: KEPT }]);
+      expect(carries.has(KEPT)).toBe(false);
     });
 
     it.each([
       ["had unsubscribed", { consent: "UNSUBSCRIBED", suppressed: true }],
       ["is suppressed", { consent: "NEVER_SUBSCRIBED", suppressed: true }],
       ["is subscribed already", { consent: "SUBSCRIBED", suppressed: false }],
-    ])("subscribes nobody when the new address %s", async (_, standing) => {
+    ])("subscribes nobody when the new address %s, and settles the carry", async (_, standing) => {
       addressStanding.set(emailOf(KEPT), standing);
       holds("kl-kept", { email: "old@example.com", externalId: KEPT, consent: "SUBSCRIBED" }, KEPT);
 
       await drainKlaviyoSync();
 
       expect(klaviyo.subscribeKlaviyoProfileById).not.toHaveBeenCalled();
+      expect(calls("settle_klaviyo_consent_carry")).toEqual([{ p_customer_id: KEPT }]);
+      expect(carries.has(KEPT)).toBe(false);
     });
 
     it("subscribes nobody who was not subscribed at the old address", async () => {
@@ -509,6 +540,71 @@ describe("drainKlaviyoSync: profiles", () => {
 
       expect(klaviyo.subscribeKlaviyoProfileById).not.toHaveBeenCalled();
       expect(klaviyo.readKlaviyoProfile).toHaveBeenCalledTimes(1);
+      expect(calls("record_klaviyo_consent_carry")).toEqual([]);
+    });
+
+    it("leaves the carry owed when the sync fails after the move, and the retry subscribes the new address", async () => {
+      holds("kl-kept", { email: "old@example.com", externalId: KEPT, consent: "SUBSCRIBED" }, KEPT);
+      klaviyo.subscribeKlaviyoProfileById.mockRejectedValueOnce(
+        new Error("Klaviyo /profile-subscription-bulk-create-jobs answered 503"),
+      );
+
+      const failed = await drainKlaviyoSync();
+
+      expect(failed.failed).toBe(1);
+      // The address moved, its consent did not, and the row still owes it.
+      expect(store.get("kl-kept")).toMatchObject({ email: emailOf(KEPT), consent: "NEVER_SUBSCRIBED" });
+      expect(carries.has(KEPT)).toBe(true);
+      expect(calls("finish_klaviyo_profile_job")).toEqual([
+        {
+          p_customer_id: KEPT,
+          p_seq: 1,
+          p_error: "Error: Klaviyo /profile-subscription-bulk-create-jobs answered 503",
+        },
+      ]);
+
+      // The retry finds no address change, and carries all the same.
+      vi.clearAllMocks();
+      rpcCalls.length = 0;
+      outbox({ profiles: [{ customer_id: KEPT, seq: 1 }], snapshots: [snapshot(KEPT)] });
+      const retried = await drainKlaviyoSync();
+
+      expect(retried).toMatchObject({ profilesSynced: 1, failed: 0 });
+      expect(klaviyo.subscribeKlaviyoProfileById.mock.calls).toEqual([
+        ["kl-kept", emailOf(KEPT), { listId: "list-consent", customSource: "Sogverse address change" }],
+      ]);
+      expect(calls("record_klaviyo_consent_carry")).toEqual([]);
+      expect(carries.has(KEPT)).toBe(false);
+      expect(calls("finish_klaviyo_profile_job")).toEqual([{ p_customer_id: KEPT, p_seq: 1 }]);
+    });
+
+    it("carries to the latest address when the parent moves again before an owed carry is done", async () => {
+      // An earlier sync moved the address to the parent's last one and failed before subscribing.
+      holds("kl-kept", { email: emailOf(KEPT), externalId: KEPT }, KEPT);
+      carries.add(KEPT);
+      const latest = { ...snapshot(KEPT), profile: { ...snapshot(KEPT).profile, email: "latest@example.com" } };
+      outbox({ profiles: [{ customer_id: KEPT, seq: 2 }], snapshots: [latest] });
+
+      await drainKlaviyoSync();
+
+      expect(store.get("kl-kept")?.email).toBe("latest@example.com");
+      expect(klaviyo.subscribeKlaviyoProfileById.mock.calls).toEqual([
+        ["kl-kept", "latest@example.com", { listId: "list-consent", customSource: "Sogverse address change" }],
+      ]);
+      expect(carries.has(KEPT)).toBe(false);
+    });
+
+    it("settles an owed carry unsent when the parent is gone", async () => {
+      holds("kl-gone", { email: emailOf(GONE), externalId: GONE }, GONE);
+      carries.add(GONE);
+      outbox({ profiles: [{ customer_id: GONE, seq: 1 }] });
+
+      const result = await drainKlaviyoSync();
+
+      expect(result).toMatchObject({ profilesDeleted: 1, failed: 0 });
+      expect(klaviyo.subscribeKlaviyoProfileById).not.toHaveBeenCalled();
+      expect(carries.has(GONE)).toBe(false);
+      expect(calls("finish_klaviyo_profile_job")).toEqual([{ p_customer_id: GONE, p_seq: 1 }]);
     });
 
     it("reads nothing more for a subscribed parent whose address did not move", async () => {

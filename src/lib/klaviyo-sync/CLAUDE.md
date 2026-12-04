@@ -223,8 +223,22 @@ when a profile sync finds the profile holding another address and subscribed, it
 the standing again after the move, and one left never subscribed is subscribed at the new
 address into `SV Marketing consent` under the custom source `Sogverse address change`. A
 new address that had unsubscribed, or is suppressed, is left as it is: a deliberate
-unsubscribe is never lifted. The carry-over rides on the one sync that moves the address,
-so a sync failing between the move and the subscribe loses it.
+unsubscribe is never lifted.
+
+**The carry is a debt kept on the parent's profile outbox row** (`consent_carry_owed`),
+because the sync that moves the address can fail before it subscribes, and the retry then
+finds no address change to notice:
+
+- **Owed** before the move: the sync records it on the row first, and does not move the
+  address if it cannot.
+- **Kept** through everything short of the carry: a failed sync, the backoff, parking and
+  a fresh filing leave it owed, and the claim hands it to the next sync. A sync finding it
+  owed reads the standing after its write and subscribes whatever address the profile now
+  holds, so a parent who moved again in between is carried to the latest address.
+- **Settled** once that address is subscribed, or was found subscribed, unsubscribed or
+  suppressed already — and unsent when the parent is gone and their profile deleted.
+- **The finish never deletes a row that owes one**: a sync that finished without carrying
+  — one running alongside after its lease lapsed — hands the row back due instead.
 
 **History filed after the fact never subscribes anyone.** It goes through
 `enqueue_klaviyo_event` under the unique id the live trigger gives that event, so nothing

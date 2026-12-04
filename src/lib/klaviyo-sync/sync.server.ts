@@ -186,6 +186,7 @@ async function drainProfileBatch(
         job.customer_id,
         snapshots.get(job.customer_id),
         bindings.get(job.customer_id),
+        consentCarry(supabase, job.customer_id, job.consent_carry_owed),
       );
       if (outcome === "deleted") result.profilesDeleted += 1;
       else result.profilesSynced += 1;
@@ -201,10 +202,49 @@ async function drainProfileBatch(
       ...(failure === null ? {} : { p_error: failure }),
     });
     if (finish.error) throw finish.error;
-    // A true finish means the parent changed mid-sync: the row is due again
-    // and a later claim of this drain syncs them afresh.
+    // A true finish means the parent changed mid-sync, or a sync running
+    // alongside owes a consent carry: the row is due again and a later claim
+    // of this drain syncs them afresh.
   }
   return true;
+}
+
+/**
+ * **A consent carry owed on a parent's profile outbox row.** Klaviyo keeps
+ * email consent with the address, so a subscribed profile moved to a new
+ * address owes that address a subscription. The debt is recorded on the row
+ * before the move and settled once the subscribe is sent or found not needed,
+ * so a sync failing in between leaves it for the row's retry; the finish never
+ * deletes a row that still owes one.
+ */
+interface ConsentCarry {
+  /** Whether the row owes a carry, as this sync last left it. */
+  owed: boolean;
+  /** Record the carry on the row, before the address moves. */
+  record(): Promise<void>;
+  /** Clear it: the address the profile holds needs nothing more. */
+  settle(): Promise<void>;
+}
+
+function consentCarry(supabase: AdminClient, customerId: string, owed: boolean): ConsentCarry {
+  const carry: ConsentCarry = {
+    owed,
+    async record() {
+      const recorded = await supabase.rpc("record_klaviyo_consent_carry", {
+        p_customer_id: customerId,
+      });
+      if (recorded.error) throw recorded.error;
+      carry.owed = true;
+    },
+    async settle() {
+      const settled = await supabase.rpc("settle_klaviyo_consent_carry", {
+        p_customer_id: customerId,
+      });
+      if (settled.error) throw settled.error;
+      carry.owed = false;
+    },
+  };
+  return carry;
 }
 
 /**
@@ -219,6 +259,7 @@ async function syncProfile(
   customerId: string,
   snapshot: KlaviyoParentSnapshot | "unreadable" | undefined,
   boundId: KlaviyoProfileId | undefined,
+  carry: ConsentCarry,
 ): Promise<"synced" | "deleted"> {
   if (snapshot === "unreadable") throw new Error("The parent's snapshot did not parse");
 
@@ -230,18 +271,20 @@ async function syncProfile(
       const unbound = await unboundProfileOf(customerId);
       if (unbound !== null) await requestKlaviyoProfileDeletion(unbound);
     }
+    // A parent deleted from Klaviyo has no address left to carry consent to.
+    if (carry.owed) await carry.settle();
     return "deleted";
   }
 
   // Read before any write, so a list nobody configured fails the row first.
   const listIds = listIdsFor(klaviyoListsFor(snapshot));
   let profileId = boundId;
-  if (profileId !== undefined && (await writeProfile(profileId, snapshot)) === "missing") {
+  if (profileId !== undefined && (await writeProfile(profileId, snapshot, carry)) === "missing") {
     // Deleted in Klaviyo by hand, or merged into another profile.
     await unbind(supabase, customerId, profileId);
     profileId = undefined;
   }
-  profileId ??= await bindParent(supabase, snapshot);
+  profileId ??= await bindParent(supabase, snapshot, carry);
   for (const listId of listIds) await addKlaviyoProfileToList(listId, profileId);
   return "synced";
 }
@@ -255,9 +298,10 @@ async function syncProfile(
 async function bindParent(
   supabase: AdminClient,
   snapshot: KlaviyoParentSnapshot,
+  carry: ConsentCarry,
 ): Promise<KlaviyoProfileId> {
   const found = await profileToBind(snapshot.profile.id, snapshot.profile.email);
-  if ((await writeProfile(found, snapshot)) === "missing") {
+  if ((await writeProfile(found, snapshot, carry)) === "missing") {
     throw new Error("Klaviyo no longer holds the profile found for the parent");
   }
 
@@ -267,7 +311,7 @@ async function bindParent(
   });
   if (bind.error) throw bind.error;
   const bound = klaviyoProfileId.parse(bind.data);
-  if (bound !== found && (await writeProfile(bound, snapshot)) === "missing") {
+  if (bound !== found && (await writeProfile(bound, snapshot, carry)) === "missing") {
     throw new Error("Klaviyo no longer holds the profile the parent is bound to");
   }
   return bound;
@@ -279,26 +323,29 @@ async function bindParent(
  *
  * **An address change keeps a subscribed parent subscribed.** Klaviyo keeps
  * email marketing consent with the address, so moving a subscribed profile to
- * a new one leaves it never subscribed. When the profile held another address
- * and was subscribed, its standing is read again after the move, and one left
- * never subscribed is subscribed at the new address under the address-change
- * source. One the new address had already unsubscribed or suppressed is left
- * as it is: a deliberate unsubscribe is never lifted.
+ * a new one leaves it never subscribed. When the profile holds another address
+ * and is subscribed, a carry is recorded on the outbox row before the move.
+ * While one is owed — this sync's, or one an earlier sync of the row failed to
+ * finish, which goes to whatever address the parent has now — the standing is
+ * read after the write, and an address left never subscribed is subscribed
+ * under the address-change source. One that had already unsubscribed or is
+ * suppressed is left as it is: a deliberate unsubscribe is never lifted.
+ * Either way the carry is then settled.
  */
 async function writeProfile(
   profileId: KlaviyoProfileId,
   snapshot: KlaviyoParentSnapshot,
+  carry: ConsentCarry,
 ): Promise<"written" | "missing"> {
   const before = await readKlaviyoProfile(profileId);
   if (before === "missing") return "missing";
 
   const { email } = snapshot.profile;
+  const movesConsent = !sameAddress(before.email, email) && before.consent === "SUBSCRIBED";
   // Read before any write, so a list nobody configured fails the row before
-  // the address moves and the consent to carry is lost with it.
-  const carryInto =
-    !sameAddress(before.email, email) && before.consent === "SUBSCRIBED"
-      ? marketingConsentListId()
-      : null;
+  // the address moves.
+  const carryInto = carry.owed || movesConsent ? marketingConsentListId() : null;
+  if (movesConsent && !carry.owed) await carry.record();
 
   if ((await updateKlaviyoProfile(profileId, klaviyoProfileFor(snapshot))) === "missing") {
     return "missing";
@@ -313,6 +360,7 @@ async function writeProfile(
       customSource: ADDRESS_CHANGE_CUSTOM_SOURCE,
     });
   }
+  await carry.settle();
   return "written";
 }
 

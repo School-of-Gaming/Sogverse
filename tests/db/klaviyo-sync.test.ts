@@ -242,6 +242,8 @@ describe("the Klaviyo sync", () => {
         anon.rpc("bind_klaviyo_profile", { p_customer_id: TEST_IDS.CUSTOMER, p_klaviyo_profile_id: "browser" }),
         customer.rpc("file_unbound_klaviyo_parents"),
         customer.rpc("enqueue_klaviyo_profiles", { p_customer_ids: [TEST_IDS.CUSTOMER] }),
+        customer.rpc("record_klaviyo_consent_carry", { p_customer_id: TEST_IDS.CUSTOMER }),
+        customer.rpc("settle_klaviyo_consent_carry", { p_customer_id: TEST_IDS.CUSTOMER }),
       ];
       for (const { error } of await Promise.all(calls)) {
         expect(error?.code).toBe(FORBIDDEN);
@@ -1141,7 +1143,7 @@ describe("the Klaviyo sync", () => {
 
       const claimed = await admin.rpc("claim_klaviyo_profile_jobs", { p_limit: 10, p_customer_ids: [TEST_IDS.CUSTOMER_2] });
       expect(claimed.error).toBeNull();
-      expect(claimed.data).toEqual([{ customer_id: TEST_IDS.CUSTOMER_2, seq: 1 }]);
+      expect(claimed.data).toEqual([{ customer_id: TEST_IDS.CUSTOMER_2, seq: 1, consent_carry_owed: false }]);
       // Leased: a second claim skips it.
       const again = await admin.rpc("claim_klaviyo_profile_jobs", { p_limit: 10, p_customer_ids: [TEST_IDS.CUSTOMER_2] });
       expect(again.data).toEqual([]);
@@ -1153,7 +1155,7 @@ describe("the Klaviyo sync", () => {
       expect((await profileRow(TEST_IDS.CUSTOMER_2))?.leased_until).toBeNull();
 
       const rerun = await admin.rpc("claim_klaviyo_profile_jobs", { p_limit: 10, p_customer_ids: [TEST_IDS.CUSTOMER_2] });
-      expect(rerun.data).toEqual([{ customer_id: TEST_IDS.CUSTOMER_2, seq: 2 }]);
+      expect(rerun.data).toEqual([{ customer_id: TEST_IDS.CUSTOMER_2, seq: 2, consent_carry_owed: false }]);
       const done = await admin.rpc("finish_klaviyo_profile_job", { p_customer_id: TEST_IDS.CUSTOMER_2, p_seq: 2 });
       expect(done.data).toBe(false);
       expect(await profileRow(TEST_IDS.CUSTOMER_2)).toBeNull();
@@ -1183,8 +1185,96 @@ describe("the Klaviyo sync", () => {
       expect(rearmed).toMatchObject({ seq: 2, attempts: 0 });
       // Due by the database's own clock: the claim takes it.
       const reclaimed = await admin.rpc("claim_klaviyo_profile_jobs", { p_limit: 10, p_customer_ids: [TEST_IDS.CUSTOMER_2] });
-      expect(reclaimed.data).toEqual([{ customer_id: TEST_IDS.CUSTOMER_2, seq: 2 }]);
+      expect(reclaimed.data).toEqual([{ customer_id: TEST_IDS.CUSTOMER_2, seq: 2, consent_carry_owed: false }]);
       await clearProfiles([TEST_IDS.CUSTOMER_2]);
+    });
+
+    describe("a consent carry", () => {
+      async function claimProfile() {
+        const { data, error } = await admin.rpc("claim_klaviyo_profile_jobs", {
+          p_limit: 10,
+          p_customer_ids: [TEST_IDS.CUSTOMER_2],
+        });
+        expect(error).toBeNull();
+        return data ?? [];
+      }
+
+      async function finish(seq: number, error?: string) {
+        const finished = await admin.rpc("finish_klaviyo_profile_job", {
+          p_customer_id: TEST_IDS.CUSTOMER_2,
+          p_seq: seq,
+          ...(error === undefined ? {} : { p_error: error }),
+        });
+        expect(finished.error).toBeNull();
+        return finished.data;
+      }
+
+      async function record() {
+        const recorded = await admin.rpc("record_klaviyo_consent_carry", { p_customer_id: TEST_IDS.CUSTOMER_2 });
+        expect(recorded.error).toBeNull();
+      }
+
+      async function settle() {
+        const settled = await admin.rpc("settle_klaviyo_consent_carry", { p_customer_id: TEST_IDS.CUSTOMER_2 });
+        expect(settled.error).toBeNull();
+      }
+
+      /** Files CUSTOMER_2 afresh: a row at seq 1, due, owing nothing. */
+      beforeEach(async () => {
+        await admin.from("profiles").update({ phone: null }).eq("id", TEST_IDS.CUSTOMER_2);
+        await clearProfiles([TEST_IDS.CUSTOMER_2]);
+        await admin.from("profiles").update({ phone: "358401234568" }).eq("id", TEST_IDS.CUSTOMER_2);
+      });
+
+      afterAll(async () => {
+        await admin.from("profiles").update({ phone: null }).eq("id", TEST_IDS.CUSTOMER_2);
+        await clearProfiles([TEST_IDS.CUSTOMER_2]);
+      });
+
+      it("is refused for a parent with no row to keep it on, and settling one is a no-op", async () => {
+        await clearProfiles([TEST_IDS.CUSTOMER_2]);
+        const refused = await admin.rpc("record_klaviyo_consent_carry", { p_customer_id: TEST_IDS.CUSTOMER_2 });
+        expect(refused.error?.code).toBe("P0002");
+        await settle();
+        expect(await profileRow(TEST_IDS.CUSTOMER_2)).toBeNull();
+      });
+
+      it("survives a failure, its backoff, parking and a fresh filing, and the claim hands it on", async () => {
+        await claimProfile();
+        await record();
+        expect(await finish(1, "Klaviyo said 503")).toBe(false);
+        expect(await profileRow(TEST_IDS.CUSTOMER_2)).toMatchObject({ consent_carry_owed: true, attempts: 1 });
+
+        await admin.from("klaviyo_profile_outbox").update({ attempts: 12 }).eq("customer_id", TEST_IDS.CUSTOMER_2);
+        await finish(1, "again");
+        expect(await profileRow(TEST_IDS.CUSTOMER_2)).toMatchObject({
+          consent_carry_owed: true,
+          next_attempt_at: "infinity",
+        });
+
+        // The parent changes again: the seq moves, the row re-arms, and the carry stays owed.
+        await admin.from("profiles").update({ phone: null }).eq("id", TEST_IDS.CUSTOMER_2);
+        expect(await profileRow(TEST_IDS.CUSTOMER_2)).toMatchObject({ seq: 2, attempts: 0, consent_carry_owed: true });
+        expect(await claimProfile()).toEqual([
+          { customer_id: TEST_IDS.CUSTOMER_2, seq: 2, consent_carry_owed: true },
+        ]);
+      });
+
+      it("keeps the row a successful sync finishes while the carry is owed, and finishes it once settled", async () => {
+        await claimProfile();
+        await record();
+
+        // A sync that finished without carrying — one running alongside after its lease lapsed.
+        expect(await finish(1)).toBe(true);
+        expect(await profileRow(TEST_IDS.CUSTOMER_2)).toMatchObject({ consent_carry_owed: true, leased_until: null });
+
+        expect(await claimProfile()).toEqual([
+          { customer_id: TEST_IDS.CUSTOMER_2, seq: 1, consent_carry_owed: true },
+        ]);
+        await settle();
+        expect(await finish(1)).toBe(false);
+        expect(await profileRow(TEST_IDS.CUSTOMER_2)).toBeNull();
+      });
     });
 
     it("claims, sends and finishes an event", async () => {
@@ -1305,6 +1395,38 @@ describe("the Klaviyo sync", () => {
       expect(unbound.data).toBe(true);
       expect(await profileRow(TEST_IDS.CUSTOMER)).not.toBeNull();
       await clearProfiles([TEST_IDS.CUSTOMER]);
+    });
+
+    describe("an admin's read of a parent's Klaviyo id", () => {
+      it("answers the bound id to an admin, and NULL for a parent who is not bound", async () => {
+        const adminUser = await createAuthenticatedClient(
+          TEST_CREDENTIALS.ADMIN.email,
+          TEST_CREDENTIALS.ADMIN.password,
+        );
+        await clearLinks([TEST_IDS.CUSTOMER]);
+        const klaviyoId = await bind(TEST_IDS.CUSTOMER);
+
+        const bound = await adminUser.rpc("get_admin_klaviyo_profile_id", { p_customer_id: TEST_IDS.CUSTOMER });
+        expect(bound.error).toBeNull();
+        expect(bound.data).toBe(klaviyoId);
+
+        const unbound = await adminUser.rpc("get_admin_klaviyo_profile_id", { p_customer_id: goneParent() });
+        expect(unbound.error).toBeNull();
+        expect(unbound.data).toBeNull();
+        await clearLinks([TEST_IDS.CUSTOMER]);
+        await clearProfiles([TEST_IDS.CUSTOMER]);
+      });
+
+      it("refuses a parent, a gedu and anyone signed out", async () => {
+        const gedu = await createAuthenticatedClient(TEST_CREDENTIALS.GEDU.email, TEST_CREDENTIALS.GEDU.password);
+        for (const client of [customer, gedu, anon]) {
+          const { data, error } = await client.rpc("get_admin_klaviyo_profile_id", {
+            p_customer_id: TEST_IDS.CUSTOMER,
+          });
+          expect(error?.code).toBe(FORBIDDEN);
+          expect(data).toBeNull();
+        }
+      });
     });
 
     it("files nobody for a gone parent it unbinds", async () => {
