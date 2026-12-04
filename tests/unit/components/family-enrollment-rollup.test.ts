@@ -89,6 +89,7 @@ function enrollment(
     awaiting: false,
     paymentProblem: false,
     cancellation: null,
+    cancelCase: null,
     scheduleLines: [],
   };
 }
@@ -301,6 +302,7 @@ function sessionRow(
     slots,
     paymentProblem: false,
     subscriptionEndsAt: null,
+    seatPayment: null,
     plan,
     ...rest,
   };
@@ -1330,5 +1332,52 @@ describe("toFamilyEnrollments — the prep window on a row", () => {
     const summary = mapOne({ waitlistRows: [waitlistRow()] });
 
     expect(summary.prepWindowEnd).toBeNull();
+  });
+});
+
+describe("toFamilyEnrollments — the cancel case a seat carries", () => {
+  const ACCESS_UNTIL = new Date("2026-03-01T00:00:00.000Z");
+
+  it("follows how money touches the seat", () => {
+    expect(
+      mapOne({ sessionRows: [sessionRow({ seatPayment: "none" })] }).cancelCase,
+    ).toEqual({ kind: "free" });
+    expect(
+      mapOne({ sessionRows: [sessionRow({ seatPayment: "once" })] }).cancelCase,
+    ).toEqual({ kind: "oneOff" });
+    expect(
+      mapOne({ sessionRows: [sessionRow({ seatPayment: "subscription" })] })
+        .cancelCase,
+    ).toEqual({ kind: "monthly" });
+  });
+
+  it("is already cancelled exactly when the card says it will not renew", () => {
+    const summary = mapOne({
+      sessionRows: [
+        sessionRow({
+          seatPayment: "subscription",
+          subscriptionEndsAt: ACCESS_UNTIL,
+        }),
+      ],
+    });
+    expect(summary.cancellation).not.toBeNull();
+    expect(summary.cancelCase).toEqual({ kind: "alreadyCancelled" });
+  });
+
+  it("names none on a gamer's read, an ended seat, or a place in line", () => {
+    expect(
+      mapOne({ sessionRows: [sessionRow({ seatPayment: null })] }).cancelCase,
+    ).toBeNull();
+    expect(
+      mapOne({
+        sessionRows: [
+          sessionRow({
+            seatPayment: "once",
+            endedAt: new Date("2026-02-01T12:00:00.000Z"),
+          }),
+        ],
+      }).cancelCase,
+    ).toBeNull();
+    expect(mapOne({ waitlistRows: [waitlistRow()] }).cancelCase).toBeNull();
   });
 });

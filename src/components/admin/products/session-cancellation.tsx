@@ -16,10 +16,7 @@ import {
 import { Field } from "@/components/ui/field";
 import { StatusLine } from "@/components/ui/alert";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  SessionCardMenu,
-  type SessionCardMenuItem,
-} from "@/components/gedu/session-feed";
+import { CardMenu, type CardMenuItem } from "@/components/ui/card-menu";
 import { formatDateOnly } from "@/lib/date-format";
 import {
   SessionStaffingEditor,
@@ -63,7 +60,7 @@ export function AdminSessionMenu({
   const t = useTranslations("admin.products.cancellation");
   const [cancelling, setCancelling] = useState(false);
 
-  const items: SessionCardMenuItem[] = [
+  const items: CardMenuItem[] = [
     {
       key: "cancel-session",
       label: t("cancelSession"),
@@ -114,7 +111,7 @@ export function AdminCancelledSessionMenu({
   const [open, setOpen] = useState<"reason" | "restore" | null>(null);
   const date = useSessionDateLabel(sessionDate);
 
-  const items: SessionCardMenuItem[] = [
+  const items: CardMenuItem[] = [
     {
       key: "change-reason",
       label: reason === null ? t("addReason") : t("changeReason"),
@@ -129,7 +126,7 @@ export function AdminCancelledSessionMenu({
 
   return (
     <>
-      <SessionCardMenu
+      <CardMenu
         label={t("menuLabel")}
         items={items}
         flowOpen={open !== null}

@@ -16,6 +16,8 @@ import type {
 } from "@/components/family/enrollment-rollup";
 import { ParentHelpFaq } from "@/components/help/help-faq";
 import type { SeatOfferRespondResponse } from "@/services/participations/seat-offer.contracts";
+import type { CancelEnrolmentResponse } from "@/services/participations/participations.contracts";
+import type { CancelEnrolmentFeedback } from "@/components/family/CancelEnrolmentDialog";
 import { MAX_GAMERS_PER_PARENT } from "@/lib/constants/account-limits";
 import { ROUTES } from "@/lib/constants/routes";
 
@@ -209,6 +211,7 @@ export function ParentDashboardPageBody({
   onLeaveWaitlist,
   leavingParticipationIds,
   onRespondToSeatOffer,
+  onCancelEnrolment,
 }: {
   /** The parent's children, in the order their sections appear. */
   gamers: readonly ParentDashboardParticipant[];
@@ -310,6 +313,18 @@ export function ParentDashboardPageBody({
     action: ParentEnrollmentAction,
     accept: boolean,
   ) => Promise<SeatOfferRespondResponse["outcome"]>;
+  /**
+   * A parent pressed the affirmative in a card's cancel dialog.
+   *
+   * Returns the server's answer for the same reason the seat-offer answer
+   * does: the dialog draws two of the outcomes itself (a purchase still being
+   * set up, a failure) and leaves on the rest, so only it knows when to stop
+   * looking committed. Absent, the cards draw no `⋯` at all.
+   */
+  onCancelEnrolment?: (
+    action: ParentEnrollmentAction,
+    feedback: CancelEnrolmentFeedback,
+  ) => Promise<CancelEnrolmentResponse>;
 }) {
   const t = useTranslations("dashboardSections");
   const f = useTranslations("family");
@@ -519,6 +534,14 @@ export function ParentDashboardPageBody({
                                 accept,
                               ))
                           }
+                          onCancelEnrolment={
+                            onCancelEnrolment &&
+                            ((feedback) =>
+                              onCancelEnrolment(
+                                { seat: "gamer", gamer, enrollment },
+                                feedback,
+                              ))
+                          }
                         />
                       ))}
                     </div>
@@ -612,6 +635,11 @@ export function ParentDashboardPageBody({
                       onRespondToSeatOffer &&
                       ((accept) =>
                         onRespondToSeatOffer({ seat: "self", enrollment }, accept))
+                    }
+                    onCancelEnrolment={
+                      onCancelEnrolment &&
+                      ((feedback) =>
+                        onCancelEnrolment({ seat: "self", enrollment }, feedback))
                     }
                   />
                 ))}

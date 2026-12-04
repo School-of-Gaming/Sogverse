@@ -1746,7 +1746,8 @@
   "feedback": {
     "title": "Palaute",
     "sources": {
-      "gamerOnline": "Pelaajilta verkkotapaamisten jälkeen"
+      "gamerOnline": "Pelaajilta verkkotapaamisten jälkeen",
+      "parentLeaving": "Vanhemmilta, kun he peruvat"
     },
     "empty": "Palautetta ei ole vielä annettu.",
     "loadError": "Palautetta ei voitu ladata. Lataa sivu uudelleen ja yritä uudestaan.",
@@ -1799,12 +1800,14 @@
       "titles": {
         "product": "Tuotteet",
         "gedu": "Gedut",
-        "responses": "Pelaajat"
+        "responses": "Pelaajat",
+        "leaving": "Vanhemmat"
       },
       "counts": {
         "product": "{count, plural, one {# tuote} other {# tuotetta}}",
         "gedu": "{count, plural, one {# Gedu} other {# Gedua}}",
-        "responses": "{count, plural, one {# vastaus} other {# vastausta}}"
+        "responses": "{count, plural, one {# vastaus} other {# vastausta}}",
+        "leaving": "{count, plural, one {# vastaus} other {# vastausta}}"
       }
     },
     "rows": {
@@ -1850,6 +1853,35 @@
       "filterLabel": "Näytettävät vastaukset",
       "worthReading": "Lukemisen arvoiset ({count})",
       "all": "Kaikki ({count})"
+    },
+    "leaving": {
+      "title": "Miksi vanhemmat peruivat",
+      "columns": {
+        "date": "Päivä",
+        "product": "Tuote",
+        "who": "Kuka",
+        "reason": "Syy",
+        "place": "Tila"
+      },
+      "noReason": "Ei valittua syytä",
+      "reasons": {
+        "too_expensive": "Liian kallis",
+        "schedule_doesnt_fit": "Aikataulu ei sovi",
+        "friends_left": "Kaverit lopettivat",
+        "gedu_mismatch": "Ei sopinut yhteen Gedun kanssa",
+        "not_what_we_expected": "Ei vastannut odotuksia",
+        "moving_to_another_club": "Siirtyy toiseen kerhoon",
+        "technical_problems": "Tekniset ongelmat",
+        "outgrown": "Kasvanut ohi",
+        "other": "Muu"
+      },
+      "place": {
+        "ended": "Päättyi {date}",
+        "endsOn": "Päättyy {date}",
+        "ending": "Päättymässä",
+        "waitlisted": "Jonotuslistalla",
+        "held": "Yhä mukana"
+      }
     }
   },
   "analytics": {

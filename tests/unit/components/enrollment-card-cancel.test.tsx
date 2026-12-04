@@ -1,0 +1,514 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { EnrollmentCard } from "@/components/family/EnrollmentCard";
+import type {
+  EnrollmentCancelCase,
+  FamilyEnrollmentSummary,
+} from "@/components/family/enrollment-rollup";
+import type { CancelEnrolmentResponse } from "@/services/participations/participations.contracts";
+import { INERT_HREF } from "@/lib/constants/routes";
+import { hasVoiceRoom } from "@/lib/products/delivery-mode";
+import type { DeliveryMode } from "@/types";
+
+/**
+ * Cancelling from the enrolment card: who meets the `⋯`, which of the three
+ * forms its dialog opens in, what reaches the shell, and — on the same card —
+ * which cards carry the "opens a page" chevron.
+ *
+ *  1. **The menu is the seat's own adult's.** Both adult arms draw it on a held
+ *     seat, placed in a group or not, when the summary names a cancel case and
+ *     the surface passed a cancel. A gamer's card, a finished run, a place in
+ *     line and a summary with no case (a read that is not the seat's adult)
+ *     draw none.
+ *  2. **The form follows the seat's cancel case**, every form asks why, from
+ *     the reasons that fit a place that cost nothing or something and that
+ *     can be joined online or not, and a subscription already set to stop gets a
+ *     disabled "Already cancelled" row that opens nothing.
+ *  3. **Nothing is sent for a half left untouched**, and a purchase still
+ *     being set up is answered in the dialog, which hands its buttons back.
+ *  4. **The chevron is on exactly the cards that open a page.**
+ */
+
+// Keys echo, so an assertion names the copy the card reached for rather than
+// the wording in messages/.
+vi.mock("next-intl", () => ({
+  useTranslations: (namespace?: string) => {
+    const t = (key: string, values?: Record<string, unknown>) => {
+      const full = namespace ? `${namespace}.${key}` : key;
+      return values ? `${full}(${JSON.stringify(values)})` : full;
+    };
+    t.rich = (key: string) => key;
+    return t;
+  },
+  useLocale: () => "en",
+}));
+
+const NOW = new Date("2026-02-11T12:00:00.000Z");
+vi.mock("@/providers", () => ({
+  useNow: () => NOW,
+  useTimezone: () => "Europe/Helsinki",
+  useAuth: () => ({ user: { id: "viewer", email: undefined } }),
+}));
+
+const PARTICIPATION_ID = "5d0e8f61-2b9a-4c1e-9f7d-3a6b8c2e4f10";
+const NS = "parent.cancelEnrolment";
+/** The guide is dismissed, so the footer holds only the Join. */
+const PREP_READY = new Set([PARTICIPATION_ID]);
+
+function enrollment(
+  overrides: Partial<FamilyEnrollmentSummary> = {},
+): FamilyEnrollmentSummary {
+  return {
+    participationId: PARTICIPATION_ID,
+    productName: "Minecraft Club",
+    productType: "consumer_club",
+    topic: "esports",
+    deliveryMode: "online",
+    voiceRoom: { mode: "sogverse" },
+    prepWindowEnd: null,
+    nextSessionStart: new Date(NOW.getTime() + 3 * 86_400_000),
+    nextSessionEnd: new Date(NOW.getTime() + 3 * 86_400_000 + 5_400_000),
+    cancelledAhead: [],
+    hasVoiceRoom: true,
+    voiceHref: INERT_HREF,
+    siteName: null,
+    openHref: INERT_HREF,
+    endDate: null,
+    timezone: "Europe/Helsinki",
+    seatEndedOn: null,
+    waitlistPosition: null,
+    seatOfferSentAt: null,
+    awaiting: false,
+    paymentProblem: false,
+    cancellation: null,
+    cancelCase: { kind: "monthly" },
+    scheduleLines: [],
+    ...overrides,
+  };
+}
+
+type Cancel = (feedback: object) => Promise<CancelEnrolmentResponse>;
+
+function renderChildCard(
+  overrides: Partial<FamilyEnrollmentSummary> = {},
+  // `null` passes no cancel at all; a default parameter would swallow
+  // `undefined`.
+  cancel: Cancel | null = vi.fn(),
+) {
+  const onCancelEnrolment = cancel ?? undefined;
+  return render(
+    <EnrollmentCard
+      enrollment={enrollment(overrides)}
+      prepDismissed={PREP_READY}
+      audience="customer"
+      gamerFirstName="Aino"
+      onCancelEnrolment={onCancelEnrolment}
+    />,
+  );
+}
+
+function trigger(): HTMLElement | null {
+  return screen.queryByRole("button", {
+    name: new RegExp(`^${NS}\\.menu\\.moreOptions`),
+  });
+}
+
+/** Open the `⋯`, then pick its one row — two commits, as a hand would. */
+function openCancelDialog(): void {
+  act(() => {
+    trigger()!.click();
+  });
+  act(() => {
+    screen.getByRole("menuitem", { name: `${NS}.menu.trigger` }).click();
+  });
+}
+
+/** The reason picker, by its label, or `null` where the form asks none. */
+function reasonPicker(): HTMLSelectElement | null {
+  return screen.queryByRole("combobox", {
+    name: new RegExp(`^${NS}\\.reason\\.label`),
+  });
+}
+
+function chevron(container: HTMLElement): Element | null {
+  return container.querySelector(".lucide-chevron-right");
+}
+
+beforeEach(() => {
+  vi.stubGlobal("location", { href: "" });
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+describe("who meets the ⋯", () => {
+  it("is on a child's held seat, and on a seat not yet in a group", () => {
+    renderChildCard();
+    expect(trigger()).not.toBeNull();
+    cleanup();
+
+    renderChildCard({ awaiting: true });
+    expect(trigger()).not.toBeNull();
+  });
+
+  it("is on the adult's own seat", () => {
+    render(
+      <EnrollmentCard
+        enrollment={enrollment()}
+        prepDismissed={PREP_READY}
+        audience="self"
+        onCancelEnrolment={vi.fn()}
+      />,
+    );
+    expect(trigger()).not.toBeNull();
+  });
+
+  it("is not on a finished run, by the seat's end or by the run's", () => {
+    renderChildCard({
+      seatEndedOn: "2026-02-07",
+      nextSessionStart: null,
+      nextSessionEnd: null,
+    });
+    expect(trigger()).toBeNull();
+    cleanup();
+
+    renderChildCard({
+      endDate: "2026-02-01",
+      nextSessionStart: null,
+      nextSessionEnd: null,
+    });
+    expect(trigger()).toBeNull();
+  });
+
+  it("is not on a place in line, which keeps its own leave", () => {
+    renderChildCard({
+      waitlistPosition: 2,
+      nextSessionStart: null,
+      nextSessionEnd: null,
+    });
+    expect(trigger()).toBeNull();
+  });
+
+  it("is not drawn where the read named no cancel form, or no cancel was passed", () => {
+    // A summary with no form is a read that is not the seat's adult.
+    renderChildCard({ cancelCase: null });
+    expect(trigger()).toBeNull();
+    cleanup();
+
+    renderChildCard({}, null);
+    expect(trigger()).toBeNull();
+  });
+
+  it("is never on a gamer's own card", () => {
+    render(
+      <EnrollmentCard
+        enrollment={enrollment()}
+        prepDismissed={PREP_READY}
+        audience="gamer"
+      />,
+    );
+    expect(trigger()).toBeNull();
+  });
+});
+
+describe("the form the dialog opens in", () => {
+  const cases: [EnrollmentCancelCase, string][] = [
+    [{ kind: "free" }, "free"],
+    [{ kind: "oneOff" }, "oneOff"],
+    [{ kind: "monthly" }, "monthly"],
+  ];
+
+  it.each(cases)("opens the %o form, naming the child", (cancelCase, kind) => {
+    renderChildCard({ cancelCase });
+    openCancelDialog();
+
+    expect(
+      screen.getByRole("heading", {
+        name: (name) => name.startsWith(`${NS}.${kind}.title(`),
+      }),
+    ).toBeTruthy();
+    expect(screen.getByText(`${NS}.${kind}.confirm`)).toBeTruthy();
+    const picker = reasonPicker();
+    expect(picker!.value).toBe("");
+  });
+
+  /** The reasons offered, in order, past the empty invitation. */
+  function offeredReasons(): (string | null)[] {
+    const options = within(reasonPicker()!).getAllByRole("option");
+    expect(options[0].getAttribute("value")).toBe("");
+    return options.slice(1).map((option) => option.getAttribute("value"));
+  }
+
+  /** A place delivered this way, with the voice room that follows from it. */
+  function deliveredAs(deliveryMode: DeliveryMode): Partial<FamilyEnrollmentSummary> {
+    return { deliveryMode, hasVoiceRoom: hasVoiceRoom(deliveryMode) };
+  }
+
+  it.each(["oneOff", "monthly"] as const)(
+    "offers the cost first on the paid %s form",
+    (kind) => {
+      renderChildCard({ cancelCase: { kind }, ...deliveredAs("online") });
+      openCancelDialog();
+
+      expect(offeredReasons()).toEqual([
+        "too_expensive",
+        "schedule_doesnt_fit",
+        "friends_left",
+        "gedu_mismatch",
+        "not_what_we_expected",
+        "moving_to_another_club",
+        "technical_problems",
+        "outgrown",
+        "other",
+      ]);
+      const options = within(reasonPicker()!).getAllByRole("option");
+      expect(options[1].textContent).toMatch(new RegExp(`^${NS}\\.reason\\.tooExpensive\\(`));
+    },
+  );
+
+  it("leaves technical problems out of a paid place met only in person", () => {
+    renderChildCard({ cancelCase: { kind: "monthly" }, ...deliveredAs("in_person") });
+    openCancelDialog();
+
+    expect(offeredReasons()).toEqual([
+      "too_expensive",
+      "schedule_doesnt_fit",
+      "friends_left",
+      "gedu_mismatch",
+      "not_what_we_expected",
+      "moving_to_another_club",
+      "outgrown",
+      "other",
+    ]);
+  });
+
+  it("offers technical problems on a paid hybrid place, which can be joined online", () => {
+    renderChildCard({ cancelCase: { kind: "monthly" }, ...deliveredAs("hybrid") });
+    openCancelDialog();
+
+    expect(offeredReasons()).toEqual([
+      "too_expensive",
+      "schedule_doesnt_fit",
+      "friends_left",
+      "gedu_mismatch",
+      "not_what_we_expected",
+      "moving_to_another_club",
+      "technical_problems",
+      "outgrown",
+      "other",
+    ]);
+  });
+
+  it("leaves the cost out of a free place online", () => {
+    renderChildCard({ cancelCase: { kind: "free" }, ...deliveredAs("online") });
+    openCancelDialog();
+
+    expect(offeredReasons()).toEqual([
+      "schedule_doesnt_fit",
+      "friends_left",
+      "gedu_mismatch",
+      "not_what_we_expected",
+      "moving_to_another_club",
+      "technical_problems",
+      "outgrown",
+      "other",
+    ]);
+  });
+
+  it("leaves out both on a free place met only in person", () => {
+    renderChildCard({ cancelCase: { kind: "free" }, ...deliveredAs("in_person") });
+    openCancelDialog();
+
+    expect(offeredReasons()).toEqual([
+      "schedule_doesnt_fit",
+      "friends_left",
+      "gedu_mismatch",
+      "not_what_we_expected",
+      "moving_to_another_club",
+      "outgrown",
+      "other",
+    ]);
+  });
+
+  it("offers a disabled row and no dialog where the place is already cancelled", () => {
+    renderChildCard({ cancelCase: { kind: "alreadyCancelled" } });
+    act(() => {
+      trigger()!.click();
+    });
+
+    // The label is the row's whole name, and the row is announced as
+    // unavailable rather than offered as an action.
+    const row = screen.getByRole("menuitem", {
+      name: `${NS}.menu.alreadyCancelled`,
+    });
+    expect(row.getAttribute("aria-disabled")).toBe("true");
+    expect(screen.queryByRole("menuitem", { name: `${NS}.menu.trigger` })).toBeNull();
+
+    act(() => {
+      row.click();
+    });
+
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(
+      screen.queryByRole("heading", { name: (name) => name.startsWith(`${NS}.`) }),
+    ).toBeNull();
+    expect(reasonPicker()).toBeNull();
+    // Nothing opened, so the reader is left on the `⋯` they started from.
+    expect(document.activeElement).toBe(trigger());
+  });
+
+  it("speaks to the reader on their own seat", () => {
+    render(
+      <EnrollmentCard
+        enrollment={enrollment({ cancelCase: { kind: "free" } })}
+        prepDismissed={PREP_READY}
+        audience="self"
+        onCancelEnrolment={vi.fn()}
+      />,
+    );
+    openCancelDialog();
+
+    expect(
+      screen.getByRole("heading", { name: new RegExp(`^${NS}\\.free\\.titleSelf`) }),
+    ).toBeTruthy();
+    expect(
+      within(reasonPicker()!).getByRole("option", {
+        name: new RegExp(`^${NS}\\.reason\\.outgrownSelf\\(`),
+      }),
+    ).toBeTruthy();
+  });
+});
+
+describe("pressing the affirmative", () => {
+  it("sends nothing it was not given", async () => {
+    const onCancel = vi.fn<Cancel>(() => Promise.resolve({ kind: "ended" }));
+    renderChildCard({ cancelCase: { kind: "free" } }, onCancel);
+    openCancelDialog();
+
+    await act(async () => {
+      screen.getByText(`${NS}.free.confirm`).click();
+    });
+
+    expect(onCancel).toHaveBeenCalledWith({});
+  });
+
+  it("sends the reason picked and the comment trimmed", async () => {
+    const onCancel = vi.fn<Cancel>(() => Promise.resolve({ kind: "ended" }));
+    renderChildCard({ cancelCase: { kind: "oneOff" } }, onCancel);
+    openCancelDialog();
+
+    fireEvent.change(reasonPicker()!, { target: { value: "schedule_doesnt_fit" } });
+    const box = screen.getByRole("textbox");
+    act(() => {
+      // React listens for the native input event; set the value the way a
+      // keystroke would and fire it.
+      const setter = Object.getOwnPropertyDescriptor(
+        HTMLTextAreaElement.prototype,
+        "value",
+      )!.set!;
+      setter.call(box, "  moved house  ");
+      box.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => {
+      screen.getByText(`${NS}.oneOff.confirm`).click();
+    });
+
+    expect(onCancel).toHaveBeenCalledWith({
+      reason: "schedule_doesnt_fit",
+      comment: "moved house",
+    });
+  });
+
+  it("goes to Stripe on a portal answer, and stays committed", async () => {
+    const onCancel = vi.fn<Cancel>(() =>
+      Promise.resolve({ kind: "portal", url: "https://billing.example/session" }),
+    );
+    renderChildCard({ cancelCase: { kind: "monthly" } }, onCancel);
+    openCancelDialog();
+
+    await act(async () => {
+      screen.getByText(`${NS}.monthly.confirm`).click();
+    });
+
+    expect(window.location.href).toBe("https://billing.example/session");
+    expect(
+      screen.getByText(`${NS}.monthly.confirm`).closest("button")!.disabled,
+    ).toBe(true);
+  });
+
+  it("asks for another try while the purchase is still being set up", async () => {
+    const onCancel = vi.fn<Cancel>(() =>
+      Promise.resolve({ kind: "subscription_pending" }),
+    );
+    renderChildCard({ cancelCase: { kind: "monthly" } }, onCancel);
+    openCancelDialog();
+
+    await act(async () => {
+      screen.getByText(`${NS}.monthly.confirm`).click();
+    });
+
+    expect(screen.getByRole("alert").textContent).toContain(
+      `${NS}.tryAgainShortly`,
+    );
+    expect(
+      screen.getByText(`${NS}.monthly.confirm`).closest("button")!.disabled,
+    ).toBe(false);
+  });
+
+  it("names a failure in the dialog and hands the buttons back", async () => {
+    const onCancel = vi.fn<Cancel>(() => Promise.reject(new Error("502")));
+    renderChildCard({ cancelCase: { kind: "free" } }, onCancel);
+    openCancelDialog();
+
+    await act(async () => {
+      screen.getByText(`${NS}.free.confirm`).click();
+    });
+
+    expect(screen.getByRole("alert").textContent).toContain(`${NS}.error`);
+    expect(
+      screen.getByText(`${NS}.free.confirm`).closest("button")!.disabled,
+    ).toBe(false);
+  });
+
+  it("closes once the seat is no longer one to cancel", async () => {
+    const onCancel = vi.fn<Cancel>(() => Promise.resolve({ kind: "not_active" }));
+    renderChildCard({ cancelCase: { kind: "free" } }, onCancel);
+    openCancelDialog();
+
+    await act(async () => {
+      screen.getByText(`${NS}.free.confirm`).click();
+    });
+
+    expect(screen.queryByText(`${NS}.free.confirm`)).toBeNull();
+  });
+});
+
+describe("the chevron", () => {
+  it("is on a card that opens a page — a placed seat, and a finished one", () => {
+    const placed = renderChildCard();
+    expect(chevron(placed.container)).not.toBeNull();
+    cleanup();
+
+    const finished = renderChildCard({
+      seatEndedOn: "2026-02-07",
+      nextSessionStart: null,
+      nextSessionEnd: null,
+    });
+    expect(chevron(finished.container)).not.toBeNull();
+  });
+
+  it("is not on a seat not yet in a group, nor on a place in line", () => {
+    const unplaced = renderChildCard({ awaiting: true });
+    expect(chevron(unplaced.container)).toBeNull();
+    cleanup();
+
+    const queued = renderChildCard({
+      waitlistPosition: 2,
+      nextSessionStart: null,
+      nextSessionEnd: null,
+    });
+    expect(chevron(queued.container)).toBeNull();
+  });
+});

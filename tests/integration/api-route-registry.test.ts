@@ -185,6 +185,7 @@ const TESTS = {
   billingPortal: "tests/integration/api/billing-portal.test.ts",
   parentEmailMarketing: "tests/integration/api/parent-email-marketing.test.ts",
   callback: "tests/integration/auth/callback.test.ts",
+  cancelEnrolment: "tests/integration/api/participations-cancel.test.ts",
   chatImageRead: "tests/integration/api/chat-image-read.test.ts",
   chatImageUpload: "tests/integration/api/chat-image-upload.test.ts",
   checkout: "tests/integration/api/checkout-products-create.test.ts",
@@ -1494,6 +1495,16 @@ const ROUTE_REGISTRY: Record<string, RouteEntry> = {
   },
 
   // --- Participations ------------------------------------------------------
+
+  "src/app/api/participations/cancel/route.ts": {
+    handlers: {
+      POST: {
+        posture: { kind: "role-gated", roles: ["customer"] },
+        body: { kind: "json", schema: "cancelEnrolmentBody" },
+        test: TESTS.cancelEnrolment,
+      },
+    },
+  },
 
   "src/app/api/participations/waitlist/route.ts": {
     handlers: {

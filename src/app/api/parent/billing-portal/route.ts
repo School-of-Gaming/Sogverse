@@ -1,14 +1,10 @@
 import { NextResponse } from "next/server";
 import type Stripe from "stripe";
-import { getLocale } from "next-intl/server";
 import { defineRoute } from "@/lib/api/define-route";
 import { ApiError } from "@/lib/api/api-error";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { stripe } from "@/lib/stripe/client";
 import { getOrCreateStripeCustomer } from "@/lib/stripe/customer";
-import { getPortalConfigurationId } from "@/lib/stripe/portal-configuration";
-import { getOrigin } from "@/lib/url";
-import { stripeLocaleOrAuto } from "@/lib/constants/locales";
+import { createParentPortalSessionUrl } from "@/lib/stripe/portal-session";
 import {
   billingPortalBody,
   billingPortalResponse,
@@ -103,23 +99,13 @@ export const POST = defineRoute({
     const target = await resolvePortalTarget(supabase, user.id, body);
 
     try {
-      const locale = await getLocale();
-
-      const session = await stripe.billingPortal.sessions.create({
-        customer: target.customerId,
-        // Our own configuration (not Stripe's dashboard default), so the portal
-        // never offers plan switching for tiers we don't sell.
-        configuration: await getPortalConfigurationId(),
-        // Send them back to the Billing section they came from. `getOrigin`
-        // only trusts known hosts, so a spoofed Host can't redirect elsewhere.
-        return_url: `${getOrigin(request)}/parent#billing`,
-        // The portal's chrome in the parent's app locale, or Stripe's own
-        // browser detection for one it can't render (the Klingon easter egg).
-        locale: stripeLocaleOrAuto(locale),
-        ...(target.flowData ? { flow_data: target.flowData } : {}),
-      });
-
-      return { url: session.url };
+      return {
+        url: await createParentPortalSessionUrl(
+          request,
+          target.customerId,
+          target.flowData,
+        ),
+      };
     } catch (err) {
       // 502 rather than the shared table's 500: the failure is upstream at
       // Stripe, and the parent's retry is worth prompting. Kept as an explicit

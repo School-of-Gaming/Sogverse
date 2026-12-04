@@ -143,6 +143,9 @@ describe("ParticipationsService.getMyUpcomingSessions", () => {
         location: null,
       },
       participant: { first_name: participantFirstName },
+      // A seat taken free: no booking and no subscription behind it.
+      booking: null,
+      subscription: null,
     };
   }
 

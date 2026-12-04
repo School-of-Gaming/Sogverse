@@ -73,6 +73,7 @@ export const DB_SEAT_READERS: Record<string, SeatRead> = {
   "function:admin_move_participation": { kind: "by-id-gated", why: "refuses a seat that is not active" },
   "function:admin_move_unsubscribed_participation": { kind: "by-id-gated", why: "refuses a seat that is not active" },
   "function:admin_remove_participation": { kind: "by-id-gated", why: "hands the seat to end_participation, which answers noop on an ended one" },
+  "function:cancel_my_enrolment": { kind: "by-id-gated", why: "refuses a seat that is not active; its subscription read leaves cancelled out" },
   "function:demote_to_waitlist": { kind: "by-id-gated", why: "refuses a seat that is not active" },
   "function:get_waitlist_position": { kind: "by-id-gated", why: "answers only for a waitlisted row" },
   "function:leave_my_waitlist_spot": { kind: "by-id-gated", why: "answers noop unless the row is waitlisted" },
@@ -137,6 +138,10 @@ export const TS_SEAT_READERS: Record<string, readonly TsSeatRead[]> = {
     { in: "resolveParticipationStripeCustomerId", kind: "by-id-gated", why: "the Stripe customer behind one seat, which stays the family's after it ends" },
     { in: "ownsStripeCustomer", kind: "history", why: "an ownership proof: any subscription the parent ever had shows the Stripe customer is theirs" },
   ],
+  "src/services/leaving-feedback/leaving-feedback.service.ts": [
+    { in: "LEAVING_FEEDBACK_COLUMNS", kind: "history", why: "an answer stays whatever became of its seat: whether the place ended is what the admin page shows" },
+    { in: "LEAVING_FEEDBACK_COLUMNS", kind: "history", why: "the seat's subscription, ended or not, says whether the place is ending" },
+  ],
   "src/services/participations/move-seat.server.ts": [
     { in: "hasLiveSubscription", kind: "live", why: "leaves cancelled out" },
     { in: "checkNoSubscriptionMove", kind: "by-id-gated", why: "refuses a seat that is not active" },
@@ -148,6 +153,7 @@ export const TS_SEAT_READERS: Record<string, readonly TsSeatRead[]> = {
     { in: "getConfirmation", kind: "by-id-gated", why: "an ended seat reads as null" },
     { in: "getConfirmationByCheckoutSession", kind: "by-id-gated", why: "the booking's own seat; an ended one reads as seat_gone" },
     { in: "buildMyUpcomingSessionsQuery", kind: "history", why: "the dashboards keep an ended seat as a finished card" },
+    { in: "buildMyUpcomingSessionsQuery", kind: "live", why: "the cancel dialog's payment split, which leaves a cancelled subscription out" },
     { in: "buildMyWaitlistQuery", kind: "live", why: "waitlisted rows only" },
   ],
   "src/services/participations/switch-club.server.ts": [

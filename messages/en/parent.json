@@ -26,6 +26,61 @@
       "error": "Something went wrong and your answer was not saved. Please try again, or write to us at {supportEmail}."
     }
   },
+  "cancelEnrolment": {
+    "menu": {
+      "trigger": "Cancel enrolment",
+      "alreadyCancelled": "Already cancelled",
+      "moreOptions": "More options for {product}"
+    },
+    "free": {
+      "title": "Cancel {child}’s place?",
+      "titleSelf": "Cancel your place?",
+      "body": "{child} will no longer have a place in {product}.",
+      "bodySelf": "You’ll no longer have a place in {product}.",
+      "confirm": "Cancel the place",
+      "dismiss": "Keep the place"
+    },
+    "oneOff": {
+      "title": "Cancel {child}’s place?",
+      "titleSelf": "Cancel your place?",
+      "body": "{child} will no longer have a place in {product}. To ask for a refund, email {supportEmail}.",
+      "bodySelf": "You’ll no longer have a place in {product}. To ask for a refund, email {supportEmail}.",
+      "confirm": "Cancel the place",
+      "dismiss": "Keep the place"
+    },
+    "monthly": {
+      "title": "Cancel {child}’s place?",
+      "titleSelf": "Cancel your place?",
+      "body": "You’ll finish cancelling {product} on the billing page.",
+      "bodySelf": "You’ll finish cancelling {product} on the billing page.",
+      "confirm": "Continue to billing",
+      "dismiss": "Keep the place"
+    },
+    "reason": {
+      "label": "Why are you leaving?",
+      "labelSelf": "Why are you leaving?",
+      "hint": "Optional, but it helps us.",
+      "placeholder": "Choose a reason",
+      "tooExpensive": "It costs too much",
+      "dayOrTime": "The day or time doesn’t work any more",
+      "friendsLeft": "{child}’s friends stopped coming",
+      "friendsLeftSelf": "My friends stopped coming",
+      "geduMismatch": "{child} and the Gedu weren’t a good match",
+      "geduMismatchSelf": "The Gedu and I weren’t a good match",
+      "notExpected": "It wasn’t what we expected",
+      "notExpectedSelf": "It wasn’t what I expected",
+      "otherClub": "Moving to another School of Gaming club",
+      "technicalProblems": "We had technical problems",
+      "technicalProblemsSelf": "I had technical problems",
+      "outgrown": "{child} has outgrown it",
+      "outgrownSelf": "I’ve outgrown it",
+      "other": "Something else",
+      "detailLabel": "Anything you’d like to add?",
+      "detailPlaceholder": "A few words, if you like"
+    },
+    "tryAgainShortly": "This place can’t be cancelled just yet. Please try again in a minute.",
+    "error": "Something went wrong. Please try again, or write to us at {supportEmail}."
+  },
   "billing": {
     "manage": {
       "title": "Payment & billing",
