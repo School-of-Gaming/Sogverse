@@ -13,9 +13,10 @@ process.env.NEXT_PUBLIC_SITE_URL = SITE_ORIGIN;
 // --- Mocks ---
 
 const mockGenerateLink = vi.fn();
-let mockProfileLocale: string | null = null;
-const REGISTERED_AT = "2026-01-01T00:00:00Z";
-let mockRegisteredAt: string | null = REGISTERED_AT;
+// The account the address belongs to, or null for an address no account holds —
+// unknown to GoTrue, or held by an auth user that never became an account.
+let mockProfile: { locale: string } | null = { locale: "en" };
+const mockProfileEq = vi.fn();
 
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: vi.fn(() => ({
@@ -26,15 +27,12 @@ vi.mock("@/lib/supabase/admin", () => ({
     },
     from: () => ({
       select: () => ({
-        eq: () => ({
-          single: () => Promise.resolve({
-            data: {
-              locale: mockProfileLocale,
-              registration_completed_at: mockRegisteredAt,
-            },
-            error: null,
-          }),
-        }),
+        eq: (column: string, value: string) => {
+          mockProfileEq(column, value);
+          return {
+            maybeSingle: () => Promise.resolve({ data: mockProfile, error: null }),
+          };
+        },
       }),
     }),
   })),
@@ -61,8 +59,7 @@ function createRequest(body: Record<string, unknown>, headers?: Record<string, s
 describe("POST /api/auth/forgot-password", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockProfileLocale = null;
-    mockRegisteredAt = REGISTERED_AT;
+    mockProfile = { locale: "en" };
     mockGenerateLink.mockResolvedValue({
       data: { properties: { hashed_token: "hashed-abc-123" } },
       error: null,
@@ -81,16 +78,49 @@ describe("POST /api/auth/forgot-password", () => {
   });
 
   it("should return success even when email does not exist (prevents enumeration)", async () => {
-    mockGenerateLink.mockResolvedValue({
-      data: null,
-      error: { message: "User not found" },
-    });
+    mockProfile = null;
 
     const response = await POST(createRequest({ email: "nonexistent@example.com" }));
     const data = await response.json();
 
     expect(response.status).toBe(200);
     expect(data.success).toBe(true);
+    expect(mockSendTransactionalEmail).not.toHaveBeenCalled();
+  });
+
+  // An auth user with no profile — a provider sign-up never finished — is not an
+  // account. A recovery link would put a password on that leftover row, so it is
+  // answered exactly as an unknown address: 200, no link minted, nothing sent.
+  it("mints and mails nothing for an address held by no account", async () => {
+    mockProfile = null;
+
+    const response = await POST(createRequest({ email: "leftover@example.com" }));
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ success: true });
+    expect(mockGenerateLink).not.toHaveBeenCalled();
+    expect(mockSendTransactionalEmail).not.toHaveBeenCalled();
+  });
+
+  // A profile holds the address lowercase, as GoTrue stored it; a capitalised
+  // first letter from a phone keyboard must still find the account.
+  it("finds the account by the lowercased address", async () => {
+    await POST(createRequest({ email: "User@Example.com" }));
+
+    expect(mockProfileEq).toHaveBeenCalledWith("email", "user@example.com");
+    expect(mockSendTransactionalEmail).toHaveBeenCalled();
+  });
+
+  it("should return success when generateLink fails (prevents enumeration)", async () => {
+    mockGenerateLink.mockResolvedValue({
+      data: null,
+      error: { message: "User not found" },
+    });
+
+    const response = await POST(createRequest({ email: "user@example.com" }));
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ success: true });
     expect(mockSendTransactionalEmail).not.toHaveBeenCalled();
   });
 
@@ -187,60 +217,16 @@ describe("POST /api/auth/forgot-password", () => {
     expect(htmlContent).toContain("&email=user%2Btag%40example.com");
   });
 
-  // -- Accept-Language locale detection --
+  // -- Locale --
 
-  it("should send Finnish email when Accept-Language has fi as best supported match", async () => {
-    await POST(createRequest(
-      { email: "user@example.com" },
-      { "Accept-Language": "de-DE,fi;q=0.9,en;q=0.8" },
-    ));
-
-    expect(mockSendTransactionalEmail).toHaveBeenCalledWith(
-      expect.objectContaining({
-        subject: "Nollaa School of Gaming -salasanasi",
-      })
-    );
-  });
-
-  it("should fall back to English when no Accept-Language language is supported", async () => {
-    await POST(createRequest(
-      { email: "user@example.com" },
-      // None of these is a shipped locale (fr used to sit here, and is one now).
-      { "Accept-Language": "de-DE,pl;q=0.9,ja;q=0.8" },
-    ));
-
-    expect(mockSendTransactionalEmail).toHaveBeenCalledWith(
-      expect.objectContaining({
-        subject: "Reset your School of Gaming password",
-      })
-    );
-  });
-
-  it("should prefer stored profile locale over Accept-Language header", async () => {
-    mockProfileLocale = "fi";
+  // Every account has a locale from its creation, so the stored one decides the
+  // mail and the browser's language plays no part.
+  it("sends in the account's stored locale, whatever Accept-Language says", async () => {
+    mockProfile = { locale: "fi" };
 
     await POST(createRequest(
       { email: "user@example.com" },
       { "Accept-Language": "en-US,en;q=0.9" },
-    ));
-
-    expect(mockSendTransactionalEmail).toHaveBeenCalledWith(
-      expect.objectContaining({
-        subject: "Nollaa School of Gaming -salasanasi",
-      })
-    );
-  });
-
-  // A Google sign-up holds the placeholder `en` until it finishes registering,
-  // and can ask for a reset before then. The placeholder is not a choice, so
-  // the browser's language decides the mail rather than English.
-  it("passes over the stored locale of an account still owing its registration", async () => {
-    mockProfileLocale = "en";
-    mockRegisteredAt = null;
-
-    await POST(createRequest(
-      { email: "user@example.com" },
-      { "Accept-Language": "fi-FI,fi;q=0.9" },
     ));
 
     expect(mockSendTransactionalEmail).toHaveBeenCalledWith(

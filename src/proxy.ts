@@ -450,8 +450,8 @@ export async function proxy(request: NextRequest) {
   // own `x-utm:` header, and an incoming request header reaches the layout
   // untouched on any request the proxy does not overwrite it on — so a bare
   // conditional `set` would leave a forgeable path. The harm is small (anyone
-  // can type `?utm_campaign=` themselves, and the layout and the
-  // profile-creation trigger both re-sanitise regardless), but this is the
+  // can type `?utm_campaign=` themselves, and the layout and account creation
+  // both re-sanitise regardless), but this is the
   // difference between "the value always came through our own sanitiser" being
   // true and merely being intended.
   //

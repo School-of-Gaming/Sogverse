@@ -16,8 +16,8 @@ so nothing is written until the inventory is complete and the owner has confirme
 Look the address up in `auth.users`, then read `public.profiles.role`.
 
 **An auth user with no `profiles` row is not an account** — it is a sign-in that never
-became one (a provider sign-up abandoned before the finish page, or a direct GoTrue
-sign-up), and no family data can hang off it: every family table keys on `profiles`.
+became one (a provider sign-up abandoned before its sign-up page was sent, or a direct
+GoTrue sign-up), and no family data can hang off it: every family table keys on `profiles`.
 `leftover_auth_user_for_email(<address>)` over psql returns its id. Erasing it is deleting
 that auth user through the Admin API, after the owner's go-ahead like any delete here
 (owner's ruling, 2026-12-04: this is the GDPR handling for a leftover row). Skip steps 2–5

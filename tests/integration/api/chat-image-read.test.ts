@@ -43,18 +43,22 @@ vi.mock("next/headers", () => ({
   cookies: vi.fn(async () => ({ get: () => undefined })),
 }));
 
-vi.mock("@/lib/supabase/server", () => ({
-  createClient: () =>
-    Promise.resolve({
-      auth: { getClaims: () => mockGetClaims() },
-      storage: {
-        from: (bucket: string) => {
-          mockStorageFrom(bucket);
-          return { download: (path: string) => mockDownload(path) };
+vi.mock("@/lib/supabase/server", async () => {
+  const { accountProfileTable } = await import("../../mocks/account-profile");
+  return {
+    createClient: () =>
+      Promise.resolve({
+        auth: { getClaims: () => mockGetClaims() },
+        from: () => accountProfileTable(),
+        storage: {
+          from: (bucket: string) => {
+            mockStorageFrom(bucket);
+            return { download: (path: string) => mockDownload(path) };
+          },
         },
-      },
-    }),
-}));
+      }),
+  };
+});
 
 const MESSAGE_ID = "c47d3a10-5e88-4b2f-9d61-0a3f7c5b8e12";
 const JPEG_BYTES = new Uint8Array([0xff, 0xd8, 0xff, 0xdb, 0x00, 0x43]);

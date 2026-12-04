@@ -55,8 +55,8 @@ hand check reads `auth.identities` over psql.
 ## When the target address is already taken
 
 **First, by what.** An auth user with **no profile** is not an account: it is a sign-in
-that never became one (a provider sign-up abandoned before the finish page, or a direct
-GoTrue sign-up), and it holds no family's data. Both the admin page and the script delete
+that never became one (a provider sign-up abandoned before its sign-up page was sent, or
+a direct GoTrue sign-up), and it holds no family's data. Both the admin page and the script delete
 it and carry on with the move; the script's report names it first. It is deleted, never
 adopted — setting a password on it or moving the account onto it would hand whatever
 identity it carries, possibly a stranger's Google sign-in on that address, to the account

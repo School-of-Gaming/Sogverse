@@ -63,18 +63,24 @@ vi.mock("next/headers", () => ({
   cookies: vi.fn(async () => ({ get: () => undefined })),
 }));
 
-vi.mock("@/lib/supabase/server", () => ({
-  createClient: () =>
-    Promise.resolve({
-      auth: { getClaims: () => mockGetClaims() },
-      rpc: (...args: unknown[]) => mockRpc(...args),
-      from: (table: string) => ({
-        select: () => ({
-          eq: () => ({ maybeSingle: () => mockChannelRead(table) }),
-        }),
+vi.mock("@/lib/supabase/server", async () => {
+  const { accountProfileTable } = await import("../../mocks/account-profile");
+  return {
+    createClient: () =>
+      Promise.resolve({
+        auth: { getClaims: () => mockGetClaims() },
+        rpc: (...args: unknown[]) => mockRpc(...args),
+        from: (table: string) =>
+          table === "profiles"
+            ? accountProfileTable()
+            : {
+                select: () => ({
+                  eq: () => ({ maybeSingle: () => mockChannelRead(table) }),
+                }),
+              },
       }),
-    }),
-}));
+  };
+});
 
 const mockUpload = vi.fn();
 const mockRemove = vi.fn();

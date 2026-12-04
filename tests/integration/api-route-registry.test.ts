@@ -72,13 +72,6 @@ type Posture =
       roles: readonly UserRole[];
       /** Skips the parent-PIN gate, for routes a locked customer must reach. */
       allowUnverified?: true;
-      /**
-       * Admits a customer that still owes its registration (a Google-created
-       * account before the finish page), which the gate otherwise refuses on
-       * every route. Carries its reason, because each one is a door past the
-       * terms: only the routes that finish a registration may hold it.
-       */
-      allowRegistrationOwed?: string;
       /** Refuses an uncertified educator, for gedu actions that are a boundary. */
       requireCertifiedGedu?: true;
     }
@@ -831,7 +824,11 @@ const ROUTE_REGISTRY: Record<string, RouteEntry> = {
           reason:
             "the sign-up page's way out for someone signed out by definition: it only expires the pending sign-up cookie and answers a 303 to the login page. Ending a sign-up costs its owner one more press of the provider's button, and nothing else is read or written",
         },
-        body: { kind: "none" },
+        body: {
+          kind: "raw",
+          reason:
+            "an HTML form post carrying at most one urlencoded field, `locale`, the language the login page opens in; it is narrowed with isSupportedLocale() and anything else sends the bare path, so there is nothing else to validate and no schema",
+        },
         test: TESTS.signUpCancel,
       },
     },
@@ -1197,8 +1194,8 @@ const ROUTE_REGISTRY: Record<string, RouteEntry> = {
   // --- Guides --------------------------------------------------------------
 
   // A landing page's guide, downloaded by a signed-in reader. Every role passes
-  // the gate, which is there for the session and its two extra refusals (a
-  // locked parent, a registration still owed); which guides the caller may
+  // the gate, which is there for the session and its extra refusals (a locked
+  // parent, a session with no account behind it); which guides the caller may
   // have is the database's answer on the caller's own session.
   "src/app/api/guides/[id]/download/route.ts": {
     adminClient:
@@ -1550,7 +1547,7 @@ const ROUTE_REGISTRY: Record<string, RouteEntry> = {
         posture: {
           kind: "any-authenticated",
           reason:
-            "it takes Roblox account ids and answers with Roblox CDN URLs — both the platform's own public data — and reads no Sogverse row at all, so no role is more entitled to an answer than another and there is nothing here to own. What a session protects is not the data but the budget: the thumbnails API is rate limited to 60 requests a minute per IP across the whole serverless fleet, and an open route would be a free thumbnail proxy draining it",
+            "it takes Roblox account ids and answers with Roblox CDN URLs — both the platform's own public data — and its handler reads no Sogverse row at all, so no role is more entitled to an answer than another and there is nothing here to own. What a session protects is not the data but the budget: the thumbnails API is rate limited to 60 requests a minute per IP across the whole serverless fleet, and an open route would be a free thumbnail proxy draining it",
         },
         body: { kind: "none" },
         test: TESTS.robloxAvatars,
@@ -2106,46 +2103,28 @@ describe("check 2 — static conformance: gated routes contain the primitive", (
     ).toBe(false);
   });
 
-  // The two role-gate opt-outs are what a route's audience really is, so the
-  // registry has to say the same as the file. Per file rather than per handler,
-  // because the source is read per file: a file declares an option when any of
-  // its handlers does. `allowRegistrationOwed` matters most — every route that
-  // holds it is reachable by an account that has not accepted the terms.
-  const GATE_OPTIONS = ["allowUnverified", "allowRegistrationOwed"] as const;
-
-  function declaresGateOption(
-    path: string,
-    option: (typeof GATE_OPTIONS)[number],
-  ): boolean {
+  // The PIN-gate opt-out is what a route's audience really is, so the registry
+  // has to say the same as the file. Per file rather than per handler, because
+  // the source is read per file: a file declares it when any of its handlers
+  // does.
+  function declaresAllowUnverified(path: string): boolean {
     return Object.values(ROUTE_REGISTRY[path].handlers).some(
       (handler) =>
         handler.posture.kind === "role-gated" &&
-        handler.posture[option] !== undefined,
+        handler.posture.allowUnverified !== undefined,
     );
   }
 
-  it.each(
-    gatedPaths.flatMap((path) =>
-      GATE_OPTIONS.map((option) => [path, option] as const),
-    ),
-  )("%s declares %s exactly when its source sets it", (path, option) => {
-    const sets = readSource(path).includes(`${option}: true`);
-    expect(
-      sets,
-      `${path}: the registry and the source disagree on ${option}`,
-    ).toBe(declaresGateOption(path, option));
-  });
-
-  it.each(
-    REGISTERED_HANDLERS.flatMap((h) =>
-      h.handler.posture.kind === "role-gated" &&
-      h.handler.posture.allowRegistrationOwed !== undefined
-        ? [[h.label, h.handler.posture.allowRegistrationOwed] as const]
-        : [],
-    ),
-  )("%s gives a reason for admitting an owed registration", (_label, reason) => {
-    expect(reason.trim().length).toBeGreaterThan(0);
-  });
+  it.each(gatedPaths)(
+    "%s declares allowUnverified exactly when its source sets it",
+    (path) => {
+      const sets = readSource(path).includes("allowUnverified: true");
+      expect(
+        sets,
+        `${path}: the registry and the source disagree on allowUnverified`,
+      ).toBe(declaresAllowUnverified(path));
+    },
+  );
 
   // The wrapper reads the request body only when a body schema is declared, so
   // a raw-body posture must never be wrapped: a consumed stream cannot be

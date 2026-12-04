@@ -25,7 +25,8 @@ import {
   SIGN_UP_RETRY,
   type ProviderSignUpRequest,
 } from "@/services/users/provider-sign-up.contracts";
-import { resolveLocale } from "@/lib/constants/locales";
+import { resolveLocale, type SupportedLocale } from "@/lib/constants/locales";
+import { localizeInternalPath } from "@/lib/navigation/locale-path";
 import { GeduProfileFields, useGeduProfileFields } from "./gedu-profile-fields";
 import { NameFields, useNameSchemaFields } from "./name-fields";
 import { ParentAccountFields, useParentAccountFields } from "./parent-account-fields";
@@ -74,9 +75,14 @@ export function ProviderSignUpForm(props: ProviderSignUpFormProps) {
   );
 }
 
-/** A full-page move to the login page, carrying the sentence it should show. */
-function leaveForLogin(error?: OAuthLoginError) {
-  window.location.href = error ? `${ROUTES.login}?error=${error}` : ROUTES.login;
+/**
+ * A full-page move to the login page, carrying the sentence it should show, in
+ * the language this page is read in. A bare path would fall back to the
+ * browser's language: a reader mid-sign-up has no stored one yet.
+ */
+function leaveForLogin(locale: SupportedLocale, error?: OAuthLoginError) {
+  const login = localizeInternalPath(ROUTES.login, locale);
+  window.location.href = error ? `${login}?error=${error}` : login;
 }
 
 /**
@@ -92,14 +98,17 @@ type Refusal =
   | { kind: "left" }
   | { kind: "message"; key: "alreadyExists" | "signInFailed" | "failed"; retry: boolean };
 
-async function handleRefusal(response: Response): Promise<Refusal> {
+async function handleRefusal(
+  response: Response,
+  locale: SupportedLocale,
+): Promise<Refusal> {
   const error = await readApiError(response, "sign-up refused");
   switch (error.code) {
     case SIGN_UP_EXPIRED:
-      leaveForLogin("sign_up_expired");
+      leaveForLogin(locale, "sign_up_expired");
       return { kind: "left" };
     case SIGN_UP_RETRY:
-      leaveForLogin("sign_up_retry");
+      leaveForLogin(locale, "sign_up_retry");
       return { kind: "left" };
     case ACCOUNT_EXISTS:
       return { kind: "message", key: "alreadyExists", retry: false };
@@ -180,6 +189,7 @@ function SignUpShell({
   const t = useTranslations("auth.signUp");
   const a = useTranslations("auth");
   const c = useTranslations("common");
+  const locale = useLocale();
 
   return (
     <Card className="w-full max-w-2xl">
@@ -196,6 +206,8 @@ function SignUpShell({
           htmlFor="email"
           labelAction={
             <form method="post" action={CANCEL_API} className="text-sm">
+              {/* So the login page it lands on opens in this page's language. */}
+              <input type="hidden" name="locale" value={locale} />
               <span className="text-muted-foreground">{t("notYou")} </span>
               <Button
                 type="submit"
@@ -250,6 +262,7 @@ function SignUpShell({
  */
 function useSignUpSubmit() {
   const c = useTranslations("common");
+  const locale = resolveLocale(useLocale());
   const [error, setError] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<Extract<Refusal, { kind: "message" }> | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -270,7 +283,7 @@ function useSignUpSubmit() {
       });
 
       if (!response.ok) {
-        const outcome = await handleRefusal(response);
+        const outcome = await handleRefusal(response, locale);
         // Leaving: still busy, the document is about to unload.
         if (outcome.kind === "left") return;
         setRefusal(outcome);

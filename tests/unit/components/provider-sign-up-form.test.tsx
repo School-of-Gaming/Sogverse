@@ -87,6 +87,7 @@ vi.mock("@/components/game-account", () => ({
 
 import { ProviderSignUpForm } from "@/components/auth/provider-sign-up-form";
 import { ROUTES } from "@/lib/constants/routes";
+import { localizeInternalPath } from "@/lib/navigation/locale-path";
 import { NO_COUNTRY_PHONE_FIELD } from "../../mocks/phone-field";
 
 const CANCEL_ACTION = "/api/auth/sign-up/cancel";
@@ -206,6 +207,10 @@ describe("ProviderSignUpForm", () => {
     );
     expect(cancel?.method).toBe("post");
     expect(cancel?.textContent).toContain("useAnotherAccount");
+    // The login page it lands on opens in the language this page was read in.
+    expect(
+      cancel?.querySelector<HTMLInputElement>('input[type="hidden"][name="locale"]')?.value,
+    ).toBe("fi");
   });
 
   it("refuses the parent submit without the terms tick, and posts nothing", async () => {
@@ -315,7 +320,10 @@ describe("ProviderSignUpForm", () => {
 
       const { submitButton } = await submitParent();
 
-      expect(window.location.href).toBe(`${ROUTES.login}?error=${error}`);
+      // In the page's own language: a reader mid-sign-up has no stored one.
+      expect(window.location.href).toBe(
+        `${localizeInternalPath(ROUTES.login, "fi")}?error=${error}`,
+      );
       // Still busy: the document is about to unload.
       expect(submitButton().disabled).toBe(true);
       expect(mockNavigateAfterAuth).not.toHaveBeenCalled();

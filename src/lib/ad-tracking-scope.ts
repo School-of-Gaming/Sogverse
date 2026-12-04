@@ -68,8 +68,8 @@ export function isTokenPage(template: InternalPathname | null): boolean {
 
 /**
  * The query keys that carry an internal path to return to: the sign-in and
- * register pages' and the PIN gate's `redirect`, the OAuth callback's and the
- * finish page's `next`, and the voice room's `back`.
+ * register pages' and the PIN gate's `redirect`, the OAuth callback's `next`,
+ * and the voice room's `back`.
  */
 const RETURN_PATH_KEYS: ReadonlySet<string> = new Set(["redirect", "next", "back"]);
 
