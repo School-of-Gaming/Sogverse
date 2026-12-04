@@ -112,6 +112,24 @@ describe("bookings", () => {
     };
   }
 
+  /** A booking's tag when none was sent. */
+  const NO_TAG = {
+    utm_source: null,
+    utm_medium: null,
+    utm_campaign: null,
+    utm_content: null,
+    utm_term: null,
+  };
+
+  /** A booking's tag when only its source was sent, made whole. */
+  const LYNX_MADE_WHOLE = {
+    utm_source: "lynx",
+    utm_medium: "",
+    utm_campaign: "",
+    utm_content: "",
+    utm_term: "",
+  };
+
   function book(
     productId: string,
     shape: string,
@@ -226,21 +244,22 @@ describe("bookings", () => {
       expect((await readBooking(seat.booking_id!)).settled_at).not.toBeNull();
     });
 
-    // A tag is whole or absent: no tag is five NULLs, and part of one is
-    // refused by chk_bookings_utm_whole_or_absent. 23514 = check_violation.
-    it("stores no tag as five NULLs, and refuses part of one", async () => {
+    // A tag is whole or absent (chk_bookings_utm_whole_or_absent): no tag is
+    // five NULLs, and part of one — a route that sends a part the link did
+    // not carry as NULL — is stored whole, '' for each part not sent.
+    it("stores no tag as five NULLs, and part of one whole", async () => {
       const { data, error } = await book(PAID_CLUB, "single_payment");
       expect(error).toBeNull();
-      expect(await readBooking(pendingResult.parse(data).booking_id)).toMatchObject({
-        utm_source: null,
-        utm_medium: null,
-        utm_campaign: null,
-        utm_content: null,
-        utm_term: null,
-      });
+      expect(await readBooking(pendingResult.parse(data).booking_id)).toMatchObject(NO_TAG);
 
-      const partial = await book(PAID_CLUB, "single_payment", { p_utm_source: "lynx" });
-      expect(partial.error?.code).toBe("23514");
+      const partial = await book(PAID_CLUB, "single_payment", {
+        p_utm_source: "lynx",
+        p_utm_term: "",
+      });
+      expect(partial.error).toBeNull();
+      expect(await readBooking(pendingResult.parse(partial.data).booking_id)).toMatchObject(
+        LYNX_MADE_WHOLE,
+      );
     });
 
     it("leaves the seat count where it was while a booking is pending", async () => {
@@ -467,6 +486,18 @@ describe("bookings", () => {
         utm_source: "lynx",
         school_of_gaming_marketing_opt_in: false,
       });
+    });
+
+    it("stores part of a tag whole, and no tag as five NULLs", async () => {
+      const { error } = await join({ p_utm_source: "lynx" });
+      expect(error).toBeNull();
+      const [seat] = await seatsOn(WAITLIST_CLUB);
+      expect(await readBooking(seat.booking_id!)).toMatchObject(LYNX_MADE_WHOLE);
+
+      await eraseParticipations(admin, (q) => q.eq("product_id", WAITLIST_CLUB));
+      expect((await join()).error).toBeNull();
+      const [untagged] = await seatsOn(WAITLIST_CLUB);
+      expect(await readBooking(untagged.booking_id!)).toMatchObject(NO_TAG);
     });
 
     it("writes nothing on a replay", async () => {

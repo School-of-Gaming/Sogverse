@@ -152,16 +152,24 @@ async function readBindings(
 /**
  * **The parent's own Klaviyo profile, read by the id they are bound to** — for
  * their email marketing in Settings, which reads and writes by that id like
- * every other write about a parent. Null while the parent is not bound: the
- * profile sync has not reached them yet, or Klaviyo no longer holds the bound
- * profile, which unbinds them so the next profile sync binds them afresh.
+ * every other write about a parent. Null while the parent is not bound, and
+ * either way they are filed for the profile sync that binds them: one found
+ * unbound is filed here — a quiet parent synced before the binding existed has
+ * nothing else to file them — and one whose bound profile Klaviyo no longer
+ * holds is unbound, which files them.
  */
 export async function readBoundKlaviyoProfile(
   customerId: string,
 ): Promise<KlaviyoProfileRead | null> {
   const supabase = createAdminClient();
   const boundId = (await readBindings(supabase, [customerId])).get(customerId);
-  if (boundId === undefined) return null;
+  if (boundId === undefined) {
+    const filed = await supabase.rpc("file_unbound_klaviyo_parent", {
+      p_customer_id: customerId,
+    });
+    if (filed.error) throw filed.error;
+    return null;
+  }
 
   const held = await readKlaviyoProfile(boundId);
   if (held === "missing") {

@@ -682,17 +682,8 @@ describe("the newsletter", () => {
     `);
   });
 
-  it("sends five nulls when no tag was captured", () => {
-    expect(newsletterProperties("page-id", null)).toMatchInlineSnapshot(`
-      {
-        "sog_newsletter_page": "page-id",
-        "sog_newsletter_utm_campaign": null,
-        "sog_newsletter_utm_content": null,
-        "sog_newsletter_utm_medium": null,
-        "sog_newsletter_utm_source": null,
-        "sog_newsletter_utm_term": null,
-      }
-    `);
+  it("sends none of the tag when none was captured, so an earlier sign-up's stands", () => {
+    expect(newsletterProperties("page-id", null)).toEqual({ sog_newsletter_page: "page-id" });
   });
 });
 

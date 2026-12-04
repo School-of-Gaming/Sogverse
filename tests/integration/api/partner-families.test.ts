@@ -328,7 +328,7 @@ describe("GET /api/partner/v1/families", () => {
       id: P2,
       email: null,
       location: null,
-      utm: { source: null, medium: null, campaign: null, content: null, term: null },
+      utm: null,
       marketing_consent: { granted: false, updated_at: "2026-09-03T08:00:00.000Z" },
     });
     expect(twoGamers.gamers).toEqual([
@@ -355,15 +355,14 @@ describe("GET /api/partner/v1/families", () => {
       [P3, null, null],
       [P4, "parent4@example.com", { granted: true, updated_at: "2026-09-04T08:00:00.000Z" }],
     ]);
-    // A stored tag's empty parts read null, exactly as no tag does: the
-    // published shape is unchanged, and it never says whether a parent
-    // accepted our marketing cookies.
+    // A part the link did not carry reads "", the tag whole; no tag at all
+    // (P2 above) reads null.
     expect(twoParents.parents[0].utm).toEqual({
-      source: null,
-      medium: null,
+      source: "",
+      medium: "",
       campaign: "Lynx-Autumn-A",
-      content: null,
-      term: null,
+      content: "",
+      term: "",
     });
     expect(twoParents.gamers[0].roblox).toEqual({
       username: "typed_by_hand",

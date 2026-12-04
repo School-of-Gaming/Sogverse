@@ -9,8 +9,8 @@ import { NextResponse } from "next/server";
  * save names the bound profile by its id with the address Klaviyo holds for
  * it, subscribing into the configured list under the settings source and
  * unsubscribing off it; and that an unbound parent, or one whose profile
- * Klaviyo no longer holds, is answered a retryable 503, the latter unbound so
- * the sync binds them afresh.
+ * Klaviyo no longer holds, is answered a retryable 503 — the former filed for
+ * the profile sync that binds them, the latter unbound, which files them.
  */
 
 const mockRequireRole = vi.fn();
@@ -34,6 +34,8 @@ interface RpcArgs extends Record<string, unknown> {
   p_customer_ids?: string[];
 }
 const rpcCalls: [string, RpcArgs][] = [];
+/** Whether filing an unbound parent fails. */
+let filingFails = false;
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
     rpc: async (name: string, args: RpcArgs) => {
@@ -47,6 +49,11 @@ vi.mock("@/lib/supabase/admin", () => ({
         };
       }
       if (name === "unbind_klaviyo_profile") return { data: true, error: null };
+      if (name === "file_unbound_klaviyo_parent") {
+        return filingFails
+          ? { data: null, error: new Error("permission denied") }
+          : { data: true, error: null };
+      }
       throw new Error(`Unexpected rpc: ${name}`);
     },
   }),
@@ -97,6 +104,7 @@ beforeEach(() => {
   bindings.clear();
   bindings.set(PARENT_ID, KL_ID);
   rpcCalls.length = 0;
+  filingFails = false;
   mockRead.mockResolvedValue(held());
   mockSubscribe.mockResolvedValue(undefined);
   mockUnsubscribe.mockResolvedValue(undefined);
@@ -143,13 +151,17 @@ describe("GET /api/parent/email-marketing", () => {
     expect(await response.json()).toEqual({ subscribed: false });
   });
 
-  it("answers a parent not bound yet with a retryable 503, asking Klaviyo nothing", async () => {
+  it("files a parent not bound yet for the sync that binds them, and answers a retryable 503, asking Klaviyo nothing", async () => {
     signedInAsParent();
     bindings.clear();
 
     const response = await GET(new Request(URL));
 
     expect(response.status).toBe(503);
+    expect(rpcCalls).toEqual([
+      ["get_klaviyo_profile_links", { p_customer_ids: [PARENT_ID] }],
+      ["file_unbound_klaviyo_parent", { p_customer_id: PARENT_ID }],
+    ]);
     expect(mockRead).not.toHaveBeenCalled();
   });
 
@@ -213,17 +225,34 @@ describe("PUT /api/parent/email-marketing", () => {
   });
 
   it.each([
-    ["not bound yet", () => bindings.clear()],
-    ["bound to a profile Klaviyo no longer holds", () => mockRead.mockResolvedValue("missing")],
-  ])("answers a parent %s with a retryable 503, writing nothing", async (_label, arrange) => {
+    ["not bound yet", () => bindings.clear(), "file_unbound_klaviyo_parent"],
+    [
+      "bound to a profile Klaviyo no longer holds",
+      () => mockRead.mockResolvedValue("missing"),
+      "unbind_klaviyo_profile",
+    ],
+  ])("answers a parent %s with a retryable 503, filing them and writing nothing", async (_label, arrange, filing) => {
     signedInAsParent();
     arrange();
 
     const response = await PUT(put({ subscribed: true }));
 
     expect(response.status).toBe(503);
+    expect(rpcCalls.map(([name]) => name)).toContain(filing);
     expect(mockSubscribe).not.toHaveBeenCalled();
     expect(mockUnsubscribe).not.toHaveBeenCalled();
+  });
+
+  it("answers a filing that failed with an error, writing nothing", async () => {
+    signedInAsParent();
+    bindings.clear();
+    filingFails = true;
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const response = await PUT(put({ subscribed: true }));
+
+    expect(response.status).toBe(500);
+    expect(mockSubscribe).not.toHaveBeenCalled();
   });
 
   it("refuses a body that is not a standing", async () => {

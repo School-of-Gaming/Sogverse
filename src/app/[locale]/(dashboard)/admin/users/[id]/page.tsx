@@ -339,8 +339,10 @@ export default async function AdminUserDetailPage({
           .catch(() => [] as AdminGeduSeatRow[])
       : Promise.resolve<AdminGeduSeatRow[]>([]),
     // The Klaviyo profile a parent is bound to, for the marketing card's link:
-    // one row by primary key. Not caught, for the team profile's reason: a
-    // failed read shown as "not in Klaviyo yet" would be the wrong answer.
+    // one row by primary key. A registered parent found unbound is filed for
+    // the sync that binds them, so a reload shows the link once it has run.
+    // Not caught, for the team profile's reason: a failed read shown as "not
+    // in Klaviyo yet" would be the wrong answer.
     isCustomer
       ? usersService.getKlaviyoProfileId(userId)
       : Promise.resolve<string | null>(null),

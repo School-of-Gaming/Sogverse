@@ -5045,6 +5045,10 @@ export type Database = {
         }
         Returns: Json
       }
+      file_unbound_klaviyo_parent: {
+        Args: { p_customer_id: string }
+        Returns: boolean
+      }
       file_unbound_klaviyo_parents: { Args: never; Returns: number }
       finish_klaviyo_event_job: {
         Args: { p_error?: string; p_event_id: string }

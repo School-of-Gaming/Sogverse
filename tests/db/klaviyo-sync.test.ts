@@ -262,6 +262,7 @@ describe("the Klaviyo sync", () => {
         customer.rpc("unbind_klaviyo_profile", { p_customer_id: TEST_IDS.CUSTOMER, p_klaviyo_profile_id: "browser" }),
         anon.rpc("bind_klaviyo_profile", { p_customer_id: TEST_IDS.CUSTOMER, p_klaviyo_profile_id: "browser" }),
         customer.rpc("file_unbound_klaviyo_parents"),
+        customer.rpc("file_unbound_klaviyo_parent", { p_customer_id: TEST_IDS.CUSTOMER }),
         customer.rpc("enqueue_klaviyo_profiles", { p_customer_ids: [TEST_IDS.CUSTOMER] }),
         customer.rpc("record_klaviyo_consent_carry", { p_customer_id: TEST_IDS.CUSTOMER }),
         customer.rpc("settle_klaviyo_consent_carry", { p_customer_id: TEST_IDS.CUSTOMER }),
@@ -1445,6 +1446,62 @@ describe("the Klaviyo sync", () => {
         expect(adminKlaviyoProfileId.parse(unbound.data)).toBeNull();
         await clearLinks([TEST_IDS.CUSTOMER]);
         await clearProfiles([TEST_IDS.CUSTOMER]);
+      });
+
+      it("files a registered parent it finds unbound for the sync that binds them, once", async () => {
+        const adminUser = await createAuthenticatedClient(
+          TEST_CREDENTIALS.ADMIN.email,
+          TEST_CREDENTIALS.ADMIN.password,
+        );
+        await clearLinks([TEST_IDS.CUSTOMER]);
+        await clearProfiles([TEST_IDS.CUSTOMER]);
+
+        const first = await adminUser.rpc("get_admin_klaviyo_profile_id", { p_customer_id: TEST_IDS.CUSTOMER });
+        expect(first.error).toBeNull();
+        expect(adminKlaviyoProfileId.parse(first.data)).toBeNull();
+        expect(await profileRow(TEST_IDS.CUSTOMER)).toMatchObject({ seq: 1, attempts: 0 });
+
+        // Looking again leaves the filing as it was, its backoff included.
+        await admin
+          .from("klaviyo_profile_outbox")
+          .update({ attempts: 3 })
+          .eq("customer_id", TEST_IDS.CUSTOMER);
+        const again = await adminUser.rpc("get_admin_klaviyo_profile_id", { p_customer_id: TEST_IDS.CUSTOMER });
+        expect(again.error).toBeNull();
+        expect(await profileRow(TEST_IDS.CUSTOMER)).toMatchObject({ seq: 1, attempts: 3 });
+        await clearProfiles([TEST_IDS.CUSTOMER]);
+      });
+
+      it("answers whether it filed the parent, to the service role the Settings route reads with", async () => {
+        await clearLinks([TEST_IDS.CUSTOMER]);
+        await clearProfiles([TEST_IDS.CUSTOMER]);
+
+        const filed = await admin.rpc("file_unbound_klaviyo_parent", { p_customer_id: TEST_IDS.CUSTOMER });
+        expect(filed.error).toBeNull();
+        expect(filed.data).toBe(true);
+        expect(await profileRow(TEST_IDS.CUSTOMER)).not.toBeNull();
+
+        const again = await admin.rpc("file_unbound_klaviyo_parent", { p_customer_id: TEST_IDS.CUSTOMER });
+        expect(again.data).toBe(false);
+        await clearProfiles([TEST_IDS.CUSTOMER]);
+      });
+
+      it("files nobody bound, nobody owing their registration and nobody who is not a parent", async () => {
+        const adminUser = await createAuthenticatedClient(
+          TEST_CREDENTIALS.ADMIN.email,
+          TEST_CREDENTIALS.ADMIN.password,
+        );
+        const looked = [TEST_IDS.CUSTOMER, TEST_IDS.GOOGLE_CUSTOMER, TEST_IDS.GEDU];
+        await clearLinks([TEST_IDS.CUSTOMER]);
+        await bind(TEST_IDS.CUSTOMER);
+        await clearProfiles(looked);
+
+        for (const customerId of looked) {
+          const { error } = await adminUser.rpc("get_admin_klaviyo_profile_id", { p_customer_id: customerId });
+          expect(error).toBeNull();
+          expect(await profileRow(customerId)).toBeNull();
+        }
+        await clearLinks([TEST_IDS.CUSTOMER]);
       });
 
       it("refuses a parent, a gedu and anyone signed out", async () => {

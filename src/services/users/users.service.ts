@@ -239,7 +239,8 @@ export class UsersService {
 
   /**
    * The Klaviyo profile id a parent is bound to, for the admin user page's
-   * link to it, or null while the sync has not bound them. Admins only.
+   * link to it, or null while the sync has not bound them — reading it files a
+   * registered parent found unbound for the sync that binds them. Admins only.
    */
   async getKlaviyoProfileId(customerId: string): Promise<string | null> {
     const { data, error } = await this.supabase.rpc("get_admin_klaviyo_profile_id", {

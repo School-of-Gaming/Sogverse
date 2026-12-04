@@ -105,6 +105,20 @@ BEGIN
   -- the prior joiner committed — so stamps are monotonic with real join order.
   v_now := clock_timestamp();
 
+  -- The UTM tag is one object, stored whole or not at all
+  -- (chk_bookings_utm_whole_or_absent). Any part sent means a tag was
+  -- captured, so a part the caller left out is written as '' — whatever a
+  -- caller sends, a partial tag is stored whole, never refused. No part sent
+  -- leaves all five NULL.
+  IF num_nonnulls(p_utm_source, p_utm_medium, p_utm_campaign,
+                  p_utm_content, p_utm_term) > 0 THEN
+    p_utm_source   := COALESCE(p_utm_source,   '');
+    p_utm_medium   := COALESCE(p_utm_medium,   '');
+    p_utm_campaign := COALESCE(p_utm_campaign, '');
+    p_utm_content  := COALESCE(p_utm_content,  '');
+    p_utm_term     := COALESCE(p_utm_term,     '');
+  END IF;
+
   -- The request and its answers. Settled from the start, because there is no
   -- money to wait for, and with no purchase shape or currency for the same
   -- reason, which is what keeps it from reading as a payment marker.

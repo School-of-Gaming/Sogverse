@@ -391,16 +391,9 @@ describe("POST /api/landing-pages/subscribe", () => {
   it.each([
     ["no consent cookie", { cookie: ATTRIBUTION }],
     ["marketing refused", { cookie: `${consentCookie(false)}; ${ATTRIBUTION}` }],
-  ])("sends the tag as five nulls with %s", async (_, headers) => {
+  ])("sends none of the tag with %s", async (_, headers) => {
     await POST(request(VALID, headers));
-    expect(profileSent().properties).toEqual({
-      sog_newsletter_page: PAGE,
-      sog_newsletter_utm_source: null,
-      sog_newsletter_utm_medium: null,
-      sog_newsletter_utm_campaign: null,
-      sog_newsletter_utm_content: null,
-      sog_newsletter_utm_term: null,
-    });
+    expect(profileSent().properties).toEqual({ sog_newsletter_page: PAGE });
   });
 
   it("empties a UTM value the shared sanitiser refuses, keeping the others", async () => {

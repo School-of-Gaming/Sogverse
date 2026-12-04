@@ -522,12 +522,13 @@ export function subscriptionSourceOnSend(
 
 /**
  * The properties a newsletter sign-up writes: the landing page's id, and the
- * visit's UTM tag as the consent gate built it — five `null`s for no tag.
+ * visit's UTM tag as the consent gate built it. A sign-up with no tag writes
+ * none of the five, so a tag an earlier sign-up recorded stands (owner ruling).
  */
 export function newsletterProperties(pageId: string, tag: UtmTag | null): KlaviyoProperties {
   return {
     [NEWSLETTER_PROPERTIES.page]: pageId,
-    ...utmPropertyValues(NEWSLETTER_PROPERTIES.utm, tag),
+    ...(tag === null ? {} : utmPropertyValues(NEWSLETTER_PROPERTIES.utm, tag)),
   };
 }
 

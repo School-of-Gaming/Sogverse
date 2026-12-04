@@ -79,14 +79,18 @@ parent, made once and never overwritten; a Klaviyo id is never two parents'.
   reader is a stranger no account owns; the id that write answers with is what its
   subscription and a guide claim then name. A parent's own email marketing in Settings
   reads and writes their bound profile by its id, and answers a parent not bound yet with
-  a retry.
+  a retry, having filed them, so the retry succeeds once the sync has bound them.
 - **Klaviyo answering 404 for a bound id unbinds the parent**, and the unbind files them
   again: the profile sync binds them afresh in the same run, and the event sync fails
   their events, which wait for it. A profile deleted or merged in Klaviyo by hand is
   answered this way.
-- **Nothing is backfilled.** A parent bound by nobody yet, with events waiting, is filed
-  for a profile sync by the drain itself before each claim of events, so existing parents
-  bind themselves as their events come due.
+- **Nothing is backfilled; an unbound parent is filed when something needs the binding.**
+  A registered parent bound by nobody yet is filed for a profile sync, which binds them,
+  at three places: by the drain before each claim of events, for one with an event
+  waiting; by their email marketing in Settings, which answers a retry meanwhile; and by
+  the admin user page's read of their Klaviyo id. A quiet parent synced before the binding
+  existed is bound the first time one of those needs it. A parent already filed is left
+  as they are, so looking never resets a failing row's backoff.
 
 ## The contract is public
 
@@ -164,7 +168,9 @@ always deliberate.
   newsletter's and the events': five `null`s when none was captured (no marketing cookie
   consent at the moment of capture, or a seat with no booking), five strings when one was,
   `""` for a part the link did not carry. Klaviyo keeps `""` as `""`, so a segment tells a
-  parent who arrived untagged from one whose tag was never captured.
+  parent who arrived untagged from one whose tag was never captured. The newsletter's one
+  difference: a sign-up with no tag sends none of its five, so a tag an earlier sign-up
+  recorded stands.
 - `SV Guide Claimed` is the one event the sync does not send: a landing page's guide
   section records it, after subscribing the address, each time a signed-out reader claims
   its guide by email — every claim its own event, under the id the form posts with it,
@@ -271,6 +277,13 @@ from the parent when it is sent.
   the event names the profile by its id alone, and a subscription names the id with the
   address Klaviyo holds, which it requires: an id sent with another address rewrites the
   profile's address.
+- **One race is accepted, and heals itself.** Klaviyo processes a subscribe or unsubscribe
+  job later than it accepts it, so one queued with the profile's old address and
+  processed after a profile sync moved the address puts the old address back — and a
+  subscribe still waiting when the move reads the standing may be missed by the consent
+  carry. Nothing notices at once. The parent's next event finds the profile holding
+  another address than the snapshot's, files them again, and that profile sync moves the
+  address and carries the consent as for any address change.
 - **A claim leases rows for two minutes; finishing compares the seq**, so a parent changed
   mid-sync is synced again. A failed row backs off 2^attempts minutes, capped at an hour,
   and after twelve attempts is **parked** (`next_attempt_at` infinity, `last_error` saying

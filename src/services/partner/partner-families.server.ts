@@ -5,7 +5,7 @@ import { z } from "zod";
 import { keysetInMemory, readPartnerPage } from "@/lib/api/partner-cursor.server";
 import { chunkKeys, walkPages } from "@/lib/supabase/paging";
 import { formatGamerBirthMonth } from "@/lib/gamer-birth";
-import { utmTagFromColumns, type UtmAttribution, type UtmColumns } from "@/lib/utm";
+import { utmTagFromColumns } from "@/lib/utm";
 import type { GamerPhotoConsentType, MarketingConsentType, Profile } from "@/types";
 import type {
   PartnerConsentState,
@@ -210,26 +210,6 @@ async function readProfiles(
   return profiles;
 }
 
-/**
- * A parent's UTM tag as the API publishes it: each part the link carried, or
- * `null`. The stored tag tells a part the link did not carry (`''`) from no tag
- * at all (marketing cookies not accepted); both read `null` here, so the
- * published shape is what it always was, and a partner is not told whether a
- * parent accepted our marketing cookies.
- */
-function partnerUtm(columns: UtmColumns): UtmAttribution {
-  const tag = utmTagFromColumns(columns);
-  const part = (value: string | undefined): string | null =>
-    value === undefined || value === "" ? null : value;
-  return {
-    source: part(tag?.source),
-    medium: part(tag?.medium),
-    campaign: part(tag?.campaign),
-    content: part(tag?.content),
-    term: part(tag?.term),
-  };
-}
-
 function consentState(row: { granted: boolean; updated_at: string }): PartnerConsentState {
   return { granted: row.granted, updated_at: toUtcIso(row.updated_at) };
 }
@@ -371,7 +351,7 @@ export async function readPartnerFamilies(
             email: consent?.granted === true ? profile.email : null,
             created_at: toUtcIso(profile.created_at),
             location,
-            utm: partnerUtm(profile),
+            utm: utmTagFromColumns(profile),
             marketing_consent: consent,
           },
         ];

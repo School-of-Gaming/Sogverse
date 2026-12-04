@@ -20,8 +20,8 @@ const SETTINGS_CUSTOM_SOURCE = "Sogverse account settings";
  * **Both handlers name the parent's bound Klaviyo profile by its id.** A
  * parent the profile sync has not bound yet — seconds after registering, or
  * while Klaviyo was down — has no profile to read or write, and is answered
- * 503: the settings page offers a retry on a read that failed, and the sync
- * binds them on its next run.
+ * 503. Finding them unbound files them for the profile sync, which binds them,
+ * so the retry the settings page offers on a failed read succeeds once it has.
  */
 
 function notBoundYet() {
