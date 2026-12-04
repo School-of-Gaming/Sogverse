@@ -1573,11 +1573,16 @@
     "marketing": {
       "title": "ghum",
       "attribution": "He",
+      "cookiesDeclined": "cookie lajQo'",
       "preferences": "chaw’mey",
       "lynxEducate": "Lynx Educate",
       "granted": "chaw’lu’",
       "notGranted": "chaw’be’lu’",
-      "since": "{date}vo’"
+      "since": "{date}vo’",
+      "klaviyo": "Klaviyo",
+      "klaviyoProfile": "De’ poSmoH",
+      "klaviyoNotYet": "wej De’ tu’lu’",
+      "opensInNewTab": "(chu’ DaqDaq poSmoH)"
     },
     "photoConsent": {
       "title": "mIlogh chaw’",

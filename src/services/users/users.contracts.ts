@@ -301,3 +301,11 @@ export const USER_EMAIL_TAKEN = "EMAIL_TAKEN";
  * for another one.
  */
 export const USER_USERNAME_TAKEN = "USERNAME_TAKEN";
+
+/**
+ * The Klaviyo profile a parent is bound to, as `get_admin_klaviyo_profile_id`
+ * answers it: NULL for a parent the sync has not bound yet. The generated type
+ * says `string`, since PostgreSQL marks no scalar function's result nullable,
+ * so the null is put back here. The binding's CHECK forbids an empty id.
+ */
+export const adminKlaviyoProfileId = z.string().min(1).nullable();

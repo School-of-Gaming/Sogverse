@@ -326,7 +326,7 @@ const FAMILIES_FIELDS = [
   },
   {
     name: "parents[].utm",
-    type: "object",
+    type: "object | null",
     key: "resources.families.fields.parentsUtm",
   },
   {
@@ -761,7 +761,7 @@ const FAMILIES_EXAMPLE = `{
         "medium": "email",
         "campaign": "lynx-autumn-a",
         "content": "newsletter-banner",
-        "term": null
+        "term": ""
       },
       "marketing_consent": { "granted": true, "updated_at": "2026-09-02T18:43:12Z" }
     }

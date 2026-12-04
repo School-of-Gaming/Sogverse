@@ -20,8 +20,10 @@ import {
   serialiseAttribution,
   utmCookieOptions,
   utmFromCookieHeader,
+  utmFirstWrite,
   utmInputFromAttribution,
-  utmMetadataForConsent,
+  utmTagForConsent,
+  utmTagFromColumns,
   type Attribution,
   type UtmAttribution,
 } from "@/lib/utm";
@@ -328,13 +330,13 @@ describe("the x-utm header round trip", () => {
 
 /**
  * The consent gate on the write. Counsel reads a landing link's UTM parameters
- * as tracking under the MARKETING purpose, so the five `profiles.utm_*`
- * columns are filled only for a visitor whose stored answer granted it. This is
- * the only exported way to build the signup metadata, which is what stops a
- * registration route from persisting an attribution without first saying what
- * the visitor consented to.
+ * as tracking under the MARKETING purpose, so a tag is captured only for a
+ * visitor whose stored answer granted it. This is the only exported way to
+ * build a tag from a visit, which is what stops a route from persisting an
+ * attribution without first saying what the visitor consented to. A tag is
+ * whole or absent: never part of one.
  */
-describe("utmMetadataForConsent", () => {
+describe("utmTagForConsent", () => {
   /** A stored answer, exactly as the cookie parser hands one back. */
   const answer = (analytics: boolean, marketing: boolean): ConsentState => ({
     analytics,
@@ -350,17 +352,11 @@ describe("utmMetadataForConsent", () => {
     term: "roblox",
   };
 
-  it("carries all five fields when marketing consent was granted", () => {
-    expect(utmMetadataForConsent(GRANTED, utm)).toEqual({
-      utm_source: "Lynx",
-      utm_medium: "email",
-      utm_campaign: "lynx-summer-a",
-      utm_content: "header-link",
-      utm_term: "roblox",
-    });
+  it("carries all five parts when marketing consent was granted", () => {
+    expect(utmTagForConsent(GRANTED, utm)).toEqual(utm);
   });
 
-  it("carries nothing when the visitor never answered the banner", () => {
+  it("is no tag when the visitor never answered the banner", () => {
     // `null` is every unusable answer collapsed into one — no cookie, a cookie
     // from a superseded version of the question, junk. An unanswered banner is
     // not consent, so it is refused exactly like a refusal.
@@ -369,46 +365,84 @@ describe("utmMetadataForConsent", () => {
     // the parsed answer, and the version stamp is gone by the time it arrives.
     // The superseded-version case is exercised end to end in the parent
     // registration route's suite, with a cookie carrying an old stamp.
-    expect(utmMetadataForConsent(null, utm)).toEqual({});
+    expect(utmTagForConsent(null, utm)).toBeNull();
   });
 
-  it("carries nothing when the visitor rejected everything", () => {
-    expect(
-      utmMetadataForConsent(answer(false, false), utm),
-    ).toEqual({});
+  it("is no tag when the visitor rejected everything", () => {
+    expect(utmTagForConsent(answer(false, false), utm)).toBeNull();
   });
 
-  it("carries nothing on analytics-only, which is the case the ruling turns on", () => {
+  it("is no tag on analytics-only, which is the case the ruling turns on", () => {
     // Lynx's lawyer put this under marketing rather than analytics, so a
     // visitor who agreed to measurement and refused advertising produces no
     // tag. Reading the parameters still happened — that is the proxy's
     // business, and it is what the banner governs; the write is the part
     // consent decides.
-    expect(
-      utmMetadataForConsent(answer(true, false), utm),
-    ).toEqual({});
+    expect(utmTagForConsent(answer(true, false), utm)).toBeNull();
   });
 
-  it("omits a field entirely rather than sending null", () => {
-    // The column simply stays NULL, and the metadata a future reader inspects
-    // says only what was actually true.
-    expect(
-      utmMetadataForConsent(GRANTED, { campaign: "lynx-summer-a" }),
-    ).toEqual({ utm_campaign: "lynx-summer-a" });
+  it("gives a part the visit did not carry as an empty string", () => {
+    expect(utmTagForConsent(GRANTED, { campaign: "lynx-summer-a" })).toEqual({
+      source: "",
+      medium: "",
+      campaign: "lynx-summer-a",
+      content: "",
+      term: "",
+    });
   });
 
-  it("drops a field the sanitiser refuses and keeps the rest", () => {
+  it("empties a part the sanitiser refuses and keeps the rest", () => {
     expect(
-      utmMetadataForConsent(GRANTED, {
+      utmTagForConsent(GRANTED, {
         source: "=SUM(A1)",
         campaign: "lynx-summer-a",
       }),
-    ).toEqual({ utm_campaign: "lynx-summer-a" });
+    ).toEqual({ source: "", medium: "", campaign: "lynx-summer-a", content: "", term: "" });
   });
 
-  it("is empty when the body carried no utm object at all", () => {
-    expect(utmMetadataForConsent(GRANTED, undefined)).toEqual({});
-    expect(utmMetadataForConsent(GRANTED, {})).toEqual({});
+  it("is a tag of five empty parts for a consenting visitor who arrived untagged", () => {
+    const untagged = { source: "", medium: "", campaign: "", content: "", term: "" };
+    expect(utmTagForConsent(GRANTED, undefined)).toEqual(untagged);
+    expect(utmTagForConsent(GRANTED, {})).toEqual(untagged);
+  });
+});
+
+describe("a tag as its five columns", () => {
+  const TAG = { source: "lynx", medium: "", campaign: "c", content: "", term: "" };
+  const NO_COLUMNS = {
+    utm_source: null,
+    utm_medium: null,
+    utm_campaign: null,
+    utm_content: null,
+    utm_term: null,
+  };
+
+  it("writes all five columns for a tag, and none for no tag", () => {
+    expect(utmFirstWrite(TAG)).toEqual({
+      utm_source: "lynx",
+      utm_medium: "",
+      utm_campaign: "c",
+      utm_content: "",
+      utm_term: "",
+    });
+    expect(utmFirstWrite(null)).toEqual({});
+  });
+
+  it("reads back the tag it wrote, or none from five NULLs", () => {
+    expect(utmTagFromColumns({ ...NO_COLUMNS, ...utmFirstWrite(TAG) })).toEqual(TAG);
+    expect(utmTagFromColumns({ ...NO_COLUMNS, ...utmFirstWrite(null) })).toBeNull();
+  });
+
+  it("refuses a row holding part of a tag, which the schema rules out", () => {
+    expect(() =>
+      utmTagFromColumns({
+        utm_source: "lynx",
+        utm_medium: null,
+        utm_campaign: null,
+        utm_content: null,
+        utm_term: null,
+      }),
+    ).toThrow();
   });
 });
 
@@ -428,16 +462,15 @@ describe("utm names", () => {
     expect(UTM_HEADER).toBe("x-utm");
     expect(
       Object.keys(
-        utmMetadataForConsent(
-          {
-            analytics: true,
-            marketing: true,
-            decidedAt: "2026-09-14T10:15:00.000Z",
-          },
-          { source: "a", medium: "b", campaign: "c", content: "d", term: "e" },
-        ),
+        utmFirstWrite({ source: "a", medium: "b", campaign: "c", content: "d", term: "e" }),
       ),
-    ).toEqual(["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term"]);
+    ).toEqual([
+      "utm_source",
+      "utm_medium",
+      "utm_campaign",
+      "utm_content",
+      "utm_term",
+    ]);
   });
 });
 
@@ -497,9 +530,15 @@ describe("the attribution cookie", () => {
 
   it("gives a request nothing without marketing consent, even with the cookie", () => {
     const utm = utmFromCookieHeader(attributionCookie({ campaign: "lynx" }));
-    expect(utmMetadataForConsent(CONSENTED, utm)).toEqual({ utm_campaign: "lynx" });
-    expect(utmMetadataForConsent({ ...CONSENTED, marketing: false }, utm)).toEqual({});
-    expect(utmMetadataForConsent(null, utm)).toEqual({});
+    expect(utmTagForConsent(CONSENTED, utm)).toEqual({
+      source: "",
+      medium: "",
+      campaign: "lynx",
+      content: "",
+      term: "",
+    });
+    expect(utmTagForConsent({ ...CONSENTED, marketing: false }, utm)).toBeNull();
+    expect(utmTagForConsent(null, utm)).toBeNull();
   });
 
   it("keeps the tag for 30 days on every path, readable by the banner's own code", () => {

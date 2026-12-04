@@ -2,13 +2,7 @@ import "server-only";
 
 import type { SupabaseClient, UserIdentity } from "@supabase/supabase-js";
 import { parseConsentCookieHeader } from "@/lib/consent";
-import {
-  UTM_FIELDS,
-  UTM_QUERY_PARAMS,
-  utmFromCookieHeader,
-  utmMetadataForConsent,
-  type UtmField,
-} from "@/lib/utm";
+import { utmFirstWrite, utmFromCookieHeader, utmTagForConsent } from "@/lib/utm";
 import type { Database } from "@/types/database.types";
 
 /**
@@ -61,36 +55,23 @@ export function hasGoogleVerifiedAddress(
 }
 
 /**
- * The five `profiles.utm_*` columns a completion may write, each only if present.
- * Named by the query params because the columns are: one vocabulary from the
- * link to the row.
- */
-export type UtmProfileColumns = Partial<
-  Record<(typeof UTM_QUERY_PARAMS)[UtmField], string>
->;
-
-/**
- * The attribution columns for the account's one and only UTM write, from the
- * attribution cookie this request carried.
+ * The five `profiles.utm_*` columns for the account's one and only UTM write,
+ * from the attribution cookie this request carried: the tag whole, or nothing
+ * to write, which leaves the five NULLs the row was created with.
  *
  * **Consent-gated exactly as signup metadata is**, through the one exported
  * gate, read off the same `Cookie` header: counsel reads the landing
  * link's UTM parameters as tracking under the marketing purpose, so without a
- * stored marketing grant every key is omitted and the columns stay NULL. The
- * columns are write-once and a provider-created row arrives with them NULL, so
- * this is their first write, not an overwrite.
+ * stored marketing grant there is no tag. The columns are write-once and a
+ * provider-created row arrives with them NULL, so this is their first write,
+ * not an overwrite.
  */
-export function utmProfileColumns(request: Request): UtmProfileColumns {
+export function utmProfileColumns(request: Request): ReturnType<typeof utmFirstWrite> {
   const cookieHeader = request.headers.get("cookie");
-  const metadata = utmMetadataForConsent(
-    parseConsentCookieHeader(cookieHeader),
-    utmFromCookieHeader(cookieHeader),
+  return utmFirstWrite(
+    utmTagForConsent(
+      parseConsentCookieHeader(cookieHeader),
+      utmFromCookieHeader(cookieHeader),
+    ),
   );
-  // The gate omits a key that did not survive, so presence is the test.
-  const columns: UtmProfileColumns = {};
-  for (const field of UTM_FIELDS) {
-    const column = UTM_QUERY_PARAMS[field];
-    if (Object.hasOwn(metadata, column)) columns[column] = metadata[column];
-  }
-  return columns;
 }

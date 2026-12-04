@@ -2657,7 +2657,7 @@ describe("POST /api/checkout/products/create — the seat answers", () => {
       for (const key of UTM_ARGS) expect(rpcArgs()).not.toHaveProperty(key);
     });
 
-    it("drops a field the sanitiser refuses and keeps the rest", async () => {
+    it("empties a part the sanitiser refuses and keeps the rest, the tag whole", async () => {
       freeSeat();
       await POST(
         requestWith(
@@ -2668,8 +2668,13 @@ describe("POST /api/checkout/products/create — the seat answers", () => {
           })}`,
         ),
       );
-      expect(rpcArgs()).not.toHaveProperty("p_utm_source");
-      expect(rpcArgs().p_utm_campaign).toBe("lynx-summer-a");
+      expect(rpcArgs()).toMatchObject({
+        p_utm_source: "",
+        p_utm_medium: "",
+        p_utm_campaign: "lynx-summer-a",
+        p_utm_content: "",
+        p_utm_term: "",
+      });
     });
 
     it("strips a utm field an old bundle still posts, rather than refusing the booking", async () => {
@@ -2681,7 +2686,8 @@ describe("POST /api/checkout/products/create — the seat answers", () => {
         ),
       );
       expect(res.status).toBe(200);
-      for (const key of UTM_ARGS) expect(rpcArgs()).not.toHaveProperty(key);
+      // Consented with no cookie tag: a tag of five empty parts, never the body's.
+      for (const key of UTM_ARGS) expect(rpcArgs()[key]).toBe("");
     });
   });
 

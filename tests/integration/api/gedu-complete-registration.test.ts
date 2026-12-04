@@ -291,13 +291,14 @@ describe("POST /api/gedu/complete-registration", () => {
     });
 
     const row = profileRow();
+    // The tag whole: the parts the link did not carry are empty, not absent.
     expect(row).toMatchObject({
       utm_source: "recruit",
+      utm_medium: "",
       utm_campaign: "gedu-autumn",
+      utm_content: "",
       utm_term: "game educator",
     });
-    expect(row).not.toHaveProperty("utm_medium");
-    expect(row).not.toHaveProperty("utm_content");
     expect(typeof row.email_verified_at).toBe("string");
     // register_gedu stamps it inside the promotion's transaction.
     expect(row).not.toHaveProperty("registration_completed_at");

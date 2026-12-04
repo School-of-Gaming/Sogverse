@@ -8,7 +8,7 @@ import { ROUTES } from "@/lib/constants/routes";
 import { resolveTranslation } from "@/lib/i18n/resolve-translation";
 import type { KlaviyoEvent, KlaviyoPropertyValue } from "@/lib/klaviyo";
 import { isProductionDeployment } from "@/lib/seo/deployment";
-import { UTM_FIELDS, UTM_QUERY_PARAMS, type UtmField } from "@/lib/utm";
+import { UTM_FIELDS, utmTagFromColumns, type UtmField, type UtmTag } from "@/lib/utm";
 import type {
   KlaviyoEventRow,
   KlaviyoParentSnapshot,
@@ -203,6 +203,30 @@ export const ACCOUNT_REGISTRATION_CUSTOM_SOURCE = "Sogverse account registration
 /** The source Klaviyo records on the consent a yes to a product's mailing ask gives. */
 export const PRODUCT_SIGNUP_CUSTOM_SOURCE = "Sogverse product sign-up";
 
+/**
+ * The source Klaviyo records when a subscribed parent's consent is carried to
+ * the new address their profile moved to: Klaviyo keeps consent with the
+ * address, so the move alone would leave them never subscribed.
+ */
+export const ADDRESS_CHANGE_CUSTOM_SOURCE = "Sogverse address change";
+
+/**
+ * A UTM tag under one set of property names, whole or absent like the tag
+ * itself: five `null`s for no tag, and five strings for one, `""` for a part
+ * the link did not carry. Klaviyo keeps a `""` as `""`, so a segment can tell a
+ * visitor who arrived untagged from one whose tag was never captured.
+ */
+function utmPropertyValues(
+  names: Readonly<Record<UtmField, string>>,
+  tag: UtmTag | null,
+): KlaviyoProperties {
+  const properties: KlaviyoProperties = {};
+  for (const field of UTM_FIELDS) {
+    properties[names[field]] = tag?.[field] ?? null;
+  }
+  return properties;
+}
+
 // ---------------------------------------------------------------- profile
 
 /** The profile a parent's snapshot makes: Klaviyo's own attributes, and ours. */
@@ -278,10 +302,7 @@ export function klaviyoProfileFor(snapshot: KlaviyoParentSnapshot): ParentProfil
   const locale = nameLocale(snapshot);
   const held = heldSeats(snapshot);
 
-  const utm: KlaviyoProperties = {};
-  for (const field of UTM_FIELDS) {
-    utm[PROFILE_PROPERTIES.utm[field]] = attribution[`utm_${field}`];
-  }
+  const utm = utmPropertyValues(PROFILE_PROPERTIES.utm, utmTagFromColumns(attribution));
 
   const totalPaid: KlaviyoProperties = {};
   for (const currency of SUPPORTED_CURRENCIES) {
@@ -390,11 +411,7 @@ function seatProperties(
 function utmProperties(
   properties: Extract<KlaviyoEventRow, { kind: "enrolled" | "waitlisted" }>["properties"],
 ): KlaviyoProperties {
-  const utm: KlaviyoProperties = {};
-  for (const field of UTM_FIELDS) {
-    utm[EVENT_PROPERTIES.utm[field]] = properties[`utm_${field}`];
-  }
-  return utm;
+  return utmPropertyValues(EVENT_PROPERTIES.utm, utmTagFromColumns(properties));
 }
 
 /**
@@ -505,19 +522,17 @@ export function subscriptionSourceOnSend(
 
 /**
  * The properties a newsletter sign-up writes: the landing page's id, and the
- * visit's UTM values as the consent-gated metadata builder returned them
- * (keyed by their query-parameter names).
+ * visit's UTM tag as the consent gate built it. A sign-up whose visitor gave no
+ * marketing cookie consent has no tag and writes none of the five, so a tag an
+ * earlier sign-up recorded stands (owner ruling). One that consented but
+ * arrived untagged writes five `""`s, replacing an earlier tag: this visit's
+ * own answer is that it came untagged.
  */
-export function newsletterProperties(
-  pageId: string,
-  utmMetadata: Readonly<Partial<Record<string, string>>>,
-): Record<string, string> {
-  const properties: Record<string, string> = { [NEWSLETTER_PROPERTIES.page]: pageId };
-  for (const field of UTM_FIELDS) {
-    const value = utmMetadata[UTM_QUERY_PARAMS[field]];
-    if (value !== undefined) properties[NEWSLETTER_PROPERTIES.utm[field]] = value;
-  }
-  return properties;
+export function newsletterProperties(pageId: string, tag: UtmTag | null): KlaviyoProperties {
+  return {
+    [NEWSLETTER_PROPERTIES.page]: pageId,
+    ...(tag === null ? {} : utmPropertyValues(NEWSLETTER_PROPERTIES.utm, tag)),
+  };
 }
 
 /**

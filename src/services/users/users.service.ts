@@ -12,6 +12,7 @@ import {
 } from "@/lib/api/json-response";
 import {
   adminGameAccountWriteResult,
+  adminKlaviyoProfileId,
   adminUserEmailWriteResult,
   userListEntry,
   USER_LIST_ENTRY_COLUMNS,
@@ -234,6 +235,19 @@ export class UsersService {
 
     if (error) throw error;
     return data;
+  }
+
+  /**
+   * The Klaviyo profile id a parent is bound to, for the admin user page's
+   * link to it, or null while the sync has not bound them — reading it files a
+   * registered parent found unbound for the sync that binds them. Admins only.
+   */
+  async getKlaviyoProfileId(customerId: string): Promise<string | null> {
+    const { data, error } = await this.supabase.rpc("get_admin_klaviyo_profile_id", {
+      p_customer_id: customerId,
+    });
+    if (error) throw error;
+    return adminKlaviyoProfileId.parse(data);
   }
 
   async updateProfile(userId: string, updates: ProfileUpdate): Promise<Profile> {

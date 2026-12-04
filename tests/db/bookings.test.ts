@@ -97,6 +97,39 @@ describe("bookings", () => {
     await deleteTestProducts(admin, ALL_PRODUCTS);
   });
 
+  /**
+   * A whole UTM tag as the RPCs take it: the routes send all five parts or
+   * none, '' for a part the visit did not carry.
+   */
+  function tagArgs(parts: { p_utm_source?: string; p_utm_campaign?: string }) {
+    return {
+      p_utm_source: "",
+      p_utm_medium: "",
+      p_utm_campaign: "",
+      p_utm_content: "",
+      p_utm_term: "",
+      ...parts,
+    };
+  }
+
+  /** A booking's tag when none was sent. */
+  const NO_TAG = {
+    utm_source: null,
+    utm_medium: null,
+    utm_campaign: null,
+    utm_content: null,
+    utm_term: null,
+  };
+
+  /** A booking's tag when only its source was sent, made whole. */
+  const LYNX_MADE_WHOLE = {
+    utm_source: "lynx",
+    utm_medium: "",
+    utm_campaign: "",
+    utm_content: "",
+    utm_term: "",
+  };
+
   function book(
     productId: string,
     shape: string,
@@ -164,7 +197,7 @@ describe("bookings", () => {
       "writes a pending %s booking and no seat",
       async (shape) => {
         const { data, error } = await book(PAID_CLUB, shape, {
-          p_utm_source: "lynx",
+          ...tagArgs({ p_utm_source: "lynx" }),
           p_school_of_gaming_marketing_opt_in: true,
         });
         expect(error).toBeNull();
@@ -179,6 +212,10 @@ describe("bookings", () => {
           purchase_shape: shape,
           currency: "eur",
           utm_source: "lynx",
+          utm_medium: "",
+          utm_campaign: "",
+          utm_content: "",
+          utm_term: "",
           school_of_gaming_marketing_opt_in: true,
           stripe_checkout_session_id: null,
           settled_at: null,
@@ -191,9 +228,7 @@ describe("bookings", () => {
       [FREE_CLUB, "free", "free_active"],
       [MUNI_CLUB, "external", "external_active"],
     ])("settles a no-charge booking on the spot (%s)", async (productId, shape, kind) => {
-      const { data, error } = await book(productId, shape, {
-        p_utm_campaign: "autumn",
-      });
+      const { data, error } = await book(productId, shape, tagArgs({ p_utm_campaign: "autumn" }));
       expect(error).toBeNull();
       expect(data).toMatchObject({ kind });
       const seatId = seatResult.parse(data).participation_id;
@@ -207,6 +242,24 @@ describe("bookings", () => {
         stripe_checkout_session_id: null,
       });
       expect((await readBooking(seat.booking_id!)).settled_at).not.toBeNull();
+    });
+
+    // A tag is whole or absent (chk_bookings_utm_whole_or_absent): no tag is
+    // five NULLs, and part of one — a route that sends a part the link did
+    // not carry as NULL — is stored whole, '' for each part not sent.
+    it("stores no tag as five NULLs, and part of one whole", async () => {
+      const { data, error } = await book(PAID_CLUB, "single_payment");
+      expect(error).toBeNull();
+      expect(await readBooking(pendingResult.parse(data).booking_id)).toMatchObject(NO_TAG);
+
+      const partial = await book(PAID_CLUB, "single_payment", {
+        p_utm_source: "lynx",
+        p_utm_term: "",
+      });
+      expect(partial.error).toBeNull();
+      expect(await readBooking(pendingResult.parse(partial.data).booking_id)).toMatchObject(
+        LYNX_MADE_WHOLE,
+      );
     });
 
     it("leaves the seat count where it was while a booking is pending", async () => {
@@ -407,7 +460,9 @@ describe("bookings", () => {
   });
 
   describe("a waitlist join", () => {
-    function join(answers: { p_utm_source?: string; p_school_of_gaming_marketing_opt_in?: boolean } = {}) {
+    function join(
+      answers: Partial<Database["public"]["Functions"]["join_product_waitlist"]["Args"]> = {},
+    ) {
       return customer.rpc("join_product_waitlist", {
         p_product_id: WAITLIST_CLUB,
         p_participant_id: TEST_IDS.GAMER,
@@ -417,7 +472,7 @@ describe("bookings", () => {
 
     it("writes a settled booking with no shape or currency, and links the seat", async () => {
       const { error } = await join({
-        p_utm_source: "lynx",
+        ...tagArgs({ p_utm_source: "lynx" }),
         p_school_of_gaming_marketing_opt_in: false,
       });
       expect(error).toBeNull();
@@ -433,6 +488,18 @@ describe("bookings", () => {
       });
     });
 
+    it("stores part of a tag whole, and no tag as five NULLs", async () => {
+      const { error } = await join({ p_utm_source: "lynx" });
+      expect(error).toBeNull();
+      const [seat] = await seatsOn(WAITLIST_CLUB);
+      expect(await readBooking(seat.booking_id!)).toMatchObject(LYNX_MADE_WHOLE);
+
+      await eraseParticipations(admin, (q) => q.eq("product_id", WAITLIST_CLUB));
+      expect((await join()).error).toBeNull();
+      const [untagged] = await seatsOn(WAITLIST_CLUB);
+      expect(await readBooking(untagged.booking_id!)).toMatchObject(NO_TAG);
+    });
+
     it("writes nothing on a replay", async () => {
       await join();
       const [seat] = await seatsOn(WAITLIST_CLUB);
@@ -441,7 +508,7 @@ describe("bookings", () => {
         .select("id", { count: "exact", head: true })
         .eq("product_id", WAITLIST_CLUB);
 
-      const replay = await join({ p_utm_source: "lynx" });
+      const replay = await join(tagArgs({ p_utm_source: "lynx" }));
       expect(replay.error).toBeNull();
 
       const after = await admin

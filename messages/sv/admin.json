@@ -1573,11 +1573,16 @@
     "marketing": {
       "title": "Marknadsföring",
       "attribution": "Ursprung",
+      "cookiesDeclined": "Cookies avböjda",
       "preferences": "Inställningar",
       "lynxEducate": "Lynx Educate",
       "granted": "Godkänt",
       "notGranted": "Inte godkänt",
-      "since": "sedan {date}"
+      "since": "sedan {date}",
+      "klaviyo": "Klaviyo",
+      "klaviyoProfile": "Öppna profilen",
+      "klaviyoNotYet": "Ingen profil än",
+      "opensInNewTab": "(öppnas i en ny flik)"
     },
     "photoConsent": {
       "title": "Fotosamtycke",

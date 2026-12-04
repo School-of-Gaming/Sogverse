@@ -1573,11 +1573,16 @@
     "marketing": {
       "title": "Marketing",
       "attribution": "Attribution",
+      "cookiesDeclined": "Cookies refusés",
       "preferences": "Préférences",
       "lynxEducate": "Lynx Educate",
       "granted": "Accordé",
       "notGranted": "Non accordé",
-      "since": "depuis le {date}"
+      "since": "depuis le {date}",
+      "klaviyo": "Klaviyo",
+      "klaviyoProfile": "Ouvrir le profil",
+      "klaviyoNotYet": "Pas encore de profil",
+      "opensInNewTab": "(s’ouvre dans un nouvel onglet)"
     },
     "photoConsent": {
       "title": "Consentement photo",
