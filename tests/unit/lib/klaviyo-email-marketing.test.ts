@@ -221,7 +221,7 @@ describe("Klaviyo email marketing", () => {
       await updateKlaviyoProfile(KL_ID, {
         email: "anna@example.com",
         externalId: "sogverse-id",
-        properties: { sog_env: "staging" },
+        properties: { sog_locale: "fi" },
       }),
     ).toBe("updated");
     const [url, init] = mockFetch.mock.calls[0];
@@ -233,7 +233,7 @@ describe("Klaviyo email marketing", () => {
         attributes: {
           email: "anna@example.com",
           external_id: "sogverse-id",
-          properties: { sog_env: "staging" },
+          properties: { sog_locale: "fi" },
         },
       },
     });

@@ -237,7 +237,6 @@ beforeEach(() => {
   klaviyo.isKlaviyoConfigured.mockReturnValue(true);
   vi.spyOn(console, "error").mockImplementation(() => undefined);
   vi.spyOn(console, "warn").mockImplementation(() => undefined);
-  vi.stubEnv("VERCEL_ENV", "preview");
   vi.stubEnv("KLAVIYO_MARKETING_CONSENT_LIST_ID", "list-consent");
   vi.stubEnv("KLAVIYO_ACCOUNT_LIST_ID", "list-account");
 });
@@ -414,10 +413,9 @@ describe("drainKlaviyoSync: profiles", () => {
     expect(klaviyo.addKlaviyoProfileToList).toHaveBeenCalledWith("list-account", "kl-new-1");
   });
 
-  it.each(["preview", "production"])(
-    "adds a parent to the history lists their seats earn, on %s too",
-    async (vercelEnv) => {
-      vi.stubEnv("VERCEL_ENV", vercelEnv);
+  it(
+    "adds a parent to the history lists their seats earn",
+    async () => {
       vi.stubEnv("KLAVIYO_CLUB_LIST_ID", "list-club");
       const club = {
         id: "p1",
