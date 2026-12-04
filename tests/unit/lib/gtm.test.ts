@@ -108,7 +108,19 @@ const RESET = {
   meta_event: null,
   reddit_event: null,
   reddit_custom_event_name: null,
+  lead_source: null,
+  guide_id: null,
 };
+
+const GUIDE_ID = "c4b3a2d1-e5f6-4a7b-8c9d-1e2f3a4b5c6d";
+
+const GUIDE_LEAD = {
+  event: "generate_lead",
+  event_id: EVENT_ID,
+  page_path: "/discover/espoo-clubs",
+  lead_source: "guide",
+  guide_id: GUIDE_ID,
+} as const satisfies GtmEvent;
 
 let gtm: GtmModule;
 
@@ -289,19 +301,51 @@ describe("what each push carries", () => {
     expect(queue()[index - 1]).toEqual(RESET);
   });
 
+  // The container's model keeps the last value: without the reset, the page
+  // view after a guide claim would still read that guide.
+  it("clears a lead's source and guide before the event after it", () => {
+    gtm.pushAdEvent(session(), GUIDE_LEAD);
+    gtm.reportPageView(session());
+
+    const index = queue().findIndex(
+      (entry) => hasKey(entry, "event") && entry.event === "page_view",
+    );
+    expect(queue()[index - 1]).toMatchObject({
+      lead_source: null,
+      guide_id: null,
+      meta: null,
+    });
+  });
+
+  it("pushes a guide claim with its source and guide for GA4 and as Meta's properties", () => {
+    gtm.pushAdEvent(session(), GUIDE_LEAD);
+
+    expect(events()[0]).toEqual({
+      ...GUIDE_LEAD,
+      meta_event: "Lead",
+      reddit_event: "Lead",
+      meta: { lead_source: "guide", guide_id: GUIDE_ID },
+    });
+  });
+
+  it("pushes a newsletter sign-up with Meta's properties naming no guide", () => {
+    gtm.pushAdEvent(session(), {
+      ...GUIDE_LEAD,
+      lead_source: "newsletter",
+      guide_id: null,
+    });
+
+    expect(events()[0]).toMatchObject({
+      lead_source: "newsletter",
+      guide_id: null,
+      meta: { lead_source: "newsletter" },
+    });
+    expect(events()[0].meta).not.toHaveProperty("guide_id");
+  });
+
   it.each([
     ["sign_up", SIGN_UP, { meta_event: "Lead", reddit_event: "Lead" }],
-    [
-      "generate_lead",
-      {
-        event: "generate_lead",
-        event_id: EVENT_ID,
-        page_path: "/discover/espoo-clubs",
-        lead_source: "guide",
-        guide_id: "c4b3a2d1-e5f6-4a7b-8c9d-1e2f3a4b5c6d",
-      },
-      { meta_event: "Lead", reddit_event: "Lead" },
-    ],
+    ["generate_lead", GUIDE_LEAD, { meta_event: "Lead", reddit_event: "Lead" }],
     [
       "child_added",
       { ...SIGN_UP, event: "child_added" },

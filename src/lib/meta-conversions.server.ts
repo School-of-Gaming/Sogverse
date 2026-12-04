@@ -5,6 +5,7 @@ import { clientIpFrom } from "@/lib/conversion-request.server";
 import {
   isValidPixelId,
   META_CONVERSION_EVENTS,
+  metaLeadDetails,
   type LeadSource,
   type ReportedEnrolmentOutcome,
   type MetaProductDetails,
@@ -290,10 +291,7 @@ function customDataFor(
     case "child_added":
       return conversion.product && unpriced(conversion.product);
     case "lead":
-      return {
-        lead_source: conversion.leadSource,
-        ...(conversion.guideId !== null && { guide_id: conversion.guideId }),
-      };
+      return { ...metaLeadDetails(conversion.leadSource, conversion.guideId) };
     case "enrolment": {
       const { outcome, product } = conversion;
       if (outcome === "waitlisted") return { outcome, ...unpriced(product) };

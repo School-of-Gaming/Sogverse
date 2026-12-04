@@ -37,7 +37,12 @@ import {
   type GtmProductPageEvent,
   type VendorEventNames,
 } from "@/lib/gtm-events";
-import { gtmMetaProduct, type MetaProductDetails } from "@/lib/marketing-events";
+import {
+  gtmMetaProduct,
+  metaLeadDetails,
+  type MetaLeadDetails,
+  type MetaProductDetails,
+} from "@/lib/marketing-events";
 import { normalizeExternalPath } from "@/lib/navigation/locale-path";
 import { sendPageEventTwin } from "@/lib/page-events";
 
@@ -283,15 +288,28 @@ const RESET = {
   meta_event: null,
   reddit_event: null,
   reddit_custom_event_name: null,
+  lead_source: null,
+  guide_id: null,
 } as const;
 
-/** The event as pushed: with its vendor names, and `meta` beside a product. */
+/**
+ * The event as pushed: with its vendor names, and `meta` — the custom
+ * properties the container's Meta tag sends — beside a product or a lead.
+ */
 type PushedEvent = GtmEvent &
-  Partial<VendorEventNames> & { meta?: MetaProductDetails };
+  Partial<VendorEventNames> & { meta?: MetaProductDetails | MetaLeadDetails };
 
+/**
+ * A lead's `meta` is what the server's report of it carries as `custom_data`,
+ * built by the same function: Meta keeps one copy of the pair, often the
+ * browser's, so both have to carry `lead_source`.
+ */
 function withVendorFields(event: GtmEvent): PushedEvent {
   const names = vendorEventNames(event.event);
   const pushed: PushedEvent = { ...event, ...names };
+  if (event.event === GTM_EVENTS.lead) {
+    return { ...pushed, meta: metaLeadDetails(event.lead_source, event.guide_id) };
+  }
   if (!("ecommerce" in event) || event.ecommerce === null) return pushed;
   return { ...pushed, meta: gtmMetaProduct(event.ecommerce) };
 }

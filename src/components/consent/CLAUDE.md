@@ -108,13 +108,13 @@ names and why each).
 |---|---|
 | Loader | consent default, consent update, `gtm.start`, then the script |
 | Parent identity | `user_data`, once per document, before its first event (below) |
-| Reset, before every event | `ecommerce`, `meta`, `meta_event`, `reddit_event`, `reddit_custom_event_name` set to null — the container's model keeps what it was last told |
+| Reset, before every event | `ecommerce`, `meta`, `meta_event`, `reddit_event`, `reddit_custom_event_name`, `lead_source`, `guide_id` set to null — the container's model keeps what it was last told |
 | Every event | `event`, `event_id`, `page_path`, and the vendor names `meta_event` / `reddit_event` (`reddit_custom_event_name` on the one custom event) |
 | `page_view` | every eligible page reached; a re-render is not a view |
 | `view_item` | `ecommerce`, `meta`, `advertised` |
 | `add_to_cart` | `ecommerce`, `meta`, `advertised` — the click into the sign-up flow from a product page, the platforms' checkout start |
 | `sign_up`, `child_added` | `ecommerce` and `meta` only when the server's report names an advertised product, otherwise `ecommerce: null`; no `advertised`, since the server reports every one |
-| `generate_lead` | `lead_source` (`newsletter` or `guide`) and `guide_id` (`null` for the newsletter) — every post a landing page's email form makes that the route accepts, the newsletter sign-up's and a signed-out guide claim's alike; `page_path` is the landing page. Meta's and Reddit's `Lead`, the names `sign_up` also takes |
+| `generate_lead` | `lead_source` (`newsletter` or `guide`) and `guide_id` (`null` for the newsletter), for GA4; `meta` with the same `lead_source` and, for a guide, `guide_id` — what the server's report carries as `custom_data`, so whichever copy Meta keeps has them — every post a landing page's email form makes that the route accepts, the newsletter sign-up's and a signed-out guide claim's alike; `page_path` is the landing page. Meta's and Reddit's `Lead`, the names `sign_up` also takes |
 | `enrolment` | `ecommerce`, `meta`, `advertised`, `outcome` (`enrolled` or `waitlisted`) |
 | `begin_checkout` | as `enrolment`, `outcome: sent_to_checkout` — handed to Stripe; analytics only, no vendor names |
 | `purchase` | `ecommerce` with `transaction_id` (the booking's id, also its `event_id`), and `value`, `currency` and the item's `price` all the amount Stripe charged at checkout; `meta`, `advertised` — from the confirmation page after payment, beside the seat's `enrolment`, only when the server claimed the report and the checkout charged more than nothing (below) |

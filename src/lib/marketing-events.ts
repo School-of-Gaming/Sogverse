@@ -147,6 +147,27 @@ export const REDDIT_CUSTOM_CONVERSION_EVENTS = {
  */
 export type LeadSource = "newsletter" | "guide";
 
+/**
+ * A lead in Meta's custom properties: which offer it was, and the guide's id
+ * where it was one. Built here for the browser's push and the server's report
+ * alike, because Meta keeps whichever copy of the pair it received and a
+ * custom conversion filtering on `lead_source` has to find it in both.
+ */
+export interface MetaLeadDetails {
+  lead_source: LeadSource;
+  guide_id?: string;
+}
+
+export function metaLeadDetails(
+  leadSource: LeadSource,
+  guideId: string | null,
+): MetaLeadDetails {
+  return {
+    lead_source: leadSource,
+    ...(guideId !== null && { guide_id: guideId }),
+  };
+}
+
 /** The three ways a signup attempt can end in something worth reporting. */
 export const ENROLMENT_OUTCOMES = [
   "enrolled",
