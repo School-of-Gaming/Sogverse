@@ -15,10 +15,10 @@ import { localizedLocationName } from "@/lib/locations/localized-name";
 // Three return shapes:
 //   - { kind: "site", site, parent }   in-person or hybrid
 //   - { kind: "muni", name }            online municipality_club
-//   - null                              online non-muni, or join missing
+//   - null                              online non-muni
 //
-// `null` lets the caller fall back to its own copy (e.g. info.online or
-// info.tbd) without having to re-derive the variant.
+// `null` lets the caller fall back to its own copy (info.online) without
+// having to re-derive the variant.
 
 export type ProductLocationDisplay =
   | { kind: "site"; site: string; parent: string | null }
@@ -61,9 +61,11 @@ export function formatProductLocation(
   locale: string,
 ): ProductLocationDisplay | null {
   const loc = product.locations;
-  if (!loc) return null;
-
   if (gamersAttendSite(product.delivery_mode)) {
+    // The embed is typed nullable because the foreign key is; the schema
+    // requires a site of every product gamers attend, and every role may read
+    // locations, so a null here is a broken invariant.
+    if (!loc) throw new Error("An in-person or hybrid product has no location");
     return {
       kind: "site",
       site: localizedLocationName(loc, locale),
@@ -72,6 +74,7 @@ export function formatProductLocation(
   }
 
   if (product.product_type === "municipality_club") {
+    if (!loc) throw new Error("An online municipality club has no location");
     return { kind: "muni", name: localizedLocationName(loc, locale) };
   }
 
@@ -80,32 +83,27 @@ export function formatProductLocation(
 
 /**
  * The one line a surface prints for "where", from that display shape and the
- * two pieces of copy the null case falls back to.
+ * copy the null case falls back to.
  *
  * It lives here rather than beside any one surface because the product pages,
  * the confirmation page and the confirmation mail have to say the same words
  * about the same product — a site with its parent joined by a comma, a
- * municipality on its own, "Online" for an online product with no municipality
- * behind it, and "to be confirmed" for one whose place is not settled. Two copies of that rule would
- * be two answers the first time one of them was corrected.
+ * municipality on its own, and "Online" for an online product with no
+ * municipality behind it. Two copies of that rule would be two answers the
+ * first time one of them was corrected.
  *
- * The two fallbacks arrive already translated, in whichever namespace the
- * caller's translator reaches, because this module has none of its own.
+ * The fallback arrives already translated, in whichever namespace the caller's
+ * translator reaches, because this module has none of its own.
  */
 export function renderProductLocationLine({
   location,
-  deliveryMode,
   online,
-  tbd,
 }: {
   location: ProductLocationDisplay | null;
-  deliveryMode: DeliveryMode;
   /** Already-translated "Online". */
   online: string;
-  /** Already-translated "To be confirmed". */
-  tbd: string;
 }): string {
-  if (!location) return gamersAttendSite(deliveryMode) ? tbd : online;
+  if (!location) return online;
   switch (location.kind) {
     case "site":
       return location.parent ? `${location.site}, ${location.parent}` : location.site;

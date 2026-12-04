@@ -22,8 +22,8 @@ import {
 } from "./helpers";
 import { TEST_CREDENTIALS, TEST_IDS } from "./constants";
 import {
-  createScheduleSlot,
   createTestProduct,
+  everyWeekday,
   deleteTestProducts,
 } from "./product-helpers";
 import { seedAssignment } from "./assignment-helpers";
@@ -129,18 +129,20 @@ describe("the session documents carry the plan", () => {
 
     await deleteTestProducts(admin, ALL_PRODUCTS);
 
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: DATED,
       seatCount: null,
       startDate: "2030-01-07",
       endDate: "2030-01-28",
+      slots: [{ weekday: 0, startTime: "10:00", durationMinutes: 60 }],
     });
-    await createScheduleSlot(admin, DATED, { weekday: 0, startTime: "10:00", durationMinutes: 60 });
 
-    await createTestProduct(admin, { id: OPEN, seatCount: null, startDate: OPEN_START });
-    for (let weekday = 0; weekday < 7; weekday++) {
-      await createScheduleSlot(admin, OPEN, { weekday, startTime: "23:00", durationMinutes: 60 });
-    }
+    await createTestProduct({
+      id: OPEN,
+      seatCount: null,
+      startDate: OPEN_START,
+      slots: everyWeekday("23:00", 60),
+    });
 
     const groups = await admin.from("product_groups").insert([
       { id: DATED_GROUP, product_id: DATED, name: "Dated one" },

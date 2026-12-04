@@ -1825,9 +1825,28 @@ export type Database = {
         }
         Relationships: []
       }
+      klaviyo_profile_links: {
+        Row: {
+          created_at: string
+          customer_id: string
+          klaviyo_profile_id: string
+        }
+        Insert: {
+          created_at?: string
+          customer_id: string
+          klaviyo_profile_id: string
+        }
+        Update: {
+          created_at?: string
+          customer_id?: string
+          klaviyo_profile_id?: string
+        }
+        Relationships: []
+      }
       klaviyo_profile_outbox: {
         Row: {
           attempts: number
+          consent_carry_owed: boolean
           customer_id: string
           last_error: string | null
           leased_until: string | null
@@ -1836,6 +1855,7 @@ export type Database = {
         }
         Insert: {
           attempts?: number
+          consent_carry_owed?: boolean
           customer_id: string
           last_error?: string | null
           leased_until?: string | null
@@ -1844,6 +1864,7 @@ export type Database = {
         }
         Update: {
           attempts?: number
+          consent_carry_owed?: boolean
           customer_id?: string
           last_error?: string | null
           leased_until?: string | null
@@ -2045,6 +2066,55 @@ export type Database = {
             columns: ["last_saved_by"]
             isOneToOne: false
             referencedRelation: "user_list_entries"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      leaving_feedback: {
+        Row: {
+          comment: string | null
+          created_at: string
+          given_by: string | null
+          id: string
+          participation_id: string
+          reason: Database["public"]["Enums"]["leaving_reason"] | null
+        }
+        Insert: {
+          comment?: string | null
+          created_at?: string
+          given_by?: string | null
+          id?: string
+          participation_id: string
+          reason?: Database["public"]["Enums"]["leaving_reason"] | null
+        }
+        Update: {
+          comment?: string | null
+          created_at?: string
+          given_by?: string | null
+          id?: string
+          participation_id?: string
+          reason?: Database["public"]["Enums"]["leaving_reason"] | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "leaving_feedback_given_by_fkey"
+            columns: ["given_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "leaving_feedback_given_by_fkey"
+            columns: ["given_by"]
+            isOneToOne: false
+            referencedRelation: "user_list_entries"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "leaving_feedback_participation_id_fkey"
+            columns: ["participation_id"]
+            isOneToOne: false
+            referencedRelation: "participations"
             referencedColumns: ["id"]
           },
         ]
@@ -4696,8 +4766,20 @@ export type Database = {
         Returns: undefined
       }
       assert_self: { Args: { p_user_id: string }; Returns: undefined }
+      bind_klaviyo_profile: {
+        Args: { p_customer_id: string; p_klaviyo_profile_id: string }
+        Returns: string
+      }
       can_edit_team_profile: { Args: { p_user_id: string }; Returns: boolean }
       can_read_product: { Args: { p_product_id: string }; Returns: boolean }
+      cancel_my_enrolment: {
+        Args: {
+          p_comment?: string
+          p_participation_id: string
+          p_reason?: Database["public"]["Enums"]["leaving_reason"]
+        }
+        Returns: Json
+      }
       cancel_session: {
         Args: { p_group_id: string; p_reason?: string; p_session_date: string }
         Returns: Json
@@ -4746,6 +4828,7 @@ export type Database = {
       claim_klaviyo_profile_jobs: {
         Args: { p_customer_ids?: string[]; p_limit: number }
         Returns: {
+          consent_carry_owed: boolean
           customer_id: string
           seq: number
         }[]
@@ -5019,6 +5102,14 @@ export type Database = {
         }
         Returns: Json
       }
+      file_unbound_klaviyo_parents: {
+        Args: { p_customer_ids: string[] }
+        Returns: number
+      }
+      file_unbound_klaviyo_parents_with_due_events: {
+        Args: never
+        Returns: number
+      }
       finish_klaviyo_event_job: {
         Args: { p_error?: string; p_event_id: string }
         Returns: undefined
@@ -5136,6 +5227,10 @@ export type Database = {
         Args: { p_month_start: string }
         Returns: Json
       }
+      get_admin_klaviyo_profile_id: {
+        Args: { p_customer_id: string }
+        Returns: string
+      }
       get_admin_municipality_invoicing: {
         Args: { p_month_start: string }
         Returns: Json
@@ -5217,6 +5312,13 @@ export type Database = {
         Returns: {
           customer_id: string
           snapshot: Json
+        }[]
+      }
+      get_klaviyo_profile_links: {
+        Args: { p_customer_ids: string[] }
+        Returns: {
+          customer_id: string
+          klaviyo_profile_id: string
         }[]
       }
       get_live_substitution_requests_for_discord_user: {
@@ -5698,6 +5800,10 @@ export type Database = {
         }
         Returns: Json
       }
+      record_klaviyo_consent_carry: {
+        Args: { p_customer_id: string }
+        Returns: undefined
+      }
       record_required_consents: {
         Args: {
           p_accepted_by: string
@@ -6084,6 +6190,10 @@ export type Database = {
         Args: { p_approved: boolean; p_user_id: string }
         Returns: undefined
       }
+      settle_klaviyo_consent_carry: {
+        Args: { p_customer_id: string }
+        Returns: undefined
+      }
       submit_help_request: {
         Args: { p_message: string; p_user_id: string }
         Returns: boolean
@@ -6100,6 +6210,10 @@ export type Database = {
       }
       toggle_chat_reaction: {
         Args: { p_code: string; p_message_id: string }
+        Returns: boolean
+      }
+      unbind_klaviyo_profile: {
+        Args: { p_customer_id: string; p_klaviyo_profile_id: string }
         Returns: boolean
       }
       unpublish_landing_page: { Args: { p_id: string }; Returns: string }
@@ -6218,6 +6332,16 @@ export type Database = {
         | "seat_offered"
         | "cancelled"
         | "session"
+      leaving_reason:
+        | "too_expensive"
+        | "schedule_doesnt_fit"
+        | "friends_left"
+        | "gedu_mismatch"
+        | "not_what_we_expected"
+        | "moving_to_another_club"
+        | "technical_problems"
+        | "outgrown"
+        | "other"
       library_article_category:
         | "online_safety"
         | "screen_time"
@@ -6228,7 +6352,10 @@ export type Database = {
       marketing_consent_type: "school_of_gaming" | "lynx_educate"
       notification_channel: "email"
       notification_kind: "session_report_copy"
-      participation_end_reason: "subscription_cancelled" | "admin_removed"
+      participation_end_reason:
+        | "subscription_cancelled"
+        | "admin_removed"
+        | "parent_left"
       participation_status: "active" | "waitlisted" | "ended"
       payment_purpose:
         | "bundle"
@@ -6418,6 +6545,17 @@ export const Constants = {
         "cancelled",
         "session",
       ],
+      leaving_reason: [
+        "too_expensive",
+        "schedule_doesnt_fit",
+        "friends_left",
+        "gedu_mismatch",
+        "not_what_we_expected",
+        "moving_to_another_club",
+        "technical_problems",
+        "outgrown",
+        "other",
+      ],
       library_article_category: [
         "online_safety",
         "screen_time",
@@ -6429,7 +6567,11 @@ export const Constants = {
       marketing_consent_type: ["school_of_gaming", "lynx_educate"],
       notification_channel: ["email"],
       notification_kind: ["session_report_copy"],
-      participation_end_reason: ["subscription_cancelled", "admin_removed"],
+      participation_end_reason: [
+        "subscription_cancelled",
+        "admin_removed",
+        "parent_left",
+      ],
       participation_status: ["active", "waitlisted", "ended"],
       payment_purpose: [
         "bundle",

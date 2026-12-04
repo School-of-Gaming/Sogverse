@@ -89,6 +89,7 @@ function enrollment(
     awaiting: false,
     paymentProblem: false,
     cancellation: null,
+    cancelCase: null,
     scheduleLines: [],
   };
 }
@@ -244,9 +245,9 @@ function translations(name: string): ProductTranslation[] {
 }
 
 /**
- * Where a fixture's plan starts when its product states no start date: well
- * before any seat stamp a case uses, as the database's span reaches back to the
- * day the seat became the family's.
+ * Where a fixture's product starts, and so its plan: well before any seat
+ * stamp a case uses, as the database's span reaches back to the day the seat
+ * became the family's.
  */
 const PLAN_FROM = "2025-10-01";
 
@@ -268,7 +269,7 @@ function sessionRow(
     type: "consumer_club",
     topic: "minecraft_java",
     timezone: PRODUCT_TZ,
-    startDate: null,
+    startDate: PLAN_FROM,
     endDate: null,
     deliveryMode: "online",
     voiceRoom: { mode: "sogverse" },
@@ -281,7 +282,7 @@ function sessionRow(
   const plan = planSessions({
     timezone: product.timezone,
     slots,
-    startDate: product.startDate ?? PLAN_FROM,
+    startDate: product.startDate,
     endDate: product.endDate,
     now: NOW,
   }).map((session) =>
@@ -301,6 +302,7 @@ function sessionRow(
     slots,
     paymentProblem: false,
     subscriptionEndsAt: null,
+    seatPayment: null,
     plan,
     ...rest,
   };
@@ -319,7 +321,7 @@ function waitlistRow(
       type: "consumer_club",
       topic: "fortnite",
       timezone: PRODUCT_TZ,
-      startDate: null,
+      startDate: PLAN_FROM,
       endDate: null,
       deliveryMode: "online",
       voiceRoom: { mode: "sogverse" },
@@ -1266,7 +1268,7 @@ describe("toFamilyEnrollments — the prep window on a row", () => {
     const summary = mapOne({
       sessionRows: [
         sessionRow({
-          product: { type: "camp" },
+          product: { type: "camp", endDate: "2026-02-27" },
           slots: [
             { weekday: 0, startTime: "17:00", durationMinutes: 90 },
             { weekday: 2, startTime: "17:00", durationMinutes: 90 },
@@ -1330,5 +1332,52 @@ describe("toFamilyEnrollments — the prep window on a row", () => {
     const summary = mapOne({ waitlistRows: [waitlistRow()] });
 
     expect(summary.prepWindowEnd).toBeNull();
+  });
+});
+
+describe("toFamilyEnrollments — the cancel case a seat carries", () => {
+  const ACCESS_UNTIL = new Date("2026-03-01T00:00:00.000Z");
+
+  it("follows how money touches the seat", () => {
+    expect(
+      mapOne({ sessionRows: [sessionRow({ seatPayment: "none" })] }).cancelCase,
+    ).toEqual({ kind: "free" });
+    expect(
+      mapOne({ sessionRows: [sessionRow({ seatPayment: "once" })] }).cancelCase,
+    ).toEqual({ kind: "oneOff" });
+    expect(
+      mapOne({ sessionRows: [sessionRow({ seatPayment: "subscription" })] })
+        .cancelCase,
+    ).toEqual({ kind: "monthly" });
+  });
+
+  it("is already cancelled exactly when the card says it will not renew", () => {
+    const summary = mapOne({
+      sessionRows: [
+        sessionRow({
+          seatPayment: "subscription",
+          subscriptionEndsAt: ACCESS_UNTIL,
+        }),
+      ],
+    });
+    expect(summary.cancellation).not.toBeNull();
+    expect(summary.cancelCase).toEqual({ kind: "alreadyCancelled" });
+  });
+
+  it("names none on a gamer's read, an ended seat, or a place in line", () => {
+    expect(
+      mapOne({ sessionRows: [sessionRow({ seatPayment: null })] }).cancelCase,
+    ).toBeNull();
+    expect(
+      mapOne({
+        sessionRows: [
+          sessionRow({
+            seatPayment: "once",
+            endedAt: new Date("2026-02-01T12:00:00.000Z"),
+          }),
+        ],
+      }).cancelCase,
+    ).toBeNull();
+    expect(mapOne({ waitlistRows: [waitlistRow()] }).cancelCase).toBeNull();
   });
 });

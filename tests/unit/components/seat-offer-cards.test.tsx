@@ -242,6 +242,7 @@ function waitlistedEnrollment(
     awaiting: false,
     paymentProblem: false,
     cancellation: null,
+    cancelCase: null,
     scheduleLines: [],
   };
 }

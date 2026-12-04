@@ -205,7 +205,7 @@ describe("invoice_customers", () => {
     // The municipality club points at CUSTOMER_A; the consumer club is the
     // control the CHECK has to refuse. One product cannot be both, because the
     // constraint is keyed on product_type.
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: MUNI_PRODUCT,
       productType: "municipality_club",
       billingMode: "external_contract",
@@ -215,7 +215,7 @@ describe("invoice_customers", () => {
       seatCount: null,
       waitlistEnabled: false,
     });
-    await createTestProduct(admin, { id: CONSUMER_PRODUCT });
+    await createTestProduct({ id: CONSUMER_PRODUCT });
 
     const linked = await admin
       .from("products")

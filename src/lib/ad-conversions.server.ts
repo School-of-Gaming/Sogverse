@@ -2,6 +2,7 @@ import "server-only";
 import type { AdAccount } from "@/lib/ad-identity";
 import type {
   AdvertisedProductDetails,
+  LeadSource,
   PurchasedProductDetails,
   ReportedEnrolmentOutcome,
 } from "@/lib/marketing-events";
@@ -32,6 +33,12 @@ import { reportRedditConversion } from "@/lib/reddit-conversions.server";
  * report are one conversion to each platform. Absent, one is minted here, once
  * for every platform. It is untrusted input and is only ever a dedup key.
  *
+ * A `lead` is an address left on a landing page's email form
+ * (`/api/landing-pages/subscribe`): what the form gave the reader, and the
+ * guide where that was one. It names no product and no person beyond whatever
+ * `account` the session carries — the address typed into the form is not an
+ * account and is never sent.
+ *
  * A `purchase` is a paid seat, reported beside that seat's `enrolment` from
  * the confirmation page the parent lands on after paying
  * (`/api/purchase-events`). Its product always states the amount Stripe
@@ -52,6 +59,13 @@ export type AdConversion =
   | {
       event: "account_created" | "child_added";
       product?: AdvertisedProductDetails;
+      sourcePath: string;
+      eventId?: string;
+    }
+  | {
+      event: "lead";
+      leadSource: LeadSource;
+      guideId: string | null;
       sourcePath: string;
       eventId?: string;
     }
@@ -113,6 +127,14 @@ function forPlatform<Platform extends keyof AdvertisedProductDetails>(
       return {
         event: conversion.event,
         product: conversion.product?.[platform],
+        sourcePath,
+        eventId,
+      };
+    case "lead":
+      return {
+        event: conversion.event,
+        leadSource: conversion.leadSource,
+        guideId: conversion.guideId,
         sourcePath,
         eventId,
       };

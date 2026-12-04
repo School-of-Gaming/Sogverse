@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { SAVED_PRODUCT_SLOTS } from "@/lib/products/format-product-schedule";
 import { Constants } from "@/types";
 import {
   geduFeedSession,
@@ -98,11 +99,11 @@ export const adminProductSessions = z.object({
   product: z.object({
     id: z.string(),
     timezone: z.string(),
-    start_date: z.string().nullable(),
+    start_date: z.string(),
     end_date: z.string().nullable(),
     /** Decides whether there is a building — and so a site panel — at all. */
     delivery_mode: z.enum(Constants.public.Enums.delivery_mode),
-    schedule_slots: z.array(scheduleSlotSummary),
+    schedule_slots: z.array(scheduleSlotSummary).nonempty(SAVED_PRODUCT_SLOTS).readonly(),
   }),
   /** The site, on in-person and hybrid products. `null` on an online one. */
   site: geduFeedSite.nullable(),

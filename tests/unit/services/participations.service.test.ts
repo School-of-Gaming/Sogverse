@@ -135,14 +135,17 @@ describe("ParticipationsService.getMyUpcomingSessions", () => {
         id: "prod-1",
         product_type: "consumer_club",
         timezone: "UTC",
-        start_date: null,
+        start_date: "2026-01-05",
         end_date: null,
         delivery_mode: "online",
         product_translations: [],
-        schedule_slots: [],
+        schedule_slots: [{ weekday: 0, start_time: "16:00:00", duration_minutes: 90 }],
         location: null,
       },
       participant: { first_name: participantFirstName },
+      // A seat taken free: no booking and no subscription behind it.
+      booking: null,
+      subscription: null,
     };
   }
 

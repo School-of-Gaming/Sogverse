@@ -14,6 +14,7 @@ import type { Database, Json } from "./database.types";
 import type { GamerCreation } from "@/services/member-flair/member-flair.contracts";
 import type { GamerBirthMonthYear } from "@/lib/gamer-birth";
 import type { PlannedSession } from "@/lib/planned-sessions";
+import type { ScheduleSlots } from "@/lib/products/format-product-schedule";
 
 // ---------------------------------------------------------------------------
 // Convenience type aliases
@@ -506,6 +507,7 @@ export type { ProductBrowseRow } from "@/services/products/products.service";
 
 // Enums
 export type ParticipationStatus = Database["public"]["Enums"]["participation_status"];
+export type LeavingReason = Database["public"]["Enums"]["leaving_reason"];
 export type PaymentPurpose = Database["public"]["Enums"]["payment_purpose"];
 export type EffectiveProductStatusDB = Database["public"]["Enums"]["effective_product_status"];
 
@@ -620,6 +622,9 @@ export type SubstitutionNotificationState = Database["public"]["Enums"]["substit
 export type KlaviyoProfileOutboxRow = Database["public"]["Tables"]["klaviyo_profile_outbox"]["Row"];
 export type KlaviyoEventOutboxRow = Database["public"]["Tables"]["klaviyo_event_outbox"]["Row"];
 export type KlaviyoEventKind = Database["public"]["Enums"]["klaviyo_event_kind"];
+// Which Klaviyo profile is each parent's, service role only and written through
+// its bind and unbind RPCs.
+export type KlaviyoProfileLinkRow = Database["public"]["Tables"]["klaviyo_profile_links"]["Row"];
 
 // ---------------------------------------------------------------------------
 // products — session records (the gedu session feed)
@@ -903,7 +908,7 @@ export interface GeduAssignedProductShell {
    */
   topic: ProductTopic;
   timezone: string;
-  start_date: string | null;
+  start_date: string;
   end_date: string | null;
   delivery_mode: DeliveryMode;
   /**
@@ -926,7 +931,7 @@ export interface GeduAssignedProductShell {
     /** This locale's join instructions when the mode is `none`, else null. */
     voice_join_instructions: string | null;
   }>;
-  schedule_slots: Array<{
+  schedule_slots: ScheduleSlots<{
     weekday: number;
     start_time: string;
     duration_minutes: number;

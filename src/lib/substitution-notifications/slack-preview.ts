@@ -148,7 +148,7 @@ function sampleSnapshot(
       delivery_mode: "in_person",
       voice_room_mode: "sogverse",
       external_voice_url: null,
-      start_date: null,
+      start_date: "2026-08-10",
       end_date: null,
       site_name: "Sample School",
       translations: [{ locale: "en", name: "Minecraft Club", description: "", voice_join_instructions: null }],

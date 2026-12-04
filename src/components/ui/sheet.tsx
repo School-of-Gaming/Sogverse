@@ -178,6 +178,14 @@ function Sheet({
         "fixed inset-0 z-50",
         open ? "pointer-events-auto" : "pointer-events-none",
       )}
+      // **A closed sheet is still in the page, so it is made inert.** It stays
+      // mounted to slide out, and `pointer-events-none` stops only the mouse:
+      // without this, Tab walks into the controls of a panel that is off
+      // screen, and a dialog closing after a pick made in the sheet hands focus
+      // back to a row nobody can see. Inert takes the panel out of the tab
+      // order and the accessibility tree and makes `focus()` on anything in it
+      // do nothing, so focus falls to the page instead.
+      inert={!open}
       // A sheet is a portal, so a `<form>` inside one submits the form it was
       // *opened from* rather than nothing at all — React dispatches on the tree
       // it rendered. `Dialog` carries the same line, and the paragraph

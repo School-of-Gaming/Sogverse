@@ -1,3 +1,4 @@
+import { requireScheduleSlots } from "@/lib/products/format-product-schedule";
 import { formatInTimeZone, fromZonedTime, toZonedTime } from "date-fns-tz";
 import {
   fixtureNextSlotStart,
@@ -1288,11 +1289,13 @@ function slotsFor(
   slot: SlotTime,
 ): FamilyProductSchedule["schedule_slots"] {
   const weekdays = config.cadence === "weekly" ? [slot.weekday] : [0, 1, 2, 3, 4];
-  return weekdays.map((weekday) => ({
-    weekday,
-    start_time: slot.startTime,
-    duration_minutes: config.durationMinutes,
-  }));
+  return requireScheduleSlots(
+    weekdays.map((weekday) => ({
+      weekday,
+      start_time: slot.startTime,
+      duration_minutes: config.durationMinutes,
+    })),
+  );
 }
 
 /* ------------------------------------------------------------------ */

@@ -56,6 +56,12 @@ import { clickIdFromCookieHeader } from "@/lib/utm";
  * view names the page, its query included; a product view and a checkout
  * start name the product with its price.
  *
+ * **A lead** — an address left on a landing page's email form — goes out as
+ * `LEAD`, the account creation's name, with nothing beside it: Reddit's event
+ * has no field for which offer it was, so the landing page in
+ * `event_source_url` is all that tells it from an account. The address typed
+ * into the form is not sent.
+ *
  * **A child added** goes out as Reddit's custom event `ChildProfileCreated`
  * (`tracking_type` `CUSTOM`) beside the parent's hashes, for every child a
  * parent adds — naming, without a price, the product whose sign-up panel the
@@ -90,6 +96,11 @@ export type RedditConversion =
       eventId: string;
     }
   | {
+      event: "lead";
+      sourcePath: string;
+      eventId: string;
+    }
+  | {
       event: "enrolment";
       outcome: ReportedEnrolmentOutcome;
       product: RedditProductDetails;
@@ -120,6 +131,8 @@ function eventTypeFor(
   switch (conversion.event) {
     case "account_created":
       return { tracking_type: REDDIT_CONVERSION_EVENTS.accountCreated };
+    case "lead":
+      return { tracking_type: REDDIT_CONVERSION_EVENTS.lead };
     case "child_added":
       return {
         tracking_type: "CUSTOM",
@@ -144,14 +157,14 @@ function eventTypeFor(
  * whatever the caller passed — the same rule, for the same reason, as Meta's
  * report. An account creation that did not start from a product page names
  * none, nor does a child added anywhere but an advertised product's sign-up
- * panel, nor a page view. A product view and a checkout start
+ * panel, nor a lead or a page view. A product view and a checkout start
  * carry the price, as the browser's own pushes of them do, and a purchase
  * always carries the amount paid: its type cannot be built without one.
  */
 function productMetadataFor(
   conversion: RedditConversion,
 ): Record<string, unknown> {
-  if (conversion.event === "page_view") return {};
+  if (conversion.event === "page_view" || conversion.event === "lead") return {};
   const { product } = conversion;
   if (!product) return {};
   const unpriced = { item_count: product.itemCount, products: product.products };

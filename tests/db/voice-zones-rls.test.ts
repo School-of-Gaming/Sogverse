@@ -58,7 +58,7 @@ describe("voice_zones + voice_private_zone_occupants RLS", () => {
 
     await deleteTestProducts(admin, ALL_PRODUCTS);
     for (const id of ALL_PRODUCTS) {
-      await createTestProduct(admin, { id, seatCount: 50 });
+      await createTestProduct({ id, seatCount: 50 });
     }
 
     const x = await adminAuth.rpc("apply_group_changes", {

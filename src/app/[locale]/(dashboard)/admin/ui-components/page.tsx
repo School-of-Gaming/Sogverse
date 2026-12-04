@@ -48,6 +48,8 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { CardMenu, type CardMenuItem } from "@/components/ui/card-menu";
+import { BADGE_FRAME } from "@/components/ui/card-corner-badge";
 import { Identicon } from "@/components/ui/identicon";
 import {
   PersonChip,
@@ -2426,6 +2428,100 @@ function SessionPhotosDemo() {
   );
 }
 
+/* ------------------------------------------------------------------ */
+/*  Card menu Demo                                                     */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The `⋯` a card's actions fold into, in each of the rows it sits in. Every one
+ * opens for real — the panel, the locked row and the keyboard are the
+ * component's own — and a row only reports which one was picked.
+ */
+function CardMenuDemo() {
+  const [picked, setPicked] = useState<string | null>(null);
+  const items = (where: string): CardMenuItem[] => [
+    {
+      key: "change-reason",
+      label: "Change the reason",
+      onSelect: () => setPicked(`${where}: Change the reason`),
+    },
+    {
+      key: "restore-session",
+      label: "Restore the session",
+      onSelect: () => setPicked(`${where}: Restore the session`),
+    },
+    {
+      key: "request-substitute",
+      label: "I need a substitute",
+      locked: { hint: "Only the session's own gedu can ask for a substitute." },
+      onSelect: () => setPicked(`${where}: the locked row`),
+    },
+    { key: "already-cancelled", label: "Already cancelled", disabled: true },
+  ];
+
+  /** A family card's top row: the 20px line of the type noun and the `⋯`. */
+  function lineCard(trigger: "line" | "lineUnderCornerBadge") {
+    return (
+      <Card className="overflow-hidden">
+        <CardContent className="space-y-1 p-5">
+          <div className="flex min-h-5 items-center justify-between gap-2">
+            <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+              Club
+            </p>
+            <CardMenu
+              label="More options for Minecraft Club"
+              items={items(trigger)}
+              trigger={trigger}
+              portal
+            />
+          </div>
+          <p className="font-semibold">Minecraft Club</p>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <Section title="Card menu">
+      <div className="grid gap-6 md:grid-cols-3">
+        <SubSection title="Header cluster">
+          <Card>
+            <CardContent className="flex items-center justify-between gap-2 p-4">
+              <p className="font-medium">Tue 14 Jan · 16:00</p>
+              <div className="flex items-center gap-2">
+                <Button size="sm" variant="outline">
+                  Edit
+                </Button>
+                <CardMenu label="Session actions" items={items("cluster")} />
+              </div>
+            </CardContent>
+          </Card>
+        </SubSection>
+        <SubSection title="Line, portalled out of a clipping card">
+          {lineCard("line")}
+        </SubSection>
+        <SubSection title="Line under a corner badge">
+          <div className="relative">
+            {lineCard("lineUnderCornerBadge")}
+            <div
+              aria-hidden
+              className={cn(
+                BADGE_FRAME,
+                "w-7 bg-destructive text-destructive-foreground",
+              )}
+            >
+              <AlertTriangle className="h-4 w-4 shrink-0" />
+            </div>
+          </div>
+        </SubSection>
+      </div>
+      {picked !== null && (
+        <p className="text-sm text-muted-foreground">Picked — {picked}</p>
+      )}
+    </Section>
+  );
+}
+
 export default function AdminUIComponentsPage() {
   return (
     <AdminHub
@@ -3019,6 +3115,8 @@ function StyleGuide() {
       <DialogDemo />
 
       <ConfirmDialogDemo />
+
+      <CardMenuDemo />
 
       <SwitchProfileDialogDemo />
 

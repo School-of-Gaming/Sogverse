@@ -298,7 +298,7 @@ type AdminMockOptions = {
   gamer?: { first_name: string | null } | null;
   /**
    * The product's schedule rows, for the one case that is about the calendar
-   * file. Empty by default — see the note on the read below.
+   * file. One Monday slot by default — see the note on the read below.
    */
   scheduleSlots?: { weekday: number; start_time: string; duration_minutes: number }[];
   /**
@@ -311,7 +311,15 @@ type AdminMockOptions = {
 
 function mockAdmin(opts: AdminMockOptions = {}): void {
   const gamer = opts.gamer ?? { first_name: GAMER_FIRST_NAME };
-  const scheduleSlots = opts.scheduleSlots ?? [];
+  const scheduleSlots = opts.scheduleSlots ?? [
+    { weekday: 0, start_time: "16:00:00", duration_minutes: 60 },
+  ];
+  // The fixtures are all online, so only a municipality club names a place:
+  // the area it serves.
+  const locations =
+    opts.product?.product_type === "municipality_club"
+      ? { name: "Espoo", name_i18n: null, parent: null, site_details: null }
+      : null;
   const gamerContact = opts.gamerContact ?? null;
 
   mockAdminFrom.mockImplementation((table: string) => {
@@ -324,16 +332,14 @@ function mockAdmin(opts: AdminMockOptions = {}): void {
             // second read — the schedule and the site its calendar invitation
             // would be composed from.
             //
-            // **No slots, deliberately.** What this file covers about that mail
-            // is who receives it and in what voice; the calendar it composes for
-            // a product that *has* a schedule is the composer suite's subject,
-            // and a fixture schedule here would put a document nobody asserts on
-            // into every one of these renders.
+            // **One slot, the fewest a saved product has.** What this file
+            // covers about that mail is who receives it and in what voice; the
+            // calendar it composes is the composer suite's subject.
             single: () =>
               Promise.resolve(
                 !columns.includes("product_translations")
                   ? {
-                      data: { schedule_slots: scheduleSlots, locations: null },
+                      data: { schedule_slots: scheduleSlots, locations },
                       error: null,
                     }
                   : opts.product
@@ -2651,7 +2657,7 @@ describe("POST /api/checkout/products/create — the seat answers", () => {
       for (const key of UTM_ARGS) expect(rpcArgs()).not.toHaveProperty(key);
     });
 
-    it("drops a field the sanitiser refuses and keeps the rest", async () => {
+    it("empties a part the sanitiser refuses and keeps the rest, the tag whole", async () => {
       freeSeat();
       await POST(
         requestWith(
@@ -2662,8 +2668,13 @@ describe("POST /api/checkout/products/create — the seat answers", () => {
           })}`,
         ),
       );
-      expect(rpcArgs()).not.toHaveProperty("p_utm_source");
-      expect(rpcArgs().p_utm_campaign).toBe("lynx-summer-a");
+      expect(rpcArgs()).toMatchObject({
+        p_utm_source: "",
+        p_utm_medium: "",
+        p_utm_campaign: "lynx-summer-a",
+        p_utm_content: "",
+        p_utm_term: "",
+      });
     });
 
     it("strips a utm field an old bundle still posts, rather than refusing the booking", async () => {
@@ -2675,7 +2686,8 @@ describe("POST /api/checkout/products/create — the seat answers", () => {
         ),
       );
       expect(res.status).toBe(200);
-      for (const key of UTM_ARGS) expect(rpcArgs()).not.toHaveProperty(key);
+      // Consented with no cookie tag: a tag of five empty parts, never the body's.
+      for (const key of UTM_ARGS) expect(rpcArgs()[key]).toBe("");
     });
   });
 

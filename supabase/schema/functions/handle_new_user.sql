@@ -72,68 +72,77 @@ BEGIN
     END IF;
   END IF;
 
-  -- Sanitise here, in the body, rather than letting the CHECKs decide: a
-  -- malformed value must cost this family nothing at all, so it degrades to
-  -- NULL and the signup succeeds. Trim first, then test the trimmed value —
-  -- and store the trimmed value, so what the CHECK sees is what was tested.
-  -- An absent key arrives NULL, `btrim(NULL)` is NULL, and every comparison
-  -- below is then NULL, so the CASE falls through to ELSE without a special
-  -- case for it.
+  -- The UTM tag is one object, stored whole or not at all
+  -- (profiles_utm_whole_or_absent). The signup metadata carries it as all
+  -- five keys or none: none when the visitor had not accepted marketing
+  -- cookies, all five when they had, a part the link did not carry sent as
+  -- ''. So any part present means a tag was captured, and all five are
+  -- written as strings; none present leaves all five NULL.
+  --
+  -- Each part is sanitised here, in the body, rather than left to the CHECKs:
+  -- a malformed value must cost this family nothing at all, so it degrades to
+  -- '', the tag stays whole, and the signup succeeds. Trim first, then test
+  -- the trimmed value, and store the trimmed value, so what the CHECK sees is
+  -- what was tested. An absent key arrives NULL, `btrim(NULL)` is NULL, and
+  -- every comparison is then NULL, so its CASE falls through to ''.
   utm_source_raw   := NEW.raw_user_meta_data->>'utm_source';
   utm_medium_raw   := NEW.raw_user_meta_data->>'utm_medium';
   utm_campaign_raw := NEW.raw_user_meta_data->>'utm_campaign';
   utm_content_raw  := NEW.raw_user_meta_data->>'utm_content';
   utm_term_raw     := NEW.raw_user_meta_data->>'utm_term';
 
-  utm_source_value := CASE
-    WHEN btrim(utm_source_raw) <> ''
-     AND char_length(btrim(utm_source_raw)) <= 200
-     AND utm_source_raw !~ '[[:cntrl:]]'
-     AND left(btrim(utm_source_raw), 1) NOT IN ('=', '+', '-', '@', chr(9), chr(13))
-      THEN btrim(utm_source_raw)
-    ELSE NULL
-  END;
+  IF num_nonnulls(utm_source_raw, utm_medium_raw, utm_campaign_raw,
+                  utm_content_raw, utm_term_raw) > 0 THEN
+    utm_source_value := CASE
+      WHEN btrim(utm_source_raw) <> ''
+       AND char_length(btrim(utm_source_raw)) <= 200
+       AND utm_source_raw !~ '[[:cntrl:]]'
+       AND left(btrim(utm_source_raw), 1) NOT IN ('=', '+', '-', '@', chr(9), chr(13))
+        THEN btrim(utm_source_raw)
+      ELSE ''
+    END;
 
-  utm_medium_value := CASE
-    WHEN btrim(utm_medium_raw) <> ''
-     AND char_length(btrim(utm_medium_raw)) <= 200
-     AND utm_medium_raw !~ '[[:cntrl:]]'
-     AND left(btrim(utm_medium_raw), 1) NOT IN ('=', '+', '-', '@', chr(9), chr(13))
-      THEN btrim(utm_medium_raw)
-    ELSE NULL
-  END;
+    utm_medium_value := CASE
+      WHEN btrim(utm_medium_raw) <> ''
+       AND char_length(btrim(utm_medium_raw)) <= 200
+       AND utm_medium_raw !~ '[[:cntrl:]]'
+       AND left(btrim(utm_medium_raw), 1) NOT IN ('=', '+', '-', '@', chr(9), chr(13))
+        THEN btrim(utm_medium_raw)
+      ELSE ''
+    END;
 
-  utm_campaign_value := CASE
-    WHEN btrim(utm_campaign_raw) <> ''
-     AND char_length(btrim(utm_campaign_raw)) <= 200
-     AND utm_campaign_raw !~ '[[:cntrl:]]'
-     AND left(btrim(utm_campaign_raw), 1) NOT IN ('=', '+', '-', '@', chr(9), chr(13))
-      THEN btrim(utm_campaign_raw)
-    ELSE NULL
-  END;
+    utm_campaign_value := CASE
+      WHEN btrim(utm_campaign_raw) <> ''
+       AND char_length(btrim(utm_campaign_raw)) <= 200
+       AND utm_campaign_raw !~ '[[:cntrl:]]'
+       AND left(btrim(utm_campaign_raw), 1) NOT IN ('=', '+', '-', '@', chr(9), chr(13))
+        THEN btrim(utm_campaign_raw)
+      ELSE ''
+    END;
 
-  utm_content_value := CASE
-    WHEN btrim(utm_content_raw) <> ''
-     AND char_length(btrim(utm_content_raw)) <= 200
-     AND utm_content_raw !~ '[[:cntrl:]]'
-     AND left(btrim(utm_content_raw), 1) NOT IN ('=', '+', '-', '@', chr(9), chr(13))
-      THEN btrim(utm_content_raw)
-    ELSE NULL
-  END;
+    utm_content_value := CASE
+      WHEN btrim(utm_content_raw) <> ''
+       AND char_length(btrim(utm_content_raw)) <= 200
+       AND utm_content_raw !~ '[[:cntrl:]]'
+       AND left(btrim(utm_content_raw), 1) NOT IN ('=', '+', '-', '@', chr(9), chr(13))
+        THEN btrim(utm_content_raw)
+      ELSE ''
+    END;
 
-  utm_term_value := CASE
-    WHEN btrim(utm_term_raw) <> ''
-     AND char_length(btrim(utm_term_raw)) <= 200
-     AND utm_term_raw !~ '[[:cntrl:]]'
-     AND left(btrim(utm_term_raw), 1) NOT IN ('=', '+', '-', '@', chr(9), chr(13))
-      THEN btrim(utm_term_raw)
-    ELSE NULL
-  END;
+    utm_term_value := CASE
+      WHEN btrim(utm_term_raw) <> ''
+       AND char_length(btrim(utm_term_raw)) <= 200
+       AND utm_term_raw !~ '[[:cntrl:]]'
+       AND left(btrim(utm_term_raw), 1) NOT IN ('=', '+', '-', '@', chr(9), chr(13))
+        THEN btrim(utm_term_raw)
+      ELSE ''
+    END;
+  END IF;
 
-  -- The signup intent, the same way: a kind we do not know, or an id that is
-  -- not a uuid, degrades the pair to NULL rather than failing the signup, and
-  -- the pair is kept whole or not at all. Only the shape is checked here — the
-  -- register route decided the meaning from the row before it sent it.
+  -- The signup intent: a kind we do not know, or an id that is not a uuid,
+  -- degrades the pair to NULL rather than failing the signup, and the pair is
+  -- kept whole or not at all. Only the shape is checked here — the register
+  -- route decided the meaning from the row before it sent it.
   intent_kind_raw := NEW.raw_user_meta_data->>'signup_intent_kind';
   intent_id_raw   := NEW.raw_user_meta_data->>'signup_intent_id';
 

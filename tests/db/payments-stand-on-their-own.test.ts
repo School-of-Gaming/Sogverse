@@ -27,7 +27,7 @@ describe("payments stand on their own", () => {
   const eventIds: string[] = [];
 
   beforeAll(async () => {
-    productId = await createTestProduct(admin);
+    productId = await createTestProduct();
     const paid = await payForBooking(
       admin,
       productId,

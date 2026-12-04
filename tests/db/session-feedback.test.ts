@@ -114,8 +114,8 @@ describe("session_feedback RLS + shape constraints", () => {
     );
 
     await deleteTestProducts(admin, ALL_PRODUCTS);
-    await createTestProduct(admin, { id: PRODUCT_X, seatCount: 50 });
-    await createTestProduct(admin, { id: PRODUCT_Y, seatCount: 50 });
+    await createTestProduct({ id: PRODUCT_X, seatCount: 50 });
+    await createTestProduct({ id: PRODUCT_Y, seatCount: 50 });
 
     const groups = await admin.from("product_groups").insert([
       { id: GROUP_X, product_id: PRODUCT_X, name: "X" },

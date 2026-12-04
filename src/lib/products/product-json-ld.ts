@@ -26,8 +26,8 @@ import type { ProductDetailRow } from "@/services/products/products.service";
  *   result, whose required fields are a name, a start date and a location
  *   (a `Place` with a name and a `PostalAddress`). Dates are what the page
  *   shows: a camp's range is a calendar range and is stated as dates; an event
- *   with a time slot is an instant, stated with the product timezone's offset,
- *   ending its slot's duration later. An online product's location is its own
+ *   is an instant, stated with the product timezone's offset, ending its slot's
+ *   duration later. An online product's location is its own
  *   page, and a hybrid one's is both its site and its page. An in-person one's `Place` is the site the page names, and its
  *   address is the municipality the page names beside it: the site's street
  *   address is staff data the public page never shows, so it is not asserted
@@ -259,13 +259,12 @@ function zonedIso(instant: Date, timeZone: string): string {
 }
 
 /**
- * The dates an `Event` states, as the page shows them: an event with a time
- * slot is an instant and ends its slot's duration later; anything else — a
- * camp's range, an event with no time — is calendar dates.
+ * The dates an `Event` states, as the page shows them: an event is an instant
+ * and ends its slot's duration later; a camp's range is calendar dates.
  */
 function eventDatesOf(product: ProductJsonLdSubject) {
-  const slot = product.schedule_slots.at(0);
-  if (product.product_type === "event" && slot !== undefined) {
+  if (product.product_type === "event") {
+    const slot = product.schedule_slots[0];
     const start = dateTimeInstant(product.start_date, slot.start_time, product.timezone);
     const end = new Date(start.getTime() + slot.duration_minutes * 60_000);
     return {

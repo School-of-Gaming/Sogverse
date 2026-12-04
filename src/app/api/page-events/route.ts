@@ -1,19 +1,16 @@
 import { after } from "next/server";
-import { readAdProfile } from "@/lib/ad-account.server";
+import { trackedSessionAccount } from "@/lib/ad-account.server";
 import {
   reportAdConversion,
   type AdConversion,
 } from "@/lib/ad-conversions.server";
-import { NO_AD_ACCOUNT, type AdAccount } from "@/lib/ad-identity";
 import { reportablePage } from "@/lib/ad-source-page";
-import { roleMayBeTracked } from "@/lib/ad-tracking-scope";
 import { advertisedProductFor } from "@/lib/advertised-product.server";
 import { GTM_EVENTS } from "@/lib/gtm-events";
 import {
   pageEventBody,
   type PageEventBody,
 } from "@/lib/page-events.contracts";
-import { createClient } from "@/lib/supabase/server";
 
 /**
  * POST /api/page-events
@@ -89,34 +86,13 @@ async function reportPageEvent(
   const page = reportablePage(body.pagePath);
   if (page === null) return;
 
-  const account = await trackedAccount();
+  const account = await trackedSessionAccount();
   if (account === null) return;
 
   const conversion = await conversionFor(body, page.internalPath);
   if (conversion === null) return;
 
   await reportAdConversion(request, conversion, account);
-}
-
-/**
- * The account a report from this session may carry: `NO_AD_ACCOUNT` for an
- * anonymous visitor, the parent's own for a signed-in parent — or `null`, and
- * nothing is reported.
- *
- * Read from the session cookie, never the body. Claims that fail to verify are
- * not an anonymous visitor, and a profile that cannot be read throws: the one
- * thing known about either is that it is somebody's account, which may be a
- * child's.
- */
-async function trackedAccount(): Promise<AdAccount | null> {
-  const supabase = await createClient();
-  const { data, error } = await supabase.auth.getClaims();
-  if (error) return null;
-  const userId = data?.claims.sub;
-  if (!userId) return NO_AD_ACCOUNT;
-
-  const { role, account } = await readAdProfile(supabase, userId);
-  return roleMayBeTracked({ signedIn: true, role }) ? account : null;
 }
 
 /**

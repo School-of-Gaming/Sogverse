@@ -110,7 +110,7 @@ function adminRow(id: string, overrides: Record<string, unknown> = {}) {
     billing_mode: "free",
     product_translations: [{ locale: "en", name: `Product ${id.slice(-1)}`, short_description: "" }],
     product_prices: [],
-    schedule_slots: [],
+    schedule_slots: [{ weekday: 1, start_time: "16:00:00", duration_minutes: 90 }],
     locations: null,
     ...overrides,
   };
@@ -122,6 +122,14 @@ const ESPOO = {
   name_i18n: { sv: "Esbo" },
   type: "municipality",
   parent: null,
+};
+
+const SELLO = {
+  id: "d1000000-0000-4000-8000-000000000002",
+  name: "Sello Library",
+  name_i18n: null,
+  type: "site" as const,
+  parent: ESPOO,
 };
 
 const tool = (args: Record<string, unknown> = {}) => callTool(POST, "list_products", args);
@@ -178,6 +186,7 @@ describe("list_products", () => {
           billing_mode: "paid",
           start_date: "2025-06-02",
           end_date: "2025-06-06",
+          locations: SELLO,
           product_prices: [{ currency: "EUR", price_cents: 24900 }],
         }),
         adminRow(MUNI, { product_type: "municipality_club", locations: ESPOO }),
@@ -231,8 +240,15 @@ describe("list_products", () => {
           startDate: "2026-09-01",
           endDate: null,
           timezone: "Europe/Helsinki",
-          slots: [],
-          schedule: { kind: "tbd" },
+          slots: [{ weekday: 1, startTime: "16:00:00", durationMinutes: 90 }],
+          schedule: {
+            kind: "recurring",
+            tzAbbrev: "EET",
+            tzAdjusted: false,
+            groups: [
+              { weekdays: [1], weekdaysLabel: "Tuesday", startTime: "16:00", endTime: "17:30" },
+            ],
+          },
           registrationOpensAt: "2026-08-01T09:00:00+00:00",
           billingMode: "free",
           prices: [],
@@ -322,13 +338,8 @@ describe("list_products", () => {
         adminRow(CAMP, {
           product_type: "camp",
           delivery_mode: "in_person",
-          locations: {
-            id: "d1000000-0000-4000-8000-000000000002",
-            name: "Sello Library",
-            name_i18n: null,
-            type: "site",
-            parent: ESPOO,
-          },
+          end_date: "2026-09-05",
+          locations: SELLO,
         }),
       ],
     });

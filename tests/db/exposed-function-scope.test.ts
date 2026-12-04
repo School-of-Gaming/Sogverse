@@ -102,18 +102,18 @@ describe("self-scoping exposed functions", () => {
       UNLISTED_PRODUCT,
     ]);
 
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: PUBLIC_PRODUCT,
       isVisible: true,
       seatCount: null,
     });
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: ENROLLED_PRODUCT,
       endDate: FINISHED_END,
       isVisible: false,
       seatCount: null,
     });
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: UNLISTED_PRODUCT,
       isVisible: false,
       seatCount: null,

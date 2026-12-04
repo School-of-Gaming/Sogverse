@@ -863,7 +863,7 @@ function ClubRows({ club, locale }: { club: InvoiceClub; locale: string }) {
         </td>
         <td
           className="truncate py-2 pr-2 text-xs text-muted-foreground"
-          title={club.scheduleSummary ?? undefined}
+          title={club.scheduleSummary}
         >
           {club.scheduleSummary}
         </td>

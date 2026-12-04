@@ -30,8 +30,9 @@ const SAFE_REDIRECT_PREFIXES: readonly string[] = [
   `${ROUTES.schools}/`, // /schools/[municipalityName]/[id]
 ];
 
-// A live landing page, whose guide section sends a signed-out reader to
-// register or sign in and back to the page to download the guide. Matched by
+// A live landing page, which a link to register or sign in may name to bring
+// the reader back once they have an account — a call to action an admin
+// writes, or an ad pointed straight at registration. Matched by
 // its exact template rather than by prefix, so the admin-only preview beneath
 // it is not a destination.
 const LANDING_PAGE_TEMPLATE = ROUTES.landingPage("").pathname;

@@ -200,7 +200,8 @@ export const adminDashboardScheduleProduct = z.object({
   product_type: z.enum(Constants.public.Enums.product_type),
   translations: z.array(productName),
   timezone: z.string(),
-  start_date: z.string().nullable(),
+  start_date: z.string(),
+  /** Null only on a consumer club, whose run is open-ended. */
   end_date: z.string().nullable(),
   /** Null is uncapped — not "no seats". */
   seat_count: z.number().nullable(),

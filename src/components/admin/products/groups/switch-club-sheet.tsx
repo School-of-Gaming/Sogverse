@@ -345,15 +345,13 @@ export function SwitchClubSheet({
   // row and again on stage two's summary, for the same reason the facts line
   // below is one function. The location is what tells apart the clubs one
   // organiser runs at the same hour from the same date, so it is never dropped
-  // to fit the facts line; every row carries it, "Online" and "To be confirmed"
-  // included, so the rows keep one height.
+  // to fit the facts line; every row carries it, "Online" included, so the
+  // rows keep one height.
   const locationOf = useMemo(() => {
     return (product: ProductWithDetails): string =>
       renderProductLocationLine({
         location: formatProductLocation(product, uiLocale),
-        deliveryMode: product.delivery_mode,
         online: tFamily("online"),
-        tbd: tFamily("tbd"),
       });
   }, [uiLocale, tFamily]);
 

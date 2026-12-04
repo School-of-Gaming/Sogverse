@@ -19,8 +19,8 @@ import {
 } from "./helpers";
 import { TEST_CREDENTIALS, TEST_IDS } from "./constants";
 import {
-  createScheduleSlot,
   createTestProduct,
+  everyWeekday,
   deleteTestProducts,
 } from "./product-helpers";
 import { seedAssignment } from "./assignment-helpers";
@@ -155,17 +155,19 @@ describe("the session documents carry the holiday breaks", () => {
     await deleteTestProducts(admin, ALL_PRODUCTS);
     await removeCalendars();
 
-    await createTestProduct(admin, {
+    await createTestProduct({
       id: CLUB,
       seatCount: null,
       startDate: "2030-09-02",
       endDate: "2030-12-30",
+      slots: [{ weekday: 0, startTime: "10:00", durationMinutes: 60 }],
     });
-    await createScheduleSlot(admin, CLUB, { weekday: 0, startTime: "10:00", durationMinutes: 60 });
-    await createTestProduct(admin, { id: DAILY, seatCount: null, startDate: utcDayOffset(DB_NOW, -30) });
-    for (let weekday = 0; weekday < 7; weekday++) {
-      await createScheduleSlot(admin, DAILY, { weekday, startTime: "10:00", durationMinutes: 60 });
-    }
+    await createTestProduct({
+      id: DAILY,
+      seatCount: null,
+      startDate: utcDayOffset(DB_NOW, -30),
+      slots: everyWeekday("10:00", 60),
+    });
 
     const groups = await admin.from("product_groups").insert([
       { id: CLUB_GROUP, product_id: CLUB, name: "Holiday documents cohort" },

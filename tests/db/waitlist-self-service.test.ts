@@ -62,7 +62,7 @@ describe("waitlist — self-service positions + leave", () => {
 
     await deleteTestProducts(admin, [PRODUCT_A, PRODUCT_B]);
     for (const id of [PRODUCT_A, PRODUCT_B]) {
-      await createTestProduct(admin, {
+      await createTestProduct({
         id,
         productType: "municipality_club",
         billingMode: "external_contract",

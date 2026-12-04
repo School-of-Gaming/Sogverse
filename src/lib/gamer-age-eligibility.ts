@@ -78,8 +78,8 @@ export interface GamerAgeEligibilityInput {
   birth: GamerBirthMonthYear;
   /** Today as a calendar date in the viewer's zone, `YYYY-MM-DD`. */
   today: string;
-  /** `products.start_date`, `YYYY-MM-DD`, or null on an open-ended product. */
-  startDate: string | null;
+  /** `products.start_date`, `YYYY-MM-DD`. */
+  startDate: string;
 }
 
 export function gamerAgeFit({
@@ -98,8 +98,7 @@ export function gamerAgeFit({
     // The later of today and the start date. Both are bare `YYYY-MM-DD`
     // strings, which compare lexicographically exactly as they compare as
     // dates — no parsing, and so no zone to get wrong.
-    const reference =
-      startDate !== null && startDate > today ? startDate : today;
+    const reference = startDate > today ? startDate : today;
     // The oldest they could be: born on the 1st of the birth month, which is
     // the age `ageOnDate` states. One age, read once, against both limits on
     // this side.

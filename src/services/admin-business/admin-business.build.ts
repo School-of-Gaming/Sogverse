@@ -97,7 +97,6 @@ export type BusinessPaymentRow = Pick<
 export interface MunicipalityMonthTotal {
   month: string;
   totalCents: number;
-  clubsWithoutFee: number;
 }
 
 export type BusinessAssignmentRow = Pick<GeduGroupAssignment, "gedu_id" | "group_id" | "product_id">;
@@ -232,8 +231,6 @@ export interface RevenueMonth {
   municipalityCents: number;
   /** Every band summed; null exactly when the payment bands are. */
   totalCents: number | null;
-  /** Clubs that page leaves out of that total for having no fee. */
-  municipalityClubsWithoutFee: number;
 }
 
 export interface BusinessRevenue {
@@ -641,7 +638,6 @@ function revenueOf(
         totalCents: recorded
           ? sumCents([subscriptionCents, campsAndEventsCents, unattributedCents, muni.totalCents])
           : null,
-        municipalityClubsWithoutFee: muni.clubsWithoutFee,
       };
     }),
     paymentsBeginMonth,

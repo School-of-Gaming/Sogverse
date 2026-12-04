@@ -216,3 +216,24 @@ describe("a sheet's header", () => {
     expect(within(closeGroup).queryByRole("heading")).toBeNull();
   });
 });
+
+describe("a closed sheet", () => {
+  // A closed sheet stays mounted, off screen, so it can slide back out. Its
+  // controls must not be reachable while nobody can see them: not by Tab, and
+  // not by a dialog handing focus back to a row picked in it before it closed.
+  it("is inert while closed and not while open", () => {
+    const { rerender } = render(
+      <Sheet open={false} onOpenChange={noop}>
+        <button type="button">Pick</button>
+      </Sheet>,
+    );
+    expect(screen.getByText("Pick").closest("[inert]")).not.toBeNull();
+
+    rerender(
+      <Sheet open onOpenChange={noop}>
+        <button type="button">Pick</button>
+      </Sheet>,
+    );
+    expect(screen.getByText("Pick").closest("[inert]")).toBeNull();
+  });
+});

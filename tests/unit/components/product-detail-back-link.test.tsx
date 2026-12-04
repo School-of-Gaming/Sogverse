@@ -174,9 +174,16 @@ describe("the municipality back link on a club detail page", () => {
   });
 
   it("falls back to the sibling listing when the club resolves to no municipality", () => {
+    // Anchored to a region, so it sits in no municipality.
     const { container } = renderBody("muni-empty", {
       municipalitySlug: "espoo",
-      locations: null,
+      locations: {
+        id: "5b2e8c1d-3f4a-4e6b-9c7d-1a2b3c4d5e6f",
+        name: "Uusimaa",
+        name_i18n: null,
+        type: "region",
+        parent: null,
+      },
     });
     // Label and destination both fall back: an empty "{name} Clubs" is not an
     // option, and the generic label pointed at one municipality's listing would

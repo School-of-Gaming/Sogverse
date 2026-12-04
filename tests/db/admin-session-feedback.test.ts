@@ -12,7 +12,7 @@ import {
   uniqueSuffix,
 } from "./helpers";
 import { TEST_IDS, TEST_CREDENTIALS } from "./constants";
-import { deleteTestProducts } from "./product-helpers";
+import { createTestProduct, deleteTestProducts } from "./product-helpers";
 import { seedAssignments } from "./assignment-helpers";
 
 /**
@@ -129,24 +129,14 @@ describe("get_admin_session_feedback", () => {
     await admin.from("gedu_group_assignments").delete().eq("group_id", GROUP);
     await deleteTestProducts(admin, [PRODUCT]);
 
-    const product = await admin.from("products").insert({
+    await createTestProduct({
       id: PRODUCT,
-      topic: "minecraft_java",
-      product_type: "consumer_club",
-      billing_mode: "paid",
-      seat_count: 10,
-      start_date: "2025-01-01",
-      registration_opens_at: "2024-12-01T00:00:00Z",
+      seatCount: 10,
+      startDate: "2025-01-01",
+      registrationOpensAt: "2024-12-01T00:00:00Z",
       timezone: TIMEZONE,
-      delivery_mode: "online",
-      is_visible: false,
-      for_gamers: true,
-      min_age: 8,
-      max_age: 18,
-      spoken_language_code: "en",
-      created_by: TEST_IDS.ADMIN,
+      isVisible: false,
     });
-    if (product.error) throw new Error(`seed product failed: ${product.error.message}`);
 
     const names = await admin.from("product_translations").insert([
       { product_id: PRODUCT, locale: "en", name: "Feedback Club", short_description: "x" },

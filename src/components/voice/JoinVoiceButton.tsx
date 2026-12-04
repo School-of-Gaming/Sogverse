@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useState } from "react";
 import { usePathname } from "next/navigation";
 import { AudioLines, ExternalLink, Info, Lock } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
@@ -236,7 +236,6 @@ function JoinInstructionsButton({
   const c = useTranslations("common");
   const locale = resolveLocale(useLocale());
   const [open, setOpen] = useState(false);
-  const titleId = useId();
   const text = resolveRequiredTranslation(instructions, locale).text;
 
   return (
@@ -251,9 +250,9 @@ function JoinInstructionsButton({
         {t("howToJoin")}
       </button>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent role="dialog" aria-modal aria-labelledby={titleId}>
+        <DialogContent>
           <DialogHeader>
-            <DialogTitle id={titleId}>{t("howToJoin")}</DialogTitle>
+            <DialogTitle>{t("howToJoin")}</DialogTitle>
           </DialogHeader>
           <p className="mt-4 whitespace-pre-line break-words text-sm">{text}</p>
           <DialogFooter>

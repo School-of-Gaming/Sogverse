@@ -521,8 +521,7 @@ function ProductDetailsCard({
    * Whether each row exists is decided from the product row alone, so a plan
    * read that failed leaves the rows in place with no date in them.
    */
-  const showSessionDates =
-    product.product_type !== "event" && product.schedule_slots.length > 0;
+  const showSessionDates = product.product_type !== "event";
   const showFirstSession = showSessionDates;
   const showLastSession = showSessionDates && product.end_date !== null;
   const formatSessionDate = (session: PlannedSession | undefined) =>
@@ -685,9 +684,7 @@ function ProductDetailsCard({
                 <DetailRow label={t("sections.where")}>
                   {renderProductLocationLine({
                     location,
-                    deliveryMode: product.delivery_mode,
                     online: tFamily("online"),
-                    tbd: tFamily("tbd"),
                   })}
                 </DetailRow>
               )}

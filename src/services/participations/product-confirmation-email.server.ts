@@ -29,6 +29,10 @@ import { localizedLocationName } from "@/lib/locations/localized-name";
 import { plannedSessionRows, type PlannedSession } from "@/lib/planned-sessions";
 import { formatProductLocation } from "@/lib/products/format-product-location";
 import {
+  mapScheduleSlots,
+  requireScheduleSlots,
+} from "@/lib/products/format-product-schedule";
+import {
   holidayBreakLines,
   holidayBreaksSpan,
   productToday,
@@ -334,7 +338,7 @@ async function send({
   // and a spoofed Host would send a family somewhere we do not own.
   const origin = getOrigin(request);
   const site = scheduleResult.data.locations;
-  const slots = scheduleResult.data.schedule_slots;
+  const slots = requireScheduleSlots(scheduleResult.data.schedule_slots);
 
   for (const recipient of recipients) {
     const locale = recipient.locale;
@@ -433,7 +437,8 @@ async function send({
             timezone: product.timezone,
             endDate: product.end_date,
             plannedSessions,
-            slots: slots.map(
+            slots: mapScheduleSlots(
+              slots,
               (slot): InvitationSlot => ({
                 weekday: slot.weekday,
                 // `time without time zone` comes back as `HH:MM:SS`.

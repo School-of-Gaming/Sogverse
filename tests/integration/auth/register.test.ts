@@ -721,10 +721,10 @@ describe("POST /api/auth/register", () => {
     expect(metadata).not.toHaveProperty("utm_campaign");
   });
 
-  it("registers successfully with no key at all when a value is malformed", async () => {
+  it("registers successfully with the part emptied when a value is malformed", async () => {
     // A 400 here would let whoever authored the marketing link break somebody
-    // else's registration. The fields are independent, so the well-formed
-    // campaign beside the refused source still lands.
+    // else's registration. The parts are independent, so the well-formed
+    // campaign beside the refused source still lands, and the tag stays whole.
     const response = await POST(
       registerRequestWithConsent(
         GRANTED,
@@ -736,7 +736,7 @@ describe("POST /api/auth/register", () => {
 
     expect(response.status).toBe(200);
     const metadata = signupMetadata();
-    expect(metadata).not.toHaveProperty("utm_source");
+    expect(metadata.utm_source).toBe("");
     expect(metadata.utm_campaign).toBe("lynx-summer-a");
   });
 
@@ -751,18 +751,21 @@ describe("POST /api/auth/register", () => {
     );
 
     expect(response.status).toBe(200);
-    expect(signupMetadata()).not.toHaveProperty("utm_campaign");
+    expect(signupMetadata().utm_campaign).toBe("");
   });
 
-  it("sends no utm keys at all when the parent arrived without any", async () => {
+  // Marketing cookies accepted is a captured tag, even of nothing: five empty
+  // parts, which the trigger stores as five '' rather than five NULLs.
+  it("sends a tag of five empty parts when the parent arrived without any", async () => {
     await POST(registerRequestWithConsent(GRANTED));
 
-    const metadata = signupMetadata();
-    expect(metadata).not.toHaveProperty("utm_source");
-    expect(metadata).not.toHaveProperty("utm_medium");
-    expect(metadata).not.toHaveProperty("utm_campaign");
-    expect(metadata).not.toHaveProperty("utm_content");
-    expect(metadata).not.toHaveProperty("utm_term");
+    expect(signupMetadata()).toMatchObject({
+      utm_source: "",
+      utm_medium: "",
+      utm_campaign: "",
+      utm_content: "",
+      utm_term: "",
+    });
   });
 
   // -- The registration's marketing answer --

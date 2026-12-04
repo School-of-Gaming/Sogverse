@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { Constants, type Database } from "@/types";
+import type { TablesInsert } from "@/types/database.types";
 import {
   adminSubstitutionRequests,
   anonymousSubstitutionRequestDocument,
@@ -25,7 +26,12 @@ import {
   uniqueSuffix,
 } from "./helpers";
 import { TEST_IDS, TEST_CREDENTIALS } from "./constants";
-import { deleteTestProducts, eraseParticipations } from "./product-helpers";
+import {
+  createTestProduct,
+  deleteTestProducts,
+  eraseParticipations,
+  everyWeekday,
+} from "./product-helpers";
 import { seedAssignment, seedAssignments } from "./assignment-helpers";
 import { productRequiredQualifications } from "@/lib/products/session-requirements";
 
@@ -299,10 +305,10 @@ describe("session substitutions", () => {
       country_code: "FI",
     });
 
-    // Inserted directly rather than through createTestProduct: that helper always
-    // writes an ONLINE product and takes no fee arguments, and this file needs one
-    // of each and the two per-session fees the pool list reports.
-    await admin.from("products").insert([
+    // Every column is written out, so nothing here rests on createTestProduct's
+    // defaults: the file needs one online and one in-person product and the two
+    // per-session fees the pool list reports.
+    const products = [
       {
         id: PRODUCT,
         product_type: "consumer_club",
@@ -399,48 +405,32 @@ describe("session substitutions", () => {
         max_age: 18,
         seat_count: null,
       },
-    ]);
+    ] satisfies (TablesInsert<"products"> & { id: string })[];
+
+    // A slot on every weekday, so `group_session_date_is_writable` accepts any
+    // date in the term and no case has to pick its dates around a calendar.
+    //
+    // The evening clubs' schedules are the whole of what tells them apart: the
+    // one used below runs on every weekday, its twin on every weekday BUT
+    // the one that date falls on — so on that twin the same date names a day
+    // the schedule does not project, which is the orphan case.
+    const orphanedWeekday = weekdayOf(middayDate(2));
+    const slotsOf = (id: string) => {
+      if (id === LATE_PRODUCT) return everyWeekday(LATE_SLOT);
+      if (id === ORPHAN_PRODUCT) {
+        return everyWeekday(LATE_SLOT).filter((slot) => slot.weekday !== orphanedWeekday);
+      }
+      return everyWeekday("10:00");
+    };
+    for (const { id, ...columns } of products) {
+      await createTestProduct({ id, columns, slots: slotsOf(id) });
+    }
 
     await admin
       .from("product_translations")
       .insert([
         { product_id: PRODUCT, locale: "en", name: "Substitution Club", short_description: "x" },
       ]);
-
-    // A slot on every weekday, so `group_session_date_is_writable` accepts any
-    // date in the term and no case has to pick its dates around a calendar.
-    await admin.from("schedule_slots").insert(
-      [0, 1, 2, 3, 4, 5, 6].flatMap((weekday) =>
-        [PRODUCT, SITE_PRODUCT, MUNI_PRODUCT].map((product_id) => ({
-          product_id,
-          weekday,
-          start_time: "10:00",
-          duration_minutes: 60,
-        })),
-      ),
-    );
-
-    // The evening clubs' schedules, and the whole of what tells them apart: the
-    // one used below runs on every weekday, its twin on every weekday BUT
-    // the one that date falls on — so on that twin the same date names a day
-    // the schedule does not project, which is the orphan case.
-    const orphanedWeekday = weekdayOf(middayDate(2));
-    await admin.from("schedule_slots").insert([
-      ...[0, 1, 2, 3, 4, 5, 6].map((weekday) => ({
-        product_id: LATE_PRODUCT,
-        weekday,
-        start_time: LATE_SLOT,
-        duration_minutes: 60,
-      })),
-      ...[0, 1, 2, 3, 4, 5, 6]
-        .filter((weekday) => weekday !== orphanedWeekday)
-        .map((weekday) => ({
-          product_id: ORPHAN_PRODUCT,
-          weekday,
-          start_time: LATE_SLOT,
-          duration_minutes: 60,
-        })),
-    ]);
 
     await admin.from("product_groups").insert([
       { id: GROUP_A, product_id: PRODUCT, name: "Cohort A" },

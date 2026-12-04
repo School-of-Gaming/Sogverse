@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SITE_ORIGIN } from "../../mocks/site-origin";
 import {
+  ADDRESS_CHANGE_CUSTOM_SOURCE,
   EVENT_METRICS,
+  guideClaimEvent,
   klaviyoEventFor,
   klaviyoListsFor,
   klaviyoProfileFor,
@@ -355,8 +357,8 @@ describe("the events", () => {
       utm_source: "meta",
       utm_medium: "paid",
       utm_campaign: "autumn",
-      utm_content: null,
-      utm_term: null,
+      utm_content: "",
+      utm_term: "",
       marketing_opt_in: true,
     },
   } satisfies KlaviyoEventRow;
@@ -391,8 +393,8 @@ describe("the events", () => {
         utm_source: "meta",
         utm_medium: "paid",
         utm_campaign: "autumn",
-        utm_content: null,
-        utm_term: null,
+        utm_content: "",
+        utm_term: "",
         marketing_opt_in: true,
       },
     },
@@ -464,10 +466,10 @@ describe("the events", () => {
           "spoken_language": "string",
           "topic": "string",
           "utm_campaign": "string",
-          "utm_content": "null",
+          "utm_content": "string",
           "utm_medium": "string",
           "utm_source": "string",
-          "utm_term": "null",
+          "utm_term": "string",
         },
         "SV Seat Offered": {
           "product_id": "string",
@@ -494,10 +496,10 @@ describe("the events", () => {
           "product_type": "string",
           "topic": "string",
           "utm_campaign": "string",
-          "utm_content": "null",
+          "utm_content": "string",
           "utm_medium": "string",
           "utm_source": "string",
-          "utm_term": "null",
+          "utm_term": "string",
         },
       }
     `);
@@ -524,10 +526,50 @@ describe("the events", () => {
         utm_source: "meta",
         utm_medium: "paid",
         utm_campaign: "autumn",
-        utm_content: null,
-        utm_term: null,
+        utm_content: "",
+        utm_term: "",
       },
     });
+  });
+
+  // A tag is whole or absent: a booking with none sends five nulls, and a
+  // captured tag sends an empty part as "" rather than clearing it.
+  it("sends a booking's tag whole, or five nulls when none was captured", () => {
+    const untagged = klaviyoEventFor(
+      {
+        ...enrolled,
+        properties: {
+          ...enrolled.properties,
+          utm_source: null,
+          utm_medium: null,
+          utm_campaign: null,
+          utm_content: null,
+          utm_term: null,
+        },
+      },
+      FULL,
+    );
+    expect(untagged.properties).toMatchObject({
+      utm_source: null,
+      utm_medium: null,
+      utm_campaign: null,
+      utm_content: null,
+      utm_term: null,
+    });
+    expect(klaviyoEventFor(enrolled, FULL).properties).toMatchObject({
+      utm_source: "meta",
+      utm_content: "",
+      utm_term: "",
+    });
+  });
+
+  it("refuses a row carrying part of a tag, which the schema rules out", () => {
+    expect(() =>
+      klaviyoEventFor(
+        { ...enrolled, properties: { ...enrolled.properties, utm_term: null } },
+        FULL,
+      ),
+    ).toThrow();
   });
 
   it("links a municipality club's enrolment to its page at the shop address", () => {
@@ -590,6 +632,10 @@ describe("the events", () => {
     expect(subscriptionSourceOnSend(session, answered(true))).toBeNull();
   });
 
+  it("carries a subscribed parent's consent to a new address under its own source", () => {
+    expect(ADDRESS_CHANGE_CUSTOM_SOURCE).toBe("Sogverse address change");
+  });
+
   it("reads a cancellation's reason as an end reason or a move, and nothing else", () => {
     const cancelled = rows.find((row) => row.kind === "cancelled");
     if (cancelled === undefined) throw new Error("fixture has no cancelled row");
@@ -615,14 +661,52 @@ describe("the events", () => {
 });
 
 describe("the newsletter", () => {
-  it("names the page and the visit's UTM values apart from the account's", () => {
+  it("names the page and the visit's UTM tag apart from the account's", () => {
     expect(
-      newsletterProperties("page-id", { utm_source: "meta", utm_term: "roblox" }),
+      newsletterProperties("page-id", {
+        source: "meta",
+        medium: "",
+        campaign: "",
+        content: "",
+        term: "roblox",
+      }),
     ).toMatchInlineSnapshot(`
       {
         "sog_newsletter_page": "page-id",
+        "sog_newsletter_utm_campaign": "",
+        "sog_newsletter_utm_content": "",
+        "sog_newsletter_utm_medium": "",
         "sog_newsletter_utm_source": "meta",
         "sog_newsletter_utm_term": "roblox",
+      }
+    `);
+  });
+
+  it("sends none of the tag when none was captured, so an earlier sign-up's stands", () => {
+    expect(newsletterProperties("page-id", null)).toEqual({ sog_newsletter_page: "page-id" });
+  });
+});
+
+describe("a guide claim", () => {
+  it("names its metric and its properties, keeping the claim's unique id and time", () => {
+    expect(
+      guideClaimEvent({
+        guideId: "guide-id",
+        pageId: "page-id",
+        locale: "fi",
+        uniqueId: "claim-id",
+        time: "2026-12-01T10:00:00.000Z",
+      }),
+    ).toMatchInlineSnapshot(`
+      {
+        "metric": "SV Guide Claimed",
+        "properties": {
+          "guide_id": "guide-id",
+          "locale": "fi",
+          "page_id": "page-id",
+        },
+        "time": "2026-12-01T10:00:00.000Z",
+        "uniqueId": "claim-id",
       }
     `);
   });

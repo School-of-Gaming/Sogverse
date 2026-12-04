@@ -63,17 +63,13 @@ function renderPendingHint(
 // their weekday groups ("Mon, Wed · 09:00–15:00"); events show their single
 // day + time ("Thursday · 18:00–19:30"). The date itself stays on the date
 // chip — this line is purely the day-of-week/time the chip can't convey.
-function scheduleRowLine(schedule: ProductScheduleSummary): string | null {
+function scheduleRowLine(schedule: ProductScheduleSummary): string {
   switch (schedule.kind) {
-    case "tbd":
-      return null;
     case "recurring":
     case "ranged":
-      return joinScheduleGroups(schedule.groups) || null;
+      return joinScheduleGroups(schedule.groups);
     case "single":
-      return schedule.time
-        ? `${schedule.weekday} · ${schedule.time.start}–${schedule.time.end}`
-        : schedule.weekday;
+      return `${schedule.weekday} · ${schedule.time.start}–${schedule.time.end}`;
   }
 }
 
@@ -144,28 +140,24 @@ export function ProductRows({ products, showType }: ProductRowsProps) {
         const missingMunicipalityFee =
           p.product_type === "municipality_club" &&
           p.municipality_fee_cents == null;
-        // A time-bearing event is a date+time instant, so its date renders in
-        // the viewer's zone (may differ from the stored start_date). Every
-        // other dated value here — a camp's date range, a club term date, a
-        // no-time event — is a zoneless calendar date that stays UTC-pinned.
-        const timeBearingEvent =
-          schedule.kind === "single" && schedule.time !== null;
-        const dateChip = timeBearingEvent
+        // An event is a date+time instant, so its date renders in the viewer's
+        // zone (may differ from the stored start_date). Every other dated
+        // value here — a camp's date range, a club term date — is a zoneless
+        // calendar date that stays UTC-pinned.
+        const isEvent = schedule.kind === "single";
+        const dateChip = isEvent
           ? schedule.date
-          : p.start_date
-            ? formatDateRange(p.start_date, p.end_date, uiLocale)
-            : null;
+          : formatDateRange(p.start_date, p.end_date, uiLocale);
         // The ISO week(s) a term or camp runs across, appended to the date
         // chip because Finnish admins plan in week numbers — "kerho alkaa
         // viikolla 34" — and matching a list row against a plan otherwise
         // means counting weeks off a calendar. Only on the calendar-date
-        // branch: the time-bearing event above renders an instant in the
-        // viewer's zone, and an ISO week belongs to a bare date, so numbering
-        // that one would assert a week the stored date may not be in.
-        const weekChip =
-          !timeBearingEvent && p.start_date
-            ? formatProductWeeks(p.start_date, p.end_date, c)
-            : null;
+        // branch: the event above renders an instant in the viewer's zone,
+        // and an ISO week belongs to a bare date, so numbering that one would
+        // assert a week the stored date may not be in.
+        const weekChip = isEvent
+          ? null
+          : formatProductWeeks(p.start_date, p.end_date, c);
         return (
           <Link
             key={p.id}
@@ -216,28 +208,24 @@ export function ProductRows({ products, showType }: ProductRowsProps) {
                       })}
                     </span>
                   )}
-                  {dateChip && (
-                    <span className="inline-flex items-center gap-1">
-                      <Calendar className="h-3 w-3" />
-                      {dateChip}
-                      {/* Appended at the end of the chip's own run, so nothing
-                          already painted moves — and inside the same chip
-                          rather than beside it, because a week number is a
-                          reading of the date it follows, not a fact of its
-                          own. */}
-                      {weekChip && (
-                        <span className="tabular-nums text-muted-foreground">
-                          {` · ${weekChip}`}
-                        </span>
-                      )}
-                    </span>
-                  )}
-                  {scheduleLine && (
-                    <span className="inline-flex items-center gap-1">
-                      <CalendarClock className="h-3 w-3" />
-                      {scheduleLine}
-                    </span>
-                  )}
+                  <span className="inline-flex items-center gap-1">
+                    <Calendar className="h-3 w-3" />
+                    {dateChip}
+                    {/* Appended at the end of the chip's own run, so nothing
+                        already painted moves — and inside the same chip
+                        rather than beside it, because a week number is a
+                        reading of the date it follows, not a fact of its
+                        own. */}
+                    {weekChip && (
+                      <span className="tabular-nums text-muted-foreground">
+                        {` · ${weekChip}`}
+                      </span>
+                    )}
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <CalendarClock className="h-3 w-3" />
+                    {scheduleLine}
+                  </span>
                   {whereLine && (
                     <span className="inline-flex items-center gap-1">
                       <MapPin className="h-3 w-3" />

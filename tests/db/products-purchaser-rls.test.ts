@@ -3,11 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/database.types";
 import { createAdminTestClient, createAuthenticatedClient } from "./helpers";
 import { TEST_IDS, TEST_CREDENTIALS } from "./constants";
-import {
-  createScheduleSlot,
-  createTestProduct,
-  deleteTestProducts,
-} from "./product-helpers";
+import { createTestProduct, deleteTestProducts } from "./product-helpers";
 import { ParticipationsService } from "@/services/participations/participations.service";
 
 /**
@@ -73,8 +69,20 @@ describe("purchaser dashboard: product join shapes on an ended term", () => {
 
     await deleteTestProducts(admin, ALL_PRODUCTS);
 
-    for (const id of ALL_PRODUCTS) {
-      await createTestProduct(admin, { id, endDate: CLOSED_END, seatCount: 10 });
+    // The parent dashboard's `getMyUpcomingSessions("customer")` embeds the
+    // product's schedule slots and translations under the product. The active
+    // product carries both so the detail-join assertion can prove the read
+    // reaches the *children*, not just the product row — an empty slots array
+    // drops the session from the dashboard and an empty translations array
+    // renders a blank product name.
+    await createTestProduct({
+      id: CLOSED_ACTIVE_PRODUCT,
+      endDate: CLOSED_END,
+      seatCount: 10,
+      slots: [{ weekday: 1, startTime: "10:00" }],
+    });
+    for (const id of [CLOSED_WAITLISTED_PRODUCT, ENDED_SEAT_PRODUCT]) {
+      await createTestProduct({ id, endDate: CLOSED_END, seatCount: 10 });
     }
 
     // CUSTOMER's participations, one of each kind the rail renders.
@@ -118,16 +126,6 @@ describe("purchaser dashboard: product join shapes on an ended term", () => {
     });
     if (ended.error) throw ended.error;
 
-    // The parent dashboard's `getMyUpcomingSessions("customer")` embeds the
-    // product's schedule slots and translations under the product. Seed both
-    // on the active product so the detail-join assertion can prove the read
-    // reaches the *children*, not just the product row — an empty slots array
-    // drops the session from the dashboard and an empty translations array
-    // renders a blank product name.
-    await createScheduleSlot(admin, CLOSED_ACTIVE_PRODUCT, {
-      weekday: 1,
-      startTime: "10:00",
-    });
     const trans = await admin.from("product_translations").insert({
       product_id: CLOSED_ACTIVE_PRODUCT,
       locale: "en",

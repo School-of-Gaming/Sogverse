@@ -40,7 +40,7 @@ type FeedArgs = Parameters<typeof buildFamilySessionFeed>[0];
  */
 interface Schedule {
   slots?: { weekday: number; startTime: string; durationMinutes: number }[];
-  startDate?: string | null;
+  startDate?: string;
   endDate?: string | null;
 }
 
@@ -135,10 +135,6 @@ describe("buildFamilySessionFeed — ordering and horizon", () => {
     const emitted = dates(build({ startDate: "2026-03-02" }));
     expect(emitted.at(-1)).toBe("2026-03-02");
     expect(emitted).not.toContain("2026-02-23");
-  });
-
-  it("emits nothing at all for a product with no slots and no rows", () => {
-    expect(build({ slots: [] })).toEqual([]);
   });
 
   it("interleaves a camp's weekday slots into one descending run", () => {

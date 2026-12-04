@@ -1573,11 +1573,16 @@
     "marketing": {
       "title": "ghum",
       "attribution": "He",
+      "cookiesDeclined": "cookie lajQo'",
       "preferences": "chaw’mey",
       "lynxEducate": "Lynx Educate",
       "granted": "chaw’lu’",
       "notGranted": "chaw’be’lu’",
-      "since": "{date}vo’"
+      "since": "{date}vo’",
+      "klaviyo": "Klaviyo",
+      "klaviyoProfile": "De’ poSmoH",
+      "klaviyoNotYet": "wej De’ tu’lu’",
+      "opensInNewTab": "(chu’ DaqDaq poSmoH)"
     },
     "photoConsent": {
       "title": "mIlogh chaw’",
@@ -1746,7 +1751,8 @@
   "feedback": {
     "title": "ja'chuq",
     "sources": {
-      "gamerOnline": "QujwI'pu' ja'chuq, De'wI' ghommey pItlh"
+      "gamerOnline": "QujwI'pu' ja'chuq, De'wI' ghommey pItlh",
+      "parentLeaving": "vavpu' SoSpu' je, mejDI'"
     },
     "empty": "DaH ja'chuq pagh.",
     "loadError": "ja'chuq lI'laHbe'. nIqHom yIchu'qa'.",
@@ -1799,12 +1805,14 @@
       "titles": {
         "product": "Dochmey",
         "gedu": "Gedupu'",
-        "responses": "QujwI'pu'"
+        "responses": "QujwI'pu'",
+        "leaving": "vavpu' SoSpu' je"
       },
       "counts": {
         "product": "{count, plural, one {# Doch} other {# Dochmey}}",
         "gedu": "{count, plural, one {# Gedu} other {# Gedupu’}}",
-        "responses": "{count, plural, one {# jang} other {# jangmey}}"
+        "responses": "{count, plural, one {# jang} other {# jangmey}}",
+        "leaving": "{count, plural, one {# jang} other {# jangmey}}"
       }
     },
     "rows": {
@@ -1850,6 +1858,35 @@
       "filterLabel": "jangmey yIwIv",
       "worthReading": "laDnIS ({count})",
       "all": "Hoch ({count})"
+    },
+    "leaving": {
+      "title": "qatlh mejpu' qorDu'pu'",
+      "columns": {
+        "date": "jaj",
+        "product": "Doch",
+        "who": "'Iv",
+        "reason": "meq",
+        "place": "Dotlh"
+      },
+      "noReason": "meq wIvbe'",
+      "reasons": {
+        "too_expensive": "Huch law'qu'",
+        "schedule_doesnt_fit": "poH QaQbe'",
+        "friends_left": "jupmey mejpu'",
+        "gedu_mismatch": "Gedu Qochpu'",
+        "not_what_we_expected": "pIHbe'pu'",
+        "moving_to_another_club": "latlh ghom ghoS",
+        "technical_problems": "De'wI' Qagh",
+        "outgrown": "tIn law'qu'",
+        "other": "latlh"
+      },
+      "place": {
+        "ended": "rInpu' {date}",
+        "endsOn": "rIn {date}",
+        "ending": "rInlI'",
+        "waitlisted": "loStaH",
+        "held": "taHtaH"
+      }
     }
   },
   "analytics": {
@@ -2008,8 +2045,7 @@
       "noData": "De’ tu’lu’be’",
       "startsFrom": "{month} Daqvo’ Huch qonlu’.",
       "none": "Huch qonlu’be’ wej.",
-      "nonEur": "{count, plural, other {# Huch latlh Huch Segh lajbe’lu’.}}",
-      "clubsWithoutFee": "{count, plural, other {# ghom DIlbe’lu’}}"
+      "nonEur": "{count, plural, other {# Huch latlh Huch Segh lajbe’lu’.}}"
     },
     "families": {
       "heading": "jar Huch nobbogh qorDu’",

@@ -7,6 +7,7 @@ import { MinecraftPasswordResetCard } from "@/components/tools/minecraft-passwor
 import { CreateInstantRoomCard } from "@/components/voice/instant/CreateInstantRoomCard";
 import {
   formatProductSchedule,
+  mapScheduleSlots,
   scheduleCardLines,
 } from "@/lib/products/format-product-schedule";
 import { resolveLocale } from "@/lib/constants/locales";
@@ -219,7 +220,7 @@ function buildDashboardCards(args: {
                   start_date: row.product.startDate,
                   end_date: row.product.endDate,
                   timezone: row.product.timezone,
-                  schedule_slots: row.slots.map((slot) => ({
+                  schedule_slots: mapScheduleSlots(row.slots, (slot) => ({
                     weekday: slot.weekday,
                     start_time: slot.startTime,
                     duration_minutes: slot.durationMinutes,

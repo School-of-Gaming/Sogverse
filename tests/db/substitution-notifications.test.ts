@@ -16,7 +16,7 @@ import {
   uniqueSuffix,
 } from "./helpers";
 import { TEST_CREDENTIALS, TEST_IDS } from "./constants";
-import { deleteTestProducts } from "./product-helpers";
+import { createTestProduct, deleteTestProducts } from "./product-helpers";
 import { seedAssignment } from "./assignment-helpers";
 
 /**
@@ -222,40 +222,26 @@ describe("substitution notifications", () => {
     geduAuth = await createAuthenticatedClient(geduEmail, "testpassword123");
 
     await deleteTestProducts(admin, [PRODUCT]);
-    const { error: productError } = await admin.from("products").insert({
+    await createTestProduct({
       id: PRODUCT,
-      product_type: "consumer_club",
-      billing_mode: "free",
-      topic: "minecraft_java",
-      spoken_language_code: "en",
-      delivery_mode: "online",
-      location_id: null,
-      timezone: "UTC",
-      registration_opens_at: SOME_PAST,
-      is_visible: true,
-      created_by: TEST_IDS.ADMIN,
-      start_date: utcDayOffset(DB_NOW, -30),
-      end_date: utcDayOffset(DB_NOW, 60),
-      min_age: 8,
-      max_age: 18,
-      seat_count: null,
-      primary_gedu_fee_cents: 4500,
+      billingMode: "free",
+      seatCount: null,
+      registrationOpensAt: SOME_PAST,
+      startDate: utcDayOffset(DB_NOW, -30),
+      endDate: utcDayOffset(DB_NOW, 60),
+      slots: [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({ weekday, startTime: "10:00" })),
     });
-    expect(productError).toBeNull();
+    const { error: feeError } = await admin
+      .from("products")
+      .update({ primary_gedu_fee_cents: 4500 })
+      .eq("id", PRODUCT);
+    expect(feeError).toBeNull();
     await admin.from("product_translations").insert({
       product_id: PRODUCT,
       locale: "en",
       name: "Notification Club",
       short_description: "x",
     });
-    await admin.from("schedule_slots").insert(
-      [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({
-        product_id: PRODUCT,
-        weekday,
-        start_time: "10:00",
-        duration_minutes: 60,
-      })),
-    );
     await admin.from("product_groups").insert({ id: GROUP, product_id: PRODUCT, name: "Notify Cohort" });
     await seedAssignment(admin, { groupId: GROUP, geduId: ids.requester, productId: PRODUCT, role: "primary" });
 

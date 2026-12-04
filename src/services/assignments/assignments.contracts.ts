@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { SAVED_PRODUCT_SLOTS } from "@/lib/products/format-product-schedule";
 import { plannedSessionRows } from "@/lib/planned-sessions";
 import {
   voiceJoinInstructionsWireField,
@@ -106,7 +107,7 @@ export const geduAssignedProduct = z.object({
      */
     topic: z.enum(Constants.public.Enums.product_topic),
     timezone: z.string(),
-    start_date: z.string().nullable(),
+    start_date: z.string(),
     end_date: z.string().nullable(),
     delivery_mode: z.enum(Constants.public.Enums.delivery_mode),
     /** How the sessions are joined — `src/lib/products/voice-room.ts`. */
@@ -120,7 +121,7 @@ export const geduAssignedProduct = z.object({
      */
     requires_gamer_creations: z.boolean(),
     translations: z.array(productTranslationSummary),
-    schedule_slots: z.array(scheduleSlotSummary),
+    schedule_slots: z.array(scheduleSlotSummary).nonempty(SAVED_PRODUCT_SLOTS).readonly(),
   }),
   my_group_id: z.string(),
   groups: z.array(

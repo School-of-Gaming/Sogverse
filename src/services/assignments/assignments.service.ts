@@ -1,4 +1,8 @@
 import type { QueryData } from "@supabase/supabase-js";
+import {
+  mapScheduleSlots,
+  type ScheduleSlots,
+} from "@/lib/products/format-product-schedule";
 import type { PlannedSession } from "@/lib/planned-sessions";
 import {
   productVoiceRoom,
@@ -36,10 +40,10 @@ export interface MyAssignedProductSessionRow {
     id: string;
     timezone: string;
     /**
-     * Inclusive start date in product-local calendar (YYYY-MM-DD), or
-     * null for ongoing clubs. The card's schedule line states it.
+     * Inclusive start date in product-local calendar (YYYY-MM-DD). The card's
+     * schedule line states it.
      */
-    startDate: string | null;
+    startDate: string;
     /** Inclusive end date (YYYY-MM-DD), null for ongoing clubs. */
     endDate: string | null;
     /**
@@ -131,7 +135,7 @@ export interface MyAssignedProductSessionRow {
   groupCount: number;
   /** Active participations summed across every group in the product. */
   participantCount: number;
-  slots: Array<{
+  slots: ScheduleSlots<{
     weekday: number;
     startTime: string;
     durationMinutes: number;
@@ -349,7 +353,7 @@ function toMyAssignedProductSessionRow(
     lastSessionDate: row.last_session_date,
     groupCount: row.group_count,
     participantCount: row.participant_count,
-    slots: row.product.schedule_slots.map((s) => ({
+    slots: mapScheduleSlots(row.product.schedule_slots, (s) => ({
       weekday: s.weekday,
       startTime: s.start_time,
       durationMinutes: s.duration_minutes,

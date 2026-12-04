@@ -131,13 +131,12 @@ function pad2(value: number): string {
 export function fixturePlan(args: {
   slots: readonly FixtureSlot[];
   timeZone: string;
-  startDate: string | null;
+  startDate: string;
   endDate: string | null;
   now: Date;
   cancelledDates?: readonly string[];
 }): PlannedSession[] {
   const { slots, timeZone, startDate, endDate, now } = args;
-  if (startDate === null) return [];
   const cancelled = new Set(args.cancelledDates ?? []);
   const yesterday = calendarDate(now, -1, timeZone);
   const first = startDate > yesterday ? startDate : yesterday;

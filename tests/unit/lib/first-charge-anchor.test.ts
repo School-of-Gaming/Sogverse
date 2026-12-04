@@ -72,11 +72,6 @@ describe("firstChargeAnchor", () => {
     }
   });
 
-  it("defers nothing for a club with no start date", () => {
-    expect(firstChargeAnchor(null, HELSINKI, new Date("2027-02-01T09:00:00Z")))
-      .toBeNull();
-  });
-
   it("defers nothing for a club starting today or already running", () => {
     // "Today" is the launch-day club the old form pinned every consumer club
     // to, and it must keep charging at checkout, byte for byte as before. Local

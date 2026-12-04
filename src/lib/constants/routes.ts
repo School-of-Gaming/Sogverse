@@ -514,6 +514,11 @@ export const ROUTES = {
   landingPage: (idOrSlug: string) =>
     ({ pathname: "/discover/[idOrSlug]", params: { idOrSlug } }) as const,
   /**
+   * The string form of a landing page's id address, which resolves in every
+   * locale — for a path stated server-side, such as an advertising report's.
+   */
+  landingPageIdPath: (id: string) => `/discover/${id}`,
+  /**
    * A landing page's saved working copy as a reader would meet it if it were
    * published now — what the admin status page's and the MCP tools' preview
    * links open. Admin-only, gated like the Library article preview.
@@ -760,6 +765,8 @@ export const ROUTES = {
       ({ pathname: ADMIN_FEEDBACK_DETAIL_PATHNAMES[kind], params: { id } }) as const,
     /** Every response, worth reading first. */
     feedbackResponses: "/admin/feedback/responses",
+    /** Why parents cancelled, newest first. */
+    feedbackLeaving: "/admin/feedback/leaving",
     /**
      * The Fennoa customers a municipality club can be invoiced to — the contract
      * parties the CFO's monthly files are addressed to.

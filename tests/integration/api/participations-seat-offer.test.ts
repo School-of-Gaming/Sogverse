@@ -84,7 +84,7 @@ function adminTableStub(table: string) {
               product_type: "municipality_club",
               timezone: "Europe/Helsinki",
               product_translations: [{ locale: "en", name: "Minecraft 101" }],
-              schedule_slots: [],
+              schedule_slots: [{ weekday: 1, start_time: "16:00:00" }],
             },
             error: null,
           }),

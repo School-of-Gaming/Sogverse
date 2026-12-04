@@ -525,7 +525,7 @@ describe("POST /api/gedu/register", () => {
     expectNoUtmKeys();
   });
 
-  it("registers successfully with NULL when a utm value is malformed", async () => {
+  it("registers successfully with the part emptied when a utm value is malformed", async () => {
     const response = await POST(
       registerRequestWithConsent(
         GRANTED,
@@ -535,19 +535,26 @@ describe("POST /api/gedu/register", () => {
     );
 
     // A 400 here would let whoever authored the marketing link break somebody
-    // else's registration. The fields are independent, so the well-formed
-    // campaign beside the refused source still lands.
+    // else's registration. The parts are independent, so the well-formed
+    // campaign beside the refused source still lands, and the tag stays whole.
     expect(response.status).toBe(200);
     const metadata = signupMetadata();
-    expect(metadata).not.toHaveProperty("utm_source");
+    expect(metadata.utm_source).toBe("");
     expect(metadata.utm_campaign).toBe("lynx-summer-a");
   });
 
-  it("sends no utm keys at all when the educator arrived without any", async () => {
+  // Marketing cookies accepted is a captured tag, even of nothing.
+  it("sends a tag of five empty parts when the educator arrived without any", async () => {
     const response = await POST(registerRequestWithConsent(GRANTED, validBody));
 
     expect(response.status).toBe(200);
-    expectNoUtmKeys();
+    expect(signupMetadata()).toMatchObject({
+      utm_source: "",
+      utm_medium: "",
+      utm_campaign: "",
+      utm_content: "",
+      utm_term: "",
+    });
   });
 
   // A tab open across the deploy still posts the tag it held in memory. It must
@@ -561,7 +568,7 @@ describe("POST /api/gedu/register", () => {
     );
 
     expect(response.status).toBe(200);
-    expectNoUtmKeys();
+    expect(signupMetadata().utm_campaign).toBe("");
   });
 
   it("never passes the utm values to the promotion RPC", async () => {

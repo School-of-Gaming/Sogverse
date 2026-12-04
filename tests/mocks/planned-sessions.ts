@@ -12,8 +12,7 @@ import type { PlannedSession } from "@/lib/planned-sessions";
  * read asks for. An open-ended term with no `to` runs `openEndedDays` past
  * `now`'s product-local date — far enough for the eight-session horizon of any
  * weekly or daily schedule, which is what the database's own horizon
- * guarantees. A `null` start plans nothing, exactly as the database answers a
- * span with a missing bound.
+ * guarantees.
  *
  * The database's expansion is the real one and is tested in `tests/db/`; this
  * is a fixture builder, and a test that wants a plan the term does not explain
@@ -27,7 +26,7 @@ export function planSessions(args: {
     startTime: string;
     durationMinutes: number;
   }[];
-  startDate: string | null;
+  startDate: string;
   endDate: string | null;
   from?: string;
   to?: string;
@@ -35,8 +34,6 @@ export function planSessions(args: {
   openEndedDays?: number;
 }): PlannedSession[] {
   const { timezone, slots, startDate, endDate, from, to, now } = args;
-  if (startDate === null || slots.length === 0) return [];
-
   const first = from !== undefined && from > startDate ? from : startDate;
   let last = to ?? endDate;
   if (last === null) {

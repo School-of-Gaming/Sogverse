@@ -107,7 +107,7 @@ describe("every workspace scenario", () => {
         .map((session) => session.date)
         .filter(
           (date) =>
-            (startDate === null || date >= startDate) &&
+            date >= startDate &&
             date <= endDate &&
             !cancelled.has(date),
         );

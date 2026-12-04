@@ -6,5 +6,10 @@
   "error": "Qagh. not bIHev. tugh yInIDqa’.",
   "invalid": "QIn Daq yInuD ’ej yInIDqa’.",
   "successTitle": "bIHevta’",
-  "successBody": "qatlho’! tugh QIn ’aplo’lIjDaq ghoS De’ chu’, Qapla’ Duj rur."
+  "successBody": "qatlho’! tugh QIn ’aplo’lIjDaq ghoS De’ chu’, Qapla’ Duj rur.",
+  "guideConsent": "paq vIneH. noH Quj yejHaD QIn HevmeH vIchaw’. <privacy>pegh ngoQ</privacy> vIlaD.",
+  "guideButton": "paq yISuq",
+  "guideError": "Qagh. paq bItlhapbe’. tugh yInIDqa’.",
+  "guideSuccessTitle": "paq DatlhaptaH",
+  "downloadAgain": "paq yItlhapqa’"
 }

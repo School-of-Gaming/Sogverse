@@ -27,11 +27,10 @@ export interface SeatOfferStaffEmailOptions {
   productName: string;
   /**
    * How to recognise the run being talked about — the weekly schedule sentence,
-   * already formatted, or null on a product with no slots. An admin reading
-   * this at speed needs to know *which* Tuesday club lost a family before they
-   * click anything.
+   * already formatted. An admin reading this at speed needs to know *which*
+   * Tuesday club lost a family before they click anything.
    */
-  productSchedule: string | null;
+  productSchedule: string;
   /** When the offer went out, already formatted with its zone named. */
   offeredAt: string;
   /** Deep link to the product's admin page, where the next family is invited. */
@@ -77,9 +76,7 @@ export function buildSeatOfferStaffEmail(
     // is the button at the bottom.
     [t("seatOfferStaff.contactEmail"), defuseAutolinks(escapeHtml(opts.contactEmail))],
     [t("seatOfferStaff.product"), escapeHtml(opts.productName)],
-    ...(opts.productSchedule
-      ? ([[t("seatOfferStaff.schedule"), escapeHtml(opts.productSchedule)]] as Array<[string, string]>)
-      : []),
+    [t("seatOfferStaff.schedule"), escapeHtml(opts.productSchedule)],
     [t("seatOfferStaff.offeredAt"), escapeHtml(opts.offeredAt)],
   ];
 

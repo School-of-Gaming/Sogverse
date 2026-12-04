@@ -33,8 +33,9 @@ import { cn } from "@/lib/cn";
  * - **A series is found in the config by its `dataKey`**, the one way the
  *   charts here name one; the registry's lookups by a payload field, for
  *   charts keyed by category, arrive with the first chart that needs them.
- * - **The legend keys an entry by a short stroke of its line**, dashed where
- *   the series is, so a line is matched to its name by shape as well as colour.
+ * - **The legend and the tooltip key a series by a short stroke of its line**,
+ *   dashed where the config marks the series dashed, so a line is matched to
+ *   its name by shape as well as colour.
  *
  * The gridlines take the neutral edge and the axis text, cursor and legend the
  * quiet ink from the container's class list, so a chart passes no colour for
@@ -50,6 +51,11 @@ export type ChartConfig = Record<
   {
     label?: React.ReactNode;
     color?: ChartColor;
+    /**
+     * Whether the series is drawn dashed, so its key is too. The tooltip's rows
+     * carry none of a series' drawing props, so the key reads it here.
+     */
+    dashed?: boolean;
   }
 >;
 
@@ -128,8 +134,13 @@ type TooltipContentProps = RechartsPrimitive.DefaultTooltipContentProps<TooltipV
 /**
  * The tooltip's frame: a heading the caller formats, then each drawn series'
  * row as the caller formats it. A chart here always says what a reading means
- * in its own words, so both formatters are required and the frame draws no
- * row of its own.
+ * in its own words, so both formatters are required.
+ *
+ * The rows follow the config's order, not the order the series are drawn in:
+ * a chart draws its comparison series first so the main one paints over it,
+ * and the reader still wants the main one read first. Where more than one row
+ * shows, each is keyed by its series' stroke, the same key the legend draws, so
+ * a value is matched to its line by colour and shape without reading the label.
  */
 function ChartTooltipContent({
   active,
@@ -147,9 +158,24 @@ function ChartTooltipContent({
   labelFormatter: NonNullable<TooltipContentProps["labelFormatter"]>;
   formatter: NonNullable<TooltipContentProps["formatter"]>;
 }) {
+  const { config } = useChart();
+
   if (!active || !payload?.length) {
     return null;
   }
+
+  const order = Object.keys(config);
+  const rank = (dataKey: unknown) => {
+    const at = order.indexOf(String(dataKey));
+    return at === -1 ? order.length : at;
+  };
+  const drawn = payload
+    .filter((item) => item.type !== "none")
+    .sort((a, b) => rank(a.dataKey) - rank(b.dataKey));
+  const rows = drawn
+    .map((item, index) => ({ item, content: formatter(item.value, item.name, item, index, drawn) }))
+    .filter(({ content }) => content !== null && content !== undefined);
+  const keyed = rows.length > 1;
 
   return (
     <div
@@ -160,15 +186,36 @@ function ChartTooltipContent({
     >
       <div className={cn("font-medium", labelClassName)}>{labelFormatter(label, payload)}</div>
       <div className="grid gap-1.5">
-        {payload
-          .filter((item) => item.type !== "none")
-          .map((item, index) => (
-            <div key={index} className="flex w-full flex-wrap items-center gap-2">
-              {formatter(item.value, item.name, item, index, payload)}
-            </div>
-          ))}
+        {rows.map(({ item, content }, index) => (
+          <div key={index} className="flex w-full items-start gap-2">
+            {keyed && (
+              <span className="flex h-lh shrink-0 items-center">
+                <SeriesKey color={item.color} dashed={seriesOf(config, item.dataKey)?.dashed === true} />
+              </span>
+            )}
+            <div className="min-w-0 flex-1">{content}</div>
+          </div>
+        ))}
       </div>
     </div>
+  );
+}
+
+/** A series' key: a short stroke of its line, dashed where the series is. */
+function SeriesKey({ color, dashed }: { color: string | undefined; dashed: boolean }) {
+  return (
+    <svg width={16} height={4} aria-hidden className="shrink-0">
+      <line
+        x1={1}
+        x2={15}
+        y1={2}
+        y2={2}
+        stroke={color}
+        strokeWidth={dashed ? 1.5 : 2}
+        strokeDasharray={dashed ? LEGEND_DASH : undefined}
+        strokeLinecap="round"
+      />
+    </svg>
   );
 }
 
@@ -197,22 +244,10 @@ function ChartLegendContent({
         .filter((item) => item.type !== "none")
         .map((item, index) => {
           const series = seriesOf(config, item.dataKey);
-          const dashed = isDashed(item.payload);
 
           return (
             <div key={index} className="flex items-center gap-1.5 text-muted-foreground">
-              <svg width={16} height={4} aria-hidden className="shrink-0">
-                <line
-                  x1={1}
-                  x2={15}
-                  y1={2}
-                  y2={2}
-                  stroke={item.color}
-                  strokeWidth={dashed ? 1.5 : 2}
-                  strokeDasharray={dashed ? LEGEND_DASH : undefined}
-                  strokeLinecap="round"
-                />
-              </svg>
+              <SeriesKey color={item.color} dashed={series?.dashed === true} />
               {series?.label}
             </div>
           );
@@ -221,17 +256,7 @@ function ChartLegendContent({
   );
 }
 
-/** The dash a legend draws for a dashed series: shorter than the line's own, to fit a 16px key. */
+/** The dash a key draws for a dashed series: shorter than the line's own, to fit a 16px key. */
 const LEGEND_DASH = "3 3";
-
-/** Whether a legend entry's series is drawn with a dash, read off the series' own props. */
-function isDashed(payload: object | undefined): boolean {
-  return (
-    payload !== undefined &&
-    "strokeDasharray" in payload &&
-    payload.strokeDasharray !== undefined &&
-    payload.strokeDasharray !== "none"
-  );
-}
 
 export { ChartContainer, ChartTooltip, ChartTooltipContent, ChartLegend, ChartLegendContent };

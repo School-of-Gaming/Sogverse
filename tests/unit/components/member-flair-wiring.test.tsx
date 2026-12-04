@@ -284,7 +284,7 @@ function assignedProduct(productType: ProductType): GeduAssignedProduct {
       external_voice_url: null,
       requires_gamer_creations: false,
       translations: [{ locale: "en", name: "Monday A", description: "", voice_join_instructions: null }],
-      schedule_slots: [],
+      schedule_slots: [{ weekday: 0, start_time: "16:00:00", duration_minutes: 90 }],
     },
     my_group_id: IDS.group,
     groups: [
@@ -318,7 +318,7 @@ function groupFeed(productType: ProductType): GeduGroupFeed {
       material_url: null,
       requires_gamer_creations: false,
       translations: [{ locale: "en", name: "Monday A", description: "", voice_join_instructions: null }],
-      schedule_slots: [],
+      schedule_slots: [{ weekday: 0, start_time: "16:00:00", duration_minutes: 90 }],
     },
     group: {
       id: IDS.group,

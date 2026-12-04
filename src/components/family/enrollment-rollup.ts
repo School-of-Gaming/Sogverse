@@ -1,7 +1,9 @@
 import { formatInTimeZone } from "date-fns-tz";
 import {
   formatProductSchedule,
+  mapScheduleSlots,
   scheduleCardLines,
+  type ScheduleSlots,
 } from "@/lib/products/format-product-schedule";
 import { INERT_HREF, ROUTES } from "@/lib/constants/routes";
 import { formattingLocale, type SupportedLocale } from "@/lib/constants/locales";
@@ -14,6 +16,7 @@ import type { FamilyMember } from "@/services/family/family.service";
 import type {
   MyUpcomingSessionRow,
   MyWaitlistRow,
+  SeatPayment,
 } from "@/services/participations/participations.service";
 import type { DeliveryMode, ProductTopic, ProductType } from "@/types";
 import {
@@ -88,8 +91,8 @@ export interface FamilyEnrollmentSummary {
    * **The end travels, not an is-it-open boolean**, because the card holds the
    * live clock and the summary does not: a window closing while a page is open
    * has to close on the card too. `null` means no end — a seat nobody has been
-   * placed in yet, or a product with nothing on its schedule — and there the
-   * offer stands until the family says they are ready.
+   * placed in yet, or a run with no session left ahead — and there the offer
+   * stands until the family says they are ready.
    */
   prepWindowEnd: Date | null;
   /**
@@ -192,11 +195,58 @@ export interface FamilyEnrollmentSummary {
   /** Set when the parent has cancelled this club's subscription. */
   cancellation: SessionCancellation | null;
   /**
+   * What the card's cancel menu offers for this seat, or `null` where there is
+   * nothing to cancel from here: a place in line, an ended seat, and every card
+   * on a gamer's own read, which is not the seat's adult.
+   *
+   * One derived answer rather than the payment facts behind it, so nothing
+   * about money rides on a child's summary beyond which form to show.
+   */
+  cancelCase: EnrollmentCancelCase | null;
+  /**
    * The product's schedule in words ("Mondays 16:30–18:00"), from the shared
    * product-schedule formatter, so a family reads the same sentence the public
-   * product page shows them. Empty when the product has no slots yet.
+   * product page shows them.
    */
   scheduleLines: readonly string[];
+}
+
+/**
+ * What cancelling a held seat does, decided from how money touches it.
+ *
+ * - `free` — no money touched it (free, municipality, comped): it ends now.
+ * - `oneOff` — paid once at checkout: it ends now, and a refund is asked for
+ *   by email.
+ * - `monthly` — a subscription that renews: the parent finishes on Stripe.
+ * - `alreadyCancelled` — a subscription already set to stop: there is nothing
+ *   left to cancel, so the menu says so and opens nothing.
+ */
+export type EnrollmentCancelCase =
+  | { kind: "free" }
+  | { kind: "oneOff" }
+  | { kind: "monthly" }
+  | { kind: "alreadyCancelled" };
+
+/**
+ * What cancelling a held seat does. `accessUntil` is the instant a
+ * subscription already set to stop runs out — the same value the card's
+ * won't-renew line is drawn from, so a card that says it will not renew always
+ * says it is already cancelled too.
+ */
+export function enrollmentCancelCase(
+  payment: SeatPayment,
+  accessUntil: Date | null,
+): EnrollmentCancelCase {
+  switch (payment) {
+    case "none":
+      return { kind: "free" };
+    case "once":
+      return { kind: "oneOff" };
+    case "subscription":
+      return accessUntil === null
+        ? { kind: "monthly" }
+        : { kind: "alreadyCancelled" };
+  }
 }
 
 /**
@@ -267,10 +317,9 @@ export const TOPIC_PREP_WINDOW_SESSIONS = 2;
  * - exactly one ahead → the end of that one, which is what a single-afternoon
  *   event has and all it could ever have;
  * - none ahead → **`null`, meaning no end at all.** A seat nobody has been
- *   placed in yet and a product with nothing on its schedule both land here,
- *   and both are a family with the whole setup ahead of them and no date to
- *   measure it against. Closing the offer on them would withhold the guide from
- *   precisely the reader it is written for.
+ *   placed in yet lands here, a family with the whole setup ahead of them and
+ *   no date to measure it against. Closing the offer on them would withhold
+ *   the guide from precisely the reader it is written for.
  *
  * Takes the occurrences rather than fetching them, so the same rule serves the
  * live roll-up and a fixture. They are expected soonest-first, which is the
@@ -921,6 +970,12 @@ function sessionSummary(
     // session still to come is one this surface is entitled to state. See
     // `cancellationFor`.
     cancellation: cancellationFor(subEnd, running),
+    // An ended seat has nothing left to cancel, and a gamer's read carries no
+    // payment at all — it is not the seat's adult.
+    cancelCase:
+      ended || row.seatPayment === null
+        ? null
+        : enrollmentCancelCase(row.seatPayment, subEnd),
     scheduleLines: scheduleLinesFor(
       {
         type: product.type,
@@ -980,6 +1035,8 @@ function waitlistSummary(
     // past due on and nothing to wind down.
     paymentProblem: false,
     cancellation: null,
+    // A place in line has its own leave; nothing here is a seat to cancel.
+    cancelCase: null,
     scheduleLines: scheduleLinesFor(
       {
         type: product.type,
@@ -1004,10 +1061,10 @@ function waitlistSummary(
 function scheduleLinesFor(
   product: {
     type: ProductType;
-    startDate: string | null;
+    startDate: string;
     endDate: string | null;
     timezone: string;
-    slots: readonly { weekday: number; startTime: string; durationMinutes: number }[];
+    slots: ScheduleSlots<{ weekday: number; startTime: string; durationMinutes: number }>;
   },
   { locale, timeZone, now }: { locale: SupportedLocale; timeZone: string; now: Date },
 ): string[] {
@@ -1018,7 +1075,7 @@ function scheduleLinesFor(
         start_date: product.startDate,
         end_date: product.endDate,
         timezone: product.timezone,
-        schedule_slots: product.slots.map((slot) => ({
+        schedule_slots: mapScheduleSlots(product.slots, (slot) => ({
           weekday: slot.weekday,
           start_time: slot.startTime,
           duration_minutes: slot.durationMinutes,

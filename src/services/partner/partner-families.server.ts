@@ -5,6 +5,7 @@ import { z } from "zod";
 import { keysetInMemory, readPartnerPage } from "@/lib/api/partner-cursor.server";
 import { chunkKeys, walkPages } from "@/lib/supabase/paging";
 import { formatGamerBirthMonth } from "@/lib/gamer-birth";
+import { utmTagFromColumns } from "@/lib/utm";
 import type { GamerPhotoConsentType, MarketingConsentType, Profile } from "@/types";
 import type {
   PartnerConsentState,
@@ -350,13 +351,7 @@ export async function readPartnerFamilies(
             email: consent?.granted === true ? profile.email : null,
             created_at: toUtcIso(profile.created_at),
             location,
-            utm: {
-              source: profile.utm_source,
-              medium: profile.utm_medium,
-              campaign: profile.utm_campaign,
-              content: profile.utm_content,
-              term: profile.utm_term,
-            },
+            utm: utmTagFromColumns(profile),
             marketing_consent: consent,
           },
         ];

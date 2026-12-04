@@ -6,5 +6,10 @@
   "error": "Jokin meni vikaan, eikä tilaus vielä onnistunut. Yritä hetken päästä uudelleen.",
   "invalid": "Tarkista sähköpostiosoitteesi ja yritä uudelleen.",
   "successTitle": "Tilaus onnistui",
-  "successBody": "Kiitos! Uutiskirjeemme saapuu pian sähköpostiisi."
+  "successBody": "Kiitos! Uutiskirjeemme saapuu pian sähköpostiisi.",
+  "guideConsent": "Haluan oppaan, ja School of Gaming saa lähettää minulle uutisia ja tarjouksia sähköpostitse. Olen lukenut <privacy>tietosuojaselosteen</privacy>.",
+  "guideButton": "Lataa opas",
+  "guideError": "Jokin meni vikaan, eikä opas latautunut. Yritä hetken päästä uudelleen.",
+  "guideSuccessTitle": "Opas latautuu",
+  "downloadAgain": "Lataa uudelleen"
 }

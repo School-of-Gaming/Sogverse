@@ -28,11 +28,18 @@ import { formatDate, formatDateOnly, formatTime } from "@/lib/date-format";
 import { PaymentProblemBadge } from "@/components/parent/PaymentProblemBadge";
 import { seatOfferState, type SeatOfferState } from "@/lib/seat-offer-state";
 import type { SeatOfferRespondResponse } from "@/services/participations/seat-offer.contracts";
+import type { CancelEnrolmentResponse } from "@/services/participations/participations.contracts";
 import { CancelledAheadNotice } from "@/components/session-feed/CancelledAheadNotice";
+import { CardMenu } from "@/components/ui/card-menu";
 import { SeatOfferBlock } from "./SeatOfferBlock";
+import {
+  CancelEnrolmentDialog,
+  type CancelEnrolmentFeedback,
+} from "./CancelEnrolmentDialog";
 import {
   enrollmentEndedOn,
   enrollmentLiveness,
+  type EnrollmentCancelCase,
   type FamilyEnrollmentSummary,
 } from "./enrollment-rollup";
 
@@ -43,8 +50,8 @@ import {
  * It lives with the family components rather than the parent's because both
  * dashboards render it: a card the child's page draws is not a parent component
  * that the child's page borrows. Its copy sits in role-neutral namespaces for
- * the same reason, and then one step further — the type noun, the "ended" date,
- * the "no schedule" line and the Live badge are the *same* keys the gedu's
+ * the same reason, and then one step further — the type noun, the "ended" date
+ * and the Live badge are the *same* keys the gedu's
  * assignment card reads, because they are the same concepts and a duplicate is
  * a drift waiting to happen.
  *
@@ -58,7 +65,9 @@ import {
  *   "Minecraft Monday Club": the noun places it, the name identifies it. Both
  *   clubs collapse to one word, exactly as they do for a gedu — the split
  *   between a consumer club and a municipality one is a billing arrangement, and
- *   a family standing in the room has no reason to meet it.
+ *   a family standing in the room has no reason to meet it. The eyebrow shares
+ *   its row with the Live badge and the `⋯`, on the right; the name has the
+ *   full width of the row beneath.
  * - **No child's name anywhere on the card.** This is the single largest change
  *   from the session cards it replaces, and it is what the parent page's shape
  *   buys: every card already sits under a heading carrying that child's face and
@@ -72,22 +81,16 @@ import {
  *   family's place in line and what happens when a seat opens; a finished one
  *   with the day it ended. Those are exclusive by construction, apart from a
  *   hybrid card's pair, so the row is populated rather than
- *   reserved — and on the one card where every branch comes up empty (a running
- *   enrollment whose product has no schedule slots yet, so there is no session
- *   for a Join to name and no site to name instead) the row is not drawn at
- *   all. The schedule row above it has already said "No schedule set yet", which
- *   is the whole of what that card knows; an empty flex row underneath would add
- *   a band of nothing to say it a second time. The footer is still drawn there
- *   when the prep guide is on offer, because the guide is something to do rather
- *   than a second way of saying nothing.
- * - **The Live badge's slot is reserved; nothing else is.** It is the one thing
- *   here that appears on a *clock tick* rather than on something the reader did,
- *   so mounting it as a flex sibling would widen the corner cluster and reflow
- *   the product name beside it mid-read. Everything else on the card is settled
- *   before it first paints. The slot is dropped entirely on the cards the badge
- *   can never land on — a finished run, a waitlist place, an unplaced seat, and
- *   anything with no session to start — because holding space for something
- *   that cannot come is its own defect.
+ *   reserved — and on a card where every branch comes up empty the row is not
+ *   drawn at all, since an empty flex row would add a band of nothing under the
+ *   schedule. The footer is still drawn there when the prep guide is on offer,
+ *   because the guide is something to do rather than a way of saying nothing.
+ * - **The Live badge reserves nothing.** It is the one thing here that appears
+ *   on a *clock tick* rather than on something the reader did, and it lands in
+ *   the eyebrow's row, to the left of the `⋯`, where the row's slack takes it:
+ *   the row keeps its height, the name below has a row of its own, and the
+ *   right-packed `⋯` does not move. Everything else on the card is settled
+ *   before it first paints.
  *
  * **Two states, one grammar: a seat and a queue place.** A seat not yet placed
  * in a group (`group_id IS NULL`) is still a seat, and is drawn as one — its
@@ -102,7 +105,9 @@ import {
  * **The corner means exactly one thing: an alarm the parent can act on.**
  * Across the product the corner badge means "this needs attention" — the
  * payment badge here, the backlog badge on a gedu's card — so nothing that is
- * merely *information* may wear it. The waitlist place lives in the footer
+ * merely *information* may wear it. The `⋯` is not a corner badge: it sits in
+ * the card's top row, and on a card wearing the payment badge its tap area
+ * starts where the badge ends. The waitlist place lives in the footer
  * sentence, and the parent's own cancellation lives as a quiet won't-renew
  * line under the schedule: a cancellation is confirmation that their action
  * was fulfilled, not a problem to fix, and dressing it as an alarm would make
@@ -117,10 +122,14 @@ import {
  * group both reach no product page, so those cards drop the
  * stretched anchor, the chevron and the hover lift together: nothing about a
  * card may promise "there is more inside" when there is not. On the cards that
- * do link, an invisible stretched anchor covers the card, the chevron marks
- * that there is more inside, and **every control lifts itself above the
- * anchor** so it keeps receiving its own clicks — the Join, and the prep
- * affordance in either of its shapes. Nothing that is merely *text* is lifted:
+ * do link, an invisible stretched anchor covers the card, the chevron in its
+ * bottom-right corner marks that there is more inside, and **every control
+ * lifts itself above the anchor** so it keeps receiving its own clicks — the
+ * Join, the prep affordance in either of its shapes, and the `⋯`. The chevron
+ * sits under the `⋯` column, centred on the card's last line, and floats over
+ * the card rather than taking room in it, so the centred footer stays centred;
+ * the footer keeps clear of its corner on both sides, and a last line of
+ * left-aligned text keeps clear of it on the right. Nothing that is merely *text* is lifted:
  * the site name, the ended-on date and the waitlist sentence stay under the
  * anchor, because a lifted sentence is a strip of card that swallows clicks and
  * does nothing. The test is whether the thing has a click of its own to
@@ -162,6 +171,16 @@ import {
  * the bottom strip of every card without a Join swallowed clicks and did
  * nothing. Only the button is interactive, so only the button sits above the
  * anchor.
+ *
+ * **Cancelling sits behind the `⋯`, and only the seat's own adult meets it.**
+ * One item, "Cancel enrolment", opening a dialog whose form depends on how
+ * money touches the seat — or, on a seat whose subscription is already set to
+ * stop, a disabled "Already cancelled" that opens nothing. It is drawn only on
+ * the adult arms, only on a held
+ * seat — placed in a group or not — and only where the summary carries a
+ * cancel form, which the read gives exactly the adult the seat is billed to.
+ * Never on a finished run, never on a place in line (it has its own leave),
+ * and never on a gamer's own dashboard, whose arm has no billing props at all.
  *
  * **A finished run is quiet history, not a fault.** Its identity and schedule
  * drop a tone, its gradient can never light, and the footer names the day it
@@ -236,6 +255,19 @@ interface EnrollmentCardBillingProps {
   onRespondToSeatOffer?: (
     accept: boolean,
   ) => Promise<SeatOfferRespondResponse["outcome"]>;
+  /**
+   * Cancel this seat, with whatever the parent said about why, and hand back
+   * the server's answer once the reads behind the page have refetched. The
+   * card owns the `⋯` menu, the dialog and its committed state; the shell owns
+   * the mutation, as with the two above.
+   *
+   * Absent means no menu. Present, the menu is still drawn only where the
+   * summary names a cancel form — a held seat on the adult's own read, never a
+   * place in line, and never a finished run.
+   */
+  onCancelEnrolment?: (
+    feedback: CancelEnrolmentFeedback,
+  ) => Promise<CancelEnrolmentResponse>;
 }
 
 /**
@@ -447,11 +479,6 @@ export function EnrollmentCard(props: EnrollmentCardProps) {
   // seat's product may well be mid-session, but not for this family, and a lit
   // card would be inviting a child into a room that has not been created.
   const live = running && (voiceIsOpen || inProgress);
-  // The cards a Live badge can never land on. Reserving its width there would
-  // be a hole held open for something that is not coming — which includes a
-  // running enrollment with nothing on its schedule, since a badge that turns
-  // on when a session starts needs a session to start.
-  const canGoLive = running && hasNext;
   /**
    * The "Before the first session" guide, if this card has one to offer.
    *
@@ -484,8 +511,8 @@ export function EnrollmentCard(props: EnrollmentCardProps) {
    * second one they have been turning up for as long as anybody could learn
    * anything from it, and a card asking them to confirm a "Before the first
    * session" dialog to get its Join button back would be an insult with an
-   * extra click on it. `null` is no end at all — an unplaced seat, a product
-   * with nothing scheduled — and the offer stands until it is answered.
+   * extra click on it. `null` is no end at all — an unplaced seat, a run with
+   * no session left ahead — and the offer stands until it is answered.
    */
   const prepWindowOpen =
     prepWindowEnd === null || now.getTime() < prepWindowEnd.getTime();
@@ -552,9 +579,8 @@ export function EnrollmentCard(props: EnrollmentCardProps) {
   const showsWaitlistPosition = waitlisted && seatOffer === null;
   // Whether the footer has anything to say, asked before it is drawn. The four
   // branches below are exclusive by construction, and on a card where none of
-  // them lands — a seat whose product has no slots yet — the row is left out
-  // rather than rendered empty. A waitlisted card with an
-  // offer standing on it is now a second such card: its position line is
+  // them lands the row is left out rather than rendered empty. A waitlisted card
+  // with an offer standing on it is such a card: its position line is
   // superseded and its leave link has stood down, so the row would be a band of
   // nothing between the schedule and the block.
   //
@@ -572,6 +598,48 @@ export function EnrollmentCard(props: EnrollmentCardProps) {
     hasJoin ||
     (seated && siteName !== null) ||
     prepUnderSentence;
+  /** The won't-renew line under the schedule — adults only, on a held seat. */
+  const showsCancellation = billing !== null && cancellation !== null && seated;
+  /**
+   * What this card's `⋯` offers, or `null` for no menu at all.
+   *
+   * The summary names a case only on the adult's own read of a held seat —
+   * the read is keyed to the seat's customer, so whoever sees the menu is the
+   * one adult the cancel will accept. The card then withholds it from a run
+   * that has finished by its dates and from a place in line, which has its own
+   * leave, and draws nothing where the surface passed no cancel at all.
+   */
+  const onCancelEnrolment = billing?.onCancelEnrolment;
+  const cancelCase: EnrollmentCancelCase | null =
+    onCancelEnrolment !== undefined && seated ? enrollment.cancelCase
+      : null;
+  /**
+   * The line the "opens a page" chevron rides on: the card's last, read off
+   * the same conditions that draw the rows below, latest-drawn first. Only a
+   * card that opens a page has one, and such a card never carries a seat offer
+   * or a leave link, so the footer's second row and its sentence row are the
+   * only places it can end.
+   */
+  const chevronLine:
+    | "prep"
+    | "site"
+    | "join"
+    | "ended"
+    | "cancellation"
+    | "schedule"
+    | null = !opensAPage
+    ? null
+    : prepBesideJoin || prepUnderSentence
+      ? "prep"
+      : seated && siteName !== null
+        ? "site"
+        : hasJoin
+          ? "join"
+          : endedOn !== null
+            ? "ended"
+            : showsCancellation
+              ? "cancellation"
+              : "schedule";
 
   return (
     // A plain `relative` shell so the corner badge can hang off the card's edge
@@ -594,51 +662,62 @@ export function EnrollmentCard(props: EnrollmentCardProps) {
         )}
       >
         <CardContent className="flex flex-col gap-4 p-5">
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0 space-y-1">
+          <div className="space-y-1">
+            {/* The top row: the type noun on the left, and on the right the
+                Live badge, then the `⋯`. Held at 20px whatever it holds — the
+                badge is shorter, and the `⋯`'s tap area bleeds out of it — so
+                nothing arriving here moves the name below.
+
+                **The order on the right is load-bearing.** The badge turns on
+                with the clock rather than with anything the reader did, and
+                the cluster is packed against the right edge, so a badge
+                arriving to the *left* of the `⋯` grows into the row's slack
+                and the `⋯` holds its place to the pixel. Put after it, the
+                badge would push the `⋯` out from under a finger. */}
+            <div className="flex min-h-5 items-center justify-between gap-2">
               <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
                 {p(productType)}
               </p>
-              {/* The identity keeps its weight and loses its tone on a finished
-                  run: a parent looking for last term's camp still has to read
-                  the name, they just must not trip over it while looking for
-                  this term's. */}
-              <p
-                className={cn(
-                  "text-lg font-semibold leading-tight",
-                  endedOn !== null && "text-muted-foreground",
+              <div className="flex shrink-0 items-center gap-2">
+                {live && (
+                  <Badge
+                    variant="outline"
+                    className="gap-1 px-2 py-0 text-[10px] uppercase tracking-wide text-success"
+                  >
+                    <Radio className="h-3 w-3" aria-hidden />
+                    {b("live")}
+                  </Badge>
                 )}
-              >
-                {productName}
-              </p>
+                {cancelCase !== null && onCancelEnrolment !== undefined && (
+                  <CancelEnrolmentAffordance
+                    // Keyed on the case, so a case that changes under an open
+                    // dialog (the subscription cancelled from another tab)
+                    // starts closed rather than reopening by itself later.
+                    key={cancelCase.kind}
+                    cancelCase={cancelCase}
+                    productName={productName}
+                    // `null` is the parent's own seat: nobody to name, so the
+                    // dialog says "you" instead.
+                    gamerFirstName={childSeat?.gamerFirstName ?? null}
+                    hasOnlinePart={hasVoiceRoom}
+                    clearsCornerBadge={paymentProblem}
+                    onCancel={onCancelEnrolment}
+                  />
+                )}
+              </div>
             </div>
-
-            {/* The top-right cluster: liveness, then the chevron. A flex sibling
-                of the identity block rather than an absolute corner, so the
-                badge can be as wide as its translation needs — "Live" is four
-                characters in English and rather more elsewhere. `invisible` is
-                `visibility: hidden`, so an unstarted session is out of the
-                accessibility tree too. */}
-            <div className="flex shrink-0 items-center gap-2">
-              {canGoLive && (
-                <Badge
-                  variant="outline"
-                  className={cn(
-                    "gap-1 px-2 py-0 text-[10px] uppercase tracking-wide text-success",
-                    !live && "invisible",
-                  )}
-                >
-                  <Radio className="h-3 w-3" aria-hidden />
-                  {b("live")}
-                </Badge>
+            {/* The name has the whole width to itself. It keeps its weight and
+                loses its tone on a finished run: a parent looking for last
+                term's camp still has to read the name, they just must not trip
+                over it while looking for this term's. */}
+            <p
+              className={cn(
+                "text-lg font-semibold leading-tight",
+                endedOn !== null && "text-muted-foreground",
               )}
-              {opensAPage && (
-                <ChevronRight
-                  aria-hidden
-                  className="h-5 w-5 text-muted-foreground transition-transform group-hover:translate-x-0.5"
-                />
-              )}
-            </div>
+            >
+              {productName}
+            </p>
           </div>
 
           {/* The cancelled sessions the card passes over before the next one
@@ -662,21 +741,22 @@ export function EnrollmentCard(props: EnrollmentCardProps) {
               session is a fact about one imminent evening, and the affordance
               that acts on it already carries it — the locked Join reads "Opens
               Thu 12 Feb at 17:00", and once it starts the corner badge says so.
-              The row is always here, and holds the "nothing scheduled yet" line
-              for a product still being put together. */}
-          <div className="flex min-w-0 items-start gap-1.5 text-sm text-muted-foreground">
+              The row is always here: every product has a schedule. */}
+          <div
+            className={cn(
+              "flex min-w-0 items-start gap-1.5 text-sm text-muted-foreground",
+              chevronLine === "schedule" && "pr-7",
+            )}
+          >
             <CalendarClock className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
             <span className="min-w-0">
-              {scheduleLines.length > 0 ? (
-                scheduleLines.map((line) => (
-                  <span key={line} className="block tabular-nums">
-                    {line}
-                  </span>
-                ))
-              ) : (
-                <span className="block">{c("noSchedule")}</span>
-              )}
+              {scheduleLines.map((line) => (
+                <span key={line} className="block tabular-nums">
+                  {line}
+                </span>
+              ))}
             </span>
+            {chevronLine === "schedule" && <OpensAPageChevron onLastLine />}
           </div>
 
           {/* The parent's own cancellation, as information rather than an
@@ -707,8 +787,13 @@ export function EnrollmentCard(props: EnrollmentCardProps) {
               page shows. So the third branch states when access ends, which the
               subscription row knows outright. Strictly less information, all of
               it true. */}
-          {billing !== null && cancellation !== null && seated && (
-            <p className="flex min-w-0 items-start gap-1.5 text-sm text-muted-foreground">
+          {showsCancellation && (
+            <p
+              className={cn(
+                "flex min-w-0 items-start gap-1.5 text-sm text-muted-foreground",
+                chevronLine === "cancellation" && "pr-7",
+              )}
+            >
               <RefreshCwOff className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
               <span className="min-w-0">
                 {cancellation.lastSessionStart === null
@@ -732,6 +817,7 @@ export function EnrollmentCard(props: EnrollmentCardProps) {
                       },
                     )}
               </span>
+              {chevronLine === "cancellation" && <OpensAPageChevron onLastLine />}
             </p>
           )}
 
@@ -758,7 +844,15 @@ export function EnrollmentCard(props: EnrollmentCardProps) {
               Join or the prep affordance holding that slot, and the affordance
               again in the row beneath it. Text takes none of it. */}
           {hasFooter && (
-            <div className="flex flex-col items-center gap-2">
+            <div
+              className={cn(
+                "flex flex-col items-center gap-2",
+                // Clear of the chevron's corner on both sides, so the footer
+                // stays centred: only a line long enough to reach the corner
+                // wraps or truncates any sooner.
+                opensAPage && "px-7",
+              )}
+            >
               <div className="flex w-full flex-wrap items-center justify-center gap-x-4 gap-y-2">
                 {endedOn !== null && (
                   // Date-only and UTC-pinned: an end date is a calendar date with no
@@ -769,6 +863,7 @@ export function EnrollmentCard(props: EnrollmentCardProps) {
                     <span className="truncate">
                       {c("endedOn", { date: formatDateOnly(endedOn, locale) })}
                     </span>
+                    {chevronLine === "ended" && <OpensAPageChevron />}
                   </span>
                 )}
                 {endedOn === null && showsWaitlistPosition && (
@@ -794,46 +889,51 @@ export function EnrollmentCard(props: EnrollmentCardProps) {
                 {hasJoin && (
                   // A control owns its clicks, so it is lifted above the
                   // stretched link covering the card — whichever of the two
-                  // controls this slot is holding.
-                  <span className="relative z-10">
-                    {prepInJoinSlot ? (
-                      // **Button for button, in one slot.** The locked Join is
-                      // inert and says only what the schedule row above it has
-                      // already said, so while there is a guide to read it
-                      // gives the slot up — and takes it straight back when the
-                      // family says they are ready. Same slot, same size, so
-                      // the swap that follows the storage read moves nothing on
-                      // the card and nothing in the column of cards below it.
-                      <TopicPrepAffordance
-                        variant="button"
-                        plan={prepPlan}
-                        onReady={prepDismissal.markReady}
-                      />
-                    ) : (
-                      <JoinVoiceButton
-                        voiceRoom={voiceRoom}
-                        voiceIsOpen={joinOpen}
-                        voiceHref={voiceHref}
-                        // Present only on a *child's* card seen by their
-                        // parent, where joining means switching account first.
-                        // Passing nothing leaves the button the plain link it
-                        // has always been — which is the child's own card, and
-                        // equally the parent's own seat, where the room is
-                        // already gated on the person clicking.
-                        onJoinClick={childSeat?.onJoinClick}
-                        opensDate={formatDate(nextSessionStart, locale, {
-                          weekday: "short",
-                          month: "short",
-                          day: "numeric",
-                          timeZone,
-                        })}
-                        opensTime={formatTime(
-                          nextSessionStart,
-                          locale,
-                          timeZone,
-                        )}
-                      />
-                    )}
+                  // controls this slot is holding. The lift is a span of its
+                  // own inside a plain one, because the chevron beside it has
+                  // to find its place against the card, not against the lift.
+                  <span className="flex items-center">
+                    <span className="relative z-10">
+                      {prepInJoinSlot ? (
+                        // **Button for button, in one slot.** The locked Join is
+                        // inert and says only what the schedule row above it has
+                        // already said, so while there is a guide to read it
+                        // gives the slot up — and takes it straight back when the
+                        // family says they are ready. Same slot, same size, so
+                        // the swap that follows the storage read moves nothing on
+                        // the card and nothing in the column of cards below it.
+                        <TopicPrepAffordance
+                          variant="button"
+                          plan={prepPlan}
+                          onReady={prepDismissal.markReady}
+                        />
+                      ) : (
+                        <JoinVoiceButton
+                          voiceRoom={voiceRoom}
+                          voiceIsOpen={joinOpen}
+                          voiceHref={voiceHref}
+                          // Present only on a *child's* card seen by their
+                          // parent, where joining means switching account first.
+                          // Passing nothing leaves the button the plain link it
+                          // has always been — which is the child's own card, and
+                          // equally the parent's own seat, where the room is
+                          // already gated on the person clicking.
+                          onJoinClick={childSeat?.onJoinClick}
+                          opensDate={formatDate(nextSessionStart, locale, {
+                            weekday: "short",
+                            month: "short",
+                            day: "numeric",
+                            timeZone,
+                          })}
+                          opensTime={formatTime(
+                            nextSessionStart,
+                            locale,
+                            timeZone,
+                          )}
+                        />
+                      )}
+                    </span>
+                    {chevronLine === "join" && <OpensAPageChevron />}
                   </span>
                 )}
                 {/* The site is the product's, so a seat not yet in a group
@@ -844,6 +944,7 @@ export function EnrollmentCard(props: EnrollmentCardProps) {
                   <span className="flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground">
                     <MapPin className="h-4 w-4 shrink-0" aria-hidden />
                     <span className="truncate">{siteName}</span>
+                    {chevronLine === "site" && <OpensAPageChevron />}
                   </span>
                 )}
               </div>
@@ -872,12 +973,15 @@ export function EnrollmentCard(props: EnrollmentCardProps) {
                   footer, which is where the layout's slack already is, and
                   nothing above it moves. */}
               {(prepBesideJoin || prepUnderSentence) && (
-                <span className="relative z-10">
-                  <TopicPrepAffordance
-                    variant={prepBesideJoin ? "link" : "button"}
-                    plan={prepPlan}
-                    onReady={prepDismissal.markReady}
-                  />
+                <span className="flex items-center">
+                  <span className="relative z-10">
+                    <TopicPrepAffordance
+                      variant={prepBesideJoin ? "link" : "button"}
+                      plan={prepPlan}
+                      onReady={prepDismissal.markReady}
+                    />
+                  </span>
+                  {chevronLine === "prep" && <OpensAPageChevron />}
                 </span>
               )}
 
@@ -978,9 +1082,124 @@ export function EnrollmentCard(props: EnrollmentCardProps) {
           audience="customer"
           showAlert
           onOpenPortal={billing.onOpenPortal}
+          // 2px higher over a card with a `⋯`, so the badge ends where the
+          // `⋯`'s tap area begins rather than over it.
+          className={cancelCase !== null ? "-top-2.5" : undefined}
         />
       )}
     </div>
+  );
+}
+
+/**
+ * The "opens a page" chevron, in the card's bottom-right corner.
+ *
+ * **Placed by the line it rides on, not by a measurement.** It is absolutely
+ * positioned with only its right edge set, so it sits 20px in from the card's
+ * edge — under the `⋯` column — while its height is left to its *static
+ * position*: where it would have landed as the only item of the flex line it
+ * is written into. Written into the card's last line, it is centred on that
+ * line whatever the line holds — a 36px button, a 20px line of text, the last
+ * line of a row that wrapped — and nothing in the line moves for it, because
+ * an absolute box takes no room. That only holds while nothing between it and
+ * the card is positioned, which is why the lifted controls beside it are
+ * wrapped in a plain span of their own.
+ *
+ * `onLastLine` is for a row of text that may wrap: it sits on the row's bottom
+ * line, the height of one line of the card's text, rather than on the middle
+ * of the whole row.
+ *
+ * Decorative: the stretched link is what is named and focused, so the chevron
+ * is hidden from assistive technology and lets every click through.
+ */
+function OpensAPageChevron({ onLastLine = false }: { onLastLine?: boolean }) {
+  return (
+    <ChevronRight
+      aria-hidden
+      className={cn(
+        "pointer-events-none absolute right-5 h-5 w-5 text-muted-foreground transition-transform group-focus-within:translate-x-0.5 group-hover:translate-x-0.5",
+        onLastLine ? "self-end" : "self-center",
+      )}
+    />
+  );
+}
+
+/** React's key for the cancel menu's one row — never rendered. */
+const CANCEL_MENU_ITEM_KEY = "cancel";
+
+/**
+ * The `⋯` and the cancel dialog it opens — the card's half of cancelling.
+ *
+ * **A seat already cancelled gets a disabled row and no dialog.** Its
+ * subscription is already set to stop, so there is nothing left to cancel: the
+ * row says "Already cancelled", muted and announced as unavailable, and
+ * choosing it only closes the menu. The label is the whole of what it says.
+ *
+ * Private to the card for the same reason the leave link is: the copy names the
+ * product and, on a child's seat, the child, and where the trigger sits is a
+ * statement about the card's own top row.
+ */
+function CancelEnrolmentAffordance({
+  cancelCase,
+  productName,
+  gamerFirstName,
+  hasOnlinePart,
+  clearsCornerBadge,
+  onCancel,
+}: {
+  cancelCase: EnrollmentCancelCase;
+  productName: string;
+  /** Whose place it is, or `null` when it is the reader's own. */
+  gamerFirstName: string | null;
+  /** The place can be joined online (online or hybrid). */
+  hasOnlinePart: boolean;
+  /** The card wears the payment badge over its corner. */
+  clearsCornerBadge: boolean;
+  onCancel: (
+    feedback: CancelEnrolmentFeedback,
+  ) => Promise<CancelEnrolmentResponse>;
+}) {
+  const t = useTranslations("parent.cancelEnrolment");
+  const [open, setOpen] = useState(false);
+
+  return (
+    <>
+      <CardMenu
+        label={t("menu.moreOptions", { product: productName })}
+        items={[
+          cancelCase.kind === "alreadyCancelled"
+            ? {
+                key: CANCEL_MENU_ITEM_KEY,
+                label: t("menu.alreadyCancelled"),
+                disabled: true,
+              }
+            : {
+                key: CANCEL_MENU_ITEM_KEY,
+                label: t("menu.trigger"),
+                onSelect: () => setOpen(true),
+              },
+        ]}
+        flowOpen={open}
+        // The top row is a 20px line, and the payment badge hangs over the
+        // card's corner when there is one.
+        trigger={clearsCornerBadge ? "lineUnderCornerBadge" : "line"}
+        // The card clips its own overflow, so a panel hanging inside it would
+        // be cut off at the card's edge.
+        portal
+        aboveStretchedLink
+      />
+      {cancelCase.kind !== "alreadyCancelled" && (
+        <CancelEnrolmentDialog
+          open={open}
+          onOpenChange={setOpen}
+          cancelCase={cancelCase}
+          productName={productName}
+          gamerFirstName={gamerFirstName}
+          hasOnlinePart={hasOnlinePart}
+          onCancel={onCancel}
+        />
+      )}
+    </>
   );
 }
 

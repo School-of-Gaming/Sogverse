@@ -271,24 +271,45 @@ describe("handle_new_user() role assignment", () => {
 
   // -- utm_source / utm_medium / utm_campaign / utm_content / utm_term --
   //
-  // The trigger sanitises these five keys in its own body rather than letting
-  // the CHECKs decide, and that is the whole subject here. handle_new_user
-  // writes metadata straight through, so a value violating a CHECK would raise
-  // inside the trigger and fail the entire auth signup — turning a stranger's
-  // malformed `utm_campaign` in a shared link into "registration is broken for
-  // this family". Every negative case below therefore asserts *both* that the
-  // value is NULL and that the account exists.
+  // The five keys are one tag, stored whole or not at all: no key present
+  // stores five NULLs, any key present stores five strings, '' for a part
+  // that was absent or did not survive. The trigger sanitises each part in
+  // its own body rather than letting the CHECKs decide, and that is the whole
+  // subject here. handle_new_user writes metadata straight through, so a value
+  // violating a CHECK would raise inside the trigger and fail the entire auth
+  // signup — turning a stranger's malformed `utm_campaign` in a shared link
+  // into "registration is broken for this family". Every negative case below
+  // therefore asserts *both* that the part is '' and that the account exists.
   //
   // This is also the only place the trigger's copy of the rules is exercised:
   // these users are created through the admin API, so nothing trims the value
   // on the way in the way the proxy does in a real journey.
   //
   // The cases run against `utm_campaign` unless a case is specifically about
-  // the fields being independent — the five share one predicate, written out
+  // the parts being independent — the five share one predicate, written out
   // five times in the trigger, and the independence test near the end of the
   // block is what pins that the copies agree.
 
   describe("the utm columns", () => {
+    function utmOf(profile: Awaited<ReturnType<typeof getProfile>>) {
+      return {
+        utm_source: profile.utm_source,
+        utm_medium: profile.utm_medium,
+        utm_campaign: profile.utm_campaign,
+        utm_content: profile.utm_content,
+        utm_term: profile.utm_term,
+      };
+    }
+
+    /** A captured tag whose only part is the campaign. */
+    const campaignOnly = (campaign: string) => ({
+      utm_source: "",
+      utm_medium: "",
+      utm_campaign: campaign,
+      utm_content: "",
+      utm_term: "",
+    });
+
     it("stores all five well-formed values", async () => {
       const user = await createTestUser({
         email: "utm-plain@test.local",
@@ -303,12 +324,45 @@ describe("handle_new_user() role assignment", () => {
         },
       });
 
-      const profile = await getProfile(user.id);
-      expect(profile.utm_source).toBe("lynx");
-      expect(profile.utm_medium).toBe("email");
-      expect(profile.utm_campaign).toBe("lynx-summer-a");
-      expect(profile.utm_content).toBe("hero-banner");
-      expect(profile.utm_term).toBe("minecraft club");
+      expect(utmOf(await getProfile(user.id))).toEqual({
+        utm_source: "lynx",
+        utm_medium: "email",
+        utm_campaign: "lynx-summer-a",
+        utm_content: "hero-banner",
+        utm_term: "minecraft club",
+      });
+    });
+
+    it("stores a tag whole, an absent part as ''", async () => {
+      const user = await createTestUser({
+        email: "utm-partial@test.local",
+        user_metadata: {
+          first_name: "Partial",
+          last_name: "Link",
+          utm_campaign: "lynx-summer-a",
+        },
+      });
+
+      expect(utmOf(await getProfile(user.id))).toEqual(campaignOnly("lynx-summer-a"));
+    });
+
+    it("stores five '' for a consenting visitor who arrived with no tag", async () => {
+      // The registration routes send all five keys under marketing consent,
+      // '' for each part the visit did not carry.
+      const user = await createTestUser({
+        email: "utm-untagged@test.local",
+        user_metadata: {
+          first_name: "Untagged",
+          last_name: "Visitor",
+          utm_source: "",
+          utm_medium: "",
+          utm_campaign: "",
+          utm_content: "",
+          utm_term: "",
+        },
+      });
+
+      expect(utmOf(await getProfile(user.id))).toEqual(campaignOnly(""));
     });
 
     it("preserves case rather than folding it", async () => {
@@ -361,15 +415,16 @@ describe("handle_new_user() role assignment", () => {
         },
       });
 
-      const profile = await getProfile(user.id);
-      expect(profile.utm_source).toBe("google.com");
-      expect(profile.utm_medium).toBe("paid social");
-      expect(profile.utm_campaign).toBe("Rentrée scolaire — 20% off");
-      expect(profile.utm_content).toBe("Video_15s.v2");
-      expect(profile.utm_term).toBe("kerho+lapsille");
+      expect(utmOf(await getProfile(user.id))).toEqual({
+        utm_source: "google.com",
+        utm_medium: "paid social",
+        utm_campaign: "Rentrée scolaire — 20% off",
+        utm_content: "Video_15s.v2",
+        utm_term: "kerho+lapsille",
+      });
     });
 
-    it("degrades a formula-shaped value to NULL without failing the signup", async () => {
+    it("degrades a formula-shaped value to '' without failing the signup", async () => {
       // The important half is that the account exists. These values reach a
       // partner in a CSV export we do not control, where a leading `=` executes
       // on open — but a CHECK violation here would cost a family their
@@ -384,7 +439,7 @@ describe("handle_new_user() role assignment", () => {
       });
 
       const profile = await getProfile(user.id);
-      expect(profile.utm_campaign).toBeNull();
+      expect(utmOf(profile)).toEqual(campaignOnly(""));
       expect(profile.role).toBe("customer");
     });
 
@@ -404,15 +459,11 @@ describe("handle_new_user() role assignment", () => {
       });
 
       const profile = await getProfile(user.id);
-      expect(profile.utm_source).toBeNull();
-      expect(profile.utm_medium).toBeNull();
-      expect(profile.utm_campaign).toBeNull();
-      expect(profile.utm_content).toBeNull();
-      expect(profile.utm_term).toBeNull();
+      expect(utmOf(profile)).toEqual(campaignOnly(""));
       expect(profile.role).toBe("customer");
     });
 
-    it("degrades a tab-led value to NULL", async () => {
+    it("degrades a tab-led value to ''", async () => {
       // The case `btrim` cannot reach: it strips spaces only, so the tab is
       // still the first character when the formula-lead test runs. This is the
       // one refusal that exists purely because the SQL trim is narrower than
@@ -426,10 +477,10 @@ describe("handle_new_user() role assignment", () => {
         },
       });
 
-      expect((await getProfile(user.id)).utm_campaign).toBeNull();
+      expect((await getProfile(user.id)).utm_campaign).toBe("");
     });
 
-    it("degrades a value carrying a control character to NULL", async () => {
+    it("degrades a value carrying a control character to ''", async () => {
       // A newline inside a campaign name breaks the CSV row it is exported in.
       const user = await createTestUser({
         email: "utm-control@test.local",
@@ -441,11 +492,11 @@ describe("handle_new_user() role assignment", () => {
       });
 
       const profile = await getProfile(user.id);
-      expect(profile.utm_campaign).toBeNull();
+      expect(profile.utm_campaign).toBe("");
       expect(profile.role).toBe("customer");
     });
 
-    it("degrades an over-200-character value to NULL rather than truncating", async () => {
+    it("degrades an over-200-character value to '' rather than truncating", async () => {
       const user = await createTestUser({
         email: "utm-long@test.local",
         user_metadata: {
@@ -455,7 +506,7 @@ describe("handle_new_user() role assignment", () => {
         },
       });
 
-      expect((await getProfile(user.id)).utm_campaign).toBeNull();
+      expect((await getProfile(user.id)).utm_campaign).toBe("");
     });
 
     it("accepts exactly 200 characters", async () => {
@@ -487,7 +538,7 @@ describe("handle_new_user() role assignment", () => {
       expect((await getProfile(user.id)).utm_campaign).toBe("é".repeat(200));
     });
 
-    it("degrades a whitespace-only value to NULL", async () => {
+    it("degrades a whitespace-only value to ''", async () => {
       const user = await createTestUser({
         email: "utm-blank@test.local",
         user_metadata: {
@@ -497,24 +548,25 @@ describe("handle_new_user() role assignment", () => {
         },
       });
 
-      expect((await getProfile(user.id)).utm_campaign).toBeNull();
+      expect(utmOf(await getProfile(user.id))).toEqual(campaignOnly(""));
     });
 
-    it("yields NULL when the keys are absent entirely", async () => {
+    it("stores no tag, five NULLs, when the keys are absent entirely", async () => {
       const user = await createTestUser({
         email: "utm-absent@test.local",
         user_metadata: { first_name: "No", last_name: "Attribution" },
       });
 
-      const profile = await getProfile(user.id);
-      expect(profile.utm_source).toBeNull();
-      expect(profile.utm_medium).toBeNull();
-      expect(profile.utm_campaign).toBeNull();
-      expect(profile.utm_content).toBeNull();
-      expect(profile.utm_term).toBeNull();
+      expect(utmOf(await getProfile(user.id))).toEqual({
+        utm_source: null,
+        utm_medium: null,
+        utm_campaign: null,
+        utm_content: null,
+        utm_term: null,
+      });
     });
 
-    it("refuses a field without touching the others", async () => {
+    it("refuses a part without touching the others", async () => {
       // The five predicates are written out separately in the trigger, so
       // this is what proves a refusal in one is not a refusal in all — and
       // that the five copies did not drift into each other's columns.
@@ -531,12 +583,13 @@ describe("handle_new_user() role assignment", () => {
         },
       });
 
-      const profile = await getProfile(user.id);
-      expect(profile.utm_source).toBe("lynx");
-      expect(profile.utm_medium).toBeNull();
-      expect(profile.utm_campaign).toBe("lynx-summer-a");
-      expect(profile.utm_content).toBe("hero-banner");
-      expect(profile.utm_term).toBeNull();
+      expect(utmOf(await getProfile(user.id))).toEqual({
+        utm_source: "lynx",
+        utm_medium: "",
+        utm_campaign: "lynx-summer-a",
+        utm_content: "hero-banner",
+        utm_term: "",
+      });
     });
 
     it("still cannot influence the assigned role", async () => {
@@ -580,6 +633,22 @@ describe("the profiles.utm_* columns are write-once", () => {
   let admin: SupabaseClient<Database>;
   let customerClient: SupabaseClient<Database>;
 
+  /** A whole tag whose only part is the campaign. */
+  const TAG = {
+    utm_source: "",
+    utm_medium: "",
+    utm_campaign: "lynx-summer-a",
+    utm_content: "",
+    utm_term: "",
+  };
+  const NO_TAG = {
+    utm_source: null,
+    utm_medium: null,
+    utm_campaign: null,
+    utm_content: null,
+    utm_term: null,
+  };
+
   beforeAll(async () => {
     admin = createAdminTestClient();
     customerClient = await createAuthenticatedClient(
@@ -589,16 +658,7 @@ describe("the profiles.utm_* columns are write-once", () => {
   });
 
   afterEach(async () => {
-    await admin
-      .from("profiles")
-      .update({
-        utm_source: null,
-        utm_medium: null,
-        utm_campaign: null,
-        utm_content: null,
-        utm_term: null,
-      })
-      .eq("id", TEST_IDS.CUSTOMER);
+    await admin.from("profiles").update(NO_TAG).eq("id", TEST_IDS.CUSTOMER);
   });
 
   async function storedUtmOf(userId: string) {
@@ -649,38 +709,26 @@ describe("the profiles.utm_* columns are write-once", () => {
       .eq("id", TEST_IDS.CUSTOMER);
     expect(term.error?.code).toBe("42501");
 
-    expect(await storedUtmOf(TEST_IDS.CUSTOMER)).toEqual({
-      utm_source: null,
-      utm_medium: null,
-      utm_campaign: null,
-      utm_content: null,
-      utm_term: null,
-    });
+    expect(await storedUtmOf(TEST_IDS.CUSTOMER)).toEqual(NO_TAG);
   });
 
   it("a parent cannot clear an attribution an admin can see", async () => {
-    await admin
-      .from("profiles")
-      .update({ utm_campaign: "lynx-summer-a" })
-      .eq("id", TEST_IDS.CUSTOMER);
+    await admin.from("profiles").update(TAG).eq("id", TEST_IDS.CUSTOMER);
 
     const { error } = await customerClient
       .from("profiles")
-      .update({ utm_campaign: null })
+      .update(NO_TAG)
       .eq("id", TEST_IDS.CUSTOMER);
 
     expect(error?.code).toBe("42501");
-    expect((await storedUtmOf(TEST_IDS.CUSTOMER)).utm_campaign).toBe("lynx-summer-a");
+    expect(await storedUtmOf(TEST_IDS.CUSTOMER)).toEqual(TAG);
   });
 
   it("the columns are readable — no grant means no WRITE grant", async () => {
     // Without this, every negative above could pass against columns the caller
     // simply cannot see. The layout's profile query selects every column, so a
     // signed-in user reading their own values is expected and accepted.
-    await admin
-      .from("profiles")
-      .update({ utm_campaign: "lynx-summer-a" })
-      .eq("id", TEST_IDS.CUSTOMER);
+    await admin.from("profiles").update(TAG).eq("id", TEST_IDS.CUSTOMER);
 
     const { data, error } = await customerClient
       .from("profiles")
@@ -689,41 +737,67 @@ describe("the profiles.utm_* columns are write-once", () => {
       .single();
 
     expect(error).toBeNull();
-    expect(data!.utm_campaign).toBe("lynx-summer-a");
+    expect(data).toEqual(TAG);
+  });
+
+  it("holds the five together: whole or absent, never part of a tag", async () => {
+    // 23514 = check_violation. A service-role write is the only one that can
+    // reach the columns, and profiles_utm_whole_or_absent refuses it a part.
+    const partial = await admin
+      .from("profiles")
+      .update({ utm_campaign: "lynx-summer-a" })
+      .eq("id", TEST_IDS.CUSTOMER);
+    expect(partial.error?.code).toBe("23514");
+
+    await admin.from("profiles").update(TAG).eq("id", TEST_IDS.CUSTOMER);
+    const cleared = await admin
+      .from("profiles")
+      .update({ utm_term: null })
+      .eq("id", TEST_IDS.CUSTOMER);
+    expect(cleared.error?.code).toBe("23514");
+    expect(await storedUtmOf(TEST_IDS.CUSTOMER)).toEqual(TAG);
+
+    // Five '' is a tag: captured, with no part on the link.
+    const untagged = await admin
+      .from("profiles")
+      .update({ ...TAG, utm_campaign: "" })
+      .eq("id", TEST_IDS.CUSTOMER);
+    expect(untagged.error).toBeNull();
   });
 
   it("the CHECKs are a real backstop for a service-role write", async () => {
-    // The trigger degrades a malformed value to NULL, so the constraints should
-    // never be reached through any application path — but service_role is the
-    // one writer that bypasses it, and the constraints are what keep a hand-run
-    // psql statement from storing a payload. 23514 = check_violation.
+    // The trigger degrades a malformed value to '', so the format constraints
+    // should never be reached through any application path — but service_role
+    // is the one writer that bypasses it, and the constraints are what keep a
+    // hand-run psql statement from storing a payload. Each write is a whole
+    // tag, so the format CHECK is what refuses it. 23514 = check_violation.
     const source = await admin
       .from("profiles")
-      .update({ utm_source: "=SUM(A1)" })
+      .update({ ...TAG, utm_source: "=SUM(A1)" })
       .eq("id", TEST_IDS.CUSTOMER);
     expect(source.error?.code).toBe("23514");
 
     const medium = await admin
       .from("profiles")
-      .update({ utm_medium: "=SUM(A1)" })
+      .update({ ...TAG, utm_medium: "=SUM(A1)" })
       .eq("id", TEST_IDS.CUSTOMER);
     expect(medium.error?.code).toBe("23514");
 
     const campaign = await admin
       .from("profiles")
-      .update({ utm_campaign: "=SUM(A1)" })
+      .update({ ...TAG, utm_campaign: "=SUM(A1)" })
       .eq("id", TEST_IDS.CUSTOMER);
     expect(campaign.error?.code).toBe("23514");
 
     const content = await admin
       .from("profiles")
-      .update({ utm_content: "=SUM(A1)" })
+      .update({ ...TAG, utm_content: "=SUM(A1)" })
       .eq("id", TEST_IDS.CUSTOMER);
     expect(content.error?.code).toBe("23514");
 
     const term = await admin
       .from("profiles")
-      .update({ utm_term: "=SUM(A1)" })
+      .update({ ...TAG, utm_term: "=SUM(A1)" })
       .eq("id", TEST_IDS.CUSTOMER);
     expect(term.error?.code).toBe("23514");
 
@@ -731,31 +805,33 @@ describe("the profiles.utm_* columns are write-once", () => {
     // service-role write cannot smuggle a formula in behind a space either.
     const { error: paddedError } = await admin
       .from("profiles")
-      .update({ utm_campaign: " =SUM(A1)" })
+      .update({ ...TAG, utm_campaign: " =SUM(A1)" })
       .eq("id", TEST_IDS.CUSTOMER);
 
     expect(paddedError?.code).toBe("23514");
 
-    expect(await storedUtmOf(TEST_IDS.CUSTOMER)).toEqual({
-      utm_source: null,
-      utm_medium: null,
-      utm_campaign: null,
-      utm_content: null,
-      utm_term: null,
-    });
+    // Nor is a part of nothing but spaces '' in disguise.
+    const { error: blankError } = await admin
+      .from("profiles")
+      .update({ ...TAG, utm_campaign: "   " })
+      .eq("id", TEST_IDS.CUSTOMER);
+
+    expect(blankError?.code).toBe("23514");
+
+    expect(await storedUtmOf(TEST_IDS.CUSTOMER)).toEqual(NO_TAG);
   });
 
   it("the CHECKs refuse a control character and an over-length value too", async () => {
     const { error: controlError } = await admin
       .from("profiles")
-      .update({ utm_campaign: "lynx" + String.fromCharCode(10) + "summer" })
+      .update({ ...TAG, utm_campaign: "lynx" + String.fromCharCode(10) + "summer" })
       .eq("id", TEST_IDS.CUSTOMER);
 
     expect(controlError?.code).toBe("23514");
 
     const { error: longError } = await admin
       .from("profiles")
-      .update({ utm_campaign: "a".repeat(201) })
+      .update({ ...TAG, utm_campaign: "a".repeat(201) })
       .eq("id", TEST_IDS.CUSTOMER);
 
     expect(longError?.code).toBe("23514");

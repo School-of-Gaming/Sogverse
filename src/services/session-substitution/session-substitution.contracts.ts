@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { SAVED_PRODUCT_SLOTS } from "@/lib/products/format-product-schedule";
 import { Constants } from "@/types";
 import {
   voiceJoinInstructionsWireField,
@@ -182,12 +183,12 @@ export const sessionProductDocument = z.object({
   delivery_mode: z.enum(Constants.public.Enums.delivery_mode),
   /** How the sessions are joined — `src/lib/products/voice-room.ts`. */
   ...voiceRoomWireFields,
-  start_date: z.string().nullable(),
+  start_date: z.string(),
   end_date: z.string().nullable(),
   /** The venue, on in-person and hybrid products; null on an online one. */
   site_name: z.string().nullable(),
   translations: z.array(sessionProductTranslation),
-  schedule_slots: z.array(sessionScheduleSlot),
+  schedule_slots: z.array(sessionScheduleSlot).nonempty(SAVED_PRODUCT_SLOTS).readonly(),
 });
 
 export type SessionProductDocument = z.infer<typeof sessionProductDocument>;

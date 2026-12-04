@@ -12,8 +12,8 @@ import {
 } from "./helpers";
 import { TEST_CREDENTIALS, TEST_IDS } from "./constants";
 import {
-  createScheduleSlot,
   createTestProduct,
+  everyWeekday,
   deleteTestProducts,
   eraseParticipations,
 } from "./product-helpers";
@@ -115,10 +115,12 @@ describe("family product feed", () => {
     await deleteTestProducts(admin, ALL_PRODUCTS);
 
     for (const id of ALL_PRODUCTS) {
-      await createTestProduct(admin, {
+      await createTestProduct({
         id,
         seatCount: null,
         startDate: utcDayOffset(DB_NOW, -60),
+        // Every weekday, so any date in the run is a legal session date.
+        slots: everyWeekday("17:00", 90),
       });
       await admin.from("product_translations").insert({
         product_id: id,
@@ -126,14 +128,6 @@ describe("family product feed", () => {
         name: "Family feed fixture",
         short_description: "Seeded by family-product-feed.test.ts",
       });
-      // Every weekday, so any date in the run is a legal session date.
-      for (let weekday = 0; weekday < 7; weekday++) {
-        await createScheduleSlot(admin, id, {
-          weekday,
-          startTime: "17:00",
-          durationMinutes: 90,
-        });
-      }
     }
 
     await admin

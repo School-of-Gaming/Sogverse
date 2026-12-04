@@ -1,15 +1,18 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Database } from "@/types/database.types";
+import type { Database, TablesInsert } from "@/types/database.types";
 import {
   ADMIN_PRODUCT_LIST_PAGE_SIZE,
   ProductsService,
   type AdminProductListFilters,
 } from "@/services/products/products.service";
 import { nextKeysetCursor } from "@/lib/supabase/keyset";
-import { createAdminTestClient, createAuthenticatedClient } from "./helpers";
+import {
+  createAdminTestClient,
+  createAuthenticatedClient,
+} from "./helpers";
 import { TEST_IDS, TEST_CREDENTIALS } from "./constants";
-import { deleteTestProducts } from "./product-helpers";
+import { createTestProduct, deleteTestProducts } from "./product-helpers";
 import { seedAssignments } from "./assignment-helpers";
 
 /**
@@ -119,7 +122,7 @@ describe("ProductsService.getAdminListPage", () => {
       max_age: 18,
       created_by: TEST_IDS.ADMIN,
     } as const;
-    const products = await admin.from("products").insert([
+    const products = [
       {
         ...common,
         id: CLUB_MON_WED,
@@ -174,8 +177,24 @@ describe("ProductsService.getAdminListPage", () => {
         delivery_mode: "online" as const,
         created_at: `2099-01-01T00:00:0${Math.floor(i / 9) + 1}Z`,
       })),
-    ]);
-    if (products.error) throw new Error(`seed products failed: ${products.error.message}`);
+    ] satisfies (TablesInsert<"products"> & { id: string })[];
+
+    // The weekdays each product is scheduled on. The database refuses a product
+    // with no slot at commit, so each goes in with its slots in one request; the
+    // ones no case schedules sit on Thursday, a day no filter case asks about.
+    const weekdays: Record<string, number[]> = {
+      [CLUB_MON_WED]: [0, 2],
+      [CLUB_WED_SV]: [2],
+      [CAMP_AT_SITE]: [4],
+      [MUNI_AT_MUNI]: [0],
+    };
+    for (const { id, ...columns } of products) {
+      await createTestProduct({
+        id,
+        columns,
+        slots: (weekdays[id] ?? [3]).map((weekday) => ({ weekday, startTime: "17:00" })),
+      });
+    }
 
     const translation = (product_id: string, locale: string, name: string) => ({
       product_id,
@@ -195,23 +214,6 @@ describe("ProductsService.getAdminListPage", () => {
     if (translations.error) {
       throw new Error(`seed translations failed: ${translations.error.message}`);
     }
-
-    const slot = (product_id: string, weekday: number) => ({
-      product_id,
-      weekday,
-      start_time: "17:00",
-      duration_minutes: 60,
-    });
-    const slots = await admin
-      .from("schedule_slots")
-      .insert([
-        slot(CLUB_MON_WED, 0),
-        slot(CLUB_MON_WED, 2),
-        slot(CLUB_WED_SV, 2),
-        slot(CAMP_AT_SITE, 4),
-        slot(MUNI_AT_MUNI, 0),
-      ]);
-    if (slots.error) throw new Error(`seed slots failed: ${slots.error.message}`);
 
     const groups = await admin.from("product_groups").insert([
       { id: GROUP_CLUB, product_id: CLUB_MON_WED, name: "List crew" },

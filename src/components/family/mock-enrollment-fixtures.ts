@@ -5,6 +5,8 @@ import {
 } from "@/components/preview/fixture-clock";
 import {
   formatProductSchedule,
+  mapScheduleSlots,
+  type ScheduleSlots,
   scheduleCardLines,
 } from "@/lib/products/format-product-schedule";
 import type { SupportedLocale } from "@/lib/constants/locales";
@@ -12,11 +14,13 @@ import { VOICE_CONFIG } from "@/lib/constants/voice";
 import type { DeliveryMode, ProductTopic, ProductType } from "@/types";
 import { gamersAttendSite, hasVoiceRoom } from "@/lib/products/delivery-mode";
 import {
+  enrollmentCancelCase,
   nextSessionFor,
   topicPrepWindowEnd,
   type FamilyEnrollmentSummary,
 } from "./enrollment-rollup";
 import { INERT_HREF } from "@/lib/constants/routes";
+import type { SeatPayment } from "@/services/participations/participations.service";
 
 /**
  * The shared half of the family dashboards' fixtures: turning a short
@@ -76,7 +80,7 @@ export interface EnrollmentFixtureSpec {
    * checklist, which is the one worth judging a scrolling dialog against.
    */
   topic?: ProductTopic;
-  slots: FixtureSlot[];
+  slots: ScheduleSlots<FixtureSlot>;
   startedDaysAgo: number;
   /**
    * Days ago the seat became this family's — the moment the prep window is
@@ -119,6 +123,16 @@ export interface EnrollmentFixtureSpec {
   awaiting?: boolean;
   /** The subscription behind this enrollment is `past_due`. */
   paymentProblem?: boolean;
+  /**
+   * How money touches the seat, which decides the cancel dialog it opens.
+   *
+   * Defaults to what the product type usually means: a subscription behind a
+   * consumer club and behind any card carrying a subscription's state (a
+   * failing payment, a cancellation), one payment for a camp or an event, and
+   * nothing for a municipality club. Ignored on a place in line and an ended
+   * seat, which have nothing to cancel.
+   */
+  seatPayment?: SeatPayment;
   /**
    * Days from `now` that paid access runs out, when the parent has cancelled.
    * `null`/omitted for a healthy subscription and for everything that isn't one.
@@ -196,7 +210,7 @@ export function buildEnrollmentFixture(
         start_date: startDate,
         end_date: endDate,
         timezone: FIXTURE_TIMEZONE,
-        schedule_slots: spec.slots.map((slot) => ({
+        schedule_slots: mapScheduleSlots(spec.slots, (slot) => ({
           weekday: slot.weekday,
           start_time: slot.startTime,
           duration_minutes: slot.durationMinutes,
@@ -209,6 +223,10 @@ export function buildEnrollmentFixture(
   );
 
   const cancelledAccessInDays = spec.cancelledAccessInDays ?? null;
+  const accessUntil =
+    cancelledAccessInDays === null
+      ? null
+      : new Date(now.getTime() + cancelledAccessInDays * 86_400_000);
 
   return {
     participationId: spec.participationId,
@@ -262,12 +280,10 @@ export function buildEnrollmentFixture(
     awaiting: spec.awaiting ?? false,
     paymentProblem: spec.paymentProblem ?? false,
     cancellation:
-      cancelledAccessInDays === null
+      accessUntil === null
         ? null
         : {
-            accessUntil: new Date(
-              now.getTime() + cancelledAccessInDays * 86_400_000,
-            ),
+            accessUntil,
             // `null` is the window-exhausted case: no session left to name, so
             // the line falls back to stating when access ends. Otherwise the
             // line names the participation's final session — and on a run with
@@ -278,8 +294,34 @@ export function buildEnrollmentFixture(
                 : (next?.start ?? now),
             isLastSession: false,
           },
+    cancelCase:
+      waitlistPosition !== null || seatEndedOn !== null
+        ? null
+        : enrollmentCancelCase(
+            spec.seatPayment ?? defaultSeatPayment(spec),
+            accessUntil,
+          ),
     scheduleLines,
   };
+}
+
+/** See `EnrollmentFixtureSpec.seatPayment`. */
+function defaultSeatPayment(spec: EnrollmentFixtureSpec): SeatPayment {
+  if (
+    spec.paymentProblem === true ||
+    (spec.cancelledAccessInDays ?? null) !== null
+  ) {
+    return "subscription";
+  }
+  switch (spec.productType) {
+    case "consumer_club":
+      return "subscription";
+    case "municipality_club":
+      return "none";
+    case "camp":
+    case "event":
+      return "once";
+  }
 }
 
 /**
@@ -299,7 +341,7 @@ function nextOccurrence({
   lockedJoin,
 }: {
   now: Date;
-  slots: FixtureSlot[];
+  slots: ScheduleSlots<FixtureSlot>;
   startDate: string;
   endDate: string | null;
   cancelledUpcoming: number;
@@ -347,7 +389,7 @@ function prepWindowEndFromSchedule({
   startDate,
   endDate,
 }: {
-  slots: FixtureSlot[];
+  slots: ScheduleSlots<FixtureSlot>;
   startMoment: Date;
   startDate: string;
   endDate: string | null;

@@ -125,7 +125,8 @@ describe("sendProductConfirmationEmail's plan read", () => {
       if (select.startsWith("schedule_slots")) {
         return postgrestJson({
           schedule_slots: [{ weekday: 0, start_time: "16:00:00", duration_minutes: 60 }],
-          locations: null,
+          // An online municipality club names the municipality it serves.
+          locations: { name: "Espoo", name_i18n: null, parent: null, site_details: null },
         });
       }
       return postgrestJson({

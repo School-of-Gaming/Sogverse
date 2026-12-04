@@ -1573,11 +1573,16 @@
     "marketing": {
       "title": "Marknadsföring",
       "attribution": "Ursprung",
+      "cookiesDeclined": "Cookies avböjda",
       "preferences": "Inställningar",
       "lynxEducate": "Lynx Educate",
       "granted": "Godkänt",
       "notGranted": "Inte godkänt",
-      "since": "sedan {date}"
+      "since": "sedan {date}",
+      "klaviyo": "Klaviyo",
+      "klaviyoProfile": "Öppna profilen",
+      "klaviyoNotYet": "Ingen profil än",
+      "opensInNewTab": "(öppnas i en ny flik)"
     },
     "photoConsent": {
       "title": "Fotosamtycke",
@@ -1746,7 +1751,8 @@
   "feedback": {
     "title": "Feedback",
     "sources": {
-      "gamerOnline": "Från gamers efter onlinesessioner"
+      "gamerOnline": "Från gamers efter onlinesessioner",
+      "parentLeaving": "Från föräldrar när de avslutar"
     },
     "empty": "Ingen feedback har getts än.",
     "loadError": "Feedbacken kunde inte laddas. Ladda om sidan och försök igen.",
@@ -1799,12 +1805,14 @@
       "titles": {
         "product": "Produkter",
         "gedu": "Geduer",
-        "responses": "Gamers"
+        "responses": "Gamers",
+        "leaving": "Föräldrar"
       },
       "counts": {
         "product": "{count, plural, one {# produkt} other {# produkter}}",
         "gedu": "{count, plural, one {# Gedu} other {# Geduer}}",
-        "responses": "{count, plural, one {# svar} other {# svar}}"
+        "responses": "{count, plural, one {# svar} other {# svar}}",
+        "leaving": "{count, plural, one {# svar} other {# svar}}"
       }
     },
     "rows": {
@@ -1850,6 +1858,35 @@
       "filterLabel": "Vilka svar",
       "worthReading": "Värda att läsa ({count})",
       "all": "Alla ({count})"
+    },
+    "leaving": {
+      "title": "Varför föräldrar avslutade",
+      "columns": {
+        "date": "Datum",
+        "product": "Produkt",
+        "who": "Vem",
+        "reason": "Orsak",
+        "place": "Status"
+      },
+      "noReason": "Ingen orsak vald",
+      "reasons": {
+        "too_expensive": "För dyrt",
+        "schedule_doesnt_fit": "Schemat passar inte",
+        "friends_left": "Kompisarna slutade",
+        "gedu_mismatch": "Passade inte ihop med Gedun",
+        "not_what_we_expected": "Inte vad de väntat sig",
+        "moving_to_another_club": "Byter till en annan klubb",
+        "technical_problems": "Tekniska problem",
+        "outgrown": "Vuxit ifrån det",
+        "other": "Annat"
+      },
+      "place": {
+        "ended": "Avslutades {date}",
+        "endsOn": "Slutar {date}",
+        "ending": "Avslutas",
+        "waitlisted": "På väntelistan",
+        "held": "Fortfarande med"
+      }
     }
   },
   "analytics": {
@@ -2008,8 +2045,7 @@
       "noData": "Inga uppgifter",
       "startsFrom": "Betalningar registreras från {month}.",
       "none": "Inga betalningar registrerade än.",
-      "nonEur": "{count, plural, one {# betalning} other {# betalningar}} i en annan valuta utelämnade.",
-      "clubsWithoutFee": "{count, plural, one {# klubb utan avgift utelämnad} other {# klubbar utan avgift utelämnade}}"
+      "nonEur": "{count, plural, one {# betalning} other {# betalningar}} i en annan valuta utelämnade."
     },
     "families": {
       "heading": "Betalande familjer per månad",

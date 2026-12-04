@@ -226,15 +226,6 @@ describe("buildSeatOfferStaffEmail", () => {
     expect(html).toContain(`href="${staff.adminProductUrl}"`);
   });
 
-  /** A product with no slots drops the row rather than showing an empty one. */
-  it("omits the schedule row when there is no schedule", () => {
-    const html = buildSeatOfferStaffEmail(t, "en", {
-      ...staff,
-      productSchedule: null,
-    });
-    expect(html).not.toContain("Schedule");
-  });
-
   /**
    * The address is shown and never linked. Reply-To on this mail is the support
    * inbox rather than the family: nothing here is waiting on an answer from

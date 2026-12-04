@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Database } from "@/types/database.types";
+import type { Database, TablesInsert } from "@/types/database.types";
 import {
   attendanceMarkResult,
   geduGroupFeed,
@@ -9,6 +9,7 @@ import { geduAssignedProduct } from "@/services/assignments/assignments.contract
 import { productGroupsSnapshot } from "@/services/groups/groups.contracts";
 import {
   callRpcRaw,
+  callServiceRoleRpcResult,
   createAdminTestClient,
   createAuthenticatedClient,
   dbNow,
@@ -16,7 +17,6 @@ import {
 } from "./helpers";
 import { TEST_CREDENTIALS, TEST_IDS } from "./constants";
 import {
-  createScheduleSlot,
   createTestProduct,
   deleteTestProducts,
   payForBooking,
@@ -111,37 +111,39 @@ describe("product audience", () => {
       waitlistEnabled: true,
     };
 
-    await createTestProduct(admin, {
+    await createTestProduct({
       ...common,
       id: PRODUCT_GAMERS,
       forGamers: true,
       forParents: false,
     });
-    await createTestProduct(admin, {
+    await createTestProduct({
       ...common,
       id: PRODUCT_PARENTS,
       forGamers: false,
       forParents: true,
     });
-    await createTestProduct(admin, {
+    await createTestProduct({
       ...common,
       id: PRODUCT_BOTH,
       forGamers: true,
       forParents: true,
     });
-    await createTestProduct(admin, {
+    await createTestProduct({
       ...common,
       id: PRODUCT_ROSTER,
       forGamers: true,
       forParents: true,
       startDate: utcDayOffset(DB_NOW, -30),
-    });
-    // A slot on yesterday's weekday, so the group has one finished session an
-    // attendance mark can land on. 09:00 UTC has passed on any day already in
-    // the past, which is what record_attendance's roll-call boundary needs.
-    await createScheduleSlot(admin, PRODUCT_ROSTER, {
-      weekday: (new Date(`${YESTERDAY}T00:00:00Z`).getUTCDay() + 6) % 7,
-      startTime: "09:00",
+      // A slot on yesterday's weekday, so the group has one finished session an
+      // attendance mark can land on. 09:00 UTC has passed on any day already in
+      // the past, which is what record_attendance's roll-call boundary needs.
+      slots: [
+        {
+          weekday: (new Date(`${YESTERDAY}T00:00:00Z`).getUTCDay() + 6) % 7,
+          startTime: "09:00",
+        },
+      ],
     });
 
     for (const id of ALL_PRODUCTS.filter((p) => p !== PRODUCT_AGE_PROBE)) {
@@ -206,7 +208,12 @@ describe("product audience", () => {
       await deleteTestProducts(admin, [PRODUCT_AGE_PROBE]);
     });
 
-    /** A products row with everything but the audience/age columns decided. */
+    /**
+     * A products row with everything but the audience/age columns decided. It
+     * goes in through the fixture with a slot, since the database refuses a
+     * product with no slot at commit, so a CHECK is the only thing that can
+     * refuse it.
+     */
     function probeRow(fields: {
       for_gamers: boolean;
       for_parents: boolean;
@@ -230,8 +237,19 @@ describe("product audience", () => {
       };
     }
 
+    /** Writes a probe row with one slot: PostgREST's refusal, or null. */
+    async function insertProbe(
+      row: TablesInsert<"products">,
+    ): Promise<{ message: string | null } | null> {
+      const result = await callServiceRoleRpcResult("_test_create_product", {
+        p_product: row,
+        p_slots: [{ weekday: 0, start_time: "10:00", duration_minutes: 60 }],
+      });
+      return result.status < 300 ? null : { message: result.message };
+    }
+
     it("refuses a product with no audience at all", async () => {
-      const { error } = await admin.from("products").insert(
+      const error = await insertProbe(
         probeRow({
           for_gamers: false,
           for_parents: false,
@@ -243,7 +261,7 @@ describe("product audience", () => {
     });
 
     it("requires an age range when there is a gamer audience", async () => {
-      const { error } = await admin.from("products").insert(
+      const error = await insertProbe(
         probeRow({
           for_gamers: true,
           for_parents: false,
@@ -255,7 +273,7 @@ describe("product audience", () => {
     });
 
     it("refuses half an age range", async () => {
-      const { error } = await admin.from("products").insert(
+      const error = await insertProbe(
         probeRow({
           for_gamers: true,
           for_parents: false,
@@ -270,7 +288,7 @@ describe("product audience", () => {
       // The other direction, and the one that keeps "18+" out of the data: an
       // adults-only product says who it is for through its audience, never
       // through an age.
-      const { error } = await admin.from("products").insert(
+      const error = await insertProbe(
         probeRow({
           for_gamers: false,
           for_parents: true,
@@ -284,7 +302,7 @@ describe("product audience", () => {
     it("accepts an adults-only product with no ages", async () => {
       // Without this the four refusals above would be satisfied by a CHECK that
       // rejects everything.
-      const { error } = await admin.from("products").insert(
+      const error = await insertProbe(
         probeRow({
           for_gamers: false,
           for_parents: true,
@@ -296,7 +314,7 @@ describe("product audience", () => {
     });
 
     it("still refuses an inverted range on a gamer product", async () => {
-      const { error } = await admin.from("products").insert(
+      const error = await insertProbe(
         probeRow({
           for_gamers: true,
           for_parents: false,

@@ -1,6 +1,7 @@
 import { effectiveStatus } from "@/lib/products/effective-status";
 import { dateTimeInstant } from "@/lib/schedule-occurrence";
 import type { ProductType, Product } from "@/types";
+import type { ScheduleSlots } from "@/lib/products/format-product-schedule";
 
 // Registration state for the parent-facing browse + purchased cards.
 //
@@ -140,10 +141,10 @@ export type RegistrationStateInputs = Pick<
   | "waitlist_enabled"
   | "product_type"
 > & {
-  schedule_slots: readonly {
+  schedule_slots: ScheduleSlots<{
     start_time: string;
     duration_minutes: number;
-  }[];
+  }>;
 };
 
 export interface DeriveRegistrationStateArgs {
@@ -163,16 +164,13 @@ const LATE_JOIN_LOCKED: Record<ProductType, boolean> = {
 /**
  * The absolute instant an event finishes: its single schedule slot's
  * wall-clock start on `start_date`, read in the product's own timezone, plus
- * the slot duration. Returns `null` when the row carries no slot (the admin
- * form requires one, so this is a type-level possibility rather than a real
- * one), and the caller then falls back to the date-only camp rule.
+ * the slot duration.
  *
  * An event is single-date with exactly one slot, so `schedule_slots[0]` is
  * the whole schedule; the weekday on it is derived from `start_date` and adds
  * nothing here.
  */
-function eventEndInstant(product: RegistrationStateInputs): Date | null {
-  if (product.schedule_slots.length === 0) return null;
+function eventEndInstant(product: RegistrationStateInputs): Date {
   const slot = product.schedule_slots[0];
   const start = dateTimeInstant(
     product.start_date,
@@ -229,10 +227,10 @@ export function deriveRegistrationState({
   // `create_booking` gate accepts pending OR running, so it already
   // permits everything this window allows.
   if (status === "running" && LATE_JOIN_LOCKED[product.product_type]) {
-    const endsAt =
-      product.product_type === "event" ? eventEndInstant(product) : null;
-    if (endsAt === null) return { kind: "running_late", phase: "underway" };
-    if (now.getTime() >= endsAt.getTime()) {
+    if (product.product_type !== "event") {
+      return { kind: "running_late", phase: "underway" };
+    }
+    if (now.getTime() >= eventEndInstant(product).getTime()) {
       return { kind: "running_late", phase: "over" };
     }
     // Event still to finish — fall through to the seat-cap / open logic so a
