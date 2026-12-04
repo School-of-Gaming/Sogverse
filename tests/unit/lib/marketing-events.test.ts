@@ -512,12 +512,14 @@ describe("conversionEventIdValue", () => {
  * Reddit name is the closest standard event to the moment Meta's describes.
  */
 describe("the Reddit vocabulary", () => {
-  it("names the two server conversions in the Conversions API's spelling", () => {
+  it("names the account, the lead and the enrolment in the Conversions API's spelling", () => {
     expect({
       accountCreated: [META_CONVERSION_EVENTS.accountCreated, REDDIT_CONVERSION_EVENTS.accountCreated],
+      lead: [META_CONVERSION_EVENTS.lead, REDDIT_CONVERSION_EVENTS.lead],
       enrolment: [META_CONVERSION_EVENTS.enrolment, REDDIT_CONVERSION_EVENTS.enrolment],
     }).toEqual({
       accountCreated: ["Lead", "LEAD"],
+      lead: ["Lead", "LEAD"],
       enrolment: ["CompleteRegistration", "SIGN_UP"],
     });
   });

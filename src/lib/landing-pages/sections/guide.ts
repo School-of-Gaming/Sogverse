@@ -9,7 +9,9 @@ import {
 
 /**
  * A guide from Marketing's store — a PDF, one file per language — offered for
- * download, with an optional cover picture.
+ * download, with an optional cover picture. A signed-in reader downloads it;
+ * a signed-out reader claims it through the email sign-up's form, whose
+ * consent sentence and button are ours, so the section adds no words for it.
  *
  * **The guide id and the picture are structure, never words**: the guide is
  * the same guide in every language, and each reader downloads its file in

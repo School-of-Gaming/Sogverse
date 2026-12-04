@@ -48,7 +48,7 @@ function megabytes(bytes: number): string {
 }
 
 const GUIDE =
-  "A guide is a PDF School of Gaming hands out from its landing pages — a parents' guide, a school's information pack — kept in Sogverse's guide store as one file per language plus a label. The label names it in admin lists only and is never shown to readers: the landing page's guide section carries the heading and words readers see. A signed-in reader downloads the file in their own language, else English, else the earliest language that has one, in Sogverse's language order; a signed-out reader is asked to create an account first.";
+  "A guide is a PDF School of Gaming hands out from its landing pages — a parents' guide, a school's information pack — kept in Sogverse's guide store as one file per language plus a label. The label names it in admin lists only and is never shown to readers: the landing page's guide section carries the heading and words readers see. A signed-in reader downloads the file in their own language, else English, else the earliest language that has one, in Sogverse's language order; a signed-out reader leaves their email address, agreeing to School of Gaming's marketing emails, and the file downloads at once.";
 
 const FLOW =
   "To offer a guide on a landing page: find it with list_guides, or upload it with open_guide_uploader; then add a guide section naming its guideId to the page with save_landing_page_structure, and write the section's words with save_landing_page_text. Readers see the section after the next publish.";

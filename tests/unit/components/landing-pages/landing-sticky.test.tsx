@@ -21,6 +21,11 @@ afterAll(() => vi.unstubAllEnvs());
 const mockAuth = vi.fn(() => ({ user: null as { id: string } | null }));
 vi.mock("@/providers/auth-provider", () => ({ useAuth: () => mockAuth() }));
 
+// The email form's lead push is the subscribe and guide suites' subject; here the gate is shut.
+vi.mock("@/components/consent/google-tag-manager", () => ({
+  useAdEventPush: () => ({ isOpen: false, push: () => {} }),
+}));
+
 /**
  * **A page's sticky sections, as the body draws them.** jsdom has no layout
  * and no media queries, so what is pinned is the markup the layout follows:
@@ -478,12 +483,11 @@ describe("a sticky call to action and a sticky guide", () => {
     expect(cover.getAttribute("sizes")).toBe(
       "(min-width: 1536px) 20rem, (min-width: 1152px) 544px, (min-width: 1024px) calc(50vw - 3rem), calc(100vw - 2rem)",
     );
-    // Signed out: the account ask the card's width from 2xl, its sign-in line under it.
-    const ask = screen.getByRole("link", { name: "Create a free account to download" });
+    // Signed out: the email form in the card, its button the card's width from 2xl.
+    const ask = screen.getByRole("button", { name: landingSubscribe.guideButton });
     expect(card.contains(ask)).toBe(true);
-    expect(holds(ask, "w-full")).toBe(false);
     expect(holds(ask, "2xl:w-full")).toBe(true);
-    expect(card.textContent).toContain("Already have an account?");
+    expect(card.contains(screen.getByLabelText(landingSubscribe.email))).toBe(true);
     unmount();
     // Signed in: the download in the same place.
     mockAuth.mockReturnValue({ user: { id: id(600) } });

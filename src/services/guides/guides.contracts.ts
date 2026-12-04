@@ -120,6 +120,17 @@ export interface GuideDownload {
   byteSize: number;
 }
 
+/**
+ * The file name a guide's `Content-Disposition` offers it as, for a browser
+ * that saves the bytes itself rather than following a link: the name as
+ * uploaded, from the `filename*` every guide answer carries beside its ASCII
+ * fallback. Null for a header without one, which is not a guide answer.
+ */
+export function guideFileNameFromDisposition(header: string | null): string | null {
+  const extended = header === null ? null : /filename\*=UTF-8''([^;]+)/i.exec(header);
+  return extended === null ? null : decodeURIComponent(extended[1]);
+}
+
 /** What `list_landing_page_guides` answers, written from its body. */
 export const landingPageGuideRows = z.array(z.object({ guide_id: z.string().uuid() }));
 

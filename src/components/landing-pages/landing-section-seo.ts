@@ -97,7 +97,8 @@ export const LANDING_SECTION_SEO: {
     ],
   },
   // A guide contributes nothing. Describing it as a document would name a file
-  // a crawler cannot fetch — it downloads only for a signed-in reader — and
+  // a crawler cannot fetch — it is handed only to a signed-in reader, or in
+  // answer to an address and a ticked consent box — and
   // earns no rich result; its heading and line are already the page's words.
   guide: {
     structuredData: none,

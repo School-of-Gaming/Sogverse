@@ -181,7 +181,8 @@ contributes no structured data — review markup a site writes about itself earn
 **A guide is placed by id the same way** (`src/services/guides/`): a guide section names
 one guide and an optional cover picture, which the picture triggers handle like a text section's.
 Neither copy carries a guide's files: the live page asks the public read only which of the
-guides it places exist, and the download is the guide store's, gated on a signed-in reader.
+guides it places exist, and the file is the guide store's, downloaded by a signed-in reader
+and claimed by email by a signed-out one (the email sign-up, below).
 The MCP page read names each guide section's guide by its label.
 
 **A products section promotes products an admin picks, of every type, and its picks go
@@ -338,3 +339,18 @@ accepted risk**: anyone can submit any address, and the import overwrites the na
 Klaviyo holds for it, so a mail that prints a subscriber's name may print a stranger's
 text. The owner accepted that over dropping the names. The route has no honeypot and no
 rate limit, by the owner's ruling of 2026-10-23: anyone can submit any address, accepted.
+
+**A guide section's signed-out reader gets the same form, posted to the same route.** The
+two section types stay separate; the form takes a guide offer, whose consent sentence names
+the guide and whose button is fixed copy in `landingSubscribe`, so the guide section adds no
+words for it. The body never names a guide: the route accepts a `subscribe` or a `guide`
+section, and for a guide reads the file the section names in the page's locale by the reader
+fallback before Klaviyo hears anything, then makes the same upsert and subscription, records
+the claim as an `SV Guide Claimed` event, and answers with the PDF, which the browser saves
+at once and keeps for a "download again" that posts nothing. A sign-up answers as it always
+has. Nothing about the claimer is stored in Sogverse either.
+
+**Every accepted post of the form is a lead to the advertising platforms**, a sign-up's and
+a claim's alike: the browser's `generate_lead` and the route's Conversions API twin under
+one id, gated on marketing consent, never carrying the typed address
+(`src/components/consent/`).

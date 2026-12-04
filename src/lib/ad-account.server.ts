@@ -1,5 +1,7 @@
 import "server-only";
-import type { AdAccount } from "@/lib/ad-identity";
+import { NO_AD_ACCOUNT, type AdAccount } from "@/lib/ad-identity";
+import { roleMayBeTracked } from "@/lib/ad-tracking-scope";
+import { createClient } from "@/lib/supabase/server";
 import type { AppSupabaseClient, UserRole } from "@/types";
 
 /**
@@ -50,4 +52,26 @@ export async function readAdProfile(
       countryCode: data.home_location?.country_code ?? null,
     },
   };
+}
+
+/**
+ * The account a report about this request's own session may carry, for a
+ * public route anyone can post to: `NO_AD_ACCOUNT` for an anonymous visitor,
+ * the parent's own for a signed-in parent — or `null`, and nothing is
+ * reported (`roleMayBeTracked`).
+ *
+ * Read from the session cookie, never the body. Claims that fail to verify are
+ * not an anonymous visitor, and a profile that cannot be read throws: the one
+ * thing known about either is that it is somebody's account, which may be a
+ * child's.
+ */
+export async function trackedSessionAccount(): Promise<AdAccount | null> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.auth.getClaims();
+  if (error) return null;
+  const userId = data?.claims.sub;
+  if (!userId) return NO_AD_ACCOUNT;
+
+  const { role, account } = await readAdProfile(supabase, userId);
+  return roleMayBeTracked({ signedIn: true, role }) ? account : null;
 }

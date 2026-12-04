@@ -882,9 +882,10 @@ function CtaSection({ section, text, context }: LandingSectionProps<"cta">) {
  * download the card's full width.
  *
  * The page body leaves out a guide the read did not answer, so one drawn here
- * has a file, and the download route picks the reader's by the reader
- * fallback. Whether the reader may download is decided in the browser
- * (`guide-download.tsx`); everything here is the same for every reader.
+ * has a file, and the route handing it out picks the reader's by the reader
+ * fallback. Whether the reader downloads at once or claims it by email is
+ * decided in the browser (`guide-download.tsx`); everything here is the same
+ * for every reader.
  */
 function GuideSection({ section, text, context }: LandingSectionProps<"guide">) {
   const sticky = section.sticky !== undefined;
@@ -952,10 +953,13 @@ function GuideSection({ section, text, context }: LandingSectionProps<"guide">) 
             )}
             <div lang={ownLang}>
               <GuideDownload
+                pageId={context.pageId}
+                sectionId={section.id}
                 guideId={section.guideId}
                 locale={context.locale}
                 placement={picture === null ? "centred" : "beside-picture"}
                 sticky={sticky}
+                preview={context.preview}
               />
             </div>
           </div>
@@ -991,8 +995,11 @@ function SubscribeSection({ section, text, context }: LandingSectionProps<"subsc
               pageId={context.pageId}
               sectionId={section.id}
               locale={context.locale}
-              buttonLabel={written(text.buttonLabel) ?? ""}
-              buttonLabelLang={textLang(context)}
+              offer={{
+                kind: "newsletter",
+                buttonLabel: written(text.buttonLabel) ?? "",
+                buttonLabelLang: textLang(context),
+              }}
               preview={context.preview}
               sticky={sticky}
             />
