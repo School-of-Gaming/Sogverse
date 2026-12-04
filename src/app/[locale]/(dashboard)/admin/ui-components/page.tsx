@@ -2456,6 +2456,7 @@ function CardMenuDemo() {
       locked: { hint: "Only the session's own gedu can ask for a substitute." },
       onSelect: () => setPicked(`${where}: the locked row`),
     },
+    { key: "already-cancelled", label: "Already cancelled", disabled: true },
   ];
 
   /** A family card's top row: the 20px line of the type noun and the `⋯`. */

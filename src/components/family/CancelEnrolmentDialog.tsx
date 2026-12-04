@@ -17,6 +17,7 @@ import { Field } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/cn";
 import { SUPPORT_EMAIL } from "@/lib/constants/brand";
+import { findOption } from "@/lib/type-guards";
 import { Constants, type LeavingReason } from "@/types";
 import {
   LEAVING_COMMENT_MAX_LENGTH,
@@ -58,11 +59,6 @@ const REASON_APPLIES: Partial<Record<LeavingReason, (place: PlaceTraits) => bool
 /** The reasons offered for this place, in the enum's order. */
 function reasonsFor(place: PlaceTraits): LeavingReason[] {
   return LEAVING_REASONS.filter((reason) => REASON_APPLIES[reason]?.(place) ?? true);
-}
-
-/** The picker's value back as a reason; its empty first option is none. */
-function toLeavingReason(value: string): LeavingReason | null {
-  return LEAVING_REASONS.find((reason) => reason === value) ?? null;
 }
 
 /**
@@ -303,7 +299,10 @@ function CancelEnrolmentBody({
             aria-describedby={`${reasonName}-hint`}
             value={reason ?? ""}
             disabled={committing}
-            onChange={(event) => setReason(toLeavingReason(event.target.value))}
+            // The empty first option is no reason.
+            onChange={(event) =>
+              setReason(findOption(LEAVING_REASONS, event.target.value) ?? null)
+            }
             className={cn(
               // text-base for the same reason `Input` has it: under 16px,
               // iOS Safari zooms the page when the control takes focus.

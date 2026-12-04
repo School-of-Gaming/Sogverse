@@ -690,6 +690,10 @@ export function EnrollmentCard(props: EnrollmentCardProps) {
                 )}
                 {cancelCase !== null && onCancelEnrolment !== undefined && (
                   <CancelEnrolmentAffordance
+                    // Keyed on the case, so a case that changes under an open
+                    // dialog (the subscription cancelled from another tab)
+                    // starts closed rather than reopening by itself later.
+                    key={cancelCase.kind}
                     cancelCase={cancelCase}
                     productName={productName}
                     // `null` is the parent's own seat: nobody to name, so the

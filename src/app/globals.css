@@ -147,12 +147,14 @@ input[type="checkbox"] {
    follow `for`; inside a `Field` (marked `data-field`) the control is the
    label's neighbour, so the field's own disabled control decides it.
    `aria-disabled` is matched on any element, not only a role="button": a menu
-   row or a chip that stays focusable while unavailable is just as unclickable. */
+   row or a chip that stays focusable while unavailable is just as unclickable,
+   and a checkbox row's label follows either kind of disabled box, so the box
+   and the rest of its row never disagree. */
 button:disabled,
 [type="button"]:disabled,
 [aria-disabled="true"],
 input[type="checkbox"]:disabled,
-label:has(input[type="checkbox"]:disabled),
+label:has(input[type="checkbox"]:is(:disabled, [aria-disabled="true"])),
 [data-field]:has(:is(input, textarea, select):disabled) label[for] {
   cursor: default;
 }
