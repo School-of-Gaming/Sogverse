@@ -47,7 +47,11 @@ export type KlaviyoProperties = Record<string, KlaviyoPropertyValue>;
 // ---------------------------------------------------------------- names
 
 export const PROFILE_PROPERTIES = {
-  /** `production` or `staging` — one Klaviyo account holds both. */
+  /**
+   * `production` or `staging`. Kept only while production's segments and flows
+   * still filter on it: staging has its own Klaviyo account, so this no longer
+   * separates the two (`CLAUDE.md` in this directory).
+   */
   environment: "sog_env",
   accountCreatedAt: "sog_account_created_at",
   emailVerifiedAt: "sog_email_verified_at",
@@ -186,7 +190,7 @@ export const GUIDE_CLAIM_EVENT = {
 } as const;
 
 /**
- * The lists a parent belongs to in production, each a Klaviyo list whose id is
+ * The lists a parent belongs to, each a Klaviyo list whose id is
  * deployment configuration (`lists.server.ts`): `SV Account`, `SV Club`,
  * `SV Camp`, `SV Event` and `SV Municipal club`. Membership is history —
  * added, never removed.
@@ -338,7 +342,7 @@ export function klaviyoProfileFor(snapshot: KlaviyoParentSnapshot): ParentProfil
 }
 
 /**
- * The production lists this parent belongs to: `SV Account` always, and for
+ * The lists this parent belongs to: `SV Account` always, and for
  * every seat held, whatever its billing mode, its type's list — `SV Club`,
  * `SV Camp`, `SV Event` or `SV Municipal club`. The sync only ever adds, so a
  * seat that has since ended keeps its list.
