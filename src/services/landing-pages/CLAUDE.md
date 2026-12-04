@@ -317,9 +317,8 @@ made from the production deployment alone and never fails the publish
 **The email sign-up section (`subscribe`) is a one-way send to Klaviyo, and Sogverse
 stores nothing about the person.** The form takes an address, an optional first and last
 name and the consent box, and posts to `/api/landing-pages/subscribe`, which writes the
-profile to Klaviyo and subscribes it to the marketing-consent list (`SV Marketing consent`
-in production, `SV Staging` elsewhere), the one a registration's tick joins too; nothing is
-ever read back.
+profile to Klaviyo and subscribes it to the marketing-consent list, `SV Marketing consent`,
+the one a registration's tick joins too; nothing is ever read back.
 The list is single opt-in, so the reader is on it as soon as the route answers. Klaviyo
 holds an account's marketing consent on the account's own profile, so a sign-up under an
 account's address subscribes that same profile, exactly as ticking the box in Settings

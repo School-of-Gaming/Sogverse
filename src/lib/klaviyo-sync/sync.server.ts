@@ -207,9 +207,9 @@ const SOGVERSE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
  * holds no profile for under their own id — or null when the address is not
  * held. A profile another source made (no external id, or Eventbrite's
  * numeric one) is adopted. One carrying a Sogverse id is another account's —
- * staging and production share the account, and an address can pass from one
- * account to another — so taking it over would strand that account's profile,
- * and its erasure would miss it: the row fails instead.
+ * an address can pass from one Sogverse account to another — so taking it
+ * over would strand that account's profile, and its erasure would miss it:
+ * the row fails instead.
  */
 async function adoptableProfileId(email: string): Promise<string | null> {
   const found = await findKlaviyoProfileByEmail(email);

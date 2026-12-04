@@ -1,20 +1,22 @@
 import "server-only";
-import { klaviyoEnvironment, type KlaviyoList } from "./contract";
+import type { KlaviyoList } from "./contract";
 
 /**
- * **Which Klaviyo lists this deployment writes to, by id.** The ids live in
+ * **Which Klaviyo lists this deployment writes to, by id.** Every deployment
+ * writes the same lists by the same code; staging and production each have a
+ * Klaviyo account of their own holding lists of the same names, and the
+ * environment says which account's ids this deployment holds. The ids live in
  * the environment, so a list recreated in Klaviyo is a variable changed, not a
  * deploy.
  *
- * - `KLAVIYO_MARKETING_CONSENT_LIST_ID` — the list a subscription joins: a
- *   registration with the box ticked, a product sign-up that said yes to
- *   School of Gaming's mailing ask, and a landing page's newsletter form.
- *   Production's is `SV Marketing consent`; everywhere else it is
- *   `SV Staging`.
+ * - `KLAVIYO_MARKETING_CONSENT_LIST_ID` — `SV Marketing consent`, the list a
+ *   subscription joins: a registration with the box ticked, a product sign-up
+ *   that said yes to School of Gaming's mailing ask, and a landing page's
+ *   newsletter form.
  * - `KLAVIYO_ACCOUNT_LIST_ID`, `KLAVIYO_CLUB_LIST_ID`, `KLAVIYO_CAMP_LIST_ID`,
- *   `KLAVIYO_EVENT_LIST_ID`, `KLAVIYO_MUNICIPAL_CLUB_LIST_ID` — production's
- *   history lists, set on the production deployment alone. Staging writes no
- *   list but `SV Staging`.
+ *   `KLAVIYO_EVENT_LIST_ID`, `KLAVIYO_MUNICIPAL_CLUB_LIST_ID` — the history
+ *   lists `SV Account`, `SV Club`, `SV Camp`, `SV Event` and
+ *   `SV Municipal club`, which a profile sync adds the parent to.
  *
  * An unset id is a failure, never a skip: the row records which variable is
  * missing and retries, so a list nobody configured cannot quietly stay empty.
@@ -36,16 +38,12 @@ function listId(variable: string): string {
   return id;
 }
 
-/** The list a subscription joins: `SV Marketing consent`, or `SV Staging`. */
+/** The list a subscription joins: `SV Marketing consent`. */
 export function marketingConsentListId(): string {
   return listId(MARKETING_CONSENT_LIST_VAR);
 }
 
-/**
- * The ids of the lists a profile sync adds the parent to: the history lists
- * the contract names, in production; the one staging list everywhere else.
- */
+/** The ids of the history lists the contract names, which a profile sync adds the parent to. */
 export function listIdsFor(lists: readonly KlaviyoList[]): string[] {
-  if (klaviyoEnvironment() !== "production") return [marketingConsentListId()];
   return lists.map((list) => listId(HISTORY_LIST_VARS[list]));
 }

@@ -6,12 +6,13 @@ import type { KlaviyoParentSnapshot } from "@/lib/klaviyo-sync/snapshot.contract
  * Pinned: an unconfigured environment claims nothing; a parent with a snapshot
  * is upserted onto the profile Klaviyo already holds for their id — or, with
  * none, the one it holds for their address unless another Sogverse account's id
- * is on it — and added to its lists — production's history lists, or staging's one list — and one
- * without is deleted; one row's failure is finished with a label and the rest
- * go on; an event whose parent is gone is finished unsent; an event goes
- * under the row's own unique id; and a subscription goes only with a ticked
- * account creation or an enrolment that said yes to the product's mailing
- * ask, into the marketing consent list under that answer's source.
+ * is on it — and added to the history lists its seats earn, in every
+ * environment — and one without is deleted; one row's failure is finished
+ * with a label and the rest go on; an event whose parent is gone is finished
+ * unsent; an event goes under the row's own unique id; and a subscription
+ * goes only with a ticked account creation or an enrolment that said yes to
+ * the product's mailing ask, into the marketing consent list under that
+ * answer's source.
  */
 
 const klaviyo = {
@@ -125,6 +126,7 @@ beforeEach(() => {
   vi.spyOn(console, "warn").mockImplementation(() => undefined);
   vi.stubEnv("VERCEL_ENV", "preview");
   vi.stubEnv("KLAVIYO_MARKETING_CONSENT_LIST_ID", "list-consent");
+  vi.stubEnv("KLAVIYO_ACCOUNT_LIST_ID", "list-account");
 });
 afterEach(() => {
   vi.restoreAllMocks();
@@ -230,54 +232,48 @@ describe("drainKlaviyoSync", () => {
     const [sent] = klaviyo.upsertKlaviyoProfile.mock.calls[0];
     expect(sent).not.toHaveProperty("id");
     expect(sent).toMatchObject({ externalId: KEPT, email: `${KEPT}@example.com` });
-    expect(klaviyo.addKlaviyoProfileToList).toHaveBeenCalledWith("list-consent", "kl-id");
+    expect(klaviyo.addKlaviyoProfileToList).toHaveBeenCalledWith("list-account", "kl-id");
   });
 
-  it("adds a staging parent to the one staging list and no other", async () => {
-    outbox({ profiles: [{ customer_id: KEPT, seq: 1 }], snapshots: [snapshot(KEPT)] });
+  it.each(["preview", "production"])(
+    "adds a parent to the history lists their seats earn, on %s too",
+    async (vercelEnv) => {
+      vi.stubEnv("VERCEL_ENV", vercelEnv);
+      vi.stubEnv("KLAVIYO_CLUB_LIST_ID", "list-club");
+      const club = {
+        id: "p1",
+        status: "active" as const,
+        product: {
+          id: "0c8e5d1a-7b42-4e93-a6f0-3d9b2c7e8f14",
+          names: [],
+          topic: "minecraft_java" as const,
+          product_type: "consumer_club" as const,
+          billing_mode: "paid" as const,
+          delivery_mode: "in_person" as const,
+          spoken_language_code: "fi" as const,
+          location_name: null,
+          start_date: "2026-09-01",
+          end_date: null,
+          timezone: "Europe/Helsinki",
+        },
+      };
+      outbox({
+        profiles: [{ customer_id: KEPT, seq: 1 }],
+        snapshots: [{ ...snapshot(KEPT), participations: [club] }],
+      });
+      klaviyo.findKlaviyoProfileIdByExternalId.mockResolvedValue("kl-kept");
 
-    await drainKlaviyoSync();
+      await drainKlaviyoSync();
 
-    expect(klaviyo.addKlaviyoProfileToList.mock.calls).toEqual([["list-consent", "kl-id"]]);
-  });
-
-  it("adds a production parent to the history lists their seats earn", async () => {
-    vi.stubEnv("VERCEL_ENV", "production");
-    vi.stubEnv("KLAVIYO_ACCOUNT_LIST_ID", "list-account");
-    vi.stubEnv("KLAVIYO_CLUB_LIST_ID", "list-club");
-    const club = {
-      id: "p1",
-      status: "active" as const,
-      product: {
-        id: "0c8e5d1a-7b42-4e93-a6f0-3d9b2c7e8f14",
-        names: [],
-        topic: "minecraft_java" as const,
-        product_type: "consumer_club" as const,
-        billing_mode: "paid" as const,
-        delivery_mode: "in_person" as const,
-        spoken_language_code: "fi" as const,
-        location_name: null,
-        start_date: "2026-09-01",
-        end_date: null,
-        timezone: "Europe/Helsinki",
-      },
-    };
-    outbox({
-      profiles: [{ customer_id: KEPT, seq: 1 }],
-      snapshots: [{ ...snapshot(KEPT), participations: [club] }],
-    });
-    klaviyo.findKlaviyoProfileIdByExternalId.mockResolvedValue("kl-kept");
-
-    await drainKlaviyoSync();
-
-    expect(klaviyo.addKlaviyoProfileToList.mock.calls).toEqual([
-      ["list-account", "kl-id"],
-      ["list-club", "kl-id"],
-    ]);
-  });
+      expect(klaviyo.addKlaviyoProfileToList.mock.calls).toEqual([
+        ["list-account", "kl-id"],
+        ["list-club", "kl-id"],
+      ]);
+    },
+  );
 
   it("fails the row, writing nothing, when a list it needs is not configured", async () => {
-    vi.stubEnv("VERCEL_ENV", "production");
+    vi.stubEnv("KLAVIYO_ACCOUNT_LIST_ID", "");
     outbox({ profiles: [{ customer_id: KEPT, seq: 1 }], snapshots: [snapshot(KEPT)] });
 
     const result = await drainKlaviyoSync();
