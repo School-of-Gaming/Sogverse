@@ -4434,7 +4434,7 @@ SELECT pa.id, a.reason::public.leaving_reason, a.comment, pa.customer_id,
      'Hockey moved to Thursdays, so he can''t make it any more.', NULL),
     ('Minecraft Survival Club', 'saga',   'not_what_we_expected',
      'We hoped for more building together. She mostly played on her own.', NULL),
-    ('Roblox Obby Club',        'aleksi', 'lost_interest', NULL, 9),
+    ('Roblox Obby Club',        'aleksi', 'outgrown', NULL, 9),
     ('Roblox Obby Club',        'hilla',  NULL,
      'A bit much with two children in clubs. Thinking it over.', 4)
   ) AS a(product, participant, reason, comment, days_ago)

@@ -184,7 +184,7 @@ describe("cancel_my_enrolment", () => {
     it("refuses the gamer on their own seat, who never holds it as its customer", async () => {
       const id = await seat(FREE_CLUB);
 
-      const res = await cancel(gamer, id, "lost_interest");
+      const res = await cancel(gamer, id, "outgrown");
       expect(res.error).toBeNull();
       expect(cancelEnrolmentRpcResult.parse(res.data)).toEqual({ kind: "not_found" });
 
@@ -201,7 +201,7 @@ describe("cancel_my_enrolment", () => {
     it("leaves a place in line alone", async () => {
       const id = await seat(FREE_CLUB, "waitlisted");
 
-      const res = await cancel(customer, id, "lost_interest");
+      const res = await cancel(customer, id, "outgrown");
       expect(cancelEnrolmentRpcResult.parse(res.data)).toEqual({
         kind: "not_active",
         status: "waitlisted",
@@ -219,7 +219,7 @@ describe("cancel_my_enrolment", () => {
       });
       expect(ended.error).toBeNull();
 
-      const res = await cancel(customer, id, "lost_interest");
+      const res = await cancel(customer, id, "outgrown");
       expect(cancelEnrolmentRpcResult.parse(res.data)).toEqual({
         kind: "not_active",
         status: "ended",
@@ -289,7 +289,7 @@ describe("cancel_my_enrolment", () => {
       });
       const id = await seat(PAID_CLUB, "active", bookingId);
 
-      const res = await cancel(customer, id, "lost_interest");
+      const res = await cancel(customer, id, "outgrown");
       expect(cancelEnrolmentRpcResult.parse(res.data)).toEqual({
         kind: "subscription_pending",
       });
@@ -306,7 +306,7 @@ describe("cancel_my_enrolment", () => {
     it("ends a seat on a free product, keeping the feedback", async () => {
       const id = await seat(FREE_CLUB);
 
-      const res = await cancel(customer, id, "lost_interest");
+      const res = await cancel(customer, id, "outgrown");
       expect(cancelEnrolmentRpcResult.parse(res.data)).toEqual({
         kind: "ended",
         product_id: FREE_CLUB,
@@ -314,7 +314,7 @@ describe("cancel_my_enrolment", () => {
 
       expect(await readSeat(id)).toEqual({ status: "ended", end_reason: "parent_left" });
       expect(await readFeedback(id)).toEqual([
-        { reason: "lost_interest", comment: null, given_by: TEST_IDS.CUSTOMER },
+        { reason: "outgrown", comment: null, given_by: TEST_IDS.CUSTOMER },
       ]);
     });
 

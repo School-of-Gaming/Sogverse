@@ -40,8 +40,8 @@ const LEAVING_REASONS = Constants.public.Enums.leaving_reason;
 interface PlaceTraits {
   /** The place cost something: anything but the `free` form. */
   paid: boolean;
-  /** Gamers come to a site for it, in person or hybrid. */
-  attendsSite: boolean;
+  /** It can be joined online: an online place, or a hybrid one's voice room. */
+  hasOnlinePart: boolean;
 }
 
 /**
@@ -52,8 +52,7 @@ interface PlaceTraits {
  */
 const REASON_APPLIES: Partial<Record<LeavingReason, (place: PlaceTraits) => boolean>> = {
   too_expensive: (place) => place.paid,
-  too_far: (place) => place.attendsSite,
-  moving_away: (place) => place.attendsSite,
+  technical_problems: (place) => place.hasOnlinePart,
 };
 
 /** The reasons offered for this place, in the enum's order. */
@@ -75,23 +74,19 @@ function toLeavingReason(value: string): LeavingReason | null {
  */
 const REASON_LABEL = {
   too_expensive: { child: "reason.tooExpensive", self: "reason.tooExpensive" },
-  no_time: { child: "reason.noTime", self: "reason.noTimeSelf" },
   schedule_doesnt_fit: { child: "reason.dayOrTime", self: "reason.dayOrTime" },
-  lost_interest: { child: "reason.lostInterest", self: "reason.lostInterestSelf" },
-  too_demanding: { child: "reason.tooDemanding", self: "reason.tooDemandingSelf" },
   friends_left: { child: "reason.friendsLeft", self: "reason.friendsLeftSelf" },
-  not_good_enough: {
-    child: "reason.notGoodEnough",
-    self: "reason.notGoodEnoughSelf",
-  },
-  too_far: { child: "reason.tooFar", self: "reason.tooFar" },
   gedu_mismatch: { child: "reason.geduMismatch", self: "reason.geduMismatchSelf" },
-  moving_away: { child: "reason.movingAway", self: "reason.movingAwaySelf" },
   not_what_we_expected: {
     child: "reason.notExpected",
     self: "reason.notExpectedSelf",
   },
   moving_to_another_club: { child: "reason.otherClub", self: "reason.otherClub" },
+  technical_problems: {
+    child: "reason.technicalProblems",
+    self: "reason.technicalProblemsSelf",
+  },
+  outgrown: { child: "reason.outgrown", self: "reason.outgrownSelf" },
   other: { child: "reason.other", self: "reason.other" },
 } as const satisfies Record<
   LeavingReason,
@@ -118,8 +113,8 @@ type CancellableCase = Exclude<EnrollmentCancelCase, { kind: "alreadyCancelled" 
  *
  * Every form carries the reason picker and the comment box: single choice,
  * both optional, and nothing is sent for a half left untouched. The `free`
- * form leaves out the reasons about cost, and an online-only place the ones
- * about getting there.
+ * form leaves out the reason about cost, and a place met only in person the
+ * one about technical problems.
  *
  * **Not the shared confirm dialog**, because it carries form content: the
  * fields are disabled by the same committing flag as the buttons, so the flag
@@ -140,7 +135,7 @@ export function CancelEnrolmentDialog({
   cancelCase,
   productName,
   gamerFirstName,
-  attendsSite,
+  hasOnlinePart,
   onCancel,
 }: {
   open: boolean;
@@ -149,8 +144,8 @@ export function CancelEnrolmentDialog({
   productName: string;
   /** Whose place it is, or `null` when it is the reader's own. */
   gamerFirstName: string | null;
-  /** Gamers come to a site for this place (in person or hybrid). */
-  attendsSite: boolean;
+  /** The place can be joined online (online or hybrid). */
+  hasOnlinePart: boolean;
   /**
    * The cancel, resolving with the server's answer once the reads that follow
    * it have settled.
@@ -176,7 +171,7 @@ export function CancelEnrolmentDialog({
         cancelCase={cancelCase}
         productName={productName}
         gamerFirstName={gamerFirstName}
-        attendsSite={attendsSite}
+        hasOnlinePart={hasOnlinePart}
         onCancel={onCancel}
         close={() => onOpenChange(false)}
         committingRef={committingRef}
@@ -194,7 +189,7 @@ function CancelEnrolmentBody({
   cancelCase,
   productName,
   gamerFirstName,
-  attendsSite,
+  hasOnlinePart,
   onCancel,
   close,
   committingRef,
@@ -202,7 +197,7 @@ function CancelEnrolmentBody({
   cancelCase: CancellableCase;
   productName: string;
   gamerFirstName: string | null;
-  attendsSite: boolean;
+  hasOnlinePart: boolean;
   onCancel: (feedback: CancelEnrolmentFeedback) => Promise<CancelEnrolmentResponse>;
   /** Closes past the committing guard — for the outcomes that end the dialog. */
   close: () => void;
@@ -227,7 +222,7 @@ function CancelEnrolmentBody({
 
   const self = gamerFirstName === null;
   const kind = cancelCase.kind;
-  const reasons = reasonsFor({ paid: kind !== "free", attendsSite });
+  const reasons = reasonsFor({ paid: kind !== "free", hasOnlinePart });
   const values = {
     child: gamerFirstName ?? "",
     product: productName,

@@ -176,7 +176,7 @@ describe("POST /api/participations/cancel", () => {
     const res = await POST(
       cancelRequest({
         participationId: PARTICIPATION_ID,
-        reason: "lost_interest",
+        reason: "outgrown",
         comment: "Moved on to football",
       }),
     );
@@ -185,7 +185,7 @@ describe("POST /api/participations/cancel", () => {
     expect(await res.json()).toEqual({ kind: "ended" });
     expect(mockRpc).toHaveBeenCalledWith("cancel_my_enrolment", {
       p_participation_id: PARTICIPATION_ID,
-      p_reason: "lost_interest",
+      p_reason: "outgrown",
       p_comment: "Moved on to football",
     });
     expect(mockPortalCreate).not.toHaveBeenCalled();

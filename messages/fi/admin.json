@@ -1866,17 +1866,13 @@
       "noReason": "Ei valittua syytä",
       "reasons": {
         "too_expensive": "Liian kallis",
-        "no_time": "Ei aikaa",
         "schedule_doesnt_fit": "Aikataulu ei sovi",
-        "lost_interest": "Kiinnostus loppui",
-        "too_demanding": "Liian vaativa",
         "friends_left": "Kaverit lopettivat",
-        "not_good_enough": "Ei kokenut olevansa tarpeeksi hyvä",
-        "too_far": "Liian pitkä matka",
         "gedu_mismatch": "Ei sopinut yhteen Gedun kanssa",
-        "moving_away": "Muuttaa pois",
         "not_what_we_expected": "Ei vastannut odotuksia",
         "moving_to_another_club": "Siirtyy toiseen kerhoon",
+        "technical_problems": "Tekniset ongelmat",
+        "outgrown": "Kasvanut ohi",
         "other": "Muu"
       },
       "place": {

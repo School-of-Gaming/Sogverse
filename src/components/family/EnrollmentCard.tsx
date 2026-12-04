@@ -20,7 +20,6 @@ import { JoinVoiceButton } from "@/components/voice/JoinVoiceButton";
 import { Button } from "@/components/ui/button";
 import { TopicPrepDialog } from "@/components/topic-prep/TopicPrepDialog";
 import { useTopicPrepDismissal } from "@/components/topic-prep/use-topic-prep-dismissal";
-import { gamersAttendSite } from "@/lib/products/delivery-mode";
 import { resolveTopicPrep } from "@/lib/products/topic-prep";
 import type { TopicPrepPlan } from "@/lib/products/topics";
 import { useNow, useTimezone } from "@/providers";
@@ -696,7 +695,7 @@ export function EnrollmentCard(props: EnrollmentCardProps) {
                     // `null` is the parent's own seat: nobody to name, so the
                     // dialog says "you" instead.
                     gamerFirstName={childSeat?.gamerFirstName ?? null}
-                    attendsSite={gamersAttendSite(deliveryMode)}
+                    hasOnlinePart={hasVoiceRoom}
                     clearsCornerBadge={paymentProblem}
                     onCancel={onCancelEnrolment}
                   />
@@ -1140,7 +1139,7 @@ function CancelEnrolmentAffordance({
   cancelCase,
   productName,
   gamerFirstName,
-  attendsSite,
+  hasOnlinePart,
   clearsCornerBadge,
   onCancel,
 }: {
@@ -1148,8 +1147,8 @@ function CancelEnrolmentAffordance({
   productName: string;
   /** Whose place it is, or `null` when it is the reader's own. */
   gamerFirstName: string | null;
-  /** Gamers come to a site for this place (in person or hybrid). */
-  attendsSite: boolean;
+  /** The place can be joined online (online or hybrid). */
+  hasOnlinePart: boolean;
   /** The card wears the payment badge over its corner. */
   clearsCornerBadge: boolean;
   onCancel: (
@@ -1192,7 +1191,7 @@ function CancelEnrolmentAffordance({
           cancelCase={cancelCase}
           productName={productName}
           gamerFirstName={gamerFirstName}
-          attendsSite={attendsSite}
+          hasOnlinePart={hasOnlinePart}
           onCancel={onCancel}
         />
       )}

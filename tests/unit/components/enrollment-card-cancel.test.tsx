@@ -7,6 +7,8 @@ import type {
 } from "@/components/family/enrollment-rollup";
 import type { CancelEnrolmentResponse } from "@/services/participations/participations.contracts";
 import { INERT_HREF } from "@/lib/constants/routes";
+import { hasVoiceRoom } from "@/lib/products/delivery-mode";
+import type { DeliveryMode } from "@/types";
 
 /**
  * Cancelling from the enrolment card: who meets the `⋯`, which of the three
@@ -20,7 +22,7 @@ import { INERT_HREF } from "@/lib/constants/routes";
  *     draw none.
  *  2. **The form follows the seat's cancel case**, every form asks why, from
  *     the reasons that fit a place that cost nothing or something and that
- *     has a site or not, and a subscription already set to stop gets a
+ *     can be joined online or not, and a subscription already set to stop gets a
  *     disabled "Already cancelled" row that opens nothing.
  *  3. **Nothing is sent for a half left untouched**, and a purchase still
  *     being set up is answered in the dialog, which hands its buttons back.
@@ -239,70 +241,95 @@ describe("the form the dialog opens in", () => {
     return options.slice(1).map((option) => option.getAttribute("value"));
   }
 
-  /** Every reason, in the enum's order. */
-  const ALL_REASONS = [
-    "too_expensive",
-    "no_time",
-    "schedule_doesnt_fit",
-    "lost_interest",
-    "too_demanding",
-    "friends_left",
-    "not_good_enough",
-    "too_far",
-    "gedu_mismatch",
-    "moving_away",
-    "not_what_we_expected",
-    "moving_to_another_club",
-    "other",
-  ];
-  const AT_A_SITE_ONLY = ["too_far", "moving_away"];
+  /** A place delivered this way, with the voice room that follows from it. */
+  function deliveredAs(deliveryMode: DeliveryMode): Partial<FamilyEnrollmentSummary> {
+    return { deliveryMode, hasVoiceRoom: hasVoiceRoom(deliveryMode) };
+  }
 
   it.each(["oneOff", "monthly"] as const)(
     "offers the cost first on the paid %s form",
     (kind) => {
-      renderChildCard({ cancelCase: { kind }, deliveryMode: "in_person" });
+      renderChildCard({ cancelCase: { kind }, ...deliveredAs("online") });
       openCancelDialog();
 
-      expect(offeredReasons()).toEqual(ALL_REASONS);
+      expect(offeredReasons()).toEqual([
+        "too_expensive",
+        "schedule_doesnt_fit",
+        "friends_left",
+        "gedu_mismatch",
+        "not_what_we_expected",
+        "moving_to_another_club",
+        "technical_problems",
+        "outgrown",
+        "other",
+      ]);
       const options = within(reasonPicker()!).getAllByRole("option");
       expect(options[1].textContent).toMatch(new RegExp(`^${NS}\\.reason\\.tooExpensive\\(`));
     },
   );
 
-  it("leaves the cost out where nothing was paid", () => {
-    renderChildCard({ cancelCase: { kind: "free" }, deliveryMode: "in_person" });
+  it("leaves technical problems out of a paid place met only in person", () => {
+    renderChildCard({ cancelCase: { kind: "monthly" }, ...deliveredAs("in_person") });
     openCancelDialog();
 
-    expect(offeredReasons()).toEqual(
-      ALL_REASONS.filter((reason) => reason !== "too_expensive"),
-    );
+    expect(offeredReasons()).toEqual([
+      "too_expensive",
+      "schedule_doesnt_fit",
+      "friends_left",
+      "gedu_mismatch",
+      "not_what_we_expected",
+      "moving_to_another_club",
+      "outgrown",
+      "other",
+    ]);
   });
 
-  it("leaves getting there out of a place that is online only", () => {
-    renderChildCard({ cancelCase: { kind: "monthly" }, deliveryMode: "online" });
+  it("offers technical problems on a paid hybrid place, which can be joined online", () => {
+    renderChildCard({ cancelCase: { kind: "monthly" }, ...deliveredAs("hybrid") });
     openCancelDialog();
 
-    expect(offeredReasons()).toEqual(
-      ALL_REASONS.filter((reason) => !AT_A_SITE_ONLY.includes(reason)),
-    );
+    expect(offeredReasons()).toEqual([
+      "too_expensive",
+      "schedule_doesnt_fit",
+      "friends_left",
+      "gedu_mismatch",
+      "not_what_we_expected",
+      "moving_to_another_club",
+      "technical_problems",
+      "outgrown",
+      "other",
+    ]);
   });
 
-  it("leaves out both on a free place online", () => {
-    renderChildCard({ cancelCase: { kind: "free" }, deliveryMode: "online" });
+  it("leaves the cost out of a free place online", () => {
+    renderChildCard({ cancelCase: { kind: "free" }, ...deliveredAs("online") });
     openCancelDialog();
 
-    expect(offeredReasons()).toEqual(
-      ALL_REASONS.filter(
-        (reason) => reason !== "too_expensive" && !AT_A_SITE_ONLY.includes(reason),
-      ),
-    );
+    expect(offeredReasons()).toEqual([
+      "schedule_doesnt_fit",
+      "friends_left",
+      "gedu_mismatch",
+      "not_what_we_expected",
+      "moving_to_another_club",
+      "technical_problems",
+      "outgrown",
+      "other",
+    ]);
   });
 
-  it("offers getting there on a hybrid place, which has a site", () => {
-    renderChildCard({ cancelCase: { kind: "monthly" }, deliveryMode: "hybrid" });
+  it("leaves out both on a free place met only in person", () => {
+    renderChildCard({ cancelCase: { kind: "free" }, ...deliveredAs("in_person") });
     openCancelDialog();
 
-    expect(offeredReasons()).toEqual(ALL_REASONS);
+    expect(offeredReasons()).toEqual([
+      "schedule_doesnt_fit",
+      "friends_left",
+      "gedu_mismatch",
+      "not_what_we_expected",
+      "moving_to_another_club",
+      "outgrown",
+      "other",
+    ]);
   });
 
   it("offers a disabled row and no dialog where the place is already cancelled", () => {
@@ -348,7 +375,7 @@ describe("the form the dialog opens in", () => {
     ).toBeTruthy();
     expect(
       within(reasonPicker()!).getByRole("option", {
-        name: new RegExp(`^${NS}\\.reason\\.lostInterestSelf\\(`),
+        name: new RegExp(`^${NS}\\.reason\\.outgrownSelf\\(`),
       }),
     ).toBeTruthy();
   });
