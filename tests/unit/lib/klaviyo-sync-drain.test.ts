@@ -178,7 +178,7 @@ function outbox({
         return { data: null, error: null };
       case "claim_klaviyo_event_jobs":
         return { data: eventClaims++ === 0 ? events : [], error: null };
-      case "file_unbound_klaviyo_parents":
+      case "file_unbound_klaviyo_parents_with_due_events":
         return { data: eventClaims === 0 ? unboundFiled : 0, error: null };
       case "get_klaviyo_parent_snapshots": {
         const ids = args.p_customer_ids ?? [];
@@ -637,7 +637,7 @@ describe("drainKlaviyoSync: events", () => {
 
     expect(result.parentsFiled).toBe(2);
     const names = rpcCalls.map(([name]) => name);
-    expect(names.indexOf("file_unbound_klaviyo_parents")).toBeLessThan(
+    expect(names.indexOf("file_unbound_klaviyo_parents_with_due_events")).toBeLessThan(
       names.indexOf("claim_klaviyo_event_jobs"),
     );
   });

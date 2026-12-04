@@ -49,10 +49,10 @@ vi.mock("@/lib/supabase/admin", () => ({
         };
       }
       if (name === "unbind_klaviyo_profile") return { data: true, error: null };
-      if (name === "file_unbound_klaviyo_parent") {
+      if (name === "file_unbound_klaviyo_parents") {
         return filingFails
           ? { data: null, error: new Error("permission denied") }
-          : { data: true, error: null };
+          : { data: 1, error: null };
       }
       throw new Error(`Unexpected rpc: ${name}`);
     },
@@ -160,7 +160,7 @@ describe("GET /api/parent/email-marketing", () => {
     expect(response.status).toBe(503);
     expect(rpcCalls).toEqual([
       ["get_klaviyo_profile_links", { p_customer_ids: [PARENT_ID] }],
-      ["file_unbound_klaviyo_parent", { p_customer_id: PARENT_ID }],
+      ["file_unbound_klaviyo_parents", { p_customer_ids: [PARENT_ID] }],
     ]);
     expect(mockRead).not.toHaveBeenCalled();
   });
@@ -225,7 +225,7 @@ describe("PUT /api/parent/email-marketing", () => {
   });
 
   it.each([
-    ["not bound yet", () => bindings.clear(), "file_unbound_klaviyo_parent"],
+    ["not bound yet", () => bindings.clear(), "file_unbound_klaviyo_parents"],
     [
       "bound to a profile Klaviyo no longer holds",
       () => mockRead.mockResolvedValue("missing"),

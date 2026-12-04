@@ -47,9 +47,13 @@ Their unsent events are finished unsent.
 each snapshot — is this parent kept out of Klaviyo? — and a yes deletes the profile and
 drops the events exactly as for a parent who is gone. Nobody is kept out today. An opt-out
 is a snapshot field and that predicate, and it has to reach the database too: the event
-claim takes a customer's events only once they are bound, and the drain files every
-unbound customer with a due event, so a kept-out parent the database still counts as a
-parent would be filed on every drain and their events never dropped.
+claim takes a customer's events only once they are bound, and an unbound customer is
+filed for a profile sync wherever something needs the binding — by the drain before each
+claim of events, for one with an event waiting, and on every look: their email marketing
+in Settings and the admin user page. All three file through
+`file_unbound_klaviyo_parents`, the one place that decides who may be filed, so a
+kept-out parent that function still files would be filed on every drain and every look,
+and their events never dropped.
 
 ## One Klaviyo profile per parent: the binding
 
@@ -169,8 +173,9 @@ always deliberate.
   consent at the moment of capture, or a seat with no booking), five strings when one was,
   `""` for a part the link did not carry. Klaviyo keeps `""` as `""`, so a segment tells a
   parent who arrived untagged from one whose tag was never captured. The newsletter's one
-  difference: a sign-up with no tag sends none of its five, so a tag an earlier sign-up
-  recorded stands.
+  difference: a sign-up with no marketing cookie consent, and so no tag captured, sends
+  none of its five, so a tag an earlier sign-up recorded stands. A sign-up that consented
+  but arrived untagged sends five `""`s and replaces it, on purpose.
 - `SV Guide Claimed` is the one event the sync does not send: a landing page's guide
   section records it, after subscribing the address, each time a signed-out reader claims
   its guide by email — every claim its own event, under the id the form posts with it,

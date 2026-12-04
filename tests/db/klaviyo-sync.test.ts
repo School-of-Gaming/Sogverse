@@ -261,8 +261,8 @@ describe("the Klaviyo sync", () => {
         customer.rpc("bind_klaviyo_profile", { p_customer_id: TEST_IDS.CUSTOMER, p_klaviyo_profile_id: "browser" }),
         customer.rpc("unbind_klaviyo_profile", { p_customer_id: TEST_IDS.CUSTOMER, p_klaviyo_profile_id: "browser" }),
         anon.rpc("bind_klaviyo_profile", { p_customer_id: TEST_IDS.CUSTOMER, p_klaviyo_profile_id: "browser" }),
-        customer.rpc("file_unbound_klaviyo_parents"),
-        customer.rpc("file_unbound_klaviyo_parent", { p_customer_id: TEST_IDS.CUSTOMER }),
+        customer.rpc("file_unbound_klaviyo_parents_with_due_events"),
+        customer.rpc("file_unbound_klaviyo_parents", { p_customer_ids: [TEST_IDS.CUSTOMER] }),
         customer.rpc("enqueue_klaviyo_profiles", { p_customer_ids: [TEST_IDS.CUSTOMER] }),
         customer.rpc("record_klaviyo_consent_carry", { p_customer_id: TEST_IDS.CUSTOMER }),
         customer.rpc("settle_klaviyo_consent_carry", { p_customer_id: TEST_IDS.CUSTOMER }),
@@ -1472,17 +1472,17 @@ describe("the Klaviyo sync", () => {
         await clearProfiles([TEST_IDS.CUSTOMER]);
       });
 
-      it("answers whether it filed the parent, to the service role the Settings route reads with", async () => {
+      it("answers how many it filed, to the service role the Settings route reads with", async () => {
         await clearLinks([TEST_IDS.CUSTOMER]);
         await clearProfiles([TEST_IDS.CUSTOMER]);
 
-        const filed = await admin.rpc("file_unbound_klaviyo_parent", { p_customer_id: TEST_IDS.CUSTOMER });
+        const filed = await admin.rpc("file_unbound_klaviyo_parents", { p_customer_ids: [TEST_IDS.CUSTOMER] });
         expect(filed.error).toBeNull();
-        expect(filed.data).toBe(true);
+        expect(filed.data).toBe(1);
         expect(await profileRow(TEST_IDS.CUSTOMER)).not.toBeNull();
 
-        const again = await admin.rpc("file_unbound_klaviyo_parent", { p_customer_id: TEST_IDS.CUSTOMER });
-        expect(again.data).toBe(false);
+        const again = await admin.rpc("file_unbound_klaviyo_parents", { p_customer_ids: [TEST_IDS.CUSTOMER] });
+        expect(again.data).toBe(0);
         await clearProfiles([TEST_IDS.CUSTOMER]);
       });
 
@@ -1541,7 +1541,7 @@ describe("the Klaviyo sync", () => {
       /** Files, and answers who it filed and the count it reported. */
       async function fileUnbound(): Promise<{ count: number; filed: string[] }> {
         const before = new Set(await filedParents());
-        const { data, error } = await admin.rpc("file_unbound_klaviyo_parents");
+        const { data, error } = await admin.rpc("file_unbound_klaviyo_parents_with_due_events");
         expect(error).toBeNull();
         const filed = (await filedParents()).filter((id) => !before.has(id));
         // The suite leaves the outbox as it found it, whoever else was filed.

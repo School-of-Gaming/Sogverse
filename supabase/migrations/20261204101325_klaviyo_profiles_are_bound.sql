@@ -142,7 +142,7 @@ COMMENT ON FUNCTION public.unbind_klaviyo_profile(p_customer_id uuid, p_klaviyo_
 REVOKE ALL ON FUNCTION public.unbind_klaviyo_profile(p_customer_id uuid, p_klaviyo_profile_id text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.unbind_klaviyo_profile(p_customer_id uuid, p_klaviyo_profile_id text) TO service_role;
 
-CREATE FUNCTION public.file_unbound_klaviyo_parents()
+CREATE FUNCTION public.file_unbound_klaviyo_parents(p_customer_ids uuid[])
 RETURNS integer
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
@@ -150,63 +150,47 @@ RETURNS integer
 DECLARE
   v_ids uuid[];
 BEGIN
-  SELECT coalesce(array_agg(DISTINCT e.customer_id), '{}')
+  -- A parent already filed is left as they are: filing again would reset a
+  -- failing row's backoff every time somebody looked.
+  SELECT coalesce(array_agg(p.id), '{}')
     INTO v_ids
-    FROM public.klaviyo_event_outbox e
-    JOIN public.profiles p
-      ON p.id = e.customer_id
+    FROM public.profiles p
+   WHERE p.id = ANY (p_customer_ids)
      AND p.role = 'customer'::public.user_role
      AND p.registration_completed_at IS NOT NULL
-   WHERE e.next_attempt_at <= now()
-     AND (e.leased_until IS NULL OR e.leased_until <= now())
      AND NOT EXISTS (SELECT 1
                        FROM public.klaviyo_profile_links l
-                      WHERE l.customer_id = e.customer_id)
+                      WHERE l.customer_id = p.id)
      AND NOT EXISTS (SELECT 1
                        FROM public.klaviyo_profile_outbox o
-                      WHERE o.customer_id = e.customer_id);
+                      WHERE o.customer_id = p.id);
 
   PERFORM public.file_klaviyo_profiles(v_ids);
   RETURN cardinality(v_ids);
 END;
 $$;
 
-COMMENT ON FUNCTION public.file_unbound_klaviyo_parents() IS 'Files in the Klaviyo profile outbox every registered parent with a due event who is neither bound in klaviyo_profile_links nor already filed, and answers how many it filed. claim_klaviyo_event_jobs never claims such a parent''s events, and nothing else would file them: a parent whose profile was last synced before the binding existed. The sync calls it before every claim of events, so such a parent binds themselves on the next profile sync and their events follow. Service role only.';
+COMMENT ON FUNCTION public.file_unbound_klaviyo_parents(p_customer_ids uuid[]) IS 'Files in the Klaviyo profile outbox those of the named ids who are registered parents, neither bound in klaviyo_profile_links nor already filed, and answers how many it filed; the filing kicks the sync, whose profile sync binds them. The one place that decides an unbound parent may be filed. It is how a parent synced before the binding existed, whom no change would file, comes to be bound: file_unbound_klaviyo_parents_with_due_events passes it every parent with an event waiting, the parent''s email marketing in Settings passes it the parent on finding them unbound, and get_admin_klaviyo_profile_id passes it the parent an admin opens. Service role only.';
 
-REVOKE ALL ON FUNCTION public.file_unbound_klaviyo_parents() FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.file_unbound_klaviyo_parents() TO service_role;
+REVOKE ALL ON FUNCTION public.file_unbound_klaviyo_parents(p_customer_ids uuid[]) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.file_unbound_klaviyo_parents(p_customer_ids uuid[]) TO service_role;
 
-CREATE FUNCTION public.file_unbound_klaviyo_parent(p_customer_id uuid)
-RETURNS boolean
-    LANGUAGE plpgsql SECURITY DEFINER
+CREATE FUNCTION public.file_unbound_klaviyo_parents_with_due_events()
+RETURNS integer
+    LANGUAGE sql SECURITY DEFINER
     SET search_path TO ''
     AS $$
-BEGIN
-  -- A parent already filed is left as they are: filing again would reset a
-  -- failing row's backoff every time somebody looked.
-  IF NOT EXISTS (SELECT 1
-                   FROM public.profiles p
-                  WHERE p.id = p_customer_id
-                    AND p.role = 'customer'::public.user_role
-                    AND p.registration_completed_at IS NOT NULL)
-     OR EXISTS (SELECT 1
-                  FROM public.klaviyo_profile_links l
-                 WHERE l.customer_id = p_customer_id)
-     OR EXISTS (SELECT 1
-                  FROM public.klaviyo_profile_outbox o
-                 WHERE o.customer_id = p_customer_id) THEN
-    RETURN false;
-  END IF;
-
-  PERFORM public.file_klaviyo_profiles(ARRAY[p_customer_id]);
-  RETURN true;
-END;
+  SELECT public.file_unbound_klaviyo_parents(ARRAY(
+    SELECT DISTINCT e.customer_id
+      FROM public.klaviyo_event_outbox e
+     WHERE e.next_attempt_at <= now()
+       AND (e.leased_until IS NULL OR e.leased_until <= now())));
 $$;
 
-COMMENT ON FUNCTION public.file_unbound_klaviyo_parent(p_customer_id uuid) IS 'Files one registered parent in the Klaviyo profile outbox when they are neither bound in klaviyo_profile_links nor already filed, and answers whether it did; the filing kicks the sync, whose profile sync binds them. The observation point for a quiet parent synced before the binding existed, whom no event or change would file: the parent''s email marketing in Settings calls it on finding them unbound, and get_admin_klaviyo_profile_id does when an admin opens their user page. Service role only.';
+COMMENT ON FUNCTION public.file_unbound_klaviyo_parents_with_due_events() IS 'Passes file_unbound_klaviyo_parents every parent with a due, unleased event, and answers how many it filed. claim_klaviyo_event_jobs never claims an unbound parent''s events, so the sync calls it before every claim of events: such a parent binds themselves on the next profile sync and their events follow. Service role only.';
 
-REVOKE ALL ON FUNCTION public.file_unbound_klaviyo_parent(p_customer_id uuid) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.file_unbound_klaviyo_parent(p_customer_id uuid) TO service_role;
+REVOKE ALL ON FUNCTION public.file_unbound_klaviyo_parents_with_due_events() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.file_unbound_klaviyo_parents_with_due_events() TO service_role;
 
 -- The event sync files a parent whose Klaviyo profile it finds out of date.
 GRANT EXECUTE ON FUNCTION public.enqueue_klaviyo_profiles(p_customer_ids uuid[]) TO service_role;
@@ -395,7 +379,7 @@ BEGIN
 
   -- An admin looking at a registered parent who is not bound files them, so
   -- the page answers with the profile once the sync has bound them.
-  PERFORM public.file_unbound_klaviyo_parent(p_customer_id);
+  PERFORM public.file_unbound_klaviyo_parents(ARRAY[p_customer_id]);
 
   RETURN (SELECT l.klaviyo_profile_id
             FROM public.klaviyo_profile_links l
@@ -403,7 +387,7 @@ BEGIN
 END;
 $$;
 
-COMMENT ON FUNCTION public.get_admin_klaviyo_profile_id(p_customer_id uuid) IS 'The Klaviyo profile id the parent is bound to in klaviyo_profile_links, or NULL when they are not bound, for the admin user page''s link to the profile. A registered parent it finds unbound and not yet filed it files for a profile sync through file_unbound_klaviyo_parent, so it is volatile: looking is what binds a quiet parent synced before the binding existed. Admin-only, guard-first on assert_admin; it crosses the boundary of klaviyo_profile_links and the profile outbox, which grant authenticated nothing.';
+COMMENT ON FUNCTION public.get_admin_klaviyo_profile_id(p_customer_id uuid) IS 'The Klaviyo profile id the parent is bound to in klaviyo_profile_links, or NULL when they are not bound, for the admin user page''s link to the profile. A registered parent it finds unbound and not yet filed it files for a profile sync through file_unbound_klaviyo_parents, so it is volatile: looking is what binds a quiet parent synced before the binding existed. Admin-only, guard-first on assert_admin; it crosses the boundary of klaviyo_profile_links and the profile outbox, which grant authenticated nothing.';
 
 REVOKE ALL ON FUNCTION public.get_admin_klaviyo_profile_id(p_customer_id uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.get_admin_klaviyo_profile_id(p_customer_id uuid) TO authenticated;

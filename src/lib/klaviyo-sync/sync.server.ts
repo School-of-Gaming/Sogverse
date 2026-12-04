@@ -164,8 +164,8 @@ export async function readBoundKlaviyoProfile(
   const supabase = createAdminClient();
   const boundId = (await readBindings(supabase, [customerId])).get(customerId);
   if (boundId === undefined) {
-    const filed = await supabase.rpc("file_unbound_klaviyo_parent", {
-      p_customer_id: customerId,
+    const filed = await supabase.rpc("file_unbound_klaviyo_parents", {
+      p_customer_ids: [customerId],
     });
     if (filed.error) throw filed.error;
     return null;
@@ -408,7 +408,7 @@ async function drainEventBatch(
   // A parent with events and no binding — one synced before the binding
   // existed — is never claimed below; filing them lets the profile sync bind
   // them, which the filing's own kick starts.
-  const filed = await supabase.rpc("file_unbound_klaviyo_parents");
+  const filed = await supabase.rpc("file_unbound_klaviyo_parents_with_due_events");
   if (filed.error) throw filed.error;
   result.parentsFiled += filed.data;
 
