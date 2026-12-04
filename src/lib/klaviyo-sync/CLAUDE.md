@@ -112,6 +112,9 @@ always deliberate.
   filter on it, and a parent arriving without it would silently fall out of them. **Keep
   sending it** until marketing has taken the condition out of every one of them and
   production's account holds no staging profiles; only then does it leave the contract.
+- **Staging accounts use addresses the tester owns** — a plus-address of their own mailbox
+  (`name+staging-1@…`) is the usual one — because a staging registration with the
+  mailing-list box ticked subscribes that address in staging's Klaviyo account.
 - The account's `sog_utm_…` properties — the tag the account was created with — and the
   newsletter's `sog_newsletter_…` ones are separate on purpose: a subscriber who later
   opens an account is one profile.
@@ -237,6 +240,9 @@ other. The code reads only the unsuffixed names.
   that type fails their profile row until it is set.
 - **The secret.** `KLAVIYO_SYNC_SECRET`, one random value per environment, sensitive,
   then a redeploy. An unset secret refuses every call to the sync route.
+- **A deployment pointed at an account it has never written to starts with that account
+  empty**: the drain sends only parents whose outbox row is due, so every parent has to be
+  re-filed before the account holds them.
 - **Vault, per hosted Supabase project**: where its deployment's sync route is, and that
   deployment's secret.
 

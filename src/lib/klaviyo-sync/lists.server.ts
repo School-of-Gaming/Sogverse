@@ -11,8 +11,8 @@ import type { KlaviyoList } from "./contract";
  *
  * - `KLAVIYO_MARKETING_CONSENT_LIST_ID` — `SV Marketing consent`, the list a
  *   subscription joins: a registration with the box ticked, a product sign-up
- *   that said yes to School of Gaming's mailing ask, and a landing page's
- *   newsletter form.
+ *   that said yes to School of Gaming's mailing ask, a parent opting in from
+ *   Settings, and a landing page's newsletter form.
  * - `KLAVIYO_ACCOUNT_LIST_ID`, `KLAVIYO_CLUB_LIST_ID`, `KLAVIYO_CAMP_LIST_ID`,
  *   `KLAVIYO_EVENT_LIST_ID`, `KLAVIYO_MUNICIPAL_CLUB_LIST_ID` — the history
  *   lists `SV Account`, `SV Club`, `SV Camp`, `SV Event` and

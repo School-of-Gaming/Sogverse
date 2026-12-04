@@ -61,7 +61,9 @@ change the plan:
 
 **Then Klaviyo, read-only.** Every parent account has a Klaviyo profile, kept by the
 account sync whether or not they agreed to marketing. Search the address in the Klaviyo
-dashboard (Audience → Profiles) and note every profile it finds. The account's own
+dashboard (Audience → Profiles) of the `School of Gaming` account — production's; the
+login also reaches `School of Gaming Staging`, where a real family's address finds
+nothing — and note every profile it finds. The account's own
 profile carries the Sogverse profile id as its external ID. A profile another source made
 under the same address is usually that same profile, because the sync adopts it on its
 next run and writes the Sogverse id over its external ID, and the delete in step 3 takes it
@@ -70,7 +72,8 @@ when an import names a different external ID, and the sync deletes only the one 
 the Sogverse id, so note any other one found under the current address as well. Every
 production pair the sync made before it adopted was merged on 2026-11-03; what was left
 then were four profiles a staging account's events made under real addresses, carrying
-that staging account's id and no properties. A separate newsletter-only
+that staging account's id and no properties. Staging writes to its own account now, so no
+more arrive. A separate newsletter-only
 profile, with no external ID, exists only under a **different** address — typically one
 the parent used before changing their email in Sogverse, or another they signed up with:
 the sync never created it and does not know it exists, so step 3 leaves it standing. So
@@ -193,7 +196,7 @@ which here means success. The one hit allowed is the parent's id in the Klaviyo 
 queue, until the sync has processed it: that row is the instruction to delete the
 profile, and it goes once the deletion is done.
 
-Then search the address in Klaviyo again. The account's profile must be gone; if it is
+Then search the address in Klaviyo's `School of Gaming` account again. The account's profile must be gone; if it is
 still there once the queue row has cleared, the sync failed for it, so find out why before
 deleting it by hand, or the next erasure fails the same way. Any other profile from
 step 2 — a second one under the current address, or a newsletter-only one under an old or
