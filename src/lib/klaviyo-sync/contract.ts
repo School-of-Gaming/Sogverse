@@ -7,7 +7,6 @@ import { isHeldSeatStatus } from "@/lib/constants/participations";
 import { ROUTES } from "@/lib/constants/routes";
 import { resolveTranslation } from "@/lib/i18n/resolve-translation";
 import type { KlaviyoEvent, KlaviyoPropertyValue } from "@/lib/klaviyo";
-import { isProductionDeployment } from "@/lib/seo/deployment";
 import { UTM_FIELDS, utmTagFromColumns, type UtmField, type UtmTag } from "@/lib/utm";
 import type {
   KlaviyoEventRow,
@@ -47,12 +46,6 @@ export type KlaviyoProperties = Record<string, KlaviyoPropertyValue>;
 // ---------------------------------------------------------------- names
 
 export const PROFILE_PROPERTIES = {
-  /**
-   * `production` or `staging`. Kept only while production's segments and flows
-   * still filter on it: staging has its own Klaviyo account, so this no longer
-   * separates the two (`CLAUDE.md` in this directory).
-   */
-  environment: "sog_env",
   accountCreatedAt: "sog_account_created_at",
   emailVerifiedAt: "sog_email_verified_at",
   /** The app locale the parent reads Sogverse in (`fi`, `en`, `sv`, `fr`). */
@@ -242,11 +235,6 @@ export interface ParentProfile {
   properties: KlaviyoProperties;
 }
 
-/** The environment this deployment writes as. Everything off production is staging. */
-export function klaviyoEnvironment(): "production" | "staging" {
-  return isProductionDeployment() ? "production" : "staging";
-}
-
 /** The locale product names are written in: the parent's, narrowed to one the app ships. */
 function nameLocale(snapshot: KlaviyoParentSnapshot): SupportedLocale {
   return resolveLocale(snapshot.profile.locale);
@@ -320,7 +308,6 @@ export function klaviyoProfileFor(snapshot: KlaviyoParentSnapshot): ParentProfil
     locale: profile.locale,
     country,
     properties: {
-      [PROFILE_PROPERTIES.environment]: klaviyoEnvironment(),
       [PROFILE_PROPERTIES.accountCreatedAt]: profile.created_at,
       [PROFILE_PROPERTIES.emailVerifiedAt]: profile.email_verified_at,
       [PROFILE_PROPERTIES.locale]: profile.locale,

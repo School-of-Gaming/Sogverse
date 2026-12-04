@@ -176,7 +176,6 @@ describe("the profile", () => {
         "sog_country": "string",
         "sog_currency": "string",
         "sog_email_verified_at": "string",
-        "sog_env": "string",
         "sog_first_payment_at": "string",
         "sog_gamer_birth_years": "array<string>",
         "sog_gamer_count": "number",
@@ -219,10 +218,8 @@ describe("the profile", () => {
   });
 
   it("lists every held seat's type and topic, and is paid until the latest paid seat's end", () => {
-    vi.stubEnv("VERCEL_ENV", "production");
     const { properties } = klaviyoProfileFor(FULL);
     expect(properties).toMatchObject({
-      sog_env: "production",
       sog_locale: "fi",
       sog_utm_source: "meta",
       // The municipality's contracted seat counts; the waitlisted event does not.
@@ -270,11 +267,6 @@ describe("the profile", () => {
       sog_gamer_genders: ["boy", "girl"],
       sog_linked_game_accounts: ["minecraft", "roblox"],
     });
-  });
-
-  it("is staging everywhere off production", () => {
-    vi.stubEnv("VERCEL_ENV", "preview");
-    expect(klaviyoProfileFor(FULL).properties.sog_env).toBe("staging");
   });
 
   it("sends the same names with nothing to say, clearing what Klaviyo held", () => {

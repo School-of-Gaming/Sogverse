@@ -70,10 +70,9 @@ next run and writes the Sogverse id over its external ID, and the delete in step
 with the rest. **An address can still show two profiles**: Klaviyo files a second profile
 when an import names a different external ID, and the sync deletes only the one carrying
 the Sogverse id, so note any other one found under the current address as well. Every
-production pair the sync made before it adopted was merged on 2026-11-03; what was left
-then were four profiles a staging account's events made under real addresses, carrying
-that staging account's id and no properties. Staging writes to its own account now, so no
-more arrive. A separate newsletter-only
+production pair the sync made before it adopted was merged on 2026-11-03, and on
+2026-12-04 production's account held no profile staging made: staging writes to its own
+account. A separate newsletter-only
 profile, with no external ID, exists only under a **different** address — typically one
 the parent used before changing their email in Sogverse, or another they signed up with:
 the sync never created it and does not know it exists, so step 3 leaves it standing. So

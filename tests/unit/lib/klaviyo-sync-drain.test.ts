@@ -237,7 +237,6 @@ beforeEach(() => {
   klaviyo.isKlaviyoConfigured.mockReturnValue(true);
   vi.spyOn(console, "error").mockImplementation(() => undefined);
   vi.spyOn(console, "warn").mockImplementation(() => undefined);
-  vi.stubEnv("VERCEL_ENV", "preview");
   vi.stubEnv("KLAVIYO_MARKETING_CONSENT_LIST_ID", "list-consent");
   vi.stubEnv("KLAVIYO_ACCOUNT_LIST_ID", "list-account");
 });

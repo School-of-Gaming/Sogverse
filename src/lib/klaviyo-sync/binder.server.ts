@@ -28,10 +28,9 @@ const SOGVERSE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
  *
  * A profile another source made (no external id, or Eventbrite's numeric one)
  * is adopted. One carrying another Sogverse id is another account's — an
- * address can pass from one Sogverse account to another, and production's
- * Klaviyo account holds profiles staging wrote, under staging's ids, until it
- * is cleaned of them — so taking it over would strand that account's profile,
- * and its erasure would miss it: the row fails instead.
+ * address can pass from one Sogverse account to another — so taking it over
+ * would strand that account's profile, and its erasure would miss it: the row
+ * fails instead.
  */
 export async function profileToBind(customerId: string, email: string): Promise<KlaviyoProfileId> {
   const written = await findKlaviyoProfileByExternalId(customerId);
