@@ -90,6 +90,8 @@ const GUIDE_SECTION = "7e2d4c1b-3a5f-4b6e-8c9d-0e1f2a3b4c5d";
 const GUIDE = "c4b3a2d1-e5f6-4a7b-8c9d-1e2f3a4b5c6d";
 const KEY = "pk_test_landing";
 const LIST = "Y6nRLr";
+/** The profile Klaviyo answers the profile import with, which every later call names. */
+const KL_ID = "01KLANDINGPROFILE";
 
 const SECTIONS: LandingSection[] = [
   { id: HERO, type: "hero" },
@@ -154,7 +156,9 @@ const mockFetch = vi.fn<(url: string, init: RequestInit) => Promise<Response>>()
 function klaviyoAnswers(...statuses: number[]) {
   for (const status of statuses) {
     mockFetch.mockResolvedValueOnce(
-      new Response(status === 202 ? null : JSON.stringify({ data: {} }), { status }),
+      new Response(status === 202 ? null : JSON.stringify({ data: { type: "profile", id: KL_ID } }), {
+        status,
+      }),
     );
   }
 }
@@ -206,7 +210,7 @@ afterEach(() => {
 });
 
 describe("POST /api/landing-pages/subscribe", () => {
-  it("upserts the profile, then subscribes it to the list", async () => {
+  it("upserts the profile by the address, then subscribes it to the list by the id that answered", async () => {
     const response = await POST(
       request(VALID, { cookie: `${consentCookie(true)}; ${ATTRIBUTION}` }),
     );
@@ -252,6 +256,9 @@ describe("POST /api/landing-pages/subscribe", () => {
             data: [
               {
                 type: "profile",
+                id: KL_ID,
+                // Klaviyo requires the address beside the id: the one the
+                // profile import just wrote.
                 attributes: {
                   email: "aino@example.com",
                   subscriptions: { email: { marketing: { consent: "SUBSCRIBED" } } },
@@ -304,8 +311,8 @@ describe("POST /api/landing-pages/subscribe", () => {
             time: expect.any(String),
             unique_id: expect.any(String),
             metric: { data: { type: "metric", attributes: { name: "SV Guide Claimed" } } },
-            // No account owns the address, so the profile is named by it alone.
-            profile: { data: { type: "profile", attributes: { email: "aino@example.com" } } },
+            // The profile the import answered with, named by its id alone.
+            profile: { data: { type: "profile", id: KL_ID } },
           },
         },
       });
@@ -493,7 +500,7 @@ describe("POST /api/landing-pages/subscribe", () => {
                         },
                       ],
                     }
-                  : { data: {} },
+                  : { data: { type: "profile", id: KL_ID } },
               ),
               { status },
             ),

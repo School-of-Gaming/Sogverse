@@ -281,6 +281,7 @@ export default async function AdminUserDetailPage({
     discordLink,
     slackLink,
     geduSeats,
+    klaviyoProfileId,
   ] = await Promise.all([
     isCustomer
       ? gamerService.getLinkedGamers(userId).catch(() => [])
@@ -343,6 +344,12 @@ export default async function AdminUserDetailPage({
           .getSeatsForGedu(userId)
           .catch(() => [] as AdminGeduSeatRow[])
       : Promise.resolve<AdminGeduSeatRow[]>([]),
+    // The Klaviyo profile a parent is bound to, for the marketing card's link:
+    // one row by primary key. Not caught, for the team profile's reason: a
+    // failed read shown as "not in Klaviyo yet" would be the wrong answer.
+    isCustomer
+      ? usersService.getKlaviyoProfileId(userId)
+      : Promise.resolve<string | null>(null),
   ]);
 
   // Products this user is assigned to. For a gamer, their own participations;
@@ -790,6 +797,7 @@ export default async function AdminUserDetailPage({
               <UserMarketingCard
                 attribution={attribution}
                 customerId={isCustomer ? userId : null}
+                klaviyoProfileId={klaviyoProfileId}
               />
             )}
 

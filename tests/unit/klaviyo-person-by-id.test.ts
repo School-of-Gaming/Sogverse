@@ -48,11 +48,7 @@ const RESTRICTED = [
   "klaviyoProfileId",
   "createKlaviyoProfileByEmail",
   "findKlaviyoProfileByExternalId",
-  "findKlaviyoEmailMarketing",
   "upsertKlaviyoProfile",
-  "createKlaviyoEvent",
-  "subscribeKlaviyoProfile",
-  "unsubscribeKlaviyoProfile",
 ] as const;
 
 type Restricted = (typeof RESTRICTED)[number];
@@ -67,18 +63,12 @@ const GRANTS: Readonly<Record<string, { readonly names: readonly Restricted[]; r
   "src/lib/klaviyo-sync/sync.server.ts": {
     names: ["klaviyoProfileId"],
     reason:
-      "The drain reads each parent's Klaviyo id out of the binding the database stores, and the id the bind answers with.",
+      "The drain, and a parent's own email marketing in Settings, read each parent's Klaviyo id out of the binding the database stores; the drain also parses the id the bind answers with.",
   },
   "src/app/api/landing-pages/subscribe/route.ts": {
-    names: ["upsertKlaviyoProfile", "subscribeKlaviyoProfile", "createKlaviyoEvent"],
+    names: ["upsertKlaviyoProfile"],
     reason:
-      "The landing page's form: an anonymous reader known only by the address they typed, whose profile no account owns.",
-  },
-  // Temporary: the next change on this branch moves the settings route onto
-  // the parent's bound Klaviyo id, and deletes this grant.
-  "src/app/api/parent/email-marketing/route.ts": {
-    names: ["findKlaviyoEmailMarketing", "subscribeKlaviyoProfile", "unsubscribeKlaviyoProfile"],
-    reason: "A parent's own email marketing in Settings, still read and written by address.",
+      "The landing page's form: an anonymous reader known only by the address they typed, whose profile no account owns. The profile write by that address answers the profile's id, which the subscription and a guide claim's event then name.",
   },
 };
 

@@ -9,6 +9,7 @@ import {
   subscribeKlaviyoProfileById,
   updateKlaviyoProfile,
   type KlaviyoProfileId,
+  type KlaviyoProfileRead,
 } from "@/lib/klaviyo";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { profileToBind, unboundProfileOf } from "./binder.server";
@@ -146,6 +147,28 @@ async function readBindings(
   return new Map(
     read.data.map((row) => [row.customer_id, klaviyoProfileId.parse(row.klaviyo_profile_id)]),
   );
+}
+
+/**
+ * **The parent's own Klaviyo profile, read by the id they are bound to** — for
+ * their email marketing in Settings, which reads and writes by that id like
+ * every other write about a parent. Null while the parent is not bound: the
+ * profile sync has not reached them yet, or Klaviyo no longer holds the bound
+ * profile, which unbinds them so the next profile sync binds them afresh.
+ */
+export async function readBoundKlaviyoProfile(
+  customerId: string,
+): Promise<KlaviyoProfileRead | null> {
+  const supabase = createAdminClient();
+  const boundId = (await readBindings(supabase, [customerId])).get(customerId);
+  if (boundId === undefined) return null;
+
+  const held = await readKlaviyoProfile(boundId);
+  if (held === "missing") {
+    await unbind(supabase, customerId, boundId);
+    return null;
+  }
+  return held;
 }
 
 /**

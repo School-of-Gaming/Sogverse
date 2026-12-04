@@ -3,23 +3,23 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createKlaviyoProfileByEmail,
   createKlaviyoProfileEvent,
-  findKlaviyoEmailMarketing,
   findKlaviyoProfileByExternalId,
   klaviyoProfileId,
   readKlaviyoProfile,
   subscribeKlaviyoProfileById,
-  unsubscribeKlaviyoProfile,
   unsubscribeKlaviyoProfileById,
   updateKlaviyoProfile,
+  upsertKlaviyoProfile,
 } from "@/lib/klaviyo";
 
 /**
  * The Klaviyo client's reads and its writes by Klaviyo id: reading the source
- * of the consent an address stands on, which Klaviyo keeps as the profile's
+ * of the consent a profile stands on, which Klaviyo keeps as the profile's
  * `custom_method_detail`; the binder's lookups and its create, which answers a
- * held address's 409 with the profile holding it; a profile read and update by
- * id that answer a 404 as missing; and every write about a known person naming
- * the profile by its id.
+ * held address's 409 with the profile holding it; the landing form's profile
+ * write by address, which answers the profile's id; a profile read and update
+ * by id that answer a 404 as missing; and every write about a known person
+ * naming the profile by its id.
  */
 
 const KL_ID = klaviyoProfileId.parse("01KLAVIYOPROFILE");
@@ -45,29 +45,27 @@ describe("Klaviyo email marketing", () => {
   it("reads the standing consent's custom source from custom_method_detail", async () => {
     mockFetch.mockResolvedValue(
       answer(200, {
-        data: [
-          {
-            id: "kl-1",
-            attributes: {
-              email: "anna@example.com",
-              subscriptions: {
-                email: {
-                  marketing: {
-                    can_receive_email_marketing: true,
-                    consent: "SUBSCRIBED",
-                    custom_method_detail: "Sogverse account (consent given before the Klaviyo sync)",
-                    suppression: [],
-                  },
+        data: {
+          id: KL_ID,
+          attributes: {
+            email: "anna@example.com",
+            subscriptions: {
+              email: {
+                marketing: {
+                  can_receive_email_marketing: true,
+                  consent: "SUBSCRIBED",
+                  custom_method_detail: "Sogverse account (consent given before the Klaviyo sync)",
+                  suppression: [],
                 },
               },
             },
           },
-        ],
+        },
       }),
     );
 
-    expect(await findKlaviyoEmailMarketing({ email: "anna@example.com" })).toEqual({
-      profileId: "kl-1",
+    expect(await readKlaviyoProfile(KL_ID)).toEqual({
+      profileId: KL_ID,
       email: "anna@example.com",
       externalId: null,
       consent: "SUBSCRIBED",
@@ -79,18 +77,37 @@ describe("Klaviyo email marketing", () => {
   it("reads no source when the consent carries none", async () => {
     mockFetch.mockResolvedValue(
       answer(200, {
-        data: [
-          {
-            id: "kl-2",
-            attributes: {
-              email: null,
-              subscriptions: { email: { marketing: { consent: "NEVER_SUBSCRIBED", custom_method_detail: "" } } },
-            },
+        data: {
+          id: KL_ID,
+          attributes: {
+            email: null,
+            subscriptions: { email: { marketing: { consent: "NEVER_SUBSCRIBED", custom_method_detail: "" } } },
           },
-        ],
+        },
       }),
     );
-    expect((await findKlaviyoEmailMarketing({ externalId: "x" }))?.source).toBeNull();
+    expect(await readKlaviyoProfile(KL_ID)).toMatchObject({ source: null });
+  });
+
+  it("writes a profile by its address and answers the id of the profile that holds it", async () => {
+    mockFetch.mockResolvedValue(answer(200, { data: { type: "profile", id: "kl-landing" } }));
+
+    expect(await upsertKlaviyoProfile({ email: "anna@example.com", properties: {} })).toBe(
+      "kl-landing",
+    );
+    const [url, init] = mockFetch.mock.calls[0];
+    expect(url).toBe("https://a.klaviyo.com/api/profile-import");
+    expect(JSON.parse(String(init.body))).toEqual({
+      data: { type: "profile", attributes: { email: "anna@example.com", properties: {} } },
+    });
+  });
+
+  it("throws when the profile write by address answers no id", async () => {
+    mockFetch.mockResolvedValue(answer(201, { data: {} }));
+
+    await expect(upsertKlaviyoProfile({ email: "anna@example.com", properties: {} })).rejects.toThrow(
+      "no profile id",
+    );
   });
 
   it("finds a profile by its external id, with the external id it carries", async () => {
@@ -278,34 +295,6 @@ describe("Klaviyo email marketing", () => {
           type: "profile-subscription-bulk-delete-job",
           attributes: { profiles: { data: [profile("UNSUBSCRIBED")] } },
           relationships: list,
-        },
-      },
-    });
-  });
-
-  it("unsubscribes the address globally: no list named", async () => {
-    mockFetch.mockResolvedValue(answer(202, null));
-
-    await unsubscribeKlaviyoProfile("anna@example.com");
-
-    const [url, init] = mockFetch.mock.calls[0];
-    expect(url).toBe("https://a.klaviyo.com/api/profile-subscription-bulk-delete-jobs");
-    expect(init.method).toBe("POST");
-    expect(JSON.parse(String(init.body))).toEqual({
-      data: {
-        type: "profile-subscription-bulk-delete-job",
-        attributes: {
-          profiles: {
-            data: [
-              {
-                type: "profile",
-                attributes: {
-                  email: "anna@example.com",
-                  subscriptions: { email: { marketing: { consent: "UNSUBSCRIBED" } } },
-                },
-              },
-            ],
-          },
         },
       },
     });

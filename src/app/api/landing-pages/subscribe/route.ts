@@ -6,8 +6,8 @@ import { defineRoute } from "@/lib/api/define-route";
 import { ROUTES } from "@/lib/constants/routes";
 import { parseConsentCookieHeader } from "@/lib/consent";
 import {
-  createKlaviyoEvent,
-  subscribeKlaviyoProfile,
+  createKlaviyoProfileEvent,
+  subscribeKlaviyoProfileById,
   upsertKlaviyoProfile,
 } from "@/lib/klaviyo";
 import { guideClaimEvent, newsletterProperties } from "@/lib/klaviyo-sync/contract";
@@ -62,8 +62,10 @@ import {
  *
  * **The guide is read before Klaviyo hears anything**, so a reader is never
  * subscribed by a claim that then hands them nothing. **The Klaviyo calls are
- * upserts and one event**: the profile first, since the subscribe call carries
- * no name or property, then the subscription, then a claim's event. Any of them
+ * upserts and one event**: the profile first, by the typed address, the one
+ * call that names the reader by it; then the subscription and a claim's
+ * event, both naming the profile by the id the first answered, so neither
+ * can land on a profile of its own. Any of them
  * failing — refused, or unanswered within the client's timeout — answers 502,
  * and a retry repeats them harmlessly; a claim's event may then be recorded
  * twice, when Klaviyo had taken the first one before the timeout. A
@@ -134,21 +136,22 @@ export const POST = defineRoute({
     );
 
     try {
-      await upsertKlaviyoProfile({
+      // The one write by address: it finds or creates the profile holding
+      // it, and answers that profile's id, which the rest name.
+      const profileId = await upsertKlaviyoProfile({
         email: body.email,
         firstName: body.firstName,
         lastName: body.lastName,
         locale: body.locale,
         properties: newsletterProperties(page.id, utm),
       });
-      await subscribeKlaviyoProfile({
-        email: body.email,
+      await subscribeKlaviyoProfileById(profileId, body.email, {
         listId: configured.config.listId,
         customSource: SIGNUP_CUSTOM_SOURCE,
       });
       if (section.type === "guide") {
-        await createKlaviyoEvent(
-          { email: body.email },
+        await createKlaviyoProfileEvent(
+          profileId,
           guideClaimEvent({
             guideId: section.guideId,
             pageId: page.id,

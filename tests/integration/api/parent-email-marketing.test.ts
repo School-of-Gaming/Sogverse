@@ -3,12 +3,14 @@ import { NextResponse } from "next/server";
 
 /**
  * A parent's School of Gaming email marketing, read from and written to
- * Klaviyo live from Settings. Pinned: the parent-only gate, that the profile
- * and address are the session's and never the body's, how Klaviyo's standing
- * becomes the box (subscribed and not suppressed, by external id first and
- * then by address), that a save writes to the address of the profile the box
- * was read from, and that a subscribe joins the configured list under the
- * settings source while an unsubscribe is global.
+ * Klaviyo live from Settings. Pinned: the parent-only gate; that the profile
+ * is the one the session's parent is bound to, never one the body names; how
+ * Klaviyo's standing becomes the box (subscribed and not suppressed); that a
+ * save names the bound profile by its id with the address Klaviyo holds for
+ * it, subscribing into the configured list under the settings source and
+ * unsubscribing off it; and that an unbound parent, or one whose profile
+ * Klaviyo no longer holds, is answered a retryable 503, the latter unbound so
+ * the sync binds them afresh.
  */
 
 const mockRequireRole = vi.fn();
@@ -16,27 +18,55 @@ vi.mock("@/lib/auth", () => ({
   requireRole: (...args: unknown[]) => mockRequireRole(...args),
 }));
 
-const mockFind = vi.fn();
+const mockRead = vi.fn();
 const mockSubscribe = vi.fn();
 const mockUnsubscribe = vi.fn();
-vi.mock("@/lib/klaviyo", () => ({
-  findKlaviyoEmailMarketing: (...args: unknown[]) => mockFind(...args),
-  subscribeKlaviyoProfile: (...args: unknown[]) => mockSubscribe(...args),
-  unsubscribeKlaviyoProfile: (...args: unknown[]) => mockUnsubscribe(...args),
+vi.mock("@/lib/klaviyo", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/klaviyo")>()),
+  readKlaviyoProfile: (...args: unknown[]) => mockRead(...args),
+  subscribeKlaviyoProfileById: (...args: unknown[]) => mockSubscribe(...args),
+  unsubscribeKlaviyoProfileById: (...args: unknown[]) => mockUnsubscribe(...args),
 }));
 
-import { GET, PUT } from "@/app/api/parent/email-marketing/route";
+/** The bindings the service role reads, by parent id. */
+const bindings = new Map<string, string>();
+interface RpcArgs extends Record<string, unknown> {
+  p_customer_ids?: string[];
+}
+const rpcCalls: [string, RpcArgs][] = [];
+vi.mock("@/lib/supabase/admin", () => ({
+  createAdminClient: () => ({
+    rpc: async (name: string, args: RpcArgs) => {
+      rpcCalls.push([name, args]);
+      if (name === "get_klaviyo_profile_links") {
+        return {
+          data: (args.p_customer_ids ?? [])
+            .filter((id) => bindings.has(id))
+            .map((id) => ({ customer_id: id, klaviyo_profile_id: bindings.get(id) })),
+          error: null,
+        };
+      }
+      if (name === "unbind_klaviyo_profile") return { data: true, error: null };
+      throw new Error(`Unexpected rpc: ${name}`);
+    },
+  }),
+}));
+
+const { GET, PUT } = await import("@/app/api/parent/email-marketing/route");
 
 const PARENT_ID = "6b3f0f8e-2a4d-4c1e-9b7a-5d2e8f13c0a1";
 const PARENT_EMAIL = "parent@example.com";
-/** An address the id-matched profile still holds from before a change. */
-const OLDER_EMAIL = "parent-old@example.com";
+/** The address Klaviyo holds for the bound profile, which can differ from the session's. */
+const HELD_EMAIL = "parent-held@example.com";
+const KL_ID = "01KLAVIYO";
+const LIST = "Y6nRLr";
 const URL = "http://localhost:3000/api/parent/email-marketing";
 
-function standing(overrides: Record<string, unknown> = {}) {
+function held(overrides: Record<string, unknown> = {}) {
   return {
-    profileId: "01KLAVIYO",
-    email: PARENT_EMAIL,
+    profileId: KL_ID,
+    email: HELD_EMAIL,
+    externalId: PARENT_ID,
     consent: "SUBSCRIBED",
     suppressed: false,
     source: null,
@@ -63,14 +93,18 @@ function put(body: unknown): Request {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.stubEnv("KLAVIYO_PRIVATE_API_KEY", "pk_test_settings");
-  vi.stubEnv("KLAVIYO_MARKETING_CONSENT_LIST_ID", "Y6nRLr");
-  mockFind.mockResolvedValue(null);
+  vi.stubEnv("KLAVIYO_MARKETING_CONSENT_LIST_ID", LIST);
+  bindings.clear();
+  bindings.set(PARENT_ID, KL_ID);
+  rpcCalls.length = 0;
+  mockRead.mockResolvedValue(held());
   mockSubscribe.mockResolvedValue(undefined);
   mockUnsubscribe.mockResolvedValue(undefined);
 });
 
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.restoreAllMocks();
 });
 
 describe("GET /api/parent/email-marketing", () => {
@@ -81,48 +115,60 @@ describe("GET /api/parent/email-marketing", () => {
 
     expect(response.status).toBe(403);
     expect(mockRequireRole).toHaveBeenCalledWith(["customer"], expect.anything());
-    expect(mockFind).not.toHaveBeenCalled();
+    expect(rpcCalls).toEqual([]);
+    expect(mockRead).not.toHaveBeenCalled();
   });
 
-  it("is subscribed when Klaviyo's profile under the parent's id is subscribed", async () => {
+  it("is subscribed when the parent's bound profile is, read by its id", async () => {
     signedInAsParent();
-    mockFind.mockResolvedValueOnce(standing());
 
     const response = await GET(new Request(URL));
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ subscribed: true });
-    expect(mockFind).toHaveBeenCalledTimes(1);
-    expect(mockFind).toHaveBeenCalledWith({ externalId: PARENT_ID });
-  });
-
-  it("falls back to the address when no profile carries the parent's id", async () => {
-    signedInAsParent();
-    mockFind.mockResolvedValueOnce(null).mockResolvedValueOnce(standing());
-
-    const response = await GET(new Request(URL));
-
-    expect(await response.json()).toEqual({ subscribed: true });
-    expect(mockFind).toHaveBeenNthCalledWith(2, { email: PARENT_EMAIL });
+    expect(rpcCalls).toEqual([["get_klaviyo_profile_links", { p_customer_ids: [PARENT_ID] }]]);
+    expect(mockRead).toHaveBeenCalledWith(KL_ID);
   });
 
   it.each([
-    ["no profile at all", null],
-    ["never subscribed", standing({ consent: "NEVER_SUBSCRIBED" })],
-    ["unsubscribed", standing({ consent: "UNSUBSCRIBED", suppressed: true })],
-    ["subscribed but suppressed", standing({ suppressed: true })],
-  ])("is not subscribed with %s", async (_label, found) => {
+    ["never subscribed", held({ consent: "NEVER_SUBSCRIBED" })],
+    ["unsubscribed", held({ consent: "UNSUBSCRIBED", suppressed: true })],
+    ["subscribed but suppressed", held({ suppressed: true })],
+  ])("is not subscribed when %s", async (_label, standing) => {
     signedInAsParent();
-    mockFind.mockResolvedValue(found);
+    mockRead.mockResolvedValue(standing);
 
     const response = await GET(new Request(URL));
 
     expect(await response.json()).toEqual({ subscribed: false });
   });
 
+  it("answers a parent not bound yet with a retryable 503, asking Klaviyo nothing", async () => {
+    signedInAsParent();
+    bindings.clear();
+
+    const response = await GET(new Request(URL));
+
+    expect(response.status).toBe(503);
+    expect(mockRead).not.toHaveBeenCalled();
+  });
+
+  it("unbinds a parent whose bound profile Klaviyo no longer holds, and answers 503", async () => {
+    signedInAsParent();
+    mockRead.mockResolvedValue("missing");
+
+    const response = await GET(new Request(URL));
+
+    expect(response.status).toBe(503);
+    expect(rpcCalls).toContainEqual([
+      "unbind_klaviyo_profile",
+      { p_customer_id: PARENT_ID, p_klaviyo_profile_id: KL_ID },
+    ]);
+  });
+
   it("answers a failed Klaviyo read with an error, never a guess", async () => {
     signedInAsParent();
-    mockFind.mockRejectedValue(new Error("Klaviyo answered 503"));
+    mockRead.mockRejectedValue(new Error("Klaviyo answered 503"));
     vi.spyOn(console, "error").mockImplementation(() => {});
 
     const response = await GET(new Request(URL));
@@ -142,49 +188,42 @@ describe("PUT /api/parent/email-marketing", () => {
     expect(mockUnsubscribe).not.toHaveBeenCalled();
   });
 
-  it("subscribes the session's address to the list under the settings source", async () => {
+  it("subscribes the bound profile by its id, with the address Klaviyo holds, into the list under the settings source", async () => {
     signedInAsParent();
 
     const response = await PUT(put({ subscribed: true, email: "someone-else@example.com" }));
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ subscribed: true });
-    expect(mockSubscribe).toHaveBeenCalledWith({
-      email: PARENT_EMAIL,
-      listId: "Y6nRLr",
+    expect(mockSubscribe).toHaveBeenCalledWith(KL_ID, HELD_EMAIL, {
+      listId: LIST,
       customSource: "Sogverse account settings",
     });
+    expect(mockUnsubscribe).not.toHaveBeenCalled();
   });
 
-  it("unsubscribes the session's address", async () => {
+  it("unsubscribes the bound profile by its id, with the address Klaviyo holds, off the list", async () => {
     signedInAsParent();
 
     const response = await PUT(put({ subscribed: false }));
 
     expect(await response.json()).toEqual({ subscribed: false });
-    expect(mockUnsubscribe).toHaveBeenCalledWith(PARENT_EMAIL);
+    expect(mockUnsubscribe).toHaveBeenCalledWith(KL_ID, HELD_EMAIL, LIST);
     expect(mockSubscribe).not.toHaveBeenCalled();
   });
 
-  it("subscribes the address of the profile the box was read from, not the session's", async () => {
+  it.each([
+    ["not bound yet", () => bindings.clear()],
+    ["bound to a profile Klaviyo no longer holds", () => mockRead.mockResolvedValue("missing")],
+  ])("answers a parent %s with a retryable 503, writing nothing", async (_label, arrange) => {
     signedInAsParent();
-    mockFind.mockResolvedValueOnce(standing({ email: OLDER_EMAIL }));
+    arrange();
 
     const response = await PUT(put({ subscribed: true }));
 
-    expect(response.status).toBe(200);
-    expect(mockFind).toHaveBeenCalledWith({ externalId: PARENT_ID });
-    expect(mockSubscribe).toHaveBeenCalledWith(expect.objectContaining({ email: OLDER_EMAIL }));
-  });
-
-  it("unsubscribes the address of the profile the box was read from, not the session's", async () => {
-    signedInAsParent();
-    mockFind.mockResolvedValueOnce(standing({ email: OLDER_EMAIL }));
-
-    const response = await PUT(put({ subscribed: false }));
-
-    expect(response.status).toBe(200);
-    expect(mockUnsubscribe).toHaveBeenCalledWith(OLDER_EMAIL);
+    expect(response.status).toBe(503);
+    expect(mockSubscribe).not.toHaveBeenCalled();
+    expect(mockUnsubscribe).not.toHaveBeenCalled();
   });
 
   it("refuses a body that is not a standing", async () => {
@@ -196,16 +235,21 @@ describe("PUT /api/parent/email-marketing", () => {
     expect(mockSubscribe).not.toHaveBeenCalled();
   });
 
-  it("refuses to subscribe when the list is not configured", async () => {
-    signedInAsParent();
-    vi.stubEnv("KLAVIYO_MARKETING_CONSENT_LIST_ID", "");
-    vi.spyOn(console, "error").mockImplementation(() => {});
+  it.each([true, false])(
+    "refuses to write (subscribed: %s) when the list is not configured, asking Klaviyo nothing",
+    async (subscribed) => {
+      signedInAsParent();
+      vi.stubEnv("KLAVIYO_MARKETING_CONSENT_LIST_ID", "");
+      vi.spyOn(console, "error").mockImplementation(() => {});
 
-    const response = await PUT(put({ subscribed: true }));
+      const response = await PUT(put({ subscribed }));
 
-    expect(response.status).toBe(500);
-    expect(mockSubscribe).not.toHaveBeenCalled();
-  });
+      expect(response.status).toBe(500);
+      expect(mockRead).not.toHaveBeenCalled();
+      expect(mockSubscribe).not.toHaveBeenCalled();
+      expect(mockUnsubscribe).not.toHaveBeenCalled();
+    },
+  );
 
   it("never logs the address when Klaviyo refuses", async () => {
     signedInAsParent();
@@ -215,6 +259,8 @@ describe("PUT /api/parent/email-marketing", () => {
     const response = await PUT(put({ subscribed: true }));
 
     expect(response.status).toBe(500);
-    expect(JSON.stringify(logged.mock.calls)).not.toContain(PARENT_EMAIL);
+    const text = JSON.stringify(logged.mock.calls);
+    expect(text).not.toContain(PARENT_EMAIL);
+    expect(text).not.toContain(HELD_EMAIL);
   });
 });

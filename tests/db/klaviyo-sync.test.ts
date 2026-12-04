@@ -7,6 +7,7 @@ import {
   klaviyoParentSnapshotRow,
 } from "@/lib/klaviyo-sync/snapshot.contracts";
 import { REGISTRATION_CONSENT_DOCUMENTS } from "@/lib/constants/consent-documents";
+import { adminKlaviyoProfileId } from "@/services/users/users.contracts";
 import {
   createAdminTestClient,
   createAnonTestClient,
@@ -1408,11 +1409,11 @@ describe("the Klaviyo sync", () => {
 
         const bound = await adminUser.rpc("get_admin_klaviyo_profile_id", { p_customer_id: TEST_IDS.CUSTOMER });
         expect(bound.error).toBeNull();
-        expect(bound.data).toBe(klaviyoId);
+        expect(adminKlaviyoProfileId.parse(bound.data)).toBe(klaviyoId);
 
         const unbound = await adminUser.rpc("get_admin_klaviyo_profile_id", { p_customer_id: goneParent() });
         expect(unbound.error).toBeNull();
-        expect(unbound.data).toBeNull();
+        expect(adminKlaviyoProfileId.parse(unbound.data)).toBeNull();
         await clearLinks([TEST_IDS.CUSTOMER]);
         await clearProfiles([TEST_IDS.CUSTOMER]);
       });

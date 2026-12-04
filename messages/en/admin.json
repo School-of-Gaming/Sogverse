@@ -1577,7 +1577,11 @@
       "lynxEducate": "Lynx Educate",
       "granted": "Granted",
       "notGranted": "Not granted",
-      "since": "since {date}"
+      "since": "since {date}",
+      "klaviyo": "Klaviyo",
+      "klaviyoProfile": "Open profile",
+      "klaviyoNotYet": "No profile yet",
+      "opensInNewTab": "(opens in a new tab)"
     },
     "photoConsent": {
       "title": "Photo consent",

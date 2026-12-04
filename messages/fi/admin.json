@@ -1577,7 +1577,11 @@
       "lynxEducate": "Lynx Educate",
       "granted": "Sallittu",
       "notGranted": "Ei sallittu",
-      "since": "{date} alkaen"
+      "since": "{date} alkaen",
+      "klaviyo": "Klaviyo",
+      "klaviyoProfile": "Avaa profiili",
+      "klaviyoNotYet": "Ei vielä profiilia",
+      "opensInNewTab": "(avautuu uuteen välilehteen)"
     },
     "photoConsent": {
       "title": "Kuvauslupa",

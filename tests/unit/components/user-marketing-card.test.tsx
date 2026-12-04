@@ -521,6 +521,7 @@ describe("the admin marketing block", () => {
           term: "minecraft",
         }}
         customerId={CUSTOMER_ID}
+        klaviyoProfileId={null}
       />,
     );
 
@@ -536,7 +537,7 @@ describe("the admin marketing block", () => {
   it("labels each field with its tag, in the order a campaign link spells them", () => {
     forCustomer.data = [];
     const { container } = renderIntl(
-      <UserMarketingCard attribution={NO_ATTRIBUTION} customerId={null} />,
+      <UserMarketingCard attribution={NO_ATTRIBUTION} customerId={null} klaviyoProfileId={null} />,
     );
 
     expect(
@@ -559,6 +560,7 @@ describe("the admin marketing block", () => {
       <UserMarketingCard
         attribution={{ ...NO_ATTRIBUTION, source: "lynx" }}
         customerId={null}
+        klaviyoProfileId={null}
       />,
     );
 
@@ -566,6 +568,7 @@ describe("the admin marketing block", () => {
     expect(
       screen.queryByText(messages.admin.users.marketing.preferences),
     ).toBeNull();
+    expect(screen.queryByText(messages.admin.users.marketing.klaviyo)).toBeNull();
     expect(
       screen.queryByText(messages.admin.users.marketing.lynxEducate),
     ).toBeNull();
@@ -574,7 +577,13 @@ describe("the admin marketing block", () => {
 
   it("reports the partner's consent as not granted for a customer with no row", () => {
     forCustomer.data = [];
-    renderIntl(<UserMarketingCard attribution={NO_ATTRIBUTION} customerId={CUSTOMER_ID} />);
+    renderIntl(
+      <UserMarketingCard
+        attribution={NO_ATTRIBUTION}
+        customerId={CUSTOMER_ID}
+        klaviyoProfileId={null}
+      />,
+    );
 
     expect(screen.getAllByText(NOT_GRANTED)).toHaveLength(1);
     expect(screen.queryByText(GRANTED)).toBeNull();
@@ -589,7 +598,13 @@ describe("the admin marketing block", () => {
     forCustomer.data = [
       consentRow("lynx_educate", true, "2026-04-09T10:15:00.000Z"),
     ];
-    renderIntl(<UserMarketingCard attribution={NO_ATTRIBUTION} customerId={CUSTOMER_ID} />);
+    renderIntl(
+      <UserMarketingCard
+        attribution={NO_ATTRIBUTION}
+        customerId={CUSTOMER_ID}
+        klaviyoProfileId={null}
+      />,
+    );
 
     expect(screen.getByText(GRANTED)).toBeTruthy();
     expect(screen.queryByText(NOT_GRANTED)).toBeNull();
@@ -601,7 +616,13 @@ describe("the admin marketing block", () => {
 
   it("states nothing at all until the read lands", () => {
     forCustomer.data = undefined;
-    renderIntl(<UserMarketingCard attribution={NO_ATTRIBUTION} customerId={CUSTOMER_ID} />);
+    renderIntl(
+      <UserMarketingCard
+        attribution={NO_ATTRIBUTION}
+        customerId={CUSTOMER_ID}
+        klaviyoProfileId={null}
+      />,
+    );
 
     // Saying "not granted" and correcting it a round trip later would be the
     // card stating a fact it did not have. The label is already on screen.
@@ -610,5 +631,39 @@ describe("the admin marketing block", () => {
     expect(
       screen.getByText(messages.admin.users.marketing.lynxEducate),
     ).toBeTruthy();
+  });
+
+  it("links a bound parent's Klaviyo profile, in a new tab that says so", () => {
+    forCustomer.data = [];
+    renderIntl(
+      <UserMarketingCard
+        attribution={NO_ATTRIBUTION}
+        customerId={CUSTOMER_ID}
+        klaviyoProfileId="01KLAVIYOPROFILE"
+      />,
+    );
+
+    const marketing = messages.admin.users.marketing;
+    const link = screen.getByRole("link", {
+      name: `${marketing.klaviyoProfile}${marketing.opensInNewTab}`,
+    });
+    expect(link.getAttribute("href")).toBe("https://www.klaviyo.com/profile/01KLAVIYOPROFILE");
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+    expect(screen.queryByText(marketing.klaviyoNotYet)).toBeNull();
+  });
+
+  it("says quietly that a parent the sync has not bound yet has no Klaviyo profile", () => {
+    forCustomer.data = [];
+    renderIntl(
+      <UserMarketingCard
+        attribution={NO_ATTRIBUTION}
+        customerId={CUSTOMER_ID}
+        klaviyoProfileId={null}
+      />,
+    );
+
+    expect(screen.getByText(messages.admin.users.marketing.klaviyoNotYet)).toBeTruthy();
+    expect(screen.queryByRole("link")).toBeNull();
   });
 });

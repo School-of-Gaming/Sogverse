@@ -75,8 +75,11 @@ parent, made once and never overwritten; a Klaviyo id is never two parents'.
   of the Klaviyo client as free to use or restricted — naming a person by address or
   external id, or turning a string into a Klaviyo id — and fails on a restricted import
   anywhere but the module granted it. The binder and the drain are granted what they need,
-  and the landing page's form is granted its address-only writes: its reader is a stranger
-  no account owns.
+  and the landing page's form is granted its one profile write by address, since its
+  reader is a stranger no account owns; the id that write answers with is what its
+  subscription and a guide claim then name. A parent's own email marketing in Settings
+  reads and writes their bound profile by its id, and answers a parent not bound yet with
+  a retry.
 - **Klaviyo answering 404 for a bound id unbinds the parent**, and the unbind files them
   again: the profile sync binds them afresh in the same run, and the event sync fails
   their events, which wait for it. A profile deleted or merged in Klaviyo by hand is
@@ -161,8 +164,8 @@ always deliberate.
   section records it, after subscribing the address, each time a signed-out reader claims
   its guide by email — every claim its own event, under the id the form posts with it,
   which a retry repeats, so a claim retried after a download the browser lost is one
-  event. It names its
-  profile by the address alone, since no account need own it, and carries `guide_id`,
+  event. It names, by its id, the profile the form's write by the typed address answered
+  with, since no account need own it, and carries `guide_id`,
   `page_id` and `locale`, the page's. It is the only record of a claim anywhere.
 
 ## Sogverse sends facts; Klaviyo derives

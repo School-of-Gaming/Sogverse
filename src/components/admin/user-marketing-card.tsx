@@ -1,6 +1,6 @@
 "use client";
 
-import { Megaphone } from "lucide-react";
+import { ExternalLink, Megaphone } from "lucide-react";
 import { Heading } from "@sog/ui";
 import { useLocale, useTranslations } from "next-intl";
 import { Badge } from "@/components/ui/badge";
@@ -77,10 +77,22 @@ const CONSENT_ORDER = [
  * so an educator's card is the attribution block alone — an empty pair of tiles
  * would be a question we never asked them rather than an answer they never
  * gave.
+ *
+ * ---------------------------------------------------------------------------
+ * KLAVIYO
+ * ---------------------------------------------------------------------------
+ *
+ * A link to the parent's profile in Klaviyo, where School of Gaming's own
+ * mailing list and everything the sync sends about them live, opened in a new
+ * tab since it is another site. A parent the sync has not bound to a profile
+ * yet says so, quietly, rather than dropping the row: the admin details-page
+ * rule again. A customer's only, like the preferences: Sogverse sends no one
+ * else to Klaviyo.
  */
 export function UserMarketingCard({
   attribution,
   customerId,
+  klaviyoProfileId,
 }: {
   /** The five UTM columns as the server read them, nulls included. */
   attribution: UtmAttribution;
@@ -90,6 +102,11 @@ export function UserMarketingCard({
    * block without naming whose answer it is.
    */
   customerId: string | null;
+  /**
+   * The Klaviyo profile the parent is bound to, as the server read it; null
+   * for a parent not bound yet, and unread for a role with no `customerId`.
+   */
+  klaviyoProfileId: string | null;
 }) {
   const t = useTranslations("admin.users.marketing");
   const c = useTranslations("common");
@@ -208,6 +225,32 @@ export function UserMarketingCard({
                 );
               })}
             </div>
+          </section>
+        )}
+
+        {customerId !== null && (
+          <section>
+            <Heading level={3} step="label">
+              {t("klaviyo")}
+            </Heading>
+            <p className="mt-2 text-sm">
+              {klaviyoProfileId === null ? (
+                <span className="text-muted-foreground">{t("klaviyoNotYet")}</span>
+              ) : (
+                // A raw anchor: another site's page, which the wrapped
+                // navigation module has no route for.
+                <a
+                  href={`https://www.klaviyo.com/profile/${encodeURIComponent(klaviyoProfileId)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-act underline-offset-4 hover:underline"
+                >
+                  {t("klaviyoProfile")}
+                  <ExternalLink className="h-3.5 w-3.5" aria-hidden />
+                  <span className="sr-only">{t("opensInNewTab")}</span>
+                </a>
+              )}
+            </p>
           </section>
         )}
       </CardContent>
