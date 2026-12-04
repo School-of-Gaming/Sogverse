@@ -21,7 +21,7 @@ import { UserMarketingCard } from "@/components/admin/user-marketing-card";
 import { SettingsSectionContent } from "@/components/settings/settings-section-content";
 import { NO_COUNTRY_PHONE_FIELD } from "../../mocks/phone-field";
 import { createMockProfile } from "../../mocks/supabase";
-import type { UtmAttribution } from "@/lib/utm";
+import type { UtmTag } from "@/lib/utm";
 import type { MarketingConsent, MarketingConsentType, Profile } from "@/types";
 
 const messages = { settings: enSettings, common: enCommon, admin: enAdmin };
@@ -497,25 +497,26 @@ describe("who gets the marketing preferences group", () => {
 // --- The admin block ------------------------------------------------------
 
 /** What the overwhelming majority of accounts carry: nothing. */
-const NO_ATTRIBUTION: UtmAttribution = {
-  source: null,
-  medium: null,
-  campaign: null,
-  content: null,
-  term: null,
+/** A tag captured from a visit that carried none: every part empty. */
+const UNTAGGED: UtmTag = {
+  source: "",
+  medium: "",
+  campaign: "",
+  content: "",
+  term: "",
 };
 
 describe("the admin marketing block", () => {
   // The admin details-page rule, made a test: every stored property is visible
-  // on the details page. An attribution block that hid its empty fields made
-  // "this account has no medium" and "this page does not show mediums" look
+  // on the details page. An attribution block that hid its empty parts made
+  // "this link had no medium" and "this page does not show mediums" look
   // identical, which is the audit this card exists to allow failing silently.
   it("shows all five attribution fields, empty ones included", () => {
     forCustomer.data = [];
     renderIntl(
       <UserMarketingCard
         attribution={{
-          ...NO_ATTRIBUTION,
+          ...UNTAGGED,
           source: "lynx",
           campaign: "lynx-summer-a",
           term: "minecraft",
@@ -528,8 +529,22 @@ describe("the admin marketing block", () => {
     expect(screen.getByText("lynx")).toBeTruthy();
     expect(screen.getByText("lynx-summer-a")).toBeTruthy();
     expect(screen.getByText("minecraft")).toBeTruthy();
-    // The two fields this account never carried say so, rather than vanishing.
+    // The two parts the link never carried say so, rather than vanishing.
     expect(screen.getAllByText(messages.common.notSet)).toHaveLength(2);
+    expect(screen.queryByText(messages.admin.users.marketing.cookiesDeclined)).toBeNull();
+  });
+
+  // No tag is not five empty parts: it was never captured, because marketing
+  // cookies were not accepted, so there is nothing to list field by field.
+  it("says cookies were declined, and lists no fields, when no tag was captured", () => {
+    forCustomer.data = [];
+    const { container } = renderIntl(
+      <UserMarketingCard attribution={null} customerId={null} klaviyoProfileId={null} />,
+    );
+
+    expect(screen.getByText(messages.admin.users.marketing.cookiesDeclined)).toBeTruthy();
+    expect(container.querySelectorAll("dt")).toHaveLength(0);
+    expect(screen.queryByText(messages.common.notSet)).toBeNull();
   });
 
   // The labels are the tags themselves, never translated: the name a marketer
@@ -537,7 +552,7 @@ describe("the admin marketing block", () => {
   it("labels each field with its tag, in the order a campaign link spells them", () => {
     forCustomer.data = [];
     const { container } = renderIntl(
-      <UserMarketingCard attribution={NO_ATTRIBUTION} customerId={null} klaviyoProfileId={null} />,
+      <UserMarketingCard attribution={UNTAGGED} customerId={null} klaviyoProfileId={null} />,
     );
 
     expect(
@@ -558,7 +573,7 @@ describe("the admin marketing block", () => {
     forCustomer.data = [];
     renderIntl(
       <UserMarketingCard
-        attribution={{ ...NO_ATTRIBUTION, source: "lynx" }}
+        attribution={{ ...UNTAGGED, source: "lynx" }}
         customerId={null}
         klaviyoProfileId={null}
       />,
@@ -579,7 +594,7 @@ describe("the admin marketing block", () => {
     forCustomer.data = [];
     renderIntl(
       <UserMarketingCard
-        attribution={NO_ATTRIBUTION}
+        attribution={null}
         customerId={CUSTOMER_ID}
         klaviyoProfileId={null}
       />,
@@ -600,7 +615,7 @@ describe("the admin marketing block", () => {
     ];
     renderIntl(
       <UserMarketingCard
-        attribution={NO_ATTRIBUTION}
+        attribution={null}
         customerId={CUSTOMER_ID}
         klaviyoProfileId={null}
       />,
@@ -618,7 +633,7 @@ describe("the admin marketing block", () => {
     forCustomer.data = undefined;
     renderIntl(
       <UserMarketingCard
-        attribution={NO_ATTRIBUTION}
+        attribution={null}
         customerId={CUSTOMER_ID}
         klaviyoProfileId={null}
       />,
@@ -637,7 +652,7 @@ describe("the admin marketing block", () => {
     forCustomer.data = [];
     renderIntl(
       <UserMarketingCard
-        attribution={NO_ATTRIBUTION}
+        attribution={null}
         customerId={CUSTOMER_ID}
         klaviyoProfileId="01KLAVIYOPROFILE"
       />,
@@ -657,7 +672,7 @@ describe("the admin marketing block", () => {
     forCustomer.data = [];
     renderIntl(
       <UserMarketingCard
-        attribution={NO_ATTRIBUTION}
+        attribution={null}
         customerId={CUSTOMER_ID}
         klaviyoProfileId={null}
       />,

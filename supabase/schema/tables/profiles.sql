@@ -31,11 +31,12 @@ CREATE TABLE public.profiles (
     CONSTRAINT profiles_phone_e164 CHECK ((phone ~ '^\d{7,15}$'::text)),
     CONSTRAINT profiles_signup_intent_kind_known CHECK (((signup_intent_kind IS NULL) OR (signup_intent_kind = ANY (ARRAY['product'::text, 'municipality_club'::text, 'landing_page'::text])))),
     CONSTRAINT profiles_signup_intent_whole CHECK (((signup_intent_kind IS NULL) = (signup_intent_id IS NULL))),
-    CONSTRAINT profiles_utm_campaign_format CHECK (((utm_campaign IS NULL) OR ((btrim(utm_campaign) <> ''::text) AND (char_length(btrim(utm_campaign)) <= 200) AND (utm_campaign !~ '[[:cntrl:]]'::text) AND ("left"(btrim(utm_campaign), 1) <> ALL (ARRAY['='::text, '+'::text, '-'::text, '@'::text, chr(9), chr(13)]))))),
-    CONSTRAINT profiles_utm_content_format CHECK (((utm_content IS NULL) OR ((btrim(utm_content) <> ''::text) AND (char_length(btrim(utm_content)) <= 200) AND (utm_content !~ '[[:cntrl:]]'::text) AND ("left"(btrim(utm_content), 1) <> ALL (ARRAY['='::text, '+'::text, '-'::text, '@'::text, chr(9), chr(13)]))))),
-    CONSTRAINT profiles_utm_medium_format CHECK (((utm_medium IS NULL) OR ((btrim(utm_medium) <> ''::text) AND (char_length(btrim(utm_medium)) <= 200) AND (utm_medium !~ '[[:cntrl:]]'::text) AND ("left"(btrim(utm_medium), 1) <> ALL (ARRAY['='::text, '+'::text, '-'::text, '@'::text, chr(9), chr(13)]))))),
-    CONSTRAINT profiles_utm_source_format CHECK (((utm_source IS NULL) OR ((btrim(utm_source) <> ''::text) AND (char_length(btrim(utm_source)) <= 200) AND (utm_source !~ '[[:cntrl:]]'::text) AND ("left"(btrim(utm_source), 1) <> ALL (ARRAY['='::text, '+'::text, '-'::text, '@'::text, chr(9), chr(13)]))))),
-    CONSTRAINT profiles_utm_term_format CHECK (((utm_term IS NULL) OR ((btrim(utm_term) <> ''::text) AND (char_length(btrim(utm_term)) <= 200) AND (utm_term !~ '[[:cntrl:]]'::text) AND ("left"(btrim(utm_term), 1) <> ALL (ARRAY['='::text, '+'::text, '-'::text, '@'::text, chr(9), chr(13)])))))
+    CONSTRAINT profiles_utm_campaign_format CHECK (((utm_campaign IS NULL) OR (utm_campaign = ''::text) OR ((btrim(utm_campaign) <> ''::text) AND (char_length(btrim(utm_campaign)) <= 200) AND (utm_campaign !~ '[[:cntrl:]]'::text) AND ("left"(btrim(utm_campaign), 1) <> ALL (ARRAY['='::text, '+'::text, '-'::text, '@'::text, chr(9), chr(13)]))))),
+    CONSTRAINT profiles_utm_content_format CHECK (((utm_content IS NULL) OR (utm_content = ''::text) OR ((btrim(utm_content) <> ''::text) AND (char_length(btrim(utm_content)) <= 200) AND (utm_content !~ '[[:cntrl:]]'::text) AND ("left"(btrim(utm_content), 1) <> ALL (ARRAY['='::text, '+'::text, '-'::text, '@'::text, chr(9), chr(13)]))))),
+    CONSTRAINT profiles_utm_medium_format CHECK (((utm_medium IS NULL) OR (utm_medium = ''::text) OR ((btrim(utm_medium) <> ''::text) AND (char_length(btrim(utm_medium)) <= 200) AND (utm_medium !~ '[[:cntrl:]]'::text) AND ("left"(btrim(utm_medium), 1) <> ALL (ARRAY['='::text, '+'::text, '-'::text, '@'::text, chr(9), chr(13)]))))),
+    CONSTRAINT profiles_utm_source_format CHECK (((utm_source IS NULL) OR (utm_source = ''::text) OR ((btrim(utm_source) <> ''::text) AND (char_length(btrim(utm_source)) <= 200) AND (utm_source !~ '[[:cntrl:]]'::text) AND ("left"(btrim(utm_source), 1) <> ALL (ARRAY['='::text, '+'::text, '-'::text, '@'::text, chr(9), chr(13)]))))),
+    CONSTRAINT profiles_utm_term_format CHECK (((utm_term IS NULL) OR (utm_term = ''::text) OR ((btrim(utm_term) <> ''::text) AND (char_length(btrim(utm_term)) <= 200) AND (utm_term !~ '[[:cntrl:]]'::text) AND ("left"(btrim(utm_term), 1) <> ALL (ARRAY['='::text, '+'::text, '-'::text, '@'::text, chr(9), chr(13)]))))),
+    CONSTRAINT profiles_utm_whole_or_absent CHECK ((num_nulls(utm_source, utm_medium, utm_campaign, utm_content, utm_term) = ANY (ARRAY[0, 5])))
 );
 
 
@@ -78,21 +79,21 @@ COMMENT ON COLUMN public.profiles.email_verified_at IS 'When the address in prof
 -- Name: COLUMN profiles.utm_source; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.profiles.utm_source IS 'Optional marketing provenance: the utm_source from the link this account arrived through, or NULL (the large majority). Written once and never updatable — there is deliberately no UPDATE grant, at any level, for any role but service_role. The one write is handle_new_user() from the signup metadata, except for an account created by an identity provider (Google), whose round trip carries no signup metadata: there it is the registration-completion route that makes it. Case is preserved, because Vercel reports UTM values case-sensitively. Labels only: it grants nothing, is never used for profiling or to decide what anyone is shown or charged, and gamer rows always hold NULL.';
+COMMENT ON COLUMN public.profiles.utm_source IS 'Marketing provenance: the utm_source of the link this account arrived through. The five utm_* columns are one tag, whole or absent (profiles_utm_whole_or_absent): all five NULL when no tag was captured, because the visitor had not accepted marketing cookies when the account was made; all five strings when one was, '''' for a part the link did not carry — five '''' for a visitor who accepted and arrived with no tag. Written once and never updatable — there is deliberately no UPDATE grant, at any level, for any role but service_role. The one write is handle_new_user() from the signup metadata, except for an account created by an identity provider (Google), whose round trip carries no signup metadata: there it is the registration-completion route that makes it. Case is preserved, because Vercel reports UTM values case-sensitively. Labels only: it grants nothing, is never used for profiling or to decide what anyone is shown or charged, and gamer rows always hold NULL.';
 
 
 --
 -- Name: COLUMN profiles.utm_medium; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.profiles.utm_medium IS 'Optional marketing provenance: the utm_medium from the link this account arrived through, or NULL. Same rules as utm_source — write-once, no UPDATE grant, case preserved, NULL on every gamer row.';
+COMMENT ON COLUMN public.profiles.utm_medium IS 'Marketing provenance: the utm_medium of the link this account arrived through, '''' when the link carried none. Part of the one tag utm_source describes: whole or absent, write-once, no UPDATE grant, case preserved, NULL on every gamer row.';
 
 
 --
 -- Name: COLUMN profiles.utm_campaign; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.profiles.utm_campaign IS 'Optional marketing provenance: the utm_campaign from the link this account arrived through, or NULL. Same rules as utm_source. This is the single "utm parameter" a partner data export reports on, and campaigns issued to or for a partner are prefixed with the partner''s slug and a hyphen (lynx-summer-a, rblx-launch) — a naming convention, not a constraint, and one that cannot be retrofitted because the value is immutable once written.';
+COMMENT ON COLUMN public.profiles.utm_campaign IS 'Marketing provenance: the utm_campaign of the link this account arrived through, '''' when the link carried none. Part of the one tag utm_source describes. This is the single "utm parameter" a partner data export reports on, and campaigns issued to or for a partner are prefixed with the partner''s slug and a hyphen (lynx-summer-a, rblx-launch) — a naming convention, not a constraint, and one that cannot be retrofitted because the value is immutable once written.';
 
 
 --
@@ -106,14 +107,14 @@ COMMENT ON COLUMN public.profiles.registration_completed_at IS 'When this accoun
 -- Name: COLUMN profiles.utm_content; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.profiles.utm_content IS 'Optional marketing provenance: the utm_content from the link this account arrived through, or NULL. Same rules as utm_source — write-once, no UPDATE grant, case preserved, NULL on every gamer row.';
+COMMENT ON COLUMN public.profiles.utm_content IS 'Marketing provenance: the utm_content of the link this account arrived through, '''' when the link carried none. Part of the one tag utm_source describes: whole or absent, write-once, no UPDATE grant, case preserved, NULL on every gamer row.';
 
 
 --
 -- Name: COLUMN profiles.utm_term; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.profiles.utm_term IS 'Optional marketing provenance: the utm_term from the link this account arrived through, or NULL. Same rules as utm_source — write-once, no UPDATE grant, case preserved, NULL on every gamer row.';
+COMMENT ON COLUMN public.profiles.utm_term IS 'Marketing provenance: the utm_term of the link this account arrived through, '''' when the link carried none. Part of the one tag utm_source describes: whole or absent, write-once, no UPDATE grant, case preserved, NULL on every gamer row.';
 
 
 --

@@ -1573,7 +1573,8 @@
     "marketing": {
       "title": "ghum",
       "attribution": "He",
-      "preferences": "chaw’mey",
+      "cookiesDeclined": "cookie lajQo'",
+      "preferences":"chaw’mey",
       "lynxEducate": "Lynx Educate",
       "granted": "chaw’lu’",
       "notGranted": "chaw’be’lu’",

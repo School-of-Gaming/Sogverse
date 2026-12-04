@@ -97,6 +97,21 @@ describe("bookings", () => {
     await deleteTestProducts(admin, ALL_PRODUCTS);
   });
 
+  /**
+   * A whole UTM tag as the RPCs take it: the routes send all five parts or
+   * none, '' for a part the visit did not carry.
+   */
+  function tagArgs(parts: { p_utm_source?: string; p_utm_campaign?: string }) {
+    return {
+      p_utm_source: "",
+      p_utm_medium: "",
+      p_utm_campaign: "",
+      p_utm_content: "",
+      p_utm_term: "",
+      ...parts,
+    };
+  }
+
   function book(
     productId: string,
     shape: string,
@@ -164,7 +179,7 @@ describe("bookings", () => {
       "writes a pending %s booking and no seat",
       async (shape) => {
         const { data, error } = await book(PAID_CLUB, shape, {
-          p_utm_source: "lynx",
+          ...tagArgs({ p_utm_source: "lynx" }),
           p_school_of_gaming_marketing_opt_in: true,
         });
         expect(error).toBeNull();
@@ -179,6 +194,10 @@ describe("bookings", () => {
           purchase_shape: shape,
           currency: "eur",
           utm_source: "lynx",
+          utm_medium: "",
+          utm_campaign: "",
+          utm_content: "",
+          utm_term: "",
           school_of_gaming_marketing_opt_in: true,
           stripe_checkout_session_id: null,
           settled_at: null,
@@ -191,9 +210,7 @@ describe("bookings", () => {
       [FREE_CLUB, "free", "free_active"],
       [MUNI_CLUB, "external", "external_active"],
     ])("settles a no-charge booking on the spot (%s)", async (productId, shape, kind) => {
-      const { data, error } = await book(productId, shape, {
-        p_utm_campaign: "autumn",
-      });
+      const { data, error } = await book(productId, shape, tagArgs({ p_utm_campaign: "autumn" }));
       expect(error).toBeNull();
       expect(data).toMatchObject({ kind });
       const seatId = seatResult.parse(data).participation_id;
@@ -207,6 +224,23 @@ describe("bookings", () => {
         stripe_checkout_session_id: null,
       });
       expect((await readBooking(seat.booking_id!)).settled_at).not.toBeNull();
+    });
+
+    // A tag is whole or absent: no tag is five NULLs, and part of one is
+    // refused by chk_bookings_utm_whole_or_absent. 23514 = check_violation.
+    it("stores no tag as five NULLs, and refuses part of one", async () => {
+      const { data, error } = await book(PAID_CLUB, "single_payment");
+      expect(error).toBeNull();
+      expect(await readBooking(pendingResult.parse(data).booking_id)).toMatchObject({
+        utm_source: null,
+        utm_medium: null,
+        utm_campaign: null,
+        utm_content: null,
+        utm_term: null,
+      });
+
+      const partial = await book(PAID_CLUB, "single_payment", { p_utm_source: "lynx" });
+      expect(partial.error?.code).toBe("23514");
     });
 
     it("leaves the seat count where it was while a booking is pending", async () => {
@@ -407,7 +441,9 @@ describe("bookings", () => {
   });
 
   describe("a waitlist join", () => {
-    function join(answers: { p_utm_source?: string; p_school_of_gaming_marketing_opt_in?: boolean } = {}) {
+    function join(
+      answers: Partial<Database["public"]["Functions"]["join_product_waitlist"]["Args"]> = {},
+    ) {
       return customer.rpc("join_product_waitlist", {
         p_product_id: WAITLIST_CLUB,
         p_participant_id: TEST_IDS.GAMER,
@@ -417,7 +453,7 @@ describe("bookings", () => {
 
     it("writes a settled booking with no shape or currency, and links the seat", async () => {
       const { error } = await join({
-        p_utm_source: "lynx",
+        ...tagArgs({ p_utm_source: "lynx" }),
         p_school_of_gaming_marketing_opt_in: false,
       });
       expect(error).toBeNull();
@@ -441,7 +477,7 @@ describe("bookings", () => {
         .select("id", { count: "exact", head: true })
         .eq("product_id", WAITLIST_CLUB);
 
-      const replay = await join({ p_utm_source: "lynx" });
+      const replay = await join(tagArgs({ p_utm_source: "lynx" }));
       expect(replay.error).toBeNull();
 
       const after = await admin

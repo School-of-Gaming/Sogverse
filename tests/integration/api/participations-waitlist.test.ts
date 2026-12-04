@@ -1122,7 +1122,8 @@ describe("POST /api/participations/waitlist", () => {
         ),
       );
       expect(response.status).toBe(200);
-      for (const key of UTM_ARGS) expect(rpcArgs()).not.toHaveProperty(key);
+      // Consented with no cookie tag: a tag of five empty parts, never the body's.
+      for (const key of UTM_ARGS) expect(rpcArgs()[key]).toBe("");
     });
 
     it("passes the School of Gaming answer through as given, needing no marketing cookie", async () => {

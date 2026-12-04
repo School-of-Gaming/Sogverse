@@ -1573,7 +1573,8 @@
     "marketing": {
       "title": "Marknadsföring",
       "attribution": "Ursprung",
-      "preferences": "Inställningar",
+      "cookiesDeclined": "Cookies avböjda",
+      "preferences":"Inställningar",
       "lynxEducate": "Lynx Educate",
       "granted": "Godkänt",
       "notGranted": "Inte godkänt",

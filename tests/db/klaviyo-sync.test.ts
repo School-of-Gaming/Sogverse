@@ -73,6 +73,26 @@ const WAITLISTED_UNTAGGED = {
   marketing_opt_in: null,
 };
 
+/**
+ * A tag is whole or absent, so a seat writer handed one gets all five parts:
+ * these are the parts a case leaves empty, as the routes send them, and how a
+ * booking's event then records them.
+ */
+const EMPTY_TAG_ARGS = {
+  p_utm_source: "",
+  p_utm_medium: "",
+  p_utm_campaign: "",
+  p_utm_content: "",
+  p_utm_term: "",
+};
+const EMPTY_TAG_FACTS = {
+  utm_source: "",
+  utm_medium: "",
+  utm_campaign: "",
+  utm_content: "",
+  utm_term: "",
+};
+
 type ProfileOutbox = Database["public"]["Tables"]["klaviyo_profile_outbox"]["Row"];
 type EventOutbox = Database["public"]["Tables"]["klaviyo_event_outbox"]["Row"];
 type EventKind = Database["public"]["Enums"]["klaviyo_event_kind"];
@@ -593,6 +613,7 @@ describe("the Klaviyo sync", () => {
         p_customer_id: TEST_IDS.CUSTOMER,
         p_purchase_shape: "free",
         p_currency: "eur",
+        ...EMPTY_TAG_ARGS,
         p_utm_source: "lynx",
         p_utm_medium: "email",
         p_utm_campaign: "lynx-autumn",
@@ -610,13 +631,14 @@ describe("the Klaviyo sync", () => {
         utm_source: "lynx",
         utm_medium: "email",
         utm_campaign: "lynx-autumn",
-        utm_content: null,
-        utm_term: null,
+        utm_content: "",
+        utm_term: "",
         school_of_gaming_marketing_opt_in: true,
       });
       expect(await eventRow("enrolled", participationId)).toMatchObject({
         facts: {
           ...GAMER_SEAT_UNTAGGED,
+          ...EMPTY_TAG_FACTS,
           utm_source: "lynx",
           utm_medium: "email",
           utm_campaign: "lynx-autumn",
@@ -639,6 +661,7 @@ describe("the Klaviyo sync", () => {
         p_customer_id: TEST_IDS.CUSTOMER,
         p_purchase_shape: "free",
         p_currency: "eur",
+        ...EMPTY_TAG_ARGS,
         p_utm_source: "lynx",
         p_school_of_gaming_marketing_opt_in: true,
       });
@@ -657,7 +680,7 @@ describe("the Klaviyo sync", () => {
 
       // The booking still holds the parent's answer; the re-activation does not repeat it.
       expect(await eventRow("enrolled", participationId)).toMatchObject({
-        facts: { ...GAMER_SEAT_UNTAGGED, utm_source: "lynx", marketing_opt_in: null },
+        facts: { ...GAMER_SEAT_UNTAGGED, ...EMPTY_TAG_FACTS, utm_source: "lynx", marketing_opt_in: null },
       });
 
       await eraseParticipations(admin, (q) => q.eq("id", participationId));
@@ -672,6 +695,7 @@ describe("the Klaviyo sync", () => {
       const { data, error } = await customer.rpc("join_product_waitlist", {
         p_product_id: FREE,
         p_participant_id: TEST_IDS.GAMER,
+        ...EMPTY_TAG_ARGS,
         p_utm_source: "lynx",
         p_utm_campaign: "lynx-autumn",
         p_school_of_gaming_marketing_opt_in: true,
@@ -691,6 +715,7 @@ describe("the Klaviyo sync", () => {
       });
       expect((await eventRow("waitlisted", participationId))?.facts).toEqual({
         ...WAITLISTED_UNTAGGED,
+        ...EMPTY_TAG_FACTS,
         utm_source: "lynx",
         utm_campaign: "lynx-autumn",
         marketing_opt_in: true,
@@ -702,6 +727,7 @@ describe("the Klaviyo sync", () => {
       expect(await eventRow("enrolled", participationId)).toMatchObject({
         facts: {
           ...GAMER_SEAT_UNTAGGED,
+          ...EMPTY_TAG_FACTS,
           utm_source: "lynx",
           utm_campaign: "lynx-autumn",
           marketing_opt_in: null,
@@ -715,6 +741,7 @@ describe("the Klaviyo sync", () => {
       expect(demoted.error).toBeNull();
       expect((await eventRow("waitlisted", participationId))?.facts).toEqual({
         ...WAITLISTED_UNTAGGED,
+        ...EMPTY_TAG_FACTS,
         utm_source: "lynx",
         utm_campaign: "lynx-autumn",
       });
@@ -1064,6 +1091,7 @@ describe("the Klaviyo sync", () => {
           p_customer_id: TEST_IDS.CUSTOMER,
           p_purchase_shape: "free",
           p_currency: "eur",
+          ...EMPTY_TAG_ARGS,
           p_utm_source: "lynx",
           p_utm_campaign: "lynx-autumn",
           p_school_of_gaming_marketing_opt_in: true,
@@ -1078,6 +1106,7 @@ describe("the Klaviyo sync", () => {
         expect(enrolled?.product_id).toBe(MUNI);
         expect(enrolled?.facts).toEqual({
           ...GAMER_SEAT_UNTAGGED,
+          ...EMPTY_TAG_FACTS,
           utm_source: "lynx",
           utm_campaign: "lynx-autumn",
           marketing_opt_in: null,

@@ -82,6 +82,15 @@ function seat(n: number, participant_id: string, customer_id: string, status = "
   };
 }
 
+/** A stored tag's columns with every part empty: a tag is stored whole or not at all. */
+const EMPTY_TAG = {
+  utm_source: "",
+  utm_medium: "",
+  utm_campaign: "",
+  utm_content: "",
+  utm_term: "",
+};
+
 function parentProfile(id: string, overrides: Record<string, unknown> = {}) {
   return {
     id,
@@ -145,8 +154,8 @@ function world(): World {
         utm_term: "roblox club",
       }),
       parentProfile(P2),
-      parentProfile(P3, { utm_campaign: "Lynx-Autumn-A" }),
-      parentProfile(P4, { utm_campaign: "lynx-autumn-a" }),
+      parentProfile(P3, { ...EMPTY_TAG, utm_campaign: "Lynx-Autumn-A" }),
+      parentProfile(P4, { ...EMPTY_TAG, utm_campaign: "lynx-autumn-a" }),
       gamerProfile(G1),
       gamerProfile(G2),
       gamerProfile(G3),
@@ -346,6 +355,16 @@ describe("GET /api/partner/v1/families", () => {
       [P3, null, null],
       [P4, "parent4@example.com", { granted: true, updated_at: "2026-09-04T08:00:00.000Z" }],
     ]);
+    // A stored tag's empty parts read null, exactly as no tag does: the
+    // published shape is unchanged, and it never says whether a parent
+    // accepted our marketing cookies.
+    expect(twoParents.parents[0].utm).toEqual({
+      source: null,
+      medium: null,
+      campaign: "Lynx-Autumn-A",
+      content: null,
+      term: null,
+    });
     expect(twoParents.gamers[0].roblox).toEqual({
       username: "typed_by_hand",
       user_id: null,

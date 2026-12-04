@@ -17,7 +17,7 @@ import {
 } from "@/lib/landing-pages/subscribe-config.server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createAnonClient } from "@/lib/supabase/anon";
-import { utmFromCookieHeader, utmMetadataForConsent } from "@/lib/utm";
+import { utmFromCookieHeader, utmTagForConsent } from "@/lib/utm";
 import { guideContentDisposition, readClaimedGuideFile } from "@/services/guides/guides.server";
 import { LandingPageService } from "@/services/landing-pages/landing-pages.service";
 import {
@@ -52,10 +52,11 @@ import {
  * who is on the list.
  *
  * **What is passed with the address**: the names that were given, the
- * landing page's id, the page's locale, and the attribution cookie's UTM values
+ * landing page's id, the page's locale, and the attribution cookie's UTM tag
  * only when the request's own consent cookie grants marketing — the registration route's
  * rule, through the same helper (`src/lib/utm.ts`), since counsel's ruling
- * covers any write of them. Nothing else. The property names are the Klaviyo
+ * covers any write of them. Without that grant the tag's five properties are
+ * sent as null, as everywhere a tag is sent. Nothing else. The property names are the Klaviyo
  * contract's newsletter ones (`src/lib/klaviyo-sync/contract.ts`), apart from
  * the names the parent sync writes, since one address can be both. A claim's
  * event carries the guide, the page and the locale, under the contract's names.
@@ -130,7 +131,7 @@ export const POST = defineRoute({
     const eventId = body.eventId ?? randomUUID();
 
     const cookieHeader = request.headers.get("cookie");
-    const utm = utmMetadataForConsent(
+    const utm = utmTagForConsent(
       parseConsentCookieHeader(cookieHeader),
       utmFromCookieHeader(cookieHeader),
     );

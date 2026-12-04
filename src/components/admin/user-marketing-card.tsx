@@ -10,7 +10,7 @@ import {
 } from "@/services/marketing-consents/marketing-consents.queries";
 import { useTimezone } from "@/providers";
 import { formatDate } from "@/lib/date-format";
-import { UTM_FIELDS, UTM_QUERY_PARAMS, type UtmAttribution } from "@/lib/utm";
+import { UTM_FIELDS, UTM_QUERY_PARAMS, type UtmTag } from "@/lib/utm";
 import type { MarketingConsent, MarketingConsentType } from "@/types";
 
 /**
@@ -38,20 +38,23 @@ const CONSENT_ORDER = [
  * ATTRIBUTION
  * ---------------------------------------------------------------------------
  *
- * Where the account came from: the UTM values a marketing link carried,
- * captured once at registration.
+ * Where the account came from: the UTM tag a marketing link carried, captured
+ * once at registration, whole or not at all (`src/lib/utm.ts`).
  *
  * **Read-only, and structurally so.** The five columns have no UPDATE grant,
  * so an admin cannot change them through the app whatever this page offered —
  * see `src/lib/utm.ts` for the constraints the whole feature is built to, of
  * which write-once is one.
  *
- * **All five rows, always, in the order a campaign link spells them, empty
- * ones included.** This is the admin details-page rule doing its work: a
+ * **No tag is one line, "Cookies declined"**: none was captured, which in
+ * practice means the visitor had not accepted marketing cookies, so there are
+ * no parts to list. **A tag is all five rows, always, in the order a campaign
+ * link spells them, empty ones included** — a part the link did not carry
+ * reads "Not set". This is the admin details-page rule doing its work: a
  * property nobody can see is a property nobody audits, and a block that hid the
- * null fields made "this account has no medium" and "this page does not show
- * mediums" look identical. Gamer rows are NULL by construction, which is why a
- * gamer never sees this card at all rather than seeing five empty rows.
+ * empty parts made "this link had no medium" and "this page does not show
+ * mediums" look identical. Gamer rows hold no tag by construction, which is why
+ * a gamer never sees this card at all.
  *
  * ---------------------------------------------------------------------------
  * PREFERENCES
@@ -94,8 +97,8 @@ export function UserMarketingCard({
   customerId,
   klaviyoProfileId,
 }: {
-  /** The five UTM columns as the server read them, nulls included. */
-  attribution: UtmAttribution;
+  /** The tag the account's five UTM columns store, or null when none was captured. */
+  attribution: UtmTag | null;
   /**
    * Whose consents to show, or `null` for a role that holds none. The gate is
    * on the id rather than on a separate flag so there is no way to ask for the
@@ -134,35 +137,41 @@ export function UserMarketingCard({
           <Heading level={3} step="label">
             {t("attribution")}
           </Heading>
-          <dl className="mt-2 flex flex-col gap-1.5">
-            {UTM_FIELDS.map((field) => {
-              const value = attribution[field];
-              return (
-                <div key={field} className="flex items-center gap-2 text-sm">
-                  {/* The tag itself, untranslated, is the label: it is the
-                      name a marketer types into a link and reads in every
-                      tool, in every language, and the name the column and the
-                      partner API carry too. A friendlier word would be ours
-                      alone, and would need translating. */}
-                  <dt className="font-mono text-muted-foreground">
-                    {UTM_QUERY_PARAMS[field]}
-                  </dt>
-                  {value === null ? (
-                    <dd className="text-muted-foreground">{c("notSet")}</dd>
-                  ) : (
-                    // Value-chip treatment matching the instant voice room's
-                    // compact RoomLinkChip, so machine-authored values read as
-                    // machine-authored site-wide. `break-all` because a UTM
-                    // value can be an expanded ad name of up to 200 characters
-                    // with no break opportunity in it.
-                    <dd className="break-all rounded-md border border-border bg-lifted px-2 py-0.5 font-mono font-bold">
-                      {value}
-                    </dd>
-                  )}
-                </div>
-              );
-            })}
-          </dl>
+          {attribution === null ? (
+            <p className="mt-2 text-sm text-muted-foreground">
+              {t("cookiesDeclined")}
+            </p>
+          ) : (
+            <dl className="mt-2 flex flex-col gap-1.5">
+              {UTM_FIELDS.map((field) => {
+                const value = attribution[field];
+                return (
+                  <div key={field} className="flex items-center gap-2 text-sm">
+                    {/* The tag itself, untranslated, is the label: it is the
+                        name a marketer types into a link and reads in every
+                        tool, in every language, and the name the column and
+                        the partner API carry too. A friendlier word would be
+                        ours alone, and would need translating. */}
+                    <dt className="font-mono text-muted-foreground">
+                      {UTM_QUERY_PARAMS[field]}
+                    </dt>
+                    {value === "" ? (
+                      <dd className="text-muted-foreground">{c("notSet")}</dd>
+                    ) : (
+                      // Value-chip treatment matching the instant voice room's
+                      // compact RoomLinkChip, so machine-authored values read
+                      // as machine-authored site-wide. `break-all` because a
+                      // UTM value can be an expanded ad name of up to 200
+                      // characters with no break opportunity in it.
+                      <dd className="break-all rounded-md border border-border bg-lifted px-2 py-0.5 font-mono font-bold">
+                        {value}
+                      </dd>
+                    )}
+                  </div>
+                );
+              })}
+            </dl>
+          )}
         </section>
 
         {customerId !== null && (

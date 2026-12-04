@@ -735,8 +735,8 @@ describe("drainKlaviyoSync: events", () => {
         utm_source: "meta",
         utm_medium: "paid",
         utm_campaign: "autumn",
-        utm_content: null,
-        utm_term: null,
+        utm_content: "",
+        utm_term: "",
         marketing_opt_in: optIn,
       },
     });
@@ -759,8 +759,8 @@ describe("drainKlaviyoSync: events", () => {
           utm_source: "meta",
           utm_medium: "paid",
           utm_campaign: "autumn",
-          utm_content: null,
-          utm_term: null,
+          utm_content: "",
+          utm_term: "",
         }),
       }),
     );

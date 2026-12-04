@@ -160,6 +160,11 @@ always deliberate.
 - The account's `sog_utm_…` properties — the tag the account was created with — and the
   newsletter's `sog_newsletter_…` ones are separate on purpose: a subscriber who later
   opens an account is one profile.
+- **A UTM tag is sent whole or not at all**, under every set of names — the account's, the
+  newsletter's and the events': five `null`s when none was captured (no marketing cookie
+  consent at the moment of capture, or a seat with no booking), five strings when one was,
+  `""` for a part the link did not carry. Klaviyo keeps `""` as `""`, so a segment tells a
+  parent who arrived untagged from one whose tag was never captured.
 - `SV Guide Claimed` is the one event the sync does not send: a landing page's guide
   section records it, after subscribing the address, each time a signed-out reader claims
   its guide by email — every claim its own event, under the id the form posts with it,

@@ -10,7 +10,7 @@ import { phoneDigitsForStorage } from "@/lib/constants/phone";
 import { buildWelcomeParentEmail } from "@/lib/email-templates/welcome";
 import { getEmailTranslator } from "@/lib/email-templates/translator";
 import { createEmailVerificationToken } from "@/lib/email-verification";
-import { utmFromCookieHeader, utmMetadataForConsent } from "@/lib/utm";
+import { utmFromCookieHeader, utmFirstWrite, utmTagForConsent } from "@/lib/utm";
 import { parseConsentCookieHeader } from "@/lib/consent";
 import { readAdProfile } from "@/lib/ad-account.server";
 import { reportAdConversion } from "@/lib/ad-conversions.server";
@@ -94,23 +94,22 @@ export const POST = defineRoute({
       );
     }
 
-    // The attribution cookie, re-sanitised on the way out of it. A malformed
-    // value degrades to null and the account is created without that field; the
-    // five are independent, so a junk `utm_source` does not cost a well-formed
-    // `utm_campaign`.
+    // The attribution cookie's tag, re-sanitised on the way out of it. A
+    // malformed part degrades to '' and the tag stays whole, so a junk
+    // `utm_source` does not cost a well-formed `utm_campaign`.
     //
     // GATED ON MARKETING CONSENT, DECIDED HERE. Counsel reads the UTM
     // parameters on a landing link as tracking, under the marketing purpose, so
-    // the five `profiles.utm_*` columns are written only for a visitor whose
+    // the five `profiles.utm_*` columns hold a tag only for a visitor whose
     // stored answer granted it — anything else (no cookie, a refusal,
-    // analytics-only) drops all five keys and the columns stay NULL. The
+    // analytics-only) is no tag, and the columns stay NULL. The
     // answer is read off THIS request's own `Cookie` header, the same way the
     // Conversions API reporter below decides whether to send: a
     // `marketingConsent` field in the body is the checkbox for our mailing
     // list, a different question with a different answer, and either way a
     // client can send whatever it likes. `src/lib/utm.ts` has the ruling.
     const cookieHeader = request.headers.get("cookie");
-    const utmMetadata = utmMetadataForConsent(
+    const utmTag = utmTagForConsent(
       parseConsentCookieHeader(cookieHeader),
       utmFromCookieHeader(cookieHeader),
     );
@@ -150,10 +149,10 @@ export const POST = defineRoute({
           display_name: composedDisplayName,
           role: "customer",
           locale,
-          // Each field omitted entirely when absent, so its column simply stays
-          // null. The trigger re-sanitises whatever arrives, so a junk value
-          // costs this registration nothing.
-          ...utmMetadata,
+          // The tag as all five keys, or no key at all for no tag: the
+          // trigger stores it whole or not at all, and re-sanitises whatever
+          // arrives, so a junk value costs this registration nothing.
+          ...utmFirstWrite(utmTag),
           // Both or neither; the trigger re-checks the shape.
           ...signUpIntentColumns(signUpIntent),
         },

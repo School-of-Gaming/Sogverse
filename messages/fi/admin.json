@@ -1573,7 +1573,8 @@
     "marketing": {
       "title": "Markkinointi",
       "attribution": "Lähdetiedot",
-      "preferences": "Asetukset",
+      "cookiesDeclined": "Evästeet hylätty",
+      "preferences":"Asetukset",
       "lynxEducate": "Lynx Educate",
       "granted": "Sallittu",
       "notGranted": "Ei sallittu",

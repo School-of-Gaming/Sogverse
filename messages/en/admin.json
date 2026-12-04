@@ -1573,7 +1573,8 @@
     "marketing": {
       "title": "Marketing",
       "attribution": "Attribution",
-      "preferences": "Preferences",
+      "cookiesDeclined": "Cookies declined",
+      "preferences":"Preferences",
       "lynxEducate": "Lynx Educate",
       "granted": "Granted",
       "notGranted": "Not granted",
