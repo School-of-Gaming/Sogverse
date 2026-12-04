@@ -121,15 +121,6 @@ describe("bookings", () => {
     utm_term: null,
   };
 
-  /** A booking's tag when only its source was sent, made whole. */
-  const LYNX_MADE_WHOLE = {
-    utm_source: "lynx",
-    utm_medium: "",
-    utm_campaign: "",
-    utm_content: "",
-    utm_term: "",
-  };
-
   function book(
     productId: string,
     shape: string,
@@ -160,6 +151,16 @@ describe("bookings", () => {
       .single();
     if (error) throw new Error(`booking read failed: ${error.message}`);
     return data;
+  }
+
+  /** How many bookings a product holds, in any status. */
+  async function bookingsOn(productId: string) {
+    const { count, error } = await admin
+      .from("bookings")
+      .select("id", { count: "exact", head: true })
+      .eq("product_id", productId);
+    expect(error).toBeNull();
+    return count;
   }
 
   async function seatsOn(productId: string) {
@@ -245,21 +246,20 @@ describe("bookings", () => {
     });
 
     // A tag is whole or absent (chk_bookings_utm_whole_or_absent): no tag is
-    // five NULLs, and part of one — a route that sends a part the link did
-    // not carry as NULL — is stored whole, '' for each part not sent.
-    it("stores no tag as five NULLs, and part of one whole", async () => {
+    // five NULLs, and part of one is a caller's bug, refused rather than
+    // completed.
+    it("stores no tag as five NULLs, and refuses part of one", async () => {
       const { data, error } = await book(PAID_CLUB, "single_payment");
       expect(error).toBeNull();
       expect(await readBooking(pendingResult.parse(data).booking_id)).toMatchObject(NO_TAG);
 
+      const before = await bookingsOn(PAID_CLUB);
       const partial = await book(PAID_CLUB, "single_payment", {
         p_utm_source: "lynx",
         p_utm_term: "",
       });
-      expect(partial.error).toBeNull();
-      expect(await readBooking(pendingResult.parse(partial.data).booking_id)).toMatchObject(
-        LYNX_MADE_WHOLE,
-      );
+      expect(partial.error?.code).toBe("23514");
+      expect(await bookingsOn(PAID_CLUB)).toBe(before);
     });
 
     it("leaves the seat count where it was while a booking is pending", async () => {
@@ -488,13 +488,13 @@ describe("bookings", () => {
       });
     });
 
-    it("stores part of a tag whole, and no tag as five NULLs", async () => {
+    it("refuses part of a tag, and stores no tag as five NULLs", async () => {
+      const before = await bookingsOn(WAITLIST_CLUB);
       const { error } = await join({ p_utm_source: "lynx" });
-      expect(error).toBeNull();
-      const [seat] = await seatsOn(WAITLIST_CLUB);
-      expect(await readBooking(seat.booking_id!)).toMatchObject(LYNX_MADE_WHOLE);
+      expect(error?.code).toBe("23514");
+      expect(await seatsOn(WAITLIST_CLUB)).toEqual([]);
+      expect(await bookingsOn(WAITLIST_CLUB)).toBe(before);
 
-      await eraseParticipations(admin, (q) => q.eq("product_id", WAITLIST_CLUB));
       expect((await join()).error).toBeNull();
       const [untagged] = await seatsOn(WAITLIST_CLUB);
       expect(await readBooking(untagged.booking_id!)).toMatchObject(NO_TAG);
@@ -503,19 +503,12 @@ describe("bookings", () => {
     it("writes nothing on a replay", async () => {
       await join();
       const [seat] = await seatsOn(WAITLIST_CLUB);
-      const before = await admin
-        .from("bookings")
-        .select("id", { count: "exact", head: true })
-        .eq("product_id", WAITLIST_CLUB);
+      const before = await bookingsOn(WAITLIST_CLUB);
 
       const replay = await join(tagArgs({ p_utm_source: "lynx" }));
       expect(replay.error).toBeNull();
 
-      const after = await admin
-        .from("bookings")
-        .select("id", { count: "exact", head: true })
-        .eq("product_id", WAITLIST_CLUB);
-      expect(after.count).toBe(before.count);
+      expect(await bookingsOn(WAITLIST_CLUB)).toBe(before);
       expect((await readBooking(seat.booking_id!)).utm_source).toBeNull();
     });
 

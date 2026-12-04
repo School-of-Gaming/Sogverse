@@ -147,20 +147,6 @@ BEGIN
       AND b.stripe_checkout_session_id IS NOT NULL
       AND b.checkout_closes_at > now();
 
-  -- The UTM tag is one object, stored whole or not at all
-  -- (chk_bookings_utm_whole_or_absent). Any part sent means a tag was
-  -- captured, so a part the caller left out is written as '' — whatever a
-  -- caller sends, a partial tag is stored whole, never refused. No part sent
-  -- leaves all five NULL.
-  IF num_nonnulls(p_utm_source, p_utm_medium, p_utm_campaign,
-                  p_utm_content, p_utm_term) > 0 THEN
-    p_utm_source   := COALESCE(p_utm_source,   '');
-    p_utm_medium   := COALESCE(p_utm_medium,   '');
-    p_utm_campaign := COALESCE(p_utm_campaign, '');
-    p_utm_content  := COALESCE(p_utm_content,  '');
-    p_utm_term     := COALESCE(p_utm_term,     '');
-  END IF;
-
   INSERT INTO public.bookings (
     product_id, participant_id, customer_id, purchase_shape, currency,
     utm_source, utm_medium, utm_campaign, utm_content, utm_term,
