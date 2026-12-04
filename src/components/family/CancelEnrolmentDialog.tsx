@@ -36,6 +36,14 @@ export interface CancelEnrolmentFeedback {
  */
 const LEAVING_REASONS = Constants.public.Enums.leaving_reason;
 
+/**
+ * The reasons only a place that cost something can have, left off the `free`
+ * form. The dialog decides this; the database takes any reason from any seat.
+ */
+const PAID_ONLY_REASONS: ReadonlySet<LeavingReason> = new Set<LeavingReason>([
+  "too_expensive",
+]);
+
 /** The picker's value back as a reason; its empty first option is none. */
 function toLeavingReason(value: string): LeavingReason | null {
   return LEAVING_REASONS.find((reason) => reason === value) ?? null;
@@ -49,6 +57,7 @@ function toLeavingReason(value: string): LeavingReason | null {
  * language says both the same way the two keys carry the same words.
  */
 const REASON_LABEL = {
+  too_expensive: { child: "reason.tooExpensive", self: "reason.tooExpensive" },
   schedule_doesnt_fit: { child: "reason.dayOrTime", self: "reason.dayOrTime" },
   lost_interest: { child: "reason.lostInterest", self: "reason.lostInterestSelf" },
   not_what_we_expected: {
@@ -81,7 +90,8 @@ type CancellableCase = Exclude<EnrollmentCancelCase, { kind: "alreadyCancelled" 
  *   back instead, and goes there the same way.
  *
  * Every form carries the reason picker and the comment box: single choice,
- * both optional, and nothing is sent for a half left untouched.
+ * both optional, and nothing is sent for a half left untouched. The `free`
+ * form leaves out the reasons about cost.
  *
  * **Not the shared confirm dialog**, because it carries form content: the
  * fields are disabled by the same committing flag as the buttons, so the flag
@@ -183,6 +193,10 @@ function CancelEnrolmentBody({
 
   const self = gamerFirstName === null;
   const kind = cancelCase.kind;
+  const reasons =
+    kind === "free"
+      ? LEAVING_REASONS.filter((value) => !PAID_ONLY_REASONS.has(value))
+      : LEAVING_REASONS;
   const values = {
     child: gamerFirstName ?? "",
     product: productName,
@@ -274,7 +288,7 @@ function CancelEnrolmentBody({
             )}
           >
             <option value="">{t("reason.placeholder")}</option>
-            {LEAVING_REASONS.map((value) => (
+            {reasons.map((value) => (
               <option key={value} value={value}>
                 {t(REASON_LABEL[value][self ? "self" : "child"], values)}
               </option>

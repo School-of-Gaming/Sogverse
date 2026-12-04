@@ -1865,6 +1865,7 @@
       },
       "noReason": "Ei valittua syytä",
       "reasons": {
+        "too_expensive": "Liian kallis",
         "schedule_doesnt_fit": "Aikataulu ei sovi",
         "lost_interest": "Kiinnostus loppui",
         "not_what_we_expected": "Ei vastannut odotuksia",

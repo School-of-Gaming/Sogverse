@@ -227,10 +227,32 @@ describe("the form the dialog opens in", () => {
       }),
     ).toBeTruthy();
     expect(screen.getByText(`${NS}.${kind}.confirm`)).toBeTruthy();
-    // The empty first option is the invitation, then the five reasons.
     const picker = reasonPicker();
-    expect(within(picker!).getAllByRole("option")).toHaveLength(6);
     expect(picker!.value).toBe("");
+  });
+
+  it.each(["oneOff", "monthly"] as const)(
+    "offers the cost first on the paid %s form",
+    (kind) => {
+      renderChildCard({ cancelCase: { kind } });
+      openCancelDialog();
+
+      // The empty first option is the invitation, then every reason.
+      const options = within(reasonPicker()!).getAllByRole("option");
+      expect(options).toHaveLength(7);
+      expect(options[1].textContent).toMatch(new RegExp(`^${NS}\\.reason\\.tooExpensive\\(`));
+    },
+  );
+
+  it("leaves the cost out where nothing was paid", () => {
+    renderChildCard({ cancelCase: { kind: "free" } });
+    openCancelDialog();
+
+    const options = within(reasonPicker()!).getAllByRole("option");
+    expect(options).toHaveLength(6);
+    expect(options.map((option) => option.getAttribute("value"))).not.toContain(
+      "too_expensive",
+    );
   });
 
   it("offers a disabled row and no dialog where the place is already cancelled", () => {

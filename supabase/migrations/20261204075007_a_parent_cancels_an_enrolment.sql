@@ -13,6 +13,7 @@ ALTER TYPE public.participation_end_reason ADD VALUE 'parent_left';
 COMMENT ON TYPE public.participation_end_reason IS 'Why a seat ended. subscription_cancelled: its Stripe subscription was deleted (customer.subscription.deleted), whether the family cancelled in the portal or Stripe gave up on the payments. admin_removed: an admin took the seat away (admin_remove_participation). parent_left: the parent who holds the seat cancelled it from My SOG, on a seat with no live subscription to cancel (cancel_my_enrolment).';
 
 CREATE TYPE public.leaving_reason AS ENUM (
+  'too_expensive',
   'schedule_doesnt_fit',
   'lost_interest',
   'not_what_we_expected',

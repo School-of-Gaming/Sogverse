@@ -61,6 +61,7 @@
       "labelSelf": "Pourquoi partez-vous ?",
       "hint": "Facultatif, mais cela nous aide.",
       "placeholder": "Choisissez une raison",
+      "tooExpensive": "C’est trop cher",
       "dayOrTime": "Le jour ou l’horaire ne convient plus",
       "lostInterest": "{child} n’est plus intéressé par le club",
       "lostInterestSelf": "Je ne suis plus intéressé",

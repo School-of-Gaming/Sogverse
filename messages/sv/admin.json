@@ -1865,6 +1865,7 @@
       },
       "noReason": "Ingen orsak vald",
       "reasons": {
+        "too_expensive": "För dyrt",
         "schedule_doesnt_fit": "Schemat passar inte",
         "lost_interest": "Tappat intresset",
         "not_what_we_expected": "Inte vad de väntat sig",

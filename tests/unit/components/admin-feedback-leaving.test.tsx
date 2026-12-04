@@ -61,7 +61,7 @@ describe("why parents cancelled", () => {
       answer({ id: "a1", participant: { id: "p1", name: "Aleksi" }, place: { kind: "ending", at: "2026-12-18T09:00:00Z" } }),
       answer({ id: "a2", participant: { id: "p2", name: "Saga" }, reason: "lost_interest", place: { kind: "ended", at: "2026-11-08T12:00:00Z" } }),
       answer({ id: "a3", participant: { id: "p3", name: "Hilla" }, reason: null, comment: "Too much with two." }),
-      answer({ id: "a4", participant: { id: "p4", name: "Kerttu" }, place: { kind: "ending", at: null } }),
+      answer({ id: "a4", participant: { id: "p4", name: "Kerttu" }, reason: "too_expensive", place: { kind: "ending", at: null } }),
       answer({ id: "a5", participant: { id: "p5", name: "Ella" }, place: { kind: "waitlisted" } }),
     ]);
 
@@ -73,6 +73,7 @@ describe("why parents cancelled", () => {
     expect(within(rowOf("Hilla")).getByText("No reason picked")).toBeTruthy();
     expect(within(rowOf("Hilla")).getByText("Too much with two.").tagName).toBe("BLOCKQUOTE");
     expect(within(rowOf("Kerttu")).getByText("Ending")).toBeTruthy();
+    expect(within(rowOf("Kerttu")).getByText("Too expensive")).toBeTruthy();
     expect(within(rowOf("Ella")).getByText("On the waitlist")).toBeTruthy();
   });
 

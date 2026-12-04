@@ -1865,6 +1865,7 @@
       },
       "noReason": "No reason picked",
       "reasons": {
+        "too_expensive": "Too expensive",
         "schedule_doesnt_fit": "Schedule doesn't fit",
         "lost_interest": "Lost interest",
         "not_what_we_expected": "Not what they expected",

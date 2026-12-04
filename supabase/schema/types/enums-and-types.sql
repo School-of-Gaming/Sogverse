@@ -228,6 +228,7 @@ COMMENT ON TYPE public.klaviyo_event_kind IS 'What happened to a parent, as a Kl
 --
 
 CREATE TYPE public.leaving_reason AS ENUM (
+    'too_expensive',
     'schedule_doesnt_fit',
     'lost_interest',
     'not_what_we_expected',

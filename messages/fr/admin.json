@@ -1865,6 +1865,7 @@
       },
       "noReason": "Aucune raison choisie",
       "reasons": {
+        "too_expensive": "Trop cher",
         "schedule_doesnt_fit": "Les horaires ne conviennent pas",
         "lost_interest": "Plus d’intérêt",
         "not_what_we_expected": "Pas ce qu’ils attendaient",

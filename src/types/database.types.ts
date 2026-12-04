@@ -6276,6 +6276,7 @@ export type Database = {
         | "cancelled"
         | "session"
       leaving_reason:
+        | "too_expensive"
         | "schedule_doesnt_fit"
         | "lost_interest"
         | "not_what_we_expected"
@@ -6485,6 +6486,7 @@ export const Constants = {
         "session",
       ],
       leaving_reason: [
+        "too_expensive",
         "schedule_doesnt_fit",
         "lost_interest",
         "not_what_we_expected",

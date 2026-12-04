@@ -61,6 +61,7 @@
       "labelSelf": "Varför slutar du?",
       "hint": "Frivilligt, men det hjälper oss.",
       "placeholder": "Välj en anledning",
+      "tooExpensive": "Det kostar för mycket",
       "dayOrTime": "Dagen eller tiden passar inte längre",
       "lostInterest": "{child} tappade intresset",
       "lostInterestSelf": "Intresset tog slut",
