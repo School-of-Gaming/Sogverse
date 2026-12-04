@@ -1,14 +1,26 @@
 import "server-only";
+import { z } from "zod";
 
 /*
  * **Klaviyo's API, the one client.** A landing page's email sign-up writes a
  * profile and a list subscription; the parent sync (`src/lib/klaviyo-sync/`)
  * keeps every parent's profile, list memberships and events up to date and
  * deletes the profile of a parent who is gone; a parent's own settings read and
- * change their email marketing standing. The sync's only read is finding a
- * profile's Klaviyo id by its external id, which it needs to update or delete
- * the profile it wrote. Every write is idempotent, so a caller that failed
- * part-way can simply be retried.
+ * change their email marketing standing.
+ *
+ * **A known person is written to by their Klaviyo id.** Klaviyo matches a
+ * write that names a person by address or external id to whichever profile it
+ * finds, creating one when it finds none, so two such writes racing each other
+ * make two profiles for one person. Every function here that writes about a
+ * person Sogverse knows takes a `KlaviyoProfileId`, and only a few things can
+ * produce one: the parent sync's binder, which is the only code that may create
+ * a parent's profile, the binding Sogverse stores for each parent, and the
+ * landing page's own profile write. The functions that name a person by
+ * address or external id are kept for those producers alone, and a unit test
+ * holds every other module to the id.
+ *
+ * Every write is idempotent, so a caller that failed part-way can simply be
+ * retried.
  *
  * The private key's scopes, all of them needed: Profiles read and write,
  * Lists write, Subscriptions write, Events write, Data Privacy write.
@@ -52,7 +64,8 @@ function getApiKey(): string {
 /**
  * Each error's `code` and `title` from a Klaviyo error body — stable labels,
  * never the visitor's words. Its `detail`, `source` and `meta` are free text
- * that can quote the address it refused, so they are never read.
+ * that can quote the address it refused, so they are never read — save the
+ * one id a 409's `meta` names, read by the profile create alone.
  */
 function errorLabels(answer: unknown): string[] {
   const errors = isRecord(answer) ? answer.errors : undefined;
@@ -83,6 +96,20 @@ async function klaviyoCall(
   path: string,
   body?: unknown,
 ): Promise<unknown> {
+  return (await klaviyoAnswer(method, path, body, [])).answer;
+}
+
+/**
+ * `klaviyoCall`, answering a status the caller names in `expected` with its
+ * body rather than throwing: a 404 for an id Klaviyo no longer holds, a 409
+ * for an address it already holds.
+ */
+async function klaviyoAnswer(
+  method: "GET" | "POST",
+  path: string,
+  body: unknown,
+  expected: readonly number[],
+): Promise<{ status: number; answer: unknown }> {
   const response = await fetch(`${KLAVIYO_API_BASE}${path}`, {
     method,
     headers: {
@@ -96,6 +123,9 @@ async function klaviyoCall(
   });
 
   const route = path.split("?")[0];
+  if (!response.ok && expected.includes(response.status)) {
+    return { status: response.status, answer: await response.json().catch(() => null) };
+  }
   if (!response.ok) {
     const answer: unknown = await response.json().catch(() => null);
     const labels = errorLabels(answer).join("; ");
@@ -105,13 +135,21 @@ async function klaviyoCall(
     );
   }
   const text = await response.text().catch(() => "");
-  if (text === "") return null;
+  if (text === "") return { status: response.status, answer: null };
   try {
-    return JSON.parse(text) as unknown;
+    return { status: response.status, answer: JSON.parse(text) as unknown };
   } catch {
-    return null;
+    return { status: response.status, answer: null };
   }
 }
+
+/**
+ * **Klaviyo's own id for a profile**, branded so that a write about a known
+ * person cannot be handed an address or a Sogverse id in its place. Parsed out
+ * of Klaviyo's own answers here, and out of the binding the sync stores.
+ */
+export const klaviyoProfileId = z.string().min(1).brand<"KlaviyoProfileId">();
+export type KlaviyoProfileId = z.infer<typeof klaviyoProfileId>;
 
 /** A custom property's value: what Klaviyo can store and segment on. */
 export type KlaviyoPropertyValue =
@@ -123,13 +161,9 @@ export type KlaviyoPropertyValue =
   | readonly number[]
   | readonly Readonly<Record<string, string | number | boolean | null>>[];
 
-interface KlaviyoProfile {
-  /** Klaviyo's own id: given, the profile it names is the one updated. */
-  id?: string;
+/** What a profile write sets; an omitted attribute leaves the stored one as it is. */
+interface KlaviyoProfileAttributes {
   email: string;
-  /** Sogverse's id for the person; the key the sync finds the profile by. */
-  externalId?: string;
-  /** Sent only when given: an omitted attribute leaves the stored one as it is. */
   firstName?: string;
   lastName?: string;
   /** E.164; `null` clears the stored number, omitted leaves it. */
@@ -142,18 +176,20 @@ interface KlaviyoProfile {
   properties: Readonly<Record<string, KlaviyoPropertyValue>>;
 }
 
-/**
- * Create the profile, or update the one Klaviyo already holds (201 and 200,
- * alike here), and answer its Klaviyo id. With `id` the named profile is
- * updated, its address included; without, Klaviyo matches on the identifiers
- * sent. It sets attributes only — subscribing is a separate call — and leaves
- * every attribute it is not sent untouched.
- */
-export async function upsertKlaviyoProfile(profile: KlaviyoProfile): Promise<string | null> {
-  const answer = await klaviyoCall("POST", "/profile-import", {
+/** A known person's profile: the attributes, and the Sogverse id it carries. */
+interface KlaviyoAccountProfile extends KlaviyoProfileAttributes {
+  /** Sogverse's id for the person, written as Klaviyo's external id. */
+  externalId: string;
+}
+
+function profileImportBody(
+  profile: KlaviyoProfileAttributes & { externalId?: string },
+  id?: KlaviyoProfileId,
+) {
+  return {
     data: {
       type: "profile",
-      ...(profile.id === undefined ? {} : { id: profile.id }),
+      ...(id === undefined ? {} : { id }),
       attributes: {
         email: profile.email,
         ...(profile.externalId === undefined ? {} : { external_id: profile.externalId }),
@@ -165,14 +201,83 @@ export async function upsertKlaviyoProfile(profile: KlaviyoProfile): Promise<str
         properties: profile.properties,
       },
     },
-  });
-  return dataId(answer);
+  };
 }
 
-function dataId(answer: unknown): string | null {
+/**
+ * **By address — the landing page's form only.** Create the profile holding
+ * this address, or update the one Klaviyo already holds for it (201 and 200,
+ * alike here), and answer its Klaviyo id. It sets attributes only, subscribing
+ * is a separate call, and it leaves every attribute it is not sent untouched.
+ */
+export async function upsertKlaviyoProfile(
+  profile: KlaviyoProfileAttributes,
+): Promise<KlaviyoProfileId | null> {
+  return dataId(await klaviyoCall("POST", "/profile-import", profileImportBody(profile)));
+}
+
+/**
+ * Write a known person's whole profile onto the profile with this Klaviyo id,
+ * its address and external id included: an address that changed in Sogverse
+ * moves across rather than splitting the person in two. Answers `"missing"`
+ * when Klaviyo no longer holds that profile (404), so the caller can bind the
+ * person afresh. An address another profile already holds is refused, and
+ * throws.
+ */
+export async function updateKlaviyoProfile(
+  id: KlaviyoProfileId,
+  profile: KlaviyoAccountProfile,
+): Promise<"updated" | "missing"> {
+  const { status } = await klaviyoAnswer(
+    "POST",
+    "/profile-import",
+    profileImportBody(profile, id),
+    [404],
+  );
+  return status === 404 ? "missing" : "updated";
+}
+
+function dataId(answer: unknown): KlaviyoProfileId | null {
   const data = isRecord(answer) ? answer.data : undefined;
-  const id = isRecord(data) ? data.id : undefined;
-  return typeof id === "string" ? id : null;
+  const parsed = klaviyoProfileId.safeParse(isRecord(data) ? data.id : undefined);
+  return parsed.success ? parsed.data : null;
+}
+
+/**
+ * **By address — the binder only.** Create a profile holding this address and
+ * nothing else, or find the one Klaviyo already holds for it: a create with no
+ * external id is refused (409) for an address Klaviyo holds, naming the profile
+ * that holds it. Never sent with an external id, which makes Klaviyo create a
+ * second profile at an address it already holds.
+ */
+export async function createKlaviyoProfileByEmail(
+  email: string,
+): Promise<{ id: KlaviyoProfileId; created: boolean }> {
+  const { status, answer } = await klaviyoAnswer(
+    "POST",
+    "/profiles",
+    { data: { type: "profile", attributes: { email } } },
+    [409],
+  );
+  const id = status === 409 ? duplicateProfileId(answer) : dataId(answer);
+  if (id === null) {
+    throw new Error(`Klaviyo /profiles answered ${status} with no profile id`);
+  }
+  return { id, created: status !== 409 };
+}
+
+/**
+ * The id of the profile a 409 names as already holding the address. The one
+ * field of an error's `meta` ever read: it is Klaviyo's id, never the address.
+ */
+function duplicateProfileId(answer: unknown): KlaviyoProfileId | null {
+  const errors = isRecord(answer) ? answer.errors : undefined;
+  const first: unknown = Array.isArray(errors) ? errors[0] : undefined;
+  const meta = isRecord(first) ? first.meta : undefined;
+  const parsed = klaviyoProfileId.safeParse(
+    isRecord(meta) ? meta.duplicate_profile_id : undefined,
+  );
+  return parsed.success ? parsed.data : null;
 }
 
 /** Which profile a read asks for: the one under this external id, or this address. */
@@ -187,53 +292,39 @@ function profileFilter(by: KlaviyoProfileKey): string {
 
 /** A profile found by a lookup: its Klaviyo id and the external id it carries. */
 export interface KlaviyoProfileMatch {
-  id: string;
+  id: KlaviyoProfileId;
   /** Null when the profile carries none. */
   externalId: string | null;
 }
 
-/** The first profile `by` matches, or null when Klaviyo holds none. */
-async function findKlaviyoProfile(by: KlaviyoProfileKey): Promise<KlaviyoProfileMatch | null> {
+/**
+ * **By external id — the binder only.** The profile carrying `externalId`, or
+ * null when Klaviyo holds none: a profile written under a parent's Sogverse id
+ * before Sogverse stored which profile is whose.
+ */
+export async function findKlaviyoProfileByExternalId(
+  externalId: string,
+): Promise<KlaviyoProfileMatch | null> {
   const answer = await klaviyoCall(
     "GET",
-    `/profiles?filter=${profileFilter(by)}&fields[profile]=external_id&page[size]=1`,
+    `/profiles?filter=${profileFilter({ externalId })}&fields[profile]=external_id&page[size]=1`,
   );
   const data = isRecord(answer) ? answer.data : undefined;
-  if (!Array.isArray(data)) return null;
-  const first: unknown = data[0];
-  if (!isRecord(first) || typeof first.id !== "string") return null;
-  const externalId = isRecord(first.attributes) ? first.attributes.external_id : undefined;
-  return {
-    id: first.id,
-    externalId: typeof externalId === "string" && externalId !== "" ? externalId : null,
-  };
+  const first: unknown = Array.isArray(data) ? data[0] : undefined;
+  if (!isRecord(first)) return null;
+  const id = klaviyoProfileId.safeParse(first.id);
+  if (!id.success) return null;
+  return { id: id.data, externalId: externalIdOf(first) };
 }
 
-/**
- * The Klaviyo id of the profile whose external id is `externalId`, or null
- * when Klaviyo holds none: what the sync wrote is found again by the key it
- * wrote it under.
- */
-export async function findKlaviyoProfileIdByExternalId(
-  externalId: string,
-): Promise<string | null> {
-  return (await findKlaviyoProfile({ externalId }))?.id ?? null;
-}
-
-/**
- * A profile holding `email`, with the external id it carries, or null when
- * Klaviyo holds none: a profile another source made for the address, before
- * the sync knew the parent — or one another account's sync wrote.
- */
-export async function findKlaviyoProfileByEmail(
-  email: string,
-): Promise<KlaviyoProfileMatch | null> {
-  return findKlaviyoProfile({ email });
+function externalIdOf(resource: Record<string, unknown>): string | null {
+  const externalId = isRecord(resource.attributes) ? resource.attributes.external_id : undefined;
+  return typeof externalId === "string" && externalId !== "" ? externalId : null;
 }
 
 /** A profile's email marketing standing, as Klaviyo holds it. */
 export interface KlaviyoEmailMarketing {
-  profileId: string;
+  profileId: KlaviyoProfileId;
   /** The address the profile holds, to tell whether it is the one being subscribed. */
   email: string | null;
   /** `SUBSCRIBED`, `UNSUBSCRIBED` or `NEVER_SUBSCRIBED`. */
@@ -252,29 +343,26 @@ export interface KlaviyoEmailMarketing {
   source: string | null;
 }
 
-/**
- * The email marketing standing of the profile with this external id or this
- * address, or null when Klaviyo holds none.
- */
-export async function findKlaviyoEmailMarketing(
-  by: KlaviyoProfileKey,
-): Promise<KlaviyoEmailMarketing | null> {
-  const answer = await klaviyoCall(
-    "GET",
-    `/profiles?filter=${profileFilter(by)}&additional-fields[profile]=subscriptions&page[size]=1`,
-  );
-  const data = isRecord(answer) ? answer.data : undefined;
-  const first: unknown = Array.isArray(data) ? data[0] : undefined;
-  if (!isRecord(first) || typeof first.id !== "string") return null;
+/** A profile read by its Klaviyo id: its email marketing standing and the external id it carries. */
+export interface KlaviyoProfileRead extends KlaviyoEmailMarketing {
+  externalId: string | null;
+}
 
-  const attributes = isRecord(first.attributes) ? first.attributes : {};
+/** A profile resource Klaviyo answered, read with its subscriptions. */
+function profileRead(resource: unknown): KlaviyoProfileRead | null {
+  if (!isRecord(resource)) return null;
+  const id = klaviyoProfileId.safeParse(resource.id);
+  if (!id.success) return null;
+
+  const attributes = isRecord(resource.attributes) ? resource.attributes : {};
   const subscriptions = isRecord(attributes.subscriptions) ? attributes.subscriptions : {};
   const email = isRecord(subscriptions.email) ? subscriptions.email : {};
   const marketing = isRecord(email.marketing) ? email.marketing : {};
   const suppression = Array.isArray(marketing.suppression) ? marketing.suppression : [];
   return {
-    profileId: first.id,
+    profileId: id.data,
     email: typeof attributes.email === "string" ? attributes.email : null,
+    externalId: externalIdOf(resource),
     consent: typeof marketing.consent === "string" ? marketing.consent : null,
     suppressed: marketing.can_receive_email_marketing === false || suppression.length > 0,
     source:
@@ -285,11 +373,45 @@ export async function findKlaviyoEmailMarketing(
 }
 
 /**
+ * The profile with this Klaviyo id — its address, external id and email
+ * marketing standing — or `"missing"` when Klaviyo no longer holds it (404).
+ */
+export async function readKlaviyoProfile(
+  id: KlaviyoProfileId,
+): Promise<KlaviyoProfileRead | "missing"> {
+  const { status, answer } = await klaviyoAnswer(
+    "GET",
+    `/profiles/${encodeURIComponent(id)}?additional-fields[profile]=subscriptions`,
+    undefined,
+    [404],
+  );
+  if (status === 404) return "missing";
+  const read = profileRead(isRecord(answer) ? answer.data : undefined);
+  if (read === null) throw new Error("Klaviyo answered a profile read with no profile");
+  return read;
+}
+
+/**
+ * **By external id or address.** The email marketing standing of the profile
+ * with this external id or this address, or null when Klaviyo holds none.
+ */
+export async function findKlaviyoEmailMarketing(
+  by: KlaviyoProfileKey,
+): Promise<KlaviyoEmailMarketing | null> {
+  const answer = await klaviyoCall(
+    "GET",
+    `/profiles?filter=${profileFilter(by)}&additional-fields[profile]=subscriptions&page[size]=1`,
+  );
+  const data = isRecord(answer) ? answer.data : undefined;
+  return profileRead(Array.isArray(data) ? data[0] : undefined);
+}
+
+/**
  * Ask Klaviyo to delete a profile and everything it holds about it — events,
  * consent and list memberships included. Klaviyo queues the job (202) and
  * deletes it shortly after; asking twice is harmless.
  */
-export async function requestKlaviyoProfileDeletion(profileId: string): Promise<void> {
+export async function requestKlaviyoProfileDeletion(profileId: KlaviyoProfileId): Promise<void> {
   await klaviyoCall("POST", "/data-privacy-deletion-jobs", {
     data: {
       type: "data-privacy-deletion-job",
@@ -305,7 +427,10 @@ export async function requestKlaviyoProfileDeletion(profileId: string): Promise<
  * it subscribes nobody, and adding a profile already on the list is a no-op,
  * so it is safe to repeat on every sync.
  */
-export async function addKlaviyoProfileToList(listId: string, profileId: string): Promise<void> {
+export async function addKlaviyoProfileToList(
+  listId: string,
+  profileId: KlaviyoProfileId,
+): Promise<void> {
   await klaviyoCall("POST", `/lists/${encodeURIComponent(listId)}/relationships/profiles`, {
     data: [{ type: "profile", id: profileId }],
   });
@@ -321,17 +446,8 @@ export interface KlaviyoEvent {
   properties: Readonly<Record<string, KlaviyoPropertyValue>>;
 }
 
-/**
- * Record one event on a profile (202: validated and queued). The address
- * names the profile it happened to, together with the external id when the
- * person is an account's; an address alone is a profile no account owns, as a
- * landing page's guide claim makes.
- */
-export async function createKlaviyoEvent(
-  profile: { email: string; externalId?: string },
-  event: KlaviyoEvent,
-): Promise<void> {
-  await klaviyoCall("POST", "/events", {
+function eventBody(profile: Readonly<Record<string, unknown>>, event: KlaviyoEvent) {
+  return {
     data: {
       type: "event",
       attributes: {
@@ -339,22 +455,42 @@ export async function createKlaviyoEvent(
         time: event.time,
         unique_id: event.uniqueId,
         metric: { data: { type: "metric", attributes: { name: event.metric } } },
-        profile: {
-          data: {
-            type: "profile",
-            attributes: {
-              email: profile.email,
-              ...(profile.externalId === undefined ? {} : { external_id: profile.externalId }),
-            },
-          },
-        },
+        profile: { data: { type: "profile", ...profile } },
       },
     },
-  });
+  };
+}
+
+/**
+ * Record one event on the profile with this Klaviyo id, named by the id alone
+ * (202: validated and queued). Klaviyo drops an event for an id it no longer
+ * holds without a word, so the caller must know the profile is there.
+ */
+export async function createKlaviyoProfileEvent(
+  profileId: KlaviyoProfileId,
+  event: KlaviyoEvent,
+): Promise<void> {
+  await klaviyoCall("POST", "/events", eventBody({ id: profileId }, event));
+}
+
+/**
+ * **By address — the landing page's guide claim only.** Record one event on
+ * the profile holding this address (202: validated and queued), together with
+ * the external id when one is given; an address alone is a profile no account
+ * owns, as a guide claim makes.
+ */
+export async function createKlaviyoEvent(
+  profile: { email: string; externalId?: string },
+  event: KlaviyoEvent,
+): Promise<void> {
+  const attributes = {
+    email: profile.email,
+    ...(profile.externalId === undefined ? {} : { external_id: profile.externalId }),
+  };
+  await klaviyoCall("POST", "/events", eventBody({ attributes }, event));
 }
 
 interface KlaviyoMarketingSubscription {
-  email: string;
   /** The list to join too; omitted, the profile is subscribed to email marketing alone. */
   listId?: string;
   /** Recorded on the consent record: where the person gave it. */
@@ -362,64 +498,104 @@ interface KlaviyoMarketingSubscription {
 }
 
 /**
- * Subscribe `email` to email marketing, and to the list when one is named.
- * Klaviyo queues the job and answers 202. On a single opt-in list the address
- * is subscribed at once with no confirmation mail, and an address that had
- * unsubscribed is subscribed again: the call lifts its suppression. With no
- * list, the Klaviyo account's default opt-in setting decides whether a
- * confirmation mail goes.
+ * A subscription job's body: the profile named by `identity` (its Klaviyo id,
+ * or nothing beyond the address), with the address Klaviyo requires either way.
  */
-export async function subscribeKlaviyoProfile(
-  subscription: KlaviyoMarketingSubscription,
-): Promise<void> {
-  await klaviyoCall("POST", "/profile-subscription-bulk-create-jobs", {
+function subscriptionJob(
+  kind: "create" | "delete",
+  identity: { id: KlaviyoProfileId } | Record<string, never>,
+  email: string,
+  options: { listId?: string; customSource?: string },
+) {
+  const consent = kind === "create" ? "SUBSCRIBED" : "UNSUBSCRIBED";
+  return {
     data: {
-      type: "profile-subscription-bulk-create-job",
+      type: `profile-subscription-bulk-${kind}-job`,
       attributes: {
-        custom_source: subscription.customSource,
+        ...(options.customSource === undefined ? {} : { custom_source: options.customSource }),
         profiles: {
           data: [
             {
               type: "profile",
-              attributes: {
-                email: subscription.email,
-                subscriptions: {
-                  email: { marketing: { consent: "SUBSCRIBED" } },
-                },
-              },
+              ...identity,
+              attributes: { email, subscriptions: { email: { marketing: { consent } } } },
             },
           ],
         },
       },
-      ...(subscription.listId === undefined
+      ...(options.listId === undefined
         ? {}
-        : { relationships: { list: { data: { type: "list", id: subscription.listId } } } }),
+        : { relationships: { list: { data: { type: "list", id: options.listId } } } }),
     },
-  });
+  };
 }
 
 /**
- * Unsubscribe `email` from email marketing altogether — no list named, so the
- * unsubscribe is global. Klaviyo queues the job and answers 202; asking twice
- * is harmless.
+ * Subscribe the profile with this Klaviyo id to email marketing, and to the
+ * list when one is named. Klaviyo requires the address alongside the id and
+ * rewrites the profile's address to the one sent, so `email` must be the
+ * address the profile holds. Queued (202). On a single opt-in list the
+ * profile is subscribed at once with no confirmation mail, and one that had
+ * unsubscribed is subscribed again: the call lifts its suppression.
+ */
+export async function subscribeKlaviyoProfileById(
+  profileId: KlaviyoProfileId,
+  email: string,
+  subscription: KlaviyoMarketingSubscription,
+): Promise<void> {
+  await klaviyoCall(
+    "POST",
+    "/profile-subscription-bulk-create-jobs",
+    subscriptionJob("create", { id: profileId }, email, subscription),
+  );
+}
+
+/**
+ * Unsubscribe the profile with this Klaviyo id from email marketing — from the
+ * list alone when one is named, globally when none is. Klaviyo requires the
+ * address alongside the id, and one the profile does not hold makes a new
+ * profile there, so `email` must be the address it holds. Queued (202);
+ * asking twice is harmless.
+ */
+export async function unsubscribeKlaviyoProfileById(
+  profileId: KlaviyoProfileId,
+  email: string,
+  listId?: string,
+): Promise<void> {
+  await klaviyoCall(
+    "POST",
+    "/profile-subscription-bulk-delete-jobs",
+    subscriptionJob("delete", { id: profileId }, email, { listId }),
+  );
+}
+
+/**
+ * **By address.** Subscribe `email` to email marketing, and to the list when
+ * one is named; Klaviyo matches the address to a profile, or creates one.
+ * Queued (202). On a single opt-in list the address is subscribed at once with
+ * no confirmation mail, and an address that had unsubscribed is subscribed
+ * again: the call lifts its suppression. With no list, the Klaviyo account's
+ * default opt-in setting decides whether a confirmation mail goes.
+ */
+export async function subscribeKlaviyoProfile(
+  subscription: KlaviyoMarketingSubscription & { email: string },
+): Promise<void> {
+  await klaviyoCall(
+    "POST",
+    "/profile-subscription-bulk-create-jobs",
+    subscriptionJob("create", {}, subscription.email, subscription),
+  );
+}
+
+/**
+ * **By address.** Unsubscribe `email` from email marketing altogether — no
+ * list named, so the unsubscribe is global. Queued (202); asking twice is
+ * harmless.
  */
 export async function unsubscribeKlaviyoProfile(email: string): Promise<void> {
-  await klaviyoCall("POST", "/profile-subscription-bulk-delete-jobs", {
-    data: {
-      type: "profile-subscription-bulk-delete-job",
-      attributes: {
-        profiles: {
-          data: [
-            {
-              type: "profile",
-              attributes: {
-                email,
-                subscriptions: { email: { marketing: { consent: "UNSUBSCRIBED" } } },
-              },
-            },
-          ],
-        },
-      },
-    },
-  });
+  await klaviyoCall(
+    "POST",
+    "/profile-subscription-bulk-delete-jobs",
+    subscriptionJob("delete", {}, email, {}),
+  );
 }

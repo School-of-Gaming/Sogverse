@@ -621,6 +621,9 @@ export type SubstitutionNotificationState = Database["public"]["Enums"]["substit
 export type KlaviyoProfileOutboxRow = Database["public"]["Tables"]["klaviyo_profile_outbox"]["Row"];
 export type KlaviyoEventOutboxRow = Database["public"]["Tables"]["klaviyo_event_outbox"]["Row"];
 export type KlaviyoEventKind = Database["public"]["Enums"]["klaviyo_event_kind"];
+// Which Klaviyo profile is each parent's, service role only and written through
+// its bind and unbind RPCs.
+export type KlaviyoProfileLinkRow = Database["public"]["Tables"]["klaviyo_profile_links"]["Row"];
 
 // ---------------------------------------------------------------------------
 // products — session records (the gedu session feed)

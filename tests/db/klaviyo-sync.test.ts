@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
 import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/database.types";
@@ -119,6 +119,35 @@ describe("the Klaviyo sync", () => {
     expect(error).toBeNull();
   }
 
+  async function clearLinks(customerIds: string[]) {
+    const { error } = await admin
+      .from("klaviyo_profile_links")
+      .delete()
+      .in("customer_id", customerIds);
+    expect(error).toBeNull();
+  }
+
+  /** Binds the parent to a Klaviyo id no other case uses, and answers it. */
+  async function bind(customerId: string): Promise<string> {
+    const klaviyoId = `klaviyo-${uniqueSuffix()}`;
+    const { data, error } = await admin.rpc("bind_klaviyo_profile", {
+      p_customer_id: customerId,
+      p_klaviyo_profile_id: klaviyoId,
+    });
+    expect(error).toBeNull();
+    expect(data).toBe(klaviyoId);
+    return klaviyoId;
+  }
+
+  async function claimEvents(customerIds: string[]) {
+    const { data, error } = await admin.rpc("claim_klaviyo_event_jobs", {
+      p_limit: 10,
+      p_customer_ids: customerIds,
+    });
+    expect(error).toBeNull();
+    return data ?? [];
+  }
+
   async function seat(
     productId: string,
     status: "active" | "waitlisted",
@@ -179,6 +208,7 @@ describe("the Klaviyo sync", () => {
     await admin.from("roblox_accounts").delete().eq("user_id", TEST_IDS.GAMER);
     await clearProfiles([TEST_IDS.CUSTOMER, TEST_IDS.CUSTOMER_2]);
     await clearEvents([TEST_IDS.CUSTOMER, TEST_IDS.CUSTOMER_2]);
+    await clearLinks([TEST_IDS.CUSTOMER, TEST_IDS.CUSTOMER_2]);
   });
 
   // -------------------------------------------------------------------------
@@ -186,10 +216,14 @@ describe("the Klaviyo sync", () => {
   // -------------------------------------------------------------------------
 
   describe("access", () => {
-    it("tells no browser role anything about either outbox", async () => {
+    it("tells no browser role anything about either outbox or the binding", async () => {
       for (const client of [anon, customer]) {
         expect((await client.from("klaviyo_profile_outbox").select("customer_id")).error).not.toBeNull();
         expect((await client.from("klaviyo_event_outbox").select("id")).error).not.toBeNull();
+        expect((await client.from("klaviyo_profile_links").select("customer_id")).error).not.toBeNull();
+        expect(
+          (await client.from("klaviyo_profile_links").insert({ customer_id: TEST_IDS.CUSTOMER, klaviyo_profile_id: "browser" })).error,
+        ).not.toBeNull();
       }
     });
 
@@ -202,6 +236,12 @@ describe("the Klaviyo sync", () => {
         customer.rpc("get_klaviyo_parent_snapshots", { p_customer_ids: [TEST_IDS.CUSTOMER] }),
         customer.rpc("get_klaviyo_events", { p_event_ids: [] }),
         anon.rpc("get_klaviyo_parent_snapshots", { p_customer_ids: [TEST_IDS.CUSTOMER] }),
+        customer.rpc("get_klaviyo_profile_links", { p_customer_ids: [TEST_IDS.CUSTOMER] }),
+        customer.rpc("bind_klaviyo_profile", { p_customer_id: TEST_IDS.CUSTOMER, p_klaviyo_profile_id: "browser" }),
+        customer.rpc("unbind_klaviyo_profile", { p_customer_id: TEST_IDS.CUSTOMER, p_klaviyo_profile_id: "browser" }),
+        anon.rpc("bind_klaviyo_profile", { p_customer_id: TEST_IDS.CUSTOMER, p_klaviyo_profile_id: "browser" }),
+        customer.rpc("file_unbound_klaviyo_parents"),
+        customer.rpc("enqueue_klaviyo_profiles", { p_customer_ids: [TEST_IDS.CUSTOMER] }),
       ];
       for (const { error } of await Promise.all(calls)) {
         expect(error?.code).toBe(FORBIDDEN);
@@ -373,14 +413,27 @@ describe("the Klaviyo sync", () => {
       expect(terms.error).toBeNull();
       expect(await eventRow("account_created", userId)).not.toBeNull();
 
-      const early = await admin.rpc("claim_klaviyo_event_jobs", { p_limit: 10, p_customer_ids: [userId] });
-      expect(early.error).toBeNull();
-      expect(early.data).toEqual([]);
+      expect(await claimEvents([userId])).toEqual([]);
+      // Nothing can bind them yet, which is what holds the event back.
+      const refused = await admin.rpc("bind_klaviyo_profile", {
+        p_customer_id: userId,
+        p_klaviyo_profile_id: `klaviyo-${uniqueSuffix()}`,
+      });
+      expect(refused.error).not.toBeNull();
 
+      // The stamp files them; the event still waits for the profile sync.
       await admin.from("profiles").update({ registration_completed_at: SOME_PAST }).eq("id", userId);
-      const claimed = await admin.rpc("claim_klaviyo_event_jobs", { p_limit: 10, p_customer_ids: [userId] });
-      expect(claimed.data).toEqual([expect.objectContaining({ kind: "account_created", customer_id: userId })]);
+      expect(await profileRow(userId)).not.toBeNull();
+      expect(await claimEvents([userId])).toEqual([]);
+
+      // The profile sync binds them and finishes their row.
+      await bind(userId);
+      await clearProfiles([userId]);
+      expect(await claimEvents([userId])).toEqual([
+        expect.objectContaining({ kind: "account_created", customer_id: userId }),
+      ]);
       await remove(userId);
+      await clearLinks([userId]);
     });
 
     it("files a customer promoted to gedu one last time, with no snapshot, so their Klaviyo profile is deleted", async () => {
@@ -1137,11 +1190,14 @@ describe("the Klaviyo sync", () => {
     it("claims, sends and finishes an event", async () => {
       await clearEvents([TEST_IDS.CUSTOMER]);
       const participationId = await seat(CLUB, "active");
-      const claimed = await admin.rpc("claim_klaviyo_event_jobs", { p_limit: 10, p_customer_ids: [TEST_IDS.CUSTOMER] });
-      expect(claimed.error).toBeNull();
-      expect(claimed.data).toHaveLength(1);
-      const eventId = claimed.data?.[0]?.event_id ?? "";
-      expect(claimed.data?.[0]).toMatchObject({ kind: "enrolled", customer_id: TEST_IDS.CUSTOMER });
+      // The parent's profile is bound and current.
+      await clearLinks([TEST_IDS.CUSTOMER]);
+      await bind(TEST_IDS.CUSTOMER);
+      await clearProfiles([TEST_IDS.CUSTOMER]);
+      const claimed = await claimEvents([TEST_IDS.CUSTOMER]);
+      expect(claimed).toHaveLength(1);
+      const eventId = claimed[0]?.event_id ?? "";
+      expect(claimed[0]).toMatchObject({ kind: "enrolled", customer_id: TEST_IDS.CUSTOMER });
 
       const failed = await admin.rpc("finish_klaviyo_event_job", { p_event_id: eventId, p_error: "boom" });
       expect(failed.error).toBeNull();
@@ -1150,6 +1206,281 @@ describe("the Klaviyo sync", () => {
       await admin.rpc("finish_klaviyo_event_job", { p_event_id: eventId });
       expect(await eventRow("enrolled", participationId)).toBeNull();
       await eraseParticipations(admin, (q) => q.eq("id", participationId));
+      await clearLinks([TEST_IDS.CUSTOMER]);
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // The binding
+  // -------------------------------------------------------------------------
+
+  describe("the binding", () => {
+    /** A parent id no profile row carries: the binding has no foreign key. */
+    function goneParent(): string {
+      return crypto.randomUUID();
+    }
+
+    async function links(customerIds: string[]) {
+      const { data, error } = await admin.rpc("get_klaviyo_profile_links", { p_customer_ids: customerIds });
+      expect(error).toBeNull();
+      return data ?? [];
+    }
+
+    it("binds a parent once, answering the id already bound to a second bind", async () => {
+      const parent = goneParent();
+      const first = await bind(parent);
+
+      const again = await admin.rpc("bind_klaviyo_profile", {
+        p_customer_id: parent,
+        p_klaviyo_profile_id: `klaviyo-${uniqueSuffix()}`,
+      });
+      expect(again.error).toBeNull();
+      expect(again.data).toBe(first);
+      expect(await links([parent])).toEqual([{ customer_id: parent, klaviyo_profile_id: first }]);
+      await clearLinks([parent]);
+    });
+
+    it("refuses to bind a Klaviyo profile another parent holds", async () => {
+      const [holder, other] = [goneParent(), goneParent()];
+      const klaviyoId = await bind(holder);
+
+      const refused = await admin.rpc("bind_klaviyo_profile", {
+        p_customer_id: other,
+        p_klaviyo_profile_id: klaviyoId,
+      });
+      expect(refused.error?.code).toBe("23505");
+      expect(await links([holder, other])).toEqual([{ customer_id: holder, klaviyo_profile_id: klaviyoId }]);
+      await clearLinks([holder]);
+    });
+
+    it("reads only the named parents that are bound", async () => {
+      const [bound, unbound] = [goneParent(), goneParent()];
+      const klaviyoId = await bind(bound);
+      expect(await links([bound, unbound])).toEqual([{ customer_id: bound, klaviyo_profile_id: klaviyoId }]);
+      await clearLinks([bound]);
+    });
+
+    it("unbinds only while the binding still names the given Klaviyo id", async () => {
+      const parent = goneParent();
+      const klaviyoId = await bind(parent);
+
+      const stale = await admin.rpc("unbind_klaviyo_profile", {
+        p_customer_id: parent,
+        p_klaviyo_profile_id: `klaviyo-${uniqueSuffix()}`,
+      });
+      expect(stale.error).toBeNull();
+      expect(stale.data).toBe(false);
+      expect(await links([parent])).toHaveLength(1);
+
+      const cleared = await admin.rpc("unbind_klaviyo_profile", {
+        p_customer_id: parent,
+        p_klaviyo_profile_id: klaviyoId,
+      });
+      expect(cleared.data).toBe(true);
+      expect(await links([parent])).toEqual([]);
+
+      const again = await admin.rpc("unbind_klaviyo_profile", {
+        p_customer_id: parent,
+        p_klaviyo_profile_id: klaviyoId,
+      });
+      expect(again.data).toBe(false);
+    });
+
+    it("files a parent it unbinds who is still a customer, so the next profile sync binds them afresh", async () => {
+      await clearLinks([TEST_IDS.CUSTOMER]);
+      const klaviyoId = await bind(TEST_IDS.CUSTOMER);
+      await clearProfiles([TEST_IDS.CUSTOMER]);
+
+      const stale = await admin.rpc("unbind_klaviyo_profile", {
+        p_customer_id: TEST_IDS.CUSTOMER,
+        p_klaviyo_profile_id: `klaviyo-${uniqueSuffix()}`,
+      });
+      expect(stale.data).toBe(false);
+      expect(await profileRow(TEST_IDS.CUSTOMER)).toBeNull();
+
+      const unbound = await admin.rpc("unbind_klaviyo_profile", {
+        p_customer_id: TEST_IDS.CUSTOMER,
+        p_klaviyo_profile_id: klaviyoId,
+      });
+      expect(unbound.data).toBe(true);
+      expect(await profileRow(TEST_IDS.CUSTOMER)).not.toBeNull();
+      await clearProfiles([TEST_IDS.CUSTOMER]);
+    });
+
+    it("files nobody for a gone parent it unbinds", async () => {
+      const parent = goneParent();
+      const klaviyoId = await bind(parent);
+      const unbound = await admin.rpc("unbind_klaviyo_profile", {
+        p_customer_id: parent,
+        p_klaviyo_profile_id: klaviyoId,
+      });
+      expect(unbound.data).toBe(true);
+      expect(await profileRow(parent)).toBeNull();
+    });
+
+    describe("files a registered parent with a due event and no binding, whom the claim would never take", () => {
+      const gone = goneParent();
+      let participationId = "";
+
+      /** Everyone filed in the profile outbox: the filing reads the whole table. */
+      async function filedParents(): Promise<string[]> {
+        const { data, error } = await admin.from("klaviyo_profile_outbox").select("customer_id");
+        expect(error).toBeNull();
+        return (data ?? []).map((row) => row.customer_id);
+      }
+
+      /** Files, and answers who it filed and the count it reported. */
+      async function fileUnbound(): Promise<{ count: number; filed: string[] }> {
+        const before = new Set(await filedParents());
+        const { data, error } = await admin.rpc("file_unbound_klaviyo_parents");
+        expect(error).toBeNull();
+        const filed = (await filedParents()).filter((id) => !before.has(id));
+        // The suite leaves the outbox as it found it, whoever else was filed.
+        await clearProfiles(filed);
+        return { count: data ?? -1, filed };
+      }
+
+      beforeAll(async () => {
+        await clearEvents([TEST_IDS.CUSTOMER, TEST_IDS.CUSTOMER_2]);
+        participationId = await seat(CLUB, "active");
+        // A bound parent, and a gone one, each with a due event.
+        const filed = await admin.from("klaviyo_event_outbox").insert(
+          [TEST_IDS.CUSTOMER_2, gone].map((customerId) => ({
+            kind: "account_created" as const,
+            source_id: customerId,
+            customer_id: customerId,
+            occurred_at: SOME_PAST,
+            unique_id: `account_created:${customerId}:${uniqueSuffix()}`,
+          })),
+        );
+        expect(filed.error).toBeNull();
+        await clearLinks([TEST_IDS.CUSTOMER_2]);
+        await bind(TEST_IDS.CUSTOMER_2);
+      });
+
+      afterAll(async () => {
+        await eraseParticipations(admin, (q) => q.eq("id", participationId));
+        await clearEvents([TEST_IDS.CUSTOMER, TEST_IDS.CUSTOMER_2, gone]);
+        await clearProfiles([TEST_IDS.CUSTOMER, TEST_IDS.CUSTOMER_2]);
+        await clearLinks([TEST_IDS.CUSTOMER, TEST_IDS.CUSTOMER_2]);
+      });
+
+      beforeEach(async () => {
+        await clearLinks([TEST_IDS.CUSTOMER]);
+        await clearProfiles([TEST_IDS.CUSTOMER, TEST_IDS.CUSTOMER_2]);
+      });
+
+      it("files the unbound parent, and neither the bound one nor the gone one, counting whom it filed", async () => {
+        const { count, filed } = await fileUnbound();
+        expect(filed).toContain(TEST_IDS.CUSTOMER);
+        expect(filed).not.toContain(TEST_IDS.CUSTOMER_2);
+        expect(filed).not.toContain(gone);
+        expect(count).toBe(filed.length);
+      });
+
+      it("files nobody already filed, and bumps no seq", async () => {
+        await admin.from("klaviyo_profile_outbox").insert({ customer_id: TEST_IDS.CUSTOMER });
+        await fileUnbound();
+        expect(await profileRow(TEST_IDS.CUSTOMER)).toMatchObject({ seq: 1 });
+      });
+
+      it("files nobody whose events are backing off or leased", async () => {
+        const deferred = await admin
+          .from("klaviyo_event_outbox")
+          .update({ next_attempt_at: "infinity" })
+          .eq("customer_id", TEST_IDS.CUSTOMER);
+        expect(deferred.error).toBeNull();
+        expect((await fileUnbound()).filed).not.toContain(TEST_IDS.CUSTOMER);
+
+        const leased = await admin
+          .from("klaviyo_event_outbox")
+          .update({ next_attempt_at: SOME_PAST, leased_until: "infinity" })
+          .eq("customer_id", TEST_IDS.CUSTOMER);
+        expect(leased.error).toBeNull();
+        expect((await fileUnbound()).filed).not.toContain(TEST_IDS.CUSTOMER);
+
+        await admin
+          .from("klaviyo_event_outbox")
+          .update({ leased_until: null })
+          .eq("customer_id", TEST_IDS.CUSTOMER);
+      });
+    });
+
+    describe("holds a parent's events back until their profile is bound and current", () => {
+      let participationId = "";
+
+      beforeAll(async () => {
+        await clearEvents([TEST_IDS.CUSTOMER]);
+        participationId = await seat(CLUB, "active");
+      });
+
+      afterAll(async () => {
+        await eraseParticipations(admin, (q) => q.eq("id", participationId));
+        await clearEvents([TEST_IDS.CUSTOMER]);
+        await clearProfiles([TEST_IDS.CUSTOMER]);
+        await clearLinks([TEST_IDS.CUSTOMER]);
+      });
+
+      it("does not claim an unbound parent's event", async () => {
+        await clearLinks([TEST_IDS.CUSTOMER]);
+        await clearProfiles([TEST_IDS.CUSTOMER]);
+        expect(await eventRow("enrolled", participationId)).not.toBeNull();
+        expect(await claimEvents([TEST_IDS.CUSTOMER])).toEqual([]);
+      });
+
+      it("does not claim a bound parent's event while their profile row waits, is leased or is parked", async () => {
+        await clearLinks([TEST_IDS.CUSTOMER]);
+        await bind(TEST_IDS.CUSTOMER);
+        await clearProfiles([TEST_IDS.CUSTOMER]);
+        await admin.from("profiles").update({ phone: "358401234567" }).eq("id", TEST_IDS.CUSTOMER);
+        await admin.from("profiles").update({ phone: null }).eq("id", TEST_IDS.CUSTOMER);
+        expect(await profileRow(TEST_IDS.CUSTOMER)).not.toBeNull();
+        expect(await claimEvents([TEST_IDS.CUSTOMER])).toEqual([]);
+
+        const leased = await admin.rpc("claim_klaviyo_profile_jobs", { p_limit: 10, p_customer_ids: [TEST_IDS.CUSTOMER] });
+        expect(leased.data).toHaveLength(1);
+        expect(await claimEvents([TEST_IDS.CUSTOMER])).toEqual([]);
+
+        const parked = await admin
+          .from("klaviyo_profile_outbox")
+          .update({ leased_until: null, next_attempt_at: "infinity" })
+          .eq("customer_id", TEST_IDS.CUSTOMER);
+        expect(parked.error).toBeNull();
+        expect(await claimEvents([TEST_IDS.CUSTOMER])).toEqual([]);
+      });
+
+      it("claims a bound parent's event once their profile row is finished", async () => {
+        await clearLinks([TEST_IDS.CUSTOMER]);
+        await bind(TEST_IDS.CUSTOMER);
+        await clearProfiles([TEST_IDS.CUSTOMER]);
+        expect(await claimEvents([TEST_IDS.CUSTOMER])).toEqual([
+          expect.objectContaining({ kind: "enrolled", customer_id: TEST_IDS.CUSTOMER }),
+        ]);
+      });
+    });
+
+    it("claims the event of a parent who is gone, bound or not, so the sync drops it", async () => {
+      const [unbound, bound] = [goneParent(), goneParent()];
+      await bind(bound);
+      // The profile row the parent's deletion filed, still waiting.
+      expect((await admin.from("klaviyo_profile_outbox").insert({ customer_id: bound })).error).toBeNull();
+      const filed = await admin.from("klaviyo_event_outbox").insert(
+        [unbound, bound].map((customerId) => ({
+          kind: "account_created" as const,
+          source_id: customerId,
+          customer_id: customerId,
+          occurred_at: SOME_PAST,
+          unique_id: `account_created:${customerId}`,
+        })),
+      );
+      expect(filed.error).toBeNull();
+
+      const claimed = await claimEvents([unbound, bound]);
+      expect(claimed.map((job) => job.customer_id).sort()).toEqual([unbound, bound].sort());
+
+      await clearEvents([unbound, bound]);
+      await clearProfiles([bound]);
+      await clearLinks([bound]);
     });
   });
 

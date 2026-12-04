@@ -1825,6 +1825,24 @@ export type Database = {
         }
         Relationships: []
       }
+      klaviyo_profile_links: {
+        Row: {
+          created_at: string
+          customer_id: string
+          klaviyo_profile_id: string
+        }
+        Insert: {
+          created_at?: string
+          customer_id: string
+          klaviyo_profile_id: string
+        }
+        Update: {
+          created_at?: string
+          customer_id?: string
+          klaviyo_profile_id?: string
+        }
+        Relationships: []
+      }
       klaviyo_profile_outbox: {
         Row: {
           attempts: number
@@ -4696,6 +4714,10 @@ export type Database = {
         Returns: undefined
       }
       assert_self: { Args: { p_user_id: string }; Returns: undefined }
+      bind_klaviyo_profile: {
+        Args: { p_customer_id: string; p_klaviyo_profile_id: string }
+        Returns: string
+      }
       can_edit_team_profile: { Args: { p_user_id: string }; Returns: boolean }
       can_read_product: { Args: { p_product_id: string }; Returns: boolean }
       cancel_session: {
@@ -5019,6 +5041,7 @@ export type Database = {
         }
         Returns: Json
       }
+      file_unbound_klaviyo_parents: { Args: never; Returns: number }
       finish_klaviyo_event_job: {
         Args: { p_error?: string; p_event_id: string }
         Returns: undefined
@@ -5217,6 +5240,13 @@ export type Database = {
         Returns: {
           customer_id: string
           snapshot: Json
+        }[]
+      }
+      get_klaviyo_profile_links: {
+        Args: { p_customer_ids: string[] }
+        Returns: {
+          customer_id: string
+          klaviyo_profile_id: string
         }[]
       }
       get_live_substitution_requests_for_discord_user: {
@@ -6100,6 +6130,10 @@ export type Database = {
       }
       toggle_chat_reaction: {
         Args: { p_code: string; p_message_id: string }
+        Returns: boolean
+      }
+      unbind_klaviyo_profile: {
+        Args: { p_customer_id: string; p_klaviyo_profile_id: string }
         Returns: boolean
       }
       unpublish_landing_page: { Args: { p_id: string }; Returns: string }

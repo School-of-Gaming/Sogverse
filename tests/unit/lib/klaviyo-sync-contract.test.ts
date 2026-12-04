@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SITE_ORIGIN } from "../../mocks/site-origin";
 import {
+  ADDRESS_CHANGE_CUSTOM_SOURCE,
   EVENT_METRICS,
   guideClaimEvent,
   klaviyoEventFor,
@@ -589,6 +590,10 @@ describe("the events", () => {
     expect(subscriptionSourceOnSend(joined(false), answered(true))).toBeNull();
     expect(subscriptionSourceOnSend(joined(null), answered(true))).toBeNull();
     expect(subscriptionSourceOnSend(session, answered(true))).toBeNull();
+  });
+
+  it("carries a subscribed parent's consent to a new address under its own source", () => {
+    expect(ADDRESS_CHANGE_CUSTOM_SOURCE).toBe("Sogverse address change");
   });
 
   it("reads a cancellation's reason as an end reason or a move, and nothing else", () => {

@@ -203,6 +203,13 @@ export const ACCOUNT_REGISTRATION_CUSTOM_SOURCE = "Sogverse account registration
 /** The source Klaviyo records on the consent a yes to a product's mailing ask gives. */
 export const PRODUCT_SIGNUP_CUSTOM_SOURCE = "Sogverse product sign-up";
 
+/**
+ * The source Klaviyo records when a subscribed parent's consent is carried to
+ * the new address their profile moved to: Klaviyo keeps consent with the
+ * address, so the move alone would leave them never subscribed.
+ */
+export const ADDRESS_CHANGE_CUSTOM_SOURCE = "Sogverse address change";
+
 // ---------------------------------------------------------------- profile
 
 /** The profile a parent's snapshot makes: Klaviyo's own attributes, and ours. */

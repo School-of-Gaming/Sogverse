@@ -2,41 +2,89 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { KlaviyoParentSnapshot } from "@/lib/klaviyo-sync/snapshot.contracts";
 
 /**
- * The Klaviyo drain against a scripted outbox and a mocked Klaviyo client.
- * Pinned: an unconfigured environment claims nothing; a parent with a snapshot
- * is upserted onto the profile Klaviyo already holds for their id — or, with
- * none, the one it holds for their address unless another Sogverse account's id
- * is on it — and added to the history lists its seats earn, in every
- * environment — and one without is deleted; one row's failure is finished
- * with a label and the rest go on; an event whose parent is gone is finished
- * unsent; an event goes under the row's own unique id; and a subscription
- * goes only with a ticked account creation or an enrolment that said yes to
- * the product's mailing ask, into the marketing consent list under that
- * answer's source.
+ * The Klaviyo drain against a scripted outbox and binding, and a small fake
+ * of Klaviyo's profiles. Pinned: an unconfigured environment claims nothing;
+ * a bound parent is written by their bound id and nothing else; an unbound
+ * one is bound — to the profile carrying their Sogverse id, else a new one
+ * made from their address alone, else the profile already holding the
+ * address unless another Sogverse account's id is on it — and a concurrent
+ * bind's id wins; a bound profile Klaviyo no longer holds is unbound and bound
+ * afresh in the same sync; a subscribed parent whose address moves stays
+ * subscribed at the new one unless it had unsubscribed there; a gone parent's
+ * profile is deleted by the bound id and unbound; every row's failure is its
+ * own; and an event is sent by the bound id only once Klaviyo is seen to hold
+ * that profile at the parent's address, with a subscription only for a
+ * ticked account creation or a yes to a product's mailing ask.
  */
+
+interface FakeProfile {
+  email: string;
+  externalId: string | null;
+  consent: string;
+  suppressed: boolean;
+}
+
+/** Klaviyo's profiles, by Klaviyo id. */
+const store = new Map<string, FakeProfile>();
+/** The standing an address keeps in Klaviyo whatever profile holds it: consent belongs to the address. */
+const addressStanding = new Map<string, { consent: string; suppressed: boolean }>();
+let created = 0;
+
+function read(id: string) {
+  const held = store.get(id);
+  return held === undefined
+    ? ("missing" as const)
+    : { profileId: id, source: null, ...held };
+}
 
 const klaviyo = {
   isKlaviyoConfigured: vi.fn(() => true),
-  findKlaviyoProfileIdByExternalId: vi.fn<(id: string) => Promise<string | null>>(),
-  findKlaviyoProfileByEmail:
-    vi.fn<(email: string) => Promise<{ id: string; externalId: string | null } | null>>(),
-  upsertKlaviyoProfile: vi.fn<(profile: unknown) => Promise<string | null>>(async () => "kl-id"),
+  findKlaviyoProfileByExternalId: vi.fn(async (externalId: string) => {
+    const found = [...store].find(([, held]) => held.externalId === externalId);
+    return found === undefined ? null : { id: found[0], externalId };
+  }),
+  createKlaviyoProfileByEmail: vi.fn(async (email: string) => {
+    const held = [...store].find(([, profile]) => profile.email === email);
+    if (held !== undefined) return { id: held[0], created: false };
+    const id = `kl-new-${++created}`;
+    store.set(id, { email, externalId: null, consent: "NEVER_SUBSCRIBED", suppressed: false });
+    return { id, created: true };
+  }),
+  readKlaviyoProfile: vi.fn(async (id: string) => read(id)),
+  updateKlaviyoProfile: vi.fn(async (id: string, profile: { email: string; externalId: string }) => {
+    const held = store.get(id);
+    if (held === undefined) return "missing" as const;
+    if (held.email !== profile.email) {
+      Object.assign(
+        held,
+        addressStanding.get(profile.email) ?? { consent: "NEVER_SUBSCRIBED", suppressed: false },
+      );
+    }
+    held.email = profile.email;
+    held.externalId = profile.externalId;
+    return "updated" as const;
+  }),
   addKlaviyoProfileToList: vi.fn(async () => undefined),
   requestKlaviyoProfileDeletion: vi.fn(async () => undefined),
-  createKlaviyoEvent: vi.fn(async () => undefined),
-  subscribeKlaviyoProfile: vi.fn(async () => undefined),
+  createKlaviyoProfileEvent: vi.fn(async () => undefined),
+  subscribeKlaviyoProfileById: vi.fn(async () => undefined),
 };
-vi.mock("@/lib/klaviyo", () => klaviyo);
+vi.mock("@/lib/klaviyo", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/klaviyo")>()),
+  ...klaviyo,
+}));
 
 interface RpcArgs extends Record<string, unknown> {
   p_customer_ids?: string[];
+  p_customer_id?: string;
+  p_klaviyo_profile_id?: string;
 }
 type Rpc = (name: string, args: RpcArgs) => { data: unknown; error: unknown };
 let rpcHandler: Rpc;
 const rpcCalls: [string, RpcArgs][] = [];
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
-    rpc: async (name: string, args: RpcArgs) => {
+    rpc: async (name: string, args: RpcArgs = {}) => {
       rpcCalls.push([name, args]);
       return rpcHandler(name, args);
     },
@@ -47,12 +95,17 @@ const { drainKlaviyoSync } = await import("@/lib/klaviyo-sync/sync.server");
 
 const KEPT = "11111111-1111-4111-8111-111111111111";
 const GONE = "22222222-2222-4222-8222-222222222222";
+const TICKED = "33333333-3333-4333-8333-333333333333";
+
+function emailOf(id: string) {
+  return `${id}@example.com`;
+}
 
 function snapshot(id: string, consent: boolean | null = null): KlaviyoParentSnapshot {
   return {
     profile: {
       id,
-      email: `${id}@example.com`,
+      email: emailOf(id),
       first_name: "Aino",
       last_name: "Virtanen",
       phone: null,
@@ -80,12 +133,24 @@ function snapshot(id: string, consent: boolean | null = null): KlaviyoParentSnap
   };
 }
 
+/** Which Klaviyo id each parent is bound to: the database's binding. */
+const bindings = new Map<string, string>();
+
+/** A Klaviyo profile, and the parent bound to it when one is named. */
+function holds(id: string, profile: Partial<FakeProfile> & { email: string }, boundTo?: string) {
+  store.set(id, { externalId: null, consent: "NEVER_SUBSCRIBED", suppressed: false, ...profile });
+  if (boundTo !== undefined) bindings.set(boundTo, id);
+}
+
 /** An outbox handing out its jobs once, then nothing. */
 function outbox({
   profiles = [] as { customer_id: string; seq: number }[],
   events = [] as { event_id: string; kind: string; customer_id: string }[],
   eventRows = [] as Record<string, unknown>[],
   snapshots = [] as KlaviyoParentSnapshot[],
+  unboundFiled = 0,
+  /** The id a concurrent sync bound the parent to, between the find and the bind. */
+  boundMeanwhile = undefined as string | undefined,
 }) {
   let profileClaims = 0;
   let eventClaims = 0;
@@ -95,6 +160,8 @@ function outbox({
         return { data: profileClaims++ === 0 ? profiles : [], error: null };
       case "claim_klaviyo_event_jobs":
         return { data: eventClaims++ === 0 ? events : [], error: null };
+      case "file_unbound_klaviyo_parents":
+        return { data: eventClaims === 0 ? unboundFiled : 0, error: null };
       case "get_klaviyo_parent_snapshots": {
         const ids = args.p_customer_ids ?? [];
         return {
@@ -104,6 +171,31 @@ function outbox({
           error: null,
         };
       }
+      case "get_klaviyo_profile_links": {
+        const ids = args.p_customer_ids ?? [];
+        return {
+          data: [...bindings]
+            .filter(([customerId]) => ids.includes(customerId))
+            .map(([customer_id, klaviyo_profile_id]) => ({ customer_id, klaviyo_profile_id })),
+          error: null,
+        };
+      }
+      case "bind_klaviyo_profile": {
+        const customerId = args.p_customer_id ?? "";
+        if (boundMeanwhile !== undefined) bindings.set(customerId, boundMeanwhile);
+        const holder = [...bindings].find(([, id]) => id === args.p_klaviyo_profile_id);
+        if (holder !== undefined && holder[0] !== customerId) {
+          return { data: null, error: { code: "23505", message: "already bound" } };
+        }
+        if (!bindings.has(customerId)) bindings.set(customerId, args.p_klaviyo_profile_id ?? "");
+        return { data: bindings.get(customerId), error: null };
+      }
+      case "unbind_klaviyo_profile": {
+        const customerId = args.p_customer_id ?? "";
+        const removed = bindings.get(customerId) === args.p_klaviyo_profile_id;
+        if (removed) bindings.delete(customerId);
+        return { data: removed, error: null };
+      }
       case "get_klaviyo_events":
         return { data: eventRows, error: null };
       default:
@@ -112,16 +204,18 @@ function outbox({
   };
 }
 
-function finishes(name: string) {
+function calls(name: string) {
   return rpcCalls.filter(([called]) => called === name).map(([, args]) => args);
 }
 
 beforeEach(() => {
   rpcCalls.length = 0;
+  store.clear();
+  addressStanding.clear();
+  bindings.clear();
+  created = 0;
   vi.clearAllMocks();
   klaviyo.isKlaviyoConfigured.mockReturnValue(true);
-  klaviyo.findKlaviyoProfileIdByExternalId.mockResolvedValue(null);
-  klaviyo.findKlaviyoProfileByEmail.mockResolvedValue(null);
   vi.spyOn(console, "error").mockImplementation(() => undefined);
   vi.spyOn(console, "warn").mockImplementation(() => undefined);
   vi.stubEnv("VERCEL_ENV", "preview");
@@ -133,7 +227,7 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-describe("drainKlaviyoSync", () => {
+describe("drainKlaviyoSync: profiles", () => {
   it("claims nothing where Klaviyo is not configured", async () => {
     klaviyo.isKlaviyoConfigured.mockReturnValue(false);
     outbox({ profiles: [{ customer_id: KEPT, seq: 1 }] });
@@ -144,7 +238,9 @@ describe("drainKlaviyoSync", () => {
     expect(rpcCalls).toHaveLength(0);
   });
 
-  it("upserts a parent onto their existing profile and deletes a gone one", async () => {
+  it("writes a bound parent by their bound id alone, and deletes and unbinds a gone one", async () => {
+    holds("kl-kept", { email: emailOf(KEPT), externalId: KEPT }, KEPT);
+    holds("kl-gone", { email: emailOf(GONE), externalId: GONE }, GONE);
     outbox({
       profiles: [
         { customer_id: KEPT, seq: 3 },
@@ -152,34 +248,78 @@ describe("drainKlaviyoSync", () => {
       ],
       snapshots: [snapshot(KEPT)],
     });
-    klaviyo.findKlaviyoProfileIdByExternalId.mockImplementation(async (id) =>
-      id === KEPT ? "kl-kept" : "kl-gone",
-    );
 
     const result = await drainKlaviyoSync();
 
     expect(result).toMatchObject({ profilesSynced: 1, profilesDeleted: 1, failed: 0 });
-    expect(klaviyo.upsertKlaviyoProfile).toHaveBeenCalledWith(
-      expect.objectContaining({ id: "kl-kept", externalId: KEPT, email: `${KEPT}@example.com` }),
+    expect(klaviyo.updateKlaviyoProfile).toHaveBeenCalledWith(
+      "kl-kept",
+      expect.objectContaining({ externalId: KEPT, email: emailOf(KEPT) }),
     );
+    expect(klaviyo.findKlaviyoProfileByExternalId).not.toHaveBeenCalled();
+    expect(klaviyo.createKlaviyoProfileByEmail).not.toHaveBeenCalled();
+    expect(calls("bind_klaviyo_profile")).toEqual([]);
+    expect(klaviyo.addKlaviyoProfileToList).toHaveBeenCalledWith("list-account", "kl-kept");
     expect(klaviyo.requestKlaviyoProfileDeletion).toHaveBeenCalledWith("kl-gone");
-    expect(finishes("finish_klaviyo_profile_job")).toEqual([
+    expect(calls("unbind_klaviyo_profile")).toEqual([
+      { p_customer_id: GONE, p_klaviyo_profile_id: "kl-gone" },
+    ]);
+    expect(calls("finish_klaviyo_profile_job")).toEqual([
       { p_customer_id: KEPT, p_seq: 3 },
       { p_customer_id: GONE, p_seq: 1 },
     ]);
   });
 
-  it("updates the profile under the parent's external id without asking by address", async () => {
-    outbox({ profiles: [{ customer_id: KEPT, seq: 1 }], snapshots: [snapshot(KEPT)] });
-    klaviyo.findKlaviyoProfileIdByExternalId.mockResolvedValue("kl-own");
-    klaviyo.findKlaviyoProfileByEmail.mockResolvedValue({ id: "kl-other", externalId: null });
+  it("deletes a gone parent who was never bound by the profile under their Sogverse id", async () => {
+    holds("kl-legacy", { email: emailOf(GONE), externalId: GONE });
+    outbox({ profiles: [{ customer_id: GONE, seq: 1 }] });
 
     await drainKlaviyoSync();
 
-    expect(klaviyo.findKlaviyoProfileByEmail).not.toHaveBeenCalled();
-    expect(klaviyo.upsertKlaviyoProfile).toHaveBeenCalledWith(
-      expect.objectContaining({ id: "kl-own", externalId: KEPT }),
+    expect(klaviyo.findKlaviyoProfileByExternalId).toHaveBeenCalledWith(GONE);
+    expect(klaviyo.requestKlaviyoProfileDeletion).toHaveBeenCalledWith("kl-legacy");
+    expect(calls("unbind_klaviyo_profile")).toEqual([]);
+  });
+
+  it("deletes nothing for a gone parent Klaviyo never held", async () => {
+    outbox({ profiles: [{ customer_id: GONE, seq: 1 }] });
+
+    await drainKlaviyoSync();
+
+    expect(klaviyo.requestKlaviyoProfileDeletion).not.toHaveBeenCalled();
+    expect(klaviyo.createKlaviyoProfileByEmail).not.toHaveBeenCalled();
+    expect(calls("finish_klaviyo_profile_job")).toEqual([{ p_customer_id: GONE, p_seq: 1 }]);
+  });
+
+  it("binds an unbound parent to the profile carrying their Sogverse id, creating none", async () => {
+    holds("kl-legacy", { email: "old@example.com", externalId: KEPT });
+    outbox({ profiles: [{ customer_id: KEPT, seq: 1 }], snapshots: [snapshot(KEPT)] });
+
+    const result = await drainKlaviyoSync();
+
+    expect(result).toMatchObject({ profilesSynced: 1, failed: 0 });
+    expect(klaviyo.createKlaviyoProfileByEmail).not.toHaveBeenCalled();
+    expect(klaviyo.updateKlaviyoProfile).toHaveBeenCalledWith(
+      "kl-legacy",
+      expect.objectContaining({ externalId: KEPT, email: emailOf(KEPT) }),
     );
+    expect(calls("bind_klaviyo_profile")).toEqual([
+      { p_customer_id: KEPT, p_klaviyo_profile_id: "kl-legacy" },
+    ]);
+  });
+
+  it("creates a profile from the address alone for a parent Klaviyo holds nothing for, then writes and binds it", async () => {
+    outbox({ profiles: [{ customer_id: KEPT, seq: 1 }], snapshots: [snapshot(KEPT)] });
+
+    await drainKlaviyoSync();
+
+    expect(klaviyo.createKlaviyoProfileByEmail).toHaveBeenCalledWith(emailOf(KEPT));
+    expect(store.get("kl-new-1")).toMatchObject({ email: emailOf(KEPT), externalId: KEPT });
+    expect(calls("bind_klaviyo_profile")).toEqual([
+      { p_customer_id: KEPT, p_klaviyo_profile_id: "kl-new-1" },
+    ]);
+    expect(bindings.get(KEPT)).toBe("kl-new-1");
+    expect(klaviyo.addKlaviyoProfileToList).toHaveBeenCalledWith("list-account", "kl-new-1");
   });
 
   it.each([
@@ -188,33 +328,31 @@ describe("drainKlaviyoSync", () => {
   ])(
     "adopts the profile another source made for the address (%s), writing our external id onto it",
     async (_, externalId) => {
+      holds("kl-eventbrite", { email: emailOf(KEPT), externalId });
       outbox({ profiles: [{ customer_id: KEPT, seq: 1 }], snapshots: [snapshot(KEPT)] });
-      klaviyo.findKlaviyoProfileByEmail.mockResolvedValue({ id: "kl-eventbrite", externalId });
 
       const result = await drainKlaviyoSync();
 
       expect(result).toMatchObject({ profilesSynced: 1, failed: 0 });
-      expect(klaviyo.findKlaviyoProfileByEmail).toHaveBeenCalledWith(`${KEPT}@example.com`);
-      expect(klaviyo.upsertKlaviyoProfile).toHaveBeenCalledWith(
-        expect.objectContaining({
-          id: "kl-eventbrite",
-          externalId: KEPT,
-          email: `${KEPT}@example.com`,
-        }),
+      expect(klaviyo.updateKlaviyoProfile).toHaveBeenCalledWith(
+        "kl-eventbrite",
+        expect.objectContaining({ externalId: KEPT, email: emailOf(KEPT) }),
       );
+      expect(bindings.get(KEPT)).toBe("kl-eventbrite");
     },
   );
 
-  it("fails the row, writing nothing, when the address's profile carries another Sogverse id", async () => {
+  it("fails the row, writing and binding nothing, when the address's profile carries another Sogverse id", async () => {
+    holds("kl-prod", { email: emailOf(KEPT), externalId: GONE });
     outbox({ profiles: [{ customer_id: KEPT, seq: 1 }], snapshots: [snapshot(KEPT)] });
-    klaviyo.findKlaviyoProfileByEmail.mockResolvedValue({ id: "kl-prod", externalId: GONE });
 
     const result = await drainKlaviyoSync();
 
     expect(result).toMatchObject({ profilesSynced: 0, failed: 1 });
-    expect(klaviyo.upsertKlaviyoProfile).not.toHaveBeenCalled();
+    expect(klaviyo.updateKlaviyoProfile).not.toHaveBeenCalled();
     expect(klaviyo.addKlaviyoProfileToList).not.toHaveBeenCalled();
-    expect(finishes("finish_klaviyo_profile_job")).toEqual([
+    expect(calls("bind_klaviyo_profile")).toEqual([]);
+    expect(calls("finish_klaviyo_profile_job")).toEqual([
       {
         p_customer_id: KEPT,
         p_seq: 1,
@@ -223,16 +361,38 @@ describe("drainKlaviyoSync", () => {
     ]);
   });
 
-  it("creates a profile, naming no Klaviyo id, when neither the external id nor the address is held", async () => {
-    outbox({ profiles: [{ customer_id: KEPT, seq: 1 }], snapshots: [snapshot(KEPT)] });
+  it("writes the profile a concurrent sync bound the parent to, when its bind won", async () => {
+    holds("kl-winner", { email: emailOf(KEPT) });
+    outbox({
+      profiles: [{ customer_id: KEPT, seq: 1 }],
+      snapshots: [snapshot(KEPT)],
+      boundMeanwhile: "kl-winner",
+    });
+    klaviyo.createKlaviyoProfileByEmail.mockResolvedValueOnce({ id: "kl-loser", created: true });
+    holds("kl-loser", { email: emailOf(KEPT) });
 
     await drainKlaviyoSync();
 
-    expect(klaviyo.findKlaviyoProfileByEmail).toHaveBeenCalledWith(`${KEPT}@example.com`);
-    const [sent] = klaviyo.upsertKlaviyoProfile.mock.calls[0];
-    expect(sent).not.toHaveProperty("id");
-    expect(sent).toMatchObject({ externalId: KEPT, email: `${KEPT}@example.com` });
-    expect(klaviyo.addKlaviyoProfileToList).toHaveBeenCalledWith("list-account", "kl-id");
+    expect(klaviyo.updateKlaviyoProfile.mock.calls.map(([id]) => id)).toEqual([
+      "kl-loser",
+      "kl-winner",
+    ]);
+    expect(klaviyo.addKlaviyoProfileToList).toHaveBeenCalledWith("list-account", "kl-winner");
+  });
+
+  it("unbinds a bound profile Klaviyo no longer holds and binds the parent afresh in the same sync", async () => {
+    bindings.set(KEPT, "kl-deleted");
+    outbox({ profiles: [{ customer_id: KEPT, seq: 1 }], snapshots: [snapshot(KEPT)] });
+
+    const result = await drainKlaviyoSync();
+
+    expect(result).toMatchObject({ profilesSynced: 1, failed: 0 });
+    expect(calls("unbind_klaviyo_profile")).toEqual([
+      { p_customer_id: KEPT, p_klaviyo_profile_id: "kl-deleted" },
+    ]);
+    expect(klaviyo.createKlaviyoProfileByEmail).toHaveBeenCalledWith(emailOf(KEPT));
+    expect(bindings.get(KEPT)).toBe("kl-new-1");
+    expect(klaviyo.addKlaviyoProfileToList).toHaveBeenCalledWith("list-account", "kl-new-1");
   });
 
   it.each(["preview", "production"])(
@@ -257,17 +417,17 @@ describe("drainKlaviyoSync", () => {
           timezone: "Europe/Helsinki",
         },
       };
+      holds("kl-kept", { email: emailOf(KEPT), externalId: KEPT }, KEPT);
       outbox({
         profiles: [{ customer_id: KEPT, seq: 1 }],
         snapshots: [{ ...snapshot(KEPT), participations: [club] }],
       });
-      klaviyo.findKlaviyoProfileIdByExternalId.mockResolvedValue("kl-kept");
 
       await drainKlaviyoSync();
 
       expect(klaviyo.addKlaviyoProfileToList.mock.calls).toEqual([
-        ["list-account", "kl-id"],
-        ["list-club", "kl-id"],
+        ["list-account", "kl-kept"],
+        ["list-club", "kl-kept"],
       ]);
     },
   );
@@ -279,23 +439,15 @@ describe("drainKlaviyoSync", () => {
     const result = await drainKlaviyoSync();
 
     expect(result.failed).toBe(1);
-    expect(klaviyo.upsertKlaviyoProfile).not.toHaveBeenCalled();
-    expect(finishes("finish_klaviyo_profile_job")).toEqual([
+    expect(klaviyo.createKlaviyoProfileByEmail).not.toHaveBeenCalled();
+    expect(klaviyo.updateKlaviyoProfile).not.toHaveBeenCalled();
+    expect(calls("finish_klaviyo_profile_job")).toEqual([
       { p_customer_id: KEPT, p_seq: 1, p_error: "Error: KLAVIYO_ACCOUNT_LIST_ID is not set" },
     ]);
   });
 
-  it("deletes nothing for a gone parent Klaviyo never held", async () => {
-    outbox({ profiles: [{ customer_id: GONE, seq: 1 }] });
-
-    await drainKlaviyoSync();
-
-    expect(klaviyo.requestKlaviyoProfileDeletion).not.toHaveBeenCalled();
-    expect(klaviyo.findKlaviyoProfileByEmail).not.toHaveBeenCalled();
-    expect(finishes("finish_klaviyo_profile_job")).toEqual([{ p_customer_id: GONE, p_seq: 1 }]);
-  });
-
   it("finishes a failed row with a label and goes on to the next", async () => {
+    holds("kl-kept", { email: emailOf(KEPT), externalId: KEPT }, KEPT);
     outbox({
       profiles: [
         { customer_id: KEPT, seq: 1 },
@@ -303,14 +455,14 @@ describe("drainKlaviyoSync", () => {
       ],
       snapshots: [snapshot(KEPT)],
     });
-    klaviyo.upsertKlaviyoProfile.mockRejectedValueOnce(
+    klaviyo.updateKlaviyoProfile.mockRejectedValueOnce(
       new Error("Klaviyo /profile-import answered 429 (throttled: Request was throttled.)"),
     );
 
     const result = await drainKlaviyoSync();
 
     expect(result.failed).toBe(1);
-    const [failed, next] = finishes("finish_klaviyo_profile_job");
+    const [failed, next] = calls("finish_klaviyo_profile_job");
     expect(failed).toEqual({
       p_customer_id: KEPT,
       p_seq: 1,
@@ -320,39 +472,108 @@ describe("drainKlaviyoSync", () => {
     expect(next).toEqual({ p_customer_id: GONE, p_seq: 1 });
   });
 
-  it("sends an account creation and subscribes only a ticked one", async () => {
-    const ticked = "33333333-3333-4333-8333-333333333333";
+  describe("an address change", () => {
+    beforeEach(() => {
+      outbox({ profiles: [{ customer_id: KEPT, seq: 1 }], snapshots: [snapshot(KEPT)] });
+    });
+
+    it("subscribes a subscribed parent again at the new address, which Klaviyo left never subscribed", async () => {
+      holds("kl-kept", { email: "old@example.com", externalId: KEPT, consent: "SUBSCRIBED" }, KEPT);
+
+      await drainKlaviyoSync();
+
+      expect(store.get("kl-kept")?.email).toBe(emailOf(KEPT));
+      expect(klaviyo.subscribeKlaviyoProfileById).toHaveBeenCalledWith("kl-kept", emailOf(KEPT), {
+        listId: "list-consent",
+        customSource: "Sogverse address change",
+      });
+    });
+
+    it.each([
+      ["had unsubscribed", { consent: "UNSUBSCRIBED", suppressed: true }],
+      ["is suppressed", { consent: "NEVER_SUBSCRIBED", suppressed: true }],
+      ["is subscribed already", { consent: "SUBSCRIBED", suppressed: false }],
+    ])("subscribes nobody when the new address %s", async (_, standing) => {
+      addressStanding.set(emailOf(KEPT), standing);
+      holds("kl-kept", { email: "old@example.com", externalId: KEPT, consent: "SUBSCRIBED" }, KEPT);
+
+      await drainKlaviyoSync();
+
+      expect(klaviyo.subscribeKlaviyoProfileById).not.toHaveBeenCalled();
+    });
+
+    it("subscribes nobody who was not subscribed at the old address", async () => {
+      holds("kl-kept", { email: "old@example.com", externalId: KEPT, consent: "UNSUBSCRIBED" }, KEPT);
+
+      await drainKlaviyoSync();
+
+      expect(klaviyo.subscribeKlaviyoProfileById).not.toHaveBeenCalled();
+      expect(klaviyo.readKlaviyoProfile).toHaveBeenCalledTimes(1);
+    });
+
+    it("reads nothing more for a subscribed parent whose address did not move", async () => {
+      holds("kl-kept", { email: emailOf(KEPT), externalId: KEPT, consent: "SUBSCRIBED" }, KEPT);
+
+      await drainKlaviyoSync();
+
+      expect(klaviyo.readKlaviyoProfile).toHaveBeenCalledTimes(1);
+      expect(klaviyo.subscribeKlaviyoProfileById).not.toHaveBeenCalled();
+    });
+  });
+});
+
+describe("drainKlaviyoSync: events", () => {
+  function accountCreated(id: string, eventId: string) {
+    return {
+      event_id: eventId,
+      kind: "account_created",
+      unique_id: `account_created:${id}`,
+      customer_id: id,
+      occurred_at: "2026-10-01T09:00:00+00:00",
+      properties: { source_id: id, product: null },
+    };
+  }
+
+  it("files unbound parents before every claim of events", async () => {
+    outbox({ unboundFiled: 2 });
+
+    const result = await drainKlaviyoSync();
+
+    expect(result.parentsFiled).toBe(2);
+    const names = rpcCalls.map(([name]) => name);
+    expect(names.indexOf("file_unbound_klaviyo_parents")).toBeLessThan(
+      names.indexOf("claim_klaviyo_event_jobs"),
+    );
+  });
+
+  it("sends an account creation by the bound id and subscribes only a ticked one, by id and address", async () => {
+    holds("kl-ticked", { email: emailOf(TICKED) }, TICKED);
+    holds("kl-kept", { email: emailOf(KEPT) }, KEPT);
     outbox({
       events: [
-        { event_id: "e1", kind: "account_created", customer_id: ticked },
+        { event_id: "e1", kind: "account_created", customer_id: TICKED },
         { event_id: "e2", kind: "account_created", customer_id: KEPT },
         { event_id: "e3", kind: "account_created", customer_id: GONE },
       ],
-      eventRows: [ticked, KEPT].map((id, i) => ({
-        event_id: `e${i + 1}`,
-        kind: "account_created",
-        unique_id: `account_created:${id}`,
-        customer_id: id,
-        occurred_at: "2026-10-01T09:00:00+00:00",
-        properties: { source_id: id, product: null },
-      })),
-      snapshots: [snapshot(ticked, true), snapshot(KEPT, false)],
+      eventRows: [accountCreated(TICKED, "e1"), accountCreated(KEPT, "e2")],
+      snapshots: [snapshot(TICKED, true), snapshot(KEPT, false)],
     });
 
     const result = await drainKlaviyoSync();
 
     expect(result).toMatchObject({ eventsSent: 2, eventsDropped: 1, failed: 0 });
-    expect(klaviyo.createKlaviyoEvent).toHaveBeenCalledWith(
-      { email: `${ticked}@example.com`, externalId: ticked },
-      expect.objectContaining({ metric: "SV Account Created", uniqueId: `account_created:${ticked}` }),
+    expect(klaviyo.createKlaviyoProfileEvent).toHaveBeenCalledWith(
+      "kl-ticked",
+      expect.objectContaining({ metric: "SV Account Created", uniqueId: `account_created:${TICKED}` }),
     );
-    expect(klaviyo.subscribeKlaviyoProfile).toHaveBeenCalledTimes(1);
-    expect(klaviyo.subscribeKlaviyoProfile).toHaveBeenCalledWith({
-      email: `${ticked}@example.com`,
-      listId: "list-consent",
-      customSource: "Sogverse account registration",
-    });
-    expect(finishes("finish_klaviyo_event_job")).toEqual([
+    expect(klaviyo.subscribeKlaviyoProfileById.mock.calls).toEqual([
+      [
+        "kl-ticked",
+        emailOf(TICKED),
+        { listId: "list-consent", customSource: "Sogverse account registration" },
+      ],
+    ]);
+    expect(calls("finish_klaviyo_event_job")).toEqual([
       { p_event_id: "e1" },
       { p_event_id: "e2" },
       { p_event_id: "e3" },
@@ -380,12 +601,9 @@ describe("drainKlaviyoSync", () => {
         marketing_opt_in: optIn,
       },
     });
+    holds("kl-kept", { email: emailOf(KEPT) }, KEPT);
     outbox({
-      events: ["e1", "e2", "e3"].map((id) => ({
-        event_id: id,
-        kind: "enrolled",
-        customer_id: KEPT,
-      })),
+      events: ["e1", "e2", "e3"].map((id) => ({ event_id: id, kind: "enrolled", customer_id: KEPT })),
       eventRows: [enrolment("e1", true), enrolment("e2", false), enrolment("e3", null)],
       // The registration's own answer has no say over an enrolment's.
       snapshots: [snapshot(KEPT, true)],
@@ -395,21 +613,17 @@ describe("drainKlaviyoSync", () => {
 
     expect(result).toMatchObject({ eventsSent: 3, failed: 0 });
     for (const [i, id] of ["e1", "e2", "e3"].entries()) {
-      expect(klaviyo.createKlaviyoEvent).toHaveBeenNthCalledWith(
+      expect(klaviyo.createKlaviyoProfileEvent).toHaveBeenNthCalledWith(
         i + 1,
-        { email: `${KEPT}@example.com`, externalId: KEPT },
+        "kl-kept",
         expect.objectContaining({ metric: "SV Enrolled", uniqueId: `enrolled:${id}` }),
       );
     }
-    expect(klaviyo.subscribeKlaviyoProfile.mock.calls).toEqual([
-      [
-        {
-          email: `${KEPT}@example.com`,
-          listId: "list-consent",
-          customSource: "Sogverse product sign-up",
-        },
-      ],
+    expect(klaviyo.subscribeKlaviyoProfileById.mock.calls).toEqual([
+      ["kl-kept", emailOf(KEPT), { listId: "list-consent", customSource: "Sogverse product sign-up" }],
     ]);
+    // One look at the parent's profile serves every event of theirs in the batch.
+    expect(klaviyo.readKlaviyoProfile).toHaveBeenCalledTimes(1);
   });
 
   it("subscribes a waitlist join that said yes, and no other, and sends the join's campaign tag", async () => {
@@ -430,12 +644,9 @@ describe("drainKlaviyoSync", () => {
         marketing_opt_in: optIn,
       },
     });
+    holds("kl-kept", { email: emailOf(KEPT) }, KEPT);
     outbox({
-      events: ["e1", "e2", "e3"].map((id) => ({
-        event_id: id,
-        kind: "waitlisted",
-        customer_id: KEPT,
-      })),
+      events: ["e1", "e2", "e3"].map((id) => ({ event_id: id, kind: "waitlisted", customer_id: KEPT })),
       eventRows: [join("e1", true), join("e2", false), join("e3", null)],
       snapshots: [snapshot(KEPT, true)],
     });
@@ -443,8 +654,8 @@ describe("drainKlaviyoSync", () => {
     const result = await drainKlaviyoSync();
 
     expect(result).toMatchObject({ eventsSent: 3, failed: 0 });
-    expect(klaviyo.createKlaviyoEvent).toHaveBeenCalledWith(
-      { email: `${KEPT}@example.com`, externalId: KEPT },
+    expect(klaviyo.createKlaviyoProfileEvent).toHaveBeenCalledWith(
+      "kl-kept",
       expect.objectContaining({
         metric: "SV Waitlisted",
         uniqueId: "waitlisted:e1",
@@ -457,39 +668,70 @@ describe("drainKlaviyoSync", () => {
         }),
       }),
     );
-    expect(klaviyo.subscribeKlaviyoProfile.mock.calls).toEqual([
-      [
-        {
-          email: `${KEPT}@example.com`,
-          listId: "list-consent",
-          customSource: "Sogverse product sign-up",
-        },
+    expect(klaviyo.subscribeKlaviyoProfileById.mock.calls).toEqual([
+      ["kl-kept", emailOf(KEPT), { listId: "list-consent", customSource: "Sogverse product sign-up" }],
+    ]);
+  });
+
+  it("unbinds a profile Klaviyo no longer holds and fails the parent's events, sending nothing", async () => {
+    bindings.set(KEPT, "kl-deleted");
+    outbox({
+      events: [
+        { event_id: "e1", kind: "account_created", customer_id: KEPT },
+        { event_id: "e2", kind: "account_created", customer_id: KEPT },
       ],
+      eventRows: [accountCreated(KEPT, "e1"), { ...accountCreated(KEPT, "e2"), unique_id: "x" }],
+      snapshots: [snapshot(KEPT, true)],
+    });
+
+    const result = await drainKlaviyoSync();
+
+    expect(result).toMatchObject({ eventsSent: 0, failed: 2 });
+    expect(klaviyo.readKlaviyoProfile).toHaveBeenCalledTimes(1);
+    expect(calls("unbind_klaviyo_profile")).toEqual([
+      { p_customer_id: KEPT, p_klaviyo_profile_id: "kl-deleted" },
+    ]);
+    expect(klaviyo.createKlaviyoProfileEvent).not.toHaveBeenCalled();
+    expect(klaviyo.subscribeKlaviyoProfileById).not.toHaveBeenCalled();
+    expect(calls("finish_klaviyo_event_job")).toEqual([
+      { p_event_id: "e1", p_error: "Error: Klaviyo no longer holds the parent's bound profile" },
+      { p_event_id: "e2", p_error: "Error: Klaviyo no longer holds the parent's bound profile" },
+    ]);
+  });
+
+  it("files a parent whose profile holds another address for a profile sync, and fails their events", async () => {
+    holds("kl-kept", { email: "old@example.com" }, KEPT);
+    outbox({
+      events: [{ event_id: "e1", kind: "account_created", customer_id: KEPT }],
+      eventRows: [accountCreated(KEPT, "e1")],
+      snapshots: [snapshot(KEPT, true)],
+    });
+
+    const result = await drainKlaviyoSync();
+
+    expect(result).toMatchObject({ eventsSent: 0, failed: 1 });
+    expect(calls("enqueue_klaviyo_profiles")).toEqual([{ p_customer_ids: [KEPT] }]);
+    expect(klaviyo.createKlaviyoProfileEvent).not.toHaveBeenCalled();
+    expect(klaviyo.subscribeKlaviyoProfileById).not.toHaveBeenCalled();
+    expect(calls("finish_klaviyo_event_job")).toEqual([
+      { p_event_id: "e1", p_error: "Error: The parent's Klaviyo profile does not hold their address yet" },
     ]);
   });
 
   it("fails a ticked account creation, sending nothing, when the consent list is not configured", async () => {
     vi.stubEnv("KLAVIYO_MARKETING_CONSENT_LIST_ID", "");
+    holds("kl-kept", { email: emailOf(KEPT) }, KEPT);
     outbox({
       events: [{ event_id: "e1", kind: "account_created", customer_id: KEPT }],
-      eventRows: [
-        {
-          event_id: "e1",
-          kind: "account_created",
-          unique_id: `account_created:${KEPT}`,
-          customer_id: KEPT,
-          occurred_at: "2026-10-01T09:00:00+00:00",
-          properties: { source_id: KEPT, product: null },
-        },
-      ],
+      eventRows: [accountCreated(KEPT, "e1")],
       snapshots: [snapshot(KEPT, true)],
     });
 
     const result = await drainKlaviyoSync();
 
     expect(result.failed).toBe(1);
-    expect(klaviyo.createKlaviyoEvent).not.toHaveBeenCalled();
-    expect(finishes("finish_klaviyo_event_job")).toEqual([
+    expect(klaviyo.createKlaviyoProfileEvent).not.toHaveBeenCalled();
+    expect(calls("finish_klaviyo_event_job")).toEqual([
       { p_event_id: "e1", p_error: "Error: KLAVIYO_MARKETING_CONSENT_LIST_ID is not set" },
     ]);
   });
