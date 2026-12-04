@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/database.types";
-import { createAdminTestClient, createAuthenticatedClient, dbNow } from "./helpers";
+import { createAdminTestClient, createAuthenticatedClient, createTestAccount, dbNow } from "./helpers";
 import { TEST_CREDENTIALS, TEST_IDS } from "./constants";
 import {
   createTestProduct,
@@ -105,13 +105,12 @@ describe("gamer sign-in mode", () => {
     // A family of its own rather than the seeded one, because this child has to
     // hold a REAL address and the seeded gamer's synthetic handle is what half
     // the suite asserts on.
-    const { data: parent } = await admin.auth.admin.createUser({
+    parentId = await createTestAccount({
+      role: "customer",
       email: PARENT_EMAIL,
-      password: "testpassword123",
-      email_confirm: true,
-      user_metadata: { first_name: "Boundary", last_name: "Parentson", locale: "en" },
+      firstName: "Boundary",
+      lastName: "Parentson",
     });
-    parentId = parent.user!.id;
     await admin.rpc("set_pin_for_user", { p_user_id: parentId, p_pin: "1234" });
 
     // No password, matching what mode `email` actually produces: the child sets
@@ -119,7 +118,6 @@ describe("gamer sign-in mode", () => {
     const { data: child } = await admin.auth.admin.createUser({
       email: CHILD_EMAIL,
       email_confirm: true,
-      user_metadata: { first_name: "Boundary", last_name: "Parentson", locale: "en" },
     });
     childId = child.user!.id;
 

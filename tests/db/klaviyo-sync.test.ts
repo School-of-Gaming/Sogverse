@@ -11,6 +11,7 @@ import {
   createAdminTestClient,
   createAnonTestClient,
   createAuthenticatedClient,
+  createTestAccount,
   dbInterval,
   dbNow,
   uniqueSuffix,
@@ -304,28 +305,17 @@ describe("the Klaviyo sync", () => {
   });
 
   // -------------------------------------------------------------------------
-  // Only a registered parent reaches Klaviyo
+  // Who reaches Klaviyo
   // -------------------------------------------------------------------------
 
   describe("who reaches Klaviyo", () => {
-    /** A fresh password account: a customer row, registered at creation. */
-    async function newCustomer(label: string): Promise<string> {
-      const { data, error } = await admin.auth.admin.createUser({
-        email: `klaviyo-${label}-${uniqueSuffix()}@test.local`,
-        password: "testpassword123",
-        email_confirm: true,
-        user_metadata: { first_name: "Klaviyo", last_name: label, locale: "en" },
-      });
-      expect(error).toBeNull();
-      return data.user?.id ?? "";
+    function email(label: string): string {
+      return `klaviyo-${label}-${uniqueSuffix()}@test.local`;
     }
 
-    /** As a Google sign-up arrives: a customer row still owing its registration. */
-    async function newUnregisteredCustomer(label: string): Promise<string> {
-      const userId = await newCustomer(label);
-      const owed = await admin.from("profiles").update({ registration_completed_at: null }).eq("id", userId);
-      expect(owed.error).toBeNull();
-      return userId;
+    /** A fresh parent, created as the register route creates one. */
+    async function newCustomer(label: string): Promise<string> {
+      return createTestAccount({ role: "customer", email: email(label), firstName: "Klaviyo", lastName: label });
     }
 
     async function snapshotIds(customerIds: string[]): Promise<string[]> {
@@ -339,77 +329,34 @@ describe("the Klaviyo sync", () => {
       await clearProfiles([userId]);
     }
 
-    it("gives a customer who has not finished registering no snapshot, so they never reach Klaviyo", async () => {
-      const userId = await newUnregisteredCustomer("unregistered");
-      // The OAuth callback's verified-address stamp files them, and the
-      // snapshot's silence is what keeps them out.
-      await admin.from("profiles").update({ email_verified_at: SOME_PAST }).eq("id", userId);
+    it("files a parent at creation, and the snapshot answers for them at once", async () => {
+      const userId = await newCustomer("created");
       expect((await profileRow(userId))?.seq).toBeGreaterThanOrEqual(1);
-      expect(await snapshotIds([userId])).toEqual([]);
-      await remove(userId);
-    });
-
-    it("files the parent when their registration completes, and the snapshot then answers", async () => {
-      const userId = await newUnregisteredCustomer("completes");
-      await clearProfiles([userId]);
-
-      const stamped = await admin
-        .from("profiles")
-        .update({ registration_completed_at: SOME_PAST })
-        .eq("id", userId);
-      expect(stamped.error).toBeNull();
-      expect((await profileRow(userId))?.seq).toBe(1);
       expect(await snapshotIds([userId])).toEqual([userId]);
       await remove(userId);
     });
 
-    it("leaves a Google parent's account opening unclaimed until their registration is stamped", async () => {
-      const userId = await newUnregisteredCustomer("google-parent");
-      // The finish page records the terms first and stamps the registration last.
+    it("claims a parent's account opening as soon as it is filed, since the profile and the terms commit together", async () => {
+      const userId = await newCustomer("opening");
       const terms = await admin.rpc("record_account_consents", {
         p_customer_id: userId,
         p_document_slugs: [...REGISTRATION_CONSENT_DOCUMENTS],
       });
       expect(terms.error).toBeNull();
-      expect(await eventRow("account_created", userId)).not.toBeNull();
 
-      const early = await admin.rpc("claim_klaviyo_event_jobs", { p_limit: 10, p_customer_ids: [userId] });
-      expect(early.error).toBeNull();
-      expect(early.data).toEqual([]);
-
-      await admin.from("profiles").update({ registration_completed_at: SOME_PAST }).eq("id", userId);
       const claimed = await admin.rpc("claim_klaviyo_event_jobs", { p_limit: 10, p_customer_ids: [userId] });
+      expect(claimed.error).toBeNull();
       expect(claimed.data).toEqual([expect.objectContaining({ kind: "account_created", customer_id: userId })]);
       await remove(userId);
     });
 
-    it("files a customer promoted to gedu one last time, with no snapshot, so their Klaviyo profile is deleted", async () => {
-      const userId = await newCustomer("promoted");
-      // The account was a registered customer, so Klaviyo may hold it.
-      expect(await snapshotIds([userId])).toEqual([userId]);
-      await clearProfiles([userId]);
+    it("never files a gedu, at creation or after", async () => {
+      const userId = await createTestAccount({ role: "gedu", email: email("gedu"), firstName: "Klaviyo", lastName: "Gedu" });
+      expect(await profileRow(userId)).toBeNull();
 
-      const promoted = await admin.rpc("register_gedu", {
-        p_user_id: userId,
-        p_first_name: "Klaviyo",
-        p_last_name: "Gedu",
-        p_locale: "en",
-        p_phone: "",
-        p_spoken_languages: [],
-        p_location_ids: [],
-        p_minecraft_username: "",
-        p_minecraft_uuid: "",
-        p_roblox_username: "",
-        p_roblox_user_id: "",
-      });
-      expect(promoted.error).toBeNull();
-      expect((await profileRow(userId))?.seq).toBe(1);
-      expect(await snapshotIds([userId])).toEqual([]);
-
-      // A gedu is never filed again.
-      await clearProfiles([userId]);
       await admin.from("profiles").update({ phone: "358401234569" }).eq("id", userId);
       expect(await profileRow(userId)).toBeNull();
+      expect(await snapshotIds([userId])).toEqual([]);
       await remove(userId);
     });
 
@@ -457,20 +404,17 @@ describe("the Klaviyo sync", () => {
   // -------------------------------------------------------------------------
 
   describe("the event outbox", () => {
-    it("files the account opening on a parent's first terms acceptance, and never on the bare insert", async () => {
-      const { data, error } = await admin.auth.admin.createUser({
+    it("files the account opening on a parent's first terms acceptance, and never without one", async () => {
+      // A parent created without terms (an account adopted from outside the
+      // sign-up forms) is filed, but has opened nothing.
+      const userId = await createTestAccount({
+        role: "customer",
         email: `klaviyo-new-parent-${uniqueSuffix()}@test.local`,
-        password: "testpassword123",
-        email_confirm: true,
-        user_metadata: { first_name: "Klaviyo", last_name: "Parent", locale: "en" },
+        firstName: "Klaviyo",
+        lastName: "Parent",
       });
-      expect(error).toBeNull();
-      const userId = data.user?.id ?? "";
-
-      // Every gamer and gedu is a customer row for a moment, so the insert
-      // alone says nothing about being a parent.
-      expect(await profileRow(userId)).toBeNull();
       expect(await eventRow("account_created", userId)).toBeNull();
+      await clearProfiles([userId]);
 
       const terms = await admin.rpc("record_account_consents", {
         p_customer_id: userId,

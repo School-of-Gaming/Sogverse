@@ -7,6 +7,7 @@ import {
   createAdminTestClient,
   createAnonTestClient,
   createAuthenticatedClient,
+  createTestAccount,
   uniqueSuffix,
 } from "./helpers";
 import { TEST_IDS, TEST_CREDENTIALS } from "./constants";
@@ -88,19 +89,13 @@ describe("product_list_facets", () => {
 
     // Unique per run: CI's database keeps whatever a previous run left behind.
     const createGedu = async (label: string) => {
-      const { data: created, error: userError } = await admin.auth.admin.createUser({
+      return createTestAccount({
+        role: "gedu",
         email: `facets-${label}-${uniqueSuffix()}@test.local`,
-        password: "testpassword123",
-        email_confirm: true,
-        user_metadata: { first_name: "Facet", last_name: "Gedu", locale: "en" },
+        firstName: "Facet",
+        lastName: "Gedu",
+        certified: true,
       });
-      expect(userError).toBeNull();
-      const id = created.user?.id ?? "";
-      expect(id).toBeTruthy();
-      await admin.from("profiles").update({ role: "gedu" }).eq("id", id);
-      await admin.from("customer_profiles").delete().eq("user_id", id);
-      await admin.from("gedu_profiles").insert({ user_id: id, certified: true });
-      return id;
     };
     otherGeduId = await createGedu("gedu");
     endedGeduId = await createGedu("ended");

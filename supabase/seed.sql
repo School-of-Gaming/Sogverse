@@ -3,18 +3,19 @@
 -- Uses deterministic UUIDs in the 00000000-0000-0000-0000-0000000000xx range
 -- that never collide with real user data.
 --
--- The handle_new_user() trigger auto-creates profiles + extension tables
--- from auth.users inserts, so we only need to insert into auth.users here,
--- then patch any extra fields (gamer details) afterward.
+-- Nothing makes a profile from an auth.users insert: section 1 inserts the
+-- auth rows, and section 2 inserts each account's profile and its role's
+-- extension row, as the create functions would. An auth user with no profile
+-- is not an account, and section 1 holds two of those on purpose.
 -- =============================================================================
 
 -- All test users use this password: testpassword123
 
 -- =============================================================================
--- 1. Test Users (auth.users → triggers handle_new_user → profiles + extensions)
+-- 1. Test Users (auth.users + auth.identities)
 -- =============================================================================
 
--- Admin (trigger assigns customer; promoted below in section 2)
+-- Admin
 INSERT INTO auth.users (
   id, instance_id, aud, role, email,
   encrypted_password, email_confirmed_at, last_sign_in_at,
@@ -70,7 +71,7 @@ INSERT INTO auth.identities (
   NOW(), NOW(), NOW()
 );
 
--- Gedu (trigger assigns customer; promoted below in section 2)
+-- Gedu
 INSERT INTO auth.users (
   id, instance_id, aud, role, email,
   encrypted_password, email_confirmed_at, last_sign_in_at,
@@ -98,7 +99,7 @@ INSERT INTO auth.identities (
   NOW(), NOW(), NOW()
 );
 
--- Gamer (trigger assigns customer; promoted below in section 2)
+-- Gamer
 INSERT INTO auth.users (
   id, instance_id, aud, role, email,
   encrypted_password, email_confirmed_at, last_sign_in_at,
@@ -186,10 +187,11 @@ INSERT INTO auth.identities (
   NOW(), NOW(), NOW()
 );
 
--- A parent who signed in with Google and has not finished registering: the one
--- account here whose provider is not `email`, which the Admin API cannot make
--- (it creates every user as `email`). It carries what Google sends — a whole
--- name and no locale — and no password, so nothing signs in as it.
+-- A Google sign-in that never finished signing up: an auth user with a Google
+-- identity and no profile, so no account — the leftover a sign-up can build
+-- on. The one auth user here whose provider is not `email`, which the Admin
+-- API cannot make (it creates every user as `email`). It carries what Google
+-- sends — a whole name and no locale — and no password.
 INSERT INTO auth.users (
   id, instance_id, aud, role, email,
   encrypted_password, email_confirmed_at, last_sign_in_at,
@@ -232,37 +234,60 @@ INSERT INTO auth.identities (
   NOW(), NOW(), NOW()
 );
 
+-- An auth user with a password and no profile: what a direct GoTrue sign-up
+-- with the public key leaves behind. It can sign in, and must reach nothing.
+INSERT INTO auth.users (
+  id, instance_id, aud, role, email,
+  encrypted_password, email_confirmed_at, last_sign_in_at,
+  raw_app_meta_data, raw_user_meta_data,
+  confirmation_token, email_change, email_change_token_new, recovery_token,
+  created_at, updated_at
+) VALUES (
+  '00000000-0000-0000-0000-000000000008',
+  '00000000-0000-0000-0000-000000000000',
+  'authenticated', 'authenticated', 'profileless@test.local',
+  crypt('testpassword123', gen_salt('bf')),
+  NOW(), NOW(),
+  '{"provider":"email","providers":["email"]}',
+  jsonb_build_object('first_name', 'No', 'last_name', 'Profile', 'locale', 'en'),
+  '', '', '', '',
+  NOW(), NOW()
+);
+INSERT INTO auth.identities (
+  id, user_id, identity_data, provider, provider_id, last_sign_in_at, created_at, updated_at
+) VALUES (
+  '00000000-0000-0000-0000-000000000008',
+  '00000000-0000-0000-0000-000000000008',
+  jsonb_build_object('sub', '00000000-0000-0000-0000-000000000008', 'email', 'profileless@test.local'),
+  'email', '00000000-0000-0000-0000-000000000008',
+  NOW(), NOW(), NOW()
+);
+
 -- =============================================================================
--- 2. Promote non-customer roles (trigger defaults ALL users to customer)
+-- 2. Profiles and their role's extension rows
 -- =============================================================================
 
--- Promote admin: update role, remove customer_profiles row the trigger created
-UPDATE profiles SET role = 'admin' WHERE id = '00000000-0000-0000-0000-000000000001';
-DELETE FROM customer_profiles WHERE user_id = '00000000-0000-0000-0000-000000000001';
+INSERT INTO profiles (id, email, role, first_name, last_name, locale, registration_completed_at) VALUES
+  ('00000000-0000-0000-0000-000000000001', 'admin@test.local',                     'admin',    'Test', 'Admin',      'en', NOW()),
+  ('00000000-0000-0000-0000-000000000002', 'customer@test.local',                  'customer', 'Test', 'Customer',   'en', NOW()),
+  ('00000000-0000-0000-0000-000000000003', 'gedu@test.local',                      'gedu',     'Test', 'Gedu',       'en', NOW()),
+  ('00000000-0000-0000-0000-000000000004', 'testgamer@gamer.sogverse.internal',    'gamer',    'Test', 'Gamer',      'en', NOW()),
+  ('00000000-0000-0000-0000-000000000005', 'customer2@test.local',                 'customer', 'Test', 'Customer 2', 'en', NOW()),
+  ('00000000-0000-0000-0000-000000000006', 'testgamer-c1@gamer.sogverse.internal', 'gamer',    'Test', 'Gamer 2',    'en', NOW());
 
--- Promote gedu: update role, swap extension tables. Seed the gedu_profiles row
--- as certified, so the account is trusted from its first sign-in rather than
--- waiting on an admin to certify it.
-UPDATE profiles SET role = 'gedu' WHERE id = '00000000-0000-0000-0000-000000000003';
-DELETE FROM customer_profiles WHERE user_id = '00000000-0000-0000-0000-000000000003';
+INSERT INTO customer_profiles (user_id) VALUES
+  ('00000000-0000-0000-0000-000000000002'),
+  ('00000000-0000-0000-0000-000000000005');
+
+-- The gedu is seeded certified, so the account is trusted from its first
+-- sign-in rather than waiting on an admin to certify it.
 INSERT INTO gedu_profiles (user_id, certified, certified_at)
 VALUES ('00000000-0000-0000-0000-000000000003', true, now());
 
--- Promote gamer: set role, swap extension tables. Keep the synthetic email the
--- trigger seeded (testgamer@gamer.sogverse.internal) — gamers are email-first
--- and profiles.email is NOT NULL; there is no separate username anymore.
-UPDATE profiles SET role = 'gamer'
-WHERE id = '00000000-0000-0000-0000-000000000004';
-DELETE FROM customer_profiles WHERE user_id = '00000000-0000-0000-0000-000000000004';
-INSERT INTO gamer_profiles (user_id, birth_year, birth_month, gender)
-VALUES ('00000000-0000-0000-0000-000000000004', 2015, 6, 'boy');
-
--- Promote gamer 2 (mirrors gamer 1 promotion)
-UPDATE profiles SET role = 'gamer'
-WHERE id = '00000000-0000-0000-0000-000000000006';
-DELETE FROM customer_profiles WHERE user_id = '00000000-0000-0000-0000-000000000006';
-INSERT INTO gamer_profiles (user_id, birth_year, birth_month, gender)
-VALUES ('00000000-0000-0000-0000-000000000006', 2016, 3, 'girl');
+-- Gamers are email-first: each keeps the synthetic address its auth user has.
+INSERT INTO gamer_profiles (user_id, birth_year, birth_month, gender) VALUES
+  ('00000000-0000-0000-0000-000000000004', 2015, 6, 'boy'),
+  ('00000000-0000-0000-0000-000000000006', 2016, 3, 'girl');
 
 -- =============================================================================
 -- 4. Parent-Gamer Link

@@ -13,6 +13,7 @@ import {
   createAdminTestClient,
   createAnonTestClient,
   createAuthenticatedClient,
+  createTestAccount,
   dbInterval,
   dbNow,
   utcDatesThrough,
@@ -91,22 +92,13 @@ describe("substitutions from Discord", () => {
     role: "gedu" | "admin",
   ): Promise<{ id: string; email: string }> {
     const email = `discord-sub-${label}-${uniqueSuffix()}@test.local`;
-    const { data, error } = await admin.auth.admin.createUser({
+    const id = await createTestAccount({
+      role,
       email,
-      password: "testpassword123",
-      email_confirm: true,
-      user_metadata: { first_name: "Disco", last_name: label, locale: "en" },
+      firstName: "Disco",
+      lastName: label,
+      certified: true,
     });
-    expect(error).toBeNull();
-    const id = data.user?.id ?? "";
-    expect(id).toBeTruthy();
-    // handle_new_user lands every signup as a customer; the role is an admin's
-    // doing, exactly as in the real flow.
-    await admin.from("profiles").update({ role }).eq("id", id);
-    await admin.from("customer_profiles").delete().eq("user_id", id);
-    if (role === "gedu") {
-      await admin.from("gedu_profiles").insert({ user_id: id, certified: true });
-    }
     return { id, email };
   }
 

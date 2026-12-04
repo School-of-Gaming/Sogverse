@@ -94,7 +94,7 @@ export async function promoteToGedu(
     handles: ResolvedGeduHandles;
   },
 ) {
-  return admin.rpc("register_gedu", {
+  return admin.rpc("create_gedu", {
     p_user_id: userId,
     p_first_name: fields.firstName,
     p_last_name: fields.lastName,

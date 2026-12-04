@@ -26,14 +26,12 @@ the outboxes fill and nothing is sent.
 their gender and which game accounts are linked. Adding a child's name or birth date back
 is a decision about children's data, not a new property.
 
-**Only a registered parent has a snapshot** — a `customer` row whose
-`registration_completed_at` is set. A Google sign-up is a customer row, with a verified
-address, before it has registered, and it may never register, or register as a gedu; none
-of those reaches Klaviyo. The profile trigger watches the role and the registration stamp
-as well as what the snapshot reads, so completing a registration files the parent, and a
-row leaving `customer` is filed one last time. An event filed while its parent still owes
-the registration — a Google parent's terms are recorded a moment before the stamp — waits
-unclaimed until it lands, rather than meeting no snapshot and being dropped.
+**Every parent is filed at creation.** `create_parent` writes the profile, the terms
+(whose trigger files `account_created`) and the parent's own filing in one transaction,
+so an event never meets a parent without a snapshot, and a parent created without terms
+is filed all the same. A gedu or a gamer is never filed. The profile trigger watches the
+role as well as what the snapshot reads, so a row leaving `customer` is filed one last
+time.
 
 **A parent the snapshot read no longer returns is deleted from Klaviyo**, found by their
 external id (the Sogverse profile id), through Klaviyo's data-privacy deletion, which also

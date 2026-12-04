@@ -18,6 +18,7 @@ import { adminDashboardSnapshot } from "@/services/admin-dashboard/admin-dashboa
 import {
   createAdminTestClient,
   createAuthenticatedClient,
+  createTestAccount,
   dbInterval,
   dbNow,
   utcDayOffset,
@@ -916,23 +917,15 @@ describe("session cancellation", () => {
     // seeded gedu's certification belongs to another file, so the sub is a
     // certified gedu minted here.
     const email = "cancellation-sub@test.local";
-    const { data: created, error: createError } =
-      await admin.auth.admin.createUser({
-        email,
-        password: "testpassword123",
-        email_confirm: true,
-        user_metadata: { first_name: "Cancel", last_name: "Sub", locale: "en" },
-      });
-    expect(createError).toBeNull();
-    const subId = created.user?.id ?? "";
-    expect(subId).toBeTruthy();
+    const subId = await createTestAccount({
+      role: "gedu",
+      email,
+      firstName: "Cancel",
+      lastName: "Sub",
+      certified: true,
+    });
 
     try {
-      await admin.from("profiles").update({ role: "gedu" }).eq("id", subId);
-      await admin.from("customer_profiles").delete().eq("user_id", subId);
-      await admin
-        .from("gedu_profiles")
-        .insert({ user_id: subId, certified: true });
 
       const SIX_DAYS_AGO = utcDayOffset(DB_NOW, -6);
       const seeded = await admin.from("session_substitution_requests").insert(

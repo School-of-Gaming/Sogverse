@@ -10,6 +10,7 @@ import { traineeGroupOverlay } from "@/services/member-flair/member-flair.contra
 import {
   createAdminTestClient,
   createAuthenticatedClient,
+  createTestAccount,
   dbInterval,
   dbNow,
   utcDayOffset,
@@ -162,18 +163,12 @@ describe("trainee gedus", () => {
     // Unique per run, and UNCERTIFIED on purpose: trainee status is
     // independent of certification, so nothing here may depend on it.
     traineeEmail = `trainee-${uniqueSuffix()}@test.local`;
-    const { data: created, error } = await admin.auth.admin.createUser({
+    traineeId = await createTestAccount({
+      role: "gedu",
       email: traineeEmail,
-      password: "testpassword123",
-      email_confirm: true,
-      user_metadata: { first_name: "Tiina", last_name: "Trainee", locale: "en" },
+      firstName: "Tiina",
+      lastName: "Trainee",
     });
-    expect(error).toBeNull();
-    traineeId = created.user?.id ?? "";
-    expect(traineeId).toBeTruthy();
-    await admin.from("profiles").update({ role: "gedu" }).eq("id", traineeId);
-    await admin.from("customer_profiles").delete().eq("user_id", traineeId);
-    await admin.from("gedu_profiles").insert({ user_id: traineeId, certified: false });
     traineeAuth = await createAuthenticatedClient(traineeEmail, "testpassword123");
 
     await deleteTestProducts(admin, ALL_PRODUCTS);
@@ -656,19 +651,13 @@ describe("trainee gedus", () => {
       // A second trainee on the same group, so a trainee's view of a fellow
       // trainee is pinned as well as their view of themselves.
       const secondEmail = `trainee-2-${uniqueSuffix()}@test.local`;
-      const { data: created, error: createError } = await admin.auth.admin.createUser({
+      const secondId = await createTestAccount({
+        role: "gedu",
         email: secondEmail,
-        password: "testpassword123",
-        email_confirm: true,
-        user_metadata: { first_name: "Aarne", last_name: "Trainee", locale: "en" },
+        firstName: "Aarne",
+        lastName: "Trainee",
       });
-      expect(createError).toBeNull();
-      const secondId = created.user?.id ?? "";
-      expect(secondId).toBeTruthy();
       try {
-        await admin.from("profiles").update({ role: "gedu" }).eq("id", secondId);
-        await admin.from("customer_profiles").delete().eq("user_id", secondId);
-        await admin.from("gedu_profiles").insert({ user_id: secondId, certified: false });
         const placed = await applyChanges(adminAuth, PRODUCT_MAIN, {
           p_trainees_added: [{ groupId: GROUP_MINE, geduId: secondId }],
         });

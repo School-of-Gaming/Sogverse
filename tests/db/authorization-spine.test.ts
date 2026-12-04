@@ -46,6 +46,13 @@ const CREDENTIALS: Record<Role, { email: string; password: string }> = {
   gamer: TEST_CREDENTIALS.GAMER,
 };
 
+/**
+ * A caller who is signed in and has no profile: what a direct GoTrue sign-up
+ * leaves behind. It holds no role, so every role-gated function refuses it,
+ * whatever roles that function permits.
+ */
+const PROFILELESS = TEST_CREDENTIALS.PROFILELESS;
+
 /** The canonical forbidden SQLSTATE every guard primitive raises. */
 const FORBIDDEN = "42501";
 
@@ -1239,6 +1246,7 @@ describe("authorization spine (§3.4)", () => {
   let exposed: FunctionSurface[];
   let exposedViews: ViewSurface[];
   const tokens = new Map<Role, string>();
+  let profilelessToken = "";
 
   /** The signed-in access token for a role, seeded in beforeAll. */
   function tokenFor(role: Role): string {
@@ -1282,6 +1290,7 @@ describe("authorization spine (§3.4)", () => {
         )
       );
     }
+    profilelessToken = await accessTokenFor(PROFILELESS.email, PROFILELESS.password);
   });
 
   // -------------------------------------------------------------------------
@@ -1376,6 +1385,18 @@ describe("authorization spine (§3.4)", () => {
         expect(
           result.code,
           `${name} let a ${role} past its guard (status ${result.status}, ${result.message})`
+        ).toBe(FORBIDDEN);
+      }
+    );
+
+    it.each(Object.keys(ROLE_GATED_RPCS))(
+      "%s refuses a signed-in caller with no profile",
+      async (name) => {
+        const result = await callRpcRaw(profilelessToken, name, nullArgsFor(name));
+
+        expect(
+          result.code,
+          `${name} let a caller with no profile past its guard (status ${result.status}, ${result.message})`
         ).toBe(FORBIDDEN);
       }
     );

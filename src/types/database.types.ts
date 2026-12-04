@@ -4696,6 +4696,19 @@ export type Database = {
         Returns: undefined
       }
       assert_self: { Args: { p_user_id: string }; Returns: undefined }
+      auth_user_provider_verified_email: {
+        Args: { p_email: string; p_user_id: string }
+        Returns: boolean
+      }
+      auth_user_sign_up_state: {
+        Args: { p_user_id: string }
+        Returns: {
+          email: string
+          has_password: boolean
+          has_profile: boolean
+          identity_providers: string[]
+        }[]
+      }
       can_edit_team_profile: { Args: { p_user_id: string }; Returns: boolean }
       can_read_product: { Args: { p_product_id: string }; Returns: boolean }
       cancel_session: {
@@ -4818,6 +4831,27 @@ export type Database = {
         }
         Returns: undefined
       }
+      create_gedu: {
+        Args: {
+          p_first_name: string
+          p_last_name: string
+          p_locale: string
+          p_location_ids: string[]
+          p_minecraft_username: string
+          p_minecraft_uuid: string
+          p_phone: string
+          p_roblox_user_id: string
+          p_roblox_username: string
+          p_spoken_languages: Database["public"]["Enums"]["spoken_language"][]
+          p_user_id: string
+          p_utm_campaign?: string
+          p_utm_content?: string
+          p_utm_medium?: string
+          p_utm_source?: string
+          p_utm_term?: string
+        }
+        Returns: undefined
+      }
       create_guide: {
         Args: {
           p_byte_size: number
@@ -4858,6 +4892,26 @@ export type Database = {
           p_versions: Json
         }
         Returns: string
+      }
+      create_parent: {
+        Args: {
+          p_consent_document_slugs?: string[]
+          p_first_name: string
+          p_home_location_id?: string
+          p_last_name: string
+          p_locale: string
+          p_marketing_consent?: boolean
+          p_phone?: string
+          p_signup_intent_id?: string
+          p_signup_intent_kind?: string
+          p_user_id: string
+          p_utm_campaign?: string
+          p_utm_content?: string
+          p_utm_medium?: string
+          p_utm_source?: string
+          p_utm_term?: string
+        }
+        Returns: undefined
       }
       create_product: {
         Args: {
@@ -5532,10 +5586,6 @@ export type Database = {
         Args: never
         Returns: undefined
       }
-      klaviyo_parent_owes_registration: {
-        Args: { p_customer_id: string }
-        Returns: boolean
-      }
       klaviyo_product_document: {
         Args: { p_product_id: string }
         Returns: Json
@@ -5572,6 +5622,10 @@ export type Database = {
       leave_my_waitlist_spot: {
         Args: { p_participation_id: string }
         Returns: Json
+      }
+      leftover_auth_user_for_email: {
+        Args: { p_email: string }
+        Returns: string
       }
       list_landing_page_guides: {
         Args: { p_page_id: string }
@@ -5710,22 +5764,6 @@ export type Database = {
       }
       refresh_product_seat_counts: {
         Args: { p_product_id: string }
-        Returns: undefined
-      }
-      register_gedu: {
-        Args: {
-          p_first_name: string
-          p_last_name: string
-          p_locale: string
-          p_location_ids: string[]
-          p_minecraft_username: string
-          p_minecraft_uuid: string
-          p_phone: string
-          p_roblox_user_id: string
-          p_roblox_username: string
-          p_spoken_languages: Database["public"]["Enums"]["spoken_language"][]
-          p_user_id: string
-        }
         Returns: undefined
       }
       remove_guide_file: {

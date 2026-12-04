@@ -5,6 +5,7 @@ import {
   createAdminTestClient,
   createAnonTestClient,
   createAuthenticatedClient,
+  createTestAccount,
   dbNow,
   uniqueSuffix,
 } from "./helpers";
@@ -199,18 +200,13 @@ describe("gedu invoicing", () => {
     // holds is this file's alone — which is what lets its own read be asserted
     // whole.
     const email = `gedu-invoicing-sub-${uniqueSuffix()}@test.local`;
-    const { data: created, error } = await admin.auth.admin.createUser({
+    subId = await createTestAccount({
+      role: "gedu",
       email,
-      password: "testpassword123",
-      email_confirm: true,
-      user_metadata: { first_name: "Sanni", last_name: "Sijainen", locale: "en" },
+      firstName: "Sanni",
+      lastName: "Sijainen",
+      certified: true,
     });
-    expect(error).toBeNull();
-    subId = created.user?.id ?? "";
-    expect(subId).toBeTruthy();
-    await admin.from("profiles").update({ role: "gedu" }).eq("id", subId);
-    await admin.from("customer_profiles").delete().eq("user_id", subId);
-    await admin.from("gedu_profiles").insert({ user_id: subId, certified: true });
     subUser = await createAuthenticatedClient(email, "testpassword123");
 
     await deleteTestProducts(admin, ALL_PRODUCTS);

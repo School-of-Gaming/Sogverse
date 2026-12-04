@@ -5,6 +5,7 @@ import {
   createAdminTestClient,
   createAnonTestClient,
   createAuthenticatedClient,
+  createTestAccount,
 } from "./helpers";
 import { TEST_CREDENTIALS } from "./constants";
 
@@ -32,15 +33,8 @@ describe("forfeit_password()", () => {
   let bystander: { id: string; email: string };
 
   async function createUser(email: string) {
-    const { data, error } = await admin.auth.admin.createUser({
-      email,
-      password: PASSWORD,
-      email_confirm: true,
-      user_metadata: { locale: "en" },
-    });
-    expect(error).toBeNull();
-    if (!data.user) throw new Error(`could not create ${email}`);
-    return { id: data.user.id, email };
+    const id = await createTestAccount({ role: "customer", email, password: PASSWORD });
+    return { id, email };
   }
 
   /** The error a password sign-in answers with, or null when it succeeds. */
