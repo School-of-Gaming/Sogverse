@@ -355,15 +355,37 @@ const readKeepAlive = () => {
 const KEEPALIVE_LAUNCHER =
   "(Start-Process -FilePath wsl.exe -ArgumentList @('-d', $env:SOG_LOCALDB_DISTRO, '--', 'bash', $env:SOG_LOCALDB_KEEPALIVE) -PassThru).Id";
 
+/**
+ * The keep-alive belongs to the MAIN checkout, whichever checkout launches it:
+ * it runs the main checkout's keepalive.sh, and starts in the main checkout's
+ * folder. Any command run while no keep-alive is recorded launches one — `down`
+ * in a worktree being torn down does, whenever another checkout's stack runs. A
+ * keep-alive tied to that worktree holds it open: for its first seconds it reads
+ * the files beside it, and for its whole life its working directory is the
+ * folder it started in, either of which leaves the teardown's delete half done.
+ * The main checkout is the one checkout nothing tears down. So a branch that
+ * edits keepalive.sh or lib.sh sees the main checkout's copy run, not its own.
+ */
+const mainCheckout = () => {
+  const commonDir = spawnSync('git', ['-C', checkout, 'rev-parse', '--path-format=absolute', '--git-common-dir'], {
+    encoding: 'utf8',
+    windowsHide: true,
+  });
+  if (commonDir.status !== 0) fail(`git could not find the main checkout from ${checkout}:\n${commonDir.stderr}`);
+  return path.dirname(commonDir.stdout.trim());
+};
+
 const holdKeepAlive = () => {
   if (readKeepAlive() !== null) return;
+  const main = mainCheckout();
   const launched = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', KEEPALIVE_LAUNCHER], {
+    cwd: main,
     encoding: 'utf8',
     windowsHide: true,
     env: {
       ...process.env,
       SOG_LOCALDB_DISTRO: DISTRO,
-      SOG_LOCALDB_KEEPALIVE: `${checkoutWsl}/scripts/local-db/keepalive.sh`,
+      SOG_LOCALDB_KEEPALIVE: `${toWslPath(main)}/scripts/local-db/keepalive.sh`,
     },
   });
   const pid = Number((launched.stdout ?? '').trim());
