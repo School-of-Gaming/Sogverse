@@ -6150,7 +6150,6 @@ export type Database = {
         }
         Returns: Json
       }
-      sync_sign_up_row_email: { Args: { p_user_id: string }; Returns: string }
       toggle_chat_reaction: {
         Args: { p_code: string; p_message_id: string }
         Returns: boolean

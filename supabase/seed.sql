@@ -237,12 +237,9 @@ INSERT INTO auth.identities (
 -- Pending Google sign-ups a sign-up must not build on as they are, one shape
 -- each, none with a profile. The Admin API cannot make any of them.
 --   …09  its Google identity reports a new address the row never took (GoTrue
---        moves an identity on a later sign-in, never the row). Read only.
---   …10  two provider identities. Read only.
---   …11  the same stale address as …09, for the sync to move: once moved it
---        stays moved, and a rerun finds it already on the new address.
---   …12  its identity reports an address another account (CUSTOMER_2) holds.
---   …13  a Google identity and a password.
+--        moves an identity on a later sign-in, never the row).
+--   …10  two provider identities.
+--   …11  a Google identity and a password.
 INSERT INTO auth.users (
   id, instance_id, aud, role, email,
   encrypted_password, email_confirmed_at, last_sign_in_at,
@@ -259,9 +256,7 @@ SELECT f.id, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authentic
   FROM (VALUES
     ('00000000-0000-0000-0000-000000000009'::uuid, 'google-stale-old@test.local', ''),
     ('00000000-0000-0000-0000-000000000010'::uuid, 'google-two@test.local', ''),
-    ('00000000-0000-0000-0000-000000000011'::uuid, 'google-sync-old@test.local', ''),
-    ('00000000-0000-0000-0000-000000000012'::uuid, 'google-taken@test.local', ''),
-    ('00000000-0000-0000-0000-000000000013'::uuid, 'google-password@test.local', crypt('testpassword123', gen_salt('bf')))
+    ('00000000-0000-0000-0000-000000000011'::uuid, 'google-password@test.local', crypt('testpassword123', gen_salt('bf')))
   ) AS f(id, email, password);
 INSERT INTO auth.identities (
   id, user_id, identity_data, provider, provider_id, last_sign_in_at, created_at, updated_at
@@ -274,9 +269,7 @@ SELECT gen_random_uuid(), f.user_id,
     ('00000000-0000-0000-0000-000000000009'::uuid, 'google', '100000000000000000009', 'google-stale-new@test.local'),
     ('00000000-0000-0000-0000-000000000010'::uuid, 'google', '100000000000000000010', 'google-two@test.local'),
     ('00000000-0000-0000-0000-000000000010'::uuid, 'apple',  '000010.apple',          'google-two@test.local'),
-    ('00000000-0000-0000-0000-000000000011'::uuid, 'google', '100000000000000000011', 'google-sync-new@test.local'),
-    ('00000000-0000-0000-0000-000000000012'::uuid, 'google', '100000000000000000012', 'customer2@test.local'),
-    ('00000000-0000-0000-0000-000000000013'::uuid, 'google', '100000000000000000013', 'google-password@test.local')
+    ('00000000-0000-0000-0000-000000000011'::uuid, 'google', '100000000000000000011', 'google-password@test.local')
   ) AS f(user_id, provider, provider_id, email);
 
 -- An auth user with a password and no profile: what a direct GoTrue sign-up

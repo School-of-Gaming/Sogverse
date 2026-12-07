@@ -8,15 +8,14 @@ import {
   uniqueSuffix,
 } from "./helpers";
 import { TEST_CREDENTIALS, TEST_IDS } from "./constants";
-import { deletedLeftoverAuthUser, syncedSignUpRowEmail } from "@/lib/auth-rows.contracts";
+import { deletedLeftoverAuthUser } from "@/lib/auth-rows.contracts";
 
 /** A uuid no auth user can hold: its version nibble is 0. */
 const NO_SUCH_USER = "ffffffff-ffff-0fff-8fff-ffffffffffff";
 
 /**
  * The database's half of a provider sign-up: the create that holds the auth
- * row to the clean rule under a lock, the sync that moves a pending row onto
- * the address its identity now reports, and the one locked step that deletes a
+ * row to the clean rule under a lock, and the one locked step that deletes a
  * row with no profile. The seeded Google rows are in `seed.sql`; the Admin API
  * can make none of them.
  */
@@ -55,11 +54,6 @@ async function profileOf(userId: string) {
     .maybeSingle();
   expect(error).toBeNull();
   return data;
-}
-
-async function authEmailOf(userId: string) {
-  const { data } = await admin.rpc("auth_user_sign_up_state", { p_user_id: userId });
-  return data?.[0] ?? null;
 }
 
 /** Back to a pending sign-up: the seeded auth row stays, its account goes. */
@@ -161,64 +155,6 @@ describe("create_parent without an expected address", () => {
 });
 
 /**
- * GoTrue moves an identity onto the provider's new address on a later sign-in,
- * never the row. The OAuth callback moves the row after it, so the pending
- * sign-up goes on in one press.
- */
-describe("sync_sign_up_row_email", () => {
-  it("moves a row its address alone keeps from being clean onto its identity's address", async () => {
-    // The fixture stays moved, so a rerun finds it already on the new
-    // address; the move is then a no-op answering the same.
-    const { data, error } = await admin.rpc("sync_sign_up_row_email", {
-      p_user_id: TEST_IDS.GOOGLE_TO_SYNC,
-    });
-
-    expect(error).toBeNull();
-    expect(syncedSignUpRowEmail.parse(data)).toBe("google-sync-new@test.local");
-    expect(await authEmailOf(TEST_IDS.GOOGLE_TO_SYNC)).toEqual({
-      email: "google-sync-new@test.local",
-      is_clean: true,
-      has_profile: false,
-    });
-  });
-
-  it("answers a clean row with its own address, changing nothing", async () => {
-    const { data } = await admin.rpc("sync_sign_up_row_email", {
-      p_user_id: TEST_IDS.GOOGLE_LEFTOVER,
-    });
-    expect(data).toBe("google-customer@test.local");
-  });
-
-  it("raises unique_violation, changing nothing, when another user holds the address", async () => {
-    const { error } = await admin.rpc("sync_sign_up_row_email", {
-      p_user_id: TEST_IDS.GOOGLE_ADDRESS_TAKEN,
-    });
-
-    // 23505 = unique_violation, which the callback answers by deleting the row.
-    expect(error?.code).toBe("23505");
-    expect((await authEmailOf(TEST_IDS.GOOGLE_ADDRESS_TAKEN))?.email).toBe(
-      "google-taken@test.local",
-    );
-  });
-
-  it.each([
-    ["a password sign-up", TEST_IDS.PROFILELESS],
-    ["a Google identity beside a password", TEST_IDS.GOOGLE_WITH_PASSWORD],
-    ["two provider identities", TEST_IDS.GOOGLE_TWO_IDENTITIES],
-    ["an account", TEST_IDS.CUSTOMER],
-    ["a row that does not exist", NO_SUCH_USER],
-  ])("answers NULL for %s, changing nothing", async (_label, userId) => {
-    const before = await authEmailOf(userId);
-
-    const { data, error } = await admin.rpc("sync_sign_up_row_email", { p_user_id: userId });
-
-    expect(error).toBeNull();
-    expect(syncedSignUpRowEmail.parse(data)).toBeNull();
-    expect(await authEmailOf(userId)).toEqual(before);
-  });
-});
-
-/**
  * Deleting an auth row with no profile is one locked step: the row is locked,
  * the profile looked for under the lock, and the row deleted only when there
  * is none, so an account created on it meanwhile is never cascaded away.
@@ -298,7 +234,7 @@ describe("deleting a leftover auth row", () => {
 });
 
 describe("closed to every browser role", () => {
-  it("refuses the sync and both deletes to anon and to a signed-in parent", async () => {
+  it("refuses both deletes to anon and to a signed-in parent", async () => {
     const anon = createAnonTestClient();
     const customer = await createAuthenticatedClient(
       TEST_CREDENTIALS.CUSTOMER.email,
@@ -306,11 +242,6 @@ describe("closed to every browser role", () => {
     );
 
     for (const client of [anon, customer]) {
-      const sync = await client.rpc("sync_sign_up_row_email", {
-        p_user_id: TEST_IDS.GOOGLE_ADDRESS_TAKEN,
-      });
-      expect(sync.error?.code).toBe("42501");
-
       const byEmail = await client.rpc("delete_leftover_auth_user", {
         p_email: TEST_CREDENTIALS.PROFILELESS.email,
       });

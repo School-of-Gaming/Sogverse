@@ -18,8 +18,7 @@
 --    routes read the auth row they are about to build an account on, and
 --    delete_leftover_auth_user and its by-id twin delete a profile-less one
 --    in one locked step. A provider sign-up's create holds its row to the
---    same clean rule under a lock, and sync_sign_up_row_email moves a pending
---    row onto the address its identity now reports.
+--    same clean rule under a lock.
 -- 4. The profiles that still owe their registration are deleted. Their auth
 --    rows stay behind as leftovers, which a sign-up can build on.
 -- 5. The Klaviyo event claim no longer waits on an owed registration, since a
@@ -399,46 +398,6 @@ $$;
 COMMENT ON FUNCTION public.lock_clean_sign_up_row(uuid, text) IS 'The first step of a provider sign-up''s create_parent or create_gedu: locks the auth row FOR UPDATE for the rest of the creating transaction and refuses with P0035 (SIGN_UP_ROW_NOT_CLEAN) unless, under that lock, auth_user_clean_for_sign_up holds for the address the sign-up checked. The sign-up route answers P0035 by deleting the row and asking for the provider''s button again. Raises no_data_found when the row is gone. Runs with the rights of the create function calling it; granted to nobody.';
 
 REVOKE ALL ON FUNCTION public.lock_clean_sign_up_row(uuid, text) FROM PUBLIC;
-
-CREATE FUNCTION public.sync_sign_up_row_email(p_user_id uuid) RETURNS text
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-DECLARE
-  v_email text;
-BEGIN
-  PERFORM 1 FROM auth.users u WHERE u.id = p_user_id FOR UPDATE;
-
-  -- Only a row that its address alone keeps from being clean: no profile, no
-  -- password, and exactly one identity, a provider's, that reports an address.
-  SELECT lower(i.identity_data->>'email') INTO v_email
-    FROM auth.users u
-    JOIN auth.identities i ON i.user_id = u.id
-   WHERE u.id = p_user_id
-     AND (u.encrypted_password IS NULL OR u.encrypted_password = '')
-     AND i.provider <> 'email'
-     AND (SELECT count(*) FROM auth.identities j WHERE j.user_id = u.id) = 1
-     AND NOT EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = u.id);
-  IF v_email IS NULL THEN
-    RETURN NULL;
-  END IF;
-
-  -- Written here rather than through GoTrue's Admin API, which adds an email
-  -- identity to the row whenever it sets an address, and so would leave it
-  -- unclean. Another user holding the address fails on auth.users' own
-  -- unique index (23505).
-  UPDATE auth.users u
-     SET email = v_email, updated_at = now()
-   WHERE u.id = p_user_id
-     AND u.email IS DISTINCT FROM v_email;
-  RETURN v_email;
-END;
-$$;
-
-COMMENT ON FUNCTION public.sync_sign_up_row_email(uuid) IS 'Moves a pending provider sign-up''s auth row onto the address its one identity reports, and returns that address: GoTrue updates an identity''s address when the provider reports a new one on a later sign-in, but never the row''s. Acts only on a row its address alone keeps from being clean — no profile, no password, exactly one identity, of a provider other than email, reporting an address — and returns NULL, changing nothing, for any other. Raises unique_violation (23505) when another user holds the address, which the OAuth callback answers by deleting the row. Locks the row FOR UPDATE first. Its boundary is a write to auth.users, which no API role can touch, so service_role only.';
-
-REVOKE ALL ON FUNCTION public.sync_sign_up_row_email(uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.sync_sign_up_row_email(uuid) TO service_role;
 
 CREATE FUNCTION public.auth_user_sign_up_state(p_user_id uuid)
 RETURNS TABLE(email text, is_clean boolean, has_profile boolean)

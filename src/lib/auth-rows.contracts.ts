@@ -12,9 +12,3 @@ import { z } from "zod";
  * profile, or no row holds the address or id.
  */
 export const deletedLeftoverAuthUser = z.string().uuid().nullable();
-
-/**
- * What `sync_sign_up_row_email` answers: the address the row now holds, or
- * null when the row is not one its address alone keeps from being clean.
- */
-export const syncedSignUpRowEmail = z.string().nullable();

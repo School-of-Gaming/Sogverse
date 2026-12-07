@@ -21,16 +21,12 @@ export const TEST_IDS = {
   PROFILELESS: "00000000-0000-0000-0000-000000000008",
   /**
    * Pending Google sign-ups that are not clean, one shape each, no profile:
-   * an identity reporting an address the row never took (read only); two
-   * provider identities; the same stale address, for the sync to move (it
-   * stays moved); an identity reporting CUSTOMER_2's address; and a Google
-   * identity beside a password.
+   * an identity reporting an address the row never took, two provider
+   * identities, and a Google identity beside a password.
    */
   GOOGLE_STALE_ADDRESS: "00000000-0000-0000-0000-000000000009",
   GOOGLE_TWO_IDENTITIES: "00000000-0000-0000-0000-000000000010",
-  GOOGLE_TO_SYNC: "00000000-0000-0000-0000-000000000011",
-  GOOGLE_ADDRESS_TAKEN: "00000000-0000-0000-0000-000000000012",
-  GOOGLE_WITH_PASSWORD: "00000000-0000-0000-0000-000000000013",
+  GOOGLE_WITH_PASSWORD: "00000000-0000-0000-0000-000000000011",
   PARENT_GAMER_LINK: "00000000-0000-0000-0000-000000000100",
   PARENT_GAMER_2_LINK: "00000000-0000-0000-0000-000000000101",
   // Location tree seeded in seed.sql: Finland -> Uusimaa -> Helsinki -> Test School
