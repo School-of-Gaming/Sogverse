@@ -43,7 +43,7 @@ BEGIN
     email_verified_at,
     utm_source, utm_medium, utm_campaign, utm_content, utm_term,
     signup_intent_kind, signup_intent_id,
-    registration_marketing_consent, registration_completed_at
+    registration_marketing_consent
   )
   VALUES (
     p_user_id, v_email, 'customer',
@@ -55,7 +55,7 @@ BEGIN
     CASE WHEN public.auth_user_provider_verified_email(p_user_id, v_email) THEN now() END,
     p_utm_source, p_utm_medium, p_utm_campaign, p_utm_content, p_utm_term,
     p_signup_intent_kind, p_signup_intent_id,
-    p_marketing_consent, now()
+    p_marketing_consent
   );
 
   INSERT INTO public.customer_profiles (user_id) VALUES (p_user_id);
@@ -77,7 +77,7 @@ $_$;
 -- Name: FUNCTION create_parent(p_user_id uuid, p_first_name text, p_last_name text, p_locale text, p_phone text, p_home_location_id uuid, p_marketing_consent boolean, p_utm_source text, p_utm_medium text, p_utm_campaign text, p_utm_content text, p_utm_term text, p_signup_intent_kind text, p_signup_intent_id uuid, p_consent_document_slugs text[], p_expected_email text); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.create_parent(p_user_id uuid, p_first_name text, p_last_name text, p_locale text, p_phone text, p_home_location_id uuid, p_marketing_consent boolean, p_utm_source text, p_utm_medium text, p_utm_campaign text, p_utm_content text, p_utm_term text, p_signup_intent_kind text, p_signup_intent_id uuid, p_consent_document_slugs text[], p_expected_email text) IS 'Creates a parent account on an auth user that has no profile yet: the customer profile, its customer_profiles row, the named terms at their current versions (through record_account_consents, which files account_created) and the parent''s filing in the Klaviyo profile outbox, in one transaction. Its boundary is an atomic write across grant-locked tables, and it grants a role, so service_role only. The address is read from auth.users (raises no_data_found when the row is missing); email_verified_at is stamped when an identity of another provider than email on that user reports the same address verified. Names are trimmed, an empty phone is NULL, a home location that is not a row is NULL, the attribution and signup intent are stored as given (the profiles CHECKs refuse a malformed one, and a UTM tag that is not whole), and a malformed locale is refused (invalid_parameter_value). p_expected_email is the provider sign-up''s: when given, the auth row is locked and held to it by lock_clean_sign_up_row first (P0035 SIGN_UP_ROW_NOT_CLEAN), so the row checked is the row the account is created on; a password registration passes none, since its row holds a password by design. registration_completed_at is stamped now. A second call for one user fails on the primary key (23505).';
+COMMENT ON FUNCTION public.create_parent(p_user_id uuid, p_first_name text, p_last_name text, p_locale text, p_phone text, p_home_location_id uuid, p_marketing_consent boolean, p_utm_source text, p_utm_medium text, p_utm_campaign text, p_utm_content text, p_utm_term text, p_signup_intent_kind text, p_signup_intent_id uuid, p_consent_document_slugs text[], p_expected_email text) IS 'Creates a parent account on an auth user that has no profile yet: the customer profile, its customer_profiles row, the named terms at their current versions (through record_account_consents, which files account_created) and the parent''s filing in the Klaviyo profile outbox, in one transaction. Its boundary is an atomic write across grant-locked tables, and it grants a role, so service_role only. The address is read from auth.users (raises no_data_found when the row is missing); email_verified_at is stamped when an identity of another provider than email on that user reports the same address verified. Names are trimmed, an empty phone is NULL, a home location that is not a row is NULL, the attribution and signup intent are stored as given (the profiles CHECKs refuse a malformed one, and a UTM tag that is not whole), and a malformed locale is refused (invalid_parameter_value). p_expected_email is the provider sign-up''s: when given, the auth row is locked and held to it by lock_clean_sign_up_row first (P0035 SIGN_UP_ROW_NOT_CLEAN), so the row checked is the row the account is created on; a password registration passes none, since its row holds a password by design. A second call for one user fails on the primary key (23505).';
 
 
 --

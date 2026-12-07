@@ -82,16 +82,14 @@ describe("create_parent", () => {
   it("creates a complete parent: the profile, its customer row and the terms, in one call", async () => {
     const { id, email } = await authUser("complete");
 
-    const { result, notBefore, notAfter } = await dbInterval(async () =>
-      create(id, {
-        // Whitespace of every kind at the edges, which the CHECKs refuse.
-        p_first_name: "  Pia\t",
-        p_last_name: " Parent​",
-        p_phone: "358401234567",
-        p_marketing_consent: true,
-        p_consent_document_slugs: [...REGISTRATION_CONSENT_DOCUMENTS],
-      }),
-    );
+    const result = await create(id, {
+      // Whitespace of every kind at the edges, which the CHECKs refuse.
+      p_first_name: "  Pia\t",
+      p_last_name: " Parent​",
+      p_phone: "358401234567",
+      p_marketing_consent: true,
+      p_consent_document_slugs: [...REGISTRATION_CONSENT_DOCUMENTS],
+    });
     expect(result.error).toBeNull();
 
     const profile = await profileOf(id);
@@ -104,9 +102,6 @@ describe("create_parent", () => {
       phone: "358401234567",
       registration_marketing_consent: true,
     });
-    const stampedAt = new Date(profile!.registration_completed_at!).getTime();
-    expect(stampedAt).toBeGreaterThanOrEqual(notBefore.getTime());
-    expect(stampedAt).toBeLessThanOrEqual(notAfter.getTime());
 
     const { data: customerRow } = await admin
       .from("customer_profiles")
@@ -578,7 +573,7 @@ describe("the profiles columns written at creation", () => {
     const { data, error } = await admin
       .from("profiles")
       .select(
-        "utm_source,utm_medium,utm_campaign,utm_content,utm_term,registration_completed_at,locale,signup_intent_kind",
+        "utm_source,utm_medium,utm_campaign,utm_content,utm_term,locale,signup_intent_kind",
       )
       .eq("id", userId)
       .single();
@@ -687,22 +682,6 @@ describe("the profiles columns written at creation", () => {
       expect(error?.code).toBe("23514");
     }
     expect(await storedOf(TEST_IDS.CUSTOMER)).toMatchObject(NO_TAG);
-  });
-
-  it("a parent can neither clear nor set registration_completed_at", async () => {
-    const cleared = await customerClient
-      .from("profiles")
-      .update({ registration_completed_at: null })
-      .eq("id", TEST_IDS.CUSTOMER);
-    expect(cleared.error?.code).toBe("42501");
-
-    const set = await customerClient
-      .from("profiles")
-      .update({ registration_completed_at: "2020-01-01T00:00:00Z" })
-      .eq("id", TEST_IDS.CUSTOMER);
-    expect(set.error?.code).toBe("42501");
-
-    expect((await storedOf(TEST_IDS.CUSTOMER)).registration_completed_at).not.toBeNull();
   });
 
   it("refuses an owner's write of a malformed or NULL locale", async () => {

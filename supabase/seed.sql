@@ -305,13 +305,13 @@ INSERT INTO auth.identities (
 -- 2. Profiles and their role's extension rows
 -- =============================================================================
 
-INSERT INTO profiles (id, email, role, first_name, last_name, locale, registration_completed_at) VALUES
-  ('00000000-0000-0000-0000-000000000001', 'admin@test.local',                     'admin',    'Test', 'Admin',      'en', NOW()),
-  ('00000000-0000-0000-0000-000000000002', 'customer@test.local',                  'customer', 'Test', 'Customer',   'en', NOW()),
-  ('00000000-0000-0000-0000-000000000003', 'gedu@test.local',                      'gedu',     'Test', 'Gedu',       'en', NOW()),
-  ('00000000-0000-0000-0000-000000000004', 'testgamer@gamer.sogverse.internal',    'gamer',    'Test', 'Gamer',      'en', NOW()),
-  ('00000000-0000-0000-0000-000000000005', 'customer2@test.local',                 'customer', 'Test', 'Customer 2', 'en', NOW()),
-  ('00000000-0000-0000-0000-000000000006', 'testgamer-c1@gamer.sogverse.internal', 'gamer',    'Test', 'Gamer 2',    'en', NOW());
+INSERT INTO profiles (id, email, role, first_name, last_name, locale) VALUES
+  ('00000000-0000-0000-0000-000000000001', 'admin@test.local',                     'admin',    'Test', 'Admin',      'en'),
+  ('00000000-0000-0000-0000-000000000002', 'customer@test.local',                  'customer', 'Test', 'Customer',   'en'),
+  ('00000000-0000-0000-0000-000000000003', 'gedu@test.local',                      'gedu',     'Test', 'Gedu',       'en'),
+  ('00000000-0000-0000-0000-000000000004', 'testgamer@gamer.sogverse.internal',    'gamer',    'Test', 'Gamer',      'en'),
+  ('00000000-0000-0000-0000-000000000005', 'customer2@test.local',                 'customer', 'Test', 'Customer 2', 'en'),
+  ('00000000-0000-0000-0000-000000000006', 'testgamer-c1@gamer.sogverse.internal', 'gamer',    'Test', 'Gamer 2',    'en');
 
 INSERT INTO customer_profiles (user_id) VALUES
   ('00000000-0000-0000-0000-000000000002'),

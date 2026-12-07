@@ -19,7 +19,6 @@ CREATE TABLE public.profiles (
     utm_source text,
     utm_medium text,
     utm_campaign text,
-    registration_completed_at timestamp with time zone,
     utm_content text,
     utm_term text,
     registration_marketing_consent boolean,
@@ -94,13 +93,6 @@ COMMENT ON COLUMN public.profiles.utm_medium IS 'Marketing provenance: the utm_m
 --
 
 COMMENT ON COLUMN public.profiles.utm_campaign IS 'Marketing provenance: the utm_campaign of the link this account arrived through, '''' when the link carried none. Part of the one tag utm_source describes. This is the single "utm parameter" a partner data export reports on, and campaigns issued to or for a partner are prefixed with the partner''s slug and a hyphen (lynx-summer-a, rblx-launch) — a naming convention, not a constraint, and one that cannot be retrofitted because the value is immutable once written.';
-
-
---
--- Name: COLUMN profiles.registration_completed_at; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.profiles.registration_completed_at IS 'When this account was created complete — every create function (create_parent, create_gedu, create_gamer) stamps it with the profile, so it is never NULL on a row written today. Kept while code that reads it may still be serving; there is deliberately no UPDATE grant at any level for authenticated or anon.';
 
 
 --
@@ -206,7 +198,7 @@ CREATE INDEX idx_profiles_role ON public.profiles USING btree (role);
 -- Name: profiles profiles_klaviyo_parent_changed; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE TRIGGER profiles_klaviyo_parent_changed AFTER UPDATE ON public.profiles FOR EACH ROW WHEN ((((old.role = 'customer'::public.user_role) OR (new.role = 'customer'::public.user_role)) AND (((((((((((((((((((old.email IS DISTINCT FROM new.email) OR (old.first_name IS DISTINCT FROM new.first_name)) OR (old.last_name IS DISTINCT FROM new.last_name)) OR (old.phone IS DISTINCT FROM new.phone)) OR (old.locale IS DISTINCT FROM new.locale)) OR (old.spoken_languages IS DISTINCT FROM new.spoken_languages)) OR (old.home_location_id IS DISTINCT FROM new.home_location_id)) OR (old.currency IS DISTINCT FROM new.currency)) OR (old.email_verified_at IS DISTINCT FROM new.email_verified_at)) OR (old.role IS DISTINCT FROM new.role)) OR (old.registration_completed_at IS DISTINCT FROM new.registration_completed_at)) OR (old.utm_source IS DISTINCT FROM new.utm_source)) OR (old.utm_medium IS DISTINCT FROM new.utm_medium)) OR (old.utm_campaign IS DISTINCT FROM new.utm_campaign)) OR (old.utm_content IS DISTINCT FROM new.utm_content)) OR (old.utm_term IS DISTINCT FROM new.utm_term)) OR (old.signup_intent_kind IS DISTINCT FROM new.signup_intent_kind)) OR (old.signup_intent_id IS DISTINCT FROM new.signup_intent_id)) OR (old.registration_marketing_consent IS DISTINCT FROM new.registration_marketing_consent)))) EXECUTE FUNCTION public.klaviyo_parent_profile_changed();
+CREATE TRIGGER profiles_klaviyo_parent_changed AFTER UPDATE ON public.profiles FOR EACH ROW WHEN ((((old.role = 'customer'::public.user_role) OR (new.role = 'customer'::public.user_role)) AND ((old.email IS DISTINCT FROM new.email) OR (old.first_name IS DISTINCT FROM new.first_name) OR (old.last_name IS DISTINCT FROM new.last_name) OR (old.phone IS DISTINCT FROM new.phone) OR (old.locale IS DISTINCT FROM new.locale) OR (old.spoken_languages IS DISTINCT FROM new.spoken_languages) OR (old.home_location_id IS DISTINCT FROM new.home_location_id) OR (old.currency IS DISTINCT FROM new.currency) OR (old.email_verified_at IS DISTINCT FROM new.email_verified_at) OR (old.role IS DISTINCT FROM new.role) OR (old.utm_source IS DISTINCT FROM new.utm_source) OR (old.utm_medium IS DISTINCT FROM new.utm_medium) OR (old.utm_campaign IS DISTINCT FROM new.utm_campaign) OR (old.utm_content IS DISTINCT FROM new.utm_content) OR (old.utm_term IS DISTINCT FROM new.utm_term) OR (old.signup_intent_kind IS DISTINCT FROM new.signup_intent_kind) OR (old.signup_intent_id IS DISTINCT FROM new.signup_intent_id) OR (old.registration_marketing_consent IS DISTINCT FROM new.registration_marketing_consent)))) EXECUTE FUNCTION public.klaviyo_parent_profile_changed();
 
 
 --

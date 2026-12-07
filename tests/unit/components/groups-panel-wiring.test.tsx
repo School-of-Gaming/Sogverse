@@ -831,7 +831,6 @@ describe("GroupsPanel — a missing requirement is confirmed, never refused", ()
     registration_marketing_consent: null,
     signup_intent_kind: null,
     signup_intent_id: null,
-    registration_completed_at: "2026-01-01T00:00:00.000Z",
     spoken_languages: [],
     created_at: "2026-01-01T00:00:00.000Z",
     updated_at: "2026-01-01T00:00:00.000Z",

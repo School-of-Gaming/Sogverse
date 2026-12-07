@@ -18,17 +18,3 @@ pointer to what that release makes possible.
   - **Waits on:** a commit of the feature the item belongs to, which the release commands
     test for: a release makes the item possible when that commit is on `origin/dev` and
     not yet on `origin/main`.
-
-## Drop `profiles.registration_completed_at`
-
-- **What:** drop the column and its last readers: the `IS NOT NULL` filters in
-  `get_klaviyo_parent_snapshots`, `enqueue_klaviyo_parents_of_location` and
-  `file_unbound_klaviyo_parents`, its entry in the Klaviyo profile trigger's `WHEN` list,
-  the `user_list_entries` view's column, `src/services/users/users.contracts.ts`,
-  `tests/mocks/supabase.ts` and the component fixtures, the authorization spine's
-  `PRIVILEGE_COLUMN_DENYLIST` entry, the `now()` stamp in the create functions and in the
-  `create-admin-account` skill's insert, and the seeds' values for it.
-- **Why:** it was kept one release because the old proxy reads it while the deploy is
-  rolling out; once the new code is live nothing needs it.
-- **Kind:** follow-up
-- **Waits on:** `3eb051012`

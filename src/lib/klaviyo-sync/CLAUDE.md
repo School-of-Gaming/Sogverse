@@ -87,7 +87,7 @@ parent, made once and never overwritten; a Klaviyo id is never two parents'.
   their events, which wait for it. A profile deleted or merged in Klaviyo by hand is
   answered this way.
 - **Nothing is backfilled; an unbound parent is filed when something needs the binding.**
-  A registered parent bound by nobody yet is filed for a profile sync, which binds them,
+  A parent bound by nobody yet is filed for a profile sync, which binds them,
   at three places: by the drain before each claim of events, for one with an event
   waiting; by their email marketing in Settings, which answers a retry meanwhile; and by
   the admin user page's read of their Klaviyo id. A quiet parent synced before the binding
