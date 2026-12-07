@@ -1,6 +1,6 @@
 ---
 name: prod-incident-investigation
-description: Investigate a production incident — the site was broken, errors, failed sign-ins in a past time window — with Vercel logs and the prod Supabase auth tables. Covers the current vercel logs runtime and requests sources, following one visitor through the CDN request log, the 32-day history limit, and where auth forensics live when the audit log is empty.
+description: Investigate a production incident — the site was broken, errors, failed sign-ins in a past time window — with Vercel logs and the prod Supabase auth tables. Covers the vercel logs runtime and requests sources, following one visitor through the CDN request log, the 32-day history limit, and where auth forensics live when the audit log is empty.
 ---
 
 # Investigating a prod incident (Vercel + Supabase logs)
@@ -22,9 +22,10 @@ every query fails "not linked". `--project` alone is not enough.
 There are two sources, and an incident usually needs both:
 
 - **`runtime`** (the default) — what the code logged: thrown errors, timeouts,
-  `console` output. Fields include `level`, `message`, `requestPath`, `requestId`,
-  `source` (`function` for a page or route, `middleware` for the proxy). It carries no
-  HTTP status.
+  `console` output. Fields include `level`, `message`, `requestPath` and `requestId`.
+  It carries no HTTP status. Don't filter on `source` to isolate the proxy: every
+  record here, pages included, logs as `function`, and `source:middleware` matched
+  nothing across the whole 32 days (checked 2026-12-07).
 
   ```bash
   vercel logs runtime --scope school-of-gaming --project sogverse --environment production \
@@ -36,7 +37,7 @@ There are two sources, and an incident usually needs both:
   `route`, `cacheResult`, `clientIpCountry` and `clientUserAgent`. This is the source
   that reconstructs what an individual visitor did around an incident: there is no user
   id, so match a visitor by user agent plus country inside a short window, then read
-  their requests in order.
+  their requests oldest first — the CLI prints newest first.
 
   ```bash
   vercel logs requests --scope school-of-gaming --project sogverse --environment production \
@@ -48,28 +49,31 @@ There are two sources, and an incident usually needs both:
   ```
 
   The two sources share `requestId`, so a runtime error leads to its request record with
-  `--query 'requestId:"<id>"'` on `requests`, and back.
+  `--query 'requestId:"<id>"'` on `requests`, and back. A `requestId` query still
+  searches only the `--since`/`--until` window, and a request record can be stamped up
+  to 300 s before its runtime error (below), so start the `requests` window at least
+  5 minutes before the runtime record or the join comes back empty.
 
-What the help text doesn't make obvious:
+Easy to get wrong:
 
 - **History reaches back 32 days, and one query spans at most 32 days.** Past either,
   the query is rejected outright ("timeRange cannot begin more than 32 days ago" /
   "cannot exceed 32 days"); an incident older than that is gone from the CLI.
-- **Without `--since`, the window is only the last 30 minutes**, and without `--limit`
+- **Without `--since`, the window is only the 30 minutes before `--until`** (or before
+  now), and without `--limit`
   only 100 records come back (max 10000). A query that returns nothing or a suspiciously
   round count has usually hit one of these, not a quiet site. The JSON ends with a
   `summary` line whose `pagination.hasMore` says whether records were cut off, and
   whose `next` continues with `--next <cursor>`.
-- **Keep only stdout lines starting with `{`** when parsing `--json`: stdout can carry
-  a non-JSON hint line between the records.
+- **Parse `--json` with `2>/dev/null` and keep only lines starting with `{`.** The CLI
+  prints its query context and next-page hints on stderr, and the Bash tool mixes
+  stderr into what it shows; a non-JSON line turned up among the records on
+  2026-12-04, though not in clean stdout on 2026-12-07.
 - **A request record is stamped when the request arrived, and on a streaming route its
   `httpStatus` is the status sent first.** A page or route that timed out after
   streaming began reads `200` in `requests`, stamped up to 300 s before the runtime
   error that reports the timeout (seen 2026-12-07 on `/api/mcp`). So `httpStatus >= 500`
   misses those failures — look for them in `runtime` with `level:error`.
-- `--query` on `runtime` also matches unquoted words against the message
-  (`--query 'requestPath:"/api/mcp" AND timeout'`); `requests` accepts field
-  expressions only.
 - **Browser-side auth calls Supabase directly and bypasses Vercel entirely.** Its
   failures surface as errors thrown inside the proxy/SSR page render (a GET page log),
   not as a failing API POST — so don't conclude "no error" because no POST failed.
