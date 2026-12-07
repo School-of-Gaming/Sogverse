@@ -1,8 +1,11 @@
 # After release
 
-Work that can only happen once a feature has reached production. The release commands
-(`/pr-dev-to-main`, `/hotfix-to-main`) read this file and list, in the PR, every item whose
-feature the release ships.
+Work that can only happen once a feature has reached production. It is `TODO.md` with one
+qualifier, that it cannot start before the release, so **an item is never urgent or
+time-dependent**: it can be done whenever someone gets to it, and work that would go stale
+if left does not belong here. The release commands (`/pr-dev-to-main`, `/hotfix-to-main`)
+read this file and list, in the PR, every item whose feature the release ships, as a
+pointer to what that release makes possible.
 
 - **An item is deleted once it is done**, never checked off: the record of what was done
   is git history and whatever the work produced.
@@ -13,8 +16,8 @@ feature the release ships.
   - **Why:** one line, why it waits for a release.
   - **Kind:** `check` (a read-only verification) or `follow-up` (a small branch to cut).
   - **Waits on:** a commit of the feature the item belongs to, which the release commands
-    test for: the item is due in a release when that commit is on `origin/dev` and not
-    yet on `origin/main`.
+    test for: a release makes the item possible when that commit is on `origin/dev` and
+    not yet on `origin/main`.
 
 ## Find the auth rows the deploy window left without a profile
 

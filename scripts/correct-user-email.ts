@@ -62,7 +62,9 @@
  * An address held by an auth user with **no profile** is not an account but a
  * leftover sign-in that never became one, holding no data. The report names
  * it, and `--apply` deletes it before the move — never adopts it, since its
- * identity may be a stranger's provider sign-in on that address.
+ * identity may be a stranger's provider sign-in on that address. The delete
+ * is one locked step that keeps a row which has become an account since the
+ * report, and the script then stops without writing anything.
  *
  * ## What it does not check
  *
@@ -77,6 +79,7 @@ import path from "path";
 import { createClient } from "@supabase/supabase-js";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 
+import { deletedLeftoverAuthUser } from "@/lib/auth-rows.contracts";
 import type { Database } from "@/types";
 
 // ---------------------------------------------------------------------------
@@ -265,12 +268,25 @@ async function main() {
   }
 
   if (conflictIsLeftover) {
+    // One locked step: the row is deleted only while it still has no profile,
+    // so an account created on it since the report is never cascaded away.
     console.log("--- deleting the leftover auth user ---");
-    const { error: deleteError } = await admin.auth.admin.deleteUser(conflict.id);
+    const { data, error: deleteError } = await admin.rpc(
+      "delete_leftover_auth_user_by_id",
+      { p_user_id: conflict.id },
+    );
     if (deleteError) {
       throw new Error(`leftover delete failed, nothing else written: ${deleteError.message}`);
     }
-    console.log(`  deleted         : ${conflict.id}\n`);
+    const deletedId = deletedLeftoverAuthUser.parse(data);
+    if (deletedId === null) {
+      throw new Error(
+        `REFUSING: auth user ${conflict.id} is no longer a leftover — it became an account,\n` +
+          "or was removed, since the report. Nothing was deleted and nothing was written.\n" +
+          "Re-run the report to see what holds the address now.",
+      );
+    }
+    console.log(`  deleted         : ${deletedId}\n`);
   }
 
   // Auth first: the only write that enforces uniqueness, so the only one that

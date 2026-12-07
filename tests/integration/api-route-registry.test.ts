@@ -662,7 +662,7 @@ const ROUTE_REGISTRY: Record<string, RouteEntry> = {
 
   "src/app/api/auth/register/route.ts": {
     adminClient:
-      "Auth Admin API (self-registration creates the auth user before any session exists, deleting a profile-less leftover auth user holding the address, and deleting the new one again when the account cannot be created), plus create_parent — granted to service_role alone because it grants the customer role and writes, in one transaction, the profile, the write-once registration marketing answer authenticated has no UPDATE grant on, the terms against their current versions, and the Klaviyo filing; plus the leftover delete, delete_leftover_auth_user, service_role only because it writes auth.users",
+      "Auth Admin API (self-registration creates the auth user before any session exists, and deletes the new one again when the account cannot be created), plus create_parent — granted to service_role alone because it grants the customer role and writes, in one transaction, the profile, the write-once registration marketing answer authenticated has no UPDATE grant on, the terms against their current versions, and the Klaviyo filing; plus delete_leftover_auth_user, which deletes a profile-less leftover auth user holding the address in one locked step, service_role only because it writes auth.users",
     handlers: {
       POST: {
         posture: {
@@ -1082,7 +1082,7 @@ const ROUTE_REGISTRY: Record<string, RouteEntry> = {
 
   "src/app/api/gedu/register/route.ts": {
     adminClient:
-      "Auth Admin API (self-registration creates the auth user before any session exists, deleting a profile-less leftover auth user holding the address through delete_leftover_auth_user, and deleting the new one again when the account cannot be created), plus create_gedu — service_role only because it grants the gedu role",
+      "Auth Admin API (self-registration creates the auth user before any session exists, and deletes the new one again when the account cannot be created), plus create_gedu — service_role only because it grants the gedu role; plus delete_leftover_auth_user, which deletes a profile-less leftover auth user holding the address in one locked step, service_role only because it writes auth.users",
     handlers: {
       POST: {
         posture: {

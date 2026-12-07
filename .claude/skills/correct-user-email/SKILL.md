@@ -61,7 +61,11 @@ it and carry on with the move; the script's report names it first. It is deleted
 adopted — setting a password on it or moving the account onto it would hand whatever
 identity it carries, possibly a stranger's Google sign-in on that address, to the account
 being corrected. `leftover_auth_user_for_email(<address>)` over psql answers whether the
-holder is one.
+holder is one. The delete goes through `delete_leftover_auth_user_by_id(<id>)`, never the
+Admin API: it checks for a profile and deletes under one lock, so a row that became an
+account since the lookup is kept rather than cascaded away. It returns NULL in that case,
+and the script then stops without writing anything; re-run the report to see what holds
+the address now.
 
 An address held by an **account** is the duplicate-account case, not a typo, and both the
 admin page and the script refuse it rather than guessing. Someone registered twice — once with the typo, once correctly — and the second

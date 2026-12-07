@@ -48,7 +48,7 @@ This gate is mandatory because the fix lands on `main`'s older codebase. A clean
    - **Title:** `Hotfix: <what it fixes/enables>`. Keep under 70 chars.
    - **Summary:** what the change does and why it can't wait for the next release, plus the cherry-picked `dev` hashes if any.
    - **Test plan:** CI green, plus 1-3 hand-verifiable items on prod after deploy.
-   - **After this deploys:** read `AFTER-RELEASE.md` on `origin/dev` and keep each item whose **Waits on** commit the hotfix ships — one of the `dev` commits it cherry-picks, or one where `git merge-base --is-ancestor <sha> hotfix/<slug>` succeeds and `git merge-base --is-ancestor <sha> origin/main` fails — as a checklist of its **What** line and kind. Omit the section when none is due.
+   - **After this deploys:** read `AFTER-RELEASE.md` on `origin/dev` and keep each item whose **Waits on** commit the hotfix ships — one of the `dev` commits it cherry-picks, or one where `git merge-base --is-ancestor <sha> hotfix/<slug>` succeeds and `git merge-base --is-ancestor <sha> origin/main` fails — as a checklist of its **What** line and kind. Omit the section when the hotfix ships none.
    - **Merge note:** merge as a **merge commit**, then merge `main` back into `dev` (Step 5).
 3. **Open it without asking** — `gh pr create --base main --head hotfix/<slug>`. Running this command *is* the instruction to open it, and a PR is cheap to edit or close, so a confirmation step buys nothing and costs a round trip. Show the drafted title + body alongside the returned URL rather than ahead of it; the user edits on GitHub, or tells you what to change and you push the edit with `gh pr edit`.
 

@@ -6,7 +6,7 @@
 -- Nothing makes a profile from an auth.users insert: section 1 inserts the
 -- auth rows, and section 2 inserts each account's profile and its role's
 -- extension row, as the create functions would. An auth user with no profile
--- is not an account, and section 1 holds two of those on purpose.
+-- is not an account, and section 1 holds some of those on purpose.
 -- =============================================================================
 
 -- All test users use this password: testpassword123

@@ -65,7 +65,8 @@ type AdminClient = ReturnType<typeof createAdminClient>;
  * request whose create it was: two submits race at the create, and the loser
  * is told the account exists. A failed create leaves the auth row in place,
  * since it is the person's own sign-in and the form can simply be sent again.
- * The session is kept only if it is the new account's.
+ * The session is minted only for the new account: a sign-in link generated
+ * for anybody else is never verified.
  *
  * The body says which account to create (`as`): the form the page showed,
  * which the person may have switched from the one the cookie asked for. Both
@@ -186,26 +187,22 @@ export async function POST(request: Request) {
   // The session, now that there is an account to hold it. Generating the link
   // sends nothing; verifying it on the request's cookie-bound client writes the
   // new session's cookies onto this response. The link is minted by address,
-  // so the session it opens is checked to be this account's before it is
-  // kept: one for anybody else is signed out again.
-  const session = await createClient();
+  // so the user it was minted for is checked to be this account before it is
+  // verified: a link for anybody else mints no session at all.
   const { data: link, error: linkError } = await admin.auth.admin.generateLink({
     type: "magiclink",
     email,
   });
   if (linkError) return signInFailed(userId, linkError);
-  const { data: verified, error: verifyError } = await session.auth.verifyOtp({
+  if (link.user.id !== userId) {
+    return signInFailed(userId, new Error(`the link was minted for ${link.user.id}`));
+  }
+  const session = await createClient();
+  const { error: verifyError } = await session.auth.verifyOtp({
     token_hash: link.properties.hashed_token,
     type: "magiclink",
   });
   if (verifyError) return signInFailed(userId, verifyError);
-  if (verified.user?.id !== userId) {
-    await session.auth.signOut({ scope: "local" });
-    return signInFailed(
-      userId,
-      new Error(`the link opened a session for ${verified.user?.id ?? "nobody"}`),
-    );
-  }
 
   const response = NextResponse.json({ ok: true });
   clearPendingSignUp(response);

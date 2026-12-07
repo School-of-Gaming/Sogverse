@@ -9,8 +9,8 @@ import { attributionCookie } from "../../mocks/attribution-cookie";
 // written (gone, given a profile, or unclean and then deleted), that the create
 // is handed the address checked so it re-checks the row under its lock, that
 // the account takes the row's own address, and that a session is minted only
-// after the create succeeded, only by the request whose create it was, and is
-// kept only if it is the new account's.
+// after the create succeeded, only by the request whose create it was, and
+// only for the new account.
 
 /** Every call to the outside world, in order, so ordering can be asserted. */
 const calls: string[] = [];
@@ -62,17 +62,12 @@ vi.mock("@/lib/supabase/admin", () => ({
 }));
 
 const mockVerifyOtp = vi.fn();
-const mockSessionSignOut = vi.fn();
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
     auth: {
       verifyOtp: (args: Record<string, unknown>) => {
         calls.push("verifyOtp");
         return mockVerifyOtp(args);
-      },
-      signOut: (args: Record<string, unknown>) => {
-        calls.push("signOut");
-        return mockSessionSignOut(args);
       },
     },
   }),
@@ -253,9 +248,8 @@ describe("POST /api/auth/sign-up", () => {
     mockCreateParent.mockResolvedValue({ data: null, error: null });
     mockCreateGedu.mockResolvedValue({ data: null, error: null });
     mockDeleteRow.mockResolvedValue({ data: USER_ID, error: null });
-    mockSessionSignOut.mockResolvedValue({ error: null });
     mockGenerateLink.mockResolvedValue({
-      data: { properties: { hashed_token: "hashed-token" } },
+      data: { properties: { hashed_token: "hashed-token" }, user: { id: USER_ID } },
       error: null,
     });
     mockVerifyOtp.mockResolvedValue({ data: { user: { id: USER_ID } }, error: null });
@@ -604,9 +598,12 @@ describe("POST /api/auth/sign-up", () => {
       expect(deferred).toHaveLength(1);
     });
 
-    it("signs out a session that is not the new account's, and answers 500 ACCOUNT_CREATED_SIGN_IN_FAILED", async () => {
-      mockVerifyOtp.mockResolvedValue({
-        data: { user: { id: "88888888-8888-4888-8888-888888888888" } },
+    it("mints no session from a link for anybody but the new account, and answers 500 ACCOUNT_CREATED_SIGN_IN_FAILED", async () => {
+      mockGenerateLink.mockResolvedValue({
+        data: {
+          properties: { hashed_token: "hashed-token" },
+          user: { id: "88888888-8888-4888-8888-888888888888" },
+        },
         error: null,
       });
       const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -616,9 +613,8 @@ describe("POST /api/auth/sign-up", () => {
 
       expect(response.status).toBe(500);
       expect((await response.json()).code).toBe("ACCOUNT_CREATED_SIGN_IN_FAILED");
-      expect(calls.slice(-2)).toEqual(["verifyOtp", "signOut"]);
-      // Only that session: no other session of anybody's is touched.
-      expect(mockSessionSignOut).toHaveBeenCalledWith({ scope: "local" });
+      expect(calls.at(-1)).toBe("generateLink");
+      expect(mockVerifyOtp).not.toHaveBeenCalled();
       expect(mockDeleteRow).not.toHaveBeenCalled();
       expectPendingCleared(response);
       expect(response.cookies.get("locale")).toBeUndefined();

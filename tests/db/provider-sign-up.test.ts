@@ -31,6 +31,11 @@ afterEach(async () => {
   for (const userId of createdUserIds) {
     await admin.auth.admin.deleteUser(userId);
   }
+  // A deleted parent profile files its own Klaviyo deletion, which nothing
+  // cascades away: the outbox has no foreign key to profiles.
+  if (createdUserIds.length > 0) {
+    await admin.from("klaviyo_profile_outbox").delete().in("customer_id", createdUserIds);
+  }
   createdUserIds.length = 0;
 });
 
@@ -150,7 +155,6 @@ describe("create_parent without an expected address", () => {
 
     expect(error).toBeNull();
     expect((await profileOf(id))?.role).toBe("customer");
-    await admin.from("klaviyo_profile_outbox").delete().eq("customer_id", id);
   });
 });
 

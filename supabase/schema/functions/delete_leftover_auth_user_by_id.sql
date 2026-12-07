@@ -26,7 +26,7 @@ $$;
 -- Name: FUNCTION delete_leftover_auth_user_by_id(p_user_id uuid); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.delete_leftover_auth_user_by_id(p_user_id uuid) IS 'Deletes this auth user when it has no profile — a leftover of a sign-up that never became an account — and returns its id; returns NULL, deleting nothing, when the user is gone or has a profile. The check and the delete are one locked step, so an account created on the row meanwhile is never cascaded away. For the provider sign-up, which deletes the row it found unusable. Its boundary is a write to auth.users, which no API role can touch, so service_role only.';
+COMMENT ON FUNCTION public.delete_leftover_auth_user_by_id(p_user_id uuid) IS 'Deletes this auth user when it has no profile — a leftover of a sign-up that never became an account — and returns its id; returns NULL, deleting nothing, when the user is gone or has a profile. The check and the delete are one locked step, so an account created on the row meanwhile is never cascaded away. For the provider sign-up, which deletes the row it found unusable, and for an operator deleting a leftover found by leftover_auth_user_for_email (the email-correction script, an erasure). Its boundary is a write to auth.users, which no API role can touch, so service_role only.';
 
 
 --

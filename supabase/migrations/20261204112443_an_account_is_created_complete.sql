@@ -14,9 +14,11 @@
 -- 1. The trigger on auth.users and handle_new_user() are dropped.
 -- 2. create_parent, create_gedu (register_gedu, now an insert) and create_gamer
 --    (now an insert) write the profile and the role's own rows atomically.
--- 3. auth_user_sign_up_state and leftover_auth_user_for_email let the sign-up
---    routes read the auth row they are about to build an account on, and
---    delete_leftover_auth_user and its by-id twin delete a profile-less one
+-- 3. auth_user_sign_up_state lets the sign-up routes read the auth row they
+--    are about to build an account on, and leftover_auth_user_for_email is an
+--    operator lookup of a profile-less row holding an address, for the
+--    email-correction script, the skills and the rich seed.
+--    delete_leftover_auth_user and its by-id twin delete a profile-less row
 --    in one locked step. A provider sign-up's create holds its row to the
 --    same clean rule under a lock.
 -- 4. The profiles that still owe their registration are deleted. Their auth
@@ -450,7 +452,7 @@ BEGIN
 END;
 $$;
 
-COMMENT ON FUNCTION public.delete_leftover_auth_user_by_id(uuid) IS 'Deletes this auth user when it has no profile — a leftover of a sign-up that never became an account — and returns its id; returns NULL, deleting nothing, when the user is gone or has a profile. The check and the delete are one locked step, so an account created on the row meanwhile is never cascaded away. For the provider sign-up, which deletes the row it found unusable. Its boundary is a write to auth.users, which no API role can touch, so service_role only.';
+COMMENT ON FUNCTION public.delete_leftover_auth_user_by_id(uuid) IS 'Deletes this auth user when it has no profile — a leftover of a sign-up that never became an account — and returns its id; returns NULL, deleting nothing, when the user is gone or has a profile. The check and the delete are one locked step, so an account created on the row meanwhile is never cascaded away. For the provider sign-up, which deletes the row it found unusable, and for an operator deleting a leftover found by leftover_auth_user_for_email (the email-correction script, an erasure). Its boundary is a write to auth.users, which no API role can touch, so service_role only.';
 
 REVOKE ALL ON FUNCTION public.delete_leftover_auth_user_by_id(uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.delete_leftover_auth_user_by_id(uuid) TO service_role;
