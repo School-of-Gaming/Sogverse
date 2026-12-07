@@ -10,7 +10,6 @@ CREATE FUNCTION public.enqueue_klaviyo_parents_of_location(p_location_id uuid) R
     SELECT p.id
       FROM public.profiles p
      WHERE p.home_location_id = p_location_id
-       AND p.registration_completed_at IS NOT NULL
     UNION
     SELECT part.customer_id
       FROM public.products pr

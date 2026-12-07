@@ -588,7 +588,6 @@ export async function createTestAccount(options: {
           first_name: firstName,
           last_name: lastName,
           locale,
-          registration_completed_at: (await dbNow()).toISOString(),
         });
     }
   })();

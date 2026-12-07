@@ -290,14 +290,11 @@ describe("the Klaviyo sync", () => {
 
     it("files nothing for a write that changes nothing the snapshot reads", async () => {
       await clearProfiles([TEST_IDS.CUSTOMER]);
-      const { data: before } = await admin.from("profiles").select("first_name, registration_completed_at").eq("id", TEST_IDS.CUSTOMER).single();
-      // The same name again, and the bookkeeping stamp.
+      const { data: before } = await admin.from("profiles").select("first_name").eq("id", TEST_IDS.CUSTOMER).single();
+      // The same name again, which still moves updated_at.
       await admin
         .from("profiles")
-        .update({
-          first_name: before?.first_name ?? "",
-          registration_completed_at: before?.registration_completed_at ?? null,
-        })
+        .update({ first_name: before?.first_name ?? "" })
         .eq("id", TEST_IDS.CUSTOMER);
       expect(await profileRow(TEST_IDS.CUSTOMER)).toBeNull();
     });

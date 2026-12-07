@@ -260,9 +260,9 @@ DECLARE
 BEGIN
   INSERT INTO public.profiles (
     id, email, role, first_name, last_name, locale, spoken_languages,
-    email_verified_at, registration_completed_at
+    email_verified_at
   ) VALUES (
-    v_id, p_email, 'admin', p_first, p_last, p_locale, p_languages, now(), now()
+    v_id, p_email, 'admin', p_first, p_last, p_locale, p_languages, now()
   );
   RETURN v_id;
 END;

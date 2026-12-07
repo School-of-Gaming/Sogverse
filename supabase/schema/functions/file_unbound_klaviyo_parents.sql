@@ -16,7 +16,6 @@ BEGIN
     FROM public.profiles p
    WHERE p.id = ANY (p_customer_ids)
      AND p.role = 'customer'::public.user_role
-     AND p.registration_completed_at IS NOT NULL
      AND NOT EXISTS (SELECT 1
                        FROM public.klaviyo_profile_links l
                       WHERE l.customer_id = p.id)

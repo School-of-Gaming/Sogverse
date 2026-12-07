@@ -3250,7 +3250,6 @@ export type Database = {
           last_name: string
           locale: string
           phone: string | null
-          registration_completed_at: string | null
           registration_marketing_consent: boolean | null
           role: Database["public"]["Enums"]["user_role"]
           signup_intent_id: string | null
@@ -3274,7 +3273,6 @@ export type Database = {
           last_name?: string
           locale: string
           phone?: string | null
-          registration_completed_at?: string | null
           registration_marketing_consent?: boolean | null
           role?: Database["public"]["Enums"]["user_role"]
           signup_intent_id?: string | null
@@ -3298,7 +3296,6 @@ export type Database = {
           last_name?: string
           locale?: string
           phone?: string | null
-          registration_completed_at?: string | null
           registration_marketing_consent?: boolean | null
           role?: Database["public"]["Enums"]["user_role"]
           signup_intent_id?: string | null
@@ -4515,7 +4512,6 @@ export type Database = {
           qualifications:
             | Database["public"]["Enums"]["gedu_qualification"][]
             | null
-          registration_completed_at: string | null
           registration_marketing_consent: boolean | null
           role: Database["public"]["Enums"]["user_role"] | null
           signup_intent_id: string | null
@@ -4546,7 +4542,6 @@ export type Database = {
           locale?: string | null
           phone?: string | null
           qualifications?: never
-          registration_completed_at?: string | null
           registration_marketing_consent?: boolean | null
           role?: Database["public"]["Enums"]["user_role"] | null
           signup_intent_id?: string | null
@@ -4577,7 +4572,6 @@ export type Database = {
           locale?: string | null
           phone?: string | null
           qualifications?: never
-          registration_completed_at?: string | null
           registration_marketing_consent?: boolean | null
           role?: Database["public"]["Enums"]["user_role"] | null
           signup_intent_id?: string | null
@@ -5422,7 +5416,6 @@ export type Database = {
           last_name: string
           locale: string
           phone: string | null
-          registration_completed_at: string | null
           registration_marketing_consent: boolean | null
           role: Database["public"]["Enums"]["user_role"]
           signup_intent_id: string | null
@@ -5461,7 +5454,6 @@ export type Database = {
           last_name: string
           locale: string
           phone: string | null
-          registration_completed_at: string | null
           registration_marketing_consent: boolean | null
           role: Database["public"]["Enums"]["user_role"]
           signup_intent_id: string | null

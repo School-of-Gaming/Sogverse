@@ -4,7 +4,6 @@ import type { Database } from "@/types/database.types";
 import {
   createAdminTestClient,
   createAuthenticatedClient,
-  dbInterval,
   uniqueSuffix,
 } from "./helpers";
 import { TEST_IDS, TEST_CREDENTIALS } from "./constants";
@@ -89,30 +88,25 @@ describe("gedu registration + certification RPCs", () => {
       });
     }
 
-    it("stamps the account registered, stores its attribution, and leaves a password account's address unverified", async () => {
+    it("stores its attribution, and leaves a password account's address unverified", async () => {
       const id = await authUser("stamp");
       otherUserIds.push(id);
 
-      const { result, notBefore, notAfter } = await dbInterval(async () =>
-        // A whole tag, '' for the parts the link did not carry.
-        create(id, {
-          p_utm_source: "",
-          p_utm_medium: "",
-          p_utm_campaign: "gedu-recruiting",
-          p_utm_content: "",
-          p_utm_term: "",
-        }),
-      );
+      // A whole tag, '' for the parts the link did not carry.
+      const result = await create(id, {
+        p_utm_source: "",
+        p_utm_medium: "",
+        p_utm_campaign: "gedu-recruiting",
+        p_utm_content: "",
+        p_utm_term: "",
+      });
       expect(result.error).toBeNull();
 
       const { data } = await admin
         .from("profiles")
-        .select("registration_completed_at, utm_campaign, utm_source, email_verified_at")
+        .select("utm_campaign, utm_source, email_verified_at")
         .eq("id", id)
         .single();
-      const stampedAt = new Date(data!.registration_completed_at!).getTime();
-      expect(stampedAt).toBeGreaterThanOrEqual(notBefore.getTime());
-      expect(stampedAt).toBeLessThanOrEqual(notAfter.getTime());
       expect(data).toMatchObject({
         utm_campaign: "gedu-recruiting",
         utm_source: "",
