@@ -38,6 +38,8 @@ describe("create_parent", () => {
     }
     if (createdUserIds.length > 0) {
       await admin.from("klaviyo_profile_outbox").delete().in("customer_id", createdUserIds);
+      // A binding outlives its parent by design, so the test removes its own.
+      await admin.from("klaviyo_profile_links").delete().in("customer_id", createdUserIds);
     }
     createdUserIds.length = 0;
   });
@@ -162,12 +164,52 @@ describe("create_parent", () => {
     });
   });
 
+  it("stores five '' for a consenting visitor who arrived with no tag", async () => {
+    // The sign-up routes send all five under marketing consent, '' for each
+    // part the visit did not carry: a tag was captured, with nothing on it.
+    const { id } = await authUser("untagged");
+
+    const { error } = await create(id, {
+      p_utm_source: "",
+      p_utm_medium: "",
+      p_utm_campaign: "",
+      p_utm_content: "",
+      p_utm_term: "",
+    });
+    expect(error).toBeNull();
+
+    expect(await profileOf(id)).toMatchObject({
+      utm_source: "",
+      utm_medium: "",
+      utm_campaign: "",
+      utm_content: "",
+      utm_term: "",
+    });
+  });
+
+  it("refuses part of a tag, never completing it, writing nothing", async () => {
+    // Every caller sends all five parts or none, so a partial tag is a bug
+    // to hear about. 23514 = check_violation (profiles_utm_whole_or_absent).
+    const { id } = await authUser("partial-utm");
+
+    const { error } = await create(id, { p_utm_campaign: "lynx-summer-a" });
+
+    expect(error?.code).toBe("23514");
+    expect(await profileOf(id)).toBeNull();
+  });
+
   it("refuses a malformed attribution loudly, writing nothing", async () => {
     // The sign-up route sanitises; the CHECKs are the backstop, and a value
-    // reaching them is a bug to hear about rather than one to store as NULL.
+    // reaching them is a bug to hear about rather than one to store as ''.
     const { id } = await authUser("bad-utm");
 
-    const { error } = await create(id, { p_utm_campaign: "=SUM(A1)" });
+    const { error } = await create(id, {
+      p_utm_source: "",
+      p_utm_medium: "",
+      p_utm_campaign: "=SUM(A1)",
+      p_utm_content: "",
+      p_utm_term: "",
+    });
 
     // 23514 = check_violation.
     expect(error?.code).toBe("23514");
@@ -287,7 +329,7 @@ describe("create_parent", () => {
       return data;
     }
 
-    it("files the parent once and their account opening once, ready to claim at once", async () => {
+    it("files the parent once and their account opening once, claimable once the profile sync binds them", async () => {
       const { id } = await authUser("klaviyo");
       expect(
         (await create(id, { p_consent_document_slugs: [...REGISTRATION_CONSENT_DOCUMENTS] })).error,
@@ -296,10 +338,21 @@ describe("create_parent", () => {
       expect(await outboxRows(id)).toHaveLength(1);
       expect(await openings(id)).toHaveLength(1);
 
-      const claimed = await admin.rpc("claim_klaviyo_event_jobs", {
-        p_limit: 10,
-        p_customer_ids: [id],
+      const claim = () =>
+        admin.rpc("claim_klaviyo_event_jobs", { p_limit: 10, p_customer_ids: [id] });
+      // Filed and not yet bound: the opening waits for the profile sync.
+      expect((await claim()).data).toEqual([]);
+
+      // The profile sync binds them — nothing refuses a parent created
+      // complete — and finishes their row.
+      const bound = await admin.rpc("bind_klaviyo_profile", {
+        p_customer_id: id,
+        p_klaviyo_profile_id: `klaviyo-${uniqueSuffix()}`,
       });
+      expect(bound.error).toBeNull();
+      await admin.from("klaviyo_profile_outbox").delete().eq("customer_id", id);
+
+      const claimed = await claim();
       expect(claimed.error).toBeNull();
       expect(claimed.data).toEqual([
         expect.objectContaining({ kind: "account_created", customer_id: id }),
@@ -501,17 +554,24 @@ describe("the profiles columns written at creation", () => {
     );
   });
 
+  /** A whole tag whose only part is the campaign. */
+  const TAG = {
+    utm_source: "",
+    utm_medium: "",
+    utm_campaign: "lynx-summer-a",
+    utm_content: "",
+    utm_term: "",
+  };
+  const NO_TAG = {
+    utm_source: null,
+    utm_medium: null,
+    utm_campaign: null,
+    utm_content: null,
+    utm_term: null,
+  };
+
   afterEach(async () => {
-    await admin
-      .from("profiles")
-      .update({
-        utm_source: null,
-        utm_medium: null,
-        utm_campaign: null,
-        utm_content: null,
-        utm_term: null,
-      })
-      .eq("id", TEST_IDS.CUSTOMER);
+    await admin.from("profiles").update(NO_TAG).eq("id", TEST_IDS.CUSTOMER);
   });
 
   async function storedOf(userId: string) {
@@ -561,48 +621,72 @@ describe("the profiles columns written at creation", () => {
       .eq("id", TEST_IDS.CUSTOMER);
     expect(term.error?.code).toBe("42501");
 
-    expect(await storedOf(TEST_IDS.CUSTOMER)).toMatchObject({
-      utm_source: null,
-      utm_medium: null,
-      utm_campaign: null,
-      utm_content: null,
-      utm_term: null,
-    });
+    expect(await storedOf(TEST_IDS.CUSTOMER)).toMatchObject(NO_TAG);
   });
 
   it("a parent can read their attribution but not clear it", async () => {
-    await admin
-      .from("profiles")
-      .update({ utm_campaign: "lynx-summer-a" })
-      .eq("id", TEST_IDS.CUSTOMER);
+    await admin.from("profiles").update(TAG).eq("id", TEST_IDS.CUSTOMER);
 
     const { data, error: readError } = await customerClient
       .from("profiles")
-      .select("utm_campaign")
+      .select("utm_source,utm_medium,utm_campaign,utm_content,utm_term")
       .eq("id", TEST_IDS.CUSTOMER)
       .single();
     expect(readError).toBeNull();
-    expect(data!.utm_campaign).toBe("lynx-summer-a");
+    expect(data).toEqual(TAG);
 
     const { error } = await customerClient
       .from("profiles")
-      .update({ utm_campaign: null })
+      .update(NO_TAG)
       .eq("id", TEST_IDS.CUSTOMER);
     expect(error?.code).toBe("42501");
-    expect((await storedOf(TEST_IDS.CUSTOMER)).utm_campaign).toBe("lynx-summer-a");
+    expect(await storedOf(TEST_IDS.CUSTOMER)).toMatchObject(TAG);
+  });
+
+  it("holds the five together: whole or absent, never part of a tag", async () => {
+    // 23514 = check_violation. A service-role write is the only one that can
+    // reach the columns, and profiles_utm_whole_or_absent refuses it a part.
+    const partial = await admin
+      .from("profiles")
+      .update({ utm_campaign: "lynx-summer-a" })
+      .eq("id", TEST_IDS.CUSTOMER);
+    expect(partial.error?.code).toBe("23514");
+
+    await admin.from("profiles").update(TAG).eq("id", TEST_IDS.CUSTOMER);
+    const cleared = await admin
+      .from("profiles")
+      .update({ utm_term: null })
+      .eq("id", TEST_IDS.CUSTOMER);
+    expect(cleared.error?.code).toBe("23514");
+    expect(await storedOf(TEST_IDS.CUSTOMER)).toMatchObject(TAG);
+
+    // Five '' is a tag: captured, with no part on the link.
+    const untagged = await admin
+      .from("profiles")
+      .update({ ...TAG, utm_campaign: "" })
+      .eq("id", TEST_IDS.CUSTOMER);
+    expect(untagged.error).toBeNull();
   });
 
   it("the attribution CHECKs hold a service-role write", async () => {
     // 23514 = check_violation: a formula lead, one hiding behind a space, a
-    // control character and an over-length value.
-    for (const value of ["=SUM(A1)", " =SUM(A1)", "lynx" + String.fromCharCode(10) + "summer", "a".repeat(201)]) {
+    // control character, an over-length value, and a part of nothing but
+    // spaces, which is not '' in disguise. Each write is a whole tag, so the
+    // format CHECK is what refuses it.
+    for (const value of [
+      "=SUM(A1)",
+      " =SUM(A1)",
+      "lynx" + String.fromCharCode(10) + "summer",
+      "a".repeat(201),
+      "   ",
+    ]) {
       const { error } = await admin
         .from("profiles")
-        .update({ utm_campaign: value })
+        .update({ ...TAG, utm_campaign: value })
         .eq("id", TEST_IDS.CUSTOMER);
       expect(error?.code).toBe("23514");
     }
-    expect((await storedOf(TEST_IDS.CUSTOMER)).utm_campaign).toBeNull();
+    expect(await storedOf(TEST_IDS.CUSTOMER)).toMatchObject(NO_TAG);
   });
 
   it("a parent can neither clear nor set registration_completed_at", async () => {

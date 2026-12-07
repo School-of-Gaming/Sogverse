@@ -79,7 +79,10 @@ export const klaviyoParentSnapshot = z.object({
     email_verified_at: z.string().nullable(),
     home_location: homeLocation.nullable(),
   }),
-  /** Write-once: what the account was opened from and under. */
+  /**
+   * Write-once: what the account was opened from and under. The five `utm_*`
+   * are one tag, all null or all strings (`src/lib/utm.ts`).
+   */
   attribution: z.object({
     utm_source: z.string().nullable(),
     utm_medium: z.string().nullable(),
@@ -136,8 +139,9 @@ const seatHolderFacts = {
 };
 
 /**
- * The UTM tag of the visit that led to the booking or the waitlist join,
- * written on the seat only under marketing cookie consent.
+ * The UTM tag of the visit that led to the booking or the waitlist join, as
+ * the booking stores it: all five null when none was captured (no marketing
+ * cookie consent, or no booking), all five strings when one was.
  */
 const bookingUtmFacts = {
   utm_source: z.string().nullable(),

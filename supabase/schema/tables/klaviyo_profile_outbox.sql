@@ -9,6 +9,7 @@ CREATE TABLE public.klaviyo_profile_outbox (
     leased_until timestamp with time zone,
     attempts integer DEFAULT 0 NOT NULL,
     last_error text,
+    consent_carry_owed boolean DEFAULT false NOT NULL,
     CONSTRAINT klaviyo_profile_outbox_attempts_nonnegative CHECK ((attempts >= 0)),
     CONSTRAINT klaviyo_profile_outbox_seq_positive CHECK ((seq >= 1))
 );
@@ -18,7 +19,7 @@ CREATE TABLE public.klaviyo_profile_outbox (
 -- Name: TABLE klaviyo_profile_outbox; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON TABLE public.klaviyo_profile_outbox IS 'Parents whose Klaviyo profile has something not yet told: one row per parent, filed by enqueue_klaviyo_profiles from triggers on every table the Klaviyo snapshot reads, and deleted by finish_klaviyo_profile_job once a sync has told everything up to the row''s seq. NO foreign key to profiles, on purpose: a deleted parent stays filed, the snapshot then returns nothing for them, and the sync deletes their Klaviyo profile (found by its external id, the profile id). The sync route works it through claim_klaviyo_profile_jobs, which leases rows, because no lock can be held across the HTTP calls a sync makes. A row whose sync has failed 12 times in a row stays, with next_attempt_at at infinity, until the parent changes again. Service role only; RLS on with no policy.';
+COMMENT ON TABLE public.klaviyo_profile_outbox IS 'Parents whose Klaviyo profile has something not yet told: one row per parent, filed by enqueue_klaviyo_profiles from triggers on every table the Klaviyo snapshot reads, and deleted by finish_klaviyo_profile_job once a sync has told everything up to the row''s seq and owes no consent carry. NO foreign key to profiles, on purpose: a deleted parent stays filed, the snapshot then returns nothing for them, and the sync deletes their Klaviyo profile by the id klaviyo_profile_links keeps for them. The sync route works it through claim_klaviyo_profile_jobs, which leases rows, because no lock can be held across the HTTP calls a sync makes. A row whose sync has failed 12 times in a row stays, with next_attempt_at at infinity, until the parent changes again. While a parent has a row here, in any state, claim_klaviyo_event_jobs holds their events back. Service role only; RLS on with no policy.';
 
 
 --
@@ -61,6 +62,13 @@ COMMENT ON COLUMN public.klaviyo_profile_outbox.attempts IS 'Claims since the la
 --
 
 COMMENT ON COLUMN public.klaviyo_profile_outbox.last_error IS 'What the last failed sync reported, kept for whoever investigates a stuck row.';
+
+
+--
+-- Name: COLUMN klaviyo_profile_outbox.consent_carry_owed; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.klaviyo_profile_outbox.consent_carry_owed IS 'Whether the parent''s Klaviyo profile owes the address it holds a subscription. Klaviyo keeps email consent with the address, so a subscribed profile moved to a new address is left never subscribed there. The profile sync sets this through record_klaviyo_consent_carry when it finds the profile subscribed at another address than the parent''s, before it moves the address; from then on every sync of the row reads the profile''s standing after its write and subscribes the address it now holds unless that address is subscribed already, unsubscribed or suppressed, and clears this through settle_klaviyo_consent_carry once it has. A parent who changes address again before then is carried to the latest one, since every sync writes the address the parent has now. A failed sync, its backoff, parking and a fresh filing leave it owed; finish_klaviyo_profile_job keeps the row while it is owed, so the row is never finished with the carry undone. A sync that deletes the parent''s Klaviyo profile, the parent being gone, settles it unsent.';
 
 
 --

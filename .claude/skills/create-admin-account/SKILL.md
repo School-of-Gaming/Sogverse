@@ -16,11 +16,14 @@ the `remote-supabase` skill):
    only: no profile exists yet, and an auth user without one is not an account — the app
    treats it as a sign-up that never finished.
 2. Over psql, the profile, in the same session as the check that it is missing:
-   `INSERT INTO public.profiles (id, email, role, first_name, last_name, locale)
-   SELECT id, email, 'admin', '<First>', '<Last>', '<locale>' FROM auth.users WHERE id = '<uuid>'`.
+   `INSERT INTO public.profiles (id, email, role, first_name, last_name, locale, registration_completed_at)
+   SELECT id, email, 'admin', '<First>', '<Last>', '<locale>', now() FROM auth.users WHERE id = '<uuid>'`.
    The address comes from `auth.users`, so the two halves start identical. The locale is
    one the app ships (`src/lib/constants/locales.ts`, e.g. `fi`): the language the admin
    reads the app and their mail in, and the column's CHECK refuses a malformed one.
+   `registration_completed_at` is stamped as every create function stamps it: a NULL
+   there reads as an account that never finished signing up, to anything still reading
+   the column.
    There is **no `admin_profiles` extension table** and no `customer_profiles` row — an
    admin is a bare `profiles` row. (Two legacy staging admins still carry a stale
    `customer_profiles` row; that is drift, not the pattern.)
@@ -40,7 +43,8 @@ the `remote-supabase` skill):
   Neither `""` nor `" "` authenticates, so the account is unusable-by-password as
   intended.
 
-**Verify:** `SELECT p.role, p.email = u.email AS same_address, p.locale FROM public.profiles p
-JOIN auth.users u ON u.id = p.id WHERE p.id = '<uuid>'` returns `admin`, `true` and the
-locale you set, and `SELECT 1 FROM public.customer_profiles WHERE user_id = '<uuid>'`
+**Verify:** `SELECT p.role, p.email = u.email AS same_address, p.locale,
+p.registration_completed_at IS NOT NULL AS stamped FROM public.profiles p
+JOIN auth.users u ON u.id = p.id WHERE p.id = '<uuid>'` returns `admin`, `true`, the
+locale you set and `true`, and `SELECT 1 FROM public.customer_profiles WHERE user_id = '<uuid>'`
 returns nothing.

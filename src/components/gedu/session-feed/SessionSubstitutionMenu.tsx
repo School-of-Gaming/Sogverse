@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
+import { CardMenu } from "@/components/ui/card-menu";
 import {
   useLockExplanation,
   type LockExplanation,
@@ -9,7 +10,6 @@ import {
 import {
   substitutionRequestFailureKey,
 } from "@/services/session-substitution/session-substitution.refusals";
-import { SessionCardMenu } from "./SessionCardMenu";
 import {
   SessionSubstitutionRequestDialog,
   type SessionSubstitutionRequestDraft,
@@ -19,9 +19,9 @@ import {
  * The gedu's own row in the card's overflow menu: **"I need a substitute"**, and
  * the dialog behind it.
  *
- * The menu itself is `SessionCardMenu`, shared with the admin card — this is
- * the one item a gedu's own session carries, plus the form it opens and the
- * committing state that form needs.
+ * The menu itself is the shared card menu, the same one the admin card draws —
+ * this is the one item a gedu's own session carries, plus the form it opens and
+ * the committing state that form needs.
  *
  * **The row and the dialog it opens say different things on purpose.** The row
  * names what the gedu is asking for — a substitute — and never says "cancel",
@@ -87,13 +87,13 @@ function LockedSubstitutionMenu({ lock }: { lock: LockExplanation }) {
   const explanation = useLockExplanation(lock);
   return (
     <>
-      <SessionCardMenu
+      <CardMenu
         label={t("substitutionMenuLabel")}
         items={[
           {
             key: MENU_ITEM_KEY,
             label: t("substitutionRequestAction"),
-            lockedHint: lock.lockedHint,
+            locked: { hint: lock.lockedHint },
             onSelect: explanation.open,
           },
         ]}
@@ -162,7 +162,7 @@ function FilingSubstitutionMenu({
     // a dialog mounted inside would hand every arrow key typed at the form to
     // the menu's own key handler.
     <>
-      <SessionCardMenu
+      <CardMenu
         label={t("substitutionMenuLabel")}
         items={items}
         // The row that opened the dialog went with the panel, so the menu is

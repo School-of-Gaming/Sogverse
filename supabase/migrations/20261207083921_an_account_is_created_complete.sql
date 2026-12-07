@@ -21,14 +21,14 @@
 --    delete_leftover_auth_user and its by-id twin delete a profile-less row
 --    in one locked step. A provider sign-up's create holds its row to the
 --    same clean rule under a lock.
--- 4. The profiles that still owe their registration are deleted. Their auth
---    rows stay behind as leftovers, which a sign-up can build on.
--- 5. The Klaviyo event claim no longer waits on an owed registration, since a
---    parent's profile and terms now commit together.
--- 6. The comments that named the trigger name the create functions instead.
+-- 4. Binding a parent to their Klaviyo profile no longer refuses one owing
+--    their registration, since a parent's profile and terms now commit
+--    together; the owes-registration check goes with it.
+-- 5. The comments that named the trigger name the create functions instead.
 --
--- registration_completed_at stays for now and every create function stamps it,
--- because code reading it may still be serving while this deploys.
+-- No account data is changed. registration_completed_at stays for now and every
+-- create function stamps it, because code reading it may still be serving while
+-- this deploys.
 
 -- ---------------------------------------------------------------------------
 -- 1. No profile is made by the auth server's insert
@@ -90,9 +90,9 @@ BEGIN
   -- The names are trimmed of whitespace of every kind, which the profiles
   -- CHECKs refuse at either edge. The attribution and the signup intent are
   -- stored as given: the caller sanitised them, and the CHECKs refuse
-  -- anything malformed. A home location that is not a row is stored as NULL
-  -- rather than failing the account, since the field is optional and
-  -- re-pickable. The address counts as verified when an identity provider
+  -- anything malformed, part of a UTM tag included. A home location that is
+  -- not a row is stored as NULL rather than failing the account, since the
+  -- field is optional and re-pickable. The address counts as verified when an identity provider
   -- that created or joined this auth user reports that same address verified.
   INSERT INTO public.profiles (
     id, email, role, first_name, last_name, locale, phone, home_location_id,
@@ -128,7 +128,7 @@ BEGIN
 END;
 $_$;
 
-COMMENT ON FUNCTION public.create_parent(uuid, text, text, text, text, uuid, boolean, text, text, text, text, text, text, uuid, text[], text) IS 'Creates a parent account on an auth user that has no profile yet: the customer profile, its customer_profiles row, the named terms at their current versions (through record_account_consents, which files account_created) and the parent''s filing in the Klaviyo profile outbox, in one transaction. Its boundary is an atomic write across grant-locked tables, and it grants a role, so service_role only. The address is read from auth.users (raises no_data_found when the row is missing); email_verified_at is stamped when an identity of another provider than email on that user reports the same address verified. Names are trimmed, an empty phone is NULL, a home location that is not a row is NULL, the attribution and signup intent are stored as given (the profiles CHECKs refuse a malformed one), and a malformed locale is refused (invalid_parameter_value). p_expected_email is the provider sign-up''s: when given, the auth row is locked and held to it by lock_clean_sign_up_row first (P0035 SIGN_UP_ROW_NOT_CLEAN), so the row checked is the row the account is created on; a password registration passes none, since its row holds a password by design. registration_completed_at is stamped now. A second call for one user fails on the primary key (23505).';
+COMMENT ON FUNCTION public.create_parent(uuid, text, text, text, text, uuid, boolean, text, text, text, text, text, text, uuid, text[], text) IS 'Creates a parent account on an auth user that has no profile yet: the customer profile, its customer_profiles row, the named terms at their current versions (through record_account_consents, which files account_created) and the parent''s filing in the Klaviyo profile outbox, in one transaction. Its boundary is an atomic write across grant-locked tables, and it grants a role, so service_role only. The address is read from auth.users (raises no_data_found when the row is missing); email_verified_at is stamped when an identity of another provider than email on that user reports the same address verified. Names are trimmed, an empty phone is NULL, a home location that is not a row is NULL, the attribution and signup intent are stored as given (the profiles CHECKs refuse a malformed one, and a UTM tag that is not whole), and a malformed locale is refused (invalid_parameter_value). p_expected_email is the provider sign-up''s: when given, the auth row is locked and held to it by lock_clean_sign_up_row first (P0035 SIGN_UP_ROW_NOT_CLEAN), so the row checked is the row the account is created on; a password registration passes none, since its row holds a password by design. registration_completed_at is stamped now. A second call for one user fails on the primary key (23505).';
 
 REVOKE ALL ON FUNCTION public.create_parent(uuid, text, text, text, text, uuid, boolean, text, text, text, text, text, text, uuid, text[], text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.create_parent(uuid, text, text, text, text, uuid, boolean, text, text, text, text, text, text, uuid, text[], text) TO service_role;
@@ -196,7 +196,8 @@ BEGIN
   -- phone stays NULL rather than tripping the profiles.phone CHECK. The locale
   -- is not optional, so it is stored as it is and the CHECK holds its shape.
   -- The names are trimmed of whitespace of every kind, which the profiles
-  -- CHECKs refuse at either edge. The attribution is stored as given.
+  -- CHECKs refuse at either edge. The attribution is stored as given, whole
+  -- or absent as create_parent's is.
   INSERT INTO public.profiles (
     id, email, role, first_name, last_name, locale, phone, spoken_languages,
     email_verified_at,
@@ -482,93 +483,48 @@ REVOKE ALL ON FUNCTION public.delete_leftover_auth_user(text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.delete_leftover_auth_user(text) TO service_role;
 
 -- ---------------------------------------------------------------------------
--- 4. The profiles still owing their registration go
+-- 4. Klaviyo: binding a parent no longer asks about a registration stamp
 -- ---------------------------------------------------------------------------
 --
--- Each is a Google sign-in that never finished: a customer row and its
--- customer_profiles row, with nothing else pointing at it. The block refuses
--- to delete anything else. Their auth rows stay, as leftovers. The profile
--- delete trigger files each in the Klaviyo profile outbox; none was ever
--- synced, since an owing parent has no snapshot, so those rows go too.
+-- A parent's profile and terms commit together, so no parent the snapshot
+-- answers for can owe a registration, and the snapshot is what the profile
+-- sync binds from. The event claim already waits on the binding alone, so
+-- only its comment changes.
 
-DO $$
+CREATE OR REPLACE FUNCTION public.bind_klaviyo_profile(p_customer_id uuid, p_klaviyo_profile_id text)
+RETURNS text
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
 DECLARE
-  v_ids uuid[];
-  v_fk record;
-  v_referenced boolean;
+  v_bound text;
 BEGIN
-  SELECT COALESCE(array_agg(p.id), '{}')
-    INTO v_ids
-    FROM public.profiles p
-   WHERE p.registration_completed_at IS NULL;
+  BEGIN
+    INSERT INTO public.klaviyo_profile_links (customer_id, klaviyo_profile_id)
+    VALUES (p_customer_id, p_klaviyo_profile_id)
+    ON CONFLICT (customer_id) DO NOTHING
+    RETURNING klaviyo_profile_id INTO v_bound;
+  EXCEPTION WHEN unique_violation THEN
+    -- The parent's own row is the conflict the insert absorbs, so this is the
+    -- Klaviyo id already bound to another parent.
+    RAISE EXCEPTION 'Klaviyo profile % is already bound to another parent', p_klaviyo_profile_id
+      USING ERRCODE = 'unique_violation';
+  END;
 
-  IF cardinality(v_ids) = 0 THEN
-    RETURN;
+  IF v_bound IS NULL THEN
+    -- Already bound, perhaps by a sync that committed a moment ago: the
+    -- existing id stands.
+    SELECT l.klaviyo_profile_id INTO v_bound
+      FROM public.klaviyo_profile_links l
+     WHERE l.customer_id = p_customer_id;
   END IF;
-
-  IF EXISTS (
-    SELECT 1 FROM public.profiles p
-     WHERE p.id = ANY (v_ids) AND p.role <> 'customer'
-  ) THEN
-    RAISE EXCEPTION 'a profile owing its registration is not a customer';
-  END IF;
-
-  FOR v_fk IN
-    SELECT c.conrelid::regclass AS referencing,
-           c.conkey,
-           (SELECT a.attname FROM pg_attribute a
-             WHERE a.attrelid = c.conrelid AND a.attnum = c.conkey[1]) AS column_name
-      FROM pg_constraint c
-     WHERE c.contype = 'f'
-       AND c.confrelid IN ('public.profiles'::regclass, 'public.customer_profiles'::regclass)
-       AND c.conrelid <> 'public.customer_profiles'::regclass
-  LOOP
-    IF cardinality(v_fk.conkey) <> 1 THEN
-      RAISE EXCEPTION 'unexpected multi-column foreign key from % to an account table', v_fk.referencing;
-    END IF;
-
-    EXECUTE format('SELECT EXISTS (SELECT 1 FROM %s WHERE %I = ANY ($1))', v_fk.referencing, v_fk.column_name)
-      INTO v_referenced
-      USING v_ids;
-
-    IF v_referenced THEN
-      RAISE EXCEPTION '%.% references a profile owing its registration', v_fk.referencing, v_fk.column_name;
-    END IF;
-  END LOOP;
-
-  DELETE FROM public.profiles p WHERE p.id = ANY (v_ids);
-
-  DELETE FROM public.klaviyo_profile_outbox o WHERE o.customer_id = ANY (v_ids);
+  RETURN v_bound;
 END;
 $$;
 
--- ---------------------------------------------------------------------------
--- 5. Klaviyo: a parent's events no longer wait on a registration stamp
--- ---------------------------------------------------------------------------
+COMMENT ON FUNCTION public.bind_klaviyo_profile(p_customer_id uuid, p_klaviyo_profile_id text) IS 'Binds a parent to a Klaviyo profile if they are not bound yet, and answers the Klaviyo id they are bound to now: p_klaviyo_profile_id when this call bound them, the existing id when they were already bound, which is never overwritten. Raises unique_violation when another parent already holds that Klaviyo id. The profile sync calls it for a parent get_klaviyo_parent_snapshots answers for. Service role only.';
 
-CREATE OR REPLACE FUNCTION public.claim_klaviyo_event_jobs(p_limit integer, p_customer_ids uuid[] DEFAULT NULL::uuid[]) RETURNS TABLE(event_id uuid, kind public.klaviyo_event_kind, customer_id uuid)
-    LANGUAGE sql SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-  WITH due AS (
-    SELECT e.id
-      FROM public.klaviyo_event_outbox e
-     WHERE e.next_attempt_at <= now()
-       AND (e.leased_until IS NULL OR e.leased_until <= now())
-       AND (p_customer_ids IS NULL OR e.customer_id = ANY (p_customer_ids))
-     ORDER BY e.next_attempt_at, e.occurred_at, e.id
-     LIMIT greatest(p_limit, 0)
-       FOR UPDATE SKIP LOCKED
-  )
-  UPDATE public.klaviyo_event_outbox e
-     SET leased_until = now() + interval '2 minutes',
-         attempts     = e.attempts + 1
-    FROM due
-   WHERE e.id = due.id
-  RETURNING e.id, e.kind, e.customer_id;
-$$;
-
-COMMENT ON FUNCTION public.claim_klaviyo_event_jobs(p_limit integer, p_customer_ids uuid[]) IS 'Leases up to p_limit due rows of the Klaviyo event outbox for two minutes, oldest first, and returns each row''s id, kind and parent. p_customer_ids narrows the claim to named parents. Due, SKIP LOCKED and the attempt count work as claim_klaviyo_profile_jobs''s do. Service role only.';
+COMMENT ON FUNCTION public.claim_klaviyo_event_jobs(p_limit integer, p_customer_ids uuid[]) IS 'Leases up to p_limit due rows of the Klaviyo event outbox for two minutes, oldest first, and returns each row''s id, kind and parent. p_customer_ids narrows the claim to named parents. An event is claimed only when its parent is bound in klaviyo_profile_links and has no row in klaviyo_profile_outbox, due, leased or parked — a send names the profile by its bound id and the parent''s current address, and Klaviyo rewrites the profile''s address to the one sent, so the profile must already say what the snapshot says — or when its parent is no longer a customer (deleted, or registered as a gedu), so that the sync drops it unsent. A new parent''s account opening therefore waits for the profile sync that binds them, which their creation files them for. Due, SKIP LOCKED and the attempt count work as claim_klaviyo_profile_jobs''s do. Service role only.';
 
 DROP FUNCTION public.klaviyo_parent_owes_registration(uuid);
 
@@ -577,14 +533,14 @@ COMMENT ON FUNCTION public.klaviyo_account_consent_accepted() IS 'Trigger on acc
 COMMENT ON FUNCTION public.klaviyo_parent_profile_changed() IS 'Trigger on profiles, after an update of a row that is or was a customer and that changes a column the Klaviyo snapshot reads or decides on: files it in the Klaviyo profile outbox — through file_klaviyo_profiles when its role has left customer, since enqueue_klaviyo_profiles files customers only. A profile''s insert fires nothing here: create_parent files the parent itself, in the transaction that creates them. Whether the row reaches Klaviyo is the snapshot''s to say. Granted to nobody.';
 
 -- ---------------------------------------------------------------------------
--- 6. The profiles columns name their writers
+-- 5. The profiles columns name their writers
 -- ---------------------------------------------------------------------------
 
 COMMENT ON COLUMN public.profiles.locale IS 'The UI locale the account reads the site in (en, fi, sv, ...). Never null. Set when the account is created, by create_parent, create_gedu or create_gamer: a parent''s and a gedu''s is the language their sign-up was made in, and create_parent refuses a malformed one; a gamer starts in their parent''s. profiles_locale_format holds it to the code''s shape; which codes are supported is enforced by the app. Distinct from spoken_languages, which is the user''s human-language fluency.';
 
 COMMENT ON COLUMN public.profiles.email_verified_at IS 'When the address in profiles.email was last proven to reach this account''s owner, or NULL for "not verified" — the resting state for gamer rows, whose synthetic <token>@gamer.sogverse.internal address no inbox answers. Written only by service_role: create_parent and create_gedu, when an identity provider on the auth user reports the same address verified; the route that validates a signed verification link; and the OAuth callback when a Google identity reporting this same address verified signs into an account not yet verified. There is deliberately no UPDATE grant at any level for authenticated or anon, because a marker its own subject can set proves nothing. Reset to NULL by trg_reset_email_verification whenever profiles.email changes — the value is a claim about one address, not about the account.';
 
-COMMENT ON COLUMN public.profiles.utm_source IS 'Optional marketing provenance: the utm_source from the link this account arrived through, or NULL (the large majority). Written once and never updatable — there is deliberately no UPDATE grant, at any level, for any role but service_role. The one write is the account''s creation, by create_parent or create_gedu, with the value the sign-up route read from the consent-gated attribution cookie. Case is preserved, because Vercel reports UTM values case-sensitively. Labels only: it grants nothing, is never used for profiling or to decide what anyone is shown or charged, and gamer rows always hold NULL.';
+COMMENT ON COLUMN public.profiles.utm_source IS 'Marketing provenance: the utm_source of the link this account arrived through. The five utm_* columns are one tag, whole or absent (profiles_utm_whole_or_absent): all five NULL when no tag was captured, because the visitor had not accepted marketing cookies when the account was made; all five strings when one was, '''' for a part the link did not carry — five '''' for a visitor who accepted and arrived with no tag. Written once and never updatable — there is deliberately no UPDATE grant, at any level, for any role but service_role. The one write is the account''s creation, by create_parent or create_gedu, with the tag the sign-up route built from the consent-gated attribution cookie; the functions store it as given, so the CHECKs refuse a malformed or partial one. Case is preserved, because Vercel reports UTM values case-sensitively. Labels only: it grants nothing, is never used for profiling or to decide what anyone is shown or charged, and gamer rows always hold NULL.';
 
 COMMENT ON COLUMN public.profiles.registration_completed_at IS 'When this account was created complete — every create function (create_parent, create_gedu, create_gamer) stamps it with the profile, so it is never NULL on a row written today. Kept while code that reads it may still be serving; there is deliberately no UPDATE grant at any level for authenticated or anon.';
 

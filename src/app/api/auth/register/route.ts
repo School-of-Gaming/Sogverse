@@ -96,16 +96,15 @@ export const POST = defineRoute({
       );
     }
 
-    // The attribution cookie, re-sanitised on the way out of it. A malformed
-    // value degrades to null and the account is created without that field; the
-    // five are independent, so a junk `utm_source` does not cost a well-formed
-    // `utm_campaign`.
+    // The attribution cookie's tag, re-sanitised on the way out of it. A
+    // malformed part degrades to '' and the tag stays whole, so a junk
+    // `utm_source` does not cost a well-formed `utm_campaign`.
     //
     // GATED ON MARKETING CONSENT, DECIDED HERE. Counsel reads the UTM
     // parameters on a landing link as tracking, under the marketing purpose, so
-    // the five `profiles.utm_*` columns are written only for a visitor whose
+    // the five `profiles.utm_*` columns hold a tag only for a visitor whose
     // stored answer granted it — anything else (no cookie, a refusal,
-    // analytics-only) drops all five keys and the columns stay NULL. The
+    // analytics-only) is no tag, and the columns stay NULL. The
     // answer is read off THIS request's own `Cookie` header, the same way the
     // Conversions API reporter below decides whether to send: a
     // `marketingConsent` field in the body is the checkbox for our mailing

@@ -26,6 +26,61 @@
       "error": "Jokin meni pieleen, eikä vastaustasi tallennettu. Yritä uudelleen tai kirjoita meille osoitteeseen {supportEmail}."
     }
   },
+  "cancelEnrolment": {
+    "menu": {
+      "trigger": "Peru ilmoittautuminen",
+      "alreadyCancelled": "Jo peruttu",
+      "moreOptions": "Lisää toimintoja: {product}"
+    },
+    "free": {
+      "title": "{child}: perutaanko paikka?",
+      "titleSelf": "Perutko paikkasi?",
+      "body": "{child} menettää paikkansa ({product}).",
+      "bodySelf": "Menetät paikkasi ({product}).",
+      "confirm": "Peru paikka",
+      "dismiss": "Pidä paikka"
+    },
+    "oneOff": {
+      "title": "{child}: perutaanko paikka?",
+      "titleSelf": "Perutko paikkasi?",
+      "body": "{child} menettää paikkansa ({product}). Jos haluat pyytää maksunpalautusta, lähetä sähköpostia osoitteeseen {supportEmail}.",
+      "bodySelf": "Menetät paikkasi ({product}). Jos haluat pyytää maksunpalautusta, lähetä sähköpostia osoitteeseen {supportEmail}.",
+      "confirm": "Peru paikka",
+      "dismiss": "Pidä paikka"
+    },
+    "monthly": {
+      "title": "{child}: perutaanko paikka?",
+      "titleSelf": "Perutko paikkasi?",
+      "body": "Viimeistelet perumisen laskutussivulla ({product}).",
+      "bodySelf": "Viimeistelet perumisen laskutussivulla ({product}).",
+      "confirm": "Siirry laskutukseen",
+      "dismiss": "Pidä paikka"
+    },
+    "reason": {
+      "label": "Miksi lopetatte?",
+      "labelSelf": "Miksi lopetat?",
+      "hint": "Ei pakollinen, mutta se auttaa meitä.",
+      "placeholder": "Valitse syy",
+      "tooExpensive": "Hinta on liian korkea",
+      "dayOrTime": "Päivä tai kellonaika ei enää sovi",
+      "friendsLeft": "Kaverit lopettivat, eikä {child} halua jatkaa",
+      "friendsLeftSelf": "Kaverini lopettivat",
+      "geduMismatch": "{child} ja Gedu eivät sopineet yhteen",
+      "geduMismatchSelf": "Emme sopineet yhteen Gedun kanssa",
+      "notExpected": "Ei vastannut odotuksia",
+      "notExpectedSelf": "Ei vastannut odotuksia",
+      "otherClub": "Vaihto toiseen School of Gamingin kerhoon",
+      "technicalProblems": "Meillä oli teknisiä ongelmia",
+      "technicalProblemsSelf": "Minulla oli teknisiä ongelmia",
+      "outgrown": "{child} on jo kasvanut tämän ohi",
+      "outgrownSelf": "Olen jo kasvanut tämän ohi",
+      "other": "Jokin muu syy",
+      "detailLabel": "Haluatko kertoa lisää?",
+      "detailPlaceholder": "Muutama sana, jos haluat"
+    },
+    "tryAgainShortly": "Paikkaa ei voi perua ihan vielä. Yritä uudelleen minuutin päästä.",
+    "error": "Jokin meni pieleen. Yritä uudelleen tai kirjoita meille osoitteeseen {supportEmail}."
+  },
   "billing": {
     "manage": {
       "title": "Maksut ja laskutus",

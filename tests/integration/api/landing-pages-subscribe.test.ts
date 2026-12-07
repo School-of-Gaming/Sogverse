@@ -90,6 +90,8 @@ const GUIDE_SECTION = "7e2d4c1b-3a5f-4b6e-8c9d-0e1f2a3b4c5d";
 const GUIDE = "c4b3a2d1-e5f6-4a7b-8c9d-1e2f3a4b5c6d";
 const KEY = "pk_test_landing";
 const LIST = "Y6nRLr";
+/** The profile Klaviyo answers the profile import with, which every later call names. */
+const KL_ID = "01KLANDINGPROFILE";
 
 const SECTIONS: LandingSection[] = [
   { id: HERO, type: "hero" },
@@ -154,7 +156,9 @@ const mockFetch = vi.fn<(url: string, init: RequestInit) => Promise<Response>>()
 function klaviyoAnswers(...statuses: number[]) {
   for (const status of statuses) {
     mockFetch.mockResolvedValueOnce(
-      new Response(status === 202 ? null : JSON.stringify({ data: {} }), { status }),
+      new Response(status === 202 ? null : JSON.stringify({ data: { type: "profile", id: KL_ID } }), {
+        status,
+      }),
     );
   }
 }
@@ -206,7 +210,7 @@ afterEach(() => {
 });
 
 describe("POST /api/landing-pages/subscribe", () => {
-  it("upserts the profile, then subscribes it to the list", async () => {
+  it("upserts the profile by the address, then subscribes it to the list by the id that answered", async () => {
     const response = await POST(
       request(VALID, { cookie: `${consentCookie(true)}; ${ATTRIBUTION}` }),
     );
@@ -236,7 +240,10 @@ describe("POST /api/landing-pages/subscribe", () => {
           properties: {
             sog_newsletter_page: PAGE,
             sog_newsletter_utm_source: "newsletter",
+            sog_newsletter_utm_medium: "",
             sog_newsletter_utm_campaign: "autumn",
+            sog_newsletter_utm_content: "",
+            sog_newsletter_utm_term: "",
           },
         },
       },
@@ -252,6 +259,9 @@ describe("POST /api/landing-pages/subscribe", () => {
             data: [
               {
                 type: "profile",
+                id: KL_ID,
+                // Klaviyo requires the address beside the id: the one the
+                // profile import just wrote.
                 attributes: {
                   email: "aino@example.com",
                   subscriptions: { email: { marketing: { consent: "SUBSCRIBED" } } },
@@ -304,8 +314,8 @@ describe("POST /api/landing-pages/subscribe", () => {
             time: expect.any(String),
             unique_id: expect.any(String),
             metric: { data: { type: "metric", attributes: { name: "SV Guide Claimed" } } },
-            // No account owns the address, so the profile is named by it alone.
-            profile: { data: { type: "profile", attributes: { email: "aino@example.com" } } },
+            // The profile the import answered with, named by its id alone.
+            profile: { data: { type: "profile", id: KL_ID } },
           },
         },
       });
@@ -381,14 +391,12 @@ describe("POST /api/landing-pages/subscribe", () => {
   it.each([
     ["no consent cookie", { cookie: ATTRIBUTION }],
     ["marketing refused", { cookie: `${consentCookie(false)}; ${ATTRIBUTION}` }],
-  ])("sends no UTM values with %s", async (_, headers) => {
+  ])("sends none of the tag with %s", async (_, headers) => {
     await POST(request(VALID, headers));
-    expect(profileSent().properties).toEqual({
-      sog_newsletter_page: PAGE,
-    });
+    expect(profileSent().properties).toEqual({ sog_newsletter_page: PAGE });
   });
 
-  it("drops a UTM value the shared sanitiser refuses, keeping the others", async () => {
+  it("empties a UTM value the shared sanitiser refuses, keeping the others", async () => {
     await POST(
       request(
         VALID,
@@ -400,9 +408,10 @@ describe("POST /api/landing-pages/subscribe", () => {
         },
       ),
     );
-    const properties = profileSent().properties;
-    expect(properties).toMatchObject({ sog_newsletter_utm_medium: "email" });
-    expect(properties).not.toHaveProperty("sog_newsletter_utm_source");
+    expect(profileSent().properties).toMatchObject({
+      sog_newsletter_utm_source: "",
+      sog_newsletter_utm_medium: "email",
+    });
   });
 
   it("ignores a utm field an old bundle still posts", async () => {
@@ -413,7 +422,15 @@ describe("POST /api/landing-pages/subscribe", () => {
       ),
     );
     expect(response.status).toBe(200);
-    expect(profileSent().properties).toEqual({ sog_newsletter_page: PAGE });
+    // Consented with no cookie tag: five empty parts, never the body's.
+    expect(profileSent().properties).toEqual({
+      sog_newsletter_page: PAGE,
+      sog_newsletter_utm_source: "",
+      sog_newsletter_utm_medium: "",
+      sog_newsletter_utm_campaign: "",
+      sog_newsletter_utm_content: "",
+      sog_newsletter_utm_term: "",
+    });
   });
 
   it("answers a known address exactly as a new one", async () => {
@@ -493,7 +510,7 @@ describe("POST /api/landing-pages/subscribe", () => {
                         },
                       ],
                     }
-                  : { data: {} },
+                  : { data: { type: "profile", id: KL_ID } },
               ),
               { status },
             ),

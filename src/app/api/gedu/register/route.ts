@@ -50,15 +50,15 @@ export const POST = defineRoute({
       robloxUsername,
     } = body;
 
-    // The attribution cookie, re-sanitised on the way out of it: the educator
-    // never typed the UTM values and cannot see them, so a bad one degrades to
-    // null and the account is created without that field — the same outcome as
-    // arriving with no link at all.
+    // The attribution cookie's tag, re-sanitised on the way out of it: the
+    // educator never typed the UTM values and cannot see them, so a bad part
+    // degrades to '' — the same as the link not carrying it — and the tag
+    // stays whole.
     //
     // GATED ON MARKETING CONSENT, read off this request's own `Cookie` header,
     // exactly as the parent route does it: counsel reads the UTM parameters on
     // a landing link as tracking under the marketing purpose, so the five
-    // `profiles.utm_*` columns are written only for a visitor whose stored
+    // `profiles.utm_*` columns hold a tag only for a visitor whose stored
     // answer granted it. An educator who refused the banner, chose
     // analytics-only or never answered creates an account with all five NULL.
     // `src/lib/utm.ts` has the ruling.

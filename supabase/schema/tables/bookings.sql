@@ -24,7 +24,8 @@ CREATE TABLE public.bookings (
     CONSTRAINT chk_bookings_currency CHECK ((currency = ANY (ARRAY['eur'::text, 'gbp'::text, 'usd'::text]))),
     CONSTRAINT chk_bookings_no_shape_is_settled_without_session CHECK (((purchase_shape IS NOT NULL) OR ((status = 'settled'::public.booking_status) AND (stripe_checkout_session_id IS NULL)))),
     CONSTRAINT chk_bookings_purchase_shape CHECK ((purchase_shape = ANY (ARRAY['subscription_monthly'::text, 'single_payment'::text, 'free'::text, 'external'::text]))),
-    CONSTRAINT chk_bookings_shape_iff_currency CHECK (((purchase_shape IS NULL) = (currency IS NULL)))
+    CONSTRAINT chk_bookings_shape_iff_currency CHECK (((purchase_shape IS NULL) = (currency IS NULL))),
+    CONSTRAINT chk_bookings_utm_whole_or_absent CHECK ((num_nulls(utm_source, utm_medium, utm_campaign, utm_content, utm_term) = ANY (ARRAY[0, 5])))
 );
 
 
@@ -74,35 +75,35 @@ COMMENT ON COLUMN public.bookings.currency IS 'The currency of the purchase. NUL
 -- Name: COLUMN bookings.utm_source; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.bookings.utm_source IS 'The utm_source of the visit that led to this booking, or NULL. Written once, by create_booking or join_waitlist, and only when the request carried marketing cookie consent, the same server-side gate the account''s own UTM columns are written under: the routes read the values from the request and clean them with the UTM module''s sanitiser (src/lib/utm.ts) under that gate. Case preserved. Read by the Klaviyo enrolled and waitlisted events through participations.booking_id; a label that grants nothing.';
+COMMENT ON COLUMN public.bookings.utm_source IS 'The utm_source of the visit that led to this booking. The five utm_* columns are one tag, whole or absent (chk_bookings_utm_whole_or_absent): all five NULL when none was captured — the request carried no marketing cookie consent, or the booking was made by an admin or a partner — and all five strings when one was, '''' for a part the visit''s tag did not carry. Written once, by create_booking or join_waitlist, exactly as the calling route passes it — a partial tag is refused by the CHECK, never completed — under the same server-side marketing consent gate the account''s own UTM columns are written under: the routes read the values from the request and clean them with the UTM module''s sanitiser (src/lib/utm.ts). Case preserved. Read by the Klaviyo enrolled and waitlisted events through participations.booking_id; a label that grants nothing.';
 
 
 --
 -- Name: COLUMN bookings.utm_medium; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.bookings.utm_medium IS 'The utm_medium of the visit that led to this booking, or NULL. Same rules as utm_source.';
+COMMENT ON COLUMN public.bookings.utm_medium IS 'The utm_medium of the visit that led to this booking, '''' when its tag carried none. Part of the one tag utm_source describes.';
 
 
 --
 -- Name: COLUMN bookings.utm_campaign; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.bookings.utm_campaign IS 'The utm_campaign of the visit that led to this booking, or NULL. Same rules as utm_source.';
+COMMENT ON COLUMN public.bookings.utm_campaign IS 'The utm_campaign of the visit that led to this booking, '''' when its tag carried none. Part of the one tag utm_source describes.';
 
 
 --
 -- Name: COLUMN bookings.utm_content; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.bookings.utm_content IS 'The utm_content of the visit that led to this booking, or NULL. Same rules as utm_source.';
+COMMENT ON COLUMN public.bookings.utm_content IS 'The utm_content of the visit that led to this booking, '''' when its tag carried none. Part of the one tag utm_source describes.';
 
 
 --
 -- Name: COLUMN bookings.utm_term; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.bookings.utm_term IS 'The utm_term of the visit that led to this booking, or NULL. Same rules as utm_source.';
+COMMENT ON COLUMN public.bookings.utm_term IS 'The utm_term of the visit that led to this booking, '''' when its tag carried none. Part of the one tag utm_source describes.';
 
 
 --

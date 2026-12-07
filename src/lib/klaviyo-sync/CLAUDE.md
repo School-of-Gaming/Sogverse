@@ -5,7 +5,8 @@ seats they hold and what they have paid; Klaviyo lists that record what kinds of
 have ever held; and Klaviyo hears of what happens to them — an account opened, a seat
 taken, a session attended or missed, a waitlist joined, a seat offered, a seat ended — as
 events. One way only:
-nothing Klaviyo holds is ever read back except the profile's own Klaviyo id. The newsletter
+nothing Klaviyo holds is ever read back but what keeps the writes on the right profile — a
+profile's id, its address and its email marketing standing. The newsletter
 form on landing pages, and the guide claim that shares it, write to the same Klaviyo
 account (`src/services/landing-pages/`), through the same client. Klaviyo is the source of truth for School of Gaming's own mailing
 list; Sogverse stores no account-level answer for it.
@@ -33,16 +34,65 @@ is filed all the same. A gedu or a gamer is never filed. The profile trigger wat
 role as well as what the snapshot reads, so a row leaving `customer` is filed one last
 time.
 
-**A parent the snapshot read no longer returns is deleted from Klaviyo**, found by their
-external id (the Sogverse profile id), through Klaviyo's data-privacy deletion, which also
-takes any subscription and list membership that address held. That is the erasure path: an
-erased account must not survive as a marketing profile. Their unsent events are finished
-unsent.
+**A parent the snapshot read no longer returns is deleted from Klaviyo** by the Klaviyo id
+they are bound to, through Klaviyo's data-privacy deletion, which also takes any
+subscription and list membership that profile held, and the binding goes with it. A parent
+who was never bound is found by the Sogverse id written on their profile as its external
+id. That is the erasure path: an erased account must not survive as a marketing profile.
+Their unsent events are finished unsent.
 
-**Opting a parent out of Klaviyo is one predicate.** The drain asks one question of each
-snapshot — is this parent kept out of Klaviyo? — and a yes deletes the profile and drops
-the events exactly as for a parent who is gone. Nobody is kept out today; an opt-out is a
-snapshot field and that one predicate in the drain, nothing more.
+**Opting a parent out of Klaviyo starts at one predicate.** The drain asks one question of
+each snapshot — is this parent kept out of Klaviyo? — and a yes deletes the profile and
+drops the events exactly as for a parent who is gone. Nobody is kept out today. An opt-out
+is a snapshot field and that predicate, and it has to reach the database too: the event
+claim takes a customer's events only once they are bound, and an unbound customer is
+filed for a profile sync wherever something needs the binding — by the drain before each
+claim of events, for one with an event waiting, and on every look: their email marketing
+in Settings and the admin user page. All three file through
+`file_unbound_klaviyo_parents`, the one place that decides who may be filed, so a
+kept-out parent that function still files would be filed on every drain and every look,
+and their events never dropped.
+
+## One Klaviyo profile per parent: the binding
+
+**Rule: Sogverse stores which Klaviyo profile is each parent's, and every write about a
+parent names that Klaviyo id.** Klaviyo matches a write that names a person by address or
+external id to whichever profile it finds, and creates one when it finds none, so two such
+writes racing each other make two profiles for one parent. The binding is one row per
+parent, made once and never overwritten; a Klaviyo id is never two parents'.
+
+- **The binder is the only code that may create a parent's profile.** It runs in the
+  profile sync, for a parent with no binding, and tries in order: the profile carrying the
+  parent's Sogverse id as its external id, which is how a parent synced before the binding
+  existed is adopted; a new profile created from the address alone; and, when Klaviyo
+  already holds the address, the profile holding it — one another source made, an
+  Eventbrite attendee or a newsletter sign-up. **A profile is never created with an
+  external id**: Klaviyo then creates a second profile at an address it already holds. One
+  holding the address under another Sogverse account's id is never adopted, and the row
+  fails instead: taking it over would strand that account's profile, and its erasure would
+  miss it. The binder writes the whole profile onto what it found, the external id
+  included, and only then binds; should another sync have bound the parent meanwhile, its
+  binding stands and is the profile written.
+- **A unit test holds every other module to the Klaviyo id.** It classifies every export
+  of the Klaviyo client as free to use or restricted — naming a person by address or
+  external id, or turning a string into a Klaviyo id — and fails on a restricted import
+  anywhere but the module granted it. The binder and the drain are granted what they need,
+  and the landing page's form is granted its one profile write by address, since its
+  reader is a stranger no account owns; the id that write answers with is what its
+  subscription and a guide claim then name. A parent's own email marketing in Settings
+  reads and writes their bound profile by its id, and answers a parent not bound yet with
+  a retry, having filed them, so the retry succeeds once the sync has bound them.
+- **Klaviyo answering 404 for a bound id unbinds the parent**, and the unbind files them
+  again: the profile sync binds them afresh in the same run, and the event sync fails
+  their events, which wait for it. A profile deleted or merged in Klaviyo by hand is
+  answered this way.
+- **Nothing is backfilled; an unbound parent is filed when something needs the binding.**
+  A registered parent bound by nobody yet is filed for a profile sync, which binds them,
+  at three places: by the drain before each claim of events, for one with an event
+  waiting; by their email marketing in Settings, which answers a retry meanwhile; and by
+  the admin user page's read of their Klaviyo id. A quiet parent synced before the binding
+  existed is bound the first time one of those needs it. A parent already filed is left
+  as they are, so looking never resets a failing row's backoff.
 
 ## The contract is public
 
@@ -84,8 +134,8 @@ always deliberate.
 - `SV Cancelled` is `SV Enrolled`'s counterpart: one event per seat that ends, whatever
   its product's type or billing mode, at the moment it ended, and one each time a seat
   moves off a product. It carries the same seat facts — product, `billing_mode`, who
-  holds it — and `reason`, why it ended (`subscription_cancelled` or `admin_removed`, or
-  `moved` for a move), but not the booking's UTM tag, which
+  holds it — and `reason`, why it ended (`subscription_cancelled`, `admin_removed` or
+  `parent_left`, or `moved` for a move), but not the booking's UTM tag, which
   belongs to the moment of booking. A subscription set to cancel at the end of its period
   sends nothing until the seat actually ends.
 - **A seat an admin moves to another product sends a pair, and does not end.** At the
@@ -104,24 +154,26 @@ always deliberate.
 - A gamer is `sog_gamer_birth_years` — one string per gamer, so twins appear twice and a
   segment asks whether the list contains `2016` — and `sog_gamer_genders`, the distinct
   genders given. Never an age, which would be stale a year after it was sent.
-- `sog_env` is `production` on the production deployment and `staging` everywhere else,
-  preview and local included. It does not separate the environments — staging has a
-  Klaviyo account of its own — but segments and flows in production's account still
-  filter on it, and a parent arriving without it would silently fall out of them. **Keep
-  sending it** until marketing has taken the condition out of every one of them and
-  production's account holds no staging profiles; only then does it leave the contract.
 - **Staging accounts use addresses the tester owns** — a plus-address of their own mailbox
   (`name+staging-1@…`) is the usual one — because a staging registration with the
   mailing-list box ticked subscribes that address in staging's Klaviyo account.
 - The account's `sog_utm_…` properties — the tag the account was created with — and the
   newsletter's `sog_newsletter_…` ones are separate on purpose: a subscriber who later
   opens an account is one profile.
+- **A UTM tag is sent whole or not at all**, under every set of names — the account's, the
+  newsletter's and the events': five `null`s when none was captured (no marketing cookie
+  consent at the moment of capture, or a seat with no booking), five strings when one was,
+  `""` for a part the link did not carry. Klaviyo keeps `""` as `""`, so a segment tells a
+  parent who arrived untagged from one whose tag was never captured. The newsletter's one
+  difference: a sign-up with no marketing cookie consent, and so no tag captured, sends
+  none of its five, so a tag an earlier sign-up recorded stands. A sign-up that consented
+  but arrived untagged sends five `""`s and replaces it, on purpose.
 - `SV Guide Claimed` is the one event the sync does not send: a landing page's guide
   section records it, after subscribing the address, each time a signed-out reader claims
   its guide by email — every claim its own event, under the id the form posts with it,
   which a retry repeats, so a claim retried after a download the browser lost is one
-  event. It names its
-  profile by the address alone, since no account need own it, and carries `guide_id`,
+  event. It names, by its id, the profile the form's write by the typed address answered
+  with, since no account need own it, and carries `guide_id`,
   `page_id` and `locale`, the page's. It is the only record of a claim anywhere.
 
 ## Sogverse sends facts; Klaviyo derives
@@ -171,9 +223,33 @@ it was given, and never sends a no.** Two moments give one:
 
 Both subscribe to email marketing into the marketing-consent list, `SV Marketing consent`,
 the same list the newsletter form subscribes into.
-The profile sync never sends a subscription status, and an unticked or never-asked answer
-sends nothing, so an unsubscribe in Klaviyo is undone only by a fresh yes the parent gives
-later.
+The profile sync never sends a subscription status of its own, and an unticked or
+never-asked answer sends nothing, so an unsubscribe in Klaviyo is undone only by a fresh
+yes the parent gives later.
+
+**An address change keeps a subscribed parent subscribed (owner ruling).** Klaviyo keeps
+email marketing consent with the address, not the profile: a subscribed profile moved to a
+new address is left never subscribed there, and the old address keeps its consent. So
+when a profile sync finds the profile holding another address and subscribed, it reads
+the standing again after the move, and one left never subscribed is subscribed at the new
+address into `SV Marketing consent` under the custom source `Sogverse address change`. A
+new address that had unsubscribed, or is suppressed, is left as it is: a deliberate
+unsubscribe is never lifted.
+
+**The carry is a debt kept on the parent's profile outbox row** (`consent_carry_owed`),
+because the sync that moves the address can fail before it subscribes, and the retry then
+finds no address change to notice:
+
+- **Owed** before the move: the sync records it on the row first, and does not move the
+  address if it cannot.
+- **Kept** through everything short of the carry: a failed sync, the backoff, parking and
+  a fresh filing leave it owed, and the claim hands it to the next sync. A sync finding it
+  owed reads the standing after its write and subscribes whatever address the profile now
+  holds, so a parent who moved again in between is carried to the latest address.
+- **Settled** once that address is subscribed, or was found subscribed, unsubscribed or
+  suppressed already — and unsent when the parent is gone and their profile deleted.
+- **The finish never deletes a row that owes one**: a sync that finished without carrying
+  — one running alongside after its lease lapsed — hands the row back due instead.
 
 **History filed after the fact never subscribes anyone.** It goes through
 `enqueue_klaviyo_event` under the unique id the live trigger gives that event, so nothing
@@ -184,15 +260,27 @@ from the parent when it is sent.
 ## The outboxes and the drain
 
 - **Profiles drain before events**, so an event lands on a profile that already says what
-  it is about. Events name their profile by address and external id together.
-- **A profile is updated by its Klaviyo id**, looked up by external id on each sync, so a
-  changed address moves across rather than splitting the parent into two profiles. When
-  no profile carries the parent's external id, the lookup falls back to their address and
-  adopts the profile another source made for it — an Eventbrite attendee, a newsletter
-  sign-up — overwriting its external id with ours; a profile carrying another Sogverse
-  account's id is never adopted, and the row fails instead; only an address Klaviyo does
-  not hold creates a profile. An address change onto an address Klaviyo already holds as
-  another profile is refused by Klaviyo, and that row fails until it parks.
+  it is about. A profile is written whole by its bound id, its address and external id
+  included, so a changed address moves across rather than splitting the parent in two. An
+  address change onto an address Klaviyo already holds as another profile is refused by
+  Klaviyo, and that row fails until it parks.
+- **An event goes only to a bound profile that is current.** The claim takes a parent's
+  events only once they are bound and have no row in the profile outbox, in any state;
+  then the drain reads the bound profile once per parent per batch. Klaviyo drops an
+  event for an id it no longer holds without a word, so a 404 unbinds the parent and
+  fails their events. A profile holding another address than the snapshot's is not
+  current yet — the parent changed after the claim, or Klaviyo's copy was edited — so the
+  parent is filed for a profile sync and their events fail until it has run. Otherwise
+  the event names the profile by its id alone, and a subscription names the id with the
+  address Klaviyo holds, which it requires: an id sent with another address rewrites the
+  profile's address.
+- **One race is accepted, and heals itself.** Klaviyo processes a subscribe or unsubscribe
+  job later than it accepts it, so one queued with the profile's old address and
+  processed after a profile sync moved the address puts the old address back — and a
+  subscribe still waiting when the move reads the standing may be missed by the consent
+  carry. Nothing notices at once. The parent's next event finds the profile holding
+  another address than the snapshot's, files them again, and that profile sync moves the
+  address and carries the consent as for any address change.
 - **A claim leases rows for two minutes; finishing compares the seq**, so a parent changed
   mid-sync is synced again. A failed row backs off 2^attempts minutes, capped at an hour,
   and after twelve attempts is **parked** (`next_attempt_at` infinity, `last_error` saying

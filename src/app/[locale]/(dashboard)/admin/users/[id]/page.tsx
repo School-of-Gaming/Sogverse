@@ -28,6 +28,7 @@ import { cn } from "@/lib/cn";
 import { formatDate } from "@/lib/date-format";
 import { createClient, getUserWithProfile } from "@/lib/supabase/server";
 import { getServerTimezone } from "@/lib/timezone.server";
+import { utmTagFromColumns } from "@/lib/utm";
 import { UsersService } from "@/services/users/users.service";
 import { GamerService } from "@/services/gamers/gamers.service";
 import { MinecraftService } from "@/services/minecraft/minecraft.service";
@@ -252,20 +253,13 @@ export default async function AdminUserDetailPage({
   // condition there: a card whose condition widens past it vanishes silently.
   const hasAside = showGameAccounts || isCustomer || isGedu;
 
-  // Where this account came from, handed to the marketing card as the server
-  // read it — nulls included, because that card shows all three fields whether
-  // they carry anything or not.
+  // Where this account came from, handed to the marketing card as the tag the
+  // five columns store, or null when none was captured.
   //
   // A display choice, not a data invariant: every account is born `customer`,
   // so one promoted to admin after registering through a tagged link still
   // carries its attribution — this page just doesn't surface it there.
-  const attribution = {
-    source: profile.utm_source,
-    medium: profile.utm_medium,
-    campaign: profile.utm_campaign,
-    content: profile.utm_content,
-    term: profile.utm_term,
-  };
+  const attribution = utmTagFromColumns(profile);
 
   const [
     linkedGamers,
@@ -281,6 +275,7 @@ export default async function AdminUserDetailPage({
     discordLink,
     slackLink,
     geduSeats,
+    klaviyoProfileId,
   ] = await Promise.all([
     isCustomer
       ? gamerService.getLinkedGamers(userId).catch(() => [])
@@ -343,6 +338,14 @@ export default async function AdminUserDetailPage({
           .getSeatsForGedu(userId)
           .catch(() => [] as AdminGeduSeatRow[])
       : Promise.resolve<AdminGeduSeatRow[]>([]),
+    // The Klaviyo profile a parent is bound to, for the marketing card's link:
+    // one row by primary key. A registered parent found unbound is filed for
+    // the sync that binds them, so a reload shows the link once it has run.
+    // Not caught, for the team profile's reason: a failed read shown as "not
+    // in Klaviyo yet" would be the wrong answer.
+    isCustomer
+      ? usersService.getKlaviyoProfileId(userId)
+      : Promise.resolve<string | null>(null),
   ]);
 
   // Products this user is assigned to. For a gamer, their own participations;
@@ -790,6 +793,7 @@ export default async function AdminUserDetailPage({
               <UserMarketingCard
                 attribution={attribution}
                 customerId={isCustomer ? userId : null}
+                klaviyoProfileId={klaviyoProfileId}
               />
             )}
 

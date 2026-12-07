@@ -21,7 +21,7 @@ import { UserMarketingCard } from "@/components/admin/user-marketing-card";
 import { SettingsSectionContent } from "@/components/settings/settings-section-content";
 import { NO_COUNTRY_PHONE_FIELD } from "../../mocks/phone-field";
 import { createMockProfile } from "../../mocks/supabase";
-import type { UtmAttribution } from "@/lib/utm";
+import type { UtmTag } from "@/lib/utm";
 import type { MarketingConsent, MarketingConsentType, Profile } from "@/types";
 
 const messages = { settings: enSettings, common: enCommon, admin: enAdmin };
@@ -497,38 +497,54 @@ describe("who gets the marketing preferences group", () => {
 // --- The admin block ------------------------------------------------------
 
 /** What the overwhelming majority of accounts carry: nothing. */
-const NO_ATTRIBUTION: UtmAttribution = {
-  source: null,
-  medium: null,
-  campaign: null,
-  content: null,
-  term: null,
+/** A tag captured from a visit that carried none: every part empty. */
+const UNTAGGED: UtmTag = {
+  source: "",
+  medium: "",
+  campaign: "",
+  content: "",
+  term: "",
 };
 
 describe("the admin marketing block", () => {
   // The admin details-page rule, made a test: every stored property is visible
-  // on the details page. An attribution block that hid its empty fields made
-  // "this account has no medium" and "this page does not show mediums" look
+  // on the details page. An attribution block that hid its empty parts made
+  // "this link had no medium" and "this page does not show mediums" look
   // identical, which is the audit this card exists to allow failing silently.
   it("shows all five attribution fields, empty ones included", () => {
     forCustomer.data = [];
     renderIntl(
       <UserMarketingCard
         attribution={{
-          ...NO_ATTRIBUTION,
+          ...UNTAGGED,
           source: "lynx",
           campaign: "lynx-summer-a",
           term: "minecraft",
         }}
         customerId={CUSTOMER_ID}
+        klaviyoProfileId={null}
       />,
     );
 
     expect(screen.getByText("lynx")).toBeTruthy();
     expect(screen.getByText("lynx-summer-a")).toBeTruthy();
     expect(screen.getByText("minecraft")).toBeTruthy();
-    // The two fields this account never carried say so, rather than vanishing.
+    // The two parts the link never carried say so, rather than vanishing.
     expect(screen.getAllByText(messages.common.notSet)).toHaveLength(2);
+    expect(screen.queryByText(messages.admin.users.marketing.cookiesDeclined)).toBeNull();
+  });
+
+  // No tag is not five empty parts: it was never captured, because marketing
+  // cookies were not accepted, so there is nothing to list field by field.
+  it("says cookies were declined, and lists no fields, when no tag was captured", () => {
+    forCustomer.data = [];
+    const { container } = renderIntl(
+      <UserMarketingCard attribution={null} customerId={null} klaviyoProfileId={null} />,
+    );
+
+    expect(screen.getByText(messages.admin.users.marketing.cookiesDeclined)).toBeTruthy();
+    expect(container.querySelectorAll("dt")).toHaveLength(0);
+    expect(screen.queryByText(messages.common.notSet)).toBeNull();
   });
 
   // The labels are the tags themselves, never translated: the name a marketer
@@ -536,7 +552,7 @@ describe("the admin marketing block", () => {
   it("labels each field with its tag, in the order a campaign link spells them", () => {
     forCustomer.data = [];
     const { container } = renderIntl(
-      <UserMarketingCard attribution={NO_ATTRIBUTION} customerId={null} />,
+      <UserMarketingCard attribution={UNTAGGED} customerId={null} klaviyoProfileId={null} />,
     );
 
     expect(
@@ -557,8 +573,9 @@ describe("the admin marketing block", () => {
     forCustomer.data = [];
     renderIntl(
       <UserMarketingCard
-        attribution={{ ...NO_ATTRIBUTION, source: "lynx" }}
+        attribution={{ ...UNTAGGED, source: "lynx" }}
         customerId={null}
+        klaviyoProfileId={null}
       />,
     );
 
@@ -566,6 +583,7 @@ describe("the admin marketing block", () => {
     expect(
       screen.queryByText(messages.admin.users.marketing.preferences),
     ).toBeNull();
+    expect(screen.queryByText(messages.admin.users.marketing.klaviyo)).toBeNull();
     expect(
       screen.queryByText(messages.admin.users.marketing.lynxEducate),
     ).toBeNull();
@@ -574,7 +592,13 @@ describe("the admin marketing block", () => {
 
   it("reports the partner's consent as not granted for a customer with no row", () => {
     forCustomer.data = [];
-    renderIntl(<UserMarketingCard attribution={NO_ATTRIBUTION} customerId={CUSTOMER_ID} />);
+    renderIntl(
+      <UserMarketingCard
+        attribution={null}
+        customerId={CUSTOMER_ID}
+        klaviyoProfileId={null}
+      />,
+    );
 
     expect(screen.getAllByText(NOT_GRANTED)).toHaveLength(1);
     expect(screen.queryByText(GRANTED)).toBeNull();
@@ -589,7 +613,13 @@ describe("the admin marketing block", () => {
     forCustomer.data = [
       consentRow("lynx_educate", true, "2026-04-09T10:15:00.000Z"),
     ];
-    renderIntl(<UserMarketingCard attribution={NO_ATTRIBUTION} customerId={CUSTOMER_ID} />);
+    renderIntl(
+      <UserMarketingCard
+        attribution={null}
+        customerId={CUSTOMER_ID}
+        klaviyoProfileId={null}
+      />,
+    );
 
     expect(screen.getByText(GRANTED)).toBeTruthy();
     expect(screen.queryByText(NOT_GRANTED)).toBeNull();
@@ -601,7 +631,13 @@ describe("the admin marketing block", () => {
 
   it("states nothing at all until the read lands", () => {
     forCustomer.data = undefined;
-    renderIntl(<UserMarketingCard attribution={NO_ATTRIBUTION} customerId={CUSTOMER_ID} />);
+    renderIntl(
+      <UserMarketingCard
+        attribution={null}
+        customerId={CUSTOMER_ID}
+        klaviyoProfileId={null}
+      />,
+    );
 
     // Saying "not granted" and correcting it a round trip later would be the
     // card stating a fact it did not have. The label is already on screen.
@@ -610,5 +646,39 @@ describe("the admin marketing block", () => {
     expect(
       screen.getByText(messages.admin.users.marketing.lynxEducate),
     ).toBeTruthy();
+  });
+
+  it("links a bound parent's Klaviyo profile, in a new tab that says so", () => {
+    forCustomer.data = [];
+    renderIntl(
+      <UserMarketingCard
+        attribution={null}
+        customerId={CUSTOMER_ID}
+        klaviyoProfileId="01KLAVIYOPROFILE"
+      />,
+    );
+
+    const marketing = messages.admin.users.marketing;
+    const link = screen.getByRole("link", {
+      name: `${marketing.klaviyoProfile}${marketing.opensInNewTab}`,
+    });
+    expect(link.getAttribute("href")).toBe("https://www.klaviyo.com/profile/01KLAVIYOPROFILE");
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+    expect(screen.queryByText(marketing.klaviyoNotYet)).toBeNull();
+  });
+
+  it("says quietly that a parent the sync has not bound yet has no Klaviyo profile", () => {
+    forCustomer.data = [];
+    renderIntl(
+      <UserMarketingCard
+        attribution={null}
+        customerId={CUSTOMER_ID}
+        klaviyoProfileId={null}
+      />,
+    );
+
+    expect(screen.getByText(messages.admin.users.marketing.klaviyoNotYet)).toBeTruthy();
+    expect(screen.queryByRole("link")).toBeNull();
   });
 });

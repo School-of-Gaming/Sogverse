@@ -6,6 +6,7 @@ import { ChevronRight } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { Card } from "@/components/ui/card";
 import { Link } from "@/i18n/navigation";
+import { ROUTES } from "@/lib/constants/routes";
 import { SCHEDULE_PART_SEPARATOR } from "@/lib/products/format-product-schedule";
 import {
   buildFeedbackOverview,
@@ -20,7 +21,7 @@ import {
 } from "./aggregate-feedback";
 import { formatShare } from "./feedback-format";
 import { ShareText } from "./feedback-marks";
-import { feedbackHref, type FeedbackPlace } from "./feedback-place";
+import { feedbackHref, type FeedbackHref } from "./feedback-place";
 import { FeedbackShell } from "./feedback-shell";
 import { FeedbackTimeline } from "./feedback-timeline";
 import { useFeedbackStatementLabels } from "./use-feedback-labels";
@@ -28,11 +29,18 @@ import { useFeedbackStatementLabels } from "./use-feedback-labels";
 /**
  * **`/admin/feedback` — the pulse, with no lists on it.** One figure for how
  * positive gamers have been since the first answer, the whole history drawn
- * beneath it, one line per statement, and three doors to the lists an admin
+ * beneath it, one line per statement, and four doors to the lists an admin
  * dives into: products (whose groups are a breakdown on a product's own page),
- * Gedus, and what gamers said.
+ * Gedus, what gamers said, and why parents cancelled.
  */
-export function FeedbackOverviewPage({ read }: { read: FeedbackRead }) {
+export function FeedbackOverviewPage({
+  read,
+  leavingCount,
+}: {
+  read: FeedbackRead;
+  /** How many answers parents gave when cancelling. */
+  leavingCount: number;
+}) {
   const t = useTranslations("admin.feedback");
   const { dataset, source, history } = read;
   const overview = useMemo(() => buildFeedbackOverview(dataset, source), [dataset, source]);
@@ -51,11 +59,9 @@ export function FeedbackOverviewPage({ read }: { read: FeedbackRead }) {
       {overview.participation.responses === 0 ? (
         <p className="text-sm text-muted-foreground">{t("empty")}</p>
       ) : (
-        <>
-          <StatementLines statements={overview.statements} source={overview.source} />
-          <Explore overview={overview} />
-        </>
+        <StatementLines statements={overview.statements} source={overview.source} />
       )}
+      <Explore overview={overview} leavingCount={leavingCount} />
     </FeedbackShell>
   );
 }
@@ -166,36 +172,45 @@ function StatementLines({
   );
 }
 
-/** The three doors — products, Gedus and gamers — each summarised in a few words. */
-function Explore({ overview }: { overview: FeedbackOverview }) {
+/**
+ * The four doors — products, Gedus, gamers and parents — each summarised in a
+ * few words. Parents' answers are a source of their own rather than a place in
+ * the gamers' feedback, so their door links to its route directly.
+ */
+function Explore({ overview, leavingCount }: { overview: FeedbackOverview; leavingCount: number }) {
   const t = useTranslations("admin.feedback.explore");
   const dimensions: FeedbackListDimension[] = ["product", "gedu"];
 
   return (
     <section className="space-y-2">
       <Heading level={2} step="card-title">{t("heading")}</Heading>
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {dimensions.map((dimension) => (
           <ExploreCard
             key={dimension}
-            place={{ view: "list", dimension }}
+            href={feedbackHref({ view: "list", dimension })}
             title={t(`titles.${dimension}`)}
             count={t(`counts.${dimension}`, { count: overview.dimensions[dimension].rows })}
           />
         ))}
         <ExploreCard
-          place={{ view: "responses" }}
+          href={feedbackHref({ view: "responses" })}
           title={t("titles.responses")}
           count={t("counts.responses", { count: overview.responses.total })}
+        />
+        <ExploreCard
+          href={ROUTES.admin.feedbackLeaving}
+          title={t("titles.leaving")}
+          count={t("counts.leaving", { count: leavingCount })}
         />
       </div>
     </section>
   );
 }
 
-function ExploreCard({ place, title, count }: { place: FeedbackPlace; title: string; count: string }) {
+function ExploreCard({ href, title, count }: { href: FeedbackHref; title: string; count: string }) {
   return (
-    <Link href={feedbackHref(place)} className="group block">
+    <Link href={href} className="group block">
       <Card className="flex h-full items-center justify-between gap-3 p-4 transition-colors group-hover:bg-hover">
         <div className="min-w-0 space-y-0.5">
           <p className="text-sm font-semibold">{title}</p>

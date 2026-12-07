@@ -6,8 +6,8 @@ import { defineRoute } from "@/lib/api/define-route";
 import { ROUTES } from "@/lib/constants/routes";
 import { parseConsentCookieHeader } from "@/lib/consent";
 import {
-  createKlaviyoEvent,
-  subscribeKlaviyoProfile,
+  createKlaviyoProfileEvent,
+  subscribeKlaviyoProfileById,
   upsertKlaviyoProfile,
 } from "@/lib/klaviyo";
 import { guideClaimEvent, newsletterProperties } from "@/lib/klaviyo-sync/contract";
@@ -17,7 +17,7 @@ import {
 } from "@/lib/landing-pages/subscribe-config.server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createAnonClient } from "@/lib/supabase/anon";
-import { utmFromCookieHeader, utmMetadataForConsent } from "@/lib/utm";
+import { utmFromCookieHeader, utmTagForConsent } from "@/lib/utm";
 import { guideContentDisposition, readClaimedGuideFile } from "@/services/guides/guides.server";
 import { LandingPageService } from "@/services/landing-pages/landing-pages.service";
 import {
@@ -52,18 +52,21 @@ import {
  * who is on the list.
  *
  * **What is passed with the address**: the names that were given, the
- * landing page's id, the page's locale, and the attribution cookie's UTM values
+ * landing page's id, the page's locale, and the attribution cookie's UTM tag
  * only when the request's own consent cookie grants marketing — the registration route's
  * rule, through the same helper (`src/lib/utm.ts`), since counsel's ruling
- * covers any write of them. Nothing else. The property names are the Klaviyo
+ * covers any write of them. Without that grant the tag's five properties are
+ * sent as null, as everywhere a tag is sent. Nothing else. The property names are the Klaviyo
  * contract's newsletter ones (`src/lib/klaviyo-sync/contract.ts`), apart from
  * the names the parent sync writes, since one address can be both. A claim's
  * event carries the guide, the page and the locale, under the contract's names.
  *
  * **The guide is read before Klaviyo hears anything**, so a reader is never
  * subscribed by a claim that then hands them nothing. **The Klaviyo calls are
- * upserts and one event**: the profile first, since the subscribe call carries
- * no name or property, then the subscription, then a claim's event. Any of them
+ * upserts and one event**: the profile first, by the typed address, the one
+ * call that names the reader by it; then the subscription and a claim's
+ * event, both naming the profile by the id the first answered, so neither
+ * can land on a profile of its own. Any of them
  * failing — refused, or unanswered within the client's timeout — answers 502,
  * and a retry repeats them harmlessly; a claim's event may then be recorded
  * twice, when Klaviyo had taken the first one before the timeout. A
@@ -128,27 +131,28 @@ export const POST = defineRoute({
     const eventId = body.eventId ?? randomUUID();
 
     const cookieHeader = request.headers.get("cookie");
-    const utm = utmMetadataForConsent(
+    const utm = utmTagForConsent(
       parseConsentCookieHeader(cookieHeader),
       utmFromCookieHeader(cookieHeader),
     );
 
     try {
-      await upsertKlaviyoProfile({
+      // The one write by address: it finds or creates the profile holding
+      // it, and answers that profile's id, which the rest name.
+      const profileId = await upsertKlaviyoProfile({
         email: body.email,
         firstName: body.firstName,
         lastName: body.lastName,
         locale: body.locale,
         properties: newsletterProperties(page.id, utm),
       });
-      await subscribeKlaviyoProfile({
-        email: body.email,
+      await subscribeKlaviyoProfileById(profileId, body.email, {
         listId: configured.config.listId,
         customSource: SIGNUP_CUSTOM_SOURCE,
       });
       if (section.type === "guide") {
-        await createKlaviyoEvent(
-          { email: body.email },
+        await createKlaviyoProfileEvent(
+          profileId,
           guideClaimEvent({
             guideId: section.guideId,
             pageId: page.id,

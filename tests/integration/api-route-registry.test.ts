@@ -178,6 +178,7 @@ const TESTS = {
   billingPortal: "tests/integration/api/billing-portal.test.ts",
   parentEmailMarketing: "tests/integration/api/parent-email-marketing.test.ts",
   callback: "tests/integration/auth/callback.test.ts",
+  cancelEnrolment: "tests/integration/api/participations-cancel.test.ts",
   chatImageRead: "tests/integration/api/chat-image-read.test.ts",
   chatImageUpload: "tests/integration/api/chat-image-upload.test.ts",
   checkout: "tests/integration/api/checkout-products-create.test.ts",
@@ -1479,6 +1480,16 @@ const ROUTE_REGISTRY: Record<string, RouteEntry> = {
 
   // --- Participations ------------------------------------------------------
 
+  "src/app/api/participations/cancel/route.ts": {
+    handlers: {
+      POST: {
+        posture: { kind: "role-gated", roles: ["customer"] },
+        body: { kind: "json", schema: "cancelEnrolmentBody" },
+        test: TESTS.cancelEnrolment,
+      },
+    },
+  },
+
   "src/app/api/participations/waitlist/route.ts": {
     handlers: {
       POST: {
@@ -1850,7 +1861,7 @@ const NON_ROUTE_ADMIN_CLIENT_SITES: Record<string, string> = {
   "src/lib/discord-substitution.server.ts":
     "the Discord bot's /sub command acts for a gedu it knows only by the Discord user id on a signature-verified interaction, with no Sogverse session to act through. Every call is to a function granted to the service role alone that first resolves that id to the gedu account linked to it and refuses when there is none; past that, the reads and the filing are the very bodies the web reaches through auth.uid(), so the service role widens nothing but who the gedu is taken to be. The same holds for a substitution DM's Offer and Decline buttons. The one read that is not the web's is the notification snapshot a pressed DM is redrawn from, which carries the absence reason: the redraw reads only the pool's session facts and the presser's own answer from it",
   "src/lib/klaviyo-sync/sync.server.ts":
-    "the Klaviyo sync runs with no caller at all — the outbox drain behind the sync route — and claims and finishes outbox rows and reads parent snapshots and events, all granted to the service role alone. It sends Klaviyo only what the contract maps from a snapshot, adds the profile to the lists the contract names, and deletes the profile of a parent the snapshot read no longer returns",
+    "the Klaviyo sync runs with no caller at all — the outbox drain behind the sync route — and claims and finishes outbox rows and reads parent snapshots and events, all granted to the service role alone. It sends Klaviyo only what the contract maps from a snapshot, adds the profile to the lists the contract names, and deletes the profile of a parent the snapshot read no longer returns. It also serves a parent's own email marketing in Settings: past the settings route's parent gate, it reads the binding of the session's own parent, which is granted to the service role alone, and unbinds it when Klaviyo no longer holds that profile, exactly as the drain does",
   "src/lib/substitution-notifications/sync.server.ts":
     "the notification sync runs with no caller at all — the outbox drain behind the sync route, or a button press after its own write — and reads a snapshot that carries the absence reason and writes the message tables, all granted to the service role alone. It sends only what the snapshot's own disclosure rules allow: the DMs carry the pool's session facts and nothing about the absent gedu, and the reason goes only to the staff Slack channel",
   "src/services/family/family.server.ts":

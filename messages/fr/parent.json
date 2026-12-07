@@ -26,6 +26,61 @@
       "error": "Une erreur est survenue et votre réponse n’a pas été enregistrée. Réessayez ou écrivez-nous à {supportEmail}."
     }
   },
+  "cancelEnrolment": {
+    "menu": {
+      "trigger": "Annuler l’inscription",
+      "alreadyCancelled": "Inscription déjà annulée",
+      "moreOptions": "Plus d’options pour {product}"
+    },
+    "free": {
+      "title": "Annuler l’inscription de {child} ?",
+      "titleSelf": "Annuler votre inscription ?",
+      "body": "{child} perdra sa place pour {product}.",
+      "bodySelf": "Vous perdrez votre place pour {product}.",
+      "confirm": "Annuler l’inscription",
+      "dismiss": "Garder la place"
+    },
+    "oneOff": {
+      "title": "Annuler l’inscription de {child} ?",
+      "titleSelf": "Annuler votre inscription ?",
+      "body": "{child} perdra sa place pour {product}. Pour demander un remboursement, écrivez à {supportEmail}.",
+      "bodySelf": "Vous perdrez votre place pour {product}. Pour demander un remboursement, écrivez à {supportEmail}.",
+      "confirm": "Annuler l’inscription",
+      "dismiss": "Garder la place"
+    },
+    "monthly": {
+      "title": "Annuler l’inscription de {child} ?",
+      "titleSelf": "Annuler votre inscription ?",
+      "body": "Vous finaliserez la résiliation de {product} sur la page de facturation.",
+      "bodySelf": "Vous finaliserez la résiliation de {product} sur la page de facturation.",
+      "confirm": "Aller à la facturation",
+      "dismiss": "Garder la place"
+    },
+    "reason": {
+      "label": "Pourquoi partez-vous ?",
+      "labelSelf": "Pourquoi partez-vous ?",
+      "hint": "Facultatif, mais cela nous aide.",
+      "placeholder": "Choisissez une raison",
+      "tooExpensive": "C’est trop cher",
+      "dayOrTime": "Le jour ou l’horaire ne convient plus",
+      "friendsLeft": "Ses copains ont arrêté, alors {child} arrête aussi",
+      "friendsLeftSelf": "Mes amis ont arrêté",
+      "geduMismatch": "Le courant ne passait pas entre {child} et le Gedu",
+      "geduMismatchSelf": "Le courant ne passait pas entre le Gedu et moi",
+      "notExpected": "Ce n’était pas ce que nous attendions",
+      "notExpectedSelf": "Ce n’était pas ce que j’attendais",
+      "otherClub": "Passage à un autre club School of Gaming",
+      "technicalProblems": "Nous avons eu des problèmes techniques",
+      "technicalProblemsSelf": "J’ai eu des problèmes techniques",
+      "outgrown": "{child} a grandi, ce n’est plus de son âge",
+      "outgrownSelf": "Ce n’est plus de mon âge",
+      "other": "Autre chose",
+      "detailLabel": "Vous voulez nous en dire plus ?",
+      "detailPlaceholder": "Quelques mots, si vous le souhaitez"
+    },
+    "tryAgainShortly": "L’inscription ne peut pas encore être annulée. Réessayez dans une minute.",
+    "error": "Une erreur est survenue. Réessayez ou écrivez-nous à {supportEmail}."
+  },
   "billing": {
     "manage": {
       "title": "Paiement et facturation",

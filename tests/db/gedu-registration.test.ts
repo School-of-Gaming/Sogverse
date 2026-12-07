@@ -69,7 +69,10 @@ describe("gedu registration + certification RPCs", () => {
       return created.user!.id;
     }
 
-    function create(userId: string, extra: { p_utm_campaign?: string } = {}) {
+    function create(
+      userId: string,
+      extra: Partial<Database["public"]["Functions"]["create_gedu"]["Args"]> = {},
+    ) {
       return admin.rpc("create_gedu", {
         p_user_id: userId,
         p_first_name: "Stamp",
@@ -91,7 +94,14 @@ describe("gedu registration + certification RPCs", () => {
       otherUserIds.push(id);
 
       const { result, notBefore, notAfter } = await dbInterval(async () =>
-        create(id, { p_utm_campaign: "gedu-recruiting" }),
+        // A whole tag, '' for the parts the link did not carry.
+        create(id, {
+          p_utm_source: "",
+          p_utm_medium: "",
+          p_utm_campaign: "gedu-recruiting",
+          p_utm_content: "",
+          p_utm_term: "",
+        }),
       );
       expect(result.error).toBeNull();
 
@@ -105,7 +115,7 @@ describe("gedu registration + certification RPCs", () => {
       expect(stampedAt).toBeLessThanOrEqual(notAfter.getTime());
       expect(data).toMatchObject({
         utm_campaign: "gedu-recruiting",
-        utm_source: null,
+        utm_source: "",
         // An email identity proves nothing about the address: only another
         // provider's verification counts, and this account has none.
         email_verified_at: null,

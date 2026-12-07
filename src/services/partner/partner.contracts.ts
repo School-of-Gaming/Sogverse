@@ -391,13 +391,19 @@ const partnerParent = z.object({
   email: z.string().nullable(),
   created_at: isoTimestampUtc,
   location: place.nullable(),
-  utm: z.object({
-    source: z.string().nullable(),
-    medium: z.string().nullable(),
-    campaign: z.string().nullable(),
-    content: z.string().nullable(),
-    term: z.string().nullable(),
-  }),
+  /**
+   * Null when no tag was captured; otherwise all five parts, `""` for a part
+   * the link did not carry.
+   */
+  utm: z
+    .object({
+      source: z.string(),
+      medium: z.string(),
+      campaign: z.string(),
+      content: z.string(),
+      term: z.string(),
+    })
+    .nullable(),
   /** Null where the parent has never been asked. */
   marketing_consent: consentState.nullable(),
 });

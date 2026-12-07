@@ -19,6 +19,13 @@
  * Those columns are first touch for the account, since they are written once;
  * the cookie is last touch.
  *
+ * **What is stored is one tag, whole or absent** ({@link UtmTag}): five NULLs
+ * when no tag was captured, which in practice means marketing cookies were not
+ * accepted, and five strings when one was, `""` for a part the link did not
+ * carry. A visitor who accepted marketing cookies is always stored a tag, five
+ * `""`s if they arrived with none. The same holds for every other place a tag
+ * is stored or sent: a booking's columns, Klaviyo, the newsletter form.
+ *
  * **The same path keeps the ad platforms' click ids.** A Meta ad appends
  * `fbclid` to the link and a Reddit ad `rdt_cid`. Each vendor's own pixel turns
  * its id into a click cookie of its own (`_fbc`, `_rdt_cid`), but only if the
@@ -101,18 +108,18 @@
  *     parameters on a landing link as tracking that needs consent, and Lynx's
  *     places it under **marketing** consent rather than analytics. So a parent
  *     who rejected the banner, or chose analytics only, or never answered it,
- *     creates an account with all five columns NULL — a partner's numbers
- *     cover the families who agreed to be counted, not every family, and that
- *     is the accepted cost.
+ *     creates an account with no tag, all five columns NULL — a partner's
+ *     numbers cover the families who agreed to be counted, not every family,
+ *     and that is the accepted cost.
  *
  *     What is gated is the **write**, not the read. The values still ride the
  *     visit in memory, because by point 1 the read has already happened on the
  *     landing request, before any answer could exist; persisting them is the
  *     part consent can still decide. The gate on a stored value is
- *     {@link utmMetadataForConsent}, which every exported way to build the
- *     stored values goes through, and it is applied **on the server**, from the
- *     consent cookie the request itself carried — never from a flag a client
- *     sends, since a client can send whatever it likes.
+ *     {@link utmTagForConsent}, which every exported way to build a tag from a
+ *     visit goes through, and it is applied **on the server**, from the consent
+ *     cookie the request itself carried — never from a flag a client sends,
+ *     since a client can send whatever it likes.
  *
  *     **What is stored on the device.** Under marketing consent, and only
  *     then, the browser holds a first-party cookie, `sog_attribution`, carrying
@@ -139,14 +146,14 @@
  *
  *     **The same gate covers every other write of them.** A landing page's
  *     email sign-up passes them to Klaviyo as profile properties, through
- *     {@link utmMetadataForConsent} and the request's own consent cookie,
+ *     {@link utmTagForConsent} and the request's own consent cookie,
  *     exactly as a registration stores them. The Klaviyo account sync copies
  *     only what is stored on the parent's profile, so it carries a value
  *     exactly when this gate let one be written, and never reads the visit.
  *
- *     **Rows written before this change are untouched.** Nothing is
- *     re-examined, cleared or backfilled; the ruling decides what is written
- *     from now on.
+ *     **Rows written before this ruling were not cleared.** The ruling decides
+ *     what is written from then on; making the tag whole later only gave a
+ *     stored tag's missing parts as `""`.
  *  3. **Gamer accounts never carry a value.** Reporting treats a gamer and
  *     their parent as one family unit, so a join through the existing parent
  *     relationship answers "which campaign brought this family" without copying
@@ -409,9 +416,10 @@ const UTM_MAX_LENGTH = 200;
  * The same four rules are mirrored in the five column CHECKs, which refuse —
  * and with it the whole account creation — rather than degrade: the
  * account-creation functions store what they are handed, so this function is
- * the one place a junk value becomes NULL. What it returns always passes them,
- * because it stores the trimmed value it tested. Two deliberate divergences,
- * both fail-closed on the database side:
+ * the one place a junk value is dropped, and {@link utmTagForConsent} then
+ * stores `""` for its part. What it returns always passes them, because it
+ * returns the trimmed value it tested. Two deliberate divergences, both
+ * fail-closed on the database side:
  *
  *  1. The CHECKs' `btrim` strips spaces only, where `String.trim()` strips the
  *     full Unicode whitespace set, and they test `[[:cntrl:]]` against the
@@ -699,46 +707,47 @@ export function attributionCookieAfterLanding(
 }
 
 /**
- * The attribution as stored values keyed by column, built from (unsanitised)
- * attribution values.
+ * A captured tag, as it is stored and sent: **an object that is either absent
+ * or whole.** Every place that stores or sends a tag — the account's columns,
+ * a booking's, the Klaviyo profile and its events, the newsletter form —
+ * holds `UtmTag | null`:
  *
- * **Not exported, and that is the mechanism.** Every caller goes through
- * {@link utmMetadataForConsent}, so there is no way to build this payload
- * without stating what the visitor consented to — the consent gate cannot be
- * forgotten at a call site because no call site can reach this function.
+ * - `null`: no tag was captured, because the visitor had not accepted
+ *   marketing cookies at the moment of capture (point 2 of this module's
+ *   header). Stored as five NULL columns, sent as five `null`s.
+ * - a tag: captured, all five parts strings, `""` for a part the link did not
+ *   carry — so a visitor who accepted and arrived with no tag at all is five
+ *   `""`s, which says something five NULLs cannot.
  *
- * **A field that does not survive is omitted entirely, not sent as null**, so
- * the column simply stays NULL. The keys are the query-param names deliberately:
- * one vocabulary from the link a family clicked to the column, so nobody has to
- * hold a translation in their head at any hop.
- *
- * Lives here rather than in any route because every writer of attribution
- * needs it; a second copy is how two would come to disagree about a key name,
- * which fails silently with the column always NULL.
+ * The database holds the five columns together with one CHECK per table, so a
+ * row never carries part of a tag.
  */
-function buildUtmMetadata(utm: UtmInput | undefined): Record<string, string> {
-  const metadata: Record<string, string> = {};
-  if (utm === undefined) return metadata;
-
-  for (const field of UTM_FIELDS) {
-    const value = sanitiseUtmValue(utm[field]);
-    if (value !== null) metadata[UTM_QUERY_PARAMS[field]] = value;
-  }
-
-  return metadata;
-}
+export type UtmTag = Readonly<Record<UtmField, string>>;
 
 /**
- * The attribution values to store, keyed by column, **or nothing at all when
- * the visitor did not consent to marketing**.
+ * The five `utm_*` columns as a row stores them, named by the query params a
+ * link spells them with: one vocabulary from the link a family clicked to the
+ * column, so nobody holds a translation in their head at any hop. All five
+ * NULL or all five strings, never a mix.
+ */
+export type UtmColumns = {
+  readonly [F in UtmField as (typeof UTM_QUERY_PARAMS)[F]]: string | null;
+};
+
+/**
+ * The tag to store or send for a request, **or `null` when the visitor did not
+ * consent to marketing**.
  *
- * The one gate every stored value passes, and the single greppable home of
- * the rule in point 2 of this module's header: the five `profiles.utm_*`
- * columns are written at account creation only for a visitor whose stored
- * consent answer grants the marketing purpose. Anything else — no cookie at
- * all, a cookie from a superseded version of the question, a refusal, or
- * analytics-only — produces an empty object, every key is omitted, and the
- * columns stay NULL.
+ * The one exported way to build a tag from a visit, and the single greppable
+ * home of the rule in point 2 of this module's header: a tag is captured only
+ * for a visitor whose stored consent answer grants the marketing purpose.
+ * Anything else — no cookie at all, a cookie from a superseded version of the
+ * question, a refusal, or analytics-only — is `null`.
+ *
+ * Under consent the tag is whole whatever the visit carried: each part is
+ * re-sanitised, and a part the visit did not carry, or one that does not
+ * survive the sanitiser, is `""`. So a malformed `utm_source` costs only
+ * itself, and a visitor who arrived untagged is a tag of five `""`s.
  *
  * **Takes the parsed answer, not the raw header**, so this module stays free of
  * any cookie handling and the caller keeps one obligation it cannot fake: read
@@ -749,41 +758,75 @@ function buildUtmMetadata(utm: UtmInput | undefined): Record<string, string> {
  * consent parser returns it, and it is refused like a refusal — an unanswered
  * banner is not consent.
  */
-export function utmMetadataForConsent(
+export function utmTagForConsent(
   consent: ConsentState | null,
   utm: UtmInput | undefined,
-): Record<string, string> {
-  if (consent?.marketing !== true) return {};
-  return buildUtmMetadata(utm);
+): UtmTag | null {
+  if (consent?.marketing !== true) return null;
+  const part = (field: UtmField): string => sanitiseUtmValue(utm?.[field]) ?? "";
+  return {
+    source: part("source"),
+    medium: part("medium"),
+    campaign: part("campaign"),
+    content: part("content"),
+    term: part("term"),
+  };
 }
 
-/** The five attribution arguments the account-creation functions take. */
-export type UtmCreateArgs = Partial<
-  Record<`p_${(typeof UTM_QUERY_PARAMS)[UtmField]}`, string>
->;
+/**
+ * The account's one write of its five columns, as the `p_utm_*` arguments of
+ * `create_parent` and `create_gedu`: all five for a tag, `""` for an empty
+ * part, and none at all for no tag, which leaves the five NULLs. The functions
+ * store what they are handed, and the profiles CHECK refuses part of a tag.
+ */
+export type UtmCreateArgs =
+  | { readonly [K in keyof UtmColumns as `p_${K}`]: string }
+  | Record<never, never>;
 
 /**
- * The attribution as the `p_utm_*` arguments of `create_parent` and
- * `create_gedu`, through the same consent gate as {@link utmMetadataForConsent}
- * — every argument omitted without a marketing grant, and each one that did not
- * survive sanitising omitted on its own, so the function stores NULL for it.
+ * The tag {@link utmTagForConsent} builds for a request, as
+ * {@link UtmCreateArgs}: no arguments without a marketing grant.
  */
 export function utmCreateArgsForConsent(
   consent: ConsentState | null,
   utm: UtmInput | undefined,
 ): UtmCreateArgs {
-  const metadata = utmMetadataForConsent(consent, utm);
-  const args: UtmCreateArgs = {};
-  for (const field of UTM_FIELDS) {
-    const key = UTM_QUERY_PARAMS[field];
-    if (Object.hasOwn(metadata, key)) args[`p_${key}`] = metadata[key];
-  }
-  return args;
+  const tag = utmTagForConsent(consent, utm);
+  if (tag === null) return {};
+  return {
+    p_utm_source: tag.source,
+    p_utm_medium: tag.medium,
+    p_utm_campaign: tag.campaign,
+    p_utm_content: tag.content,
+    p_utm_term: tag.term,
+  };
 }
 
 /**
- * A parsed attribution as the {@link UtmInput} a consent gate takes: every field
- * that is present, every absent one omitted.
+ * The tag a row's five columns store, read back. **Throws on a row holding
+ * part of a tag**: the table's CHECK rules that out, so meeting one means the
+ * schema and this module disagree, which no fallback could answer truthfully.
+ */
+export function utmTagFromColumns(columns: UtmColumns): UtmTag | null {
+  const {
+    utm_source: source,
+    utm_medium: medium,
+    utm_campaign: campaign,
+    utm_content: content,
+    utm_term: term,
+  } = columns;
+  if (source === null && medium === null && campaign === null && content === null && term === null) {
+    return null;
+  }
+  if (source === null || medium === null || campaign === null || content === null || term === null) {
+    throw new Error("A UTM tag is stored whole or not at all; this row holds part of one");
+  }
+  return { source, medium, campaign, content, term };
+}
+
+/**
+ * A parsed attribution as the {@link UtmInput} the consent gate takes: every
+ * field that is present, every absent one omitted.
  */
 export function utmInputFromAttribution(utm: UtmAttribution): UtmInput {
   const input: UtmInput = {};
@@ -874,8 +917,8 @@ function storedAttribution(cookieHeader: string | null, now: number): Attributio
 
 /**
  * The tag a request's `Cookie` header carries, for a server route to pass
- * through {@link utmMetadataForConsent} with that same request's consent: a
- * cookie outliving its consent reads as nothing there. `{}` when the cookie
+ * through {@link utmTagForConsent} with that same request's consent: a
+ * cookie outliving its consent reads as no tag there. `{}` when the cookie
  * keeps no tag. The click ids beside it are never part of this, so nothing
  * that stores attribution can store one.
  */

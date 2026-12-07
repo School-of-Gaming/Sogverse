@@ -403,8 +403,12 @@ describe("POST /api/auth/sign-up", () => {
         p_phone: "",
         p_home_location_id: undefined,
         p_marketing_consent: true,
+        // The tag whole: the parts the link did not carry are empty.
         p_utm_source: "Lynx",
         p_utm_medium: "email",
+        p_utm_campaign: "",
+        p_utm_content: "",
+        p_utm_term: "",
         p_signup_intent_kind: "product",
         p_signup_intent_id: "abc-123",
         p_consent_document_slugs: [...REGISTRATION_CONSENT_DOCUMENTS],

@@ -124,6 +124,11 @@ const ROLE_GATED_RPCS: Record<string, RoleGatedRpc> = {
   // guard and select no day, so a permitted admin gets an empty answer and the
   // positive half is assertable with no fixture.
   get_admin_consent_answer_totals: { permittedRoles: ["admin"] },
+  // Which Klaviyo profile a parent is bound to, for the admin user page's link;
+  // klaviyo_profile_links grants authenticated nothing. All-NULL arguments get
+  // past the guard and name no parent, so a permitted admin gets NULL and the
+  // positive half is assertable with no fixture.
+  get_admin_klaviyo_profile_id: { permittedRoles: ["admin"] },
   // One month of municipality invoicing. The guard runs before the
   // month check, which is what makes the all-NULL convention work on both
   // halves: a forbidden role is refused with 42501 and never reaches the
@@ -873,6 +878,10 @@ const SELF_SCOPING: Record<string, { scopeTest: string; why: string }> = {
   get_my_waitlist_positions: {
     scopeTest: "tests/db/waitlist-self-service.test.ts",
     why: "takes no argument at all: the set it answers with is defined by auth.uid() on the row's two owner columns, so rows ahead of the caller in a queue are counted but never returned",
+  },
+  cancel_my_enrolment: {
+    scopeTest: "tests/db/cancel-my-enrolment.test.ts",
+    why: "both reads of the seat carry customer_id = auth.uid(), so another family's seat is answered not_found exactly like one that does not exist; the feedback row it writes names the caller as given_by, and the seat it ends or reports a subscription for is the one that read proved theirs. A gamer is never a seat's customer, so a gamer is refused the same way",
   },
   leave_my_waitlist_spot: {
     scopeTest: "tests/db/waitlist-self-service.test.ts",

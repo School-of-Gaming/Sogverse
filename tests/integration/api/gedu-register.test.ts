@@ -541,7 +541,7 @@ describe("POST /api/gedu/register", () => {
     expectNoUtmKeys();
   });
 
-  it("registers successfully with NULL when a utm value is malformed", async () => {
+  it("registers successfully with the part emptied when a utm value is malformed", async () => {
     const response = await POST(
       registerRequestWithConsent(
         GRANTED,
@@ -551,18 +551,27 @@ describe("POST /api/gedu/register", () => {
     );
 
     // A 400 here would let whoever authored the marketing link break somebody
-    // else's registration. The fields are independent, so the well-formed
-    // campaign beside the refused source still lands.
+    // else's registration. The parts are independent, so the well-formed
+    // campaign beside the refused source still lands, and the tag stays whole.
     expect(response.status).toBe(200);
-    expect(createArgs()).not.toHaveProperty("p_utm_source");
-    expect(createArgs().p_utm_campaign).toBe("lynx-summer-a");
+    expect(createArgs()).toMatchObject({
+      p_utm_source: "",
+      p_utm_campaign: "lynx-summer-a",
+    });
   });
 
-  it("sends no utm keys at all when the educator arrived without any", async () => {
+  // Marketing cookies accepted is a captured tag, even of nothing.
+  it("passes a tag of five empty parts when the educator arrived without any", async () => {
     const response = await POST(registerRequestWithConsent(GRANTED, validBody));
 
     expect(response.status).toBe(200);
-    expectNoUtmKeys();
+    expect(createArgs()).toMatchObject({
+      p_utm_source: "",
+      p_utm_medium: "",
+      p_utm_campaign: "",
+      p_utm_content: "",
+      p_utm_term: "",
+    });
   });
 
   // A tab open across the deploy still posts the tag it held in memory. It must
@@ -576,7 +585,7 @@ describe("POST /api/gedu/register", () => {
     );
 
     expect(response.status).toBe(200);
-    expectNoUtmKeys();
+    expect(createArgs().p_utm_campaign).toBe("");
   });
 
   // -- The welcome mail --

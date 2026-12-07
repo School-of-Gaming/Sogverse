@@ -718,11 +718,12 @@ describe("POST /api/auth/register", () => {
     expectNoUtmArgs();
   });
 
-  it("registers successfully with no argument at all when a value is malformed", async () => {
+  it("registers successfully with the part emptied when a value is malformed", async () => {
     // A 400 here would let whoever authored the marketing link break somebody
-    // else's registration. The fields are independent, so the well-formed
-    // campaign beside the refused source still lands — and the refused one is
-    // never handed to the function, whose CHECK would fail the whole account.
+    // else's registration. The parts are independent, so the well-formed
+    // campaign beside the refused source still lands, and the tag stays whole:
+    // the refused part reaches the function as '', never as the junk its CHECK
+    // would refuse with the whole account.
     const response = await POST(
       registerRequestWithConsent(
         GRANTED,
@@ -733,8 +734,10 @@ describe("POST /api/auth/register", () => {
     );
 
     expect(response.status).toBe(200);
-    expect(createArgs()).not.toHaveProperty("p_utm_source");
-    expect(createArgs().p_utm_campaign).toBe("lynx-summer-a");
+    expect(createArgs()).toMatchObject({
+      p_utm_source: "",
+      p_utm_campaign: "lynx-summer-a",
+    });
   });
 
   // A tab open across the deploy still posts the tag it held in memory. It must
@@ -748,13 +751,21 @@ describe("POST /api/auth/register", () => {
     );
 
     expect(response.status).toBe(200);
-    expectNoUtmArgs();
+    expect(createArgs().p_utm_campaign).toBe("");
   });
 
-  it("passes no utm arguments at all when the parent arrived without any", async () => {
+  // Marketing cookies accepted is a captured tag, even of nothing: five empty
+  // parts, which create_parent stores as five '' rather than five NULLs.
+  it("passes a tag of five empty parts when the parent arrived without any", async () => {
     await POST(registerRequestWithConsent(GRANTED));
 
-    expectNoUtmArgs();
+    expect(createArgs()).toMatchObject({
+      p_utm_source: "",
+      p_utm_medium: "",
+      p_utm_campaign: "",
+      p_utm_content: "",
+      p_utm_term: "",
+    });
   });
 
   // -- The registration's marketing answer --

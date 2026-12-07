@@ -220,6 +220,7 @@ describe("a parent's card for their child's seat, mid-session", () => {
       awaiting: false,
       paymentProblem: false,
       cancellation: null,
+      cancelCase: null,
       scheduleLines: [],
     };
   }

@@ -26,7 +26,8 @@ BEGIN
   -- phone stays NULL rather than tripping the profiles.phone CHECK. The locale
   -- is not optional, so it is stored as it is and the CHECK holds its shape.
   -- The names are trimmed of whitespace of every kind, which the profiles
-  -- CHECKs refuse at either edge. The attribution is stored as given.
+  -- CHECKs refuse at either edge. The attribution is stored as given, whole
+  -- or absent as create_parent's is.
   INSERT INTO public.profiles (
     id, email, role, first_name, last_name, locale, phone, spoken_languages,
     email_verified_at,

@@ -429,6 +429,10 @@ import { callServiceRoleRpcRaw, dbNow, dbTime } from "./helpers";
  *   950-952        product-schedule-slots-required.test.ts (950 and 952 are
  *                  built by the fixture; 951 is the id a raw insert without
  *                  slots is refused for, so it never exists after that case)
+ *   960-963, 9ff   cancel-my-enrolment.test.ts (960 a free club, 961 a
+ *                  municipality club on an external contract, 962 a paid club,
+ *                  963 a paid camp; 9ff is not a product but a seat id that
+ *                  must NEVER exist)
  *   ae0-ae2        gedu-assignment-periods.test.ts (the every-day club ae0 with
  *                  its two groups ae1 and ae2)
  *   af0-af3        ended-assignment-window.test.ts (the every-day club af0 with
