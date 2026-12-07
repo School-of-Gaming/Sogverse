@@ -9,6 +9,7 @@ import {
   createAdminTestClient,
   createAnonTestClient,
   createAuthenticatedClient,
+  createTestAccount,
   dbInterval,
   dbNow,
   utcDayOffset,
@@ -106,21 +107,15 @@ describe("substitution notifications", () => {
     options: { certified: boolean; languages: Array<"en" | "fi">; qualified: boolean },
   ): Promise<string> {
     const email = `sub-notify-${label}-${uniqueSuffix()}@test.local`;
-    const { data, error } = await admin.auth.admin.createUser({
+    const id = await createTestAccount({
+      role: "gedu",
       email,
-      password: "testpassword123",
-      email_confirm: true,
-      user_metadata: { first_name: "Notify", last_name: label, locale: "en" },
+      firstName: "Notify",
+      lastName: label,
+      locale: "fi",
+      certified: options.certified,
     });
-    expect(error).toBeNull();
-    const id = data.user?.id ?? "";
-    expect(id).toBeTruthy();
-    await admin
-      .from("profiles")
-      .update({ role: "gedu", spoken_languages: options.languages, locale: "fi" })
-      .eq("id", id);
-    await admin.from("customer_profiles").delete().eq("user_id", id);
-    await admin.from("gedu_profiles").insert({ user_id: id, certified: options.certified });
+    await admin.from("profiles").update({ spoken_languages: options.languages }).eq("id", id);
     if (options.qualified) {
       const { error: qualificationError } = await admin
         .from("gedu_qualifications")

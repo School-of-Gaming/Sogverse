@@ -4,6 +4,7 @@ import type { Database } from "@/types/database.types";
 import {
   createAdminTestClient,
   createAuthenticatedClient,
+  createTestAccount,
 } from "./helpers";
 import { SEED, TEST_IDS, TEST_CREDENTIALS } from "./constants";
 
@@ -401,26 +402,14 @@ describe("Row Level Security", () => {
 
       beforeAll(async () => {
         // Create a temporary gamer to avoid destroying seed data.
-        // admin.auth.admin.createUser fires handle_new_user → creates customer profile.
-        await admin.auth.admin.createUser({
+        // A gamer profile on the synthetic address, as seed.sql makes its own.
+        await createTestAccount({
           id: TEMP_GAMER_ID,
+          role: "gamer",
           email: "temp-gamer@gamer.sogverse.internal",
-          password: "testpassword123",
-          email_confirm: true,
-          user_metadata: { first_name: "Temp", last_name: "Gamer", locale: "en" },
+          firstName: "Temp",
+          lastName: "Gamer",
         });
-
-        // Promote to gamer (same pattern as seed.sql). Keep the synthetic
-        // email the trigger seeded — gamers are email-first and profiles.email
-        // is NOT NULL.
-        await admin
-          .from("profiles")
-          .update({ role: "gamer" })
-          .eq("id", TEMP_GAMER_ID);
-        await admin
-          .from("customer_profiles")
-          .delete()
-          .eq("user_id", TEMP_GAMER_ID);
         await admin.from("gamer_profiles").insert({
           user_id: TEMP_GAMER_ID,
           birth_year: 2016,

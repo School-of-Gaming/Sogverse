@@ -4766,6 +4766,22 @@ export type Database = {
         Returns: undefined
       }
       assert_self: { Args: { p_user_id: string }; Returns: undefined }
+      auth_user_clean_for_sign_up: {
+        Args: { p_email: string; p_user_id: string }
+        Returns: boolean
+      }
+      auth_user_provider_verified_email: {
+        Args: { p_email: string; p_user_id: string }
+        Returns: boolean
+      }
+      auth_user_sign_up_state: {
+        Args: { p_user_id: string }
+        Returns: {
+          email: string
+          has_profile: boolean
+          is_clean: boolean
+        }[]
+      }
       bind_klaviyo_profile: {
         Args: { p_customer_id: string; p_klaviyo_profile_id: string }
         Returns: string
@@ -4901,6 +4917,28 @@ export type Database = {
         }
         Returns: undefined
       }
+      create_gedu: {
+        Args: {
+          p_expected_email?: string
+          p_first_name: string
+          p_last_name: string
+          p_locale: string
+          p_location_ids: string[]
+          p_minecraft_username: string
+          p_minecraft_uuid: string
+          p_phone: string
+          p_roblox_user_id: string
+          p_roblox_username: string
+          p_spoken_languages: Database["public"]["Enums"]["spoken_language"][]
+          p_user_id: string
+          p_utm_campaign?: string
+          p_utm_content?: string
+          p_utm_medium?: string
+          p_utm_source?: string
+          p_utm_term?: string
+        }
+        Returns: undefined
+      }
       create_guide: {
         Args: {
           p_byte_size: number
@@ -4941,6 +4979,27 @@ export type Database = {
           p_versions: Json
         }
         Returns: string
+      }
+      create_parent: {
+        Args: {
+          p_consent_document_slugs?: string[]
+          p_expected_email?: string
+          p_first_name: string
+          p_home_location_id?: string
+          p_last_name: string
+          p_locale: string
+          p_marketing_consent?: boolean
+          p_phone?: string
+          p_signup_intent_id?: string
+          p_signup_intent_kind?: string
+          p_user_id: string
+          p_utm_campaign?: string
+          p_utm_content?: string
+          p_utm_medium?: string
+          p_utm_source?: string
+          p_utm_term?: string
+        }
+        Returns: undefined
       }
       create_product: {
         Args: {
@@ -4998,6 +5057,11 @@ export type Database = {
       delete_group_session_image: {
         Args: { p_image_id: string }
         Returns: undefined
+      }
+      delete_leftover_auth_user: { Args: { p_email: string }; Returns: string }
+      delete_leftover_auth_user_by_id: {
+        Args: { p_user_id: string }
+        Returns: string
       }
       delete_spotlight: { Args: { p_id: string }; Returns: undefined }
       demote_to_waitlist: {
@@ -5634,10 +5698,6 @@ export type Database = {
         Args: never
         Returns: undefined
       }
-      klaviyo_parent_owes_registration: {
-        Args: { p_customer_id: string }
-        Returns: boolean
-      }
       klaviyo_product_document: {
         Args: { p_product_id: string }
         Returns: Json
@@ -5674,6 +5734,10 @@ export type Database = {
       leave_my_waitlist_spot: {
         Args: { p_participation_id: string }
         Returns: Json
+      }
+      leftover_auth_user_for_email: {
+        Args: { p_email: string }
+        Returns: string
       }
       list_landing_page_guides: {
         Args: { p_page_id: string }
@@ -5720,6 +5784,10 @@ export type Database = {
         Returns: string
       }
       location_search_separator: { Args: never; Returns: string }
+      lock_clean_sign_up_row: {
+        Args: { p_expected_email: string; p_user_id: string }
+        Returns: undefined
+      }
       lock_group_session_key: {
         Args: { p_group_id: string; p_session_date: string }
         Returns: undefined
@@ -5816,22 +5884,6 @@ export type Database = {
       }
       refresh_product_seat_counts: {
         Args: { p_product_id: string }
-        Returns: undefined
-      }
-      register_gedu: {
-        Args: {
-          p_first_name: string
-          p_last_name: string
-          p_locale: string
-          p_location_ids: string[]
-          p_minecraft_username: string
-          p_minecraft_uuid: string
-          p_phone: string
-          p_roblox_user_id: string
-          p_roblox_username: string
-          p_spoken_languages: Database["public"]["Enums"]["spoken_language"][]
-          p_user_id: string
-        }
         Returns: undefined
       }
       remove_guide_file: {

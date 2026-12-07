@@ -6,6 +6,7 @@ import {
   createAdminTestClient,
   createAnonTestClient,
   createAuthenticatedClient,
+  createTestAccount,
   dbNow,
   utcDayOffset,
   uniqueSuffix,
@@ -735,22 +736,13 @@ describe("family product feed", () => {
       // previous run left behind, so a fixed address is a collision waiting to
       // happen.
       const email = `family-marker-${uniqueSuffix()}@test.local`;
-      const { data, error } = await admin.auth.admin.createUser({
+      markerId = await createTestAccount({
+        role: "gedu",
         email,
-        password: "testpassword123",
-        email_confirm: true,
-        user_metadata: { first_name: "Ruut", last_name: "Marker", locale: "en" },
+        firstName: "Ruut",
+        lastName: "Marker",
+        certified: true,
       });
-      expect(error).toBeNull();
-      markerId = data.user!.id;
-
-      // handle_new_user lands every signup as a customer; the gedu role and the
-      // extension row are an admin's doing, exactly as in the real flow.
-      await admin.from("profiles").update({ role: "gedu" }).eq("id", markerId);
-      await admin.from("customer_profiles").delete().eq("user_id", markerId);
-      await admin
-        .from("gedu_profiles")
-        .insert({ user_id: markerId, certified: true });
 
       await seedAssignment(admin, { groupId: GROUP_SITE, geduId: markerId, productId: PRODUCT_SITE });
       // The marker once taught the gamer's remote group too, and was taken off it.

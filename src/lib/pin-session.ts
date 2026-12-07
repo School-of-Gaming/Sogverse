@@ -21,50 +21,15 @@
 // The cookie is a SESSION cookie (no maxAge/expires) — see pinCookieOptions for
 // what that means for re-lock timing.
 //
-// Web Crypto (not node:crypto) because the proxy runs on the Edge runtime.
 // See src/services/pin/CLAUDE.md.
+
+import { constantTimeEqual, signHmac } from "@/lib/hmac";
 
 export const PIN_COOKIE_NAME = "sog_pin_verified";
 
-function getSecret(): string {
-  const secret = process.env.PIN_COOKIE_SECRET;
-  if (!secret) {
-    throw new Error("PIN_COOKIE_SECRET is not set");
-  }
-  return secret;
-}
-
-function toHex(buffer: ArrayBuffer): string {
-  const bytes = new Uint8Array(buffer);
-  let hex = "";
-  for (const byte of bytes) {
-    hex += byte.toString(16).padStart(2, "0");
-  }
-  return hex;
-}
-
 /** HMAC-SHA256(secret, `${userId}:${sessionId}`) as hex. */
 export async function pinTokenFor(userId: string, sessionId: string): Promise<string> {
-  const encoder = new TextEncoder();
-  const key = await crypto.subtle.importKey(
-    "raw",
-    encoder.encode(getSecret()),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"],
-  );
-  const signature = await crypto.subtle.sign("HMAC", key, encoder.encode(`${userId}:${sessionId}`));
-  return toHex(signature);
-}
-
-/** Constant-time string compare — both inputs are fixed-length hex digests. */
-function constantTimeEqual(a: string, b: string): boolean {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) {
-    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  }
-  return diff === 0;
+  return signHmac(`${userId}:${sessionId}`);
 }
 
 /** True when the cookie value is the valid unlock token for this user+session. */
@@ -142,20 +107,7 @@ export async function mintFamilySessionToken(
   userId: string,
   sessionId: string,
 ): Promise<string> {
-  const encoder = new TextEncoder();
-  const key = await crypto.subtle.importKey(
-    "raw",
-    encoder.encode(getSecret()),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"],
-  );
-  const signature = await crypto.subtle.sign(
-    "HMAC",
-    key,
-    encoder.encode(`family-session:${userId}:${sessionId}`),
-  );
-  return toHex(signature);
+  return signHmac(`family-session:${userId}:${sessionId}`);
 }
 
 /** True when the cookie value is the valid family marker for this user+session. */
@@ -220,20 +172,7 @@ async function resetTokenSignature(
   pinHash: string,
   expiresAtMs: number,
 ): Promise<string> {
-  const encoder = new TextEncoder();
-  const key = await crypto.subtle.importKey(
-    "raw",
-    encoder.encode(getSecret()),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"],
-  );
-  const signature = await crypto.subtle.sign(
-    "HMAC",
-    key,
-    encoder.encode(`pin-reset:${userId}:${pinHash}:${expiresAtMs}`),
-  );
-  return toHex(signature);
+  return signHmac(`pin-reset:${userId}:${pinHash}:${expiresAtMs}`);
 }
 
 /**

@@ -9,13 +9,6 @@ CREATE FUNCTION public.bind_klaviyo_profile(p_customer_id uuid, p_klaviyo_profil
 DECLARE
   v_bound text;
 BEGIN
-  -- Only a registered parent is ever given a Klaviyo profile, and the stamp is
-  -- never taken back, so a parent who still owes it has nothing to bind. The
-  -- event claim relies on that to hold their events back.
-  IF public.klaviyo_parent_owes_registration(p_customer_id) THEN
-    RAISE EXCEPTION 'A parent who still owes their registration has no Klaviyo profile to bind';
-  END IF;
-
   BEGIN
     INSERT INTO public.klaviyo_profile_links (customer_id, klaviyo_profile_id)
     VALUES (p_customer_id, p_klaviyo_profile_id)
@@ -44,7 +37,7 @@ $$;
 -- Name: FUNCTION bind_klaviyo_profile(p_customer_id uuid, p_klaviyo_profile_id text); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.bind_klaviyo_profile(p_customer_id uuid, p_klaviyo_profile_id text) IS 'Binds a parent to a Klaviyo profile if they are not bound yet, and answers the Klaviyo id they are bound to now: p_klaviyo_profile_id when this call bound them, the existing id when they were already bound, which is never overwritten. Raises unique_violation when another parent already holds that Klaviyo id, and refuses a parent who still owes their registration, who has no snapshot and so no profile. Service role only.';
+COMMENT ON FUNCTION public.bind_klaviyo_profile(p_customer_id uuid, p_klaviyo_profile_id text) IS 'Binds a parent to a Klaviyo profile if they are not bound yet, and answers the Klaviyo id they are bound to now: p_klaviyo_profile_id when this call bound them, the existing id when they were already bound, which is never overwritten. Raises unique_violation when another parent already holds that Klaviyo id. The profile sync calls it for a parent get_klaviyo_parent_snapshots answers for. Service role only.';
 
 
 --

@@ -38,9 +38,9 @@ the `remote-supabase` skill.
    SQL update leaves the identity on the old address — sign-in keeps answering to the old
    email while everything on screen says the change worked. The Admin API moves
    `auth.users` and `auth.identities` together.
-2. **`public.profiles`**, which nothing syncs; the signup trigger copies the address on
-   INSERT only. `service_role` holds UPDATE on the column, so the script does both writes
-   and no psql step is needed.
+2. **`public.profiles`**, which nothing syncs from `auth.users`: the profile took the
+   address once, when the account was created. `service_role` holds UPDATE on the
+   column, so the script does both writes and no psql step is needed.
 
 Auth goes first because it is the only write that enforces uniqueness, and so the only
 one that can legitimately fail. If it fails, `profiles` is untouched and there is nothing
@@ -54,8 +54,21 @@ hand check reads `auth.identities` over psql.
 
 ## When the target address is already taken
 
-That is the duplicate-account case, not a typo, and both the admin page and the script
-refuse it rather than guessing. Someone registered twice — once with the typo, once correctly — and the second
+**First, by what.** An auth user with **no profile** is not an account: it is a sign-in
+that never became one (a provider sign-up abandoned before its sign-up page was sent, or
+a direct GoTrue sign-up), and it holds no family's data. Both the admin page and the script delete
+it and carry on with the move; the script's report names it first. It is deleted, never
+adopted — setting a password on it or moving the account onto it would hand whatever
+identity it carries, possibly a stranger's Google sign-in on that address, to the account
+being corrected. `leftover_auth_user_for_email(<address>)` over psql answers whether the
+holder is one. The delete goes through `delete_leftover_auth_user_by_id(<id>)`, never the
+Admin API: it checks for a profile and deletes under one lock, so a row that became an
+account since the lookup is kept rather than cascaded away. It returns NULL in that case,
+and the script then stops without writing anything; re-run the report to see what holds
+the address now.
+
+An address held by an **account** is the duplicate-account case, not a typo, and both the
+admin page and the script refuse it rather than guessing. Someone registered twice — once with the typo, once correctly — and the second
 account has to be dealt with before the address is free. Inventory both sides first
 (every FK to `public.profiles`, so nothing is missed), then decide:
 

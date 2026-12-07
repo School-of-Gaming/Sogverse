@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import type { NextResponse } from "next/server";
 import { SITE_ORIGIN } from "../../mocks/site-origin";
+import { readPendingSignUp } from "@/lib/pending-sign-up";
 import { GET } from "@/app/api/auth/callback/route";
 
 // --- Mocks ---
@@ -23,7 +25,7 @@ vi.mock("@/lib/supabase/server", () => ({
         mockProfileSelect(columns);
         return {
           eq: vi.fn(() => ({
-            single: mockProfileQuery,
+            maybeSingle: mockProfileQuery,
           })),
         };
       }),
@@ -32,10 +34,18 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 
 const mockAdminProfileUpdate = vi.fn();
-const mockAdminRpc = vi.fn();
+const mockForfeitPassword = vi.fn();
+const mockSignUpState = vi.fn();
+/** `delete_leftover_auth_user_by_id`: the one locked delete of a profile-less row. */
+const mockDeleteRow = vi.fn();
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
-    rpc: (fn: string, args: Record<string, unknown>) => mockAdminRpc(fn, args),
+    rpc: (fn: string, args: Record<string, unknown>) => {
+      if (fn === "forfeit_password") return mockForfeitPassword(args);
+      if (fn === "auth_user_sign_up_state") return mockSignUpState(args);
+      if (fn === "delete_leftover_auth_user_by_id") return mockDeleteRow(args);
+      throw new Error(`Unexpected rpc in admin mock: ${fn}`);
+    },
     from: (table: string) => {
       if (table !== "profiles") {
         throw new Error(`Unexpected table in admin mock: ${table}`);
@@ -53,6 +63,7 @@ vi.mock("@/lib/supabase/admin", () => ({
 // --- Helpers ---
 
 const SITE_URL = SITE_ORIGIN;
+const USER_ID = "user-123";
 
 function createCallbackRequest(
   params: Record<string, string> = {},
@@ -83,17 +94,43 @@ function signedInAs(
   identities: Array<{ provider: string; identity_data: Record<string, unknown> }> = [],
 ) {
   mockExchangeCodeForSession.mockResolvedValue({
-    data: { user: { id: "user-123", identities }, session: {} },
+    data: { user: { id: USER_ID, identities }, session: {} },
     error: null,
   });
   mockGetClaims.mockResolvedValue({
-    data: { claims: { sub: "user-123" } },
+    data: { claims: { sub: USER_ID } },
   });
   mockProfileQuery.mockResolvedValue({ data: profile, error: null });
 }
 
-/** A customer who has finished registering. */
-const COMPLETED = "2026-09-01T12:00:00Z";
+/** What `auth_user_sign_up_state` answers for the exchanged user. */
+function authRowIs(
+  state: Partial<{
+    email: string | null;
+    is_clean: boolean;
+    has_profile: boolean;
+  }> = {},
+) {
+  mockSignUpState.mockResolvedValue({
+    data: [
+      {
+        email: "new@example.test",
+        is_clean: true,
+        has_profile: false,
+        ...state,
+      },
+    ],
+    error: null,
+  });
+}
+
+/** The pending sign-up the response carries, read back through the real reader. */
+async function pendingSignUpOn(response: NextResponse) {
+  return readPendingSignUp(
+    response.cookies.get("sog_pending_sign_up")?.value,
+    Date.now(),
+  );
+}
 
 // --- Tests ---
 
@@ -101,9 +138,11 @@ describe("GET /api/auth/callback", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.stubEnv("NEXT_PUBLIC_SITE_URL", SITE_URL);
+    vi.stubEnv("PIN_COOKIE_SECRET", "callback-test-secret");
     mockSignOut.mockResolvedValue({ error: null });
     mockAdminProfileUpdate.mockResolvedValue({ error: null });
-    mockAdminRpc.mockResolvedValue({ data: null, error: null });
+    mockForfeitPassword.mockResolvedValue({ data: null, error: null });
+    mockDeleteRow.mockResolvedValue({ data: USER_ID, error: null });
   });
 
   afterEach(() => {
@@ -112,7 +151,7 @@ describe("GET /api/auth/callback", () => {
 
   describe("the origin", () => {
     it("keeps a trusted host", async () => {
-      signedInAs({ role: "customer", registration_completed_at: COMPLETED });
+      signedInAs({ role: "customer" });
 
       const response = await GET(createCallbackRequest({ code: "valid-code" }));
 
@@ -122,7 +161,7 @@ describe("GET /api/auth/callback", () => {
     it("falls back to the site URL for a spoofed host", async () => {
       // The Host header is the attacker's to choose; `getOrigin` refuses one
       // it does not trust rather than bouncing the session somewhere else.
-      signedInAs({ role: "customer", registration_completed_at: COMPLETED });
+      signedInAs({ role: "customer" });
 
       const response = await GET(
         createCallbackRequest({ code: "valid-code" }, { host: "evil.example" }),
@@ -150,6 +189,22 @@ describe("GET /api/auth/callback", () => {
 
       expect(destination(response)).toBe("/login?error=auth_callback_error");
       expect(mockExchangeCodeForSession).not.toHaveBeenCalled();
+    });
+
+    it("answers in the language the button was pressed in", async () => {
+      const response = await GET(
+        createCallbackRequest({ error: "access_denied", locale: "fi" }),
+      );
+
+      expect(destination(response)).toBe("/fi/login?error=oauth_cancelled");
+    });
+
+    it("ignores a locale we do not ship", async () => {
+      const response = await GET(
+        createCallbackRequest({ error: "access_denied", locale: "de" }),
+      );
+
+      expect(destination(response)).toBe("/login?error=oauth_cancelled");
     });
   });
 
@@ -182,41 +237,26 @@ describe("GET /api/auth/callback", () => {
     expect(destination(response)).toBe("/login?error=auth_callback_error");
   });
 
-  // Every routing decision is read off the profile row, so a session whose
-  // row cannot be read is revoked rather than routed by a guess.
-  describe("a profile that cannot be read", () => {
-    // A single-row read never answers "no row" with a null body: PostgREST
-    // reports the missing row as an error, and that is the shape pinned here.
-    it("signs out and refuses when the row is missing", async () => {
-      signedInAs(null);
-      mockProfileQuery.mockResolvedValue({
-        data: null,
-        error: { code: "PGRST116", message: "The result contains 0 rows" },
-      });
-
-      const response = await GET(createCallbackRequest({ code: "valid-code" }));
-
-      expect(mockSignOut).toHaveBeenCalledWith({ scope: "local" });
-      expect(destination(response)).toBe("/login?error=auth_callback_error");
+  // Whether an account exists is read off the profile row, so a session whose
+  // read failed is revoked rather than routed by a guess.
+  it("signs out and refuses when the profile read fails", async () => {
+    signedInAs(null);
+    mockProfileQuery.mockResolvedValue({
+      data: null,
+      error: { message: "connection reset" },
     });
 
-    it("signs out and refuses when the read fails", async () => {
-      signedInAs(null);
-      mockProfileQuery.mockResolvedValue({
-        data: null,
-        error: { message: "connection reset" },
-      });
+    const response = await GET(createCallbackRequest({ code: "valid-code" }));
 
-      const response = await GET(createCallbackRequest({ code: "valid-code" }));
-
-      expect(mockSignOut).toHaveBeenCalledWith({ scope: "local" });
-      expect(destination(response)).toBe("/login?error=auth_callback_error");
-    });
+    expect(mockSignOut).toHaveBeenCalledWith({ scope: "local" });
+    expect(destination(response)).toBe("/login?error=auth_callback_error");
+    expect(mockSignUpState).not.toHaveBeenCalled();
+    expect(mockDeleteRow).not.toHaveBeenCalled();
   });
 
   describe("a gamer account", () => {
     it("is signed out again and refused", async () => {
-      signedInAs({ role: "gamer", registration_completed_at: COMPLETED });
+      signedInAs({ role: "gamer" });
 
       const response = await GET(createCallbackRequest({ code: "valid-code" }));
 
@@ -227,7 +267,7 @@ describe("GET /api/auth/callback", () => {
     });
 
     it("is refused even with an allowed next", async () => {
-      signedInAs({ role: "gamer", registration_completed_at: COMPLETED });
+      signedInAs({ role: "gamer" });
 
       const response = await GET(
         createCallbackRequest({ code: "valid-code", next: "/shop/abc-123" }),
@@ -237,165 +277,23 @@ describe("GET /api/auth/callback", () => {
     });
   });
 
-  describe("a customer who has not finished registering", () => {
-    beforeEach(() => {
-      signedInAs({ role: "customer", registration_completed_at: null });
-    });
-
-    it("goes to the finish page when no next was sent", async () => {
-      const response = await GET(createCallbackRequest({ code: "valid-code" }));
-
-      expect(destination(response)).toBe("/complete-registration");
-      expect(mockSignOut).not.toHaveBeenCalled();
-    });
-
-    it("keeps the locale the register page sent", async () => {
-      const response = await GET(
-        createCallbackRequest({
-          code: "valid-code",
-          next: "/fi/complete-registration",
-        }),
-      );
-
-      expect(destination(response)).toBe("/fi/complete-registration");
-    });
-
-    it("carries the Gedu variant only when next asked for it", async () => {
-      const response = await GET(
-        createCallbackRequest({
-          code: "valid-code",
-          next: "/sv/complete-registration?as=gedu&extra=1",
-        }),
-      );
-
-      expect(destination(response)).toBe("/sv/complete-registration?as=gedu");
-    });
-
-    // A register page from before the attribution cookie may still put the tag
-    // on `next`; the cookie is what carries it now.
-    it("drops attribution and anything else unknown from the finish page's address", async () => {
-      const response = await GET(
-        createCallbackRequest({
-          code: "valid-code",
-          next: "/fi/complete-registration?utm_source=Lynx&utm_medium=%3Dformula&utm_campaign=lynx-summer-a&utm_content=hero&utm_term=roblox&extra=1",
-        }),
-      );
-
-      expect(destination(response)).toBe("/fi/complete-registration");
-    });
-
-    it("keeps the Gedu variant on the address", async () => {
-      const response = await GET(
-        createCallbackRequest({
-          code: "valid-code",
-          next: "/complete-registration?utm_campaign=recruit&as=gedu",
-        }),
-      );
-
-      expect(destination(response)).toBe("/complete-registration?as=gedu");
-    });
-
-    // The login page's Google button sends its own `?redirect=` as `next`: a
-    // parent who came from a product lands back on it once registered.
-    it("carries an allowlisted product-page next onto the finish page", async () => {
-      const response = await GET(
-        createCallbackRequest({ code: "valid-code", next: "/fi/kauppa/abc-123" }),
-      );
-
-      expect(destination(response)).toBe(
-        "/complete-registration?redirect=%2Ffi%2Fkauppa%2Fabc-123",
-      );
-    });
-
-    it("drops a next outside the allowlist", async () => {
-      const response = await GET(
-        createCallbackRequest({ code: "valid-code", next: "/admin" }),
-      );
-
-      expect(destination(response)).toBe("/complete-registration");
-    });
-
-    it("carries the finish page's own redirect, allowlisted, and nothing else", async () => {
-      const response = await GET(
-        createCallbackRequest({
-          code: "valid-code",
-          next: `/fi/complete-registration?redirect=${encodeURIComponent("/shop/abc-123")}`,
-        }),
-      );
-
-      expect(destination(response)).toBe(
-        "/fi/complete-registration?redirect=%2Fshop%2Fabc-123",
-      );
-
-      const refused = await GET(
-        createCallbackRequest({
-          code: "valid-code",
-          next: `/fi/complete-registration?redirect=${encodeURIComponent("/admin")}`,
-        }),
-      );
-
-      expect(destination(refused)).toBe("/fi/complete-registration");
-    });
-
-    // The proxy's registration gate bounces to a bare finish page, so the
-    // query the callback built is kept in a cookie the page falls back to.
-    describe("the registration intent cookie", () => {
-      it("holds the finish page's query, httpOnly and SameSite=Lax", async () => {
-        const response = await GET(
-          createCallbackRequest({
-            code: "valid-code",
-            next: "/sv/complete-registration?as=gedu&utm_campaign=recruit&redirect=%2Fshop%2Fabc&extra=1",
-          }),
-        );
-
-        const cookie = response.cookies.get("sog_registration_intent");
-        expect(cookie?.value).toBe(
-          "as=gedu&redirect=%2Fshop%2Fabc",
-        );
-        expect(cookie?.httpOnly).toBe(true);
-        expect(cookie?.sameSite).toBe("lax");
-        expect(cookie?.path).toBe("/");
-        expect(cookie?.maxAge).toBeGreaterThan(0);
-      });
-
-      it("expires an earlier intent when this one carries nothing", async () => {
-        const response = await GET(createCallbackRequest({ code: "valid-code" }));
-
-        const cookie = response.cookies.get("sog_registration_intent");
-        expect(cookie?.value).toBe("");
-        expect(cookie?.maxAge).toBe(0);
-      });
-
-      it("is not written for an account that has finished registering", async () => {
-        signedInAs({ role: "customer", registration_completed_at: COMPLETED });
-
-        const response = await GET(
-          createCallbackRequest({
-            code: "valid-code",
-            next: "/complete-registration?as=gedu",
-          }),
-        );
-
-        expect(response.cookies.get("sog_registration_intent")).toBeUndefined();
-      });
-    });
-  });
-
-  describe("an account that has finished registering", () => {
+  describe("an account that exists", () => {
     it("routes a customer to the family selector", async () => {
-      signedInAs({ role: "customer", registration_completed_at: COMPLETED });
+      signedInAs({ role: "customer" });
 
       const response = await GET(createCallbackRequest({ code: "valid-code" }));
 
       expect(response.status).toBe(307);
       expect(destination(response)).toBe("/select-profile");
+      expect(mockSignOut).not.toHaveBeenCalled();
+      expect(mockSignUpState).not.toHaveBeenCalled();
     });
 
     it.each([
       ["admin", "/admin"],
       ["gedu", "/gedu"],
     ])("routes a %s to their dashboard", async (role, path) => {
-      signedInAs({ role, registration_completed_at: COMPLETED });
+      signedInAs({ role });
 
       const response = await GET(createCallbackRequest({ code: "valid-code" }));
 
@@ -403,7 +301,7 @@ describe("GET /api/auth/callback", () => {
     });
 
     it("honours an allowlisted product-page next", async () => {
-      signedInAs({ role: "customer", registration_completed_at: COMPLETED });
+      signedInAs({ role: "customer" });
 
       const response = await GET(
         createCallbackRequest({ code: "valid-code", next: "/fi/kauppa/abc-123" }),
@@ -412,18 +310,21 @@ describe("GET /api/auth/callback", () => {
       expect(destination(response)).toBe("/fi/kauppa/abc-123");
     });
 
-    it("ignores a next outside the allowlist", async () => {
-      signedInAs({ role: "customer", registration_completed_at: COMPLETED });
+    it.each(["/admin", "/fi/sign-up?as=gedu", "/fi/sign-up"])(
+      "ignores the next %s, outside the allowlist",
+      async (next) => {
+        signedInAs({ role: "customer" });
 
-      const response = await GET(
-        createCallbackRequest({ code: "valid-code", next: "/admin" }),
-      );
+        const response = await GET(
+          createCallbackRequest({ code: "valid-code", next }),
+        );
 
-      expect(destination(response)).toBe("/select-profile");
-    });
+        expect(destination(response)).toBe("/select-profile");
+      },
+    );
 
     it("ignores an off-site next", async () => {
-      signedInAs({ role: "customer", registration_completed_at: COMPLETED });
+      signedInAs({ role: "customer" });
 
       const response = await GET(
         createCallbackRequest({
@@ -436,65 +337,27 @@ describe("GET /api/auth/callback", () => {
       expect(destination(response)).toBe("/select-profile");
     });
 
-    it("skips the finish page it no longer needs", async () => {
-      // An existing account pressing a register page's Google button sends
-      // the finish page as `next`; it has nothing left to finish.
-      signedInAs({ role: "gedu", registration_completed_at: COMPLETED });
+    it("sets no pending sign-up", async () => {
+      signedInAs({ role: "customer" });
 
       const response = await GET(
-        createCallbackRequest({
-          code: "valid-code",
-          next: "/en/complete-registration?as=gedu",
-        }),
+        createCallbackRequest({ code: "valid-code", as: "gedu", locale: "fi" }),
       );
 
-      expect(destination(response)).toBe("/gedu");
-    });
-
-    it("returns an existing account to the product the register page carried", async () => {
-      // The register page's Google button puts the product page inside the
-      // finish page's own `redirect`; an account with nothing to finish still
-      // wants that product, not the family selector.
-      signedInAs({ role: "customer", registration_completed_at: COMPLETED });
-
-      const response = await GET(
-        createCallbackRequest({
-          code: "valid-code",
-          next: "/fi/complete-registration?redirect=%2Ffi%2Fkauppa%2Fabc-123",
-        }),
-      );
-
-      expect(destination(response)).toBe("/fi/kauppa/abc-123");
-    });
-
-    it("does not let that carried redirect leave the allowlist", async () => {
-      signedInAs({ role: "customer", registration_completed_at: COMPLETED });
-
-      const response = await GET(
-        createCallbackRequest({
-          code: "valid-code",
-          next: "/en/complete-registration?redirect=%2Fadmin",
-        }),
-      );
-
-      expect(destination(response)).toBe("/select-profile");
+      expect(await pendingSignUpOn(response)).toBeNull();
     });
   });
 
   /**
-   * **A completed OAuth sign-in seeds the `locale` cookie from the profile.**
-   * The redirect above goes to a bare path, which the proxy resolves by the
-   * cookie → `Accept-Language` → English ladder — so a Finnish reader signing
-   * in on a fresh device lands on `/fi/parent` only because this response
-   * carried their stored language with it.
+   * **Signing in seeds the `locale` cookie from the profile.** The redirect
+   * goes to a bare path, which the proxy resolves by the cookie →
+   * `Accept-Language` → English ladder — so a Finnish reader signing in on a
+   * fresh device lands on `/fi/parent` only because this response carried
+   * their stored language with it.
    */
   describe("the locale cookie", () => {
     function signedInWithLocale(locale: string) {
-      signedInAs({
-        role: "customer",
-        locale,
-        registration_completed_at: COMPLETED,
-      });
+      signedInAs({ role: "customer", locale });
       return GET(createCallbackRequest({ code: "valid-code" }));
     }
 
@@ -504,18 +367,15 @@ describe("GET /api/auth/callback", () => {
       expect(response.headers.get("set-cookie")).toContain("locale=fi");
     });
 
-    it("writes nothing for an account still owing its registration", async () => {
-      // Google created the account a moment ago with a placeholder locale
-      // nobody chose. Written as the cookie, it would send a Finnish browser to
-      // the finish page in English; left alone, the bare path follows the
-      // browser.
-      signedInAs({ role: "customer", locale: "en", registration_completed_at: null });
+    it("follows the profile, not the button's language", async () => {
+      signedInAs({ role: "customer", locale: "sv" });
 
-      const response = await GET(createCallbackRequest({ code: "valid-code" }));
+      const response = await GET(
+        createCallbackRequest({ code: "valid-code", locale: "fi" }),
+      );
 
-      expect(
-        response.headers.getSetCookie().filter((cookie) => cookie.startsWith("locale=")),
-      ).toEqual([]);
+      expect(response.headers.get("set-cookie")).toContain("locale=sv");
+      expect(destination(response)).toBe("/select-profile");
     });
 
     it("ignores a stored value we do not ship", async () => {
@@ -528,24 +388,22 @@ describe("GET /api/auth/callback", () => {
     });
 
     it("reads it on the profile query the route already made", async () => {
-      // No second round trip: `locale` and the registration stamp join the
-      // select that resolves the post-login destination.
       await signedInWithLocale("fi");
 
       expect(mockProfileSelect).toHaveBeenCalledWith(
-        "role, locale, registration_completed_at, email, email_verified_at",
+        "role, locale, email, email_verified_at",
       );
     });
   });
 
   /**
-   * **A Google sign-in proves the address.** Confirmations are off, so a
+   * **A provider sign-in proves the address.** Confirmations are off, so a
    * password account can be opened under someone else's address, and Google
    * then links the real owner's identity to it. Such a sign-in into an account
    * whose address was never verified leaves the account holding only the
    * prover's session and no password: the one it had may be a squatter's.
    */
-  describe("an unverified address proven by Google", () => {
+  describe("an unverified address proven by a provider", () => {
     const EMAIL = "owner@example.test";
     const googleVerified = [
       {
@@ -561,7 +419,6 @@ describe("GET /api/auth/callback", () => {
       signedInAs(
         {
           role: "customer",
-          registration_completed_at: COMPLETED,
           email: EMAIL,
           email_verified_at: null,
           ...extra,
@@ -577,17 +434,40 @@ describe("GET /api/auth/callback", () => {
 
       expect(mockSignOut).toHaveBeenCalledTimes(1);
       expect(mockSignOut).toHaveBeenCalledWith({ scope: "others" });
-      expect(mockAdminRpc).toHaveBeenCalledTimes(1);
-      expect(mockAdminRpc).toHaveBeenCalledWith("forfeit_password", {
-        p_user_id: "user-123",
-      });
+      expect(mockForfeitPassword).toHaveBeenCalledTimes(1);
+      expect(mockForfeitPassword).toHaveBeenCalledWith({ p_user_id: USER_ID });
       expect(mockAdminProfileUpdate).toHaveBeenCalledTimes(1);
       const [{ row, column, value }] = mockAdminProfileUpdate.mock.calls[0];
       expect(Object.keys(row)).toEqual(["email_verified_at"]);
       expect(typeof row.email_verified_at).toBe("string");
       expect(column).toBe("id");
-      expect(value).toBe("user-123");
+      expect(value).toBe(USER_ID);
       expect(destination(response)).toBe("/select-profile");
+    });
+
+    it("counts a verifying provider identity beside a password identity", async () => {
+      // The squatter's row: an `email` identity from the password sign-up,
+      // and the owner's Google identity linked into it.
+      unverifiedAccount([
+        { provider: "email", identity_data: { email: EMAIL, email_verified: false } },
+        ...googleVerified,
+      ]);
+
+      await GET(createCallbackRequest({ code: "valid-code" }));
+
+      expect(mockSignOut).toHaveBeenCalledWith({ scope: "others" });
+      expect(mockForfeitPassword).toHaveBeenCalledTimes(1);
+    });
+
+    it("never counts an email identity, whatever it claims", async () => {
+      unverifiedAccount([
+        { provider: "email", identity_data: { email: EMAIL, email_verified: true } },
+      ]);
+
+      await GET(createCallbackRequest({ code: "valid-code" }));
+
+      expect(mockSignOut).not.toHaveBeenCalled();
+      expect(mockForfeitPassword).not.toHaveBeenCalled();
     });
 
     it("does none of it for an address already verified", async () => {
@@ -598,11 +478,11 @@ describe("GET /api/auth/callback", () => {
       await GET(createCallbackRequest({ code: "valid-code" }));
 
       expect(mockSignOut).not.toHaveBeenCalled();
-      expect(mockAdminRpc).not.toHaveBeenCalled();
+      expect(mockForfeitPassword).not.toHaveBeenCalled();
       expect(mockAdminProfileUpdate).not.toHaveBeenCalled();
     });
 
-    it("does none of it when Google's address is a different one", async () => {
+    it("does none of it when the provider's address is a different one", async () => {
       unverifiedAccount([
         {
           provider: "google",
@@ -613,11 +493,11 @@ describe("GET /api/auth/callback", () => {
       await GET(createCallbackRequest({ code: "valid-code" }));
 
       expect(mockSignOut).not.toHaveBeenCalled();
-      expect(mockAdminRpc).not.toHaveBeenCalled();
+      expect(mockForfeitPassword).not.toHaveBeenCalled();
       expect(mockAdminProfileUpdate).not.toHaveBeenCalled();
     });
 
-    it("does none of it when Google did not verify the address", async () => {
+    it("does none of it when the provider did not verify the address", async () => {
       unverifiedAccount([
         {
           provider: "google",
@@ -628,7 +508,7 @@ describe("GET /api/auth/callback", () => {
       await GET(createCallbackRequest({ code: "valid-code" }));
 
       expect(mockSignOut).not.toHaveBeenCalled();
-      expect(mockAdminRpc).not.toHaveBeenCalled();
+      expect(mockForfeitPassword).not.toHaveBeenCalled();
       expect(mockAdminProfileUpdate).not.toHaveBeenCalled();
     });
 
@@ -639,7 +519,7 @@ describe("GET /api/auth/callback", () => {
 
       expect(mockSignOut).toHaveBeenCalledWith({ scope: "local" });
       expect(mockSignOut).not.toHaveBeenCalledWith({ scope: "others" });
-      expect(mockAdminRpc).not.toHaveBeenCalled();
+      expect(mockForfeitPassword).not.toHaveBeenCalled();
       expect(mockAdminProfileUpdate).not.toHaveBeenCalled();
     });
 
@@ -651,11 +531,11 @@ describe("GET /api/auth/callback", () => {
       const response = await GET(createCallbackRequest({ code: "valid-code" }));
 
       expect(consoleError).toHaveBeenCalledWith(
-        expect.stringContaining("user-123"),
+        expect.stringContaining(USER_ID),
         expect.anything(),
       );
-      // The stamp would stop the next Google sign-in retrying the revoke.
-      expect(mockAdminRpc).not.toHaveBeenCalled();
+      // The stamp would stop the next sign-in retrying the revoke.
+      expect(mockForfeitPassword).not.toHaveBeenCalled();
       expect(mockAdminProfileUpdate).not.toHaveBeenCalled();
       expect(destination(response)).toBe("/select-profile");
       consoleError.mockRestore();
@@ -664,19 +544,17 @@ describe("GET /api/auth/callback", () => {
     it("logs a failed forfeit, skips the stamp, and still signs the owner in", async () => {
       const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
       unverifiedAccount(googleVerified);
-      mockAdminRpc.mockResolvedValue({ data: null, error: { message: "db down" } });
+      mockForfeitPassword.mockResolvedValue({ data: null, error: { message: "db down" } });
 
       const response = await GET(createCallbackRequest({ code: "valid-code" }));
 
       expect(mockSignOut).toHaveBeenCalledWith({ scope: "others" });
-      expect(mockAdminRpc).toHaveBeenCalledWith("forfeit_password", {
-        p_user_id: "user-123",
-      });
+      expect(mockForfeitPassword).toHaveBeenCalledWith({ p_user_id: USER_ID });
       expect(consoleError).toHaveBeenCalledWith(
-        expect.stringContaining("user-123"),
+        expect.stringContaining(USER_ID),
         expect.anything(),
       );
-      // The stamp would stop the next Google sign-in retrying the forfeit.
+      // The stamp would stop the next sign-in retrying the forfeit.
       expect(mockAdminProfileUpdate).not.toHaveBeenCalled();
       expect(destination(response)).toBe("/select-profile");
       consoleError.mockRestore();
@@ -691,11 +569,171 @@ describe("GET /api/auth/callback", () => {
 
       expect(mockSignOut).toHaveBeenCalledWith({ scope: "others" });
       expect(consoleError).toHaveBeenCalledWith(
-        expect.stringContaining("user-123"),
+        expect.stringContaining(USER_ID),
         expect.anything(),
       );
       expect(destination(response)).toBe("/select-profile");
       consoleError.mockRestore();
+    });
+  });
+
+  /**
+   * **No account yet: the session is never kept.** One with no profile counts
+   * as signed out, because anyone can mint one; the sign-up page is handed a
+   * signed pending sign-up cookie instead, and only for a clean auth row.
+   */
+  describe("a sign-in that finds no account", () => {
+    beforeEach(() => {
+      signedInAs(null, [
+        { provider: "google", identity_data: { email: "new@example.test", email_verified: true } },
+      ]);
+      authRowIs();
+    });
+
+    it("signs the session out and hands a clean row to the sign-up page", async () => {
+      const response = await GET(
+        createCallbackRequest({
+          code: "valid-code",
+          as: "gedu",
+          locale: "fi",
+          next: "/fi/kauppa/abc-123",
+        }),
+      );
+
+      expect(mockSignOut).toHaveBeenCalledWith({ scope: "local" });
+      expect(mockSignUpState).toHaveBeenCalledWith({ p_user_id: USER_ID });
+      expect(mockDeleteRow).not.toHaveBeenCalled();
+      expect(destination(response)).toBe("/fi/sign-up");
+      expect(await pendingSignUpOn(response)).toMatchObject({
+        authUserId: USER_ID,
+        as: "gedu",
+        redirect: "/fi/kauppa/abc-123",
+      });
+    });
+
+    it("sets the pending cookie httpOnly, SameSite=Lax, site-wide, for 30 minutes", async () => {
+      const response = await GET(createCallbackRequest({ code: "valid-code" }));
+
+      const header = response.headers
+        .getSetCookie()
+        .find((cookie) => cookie.startsWith("sog_pending_sign_up="));
+      expect(header).toBeDefined();
+      expect(header).toMatch(/HttpOnly/i);
+      expect(header).toMatch(/SameSite=lax/i);
+      expect(header).toMatch(/Path=\//);
+      expect(header).toMatch(/Max-Age=1800/);
+    });
+
+    it("leaves the sign-up page bare without a locale, for the proxy to localise", async () => {
+      const response = await GET(createCallbackRequest({ code: "valid-code" }));
+
+      expect(destination(response)).toBe("/sign-up");
+    });
+
+    it("sets out to create a parent unless a Gedu was asked for exactly", async () => {
+      for (const as of [undefined, "parent", "admin", "GEDU"]) {
+        const response = await GET(
+          createCallbackRequest({ code: "valid-code", ...(as ? { as } : {}) }),
+        );
+        expect((await pendingSignUpOn(response))?.as).toBe("parent");
+      }
+    });
+
+    it("carries no next outside the allowlist", async () => {
+      const response = await GET(
+        createCallbackRequest({ code: "valid-code", next: "/admin" }),
+      );
+
+      expect((await pendingSignUpOn(response))?.redirect).toBeNull();
+    });
+
+    describe("a row that is not clean", () => {
+      it("is deleted, and the person asked to press again", async () => {
+        // A password, an email identity, more or fewer than one identity: the
+        // database's clean rule says no.
+        authRowIs({ is_clean: false });
+
+        const response = await GET(
+          createCallbackRequest({ code: "valid-code", locale: "sv" }),
+        );
+
+        expect(mockSignOut).toHaveBeenCalledWith({ scope: "local" });
+        expect(mockDeleteRow).toHaveBeenCalledWith({ p_user_id: USER_ID });
+        expect(destination(response)).toBe("/sv/login?error=sign_up_retry");
+        expect(await pendingSignUpOn(response)).toBeNull();
+      });
+
+      it("is deleted when its address is one its identity no longer reports", async () => {
+        // GoTrue moves an identity onto the provider's new address on a later
+        // sign-in, never the row.
+        authRowIs({ email: "old@example.test", is_clean: false });
+
+        const response = await GET(createCallbackRequest({ code: "valid-code" }));
+
+        expect(mockDeleteRow).toHaveBeenCalledWith({ p_user_id: USER_ID });
+        expect(destination(response)).toBe("/login?error=sign_up_retry");
+        expect(await pendingSignUpOn(response)).toBeNull();
+      });
+
+      it("logs a failed delete and still asks the person to press again", async () => {
+        const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+        authRowIs({ is_clean: false });
+        mockDeleteRow.mockResolvedValue({ data: null, error: { message: "db down" } });
+
+        const response = await GET(createCallbackRequest({ code: "valid-code" }));
+
+        expect(consoleError).toHaveBeenCalledWith(
+          expect.stringContaining(USER_ID),
+          expect.anything(),
+        );
+        expect(destination(response)).toBe("/login?error=sign_up_retry");
+        consoleError.mockRestore();
+      });
+    });
+
+    it("deletes a row the provider gave no address to", async () => {
+      authRowIs({ email: null, is_clean: false });
+
+      const response = await GET(createCallbackRequest({ code: "valid-code" }));
+
+      expect(mockSignOut).toHaveBeenCalledWith({ scope: "local" });
+      expect(mockDeleteRow).toHaveBeenCalledWith({ p_user_id: USER_ID });
+      expect(destination(response)).toBe("/login?error=oauth_no_email");
+      expect(await pendingSignUpOn(response)).toBeNull();
+    });
+
+    it("deletes nothing when the row cannot be read", async () => {
+      const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+      mockSignUpState.mockResolvedValue({ data: null, error: { message: "db down" } });
+
+      const response = await GET(createCallbackRequest({ code: "valid-code" }));
+
+      expect(mockSignOut).toHaveBeenCalledWith({ scope: "local" });
+      expect(mockDeleteRow).not.toHaveBeenCalled();
+      expect(destination(response)).toBe("/login?error=auth_callback_error");
+      expect(await pendingSignUpOn(response)).toBeNull();
+      consoleError.mockRestore();
+    });
+
+    it("deletes nothing when the auth user is already gone", async () => {
+      mockSignUpState.mockResolvedValue({ data: [], error: null });
+
+      const response = await GET(createCallbackRequest({ code: "valid-code" }));
+
+      expect(mockDeleteRow).not.toHaveBeenCalled();
+      expect(destination(response)).toBe("/login?error=auth_callback_error");
+    });
+
+    it("never deletes a row an account was created on in the meantime", async () => {
+      // Another tab's sign-up finished between this route's profile read and
+      // its state read; even a row that is not clean is someone's account now.
+      authRowIs({ has_profile: true, is_clean: false });
+
+      const response = await GET(createCallbackRequest({ code: "valid-code" }));
+
+      expect(mockDeleteRow).not.toHaveBeenCalled();
+      expect(destination(response)).toBe("/login?error=auth_callback_error");
+      expect(await pendingSignUpOn(response)).toBeNull();
     });
   });
 });

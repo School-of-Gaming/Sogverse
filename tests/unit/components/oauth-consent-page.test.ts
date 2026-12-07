@@ -96,6 +96,23 @@ describe("the consent page", () => {
     expect(mockCreateClient).not.toHaveBeenCalled();
   });
 
+  // A session GoTrue minted for an auth user no account was created on — a
+  // provider sign-up never finished — has no profile, so no role, and is
+  // refused like any other non-admin, before the authorization is read.
+  it("refuses a session with no profile without ever reading the authorization", async () => {
+    mockGetUserWithProfile.mockResolvedValue({
+      user: { id: "leftover-id", email: "leftover@example.test" },
+      profile: null,
+    });
+
+    const element = await renderPage("auth-1");
+
+    expect(element?.type).toBe(OAuthConsentRefused);
+    expect(element?.props.email).toBe("leftover@example.test");
+    expect(mockGetAuthorizationDetails).not.toHaveBeenCalled();
+    expect(mockCreateClient).not.toHaveBeenCalled();
+  });
+
   it("shows an admin the start-again card when there is no single id", async () => {
     mockGetUserWithProfile.mockResolvedValue(ADMIN);
 

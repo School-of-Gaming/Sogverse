@@ -7,8 +7,10 @@ import { NextResponse } from "next/server";
 // *route* test mocks requireRole wholesale, so this is the only coverage of
 // requireRole's real body.
 const mockGetClaims = vi.fn();
+// One result queue for both one-row reads: the profile read is `maybeSingle()`,
+// the gedu certification read behind it `single()`.
 const mockSingle = vi.fn();
-const mockEq = vi.fn(() => ({ single: mockSingle }));
+const mockEq = vi.fn(() => ({ single: mockSingle, maybeSingle: mockSingle }));
 const mockSelect = vi.fn(() => ({ eq: mockEq }));
 const mockFrom = vi.fn(() => ({ select: mockSelect }));
 const mockClient = {
@@ -78,6 +80,16 @@ describe("requireRole", () => {
     mockSingle.mockResolvedValue({ data: null, error: new Error("db down") });
     const res = await requireRole("admin");
     expect(expectResponse(res).status).toBe(500);
+  });
+
+  // A session whose auth user has no profile is not an account — a provider
+  // sign-up never finished, a direct GoTrue sign-up — so it is answered as
+  // signed out rather than as a server fault.
+  it("returns 401 when the session's auth user has no profile", async () => {
+    mockGetClaims.mockResolvedValue({ data: { claims: { sub: "u1" } }, error: null });
+    mockSingle.mockResolvedValue({ data: null, error: null });
+    const res = await requireRole("admin");
+    expect(expectResponse(res).status).toBe(401);
   });
 
   it("returns 403 when the role is not allowed", async () => {
@@ -161,91 +173,6 @@ describe("requireRole parent-PIN gate", () => {
     const res = await requireRole(["customer", "gamer"]);
     expect(res).not.toBeInstanceOf(NextResponse);
   });
-});
-
-/**
- * An account created through Google owes its name, terms and consents until
- * the finish page has them. The gate refuses it on every route but the ones
- * that finish it — including the PIN routes a locked parent may reach, since a
- * PIN minted by an owing account would open everything else.
- */
-describe("requireRole registration gate", () => {
-  function mockOwingCustomer() {
-    mockGetClaims.mockResolvedValue({
-      data: { claims: { sub: "u1", session_id: "s1" } },
-      error: null,
-    });
-    mockSingle.mockResolvedValue({
-      data: { id: "u1", role: "customer", registration_completed_at: null },
-      error: null,
-    });
-  }
-
-  it("refuses an owing customer with 403 REGISTRATION_REQUIRED by default", async () => {
-    mockOwingCustomer();
-    mockCookieGet.mockReturnValue({ value: await pinTokenFor("u1", "s1") });
-
-    const res = expectResponse(await requireRole("customer"));
-    expect(res.status).toBe(403);
-    expect(await res.json()).toMatchObject({ code: "REGISTRATION_REQUIRED" });
-  });
-
-  it("refuses an owing customer on a route that only skips the PIN gate", async () => {
-    mockOwingCustomer();
-    mockCookieGet.mockReturnValue(undefined);
-
-    const res = expectResponse(
-      await requireRole("customer", { allowUnverified: true }),
-    );
-    expect(res.status).toBe(403);
-    expect(await res.json()).toMatchObject({ code: "REGISTRATION_REQUIRED" });
-  });
-
-  it("admits an owing customer on a route that opted in", async () => {
-    mockOwingCustomer();
-    mockCookieGet.mockReturnValue(undefined);
-
-    const res = await requireRole("customer", {
-      allowUnverified: true,
-      allowRegistrationOwed: true,
-    });
-    expect(res).not.toBeInstanceOf(NextResponse);
-  });
-
-  it("admits a registered customer with no opt-in", async () => {
-    mockGetClaims.mockResolvedValue({
-      data: { claims: { sub: "u1", session_id: "s1" } },
-      error: null,
-    });
-    mockSingle.mockResolvedValue({
-      data: {
-        id: "u1",
-        role: "customer",
-        registration_completed_at: "2026-01-01T00:00:00Z",
-      },
-      error: null,
-    });
-    mockCookieGet.mockReturnValue({ value: await pinTokenFor("u1", "s1") });
-
-    expect(await requireRole("customer")).not.toBeInstanceOf(NextResponse);
-  });
-
-  it.each(["gedu", "admin", "gamer"] as const)(
-    "never applies to a %s, whose null would mean nothing",
-    async (role) => {
-      mockGetClaims.mockResolvedValue({
-        data: { claims: { sub: "x1", session_id: "s1" } },
-        error: null,
-      });
-      mockSingle.mockResolvedValue({
-        data: { id: "x1", role, registration_completed_at: null },
-        error: null,
-      });
-      mockCookieGet.mockReturnValue(undefined);
-
-      expect(await requireRole(role)).not.toBeInstanceOf(NextResponse);
-    },
-  );
 });
 
 /**

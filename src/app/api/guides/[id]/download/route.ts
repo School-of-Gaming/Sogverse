@@ -17,8 +17,8 @@ import { GuidesService } from "@/services/guides/guides.service";
  * session**: any signed-in account for a guide the published copy of a live
  * landing page places, an admin for any guide. The route only establishes that
  * there is a session to ask as — every role, through the shared role gate, so a
- * locked parent session and an account still owing its registration are
- * refused here as on every other route. Only then is the chosen object read,
+ * locked parent session and a session with no account behind it are refused
+ * here as on every other route. Only then is the chosen object read,
  * with the service role, since the bucket is private and only an admin's
  * session could read it directly. No URL to the object is ever handed out.
  *

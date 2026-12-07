@@ -963,21 +963,14 @@ fills in: no skeleton, no spinner, per the loading rule. The same distinction go
 save: an unresolved value is omitted from the update rather than written as null, so a save
 made before the read lands cannot wipe a location the user was never shown.
 
-**Rule: writing it is a plain profile update, not sign-up metadata.** Registration persists
-it with a second write after the account exists, on the same column grant and the same
-self-scoped RLS policy the settings page uses. The alternative — passing the id through
-sign-up metadata for the new-user trigger to read — would teach the one function that
-assigns roles, running past RLS, to consume another caller-supplied value, and would need
-it to resolve-not-assert so a stale id degraded to null instead of aborting account
-creation. That is real surface on the most sensitive object in the schema to save one
-request. The write depends on a session existing when sign-up returns, which is what
-auto-confirm gives us and what the rest of that flow already assumes far harder (a new
-parent is sent straight to an authenticated route); the session is therefore checked
-explicitly rather than presumed.
-
-**Rule: a failed location write never blocks the account.** It is logged and the
-registration proceeds. The account exists by then, the field is optional, and settings can
-set it later — stranding someone mid-signup over it would be strictly worse than losing it.
+**Rule: at registration it is written inside the account's creation; afterwards it is a
+plain profile update.** A parent's home location is one of the values `create_parent`
+writes in the transaction that makes the account, so no account exists without the answer
+it was opened with. The id is resolved there, not asserted: one that names no `locations`
+row is stored as NULL rather than failing the creation, because the field is optional and
+a stale id from a form loaded before a location was removed must not strand someone
+mid-sign-up (owner's ruling, 2026-12-04). Settings changes it later on the column grant and
+the self-scoped RLS policy.
 
 ### The product picker
 

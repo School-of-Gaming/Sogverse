@@ -21,7 +21,7 @@ $$;
 -- Name: FUNCTION klaviyo_parent_profile_changed(); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.klaviyo_parent_profile_changed() IS 'Trigger on profiles, after an update of a row that is or was a customer and that changes a column the Klaviyo snapshot reads or decides on (role and registration_completed_at among them): files it in the Klaviyo profile outbox — through file_klaviyo_profiles when its role has just left customer, since enqueue_klaviyo_profiles files customers only. A profile''s insert files nothing: a password parent is filed when their registration records the terms (klaviyo_account_consent_accepted), a Google parent when the completion route stamps registration_completed_at. Whether the row reaches Klaviyo is the snapshot''s to say, and only a registered customer has one. Granted to nobody.';
+COMMENT ON FUNCTION public.klaviyo_parent_profile_changed() IS 'Trigger on profiles, after an update of a row that is or was a customer and that changes a column the Klaviyo snapshot reads or decides on: files it in the Klaviyo profile outbox — through file_klaviyo_profiles when its role has left customer, since enqueue_klaviyo_profiles files customers only. A profile''s insert fires nothing here: create_parent files the parent itself, in the transaction that creates them. Whether the row reaches Klaviyo is the snapshot''s to say. Granted to nobody.';
 
 
 --

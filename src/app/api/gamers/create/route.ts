@@ -1,7 +1,10 @@
 import { NextResponse, after } from "next/server";
 import { defineRoute } from "@/lib/api/define-route";
 import { ApiError } from "@/lib/api/api-error";
-import { isEmailAlreadyRegistered } from "@/lib/auth-email.server";
+import {
+  createAuthUserReplacingLeftover,
+  isEmailAlreadyRegistered,
+} from "@/lib/auth-email.server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { readAdProfile } from "@/lib/ad-account.server";
 import { reportAdConversion } from "@/lib/ad-conversions.server";
@@ -24,9 +27,9 @@ import type { GenderType } from "@/types";
 /**
  * POST /api/gamers/create — a parent adds a child account.
  *
- * The auth user is created before the promotion RPC runs, so any failure after
- * that point would orphan it (a login with no usable gamer record). The RPC is
- * transactional, so the database is always left untouched on failure; the
+ * The auth user is created before the account-creation RPC runs, so any
+ * failure after that point would orphan it (a login with no usable gamer
+ * record). The RPC is transactional, so the database is always left untouched on failure; the
  * compensating delete below covers the auth-user side that lives outside that
  * transaction, including the case where the wrapper's catch is what ends the
  * request.
@@ -132,7 +135,12 @@ export const POST = defineRoute({
       .filter(Boolean)
       .join(" ");
 
-    // Step 1: Create auth user — trigger assigns customer role by default.
+    // Step 1: create the sign-in, and only that — the gamer's profile is
+    // written by `create_gamer` in step 2, and nothing reads the metadata to
+    // build it. An address held by a profile-less leftover is freed by
+    // deleting that row, never by adopting it: that is also what stops a
+    // username being squatted by a direct GoTrue sign-up on the synthetic
+    // gamer domain, which leaves exactly such a row.
     //
     // A password is passed ONLY in `username` mode, and its absence in the other
     // two is deliberate rather than incidental. A switch-only gamer never
@@ -148,19 +156,11 @@ export const POST = defineRoute({
     // and the child sets a real one after verifying the address. (GoTrue can add
     // a password to a passwordless user later, so nothing is closed off.)
     const { data: authData, error: authError } =
-      await admin.auth.admin.createUser({
+      await createAuthUserReplacingLeftover(admin, {
         email: authEmail,
         email_confirm: true,
         ...(signIn === "username" ? { password } : {}),
-        user_metadata: {
-          first_name: firstName,
-          last_name: inheritedLastName,
-          display_name: composedDisplayName,
-          // The parent's locale, which the child starts in and may change
-          // later. The trigger refuses an account without one; `create_gamer`
-          // copies the same value from the parent's row.
-          locale: profile.locale,
-        },
+        user_metadata: { display_name: composedDisplayName },
       });
 
     if (authError) {
@@ -193,12 +193,11 @@ export const POST = defineRoute({
     const gamerId = authData.user.id;
 
     try {
-      // Step 2: Promote + link atomically. handle_new_user already seeded a
-      // 'customer' profile + customer_profiles row for the new auth user; this
-      // RPC swaps it to a gamer, inserts the gamer row and the guardian
-      // declaration, and links the parent — all in one transaction, so a
-      // failure can't leave a half-promoted orphan. The address the trigger copied from auth.users is
-      // left untouched (gamers are email-first, whichever mode they are in).
+      // Step 2: create + link atomically. The RPC inserts the gamer's profile
+      // (with the address the auth user was created with — gamers are
+      // email-first, whichever mode they are in — and the parent's locale),
+      // the gamer row and the guardian declaration, and links the parent — all
+      // in one transaction, so a failure can't leave a half-made gamer.
       const { error: rpcError } = await admin.rpc("create_gamer", {
         p_gamer_id: gamerId,
         p_parent_id: user.id,
@@ -238,8 +237,8 @@ export const POST = defineRoute({
           );
         }
 
-        // Every other failure here is internal (a constraint, the promote
-        // guard's raise, a connection error) — none of them is something the
+        // Every other failure here is internal (a constraint, the
+        // declaration guard's raise, a connection error) — none of them is something the
         // parent can act on. Log the raw error for debugging but never surface
         // it: it's Postgres text the parent shouldn't see.
         console.error("create_gamer RPC failed", rpcError);

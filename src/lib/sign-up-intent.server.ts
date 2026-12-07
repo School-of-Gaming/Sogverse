@@ -73,14 +73,3 @@ export async function resolveSignUpIntent(
     return null;
   }
 }
-
-/**
- * The intent as the two profile columns that hold it — both, or neither. The
- * register route hands these keys to `handle_new_user` as signup metadata; the
- * Google finish route writes them as columns.
- */
-export function signUpIntentColumns(
-  intent: SignUpIntent | null,
-): { signup_intent_kind: SignUpIntent["kind"]; signup_intent_id: string } | Record<string, never> {
-  return intent ? { signup_intent_kind: intent.kind, signup_intent_id: intent.id } : {};
-}

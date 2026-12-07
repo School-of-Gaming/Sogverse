@@ -6,6 +6,7 @@ import { geduGroupFeed } from "@/services/gedu-sessions/gedu-sessions.contracts"
 import {
   createAdminTestClient,
   createAuthenticatedClient,
+  createTestAccount,
   dbNow,
   utcDayOffset,
   uniqueSuffix,
@@ -188,23 +189,13 @@ describe("session photos", () => {
     // the seed fixtures and whatever a previous run left behind, so a fixed
     // address is a collision waiting to happen.
     const email = `photo-peer-${uniqueSuffix()}@test.local`;
-    const { data: created, error: createError } =
-      await admin.auth.admin.createUser({
-        email,
-        password: "testpassword123",
-        email_confirm: true,
-        user_metadata: { first_name: "Peer", last_name: "Gedu", locale: "en" },
-      });
-    expect(createError).toBeNull();
-    peerId = created.user!.id;
-
-    // handle_new_user lands every signup as a customer; the gedu role and the
-    // extension row are an admin's doing, exactly as in the real flow.
-    await admin.from("profiles").update({ role: "gedu" }).eq("id", peerId);
-    await admin.from("customer_profiles").delete().eq("user_id", peerId);
-    await admin
-      .from("gedu_profiles")
-      .insert({ user_id: peerId, certified: true });
+    peerId = await createTestAccount({
+      role: "gedu",
+      email,
+      firstName: "Peer",
+      lastName: "Gedu",
+      certified: true,
+    });
     await seedAssignment(admin, { groupId: GROUP_MINE, geduId: peerId, productId: PRODUCT_MINE });
 
     peerAuth = await createAuthenticatedClient(email, "testpassword123");

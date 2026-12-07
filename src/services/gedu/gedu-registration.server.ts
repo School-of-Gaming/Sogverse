@@ -2,15 +2,16 @@ import "server-only";
 
 import { lookupMinecraftUser } from "@/lib/mojang";
 import { lookupRobloxProfile } from "@/lib/roblox";
+import type { UtmCreateArgs } from "@/lib/utm";
 import type { AppSupabaseClient, SpokenLanguageCode } from "@/types";
-import type { CompleteGeduRegistrationBody } from "./gedu-registration.contracts";
+import type { RegisterGeduBody } from "./gedu-registration.contracts";
 
 /**
  * The educator half of a registration that both registration routes share: the
- * form's own fields, prepared, and the promotion that writes them. What stays
- * in each route is how the account came to exist — created in the same request
- * by the register route, already signed in through Google for the completion
- * route — and what a failed promotion means for it.
+ * form's own fields, prepared, and the account creation that writes them. What
+ * stays in each route is how the sign-in came to exist — created in the same
+ * request by the register route, left by a provider sign-in for the sign-up
+ * route — and what a failed creation means for it.
  */
 
 /** Each handle the educator gave, with the platform's account key if it has one. */
@@ -37,10 +38,7 @@ export interface ResolvedGeduHandles {
 export async function resolveGeduGameHandles({
   minecraftUsername,
   robloxUsername,
-}: Pick<
-  CompleteGeduRegistrationBody,
-  "minecraftUsername" | "robloxUsername"
->): Promise<ResolvedGeduHandles> {
+}: Pick<RegisterGeduBody, "minecraftUsername" | "robloxUsername">): Promise<ResolvedGeduHandles> {
   const mcName = minecraftUsername || null;
   const robloxName = robloxUsername || null;
 
@@ -63,21 +61,29 @@ export async function resolveGeduGameHandles({
 }
 
 /**
- * The atomic promotion: `register_gedu` swaps customer→gedu and writes the
- * profile fields, coverage and game accounts in one transaction. The client
- * has to be the service-role one — the RPC is granted to nobody else, because
- * it grants a role.
+ * The account, whole: `create_gedu` writes the gedu profile on an auth user
+ * that has none yet, with its fields, attribution, coverage and game accounts,
+ * in one transaction. The client has to be the service-role one — the RPC is
+ * granted to nobody else, because it grants a role.
  */
-export async function promoteToGedu(
+export async function createGeduAccount(
   admin: AppSupabaseClient,
   {
     userId,
+    expectedEmail,
     fields,
     locale,
     phoneDigits,
     handles,
+    utmArgs,
   }: {
     userId: string;
+    /**
+     * A provider sign-up's checked address: the RPC locks the auth row and
+     * refuses it (P0035) unless it is still clean for this address. The
+     * register route passes none, since the row it made holds a password.
+     */
+    expectedEmail?: string;
     /**
      * The two lists as a route receives them: absent when a client left them
      * out (the contract's defaults are not visible through the route's body
@@ -92,9 +98,11 @@ export async function promoteToGedu(
     locale: string;
     phoneDigits: string;
     handles: ResolvedGeduHandles;
+    /** Consent-gated, from `utmCreateArgsForConsent`; empty without a grant. */
+    utmArgs: UtmCreateArgs;
   },
 ) {
-  return admin.rpc("register_gedu", {
+  return admin.rpc("create_gedu", {
     p_user_id: userId,
     p_first_name: fields.firstName,
     p_last_name: fields.lastName,
@@ -113,5 +121,7 @@ export async function promoteToGedu(
       handles.roblox?.userId === null || handles.roblox?.userId === undefined
         ? ""
         : String(handles.roblox.userId),
+    ...utmArgs,
+    p_expected_email: expectedEmail,
   });
 }

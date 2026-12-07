@@ -4,6 +4,7 @@ import type { Database } from "@/types/database.types";
 import {
   createAdminTestClient,
   createAuthenticatedClient,
+  createTestAccount,
   dbInterval,
   uniqueSuffix,
 } from "./helpers";
@@ -65,28 +66,12 @@ describe("gedu criminal record check", () => {
   }
 
   async function createGedu(label: string): Promise<string> {
-    const { data, error } = await admin.auth.admin.createUser({
+    return createTestAccount({
+      role: "gedu",
       email: `gedu-crc-${label}-${uniqueSuffix()}@test.local`,
-      password: "testpassword123",
-      email_confirm: true,
-      user_metadata: { first_name: "Crc", last_name: label, locale: "en" },
+      firstName: "Crc",
+      lastName: label,
     });
-    expect(error).toBeNull();
-    const userId = data.user!.id;
-
-    const promoted = await admin
-      .from("profiles")
-      .update({ role: "gedu" })
-      .eq("id", userId);
-    expect(promoted.error).toBeNull();
-    await admin.from("customer_profiles").delete().eq("user_id", userId);
-
-    const seeded = await admin
-      .from("gedu_profiles")
-      .insert({ user_id: userId, certified: false });
-    expect(seeded.error).toBeNull();
-
-    return userId;
   }
 
   beforeAll(async () => {

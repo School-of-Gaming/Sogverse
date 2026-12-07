@@ -14,6 +14,15 @@ vi.mock("@/lib/auth", () => ({
 const mockCreateUser = vi.fn();
 const mockDeleteUser = vi.fn();
 const mockRpc = vi.fn();
+// The shared create helper's delete of a leftover sign-in with no profile
+// holding the address, asked only after GoTrue refuses the address as taken:
+// the id it deleted, or NULL when an account holds the address.
+const mockLeftoverDelete = vi.fn(
+  async (_args: unknown): Promise<{ data: string | null; error: null }> => ({
+    data: null,
+    error: null,
+  }),
+);
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: vi.fn(() => ({
     auth: {
@@ -22,7 +31,10 @@ vi.mock("@/lib/supabase/admin", () => ({
         deleteUser: (...args: unknown[]) => mockDeleteUser(...args),
       },
     },
-    rpc: (...args: unknown[]) => mockRpc(...args),
+    rpc: (fn: string, args: unknown) =>
+      fn === "delete_leftover_auth_user"
+        ? mockLeftoverDelete(args)
+        : mockRpc(fn, args),
   })),
 }));
 
@@ -441,17 +453,20 @@ describe("POST /api/gamers/create — the sign-in modes", () => {
     expect(mockSendGamerWelcomeEmail).not.toHaveBeenCalled();
   });
 
-  // The trigger refuses an account without a locale, so every mode's create
-  // carries the parent's — the one `create_gamer` copies onto the child too.
+  // The sign-in is only that: `create_gamer` writes the profile, copying the
+  // parent's locale itself, and nothing reads the auth user's metadata — so it
+  // carries the dashboard label and nothing else, in every mode.
   it.each([
     { signIn: "parent" },
     { signIn: "username", username: "Aino", password: "a good password" },
     { signIn: "email", email: "aino@example.com" },
-  ])("creates a `$signIn` account in the parent's locale", async (mode) => {
+  ])("creates a `$signIn` sign-in carrying only the dashboard label", async (mode) => {
     const response = await POST(createRequest({ ...base, ...mode }));
 
     expect(response.status).toBe(200);
-    expect(mockCreateUser.mock.calls[0][0].user_metadata.locale).toBe("fi");
+    expect(mockCreateUser.mock.calls[0][0].user_metadata).toEqual({
+      display_name: "Aino Parentson",
+    });
   });
 
   it("normalises the address before it becomes the account", async () => {
@@ -585,6 +600,45 @@ describe("POST /api/gamers/create — the sign-in modes", () => {
     // In username mode the address IS the username, so naming the email field
     // would point at a form field this parent does not have.
     expect(data.code).toBe("USERNAME_TAKEN");
+  });
+
+  // A direct GoTrue sign-up on the synthetic domain leaves an auth row with no
+  // profile. It must not squat the username: the create deletes that row and
+  // takes the handle, never adopting the row and whatever identity it holds.
+  it("takes a username held only by a leftover sign-in, deleting it rather than adopting it", async () => {
+    const LEFTOVER_ID = "66666666-6666-4666-8666-666666666666";
+    mockCreateUser
+      .mockResolvedValueOnce({
+        data: null,
+        error: { code: "email_exists", message: "email already registered" },
+      })
+      .mockResolvedValueOnce({
+        data: { user: { id: "new-gamer-id" } },
+        error: null,
+      });
+    mockLeftoverDelete.mockResolvedValueOnce({ data: LEFTOVER_ID, error: null });
+    const spy = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+
+    const response = await POST(
+      createRequest({
+        ...base,
+        signIn: "username",
+        username: "squatted",
+        password: "a good password",
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(mockLeftoverDelete).toHaveBeenCalledWith({
+      p_email: "squatted@gamer.sogverse.internal",
+    });
+    expect(mockDeleteUser).not.toHaveBeenCalled();
+    expect(mockCreateUser).toHaveBeenCalledTimes(2);
+    expect(mockRpc).toHaveBeenCalledWith(
+      "create_gamer",
+      expect.objectContaining({ p_gamer_id: "new-gamer-id" }),
+    );
+    spy.mockRestore();
   });
 
   it("answers 409 EMAIL_TAKEN when the address already has an account", async () => {

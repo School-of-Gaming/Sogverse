@@ -4,10 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { sendTransactionalEmail } from "@/lib/brevo";
 import { SENDER_EMAIL, SENDER_NAME, SUPPORT_EMAIL } from "@/lib/constants/brand";
 import { ROUTES } from "@/lib/constants/routes";
-import {
-  detectLocaleFromHeader,
-  isSupportedLocale,
-} from "@/lib/constants/locales";
+import { resolveLocale } from "@/lib/constants/locales";
 import { buildPasswordResetEmail } from "@/lib/email-templates/password-reset";
 import { getEmailTranslator } from "@/lib/email-templates/translator";
 import { isSyntheticGamerEmail } from "@/lib/gamer-sign-in";
@@ -38,8 +35,7 @@ import { getOrigin } from "@/lib/url";
 export async function sendPasswordResetEmail(args: {
   email: string;
   /**
-   * The incoming request's headers. Both things this needs from the request —
-   * the trusted origin and the language hint — are headers, and one of the two
+   * The incoming request's headers, for the trusted origin. One of the two
    * callers is a server *component*, which has `headers()` and no Request at
    * all. Taking the narrower thing is what lets both hand over the same value.
    */
@@ -59,18 +55,31 @@ export async function sendPasswordResetEmail(args: {
   const origin = getOrigin(requestHeaders);
   const adminClient = createAdminClient();
 
-  // Fetch locale preference and generate the reset link in parallel.
-  const [profileResult, linkResult] = await Promise.all([
-    adminClient
-      .from("profiles")
-      .select("locale, registration_completed_at")
-      .eq("email", email)
-      .single(),
-    // We only consume the single-use token_hash from the result (see the
-    // emailed-link construction below) — not the action_link — so no
-    // redirectTo is needed.
-    adminClient.auth.admin.generateLink({ type: "recovery", email }),
-  ]);
+  // Only an account is sent a link. An address held by an auth user with no
+  // profile — a provider sign-up never finished — is not an account, and a
+  // recovery link would put a password on that leftover row; it is answered
+  // exactly as an unknown address is, with nothing sent. Matched lowercased:
+  // a profile holds the address as GoTrue stored it, which is lowercase, and a
+  // phone keyboard happily capitalises what the reader types.
+  const { data: profile, error: profileError } = await adminClient
+    .from("profiles")
+    .select("locale")
+    .eq("email", email.toLowerCase())
+    .maybeSingle();
+
+  if (profileError) {
+    console.error("password reset profile read error:", profileError.message);
+    return;
+  }
+  if (!profile) return;
+
+  // We only consume the single-use token_hash from the result (see the
+  // emailed-link construction below) — not the action_link — so no
+  // redirectTo is needed.
+  const linkResult = await adminClient.auth.admin.generateLink({
+    type: "recovery",
+    email,
+  });
 
   if (linkResult.error) {
     // Don't leak whether the email exists — log and stop.
@@ -78,17 +87,7 @@ export async function sendPasswordResetEmail(args: {
     return;
   }
 
-  // Resolve locale: profile preference → Accept-Language header → English.
-  // An account still owing its registration (a Google sign-up that never
-  // reached the finish page) holds a placeholder locale, not a choice, so its
-  // stored value is passed over for the browser's language.
-  const profile = profileResult.data;
-  const pref =
-    profile?.registration_completed_at != null ? profile.locale : null;
-  const locale = isSupportedLocale(pref)
-    ? pref
-    : detectLocaleFromHeader(requestHeaders.get("Accept-Language"));
-
+  const locale = resolveLocale(profile.locale);
   const t = await getEmailTranslator(locale);
 
   // Email a link to OUR reset page carrying the single-use token_hash — NOT

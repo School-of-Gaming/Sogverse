@@ -18,6 +18,7 @@ import {
   createAdminTestClient,
   createAnonTestClient,
   createAuthenticatedClient,
+  createTestAccount,
   dbNow,
   utcDayOffset,
   utcDatesThrough,
@@ -264,23 +265,18 @@ describe("session substitutions", () => {
     ];
     const ids: string[] = [];
     for (const account of accounts) {
-      const { data: created, error } = await admin.auth.admin.createUser({
-        email: account.email,
-        password: "testpassword123",
-        email_confirm: true,
-        user_metadata: { first_name: account.first, last_name: account.last, locale: "en" },
-      });
-      expect(error).toBeNull();
-      const id = created.user?.id ?? "";
-      expect(id).toBeTruthy();
-      ids.push(id);
-      // handle_new_user lands every signup as a customer; the gedu role and the
-      // extension row are an admin's doing, exactly as in the real flow. Both are
-      // CERTIFIED, because certification is one of the four may-substitute refusals
-      // and the cases that need it absent take it away deliberately.
-      await admin.from("profiles").update({ role: "gedu" }).eq("id", id);
-      await admin.from("customer_profiles").delete().eq("user_id", id);
-      await admin.from("gedu_profiles").insert({ user_id: id, certified: true });
+      // Both are CERTIFIED, because certification is one of the four
+      // may-substitute refusals and the cases that need it absent take it away
+      // deliberately.
+      ids.push(
+        await createTestAccount({
+          role: "gedu",
+          email: account.email,
+          firstName: account.first,
+          lastName: account.last,
+          certified: true,
+        }),
+      );
     }
     [subId, thirdId] = ids;
 
@@ -3291,17 +3287,12 @@ describe("session substitutions", () => {
     beforeAll(async () => {
       anon = createAnonTestClient();
       const email = `substitution-slack-admin-${uniqueSuffix()}@test.local`;
-      const { data, error } = await admin.auth.admin.createUser({
+      slackAdminId = await createTestAccount({
+        role: "admin",
         email,
-        password: "testpassword123",
-        email_confirm: true,
-        user_metadata: { first_name: "Slack", last_name: "Admin", locale: "en" },
+        firstName: "Slack",
+        lastName: "Admin",
       });
-      expect(error).toBeNull();
-      slackAdminId = data.user?.id ?? "";
-      expect(slackAdminId).toBeTruthy();
-      await admin.from("profiles").update({ role: "admin" }).eq("id", slackAdminId);
-      await admin.from("customer_profiles").delete().eq("user_id", slackAdminId);
 
       const { error: discordError } = await admin.from("discord_links").upsert({
         profile_id: subId,

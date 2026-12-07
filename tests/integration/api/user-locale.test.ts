@@ -21,13 +21,17 @@ vi.mock("next/headers", () => ({
   cookies: vi.fn(async () => ({ get: () => undefined })),
 }));
 
-vi.mock("@/lib/supabase/server", () => ({
-  createClient: () =>
-    Promise.resolve({
-      auth: { getClaims: () => mockGetClaims() },
-      from: () => ({ update: mockUpdate }),
-    }),
-}));
+// The gate's account read and the route's write both go through `profiles`.
+vi.mock("@/lib/supabase/server", async () => {
+  const { accountProfileTable } = await import("../../mocks/account-profile");
+  return {
+    createClient: () =>
+      Promise.resolve({
+        auth: { getClaims: () => mockGetClaims() },
+        from: () => ({ ...accountProfileTable(), update: mockUpdate }),
+      }),
+  };
+});
 
 // --- Helpers ---
 

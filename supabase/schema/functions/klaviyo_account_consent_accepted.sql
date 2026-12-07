@@ -42,7 +42,7 @@ $$;
 -- Name: FUNCTION klaviyo_account_consent_accepted(); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.klaviyo_account_consent_accepted() IS 'Trigger on account_consent_acceptances, after every insert: files the parent in the Klaviyo profile outbox and, on their first acceptance, files the account_created event, timed at the profile''s creation. The terms are recorded only by a parent''s registration — the register route, or the finish page for a Google account — never by a gamer''s or a gedu''s. The finish page records them before it stamps registration_completed_at, so a Google parent''s event is filed while they still owe their registration, and claim_klaviyo_event_jobs leaves it waiting until the stamp lands. Granted to nobody.';
+COMMENT ON FUNCTION public.klaviyo_account_consent_accepted() IS 'Trigger on account_consent_acceptances, after every insert: files the parent in the Klaviyo profile outbox and, on their first acceptance, files the account_created event, timed at the profile''s creation. The terms are recorded only by a parent''s creation (create_parent, in the same transaction as the profile) or a later acceptance of a new revision — never for a gamer or a gedu. Granted to nobody.';
 
 
 --

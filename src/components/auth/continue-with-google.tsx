@@ -6,7 +6,8 @@ import { Loader2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { getClient } from "@/lib/supabase/client";
-import { googleCallbackUrl } from "@/lib/google-sign-in";
+import { googleCallbackUrl, type SignUpAs } from "@/lib/google-sign-in";
+import type { SupportedLocale } from "@/lib/constants/locales";
 import googleG from "@/assets/partners/google-g.svg";
 
 interface ContinueWithGoogleProps {
@@ -15,6 +16,10 @@ interface ContinueWithGoogleProps {
    * let it route by role. It still passes the callback's own allowlist.
    */
   next: string | null;
+  /** The account to create when the Google sign-in finds none. */
+  as: SignUpAs;
+  /** The language the form is read in, which the sign-up page is shown in. */
+  locale: SupportedLocale;
   /** The form's own submit is in flight. */
   disabled: boolean;
   /** Pressed: the form clears its error and holds its own submit. */
@@ -40,6 +45,8 @@ interface ContinueWithGoogleProps {
  */
 export function ContinueWithGoogle({
   next,
+  as,
+  locale,
   disabled,
   onBegin,
   onFailed,
@@ -57,7 +64,11 @@ export function ContinueWithGoogle({
       const { error } = await getClient().auth.signInWithOAuth({
         provider: "google",
         options: {
-          redirectTo: googleCallbackUrl(window.location.origin, next),
+          redirectTo: googleCallbackUrl(window.location.origin, {
+            next,
+            as,
+            locale,
+          }),
         },
       });
       if (error) {

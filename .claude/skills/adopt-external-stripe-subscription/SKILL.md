@@ -51,29 +51,38 @@ API. The Stripe CLI is pinned to an old API version, so `search` calls take
 
 ## Step 2 — Create missing accounts (Auth admin API, `POST /auth/v1/admin/users`)
 
-- **Parent:** `{email, email_confirm: true}` and no password — the first sign-in goes
-  through the forgot-password link. The signup trigger makes the `customer` profile and
-  `customer_profiles` row, and reads `first_name`/`last_name` from `user_metadata`; omit
-  them and the profile lands as `New User`. The parent sets their PIN on first sign-in.
-- **`user_metadata.locale` is required on both creates** — a locale the app ships
-  (`src/lib/constants/locales.ts`), e.g. `fi`.
-  The signup trigger refuses an email account without a well-formed one, and GoTrue then
-  answers only "Database error creating new user". The parent's is the language the
-  family reads (the organizer's word, else the club's language); it decides which
+- **The Admin API create makes the sign-in only.** No profile exists until a function
+  writes one, and an auth user without a profile is not an account — the app treats it as
+  a sign-up that never finished, and the next registration naming that address deletes
+  it. So each create is followed at once by its function, before moving to the next
+  family. `user_metadata` carries only `display_name` (the Supabase Auth dashboard's
+  label); nothing reads it to build the account.
+- **Parent:** `{email, email_confirm: true, user_metadata: {display_name}}` and no
+  password — the first sign-in goes through the forgot-password link. Then over psql,
+  `SELECT public.create_parent(p_user_id => '<uuid>', p_first_name => '<First>',
+  p_last_name => '<Last>', p_locale => '<locale>', p_consent_document_slugs => '{}')`.
+  It writes the `customer` profile, its `customer_profiles` row and the parent's filing
+  with Klaviyo in one transaction. **No consents, and they are still filed with Klaviyo
+  at creation** (owner's ruling, 2026-12-04): these parents never saw our sign-up form,
+  so there is no tick to record. `p_marketing_consent` is left out, so the answer is
+  stored as NULL, "never asked", which is the truth: they never saw the question. The
+  parent sets their PIN on first sign-in.
+- **`p_locale` is required** — a locale the app ships (`src/lib/constants/locales.ts`),
+  e.g. `fi`; `create_parent` refuses a malformed one (SQLSTATE 22023). It is the language
+  the family reads (the organizer's word, else the club's language), and it decides which
   language every mail to them is written in.
 - **Gamer:** the same create call with a synthetic `g<16hex>@gamer.sogverse.internal`
-  email, **no password**, and the parent's `locale` in `user_metadata` — a child starts
-  in the parent's language, as the gamer-create route does. A switch-only child never
-  types a credential; the parent switches in. Mirror the gamer-create API route rather
-  than a remembered sequence.
+  email and **no password** — a switch-only child never types a credential; the parent
+  switches in. Mirror the gamer-create API route rather than a remembered sequence.
 - **`create_gamer` refuses a parent you just created**: it requires the parent to hold a
   PIN (`P0025`), and it records the parent's guardian declaration for the child, which
   this parent has not made. Don't set a PIN or attest on the parent's behalf. With the
   owner's go-ahead for the batch, write the function's own steps by hand in one
   transaction, minus those two, reading them from
-  `supabase/schema/functions/create_gamer.sql`: promote the trigger-made profile to
-  `gamer` (guarded on `role = 'customer'`), delete its `customer_profiles` row, insert
-  `gamer_profiles` (`birth_year`, `birth_month`, `sign_in = 'parent'`), insert `parent_gamer`. The owner ruled
+  `supabase/schema/functions/create_gamer.sql`: insert the `gamer` profile (the address
+  from `auth.users`, the parent's surname, and the parent's `locale` — a child starts in
+  the parent's language), insert `gamer_profiles` (`birth_year`, `birth_month`,
+  `sign_in = 'parent'`), insert `parent_gamer`. The owner ruled
   this safe (2026-10-05): until the parent sets a PIN, switching out of the child is
   refused outright, and the parent's first sign-in forces PIN creation. The child is left
   with no guardian declaration on record. Without the go-ahead, the alternative is the
@@ -101,8 +110,8 @@ API. The Stripe CLI is pinned to an old API version, so `search` calls take
 - **Non-ASCII names get mangled on the way in.** After any batch that creates accounts,
   verify with `length` vs `octet_length` and run the sweep for U+FFFD in
   `profiles.first_name`/`last_name` — it must return zero. Repair with a Postgres unicode
-  escape (`U&'\00e4'` for `ä`), which is pure ASCII over the wire. The signup trigger copies
-  names once, so fixing auth metadata leaves the profile unfixed.
+  escape (`U&'\00e4'` for `ä`), which is pure ASCII over the wire. The names live only on
+  the profile, so that is where the repair goes.
 
 ## Step 3 — Adopt-and-bind: three writes per subscriber, no Stripe change
 

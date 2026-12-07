@@ -35,12 +35,14 @@ Public, unauthenticated `/register-gedu` page → `POST /api/gedu/register`:
    account key is stored: a name Mojang doesn't know is kept with a null uuid, and one
    another account already holds is allowed (accounts may be shared).
 2. `admin.auth.admin.createUser` (`email_confirm: true` — email confirmation is disabled
-   platform-wide). The new-user trigger seeds a `customer`-role profile.
-3. `register_gedu` RPC — one transaction: promote `customer`→`gedu`, swap
-   `customer_profiles` for a `gedu_profiles` row (uncertified), write profile fields,
-   coverage, and Minecraft account.
-4. On RPC failure, delete the auth user (rollback) — no half-promoted debris. The only
-   gap is process death between steps 2 and 3 (gotrue is HTTP, not SQL).
+   platform-wide). An auth user with no profile already holding the address (an abandoned
+   provider sign-up, a direct GoTrue sign-up) is deleted and the create retried — never
+   adopted. The auth user alone is not an account.
+3. `create_gedu` RPC — one transaction: the `gedu` profile, its `gedu_profiles` row
+   (uncertified), profile fields, attribution, coverage and game accounts.
+4. On RPC failure, delete the auth user (rollback) — no auth user is left without its
+   account. The only gap is process death between steps 2 and 3 (gotrue is HTTP, not
+   SQL), which leaves a profile-less auth row the next creation on that address deletes.
 5. Send the welcome mail, carrying a verification link. **Its failure is swallowed** —
    the account is what the educator asked for and it already exists, and a fresh
    verification link is one button away in settings. The token is bound to the address
@@ -51,23 +53,22 @@ Then the **client** signs in with the password and does a full-page nav to `/ged
 (`admin.createUser` doesn't sign the browser in; full-page nav is required after any auth
 change — see `src/CLAUDE.md`).
 
-**The Google path starts from an account that already exists.** The Gedu register page's
-Google button creates a customer account owing its registration, and the finish page's
-Gedu variant posts the same fields minus address and password to
-`POST /api/gedu/complete-registration`. That route refuses an account that has finished
-registering, resolves the handles and calls `register_gedu` through the same shared
-helpers as the register route. `register_gedu` stamps `registration_completed_at` itself
-(keeping a stamp already there), so a Google-created educator is complete the moment the
-promotion commits; the route then writes the consent-gated attribution and Google's
-verification of the address as a best-effort follow-up, and sends the welcome mail —
-without a verification link when Google verified the address. **A failed
-promotion is a 500 and no `deleteUser`**: the account is the person's own, the RPC is one
-transaction, so it is left a customer still owing registration, and they retry.
+**The provider path creates the account from the sign-up page.** The Gedu register page's
+Google button sends the callback `as=gedu`; with no account yet, the callback hands the
+person to `/sign-up` (the provider sign-up flow is in `src/CLAUDE.md`), whose Gedu form
+posts the same fields minus address and password to `POST /api/auth/sign-up`. That route
+resolves the handles and calls `create_gedu` through the same shared helpers as the
+register route (the function itself stamps the address verified when a provider identity
+verified it), then mints the session and sends the welcome mail — without a verification
+link when the address is already verified. **A failed create deletes nothing**: the auth
+row is the person's own sign-in, so the form can simply be sent again. The one exception
+is a row `create_gedu` finds no longer clean under its lock, which goes the way of every
+unclean row.
 
-**Rule: `register_gedu` is `service_role` only.** It grants the gedu role, so it must
-never be reachable by `authenticated`/`anon`. The two registration routes (admin client)
-are its only callers. It guards that the target is a freshly-created `customer` profile so it can't
-mutate an established account.
+**Rule: `create_gedu` is `service_role` only.** It grants the gedu role, so it must never
+be reachable by `authenticated`/`anon`. The two registration routes (admin client) are its
+only callers. It writes a profile only on an auth user that has none, so it cannot touch
+an established account.
 
 **Rule: callers pass `''`/`[]` for absent optional fields, not null.** The generated RPC
 arg types are non-null; the RPC `NULLIF`s empty text (so an empty phone stays NULL
@@ -484,7 +485,7 @@ The register form and the settings/admin coverage editor render the same coverag
 picker, with identical positive-selection semantics (one tick is one independent "I cover
 this subtree" claim; ticking a parent never touches its descendants). The editor wraps it
 with a Save button (immediate `gedu_locations` mutation); the register form collects the
-selection into the atomic `register_gedu` call instead.
+selection into the atomic `create_gedu` call instead.
 
 What the ticks are for is told to the gedu beside the field: on-site substitution requests
 reach a gedu only inside their coverage areas (Qualifications, above).

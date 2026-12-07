@@ -121,11 +121,6 @@ interface RoleGatedPosture<R extends UserRole> {
   forbiddenMessage?: string;
   /** Skip the parent-PIN gate — for routes a locked customer must reach. */
   allowUnverified?: boolean;
-  /**
-   * Admit a customer who still owes its registration — for the routes that
-   * finish it, and nothing else. Separate from `allowUnverified`.
-   */
-  allowRegistrationOwed?: boolean;
   /** Refuse an uncertified gedu — for gedu actions that are a trust boundary. */
   requireCertifiedGedu?: boolean;
 }
@@ -284,7 +279,6 @@ interface ErasedRouteConfig {
   roles?: UserRole | readonly UserRole[];
   forbiddenMessage?: string;
   allowUnverified?: boolean;
-  allowRegistrationOwed?: boolean;
   requireCertifiedGedu?: boolean;
   reason?: string;
   body?: z.ZodType<unknown>;
@@ -342,7 +336,6 @@ async function runRoute(
     const gate = await requireRole(config.roles ?? [], {
       forbiddenMessage: config.forbiddenMessage,
       allowUnverified: config.allowUnverified,
-      allowRegistrationOwed: config.allowRegistrationOwed,
       requireCertifiedGedu: config.requireCertifiedGedu,
     });
     if (gate instanceof NextResponse) return gate;
@@ -396,21 +389,42 @@ async function runRoute(
 }
 
 /**
- * The any-authenticated gate: verify the session and hand back the caller's id
- * and their user-bound client. Deliberately does NOT load the profile — a
- * route that needs a role is role-gated, not any-authenticated.
+ * The any-authenticated gate: verify the session, check the caller is an
+ * account, and hand back the caller's id and their user-bound client. It does
+ * not load the profile — a route that needs a role is role-gated, not
+ * any-authenticated.
  */
 async function requireSession(): Promise<
   { user: GatedUser; supabase: UserBoundClient } | NextResponse
 > {
   const supabase = await createClient();
-  // Verifies the JWT locally against the project's JWKS — no auth round-trip,
-  // and no profile read, because a route that needs a role is role-gated.
+  // Verifies the JWT locally against the project's JWKS — no auth round-trip.
   const { data, error } = await supabase.auth.getClaims();
   const claims = data?.claims;
   if (error || !claims?.sub) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+
+  // A session is only an account's when its auth user has a profile: GoTrue
+  // can mint one for an auth row no account was ever created on (a pending or
+  // abandoned provider sign-up, a direct GoTrue sign-up), and such a caller is
+  // answered as signed out, exactly as the role gate answers it.
+  const { data: account, error: accountError } = await supabase
+    .from("profiles")
+    .select("id")
+    .eq("id", claims.sub)
+    .maybeSingle();
+  if (accountError) {
+    console.error("requireSession: profile read failed", accountError);
+    return NextResponse.json(
+      { error: "Failed to load user profile" },
+      { status: 500 },
+    );
+  }
+  if (!account) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
   return {
     user: {
       id: claims.sub,

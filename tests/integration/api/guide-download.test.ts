@@ -76,13 +76,12 @@ describe("GET /api/guides/[id]/download", () => {
     });
   });
 
-  it("asks the role gate for every role, PIN and registration gates left on", async () => {
+  it("asks the role gate for every role, PIN gate left on", async () => {
     await GET(...request(GUIDE_ID, "?locale=fi"));
 
     const [roles, options] = mockRequireRole.mock.calls[0];
     expect([...roles].sort()).toEqual(["admin", "customer", "gamer", "gedu"]);
     expect(options?.allowUnverified).toBeFalsy();
-    expect(options?.allowRegistrationOwed).toBeFalsy();
   });
 
   it("refuses a signed-out caller before asking anything", async () => {

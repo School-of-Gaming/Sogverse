@@ -5,7 +5,7 @@ import {
   gamerGroupNoteResult,
   groupStaffOverlay,
 } from "@/services/member-flair/member-flair.contracts";
-import { createAdminTestClient, createAuthenticatedClient, uniqueSuffix } from "./helpers";
+import { createAdminTestClient, createAuthenticatedClient, createTestAccount, uniqueSuffix } from "./helpers";
 import { TEST_IDS, TEST_CREDENTIALS } from "./constants";
 import { createTestProduct, deleteTestProducts, eraseParticipations } from "./product-helpers";
 import { seedAssignments } from "./assignment-helpers";
@@ -124,23 +124,13 @@ describe("member flair", () => {
     // previous run left behind, so a fixed address is a collision waiting to
     // happen.
     const sisterEmail = `flair-sister-gedu-${uniqueSuffix()}@test.local`;
-    const { data: created, error: createError } =
-      await admin.auth.admin.createUser({
-        email: sisterEmail,
-        password: "testpassword123",
-        email_confirm: true,
-        user_metadata: { first_name: "Sanni", last_name: "Sisterson", locale: "en" },
-      });
-    expect(createError).toBeNull();
-    sisterGeduId = created.user!.id;
-
-    // handle_new_user lands every signup as a customer; the gedu role and the
-    // extension row are an admin's doing, exactly as in the real flow.
-    await admin.from("profiles").update({ role: "gedu" }).eq("id", sisterGeduId);
-    await admin.from("customer_profiles").delete().eq("user_id", sisterGeduId);
-    await admin
-      .from("gedu_profiles")
-      .insert({ user_id: sisterGeduId, certified: true });
+    sisterGeduId = await createTestAccount({
+      role: "gedu",
+      email: sisterEmail,
+      firstName: "Sanni",
+      lastName: "Sisterson",
+      certified: true,
+    });
 
     sisterGeduAuth = await createAuthenticatedClient(
       sisterEmail,

@@ -20,7 +20,7 @@ import {
   serialiseAttribution,
   utmCookieOptions,
   utmFromCookieHeader,
-  utmFirstWrite,
+  utmCreateArgsForConsent,
   utmInputFromAttribution,
   utmTagForConsent,
   utmTagFromColumns,
@@ -417,20 +417,17 @@ describe("a tag as its five columns", () => {
     utm_term: null,
   };
 
-  it("writes all five columns for a tag, and none for no tag", () => {
-    expect(utmFirstWrite(TAG)).toEqual({
-      utm_source: "lynx",
-      utm_medium: "",
-      utm_campaign: "c",
-      utm_content: "",
-      utm_term: "",
-    });
-    expect(utmFirstWrite(null)).toEqual({});
-  });
-
-  it("reads back the tag it wrote, or none from five NULLs", () => {
-    expect(utmTagFromColumns({ ...NO_COLUMNS, ...utmFirstWrite(TAG) })).toEqual(TAG);
-    expect(utmTagFromColumns({ ...NO_COLUMNS, ...utmFirstWrite(null) })).toBeNull();
+  it("reads back a whole tag, or none from five NULLs", () => {
+    expect(
+      utmTagFromColumns({
+        utm_source: "lynx",
+        utm_medium: "",
+        utm_campaign: "c",
+        utm_content: "",
+        utm_term: "",
+      }),
+    ).toEqual(TAG);
+    expect(utmTagFromColumns(NO_COLUMNS)).toBeNull();
   });
 
   it("refuses a row holding part of a tag, which the schema rules out", () => {
@@ -446,11 +443,61 @@ describe("a tag as its five columns", () => {
   });
 });
 
+describe("utmCreateArgsForConsent", () => {
+  const GRANTED: ConsentState = {
+    analytics: true,
+    marketing: true,
+    decidedAt: "2026-09-14T10:15:00.000Z",
+  };
+
+  it("names each part as the account-creation argument it fills", () => {
+    expect(
+      utmCreateArgsForConsent(GRANTED, {
+        source: "Lynx",
+        medium: "email",
+        campaign: "lynx-summer-a",
+        content: "header-link",
+        term: "roblox",
+      }),
+    ).toEqual({
+      p_utm_source: "Lynx",
+      p_utm_medium: "email",
+      p_utm_campaign: "lynx-summer-a",
+      p_utm_content: "header-link",
+      p_utm_term: "roblox",
+    });
+  });
+
+  // The function's CHECKs refuse a malformed value and part of a tag — each
+  // with the whole account — so a refused part reaches it as '', the tag whole.
+  it("passes a refused or absent part as an empty string, all five always", () => {
+    expect(
+      utmCreateArgsForConsent(GRANTED, {
+        source: "=SUM(A1)",
+        campaign: "lynx-summer-a",
+      }),
+    ).toEqual({
+      p_utm_source: "",
+      p_utm_medium: "",
+      p_utm_campaign: "lynx-summer-a",
+      p_utm_content: "",
+      p_utm_term: "",
+    });
+  });
+
+  it("passes nothing at all without a marketing grant", () => {
+    expect(
+      utmCreateArgsForConsent({ ...GRANTED, marketing: false }, { campaign: "lynx" }),
+    ).toEqual({});
+    expect(utmCreateArgsForConsent(null, { campaign: "lynx" })).toEqual({});
+  });
+});
+
 describe("utm names", () => {
   // Several files have to agree on these and nothing type-checks them across
   // the boundary — every mismatch fails the same silent way, with the columns
-  // always NULL and no error anywhere. The metadata keys are the query-param
-  // names on purpose: one vocabulary from the link through to the column.
+  // always NULL and no error anywhere. The account-creation arguments are the
+  // query-param names on purpose: one vocabulary from the link to the column.
   it("pins the query params and the proxy → layout header", () => {
     expect(UTM_QUERY_PARAMS).toEqual({
       source: "utm_source",
@@ -462,14 +509,17 @@ describe("utm names", () => {
     expect(UTM_HEADER).toBe("x-utm");
     expect(
       Object.keys(
-        utmFirstWrite({ source: "a", medium: "b", campaign: "c", content: "d", term: "e" }),
+        utmCreateArgsForConsent(
+          { analytics: false, marketing: true, decidedAt: "2026-09-14T10:15:00.000Z" },
+          { source: "a", medium: "b", campaign: "c", content: "d", term: "e" },
+        ),
       ),
     ).toEqual([
-      "utm_source",
-      "utm_medium",
-      "utm_campaign",
-      "utm_content",
-      "utm_term",
+      "p_utm_source",
+      "p_utm_medium",
+      "p_utm_campaign",
+      "p_utm_content",
+      "p_utm_term",
     ]);
   });
 });
