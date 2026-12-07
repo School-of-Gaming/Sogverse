@@ -149,6 +149,8 @@ CREATE OR REPLACE FUNCTION public.enqueue_klaviyo_parents_of_location(p_location
   ));
 $$;
 
+COMMENT ON FUNCTION public.enqueue_klaviyo_parents_of_location(p_location_id uuid) IS 'Files in the Klaviyo profile outbox every parent whose home location this is, because a parent''s Klaviyo profile carries their home location''s name and country, and every parent holding a participation in a product at this location, because a product document carries its location''s name. A fan-out over one location''s parents and seats. Granted to nobody.';
+
 CREATE OR REPLACE FUNCTION public.file_unbound_klaviyo_parents(p_customer_ids uuid[]) RETURNS integer
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
@@ -174,6 +176,8 @@ BEGIN
   RETURN cardinality(v_ids);
 END;
 $$;
+
+COMMENT ON FUNCTION public.file_unbound_klaviyo_parents(p_customer_ids uuid[]) IS 'Files in the Klaviyo profile outbox those of the named ids who are parents, neither bound in klaviyo_profile_links nor already filed, and answers how many it filed; the filing kicks the sync, whose profile sync binds them. The one place that decides an unbound parent may be filed. It is how a parent synced before the binding existed, whom no change would file, comes to be bound: file_unbound_klaviyo_parents_with_due_events passes it every parent with an event waiting, the parent''s email marketing in Settings passes it the parent on finding them unbound, and get_admin_klaviyo_profile_id passes it the parent an admin opens. Service role only.';
 
 CREATE OR REPLACE FUNCTION public.enqueue_klaviyo_profiles(p_customer_ids uuid[]) RETURNS void
     LANGUAGE sql SECURITY DEFINER

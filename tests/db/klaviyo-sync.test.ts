@@ -430,7 +430,7 @@ describe("the Klaviyo sync", () => {
       await remove(userId);
     });
 
-    it("files every registered parent at a location whose name or country changes, and sends its canonical name alone", async () => {
+    it("files every parent at a location whose name or country changes, and sends its canonical name alone", async () => {
       const { data: location, error } = await admin
         .from("locations")
         .insert({
@@ -1385,7 +1385,7 @@ describe("the Klaviyo sync", () => {
         await clearProfiles([TEST_IDS.CUSTOMER]);
       });
 
-      it("files a registered parent it finds unbound for the sync that binds them, once", async () => {
+      it("files a parent it finds unbound for the sync that binds them, once", async () => {
         const adminUser = await createAuthenticatedClient(
           TEST_CREDENTIALS.ADMIN.email,
           TEST_CREDENTIALS.ADMIN.password,
@@ -1464,7 +1464,7 @@ describe("the Klaviyo sync", () => {
       expect(await profileRow(parent)).toBeNull();
     });
 
-    describe("files a registered parent with a due event and no binding, whom the claim would never take", () => {
+    describe("files a parent with a due event and no binding, whom the claim would never take", () => {
       const gone = goneParent();
       let participationId = "";
 

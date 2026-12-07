@@ -33,7 +33,7 @@ $$;
 -- Name: FUNCTION file_unbound_klaviyo_parents(p_customer_ids uuid[]); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.file_unbound_klaviyo_parents(p_customer_ids uuid[]) IS 'Files in the Klaviyo profile outbox those of the named ids who are registered parents, neither bound in klaviyo_profile_links nor already filed, and answers how many it filed; the filing kicks the sync, whose profile sync binds them. The one place that decides an unbound parent may be filed. It is how a parent synced before the binding existed, whom no change would file, comes to be bound: file_unbound_klaviyo_parents_with_due_events passes it every parent with an event waiting, the parent''s email marketing in Settings passes it the parent on finding them unbound, and get_admin_klaviyo_profile_id passes it the parent an admin opens. Service role only.';
+COMMENT ON FUNCTION public.file_unbound_klaviyo_parents(p_customer_ids uuid[]) IS 'Files in the Klaviyo profile outbox those of the named ids who are parents, neither bound in klaviyo_profile_links nor already filed, and answers how many it filed; the filing kicks the sync, whose profile sync binds them. The one place that decides an unbound parent may be filed. It is how a parent synced before the binding existed, whom no change would file, comes to be bound: file_unbound_klaviyo_parents_with_due_events passes it every parent with an event waiting, the parent''s email marketing in Settings passes it the parent on finding them unbound, and get_admin_klaviyo_profile_id passes it the parent an admin opens. Service role only.';
 
 
 --
