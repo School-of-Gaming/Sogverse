@@ -117,11 +117,14 @@ export function LoginForm({
         return;
       }
 
-      const { data: profile } = await supabase
+      // Every account has its profile, so a sign-in without one is a broken
+      // invariant: the read throws, and the catch below says so.
+      const { data: profile, error: profileError } = await supabase
         .from("profiles")
         .select("role, locale")
         .eq("id", data.user.id)
         .single();
+      if (profileError) throw profileError;
 
       // **Sign-in seeds the locale cookie — the one exception to "persistence
       // is picker-only".** The navigation below goes to a *bare* dashboard
@@ -135,21 +138,17 @@ export function LoginForm({
       //
       // The cookie is a preference, not a credential, which is what makes a
       // client-side write fine here.
-      if (isSupportedLocale(profile?.locale)) {
+      if (isSupportedLocale(profile.locale)) {
         setCookie(LOCALE_COOKIE_NAME, profile.locale);
       }
 
       // Customer (parent) lands on /select-profile so they can pick which
       // family member is entering Sogverse; everyone else goes to their
       // dashboard. A safe ?redirect= still wins via navigateAfterAuth.
-      const postLoginPath = profile?.role
-        ? ROLE_POST_LOGIN_PATHS[profile.role]
-        : ROUTES.selectProfile;
-
       // Full-page navigation so the root layout re-runs server-side and
       // hydrates AuthProvider with the correct initialProfile. Do not clear
       // isLoading — the document is unloading.
-      navigateAfterAuth(postLoginPath);
+      navigateAfterAuth(ROLE_POST_LOGIN_PATHS[profile.role]);
     } catch {
       unfreezeAuthState();
       setError(c('unexpectedError'));

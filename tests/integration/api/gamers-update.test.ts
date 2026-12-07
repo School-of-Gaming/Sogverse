@@ -17,12 +17,11 @@ const mockAdminAuthAdmin = {
   // The identity re-read after an address move: `auth.identities.email` is a
   // generated column, and the update's own payload reports it stale.
   getUserById: vi.fn(),
-  // Freeing an address held by a profile-less leftover sign-in.
-  deleteUser: vi.fn(),
 };
-// The shared update helper's question, asked only after GoTrue refuses an
-// address as taken: is it held by a leftover sign-in with no profile?
-const mockLeftoverLookup = vi.fn(
+// The shared update helper's delete of a leftover sign-in with no profile
+// holding the address, asked only after GoTrue refuses an address as taken:
+// the id it deleted, or NULL when an account holds the address.
+const mockLeftoverDelete = vi.fn(
   async (_args: unknown): Promise<{ data: string | null; error: null }> => ({
     data: null,
     error: null,
@@ -34,8 +33,8 @@ vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: vi.fn(() => ({
     from: (...args: unknown[]) => mockAdminFrom(...args),
     rpc: (fn: string, args: { p_user_id: string }) =>
-      fn === "leftover_auth_user_for_email"
-        ? mockLeftoverLookup(args)
+      fn === "delete_leftover_auth_user"
+        ? mockLeftoverDelete(args)
         : mockAdminRpc(fn, args),
     auth: { admin: mockAdminAuthAdmin },
   })),
@@ -1169,11 +1168,7 @@ describe("PATCH /api/gamers/[id]", () => {
         data: null,
         error: { code: "email_exists", message: "email already registered" },
       });
-      mockLeftoverLookup.mockResolvedValueOnce({ data: LEFTOVER_ID, error: null });
-      mockAdminAuthAdmin.deleteUser.mockResolvedValueOnce({
-        data: { user: null },
-        error: null,
-      });
+      mockLeftoverDelete.mockResolvedValueOnce({ data: LEFTOVER_ID, error: null });
       const spy = vi.spyOn(console, "warn").mockImplementation(() => undefined);
 
       const [req, ctx] = createRequest(GAMER_ID, {
@@ -1183,10 +1178,9 @@ describe("PATCH /api/gamers/[id]", () => {
       const response = await PATCH(req, ctx);
 
       expect(response.status).toBe(200);
-      expect(mockLeftoverLookup).toHaveBeenCalledWith({
+      expect(mockLeftoverDelete).toHaveBeenCalledWith({
         p_email: "aino@example.com",
       });
-      expect(mockAdminAuthAdmin.deleteUser).toHaveBeenCalledWith(LEFTOVER_ID);
       // Both writes move this gamer; nothing is written to the leftover.
       expect(
         mockAdminAuthAdmin.updateUserById.mock.calls.map(([id]) => id),

@@ -1,14 +1,20 @@
 --
--- Name: create_parent(uuid, text, text, text, text, uuid, boolean, text, text, text, text, text, text, uuid, text[]); Type: FUNCTION; Schema: public; Owner: -
+-- Name: create_parent(uuid, text, text, text, text, uuid, boolean, text, text, text, text, text, text, uuid, text[], text); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.create_parent(p_user_id uuid, p_first_name text, p_last_name text, p_locale text, p_phone text DEFAULT NULL::text, p_home_location_id uuid DEFAULT NULL::uuid, p_marketing_consent boolean DEFAULT NULL::boolean, p_utm_source text DEFAULT NULL::text, p_utm_medium text DEFAULT NULL::text, p_utm_campaign text DEFAULT NULL::text, p_utm_content text DEFAULT NULL::text, p_utm_term text DEFAULT NULL::text, p_signup_intent_kind text DEFAULT NULL::text, p_signup_intent_id uuid DEFAULT NULL::uuid, p_consent_document_slugs text[] DEFAULT '{}'::text[]) RETURNS void
+CREATE FUNCTION public.create_parent(p_user_id uuid, p_first_name text, p_last_name text, p_locale text, p_phone text DEFAULT NULL::text, p_home_location_id uuid DEFAULT NULL::uuid, p_marketing_consent boolean DEFAULT NULL::boolean, p_utm_source text DEFAULT NULL::text, p_utm_medium text DEFAULT NULL::text, p_utm_campaign text DEFAULT NULL::text, p_utm_content text DEFAULT NULL::text, p_utm_term text DEFAULT NULL::text, p_signup_intent_kind text DEFAULT NULL::text, p_signup_intent_id uuid DEFAULT NULL::uuid, p_consent_document_slugs text[] DEFAULT '{}'::text[], p_expected_email text DEFAULT NULL::text) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $_$
 DECLARE
   v_email text;
 BEGIN
+  -- A provider sign-up names the address it checked, and the row is held to
+  -- it under a lock that lasts until the account is committed.
+  IF p_expected_email IS NOT NULL THEN
+    PERFORM public.lock_clean_sign_up_row(p_user_id, p_expected_email);
+  END IF;
+
   SELECT u.email INTO v_email FROM auth.users u WHERE u.id = p_user_id;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'create_parent: no auth user %', p_user_id
@@ -68,17 +74,17 @@ $_$;
 
 
 --
--- Name: FUNCTION create_parent(p_user_id uuid, p_first_name text, p_last_name text, p_locale text, p_phone text, p_home_location_id uuid, p_marketing_consent boolean, p_utm_source text, p_utm_medium text, p_utm_campaign text, p_utm_content text, p_utm_term text, p_signup_intent_kind text, p_signup_intent_id uuid, p_consent_document_slugs text[]); Type: COMMENT; Schema: public; Owner: -
+-- Name: FUNCTION create_parent(p_user_id uuid, p_first_name text, p_last_name text, p_locale text, p_phone text, p_home_location_id uuid, p_marketing_consent boolean, p_utm_source text, p_utm_medium text, p_utm_campaign text, p_utm_content text, p_utm_term text, p_signup_intent_kind text, p_signup_intent_id uuid, p_consent_document_slugs text[], p_expected_email text); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.create_parent(p_user_id uuid, p_first_name text, p_last_name text, p_locale text, p_phone text, p_home_location_id uuid, p_marketing_consent boolean, p_utm_source text, p_utm_medium text, p_utm_campaign text, p_utm_content text, p_utm_term text, p_signup_intent_kind text, p_signup_intent_id uuid, p_consent_document_slugs text[]) IS 'Creates a parent account on an auth user that has no profile yet: the customer profile, its customer_profiles row, the named terms at their current versions (through record_account_consents, which files account_created) and the parent''s filing in the Klaviyo profile outbox, in one transaction. Its boundary is an atomic write across grant-locked tables, and it grants a role, so service_role only. The address is read from auth.users (raises no_data_found when the row is missing); email_verified_at is stamped when an identity of another provider than email on that user reports the same address verified. Names are trimmed, an empty phone is NULL, a home location that is not a row is NULL, the attribution and signup intent are stored as given (the profiles CHECKs refuse a malformed one), and a malformed locale is refused (invalid_parameter_value). registration_completed_at is stamped now. A second call for one user fails on the primary key (23505).';
+COMMENT ON FUNCTION public.create_parent(p_user_id uuid, p_first_name text, p_last_name text, p_locale text, p_phone text, p_home_location_id uuid, p_marketing_consent boolean, p_utm_source text, p_utm_medium text, p_utm_campaign text, p_utm_content text, p_utm_term text, p_signup_intent_kind text, p_signup_intent_id uuid, p_consent_document_slugs text[], p_expected_email text) IS 'Creates a parent account on an auth user that has no profile yet: the customer profile, its customer_profiles row, the named terms at their current versions (through record_account_consents, which files account_created) and the parent''s filing in the Klaviyo profile outbox, in one transaction. Its boundary is an atomic write across grant-locked tables, and it grants a role, so service_role only. The address is read from auth.users (raises no_data_found when the row is missing); email_verified_at is stamped when an identity of another provider than email on that user reports the same address verified. Names are trimmed, an empty phone is NULL, a home location that is not a row is NULL, the attribution and signup intent are stored as given (the profiles CHECKs refuse a malformed one), and a malformed locale is refused (invalid_parameter_value). p_expected_email is the provider sign-up''s: when given, the auth row is locked and held to it by lock_clean_sign_up_row first (P0035 SIGN_UP_ROW_NOT_CLEAN), so the row checked is the row the account is created on; a password registration passes none, since its row holds a password by design. registration_completed_at is stamped now. A second call for one user fails on the primary key (23505).';
 
 
 --
--- Name: FUNCTION create_parent(p_user_id uuid, p_first_name text, p_last_name text, p_locale text, p_phone text, p_home_location_id uuid, p_marketing_consent boolean, p_utm_source text, p_utm_medium text, p_utm_campaign text, p_utm_content text, p_utm_term text, p_signup_intent_kind text, p_signup_intent_id uuid, p_consent_document_slugs text[]); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION create_parent(p_user_id uuid, p_first_name text, p_last_name text, p_locale text, p_phone text, p_home_location_id uuid, p_marketing_consent boolean, p_utm_source text, p_utm_medium text, p_utm_campaign text, p_utm_content text, p_utm_term text, p_signup_intent_kind text, p_signup_intent_id uuid, p_consent_document_slugs text[], p_expected_email text); Type: ACL; Schema: public; Owner: -
 --
 
-REVOKE ALL ON FUNCTION public.create_parent(p_user_id uuid, p_first_name text, p_last_name text, p_locale text, p_phone text, p_home_location_id uuid, p_marketing_consent boolean, p_utm_source text, p_utm_medium text, p_utm_campaign text, p_utm_content text, p_utm_term text, p_signup_intent_kind text, p_signup_intent_id uuid, p_consent_document_slugs text[]) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.create_parent(p_user_id uuid, p_first_name text, p_last_name text, p_locale text, p_phone text, p_home_location_id uuid, p_marketing_consent boolean, p_utm_source text, p_utm_medium text, p_utm_campaign text, p_utm_content text, p_utm_term text, p_signup_intent_kind text, p_signup_intent_id uuid, p_consent_document_slugs text[]) TO service_role;
+REVOKE ALL ON FUNCTION public.create_parent(p_user_id uuid, p_first_name text, p_last_name text, p_locale text, p_phone text, p_home_location_id uuid, p_marketing_consent boolean, p_utm_source text, p_utm_medium text, p_utm_campaign text, p_utm_content text, p_utm_term text, p_signup_intent_kind text, p_signup_intent_id uuid, p_consent_document_slugs text[], p_expected_email text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.create_parent(p_user_id uuid, p_first_name text, p_last_name text, p_locale text, p_phone text, p_home_location_id uuid, p_marketing_consent boolean, p_utm_source text, p_utm_medium text, p_utm_campaign text, p_utm_content text, p_utm_term text, p_signup_intent_kind text, p_signup_intent_id uuid, p_consent_document_slugs text[], p_expected_email text) TO service_role;
 
 

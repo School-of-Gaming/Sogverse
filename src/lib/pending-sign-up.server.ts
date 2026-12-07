@@ -3,6 +3,8 @@ import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { readPendingSignUp, type PendingSignUp } from "@/lib/pending-sign-up";
 
+type AdminClient = ReturnType<typeof createAdminClient>;
+
 /**
  * What the sign-up page and its submit route both need to know about a
  * pending sign-up before anything is shown or created: whether the cookie
@@ -26,47 +28,40 @@ export type PendingSignUpState =
   /** The auth user already has a profile: the account was made meanwhile. */
   | { kind: "exists" }
   /** The row was not clean, and has been deleted. */
-  | { kind: "retry" }
-  /** The row's address is not the one the provider vouched for. */
-  | { kind: "refused" };
-
-/** The columns of `auth_user_sign_up_state` the cleanliness rule reads. */
-interface SignUpRowState {
-  email: string | null;
-  has_password: boolean;
-  identity_providers: string[];
-}
+  | { kind: "retry" };
 
 /**
- * Whether an auth row with no profile may become an account: an address, no
- * password, and exactly one identity, a provider's rather than `email`.
- *
- * Anything else may be a squatter's: someone signs up directly against GoTrue
- * with the victim's address and a password, and GoTrue then links the
- * victim's provider identity into that row when they press the button.
+ * Delete an auth row a provider sign-up found it cannot build on. The database
+ * deletes it only while it has no profile, in one locked step, so an account
+ * made on it meanwhile is kept. A failure is logged and swallowed: the row
+ * stays as it was, so the next look at it deletes it.
  */
-export function isCleanSignUpRow(state: SignUpRowState): boolean {
-  return (
-    Boolean(state.email) &&
-    !state.has_password &&
-    state.identity_providers.length === 1 &&
-    state.identity_providers[0] !== "email"
-  );
+export async function deleteUnusableSignUpRow(
+  admin: AdminClient,
+  userId: string,
+  logPrefix: string,
+): Promise<void> {
+  const { error } = await admin.rpc("delete_leftover_auth_user_by_id", {
+    p_user_id: userId,
+  });
+  if (error) {
+    console.error(`${logPrefix} could not delete the unusable auth user ${userId}`, error);
+  }
 }
 
 /**
  * The pending sign-up a cookie value carries, checked against the auth row it
  * names, at `nowMs` (now, unless a caller says otherwise).
  *
+ * **Only a clean row is built on**, by the database's one rule: an address, no
+ * password, and exactly one identity, a provider's rather than `email`, that
+ * reports the same address. Anything else may be a squatter's row, or one whose
+ * address no longer matches what the provider says.
+ *
  * **A row that is not clean is deleted here**, so whoever reaches this first
  * (the page, or a submit from a page loaded earlier) removes it, and the next
  * press of the provider's button starts clean. A row that has gained a
  * profile is never deleted: it is somebody's account.
- *
- * **The address must be the one the provider gave.** GoTrue copies it from the
- * identity when it creates the row, so a difference means the row's address
- * was changed afterwards, on a session somebody minted for themselves, to
- * open an account on an address the provider never vouched for.
  *
  * Throws when a read fails: nothing can be decided from a row that could not
  * be read.
@@ -91,15 +86,8 @@ export async function resolvePendingSignUp(
   if (!state) return { kind: "expired" };
   if (state.has_profile) return { kind: "exists" };
 
-  if (!isCleanSignUpRow(state)) {
-    const { error: deleteError } = await admin.auth.admin.deleteUser(userId);
-    if (deleteError) {
-      // The row stays as it was, so the next look at it deletes it.
-      console.error(
-        `[pending-sign-up] could not delete the unusable auth user ${userId}`,
-        deleteError,
-      );
-    }
+  if (!state.is_clean) {
+    await deleteUnusableSignUpRow(admin, userId, "[pending-sign-up]");
     return { kind: "retry" };
   }
 
@@ -109,18 +97,6 @@ export async function resolvePendingSignUp(
     // Deleted between the two reads: the same as never having found it.
     if (userError.status === 404) return { kind: "expired" };
     throw userError;
-  }
-
-  const [provider] = state.identity_providers;
-  const identityData: Record<string, unknown> =
-    found.user.identities?.find((identity) => identity.provider === provider)
-      ?.identity_data ?? {};
-  const providerEmail = identityData.email;
-  if (
-    typeof providerEmail !== "string" ||
-    providerEmail.toLowerCase() !== state.email.toLowerCase()
-  ) {
-    return { kind: "refused" };
   }
 
   return {

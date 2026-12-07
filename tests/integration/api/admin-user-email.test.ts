@@ -36,7 +36,6 @@ const mockGetUserById = vi.fn();
 const mockUpdateUserById = vi.fn();
 const mockProfileUpdate = vi.fn();
 const mockRpc = vi.fn();
-const mockDeleteUser = vi.fn();
 /** Whether the address is held by a profile-less leftover sign-in, and whose. */
 let leftoverId: string | null = null;
 
@@ -57,17 +56,14 @@ vi.mock("@/lib/supabase/admin", () => ({
           calls.push("auth.updateUserById");
           return mockUpdateUserById(...args);
         },
-        deleteUser: (...args: unknown[]) => {
-          calls.push("auth.deleteUser");
-          return mockDeleteUser(...args);
-        },
       },
     },
     rpc: (fn: string, args: unknown) => {
-      // The shared update helper's question, asked only after GoTrue refuses
-      // the address as taken.
-      if (fn === "leftover_auth_user_for_email") {
-        calls.push("rpc.leftover_auth_user_for_email");
+      // The shared update helper's delete of a profile-less row holding the
+      // address, in one locked step, asked only after GoTrue refuses the
+      // address as taken: the id it deleted, or NULL for an account.
+      if (fn === "delete_leftover_auth_user") {
+        calls.push("rpc.delete_leftover_auth_user");
         return Promise.resolve({ data: leftoverId, error: null });
       }
       return mockRpc(fn, args);
@@ -153,7 +149,6 @@ describe("PATCH /api/admin/users/[id]/email", () => {
     profileWriteResult = { error: null };
     gamerProfileRow = null;
     leftoverId = null;
-    mockDeleteUser.mockResolvedValue({ data: { user: null }, error: null });
   });
 
   // -- Auth --
@@ -432,12 +427,12 @@ describe("PATCH /api/admin/users/[id]/email", () => {
 
     expect(response.status).toBe(409);
     expect((await response.json()).code).toBe("EMAIL_TAKEN");
-    // Asked whether the holder is a leftover; it is an account, so nothing is
-    // deleted and nothing else is written.
+    // Asked to delete the holder if it is a leftover; it is an account, so
+    // nothing is deleted and nothing else is written.
     expect(calls).toEqual([
       "auth.getUserById",
       "auth.updateUserById",
-      "rpc.leftover_auth_user_for_email",
+      "rpc.delete_leftover_auth_user",
     ]);
   });
 
@@ -462,12 +457,10 @@ describe("PATCH /api/admin/users/[id]/email", () => {
     const response = await PATCH(...createRequest(TARGET, { email: NEW }));
 
     expect(response.status).toBe(200);
-    expect(mockDeleteUser).toHaveBeenCalledWith(LEFTOVER);
     expect(calls).toEqual([
       "auth.getUserById",
       "auth.updateUserById",
-      "rpc.leftover_auth_user_for_email",
-      "auth.deleteUser",
+      "rpc.delete_leftover_auth_user",
       "auth.updateUserById",
       "auth.getUserById",
       "profiles.update",

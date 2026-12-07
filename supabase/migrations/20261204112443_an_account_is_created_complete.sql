@@ -15,7 +15,11 @@
 -- 2. create_parent, create_gedu (register_gedu, now an insert) and create_gamer
 --    (now an insert) write the profile and the role's own rows atomically.
 -- 3. auth_user_sign_up_state and leftover_auth_user_for_email let the sign-up
---    routes read the auth row they are about to build an account on.
+--    routes read the auth row they are about to build an account on, and
+--    delete_leftover_auth_user and its by-id twin delete a profile-less one
+--    in one locked step. A provider sign-up's create holds its row to the
+--    same clean rule under a lock, and sync_sign_up_row_email moves a pending
+--    row onto the address its identity now reports.
 -- 4. The profiles that still owe their registration are deleted. Their auth
 --    rows stay behind as leftovers, which a sign-up can build on.
 -- 5. The Klaviyo event claim no longer waits on an owed registration, since a
@@ -51,7 +55,8 @@ CREATE FUNCTION public.create_parent(
   p_utm_term text DEFAULT NULL,
   p_signup_intent_kind text DEFAULT NULL,
   p_signup_intent_id uuid DEFAULT NULL,
-  p_consent_document_slugs text[] DEFAULT '{}'
+  p_consent_document_slugs text[] DEFAULT '{}',
+  p_expected_email text DEFAULT NULL
 ) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
@@ -59,6 +64,12 @@ CREATE FUNCTION public.create_parent(
 DECLARE
   v_email text;
 BEGIN
+  -- A provider sign-up names the address it checked, and the row is held to
+  -- it under a lock that lasts until the account is committed.
+  IF p_expected_email IS NOT NULL THEN
+    PERFORM public.lock_clean_sign_up_row(p_user_id, p_expected_email);
+  END IF;
+
   SELECT u.email INTO v_email FROM auth.users u WHERE u.id = p_user_id;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'create_parent: no auth user %', p_user_id
@@ -116,10 +127,10 @@ BEGIN
 END;
 $_$;
 
-COMMENT ON FUNCTION public.create_parent(uuid, text, text, text, text, uuid, boolean, text, text, text, text, text, text, uuid, text[]) IS 'Creates a parent account on an auth user that has no profile yet: the customer profile, its customer_profiles row, the named terms at their current versions (through record_account_consents, which files account_created) and the parent''s filing in the Klaviyo profile outbox, in one transaction. Its boundary is an atomic write across grant-locked tables, and it grants a role, so service_role only. The address is read from auth.users (raises no_data_found when the row is missing); email_verified_at is stamped when an identity of another provider than email on that user reports the same address verified. Names are trimmed, an empty phone is NULL, a home location that is not a row is NULL, the attribution and signup intent are stored as given (the profiles CHECKs refuse a malformed one), and a malformed locale is refused (invalid_parameter_value). registration_completed_at is stamped now. A second call for one user fails on the primary key (23505).';
+COMMENT ON FUNCTION public.create_parent(uuid, text, text, text, text, uuid, boolean, text, text, text, text, text, text, uuid, text[], text) IS 'Creates a parent account on an auth user that has no profile yet: the customer profile, its customer_profiles row, the named terms at their current versions (through record_account_consents, which files account_created) and the parent''s filing in the Klaviyo profile outbox, in one transaction. Its boundary is an atomic write across grant-locked tables, and it grants a role, so service_role only. The address is read from auth.users (raises no_data_found when the row is missing); email_verified_at is stamped when an identity of another provider than email on that user reports the same address verified. Names are trimmed, an empty phone is NULL, a home location that is not a row is NULL, the attribution and signup intent are stored as given (the profiles CHECKs refuse a malformed one), and a malformed locale is refused (invalid_parameter_value). p_expected_email is the provider sign-up''s: when given, the auth row is locked and held to it by lock_clean_sign_up_row first (P0035 SIGN_UP_ROW_NOT_CLEAN), so the row checked is the row the account is created on; a password registration passes none, since its row holds a password by design. registration_completed_at is stamped now. A second call for one user fails on the primary key (23505).';
 
-REVOKE ALL ON FUNCTION public.create_parent(uuid, text, text, text, text, uuid, boolean, text, text, text, text, text, text, uuid, text[]) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.create_parent(uuid, text, text, text, text, uuid, boolean, text, text, text, text, text, text, uuid, text[]) TO service_role;
+REVOKE ALL ON FUNCTION public.create_parent(uuid, text, text, text, text, uuid, boolean, text, text, text, text, text, text, uuid, text[], text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.create_parent(uuid, text, text, text, text, uuid, boolean, text, text, text, text, text, text, uuid, text[], text) TO service_role;
 
 -- The provider-verified address, shared by the parent and gedu creators.
 CREATE FUNCTION public.auth_user_provider_verified_email(p_user_id uuid, p_email text) RETURNS boolean
@@ -158,7 +169,8 @@ CREATE FUNCTION public.create_gedu(
   p_utm_medium text DEFAULT NULL,
   p_utm_campaign text DEFAULT NULL,
   p_utm_content text DEFAULT NULL,
-  p_utm_term text DEFAULT NULL
+  p_utm_term text DEFAULT NULL,
+  p_expected_email text DEFAULT NULL
 ) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
@@ -166,6 +178,12 @@ CREATE FUNCTION public.create_gedu(
 DECLARE
   v_email text;
 BEGIN
+  -- As create_parent: a provider sign-up's row is locked and held to the
+  -- address it checked.
+  IF p_expected_email IS NOT NULL THEN
+    PERFORM public.lock_clean_sign_up_row(p_user_id, p_expected_email);
+  END IF;
+
   SELECT u.email INTO v_email FROM auth.users u WHERE u.id = p_user_id;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'create_gedu: no auth user %', p_user_id
@@ -223,10 +241,10 @@ BEGIN
 END;
 $_$;
 
-COMMENT ON FUNCTION public.create_gedu(uuid, text, text, text, text, public.spoken_language[], uuid[], text, text, text, text, text, text, text, text, text) IS 'Creates an uncertified gedu account on an auth user that has no profile yet: the gedu profile, its gedu_profiles row, coverage and the optional Minecraft and Roblox accounts, in one transaction. Its boundary is an atomic write across grant-locked tables, and it grants the gedu role, so service_role only. The address is read from auth.users (raises no_data_found when the row is missing), and email_verified_at is stamped when an identity of another provider than email reports the same address verified. Optional text arrives as '''' and is stored NULL. A gedu records no consents and is never filed in Klaviyo. registration_completed_at is stamped now. A second call for one user fails on the primary key (23505).';
+COMMENT ON FUNCTION public.create_gedu(uuid, text, text, text, text, public.spoken_language[], uuid[], text, text, text, text, text, text, text, text, text, text) IS 'Creates an uncertified gedu account on an auth user that has no profile yet: the gedu profile, its gedu_profiles row, coverage and the optional Minecraft and Roblox accounts, in one transaction. Its boundary is an atomic write across grant-locked tables, and it grants the gedu role, so service_role only. The address is read from auth.users (raises no_data_found when the row is missing), and email_verified_at is stamped when an identity of another provider than email reports the same address verified. Optional text arrives as '''' and is stored NULL. p_expected_email is the provider sign-up''s, held to the locked row by lock_clean_sign_up_row exactly as in create_parent (P0035 SIGN_UP_ROW_NOT_CLEAN); the Gedu registration form passes none. A gedu records no consents and is never filed in Klaviyo. registration_completed_at is stamped now. A second call for one user fails on the primary key (23505).';
 
-REVOKE ALL ON FUNCTION public.create_gedu(uuid, text, text, text, text, public.spoken_language[], uuid[], text, text, text, text, text, text, text, text, text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.create_gedu(uuid, text, text, text, text, public.spoken_language[], uuid[], text, text, text, text, text, text, text, text, text) TO service_role;
+REVOKE ALL ON FUNCTION public.create_gedu(uuid, text, text, text, text, public.spoken_language[], uuid[], text, text, text, text, text, text, text, text, text, text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.create_gedu(uuid, text, text, text, text, public.spoken_language[], uuid[], text, text, text, text, text, text, text, text, text, text) TO service_role;
 
 CREATE OR REPLACE FUNCTION public.create_gamer(p_gamer_id uuid, p_parent_id uuid, p_first_name text, p_last_name text, p_birth_year smallint, p_birth_month smallint, p_gender public.gender_type DEFAULT NULL::public.gender_type, p_sign_in public.gamer_sign_in DEFAULT 'parent'::public.gamer_sign_in, p_guardian_attested boolean DEFAULT false) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
@@ -330,25 +348,111 @@ COMMENT ON FUNCTION public.create_gamer(p_gamer_id uuid, p_parent_id uuid, p_fir
 -- 3. Reading the auth row a sign-up builds on
 -- ---------------------------------------------------------------------------
 
+-- What makes an auth row one an account may be built on, stated once: the
+-- sign-up routes read it, and the create functions hold the row to it under
+-- a lock.
+CREATE FUNCTION public.auth_user_clean_for_sign_up(p_user_id uuid, p_email text) RETURNS boolean
+    LANGUAGE sql STABLE
+    SET search_path TO ''
+    AS $$
+  SELECT EXISTS (
+    SELECT 1
+      FROM auth.users u
+     WHERE u.id = p_user_id
+       AND lower(u.email) = lower(p_email)
+       AND (u.encrypted_password IS NULL OR u.encrypted_password = '')
+       AND (SELECT count(*) FROM auth.identities i WHERE i.user_id = u.id) = 1
+       AND EXISTS (
+         SELECT 1
+           FROM auth.identities i
+          WHERE i.user_id = u.id
+            AND i.provider <> 'email'
+            AND lower(i.identity_data->>'email') = lower(p_email)
+       )
+  );
+$$;
+
+COMMENT ON FUNCTION public.auth_user_clean_for_sign_up(uuid, text) IS 'Whether an account may be built on this auth user for p_email: the row holds that address (case-insensitively), no password, and exactly one identity, of a provider other than email, reporting that same address. Anything else may be a squatter''s row — a direct GoTrue sign-up under the victim''s address, into which GoTrue links the victim''s provider identity — or one whose address no longer matches what the provider says. Runs with the rights of the SECURITY DEFINER function calling it, which can read auth.users and auth.identities; granted to nobody.';
+
+REVOKE ALL ON FUNCTION public.auth_user_clean_for_sign_up(uuid, text) FROM PUBLIC;
+
+CREATE FUNCTION public.lock_clean_sign_up_row(p_user_id uuid, p_expected_email text) RETURNS void
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+BEGIN
+  -- FOR UPDATE holds off, until the caller commits, every change GoTrue can
+  -- make to the row: a password, an address, and a linked identity, whose
+  -- insert takes a key-share lock on it.
+  PERFORM 1 FROM auth.users u WHERE u.id = p_user_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'lock_clean_sign_up_row: no auth user %', p_user_id
+      USING ERRCODE = 'no_data_found';
+  END IF;
+
+  IF NOT public.auth_user_clean_for_sign_up(p_user_id, p_expected_email) THEN
+    RAISE EXCEPTION 'SIGN_UP_ROW_NOT_CLEAN' USING ERRCODE = 'P0035';
+  END IF;
+END;
+$$;
+
+COMMENT ON FUNCTION public.lock_clean_sign_up_row(uuid, text) IS 'The first step of a provider sign-up''s create_parent or create_gedu: locks the auth row FOR UPDATE for the rest of the creating transaction and refuses with P0035 (SIGN_UP_ROW_NOT_CLEAN) unless, under that lock, auth_user_clean_for_sign_up holds for the address the sign-up checked. The sign-up route answers P0035 by deleting the row and asking for the provider''s button again. Raises no_data_found when the row is gone. Runs with the rights of the create function calling it; granted to nobody.';
+
+REVOKE ALL ON FUNCTION public.lock_clean_sign_up_row(uuid, text) FROM PUBLIC;
+
+CREATE FUNCTION public.sync_sign_up_row_email(p_user_id uuid) RETURNS text
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE
+  v_email text;
+BEGIN
+  PERFORM 1 FROM auth.users u WHERE u.id = p_user_id FOR UPDATE;
+
+  -- Only a row that its address alone keeps from being clean: no profile, no
+  -- password, and exactly one identity, a provider's, that reports an address.
+  SELECT lower(i.identity_data->>'email') INTO v_email
+    FROM auth.users u
+    JOIN auth.identities i ON i.user_id = u.id
+   WHERE u.id = p_user_id
+     AND (u.encrypted_password IS NULL OR u.encrypted_password = '')
+     AND i.provider <> 'email'
+     AND (SELECT count(*) FROM auth.identities j WHERE j.user_id = u.id) = 1
+     AND NOT EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = u.id);
+  IF v_email IS NULL THEN
+    RETURN NULL;
+  END IF;
+
+  -- Written here rather than through GoTrue's Admin API, which adds an email
+  -- identity to the row whenever it sets an address, and so would leave it
+  -- unclean. Another user holding the address fails on auth.users' own
+  -- unique index (23505).
+  UPDATE auth.users u
+     SET email = v_email, updated_at = now()
+   WHERE u.id = p_user_id
+     AND u.email IS DISTINCT FROM v_email;
+  RETURN v_email;
+END;
+$$;
+
+COMMENT ON FUNCTION public.sync_sign_up_row_email(uuid) IS 'Moves a pending provider sign-up''s auth row onto the address its one identity reports, and returns that address: GoTrue updates an identity''s address when the provider reports a new one on a later sign-in, but never the row''s. Acts only on a row its address alone keeps from being clean — no profile, no password, exactly one identity, of a provider other than email, reporting an address — and returns NULL, changing nothing, for any other. Raises unique_violation (23505) when another user holds the address, which the OAuth callback answers by deleting the row. Locks the row FOR UPDATE first. Its boundary is a write to auth.users, which no API role can touch, so service_role only.';
+
+REVOKE ALL ON FUNCTION public.sync_sign_up_row_email(uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.sync_sign_up_row_email(uuid) TO service_role;
+
 CREATE FUNCTION public.auth_user_sign_up_state(p_user_id uuid)
-RETURNS TABLE(email text, has_password boolean, identity_providers text[], has_profile boolean)
+RETURNS TABLE(email text, is_clean boolean, has_profile boolean)
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
   SELECT u.email::text,
-         u.encrypted_password IS NOT NULL AND u.encrypted_password <> '',
-         ARRAY(
-           SELECT i.provider::text
-             FROM auth.identities i
-            WHERE i.user_id = u.id
-            ORDER BY i.provider
-         ),
+         public.auth_user_clean_for_sign_up(u.id, u.email),
          EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = u.id)
     FROM auth.users u
    WHERE u.id = p_user_id;
 $$;
 
-COMMENT ON FUNCTION public.auth_user_sign_up_state(uuid) IS 'What a sign-up needs to know about an auth user before building an account on it: its address, whether it holds a password, the providers of its identities (sorted), and whether it already has a profile. No row when the auth user does not exist. The sign-up routes build an account only on a clean row — no password, exactly one identity, of a provider other than email. Its boundary is auth.users and auth.identities, which no API role can read, so service_role only.';
+COMMENT ON FUNCTION public.auth_user_sign_up_state(uuid) IS 'What a sign-up needs to know about an auth user before building an account on it: its address, whether the row is clean for that address (auth_user_clean_for_sign_up), and whether it already has a profile. No row when the auth user does not exist. The sign-up routes build an account only on a clean row, and the create functions hold the row to the same rule under a lock. Its boundary is auth.users and auth.identities, which no API role can read, so service_role only.';
 
 REVOKE ALL ON FUNCTION public.auth_user_sign_up_state(uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.auth_user_sign_up_state(uuid) TO service_role;
@@ -367,6 +471,54 @@ COMMENT ON FUNCTION public.leftover_auth_user_for_email(text) IS 'The id of the 
 
 REVOKE ALL ON FUNCTION public.leftover_auth_user_for_email(text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.leftover_auth_user_for_email(text) TO service_role;
+
+CREATE FUNCTION public.delete_leftover_auth_user_by_id(p_user_id uuid) RETURNS uuid
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+BEGIN
+  -- The lock comes first and the profile check after it: a profile insert
+  -- takes a key-share lock on the row, which FOR UPDATE waits out, so a
+  -- profile committed meanwhile is seen here and the row is kept.
+  PERFORM 1 FROM auth.users u WHERE u.id = p_user_id FOR UPDATE;
+  IF NOT FOUND OR EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = p_user_id) THEN
+    RETURN NULL;
+  END IF;
+
+  -- Its identities and sessions go with it, by their foreign keys.
+  DELETE FROM auth.users u WHERE u.id = p_user_id;
+  RETURN p_user_id;
+END;
+$$;
+
+COMMENT ON FUNCTION public.delete_leftover_auth_user_by_id(uuid) IS 'Deletes this auth user when it has no profile — a leftover of a sign-up that never became an account — and returns its id; returns NULL, deleting nothing, when the user is gone or has a profile. The check and the delete are one locked step, so an account created on the row meanwhile is never cascaded away. For the provider sign-up, which deletes the row it found unusable. Its boundary is a write to auth.users, which no API role can touch, so service_role only.';
+
+REVOKE ALL ON FUNCTION public.delete_leftover_auth_user_by_id(uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.delete_leftover_auth_user_by_id(uuid) TO service_role;
+
+CREATE FUNCTION public.delete_leftover_auth_user(p_email text) RETURNS uuid
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE
+  v_id uuid;
+BEGIN
+  SELECT u.id INTO v_id
+    FROM auth.users u
+   WHERE lower(u.email) = lower(p_email)
+     FOR UPDATE;
+  IF NOT FOUND THEN
+    RETURN NULL;
+  END IF;
+
+  RETURN public.delete_leftover_auth_user_by_id(v_id);
+END;
+$$;
+
+COMMENT ON FUNCTION public.delete_leftover_auth_user(text) IS 'Deletes the auth user holding this address (case-insensitively) when it has no profile, and returns its id; returns NULL, deleting nothing, when nobody holds the address or it belongs to an account. The row is locked by its address and handed to delete_leftover_auth_user_by_id, so the check and the delete are one step. For the writes that need an address a leftover holds: a password, Gedu or gamer creation, and an address change. Its boundary is a write to auth.users, which no API role can touch, so service_role only.';
+
+REVOKE ALL ON FUNCTION public.delete_leftover_auth_user(text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.delete_leftover_auth_user(text) TO service_role;
 
 -- ---------------------------------------------------------------------------
 -- 4. The profiles still owing their registration go

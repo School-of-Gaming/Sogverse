@@ -36,15 +36,18 @@ vi.mock("@/lib/supabase/server", () => ({
 const mockAdminProfileUpdate = vi.fn();
 const mockForfeitPassword = vi.fn();
 const mockSignUpState = vi.fn();
-const mockDeleteUser = vi.fn();
+const mockSyncEmail = vi.fn();
+/** `delete_leftover_auth_user_by_id`: the one locked delete of a profile-less row. */
+const mockDeleteRow = vi.fn();
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
     rpc: (fn: string, args: Record<string, unknown>) => {
       if (fn === "forfeit_password") return mockForfeitPassword(args);
       if (fn === "auth_user_sign_up_state") return mockSignUpState(args);
+      if (fn === "sync_sign_up_row_email") return mockSyncEmail(args);
+      if (fn === "delete_leftover_auth_user_by_id") return mockDeleteRow(args);
       throw new Error(`Unexpected rpc in admin mock: ${fn}`);
     },
-    auth: { admin: { deleteUser: (id: string) => mockDeleteUser(id) } },
     from: (table: string) => {
       if (table !== "profiles") {
         throw new Error(`Unexpected table in admin mock: ${table}`);
@@ -106,8 +109,7 @@ function signedInAs(
 function authRowIs(
   state: Partial<{
     email: string | null;
-    has_password: boolean;
-    identity_providers: string[];
+    is_clean: boolean;
     has_profile: boolean;
   }> = {},
 ) {
@@ -115,8 +117,7 @@ function authRowIs(
     data: [
       {
         email: "new@example.test",
-        has_password: false,
-        identity_providers: ["google"],
+        is_clean: true,
         has_profile: false,
         ...state,
       },
@@ -143,7 +144,9 @@ describe("GET /api/auth/callback", () => {
     mockSignOut.mockResolvedValue({ error: null });
     mockAdminProfileUpdate.mockResolvedValue({ error: null });
     mockForfeitPassword.mockResolvedValue({ data: null, error: null });
-    mockDeleteUser.mockResolvedValue({ data: {}, error: null });
+    mockDeleteRow.mockResolvedValue({ data: USER_ID, error: null });
+    // A row the sync cannot move: anything not clean but for its address.
+    mockSyncEmail.mockResolvedValue({ data: null, error: null });
   });
 
   afterEach(() => {
@@ -252,7 +255,7 @@ describe("GET /api/auth/callback", () => {
     expect(mockSignOut).toHaveBeenCalledWith({ scope: "local" });
     expect(destination(response)).toBe("/login?error=auth_callback_error");
     expect(mockSignUpState).not.toHaveBeenCalled();
-    expect(mockDeleteUser).not.toHaveBeenCalled();
+    expect(mockDeleteRow).not.toHaveBeenCalled();
   });
 
   describe("a gamer account", () => {
@@ -603,7 +606,8 @@ describe("GET /api/auth/callback", () => {
 
       expect(mockSignOut).toHaveBeenCalledWith({ scope: "local" });
       expect(mockSignUpState).toHaveBeenCalledWith({ p_user_id: USER_ID });
-      expect(mockDeleteUser).not.toHaveBeenCalled();
+      expect(mockSyncEmail).not.toHaveBeenCalled();
+      expect(mockDeleteRow).not.toHaveBeenCalled();
       expect(destination(response)).toBe("/fi/sign-up");
       expect(await pendingSignUpOn(response)).toMatchObject({
         authUserId: USER_ID,
@@ -649,29 +653,27 @@ describe("GET /api/auth/callback", () => {
     });
 
     describe("a row that is not clean", () => {
-      it.each([
-        ["holds a password", { has_password: true }],
-        ["has a provider identity beside a password one", { identity_providers: ["email", "google"] }],
-        ["has only a password identity", { identity_providers: ["email"] }],
-        ["has two provider identities", { identity_providers: ["apple", "google"] }],
-        ["has no identity", { identity_providers: [] }],
-      ])("is deleted when it %s, and the person asked to press again", async (_, state) => {
-        authRowIs(state);
+      it("is deleted when the sync cannot move it, and the person asked to press again", async () => {
+        // A password, an email identity, more or fewer than one identity: the
+        // database's clean rule says no, and the sync touches only a row whose
+        // address alone is wrong.
+        authRowIs({ is_clean: false });
 
         const response = await GET(
           createCallbackRequest({ code: "valid-code", locale: "sv" }),
         );
 
         expect(mockSignOut).toHaveBeenCalledWith({ scope: "local" });
-        expect(mockDeleteUser).toHaveBeenCalledWith(USER_ID);
+        expect(mockSyncEmail).toHaveBeenCalledWith({ p_user_id: USER_ID });
+        expect(mockDeleteRow).toHaveBeenCalledWith({ p_user_id: USER_ID });
         expect(destination(response)).toBe("/sv/login?error=sign_up_retry");
         expect(await pendingSignUpOn(response)).toBeNull();
       });
 
       it("logs a failed delete and still asks the person to press again", async () => {
         const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
-        authRowIs({ has_password: true });
-        mockDeleteUser.mockResolvedValue({ data: null, error: { message: "gotrue down" } });
+        authRowIs({ is_clean: false });
+        mockDeleteRow.mockResolvedValue({ data: null, error: { message: "db down" } });
 
         const response = await GET(createCallbackRequest({ code: "valid-code" }));
 
@@ -684,13 +686,67 @@ describe("GET /api/auth/callback", () => {
       });
     });
 
+    /**
+     * GoTrue moves an identity onto the provider's new address on a later
+     * sign-in, never the row, so a pending row can hold an address its Google
+     * identity no longer reports. It is moved onto the identity's, in one
+     * press, rather than refused on every press.
+     */
+    describe("a row whose address alone is wrong", () => {
+      beforeEach(() => {
+        authRowIs({ email: "old@example.test", is_clean: false });
+      });
+
+      it("is moved onto the identity's address and handed to the sign-up page", async () => {
+        mockSyncEmail.mockResolvedValue({ data: "new@example.test", error: null });
+
+        const response = await GET(
+          createCallbackRequest({ code: "valid-code", locale: "fi" }),
+        );
+
+        expect(mockSyncEmail).toHaveBeenCalledWith({ p_user_id: USER_ID });
+        expect(mockDeleteRow).not.toHaveBeenCalled();
+        expect(destination(response)).toBe("/fi/sign-up");
+        expect(await pendingSignUpOn(response)).toMatchObject({ authUserId: USER_ID });
+      });
+
+      it("is deleted, and the person asked to press again, when another user holds the address", async () => {
+        mockSyncEmail.mockResolvedValue({
+          data: null,
+          error: { code: "23505", message: "duplicate key value" },
+        });
+
+        const response = await GET(createCallbackRequest({ code: "valid-code" }));
+
+        expect(mockDeleteRow).toHaveBeenCalledWith({ p_user_id: USER_ID });
+        expect(destination(response)).toBe("/login?error=sign_up_retry");
+        expect(await pendingSignUpOn(response)).toBeNull();
+      });
+
+      it("is left as it was when the sync fails otherwise", async () => {
+        const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+        mockSyncEmail.mockResolvedValue({ data: null, error: { message: "db down" } });
+
+        const response = await GET(createCallbackRequest({ code: "valid-code" }));
+
+        expect(consoleError).toHaveBeenCalledWith(
+          expect.stringContaining(USER_ID),
+          expect.anything(),
+        );
+        expect(mockDeleteRow).not.toHaveBeenCalled();
+        expect(destination(response)).toBe("/login?error=auth_callback_error");
+        expect(await pendingSignUpOn(response)).toBeNull();
+        consoleError.mockRestore();
+      });
+    });
+
     it("deletes a row the provider gave no address to", async () => {
-      authRowIs({ email: null });
+      authRowIs({ email: null, is_clean: false });
 
       const response = await GET(createCallbackRequest({ code: "valid-code" }));
 
       expect(mockSignOut).toHaveBeenCalledWith({ scope: "local" });
-      expect(mockDeleteUser).toHaveBeenCalledWith(USER_ID);
+      expect(mockDeleteRow).toHaveBeenCalledWith({ p_user_id: USER_ID });
       expect(destination(response)).toBe("/login?error=oauth_no_email");
       expect(await pendingSignUpOn(response)).toBeNull();
     });
@@ -702,7 +758,7 @@ describe("GET /api/auth/callback", () => {
       const response = await GET(createCallbackRequest({ code: "valid-code" }));
 
       expect(mockSignOut).toHaveBeenCalledWith({ scope: "local" });
-      expect(mockDeleteUser).not.toHaveBeenCalled();
+      expect(mockDeleteRow).not.toHaveBeenCalled();
       expect(destination(response)).toBe("/login?error=auth_callback_error");
       expect(await pendingSignUpOn(response)).toBeNull();
       consoleError.mockRestore();
@@ -713,18 +769,18 @@ describe("GET /api/auth/callback", () => {
 
       const response = await GET(createCallbackRequest({ code: "valid-code" }));
 
-      expect(mockDeleteUser).not.toHaveBeenCalled();
+      expect(mockDeleteRow).not.toHaveBeenCalled();
       expect(destination(response)).toBe("/login?error=auth_callback_error");
     });
 
     it("never deletes a row an account was created on in the meantime", async () => {
       // Another tab's sign-up finished between this route's profile read and
       // its state read; even a row that is not clean is someone's account now.
-      authRowIs({ has_profile: true, has_password: true });
+      authRowIs({ has_profile: true, is_clean: false });
 
       const response = await GET(createCallbackRequest({ code: "valid-code" }));
 
-      expect(mockDeleteUser).not.toHaveBeenCalled();
+      expect(mockDeleteRow).not.toHaveBeenCalled();
       expect(destination(response)).toBe("/login?error=auth_callback_error");
       expect(await pendingSignUpOn(response)).toBeNull();
     });

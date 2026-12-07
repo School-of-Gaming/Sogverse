@@ -25,7 +25,8 @@ import {
   mintPendingSignUp,
   pendingSignUpCookieOptions,
 } from "@/lib/pending-sign-up";
-import { isCleanSignUpRow } from "@/lib/pending-sign-up.server";
+import { deleteUnusableSignUpRow } from "@/lib/pending-sign-up.server";
+import { syncedSignUpRowEmail } from "@/lib/auth-rows.contracts";
 
 type SessionClient = Awaited<ReturnType<typeof createClient>>;
 
@@ -173,14 +174,21 @@ export async function GET(request: Request) {
  * carries the sign-in on to the sign-up page is the pending sign-up cookie,
  * minted only for an auth row this route has checked.
  *
- * **Only a clean row is built on**: no password, exactly one identity, and
- * that identity a provider's rather than `email`. Anything else may be a
- * squatter's — someone signs up directly against GoTrue with the victim's
- * address and a password, and GoTrue then links the victim's Google identity
- * into that row when they press the button. Such a row is deleted, which also
- * ends the squatter's sessions, and the person is asked to press the button
- * again, which then creates a clean row. A row the provider gave no address
- * to is deleted too: no account can be made without one.
+ * **Only a clean row is built on**: no password, exactly one identity, that
+ * identity a provider's rather than `email`, and the row's address the one the
+ * identity reports. Anything else may be a squatter's — someone signs up
+ * directly against GoTrue with the victim's address and a password, and GoTrue
+ * then links the victim's Google identity into that row when they press the
+ * button. Such a row is deleted, which also ends the squatter's sessions, and
+ * the person is asked to press the button again, which then creates a clean
+ * row. A row the provider gave no address to is deleted too: no account can be
+ * made without one.
+ *
+ * **A row whose address alone is wrong is moved onto the identity's.** GoTrue
+ * updates an identity's address when the provider reports a new one on a later
+ * sign-in, never the row's, so a pending sign-up whose Google address changed
+ * would otherwise be refused on every press. When another user already holds
+ * the new address, the row is deleted and the next press resolves it.
  */
 async function startSignUp(
   supabase: SessionClient,
@@ -222,16 +230,25 @@ async function startSignUp(
     return toLogin("auth_callback_error");
   }
 
-  if (!isCleanSignUpRow(state)) {
-    const { error: deleteError } = await admin.auth.admin.deleteUser(userId);
-    if (deleteError) {
-      // The row stays as it was, so the next press finds it and deletes it.
-      console.error(
-        `[auth/callback] could not delete the unusable auth user ${userId}`,
-        deleteError,
-      );
+  if (!state.is_clean) {
+    const { data: synced, error: syncError } = await admin.rpc(
+      "sync_sign_up_row_email",
+      { p_user_id: userId },
+    );
+    // Another user holds the identity's address.
+    if (syncError?.code === "23505") {
+      await deleteUnusableSignUpRow(admin, userId, "[auth/callback]");
+      return toLogin("sign_up_retry");
     }
-    return toLogin(state.email ? "sign_up_retry" : "oauth_no_email");
+    if (syncError) {
+      // The row stays as it was, so the next press tries again.
+      console.error(`[auth/callback] could not sync the address of ${userId}`, syncError);
+      return toLogin("auth_callback_error");
+    }
+    if (syncedSignUpRowEmail.parse(synced) === null) {
+      await deleteUnusableSignUpRow(admin, userId, "[auth/callback]");
+      return toLogin(state.email ? "sign_up_retry" : "oauth_no_email");
+    }
   }
 
   const response = NextResponse.redirect(`${origin}${signUpPath}`);

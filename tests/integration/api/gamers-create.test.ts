@@ -14,9 +14,10 @@ vi.mock("@/lib/auth", () => ({
 const mockCreateUser = vi.fn();
 const mockDeleteUser = vi.fn();
 const mockRpc = vi.fn();
-// The shared create helper's question, asked only after GoTrue refuses the
-// address as taken: is it held by a leftover sign-in with no profile?
-const mockLeftoverLookup = vi.fn(
+// The shared create helper's delete of a leftover sign-in with no profile
+// holding the address, asked only after GoTrue refuses the address as taken:
+// the id it deleted, or NULL when an account holds the address.
+const mockLeftoverDelete = vi.fn(
   async (_args: unknown): Promise<{ data: string | null; error: null }> => ({
     data: null,
     error: null,
@@ -31,8 +32,8 @@ vi.mock("@/lib/supabase/admin", () => ({
       },
     },
     rpc: (fn: string, args: unknown) =>
-      fn === "leftover_auth_user_for_email"
-        ? mockLeftoverLookup(args)
+      fn === "delete_leftover_auth_user"
+        ? mockLeftoverDelete(args)
         : mockRpc(fn, args),
   })),
 }));
@@ -615,7 +616,7 @@ describe("POST /api/gamers/create — the sign-in modes", () => {
         data: { user: { id: "new-gamer-id" } },
         error: null,
       });
-    mockLeftoverLookup.mockResolvedValueOnce({ data: LEFTOVER_ID, error: null });
+    mockLeftoverDelete.mockResolvedValueOnce({ data: LEFTOVER_ID, error: null });
     const spy = vi.spyOn(console, "warn").mockImplementation(() => undefined);
 
     const response = await POST(
@@ -628,10 +629,10 @@ describe("POST /api/gamers/create — the sign-in modes", () => {
     );
 
     expect(response.status).toBe(200);
-    expect(mockLeftoverLookup).toHaveBeenCalledWith({
+    expect(mockLeftoverDelete).toHaveBeenCalledWith({
       p_email: "squatted@gamer.sogverse.internal",
     });
-    expect(mockDeleteUser).toHaveBeenCalledWith(LEFTOVER_ID);
+    expect(mockDeleteUser).not.toHaveBeenCalled();
     expect(mockCreateUser).toHaveBeenCalledTimes(2);
     expect(mockRpc).toHaveBeenCalledWith(
       "create_gamer",

@@ -6,6 +6,7 @@ import type {
   UserResponse,
 } from "@supabase/supabase-js";
 
+import { deletedLeftoverAuthUser } from "@/lib/auth-rows.contracts";
 import type { createAdminClient } from "@/lib/supabase/admin";
 
 type ServiceRoleClient = ReturnType<typeof createAdminClient>;
@@ -14,10 +15,7 @@ type ServiceRoleClient = ReturnType<typeof createAdminClient>;
 type AdminClient = {
   rpc: ServiceRoleClient["rpc"];
   auth: {
-    admin: Pick<
-      ServiceRoleClient["auth"]["admin"],
-      "createUser" | "updateUserById" | "deleteUser"
-    >;
+    admin: Pick<ServiceRoleClient["auth"]["admin"], "createUser" | "updateUserById">;
   };
 };
 
@@ -69,33 +67,22 @@ export function identitiesHoldEmail(user: User, email: string): boolean {
 }
 
 /**
- * The profile-less auth user holding `email`, if one does — a leftover of a
- * sign-up that never became an account — or `null` when the address is free or
- * belongs to an account.
- */
-async function leftoverAuthUserFor(
-  admin: AdminClient,
-  email: string,
-): Promise<string | null> {
-  const { data, error } = await admin.rpc("leftover_auth_user_for_email", {
-    p_email: email,
-  });
-  if (error) throw error;
-  return data;
-}
-
-/**
- * Delete the leftover auth user holding `email`, if there is one. Answers
- * whether it did, so the caller retries only when the address was freed.
+ * Delete the auth user holding `email` if it has no profile — a leftover of a
+ * sign-up that never became an account. Answers whether it did, so the caller
+ * retries only when the address was freed. The check and the delete are one
+ * locked step in the database, so an account created on the row meanwhile is
+ * kept.
  */
 async function deleteLeftoverHolding(
   admin: AdminClient,
   email: string,
 ): Promise<boolean> {
-  const leftoverId = await leftoverAuthUserFor(admin, email);
-  if (leftoverId === null) return false;
-  const { error } = await admin.auth.admin.deleteUser(leftoverId);
+  const { data, error } = await admin.rpc("delete_leftover_auth_user", {
+    p_email: email,
+  });
   if (error) throw error;
+  const leftoverId = deletedLeftoverAuthUser.parse(data);
+  if (leftoverId === null) return false;
   console.warn(
     `[auth-email] deleted leftover auth user ${leftoverId}, which held an address another write needed`,
   );
@@ -114,9 +101,8 @@ async function deleteLeftoverHolding(
  * provider sign-in by somebody else who typed this address — to the account
  * being created. A fresh row carries only what this create gives it.
  *
- * Throws when the lookup or the delete fails: neither is a refusal the caller
- * can phrase for a person, and answering "already registered" then would be
- * untrue.
+ * Throws when the delete fails: that is no refusal the caller can phrase for a
+ * person, and answering "already registered" then would be untrue.
  */
 export async function createAuthUserReplacingLeftover(
   admin: AdminClient,

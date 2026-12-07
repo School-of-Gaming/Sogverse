@@ -335,40 +335,31 @@ describe("the auth row a sign-up builds on", () => {
   });
 
   describe("auth_user_sign_up_state", () => {
-    it("describes a leftover Google sign-in: no password, one Google identity, no profile", async () => {
+    it("calls a leftover Google sign-in clean: no password, one Google identity on its address, no profile", async () => {
       const { data, error } = await admin.rpc("auth_user_sign_up_state", {
         p_user_id: TEST_IDS.GOOGLE_LEFTOVER,
       });
       expect(error).toBeNull();
       expect(data).toEqual([
-        {
-          email: "google-customer@test.local",
-          has_password: false,
-          identity_providers: ["google"],
-          has_profile: false,
-        },
+        { email: "google-customer@test.local", is_clean: true, has_profile: false },
       ]);
     });
 
-    it("describes a password sign-up with no profile", async () => {
-      const { data } = await admin.rpc("auth_user_sign_up_state", {
-        p_user_id: TEST_IDS.PROFILELESS,
-      });
-      expect(data).toEqual([
-        {
-          email: TEST_CREDENTIALS.PROFILELESS.email,
-          has_password: true,
-          identity_providers: ["email"],
-          has_profile: false,
-        },
-      ]);
+    it.each([
+      ["a password sign-up", TEST_IDS.PROFILELESS, TEST_CREDENTIALS.PROFILELESS.email],
+      ["a Google identity beside a password", TEST_IDS.GOOGLE_WITH_PASSWORD, "google-password@test.local"],
+      ["two provider identities", TEST_IDS.GOOGLE_TWO_IDENTITIES, "google-two@test.local"],
+      ["an identity reporting another address", TEST_IDS.GOOGLE_STALE_ADDRESS, "google-stale-old@test.local"],
+    ])("calls %s with no profile not clean", async (_label, userId, email) => {
+      const { data } = await admin.rpc("auth_user_sign_up_state", { p_user_id: userId });
+      expect(data).toEqual([{ email, is_clean: false, has_profile: false }]);
     });
 
     it("says an account has its profile", async () => {
       const { data } = await admin.rpc("auth_user_sign_up_state", {
         p_user_id: TEST_IDS.CUSTOMER,
       });
-      expect(data).toEqual([expect.objectContaining({ has_profile: true, has_password: true })]);
+      expect(data).toEqual([expect.objectContaining({ has_profile: true, is_clean: false })]);
     });
 
     it("answers no row for an auth user that does not exist", async () => {

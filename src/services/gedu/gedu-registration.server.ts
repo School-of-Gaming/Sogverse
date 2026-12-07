@@ -70,6 +70,7 @@ export async function createGeduAccount(
   admin: AppSupabaseClient,
   {
     userId,
+    expectedEmail,
     fields,
     locale,
     phoneDigits,
@@ -77,6 +78,12 @@ export async function createGeduAccount(
     utmArgs,
   }: {
     userId: string;
+    /**
+     * A provider sign-up's checked address: the RPC locks the auth row and
+     * refuses it (P0035) unless it is still clean for this address. The
+     * register route passes none, since the row it made holds a password.
+     */
+    expectedEmail?: string;
     /**
      * The two lists as a route receives them: absent when a client left them
      * out (the contract's defaults are not visible through the route's body
@@ -115,5 +122,6 @@ export async function createGeduAccount(
         ? ""
         : String(handles.roblox.userId),
     ...utmArgs,
+    p_expected_email: expectedEmail,
   });
 }

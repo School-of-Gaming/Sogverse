@@ -30,7 +30,7 @@ vi.mock("@/lib/auth", () => ({
 const mockCreateUser = vi.fn();
 const mockDeleteUser = vi.fn();
 const mockCreateParent = vi.fn();
-const mockLeftoverLookup = vi.fn();
+const mockLeftoverDelete = vi.fn();
 
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
@@ -47,8 +47,9 @@ vi.mock("@/lib/supabase/admin", () => ({
     },
     rpc: (fn: string, args: Record<string, unknown>) => {
       if (fn === "create_parent") return mockCreateParent(args);
-      // Asked only after GoTrue refuses the address as taken.
-      if (fn === "leftover_auth_user_for_email") return mockLeftoverLookup(args);
+      // Deletes a profile-less row holding the address, in one locked step;
+      // asked only after GoTrue refuses the address as taken.
+      if (fn === "delete_leftover_auth_user") return mockLeftoverDelete(args);
       throw new Error(`Unexpected rpc in admin mock: ${fn}`);
     },
   }),
@@ -266,7 +267,7 @@ describe("POST /api/auth/register", () => {
     });
     mockDeleteUser.mockResolvedValue({ data: { user: null }, error: null });
     mockCreateParent.mockResolvedValue({ data: null, error: null });
-    mockLeftoverLookup.mockResolvedValue({ data: null, error: null });
+    mockLeftoverDelete.mockResolvedValue({ data: null, error: null });
     mockResolveSignUpIntent.mockResolvedValue(null);
     mockSendTransactionalEmail.mockResolvedValue({ messageId: "msg-1" });
   });
@@ -1024,7 +1025,7 @@ describe("POST /api/auth/register", () => {
     const response = await POST(registerRequest(validBody));
 
     expect(response.status).toBe(409);
-    expect(mockLeftoverLookup).toHaveBeenCalledWith({
+    expect(mockLeftoverDelete).toHaveBeenCalledWith({
       p_email: "parent@example.test",
     });
     expect(mockDeleteUser).not.toHaveBeenCalled();
@@ -1043,14 +1044,14 @@ describe("POST /api/auth/register", () => {
         data: { user: { id: NEW_USER_ID, email: "parent@example.test" } },
         error: null,
       });
-    mockLeftoverLookup.mockResolvedValue({ data: LEFTOVER_ID, error: null });
+    mockLeftoverDelete.mockResolvedValue({ data: LEFTOVER_ID, error: null });
     const spy = vi.spyOn(console, "warn").mockImplementation(() => undefined);
 
     const response = await POST(registerRequest(validBody));
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ userId: NEW_USER_ID });
-    expect(mockDeleteUser).toHaveBeenCalledWith(LEFTOVER_ID);
+    expect(mockDeleteUser).not.toHaveBeenCalled();
     expect(mockCreateUser).toHaveBeenCalledTimes(2);
     // The account is created on the fresh row, not the leftover.
     expect(createArgs().p_user_id).toBe(NEW_USER_ID);

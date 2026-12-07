@@ -6,10 +6,11 @@ import { attributionCookie } from "../../mocks/attribution-cookie";
 // Creating the account a provider sign-in found missing. No session exists:
 // the signed pending sign-up cookie is the whole authorization. What this file
 // pins is that the auth row it names is checked again before anything is
-// written (gone, given a profile, unclean and then deleted, or moved off the
-// provider's address), that the account takes the row's own address, and that
-// a session is minted only after the create succeeded and only by the request
-// whose create it was.
+// written (gone, given a profile, or unclean and then deleted), that the create
+// is handed the address checked so it re-checks the row under its lock, that
+// the account takes the row's own address, and that a session is minted only
+// after the create succeeded, only by the request whose create it was, and is
+// kept only if it is the new account's.
 
 /** Every call to the outside world, in order, so ordering can be asserted. */
 const calls: string[] = [];
@@ -17,7 +18,8 @@ const calls: string[] = [];
 const mockSignUpState = vi.fn();
 const mockCreateParent = vi.fn();
 const mockCreateGedu = vi.fn();
-const mockDeleteUser = vi.fn();
+/** `delete_leftover_auth_user_by_id`: the one locked delete of a profile-less row. */
+const mockDeleteRow = vi.fn();
 const mockGetUserById = vi.fn();
 const mockGenerateLink = vi.fn();
 const mockProfileReadBack = vi.fn();
@@ -29,14 +31,11 @@ vi.mock("@/lib/supabase/admin", () => ({
       if (fn === "auth_user_sign_up_state") return mockSignUpState(args);
       if (fn === "create_parent") return mockCreateParent(args);
       if (fn === "create_gedu") return mockCreateGedu(args);
+      if (fn === "delete_leftover_auth_user_by_id") return mockDeleteRow(args);
       throw new Error(`Unexpected rpc in admin mock: ${fn}`);
     },
     auth: {
       admin: {
-        deleteUser: (id: string) => {
-          calls.push("deleteUser");
-          return mockDeleteUser(id);
-        },
         getUserById: (id: string) => {
           calls.push("getUserById");
           return mockGetUserById(id);
@@ -63,12 +62,17 @@ vi.mock("@/lib/supabase/admin", () => ({
 }));
 
 const mockVerifyOtp = vi.fn();
+const mockSessionSignOut = vi.fn();
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
     auth: {
       verifyOtp: (args: Record<string, unknown>) => {
         calls.push("verifyOtp");
         return mockVerifyOtp(args);
+      },
+      signOut: (args: Record<string, unknown>) => {
+        calls.push("signOut");
+        return mockSessionSignOut(args);
       },
     },
   }),
@@ -196,8 +200,7 @@ async function request(
 function authRowIs(
   state: Partial<{
     email: string | null;
-    has_password: boolean;
-    identity_providers: string[];
+    is_clean: boolean;
     has_profile: boolean;
   }> | null = {},
 ) {
@@ -208,8 +211,7 @@ function authRowIs(
         : [
             {
               email: EMAIL,
-              has_password: false,
-              identity_providers: ["google"],
+              is_clean: true,
               has_profile: false,
               ...state,
             },
@@ -218,18 +220,10 @@ function authRowIs(
   });
 }
 
-/** The auth user, with a Google identity reporting this address. */
-function googleIdentityReports(email: string) {
+/** The auth user, read for the provider's names. */
+function authUserFound() {
   mockGetUserById.mockResolvedValue({
-    data: {
-      user: {
-        id: USER_ID,
-        user_metadata: { given_name: "Marja" },
-        identities: [
-          { provider: "google", identity_data: { email, email_verified: true } },
-        ],
-      },
-    },
+    data: { user: { id: USER_ID, user_metadata: { given_name: "Marja" } } },
     error: null,
   });
 }
@@ -255,15 +249,16 @@ describe("POST /api/auth/sign-up", () => {
     vi.stubEnv("PIN_COOKIE_SECRET", "route-test-sign-up-secret");
     vi.stubEnv("NEXT_PUBLIC_SITE_URL", SITE_ORIGIN);
     authRowIs();
-    googleIdentityReports(EMAIL);
+    authUserFound();
     mockCreateParent.mockResolvedValue({ data: null, error: null });
     mockCreateGedu.mockResolvedValue({ data: null, error: null });
-    mockDeleteUser.mockResolvedValue({ data: {}, error: null });
+    mockDeleteRow.mockResolvedValue({ data: USER_ID, error: null });
+    mockSessionSignOut.mockResolvedValue({ error: null });
     mockGenerateLink.mockResolvedValue({
       data: { properties: { hashed_token: "hashed-token" } },
       error: null,
     });
-    mockVerifyOtp.mockResolvedValue({ data: {}, error: null });
+    mockVerifyOtp.mockResolvedValue({ data: { user: { id: USER_ID } }, error: null });
     mockProfileReadBack.mockResolvedValue({
       data: { email_verified_at: "2026-12-04T10:00:00.000Z" },
       error: null,
@@ -308,7 +303,7 @@ describe("POST /api/auth/sign-up", () => {
 
       expect(response.status).toBe(401);
       expect((await response.json()).code).toBe("SIGN_UP_EXPIRED");
-      expect(mockDeleteUser).not.toHaveBeenCalled();
+      expect(mockDeleteRow).not.toHaveBeenCalled();
       expectNothingCreated();
       expectPendingCleared(response);
     });
@@ -327,51 +322,32 @@ describe("POST /api/auth/sign-up", () => {
     });
 
     it("answers a row that has gained a profile 409 ACCOUNT_EXISTS, and never deletes it", async () => {
-      authRowIs({ has_profile: true, has_password: true });
+      authRowIs({ has_profile: true, is_clean: false });
 
       const response = await request(parentBody);
 
       expect(response.status).toBe(409);
       expect((await response.json()).code).toBe("ACCOUNT_EXISTS");
-      expect(mockDeleteUser).not.toHaveBeenCalled();
+      expect(mockDeleteRow).not.toHaveBeenCalled();
       expectNothingCreated();
       expectPendingCleared(response);
     });
 
     it.each([
-      ["a password", { has_password: true }],
-      ["two identities", { identity_providers: ["google", "email"] }],
-      ["an email identity", { identity_providers: ["email"] }],
-      ["no address", { email: null }],
-    ])("deletes a row with %s and answers 401 SIGN_UP_RETRY", async (_label, state) => {
+      // A password, an email identity, more or fewer than one identity, or an
+      // address the identity does not report: the database's clean rule.
+      ["that is not clean", { is_clean: false }],
+      ["with no address", { email: null, is_clean: false }],
+    ])("deletes a row %s and answers 401 SIGN_UP_RETRY", async (_label, state) => {
       authRowIs(state);
 
       const response = await request(parentBody);
 
       expect(response.status).toBe(401);
       expect((await response.json()).code).toBe("SIGN_UP_RETRY");
-      expect(mockDeleteUser).toHaveBeenCalledWith(USER_ID);
+      expect(mockDeleteRow).toHaveBeenCalledWith({ p_user_id: USER_ID });
       expectNothingCreated();
       expectPendingCleared(response);
-    });
-
-    it("refuses a row whose address is not the one the provider reported, 403", async () => {
-      googleIdentityReports("someone-else@example.test");
-
-      const response = await request(parentBody);
-
-      expect(response.status).toBe(403);
-      expect((await response.json()).code).toBe("SIGN_UP_REFUSED");
-      expect(mockDeleteUser).not.toHaveBeenCalled();
-      expectNothingCreated();
-    });
-
-    it("compares the two addresses without regard to case", async () => {
-      googleIdentityReports("Parent@Example.TEST");
-
-      const response = await request(parentBody);
-
-      expect(response.status).toBe(200);
     });
 
     it("answers a failed read 500 and keeps the cookie for a retry", async () => {
@@ -438,6 +414,9 @@ describe("POST /api/auth/sign-up", () => {
         p_signup_intent_kind: "product",
         p_signup_intent_id: "abc-123",
         p_consent_document_slugs: [...REGISTRATION_CONSENT_DOCUMENTS],
+        // The address checked above, which the create holds the row to under
+        // its lock.
+        p_expected_email: EMAIL,
       });
       // The page to land on comes from the cookie, not from the body.
       expect(mockResolveSignUpIntent).toHaveBeenCalledWith(PRODUCT_PAGE);
@@ -520,6 +499,7 @@ describe("POST /api/auth/sign-up", () => {
           p_locale: "sv",
           p_spoken_languages: ["sv"],
           p_location_ids: [],
+          p_expected_email: EMAIL,
         }),
       );
       expect(mockCreateParent).not.toHaveBeenCalled();
@@ -556,6 +536,29 @@ describe("POST /api/auth/sign-up", () => {
       expectPendingCleared(response);
     });
 
+    it.each([
+      ["parent", parentBody, mockCreateParent],
+      ["Gedu", geduBody, mockCreateGedu],
+    ] as const)(
+      "deletes a %s's row that stopped being clean under the lock, and answers 401 SIGN_UP_RETRY",
+      async (_label, body, create) => {
+        create.mockResolvedValue({
+          data: null,
+          error: { code: "P0035", message: "SIGN_UP_ROW_NOT_CLEAN" },
+        });
+
+        const response = await request(body);
+
+        expect(response.status).toBe(401);
+        expect((await response.json()).code).toBe("SIGN_UP_RETRY");
+        expect(mockDeleteRow).toHaveBeenCalledWith({ p_user_id: USER_ID });
+        expect(mockGenerateLink).not.toHaveBeenCalled();
+        expect(mockVerifyOtp).not.toHaveBeenCalled();
+        expectPendingCleared(response);
+        expect(deferred).toEqual([]);
+      },
+    );
+
     it("answers anything else 500, keeping both the row and the cookie for a retry", async () => {
       mockCreateParent.mockResolvedValue({ data: null, error: { code: "23514" } });
       const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -564,7 +567,7 @@ describe("POST /api/auth/sign-up", () => {
       consoleError.mockRestore();
 
       expect(response.status).toBe(500);
-      expect(mockDeleteUser).not.toHaveBeenCalled();
+      expect(mockDeleteRow).not.toHaveBeenCalled();
       expect(mockGenerateLink).not.toHaveBeenCalled();
       expect(response.cookies.get(PENDING_COOKIE)).toBeUndefined();
       expect(deferred).toEqual([]);
@@ -595,10 +598,30 @@ describe("POST /api/auth/sign-up", () => {
       expect(response.status).toBe(500);
       expect((await response.json()).code).toBe("ACCOUNT_CREATED_SIGN_IN_FAILED");
       expect(mockCreateParent).toHaveBeenCalledTimes(1);
-      expect(mockDeleteUser).not.toHaveBeenCalled();
+      expect(mockDeleteRow).not.toHaveBeenCalled();
       // The account exists, so the sign-up is over, and its welcome is owed.
       expectPendingCleared(response);
       expect(deferred).toHaveLength(1);
+    });
+
+    it("signs out a session that is not the new account's, and answers 500 ACCOUNT_CREATED_SIGN_IN_FAILED", async () => {
+      mockVerifyOtp.mockResolvedValue({
+        data: { user: { id: "88888888-8888-4888-8888-888888888888" } },
+        error: null,
+      });
+      const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+
+      const response = await request(parentBody);
+      consoleError.mockRestore();
+
+      expect(response.status).toBe(500);
+      expect((await response.json()).code).toBe("ACCOUNT_CREATED_SIGN_IN_FAILED");
+      expect(calls.slice(-2)).toEqual(["verifyOtp", "signOut"]);
+      // Only that session: no other session of anybody's is touched.
+      expect(mockSessionSignOut).toHaveBeenCalledWith({ scope: "local" });
+      expect(mockDeleteRow).not.toHaveBeenCalled();
+      expectPendingCleared(response);
+      expect(response.cookies.get("locale")).toBeUndefined();
     });
   });
 });

@@ -32,13 +32,18 @@ export type ProviderSignUpRequest = z.input<typeof providerSignUpBody>;
  *   starts clean.
  * - `ACCOUNT_EXISTS` — the account was created already, by this sign-up in
  *   another tab. Signing in reaches it.
- * - `SIGN_UP_REFUSED` — the auth row's address is not the one the provider
- *   vouched for.
  * - `ACCOUNT_CREATED_SIGN_IN_FAILED` — the account exists, but the session for
  *   it could not be made. Signing in with the provider reaches it.
  */
 export const SIGN_UP_EXPIRED = "SIGN_UP_EXPIRED";
 export const SIGN_UP_RETRY = "SIGN_UP_RETRY";
 export const ACCOUNT_EXISTS = "ACCOUNT_EXISTS";
-export const SIGN_UP_REFUSED = "SIGN_UP_REFUSED";
 export const ACCOUNT_CREATED_SIGN_IN_FAILED = "ACCOUNT_CREATED_SIGN_IN_FAILED";
+
+/**
+ * SQLSTATE `P0035` — `create_parent` or `create_gedu` refusing a provider
+ * sign-up's auth row that, under the lock the create holds, is no longer clean
+ * for the address the route checked. The route deletes the row and answers
+ * `SIGN_UP_RETRY`.
+ */
+export const SIGN_UP_ROW_NOT_CLEAN_SQLSTATE = "P0035";

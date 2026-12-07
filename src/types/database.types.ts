@@ -4696,6 +4696,10 @@ export type Database = {
         Returns: undefined
       }
       assert_self: { Args: { p_user_id: string }; Returns: undefined }
+      auth_user_clean_for_sign_up: {
+        Args: { p_email: string; p_user_id: string }
+        Returns: boolean
+      }
       auth_user_provider_verified_email: {
         Args: { p_email: string; p_user_id: string }
         Returns: boolean
@@ -4704,9 +4708,8 @@ export type Database = {
         Args: { p_user_id: string }
         Returns: {
           email: string
-          has_password: boolean
           has_profile: boolean
-          identity_providers: string[]
+          is_clean: boolean
         }[]
       }
       can_edit_team_profile: { Args: { p_user_id: string }; Returns: boolean }
@@ -4833,6 +4836,7 @@ export type Database = {
       }
       create_gedu: {
         Args: {
+          p_expected_email?: string
           p_first_name: string
           p_last_name: string
           p_locale: string
@@ -4896,6 +4900,7 @@ export type Database = {
       create_parent: {
         Args: {
           p_consent_document_slugs?: string[]
+          p_expected_email?: string
           p_first_name: string
           p_home_location_id?: string
           p_last_name: string
@@ -4969,6 +4974,11 @@ export type Database = {
       delete_group_session_image: {
         Args: { p_image_id: string }
         Returns: undefined
+      }
+      delete_leftover_auth_user: { Args: { p_email: string }; Returns: string }
+      delete_leftover_auth_user_by_id: {
+        Args: { p_user_id: string }
+        Returns: string
       }
       delete_spotlight: { Args: { p_id: string }; Returns: undefined }
       demote_to_waitlist: {
@@ -5672,6 +5682,10 @@ export type Database = {
         Returns: string
       }
       location_search_separator: { Args: never; Returns: string }
+      lock_clean_sign_up_row: {
+        Args: { p_expected_email: string; p_user_id: string }
+        Returns: undefined
+      }
       lock_group_session_key: {
         Args: { p_group_id: string; p_session_date: string }
         Returns: undefined
@@ -6136,6 +6150,7 @@ export type Database = {
         }
         Returns: Json
       }
+      sync_sign_up_row_email: { Args: { p_user_id: string }; Returns: string }
       toggle_chat_reaction: {
         Args: { p_code: string; p_message_id: string }
         Returns: boolean

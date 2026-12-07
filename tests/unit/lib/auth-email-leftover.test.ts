@@ -22,7 +22,6 @@ const EMAIL_EXISTS = {
 
 const mockCreateUser = vi.fn();
 const mockUpdateUserById = vi.fn();
-const mockDeleteUser = vi.fn();
 const mockRpc = vi.fn();
 
 const admin: Parameters<typeof createAuthUserReplacingLeftover>[0] = {
@@ -30,7 +29,6 @@ const admin: Parameters<typeof createAuthUserReplacingLeftover>[0] = {
     admin: {
       createUser: (...args: unknown[]) => mockCreateUser(...args),
       updateUserById: (...args: unknown[]) => mockUpdateUserById(...args),
-      deleteUser: (...args: unknown[]) => mockDeleteUser(...args),
     },
   },
   rpc: (...args: unknown[]) => mockRpc(...args),
@@ -39,12 +37,15 @@ const admin: Parameters<typeof createAuthUserReplacingLeftover>[0] = {
 const created = { data: { user: { id: NEW_USER_ID } }, error: null };
 const refused = { data: { user: null }, error: EMAIL_EXISTS };
 
-/** Every write the helper made to the auth API, in order. */
+/**
+ * Every write the helper made, in order. The leftover's delete is one RPC,
+ * which checks for a profile and deletes under one lock.
+ */
 function authWrites(): string[] {
   return [
     ...mockCreateUser.mock.invocationCallOrder.map((n) => [n, "create"] as const),
     ...mockUpdateUserById.mock.invocationCallOrder.map((n) => [n, "update"] as const),
-    ...mockDeleteUser.mock.invocationCallOrder.map((n) => [n, "delete"] as const),
+    ...mockRpc.mock.invocationCallOrder.map((n) => [n, "delete"] as const),
   ]
     .sort(([a], [b]) => a - b)
     .map(([, name]) => name);
@@ -52,7 +53,6 @@ function authWrites(): string[] {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mockDeleteUser.mockResolvedValue({ data: { user: null }, error: null });
   mockRpc.mockResolvedValue({ data: null, error: null });
 });
 
@@ -81,10 +81,10 @@ describe("createAuthUserReplacingLeftover", () => {
     const result = await createAuthUserReplacingLeftover(admin, attributes);
 
     expect(result).toBe(created);
-    expect(mockRpc).toHaveBeenCalledWith("leftover_auth_user_for_email", {
+    expect(mockRpc).toHaveBeenCalledTimes(1);
+    expect(mockRpc).toHaveBeenCalledWith("delete_leftover_auth_user", {
       p_email: "parent@example.test",
     });
-    expect(mockDeleteUser).toHaveBeenCalledWith(LEFTOVER_ID);
     expect(authWrites()).toEqual(["create", "delete", "create"]);
     // The retry is the same create, word for word.
     expect(mockCreateUser.mock.calls[1][0]).toEqual(attributes);
@@ -107,7 +107,6 @@ describe("createAuthUserReplacingLeftover", () => {
 
     expect(result).toBe(refused);
     expect(mockCreateUser).toHaveBeenCalledTimes(1);
-    expect(mockDeleteUser).not.toHaveBeenCalled();
   });
 
   it("retries only once, returning the second refusal as it is", async () => {
@@ -118,7 +117,7 @@ describe("createAuthUserReplacingLeftover", () => {
 
     expect(result).toBe(refused);
     expect(mockCreateUser).toHaveBeenCalledTimes(2);
-    expect(mockDeleteUser).toHaveBeenCalledTimes(1);
+    expect(mockRpc).toHaveBeenCalledTimes(1);
   });
 
   it("looks nothing up for a refusal that is not about the address", async () => {
@@ -131,20 +130,9 @@ describe("createAuthUserReplacingLeftover", () => {
     expect(mockRpc).not.toHaveBeenCalled();
   });
 
-  it("throws rather than report a duplicate when the lookup fails", async () => {
+  it("throws, and does not retry, rather than report a duplicate when the delete fails", async () => {
     mockCreateUser.mockResolvedValue(refused);
-    mockRpc.mockResolvedValue({ data: null, error: { message: "boom" } });
-
-    await expect(createAuthUserReplacingLeftover(admin, attributes)).rejects.toEqual({
-      message: "boom",
-    });
-    expect(mockDeleteUser).not.toHaveBeenCalled();
-  });
-
-  it("throws, and does not retry, when the leftover cannot be deleted", async () => {
-    mockCreateUser.mockResolvedValue(refused);
-    mockRpc.mockResolvedValue({ data: LEFTOVER_ID, error: null });
-    mockDeleteUser.mockResolvedValue({ data: { user: null }, error: { message: "nope" } });
+    mockRpc.mockResolvedValue({ data: null, error: { message: "nope" } });
 
     await expect(createAuthUserReplacingLeftover(admin, attributes)).rejects.toEqual({
       message: "nope",
@@ -174,10 +162,9 @@ describe("updateAuthUserReplacingLeftover", () => {
     const result = await updateAuthUserReplacingLeftover(admin, ACCOUNT_ID, attributes);
 
     expect(result).toBe(updated);
-    expect(mockRpc).toHaveBeenCalledWith("leftover_auth_user_for_email", {
+    expect(mockRpc).toHaveBeenCalledWith("delete_leftover_auth_user", {
       p_email: "new@example.test",
     });
-    expect(mockDeleteUser).toHaveBeenCalledWith(LEFTOVER_ID);
     expect(authWrites()).toEqual(["update", "delete", "update"]);
     // Both writes target the account moving, never the leftover.
     expect(mockUpdateUserById.mock.calls.map(([id]) => id)).toEqual([
@@ -193,7 +180,6 @@ describe("updateAuthUserReplacingLeftover", () => {
 
     expect(result).toBe(refused);
     expect(mockUpdateUserById).toHaveBeenCalledTimes(1);
-    expect(mockDeleteUser).not.toHaveBeenCalled();
   });
 
   it("looks nothing up for a write that moves no address", async () => {

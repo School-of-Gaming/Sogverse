@@ -626,7 +626,7 @@ const ROUTE_REGISTRY: Record<string, RouteEntry> = {
 
   "src/app/api/auth/callback/route.ts": {
     adminClient:
-      "two uses. First, an account that exists: one write on the signed-in caller's own profile, email_verified_at, which authenticated has no UPDATE grant on, plus forfeit_password. This happens when the account's address was never proven and a provider identity on the account reports that same address verified. The revoke of every other session runs first, on the session's own client, and the stamp is written only after it and the forfeit succeed. Second, a sign-in that found no profile: auth_user_sign_up_state reads the exchanged user's auth row, which no API role can read, and auth.admin.deleteUser removes that same user when the row has no address or is not clean (a password, more or fewer than one identity, or an email identity). It may be a squatter's row that the victim's Google identity was linked into, and deleting it also ends the squatter's sessions. A row that has gained a profile is never deleted.",
+      "two uses. First, an account that exists: one write on the signed-in caller's own profile, email_verified_at, which authenticated has no UPDATE grant on, plus forfeit_password. This happens when the account's address was never proven and a provider identity on the account reports that same address verified. The revoke of every other session runs first, on the session's own client, and the stamp is written only after it and the forfeit succeed. Second, a sign-in that found no profile: auth_user_sign_up_state reads the exchanged user's auth row, which no API role can read, sync_sign_up_row_email moves a row that only its address keeps from being clean onto the address its one identity reports, a write to auth.users that no API role can make, and delete_leftover_auth_user_by_id removes that same user when the row has no address or is not clean (a password, more or fewer than one identity, or an email identity), or when the address its identity reports belongs to another user. It may be a squatter's row that the victim's Google identity was linked into, and deleting it also ends the squatter's sessions. The delete is one locked step that keeps a row that has gained a profile.",
     handlers: {
       GET: {
         posture: {
@@ -662,7 +662,7 @@ const ROUTE_REGISTRY: Record<string, RouteEntry> = {
 
   "src/app/api/auth/register/route.ts": {
     adminClient:
-      "Auth Admin API (self-registration creates the auth user before any session exists, deleting a profile-less leftover auth user holding the address, and deleting the new one again when the account cannot be created), plus create_parent — granted to service_role alone because it grants the customer role and writes, in one transaction, the profile, the write-once registration marketing answer authenticated has no UPDATE grant on, the terms against their current versions, and the Klaviyo filing; plus the leftover lookup, leftover_auth_user_for_email, service_role only because it reads auth.users",
+      "Auth Admin API (self-registration creates the auth user before any session exists, deleting a profile-less leftover auth user holding the address, and deleting the new one again when the account cannot be created), plus create_parent — granted to service_role alone because it grants the customer role and writes, in one transaction, the profile, the write-once registration marketing answer authenticated has no UPDATE grant on, the terms against their current versions, and the Klaviyo filing; plus the leftover delete, delete_leftover_auth_user, service_role only because it writes auth.users",
     handlers: {
       POST: {
         posture: {
@@ -802,7 +802,7 @@ const ROUTE_REGISTRY: Record<string, RouteEntry> = {
 
   "src/app/api/auth/sign-up/route.ts": {
     adminClient:
-      "the pending sign-up's auth-state read (auth_user_sign_up_state, which reads auth.users, readable by no API role) and the auth user read for the provider identity, both in the shared pending sign-up module; create_parent and create_gedu, granted to service_role alone because they grant a role and write, in one transaction, the profile and the columns authenticated has no write grant on; auth.admin.deleteUser for a row that is not clean, in the same module; generateLink, which mints the new account's magic link server-side so its session can be verified onto this response once the create has succeeded; and the read-backs after the response: email_verified_at for the welcome mail, and the new parent's account for the conversion report",
+      "the pending sign-up's auth-state read (auth_user_sign_up_state, which reads auth.users, readable by no API role) and the auth user read for the provider's names, both in the shared pending sign-up module; create_parent and create_gedu, granted to service_role alone because they grant a role and write, in one transaction, the profile and the columns authenticated has no write grant on, holding the auth row to the clean rule under a lock; delete_leftover_auth_user_by_id for a row that is not clean, through the same module; generateLink, which mints the new account's magic link server-side so its session can be verified onto this response once the create has succeeded; and the read-backs after the response: email_verified_at for the welcome mail, and the new parent's account for the conversion report",
     handlers: {
       POST: {
         posture: {
@@ -1082,7 +1082,7 @@ const ROUTE_REGISTRY: Record<string, RouteEntry> = {
 
   "src/app/api/gedu/register/route.ts": {
     adminClient:
-      "Auth Admin API (self-registration creates the auth user before any session exists, deleting a profile-less leftover auth user holding the address, and deleting the new one again when the account cannot be created), plus create_gedu — service_role only because it grants the gedu role — and the leftover lookup",
+      "Auth Admin API (self-registration creates the auth user before any session exists, deleting a profile-less leftover auth user holding the address through delete_leftover_auth_user, and deleting the new one again when the account cannot be created), plus create_gedu — service_role only because it grants the gedu role",
     handlers: {
       POST: {
         posture: {
@@ -1832,7 +1832,7 @@ const NON_ROUTE_ADMIN_CLIENT_SITES: Record<string, string> = {
   "src/lib/pin-session-server.ts":
     "resolves a PIN-reset token to a user id with no session in hand; shared by the reset page and the reset route",
   "src/lib/pending-sign-up.server.ts":
-    "reads the auth row a pending sign-up cookie names, for the sign-up page and its submit route alike: auth_user_sign_up_state and the auth user itself, neither readable by any API role, and no session exists to read with since the callback signed it out. It deletes that row when it is not clean, never one that has gained a profile",
+    "reads the auth row a pending sign-up cookie names, for the sign-up page and its submit route alike: auth_user_sign_up_state and the auth user itself, neither readable by any API role, and no session exists to read with since the callback signed it out. It deletes that row when it is not clean, through delete_leftover_auth_user_by_id, which keeps one that has gained a profile",
   "src/lib/auth-email.server.ts":
     "names the service-role client's type only: the helpers that create or move an auth user, deleting a profile-less leftover holding the address, take the caller's service-role client as an argument and construct none of their own",
   "src/lib/password-reset.server.ts":

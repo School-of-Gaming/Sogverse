@@ -7,7 +7,10 @@ import {
   PENDING_SIGN_UP_COOKIE_NAME,
   pendingSignUpCookieOptions,
 } from "@/lib/pending-sign-up";
-import { resolvePendingSignUp } from "@/lib/pending-sign-up.server";
+import {
+  deleteUnusableSignUpRow,
+  resolvePendingSignUp,
+} from "@/lib/pending-sign-up.server";
 import { LOCALE_COOKIE_NAME, localeCookieOptions } from "@/lib/locale-cookie";
 import { sendTransactionalEmail } from "@/lib/brevo";
 import { SENDER_EMAIL, SENDER_NAME, SUPPORT_EMAIL } from "@/lib/constants/brand";
@@ -34,8 +37,8 @@ import {
   ACCOUNT_CREATED_SIGN_IN_FAILED,
   ACCOUNT_EXISTS,
   SIGN_UP_EXPIRED,
-  SIGN_UP_REFUSED,
   SIGN_UP_RETRY,
+  SIGN_UP_ROW_NOT_CLEAN_SQLSTATE,
   providerSignUpBody,
   type ProviderSignUpBody,
 } from "@/services/users/provider-sign-up.contracts";
@@ -52,13 +55,17 @@ type AdminClient = ReturnType<typeof createAdminClient>;
  * mints it, signed, for an auth row it checked is clean, and signs the
  * provider's session out, so no session exists here. The row is checked again
  * before anything is written, since it may have changed in the 30 minutes the
- * cookie lives: gone, given a profile by another tab, made unclean (and then
- * deleted), or moved to an address the provider never vouched for.
+ * cookie lives: gone, given a profile by another tab, or made unclean — a
+ * password, another identity, an address the identity does not report — and
+ * then deleted. The create holds the row to the same rule under a lock, for
+ * the address checked here, so nothing can change it between the check and the
+ * account.
  *
  * **A session is minted only after the create succeeded**, and only by the
  * request whose create it was: two submits race at the create, and the loser
  * is told the account exists. A failed create leaves the auth row in place,
  * since it is the person's own sign-in and the form can simply be sent again.
+ * The session is kept only if it is the new account's.
  *
  * The body says which account to create (`as`): the form the page showed,
  * which the person may have switched from the one the cookie asked for. Both
@@ -85,13 +92,7 @@ export async function POST(request: Request) {
     case "exists":
       return refused(409, ACCOUNT_EXISTS, "This account already exists.");
     case "retry":
-      return refused(401, SIGN_UP_RETRY, "This sign-in cannot open an account.");
-    case "refused":
-      return refused(
-        403,
-        SIGN_UP_REFUSED,
-        "The address is not the one the provider verified.",
-      );
+      return retry();
     case "ready":
       break;
   }
@@ -117,11 +118,15 @@ export async function POST(request: Request) {
     utmFromCookieHeader(cookieHeader),
   );
 
+  // The create re-checks the row under a lock it holds until the account is
+  // committed, against the address checked above: the check and the create
+  // are one step, whatever happened to the row since.
   const { error: createError } =
     body.as === "parent"
-      ? await createParent(admin, userId, body, phoneDigits, utmArgs, pending.redirect)
+      ? await createParent(admin, userId, email, body, phoneDigits, utmArgs, pending.redirect)
       : await createGeduAccount(admin, {
           userId,
+          expectedEmail: email,
           fields: {
             firstName: body.firstName,
             lastName: body.lastName,
@@ -143,6 +148,11 @@ export async function POST(request: Request) {
     // same address deletes a profile-less row.
     if (createError.code === "P0002") {
       return refused(401, SIGN_UP_EXPIRED, "The sign-up has expired.");
+    }
+    // The row stopped being clean after the check above.
+    if (createError.code === SIGN_UP_ROW_NOT_CLEAN_SQLSTATE) {
+      await deleteUnusableSignUpRow(admin, userId, "[auth/sign-up]");
+      return retry();
     }
     // NOT deleted: the row is the person's own provider sign-in, and the
     // create is one transaction, so a retry finds everything as it was.
@@ -175,25 +185,25 @@ export async function POST(request: Request) {
 
   // The session, now that there is an account to hold it. Generating the link
   // sends nothing; verifying it on the request's cookie-bound client writes the
-  // new session's cookies onto this response.
+  // new session's cookies onto this response. The link is minted by address,
+  // so the session it opens is checked to be this account's before it is
+  // kept: one for anybody else is signed out again.
+  const session = await createClient();
   const { data: link, error: linkError } = await admin.auth.admin.generateLink({
     type: "magiclink",
     email,
   });
-  const sessionError = linkError
-    ? linkError
-    : (
-        await (await createClient()).auth.verifyOtp({
-          token_hash: link.properties.hashed_token,
-          type: "magiclink",
-        })
-      ).error;
-  if (sessionError) {
-    console.error(`[auth/sign-up] account ${userId} created, but no session`, sessionError);
-    return refused(
-      500,
-      ACCOUNT_CREATED_SIGN_IN_FAILED,
-      "The account was created, but signing in failed.",
+  if (linkError) return signInFailed(userId, linkError);
+  const { data: verified, error: verifyError } = await session.auth.verifyOtp({
+    token_hash: link.properties.hashed_token,
+    type: "magiclink",
+  });
+  if (verifyError) return signInFailed(userId, verifyError);
+  if (verified.user?.id !== userId) {
+    await session.auth.signOut({ scope: "local" });
+    return signInFailed(
+      userId,
+      new Error(`the link opened a session for ${verified.user?.id ?? "nobody"}`),
     );
   }
 
@@ -213,6 +223,7 @@ export async function POST(request: Request) {
 async function createParent(
   admin: AdminClient,
   userId: string,
+  expectedEmail: string,
   body: Extract<ProviderSignUpBody, { as: "parent" }>,
   phoneDigits: string,
   utmArgs: ReturnType<typeof utmCreateArgsForConsent>,
@@ -231,6 +242,7 @@ async function createParent(
     p_signup_intent_kind: signUpIntent?.kind,
     p_signup_intent_id: signUpIntent?.id,
     p_consent_document_slugs: [...REGISTRATION_CONSENT_DOCUMENTS],
+    p_expected_email: expectedEmail,
   });
 }
 
@@ -313,6 +325,21 @@ function refused(status: number, code: string, error: string): NextResponse {
   const response = NextResponse.json({ error, code }, { status });
   clearPendingSignUp(response);
   return response;
+}
+
+/** The row was not clean and has been deleted: the provider's button again. */
+function retry(): NextResponse {
+  return refused(401, SIGN_UP_RETRY, "This sign-in cannot open an account.");
+}
+
+/** The account exists, but no session for it could be made. */
+function signInFailed(userId: string, cause: unknown): NextResponse {
+  console.error(`[auth/sign-up] account ${userId} created, but no session`, cause);
+  return refused(
+    500,
+    ACCOUNT_CREATED_SIGN_IN_FAILED,
+    "The account was created, but signing in failed.",
+  );
 }
 
 /** A failure the form may simply send again; the cookie stays. */

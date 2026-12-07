@@ -59,9 +59,6 @@ export default async function SignUpPage({
     case "retry":
       toLogin("sign_up_retry");
       return null;
-    case "refused":
-      toLogin("auth_callback_error");
-      return null;
     case "ready":
       break;
   }

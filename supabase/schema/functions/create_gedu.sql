@@ -1,14 +1,20 @@
 --
--- Name: create_gedu(uuid, text, text, text, text, public.spoken_language[], uuid[], text, text, text, text, text, text, text, text, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: create_gedu(uuid, text, text, text, text, public.spoken_language[], uuid[], text, text, text, text, text, text, text, text, text, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.create_gedu(p_user_id uuid, p_first_name text, p_last_name text, p_locale text, p_phone text, p_spoken_languages public.spoken_language[], p_location_ids uuid[], p_minecraft_username text, p_minecraft_uuid text, p_roblox_username text, p_roblox_user_id text, p_utm_source text DEFAULT NULL::text, p_utm_medium text DEFAULT NULL::text, p_utm_campaign text DEFAULT NULL::text, p_utm_content text DEFAULT NULL::text, p_utm_term text DEFAULT NULL::text) RETURNS void
+CREATE FUNCTION public.create_gedu(p_user_id uuid, p_first_name text, p_last_name text, p_locale text, p_phone text, p_spoken_languages public.spoken_language[], p_location_ids uuid[], p_minecraft_username text, p_minecraft_uuid text, p_roblox_username text, p_roblox_user_id text, p_utm_source text DEFAULT NULL::text, p_utm_medium text DEFAULT NULL::text, p_utm_campaign text DEFAULT NULL::text, p_utm_content text DEFAULT NULL::text, p_utm_term text DEFAULT NULL::text, p_expected_email text DEFAULT NULL::text) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $_$
 DECLARE
   v_email text;
 BEGIN
+  -- As create_parent: a provider sign-up's row is locked and held to the
+  -- address it checked.
+  IF p_expected_email IS NOT NULL THEN
+    PERFORM public.lock_clean_sign_up_row(p_user_id, p_expected_email);
+  END IF;
+
   SELECT u.email INTO v_email FROM auth.users u WHERE u.id = p_user_id;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'create_gedu: no auth user %', p_user_id
@@ -68,17 +74,17 @@ $_$;
 
 
 --
--- Name: FUNCTION create_gedu(p_user_id uuid, p_first_name text, p_last_name text, p_locale text, p_phone text, p_spoken_languages public.spoken_language[], p_location_ids uuid[], p_minecraft_username text, p_minecraft_uuid text, p_roblox_username text, p_roblox_user_id text, p_utm_source text, p_utm_medium text, p_utm_campaign text, p_utm_content text, p_utm_term text); Type: COMMENT; Schema: public; Owner: -
+-- Name: FUNCTION create_gedu(p_user_id uuid, p_first_name text, p_last_name text, p_locale text, p_phone text, p_spoken_languages public.spoken_language[], p_location_ids uuid[], p_minecraft_username text, p_minecraft_uuid text, p_roblox_username text, p_roblox_user_id text, p_utm_source text, p_utm_medium text, p_utm_campaign text, p_utm_content text, p_utm_term text, p_expected_email text); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.create_gedu(p_user_id uuid, p_first_name text, p_last_name text, p_locale text, p_phone text, p_spoken_languages public.spoken_language[], p_location_ids uuid[], p_minecraft_username text, p_minecraft_uuid text, p_roblox_username text, p_roblox_user_id text, p_utm_source text, p_utm_medium text, p_utm_campaign text, p_utm_content text, p_utm_term text) IS 'Creates an uncertified gedu account on an auth user that has no profile yet: the gedu profile, its gedu_profiles row, coverage and the optional Minecraft and Roblox accounts, in one transaction. Its boundary is an atomic write across grant-locked tables, and it grants the gedu role, so service_role only. The address is read from auth.users (raises no_data_found when the row is missing), and email_verified_at is stamped when an identity of another provider than email reports the same address verified. Optional text arrives as '''' and is stored NULL. A gedu records no consents and is never filed in Klaviyo. registration_completed_at is stamped now. A second call for one user fails on the primary key (23505).';
+COMMENT ON FUNCTION public.create_gedu(p_user_id uuid, p_first_name text, p_last_name text, p_locale text, p_phone text, p_spoken_languages public.spoken_language[], p_location_ids uuid[], p_minecraft_username text, p_minecraft_uuid text, p_roblox_username text, p_roblox_user_id text, p_utm_source text, p_utm_medium text, p_utm_campaign text, p_utm_content text, p_utm_term text, p_expected_email text) IS 'Creates an uncertified gedu account on an auth user that has no profile yet: the gedu profile, its gedu_profiles row, coverage and the optional Minecraft and Roblox accounts, in one transaction. Its boundary is an atomic write across grant-locked tables, and it grants the gedu role, so service_role only. The address is read from auth.users (raises no_data_found when the row is missing), and email_verified_at is stamped when an identity of another provider than email reports the same address verified. Optional text arrives as '''' and is stored NULL. p_expected_email is the provider sign-up''s, held to the locked row by lock_clean_sign_up_row exactly as in create_parent (P0035 SIGN_UP_ROW_NOT_CLEAN); the Gedu registration form passes none. A gedu records no consents and is never filed in Klaviyo. registration_completed_at is stamped now. A second call for one user fails on the primary key (23505).';
 
 
 --
--- Name: FUNCTION create_gedu(p_user_id uuid, p_first_name text, p_last_name text, p_locale text, p_phone text, p_spoken_languages public.spoken_language[], p_location_ids uuid[], p_minecraft_username text, p_minecraft_uuid text, p_roblox_username text, p_roblox_user_id text, p_utm_source text, p_utm_medium text, p_utm_campaign text, p_utm_content text, p_utm_term text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION create_gedu(p_user_id uuid, p_first_name text, p_last_name text, p_locale text, p_phone text, p_spoken_languages public.spoken_language[], p_location_ids uuid[], p_minecraft_username text, p_minecraft_uuid text, p_roblox_username text, p_roblox_user_id text, p_utm_source text, p_utm_medium text, p_utm_campaign text, p_utm_content text, p_utm_term text, p_expected_email text); Type: ACL; Schema: public; Owner: -
 --
 
-REVOKE ALL ON FUNCTION public.create_gedu(p_user_id uuid, p_first_name text, p_last_name text, p_locale text, p_phone text, p_spoken_languages public.spoken_language[], p_location_ids uuid[], p_minecraft_username text, p_minecraft_uuid text, p_roblox_username text, p_roblox_user_id text, p_utm_source text, p_utm_medium text, p_utm_campaign text, p_utm_content text, p_utm_term text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.create_gedu(p_user_id uuid, p_first_name text, p_last_name text, p_locale text, p_phone text, p_spoken_languages public.spoken_language[], p_location_ids uuid[], p_minecraft_username text, p_minecraft_uuid text, p_roblox_username text, p_roblox_user_id text, p_utm_source text, p_utm_medium text, p_utm_campaign text, p_utm_content text, p_utm_term text) TO service_role;
+REVOKE ALL ON FUNCTION public.create_gedu(p_user_id uuid, p_first_name text, p_last_name text, p_locale text, p_phone text, p_spoken_languages public.spoken_language[], p_location_ids uuid[], p_minecraft_username text, p_minecraft_uuid text, p_roblox_username text, p_roblox_user_id text, p_utm_source text, p_utm_medium text, p_utm_campaign text, p_utm_content text, p_utm_term text, p_expected_email text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.create_gedu(p_user_id uuid, p_first_name text, p_last_name text, p_locale text, p_phone text, p_spoken_languages public.spoken_language[], p_location_ids uuid[], p_minecraft_username text, p_minecraft_uuid text, p_roblox_username text, p_roblox_user_id text, p_utm_source text, p_utm_medium text, p_utm_campaign text, p_utm_content text, p_utm_term text, p_expected_email text) TO service_role;
 
 

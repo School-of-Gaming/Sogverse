@@ -61,7 +61,9 @@ resolves the handles and calls `create_gedu` through the same shared helpers as 
 register route (the function itself stamps the address verified when a provider identity
 verified it), then mints the session and sends the welcome mail — without a verification
 link when the address is already verified. **A failed create deletes nothing**: the auth
-row is the person's own sign-in, so the form can simply be sent again.
+row is the person's own sign-in, so the form can simply be sent again. The one exception
+is a row `create_gedu` finds no longer clean under its lock, which goes the way of every
+unclean row.
 
 **Rule: `create_gedu` is `service_role` only.** It grants the gedu role, so it must never
 be reachable by `authenticated`/`anon`. The two registration routes (admin client) are its

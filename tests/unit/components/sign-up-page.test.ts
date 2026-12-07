@@ -105,7 +105,6 @@ describe("SignUpPage", () => {
   it.each([
     ["expired", { pathname: "/login", query: { error: "sign_up_expired" } }],
     ["retry", { pathname: "/login", query: { error: "sign_up_retry" } }],
-    ["refused", { pathname: "/login", query: { error: "auth_callback_error" } }],
     ["exists", { pathname: "/login", query: {} }],
   ] as const)("sends a sign-up that is %s to the login page", async (kind, href) => {
     mockResolvePendingSignUp.mockResolvedValue({ kind } as PendingSignUpState);

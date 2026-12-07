@@ -60,13 +60,13 @@ API. The Stripe CLI is pinned to an old API version, so `search` calls take
 - **Parent:** `{email, email_confirm: true, user_metadata: {display_name}}` and no
   password — the first sign-in goes through the forgot-password link. Then over psql,
   `SELECT public.create_parent(p_user_id => '<uuid>', p_first_name => '<First>',
-  p_last_name => '<Last>', p_locale => '<locale>', p_marketing_consent => false,
-  p_consent_document_slugs => '{}')`. It writes the `customer` profile, its
-  `customer_profiles` row and the parent's filing with Klaviyo in one transaction.
-  **No consents, and they are still filed with Klaviyo at creation** (owner's ruling,
-  2026-12-04): these parents never saw our sign-up form, so there is no tick to record.
-  The marketing answer is `false` so no un-asked parent can read as opted in. The parent
-  sets their PIN on first sign-in.
+  p_last_name => '<Last>', p_locale => '<locale>', p_consent_document_slugs => '{}')`.
+  It writes the `customer` profile, its `customer_profiles` row and the parent's filing
+  with Klaviyo in one transaction. **No consents, and they are still filed with Klaviyo
+  at creation** (owner's ruling, 2026-12-04): these parents never saw our sign-up form,
+  so there is no tick to record. `p_marketing_consent` is left out, so the answer is
+  stored as NULL, "never asked", which is the truth: they never saw the question. The
+  parent sets their PIN on first sign-in.
 - **`p_locale` is required** — a locale the app ships (`src/lib/constants/locales.ts`),
   e.g. `fi`; `create_parent` refuses a malformed one (SQLSTATE 22023). It is the language
   the family reads (the organizer's word, else the club's language), and it decides which

@@ -30,7 +30,7 @@ vi.mock("@/lib/brevo", () => ({
 const mockCreateUser = vi.fn();
 const mockDeleteUser = vi.fn();
 const mockRpc = vi.fn();
-const mockLeftoverLookup = vi.fn();
+const mockLeftoverDelete = vi.fn();
 
 // No `from` here on purpose: the route reaches the database only through the
 // account-creation RPC. It used to query `minecraft_accounts` first to reject
@@ -46,8 +46,8 @@ vi.mock("@/lib/supabase/admin", () => ({
       },
     },
     rpc: (fn: string, args: unknown) =>
-      fn === "leftover_auth_user_for_email"
-        ? mockLeftoverLookup(args)
+      fn === "delete_leftover_auth_user"
+        ? mockLeftoverDelete(args)
         : mockRpc(fn, args),
   }),
 }));
@@ -144,7 +144,7 @@ describe("POST /api/gedu/register", () => {
       error: null,
     });
     mockRpc.mockResolvedValue({ error: null });
-    mockLeftoverLookup.mockResolvedValue({ data: null, error: null });
+    mockLeftoverDelete.mockResolvedValue({ data: null, error: null });
     mockDeleteUser.mockResolvedValue({ error: null });
     mockSendTransactionalEmail.mockResolvedValue({ messageId: "msg-1" });
   });
@@ -685,7 +685,7 @@ describe("POST /api/gedu/register", () => {
     expect(response.status).toBe(400);
     expect(data.error).not.toContain("already been registered");
     // Taken by an account, so nothing was deleted to free it.
-    expect(mockLeftoverLookup).toHaveBeenCalledWith({
+    expect(mockLeftoverDelete).toHaveBeenCalledWith({
       p_email: validBody.email,
     });
     expect(mockDeleteUser).not.toHaveBeenCalled();
@@ -703,13 +703,13 @@ describe("POST /api/gedu/register", () => {
         data: { user: { id: NEW_USER_ID, email: validBody.email } },
         error: null,
       });
-    mockLeftoverLookup.mockResolvedValue({ data: LEFTOVER_ID, error: null });
+    mockLeftoverDelete.mockResolvedValue({ data: LEFTOVER_ID, error: null });
     const spy = vi.spyOn(console, "warn").mockImplementation(() => undefined);
 
     const response = await POST(registerRequest(validBody));
 
     expect(response.status).toBe(200);
-    expect(mockDeleteUser).toHaveBeenCalledWith(LEFTOVER_ID);
+    expect(mockDeleteUser).not.toHaveBeenCalled();
     expect(mockCreateUser).toHaveBeenCalledTimes(2);
     expect(mockRpc).toHaveBeenCalledWith(
       "create_gedu",
