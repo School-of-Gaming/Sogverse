@@ -9,6 +9,7 @@ import {
 import {
   createAdminTestClient,
   createAuthenticatedClient,
+  createTestAccount,
   uniqueSuffix,
 } from "./helpers";
 import { TEST_IDS, TEST_CREDENTIALS } from "./constants";
@@ -110,19 +111,15 @@ describe("get_admin_session_feedback", () => {
     ];
     const ids: string[] = [];
     for (const account of accounts) {
-      const { data: created, error } = await admin.auth.admin.createUser({
-        email: account.email,
-        password: "testpassword123",
-        email_confirm: true,
-        user_metadata: { first_name: account.first, last_name: account.last, locale: "en" },
-      });
-      expect(error).toBeNull();
-      const id = created.user?.id ?? "";
-      expect(id).toBeTruthy();
-      ids.push(id);
-      await admin.from("profiles").update({ role: "gedu" }).eq("id", id);
-      await admin.from("customer_profiles").delete().eq("user_id", id);
-      await admin.from("gedu_profiles").insert({ user_id: id, certified: true });
+      ids.push(
+        await createTestAccount({
+          role: "gedu",
+          email: account.email,
+          firstName: account.first,
+          lastName: account.last,
+          certified: true,
+        }),
+      );
     }
     [assistantId, subId] = ids;
 

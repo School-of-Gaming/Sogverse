@@ -5,7 +5,7 @@
 import { readdirSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { NextRequest } from "next/server";
+import { NextRequest, type NextResponse } from "next/server";
 import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
 
 // pin-session reads PIN_COOKIE_SECRET lazily, so setting it before importing the
@@ -41,16 +41,28 @@ let capturedCookieHandlers: {
   ) => void;
 } | null = null;
 
+/** The session cookie a signed-in request carries, as Supabase names it. */
+const SESSION_COOKIE = "sb-test-auth-token";
+
+// Signing out through the cookie-bound client writes the session cookie's
+// removal through the handler, as `@supabase/ssr` does.
+const mockSignOut = vi.fn(async () => {
+  capturedCookieHandlers!.setAll([
+    { name: SESSION_COOKIE, value: "", options: { path: "/", maxAge: 0 } },
+  ]);
+  return { error: null };
+});
+
 vi.mock("@supabase/ssr", () => ({
   createServerClient: vi.fn(
     (_url: string, _key: string, options: { cookies: typeof capturedCookieHandlers }) => {
       capturedCookieHandlers = options.cookies;
       return {
-        auth: { getClaims: mockGetClaims },
+        auth: { getClaims: mockGetClaims, signOut: mockSignOut },
         from: vi.fn(() => ({
           select: vi.fn(() => ({
             eq: vi.fn(() => ({
-              single: mockProfileQuery,
+              maybeSingle: mockProfileQuery,
             })),
           })),
         })),
@@ -96,19 +108,21 @@ function createNextRequest(
   return createBareRequest(url, cookie, extraHeaders);
 }
 
-// A registered account unless told otherwise: every password account is
-// registered from the moment it exists, so that is the state the rest of the
-// suite is about. Pass `null` for an account created through Google that has
-// not been through the finish page yet.
-function mockUser(role: string, registrationCompletedAt: string | null = "2026-01-01T00:00:00+00:00") {
+function mockUser(role: string) {
   mockGetClaims.mockResolvedValue({
     data: { claims: { sub: TEST_USER_ID, session_id: TEST_SESSION_ID } },
     error: null,
   });
-  mockProfileQuery.mockResolvedValue({
-    data: { role, registration_completed_at: registrationCompletedAt },
+  mockProfileQuery.mockResolvedValue({ data: { role }, error: null });
+}
+
+// A session whose auth row has no profile behind it: no account exists.
+function mockSessionWithoutProfile() {
+  mockGetClaims.mockResolvedValue({
+    data: { claims: { sub: TEST_USER_ID, session_id: TEST_SESSION_ID } },
     error: null,
   });
+  mockProfileQuery.mockResolvedValue({ data: null, error: null });
 }
 
 // A request carrying a valid parent-PIN unlock cookie for the test customer —
@@ -280,7 +294,7 @@ describe("proxy", () => {
   // --- Auth routes (unauthenticated → allow) ---
 
   describe("auth routes (unauthenticated)", () => {
-    it.each(["/login", "/register", "/register-gedu"])(
+    it.each(["/login", "/register", "/register-gedu", "/sign-up"])(
       "passes through %s when not logged in",
       async (path) => {
         mockNoUser();
@@ -319,6 +333,13 @@ describe("proxy", () => {
       const response = await proxy(createNextRequest("/login"));
       expect(response.status).toBe(307);
       expect(getRedirectUrl(response).pathname).toBe("/en/gamer");
+    });
+
+    it("redirects a signed-in customer off the sign-up page, in its locale", async () => {
+      mockUser("customer");
+      const response = await proxy(createNextRequest("/fi/sign-up"));
+      expect(response.status).toBe(307);
+      expect(getRedirectUrl(response).pathname).toBe("/fi/parent");
     });
   });
 
@@ -730,7 +751,6 @@ describe("proxy", () => {
       "/reset-pin",
       "/forgot-password",
       "/reset-password",
-      "/complete-registration",
     ])(
       "exempts %s so a locked customer is not trapped",
       async (path) => {
@@ -778,103 +798,79 @@ describe("proxy", () => {
     });
   });
 
-  // --- Registration gate ---
+  // --- A session with no profile ---
   //
-  // An account created through Google has no name, no terms acceptance and no
-  // consents until the finish page has them. It owes no PIN either — it has
-  // not chosen one — so the gate stands in for the PIN gate rather than
-  // stacking on it: an owing parent sent to the unlock pad would be asked for
-  // four digits that do not exist.
+  // An account exists only once its profile does. An auth row without one can
+  // be made by anyone (a direct sign-up against GoTrue, a PKCE code exchanged
+  // by hand), so its session is nobody's sign-in: the proxy treats it as
+  // signed out and clears its cookies on the response.
 
-  describe("registration gate", () => {
-    it.each(["/parent", "/parent/unlock", "/select-profile", "/settings", "/admin"])(
-      "sends an owing customer from %s to the finish page",
-      async (path) => {
-        mockUser("customer", null);
-        const response = await proxy(createNextRequest(path));
-        expect(response.status).toBe(307);
-        expect(getRedirectUrl(response).pathname).toBe("/en/complete-registration");
-      },
-    );
+  describe("a session with no profile", () => {
+    const signedInRequest = (path: string) =>
+      createNextRequest(path, `${SESSION_COOKIE}=abc`);
 
-    it("sends an owing customer off an auth route to the finish page, not the dashboard", async () => {
-      mockUser("customer", null);
-      const response = await proxy(createNextRequest("/login"));
-      expect(response.status).toBe(307);
-      expect(getRedirectUrl(response).pathname).toBe("/en/complete-registration");
-    });
+    function expectSessionCleared(response: NextResponse) {
+      expect(mockSignOut).toHaveBeenCalledTimes(1);
+      expect(mockSignOut).toHaveBeenCalledWith({ scope: "local" });
+      expect(response.cookies.get(SESSION_COOKIE)).toEqual(
+        expect.objectContaining({ value: "", maxAge: 0, path: "/" }),
+      );
+    }
 
-    it("carries no query on an ordinary bounce", async () => {
-      mockUser("customer", null);
-      const response = await proxy(createNextRequest("/register"));
-      expect(getRedirectUrl(response).search).toBe("");
-    });
-
-    it("asks for the Gedu form when bouncing off the Gedu register page", async () => {
-      // Its Google button pressed a second time: the would-be Gedu must never
-      // be shown the parent form.
-      mockUser("customer", null);
-      const response = await proxy(createNextRequest("/fi/register-gedu"));
+    it("is sent to login from a protected page, as a signed-out visitor is", async () => {
+      mockSessionWithoutProfile();
+      const response = await proxy(signedInRequest("/fi/parent"));
       expect(response.status).toBe(307);
       const url = getRedirectUrl(response);
-      expect(url.pathname).toBe("/fi/complete-registration");
-      expect(url.searchParams.get("as")).toBe("gedu");
+      expect(url.pathname).toBe("/fi/login");
+      expect(url.searchParams.get("redirect")).toBe("/fi/parent");
+      expectSessionCleared(response);
     });
 
-    it("keeps the bounce in the locale the request was made in", async () => {
-      mockUser("customer", null);
-      const response = await proxy(createNextRequest("/fi/parent"));
-      expect(response.status).toBe(307);
-      expect(getRedirectUrl(response).pathname).toBe("/fi/complete-registration");
-    });
-
-    it("lets an owing customer onto the finish page itself, past the PIN gate", async () => {
-      mockUser("customer", null);
-      const response = await proxy(createNextRequest("/complete-registration"));
-      expect(response.status).toBe(200);
-    });
-
-    it.each(["/shop", "/terms-and-conditions", "/privacy"])(
-      "leaves the public page %s readable, with no PIN bounce",
+    it.each(["/login", "/register", "/register-gedu", "/sign-up"])(
+      "reaches the auth route %s instead of being sent to a dashboard",
       async (path) => {
-        // The finish page links to the terms it asks the parent to accept.
-        mockUser("customer", null);
-        const response = await proxy(createNextRequest(path));
+        mockSessionWithoutProfile();
+        const response = await proxy(signedInRequest(path));
         expect(response.status).toBe(200);
+        expectSessionCleared(response);
       },
     );
 
-    it("never catches /api/*, so the sign-out form still works", async () => {
-      mockUser("customer", null);
-      const response = await proxy(createBareRequest("/api/auth/signout"));
+    it("reads a public page as an anonymous visitor, with no PIN gate", async () => {
+      mockSessionWithoutProfile();
+      const response = await proxy(signedInRequest("/shop"));
+      expect(response.status).toBe(200);
+      expectSessionCleared(response);
+    });
+
+    it("is cleared on an API request too, which then carries on", async () => {
+      mockSessionWithoutProfile();
+      const response = await proxy(
+        createBareRequest("/api/auth/signout", `${SESSION_COOKIE}=abc`),
+      );
       expect(response.status).toBe(200);
       expect(response.headers.get("location")).toBeNull();
+      expectSessionCleared(response);
     });
 
-    it("leaves a registered customer to the PIN gate as before", async () => {
-      mockUser("customer");
-      const response = await proxy(createNextRequest("/parent"));
+    it("is not a failed read, which keeps its session", async () => {
+      mockGetClaims.mockResolvedValue({
+        data: { claims: { sub: TEST_USER_ID, session_id: TEST_SESSION_ID } },
+        error: null,
+      });
+      mockProfileQuery.mockResolvedValue({ data: null, error: { message: "down" } });
+      const response = await proxy(signedInRequest("/parent"));
       expect(response.status).toBe(307);
-      expect(getRedirectUrl(response).pathname).toBe("/en/parent/unlock");
+      expect(getRedirectUrl(response).pathname).toBe("/en/login");
+      expect(mockSignOut).not.toHaveBeenCalled();
     });
 
-    it.each([
-      ["gedu", "/gedu"],
-      ["gamer", "/gamer"],
-      ["admin", "/admin"],
-    ])("gates only customers: a %s with no completion stamp reaches %s", async (role, path) => {
-      mockUser(role, null);
-      const response = await proxy(createNextRequest(path));
+    it("leaves an account with a profile signed in", async () => {
+      mockUser("gedu");
+      const response = await proxy(signedInRequest("/gedu"));
       expect(response.status).toBe(200);
-    });
-
-    it("sends a signed-out visitor to login, as any protected page does", async () => {
-      mockNoUser();
-      const response = await proxy(createNextRequest("/complete-registration"));
-      expect(response.status).toBe(307);
-      const url = getRedirectUrl(response);
-      expect(url.pathname).toBe("/en/login");
-      expect(url.searchParams.get("redirect")).toBe("/en/complete-registration");
+      expect(mockSignOut).not.toHaveBeenCalled();
     });
   });
 
@@ -1247,7 +1243,7 @@ describe("proxy", () => {
   // --- Edge cases ---
 
   describe("edge cases", () => {
-    it("redirects to /login when authenticated but no profile row", async () => {
+    it("redirects to /login when authenticated but the profile read fails", async () => {
       mockGetClaims.mockResolvedValue({
         data: { claims: { sub: "test-user-id" } },
         error: null,

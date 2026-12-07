@@ -177,21 +177,16 @@ $$;
 -- =============================================================================
 -- 1. Accounts
 -- =============================================================================
--- Direct auth inserts, the way seed.sql does them: the handle_new_user()
--- trigger turns each one into a `customer` profile, and the RPCs below promote
--- it. The one account promoted by hand is the admin — no RPC mints one, so the
--- `create-admin-account` skill's shape is what this follows: an auth user, then
--- the profile promoted over psql.
+-- Direct auth inserts, the way seed.sql does them. An auth user alone is not
+-- an account: each one gets its profile from the function its role's real
+-- sign-up calls — create_parent here, create_gedu in section 2, create_gamer
+-- in section 4. The admins are the exception: no function mints one, so the
+-- `create-admin-account` skill's shape is what this follows, an auth user and
+-- then its profile written by hand.
 --
--- The id is the helper's to choose and nobody else's. Callers pass an email.
--- The locale goes into the signup metadata, where the trigger requires one for
--- a password account, and `p_meta` is merged in after it, which is how a
--- parent's UTM attribution reaches the profile: the trigger reads both from
--- there, exactly as it does for a real registration.
+-- The ids are the helpers' to choose and nobody else's. Callers pass an email.
 
-CREATE FUNCTION pg_temp.account(
-  p_email text, p_first text, p_last text, p_locale text, p_meta jsonb DEFAULT '{}'
-) RETURNS uuid LANGUAGE plpgsql AS $$
+CREATE FUNCTION pg_temp.auth_user(p_email text) RETURNS uuid LANGUAGE plpgsql AS $$
 DECLARE
   v_id uuid := gen_random_uuid();
 BEGIN
@@ -208,7 +203,7 @@ BEGIN
     extensions.crypt('password', extensions.gen_salt('bf')),
     now(), now(),
     '{"provider":"email","providers":["email"]}',
-    jsonb_build_object('first_name', p_first, 'last_name', p_last, 'locale', p_locale) || p_meta,
+    '{}',
     '', '', '', '',
     now(), now()
   );
@@ -227,38 +222,69 @@ BEGIN
 END;
 $$;
 
+-- A parent, as the register route makes one: the auth user, then
+-- create_parent with the terms the sign-up form has them accept. `p_utm`
+-- carries a parent's attribution, keyed by the column names.
+CREATE FUNCTION pg_temp.parent(
+  p_email text, p_first text, p_last text, p_locale text, p_phone text,
+  p_utm jsonb DEFAULT '{}'
+) RETURNS uuid LANGUAGE plpgsql AS $$
+DECLARE
+  v_id uuid := pg_temp.auth_user(p_email);
+BEGIN
+  PERFORM public.create_parent(
+    p_user_id              => v_id,
+    p_first_name           => p_first,
+    p_last_name            => p_last,
+    p_locale               => p_locale,
+    p_phone                => p_phone,
+    p_marketing_consent    => false,
+    p_utm_source           => p_utm->>'utm_source',
+    p_utm_medium           => p_utm->>'utm_medium',
+    p_utm_campaign         => p_utm->>'utm_campaign',
+    p_utm_content          => p_utm->>'utm_content',
+    p_utm_term             => p_utm->>'utm_term',
+    p_consent_document_slugs => ARRAY['terms-and-conditions']
+  );
+  RETURN v_id;
+END;
+$$;
+
+-- An admin: the auth user and its profile, written by hand.
+CREATE FUNCTION pg_temp.admin(
+  p_email text, p_first text, p_last text, p_locale text,
+  p_languages public.spoken_language[] DEFAULT '{}'
+) RETURNS uuid LANGUAGE plpgsql AS $$
+DECLARE
+  v_id uuid := pg_temp.auth_user(p_email);
+BEGIN
+  INSERT INTO public.profiles (
+    id, email, role, first_name, last_name, locale, spoken_languages,
+    email_verified_at, registration_completed_at
+  ) VALUES (
+    v_id, p_email, 'admin', p_first, p_last, p_locale, p_languages, now(), now()
+  );
+  RETURN v_id;
+END;
+$$;
+
 BEGIN;
 
 -- The owner's admin, and the first account on the database. Everything
 -- admin-gated below runs as it, so the catalogue, the venues, the groups and
 -- the comped seats all read as one person's work.
-DO $$
-DECLARE v_admin uuid := pg_temp.account('admin@example.com', 'Admin', 'Example', 'en');
-BEGIN
-  UPDATE public.profiles SET role = 'admin', email_verified_at = now()
-   WHERE id = v_admin;
-  DELETE FROM public.customer_profiles WHERE user_id = v_admin;
-END;
-$$;
+SELECT pg_temp.admin('admin@example.com', 'Admin', 'Example', 'en');
 
 -- A second admin, so the admin UI has one admin's profile for another admin
 -- to view and edit.
-DO $$
-DECLARE v_admin2 uuid := pg_temp.account('admin2@example.com', 'Anni', 'Salonen', 'fi');
-BEGIN
-  UPDATE public.profiles SET role = 'admin', email_verified_at = now()
-   WHERE id = v_admin2;
-  DELETE FROM public.customer_profiles WHERE user_id = v_admin2;
-END;
-$$;
+SELECT pg_temp.admin('admin2@example.com', 'Anni', 'Salonen', 'fi');
 
 -- Three more admins, whose public team profiles (section 13) make up the team
--- page's leadership with the owner's. Promoted the same way, with the locale
--- and spoken languages their profiles show.
+-- page's leadership with the owner's. Made the same way, with the locale and
+-- spoken languages their profiles show.
 DO $$
 DECLARE
   r    record;
-  v_id uuid;
 BEGIN
   FOR r IN SELECT * FROM (VALUES
     ('juha.makela@example.com',   'Juha',   'Mäkelä', 'fi', ARRAY['fi','en']::public.spoken_language[]),
@@ -266,12 +292,7 @@ BEGIN
     ('daniel.okafor@example.com', 'Daniel', 'Okafor', 'en', ARRAY['en']::public.spoken_language[])
   ) AS t(email, first_name, last_name, locale, languages)
   LOOP
-    v_id := pg_temp.account(r.email, r.first_name, r.last_name, r.locale);
-    UPDATE public.profiles
-       SET role = 'admin', email_verified_at = now(),
-           spoken_languages = r.languages
-     WHERE id = v_id;
-    DELETE FROM public.customer_profiles WHERE user_id = v_id;
+    PERFORM pg_temp.admin(r.email, r.first_name, r.last_name, r.locale, r.languages);
   END LOOP;
 END;
 $$;
@@ -279,7 +300,8 @@ $$;
 -- Educators. Thirteen are certified below, two are not: a brand-new hire whose
 -- record check is in and an applicant with nothing recorded yet. The owner's
 -- gedu is first and carries the heaviest teaching load. The last eight teach
--- nothing in this file; they are here for the public team page.
+-- nothing in this file; they are here for the public team page. Only the auth
+-- user is made here; create_gedu makes the account in section 2.
 DO $$
 DECLARE r record;
 BEGIN
@@ -301,7 +323,7 @@ BEGIN
     ('ronja.kallio@example.com',    'Ronja',  'Kallio', 'fi')
   ) AS t(email, first_name, last_name, locale)
   LOOP
-    PERFORM pg_temp.account(r.email, r.first_name, r.last_name, r.locale);
+    PERFORM pg_temp.auth_user(r.email);
   END LOOP;
 END;
 $$;
@@ -341,18 +363,17 @@ BEGIN
       ('satu.rantanen@example.com',   '{"utm_source":"school-flyer"}'::jsonb)
     ) AS u(email, meta) WHERE u.email = r.email), '{}');
 
-    v_id := pg_temp.account(r.email, r.first_name, r.last_name, r.locale, v_utm);
+    v_id := pg_temp.parent(r.email, r.first_name, r.last_name, r.locale, r.phone, v_utm);
 
-    -- The fields the registration form collects and no RPC owns.
+    -- What a parent sets in settings, and the address they verified.
     UPDATE public.profiles
-       SET spoken_languages = r.languages, phone = r.phone,
-           email_verified_at = now()
+       SET spoken_languages = r.languages, email_verified_at = now()
      WHERE id = v_id;
   END LOOP;
 END;
 $$;
 
--- Children. Only the auth user is made here; create_gamer promotes it in
+-- Children. Only the auth user is made here; create_gamer makes the account in
 -- section 4, once the family has a PIN. Their addresses sit under
 -- `@gamer.example.com`, which is what tells a child's account from a parent's
 -- wherever this file selects one set or the other.
@@ -384,7 +405,7 @@ BEGIN
     ('sointu@gamer.example.com', 'Sointu', 'Hakala', 'fi')
   ) AS t(email, first_name, last_name, locale)
   LOOP
-    PERFORM pg_temp.account(r.email, r.first_name, r.last_name, r.locale);
+    PERFORM pg_temp.auth_user(r.email);
   END LOOP;
 END;
 $$;
@@ -405,8 +426,9 @@ COMMIT;
 -- 2. Educators — registered, certified, record-checked, contract signed
 -- =============================================================================
 
--- register_gedu is service_role only: it promotes the trigger-seeded customer
--- profile and writes the coverage areas. Coverage points at the real seeded
+-- create_gedu is service_role only: it makes the educator's account on the auth
+-- user section 1 left without one, found by its address through
+-- leftover_auth_user_for_email, and writes the coverage areas. Coverage points at the real seeded
 -- municipalities, looked up by name — the geonames rows carry generated ids.
 BEGIN;
 SET LOCAL ROLE service_role;
@@ -441,8 +463,8 @@ BEGIN
     ('ronja.kallio@example.com',    'Ronja',  'Kallio',    'fi', '358501000014', ARRAY['fi','en']::public.spoken_language[], ARRAY[v_tampere],           '',            '',            '')
   ) AS t(email, first_name, last_name, locale, phone, languages, coverage, minecraft, roblox, roblox_id)
   LOOP
-    PERFORM public.register_gedu(
-      (SELECT id FROM public.profiles WHERE email = r.email),
+    PERFORM public.create_gedu(
+      public.leftover_auth_user_for_email(r.email),
       r.first_name, r.last_name, r.locale, r.phone, r.languages, r.coverage,
       r.minecraft, '', r.roblox, r.roblox_id);
   END LOOP;
@@ -542,10 +564,10 @@ COMMIT;
 -- A family may not acquire a child before it holds a PIN — create_gamer refuses
 -- with PIN_REQUIRED otherwise — so this runs before section 4.
 --
--- Which profiles are the parents, without naming eleven addresses: at this
--- point the admin and the educators have been promoted out of `customer` and
--- the children are still under `@gamer.example.com`, so a customer with an
--- `@example.com` address is a parent this file made and nothing else is.
+-- Which profiles are the parents, without naming eleven addresses: a customer
+-- with an `@example.com` address is a parent this file made, and nothing else
+-- is (the children have no profile yet, and their addresses sit under
+-- `@gamer.example.com` besides).
 
 BEGIN;
 SET LOCAL ROLE service_role;
@@ -566,8 +588,9 @@ COMMIT;
 -- =============================================================================
 -- 4. Children
 -- =============================================================================
--- create_gamer is the atomic promote-and-link the gamer-creation route calls:
--- it swaps the profile to a gamer, records the parent's guardian declaration
+-- create_gamer is the atomic create-and-link the gamer-creation route calls:
+-- it makes the gamer's account on the auth user section 1 left without one
+-- (found by its address through leftover_auth_user_for_email), records the parent's guardian declaration
 -- against the current document version, and links the parent. Game handles are
 -- never given at creation, so the seed adds them afterwards, as a parent or a
 -- gedu would.
@@ -607,7 +630,7 @@ BEGIN
   ) AS t(email, parent_email, first_name, last_name, age, gender, minecraft, roblox)
   LOOP
     PERFORM public.create_gamer(
-      (SELECT id FROM public.profiles WHERE email = r.email),
+      public.leftover_auth_user_for_email(r.email),
       (SELECT id FROM public.profiles WHERE email = r.parent_email),
       r.first_name, r.last_name,
       -- A birth month that began more than a month ago, so the age shown is
@@ -3690,18 +3713,18 @@ DECLARE
 BEGIN
   FOR r IN SELECT * FROM history_family ORDER BY created_days DESC LOOP
     v_n := v_n + 1;
-    v_id := pg_temp.account(r.email, r.first_name, r.last_name, r.locale);
+    v_id := pg_temp.parent(r.email, r.first_name, r.last_name, r.locale,
+                           '35840200' || lpad(v_n::text, 4, '0'));
     UPDATE public.profiles
        SET spoken_languages = CASE r.locale WHEN 'sv' THEN ARRAY['sv','fi']
                                             ELSE ARRAY['fi'] END::public.spoken_language[],
-           phone = '35840200' || lpad(v_n::text, 4, '0'),
            email_verified_at = now()
      WHERE id = v_id;
   END LOOP;
   FOR r IN SELECT c.*, f.locale
              FROM history_child c
              JOIN history_family f ON f.email = c.parent_email LOOP
-    PERFORM pg_temp.account(r.email, r.first_name, r.last_name, r.locale);
+    PERFORM pg_temp.auth_user(r.email);
   END LOOP;
 END;
 $$;
@@ -3718,7 +3741,7 @@ BEGIN
 
   FOR r IN SELECT * FROM history_child LOOP
     PERFORM public.create_gamer(
-      (SELECT id FROM public.profiles WHERE email = r.email),
+      public.leftover_auth_user_for_email(r.email),
       (SELECT id FROM public.profiles WHERE email = r.parent_email),
       r.first_name, r.last_name,
       EXTRACT(YEAR FROM current_date - make_interval(years => r.age, days => 40))::smallint,

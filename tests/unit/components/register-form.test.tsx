@@ -454,15 +454,13 @@ describe("the parent register page's Google button", () => {
     expect(precedes(firstName, submit)).toBe(true);
   });
 
-  // The round trip through Google unloads the tab holding the visit's
-  // attribution in memory, so it travels on the finish page's address — the
-  // parent variant, so no `as`.
-  it("sends the finish page, carrying the visit's attribution, as next", async () => {
+  /** The callback address the Google button handed Supabase, parsed. */
+  async function pressGoogle(redirect: string | null): Promise<URL> {
     vi.mocked(mockSupabaseClient.auth.signInWithOAuth).mockResolvedValue({
       data: { provider: "google", url: "https://accounts.google.test" },
       error: null,
     });
-    const view = render(<RegisterForm redirect={null} phoneField={NO_COUNTRY_PHONE_FIELD} />);
+    const view = render(<RegisterForm redirect={redirect} phoneField={NO_COUNTRY_PHONE_FIELD} />);
     const button = [...view.container.querySelectorAll("button")].find(
       (candidate) => candidate.textContent.includes("continue"),
     );
@@ -474,37 +472,25 @@ describe("the parent register page's Google button", () => {
 
     const [args] = vi.mocked(mockSupabaseClient.auth.signInWithOAuth).mock
       .calls[0];
-    const next = new URL(args.options?.redirectTo ?? "").searchParams.get("next");
-    if (!next) throw new Error("no next");
-    const nextUrl = new URL(next, "https://internal.invalid");
-    expect(nextUrl.pathname).toBe(ROUTES.completeRegistration);
-    expect(nextUrl.searchParams.has("as")).toBe(false);
-    expect(nextUrl.searchParams.has("redirect")).toBe(false);
+    return new URL(args.options?.redirectTo ?? "");
+  }
+
+  // A Google sign-in that finds no account goes on to the parent sign-up
+  // page, shown in the language this form is read in.
+  it("asks for a parent account, in the form's language", async () => {
+    const callback = await pressGoogle(null);
+
+    expect(callback.pathname).toBe("/api/auth/callback");
+    expect(callback.searchParams.get("as")).toBe("parent");
+    expect(callback.searchParams.get("locale")).toBe("fi");
+    expect(callback.searchParams.has("next")).toBe(false);
   });
 
-  // A parent who came from a product lands back on it once registered, so
-  // the page's safe `?redirect=` rides the finish page's address too.
-  it("carries the page's product-page redirect onto the finish page", async () => {
-    vi.mocked(mockSupabaseClient.auth.signInWithOAuth).mockResolvedValue({
-      data: { provider: "google", url: "https://accounts.google.test" },
-      error: null,
-    });
-    const view = render(<RegisterForm redirect="/fi/kauppa/abc-123" phoneField={NO_COUNTRY_PHONE_FIELD} />);
-    const button = [...view.container.querySelectorAll("button")].find(
-      (candidate) => candidate.textContent.includes("continue"),
-    );
-    if (!button) throw new Error("no Google button");
+  // A parent who came from a product lands back on it once the account
+  // exists, so the page's safe `?redirect=` rides along as `next`.
+  it("carries the page's product-page redirect as next", async () => {
+    const callback = await pressGoogle("/fi/kauppa/abc-123");
 
-    await act(async () => {
-      fireEvent.click(button);
-    });
-
-    const [args] = vi.mocked(mockSupabaseClient.auth.signInWithOAuth).mock
-      .calls[0];
-    const next = new URL(args.options?.redirectTo ?? "").searchParams.get("next");
-    if (!next) throw new Error("no next");
-    const nextUrl = new URL(next, "https://internal.invalid");
-    expect(nextUrl.pathname).toBe(ROUTES.completeRegistration);
-    expect(nextUrl.searchParams.get("redirect")).toBe("/fi/kauppa/abc-123");
+    expect(callback.searchParams.get("next")).toBe("/fi/kauppa/abc-123");
   });
 });

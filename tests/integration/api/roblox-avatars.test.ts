@@ -22,10 +22,16 @@ vi.mock("next/headers", () => ({
   cookies: vi.fn(async () => ({ get: () => undefined })),
 }));
 
-vi.mock("@/lib/supabase/server", () => ({
-  createClient: () =>
-    Promise.resolve({ auth: { getClaims: () => mockGetClaims() } }),
-}));
+vi.mock("@/lib/supabase/server", async () => {
+  const { accountProfileTable } = await import("../../mocks/account-profile");
+  return {
+    createClient: () =>
+      Promise.resolve({
+        auth: { getClaims: () => mockGetClaims() },
+        from: () => accountProfileTable(),
+      }),
+  };
+});
 
 // Only the upstream call is replaced; the query schema's parsing and the
 // per-id assembly are the real ones.

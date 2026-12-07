@@ -17,6 +17,7 @@ import { saveTeamProfileResult } from "@/services/team-profiles/team-profiles.co
 import {
   createAdminTestClient,
   createAuthenticatedClient,
+  createTestAccount,
   dbTestFetch,
   uniqueSuffix,
 } from "./helpers";
@@ -92,19 +93,13 @@ describe("team profiles", () => {
 
   async function mint(role: "gedu" | "admin", label: string): Promise<string> {
     const email = `team-profile-${label}-${uniqueSuffix()}@test.local`;
-    const { data, error } = await admin.auth.admin.createUser({
+    await createTestAccount({
+      role,
       email,
       password: PASSWORD,
-      email_confirm: true,
-      user_metadata: { first_name: "Minted", last_name: label, locale: "en" },
+      firstName: "Minted",
+      lastName: label,
     });
-    expect(error).toBeNull();
-    const id = data.user?.id ?? "";
-    expect(id).toBeTruthy();
-    // handle_new_user lands every signup as a customer; the role is an admin's
-    // doing, exactly as in the real flow.
-    await admin.from("profiles").update({ role }).eq("id", id);
-    await admin.from("customer_profiles").delete().eq("user_id", id);
     return email;
   }
 

@@ -7,6 +7,7 @@ import { keysetPage, type KeysetCursor } from "@/lib/supabase/keyset";
 import {
   createAdminTestClient,
   createAuthenticatedClient,
+  createTestAccount,
   uniqueSuffix,
 } from "./helpers";
 import { TEST_IDS, TEST_CREDENTIALS } from "./constants";
@@ -244,22 +245,14 @@ describe("user_list_entries", () => {
   // the honest shape of the case — the app cannot produce an orphan, so the rows
   // this branch of the view exists for are ones that arrived without a link.
   it("lists a gamer with no parent link as a top-level row", async () => {
-    const { data: created, error: createError } =
-      await admin.auth.admin.createUser({
-        email: `user-list-unlinked-${uniqueSuffix()}@gamer.sogverse.internal`,
-        password: "testpassword123",
-        email_confirm: true,
-        user_metadata: { first_name: "Unlinked", last_name: "Gamer", locale: "en" },
-      });
-    expect(createError).toBeNull();
-    const gamerId = created.user!.id;
+    const gamerId = await createTestAccount({
+      role: "gamer",
+      email: `user-list-unlinked-${uniqueSuffix()}@gamer.sogverse.internal`,
+      firstName: "Unlinked",
+      lastName: "Gamer",
+    });
 
     try {
-      // handle_new_user lands every signup as a customer; the gamer role is set
-      // afterwards, and the customer extension row goes with the role it was for.
-      await admin.from("profiles").update({ role: "gamer" }).eq("id", gamerId);
-      await admin.from("customer_profiles").delete().eq("user_id", gamerId);
-
       const { data, error } = await adminClient
         .from("user_list_entries")
         .select("id, role, linked_gamers")

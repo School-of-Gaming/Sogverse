@@ -7,6 +7,7 @@ CREATE FUNCTION public.create_gamer(p_gamer_id uuid, p_parent_id uuid, p_first_n
     SET search_path TO ''
     AS $_$
 declare
+  v_email text;
   v_declaration_version text;
 begin
   -- The PIN invariant, first and before anything is written: a gamer must never
@@ -35,31 +36,31 @@ begin
       'a gamer may only be created with the guardian declaration attested';
   end if;
 
-  -- Promote the trigger-seeded customer profile to a gamer. Gate on role =
-  -- 'customer' so this can't corrupt an already-promoted gamer or an admin/gedu,
-  -- and so a double-call fails on the second pass. Keep the synthetic email
-  -- handle_new_user() copied from auth.users — gamers are email-first.
+  select u.email into v_email from auth.users u where u.id = p_gamer_id;
+  if not found then
+    raise exception 'create_gamer: no auth user %', p_gamer_id
+      using errcode = 'no_data_found';
+  end if;
+
+  -- The gamer's profile, on the auth user the route has just created, with the
+  -- address that auth user was created with — gamers are email-first, whichever
+  -- sign-in mode they are in. A second call fails on the primary key.
   --
   -- The child starts in the parent's locale: the parent is the one setting the
   -- account up, so the welcome mail and the child's first sign-in read the way
   -- the parent uses the site. Copied once, never synced; the child's to change.
   -- The names are trimmed of whitespace of every kind, which the profiles
   -- CHECKs refuse at either edge.
-  update public.profiles
-  set role = 'gamer',
-      first_name = regexp_replace(p_first_name, '^[[:space:]\u00A0\u200B\uFEFF]+|[[:space:]\u00A0\u200B\uFEFF]+$', '', 'g'),
-      last_name = regexp_replace(p_last_name, '^[[:space:]\u00A0\u200B\uFEFF]+|[[:space:]\u00A0\u200B\uFEFF]+$', '', 'g'),
-      locale = (select parent.locale from public.profiles parent where parent.id = p_parent_id)
-  where id = p_gamer_id
-    and role = 'customer';
-
-  if not found then
-    raise exception 'No promotable customer profile % found for gamer creation', p_gamer_id;
-  end if;
-
-  -- Swap extension tables: drop the customer row handle_new_user() created,
-  -- add the gamer row.
-  delete from public.customer_profiles where user_id = p_gamer_id;
+  insert into public.profiles (
+    id, email, role, first_name, last_name, locale, registration_completed_at
+  )
+  values (
+    p_gamer_id, v_email, 'gamer',
+    regexp_replace(p_first_name, '^[[:space:] ​﻿]+|[[:space:] ​﻿]+$', '', 'g'),
+    regexp_replace(p_last_name, '^[[:space:] ​﻿]+|[[:space:] ​﻿]+$', '', 'g'),
+    (select parent.locale from public.profiles parent where parent.id = p_parent_id),
+    now()
+  );
 
   -- `sign_in` rides along rather than being written afterwards: the route has
   -- already created the auth user with whichever address the chosen mode calls
@@ -91,7 +92,7 @@ begin
   );
 
   -- Link to the parent. The validate_parent_gamer_on_insert trigger re-checks
-  -- both roles, so this must run after the promote above.
+  -- both roles, so this must run after the profile insert above.
   insert into public.parent_gamer (parent_id, gamer_id)
   values (p_parent_id, p_gamer_id);
 end;
@@ -102,7 +103,7 @@ $_$;
 -- Name: FUNCTION create_gamer(p_gamer_id uuid, p_parent_id uuid, p_first_name text, p_last_name text, p_birth_year smallint, p_birth_month smallint, p_gender public.gender_type, p_sign_in public.gamer_sign_in, p_guardian_attested boolean); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.create_gamer(p_gamer_id uuid, p_parent_id uuid, p_first_name text, p_last_name text, p_birth_year smallint, p_birth_month smallint, p_gender public.gender_type, p_sign_in public.gamer_sign_in, p_guardian_attested boolean) IS 'The atomic promote-and-link the gamer-creation route calls once GoTrue has minted the auth user: swaps the trigger-seeded customer profile to a gamer in the parent''s locale, writes the gamer row with its birth year and month and its chosen sign-in mode, records the parent''s guardian declaration about THIS child, and links the parent — in ONE transaction, so a failure anywhere leaves nothing behind for the route to compensate but the auth user itself. service_role only. Refuses with SQLSTATE P0025 and the message PIN_REQUIRED when the named parent holds no PIN: the gate on leaving a gamer session is the parent''s PIN, so a family may not acquire a gamer before it has one, and the route turns that one refusal into a specific ask. Refuses with a plain raise when p_guardian_attested is not true — false and NULL alike, because a three-valued answer to "are you this child''s parent or guardian" is not an answer — and the declaration is written against the CURRENT version of the guardian-declaration document, resolved here and never supplied by a caller. The locale is copied from the parent once and never synced; the child changes it like anyone else. `p_sign_in` defaults to `parent`, the switch-only shape every gamer had before the modes existed; `p_guardian_attested` defaults to false so an untaught caller is refused rather than admitted.';
+COMMENT ON FUNCTION public.create_gamer(p_gamer_id uuid, p_parent_id uuid, p_first_name text, p_last_name text, p_birth_year smallint, p_birth_month smallint, p_gender public.gender_type, p_sign_in public.gamer_sign_in, p_guardian_attested boolean) IS 'Creates a gamer account on the auth user the gamer-creation route has just minted: the gamer profile in the parent''s locale with the auth user''s address, the gamer row with its birth year and month and its chosen sign-in mode, the parent''s guardian declaration about THIS child, and the link to the parent — in ONE transaction, so a failure anywhere leaves nothing behind for the route to compensate but the auth user itself. Its boundary is an atomic write across grant-locked tables, so service_role only. Refuses with SQLSTATE P0025 and the message PIN_REQUIRED when the named parent holds no PIN: the gate on leaving a gamer session is the parent''s PIN, so a family may not acquire a gamer before it has one, and the route turns that one refusal into a specific ask. Refuses with a plain raise when p_guardian_attested is not true — false and NULL alike, because a three-valued answer to "are you this child''s parent or guardian" is not an answer — and the declaration is written against the CURRENT version of the guardian-declaration document, resolved here and never supplied by a caller. Raises no_data_found when the auth user is missing, and a second call fails on the primary key (23505). The locale is copied from the parent once and never synced; the child changes it like anyone else. `p_sign_in` defaults to `parent`, the switch-only shape every gamer had before the modes existed; `p_guardian_attested` defaults to false so an untaught caller is refused rather than admitted.';
 
 
 --

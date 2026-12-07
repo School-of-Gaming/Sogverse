@@ -514,3 +514,95 @@ export function createBearerTestClient(
     },
   });
 }
+
+/** The roles a DB test can make an account in. */
+export type TestAccountRole = "customer" | "gedu" | "admin" | "gamer";
+
+/**
+ * Makes an account the way the app does: the auth user first, then its profile.
+ * Nothing makes a profile from the auth user alone, so the profile is written
+ * by the role's own create function — `create_parent` for a customer (with no
+ * consents) and `create_gedu` for a gedu (uncertified unless `certified`).
+ * An admin, which no function mints, gets its profile written by the service
+ * role, and so does a gamer: `create_gamer` needs a parent with a PIN, so a
+ * gamer here is the profile alone and its `gamer_profiles` row and parent link
+ * are the caller's. Returns the account's id.
+ */
+export async function createTestAccount(options: {
+  role: TestAccountRole;
+  email: string;
+  /** Defaults to the suite's shared test password; `null` makes no password. */
+  password?: string | null;
+  firstName?: string;
+  lastName?: string;
+  locale?: string;
+  /** A gedu's certification, false by default as at registration. */
+  certified?: boolean;
+  /** A fixed id, for a fixture that names its account up front. */
+  id?: string;
+}): Promise<string> {
+  const admin = createAdminTestClient();
+  const password = options.password === undefined ? "testpassword123" : options.password;
+  const firstName = options.firstName ?? "Test";
+  const lastName = options.lastName ?? "";
+  const locale = options.locale ?? "en";
+
+  const { data, error } = await admin.auth.admin.createUser({
+    ...(options.id ? { id: options.id } : {}),
+    email: options.email,
+    ...(password === null ? {} : { password }),
+    email_confirm: true,
+  });
+  if (error) throw new Error(`createTestAccount: auth user ${options.email}: ${error.message}`);
+  const id = data.user.id;
+
+  const created = await (async () => {
+    switch (options.role) {
+      case "customer":
+        return admin.rpc("create_parent", {
+          p_user_id: id,
+          p_first_name: firstName,
+          p_last_name: lastName,
+          p_locale: locale,
+        });
+      case "gedu":
+        return admin.rpc("create_gedu", {
+          p_user_id: id,
+          p_first_name: firstName,
+          p_last_name: lastName,
+          p_locale: locale,
+          p_phone: "",
+          p_spoken_languages: [],
+          p_location_ids: [],
+          p_minecraft_username: "",
+          p_minecraft_uuid: "",
+          p_roblox_username: "",
+          p_roblox_user_id: "",
+        });
+      case "admin":
+      case "gamer":
+        return admin.from("profiles").insert({
+          id,
+          email: data.user.email ?? options.email,
+          role: options.role,
+          first_name: firstName,
+          last_name: lastName,
+          locale,
+          registration_completed_at: (await dbNow()).toISOString(),
+        });
+    }
+  })();
+  if (created.error) {
+    throw new Error(`createTestAccount: ${options.role} profile ${options.email}: ${created.error.message}`);
+  }
+
+  if (options.role === "gedu" && options.certified) {
+    const certified = await admin
+      .from("gedu_profiles")
+      .update({ certified: true })
+      .eq("user_id", id);
+    if (certified.error) throw new Error(`createTestAccount: certifying ${options.email}: ${certified.error.message}`);
+  }
+
+  return id;
+}

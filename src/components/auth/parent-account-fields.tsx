@@ -15,8 +15,8 @@ import type { PhoneFieldSetup } from "@/lib/phone-field-setup";
 /**
  * The parent account's answers a registration asks for beyond the name and
  * the sign-in: the phone number, the home location, the terms and the
- * marketing opt-in. Both the password registration and the Google account's
- * finish page ask them, so the state, the refusal before posting and the
+ * marketing opt-in. Both the password registration and a provider sign-up's
+ * sign-up page ask them, so the state, the refusal before posting and the
  * request fields live here once.
  */
 export function useParentAccountFields() {
@@ -73,7 +73,7 @@ export function useParentAccountFields() {
       // The required acknowledgement. Always `true` when it is sent at all:
       // `validate` refuses the submit unless the box is ticked, and the
       // routes' schemas take nothing else.
-      acceptedTerms: true,
+      acceptedTerms: true as const,
     },
   };
 }

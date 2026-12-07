@@ -13,6 +13,7 @@ import {
   createAdminTestClient,
   createAnonTestClient,
   createAuthenticatedClient,
+  createTestAccount,
   uniqueSuffix,
 } from "./helpers";
 import { TEST_CREDENTIALS } from "./constants";
@@ -90,20 +91,14 @@ describe("public team profiles", () => {
     firstName: string,
     lastName: string,
   ): Promise<string> {
-    const { data, error } = await admin.auth.admin.createUser({
+    const id = await createTestAccount({
+      role,
       email: `public-team-${firstName.toLowerCase()}-${uniqueSuffix()}@test.local`,
       password: PASSWORD,
-      email_confirm: true,
-      user_metadata: { first_name: firstName, last_name: lastName, locale: "en" },
+      firstName,
+      lastName,
     });
-    expect(error).toBeNull();
-    const id = data.user?.id ?? "";
-    expect(id).toBeTruthy();
     minted.push(id);
-    if (role !== "customer") {
-      await admin.from("profiles").update({ role }).eq("id", id);
-      await admin.from("customer_profiles").delete().eq("user_id", id);
-    }
     await admin
       .from("profiles")
       .update({ spoken_languages: ["fi", "en"] })

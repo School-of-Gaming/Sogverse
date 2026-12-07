@@ -4,14 +4,15 @@ import type { Database } from "@/types/database.types";
 import {
   createAdminTestClient,
   createAuthenticatedClient,
+  dbInterval,
   uniqueSuffix,
 } from "./helpers";
 import { TEST_IDS, TEST_CREDENTIALS } from "./constants";
 
 /**
  * Coverage for the gedu self-registration RPCs:
- *   - register_gedu: atomic promotion of a freshly-created customer profile
- *     into a fully-populated, uncertified gedu (service_role only).
+ *   - create_gedu: atomic creation of a fully-populated, uncertified gedu on an
+ *     auth user that has no profile yet (service_role only).
  *   - set_gedu_certified: admin-only certify / de-certify, stamping the audit
  *     columns server-side.
  */
@@ -42,10 +43,10 @@ describe("gedu registration + certification RPCs", () => {
     });
   });
 
-  describe("register_gedu", () => {
+  describe("create_gedu", () => {
     let createdUserId: string | null = null;
     let gameAccountUserId: string | null = null;
-    const stampUserIds: string[] = [];
+    const otherUserIds: string[] = [];
 
     afterAll(async () => {
       // Cascade-deletes profiles, gedu_profiles, gedu_locations and both
@@ -54,34 +55,25 @@ describe("gedu registration + certification RPCs", () => {
       if (gameAccountUserId) {
         await admin.auth.admin.deleteUser(gameAccountUserId);
       }
-      for (const id of stampUserIds) await admin.auth.admin.deleteUser(id);
+      for (const id of otherUserIds) await admin.auth.admin.deleteUser(id);
     });
 
-    /**
-     * A fresh customer whose registration stamp is set to `stamp`. The Admin
-     * API makes a password account, which the new-user trigger stamps at
-     * creation; setting NULL afterwards stands in for a Google-created one.
-     */
-    async function customerWithStamp(stamp: string | null): Promise<string> {
+    /** The auth user the register route creates first: no profile yet. */
+    async function authUser(label: string): Promise<string> {
       const { data: created, error } = await admin.auth.admin.createUser({
-        email: `gedu-stamp-${uniqueSuffix()}@test.local`,
+        email: `gedu-${label}-${uniqueSuffix()}@test.local`,
         password: "testpassword123",
         email_confirm: true,
-        user_metadata: { locale: "en" },
       });
       expect(error).toBeNull();
-      const id = created.user!.id;
-      stampUserIds.push(id);
-      const { error: stampError } = await admin
-        .from("profiles")
-        .update({ registration_completed_at: stamp })
-        .eq("id", id);
-      expect(stampError).toBeNull();
-      return id;
+      return created.user!.id;
     }
 
-    function promote(userId: string) {
-      return admin.rpc("register_gedu", {
+    function create(
+      userId: string,
+      extra: Partial<Database["public"]["Functions"]["create_gedu"]["Args"]> = {},
+    ) {
+      return admin.rpc("create_gedu", {
         p_user_id: userId,
         p_first_name: "Stamp",
         p_last_name: "Tester",
@@ -93,65 +85,80 @@ describe("gedu registration + certification RPCs", () => {
         p_minecraft_uuid: "",
         p_roblox_username: "",
         p_roblox_user_id: "",
+        ...extra,
       });
     }
 
-    async function stampOf(userId: string): Promise<string | null> {
+    it("stamps the account registered, stores its attribution, and leaves a password account's address unverified", async () => {
+      const id = await authUser("stamp");
+      otherUserIds.push(id);
+
+      const { result, notBefore, notAfter } = await dbInterval(async () =>
+        // A whole tag, '' for the parts the link did not carry.
+        create(id, {
+          p_utm_source: "",
+          p_utm_medium: "",
+          p_utm_campaign: "gedu-recruiting",
+          p_utm_content: "",
+          p_utm_term: "",
+        }),
+      );
+      expect(result.error).toBeNull();
+
       const { data } = await admin
         .from("profiles")
-        .select("registration_completed_at")
-        .eq("id", userId)
+        .select("registration_completed_at, utm_campaign, utm_source, email_verified_at")
+        .eq("id", id)
         .single();
-      return data?.registration_completed_at ?? null;
-    }
-
-    it("stamps an account that still owes its registration, in the promotion itself", async () => {
-      const id = await customerWithStamp(null);
-
-      const { error } = await promote(id);
-
-      expect(error).toBeNull();
-      expect(await stampOf(id)).not.toBeNull();
+      const stampedAt = new Date(data!.registration_completed_at!).getTime();
+      expect(stampedAt).toBeGreaterThanOrEqual(notBefore.getTime());
+      expect(stampedAt).toBeLessThanOrEqual(notAfter.getTime());
+      expect(data).toMatchObject({
+        utm_campaign: "gedu-recruiting",
+        utm_source: "",
+        // An email identity proves nothing about the address: only another
+        // provider's verification counts, and this account has none.
+        email_verified_at: null,
+      });
     });
 
-    it("keeps the original stamp of an account that already had one", async () => {
-      const original = "2020-01-02T03:04:05+00:00";
-      const id = await customerWithStamp(original);
+    it("refuses a second creation on the same account, on the primary key", async () => {
+      // A double submit: the first call wrote the profile, so the second
+      // collides with it rather than overwriting the account.
+      const id = await authUser("twice");
+      otherUserIds.push(id);
+      expect((await create(id)).error).toBeNull();
 
-      const { error } = await promote(id);
+      const { error } = await create(id);
 
-      expect(error).toBeNull();
-      expect(new Date((await stampOf(id))!).toISOString()).toBe(
-        new Date(original).toISOString(),
-      );
+      expect(error?.code).toBe("23505");
     });
 
-    it("refuses a second promotion of the same account", async () => {
-      // A double submit of the finish page: the first call promoted the row,
-      // so the second finds no customer to operate on.
-      const id = await customerWithStamp(null);
-      expect((await promote(id)).error).toBeNull();
-
-      const { error } = await promote(id);
-
-      expect(error).not.toBeNull();
+    it("refuses an auth user that does not exist", async () => {
+      // A uuid no auth user can hold: version nibble 0.
+      const { error } = await create("ffffffff-ffff-0fff-8fff-ffffffffffff");
+      // P0002 = no_data_found.
+      expect(error?.code).toBe("P0002");
     });
 
-    it("atomically promotes a new customer profile into an uncertified gedu", async () => {
-      const email = `gedu-reg-${uniqueSuffix()}@test.local`;
-      const { data: created, error: createError } =
-        await admin.auth.admin.createUser({
-          email,
-          password: "testpassword123",
-          email_confirm: true,
-          user_metadata: { first_name: "Reg", last_name: "Tester", locale: "en" },
-        });
-      expect(createError).toBeNull();
-      createdUserId = created.user!.id;
+    it("refuses an account that already has a profile of any role", async () => {
+      const { error } = await create(TEST_IDS.CUSTOMER);
+      expect(error?.code).toBe("23505");
 
-      const { error: rpcError } = await admin.rpc("register_gedu", {
+      const { data } = await admin
+        .from("profiles")
+        .select("role")
+        .eq("id", TEST_IDS.CUSTOMER)
+        .single();
+      expect(data?.role).toBe("customer");
+    });
+
+    it("atomically creates an uncertified gedu, with no customer row", async () => {
+      createdUserId = await authUser("reg");
+
+      const { error: rpcError } = await admin.rpc("create_gedu", {
         p_user_id: createdUserId,
-        p_first_name: "Reg",
+        p_first_name: " Reg ",
         p_last_name: "Tester",
         p_locale: "en",
         p_phone: "", // absent → NULLIF → NULL (won't trip the phone CHECK)
@@ -170,11 +177,11 @@ describe("gedu registration + certification RPCs", () => {
         .eq("id", createdUserId)
         .single();
       expect(profile?.role).toBe("gedu");
+      // Trimmed: the profiles CHECKs refuse whitespace at either edge.
       expect(profile?.first_name).toBe("Reg");
       expect(profile?.phone).toBeNull();
       expect(profile?.spoken_languages).toEqual(["en"]);
 
-      // customer extension swapped for gedu extension, uncertified.
       const { data: cust } = await admin
         .from("customer_profiles")
         .select("user_id")
@@ -199,6 +206,13 @@ describe("gedu registration + certification RPCs", () => {
       expect(locs?.map((l) => l.location_id)).toEqual([
         TEST_IDS.LOCATION_REGION,
       ]);
+
+      // A gedu records no consents and is never filed in Klaviyo.
+      const { data: filed } = await admin
+        .from("klaviyo_profile_outbox")
+        .select("customer_id")
+        .eq("customer_id", createdUserId);
+      expect(filed).toEqual([]);
     });
 
     it("links both game accounts, NULLIFing the empty-string sentinels", async () => {
@@ -206,16 +220,9 @@ describe("gedu registration + certification RPCs", () => {
       // generated Args types are non-null — and the Roblox account id rides the
       // same convention as text rather than inventing a second one. What this
       // asserts is that the cast on the other side really produces the number.
-      const email = `gedu-games-${uniqueSuffix()}@test.local`;
-      const { data: created } = await admin.auth.admin.createUser({
-        email,
-        password: "testpassword123",
-        email_confirm: true,
-        user_metadata: { first_name: "Games", last_name: "Tester", locale: "en" },
-      });
-      gameAccountUserId = created.user!.id;
+      gameAccountUserId = await authUser("games");
 
-      const { error } = await admin.rpc("register_gedu", {
+      const { error } = await admin.rpc("create_gedu", {
         p_user_id: gameAccountUserId,
         p_first_name: "Games",
         p_last_name: "Tester",
@@ -254,8 +261,9 @@ describe("gedu registration + certification RPCs", () => {
     });
 
     it("writes no game-account rows when both sentinels are empty", async () => {
-      // The educator from the first test gave neither handle. An empty row would
-      // be indistinguishable from a cleared one, so there must be no row at all.
+      // The educator from the creation test gave neither handle. An empty row
+      // would be indistinguishable from a cleared one, so there must be no row
+      // at all.
       const { data: mc } = await admin
         .from("minecraft_accounts")
         .select("user_id")
@@ -269,24 +277,6 @@ describe("gedu registration + certification RPCs", () => {
         .eq("user_id", createdUserId!)
         .maybeSingle();
       expect(roblox).toBeNull();
-    });
-
-    it("refuses to operate on a profile that is not a fresh customer", async () => {
-      // The seeded gedu is already a gedu — the role guard must reject it.
-      const { error } = await admin.rpc("register_gedu", {
-        p_user_id: TEST_IDS.GEDU,
-        p_first_name: "Nope",
-        p_last_name: "Nope",
-        p_locale: "en",
-        p_phone: "",
-        p_spoken_languages: [],
-        p_location_ids: [],
-        p_minecraft_username: "",
-        p_minecraft_uuid: "",
-        p_roblox_username: "",
-        p_roblox_user_id: "",
-      });
-      expect(error).not.toBeNull();
     });
   });
 

@@ -69,7 +69,7 @@ describe("carriesToken", () => {
   });
 
   it("reads next and back as return paths too", () => {
-    expect(carriesToken("/en/complete-registration", "?next=/en/reset-pin")).toBe(
+    expect(carriesToken("/en/sign-up", "?next=/en/reset-pin")).toBe(
       true,
     );
     expect(
@@ -97,17 +97,17 @@ describe("carriesToken", () => {
   });
 
   it("reads one nested return path and refuses any deeper", () => {
-    const nestedSafe = `/en/complete-registration?redirect=/shop/${PRODUCT_ID}`;
+    const nestedSafe = `/en/sign-up?redirect=/shop/${PRODUCT_ID}`;
     expect(
       carriesToken("/en/login", `?redirect=${encodeURIComponent(nestedSafe)}`),
     ).toBe(false);
 
-    const nestedToken = "/en/complete-registration?redirect=/en/link-slack?token=x";
+    const nestedToken = "/en/sign-up?redirect=/en/link-slack?token=x";
     expect(
       carriesToken("/en/login", `?redirect=${encodeURIComponent(nestedToken)}`),
     ).toBe(true);
 
-    const deeper = `/en/complete-registration?redirect=${encodeURIComponent(
+    const deeper = `/en/sign-up?redirect=${encodeURIComponent(
       `/en/login?redirect=/shop/${PRODUCT_ID}`,
     )}`;
     expect(

@@ -11,7 +11,7 @@ import { realEmailValue } from "@/services/users/parent-registration.contracts";
  * Request body for public gedu self-registration (`POST /api/gedu/register`).
  * Shared by the route (which validates with it) and the register-gedu form.
  *
- * Optional text fields are sent through as-is and the `register_gedu` RPC
+ * Optional text fields are sent through as-is and the `create_gedu` RPC
  * NULLIFs them server-side; the form simply omits a field nobody filled in.
  * Location ids are validated for *shape* here — the locations FK is the source
  * of truth for whether a row exists. Spoken languages are different: the
@@ -56,15 +56,10 @@ export const registerGeduBody = z.object({
 export type RegisterGeduBody = z.infer<typeof registerGeduBody>;
 
 /**
- * Request body for finishing an educator registration that began with Google
- * (`POST /api/gedu/complete-registration`): the register body without the
- * address and the password, which the Google account already supplied.
+ * The Gedu half of the provider sign-up body (`POST /api/auth/sign-up`): the
+ * register body without the address and the password, which the provider
+ * sign-in already supplied.
  */
-export const completeGeduRegistrationBody = registerGeduBody.omit({
-  email: true,
-  password: true,
-});
-
-export type CompleteGeduRegistrationBody = z.infer<
-  typeof completeGeduRegistrationBody
->;
+export const providerGeduSignUpBody = registerGeduBody
+  .omit({ email: true, password: true })
+  .extend({ as: z.literal("gedu") });

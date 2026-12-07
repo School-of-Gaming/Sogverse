@@ -96,7 +96,7 @@ budget.
 ### Existing primitives (the wrapper composes these; it replaces none of them)
 
 - **`requireRole(roles, options?)`** (`src/lib/auth.ts`) — verifies claims locally, loads
-  the profile, narrows the role at type level, and enforces two extra gates: the parent
+  the profile (none is a 401), narrows the role at type level, and enforces two extra gates: the parent
   PIN gate (skipped via `allowUnverified`) and the certified-gedu gate (opt-in via
   `requireCertifiedGedu`). Returns `{ user, profile, supabase }` (user-bound client) or a
   ready `NextResponse` (401/403 with stable `code`s). Every gated route uses the
@@ -276,8 +276,14 @@ test.
 **The primitive's shape, as built.** It covers the three postures that authenticate
 through shared code — role-gated, any-authenticated and public — and deliberately
 covers none of the others: a webhook, an api-key or a signed-token route stays
-hand-written, and the spine's static check is what keeps it honest. Two properties
+hand-written, and the spine's static check is what keeps it honest. Three properties
 worth knowing before writing against it:
+
+- **Both session postures admit only an account.** A verified session whose auth user
+  has no profile is answered 401, by `requireRole` and by the any-authenticated gate
+  alike, which reads the caller's profile row by primary key for nothing else: GoTrue
+  will mint a session for an auth row no account was ever created on, and such a caller
+  is signed out everywhere (`src/CLAUDE.md`, Auth Architecture).
 
 - **The body is read only when a body schema is declared.** That is the structural
   guarantee that a raw-body verifier can coexist with the wrapper rather than being

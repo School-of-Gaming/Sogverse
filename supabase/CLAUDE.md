@@ -107,7 +107,7 @@ class — read them as you read the rest of the directory:
 | File | What it holds |
 |---|---|
 | `extensions.sql` | every installed extension, its schema and version |
-| `auth-users-triggers.sql` | triggers on `auth.users` — the new-user → profile handler |
+| `auth-users-triggers.sql` | triggers on `auth.users` — none: a profile is written only by the create functions |
 | `storage-objects-policies.sql` | the RLS policies on `storage.objects` |
 | `storage-buckets.sql` | the storage buckets |
 | `cron-jobs.sql` | the scheduled pg_cron jobs |

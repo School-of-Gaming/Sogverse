@@ -46,6 +46,13 @@ const CREDENTIALS: Record<Role, { email: string; password: string }> = {
   gamer: TEST_CREDENTIALS.GAMER,
 };
 
+/**
+ * A caller who is signed in and has no profile: what a direct GoTrue sign-up
+ * leaves behind. It holds no role, so every role-gated function refuses it,
+ * whatever roles that function permits.
+ */
+const PROFILELESS = TEST_CREDENTIALS.PROFILELESS;
+
 /** The canonical forbidden SQLSTATE every guard primitive raises. */
 const FORBIDDEN = "42501";
 
@@ -1086,10 +1093,8 @@ const PRIVILEGE_COLUMN_DENYLIST: readonly (readonly [string, string])[] = [
   // says only that they wanted it to say something, so the column is written
   // exclusively by the service-role verify route.
   ["profiles", "email_verified_at"],
-  // Whether the account finished registering — named itself, accepted the
-  // terms, answered the consents. Writable, a Google-created parent could mark
-  // themselves done and walk past the finish page with none of it given; only
-  // the service-role completion routes write it after creation.
+  // When the account was created complete. Stamped by the create functions
+  // alone and never written after; no caller has any business changing it.
   ["profiles", "registration_completed_at"],
   // Certification gates gedu group assignment and voice-room moderation; the
   // audit columns are stamped server-side by set_gedu_certified.
@@ -1248,6 +1253,7 @@ describe("authorization spine (§3.4)", () => {
   let exposed: FunctionSurface[];
   let exposedViews: ViewSurface[];
   const tokens = new Map<Role, string>();
+  let profilelessToken = "";
 
   /** The signed-in access token for a role, seeded in beforeAll. */
   function tokenFor(role: Role): string {
@@ -1291,6 +1297,7 @@ describe("authorization spine (§3.4)", () => {
         )
       );
     }
+    profilelessToken = await accessTokenFor(PROFILELESS.email, PROFILELESS.password);
   });
 
   // -------------------------------------------------------------------------
@@ -1385,6 +1392,18 @@ describe("authorization spine (§3.4)", () => {
         expect(
           result.code,
           `${name} let a ${role} past its guard (status ${result.status}, ${result.message})`
+        ).toBe(FORBIDDEN);
+      }
+    );
+
+    it.each(Object.keys(ROLE_GATED_RPCS))(
+      "%s refuses a signed-in caller with no profile",
+      async (name) => {
+        const result = await callRpcRaw(profilelessToken, name, nullArgsFor(name));
+
+        expect(
+          result.code,
+          `${name} let a caller with no profile past its guard (status ${result.status}, ${result.message})`
         ).toBe(FORBIDDEN);
       }
     );

@@ -5,6 +5,7 @@ import { ApiError } from "@/lib/api/api-error";
 import {
   identitiesHoldEmail,
   isEmailAlreadyRegistered,
+  updateAuthUserReplacingLeftover,
 } from "@/lib/auth-email.server";
 import { hasRealEmail, usernameToSyntheticEmail } from "@/lib/gamer-sign-in";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -64,7 +65,9 @@ import type { GamerSignIn, UserRole } from "@/types";
  * GoTrue's own uniqueness refusal is the detector. It is the authority the
  * address is unique *in*, it costs no extra read, and it cannot race; a lookup
  * on `profiles.email` would be a second opinion from the one half that is
- * allowed to lag.
+ * allowed to lag. An address held by an auth user with **no** profile is not
+ * another account but a leftover sign-in that never became one: that row is
+ * deleted and the move retried, never adopted.
  *
  * **What an account admits depends on how it signs in** — the owner's ruling,
  * and read here from `gamer_profiles.sign_in` on the service-role client
@@ -145,7 +148,8 @@ export const PATCH = defineRoute({
     let authUser = current.user;
 
     if (authUser.email?.toLowerCase() !== email) {
-      const { error: authError } = await admin.auth.admin.updateUserById(
+      const { error: authError } = await updateAuthUserReplacingLeftover(
+        admin,
         userId,
         { email, email_confirm: true },
       );

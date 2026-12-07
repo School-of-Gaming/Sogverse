@@ -1,15 +1,15 @@
 import { describe, it, expect, beforeAll, afterEach } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/database.types";
-import { createAdminTestClient } from "./helpers";
+import { createAdminTestClient, createTestAccount } from "./helpers";
 
 /**
  * Tests for the create_gamer() RPC — the atomic
- * promote + link that the gamer-creation route calls after creating the auth
+ * create + link that the gamer-creation route calls after creating the auth
  * user. Four properties matter: it refuses a family that has no parent PIN, it
  * refuses a creation the parent has not attached their guardian declaration to,
- * it does the full promotion correctly, and it does all of it as ONE
- * transaction, so a mid-flight failure leaves nothing behind.
+ * it creates the gamer correctly, and it does all of it as ONE transaction, so
+ * a mid-flight failure leaves nothing behind but the auth user.
  *
  * Every call in this file therefore carries `p_guardian_attested: true`,
  * including the PIN refusal — which is the point there: the PIN guard is what
@@ -20,10 +20,10 @@ import { createAdminTestClient } from "./helpers";
  * without one cannot acquire a gamer at all — the gate on leaving a
  * gamer session is that PIN, so the invariant is established at the only moment
  * it is cheap to establish. `createParentUser` is what makes that explicit;
- * `createCustomerUser` remains for the accounts that are about to become
- * gamers, which need no PIN of their own.
+ * `createGamerAuthUser` makes the auth user a gamer is about to be created on,
+ * which has no profile until create_gamer writes one.
  */
-describe("create_gamer() atomic promotion", () => {
+describe("create_gamer() atomic creation", () => {
   let admin: SupabaseClient<Database>;
   const createdUserIds: string[] = [];
 
@@ -51,26 +51,31 @@ describe("create_gamer() atomic promotion", () => {
   });
 
   /**
-   * Create an auth user. The handle_new_user() trigger seeds it as a 'customer'
-   * with a customer_profiles row — exactly the state the route hands to
-   * create_gamer() for a brand-new gamer (and the state a real parent is in).
+   * The auth user the route creates before calling create_gamer: no profile
+   * of any role, which is exactly the state create_gamer is handed.
    */
-  async function createCustomerUser(email: string) {
+  async function createGamerAuthUser(email: string) {
     const { data, error } = await admin.auth.admin.createUser({
       email,
       password: "testpassword123",
       email_confirm: true,
-      user_metadata: { first_name: "Test", last_name: "User", locale: "en" },
     });
     expect(error).toBeNull();
     createdUserIds.push(data.user!.id);
     return data.user!;
   }
 
+  /** A parent account without a PIN. */
+  async function createCustomerUser(email: string) {
+    const id = await createTestAccount({ role: "customer", email, lastName: "User" });
+    createdUserIds.push(id);
+    return { id };
+  }
+
   /**
-   * The same customer, plus the PIN create_gamer now requires of the parent.
-   * Set through the service-role RPC rather than by writing `pin_hash`
-   * directly, so the fixture stores a real bcrypt hash the way production does.
+   * A parent, plus the PIN create_gamer requires of them. Set through the
+   * service-role RPC rather than by writing `pin_hash` directly, so the
+   * fixture stores a real bcrypt hash the way production does.
    */
   async function createParentUser(email: string) {
     const parent = await createCustomerUser(email);
@@ -82,13 +87,24 @@ describe("create_gamer() atomic promotion", () => {
     return parent;
   }
 
+  /** The candidate's profile, or null when it has none. */
+  async function profileOf(userId: string) {
+    const { data, error } = await admin
+      .from("profiles")
+      .select("role, first_name")
+      .eq("id", userId)
+      .maybeSingle();
+    expect(error).toBeNull();
+    return data;
+  }
+
   it("refuses a parent who has no PIN, with the SQLSTATE the route matches", async () => {
     // The invariant: no gamer may exist in a family with no parent PIN, because
     // the gate on leaving a gamer session IS that PIN. P0025 rather than a bare
     // raise because the route answers this one failure with a specific ask —
     // set a PIN first — instead of the generic apology every other raise gets.
     const parent = await createCustomerUser("cg-nopin-parent@test.local");
-    const gamer = await createCustomerUser("cg-nopin-child@test.local");
+    const gamer = await createGamerAuthUser("cg-nopin-child@test.local");
 
     const { error } = await admin.rpc("create_gamer", {
       p_gamer_id: gamer.id,
@@ -103,14 +119,9 @@ describe("create_gamer() atomic promotion", () => {
     expect(error?.code).toBe("P0025");
     expect(error?.message).toContain("PIN_REQUIRED");
 
-    // The guard is the FIRST statement, so nothing was written: the candidate is
-    // still a customer with its trigger-seeded extension row.
-    const { data: profile } = await admin
-      .from("profiles")
-      .select("role")
-      .eq("id", gamer.id)
-      .single();
-    expect(profile?.role).toBe("customer");
+    // The guard is the FIRST statement, so nothing was written: the candidate
+    // still has no profile.
+    expect(await profileOf(gamer.id)).toBeNull();
 
     const { data: link } = await admin
       .from("parent_gamer")
@@ -138,7 +149,7 @@ describe("create_gamer() atomic promotion", () => {
       const parent = await createParentUser(
         `cg-att-parent-${String(attested)}@test.local`,
       );
-      const gamer = await createCustomerUser(
+      const gamer = await createGamerAuthUser(
         `cg-att-child-${String(attested)}@test.local`,
       );
 
@@ -155,14 +166,9 @@ describe("create_gamer() atomic promotion", () => {
       expect(error).not.toBeNull();
       expect(error?.message).toContain("guardian declaration");
 
-      // The refusal is before the promotion, so the candidate is still a
-      // customer with its trigger-seeded extension row and no link.
-      const { data: profile } = await admin
-        .from("profiles")
-        .select("role")
-        .eq("id", gamer.id)
-        .single();
-      expect(profile?.role).toBe("customer");
+      // The refusal is before anything is written, so the candidate still has
+      // no profile and no link.
+      expect(await profileOf(gamer.id)).toBeNull();
 
       const { data: link } = await admin
         .from("parent_gamer")
@@ -180,7 +186,7 @@ describe("create_gamer() atomic promotion", () => {
     // a tie — so this asserts against the same derivation rather than against a
     // literal that would have to be edited every time the wording changes.
     const parent = await createParentUser("cg-decl-parent@test.local");
-    const gamer = await createCustomerUser("cg-decl-child@test.local");
+    const gamer = await createGamerAuthUser("cg-decl-child@test.local");
 
     const { error } = await admin.rpc("create_gamer", {
       p_gamer_id: gamer.id,
@@ -217,8 +223,8 @@ describe("create_gamer() atomic promotion", () => {
 
   it("stores the sign-in mode, defaulting to switch-only", async () => {
     const parent = await createParentUser("cg-mode-parent@test.local");
-    const byDefault = await createCustomerUser("cg-mode-default@test.local");
-    const byEmail = await createCustomerUser("cg-mode-email@test.local");
+    const byDefault = await createGamerAuthUser("cg-mode-default@test.local");
+    const byEmail = await createGamerAuthUser("cg-mode-email@test.local");
 
     // Omitted entirely — the argument defaults to `parent`, which is the
     // switch-only shape every gamer had before the modes existed.
@@ -261,7 +267,7 @@ describe("create_gamer() atomic promotion", () => {
     // The parent sets the account up, so the child's welcome mail and first
     // sign-in read the way the parent uses the site.
     const parent = await createParentUser("cg-locale-parent@test.local");
-    const gamer = await createCustomerUser("cg-locale-child@test.local");
+    const gamer = await createGamerAuthUser("cg-locale-child@test.local");
 
     const { error: localeError } = await admin
       .from("profiles")
@@ -288,9 +294,9 @@ describe("create_gamer() atomic promotion", () => {
     expect(profile?.locale).toBe("fr");
   });
 
-  it("promotes the profile, swaps extension tables, and links the parent", async () => {
+  it("creates the gamer's profile on its auth user's address, and links the parent", async () => {
     const parent = await createParentUser("cg-parent@test.local");
-    const gamer = await createCustomerUser("cg-child@test.local");
+    const gamer = await createGamerAuthUser("cg-child@test.local");
 
     const { error } = await admin.rpc("create_gamer", {
       p_gamer_id: gamer.id,
@@ -306,16 +312,17 @@ describe("create_gamer() atomic promotion", () => {
 
     const { data: profile } = await admin
       .from("profiles")
-      .select("role, first_name, last_name")
+      .select("role, first_name, last_name, email")
       .eq("id", gamer.id)
       .single();
     expect(profile).toMatchObject({
       role: "gamer",
       first_name: "Lily",
       last_name: "Parentson",
+      email: gamer.email,
     });
 
-    // Extension tables swapped: customer row gone, gamer row present.
+    // A gamer row and no customer one.
     const { data: customerRow } = await admin
       .from("customer_profiles")
       .select("user_id")
@@ -342,8 +349,8 @@ describe("create_gamer() atomic promotion", () => {
     expect(link).toMatchObject({ parent_id: parent.id, gamer_id: gamer.id });
   });
 
-  it("rolls back the entire promotion when a later statement fails", async () => {
-    const gamer = await createCustomerUser("cg-rb-child@test.local");
+  it("rolls back the entire creation when a later statement fails", async () => {
+    const gamer = await createGamerAuthUser("cg-rb-child@test.local");
 
     // A PIN-carrying account that is NOT a customer. It has to be built rather
     // than taken from the seed: the seeded gedu would now be refused by the PIN
@@ -351,8 +358,8 @@ describe("create_gamer() atomic promotion", () => {
     // which is a refusal before anything is written and therefore proves
     // nothing about rollback. This account passes that guard and then trips
     // validate_parent_gamer_on_insert at the RPC's *last* statement — after the
-    // profile was promoted, the extension rows swapped, and the declaration
-    // recorded. That is the mid-flight failure this case is about.
+    // profile, the gamer row and the declaration were written. That is the
+    // mid-flight failure this case is about.
     const impostor = await createParentUser("cg-rb-parent@test.local");
     await admin.from("profiles").update({ role: "gedu" }).eq("id", impostor.id);
 
@@ -368,22 +375,9 @@ describe("create_gamer() atomic promotion", () => {
 
     expect(error?.message).toContain("Parent must be a customer account");
 
-    // Nothing from the aborted transaction persisted: the profile is still a
-    // customer, its extension row intact, and no gamer, declaration or link rows
-    // exist.
-    const { data: profile } = await admin
-      .from("profiles")
-      .select("role, first_name")
-      .eq("id", gamer.id)
-      .single();
-    expect(profile).toMatchObject({ role: "customer", first_name: "Test" });
-
-    const { data: customerRow } = await admin
-      .from("customer_profiles")
-      .select("user_id")
-      .eq("user_id", gamer.id)
-      .maybeSingle();
-    expect(customerRow).not.toBeNull();
+    // Nothing from the aborted transaction persisted: no profile, and no
+    // gamer, declaration or link rows.
+    expect(await profileOf(gamer.id)).toBeNull();
 
     const { data: gamerRow } = await admin
       .from("gamer_profiles")
@@ -409,11 +403,11 @@ describe("create_gamer() atomic promotion", () => {
     expect(link).toBeNull();
   });
 
-  it("refuses to re-promote a profile that is no longer a customer", async () => {
+  it("refuses a second creation on the same auth user, on the primary key", async () => {
     const parent = await createParentUser("cg-guard-parent@test.local");
-    const gamer = await createCustomerUser("cg-guard-child@test.local");
+    const gamer = await createGamerAuthUser("cg-guard-child@test.local");
 
-    // First call promotes the customer to a gamer — succeeds.
+    // The first call creates the gamer.
     const { error: firstError } = await admin.rpc("create_gamer", {
       p_gamer_id: gamer.id,
       p_parent_id: parent.id,
@@ -425,9 +419,8 @@ describe("create_gamer() atomic promotion", () => {
     });
     expect(firstError).toBeNull();
 
-    // Second call targets the same id — now role = 'gamer', so the role =
-    // 'customer' guard makes the promotion UPDATE match nothing and the function
-    // raises rather than corrupting the already-promoted account.
+    // The second targets the same id, whose profile now exists, so the insert
+    // fails on the primary key rather than overwriting the account.
     const { error: secondError } = await admin.rpc("create_gamer", {
       p_gamer_id: gamer.id,
       p_parent_id: parent.id,
@@ -437,15 +430,10 @@ describe("create_gamer() atomic promotion", () => {
       p_birth_year: 2015,
       p_birth_month: 9,
     });
-    expect(secondError).not.toBeNull();
+    expect(secondError?.code).toBe("23505");
 
-    // The first promotion is untouched: name from the first call, single link.
-    const { data: profile } = await admin
-      .from("profiles")
-      .select("role, first_name")
-      .eq("id", gamer.id)
-      .single();
-    expect(profile).toMatchObject({ role: "gamer", first_name: "Once" });
+    // The first creation is untouched: name from the first call, single link.
+    expect(await profileOf(gamer.id)).toEqual({ role: "gamer", first_name: "Once" });
 
     const { data: links } = await admin
       .from("parent_gamer")

@@ -9,8 +9,24 @@ export const TEST_IDS = {
   GAMER: "00000000-0000-0000-0000-000000000004",
   CUSTOMER_2: "00000000-0000-0000-0000-000000000005",
   GAMER_2: "00000000-0000-0000-0000-000000000006",
-  /** A parent who signed in with Google and has not finished registering. */
-  GOOGLE_CUSTOMER: "00000000-0000-0000-0000-000000000007",
+  /**
+   * An auth user with one Google identity, no password and no profile: a
+   * Google sign-in that never finished signing up. Not an account.
+   */
+  GOOGLE_LEFTOVER: "00000000-0000-0000-0000-000000000007",
+  /**
+   * An auth user with a password and no profile, as a direct GoTrue sign-up
+   * leaves one. It signs in, and must reach nothing.
+   */
+  PROFILELESS: "00000000-0000-0000-0000-000000000008",
+  /**
+   * Pending Google sign-ups that are not clean, one shape each, no profile:
+   * an identity reporting an address the row never took, two provider
+   * identities, and a Google identity beside a password.
+   */
+  GOOGLE_STALE_ADDRESS: "00000000-0000-0000-0000-000000000009",
+  GOOGLE_TWO_IDENTITIES: "00000000-0000-0000-0000-000000000010",
+  GOOGLE_WITH_PASSWORD: "00000000-0000-0000-0000-000000000011",
   PARENT_GAMER_LINK: "00000000-0000-0000-0000-000000000100",
   PARENT_GAMER_2_LINK: "00000000-0000-0000-0000-000000000101",
   // Location tree seeded in seed.sql: Finland -> Uusimaa -> Helsinki -> Test School
@@ -38,6 +54,8 @@ export const TEST_CREDENTIALS = {
     email: "testgamer-c1@gamer.sogverse.internal",
     password: "testpassword123",
   },
+  /** TEST_IDS.PROFILELESS: signs in, has no profile. */
+  PROFILELESS: { email: "profileless@test.local", password: "testpassword123" },
 } as const;
 
 /** Seed values — must match seed.sql */

@@ -1,6 +1,23 @@
 import "server-only";
 
-import type { User } from "@supabase/supabase-js";
+import type {
+  AdminUserAttributes,
+  User,
+  UserResponse,
+} from "@supabase/supabase-js";
+
+import { deletedLeftoverAuthUser } from "@/lib/auth-rows.contracts";
+import type { createAdminClient } from "@/lib/supabase/admin";
+
+type ServiceRoleClient = ReturnType<typeof createAdminClient>;
+
+/** The part of the service-role client the leftover-replacing writes use. */
+type AdminClient = {
+  rpc: ServiceRoleClient["rpc"];
+  auth: {
+    admin: Pick<ServiceRoleClient["auth"]["admin"], "createUser" | "updateUserById">;
+  };
+};
 
 /**
  * Whether GoTrue refused a create or an address change because the address
@@ -47,4 +64,82 @@ export function identityEmails(user: User): string[] {
 export function identitiesHoldEmail(user: User, email: string): boolean {
   const wanted = email.toLowerCase();
   return identityEmails(user).some((held) => held.toLowerCase() === wanted);
+}
+
+/**
+ * Delete the auth user holding `email` if it has no profile — a leftover of a
+ * sign-up that never became an account. Answers whether it did, so the caller
+ * retries only when the address was freed. The check and the delete are one
+ * locked step in the database, so an account created on the row meanwhile is
+ * kept.
+ */
+async function deleteLeftoverHolding(
+  admin: AdminClient,
+  email: string,
+): Promise<boolean> {
+  const { data, error } = await admin.rpc("delete_leftover_auth_user", {
+    p_email: email,
+  });
+  if (error) throw error;
+  const leftoverId = deletedLeftoverAuthUser.parse(data);
+  if (leftoverId === null) return false;
+  console.warn(
+    `[auth-email] deleted leftover auth user ${leftoverId}, which held an address another write needed`,
+  );
+  return true;
+}
+
+/**
+ * `admin.auth.admin.createUser`, but an address held only by a **leftover** —
+ * an auth user with no profile, which is a sign-in that never became an
+ * account — does not refuse it: the leftover is deleted and the create is tried
+ * once more. An address held by an account still refuses, with GoTrue's own
+ * error, exactly as a bare `createUser` would.
+ *
+ * **The leftover is deleted, never adopted.** Setting a password on it, or
+ * creating the profile on it, would hand whatever identity it carries — a
+ * provider sign-in by somebody else who typed this address — to the account
+ * being created. A fresh row carries only what this create gives it.
+ *
+ * Throws when the delete fails: that is no refusal the caller can phrase for a
+ * person, and answering "already registered" then would be untrue.
+ */
+export async function createAuthUserReplacingLeftover(
+  admin: AdminClient,
+  attributes: AdminUserAttributes,
+): Promise<UserResponse> {
+  const first = await admin.auth.admin.createUser(attributes);
+  if (
+    first.error === null ||
+    attributes.email === undefined ||
+    !isEmailAlreadyRegistered(first.error)
+  ) {
+    return first;
+  }
+  if (!(await deleteLeftoverHolding(admin, attributes.email))) return first;
+  return admin.auth.admin.createUser(attributes);
+}
+
+/**
+ * `admin.auth.admin.updateUserById` for an address change, on the same terms
+ * as {@link createAuthUserReplacingLeftover}: when the new address is held by a
+ * leftover auth user with no profile, that row is deleted and the update tried
+ * once more — never adopted, never merged. An address held by an account still
+ * refuses with GoTrue's own error.
+ */
+export async function updateAuthUserReplacingLeftover(
+  admin: AdminClient,
+  userId: string,
+  attributes: AdminUserAttributes,
+): Promise<UserResponse> {
+  const first = await admin.auth.admin.updateUserById(userId, attributes);
+  if (
+    first.error === null ||
+    attributes.email === undefined ||
+    !isEmailAlreadyRegistered(first.error)
+  ) {
+    return first;
+  }
+  if (!(await deleteLeftoverHolding(admin, attributes.email))) return first;
+  return admin.auth.admin.updateUserById(userId, attributes);
 }

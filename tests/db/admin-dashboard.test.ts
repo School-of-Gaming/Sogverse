@@ -4,6 +4,7 @@ import type { Database } from "@/types/database.types";
 import {
   createAdminTestClient,
   createAuthenticatedClient,
+  createTestAccount,
   dbInterval,
   dbNow,
   utcDatesThrough,
@@ -198,46 +199,31 @@ describe("get_admin_dashboard", () => {
     return snapshot.schedule_products.find((p) => p.id === productId);
   }
 
-  /** Promotes a freshly-created customer profile to a gedu, extension row optional. */
-  async function promoteToGedu(
-    userId: string,
-    withProfileRow: boolean,
-    certified: boolean,
-  ) {
-    const promoted = await admin
-      .from("profiles")
-      .update({ role: "gedu" })
-      .eq("id", userId);
-    expect(promoted.error).toBeNull();
-
-    await admin.from("customer_profiles").delete().eq("user_id", userId);
-
-    if (withProfileRow) {
-      const seeded = await admin
-        .from("gedu_profiles")
-        .insert({ user_id: userId, certified });
-      expect(seeded.error).toBeNull();
-    }
+  function email(label: string): string {
+    return `admin-dashboard-${label}-${uniqueSuffix()}@test.local`;
   }
 
-  async function createUser(label: string): Promise<string> {
-    const { data, error } = await admin.auth.admin.createUser({
-      email: `admin-dashboard-${label}-${uniqueSuffix()}@test.local`,
-      password: "testpassword123",
-      email_confirm: true,
-      user_metadata: { first_name: "Dash", last_name: label, locale: "en" },
-    });
-    expect(error).toBeNull();
-    return data.user!.id;
-  }
-
+  /**
+   * A gedu account. Without its extension row when `withProfileRow` is false:
+   * create_gedu always writes one, so the row is deleted afterwards to make
+   * the broken account the queue has to exclude.
+   */
   async function createGedu(
     label: string,
     withProfileRow: boolean,
     { certified = false }: { certified?: boolean } = {},
   ): Promise<string> {
-    const userId = await createUser(label);
-    await promoteToGedu(userId, withProfileRow, certified);
+    const userId = await createTestAccount({
+      role: "gedu",
+      email: email(label),
+      firstName: "Dash",
+      lastName: label,
+      certified,
+    });
+    if (!withProfileRow) {
+      const removed = await admin.from("gedu_profiles").delete().eq("user_id", userId);
+      expect(removed.error).toBeNull();
+    }
     return userId;
   }
 
@@ -520,13 +506,12 @@ describe("get_admin_dashboard", () => {
     certifiedNotReadyGeduId = await createGedu("certnotready", true, {
       certified: true,
     });
-    waitingAdminId = await createUser("waitingadmin");
-    const promoted = await admin
-      .from("profiles")
-      .update({ role: "admin" })
-      .eq("id", waitingAdminId);
-    expect(promoted.error).toBeNull();
-    await admin.from("customer_profiles").delete().eq("user_id", waitingAdminId);
+    waitingAdminId = await createTestAccount({
+      role: "admin",
+      email: email("waitingadmin"),
+      firstName: "Dash",
+      lastName: "waitingadmin",
+    });
 
     await seedTeamProfile(certifiedWaitingGeduId, "waiting");
     await seedTeamProfile(uncertifiedWaitingGeduId, "waiting");

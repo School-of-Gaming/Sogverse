@@ -22,7 +22,7 @@ const ROBLOX_USERNAME_INPUT_ID = "gedu-roblox-username";
 /**
  * The Gedu's profile answers a registration asks for beyond the name and the
  * sign-in: game handles, phone, spoken languages and the areas covered. Both
- * the password registration and the Google account's finish page ask them, so
+ * the password registration and a provider sign-up's sign-up page ask them, so
  * the state, the check before posting and the request fields live here once.
  */
 export function useGeduProfileFields() {

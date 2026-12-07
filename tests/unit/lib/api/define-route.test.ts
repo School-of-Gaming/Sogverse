@@ -19,9 +19,19 @@ vi.mock("next/headers", () => ({
   cookies: vi.fn(async () => ({ get: () => undefined })),
 }));
 
-vi.mock("@/lib/supabase/server", () => ({
-  createClient: () => Promise.resolve({ auth: { getClaims: mockGetClaims } }),
-}));
+// The any-authenticated gate also reads the caller's profile row, by primary
+// key, to know the session is an account's.
+let profileAnswer: "account" | "none" | "error" = "account";
+vi.mock("@/lib/supabase/server", async () => {
+  const { accountProfileTable } = await import("../../../mocks/account-profile");
+  return {
+    createClient: () =>
+      Promise.resolve({
+        auth: { getClaims: mockGetClaims },
+        from: () => accountProfileTable(() => profileAnswer),
+      }),
+  };
+});
 
 import { defineRoute } from "@/lib/api/define-route";
 import { ApiError } from "@/lib/api/api-error";
@@ -50,6 +60,7 @@ describe("defineRoute", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.spyOn(console, "error").mockImplementation(() => undefined);
+    profileAnswer = "account";
   });
 
   // -- Auth ----------------------------------------------------------------
@@ -158,6 +169,47 @@ describe("defineRoute", () => {
       const response = await POST(jsonRequest({}));
 
       expect(response.status).toBe(401);
+      expect(handler).not.toHaveBeenCalled();
+    });
+
+    // GoTrue can mint a session for an auth user no account was created on — a
+    // provider sign-up never finished, a direct GoTrue sign-up. That session is
+    // not an account's, so it is answered as signed out.
+    it("answers 401 to a verified session whose auth user has no profile", async () => {
+      mockGetClaims.mockResolvedValue({
+        data: { claims: { sub: "user-9", email: "x@y.test" } },
+        error: null,
+      });
+      profileAnswer = "none";
+      const handler = vi.fn();
+      const POST = defineRoute({
+        posture: "any-authenticated",
+        reason: "test",
+        handler,
+      });
+
+      const response = await POST(jsonRequest({}));
+
+      expect(response.status).toBe(401);
+      expect(handler).not.toHaveBeenCalled();
+    });
+
+    it("answers 500 when the profile read fails, never letting the caller through", async () => {
+      mockGetClaims.mockResolvedValue({
+        data: { claims: { sub: "user-9", email: "x@y.test" } },
+        error: null,
+      });
+      profileAnswer = "error";
+      const handler = vi.fn();
+      const POST = defineRoute({
+        posture: "any-authenticated",
+        reason: "test",
+        handler,
+      });
+
+      const response = await POST(jsonRequest({}));
+
+      expect(response.status).toBe(500);
       expect(handler).not.toHaveBeenCalled();
     });
   });

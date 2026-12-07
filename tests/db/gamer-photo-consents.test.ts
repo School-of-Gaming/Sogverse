@@ -7,6 +7,7 @@ import {
   createAdminTestClient,
   createAnonTestClient,
   createAuthenticatedClient,
+  createTestAccount,
 } from "./helpers";
 import { TEST_IDS, TEST_CREDENTIALS } from "./constants";
 import { createTestProduct, deleteTestProducts, eraseParticipations } from "./product-helpers";
@@ -208,21 +209,12 @@ describe("gamer photo consents", () => {
    * same four statements seed.sql makes to promote its own children.
    */
   async function createOutsiderGamer(): Promise<string> {
-    const created = await admin.auth.admin.createUser({
+    const userId = await createTestAccount({
+      role: "gamer",
       email: "photo-outsider@gamer.sogverse.internal",
-      password: "testpassword123",
-      email_confirm: true,
-      user_metadata: { first_name: "Outsider", last_name: "Child", locale: "en" },
+      firstName: "Outsider",
+      lastName: "Child",
     });
-    expect(created.error).toBeNull();
-    const userId = created.data.user!.id;
-
-    const promoted = await admin
-      .from("profiles")
-      .update({ role: "gamer" })
-      .eq("id", userId);
-    expect(promoted.error).toBeNull();
-    await admin.from("customer_profiles").delete().eq("user_id", userId);
     const profile = await admin
       .from("gamer_profiles")
       .insert({ user_id: userId, birth_year: 2014, birth_month: 1 });

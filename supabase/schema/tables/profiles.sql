@@ -58,7 +58,7 @@ COMMENT ON COLUMN public.profiles.spoken_languages IS 'Human languages the user 
 -- Name: COLUMN profiles.locale; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.profiles.locale IS 'The UI locale the account reads the site in (en, fi, sv, ...). Never null. Set when the account is created, by handle_new_user(): a password account''s comes from its user metadata, and the account is refused without a well-formed one; an identity provider''s (Google) is the placeholder ''en'', which the registration-completion routes write over. profiles_locale_format holds it to the code''s shape; which codes are supported is enforced by the app. Distinct from spoken_languages, which is the user''s human-language fluency.';
+COMMENT ON COLUMN public.profiles.locale IS 'The UI locale the account reads the site in (en, fi, sv, ...). Never null. Set when the account is created, by create_parent, create_gedu or create_gamer: a parent''s and a gedu''s is the language their sign-up was made in, and create_parent refuses a malformed one; a gamer starts in their parent''s. profiles_locale_format holds it to the code''s shape; which codes are supported is enforced by the app. Distinct from spoken_languages, which is the user''s human-language fluency.';
 
 
 --
@@ -72,14 +72,14 @@ COMMENT ON COLUMN public.profiles.home_location_id IS 'Optional municipality-lev
 -- Name: COLUMN profiles.email_verified_at; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.profiles.email_verified_at IS 'When the address in profiles.email was last proven to reach this account''s owner, or NULL for "not verified" — the resting state for gamer rows, whose synthetic <token>@gamer.sogverse.internal address no inbox answers. Written only by service_role: the route that validates a signed verification link, the registration-completion routes when the identity provider that created the account reports the same address verified, and the OAuth callback when a Google identity reporting this same address verified signs into an account not yet verified. There is deliberately no UPDATE grant at any level for authenticated or anon, because a marker its own subject can set proves nothing. Reset to NULL by trg_reset_email_verification whenever profiles.email changes — the value is a claim about one address, not about the account.';
+COMMENT ON COLUMN public.profiles.email_verified_at IS 'When the address in profiles.email was last proven to reach this account''s owner, or NULL for "not verified" — the resting state for gamer rows, whose synthetic <token>@gamer.sogverse.internal address no inbox answers. Written only by service_role: create_parent and create_gedu, when an identity provider on the auth user reports the same address verified; the route that validates a signed verification link; and the OAuth callback when a Google identity reporting this same address verified signs into an account not yet verified. There is deliberately no UPDATE grant at any level for authenticated or anon, because a marker its own subject can set proves nothing. Reset to NULL by trg_reset_email_verification whenever profiles.email changes — the value is a claim about one address, not about the account.';
 
 
 --
 -- Name: COLUMN profiles.utm_source; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.profiles.utm_source IS 'Marketing provenance: the utm_source of the link this account arrived through. The five utm_* columns are one tag, whole or absent (profiles_utm_whole_or_absent): all five NULL when no tag was captured, because the visitor had not accepted marketing cookies when the account was made; all five strings when one was, '''' for a part the link did not carry — five '''' for a visitor who accepted and arrived with no tag. Written once and never updatable — there is deliberately no UPDATE grant, at any level, for any role but service_role. The one write is handle_new_user() from the signup metadata, except for an account created by an identity provider (Google), whose round trip carries no signup metadata: there it is the registration-completion route that makes it. Case is preserved, because Vercel reports UTM values case-sensitively. Labels only: it grants nothing, is never used for profiling or to decide what anyone is shown or charged, and gamer rows always hold NULL.';
+COMMENT ON COLUMN public.profiles.utm_source IS 'Marketing provenance: the utm_source of the link this account arrived through. The five utm_* columns are one tag, whole or absent (profiles_utm_whole_or_absent): all five NULL when no tag was captured, because the visitor had not accepted marketing cookies when the account was made; all five strings when one was, '''' for a part the link did not carry — five '''' for a visitor who accepted and arrived with no tag. Written once and never updatable — there is deliberately no UPDATE grant, at any level, for any role but service_role. The one write is the account''s creation, by create_parent or create_gedu, with the tag the sign-up route built from the consent-gated attribution cookie; the functions store it as given, so the CHECKs refuse a malformed or partial one. Case is preserved, because Vercel reports UTM values case-sensitively. Labels only: it grants nothing, is never used for profiling or to decide what anyone is shown or charged, and gamer rows always hold NULL.';
 
 
 --
@@ -100,7 +100,7 @@ COMMENT ON COLUMN public.profiles.utm_campaign IS 'Marketing provenance: the utm
 -- Name: COLUMN profiles.registration_completed_at; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.profiles.registration_completed_at IS 'When this account finished registering — gave its name, accepted the terms and answered the consents — or NULL while it still owes that. handle_new_user() sets it at creation for a password account, whose registration route supplies everything in the same request, and leaves it NULL for any other provider (Google), which arrives with none of it. After creation it is written only by service_role (the routes that complete a registration); there is deliberately no UPDATE grant at any level for authenticated or anon, because a parent able to set it could skip the terms. The proxy sends a customer whose value is NULL to the finish page from every protected page.';
+COMMENT ON COLUMN public.profiles.registration_completed_at IS 'When this account was created complete — every create function (create_parent, create_gedu, create_gamer) stamps it with the profile, so it is never NULL on a row written today. Kept while code that reads it may still be serving; there is deliberately no UPDATE grant at any level for authenticated or anon.';
 
 
 --
@@ -121,14 +121,14 @@ COMMENT ON COLUMN public.profiles.utm_term IS 'Marketing provenance: the utm_ter
 -- Name: COLUMN profiles.registration_marketing_consent; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.profiles.registration_marketing_consent IS 'The answer this parent gave at registration to "may School of Gaming send me news and offers by email": true, false, or NULL when they were never asked — every gamer and gedu row, and a parent whose registration recorded no answer. A record of what the form was told, not the current permission: the current answer to our own mailing list lives in Klaviyo, which the parent sync sends this to. Written once, by the registration routes through the service role; there is deliberately no UPDATE grant at any level for authenticated or anon.';
+COMMENT ON COLUMN public.profiles.registration_marketing_consent IS 'The answer this parent gave at registration to "may School of Gaming send me news and offers by email": true, false, or NULL when they were never asked — every gamer and gedu row, and a parent whose creation recorded no answer. A record of what the form was told, not the current permission: the current answer to our own mailing list lives in Klaviyo, which the parent sync sends this to. Written once, by create_parent through the service role; there is deliberately no UPDATE grant at any level for authenticated or anon.';
 
 
 --
 -- Name: COLUMN profiles.signup_intent_kind; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.profiles.signup_intent_kind IS 'What this parent was trying to reach when they registered, by its meaning: `product` (a shop product page), `municipality_club` (a municipality club page) or `landing_page` (a live landing page). NULL when the registration started from none of them. Set together with signup_intent_id or not at all. Decided by the row existing and being public when the account was made, never by the URL alone, and the URL is never stored. Written once and never updatable, as the utm_* columns are: by handle_new_user() from the signup metadata, or by the registration-completion route for an account created by an identity provider (Google). No UPDATE grant for any role but service_role; gamer and gedu rows hold NULL. Not gated on the marketing cookie: it is first-party — which of our own pages the parent was trying to reach.';
+COMMENT ON COLUMN public.profiles.signup_intent_kind IS 'What this parent was trying to reach when they registered, by its meaning: `product` (a shop product page), `municipality_club` (a municipality club page) or `landing_page` (a live landing page). NULL when the registration started from none of them. Set together with signup_intent_id or not at all. Decided by the row existing and being public when the account was made, never by the URL alone, and the URL is never stored. Written once and never updatable, as the utm_* columns are: by create_parent, with what the sign-up route resolved. No UPDATE grant for any role but service_role; gamer and gedu rows hold NULL. Not gated on the marketing cookie: it is first-party — which of our own pages the parent was trying to reach.';
 
 
 --

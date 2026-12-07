@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Link, getPathname } from "@/i18n/navigation";
+import { Link } from "@/i18n/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { Heading } from "@sog/ui";
 import { z } from "zod";
@@ -14,10 +14,10 @@ import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card"
 import { getClient } from "@/lib/supabase/client";
 import { SUPPORT_EMAIL } from "@/lib/constants/brand";
 import { ROUTES } from "@/lib/constants/routes";
+import { resolveLocale } from "@/lib/constants/locales";
 import { useAuthRedirect } from "@/hooks/use-auth-redirect";
 import { useAuth } from "@/providers";
 import { readErrorMessage } from "@/lib/api/json-response";
-import { completeRegistrationQuery } from "@/lib/navigation/post-auth-redirect";
 import type { PhoneFieldSetup } from "@/lib/phone-field-setup";
 import { ContinueWithGoogle } from "./continue-with-google";
 import { GeduProfileFields, useGeduProfileFields } from "./gedu-profile-fields";
@@ -34,7 +34,7 @@ export function RegisterGeduForm({
 }) {
   const t = useTranslations("auth");
   const c = useTranslations("common");
-  const locale = useLocale();
+  const locale = resolveLocale(useLocale());
   const { navigateAfterAuth, status } = useAuthRedirect(redirect);
   const { freezeUntilNavigation, unfreezeAuthState } = useAuth();
 
@@ -165,16 +165,13 @@ export function RegisterGeduForm({
               <AlertDescription>{error}</AlertDescription>
             </Alert>
           )}
-          {/* The finish page's Gedu variant, in this page's language: a
-              Google account arrives with none of the fields below. */}
+          {/* A Google sign-in that finds no account goes on to the Gedu
+              sign-up page, in this page's language: Google hands over none
+              of the fields below. */}
           <ContinueWithGoogle
-            next={getPathname({
-              href: {
-                pathname: ROUTES.completeRegistration,
-                query: completeRegistrationQuery({ asGedu: true }),
-              },
-              locale,
-            })}
+            next={null}
+            as="gedu"
+            locale={locale}
             disabled={isLoading}
             onBegin={() => {
               setError(null);

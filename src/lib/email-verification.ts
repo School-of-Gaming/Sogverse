@@ -47,7 +47,9 @@
 //   3. `seat-offer:`     — the seat offer link (`seat-offer-token.ts`).
 //   4. `family-session:` — the switch route's marker on a session it created
 //                          (`pin-session.ts`).
-//   5. (no prefix)       — the PIN unlock cookie, which signs
+//   5. `pending-sign-up:` — a provider sign-in awaiting its sign-up page
+//                          (`pending-sign-up.ts`).
+//   6. (no prefix)       — the PIN unlock cookie, which signs
 //                          `${userId}:${sessionId}` bare.
 //
 // The bare one is the exception and stays the only one: it cannot collide with
