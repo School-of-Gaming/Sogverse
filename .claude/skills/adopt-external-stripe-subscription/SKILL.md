@@ -123,20 +123,57 @@ API. The Stripe CLI is pinned to an old API version, so `search` calls take
    sits on another customer under the same email — overwrite, guarded on the old empty id.
    Distinguish it from a profile customer holding a real sub of its own; leave that one.
    Fix these before the parent opens Manage billing, which mints the empty customer.
-2. **Insert the `participations` row** (product, gamer, customer, status `active`) — the
-   seat. A club with a voice room (`products.delivery_mode` online or hybrid) needs `group_id` on the seat, or the voice
-   room refuses the child as not enrolled.
+2. **Start the seat: the enrollment if the child has none on the club, a seat in it with
+   `start_cause = 'adopted'`, and — when the club has a group for them — a placement with
+   `start_cause = 'with_seat'` from the same instant.** A club with a voice room
+   (`products.delivery_mode` online or hybrid) needs the placement, or the voice room
+   refuses the child as not in the group. An enrollment is one per (child, club) ever, so a
+   child who held a seat there before reuses theirs; a seat names its `started_at` (no
+   default) and its placement starts at that same instant, never earlier, or the period
+   triggers refuse it. `started_by` stays NULL: no admin profile acted. The seat's insert
+   files the Klaviyo `SV Enrolled` itself.
+
+   ```sql
+   BEGIN;
+   SELECT 1 FROM public.products WHERE id = :'product' FOR UPDATE;  -- the seat writers' lock
+   INSERT INTO public.enrollments (product_id, participant_id)
+   VALUES (:'product', :'gamer')
+   ON CONFLICT (participant_id, product_id) DO NOTHING;
+   WITH e AS (
+     SELECT id FROM public.enrollments
+      WHERE product_id = :'product' AND participant_id = :'gamer'
+   ), s AS (
+     INSERT INTO public.seats
+       (enrollment_id, product_id, participant_id, customer_id, started_at, start_cause)
+     SELECT e.id, :'product', :'gamer', :'parent', now(), 'adopted'
+       FROM e
+      WHERE NOT EXISTS (SELECT 1 FROM public.seats x
+                         WHERE x.enrollment_id = e.id AND x.ended_at IS NULL)
+     RETURNING id, product_id, started_at
+   )
+   INSERT INTO public.seat_placements (seat_id, group_id, product_id, started_at, start_cause)
+   SELECT s.id, NULLIF(:'group', '')::uuid, s.product_id, s.started_at, 'with_seat'
+     FROM s
+    WHERE NULLIF(:'group', '') IS NOT NULL;
+   COMMIT;
+   ```
+
+   Pass `group` as an empty string for a club with no group yet; the seat then waits in the
+   unassigned inbox. A child already holding an open seat on the club inserts nothing, so a
+   re-run is harmless; a child on the club's waitlist is refused by the table (a seat and a
+   waitlist entry never coexist), so remove the entry first.
 3. **Insert `family_subscriptions`** keyed on the existing `stripe_subscription_id`, with
    `stripe_customer_id`, `stripe_price_id` (**honour the price the sub is already on**),
    currency, status and `current_period_end` from Stripe. Status: `trialing` is recorded
    `active`, `past_due` as `past_due`, `cancel_at_period_end` on a live sub as `canceling`
    — the same mapping the webhook applies.
 
-Write idempotent, guarded SQL — seat CTE, insert-where-not-exists, then the subscription
-insert `ON CONFLICT (stripe_subscription_id) DO NOTHING`. **That conflict clause silently
+Write idempotent, guarded SQL — the seat as above, then the subscription insert, keyed on
+the new seat's `seat_id`, `ON CONFLICT (stripe_subscription_id) DO NOTHING`. **That conflict clause silently
 leaves an orphan seat** when the sub is already bound elsewhere: compare the INSERT counts
-with the rows passed, and after every batch the orphan check — active seats on paid
-`consumer_club` products with no `family_subscriptions` row — must return zero (camps and
+with the rows passed, and after every batch the orphan check — seats live now
+(`is_live_seat(started_at, ended_at)`) on paid `consumer_club` products with no
+`family_subscriptions` row naming them — must return zero (camps and
 events legitimately have none).
 
 ## Chargebee-migrated cohorts
@@ -167,7 +204,7 @@ for anything Chargebee knew).
 
 Some Chargebee packages were generic bundles (`FIN - Twice a week` €75,
 `Yksi kerta viikossa` €39) covering 2+ clubs. Sogverse is one sub per gamer per product
-(`family_subscriptions` is unique on both the sub and the participation), so a bundle binds
+(`family_subscriptions` is unique on both the sub and the seat), so a bundle binds
 to exactly one seat. **Split it only once the second club is in Sogverse**; until then
 seat the migrated club only, and never seat without a subscription row (teardown keys off
 the sub id, so that seat would never be freed). This is a finite migration cost, not a
@@ -175,15 +212,17 @@ defect.
 
 **Split procedure — the order is destructive if wrong. Never cancel the bundle first**:
 cancelling fires `customer.subscription.deleted`, and the webhook ends the seat bound to
-it (status `ended`, its subscription row cancelled and final — nothing un-ends it).
+it (the seat ended for good, its subscription row cancelled and final — nothing un-ends
+them).
 
 1. One price per club at the divided amount, on **that club's own Stripe product**.
 2. One sub per club on the **same customer** (a second customer breaks the parent's billing
    portal), each with `trial_end` = the bundle's `current_period_end`, the existing default
    payment method, and the `chargebee_*` metadata copied across. No charge now, first
    charge on the bundle's renewal date.
-3. In one DB transaction: repoint the existing row onto the first new sub (guarded on the
-   old sub id), insert the second club's seat and subscription row. Verify **zero** rows
+3. In one DB transaction: repoint the existing subscription row onto the first new sub
+   (guarded on the old sub id), start the second club's seat as in Step 3 and insert its
+   subscription row. Verify **zero** rows
    reference the bundle.
 4. Only now cancel the bundle, and verify the seats survived on a fresh connection.
 
@@ -249,8 +288,11 @@ the clipboard UTF-8-safely (€, –, ä reach a real person).
 ## Other shapes
 
 - **Two guardian accounts for one child, both keeping a login:** move the enrolment, not
-  the people — repoint the seat (`gamer_id`, `customer_id`) onto the surviving parent's
-  own child record and the subscription row's `customer_id`. Put the **same**
+  the people — repoint the seat's `customer_id` and the subscription row's `customer_id` onto
+  the surviving parent. The seat's child is fixed by its enrollment (a composite foreign key
+  holds `participant_id` equal to the enrollment's), so moving it onto the surviving parent's
+  own record of the child is not a column update: agree that write with the owner before
+  making it. Put the **same**
   `stripe_customer_id` on both parents' profiles (clearing it from the payer makes the
   portal mint an empty customer). The surviving parent will see the payer's card and
   invoices, so get the payer's explicit consent through the organizer first.
@@ -264,7 +306,7 @@ the clipboard UTF-8-safely (€, –, ä reach a real person).
   (it would run free forever). Create a sub on the parent's customer at the club's listed
   price with `trial_end` = the end of the visit and **`cancel_at_period_end: true`** (the
   portal's Renew toggles that flag), with their card as default payment method; seat it
-  with status `canceling`. Re-read immediately and cancel on the spot if the flag did not
+  with the subscription row's status `canceling`. Re-read immediately and cancel on the spot if the flag did not
   stick — it is the only thing between the family and a real charge. The seat then ends
   itself at trial end unless the parent renews.
 
@@ -281,8 +323,8 @@ the clipboard UTF-8-safely (€, –, ä reach a real person).
   ends; make sure the family was told.
 - **A child missing from a roster seated last batch** is usually a voluntary cancellation
   torn down by the webhook — report it as news, not a defect.
-- **A native checkout seat has no `group_id`** — sweep for `group_id IS NULL` after a week
-  that mixes checkouts with a batch.
+- **A native checkout seat starts unplaced** — sweep for live seats with no open
+  `seat_placements` row after a week that mixes checkouts with a batch.
 - **A paid club with no `product_subscription_prices` row is normal** — it says nothing
   about whether the club still meets.
 

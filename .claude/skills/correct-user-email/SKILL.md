@@ -72,7 +72,7 @@ admin page and the script refuse it rather than guessing. Someone registered twi
 account has to be dealt with before the address is free. Inventory both sides first
 (every FK to `public.profiles`, so nothing is missed), then decide:
 
-- **The correct-email account is empty** — no linked gamer, no participation, no payment.
+- **The correct-email account is empty** — no linked gamer, no enrollment or waitlist entry, no payment.
   Delete it through the Admin API and rename the account that holds the data. Deleting
   the auth user cascades through `profiles` to `customer_profiles`, `marketing_consents`
   and the rest, which frees the address.

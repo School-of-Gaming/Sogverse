@@ -57,10 +57,11 @@ change the plan:
   account (step 3), since nothing else removes them and the FK refuses the delete while
   they remain.
 - **A payment survives its seat.** When a gamer is erased while the parent who paid
-  stays, the cascade takes the gamer's seats and each payment's `participation_id`
-  goes NULL by itself (`ON DELETE SET NULL`): the money stays recorded against the
-  parent and the product. Its `metadata` still names the gamer's and the seat's ids
-  (`gamerId`, `participationId`), so the scan below HITs `payments.metadata`. Those
+  stays, the cascade takes the gamer's enrollments and seats, and each payment's
+  `seat_id` goes NULL by itself (`ON DELETE SET NULL`): the money stays recorded against
+  the parent and the product. Its `metadata` still names the gamer's and the seat's ids
+  (`gamerId`, and the seat's under the key `participationId`), so the scan below HITs
+  `payments.metadata`. Those
   are expected, leave them: after the delete they point at nothing, and the row is
   the accounting record.
 - **`consent_acceptances.accepted_by`, `gamer_consent_acceptances.accepted_by`,
@@ -168,7 +169,7 @@ COMMIT;
   their sign-in is `email`; match the gamer's real address in that case.
 - **`SET LOCAL sogverse.erasure = on` lets the cascade take the family's seats.** A seat
   that has been held is history: it ends rather than being deleted, and a trigger on
-  `participations` refuses any delete of one, cascades from `profiles` included, unless the
+  `seats` refuses any delete of one, cascades from `profiles` included, unless the
   transaction is an erasure. `LOCAL` scopes it to this transaction alone.
 - **`auth.flow_state` is the exception in `auth`**: it carries a `user_id` with no FK, so
   its rows survive a SQL delete and are removed explicitly.

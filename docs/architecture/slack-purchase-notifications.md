@@ -54,7 +54,7 @@ testing page's Slack tool — goes through separate Slack apps of its own, set u
     as ours.
   - `payment_status` is `paid` — **or** the session is in `subscription` mode and its
     `payment_status` is `no_payment_required`. This mirrors the rule our own purchase
-    webhook applies before it creates a participation, and the two have to agree. The
+    webhook applies before it starts a seat, and the two have to agree. The
     widening is per *mode*, not per reason: a club whose first charge is deferred to its
     start date and a full-discount promotion code both legitimately collect nothing today
     while creating a live subscription that bills later, whereas a one-off purchase that
@@ -62,7 +62,7 @@ testing page's Slack tool — goes through separate Slack apps of its own, set u
 
   This matters because **the channel should announce exactly what the database did.**
   Without the payment condition the workflow announces purchases that produced no
-  participation — an asynchronous payment still unpaid, or a zero-collecting one-off
+  seat — an asynchronous payment still unpaid, or a zero-collecting one-off
   session — and staff have no way to tell those messages from real signups.
 
 ## What a Stripe event payload can and cannot tell you
