@@ -71,11 +71,6 @@ import type {
  * point: supplying the creation from either place clears the row, and clearing
  * the last one turns the card green while you watch.
  *
- * **The camp is the same session a month earlier.** It is flagged too, with a
- * run that has not finished, so the last day of it — the top of the future
- * block, behind the divider's reveal — has nobody marked present yet, owes
- * nothing and draws no creations block.
- *
  * **The camp is where the two marks come apart**: notes on its rows and no badge
  * on any of them, which is the clubs-only badge rule beside a note that has no
  * such gate — and the exact shape the live shell hands a non-club product.

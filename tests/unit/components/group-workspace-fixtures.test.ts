@@ -125,52 +125,18 @@ describe("every workspace scenario", () => {
     });
   }
 
-  it("flags exactly the two products the creations signal has states for", () => {
-    // A flagged run has two states worth a page and each needs a run of its
-    // own: one still going (the camp, nothing owed and no block yet) and one
-    // finished (`owed`, amber). A third flagged scenario would be a signal
-    // turned on somewhere that shows nothing the other two do not.
+  it("flags only the product the creations signal has a state for", () => {
+    // A flagged run shows something only once its final session has members
+    // marked present, so the one state worth a page is a finished run
+    // (`owed`, amber). A flagged run still going draws nothing, and a second
+    // flagged scenario would be a signal turned on somewhere that shows
+    // nothing `owed` does not.
     const flagged = GROUP_WORKSPACE_SCENARIOS.filter(
       (s) =>
         buildGroupWorkspaceFixture(NOW, s).data.product
           .requires_gamer_creations,
     );
-    expect(flagged).toEqual(["camp", "owed"]);
-  });
-});
-
-describe("the camp scenario", () => {
-  const fixture = buildGroupWorkspaceFixture(NOW, "camp");
-
-  it("has a final session, and it is still ahead of now", () => {
-    // The pre-end half of the signal, and the same alignment the owed scenario
-    // needs: the end date, the schedule's weekdays and the furthest-away entry
-    // all naming one day. Without it the derivation looks up an entry nothing
-    // carries and the scenario is not showing the state it is for.
-    const obligation = obligationFor(fixture);
-    expect(obligation).not.toBeNull();
-    const final = fixture.entries.find(
-      (entry) => entry.id === obligation!.finalEntryId,
-    );
-    expect(final).toBeDefined();
-    expect(final!.kind).toBe("future");
-    expect(final!.endsAt.getTime()).toBeGreaterThan(NOW.getTime());
-  });
-
-  it("owes nothing yet, and its final session owes no creation from anybody", () => {
-    // Nobody has published anything and nothing is owed, because a session that
-    // has not happened cannot be behind on anything — and with nobody marked
-    // present on it yet, there is nobody the block would list.
-    const obligation = obligationFor(fixture);
-    expect(obligation!.withCreations.size).toBe(0);
-    const final = fixture.entries.find(
-      (entry) => entry.id === obligation!.finalEntryId,
-    )!;
-    expect(entryCompleteness(final, fixture.feedRoster, obligation)).toBeNull();
-    if (final.kind !== "future") throw new Error("The camp's run has ended.");
-    expect(
-      fixture.feedRoster.filter((gamer) => isOwedCreationOnEntry(final, gamer)),
-    ).toEqual([]);
+    expect(flagged).toEqual(["owed"]);
   });
 });
 

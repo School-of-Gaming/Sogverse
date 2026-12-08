@@ -977,7 +977,7 @@
       "voiceJoinInstructionsHint": "Miten perheet liittyvät kerroille, tällä kielellä kirjoitettuna. Julkinen: kuka tahansa voi lukea ohjeet, myös kirjautumattomat vierailijat.",
       "topicHint": "Mistä tuotteessa on kyse. Perheet näkevät tämän Aihe-suodattimena kaupassa ja tuotesivun tietokortissa.",
       "materialUrlHint": "Valinnainen. Vain Geduille — perheet eivät näe tätä.",
-      "requiresGamerCreationsHint": "Tuotteille, joilta sopimus sitä vaatii. Viimeinen kerta pysyy huomiota vaativana, kunnes jokaiselta ryhmän pelaajalta on kirjattu teos. Perheille ei näy mitään eroa.",
+      "requiresGamerCreationsHint": "Tuotteille, joilta sopimus sitä vaatii. Viimeinen kerta pysyy huomiota vaativana, kunnes jokaiselta sillä kerralla paikalla olleeksi merkityltä pelaajalta on kirjattu teos. Perheille ei näy mitään eroa.",
       "seatAudienceHint": "Valitse vähintään yksi. Molempien valitseminen tarkoittaa toimintaa, johon vanhempi ja pelaaja osallistuvat yhdessä — kaupassa se näkyy merkinnällä ”Perheille”.",
       "forGamersHint": "Vanhempi ilmoittaa pelaajan, ja pelaaja ottaa paikan. Vaatii ala- ja yläikärajan.",
       "forParentsHint": "Vanhempi ottaa paikan itselleen ja osallistuu toimintaan. Ei ikärajoja – ikä koskee lapsia, ei aikuisia.",
