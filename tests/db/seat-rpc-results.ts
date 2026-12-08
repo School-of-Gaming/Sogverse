@@ -120,6 +120,29 @@ export const leaveResult = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("left"), waitlist_entry_id: uuid, product_id: uuid }),
 ]);
 
+/** admin_switch_club's answer: the seat it ended and the one it started. */
+export const switchedClub = z.object({
+  source_seat_id: uuid,
+  target_seat_id: uuid,
+  target_enrollment_id: uuid,
+  source_product_id: uuid,
+  target_product_id: uuid,
+  group_id: uuid.nullable(),
+  stripe_subscription_id: z.string(),
+});
+
+/** admin_move_seat's answer: the seat it ended and the one it started. */
+export const movedSeat = z.object({
+  source_seat_id: uuid,
+  target_seat_id: uuid,
+  target_enrollment_id: uuid,
+  source_product_id: uuid,
+  target_product_id: uuid,
+  group_id: uuid.nullable(),
+  customer_id: uuid,
+  participant_id: uuid,
+});
+
 export const cancelResult = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("not_found") }),
   z.object({ kind: z.literal("not_active") }),

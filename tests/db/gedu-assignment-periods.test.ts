@@ -291,14 +291,14 @@ describe("gedu assignment periods", () => {
 
       const ended = await admin
         .from("gedu_group_assignments")
-        .update({ ended_at: "2002-01-01T00:00:00Z" })
+        .update({ ended_at: "2002-01-01T00:00:00Z", end_cause: "unassigned" })
         .eq("group_id", GROUP_1)
         .eq("gedu_id", GEDU);
       expect(ended.error).toBeNull();
 
       const reEnded = await admin
         .from("gedu_group_assignments")
-        .update({ ended_at: "2003-01-01T00:00:00Z" })
+        .update({ ended_at: "2003-01-01T00:00:00Z", end_cause: "unassigned" })
         .eq("group_id", GROUP_1)
         .eq("gedu_id", GEDU);
       expect(reEnded.error?.message).toMatch(/ends once/);
@@ -423,6 +423,54 @@ describe("gedu assignment periods", () => {
       const periods = await periodsOf(GEDU);
       expect(periods).toEqual([
         expect.objectContaining({ group_id: newGroup, role: "assistant", ended_at: null }),
+      ]);
+    });
+
+    it("records why each period started and ended, and the admin who acted", async () => {
+      await seedAssignment(admin, { groupId: GROUP_1, geduId: GEDU, productId: PRODUCT });
+
+      await apply({
+        p_gedu_assignments_added: [{ groupId: GROUP_1, geduId: GEDU, role: "assistant" }],
+      });
+      await apply({ p_gedu_assignments_removed: [{ groupId: GROUP_1, geduId: GEDU }] });
+      await apply({
+        p_gedu_assignments_added: [{ groupId: GROUP_2, geduId: GEDU, role: "primary" }],
+      });
+
+      const { data, error } = await admin
+        .from("gedu_group_assignments")
+        .select("group_id, role, start_cause, started_by, end_cause, ended_by")
+        .eq("product_id", PRODUCT)
+        .eq("gedu_id", GEDU)
+        .order("started_at");
+      expect(error).toBeNull();
+      expect(data).toEqual([
+        // The seeded period, ended by the role change.
+        {
+          group_id: GROUP_1,
+          role: "primary",
+          start_cause: "assigned",
+          started_by: null,
+          end_cause: "role_changed",
+          ended_by: TEST_IDS.ADMIN,
+        },
+        // The role change's period, ended by the removal.
+        {
+          group_id: GROUP_1,
+          role: "assistant",
+          start_cause: "role_changed",
+          started_by: TEST_IDS.ADMIN,
+          end_cause: "unassigned",
+          ended_by: TEST_IDS.ADMIN,
+        },
+        {
+          group_id: GROUP_2,
+          role: "primary",
+          start_cause: "assigned",
+          started_by: TEST_IDS.ADMIN,
+          end_cause: null,
+          ended_by: null,
+        },
       ]);
     });
 

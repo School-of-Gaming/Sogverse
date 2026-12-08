@@ -57,7 +57,7 @@ BEGIN
     RETURN jsonb_build_object('kind', 'noop');
   END IF;
 
-  IF v_seat.ended_at IS NOT NULL THEN
+  IF NOT public.is_held_seat(v_seat.ended_at) THEN
     RAISE EXCEPTION 'only a seat held now can be moved to the waitlist (seat % ended: %)',
       p_seat_id, v_seat.end_cause
       USING ERRCODE = 'check_violation';

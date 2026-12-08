@@ -290,7 +290,7 @@ describe("bookings", () => {
 
       await pendingBooking(PAID_CAMP);
 
-      const { data: seats, error } = await admin.rpc("count_live_seats", {
+      const { data: seats, error } = await admin.rpc("count_held_seats", {
         p_product_id: PAID_CAMP,
       });
       expect(error).toBeNull();

@@ -24,6 +24,7 @@ import {
   seatFixture,
 } from "./product-helpers";
 import { seedAssignment } from "./assignment-helpers";
+import { demoted } from "./seat-rpc-results";
 
 /**
  * A product's AUDIENCE, and the seat a parent may take on their own account.
@@ -658,14 +659,25 @@ describe("product audience", () => {
     });
 
     it("carries the parent email on the unassigned and waitlist arms too", async () => {
-      const moveSeats = (
-        patch: Database["public"]["Tables"]["participations"]["Update"],
-      ) =>
-        admin
-          .from("participations")
-          .update(patch)
+      /** The two roster seats open now. */
+      const rosterSeatIds = async () => {
+        const { data, error } = await admin
+          .from("seats")
+          .select("id")
           .eq("product_id", PRODUCT_ROSTER)
-          .in("participant_id", [TEST_IDS.CUSTOMER, TEST_IDS.GAMER]);
+          .in("participant_id", [TEST_IDS.CUSTOMER, TEST_IDS.GAMER])
+          .is("ended_at", null);
+        expect(error).toBeNull();
+        return (data ?? []).map((row) => row.id);
+      };
+      /** Moves both roster seats through the groups panel's writer. */
+      const placeSeats = async (toGroupId: string | null) => {
+        const { error } = await adminAuth.rpc("apply_group_changes", {
+          p_product_id: PRODUCT_ROSTER,
+          p_seat_moves: (await rosterSeatIds()).map((seatId) => ({ seatId, toGroupId })),
+        });
+        expect(error).toBeNull();
+      };
       const snapshot = async () => {
         const { data, error } = await adminAuth.rpc(
           "get_product_groups_with_details",
@@ -684,24 +696,32 @@ describe("product audience", () => {
         expect(child?.parent_email).toBe(TEST_CREDENTIALS.CUSTOMER.email);
       };
 
+      const entryIds: string[] = [];
       try {
-        expect((await moveSeats({ group_id: null })).error).toBeNull();
+        expect(await rosterSeatIds()).toHaveLength(2);
+        await placeSeats(null);
         expectContacts((await snapshot()).unassigned);
 
-        const { error } = await moveSeats({
-          status: "waitlisted",
-          waitlisted_at: (await dbNow()).toISOString(),
-        });
-        expect(error).toBeNull();
+        for (const seatId of await rosterSeatIds()) {
+          const { data, error } = await adminAuth.rpc("demote_to_waitlist", {
+            p_seat_id: seatId,
+          });
+          expect(error).toBeNull();
+          entryIds.push(demoted.parse(data).waitlist_entry_id);
+        }
         expectContacts((await snapshot()).waitlist);
       } finally {
-        // Back into the group for the blocks that follow.
-        const restored = await moveSeats({
-          status: "active",
-          waitlisted_at: null,
-          group_id: GROUP_ROSTER,
-        });
-        expect(restored.error).toBeNull();
+        // Back into the group for the blocks that follow: a promotion starts a
+        // seat in the participant's enrollment, placed in the group, and a
+        // seat never demoted is moved back.
+        for (const entryId of entryIds) {
+          const { error } = await adminAuth.rpc("promote_from_waitlist", {
+            p_waitlist_entry_id: entryId,
+            p_group_id: GROUP_ROSTER,
+          });
+          expect(error).toBeNull();
+        }
+        await placeSeats(GROUP_ROSTER);
       }
     });
 

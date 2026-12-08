@@ -4925,22 +4925,11 @@ export type Database = {
         Args: { p_participant_id: string; p_product_id: string }
         Returns: Json
       }
-      admin_move_participation: {
-        Args: {
-          p_expected_source_product_id: string
-          p_expected_stripe_price_id: string
-          p_group_id?: string
-          p_participation_id: string
-          p_stripe_price_id: string
-          p_target_product_id: string
-        }
-        Returns: Json
-      }
-      admin_move_unsubscribed_participation: {
+      admin_move_seat: {
         Args: {
           p_expected_source_product_id: string
           p_group_id?: string
-          p_participation_id: string
+          p_seat_id: string
           p_target_product_id: string
         }
         Returns: Json
@@ -4967,15 +4956,26 @@ export type Database = {
         }
         Returns: undefined
       }
+      admin_switch_club: {
+        Args: {
+          p_expected_source_product_id: string
+          p_expected_stripe_price_id: string
+          p_group_id?: string
+          p_seat_id: string
+          p_stripe_price_id: string
+          p_target_product_id: string
+        }
+        Returns: Json
+      }
       apply_group_changes: {
         Args: {
           p_added_groups?: Json
           p_deleted_group_ids?: string[]
           p_gedu_assignments_added?: Json
           p_gedu_assignments_removed?: Json
-          p_participation_moves?: Json
           p_product_id: string
           p_renamed_groups?: Json
+          p_seat_moves?: Json
           p_trainees_added?: Json
           p_trainees_removed?: Json
         }
@@ -5123,7 +5123,7 @@ export type Database = {
         }
         Returns: undefined
       }
-      count_live_seats: { Args: { p_product_id: string }; Returns: number }
+      count_held_seats: { Args: { p_product_id: string }; Returns: number }
       create_booking: {
         Args: {
           p_consented_documents?: string[]
@@ -5886,6 +5886,7 @@ export type Database = {
         Args: { p_channel_id: string }
         Returns: boolean
       }
+      is_held_seat: { Args: { p_ended_at: string }; Returns: boolean }
       is_live_seat: {
         Args: { p_ended_at: string; p_started_at: string }
         Returns: boolean

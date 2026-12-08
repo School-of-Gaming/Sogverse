@@ -74,13 +74,13 @@ BEGIN
     );
   END IF;
 
-  -- A seat that has not ended, as the gate in create_booking reads it: a seat
+  -- A seat that holds its place, as the gate in create_booking reads it: a seat
   -- started while this call queued on the lock counts.
   SELECT s.id INTO v_seat_id
     FROM public.seats s
    WHERE s.product_id = p_product_id
      AND s.participant_id = p_participant_id
-     AND (s.ended_at IS NULL OR s.ended_at > now());
+     AND public.is_held_seat(s.ended_at);
   IF FOUND THEN
     -- Already holds a seat — not on the waitlist.
     RETURN jsonb_build_object(

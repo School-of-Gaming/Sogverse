@@ -268,13 +268,13 @@ const ROLE_GATED_RPCS: Record<string, RoleGatedRpc> = {
   admin_remove_seat: { permittedRoles: ["admin"] },
   admin_remove_waitlist_entry: { permittedRoles: ["admin"] },
   // The database half of the admin club switch. Past the admin guard,
-  // an all-NULL call hits "no such participation" — an error, but not 42501 —
+  // an all-NULL call hits "no such seat" — an error, but not 42501 —
   // so the positive half of the matrix is assertable here with no fixture,
-  // exactly as it is for the two RPCs above.
-  admin_move_participation: { permittedRoles: ["admin"] },
+  // exactly as it is for the RPCs above.
+  admin_switch_club: { permittedRoles: ["admin"] },
   // Its sibling for a seat with nothing to bill, the same shape: past the
-  // admin guard an all-NULL call hits "no such participation".
-  admin_move_unsubscribed_participation: { permittedRoles: ["admin"] },
+  // admin guard an all-NULL call hits "no such seat".
+  admin_move_seat: { permittedRoles: ["admin"] },
 
   // --- the admin half of session substitutions -----------------------------
   //

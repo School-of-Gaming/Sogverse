@@ -20,7 +20,7 @@ CREATE TABLE public.waitlist_entries (
 -- Name: TABLE waitlist_entries; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON TABLE public.waitlist_entries IS 'A place in a product''s waitlist: a participant waiting for a seat, holding none. The line is ordered by waitlisted_at, then id. An entry is deleted when it leaves the line — the family leaves or declines an offer, an admin promotes or removes it, the family accepts an offer, or the waitlist is turned off — and its history goes with it. A demoted seat ends and files an entry in its place. One entry per (product, participant), and none while the participant holds a seat on the product that is live or not yet ended (validate_waitlist_entry_has_no_seat, with its twin on seats).';
+COMMENT ON TABLE public.waitlist_entries IS 'A place in a product''s waitlist: a participant waiting for a seat, holding none. The line is ordered by waitlisted_at, then id. An entry is deleted when it leaves the line — the family leaves or declines an offer, an admin promotes or removes it, the family accepts an offer, or the waitlist is turned off — and its history goes with it. A demoted seat ends and files an entry in its place. One entry per (product, participant), and none while the participant holds a seat on the product that holds its place (validate_waitlist_entry_has_no_seat, with its twin on seats).';
 
 
 --

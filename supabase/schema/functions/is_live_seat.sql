@@ -14,7 +14,7 @@ $$;
 -- Name: FUNCTION is_live_seat(p_started_at timestamp with time zone, p_ended_at timestamp with time zone); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.is_live_seat(p_started_at timestamp with time zone, p_ended_at timestamp with time zone) IS 'Whether a seat with this period is held now: started at or before now() and not yet ended. The one definition of "held now" — a reader meaning who is in the club asks this rather than restating it, and never reads ended_at IS NULL alone, since a period may start or end at an instant still in the future. now() is the transaction''s start, so a seat started at clock_timestamp() inside the same transaction is not yet live to it.';
+COMMENT ON FUNCTION public.is_live_seat(p_started_at timestamp with time zone, p_ended_at timestamp with time zone) IS 'Whether a seat with this period is live now: started at or before now() and not yet ended. The question readers ask — rosters, access, who is in the club now — rather than restating it, and never ended_at IS NULL alone, since a period may start or end at an instant still in the future. now() is the transaction''s start, so a writer holding the product lock does not ask it: a seat another writer started while it queued is not yet live to it. Capacity and the writers'' gates ask is_held_seat, whether a seat holds its place.';
 
 
 --

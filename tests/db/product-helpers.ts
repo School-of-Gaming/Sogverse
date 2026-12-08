@@ -151,7 +151,7 @@ import { callServiceRoleRpcRaw, dbNow, dbTime } from "./helpers";
  *                  product id, backing the case that the ask-set writer refuses
  *                  an unknown product even on a call that clears; declared here
  *                  for the same reason 6ee and 6ff are)
- *   6d0-6d4, 6df   admin-move-participation.test.ts (two PAID consumer clubs
+ *   6d0-6d4, 6df   admin-switch-club.test.ts (two PAID consumer clubs
  *                  6d0 and 6d1 — the switch needs a source and a target, and
  *                  the pair is also what the opposite-directions deadlock case
  *                  moves between — plus a FREE club 6d2, the no-charge target
@@ -164,7 +164,7 @@ import { callServiceRoleRpcRaw, dbNow, dbTime } from "./helpers";
  *                  a group id that must NEVER exist, backing the case that an
  *                  unknown group is refused exactly as a foreign one is —
  *                  declared here for the same reason 6ee and 6ff are)
- *   6e0-6e7        admin-move-unsubscribed-participation.test.ts (five
+ *   6e0-6e7        admin-move-seat.test.ts (five
  *                  products: 6e0 the free source open to gamers and parents,
  *                  6e1 a free target with one group and required consents, 6e2
  *                  a paid camp with one group, 6e3 the refused subscription
