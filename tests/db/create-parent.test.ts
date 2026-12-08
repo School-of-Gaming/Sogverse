@@ -12,6 +12,7 @@ import {
   patchRaw,
   uniqueSuffix,
 } from "./helpers";
+import { authUserHoldingEmail } from "@/lib/auth-rows.contracts";
 import { TEST_IDS, TEST_CREDENTIALS } from "./constants";
 
 /** A uuid no auth user can hold: its version nibble is 0. */
@@ -450,7 +451,7 @@ describe("the auth row a sign-up builds on", () => {
         p_email: TEST_CREDENTIALS.CUSTOMER.email.toUpperCase(),
       });
       expect(error).toBeNull();
-      expect(data).toBe(TEST_IDS.CUSTOMER);
+      expect(authUserHoldingEmail.parse(data)).toBe(TEST_IDS.CUSTOMER);
     });
 
     it.each([
@@ -459,7 +460,7 @@ describe("the auth row a sign-up builds on", () => {
     ])("finds %s with no profile", async (_label, userId, email) => {
       const { data, error } = await admin.rpc("auth_user_for_email", { p_email: email });
       expect(error).toBeNull();
-      expect(data).toBe(userId);
+      expect(authUserHoldingEmail.parse(data)).toBe(userId);
     });
 
     it("answers NULL for an address nobody holds", async () => {
@@ -467,7 +468,7 @@ describe("the auth row a sign-up builds on", () => {
         p_email: `nobody-${uniqueSuffix()}@test.local`,
       });
       expect(error).toBeNull();
-      expect(data).toBeNull();
+      expect(authUserHoldingEmail.parse(data)).toBeNull();
     });
   });
 
