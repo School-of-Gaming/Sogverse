@@ -18,7 +18,7 @@ export const productKeys = {
   adminListFacets: () => [...productKeys.lists(), "admin-facets"] as const,
   // Sort the types so the key is order-independent — callers passing the same
   // set in a different order hit the same cache entry (matches countsByProducts
-  // in participations.queries.ts).
+  // in enrollments.keys.ts).
   visibleByTypes: (types: ProductType[]) =>
     [...productKeys.lists(), "visible", { types: [...types].sort() }] as const,
   detail: (id: string | undefined) =>

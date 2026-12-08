@@ -97,24 +97,37 @@ describe("why parents cancelled", () => {
 });
 
 describe("what became of a place", () => {
+  const NOW = new Date("2026-12-01T12:00:00Z");
+  const live = { ended_at: null, end_cause: null };
+
   it("is ended once its seat has, whatever its subscription says", () => {
     expect(
-      leavingPlace({ status: "ended", ended_at: "2026-11-08T12:00:00Z" }, { status: "cancelled", current_period_end: null }),
+      leavingPlace(
+        { ended_at: "2026-11-08T12:00:00Z", end_cause: "parent_left" },
+        { status: "cancelled", current_period_end: null },
+        NOW,
+      ),
     ).toEqual({ kind: "ended", at: "2026-11-08T12:00:00Z" });
   });
 
   it("is ending while its subscription is cancelling, on the date it runs to", () => {
     expect(
-      leavingPlace({ status: "active", ended_at: null }, { status: "canceling", current_period_end: "2026-12-18T09:00:00Z" }),
+      leavingPlace(live, { status: "canceling", current_period_end: "2026-12-18T09:00:00Z" }, NOW),
     ).toEqual({ kind: "ending", at: "2026-12-18T09:00:00Z" });
   });
 
   it("is still held when the parent backed out, or there was no subscription to cancel", () => {
-    expect(leavingPlace({ status: "active", ended_at: null }, { status: "active", current_period_end: null })).toEqual({ kind: "held" });
-    expect(leavingPlace({ status: "active", ended_at: null }, null)).toEqual({ kind: "held" });
+    expect(leavingPlace(live, { status: "active", current_period_end: null }, NOW)).toEqual({ kind: "held" });
+    expect(leavingPlace(live, null, NOW)).toEqual({ kind: "held" });
   });
 
   it("is on the waitlist when an admin has moved it there", () => {
-    expect(leavingPlace({ status: "waitlisted", ended_at: null }, null)).toEqual({ kind: "waitlisted" });
+    expect(
+      leavingPlace(
+        { ended_at: "2026-11-08T12:00:00Z", end_cause: "demoted_to_waitlist" },
+        null,
+        NOW,
+      ),
+    ).toEqual({ kind: "waitlisted" });
   });
 });

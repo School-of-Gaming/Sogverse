@@ -9,8 +9,8 @@ import { z } from "zod";
  * artifact of how the old billing system modelled customers). So the caller
  * names its target, and the route authorizes that the target is theirs:
  *
- *  - `participationId` — "the subscription behind this club, for this child".
- *    Sent by the payment-problem badge, which knows which enrolment is failing
+ *  - `seatId` — "the subscription behind this club, for this child". Sent by
+ *    the payment-problem badge, which knows which seat's subscription is failing
  *    but nothing about Stripe. The route resolves the subscription's customer,
  *    and reads the intent as "this card failed", so it lands the parent on the
  *    portal's payment-method-update flow.
@@ -24,7 +24,7 @@ import { z } from "zod";
  * family's billing data.
  */
 export const billingPortalBody = z.object({
-  participationId: z.string().uuid().optional(),
+  seatId: z.string().uuid().optional(),
   stripeCustomerId: z.string().min(1).optional(),
 });
 

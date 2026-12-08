@@ -10,7 +10,7 @@ import {
   insertPaidBooking,
   seatFixture,
 } from "./product-helpers";
-import { waitlistPositionResult } from "@/services/participations/participations.contracts";
+import { waitlistPositionResult } from "@/services/enrollments/enrollments.contracts";
 import { productGroupsSnapshot } from "@/services/groups/groups.contracts";
 import {
   bookedSeat,

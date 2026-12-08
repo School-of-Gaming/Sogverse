@@ -110,15 +110,15 @@ const FULL: KlaviyoParentSnapshot = {
     registration_marketing_consent: true,
   },
   gamers: [{ birth_year: 2016, gender: "boy", minecraft: true, roblox: false }],
-  participations: [
-    { id: "p1", status: "active", product: CLUB },
-    { id: "p2", status: "active", product: CAMP },
-    { id: "p3", status: "waitlisted", product: EVENT },
-    { id: "p4", status: "active", product: MUNICIPAL },
+  seats: [
+    { id: "p1", enrollment_id: "e1", product: CLUB },
+    { id: "p2", enrollment_id: "e2", product: CAMP },
+    { id: "p4", enrollment_id: "e4", product: MUNICIPAL },
   ],
+  waitlist_entries: [{ id: "w3", product: EVENT }],
   subscriptions: [
     // 23:30 UTC is already the next day in Helsinki.
-    { participation_id: "p1", current_period_end: "2026-11-02T23:30:00+00:00" },
+    { seat_id: "p1", current_period_end: "2026-11-02T23:30:00+00:00" },
   ],
   payments: {
     first_at: "2026-05-02T10:00:00+00:00",
@@ -141,7 +141,8 @@ const EMPTY: KlaviyoParentSnapshot = {
     registration_marketing_consent: null,
   },
   gamers: [],
-  participations: [],
+  seats: [],
+  waitlist_entries: [],
   subscriptions: [],
   payments: { first_at: null, last_at: null, lifetime_cents: {} },
 };
@@ -237,7 +238,7 @@ describe("the profile", () => {
   it("is paid until an event without an end date's first day", () => {
     const { properties } = klaviyoProfileFor({
       ...FULL,
-      participations: [{ id: "p3", status: "active", product: EVENT }],
+      seats: [{ id: "p3", enrollment_id: "e3", product: EVENT }],
     });
     expect(properties.sog_paid_until).toBe("2026-12-12");
   });
@@ -245,7 +246,7 @@ describe("the profile", () => {
   it("is paid until nothing on free seats alone", () => {
     const { properties } = klaviyoProfileFor({
       ...FULL,
-      participations: [{ id: "p3", status: "active", product: { ...EVENT, billing_mode: "free" } }],
+      seats: [{ id: "p3", enrollment_id: "e3", product: { ...EVENT, billing_mode: "free" } }],
     });
     expect(properties.sog_paid_until).toBeNull();
     expect(properties.sog_product_types).toEqual(["event"]);
@@ -298,30 +299,20 @@ describe("the lists", () => {
     expect(
       klaviyoListsFor({
         ...FULL,
-        participations: [
-          { id: "p1", status: "active", product: { ...CLUB, billing_mode: "free" } },
-          { id: "p3", status: "active", product: { ...EVENT, billing_mode: "free" } },
+        seats: [
+          { id: "p1", enrollment_id: "e1", product: { ...CLUB, billing_mode: "free" } },
+          { id: "p3", enrollment_id: "e3", product: { ...EVENT, billing_mode: "free" } },
         ],
       }),
     ).toEqual(["account", "club", "event"]);
   });
 
-  it("does not count a waitlisted seat", () => {
+  it("does not count a place in a waitlist", () => {
     expect(
       klaviyoListsFor({
         ...FULL,
-        participations: [{ id: "p2", status: "waitlisted", product: CAMP }],
-      }),
-    ).toEqual(["account"]);
-  });
-
-  it("does not count a seat that has ended", () => {
-    // The snapshot leaves ended seats out; were one to arrive, it is not a
-    // seat held now.
-    expect(
-      klaviyoListsFor({
-        ...FULL,
-        participations: [{ id: "p2", status: "ended", product: CAMP }],
+        seats: [],
+        waitlist_entries: [{ id: "w2", product: CAMP }],
       }),
     ).toEqual(["account"]);
   });
@@ -628,14 +619,20 @@ describe("the events", () => {
     expect(ADDRESS_CHANGE_CUSTOM_SOURCE).toBe("Sogverse address change");
   });
 
-  it("reads a cancellation's reason as an end reason or a move, and nothing else", () => {
+  it("reads a cancellation's reason as an end cause or a move, and nothing else", () => {
     const cancelled = rows.find((row) => row.kind === "cancelled");
     if (cancelled === undefined) throw new Error("fixture has no cancelled row");
     const withReason = (reason: string) => ({
       ...cancelled,
       properties: { ...cancelled.properties, reason },
     });
-    for (const reason of ["subscription_cancelled", "admin_removed", "moved"]) {
+    for (const reason of [
+      "subscription_cancelled",
+      "admin_removed",
+      "parent_left",
+      "demoted_to_waitlist",
+      "moved",
+    ]) {
       const row = klaviyoEventRow.parse(withReason(reason));
       expect(klaviyoEventFor(row, FULL)).toMatchObject({
         metric: "SV Cancelled",
@@ -643,6 +640,8 @@ describe("the events", () => {
       });
     }
     expect(klaviyoEventRow.safeParse(withReason("expired")).success).toBe(false);
+    // A switch and a move both go out as `moved`; their own causes never do.
+    expect(klaviyoEventRow.safeParse(withReason("club_switched")).success).toBe(false);
   });
 
   it("never sends the waitlist join's answer as an event property", () => {

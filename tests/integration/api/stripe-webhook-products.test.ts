@@ -45,7 +45,8 @@ vi.mock("@/lib/supabase/admin", () => ({
 
 // --- Fixtures ---
 
-const PARTICIPATION_ID = "11111111-1111-1111-1111-111111111111";
+const ENROLLMENT_ID = "abababab-abab-4bab-8bab-abababababab";
+const SEAT_ID = "11111111-1111-1111-1111-111111111111";
 const SESSION_ID = "cs_test_session_1";
 const PRODUCT_ID = "22222222-2222-2222-2222-222222222222";
 const GAMER_ID = "33333333-3333-3333-3333-333333333333";
@@ -118,16 +119,15 @@ function bookingFacts(purchaseShape: string) {
 /** `confirm_booking`'s answer for a seat this Session bought. */
 function settled(
   purchaseShape = "single_payment",
-  overrides: { idempotent?: boolean; participationId?: string | null } = {},
+  overrides: { idempotent?: boolean; seatId?: string | null } = {},
 ) {
+  const seatId = overrides.seatId === undefined ? SEAT_ID : overrides.seatId;
   return {
     data: {
       kind: "settled",
       ...bookingFacts(purchaseShape),
-      participation_id:
-        overrides.participationId === undefined
-          ? PARTICIPATION_ID
-          : overrides.participationId,
+      seat_id: seatId,
+      enrollment_id: seatId === null ? null : ENROLLMENT_ID,
       idempotent: overrides.idempotent ?? false,
     },
     error: null,
@@ -137,14 +137,14 @@ function settled(
 /** `confirm_booking`'s answer for a payment refused because the seat was already held. */
 function duplicate(
   purchaseShape = "single_payment",
-  existingParticipationId: string | null = PARTICIPATION_ID,
+  existingSeatId: string | null = SEAT_ID,
 ) {
   return {
     data: {
       kind: "duplicate_payment",
       ...bookingFacts(purchaseShape),
-      existing_participation_id: existingParticipationId,
-      existing_status: existingParticipationId === null ? null : "active",
+      existing_seat_id: existingSeatId,
+      existing_waitlist_entry_id: null,
     },
     error: null,
   };
@@ -349,7 +349,7 @@ function mockAdmin(opts: AdminMockOptions = {}) {
               ),
           }),
         }),
-        // One per-participation row per subscription; the route inserts and
+        // One row per subscribed seat; the route inserts and
         // swallows 23505 on replay. On a forced insert error, don't capture the
         // row — mirrors a real failed write so tests can assert neither the
         // payment row nor the processed mark was reached.
@@ -462,8 +462,8 @@ function mockAdmin(opts: AdminMockOptions = {}) {
         }),
       };
     }
-    // `participations` deliberately has no entry: the handler reaches that
-    // table only through confirm_booking, never with a direct write.
+    // `seats` deliberately has no entry: the handler reaches that table only
+    // through confirm_booking and end_seat, never with a direct read or write.
     // A table appearing here that shouldn't should fail loudly.
     throw new Error(`Unexpected table in admin mock: ${table}`);
   });
@@ -499,7 +499,7 @@ describe("POST /api/webhooks/stripe/products", () => {
   });
 
   describe("checkout.session.completed — happy path", () => {
-    it("creates the participation and writes a payments row for a single_payment", async () => {
+    it("starts the seat and writes a payments row for a single_payment", async () => {
       mockConstructEvent.mockReturnValue(createCompletedEvent());
       const inserts = mockAdmin();
       mockAdminRpc.mockResolvedValue(settled());
@@ -518,7 +518,7 @@ describe("POST /api/webhooks/stripe/products", () => {
         amount_cents: 10000,
         currency: "eur",
         purpose: "single_payment",
-        participation_id: PARTICIPATION_ID,
+        seat_id: SEAT_ID,
         product_id: PRODUCT_ID,
         stripe_payment_intent_id: "pi_test_1",
       });
@@ -535,11 +535,11 @@ describe("POST /api/webhooks/stripe/products", () => {
       expect(inserts.payments[0].metadata).toMatchObject({
         gamerId: GAMER_ID,
         productId: PRODUCT_ID,
-        participationId: PARTICIPATION_ID,
+        participationId: SEAT_ID,
       });
     });
 
-    it("writes a per-participation family_subscriptions row on subscription completion", async () => {
+    it("writes the seat's family_subscriptions row on subscription completion", async () => {
       mockConstructEvent.mockReturnValue(
         createCompletedEvent({
           paymentIntent: null,
@@ -567,12 +567,12 @@ describe("POST /api/webhooks/stripe/products", () => {
       const res = await POST(createWebhookRequest());
       expect(res.status).toBe(200);
 
-      // One sub row, keyed to the participation, with the Price snapshot. There
+      // One sub row, keyed to the seat, with the Price snapshot. There
       // is no separate item join row anymore — the sub IS the (gamer, club) link.
       expect(inserts.family_subscriptions).toHaveLength(1);
       expect(inserts.family_subscriptions[0]).toMatchObject({
         customer_id: CUSTOMER_ID,
-        participation_id: PARTICIPATION_ID,
+        seat_id: SEAT_ID,
         stripe_subscription_id: "sub_new_1",
         stripe_price_id: "price_test_1",
         currency: "eur",
@@ -588,7 +588,7 @@ describe("POST /api/webhooks/stripe/products", () => {
    * prorations, so the Checkout Session totals zero and Stripe reports
    * `payment_status: "no_payment_required"`. The handler used to require
    * `"paid"` and returned 200 having created nothing — a silent failure that
-   * would have made the whole feature produce no participations at all. The
+   * would have made the whole feature produce no seats at all. The
    * widening is keyed on the session's **mode**, not on any deferral marker, so
    * it also covers a 100%-off promotion code on a club starting today.
    */
@@ -621,7 +621,7 @@ describe("POST /api/webhooks/stripe/products", () => {
       });
     }
 
-    it("creates the participation and the subscription row", async () => {
+    it("starts the seat and writes the subscription row", async () => {
       zeroDueSubscription("subscription");
       const inserts = mockAdmin();
 
@@ -634,7 +634,7 @@ describe("POST /api/webhooks/stripe/products", () => {
       });
       expect(inserts.family_subscriptions).toHaveLength(1);
       expect(inserts.family_subscriptions[0]).toMatchObject({
-        participation_id: PARTICIPATION_ID,
+        seat_id: SEAT_ID,
         stripe_subscription_id: "sub_deferred_1",
         // `active` from purchase, not `trialing`: an anchored subscription is
         // live, the seat is held, and the sessions show.
@@ -807,11 +807,11 @@ describe("POST /api/webhooks/stripe/products", () => {
   });
 
   describe("checkout.session.completed — duplicate_payment", () => {
-    const EXISTING_PARTICIPATION_ID = "55555555-5555-5555-5555-555555555555";
+    const EXISTING_SEAT_ID = "55555555-5555-5555-5555-555555555555";
 
     function duplicatePayment(purchaseShape = "single_payment") {
       mockAdminRpc.mockResolvedValue(
-        duplicate(purchaseShape, EXISTING_PARTICIPATION_ID),
+        duplicate(purchaseShape, EXISTING_SEAT_ID),
       );
     }
 
@@ -830,7 +830,8 @@ describe("POST /api/webhooks/stripe/products", () => {
       expect(errorSpy).toHaveBeenCalledWith(
         expect.stringContaining("duplicate payment detected"),
         expect.objectContaining({
-          existingParticipationId: EXISTING_PARTICIPATION_ID,
+          existingSeatId: EXISTING_SEAT_ID,
+          existingWaitlistEntryId: null,
           eventId: "evt_completed_2",
           customerId: CUSTOMER_ID,
           participantId: GAMER_ID,
@@ -847,11 +848,11 @@ describe("POST /api/webhooks/stripe/products", () => {
         stripe_payment_intent_id: "pi_dup_1",
         customer_id: CUSTOMER_ID,
         // It bought no seat; the one already held is in the metadata.
-        participation_id: null,
+        seat_id: null,
         product_id: PRODUCT_ID,
       });
       expect(inserts.payments[0].metadata).toMatchObject({
-        existingParticipationId: EXISTING_PARTICIPATION_ID,
+        existingParticipationId: EXISTING_SEAT_ID,
       });
 
       // One-off charge: nothing recurring to stop, so no Stripe call. The
@@ -1011,11 +1012,16 @@ describe("POST /api/webhooks/stripe/products", () => {
       };
     }
 
-    it("ends the seat via end_participation when we own the sub", async () => {
+    it("ends the seat via end_seat when we own the sub", async () => {
       mockConstructEvent.mockReturnValue(createDeletedEvent("sub_live_1"));
-      mockAdmin({ famSubRow: { participation_id: PARTICIPATION_ID } });
+      mockAdmin({ famSubRow: { seat_id: SEAT_ID } });
       mockAdminRpc.mockResolvedValue({
-        data: { kind: "cancelled" },
+        data: {
+          kind: "cancelled",
+          product_id: PRODUCT_ID,
+          stripe_subscription_id: "sub_live_1",
+          reason: "subscription_cancelled",
+        },
         error: null,
       });
 
@@ -1024,17 +1030,17 @@ describe("POST /api/webhooks/stripe/products", () => {
 
       // Stripe already cancelled the sub — we only end the seat in our DB,
       // which keeps it and its family_subscriptions row.
-      expect(mockAdminRpc).toHaveBeenCalledWith("end_participation", {
-        p_participation_id: PARTICIPATION_ID,
-        p_reason: "subscription_cancelled",
+      expect(mockAdminRpc).toHaveBeenCalledWith("end_seat", {
+        p_seat_id: SEAT_ID,
+        p_cause: "subscription_cancelled",
       });
     });
 
     it("answers a replayed deletion with a clean 200 once the seat has ended", async () => {
       // The ended seat's row is still there, so the replay reaches the RPC
-      // again; end_participation answers noop for a seat already ended.
+      // again; end_seat answers noop for a seat already ended.
       mockConstructEvent.mockReturnValue(createDeletedEvent("sub_live_1"));
-      mockAdmin({ famSubRow: { participation_id: PARTICIPATION_ID } });
+      mockAdmin({ famSubRow: { seat_id: SEAT_ID } });
       mockAdminRpc.mockResolvedValue({ data: { kind: "noop" }, error: null });
 
       const res = await POST(createWebhookRequest());
@@ -1074,8 +1080,8 @@ describe("POST /api/webhooks/stripe/products", () => {
     // moment the endpoint's version moves — silently, with a 200.
     const RENEWAL_FAM_SUB = {
       customer_id: CUSTOMER_ID,
-      participation_id: PARTICIPATION_ID,
-      participations: { product_id: PRODUCT_ID },
+      seat_id: SEAT_ID,
+      seat: { product_id: PRODUCT_ID },
     };
 
     it("records the renewal payment when the subscription id is top-level", async () => {
@@ -1100,7 +1106,7 @@ describe("POST /api/webhooks/stripe/products", () => {
         currency: "eur",
         purpose: "subscription_invoice",
         // The seat the family-sub row names, and that seat's product now.
-        participation_id: PARTICIPATION_ID,
+        seat_id: SEAT_ID,
         product_id: PRODUCT_ID,
         stripe_invoice_id: "in_renewal_1",
         metadata: { stripeSubscriptionId: SUB_ID, billingReason: "subscription_cycle" },
@@ -1583,7 +1589,7 @@ describe("POST /api/webhooks/stripe/products", () => {
       // retry, the retry would read the same unmapped status and fail again
       // forever, and the subscription would be left with NO family_subscriptions
       // row: renewals drop in the invoice handler and a cancellation finds nothing
-      // to tear the participation down with. That is exactly the state the
+      // to end the seat by. That is exactly the state the
       // write-ordering in this handler exists to prevent, so an untranslated
       // status degrades instead: log it, store the safe corner of the vocabulary,
       // let the payment land, and leave a human a small correction rather than an
@@ -1767,7 +1773,7 @@ describe("POST /api/webhooks/stripe/products", () => {
     // The guard that matters. A redelivery whose first attempt died before
     // writing the payment row gets past the dedup check at the top of the
     // handler and calls the RPC again — which answers `settled` with the same
-    // participation id, distinguishable from the first answer only by this flag.
+    // seat id, distinguishable from the first answer only by this flag.
     it("sends nothing when the RPC reports it recognised its own earlier row", async () => {
       mockConstructEvent.mockReturnValue(createCompletedEvent());
       mockAdmin();
@@ -1866,7 +1872,7 @@ describe("POST /api/webhooks/stripe/products — the facts confirm_booking answe
     expect(inserts.family_subscriptions).toEqual([
       expect.objectContaining({
         customer_id: CUSTOMER_ID,
-        participation_id: PARTICIPATION_ID,
+        seat_id: SEAT_ID,
         stripe_subscription_id: SUB_ID,
         currency: "eur",
       }),
@@ -1876,13 +1882,13 @@ describe("POST /api/webhooks/stripe/products — the facts confirm_booking answe
         customer_id: CUSTOMER_ID,
         currency: "eur",
         purpose: "subscription_invoice",
-        participation_id: PARTICIPATION_ID,
+        seat_id: SEAT_ID,
         product_id: PRODUCT_ID,
         metadata: {
           gamerId: GAMER_ID,
           productId: PRODUCT_ID,
           purchaseShape: "subscription_monthly",
-          participationId: PARTICIPATION_ID,
+          participationId: SEAT_ID,
         },
       }),
     ]);
@@ -1917,7 +1923,7 @@ describe("POST /api/webhooks/stripe/products — the facts confirm_booking answe
         customer_id: CUSTOMER_ID,
         purpose: "reservation_duplicate",
         metadata: expect.objectContaining({
-          existingParticipationId: PARTICIPATION_ID,
+          existingParticipationId: SEAT_ID,
         }),
       }),
     ]);
@@ -1940,7 +1946,7 @@ describe("POST /api/webhooks/stripe/products — the facts confirm_booking answe
     const inserts = mockAdmin();
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
     mockAdminRpc.mockResolvedValueOnce(
-      settled("subscription_monthly", { participationId: null, idempotent: true }),
+      settled("subscription_monthly", { seatId: null, idempotent: true }),
     );
 
     const res = await POST(createWebhookRequest());
@@ -1952,7 +1958,7 @@ describe("POST /api/webhooks/stripe/products — the facts confirm_booking answe
     expect(inserts.payments).toEqual([
       expect.objectContaining({
         customer_id: CUSTOMER_ID,
-        participation_id: null,
+        seat_id: null,
         product_id: PRODUCT_ID,
         metadata: expect.objectContaining({ participationId: null }),
       }),

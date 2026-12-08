@@ -12,9 +12,9 @@ import {
   waitlistEntryFixture,
 } from "./product-helpers";
 import {
-  ParticipationsService,
+  EnrollmentsService,
   type SeatPayment,
-} from "@/services/participations/participations.service";
+} from "@/services/enrollments/enrollments.service";
 import { cancelResult } from "./seat-rpc-results";
 
 /**
@@ -482,8 +482,8 @@ describe("cancel_my_enrollment", () => {
     it.each(SHAPES)("$name", async ({ make, payment, kind }) => {
       const { seatId, enrollmentId } = await make();
 
-      const rows = await new ParticipationsService(customer).getMyUpcomingSessions("customer");
-      const row = rows.find((r) => r.participationId === seatId);
+      const rows = await new EnrollmentsService(customer).getMyEnrollments("customer");
+      const row = rows.find((r) => r.liveSeatId === seatId);
       expect(row?.seatPayment).toBe(payment);
 
       const res = await cancel(customer, enrollmentId);

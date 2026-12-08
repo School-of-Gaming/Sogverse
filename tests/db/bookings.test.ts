@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import type { Database } from "@/types/database.types";
 import { productGroupsSnapshot } from "@/services/groups/groups.contracts";
-import { ParticipationsService } from "@/services/participations/participations.service";
+import { EnrollmentsService } from "@/services/enrollments/enrollments.service";
 import { createAdminTestClient, createAuthenticatedClient, dbTime } from "./helpers";
 import { TEST_IDS, TEST_CREDENTIALS } from "./constants";
 import {
@@ -737,7 +737,7 @@ describe("bookings", () => {
       const { session, bookingId } = await settledBooking();
       const [seat] = await seatsOn(PAID_CAMP);
 
-      const answer = await new ParticipationsService(
+      const answer = await new EnrollmentsService(
         customer,
       ).getConfirmationByCheckoutSession(session);
 
@@ -746,8 +746,8 @@ describe("bookings", () => {
         bookingId,
         currency: "eur",
         confirmation: {
-          participationId: seat.id,
           status: "active",
+          seatId: seat.id,
           productId: PAID_CAMP,
           customerId: TEST_IDS.CUSTOMER,
           participantName: expect.any(String),
@@ -760,7 +760,7 @@ describe("bookings", () => {
       const { session } = await settledBooking();
       const [seat] = await seatsOn(PAID_CAMP);
       await endSeatsOn(PAID_CAMP);
-      const service = new ParticipationsService(customer);
+      const service = new EnrollmentsService(customer);
 
       expect(await service.getConfirmationByCheckoutSession(session)).toEqual({
         state: "seat_gone",
@@ -771,7 +771,7 @@ describe("bookings", () => {
     it("hands a different parent nothing", async () => {
       const { session } = await settledBooking();
 
-      const answer = await new ParticipationsService(
+      const answer = await new EnrollmentsService(
         customer2,
       ).getConfirmationByCheckoutSession(session);
 

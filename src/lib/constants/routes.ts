@@ -152,24 +152,24 @@ function familyEnrollmentSegment(
 /**
  * A family's page for **one enrollment**, under the given role root.
  *
- * **Keyed by participation id, not product id** — the load-bearing difference
+ * **Keyed by enrollment id, not product id** — the load-bearing difference
  * from every other product href in this file. A family product page is
  * gamer-scoped: two siblings in one club get two pages, because everything the
  * page carries (attendance today, per-child notes tomorrow) is per-child. The
- * participation row *is* the (gamer × product) pair, so it is the only id that
- * names the page unambiguously — and it is what the dashboard card already
- * holds.
+ * enrollment *is* the (gamer × product) pair, so it is the only id that names
+ * the page unambiguously — and it is what the dashboard card already holds.
  *
- * Only a **placed** enrollment has a page behind this URL. A waitlist place and
- * an unplaced seat have no group, so they have no feed and nothing to render;
- * both render no link at all rather than one landing on a not-found card.
+ * Only an enrollment that has been **placed** has a page behind this URL. A
+ * waitlist place and an unplaced seat have no group, so they have no feed and
+ * nothing to render; both render no link at all rather than one landing on a
+ * not-found card.
  */
 function familyEnrollmentHref(
   root: "/parent" | "/gamer",
   productType: ProductType,
-  participationId: string,
+  enrollmentId: string,
 ) {
-  const params = { id: participationId };
+  const params = { id: enrollmentId };
   const segment = familyEnrollmentSegment(productType);
   if (root === "/parent") {
     switch (segment) {
@@ -195,9 +195,9 @@ function familyEnrollmentHref(
 function familyEnrollmentPath(
   root: "/parent" | "/gamer",
   productType: ProductType,
-  participationId: string,
+  enrollmentId: string,
 ): string {
-  return `${root}/${familyEnrollmentSegment(productType)}/${participationId}`;
+  return `${root}/${familyEnrollmentSegment(productType)}/${enrollmentId}`;
 }
 
 /**
@@ -374,19 +374,23 @@ export const ROUTES = {
   /** The string form, for absolute URLs built server-side (Stripe, email). */
   shopProductPath: (productId: string) => `/shop/${productId}`,
   /**
-   * Post-signup confirmation page, keyed by a participation that already
-   * exists — free events, municipality registrations, and waitlist joins. The
+   * Post-signup confirmation page, keyed by the seat or waitlist entry the
+   * signup already made — free events, municipality registrations, and
+   * waitlist joins. The
    * static `/shop/confirmation` segment outranks the `/shop/[id]` dynamic
    * route in the App Router, so the opaque product ids it serves never collide.
    */
-  shopConfirmation: (participationId: string) =>
-    ({ pathname: "/shop/confirmation", query: { p: participationId } }) as const,
+  shopConfirmation: (seatOrWaitlistEntryId: string) =>
+    ({
+      pathname: "/shop/confirmation",
+      query: { p: seatOrWaitlistEntryId },
+    }) as const,
   /**
    * The same page for a paid signup, keyed by the Stripe Checkout Session
-   * instead. A paid participation is created only once payment is confirmed, so
-   * there is no participation id to put in `success_url` at the moment the
-   * session is built — the session id is the only handle that exists then, and
-   * the page resolves it back to the row. Build the `success_url` with Stripe's
+   * instead. A paid seat starts only once payment is confirmed, so there is no
+   * seat id to put in `success_url` at the moment the session is built — the
+   * session id is the only handle that exists then, and the page resolves it
+   * back to the seat. Build the `success_url` with Stripe's
    * literal `{CHECKOUT_SESSION_ID}` placeholder, which Stripe substitutes on
    * redirect.
    */
@@ -901,23 +905,23 @@ export const ROUTES = {
     changePin: "/parent/change-pin",
     /**
      * The parent's page for one of their children's enrollments
-     * (`/parent/{clubs,camps,events}/[participationId]`). See
-     * `familyEnrollmentHref` for why it is keyed by participation.
+     * (`/parent/{clubs,camps,events}/[id]`, the enrollment's id). See
+     * `familyEnrollmentHref` for why it is keyed by enrollment.
      */
-    enrollment: (productType: ProductType, participationId: string) =>
-      familyEnrollmentHref("/parent", productType, participationId),
+    enrollment: (productType: ProductType, enrollmentId: string) =>
+      familyEnrollmentHref("/parent", productType, enrollmentId),
     /** The string form, for absolute URLs built server-side (email). */
-    enrollmentPath: (productType: ProductType, participationId: string) =>
-      familyEnrollmentPath("/parent", productType, participationId),
+    enrollmentPath: (productType: ProductType, enrollmentId: string) =>
+      familyEnrollmentPath("/parent", productType, enrollmentId),
   },
   gamer: {
     dashboard: "/gamer",
     /** The same page in the child's own root — their copy of one enrollment. */
-    enrollment: (productType: ProductType, participationId: string) =>
-      familyEnrollmentHref("/gamer", productType, participationId),
+    enrollment: (productType: ProductType, enrollmentId: string) =>
+      familyEnrollmentHref("/gamer", productType, enrollmentId),
     /** The string form, for absolute URLs built server-side (email). */
-    enrollmentPath: (productType: ProductType, participationId: string) =>
-      familyEnrollmentPath("/gamer", productType, participationId),
+    enrollmentPath: (productType: ProductType, enrollmentId: string) =>
+      familyEnrollmentPath("/gamer", productType, enrollmentId),
   },
   gedu: {
     dashboard: "/gedu",

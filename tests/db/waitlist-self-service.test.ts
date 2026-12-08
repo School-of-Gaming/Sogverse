@@ -9,7 +9,7 @@ import {
   eraseEnrollments,
   waitlistEntryFixture,
 } from "./product-helpers";
-import { myWaitlistPositions } from "@/services/participations/participations.contracts";
+import { myWaitlistPositions } from "@/services/enrollments/enrollments.contracts";
 import { joinedLine, leaveResult, promoted as promotedAnswer } from "./seat-rpc-results";
 
 

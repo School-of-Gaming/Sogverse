@@ -48,7 +48,7 @@ import type { EmailTranslator } from "./translator";
  * zone and says so.
  *
  * Sent by `POST /api/gedu/sessions/email-report`, when a gedu presses **Send to
- * parents** on a past session's card: one mail per active participation, plus
+ * parents** on a past session's card: one mail per participant on the session's register, plus
  * one copy to the gedu with the admins in CC (that copy is the same template
  * with the group's name in the child's slot, opened by the banner below). The
  * admin testing tool at `/admin/testing` keeps its entry — it is still where

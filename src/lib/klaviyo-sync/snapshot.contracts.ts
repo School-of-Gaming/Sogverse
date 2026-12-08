@@ -53,15 +53,22 @@ const gamer = z.object({
   roblox: z.boolean(),
 });
 
-const participation = z.object({
+/** A seat the parent pays for that is live now. */
+const seat = z.object({
   id: z.string(),
-  status: z.enum(enums.participation_status),
+  enrollment_id: z.string(),
+  product: klaviyoProduct,
+});
+
+/** A place in a product's waitlist the parent holds for one of their family. */
+const waitlistEntry = z.object({
+  id: z.string(),
   product: klaviyoProduct,
 });
 
 /** A family subscription: the seat it renews, and how far it is paid. */
 const subscription = z.object({
-  participation_id: z.string(),
+  seat_id: z.string(),
   current_period_end: z.string().nullable(),
 });
 
@@ -95,7 +102,9 @@ export const klaviyoParentSnapshot = z.object({
     registration_marketing_consent: z.boolean().nullable(),
   }),
   gamers: z.array(gamer),
-  participations: z.array(participation),
+  /** Live seats only: an ended seat is history, which the lists and the events keep. */
+  seats: z.array(seat),
+  waitlist_entries: z.array(waitlistEntry),
   subscriptions: z.array(subscription),
   /** Refunded duplicate payments are left out of all three. */
   payments: z.object({
@@ -152,11 +161,16 @@ const bookingUtmFacts = {
 };
 
 /**
- * The reason a cancellation carries when the seat did not end but moved to
- * another product: the event names the product it left, and an enrolment on
- * the product it joined is filed at the same moment.
+ * The reason a cancellation carries: the seat's end cause, except that a club
+ * switch and a move both go out as `moved` — the seat moved off the product,
+ * and the seat started on the other product files its own enrolment at the
+ * same moment. A demotion goes out as `demoted_to_waitlist`, beside the
+ * `waitlisted` event its waitlist entry files.
  */
-const SEAT_MOVED_REASON = "moved";
+const cancellationReason = z.union([
+  z.enum(enums.seat_end_cause).exclude(["club_switched", "moved"]),
+  z.literal("moved"),
+]);
 
 /**
  * One row of `get_klaviyo_events`. A claimed id with no row belongs to a parent
@@ -216,7 +230,7 @@ export const klaviyoEventRow = z.discriminatedUnion("kind", [
       ...eventProperties,
       ...seatHolderFacts,
       /** Why the seat ended, or that it moved to another product. */
-      reason: z.union([z.enum(enums.participation_end_reason), z.literal(SEAT_MOVED_REASON)]),
+      reason: cancellationReason,
     }),
   }),
 ]);

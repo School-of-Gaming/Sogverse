@@ -12,7 +12,7 @@ import {
 } from "@/services/billing/billing.contracts";
 import {
   ownsStripeCustomer,
-  resolveParticipationStripeCustomerId,
+  resolveSeatStripeCustomerId,
 } from "@/services/billing/billing.server";
 import type { AppSupabaseClient } from "@/types";
 
@@ -40,19 +40,19 @@ async function resolvePortalTarget(
   userId: string,
   body: BillingPortalBody,
 ): Promise<PortalTarget> {
-  if (body.participationId) {
-    const customerId = await resolveParticipationStripeCustomerId(
+  if (body.seatId) {
+    const customerId = await resolveSeatStripeCustomerId(
       supabase,
       userId,
-      body.participationId,
+      body.seatId,
     );
     if (!customerId) {
       throw new ApiError(
-        `participation ${body.participationId} is not the caller's, or has no subscription`,
+        `seat ${body.seatId} is not the caller's, or has no subscription`,
         404,
       );
     }
-    // Only the payment-problem badge names a participation, and it only renders
+    // Only the payment-problem badge names a seat, and it only renders
     // for a `past_due` subscription — the intent is already "this card failed",
     // so skip the portal's front page and open the card form directly.
     return { customerId, flowData: { type: "payment_method_update" } };

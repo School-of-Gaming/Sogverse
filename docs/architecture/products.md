@@ -307,7 +307,7 @@ Names by purpose — **read the signatures and bodies in `supabase/schema/functi
 |---|---|
 | Table / column / constraint / enum / RPC shapes | `supabase/schema/`, `src/types/database.types.ts` |
 | Product reads + form build/validate | `src/services/products/`, `src/components/admin/products/product-build.ts` |
-| Participation / waitlist / seat counts | `src/services/participations/` |
+| Enrollments, seats, the waitlist and seat counts | `src/services/enrollments/` |
 | Groups panel data + mutations | `src/services/groups/` |
 | Admin form + groups/waitlist panel | `src/components/admin/products/` |
 | Parent browse + detail + signup | `src/components/public/products/` |

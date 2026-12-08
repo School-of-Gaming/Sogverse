@@ -6,7 +6,7 @@ import { geduSessionKeys } from "@/services/gedu-sessions/gedu-sessions.keys";
 import { holidayBreakKeys } from "@/services/holiday-breaks/holiday-breaks.keys";
 import { holidayCalendarKeys } from "@/services/holiday-calendars/holiday-calendars.keys";
 import { municipalityInvoicingKeys } from "@/services/municipality-invoicing/municipality-invoicing.keys";
-import { participationKeys } from "@/services/participations/participations.keys";
+import { enrollmentKeys } from "@/services/enrollments/enrollments.keys";
 import { sessionSubstitutionKeys } from "@/services/session-substitution/session-substitution.keys";
 import { productKeys } from "./products.keys";
 
@@ -18,7 +18,7 @@ export const planReaderRoots = [
   productKeys.all,
   holidayBreakKeys.all,
   holidayCalendarKeys.all,
-  participationKeys.all,
+  enrollmentKeys.all,
   geduSessionKeys.all,
   adminSessionKeys.all,
   sessionSubstitutionKeys.all,

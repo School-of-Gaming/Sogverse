@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { confirmBookingRpcResult } from "@/services/participations/participations.contracts";
+import { confirmBookingRpcResult } from "@/services/enrollments/enrollments.contracts";
 import { TEST_CREDENTIALS, TEST_IDS } from "./constants";
 import {
   createAdminTestClient,

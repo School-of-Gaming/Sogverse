@@ -44,7 +44,7 @@ vi.mock("@/lib/brevo", () => ({
  * this file depend on a schedule it has no reason to hold an opinion about.
  */
 const mockSendProductConfirmationEmail = vi.fn();
-vi.mock("@/services/participations/product-confirmation-email.server", () => ({
+vi.mock("@/services/enrollments/product-confirmation-email.server", () => ({
   sendProductConfirmationEmail: (...args: unknown[]) =>
     mockSendProductConfirmationEmail(...args),
 }));
@@ -64,26 +64,28 @@ async function settleDeferred(): Promise<void> {
   await Promise.all(deferred);
 }
 
-const PARTICIPATION_ID = "44444444-4444-4444-4444-444444444444";
+const SEAT_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const ENROLLMENT_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+const ENTRY_ID = "44444444-4444-4444-4444-444444444444";
 const PRODUCT_ID = "11111111-1111-1111-1111-111111111111";
 const CUSTOMER_ID = "66666666-6666-4666-8666-666666666666";
 const GAMER_ID = "77777777-7777-4777-8777-777777777777";
 
 /**
- * The row the dead-end resolution reads when the compare-and-swap refuses.
- * `null` is a row that has gone; the shapes below are the ones that decide
- * between `used` and `expired`.
+ * The waitlist entry the dead-end resolution reads when the compare-and-swap
+ * refuses. `null` is an entry that has gone; the shapes below are the ones that
+ * decide between `used` and `expired`.
  */
-const participationRow: {
-  value: { status: string; seat_offer_sent_at: string | null } | null;
+const entryRow: {
+  value: { seat_offer_sent_at: string | null } | null;
 } = { value: null };
 
 function adminTableStub(table: string) {
-  if (table === "participations") {
+  if (table === "waitlist_entries") {
     return {
       select: () => ({
         eq: () => ({
-          maybeSingle: async () => ({ data: participationRow.value, error: null }),
+          maybeSingle: async () => ({ data: entryRow.value, error: null }),
         }),
       }),
     };
@@ -140,19 +142,21 @@ function request(body: unknown, rawBody?: string): Request {
 
 /** A token whose offer is still inside the window. */
 function liveToken() {
-  return createSeatOfferToken(PARTICIPATION_ID, new Date(Date.now() - 1000));
+  return createSeatOfferToken(ENTRY_ID, new Date(Date.now() - 1000));
 }
 
 describe("POST /api/seat-offer/respond", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     deferred.length = 0;
-    participationRow.value = null;
+    entryRow.value = null;
     mockSendTransactionalEmail.mockResolvedValue({ messageId: "m1" });
     mockAdminRpc.mockResolvedValue({
       data: {
         kind: "accepted",
-        participation_id: PARTICIPATION_ID,
+        waitlist_entry_id: ENTRY_ID,
+        seat_id: SEAT_ID,
+        enrollment_id: ENROLLMENT_ID,
         product_id: PRODUCT_ID,
         group_id: "55555555-5555-4555-8555-555555555555",
         customer_id: CUSTOMER_ID,
@@ -185,11 +189,11 @@ describe("POST /api/seat-offer/respond", () => {
   /**
    * A forged token never reaches the database, and the answer names nothing.
    * The alternative is an unauthenticated endpoint that tells a prober which
-   * participation ids exist and what state they are in.
+   * waitlist entry ids exist and what state they are in.
    */
   it("answers `invalid` for a forged token, without touching the database", async () => {
     const response = await POST(
-      request({ token: `${PARTICIPATION_ID}.${Date.now()}.${"0".repeat(64)}`, accept: true }),
+      request({ token: `${ENTRY_ID}.${Date.now()}.${"0".repeat(64)}`, accept: true }),
     );
 
     expect(response.status).toBe(200);
@@ -212,7 +216,7 @@ describe("POST /api/seat-offer/respond", () => {
   it("answers `expired` for a lapsed ACCEPT and sweeps the expiries", async () => {
     mockAdminRpc.mockResolvedValue({ data: [], error: null });
     const token = await createSeatOfferToken(
-      PARTICIPATION_ID,
+      ENTRY_ID,
       new Date(Date.now() - SEAT_OFFER_WINDOW_MS - 1000),
     );
 
@@ -220,12 +224,12 @@ describe("POST /api/seat-offer/respond", () => {
 
     expect(await response.json()).toEqual({ outcome: "expired" });
     await settleDeferred();
-    // Scoped to the participation the TOKEN names, and nothing wider. The
+    // Scoped to the waitlist entry the TOKEN names, and nothing wider. The
     // signature never expires, so an unscoped claim behind this link would be a
     // permanent trigger for a platform-wide write.
     expect(mockAdminRpc).toHaveBeenCalledWith(
       "claim_expired_seat_offer_notifications",
-      { p_participation_id: PARTICIPATION_ID },
+      { p_waitlist_entry_id: ENTRY_ID },
     );
     // Nothing was claimed, so nobody is mailed.
     expect(mockSendTransactionalEmail).not.toHaveBeenCalled();
@@ -241,7 +245,7 @@ describe("POST /api/seat-offer/respond", () => {
     mockAdminRpc.mockResolvedValue({
       data: {
         kind: "declined",
-        participation_id: PARTICIPATION_ID,
+        waitlist_entry_id: ENTRY_ID,
         product_id: PRODUCT_ID,
         customer_id: CUSTOMER_ID,
         participant_id: GAMER_ID,
@@ -251,13 +255,13 @@ describe("POST /api/seat-offer/respond", () => {
       error: null,
     });
     const sentAt = new Date(Date.now() - SEAT_OFFER_WINDOW_MS - 1000);
-    const token = await createSeatOfferToken(PARTICIPATION_ID, sentAt);
+    const token = await createSeatOfferToken(ENTRY_ID, sentAt);
 
     const response = await POST(request({ token, accept: false }));
 
     expect(await response.json()).toEqual({ outcome: "declined" });
     expect(mockAdminRpc).toHaveBeenCalledWith("respond_seat_offer", {
-      p_participation_id: PARTICIPATION_ID,
+      p_waitlist_entry_id: ENTRY_ID,
       p_offer_sent_at: sentAt.toISOString(),
       p_accept: false,
     });
@@ -289,7 +293,7 @@ describe("POST /api/seat-offer/respond", () => {
       mockAdminRpc.mockResolvedValue({
         data: {
           kind: "declined",
-          participation_id: PARTICIPATION_ID,
+          waitlist_entry_id: ENTRY_ID,
           product_id: PRODUCT_ID,
           customer_id: CUSTOMER_ID,
           participant_id: GAMER_ID,
@@ -315,12 +319,12 @@ describe("POST /api/seat-offer/respond", () => {
 
   it("passes the token's exact instant into the compare-and-swap", async () => {
     const sentAt = new Date(Date.now() - 1000);
-    const token = await createSeatOfferToken(PARTICIPATION_ID, sentAt);
+    const token = await createSeatOfferToken(ENTRY_ID, sentAt);
 
     await POST(request({ token, accept: true }));
 
     expect(mockAdminRpc).toHaveBeenCalledWith("respond_seat_offer", {
-      p_participation_id: PARTICIPATION_ID,
+      p_waitlist_entry_id: ENTRY_ID,
       p_offer_sent_at: sentAt.toISOString(),
       p_accept: true,
     });
@@ -346,7 +350,7 @@ describe("POST /api/seat-offer/respond", () => {
       customerId: CUSTOMER_ID,
       participantId: GAMER_ID,
       productId: PRODUCT_ID,
-      participationId: PARTICIPATION_ID,
+      seatId: SEAT_ID,
       mode: "honoured-offer",
     });
     expect(mockSendTransactionalEmail).not.toHaveBeenCalled();
@@ -356,7 +360,7 @@ describe("POST /api/seat-offer/respond", () => {
     mockAdminRpc.mockResolvedValue({
       data: {
         kind: "declined",
-        participation_id: PARTICIPATION_ID,
+        waitlist_entry_id: ENTRY_ID,
         product_id: PRODUCT_ID,
         customer_id: CUSTOMER_ID,
         participant_id: GAMER_ID,
@@ -392,10 +396,10 @@ describe("POST /api/seat-offer/respond", () => {
   // all three shapes below answer `used`, and the row is read once to tell
   // "over" from "still open under a cancelled product".
 
-  it("answers `used` when the family already accepted", async () => {
+  it("answers `used` when the entry carries no offer any more", async () => {
     mockAdminRpc.mockResolvedValue({ data: { kind: "stale" }, error: null });
-    // Active, and the CHECK forbids an offer stamp on a row in that state.
-    participationRow.value = { status: "active", seat_offer_sent_at: null };
+    // Still queued, with the offer cleared.
+    entryRow.value = { seat_offer_sent_at: null };
 
     const response = await POST(request({ token: await liveToken(), accept: true }));
 
@@ -408,8 +412,7 @@ describe("POST /api/seat-offer/respond", () => {
     mockAdminRpc.mockResolvedValue({ data: { kind: "stale" }, error: null });
     // Still queued, still carrying an offer — a different one. Stored can only
     // ever be newer, because every token is minted from a stored stamp.
-    participationRow.value = {
-      status: "waitlisted",
+    entryRow.value = {
       seat_offer_sent_at: new Date(Date.now() + 60_000).toISOString(),
     };
 
@@ -419,14 +422,14 @@ describe("POST /api/seat-offer/respond", () => {
   });
 
   /**
-   * The row is gone — declined, left, or cascaded away with its product. A
-   * valid signature is proof we minted this link against a real offer, so a
-   * missing row is that offer having been spent rather than an id that never
-   * existed.
+   * The entry is gone — accepted, promoted, declined, left, or cascaded away
+   * with its product. A valid signature is proof we minted this link against a
+   * real offer, so a missing entry is that offer having been spent rather than
+   * an id that never existed.
    */
-  it("answers `used` when the row has gone", async () => {
+  it("answers `used` when the entry has gone", async () => {
     mockAdminRpc.mockResolvedValue({ data: { kind: "not_found" }, error: null });
-    participationRow.value = null;
+    entryRow.value = null;
 
     const response = await POST(request({ token: await liveToken(), accept: true }));
 
@@ -443,11 +446,10 @@ describe("POST /api/seat-offer/respond", () => {
   it("answers `invalid` when the offer stands but the product does not", async () => {
     mockAdminRpc.mockResolvedValue({ data: { kind: "stale" }, error: null });
     const sentAt = new Date(Date.now() - 1000);
-    participationRow.value = {
-      status: "waitlisted",
+    entryRow.value = {
       seat_offer_sent_at: sentAt.toISOString(),
     };
-    const token = await createSeatOfferToken(PARTICIPATION_ID, sentAt);
+    const token = await createSeatOfferToken(ENTRY_ID, sentAt);
 
     const response = await POST(request({ token, accept: true }));
 
@@ -477,11 +479,10 @@ describe("POST /api/seat-offer/respond", () => {
     const sentAt = new Date(Date.now() - SEAT_OFFER_WINDOW_MS - 1000);
     // Still queued, still holding this exact offer — so nothing consumed it,
     // and the CAS can only have been refused by the guard.
-    participationRow.value = {
-      status: "waitlisted",
+    entryRow.value = {
       seat_offer_sent_at: sentAt.toISOString(),
     };
-    const token = await createSeatOfferToken(PARTICIPATION_ID, sentAt);
+    const token = await createSeatOfferToken(ENTRY_ID, sentAt);
 
     const response = await POST(request({ token, accept: false }));
 
@@ -489,7 +490,7 @@ describe("POST /api/seat-offer/respond", () => {
     // The decline reached the database and was refused there — this is not the
     // accept short-circuit, which never calls the RPC at all.
     expect(mockAdminRpc).toHaveBeenCalledWith("respond_seat_offer", {
-      p_participation_id: PARTICIPATION_ID,
+      p_waitlist_entry_id: ENTRY_ID,
       p_offer_sent_at: sentAt.toISOString(),
       p_accept: false,
     });
@@ -505,7 +506,7 @@ describe("POST /api/seat-offer/respond", () => {
     mockAdminRpc.mockResolvedValueOnce({
       data: {
         kind: "expired",
-        participation_id: PARTICIPATION_ID,
+        waitlist_entry_id: ENTRY_ID,
         product_id: PRODUCT_ID,
       },
       error: null,
@@ -518,7 +519,7 @@ describe("POST /api/seat-offer/respond", () => {
     await settleDeferred();
     expect(mockAdminRpc).toHaveBeenCalledWith(
       "claim_expired_seat_offer_notifications",
-      { p_participation_id: PARTICIPATION_ID },
+      { p_waitlist_entry_id: ENTRY_ID },
     );
     // No seat was granted, so there is nothing to confirm — a confirmation for
     // a seat a family did not get would be the worst mail on this path.
@@ -533,7 +534,7 @@ describe("POST /api/seat-offer/respond", () => {
     mockAdminRpc.mockResolvedValue({
       data: {
         kind: "declined",
-        participation_id: PARTICIPATION_ID,
+        waitlist_entry_id: ENTRY_ID,
         product_id: PRODUCT_ID,
         customer_id: CUSTOMER_ID,
         participant_id: GAMER_ID,

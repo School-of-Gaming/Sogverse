@@ -4,7 +4,7 @@ import type { Database } from "@/types/database.types";
 import {
   ownsStripeCustomer,
   resolveBillingAccountsViaRls,
-  resolveParticipationStripeCustomerId,
+  resolveSeatStripeCustomerId,
 } from "@/services/billing/billing.server";
 import {
   createFetchStubbedClient,
@@ -20,7 +20,7 @@ import {
 // the access scoping.
 
 const USER_ID = "11111111-1111-1111-1111-111111111111";
-const PARTICIPATION_ID = "44444444-4444-4444-4444-444444444444";
+const SEAT_ID = "44444444-4444-4444-4444-444444444444";
 
 const PROFILES_PATH = "/rest/v1/customer_profiles";
 const SUBSCRIPTIONS_PATH = "/rest/v1/family_subscriptions";
@@ -55,12 +55,12 @@ function subscriptionRow(
   return {
     stripe_customer_id: stripeCustomerId,
     ended_at: endedAt,
-    participation: {
-      participant: { first_name: participantFirstName },
-      product: {
-        product_translations: [
-          { locale: "en", name: productName },
-        ],
+    seat: {
+      enrollment: {
+        participant: { first_name: participantFirstName },
+        product: {
+          product_translations: [{ locale: "en", name: productName }],
+        },
       },
     },
   };
@@ -265,7 +265,7 @@ describe("resolveBillingAccountsViaRls", () => {
   });
 });
 
-describe("resolveParticipationStripeCustomerId", () => {
+describe("resolveSeatStripeCustomerId", () => {
   let fetchMock: FetchMock;
   let supabase: SupabaseClient<Database>;
 
@@ -274,35 +274,35 @@ describe("resolveParticipationStripeCustomerId", () => {
     supabase = createFetchStubbedClient(fetchMock);
   });
 
-  it("returns the customer billing the caller's own participation", async () => {
+  it("returns the customer billing the caller's own seat", async () => {
     fetchMock.mockResolvedValue(
       postgrestJson({ stripe_customer_id: "cus_migrated" }),
     );
 
-    const result = await resolveParticipationStripeCustomerId(
+    const result = await resolveSeatStripeCustomerId(
       supabase,
       USER_ID,
-      PARTICIPATION_ID,
+      SEAT_ID,
     );
 
     expect(result).toBe("cus_migrated");
     const url = requestedUrl(fetchMock.mock.calls[0][0]);
-    // Both filters matter: the participation names the row, the customer id is
-    // what stops another family's participation resolving to their customer.
-    expect(url.searchParams.get("participation_id")).toBe(
-      `eq.${PARTICIPATION_ID}`,
+    // Both filters matter: the seat names the row, the customer id is
+    // what stops another family's seat resolving to their customer.
+    expect(url.searchParams.get("seat_id")).toBe(
+      `eq.${SEAT_ID}`,
     );
     expect(url.searchParams.get("customer_id")).toBe(`eq.${USER_ID}`);
   });
 
-  it("returns null when the participation is not the caller's", async () => {
+  it("returns null when the seat is not the caller's", async () => {
     fetchMock.mockResolvedValue(postgrestJson(null));
 
     expect(
-      await resolveParticipationStripeCustomerId(
+      await resolveSeatStripeCustomerId(
         supabase,
         USER_ID,
-        PARTICIPATION_ID,
+        SEAT_ID,
       ),
     ).toBeNull();
   });

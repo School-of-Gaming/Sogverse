@@ -3,7 +3,6 @@ import { isValidPhoneNumber } from "libphonenumber-js";
 import { getPathname } from "@/i18n/navigation";
 import { SUPPORTED_CURRENCIES } from "@/lib/constants/currency";
 import { resolveLocale, type SupportedLocale } from "@/lib/constants/locales";
-import { isHeldSeatStatus } from "@/lib/constants/participations";
 import { ROUTES } from "@/lib/constants/routes";
 import { resolveTranslation } from "@/lib/i18n/resolve-translation";
 import type { KlaviyoEvent, KlaviyoPropertyValue } from "@/lib/klaviyo";
@@ -148,7 +147,7 @@ export const EVENT_PROPERTIES = {
   sessionDate: "session_date",
   /** On a session: its scheduled start, an ISO instant. */
   sessionStartsAt: "session_starts_at",
-  /** On a cancellation: why the seat ended, its `end_reason`, or `moved` when it moved to another product. */
+  /** On a cancellation: why the seat ended, its end cause, or `moved` when it moved to another product (a club switch or a move). */
   reason: "reason",
 } as const;
 
@@ -256,28 +255,19 @@ function distinctSorted<T extends string | number>(values: Iterable<T>): T[] {
 }
 
 /**
- * The seats held now — not a waitlist place, and not a seat that has ended. The
- * snapshot already leaves ended seats out; naming the held set here keeps a
- * status the snapshot might one day carry from counting by default.
- */
-function heldSeats(snapshot: KlaviyoParentSnapshot) {
-  return snapshot.participations.filter((p) => isHeldSeatStatus(p.status));
-}
-
-/**
  * The latest date any seat on a paid product is paid to: a club's, its
  * subscription's paid period end, as a date in the club's own zone; a camp's
  * or an event's, its last day (its first, when it has no end date).
  */
 function paidUntil(snapshot: KlaviyoParentSnapshot): string | null {
-  const paid = heldSeats(snapshot).filter((p) => p.product.billing_mode === "paid");
+  const paid = snapshot.seats.filter((p) => p.product.billing_mode === "paid");
   const ends = paid.flatMap((seat) => {
     const { product } = seat;
     if (product.product_type === "camp" || product.product_type === "event") {
       return [product.end_date ?? product.start_date];
     }
     return snapshot.subscriptions.flatMap((s) =>
-      s.participation_id === seat.id && s.current_period_end !== null
+      s.seat_id === seat.id && s.current_period_end !== null
         ? [formatInTimeZone(new Date(s.current_period_end), product.timezone, "yyyy-MM-dd")]
         : [],
     );
@@ -286,9 +276,8 @@ function paidUntil(snapshot: KlaviyoParentSnapshot): string | null {
 }
 
 export function klaviyoProfileFor(snapshot: KlaviyoParentSnapshot): ParentProfile {
-  const { profile, attribution, gamers, participations, payments } = snapshot;
+  const { profile, attribution, gamers, seats, waitlist_entries, payments } = snapshot;
   const locale = nameLocale(snapshot);
-  const held = heldSeats(snapshot);
 
   const utm = utmPropertyValues(PROFILE_PROPERTIES.utm, utmTagFromColumns(attribution));
 
@@ -336,12 +325,11 @@ export function klaviyoProfileFor(snapshot: KlaviyoParentSnapshot): ParentProfil
       [PROFILE_PROPERTIES.firstPaymentAt]: payments.first_at,
       [PROFILE_PROPERTIES.lastPaymentAt]: payments.last_at,
       ...totalPaid,
-      [PROFILE_PROPERTIES.productTypes]: distinctSorted(held.map((p) => p.product.product_type)),
-      [PROFILE_PROPERTIES.productTopics]: distinctSorted(held.map((p) => p.product.topic)),
+      [PROFILE_PROPERTIES.productTypes]: distinctSorted(seats.map((p) => p.product.product_type)),
+      [PROFILE_PROPERTIES.productTopics]: distinctSorted(seats.map((p) => p.product.topic)),
       [PROFILE_PROPERTIES.paidUntil]: paidUntil(snapshot),
       [PROFILE_PROPERTIES.waitlistedProducts]: distinctSorted(
-        participations
-          .filter((p) => p.status === "waitlisted")
+        waitlist_entries
           .map((p) => productName(p.product, locale))
           .filter((name): name is string => name !== null),
       ),
@@ -356,7 +344,7 @@ export function klaviyoProfileFor(snapshot: KlaviyoParentSnapshot): ParentProfil
  * seat that has since ended keeps its list.
  */
 export function klaviyoListsFor(snapshot: KlaviyoParentSnapshot): KlaviyoList[] {
-  const held = new Set(heldSeats(snapshot).map((p) => p.product.product_type));
+  const held = new Set(snapshot.seats.map((p) => p.product.product_type));
   return [
     "account",
     ...(held.has("consumer_club") ? (["club"] as const) : []),

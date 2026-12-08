@@ -4,7 +4,7 @@ import type { Database } from "@/types/database.types";
 import { createAdminTestClient, createAuthenticatedClient } from "./helpers";
 import { TEST_IDS, TEST_CREDENTIALS } from "./constants";
 import { createTestProduct, deleteTestProducts } from "./product-helpers";
-import { ParticipationsService } from "@/services/participations/participations.service";
+import { ParticipationsService } from "@/services/enrollments/enrollments.service";
 
 /**
  * Pins the parent-side dashboard reads against a product whose term ended long

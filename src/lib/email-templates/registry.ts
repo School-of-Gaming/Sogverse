@@ -758,10 +758,10 @@ function resolveProductConfirmationOptions(
     invitation: {
       // Minted when the form names none, exactly as the explorer mints a UID:
       // the identifier is a function of the seat, and a test send has no seat.
-      participationId:
-        params.participationId.trim() === ""
+      seatId:
+        params.seatId.trim() === ""
           ? crypto.randomUUID()
-          : params.participationId.trim(),
+          : params.seatId.trim(),
       participantName: params.participantName,
       isSelfSeat: params.isSelfSeat,
       gamerCopy: params.gamerCopy,
@@ -1009,7 +1009,7 @@ const productConfirmationParamsSchema = z.object({
   // malformed date earns a sentence naming the field. Duplicating the shapes as
   // regexes would give one mistake two different messages depending on which
   // layer caught it first.
-  participationId: z.string(),
+  seatId: z.string(),
   attendeeName: z.string().min(1),
   attendeeEmail: z.string(),
   shortDescription: z.string(),
@@ -1806,8 +1806,8 @@ export const templateRegistry: Record<string, TemplateDefinition> = {
         placeholder: "Build, explore and survive together in a private world.",
       },
       {
-        key: "participationId",
-        label: "Invite – Participation id (empty mints one per render)",
+        key: "seatId",
+        label: "Invite – Seat id (empty mints one per render)",
         placeholder: "",
       },
       {

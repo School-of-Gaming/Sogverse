@@ -58,9 +58,9 @@ export async function resolveBillingAccountsViaRls(
       .select("stripe_customer_id")
       .eq("user_id", userId)
       .maybeSingle(),
-    // `!inner` on both embeds mirrors the schema (`participation_id` and
-    // `participant_id` are NOT-NULL FKs), so the inferred row treats them as
-    // non-null. Ordered so the button order is stable across renders.
+    // `!inner` on every embed mirrors the schema (`seat_id`, the seat's
+    // enrollment and the enrollment's participant and product are NOT-NULL
+    // FKs), so the inferred row treats them as non-null. Ordered so the button order is stable across renders.
     //
     // The translation embed names its columns rather than taking `*`: these
     // rows are serialized into the dashboard's RSC payload for every parent,
@@ -71,9 +71,11 @@ export async function resolveBillingAccountsViaRls(
       .select(
         `
           stripe_customer_id, ended_at,
-          participation:participations!inner(
-            participant:profiles!participations_participant_id_fkey!inner(first_name),
-            product:products!inner(product_translations(locale, name))
+          seat:seats!inner(
+            enrollment:enrollments!seats_enrollment_fkey!inner(
+              participant:profiles!enrollments_participant_id_fkey!inner(first_name),
+              product:products!inner(product_translations(locale, name))
+            )
           )
         `,
       )
@@ -107,8 +109,8 @@ export async function resolveBillingAccountsViaRls(
     // stays, because its invoices and cards are still the family's to manage.
     if (row.ended_at !== null) continue;
     account.covers.push({
-      participantFirstName: row.participation.participant.first_name,
-      productTranslations: row.participation.product.product_translations,
+      participantFirstName: row.seat.enrollment.participant.first_name,
+      productTranslations: row.seat.enrollment.product.product_translations,
     });
   }
 
@@ -116,8 +118,8 @@ export async function resolveBillingAccountsViaRls(
 }
 
 /**
- * The Stripe customer billing one of the caller's participations, or `null`
- * when the participation is not theirs or carries no subscription.
+ * The Stripe customer billing one of the caller's seats, or `null` when the
+ * seat is not theirs or carries no subscription.
  *
  * This IS the authorization for the payment-problem badge's request: the id
  * arrives from the browser, and RLS plus the explicit `customer_id` filter are
@@ -126,15 +128,15 @@ export async function resolveBillingAccountsViaRls(
  * promised a specific failing subscription, and silently opening a different
  * portal is the exact confusion this whole feature exists to remove.
  */
-export async function resolveParticipationStripeCustomerId(
+export async function resolveSeatStripeCustomerId(
   supabase: AppSupabaseClient,
   userId: string,
-  participationId: string,
+  seatId: string,
 ): Promise<string | null> {
   const { data, error } = await supabase
     .from("family_subscriptions")
     .select("stripe_customer_id")
-    .eq("participation_id", participationId)
+    .eq("seat_id", seatId)
     .eq("customer_id", userId)
     .maybeSingle();
 

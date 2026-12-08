@@ -128,7 +128,8 @@ function snapshot(id: string, consent: boolean | null = null): KlaviyoParentSnap
       registration_marketing_consent: consent,
     },
     gamers: [],
-    participations: [],
+    seats: [],
+    waitlist_entries: [],
     subscriptions: [],
     payments: { first_at: null, last_at: null, lifetime_cents: {} },
   };
@@ -419,7 +420,7 @@ describe("drainKlaviyoSync: profiles", () => {
       vi.stubEnv("KLAVIYO_CLUB_LIST_ID", "list-club");
       const club = {
         id: "p1",
-        status: "active" as const,
+        enrollment_id: "e1",
         product: {
           id: "0c8e5d1a-7b42-4e93-a6f0-3d9b2c7e8f14",
           names: [],
@@ -437,7 +438,7 @@ describe("drainKlaviyoSync: profiles", () => {
       holds("kl-kept", { email: emailOf(KEPT), externalId: KEPT }, KEPT);
       outbox({
         profiles: [{ customer_id: KEPT, seq: 1 }],
-        snapshots: [{ ...snapshot(KEPT), participations: [club] }],
+        snapshots: [{ ...snapshot(KEPT), seats: [club] }],
       });
 
       await drainKlaviyoSync();

@@ -44,7 +44,7 @@ const UNKNOWN_GROUP = "00000000-0000-0000-0000-0000000006df";
 const PRICE_A = "price_test_move_source";
 const PRICE_B = "price_test_move_target";
 
-/** Each seat carries its own paid booking, so the case can see it stay behind. */
+/** Each seat carries its own paid booking, so the case can see where it goes. */
 const CHECKOUT_SESSION_PREFIX = "cs_test_admin_switch_";
 
 describe("admin_switch_club", () => {
@@ -275,7 +275,8 @@ describe("admin_switch_club", () => {
       product_id: CLUB_B,
       participant_id: TEST_IDS.GAMER,
       customer_id: TEST_IDS.CUSTOMER,
-      booking_id: null,
+      // The booking travels with the family onto the new seat, as on the old.
+      booking_id: seatBookings.get(seatId),
       start_cause: "club_switched",
       started_by: TEST_IDS.ADMIN,
       ended_at: null,

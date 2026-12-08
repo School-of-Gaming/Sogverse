@@ -66,8 +66,9 @@ describe("admin_move_seat", () => {
 
   /**
    * Writes a seat directly, carrying a booking so the case can see it stay
-   * with the seat it bought. A gamer's seat names the seeded parent as its
-   * customer; a customer's own seat names the customer twice.
+   * on the seat it bought and ride onto the one the move starts. A gamer's
+   * seat names the seeded parent as its customer; a customer's own seat names
+   * the customer twice.
    */
   async function seat(
     productId: string,
@@ -251,7 +252,8 @@ describe("admin_move_seat", () => {
       product_id: FREE_TARGET,
       participant_id: TEST_IDS.GAMER,
       customer_id: TEST_IDS.CUSTOMER,
-      booking_id: null,
+      // The booking travels with the family onto the new seat, as on the old.
+      booking_id: seatBookings.get(seatId),
       start_cause: "moved",
       started_by: TEST_IDS.ADMIN,
       ended_at: null,

@@ -139,7 +139,7 @@ vi.mock("@/lib/supabase/admin", () => ({
   })),
 }));
 
-// --- participation-prices helpers ---
+// --- product-prices helpers ---
 //
 // Stub the I/O helpers so we can drive failure paths cleanly.
 
@@ -148,9 +148,9 @@ const mockGetOrCreateSubscriptionPrice = vi.fn();
 const mockComputeSinglePaymentAmount = vi.fn();
 const mockEnsureStripeProductForProduct = vi.fn();
 
-vi.mock("@/lib/stripe/participation-prices", async (importOriginal) => {
+vi.mock("@/lib/stripe/product-prices", async (importOriginal) => {
   const actual =
-    await importOriginal<typeof import("@/lib/stripe/participation-prices")>();
+    await importOriginal<typeof import("@/lib/stripe/product-prices")>();
   return {
     ...actual,
     getOrCreateSubscriptionPrice: (...args: unknown[]) =>
@@ -175,7 +175,8 @@ const CUSTOMER_ID = "11111111-1111-1111-1111-111111111111";
 const CUSTOMER_EMAIL = "parent@example.test";
 const PRODUCT_ID = "22222222-2222-2222-2222-222222222222";
 const GAMER_ID = "33333333-3333-3333-3333-333333333333";
-const PARTICIPATION_ID = "44444444-4444-4444-4444-444444444444";
+const SEAT_ID = "44444444-4444-4444-4444-444444444444";
+const ENROLLMENT_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaab";
 const STRIPE_CUSTOMER_ID = "cus_test_customer";
 const STRIPE_PRICE_ID = "price_test_monthly";
 const STRIPE_PRODUCT_ID = "prod_test_product";
@@ -697,7 +698,7 @@ describe("POST /api/checkout/products/create", () => {
     mockAuthenticatedCustomer();
     mockAdmin({ product: FREE_EVENT });
     mockAdminRpc.mockResolvedValueOnce({
-      data: { kind: "free_active", participation_id: PARTICIPATION_ID },
+      data: { kind: "free_active", seat_id: SEAT_ID, enrollment_id: ENROLLMENT_ID },
       error: null,
     });
 
@@ -714,7 +715,7 @@ describe("POST /api/checkout/products/create", () => {
     expect(res.status).toBe(200);
     expect(data).toEqual({
       status: "free_confirmed",
-      participationId: PARTICIPATION_ID,
+      seatId: SEAT_ID,
     });
     expect(mockStripeSessionCreate).not.toHaveBeenCalled();
     expect(mockAdminRpc).toHaveBeenCalledWith("create_booking", {
@@ -730,7 +731,7 @@ describe("POST /api/checkout/products/create", () => {
     mockAuthenticatedCustomer();
     mockAdmin({ product: FREE_EVENT });
     mockAdminRpc.mockResolvedValueOnce({
-      data: { kind: "free_active", participation_id: PARTICIPATION_ID },
+      data: { kind: "free_active", seat_id: SEAT_ID, enrollment_id: ENROLLMENT_ID },
       error: null,
     });
 
@@ -756,7 +757,7 @@ describe("POST /api/checkout/products/create", () => {
     mockAuthenticatedCustomer();
     mockAdmin({ product: FREE_EVENT });
     mockAdminRpc.mockResolvedValueOnce({
-      data: { kind: "free_active", participation_id: PARTICIPATION_ID },
+      data: { kind: "free_active", seat_id: SEAT_ID, enrollment_id: ENROLLMENT_ID },
       error: null,
     });
 
@@ -793,7 +794,7 @@ describe("POST /api/checkout/products/create", () => {
     mockAuthenticatedCustomer();
     mockAdmin({ product: FREE_CLUB });
     mockAdminRpc.mockResolvedValueOnce({
-      data: { kind: "free_active", participation_id: PARTICIPATION_ID },
+      data: { kind: "free_active", seat_id: SEAT_ID, enrollment_id: ENROLLMENT_ID },
       error: null,
     });
 
@@ -810,7 +811,7 @@ describe("POST /api/checkout/products/create", () => {
     expect(res.status).toBe(200);
     expect(data).toEqual({
       status: "free_confirmed",
-      participationId: PARTICIPATION_ID,
+      seatId: SEAT_ID,
     });
     // A free signup activates in the RPC and never reaches Stripe — same path
     // a free event takes, because the whole enrollment flow branches on
@@ -832,7 +833,7 @@ describe("POST /api/checkout/products/create", () => {
     mockAuthenticatedCustomer();
     mockAdmin({ product: FREE_CLUB });
     mockAdminRpc.mockResolvedValueOnce({
-      data: { kind: "free_active", participation_id: PARTICIPATION_ID },
+      data: { kind: "free_active", seat_id: SEAT_ID, enrollment_id: ENROLLMENT_ID },
       error: null,
     });
 
@@ -871,7 +872,7 @@ describe("POST /api/checkout/products/create", () => {
     mockAuthenticatedCustomer();
     mockAdmin({ product: MUNI_CLUB });
     mockAdminRpc.mockResolvedValueOnce({
-      data: { kind: "external_active", participation_id: PARTICIPATION_ID },
+      data: { kind: "external_active", seat_id: SEAT_ID, enrollment_id: ENROLLMENT_ID },
       error: null,
     });
 
@@ -888,7 +889,7 @@ describe("POST /api/checkout/products/create", () => {
     expect(res.status).toBe(200);
     expect(data).toEqual({
       status: "external_confirmed",
-      participationId: PARTICIPATION_ID,
+      seatId: SEAT_ID,
     });
     // Municipality clubs are invoiced off-platform — never touch Stripe.
     expect(mockStripeSessionCreate).not.toHaveBeenCalled();
@@ -907,14 +908,14 @@ describe("POST /api/checkout/products/create", () => {
     mockAdmin({ product: PAID_CLUB });
     mockAdminRpc.mockResolvedValueOnce({
       data: null,
-      error: { code: "23505", message: "duplicate active participation" },
+      error: { code: "23505", message: "duplicate open seat" },
     });
 
     const res = await POST(createRequest(VALID_BODY));
     const data = await res.json();
 
     expect(res.status).toBe(409);
-    expect(data.error).toBe("duplicate active participation");
+    expect(data.error).toBe("duplicate open seat");
   });
 
   it("returns 400 when the RPC errors with another code", async () => {
@@ -1009,7 +1010,7 @@ describe("POST /api/checkout/products/create", () => {
     expect(params.line_items[0].price_data).not.toHaveProperty("product_data");
     expect(mockEnsureStripeProductForProduct).toHaveBeenCalledWith(PAID_CAMP);
     // The session metadata is the only link between this session and the
-    // participation the webhook will create — there is no reservation id,
+    // seat the webhook will start — there is no reservation id,
     // because there is no row yet. Its camelCase keys are read by the webhook
     // and the confirmation page, so the finance keys added below are a separate
     // set on separate objects rather than a rename of these.
@@ -1548,7 +1549,7 @@ describe("POST /api/checkout/products/create", () => {
       mockAuthenticatedCustomer();
       mockAdmin({ product: FREE_EVENT });
       mockAdminRpc.mockResolvedValueOnce({
-        data: { kind: "free_active", participation_id: PARTICIPATION_ID },
+        data: { kind: "free_active", seat_id: SEAT_ID, enrollment_id: ENROLLMENT_ID },
         error: null,
       });
 
@@ -1598,7 +1599,7 @@ describe("POST /api/checkout/products/create", () => {
       mockAuthenticatedCustomer();
       mockAdmin({ product: FREE_EVENT });
       mockAdminRpc.mockResolvedValueOnce({
-        data: { kind: "free_active", participation_id: PARTICIPATION_ID },
+        data: { kind: "free_active", seat_id: SEAT_ID, enrollment_id: ENROLLMENT_ID },
         error: null,
       });
       const eventId = "3f2b7c1e-9a4d-4e8b-b6c5-0d1e2f3a4b5c";
@@ -1644,7 +1645,7 @@ describe("POST /api/checkout/products/create", () => {
       mockAuthenticatedCustomer();
       mockAdmin({ product: MUNI_CLUB });
       mockAdminRpc.mockResolvedValueOnce({
-        data: { kind: "external_active", participation_id: PARTICIPATION_ID },
+        data: { kind: "external_active", seat_id: SEAT_ID, enrollment_id: ENROLLMENT_ID },
         error: null,
       });
 
@@ -1669,7 +1670,7 @@ describe("POST /api/checkout/products/create", () => {
       mockAuthenticatedCustomer();
       mockAdmin({ product: FREE_MUNI_CLUB });
       mockAdminRpc.mockResolvedValueOnce({
-        data: { kind: "free_active", participation_id: PARTICIPATION_ID },
+        data: { kind: "free_active", seat_id: SEAT_ID, enrollment_id: ENROLLMENT_ID },
         error: null,
       });
 
@@ -1696,7 +1697,7 @@ describe("POST /api/checkout/products/create", () => {
     });
   });
 
-  it("returns 500 when RPC returns free_active without a participation_id", async () => {
+  it("returns 500 when RPC returns free_active without a seat_id", async () => {
     mockAuthenticatedCustomer();
     mockAdmin({ product: FREE_EVENT });
     mockAdminRpc.mockResolvedValueOnce({
@@ -1715,7 +1716,7 @@ describe("POST /api/checkout/products/create", () => {
     expect(res.status).toBe(500);
   });
 
-  it("returns 500 when RPC returns external_active without a participation_id", async () => {
+  it("returns 500 when RPC returns external_active without a seat_id", async () => {
     mockAuthenticatedCustomer();
     mockAdmin({ product: MUNI_CLUB });
     mockAdminRpc.mockResolvedValueOnce({
@@ -1870,7 +1871,7 @@ describe("POST /api/checkout/products/create", () => {
       mockAuthenticatedCustomer();
       mockAdmin({ product: FREE_EVENT });
       mockAdminRpc.mockResolvedValueOnce({
-        data: { kind: "free_active", participation_id: PARTICIPATION_ID },
+        data: { kind: "free_active", seat_id: SEAT_ID, enrollment_id: ENROLLMENT_ID },
         error: null,
       });
 
@@ -1879,7 +1880,7 @@ describe("POST /api/checkout/products/create", () => {
       );
       expect(await res.json()).toEqual({
         status: "free_confirmed",
-        participationId: PARTICIPATION_ID,
+        seatId: SEAT_ID,
       });
       expect(mockStripeSessionCreate).not.toHaveBeenCalled();
       expect(mockStripeSessionExpire).not.toHaveBeenCalled();
@@ -2005,7 +2006,7 @@ describe("POST /api/checkout/products/create", () => {
         gamer: { first_name: "Marja" },
       });
       mockAdminRpc.mockResolvedValueOnce({
-        data: { kind: "free_active", participation_id: PARTICIPATION_ID },
+        data: { kind: "free_active", seat_id: SEAT_ID, enrollment_id: ENROLLMENT_ID },
         error: null,
       });
 
@@ -2022,7 +2023,7 @@ describe("POST /api/checkout/products/create", () => {
       expect(res.status).toBe(200);
       expect(data).toEqual({
         status: "free_confirmed",
-        participationId: PARTICIPATION_ID,
+        seatId: SEAT_ID,
       });
       expect(mockAdminRpc).toHaveBeenCalledWith("create_booking", {
         p_product_id: PRODUCT_ID,
@@ -2039,7 +2040,7 @@ describe("POST /api/checkout/products/create", () => {
       mockAuthenticatedCustomer();
       mockAdmin({ product: FREE_EVENT });
       mockAdminRpc.mockResolvedValueOnce({
-        data: { kind: "free_active", participation_id: PARTICIPATION_ID },
+        data: { kind: "free_active", seat_id: SEAT_ID, enrollment_id: ENROLLMENT_ID },
         error: null,
       });
 
@@ -2183,7 +2184,7 @@ describe("POST /api/checkout/products/create", () => {
   // ── The confirmation mail ─────────────────────────────────────────
   //
   // Only the two outcomes that activate a seat *here* send from this route. A
-  // paid signup writes nothing yet — the participation is created from the
+  // paid signup writes nothing yet — the seat is started from the
   // Stripe webhook once the money lands — so its confirmation is that webhook's
   // to send, and a mail from here would be confirming a purchase that has not
   // happened.
@@ -2202,7 +2203,7 @@ describe("POST /api/checkout/products/create", () => {
       mockAuthenticatedCustomer();
       mockAdmin({ product: FREE_EVENT });
       mockAdminRpc.mockResolvedValueOnce({
-        data: { kind: "free_active", participation_id: PARTICIPATION_ID },
+        data: { kind: "free_active", seat_id: SEAT_ID, enrollment_id: ENROLLMENT_ID },
         error: null,
       });
 
@@ -2233,7 +2234,7 @@ describe("POST /api/checkout/products/create", () => {
       mockAuthenticatedCustomer();
       mockAdmin({ product: FREE_EVENT });
       mockAdminRpc.mockResolvedValueOnce({
-        data: { kind: "free_active", participation_id: PARTICIPATION_ID },
+        data: { kind: "free_active", seat_id: SEAT_ID, enrollment_id: ENROLLMENT_ID },
         error: null,
       });
 
@@ -2264,7 +2265,7 @@ describe("POST /api/checkout/products/create", () => {
       mockAuthenticatedCustomer();
       mockAdmin({ product: MUNI_CLUB });
       mockAdminRpc.mockResolvedValueOnce({
-        data: { kind: "external_active", participation_id: PARTICIPATION_ID },
+        data: { kind: "external_active", seat_id: SEAT_ID, enrollment_id: ENROLLMENT_ID },
         error: null,
       });
 
@@ -2292,7 +2293,7 @@ describe("POST /api/checkout/products/create", () => {
       mockAuthenticatedCustomer();
       mockAdmin({ product: FREE_EVENT });
       mockAdminRpc.mockResolvedValueOnce({
-        data: { kind: "free_active", participation_id: PARTICIPATION_ID },
+        data: { kind: "free_active", seat_id: SEAT_ID, enrollment_id: ENROLLMENT_ID },
         error: null,
       });
 
@@ -2352,7 +2353,7 @@ describe("POST /api/checkout/products/create", () => {
         error: null,
       });
       mockAdminRpc.mockResolvedValueOnce({
-        data: { kind: "free_active", participation_id: PARTICIPATION_ID },
+        data: { kind: "free_active", seat_id: SEAT_ID, enrollment_id: ENROLLMENT_ID },
         error: null,
       });
 
@@ -2379,7 +2380,7 @@ describe("POST /api/checkout/products/create", () => {
       // and each document naming its own reader as the attendee.
       for (const sent of [parent, child]) {
         expect(sent.attachments?.[0].name).toBe("invite.ics");
-        expect(sent.attachments?.[0].text).toContain(`UID:${PARTICIPATION_ID}@sogverse`);
+        expect(sent.attachments?.[0].text).toContain(`UID:${SEAT_ID}@sogverse`);
       }
       expect(parent.attachments[0].text).toContain("parent@example.test");
       expect(child.attachments[0].text).toContain("aino@example.test");
@@ -2397,7 +2398,7 @@ describe("POST /api/checkout/products/create", () => {
         },
       });
       mockAdminRpc.mockResolvedValueOnce({
-        data: { kind: "free_active", participation_id: PARTICIPATION_ID },
+        data: { kind: "free_active", seat_id: SEAT_ID, enrollment_id: ENROLLMENT_ID },
         error: null,
       });
 
@@ -2454,7 +2455,7 @@ describe("POST /api/checkout/products/create", () => {
       mockAuthenticatedCustomer();
       mockAdmin({ product: FREE_EVENT });
       mockAdminRpc.mockResolvedValueOnce({
-        data: { kind: "free_active", participation_id: PARTICIPATION_ID },
+        data: { kind: "free_active", seat_id: SEAT_ID, enrollment_id: ENROLLMENT_ID },
         error: null,
       });
       mockSendTransactionalEmail.mockRejectedValue(new Error("Brevo 502"));
@@ -2467,7 +2468,7 @@ describe("POST /api/checkout/products/create", () => {
       expect(res.status).toBe(200);
       expect(await res.json()).toEqual({
         status: "free_confirmed",
-        participationId: PARTICIPATION_ID,
+        seatId: SEAT_ID,
       });
       // The helper swallows its own failure, so the deferred work settles rather
       // than rejecting — which is what makes it safe to hand to `after()` at all.
@@ -2554,7 +2555,7 @@ describe("POST /api/checkout/products/create — the seat answers", () => {
   function freeSeat(): void {
     mockAdmin({ product: FREE_EVENT });
     mockAdminRpc.mockResolvedValueOnce({
-      data: { kind: "free_active", participation_id: PARTICIPATION_ID },
+      data: { kind: "free_active", seat_id: SEAT_ID, enrollment_id: ENROLLMENT_ID },
       error: null,
     });
   }
@@ -2597,7 +2598,7 @@ describe("POST /api/checkout/products/create — the seat answers", () => {
     it("stores it on a municipality registration too", async () => {
       mockAdmin({ product: MUNI_CLUB });
       mockAdminRpc.mockResolvedValueOnce({
-        data: { kind: "external_active", participation_id: PARTICIPATION_ID },
+        data: { kind: "external_active", seat_id: SEAT_ID, enrollment_id: ENROLLMENT_ID },
         error: null,
       });
       await POST(

@@ -60,8 +60,8 @@ export interface InvitationSlot {
 export type InvitationPlannedSession = Pick<PlannedSession, "date" | "startsAt" | "endsAt">;
 
 export interface ProductConfirmationInvitationInput {
-  /** The seat this invitation is for — one entry per participation. */
-  participationId: string;
+  /** The seat this invitation is for — one calendar entry per seat. */
+  seatId: string;
   /** The participant's first name; the buyer's own on a self seat. */
   participantName: string;
   isSelfSeat: boolean;
@@ -545,9 +545,11 @@ function descriptionOf({
  * section. A confirmation that failed because a calendar could not be composed
  * would be the wrong thing to break.
  *
- * **The identifier is derived from the participation, and that is what makes an
- * update possible later.** One entry per seat, so two children in one club are
- * two events in the parent's calendar rather than one they cannot tell apart.
+ * **The identifier is derived from the seat, and that is what makes an update
+ * possible later.** One entry per seat, so two children in one club are two
+ * events in the parent's calendar rather than one they cannot tell apart, and a
+ * seat started on another product — a club switch, a move — is a fresh event of
+ * its own.
  * Sending a change or a cancellation is out of scope here — but it is the same
  * identifier with a higher `SEQUENCE` and a `METHOD` of `REQUEST` or `CANCEL`,
  * which is exactly why the identifier is a function of the row rather than
@@ -600,7 +602,7 @@ export function composeProductConfirmationInvitation(
     siteNote: input.siteNote,
   });
 
-  const uid = `${input.participationId}@sogverse`;
+  const uid = `${input.seatId}@sogverse`;
 
   const built = buildInvitation({
     uid,

@@ -631,7 +631,7 @@ fourteen routes, the help-request partial, and three non-route modules.
 
 ```csv
 module,model,shape,justification
-src/app/api/participations/waitlist/route.ts,C,1,customer waitlist-join now runs on the user client against a customer-guarded RPC that reads the actor from the session
+src/app/api/waitlist/route.ts,C,1,customer waitlist-join now runs on the user client against a customer-guarded RPC that reads the actor from the session
 src/app/api/help-requests/route.ts,C+A,1,the submission write moved to a self-scoping RPC on the user client; the admin client survives only for the notification's reply-to lookup (a gamer's parent's email) which is not in the submitter's RLS view and must not be returnable from an RPC
 src/app/api/admin/whatsapp/send/route.ts,B,3,contacts upsert + message insert run under the pre-existing admin-only policies; the message policy also pins direction to outbound
 src/app/api/auth/pin/forgot/route.ts,B,3,reads the caller's own PIN hash, already inside their RLS view
@@ -639,8 +639,8 @@ src/app/api/minecraft/account/route.ts,B,3,self-write policies added; the row ke
 src/app/api/user/locale/route.ts,B,3,column-level UPDATE grant on the locale column added; the pre-existing self-update policy scopes it
 src/app/api/admin/locations/create/route.ts,B,3,INSERT grant added so the pre-existing admin-only write policy is reachable
 src/app/api/admin/locations/[id]/route.ts,B,3,as above for UPDATE
-src/app/api/admin/products/[id]/participations/route.ts,C,2,participations is grant-locked; admin comp-enroll became an admin-guarded RPC carrying the product-type gate and parent resolution
-src/app/api/admin/products/[id]/participations/[participationId]/route.ts,C,2,same table; admin un-enroll became an admin-guarded RPC carrying the product-membership pair check and the live-subscription refusal
+src/app/api/admin/products/[id]/seats/route.ts,C,2,seats is grant-locked; admin comp-enroll became an admin-guarded RPC carrying the product-type gate and parent resolution
+src/app/api/admin/products/[id]/seats/[seatId]/route.ts,C,2,same table; admin un-enroll became an admin-guarded RPC carrying the product-membership pair check and the live-subscription refusal
 src/app/api/admin/products/create/route.ts,A,-,admin client is used ONLY for a privileged-bucket storage upload; the data writes already run on the user client
 src/app/api/admin/products/[id]/update/route.ts,A,-,as above, plus storage deletes of superseded images
 src/app/api/auth/forgot-password/route.ts,A,-,Auth Admin API (recovery link generation)

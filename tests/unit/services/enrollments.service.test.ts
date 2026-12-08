@@ -1,0 +1,785 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { EnrollmentsService } from "@/services/enrollments/enrollments.service";
+import {
+  createFetchStubbedClient,
+  postgrestError,
+  postgrestJson,
+  requestedUrl,
+  type FetchMock,
+} from "../../mocks/postgrest-fetch";
+
+// These tests run the REAL Supabase client over a fake fetch transport (see
+// tests/mocks/postgrest-fetch.ts): the genuine query builder constructs the
+// PostgREST request, the mock answers with canned wire responses, and the
+// client parses them — so the full read path is exercised with no casts.
+
+/** Canned getClaims() success for the spied auth client. */
+function claimsFor(sub: string) {
+  return {
+    data: {
+      claims: {
+        iss: "http://localhost:54321/auth/v1",
+        sub,
+        aud: "authenticated",
+        exp: 4102444800,
+        iat: 1735689600,
+        role: "authenticated",
+        aal: "aal1" as const,
+        session_id: "session-1",
+      },
+      header: { alg: "ES256" as const, kid: "test-key", typ: "JWT" },
+      signature: new Uint8Array(),
+    },
+    error: null,
+  };
+}
+
+const PRODUCT_CHROME = {
+  id: "prod-1",
+  product_type: "camp",
+  product_translations: [{ locale: "en", name: "Summer Camp" }],
+};
+
+describe("EnrollmentsService.getPlacesForGamers", () => {
+  let fetchMock: FetchMock;
+  let service: EnrollmentsService;
+
+  beforeEach(() => {
+    fetchMock = vi.fn<typeof fetch>();
+    service = new EnrollmentsService(createFetchStubbedClient(fetchMock));
+  });
+
+  /** Answers the enrollment read and the waitlist read by table. */
+  function mockBackend(enrollments: unknown[], entries: unknown[]) {
+    fetchMock.mockImplementation((input) => {
+      const url = requestedUrl(input);
+      if (url.pathname === "/rest/v1/enrollments") {
+        return Promise.resolve(postgrestJson(enrollments));
+      }
+      if (url.pathname === "/rest/v1/waitlist_entries") {
+        return Promise.resolve(postgrestJson(entries));
+      }
+      return Promise.reject(new Error(`Unexpected fetch: ${url.pathname}`));
+    });
+  }
+
+  it("returns [] for empty input without touching the database", async () => {
+    const result = await service.getPlacesForGamers([]);
+    expect(result).toEqual([]);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("states each enrollment by its current seat, and each waitlist entry, newest first per gamer", async () => {
+    mockBackend(
+      [
+        {
+          id: "enr-1",
+          participant_id: "g1",
+          product: PRODUCT_CHROME,
+          seats: [
+            // An earlier seat, ended; the later one is the current seat.
+            {
+              started_at: "2026-01-01T00:00:00Z",
+              ended_at: "2026-02-01T00:00:00Z",
+              seat_placements: [
+                {
+                  started_at: "2026-01-01T00:00:00Z",
+                  ended_at: "2026-02-01T00:00:00Z",
+                  group: { name: "Old group" },
+                },
+              ],
+            },
+            {
+              started_at: "2026-03-01T00:00:00Z",
+              ended_at: null,
+              seat_placements: [
+                {
+                  started_at: "2026-03-01T00:00:00Z",
+                  ended_at: null,
+                  group: { name: "Group A" },
+                },
+              ],
+            },
+          ],
+        },
+        {
+          id: "enr-2",
+          participant_id: "g1",
+          product: { ...PRODUCT_CHROME, id: "prod-2" },
+          seats: [
+            {
+              started_at: "2025-09-01T00:00:00Z",
+              ended_at: "2025-12-01T00:00:00Z",
+              seat_placements: [],
+            },
+          ],
+        },
+      ],
+      [
+        {
+          id: "wl-1",
+          participant_id: "g1",
+          waitlisted_at: "2026-04-01T00:00:00Z",
+          product: { ...PRODUCT_CHROME, id: "prod-3" },
+        },
+      ],
+    );
+
+    const result = await service.getPlacesForGamers(["g1", "g2"]);
+
+    const urls = fetchMock.mock.calls.map(([input]) => requestedUrl(input));
+    for (const url of urls) {
+      expect(url.searchParams.get("participant_id")).toBe("in.(g1,g2)");
+    }
+    expect(result.map(({ id, state, groupName }) => ({ id, state, groupName }))).toEqual([
+      { id: "wl-1", state: "waitlisted", groupName: null },
+      { id: "enr-1", state: "seated", groupName: "Group A" },
+      { id: "enr-2", state: "ended", groupName: null },
+    ]);
+  });
+
+  it("throws when a read errors", async () => {
+    fetchMock.mockResolvedValue(postgrestError("boom"));
+
+    await expect(service.getPlacesForGamers(["g1"])).rejects.toThrow();
+  });
+});
+
+describe("EnrollmentsService.getMyEnrollments", () => {
+  const RPC_PATH = "/rest/v1/rpc/get_my_enrollment_subscription_states";
+  const PLAN_PATH = "/rest/v1/rpc/get_my_planned_sessions";
+
+  let fetchMock: FetchMock;
+  let service: EnrollmentsService;
+
+  /**
+   * Routes the three concurrent backend calls the method makes: the
+   * enrollments select, the subscription-state RPC and the planned-sessions
+   * RPC (no sessions planned unless a case says otherwise).
+   */
+  function mockBackend(
+    enrollments: unknown[],
+    subscriptionStates: { rows: unknown[] } | { errorMessage: string },
+    plan: { rows: unknown[] } | { errorMessage: string } = {
+      rows: [],
+    },
+  ) {
+    fetchMock.mockImplementation((input) => {
+      const url = requestedUrl(input);
+      if (url.pathname === RPC_PATH) {
+        return Promise.resolve(
+          "rows" in subscriptionStates
+            ? postgrestJson(subscriptionStates.rows)
+            : postgrestError(subscriptionStates.errorMessage),
+        );
+      }
+      if (url.pathname === PLAN_PATH) {
+        return Promise.resolve(
+          "rows" in plan
+            ? postgrestJson(plan.rows)
+            : postgrestError(plan.errorMessage),
+        );
+      }
+      if (url.pathname === "/rest/v1/enrollments") {
+        return Promise.resolve(postgrestJson(enrollments));
+      }
+      return Promise.reject(new Error(`Unexpected fetch: ${url.pathname}`));
+    });
+  }
+
+  /** A seat live since January, placed in `group-1` from its start. */
+  function liveSeat(id: string) {
+    return {
+      id,
+      customer_id: "user-1",
+      started_at: "2026-01-05T10:00:00Z",
+      ended_at: null,
+      // A seat taken free: no booking and no subscription behind it.
+      booking: null,
+      subscription: null,
+      seat_placements: [
+        { group_id: "group-1", started_at: "2026-01-05T10:00:00Z", ended_at: null },
+      ],
+    };
+  }
+
+  function rawRow(
+    id: string,
+    participantFirstName: string,
+    seats: unknown[] = [liveSeat(`seat-${id}`)],
+  ) {
+    return {
+      id,
+      participant_id: `gamer-${id}`,
+      product: {
+        id: "prod-1",
+        product_type: "consumer_club",
+        topic: "minecraft_java",
+        timezone: "UTC",
+        start_date: "2026-01-05",
+        end_date: null,
+        delivery_mode: "online",
+        voice_room_mode: "sogverse",
+        external_voice_url: null,
+        product_translations: [],
+        schedule_slots: [{ weekday: 0, start_time: "16:00:00", duration_minutes: 90 }],
+        location: null,
+      },
+      participant: { first_name: participantFirstName },
+      seats,
+    };
+  }
+
+  /** The same row on an in-person product, with the site the embed returns. */
+  function inPersonRawRow(id: string, participantFirstName: string) {
+    const row = rawRow(id, participantFirstName);
+    return {
+      ...row,
+      product: {
+        ...row.product,
+        delivery_mode: "in_person",
+        location: { name: "Kirjasto Oodi", name_i18n: { fi: "Oodi" } },
+      },
+    };
+  }
+
+  beforeEach(() => {
+    fetchMock = vi.fn<typeof fetch>();
+    const supabase = createFetchStubbedClient(fetchMock);
+    // The method derives the user id from getClaims(); a signature-verified
+    // session is out of scope here, so pin the claims on this test's client.
+    vi.spyOn(supabase.auth, "getClaims").mockResolvedValue(
+      claimsFor("user-1"),
+    );
+    service = new EnrollmentsService(supabase);
+  });
+
+  it("derives the payment-problem flag from past_due rows of the subscription-state RPC", async () => {
+    mockBackend([rawRow("e1", "Alex"), rawRow("e2", "Bobby")], {
+      rows: [
+        {
+          enrollment_id: "e1",
+          seat_id: "seat-e1",
+          status: "past_due",
+          current_period_end: null,
+        },
+      ],
+    });
+
+    const result = await service.getMyEnrollments("customer");
+
+    const urls = fetchMock.mock.calls.map(([input]) => requestedUrl(input));
+    expect(urls.some((u) => u.pathname === RPC_PATH)).toBe(true);
+    // The 'customer' audience keys the select off the seats the user pays for.
+    const enrollmentsUrl = urls.find(
+      (u) => u.pathname === "/rest/v1/enrollments",
+    );
+    expect(enrollmentsUrl?.searchParams.get("seats.customer_id")).toBe(
+      "eq.user-1",
+    );
+
+    const alex = result.find((r) => r.participant.firstName === "Alex");
+    const bobby = result.find((r) => r.participant.firstName === "Bobby");
+    expect(alex?.paymentProblem).toBe(true);
+    expect(alex?.subscriptionEndsAt).toBeNull();
+    expect(bobby?.paymentProblem).toBe(false);
+    // The live seat's id has to survive the mapping — it's what lets the badge
+    // open the portal for the failing subscription's own Stripe customer
+    // rather than the parent's default one.
+    expect(alex?.enrollmentId).toBe("e1");
+    expect(alex?.liveSeatId).toBe("seat-e1");
+  });
+
+  it("keys the select off participant_id for the gamer audience, and hands the gamer no payment", async () => {
+    mockBackend([rawRow("e1", "Alex")], { rows: [] });
+
+    const result = await service.getMyEnrollments("gamer");
+
+    const enrollmentsUrl = fetchMock.mock.calls
+      .map(([input]) => requestedUrl(input))
+      .find((u) => u.pathname === "/rest/v1/enrollments");
+    expect(enrollmentsUrl?.searchParams.get("participant_id")).toBe("eq.user-1");
+    expect(enrollmentsUrl?.searchParams.get("seats.customer_id")).toBeNull();
+    expect(result[0].seatPayment).toBeNull();
+  });
+
+  it("is one card per enrollment, stated by its current seat, whatever seats came before", async () => {
+    // Left and rejoined: the first seat ended in another group, the second is
+    // live and placed.
+    mockBackend(
+      [
+        rawRow("e1", "Alex", [
+          {
+            ...liveSeat("seat-old"),
+            started_at: "2025-09-01T10:00:00Z",
+            ended_at: "2025-12-01T10:00:00Z",
+            seat_placements: [
+              {
+                group_id: "group-old",
+                started_at: "2025-09-01T10:00:00Z",
+                ended_at: "2025-12-01T10:00:00Z",
+              },
+            ],
+          },
+          {
+            ...liveSeat("seat-new"),
+            started_at: "2026-01-05T10:00:00Z",
+            seat_placements: [
+              { group_id: "group-1", started_at: "2026-01-12T10:00:00Z", ended_at: null },
+            ],
+          },
+        ]),
+      ],
+      { rows: [] },
+    );
+
+    const result = await service.getMyEnrollments("customer");
+
+    expect(result).toHaveLength(1);
+    expect(result[0]).toMatchObject({
+      enrollmentId: "e1",
+      liveSeatId: "seat-new",
+      groupId: "group-1",
+      seatStartedAt: new Date("2026-01-05T10:00:00Z"),
+      placedAt: new Date("2026-01-12T10:00:00Z"),
+      endedAt: null,
+      seatPayment: "none",
+    });
+  });
+
+  it("draws a finished enrollment from its last seat, keeping the group that seat ended in", async () => {
+    mockBackend(
+      [
+        rawRow("e1", "Alex", [
+          {
+            ...liveSeat("seat-1"),
+            ended_at: "2026-03-01T10:00:00Z",
+            seat_placements: [
+              {
+                group_id: "group-1",
+                started_at: "2026-01-05T10:00:00Z",
+                ended_at: "2026-03-01T10:00:00Z",
+              },
+            ],
+          },
+        ]),
+      ],
+      { rows: [] },
+    );
+
+    const [row] = await service.getMyEnrollments("customer");
+
+    expect(row).toMatchObject({
+      liveSeatId: null,
+      groupId: "group-1",
+      endedAt: new Date("2026-03-01T10:00:00Z"),
+    });
+  });
+
+  it("leaves a live seat nobody has placed unassigned", async () => {
+    mockBackend(
+      [rawRow("e1", "Alex", [{ ...liveSeat("seat-1"), seat_placements: [] }])],
+      { rows: [] },
+    );
+
+    const [row] = await service.getMyEnrollments("customer");
+
+    expect(row.groupId).toBeNull();
+    expect(row.placedAt).toBeNull();
+  });
+
+  it("derives subscriptionEndsAt from canceling rows (and never flags them as a payment problem)", async () => {
+    mockBackend([rawRow("e1", "Alex")], {
+      rows: [
+        {
+          enrollment_id: "e1",
+          seat_id: "seat-e1",
+          status: "canceling",
+          current_period_end: "2026-06-30T20:59:59.999Z",
+        },
+      ],
+    });
+
+    const result = await service.getMyEnrollments("customer");
+
+    expect(result[0].paymentProblem).toBe(false);
+    expect(result[0].subscriptionEndsAt).toEqual(
+      new Date("2026-06-30T20:59:59.999Z"),
+    );
+  });
+
+  it("leaves subscriptionEndsAt null for a canceling row missing current_period_end", async () => {
+    mockBackend([rawRow("e1", "Alex")], {
+      rows: [
+        {
+          enrollment_id: "e1",
+          seat_id: "seat-e1",
+          status: "canceling",
+          current_period_end: null,
+        },
+      ],
+    });
+
+    const result = await service.getMyEnrollments("customer");
+
+    expect(result[0].subscriptionEndsAt).toBeNull();
+  });
+
+  it("degrades to no signals (and does not throw) when the RPC errors", async () => {
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+    mockBackend([rawRow("e1", "Alex")], { errorMessage: "boom" });
+
+    const result = await service.getMyEnrollments("customer");
+
+    expect(result[0].paymentProblem).toBe(false);
+    expect(result[0].subscriptionEndsAt).toBeNull();
+    consoleError.mockRestore();
+  });
+
+  /** One `get_my_planned_sessions` row, as PostgREST renders it. */
+  function planRow(enrollmentId: string, date: string, cancelled = false) {
+    return {
+      enrollment_id: enrollmentId,
+      session_date: date,
+      starts_at: `${date}T17:00:00+00:00`,
+      ends_at: `${date}T18:30:00+00:00`,
+      cancelled,
+    };
+  }
+
+  it("hands each enrollment its own planned sessions, with their cancellations", async () => {
+    mockBackend([rawRow("e1", "Alex"), rawRow("e2", "Bobby")], { rows: [] }, {
+      rows: [
+        planRow("e1", "2026-10-13", true),
+        planRow("e1", "2026-10-20"),
+        // An enrollment the caller is party to in the other role: the read
+        // answers for it, and no row of this audience picks it up.
+        planRow("e9", "2026-10-13"),
+      ],
+    });
+
+    const result = await service.getMyEnrollments("customer");
+
+    const alex = result.find((r) => r.enrollmentId === "e1");
+    const bobby = result.find((r) => r.enrollmentId === "e2");
+    expect(alex?.plan).toEqual([
+      {
+        date: "2026-10-13",
+        startsAt: new Date("2026-10-13T17:00:00Z"),
+        endsAt: new Date("2026-10-13T18:30:00Z"),
+        cancelled: true,
+      },
+      {
+        date: "2026-10-20",
+        startsAt: new Date("2026-10-20T17:00:00Z"),
+        endsAt: new Date("2026-10-20T18:30:00Z"),
+        cancelled: false,
+      },
+    ]);
+    expect(bobby?.plan).toEqual([]);
+  });
+
+  // Unlike the badges, the plan is what every card's session comes from: an
+  // empty one would tell a family nothing is ahead of them.
+  it("throws when the planned-sessions read errors", async () => {
+    mockBackend([rawRow("e1", "Alex")], { rows: [] }, { errorMessage: "boom" });
+
+    await expect(service.getMyEnrollments("customer")).rejects.toThrow();
+  });
+
+  // A family learns only that a date is cancelled; a reason riding along
+  // fails the parse rather than reaching the card.
+  it("refuses a plan row carrying anything beyond the session and its flag", async () => {
+    mockBackend([rawRow("e1", "Alex")], { rows: [] }, {
+      rows: [{ ...planRow("e1", "2026-10-13", true), reason: "Holiday" }],
+    });
+
+    await expect(service.getMyEnrollments("customer")).rejects.toThrow();
+  });
+
+  it("carries the site on an in-person product, raw for the viewer's locale", async () => {
+    mockBackend([inPersonRawRow("e1", "Alex")], { rows: [] });
+
+    const result = await service.getMyEnrollments("customer");
+
+    // Unresolved on purpose: resolving here would put the viewer's locale in
+    // the query cache key, so switching language would refetch a row whose only
+    // locale-dependent part is a string lookup.
+    expect(result[0].product.site).toEqual({
+      name: "Kirjasto Oodi",
+      name_i18n: { fi: "Oodi" },
+    });
+  });
+
+  it("keeps the site on a hybrid product, whose gamers attend it", async () => {
+    const hybrid = inPersonRawRow("e1", "Alex");
+    hybrid.product.delivery_mode = "hybrid";
+
+    mockBackend([hybrid], { rows: [] });
+
+    const result = await service.getMyEnrollments("customer");
+
+    expect(result[0].product.site).toEqual({
+      name: "Kirjasto Oodi",
+      name_i18n: { fi: "Oodi" },
+    });
+  });
+
+  it("drops the site on an online product even when a location row comes back", async () => {
+    // The gate is the delivery mode, not "did the join find a row" — an online
+    // municipality club carries a `location_id` for the municipality that
+    // commissioned it, which is an administrative fact and not a building
+    // anybody travels to.
+    const remoteWithLocation = inPersonRawRow("e1", "Alex");
+    remoteWithLocation.product.delivery_mode = "online";
+
+    mockBackend([remoteWithLocation], { rows: [] });
+
+    const result = await service.getMyEnrollments("customer");
+
+    expect(result[0].product.site).toBeNull();
+  });
+});
+
+describe("EnrollmentsService.getMyWaitlistEntries", () => {
+  const RPC_PATH = "/rest/v1/rpc/get_my_waitlist_positions";
+
+  let fetchMock: FetchMock;
+  let service: EnrollmentsService;
+
+  /** Routes the two concurrent calls: the entries select and the position RPC. */
+  function mockBackend(
+    entries: unknown[],
+    positions: { rows: unknown[] } | { errorMessage: string },
+  ) {
+    fetchMock.mockImplementation((input) => {
+      const url = requestedUrl(input);
+      if (url.pathname === RPC_PATH) {
+        return Promise.resolve(
+          "rows" in positions
+            ? postgrestJson(positions.rows)
+            : postgrestError(positions.errorMessage),
+        );
+      }
+      if (url.pathname === "/rest/v1/waitlist_entries") {
+        return Promise.resolve(postgrestJson(entries));
+      }
+      return Promise.reject(new Error(`Unexpected fetch: ${url.pathname}`));
+    });
+  }
+
+  /**
+   * The waitlist select's row, carrying the product shell a queue place needs
+   * as a card in the same list as every enrollment: the type eyebrow, the
+   * slots and the zone they are wall-clock times in, and the date bounds a
+   * dated run's schedule sentence needs. What is deliberately absent is
+   * everything only a *seat* produces — no group, no subscription state, no
+   * site.
+   */
+  function rawRow(id: string, participantFirstName: string) {
+    return {
+      id,
+      participant_id: `gamer-${id}`,
+      seat_offer_sent_at: null,
+      product: {
+        product_type: "consumer_club",
+        topic: "minecraft_java",
+        timezone: "Europe/Helsinki",
+        start_date: "2026-01-12",
+        end_date: null,
+        delivery_mode: "online",
+        voice_room_mode: "sogverse",
+        external_voice_url: null,
+        product_translations: [{ locale: "en", name: `Club ${id}` }],
+        schedule_slots: [
+          { weekday: 1, start_time: "17:00:00", duration_minutes: 90 },
+        ],
+      },
+      participant: { first_name: participantFirstName },
+    };
+  }
+
+  beforeEach(() => {
+    fetchMock = vi.fn<typeof fetch>();
+    const supabase = createFetchStubbedClient(fetchMock);
+    vi.spyOn(supabase.auth, "getClaims").mockResolvedValue(claimsFor("user-1"));
+    service = new EnrollmentsService(supabase);
+  });
+
+  it("joins each waitlist entry to its live position, keyed off the customer column", async () => {
+    mockBackend([rawRow("w1", "Alex"), rawRow("w2", "Bobby")], {
+      rows: [
+        { waitlist_entry_id: "w1", waitlist_position: 3 },
+        { waitlist_entry_id: "w2", waitlist_position: 1 },
+      ],
+    });
+
+    const result = await service.getMyWaitlistEntries("customer");
+
+    const urls = fetchMock.mock.calls.map(([input]) => requestedUrl(input));
+    expect(urls.some((u) => u.pathname === RPC_PATH)).toBe(true);
+    const selectUrl = urls.find(
+      (u) => u.pathname === "/rest/v1/waitlist_entries",
+    );
+    expect(selectUrl?.searchParams.get("customer_id")).toBe("eq.user-1");
+    // Oldest wait first, so the cards' order is stable across refetches.
+    expect(selectUrl?.searchParams.get("order")).toBe(
+      "waitlisted_at.asc,id.asc",
+    );
+
+    expect(result).toMatchObject([
+      {
+        waitlistEntryId: "w1",
+        participant: { id: "gamer-w1", firstName: "Alex" },
+        product: {
+          type: "consumer_club",
+          timezone: "Europe/Helsinki",
+          startDate: "2026-01-12",
+          endDate: null,
+          deliveryMode: "online",
+          translations: [{ locale: "en", name: "Club w1" }],
+        },
+        slots: [{ weekday: 1, startTime: "17:00:00", durationMinutes: 90 }],
+        position: 3,
+        seatOfferSentAt: null,
+      },
+      { waitlistEntryId: "w2", position: 1 },
+    ]);
+    // Nothing only a seat produces reaches a place in line.
+    expect(result[0]).not.toHaveProperty("groupId");
+    expect(result[0].product).not.toHaveProperty("site");
+  });
+
+  it("keys the select off participant_id for the gamer audience", async () => {
+    mockBackend([rawRow("w1", "Alex")], {
+      rows: [{ waitlist_entry_id: "w1", waitlist_position: 1 }],
+    });
+
+    await service.getMyWaitlistEntries("gamer");
+
+    const selectUrl = fetchMock.mock.calls
+      .map(([input]) => requestedUrl(input))
+      .find((u) => u.pathname === "/rest/v1/waitlist_entries");
+    expect(selectUrl?.searchParams.get("participant_id")).toBe("eq.user-1");
+    expect(selectUrl?.searchParams.get("customer_id")).toBeNull();
+  });
+
+  it("drops an entry the position RPC no longer ranks (a promotion landing mid-read)", async () => {
+    // The two calls run concurrently, so the select can still return an entry
+    // after the RPC has stopped ranking it. That family now holds a seat; a
+    // card at a fabricated position would be worse than no card.
+    mockBackend([rawRow("w1", "Alex"), rawRow("w2", "Bobby")], {
+      rows: [{ waitlist_entry_id: "w2", waitlist_position: 1 }],
+    });
+
+    const result = await service.getMyWaitlistEntries("customer");
+
+    expect(result.map((r) => r.waitlistEntryId)).toEqual(["w2"]);
+  });
+
+  it("throws rather than degrading when the position RPC fails", async () => {
+    // Unlike the enrollment read's badge signals, the position IS the card —
+    // there is no reduced-but-honest card to fall back to.
+    mockBackend([rawRow("w1", "Alex")], { errorMessage: "boom" });
+
+    await expect(service.getMyWaitlistEntries("customer")).rejects.toThrow();
+  });
+
+  it("returns [] without touching the database when there is no session", async () => {
+    const supabase = createFetchStubbedClient(fetchMock);
+    vi.spyOn(supabase.auth, "getClaims").mockResolvedValue({
+      data: null,
+      error: null,
+    });
+    const anonymous = new EnrollmentsService(supabase);
+
+    expect(await anonymous.getMyWaitlistEntries("customer")).toEqual([]);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("EnrollmentsService.getConfirmation", () => {
+  let fetchMock: FetchMock;
+  let service: EnrollmentsService;
+
+  /** Answers the seat read and the waitlist entry read by table. */
+  function mockBackend(seat: unknown, entry: unknown) {
+    fetchMock.mockImplementation((input) => {
+      const url = requestedUrl(input);
+      if (url.pathname === "/rest/v1/seats") {
+        return Promise.resolve(postgrestJson(seat));
+      }
+      if (url.pathname === "/rest/v1/waitlist_entries") {
+        return Promise.resolve(postgrestJson(entry));
+      }
+      return Promise.reject(new Error(`Unexpected fetch: ${url.pathname}`));
+    });
+  }
+
+  beforeEach(() => {
+    fetchMock = vi.fn<typeof fetch>();
+    service = new EnrollmentsService(createFetchStubbedClient(fetchMock));
+  });
+
+  it("confirms a live seat by its id", async () => {
+    mockBackend(
+      {
+        id: "seat-1",
+        product_id: "prod-1",
+        participant_id: "g1",
+        customer_id: "c1",
+        started_at: "2026-01-01T00:00:00Z",
+        ended_at: null,
+        enrollment: { participant: { first_name: "Aino" } },
+      },
+      null,
+    );
+
+    expect(await service.getConfirmation("seat-1")).toEqual({
+      status: "active",
+      seatId: "seat-1",
+      productId: "prod-1",
+      customerId: "c1",
+      participantName: "Aino",
+      isSelfSeat: false,
+    });
+  });
+
+  it("confirms a place in line by the waitlist entry's id", async () => {
+    mockBackend(null, {
+      id: "wl-1",
+      product_id: "prod-1",
+      participant_id: "c1",
+      customer_id: "c1",
+      participant: { first_name: "Maria" },
+    });
+
+    expect(await service.getConfirmation("wl-1")).toEqual({
+      status: "waitlisted",
+      waitlistEntryId: "wl-1",
+      productId: "prod-1",
+      customerId: "c1",
+      participantName: "Maria",
+      isSelfSeat: true,
+    });
+  });
+
+  it("reads an ended seat as nothing to confirm", async () => {
+    mockBackend(
+      {
+        id: "seat-1",
+        product_id: "prod-1",
+        participant_id: "g1",
+        customer_id: "c1",
+        started_at: "2026-01-01T00:00:00Z",
+        ended_at: "2026-02-01T00:00:00Z",
+        enrollment: { participant: { first_name: "Aino" } },
+      },
+      null,
+    );
+
+    expect(await service.getConfirmation("seat-1")).toBeNull();
+  });
+});

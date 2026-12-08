@@ -58,8 +58,8 @@ vi.mock("@/lib/ad-account.server", () => ({
 // The booking read is the service's own subject (its db test); here only what
 // the route asks it and does with its answer.
 const mockGetConfirmation = vi.fn();
-vi.mock("@/services/participations/participations.service", () => ({
-  ParticipationsService: class {
+vi.mock("@/services/enrollments/enrollments.service", () => ({
+  EnrollmentsService: class {
     constructor(readonly client: unknown) {}
     getConfirmationByCheckoutSession(id: string) {
       return mockGetConfirmation(this.client, id);
@@ -105,7 +105,7 @@ import { settleAfter } from "../../mocks/next-after";
 const CUSTOMER_ID = PARENT_ACCOUNT.id;
 const PRODUCT_ID = "22222222-2222-2222-2222-222222222222";
 const BOOKING_ID = "55555555-5555-4555-8555-555555555555";
-const PARTICIPATION_ID = "44444444-4444-4444-8444-444444444444";
+const SEAT_ID = "44444444-4444-4444-8444-444444444444";
 const SESSION_ID = "cs_test_abc123";
 /** The Finnish confirmation page, as the address bar holds it. */
 const PAGE = `/fi/kauppa/vahvistus?session_id=${SESSION_ID}`;
@@ -126,7 +126,7 @@ const SETTLED = {
   bookingId: BOOKING_ID,
   currency: "eur",
   confirmation: {
-    participationId: PARTICIPATION_ID,
+    seatId: SEAT_ID,
     status: "active",
     productId: PRODUCT_ID,
     customerId: CUSTOMER_ID,
@@ -380,7 +380,7 @@ describe("POST /api/purchase-events — the report", () => {
         outcome: "enrolled",
         product: details,
         sourcePath: PAGE,
-        eventId: PARTICIPATION_ID,
+        eventId: SEAT_ID,
       },
       PARENT_ACCOUNT,
     );
@@ -433,7 +433,7 @@ describe("POST /api/purchase-events — the report", () => {
         outcome: "enrolled",
         product: advertisedProductDetails(PAID_CLUB, "eur"),
         sourcePath: PAGE,
-        eventId: PARTICIPATION_ID,
+        eventId: SEAT_ID,
       },
       PARENT_ACCOUNT,
     );
