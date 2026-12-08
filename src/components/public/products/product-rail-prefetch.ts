@@ -1,6 +1,6 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
-import { ParticipationsService } from "@/services/participations/participations.service";
+import { EnrollmentsService } from "@/services/enrollments/enrollments.service";
 import { ProductsService } from "@/services/products/products.service";
 import type { ProductType } from "@/types";
 import {
@@ -45,7 +45,7 @@ export async function prefetchProductRails(
         selectRailProducts(listing, selection).map((product) => product.id),
       ),
     );
-    const counts = await new ParticipationsService(supabase).getParticipationCounts([
+    const counts = await new EnrollmentsService(supabase).getSeatCounts([
       ...shown,
     ]);
     return { listing, counts };

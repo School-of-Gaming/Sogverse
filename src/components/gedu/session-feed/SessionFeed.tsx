@@ -18,8 +18,10 @@ import { CancelledSessionItem } from "./CancelledSessionItem";
 import { SessionFeedItem } from "./SessionFeedItem";
 import type { SessionSubstitutionRequestDraft } from "./SessionSubstitutionRequestDialog";
 import {
+  creationsMembers,
   entryCompleteness,
   entryOwesCreations,
+  sessionRegister,
   type CreationsObligation,
   type SessionCompleteness,
 } from "./entry-state";
@@ -45,7 +47,7 @@ import type {
   DatedSessionFeedEntry,
   SessionEntryDraft,
   SessionFeedEntry,
-  SessionFeedGamer,
+  SessionFeedMembers,
 } from "./types";
 
 interface SessionFeedProps {
@@ -75,8 +77,12 @@ interface SessionFeedProps {
    * own `useNow()` and loses nothing.
    */
   now: Date;
-  /** The group's current roster, for the attendance summary and checklist. */
-  roster: readonly SessionFeedGamer[];
+  /**
+   * The group's members now and every placement period it has had. Each
+   * session's register is placed from the periods; the members now are who a
+   * creation can still be owed for.
+   */
+  members: SessionFeedMembers;
   /**
    * What the run's final session owes in creations, on a product that requires
    * them — the fourth thing a session can be incomplete for.
@@ -275,7 +281,7 @@ interface SessionFeedProps {
 export function SessionFeed({
   entries,
   now,
-  roster,
+  members,
   creations = null,
   onOpenMemberFlair,
   sourceTimeZone,
@@ -469,20 +475,19 @@ export function SessionFeed({
    * What each entry still owes, walked once per data change.
    *
    * Two things read it — the marker on the rail and the card's own badge — and
-   * it costs a walk of the roster, so it is resolved here rather than twice per
-   * row while rendering.
+   * it costs a walk of the placements, so it is resolved here rather than twice
+   * per row while rendering.
    */
   const completenessById = useMemo(
     () =>
       new Map<string, SessionCompleteness | null>(
         entries.map((entry) => [
           entry.id,
-          entryCompleteness(entry, roster, creations),
+          entryCompleteness(entry, members, creations),
         ]),
       ),
-    [entries, roster, creations],
+    [entries, members, creations],
   );
-
   if (entries.length === 0) {
     return (
       <p className={cn("text-sm text-muted-foreground", className)}>
@@ -746,11 +751,12 @@ export function SessionFeed({
     if (creations === null || onOpenMemberFlair === undefined) return null;
     if (creations.finalEntryId !== entry.id) return null;
     return {
+      members: creationsMembers(entry, members),
       withCreations: creations.withCreations,
       owed:
         entry.kind === "past" &&
         entry.owed &&
-        entryOwesCreations(entry, roster, creations),
+        entryOwesCreations(entry, members, creations),
       onOpenMember: onOpenMemberFlair,
     };
   };
@@ -813,7 +819,9 @@ export function SessionFeed({
         return (
           <SessionFeedItem
             entry={entry}
-            roster={roster}
+            // The session's register, placed from the group's placement
+            // periods — the list every block on the card draws its people from.
+            register={sessionRegister(entry, members.placements)}
             prominent={prominent}
             // The feed's clock, handed to every row so the whole page answers
             // off one instant. It is what puts the record editor on the session

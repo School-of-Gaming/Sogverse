@@ -14,10 +14,10 @@ import { runEndedOn, runLiveness, type RunLiveness } from "@/lib/product-run";
 import { nextRunning, type PlannedSession } from "@/lib/planned-sessions";
 import type { FamilyMember } from "@/services/family/family.service";
 import type {
-  MyUpcomingSessionRow,
+  MyEnrollmentRow,
   MyWaitlistRow,
   SeatPayment,
-} from "@/services/participations/participations.service";
+} from "@/services/enrollments/enrollments.service";
 import type { DeliveryMode, ProductTopic, ProductType } from "@/types";
 import {
   gamersAttendSite,
@@ -32,8 +32,10 @@ import type {
 } from "@/lib/constants/routes";
 
 /**
- * One **enrollment** — a family's participation in one product — rolled up to
- * the single card the parent and gamer dashboards both render.
+ * One **enrollment** — one participant on one product, however many times they
+ * left and rejoined — rolled up to the single card the parent and gamer
+ * dashboards both render. A place in a waitlist is drawn as a card in the same
+ * list, so it is rolled up to the same shape.
  *
  * The family dashboards used to enumerate *occurrences*: a weekly club emitted
  * eight near-identical rows, a camp one per scheduled day, and a family with two
@@ -51,8 +53,20 @@ import type {
  * and the real route.
  */
 export interface FamilyEnrollmentSummary {
-  /** Stable key, and what a payment-problem badge routes its portal session by. */
-  participationId: string;
+  /**
+   * The card's stable key and what its actions name: the enrollment's id on a
+   * seat's card — its page, its cancel — and the waitlist entry's on a place in
+   * line — its leave and its answer to a seat offer.
+   */
+  id: string;
+  /**
+   * The seat the enrollment holds, `null` once its seats have all ended and on
+   * every place in line. What a payment-problem badge routes its portal session
+   * by, and what the prep guide's "I'm ready" is remembered against — so a
+   * family rejoining a club is offered the guide for the new seat's first
+   * sessions, and a move between groups, which keeps the seat, re-asks nobody.
+   */
+  liveSeatId: string | null;
   /** Translated product name — the card's title. */
   productName: string;
   productType: ProductType;
@@ -137,10 +151,11 @@ export interface FamilyEnrollmentSummary {
   /** The product's last day as a bare `YYYY-MM-DD`, or `null` when open-ended. */
   endDate: string | null;
   /**
-   * The day this seat ended, as a bare `YYYY-MM-DD` in the product's zone, or
-   * `null` on a seat still held (and on every waitlist place).
+   * The day the enrollment's last seat ended, as a bare `YYYY-MM-DD` in the
+   * product's zone, or `null` while it holds a seat (and on every waitlist place).
    *
-   * An ended seat is a finished card whatever the product's own dates say: it
+   * A finished enrollment is a finished card whatever the product's own dates
+   * say: it
    * sorts into the finished band, says when it ended, and opens its page, whose
    * feed stops at the end. See `enrollmentEndedOn`.
    */
@@ -148,16 +163,16 @@ export interface FamilyEnrollmentSummary {
   /** The zone `endDate` is a date **in** — the product's own. */
   timezone: string;
   /**
-   * 1-based place in line when this enrollment is waitlisted, `null` when the
-   * gamer holds a seat. A waitlisted enrollment is a card in the same list as
-   * every other — the family is *in* something, they are just waiting on a seat
+   * 1-based place in line when this card is a waitlist entry, `null` on an
+   * enrollment's. A place in line is a card in the same list as every
+   * enrollment — the family is *in* something, they are just waiting on a seat
    * — so it is a state of this summary rather than a separate band.
    */
   waitlistPosition: number | null;
   /**
    * When a seat was offered to this family, or `null` if none ever has been.
-   * Only a waitlisted enrollment can carry one — a CHECK forbids the stamp on
-   * any other status — so it is `null` on every seat by construction.
+   * Only a place in line can carry one — an offer is made to a waitlist entry —
+   * so it is `null` on every enrollment's card by construction.
    *
    * **The raw stamp travels, not a live-or-lapsed verdict**, even though this
    * roll-up already holds a clock. The card is where the answer is *acted* on:
@@ -355,16 +370,16 @@ export function topicPrepWindowEnd(
  * until somebody puts them in a group, and it is the state with the most setup
  * still ahead of it.
  */
-export function prepWindowEndForRow(row: MyUpcomingSessionRow): Date | null {
+export function prepWindowEndForRow(row: MyEnrollmentRow): Date | null {
   if (row.groupId === null) return null;
   return topicPrepWindowEnd(
     row.plan.map((session) => ({ start: session.startsAt, end: session.endsAt })),
-    laterStamp(row.signedUpAt, row.groupJoinedAt),
+    laterStamp(row.seatStartedAt, row.placedAt),
   );
 }
 
 /**
- * Every row's prep-window end, keyed by participation — the form the dashboards
+ * Every row's prep-window end, keyed by enrollment — the form the dashboards
  * hold it in.
  *
  * **This exists to keep the derivation off the per-tick path.** The roll-up is
@@ -380,22 +395,21 @@ export function prepWindowEndForRow(row: MyUpcomingSessionRow): Date | null {
  * test does.
  */
 export function prepWindowEndsForRows(
-  sessionRows: readonly MyUpcomingSessionRow[],
+  sessionRows: readonly MyEnrollmentRow[],
 ): ReadonlyMap<string, Date | null> {
   return new Map(
-    sessionRows.map((row) => [row.participationId, prepWindowEndForRow(row)]),
+    sessionRows.map((row) => [row.enrollmentId, prepWindowEndForRow(row)]),
   );
 }
 
 /**
- * When the seat became this family's: **the later of when they signed up and
- * when they were put in a group.**
+ * When the seat became this family's: **the later of when the seat started and
+ * when it was put in its group.**
  *
- * A family promoted off the waitlist joined the queue weeks before the seat was
- * theirs, and counting from the day they queued would hand them a prep window
- * that closed before they had anything to prepare for. A family who bought
- * outright is placed within a day or two, and there the two stamps are near
- * enough that either would do — so the later one is right in both cases and
+ * A seat bought outright is placed within a day or two, and there the two
+ * stamps are near enough that either would do; a seat placed later than that —
+ * or moved to another group — counts from the placement, which is when the
+ * family's run in that group begins. The later one is right in both cases and
  * needs no branch.
  */
 export function laterStamp(a: Date, b: Date | null): Date {
@@ -506,9 +520,9 @@ export function sortFamilyEnrollments(
  * fixed once on the gedu side.
  */
 export interface FamilyRollUpArgs {
-  /** Held seats, placed and unplaced alike, and ended ones. */
-  sessionRows: readonly MyUpcomingSessionRow[];
-  /** `status='waitlisted'` rows, each with its live place in line. */
+  /** Every enrollment: a seat held, placed or unplaced, or all seats ended. */
+  sessionRows: readonly MyEnrollmentRow[];
+  /** Waitlist entries, each with its live place in line. */
   waitlistRows: readonly MyWaitlistRow[];
   /** The instant every derivation is anchored to — the shared clock's tick. */
   now: Date;
@@ -517,7 +531,7 @@ export interface FamilyRollUpArgs {
   /** Viewer's IANA zone — the schedule sentence is stated in it. */
   timeZone: string;
   /**
-   * Each row's prep-window end, keyed by participation — precomputed, because
+   * Each row's prep-window end, keyed by enrollment — precomputed, because
    * it is the one derivation here that does not move with the clock.
    *
    * The roll-up runs on every tick of the shared 30-second clock; this answer
@@ -543,7 +557,7 @@ export interface FamilyRollUpArgs {
    * page behind it, and the card refuses to be a link at all in both states.
    */
   openHref?: (enrollment: {
-    participationId: string;
+    enrollmentId: string;
     productType: ProductType;
   }) => AppHref;
 }
@@ -656,9 +670,9 @@ export function toFamilyEnrollments(
  * participant on any row here is the reader — belt to the invariant's braces,
  * written down because a future widening of the family list would land on
  * this reasoning first. There is deliberately no de-duplication in the other
- * direction either: the RLS select policies on participations are
- * role-partitioned, so no session can match both the customer arm and the
- * gamer arm and a seat cannot render twice.
+ * direction either: each read is filtered to one audience's column, so no
+ * enrollment can match both the customer arm and the gamer arm and a card
+ * cannot render twice.
  *
  * Children are ordered by **first name**, collated in the viewer's own locale.
  * There is no meaningful order in the data — no birth order is recorded and a
@@ -856,8 +870,8 @@ function sessionsAhead<T extends PlannedSession>(
 }
 
 /**
- * A seat the family holds, placed or not — or held until it ended, which is a
- * finished card with nothing ahead of it.
+ * An enrollment's card: the seat the family holds, placed or not — or, when its
+ * seats have all ended, a finished card with nothing ahead of it.
  *
  * **Everything the card shows stops at the paid window.** When a parent has
  * cancelled, the card reads only the planned sessions starting by the instant
@@ -868,18 +882,18 @@ function sessionsAhead<T extends PlannedSession>(
  * is entitled to.
  */
 function sessionSummary(
-  row: MyUpcomingSessionRow,
+  row: MyEnrollmentRow,
   { now, locale, timeZone, openHref, prepWindowEnds }: FamilyRollUpArgs,
 ): FamilyEnrollmentSummary {
   const { product } = row;
   const awaiting = row.groupId === null;
   const hasVoiceRoom = modeHasVoiceRoom(product.deliveryMode);
   const subEnd = row.subscriptionEndsAt;
-  // An ended seat has nothing ahead of it, and the reads already say so: its
-  // plan is empty (sessions are planned for active seats only) and its
+  // A finished enrollment has nothing ahead of it, and the reads already say
+  // so: its plan is empty (sessions are planned for live seats only) and its
   // subscription, cancelled with the seat, is neither past due nor
   // canceling — so no session, no badge and no winding-down line reach it
-  // from here. Its group survives the end, though, so the room is the one
+  // from here. Its last group is still named, though, so the room is the one
   // thing the card has to withhold itself.
   const ended = row.endedAt !== null;
 
@@ -900,7 +914,7 @@ function sessionSummary(
       session.endsAt.getTime() + closeMarginMs > now.getTime(),
   );
 
-  const precomputedPrepWindowEnd = prepWindowEnds?.get(row.participationId);
+  const precomputedPrepWindowEnd = prepWindowEnds?.get(row.enrollmentId);
 
   return {
     // **Anchored where the family's own run begins**, rather than at `now`:
@@ -916,7 +930,8 @@ function sessionSummary(
       precomputedPrepWindowEnd !== undefined
         ? precomputedPrepWindowEnd
         : prepWindowEndForRow(row),
-    participationId: row.participationId,
+    id: row.enrollmentId,
+    liveSeatId: row.liveSeatId,
     productName: resolveRequiredTranslation(product.translations, locale).name,
     productType: product.type,
     topic: product.topic,
@@ -929,8 +944,9 @@ function sessionSummary(
     // The room is keyed by group, so an unplaced seat has no destination —
     // the same inert `"#"` an in-person product gets, and for the same reason:
     // there is nothing to navigate to. An unplaced seat's Join is never lit,
-    // so the href is never followed. An ended seat keeps its group_id, so it
-    // is withheld here by status: the family no longer belongs in that room.
+    // so the href is never followed. A finished enrollment still names its
+    // last group, so it is withheld here: the family no longer belongs in
+    // that room.
     voiceHref:
       hasVoiceRoom && row.groupId !== null && !ended
         ? ROUTES.voice.groupSession(row.groupId)
@@ -949,7 +965,7 @@ function sessionSummary(
       awaiting || openHref === undefined
         ? INERT_HREF
         : openHref({
-            participationId: row.participationId,
+            enrollmentId: row.enrollmentId,
             productType: product.type,
           }),
     endDate: product.endDate,
@@ -959,8 +975,8 @@ function sessionSummary(
         ? null
         : formatInTimeZone(row.endedAt, product.timezone, "yyyy-MM-dd"),
     waitlistPosition: null,
-    // A seat is not a queue place, and the offer stamp is forbidden on any
-    // status but `waitlisted` — so there is nothing here to carry, ever.
+    // A seat is not a queue place, and an offer is made only to a waitlist
+    // entry — so there is nothing here to carry, ever.
     seatOfferSentAt: null,
     awaiting,
     paymentProblem: row.paymentProblem,
@@ -990,8 +1006,8 @@ function sessionSummary(
 }
 
 /**
- * A `status='waitlisted'` row — a place in line, stated as a card in the same
- * list as every seat.
+ * A waitlist entry — a place in line, stated as a card in the same list as
+ * every enrollment.
  *
  * It carries **no next session**, because no occurrence of this product is
  * theirs to turn up to; the schedule sentence still renders, because that is a
@@ -1005,7 +1021,8 @@ function waitlistSummary(
 ): FamilyEnrollmentSummary {
   const { product } = row;
   return {
-    participationId: row.participationId,
+    id: row.waitlistEntryId,
+    liveSeatId: null,
     productName: resolveRequiredTranslation(product.translations, locale).name,
     productType: product.type,
     topic: product.topic,

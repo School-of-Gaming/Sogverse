@@ -3,10 +3,7 @@
 import { useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import type { LockExplanation, Locked } from "@/components/ui/locked-control";
-import {
-  resolveInGroupSince,
-  type SessionFeedGamer,
-} from "@/components/gedu/session-feed";
+import { resolveFeedMembers } from "@/components/gedu/session-feed";
 import { showsNewcomerBadge } from "@/components/member-flair";
 import { GroupWorkspace } from "@/components/group-workspace/GroupWorkspace";
 import { buildGeduSessionFeed } from "@/lib/gedu-session-feed";
@@ -202,13 +199,22 @@ export function TraineeWorkspace({
     setEditingEntryId(entryId);
   };
 
-  const feedRoster = useMemo<SessionFeedGamer[]>(
+  // The trainee's document carries no placement history, only the members now,
+  // so each member's open placement stands in for it: a register reaches back
+  // to when each member was placed, and nobody who has left is on it. The
+  // trainee takes no register and owes nothing, so the history is not theirs
+  // to see.
+  const feedMembers = useMemo(
     () =>
-      feed.roster.map((member) => ({
-        id: member.participant_id,
-        firstName: member.first_name,
-        inGroupSince: resolveInGroupSince(member.group_joined_at),
-      })),
+      resolveFeedMembers(
+        feed.roster,
+        feed.roster.map((member) => ({
+          participant_id: member.participant_id,
+          first_name: member.first_name,
+          started_at: member.placed_at,
+          ended_at: null,
+        })),
+      ),
     [feed.roster],
   );
 
@@ -228,7 +234,7 @@ export function TraineeWorkspace({
       data={data}
       entries={entries}
       feedNow={now}
-      feedRoster={feedRoster}
+      feedMembers={feedMembers}
       // Not asked: the photo-consent answers are withheld from a trainee (their
       // read policy admits staff only, so the read would come back empty and an
       // empty map would mark every child "not allowed" — a claim made out of

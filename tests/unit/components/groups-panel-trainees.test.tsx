@@ -86,7 +86,7 @@ const SNAPSHOT: ProductGroupsSnapshot = {
           email: "onni@example.test",
         },
       ],
-      participations: [],
+      members: [],
     },
   ],
   unassigned: [],
@@ -107,7 +107,7 @@ const PANEL_PROPS = {
   snapshot: SNAPSHOT,
   isLoading: false,
   pending: NO_PENDING,
-  switchingParticipationId: null,
+  switchingSeatId: null,
   productType: "consumer_club",
   billingMode: "paid",
   topic: "minecraft_java",
@@ -122,10 +122,11 @@ const PANEL_PROPS = {
 } as const;
 
 const INERT_ACTIONS = {
-  onMove: () => {},
+  onMoveSeat: () => {},
   onPromote: () => {},
   onDemote: () => {},
-  onRemoveParticipant: () => {},
+  onRemoveSeat: () => {},
+  onRemoveWaitlistEntry: () => {},
   onRenameGroup: () => {},
   onDeleteGroup: () => {},
   onCreateGroup: () => {},

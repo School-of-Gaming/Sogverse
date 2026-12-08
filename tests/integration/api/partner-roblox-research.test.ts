@@ -8,8 +8,10 @@ import {
   emptyTables,
   filteringTable,
   partnerRequest,
+  placeTables,
   postgrestTables,
   readsOf,
+  type PlaceFixture,
   type TableHandler,
 } from "../../mocks/partner-api";
 
@@ -80,19 +82,21 @@ function seat(
     product_id: keyof typeof ACTIVITIES;
     participant_id: string;
     group_id?: string | null;
-    status?: string;
+    status?: PlaceFixture["status"];
     role?: string;
     birth_year?: number;
     birth_month?: number;
     home_location_id?: string | null;
   },
-) {
+): PlaceFixture {
   return {
     id,
     product_id: fields.product_id,
     group_id: fields.group_id ?? null,
     participant_id: fields.participant_id,
+    customer_id: PARENT_A,
     status: fields.status ?? "active",
+    signed_up_at: "2026-09-02T18:47:15+00:00",
     programme: { programme_terms: [{ document_slug: "roblox-programme-terms" }] },
     child: {
       role: fields.role ?? "gamer",
@@ -109,8 +113,11 @@ function seat(
   };
 }
 
-/** In seat id order, as the database would page them. */
-const SEATS = [
+/**
+ * In id order across both tables, as the route pages them: the seats and the
+ * waitlist entry (R2) share one id space.
+ */
+const SEATS: PlaceFixture[] = [
   // Born in October: on the camp's 19 October start the child may or may not
   // have had their birthday yet.
   seat(R1, {
@@ -147,7 +154,7 @@ function chainNode(
 }
 
 const TABLES = {
-  participations: filteringTable(SEATS),
+  ...placeTables(SEATS),
   roblox_accounts: filteringTable([
     { user_id: GAMER_A, roblox_username: "builder_leo", roblox_user_id: 1234567890 },
     { user_id: GAMER_B, roblox_username: "obby_ana", roblox_user_id: null },
@@ -209,8 +216,12 @@ function usernames(body: { data: { roblox_username: string }[] }): string[] {
   return body.data.map((row) => row.roblox_username);
 }
 
-function participationsUrls(): URL[] {
-  return readsOf(db.fetch, "participations");
+function seatsUrls(): URL[] {
+  return readsOf(db.fetch, "seats");
+}
+
+function waitlistUrls(): URL[] {
+  return readsOf(db.fetch, "waitlist_entries");
 }
 
 // --- Tests ---
@@ -286,19 +297,31 @@ describe("GET /api/partner/v1/roblox-research", () => {
       },
     ]);
 
-    const [url] = participationsUrls();
-    expect(url.searchParams.get("select")).toContain(
-      "programme:products!inner(programme_terms:product_required_consents!inner(document_slug))",
+    // A live seat reaches its scope, its child and its activity through its
+    // enrollment; an ended one is left out by the read itself.
+    const [seatRead] = seatsUrls();
+    expect(seatRead.searchParams.get("select")).toContain(
+      "scope:enrollments!inner(programme:products!inner(programme_terms:product_required_consents!inner(document_slug))",
     );
-    expect(url.searchParams.get("select")).toContain(
-      "child:profiles!participations_participant_id_fkey!inner(",
+    expect(seatRead.searchParams.get("select")).toContain(
+      "child:profiles!enrollments_participant_id_fkey!inner(",
     );
-    expect(url.searchParams.get("programme.programme_terms.document_slug")).toBe(
+    expect(seatRead.searchParams.get("scope.programme.programme_terms.document_slug")).toBe(
       "eq.roblox-programme-terms",
     );
-    expect(url.searchParams.get("child.role")).toBe("eq.gamer");
-    expect(url.searchParams.get("status")).toBe("in.(active,waitlisted)");
-    expect(url.searchParams.get("order")).toBe("id.asc");
+    expect(seatRead.searchParams.get("scope.child.role")).toBe("eq.gamer");
+    expect(seatRead.searchParams.get("ended_at")).toBe("is.null");
+    expect(seatRead.searchParams.get("order")).toBe("id.asc");
+    // A waitlist entry names its product and its child itself.
+    const [waitlistRead] = waitlistUrls();
+    expect(waitlistRead.searchParams.get("select")).toContain(
+      "child:profiles!waitlist_entries_participant_id_fkey!inner(",
+    );
+    expect(waitlistRead.searchParams.get("programme.programme_terms.document_slug")).toBe(
+      "eq.roblox-programme-terms",
+    );
+    expect(waitlistRead.searchParams.get("child.role")).toBe("eq.gamer");
+    expect(waitlistRead.searchParams.get("order")).toBe("id.asc");
   });
 
   it("carries no identifier of the child, the family or the seat", async () => {
@@ -334,18 +357,24 @@ describe("GET /api/partner/v1/roblox-research", () => {
     it("narrows by product in the database", async () => {
       const { body } = await get(`?product_id=${P_EVENT}`);
       expect(usernames(body)).toEqual(["mika_builds"]);
-      expect(participationsUrls()[0].searchParams.get("product_id")).toBe(`eq.${P_EVENT}`);
+      expect(seatsUrls()[0].searchParams.get("product_id")).toBe(`eq.${P_EVENT}`);
+      expect(waitlistUrls()[0].searchParams.get("product_id")).toBe(`eq.${P_EVENT}`);
     });
 
     it("narrows on the product's start date, inclusive at both ends", async () => {
       const { body } = await get("?from=2026-10-19&to=2026-10-31");
       expect(usernames(body)).toEqual(["builder_leo"]);
-      const url = participationsUrls()[0];
-      expect(url.searchParams.getAll("activity.start_date")).toEqual([
+      const seatRead = seatsUrls()[0];
+      expect(seatRead.searchParams.getAll("scope.activity.start_date")).toEqual([
         "gte.2026-10-19",
         "lte.2026-10-31",
       ]);
-      expect(url.searchParams.get("select")).toContain("activity:products!inner(");
+      expect(seatRead.searchParams.get("select")).toContain("activity:products!inner(");
+      const waitlistRead = waitlistUrls()[0];
+      expect(waitlistRead.searchParams.getAll("activity.start_date")).toEqual([
+        "gte.2026-10-19",
+        "lte.2026-10-31",
+      ]);
     });
 
     it("takes from and to on their own", async () => {
@@ -366,7 +395,8 @@ describe("GET /api/partner/v1/roblox-research", () => {
       const second = await get(`?limit=2&cursor=${first.body.next_cursor}`);
       expect(usernames(second.body)).toEqual(["mika_builds"]);
       expect(second.body.next_cursor).toBeNull();
-      expect(participationsUrls().at(-1)?.searchParams.get("id")).toBe(`gt.${R2}`);
+      expect(seatsUrls().at(-1)?.searchParams.get("id")).toBe(`gt.${R2}`);
+      expect(waitlistUrls().at(-1)?.searchParams.get("id")).toBe(`gt.${R2}`);
     });
 
     it("refuses a cursor another resource issued", async () => {
@@ -399,7 +429,7 @@ describe("GET /api/partner/v1/roblox-research", () => {
     const broken = seat(R1, { product_id: P_CAMP, participant_id: GAMER_A });
     db.fetch = postgrestTables({
       ...TABLES,
-      participations: filteringTable([{ ...broken, child: { role: "gamer", gamer_profiles: null } }]),
+      ...placeTables([{ ...broken, child: { role: "gamer", gamer_profiles: null } }]),
     });
     const { response, body } = await get();
 

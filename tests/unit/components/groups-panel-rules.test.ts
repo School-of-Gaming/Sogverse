@@ -22,28 +22,32 @@ import {
   type SwitchTargetSource,
 } from "@/components/admin/products/groups/panel-rules";
 import { effectiveStatus } from "@/lib/products/effective-status";
-import type { GroupParticipationDetail, ProductGroupsSnapshot } from "@/types";
+import type { ProductGroupsSnapshot } from "@/types";
+import {
+  groupMember,
+  groupSeat,
+  groupWaitlistEntry,
+} from "../../mocks/groups-panel";
 
 // resolveDrop's third argument, named at the call sites so the boolean reads.
-// It answers one question: can this product's active seat exist without a
-// monthly Stripe subscription? A paid camp or event can — its payment is a
-// one-off settled out of band, and the admin's drag is trusted there.
+// It answers one question: can this product's seat exist without a monthly
+// Stripe subscription? A paid camp or event can — its payment is a one-off
+// settled out of band, and the admin's drag is trusted there.
 const SUBSCRIPTION_CLUB = true;
 const ONE_OFF = false;
 
-// A member sitting in a group, paid for, no subscription — the boring case each
-// test bends one field of.
+// A seat placed in a group, no subscription — the boring case each test bends
+// one field of.
 const member: DragSubject = {
-  isWaitlisted: false,
+  kind: "seat",
+  seatId: "seat-1",
   currentGroupId: "group-1",
   hasLiveSubscription: false,
-  hasPaymentMarker: true,
 };
 
 const waitlisted: DragSubject = {
-  isWaitlisted: true,
-  currentGroupId: null,
-  hasLiveSubscription: false,
+  kind: "waitlistEntry",
+  waitlistEntryId: "entry-1",
   hasPaymentMarker: false,
 };
 
@@ -53,18 +57,19 @@ const toWaitlist = { kind: "waitlist" } as const;
 
 describe("readChipDragData", () => {
   it("reads a well-formed chip payload", () => {
-    expect(
-      readChipDragData({ participationId: "p1", firstName: "Aino" }),
-    ).toEqual({ participationId: "p1", firstName: "Aino" });
+    expect(readChipDragData({ chipId: "p1", firstName: "Aino" })).toEqual({
+      chipId: "p1",
+      firstName: "Aino",
+    });
   });
 
   it("rejects anything that isn't one", () => {
     expect(readChipDragData(null)).toBeNull();
     expect(readChipDragData(undefined)).toBeNull();
     expect(readChipDragData("p1")).toBeNull();
-    expect(readChipDragData({ participationId: "p1" })).toBeNull();
+    expect(readChipDragData({ chipId: "p1" })).toBeNull();
     expect(readChipDragData({ firstName: "Aino" })).toBeNull();
-    expect(readChipDragData({ participationId: 7, firstName: "Aino" })).toBeNull();
+    expect(readChipDragData({ chipId: 7, firstName: "Aino" })).toBeNull();
   });
 });
 
@@ -90,16 +95,18 @@ describe("readDropData", () => {
 });
 
 describe("resolveDrop — ordinary moves", () => {
-  it("moves a member into another group", () => {
+  it("moves a seat into another group", () => {
     expect(resolveDrop(toGroup2, member, SUBSCRIPTION_CLUB)).toEqual({
       kind: "move",
+      seatId: "seat-1",
       toGroupId: "group-2",
     });
   });
 
-  it("moves a member back to the unassigned inbox", () => {
+  it("moves a seat back to the unassigned inbox", () => {
     expect(resolveDrop(toUnassigned, member, SUBSCRIPTION_CLUB)).toEqual({
       kind: "move",
+      seatId: "seat-1",
       toGroupId: null,
     });
   });
@@ -140,15 +147,17 @@ describe("resolveDrop — promoting off the waitlist", () => {
     // cannot create.
     expect(resolveDrop(toGroup2, waitlisted, ONE_OFF)).toEqual({
       kind: "promote",
+      waitlistEntryId: "entry-1",
       toGroupId: "group-2",
     });
     expect(resolveDrop(toUnassigned, waitlisted, ONE_OFF)).toEqual({
       kind: "promote",
+      waitlistEntryId: "entry-1",
       toGroupId: null,
     });
   });
 
-  it("promotes a demoted-after-paying member plainly, even on a subscription club", () => {
+  it("promotes a demoted-after-paying family plainly, even on a subscription club", () => {
     // The payment marker survives demotion — this is the family who genuinely
     // paid, was moved to the waitlist, and is being put back. Keying the
     // refusal on the product alone would trap them there forever.
@@ -158,35 +167,29 @@ describe("resolveDrop — promoting off the waitlist", () => {
         { ...waitlisted, hasPaymentMarker: true },
         SUBSCRIPTION_CLUB,
       ),
-    ).toEqual({ kind: "promote", toGroupId: "group-2" });
-  });
-
-  it("ignores where a waitlisted chip 'currently' sits", () => {
-    // A waitlisted row has no group, so a stale currentGroupId must never turn
-    // a promotion into a no-op.
-    expect(
-      resolveDrop(
-        { kind: "move", toGroupId: "group-1" },
-        { ...waitlisted, currentGroupId: "group-1", hasPaymentMarker: true },
-        SUBSCRIPTION_CLUB,
-      ),
-    ).toEqual({ kind: "promote", toGroupId: "group-1" });
+    ).toEqual({
+      kind: "promote",
+      waitlistEntryId: "entry-1",
+      toGroupId: "group-2",
+    });
   });
 });
 
 describe("resolveDrop — demoting onto the waitlist", () => {
-  it("demotes a member with no subscription", () => {
+  it("demotes a seat with no subscription", () => {
     expect(resolveDrop(toWaitlist, member, SUBSCRIPTION_CLUB)).toEqual({
       kind: "demote",
+      seatId: "seat-1",
     });
     expect(resolveDrop(toWaitlist, member, ONE_OFF)).toEqual({
       kind: "demote",
+      seatId: "seat-1",
     });
   });
 
-  it("refuses a member whose seat is behind a live subscription", () => {
-    // Keyed to the participation's subscription, not the product's shape — a
-    // club flipped to free can still have subscribed members.
+  it("refuses a seat behind a live subscription", () => {
+    // Keyed to the seat's subscription, not the product's shape — a club
+    // flipped to free can still have subscribed members.
     for (const shape of [SUBSCRIPTION_CLUB, ONE_OFF]) {
       expect(
         resolveDrop(toWaitlist, { ...member, hasLiveSubscription: true }, shape),
@@ -202,45 +205,8 @@ describe("resolveDrop — demoting onto the waitlist", () => {
 });
 
 describe("dragSubjectsFrom", () => {
-  type Participation = ProductGroupsSnapshot["unassigned"][number];
-
-  function participation(
-    id: string,
-    overrides: Partial<Participation> = {},
-  ): Participation {
-    return {
-      id,
-      participant_id: `gamer-of-${id}`,
-      participant_first_name: "Aino",
-      participant_birth_year: null,
-      participant_birth_month: null,
-      participant_gender: null,
-      participant_minecraft_username: null,
-      participant_minecraft_uuid: null,
-      participant_roblox_username: null,
-      participant_roblox_user_id: null,
-      parent_first_name: null,
-      parent_last_name: null,
-      parent_email: null,
-      participant_email: null,
-      status: "active",
-      signed_up_at: "2026-01-01T00:00:00Z",
-      has_live_subscription: false,
-      has_payment_marker: false,
-      // The staff-only flair. The groups panel draws neither mark — a
-      // chip there is a drag handle — so these ride the snapshot for shape
-      // parity and every fixture here carries the null shape.
-      group_joined_at: null,
-      note: null,
-      note_updated_by_first_name: null,
-      seat_offer_sent_at: null,
-      seat_offer_expiry_notified_at: null,
-      ...overrides,
-    };
-  }
-
   // One product as the panel sees it: a subscribed member in a group, a plain
-  // member in the inbox, and two waitlisters who differ only in whether money
+  // seat in the inbox, and two waitlisters who differ only in whether money
   // ever arrived for them.
   const snapshot: ProductGroupsSnapshot = {
     product_id: "product-1",
@@ -251,56 +217,53 @@ describe("dragSubjectsFrom", () => {
         created_at: "2026-01-01T00:00:00Z",
         gedus: [],
         trainees: [],
-        participations: [
-          participation("p-subscribed", {
+        members: [
+          groupMember("p-subscribed", {
             has_live_subscription: true,
             has_payment_marker: true,
           }),
         ],
       },
     ],
-    unassigned: [participation("p-inbox")],
+    unassigned: [groupSeat("p-inbox")],
     waitlist: [
-      participation("p-queued", { status: "waitlisted" }),
-      participation("p-demoted", {
-        status: "waitlisted",
-        has_payment_marker: true,
-      }),
+      groupWaitlistEntry("p-queued"),
+      groupWaitlistEntry("p-demoted", { has_payment_marker: true }),
     ],
   };
 
   const subjects = dragSubjectsFrom(snapshot);
 
-  it("places each chip where the snapshot has it", () => {
+  it("places each chip where the snapshot has it, under its own id", () => {
     expect(subjects.get("p-subscribed")).toMatchObject({
-      isWaitlisted: false,
+      kind: "seat",
+      seatId: "p-subscribed",
       currentGroupId: "group-1",
     });
     expect(subjects.get("p-inbox")).toMatchObject({
-      isWaitlisted: false,
+      kind: "seat",
+      seatId: "p-inbox",
       currentGroupId: null,
     });
-    expect(subjects.get("p-queued")).toMatchObject({
-      isWaitlisted: true,
-      currentGroupId: null,
+    expect(subjects.get("p-queued")).toEqual({
+      kind: "waitlistEntry",
+      waitlistEntryId: "p-queued",
+      hasPaymentMarker: false,
     });
   });
 
-  it("takes both money facts off the participation object", () => {
-    // Neither is a separate read any more: the snapshot RPC carries them, so
-    // the flags a drag is decided on came from the same document as the chip.
+  it("takes both money facts off the snapshot's items", () => {
+    // Neither is a separate read: the snapshot RPC carries them, so the flags a
+    // drag is decided on came from the same document as the chip.
     expect(subjects.get("p-subscribed")).toMatchObject({
       hasLiveSubscription: true,
-      hasPaymentMarker: true,
     });
     expect(subjects.get("p-inbox")).toMatchObject({
       hasLiveSubscription: false,
-      hasPaymentMarker: false,
     });
     // The waitlist is where the marker decides something, and it separates the
-    // two rows the RPC reports identically in every other respect.
-    expect(subjects.get("p-queued")?.hasPaymentMarker).toBe(false);
-    expect(subjects.get("p-demoted")?.hasPaymentMarker).toBe(true);
+    // two entries the RPC reports identically in every other respect.
+    expect(subjects.get("p-demoted")).toMatchObject({ hasPaymentMarker: true });
   });
 
   it("knows nothing before the snapshot lands", () => {
@@ -319,7 +282,11 @@ describe("dragSubjectsFrom", () => {
     ).toEqual({ kind: "blocked", reason: "unpaidPromote" });
     expect(
       resolveDrop(toGroup2, subjects.get("p-demoted")!, SUBSCRIPTION_CLUB),
-    ).toEqual({ kind: "promote", toGroupId: "group-2" });
+    ).toEqual({
+      kind: "promote",
+      waitlistEntryId: "p-demoted",
+      toGroupId: "group-2",
+    });
     expect(
       resolveDrop(toWaitlist, subjects.get("p-subscribed")!, SUBSCRIPTION_CLUB),
     ).toEqual({ kind: "blocked", reason: "liveSubscription" });
@@ -329,38 +296,14 @@ describe("dragSubjectsFrom", () => {
 describe("chipGameIdentity", () => {
   // A child who holds both handles, so every case below is decided by the
   // product's platform rather than by which column happens to be filled in.
-  function child(
-    overrides: Partial<GroupParticipationDetail> = {},
-  ): GroupParticipationDetail {
-    return {
-      id: "p-1",
-      participant_id: "gamer-1",
-      participant_first_name: "Aino",
-      participant_birth_year: null,
-      participant_birth_month: null,
-      participant_gender: null,
+  function child(overrides: Parameters<typeof groupSeat>[1] = {}) {
+    return groupSeat("p-1", {
       participant_minecraft_username: "Notch",
       participant_minecraft_uuid: "8f3a1c92-77de-4b01-9c2e-a1b2c3d4e5f6",
       participant_roblox_username: "AinoBuilds",
       participant_roblox_user_id: 261,
-      parent_first_name: null,
-      parent_last_name: null,
-      parent_email: null,
-      participant_email: null,
-      status: "active",
-      signed_up_at: "2026-01-01T00:00:00Z",
-      has_live_subscription: false,
-      has_payment_marker: false,
-      // The staff-only flair. The groups panel draws neither mark — a
-      // chip there is a drag handle — so these ride the snapshot for shape
-      // parity and every fixture here carries the null shape.
-      group_joined_at: null,
-      note: null,
-      note_updated_by_first_name: null,
-      seat_offer_sent_at: null,
-      seat_offer_expiry_notified_at: null,
       ...overrides,
-    };
+    });
   }
 
   it("draws the Minecraft columns on a Minecraft product", () => {
@@ -441,33 +384,10 @@ describe("chipGameIdentity", () => {
 });
 
 describe("robloxIdsFrom", () => {
-  function queued(id: string, robloxUserId: number | null) {
+  function roblox(robloxUserId: number | null) {
     return {
-      id,
-      participant_id: `gamer-of-${id}`,
-      participant_first_name: "Aino",
-      participant_birth_year: null,
-      participant_birth_month: null,
-      participant_gender: null,
-      participant_minecraft_username: null,
-      participant_minecraft_uuid: null,
       participant_roblox_username: robloxUserId === null ? "typed_only" : "Aino",
       participant_roblox_user_id: robloxUserId,
-      parent_first_name: null,
-      parent_last_name: null,
-      parent_email: null,
-      participant_email: null,
-      status: "active" as const,
-      signed_up_at: "2026-01-01T00:00:00Z",
-      has_live_subscription: false,
-      has_payment_marker: false,
-      // The staff-only flair, null-shaped: this suite is about the
-      // Roblox id sweep, and the panel draws neither mark.
-      group_joined_at: null,
-      note: null,
-      note_updated_by_first_name: null,
-      seat_offer_sent_at: null,
-      seat_offer_expiry_notified_at: null,
     };
   }
 
@@ -480,11 +400,14 @@ describe("robloxIdsFrom", () => {
         created_at: "2026-01-01T00:00:00Z",
         gedus: [],
         trainees: [],
-        participations: [queued("p-grouped", 261), queued("p-typed", null)],
+        members: [
+          groupMember("p-grouped", roblox(261)),
+          groupMember("p-typed", roblox(null)),
+        ],
       },
     ],
-    unassigned: [queued("p-inbox", 12)],
-    waitlist: [queued("p-queued", 7)],
+    unassigned: [groupSeat("p-inbox", roblox(12))],
+    waitlist: [groupWaitlistEntry("p-queued", roblox(7))],
   };
 
   it("collects every verified id on the panel, in one list", () => {
@@ -644,43 +567,15 @@ const runningClub: SwitchTargetSource = {
   seatCount: null,
 };
 
-// Seats counted across both active arms of the snapshot; the waitlist holds
+// Seats counted across both seat arms of the snapshot; the waitlist holds
 // nobody's seat and must not count towards the cap.
-function seat(id: string): GroupParticipationDetail {
-  return {
-    id,
-    participant_id: `gamer-of-${id}`,
-    participant_first_name: "Aino",
-    participant_birth_year: null,
-    participant_birth_month: null,
-    participant_gender: null,
-    participant_minecraft_username: null,
-    participant_minecraft_uuid: null,
-    participant_roblox_username: null,
-    participant_roblox_user_id: null,
-    parent_first_name: null,
-    parent_last_name: null,
-    parent_email: null,
-    participant_email: null,
-    status: "active",
-    signed_up_at: "2026-01-01T00:00:00Z",
-    has_live_subscription: false,
-    has_payment_marker: false,
-    group_joined_at: null,
-    note: null,
-    note_updated_by_first_name: null,
-    seat_offer_sent_at: null,
-    seat_offer_expiry_notified_at: null,
-  };
-}
-
 function snapshotOf(
   grouped: number[],
   unassigned: number,
   waitlist = 0,
 ): ProductGroupsSnapshot {
-  const seats = (n: number, prefix: string) =>
-    Array.from({ length: n }, (_, i) => seat(`${prefix}-${i}`));
+  const ids = (n: number, prefix: string) =>
+    Array.from({ length: n }, (_, i) => `${prefix}-${i}`);
   return {
     product_id: "target",
     groups: grouped.map((count, i) => ({
@@ -689,18 +584,15 @@ function snapshotOf(
       created_at: "2026-01-01T00:00:00Z",
       gedus: [],
       trainees: [],
-      participations: seats(count, `g${i}`),
+      members: ids(count, `g${i}`).map((id) => groupMember(id)),
     })),
-    unassigned: seats(unassigned, "inbox"),
-    waitlist: seats(waitlist, "queue").map((row) => ({
-      ...row,
-      status: "waitlisted" as const,
-    })),
+    unassigned: ids(unassigned, "inbox").map((id) => groupSeat(id)),
+    waitlist: ids(waitlist, "queue").map((id) => groupWaitlistEntry(id)),
   };
 }
 
 describe("switchTargetSeats", () => {
-  it("counts both active arms against the cap", () => {
+  it("counts both seat arms against the cap", () => {
     expect(switchTargetSeats(snapshotOf([4, 3], 2), 12)).toEqual({
       taken: 9,
       capacity: 12,
@@ -827,29 +719,25 @@ describe("switchTargetFacts", () => {
 });
 
 describe("heldProductIds", () => {
-  const row = (status: string, productId: string) => ({
-    status,
+  const row = (state: "seated" | "ended" | "waitlisted", productId: string) => ({
+    state,
     product: { id: productId },
   });
 
-  it("covers exactly the statuses the unique index does", () => {
-    // active | waitlisted is the set the (product, participant) index
-    // enforces, and therefore the set the switch would be refused for.
+  it("covers a seat that holds its place and a place in line", () => {
+    // The two the move's already_on_target refusal is about.
     expect([
       ...heldProductIds([
-        row("active", "club-a"),
+        row("seated", "club-a"),
         row("waitlisted", "club-b"),
       ]),
     ]).toEqual(["club-a", "club-b"]);
   });
 
-  it("ignores every other status", () => {
-    // An ended seat leaves the pair free, so the club stays pressable.
-    expect(
-      heldProductIds([
-        row("ended", "club-a"),
-      ]).size,
-    ).toBe(0);
+  it("ignores an enrollment whose seats have ended", () => {
+    // It leaves the gamer free — a new seat joins it — so the club stays
+    // pressable.
+    expect(heldProductIds([row("ended", "club-a")]).size).toBe(0);
   });
 
   it("answers an empty set for no rows", () => {
@@ -1019,19 +907,15 @@ describe("seatMenuItems", () => {
     ]);
   });
 
-  it("offers a waitlisted row its removal alone", () => {
+  it("offers a waitlist entry its removal alone, always pressable", () => {
+    // An entry holds no seat to move, and no subscription stands behind a
+    // place in line.
     expect(seatMenuItems(waitlisted)).toEqual([
       { action: "remove", disabledReason: null },
     ]);
-  });
-
-  it("disables a subscribed waitlisted row's removal, and offers no switch", () => {
-    // The webhook-race edge (the webhook writes a subscription without the
-    // product lock, so a demote can land in that window): there is no active
-    // seat for the switch to move.
-    expect(
-      seatMenuItems({ ...waitlisted, hasLiveSubscription: true }),
-    ).toEqual([{ action: "remove", disabledReason: "subscriptionLive" }]);
+    expect(seatMenuItems({ ...waitlisted, hasPaymentMarker: true })).toEqual([
+      { action: "remove", disabledReason: null },
+    ]);
   });
 });
 

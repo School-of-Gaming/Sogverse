@@ -2,19 +2,27 @@ import { describe, it, expect } from "vitest";
 
 import {
   IN_SCOPE_SEAT_FILTER,
+  IN_SCOPE_WAITLIST_FILTER,
   readEffectiveStatuses,
   readInScopeSeats,
   readProgrammeProductIds,
 } from "@/services/partner/partner-scope.server";
 import { createFetchStubbedClient, requestedUrl } from "../../../mocks/postgrest-fetch";
-import { postgrestTables } from "../../../mocks/partner-api";
+import {
+  placeTables,
+  postgrestTables,
+  readsOf,
+  type PlaceFixture,
+} from "../../../mocks/partner-api";
 
 const P1 = "10000000-0000-4000-8000-000000000001";
 const P2 = "10000000-0000-4000-8000-000000000002";
 const GAMER = "20000000-0000-4000-8000-000000000001";
 const PARENT = "30000000-0000-4000-8000-000000000001";
 
-function seat(id: string, overrides: Record<string, unknown> = {}) {
+const G1 = "50000000-0000-4000-8000-000000000001";
+
+function seat(id: string, overrides: Partial<PlaceFixture> = {}): PlaceFixture {
   return {
     id,
     product_id: P1,
@@ -43,12 +51,20 @@ describe("readProgrammeProductIds", () => {
 });
 
 describe("readInScopeSeats", () => {
-  it("scopes to live seats on Programme products through the inner embed", async () => {
-    const fetch = postgrestTables({
-      participations: () => [seat("40000000-0000-4000-8000-000000000001")],
-    });
+  it("scopes to live seats and waitlist entries on Programme products through the inner embeds", async () => {
+    const fetch = postgrestTables(
+      placeTables([
+        seat("40000000-0000-4000-8000-000000000003", { group_id: G1 }),
+        seat("40000000-0000-4000-8000-000000000001", {
+          status: "waitlisted",
+          signed_up_at: "2026-09-02T10:00:00+00:00",
+        }),
+        seat("40000000-0000-4000-8000-000000000002", { status: "ended" }),
+      ]),
+    );
     const seats = await readInScopeSeats(createFetchStubbedClient(fetch));
 
+    // One id space across the two tables, in id order; the ended seat is out.
     expect(seats).toEqual([
       {
         id: "40000000-0000-4000-8000-000000000001",
@@ -56,24 +72,43 @@ describe("readInScopeSeats", () => {
         group_id: null,
         participant_id: GAMER,
         customer_id: PARENT,
+        status: "waitlisted",
+        signed_up_at: "2026-09-02T10:00:00+00:00",
+      },
+      {
+        id: "40000000-0000-4000-8000-000000000003",
+        product_id: P1,
+        group_id: G1,
+        participant_id: GAMER,
+        customer_id: PARENT,
         status: "active",
         signed_up_at: "2026-09-01T10:00:00+00:00",
       },
     ]);
-    const url = requestedUrl(fetch.mock.calls[0][0]);
-    expect(url.searchParams.get("select")).toContain(
+    const [seatRead] = readsOf(fetch, "seats");
+    expect(seatRead.searchParams.get("select")).toContain(
+      "scope:enrollments!inner(programme:products!inner(programme_terms:product_required_consents!inner(document_slug)))",
+    );
+    expect(seatRead.searchParams.get(IN_SCOPE_SEAT_FILTER)).toBe("eq.roblox-programme-terms");
+    expect(seatRead.searchParams.get("ended_at")).toBe("is.null");
+    const [waitlistRead] = readsOf(fetch, "waitlist_entries");
+    expect(waitlistRead.searchParams.get("select")).toContain(
       "programme:products!inner(programme_terms:product_required_consents!inner(document_slug))",
     );
-    expect(url.searchParams.get(IN_SCOPE_SEAT_FILTER)).toBe("eq.roblox-programme-terms");
-    expect(url.searchParams.get("status")).toBe("in.(active,waitlisted)");
+    expect(waitlistRead.searchParams.get(IN_SCOPE_WAITLIST_FILTER)).toBe(
+      "eq.roblox-programme-terms",
+    );
   });
 
   it("narrows by participant and by customer, returning a seat matching both once", async () => {
     const shared = seat("40000000-0000-4000-8000-000000000002");
     const other = seat("40000000-0000-4000-8000-000000000001", { participant_id: PARENT });
     const fetch = postgrestTables({
-      participations: (url) =>
-        url.searchParams.has("participant_id") ? [shared] : [other, shared],
+      seats: (url) =>
+        placeTables(
+          url.searchParams.has("participant_id") ? [shared] : [other, shared],
+        ).seats(url),
+      waitlist_entries: () => [],
     });
     const seats = await readInScopeSeats(createFetchStubbedClient(fetch), {
       participantIds: [GAMER],
@@ -82,8 +117,14 @@ describe("readInScopeSeats", () => {
 
     expect(seats.map((s) => s.id)).toEqual([other.id, shared.id]);
     const urls = fetch.mock.calls.map(([input]) => requestedUrl(input));
+    expect(urls.map((url) => url.pathname.split("/").at(-1))).toEqual([
+      "seats",
+      "waitlist_entries",
+      "seats",
+      "waitlist_entries",
+    ]);
     expect(urls[0].searchParams.get("participant_id")).toBe(`in.(${GAMER})`);
-    expect(urls[1].searchParams.get("customer_id")).toBe(`in.(${PARENT})`);
+    expect(urls[2].searchParams.get("customer_id")).toBe(`in.(${PARENT})`);
   });
 
   it("reads nothing for empty key lists", async () => {
@@ -94,11 +135,26 @@ describe("readInScopeSeats", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it("throws on a seat the scope should never have returned", async () => {
+  it("throws on a seat with two open placements, which a live seat never has", async () => {
     const fetch = postgrestTables({
-      participations: () => [seat("40000000-0000-4000-8000-000000000001", { status: "ended" })],
+      seats: () => [
+        {
+          id: "40000000-0000-4000-8000-000000000001",
+          product_id: P1,
+          participant_id: GAMER,
+          customer_id: PARENT,
+          started_at: "2026-09-01T10:00:00+00:00",
+          placements: [
+            { group_id: G1, ended_at: null },
+            { group_id: G1, ended_at: null },
+          ],
+        },
+      ],
+      waitlist_entries: () => [],
     });
-    await expect(readInScopeSeats(createFetchStubbedClient(fetch))).rejects.toThrow(/ended/);
+    await expect(readInScopeSeats(createFetchStubbedClient(fetch))).rejects.toThrow(
+      /2 open placements/,
+    );
   });
 });
 

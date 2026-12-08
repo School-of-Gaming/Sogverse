@@ -1578,26 +1578,26 @@ function EnrollmentCardDemo() {
     return {
       live: build({
         ...remoteClub,
-        participationId: "demo-enrollment-live",
+        id: "demo-enrollment-live",
         productName: "Minecraft Explorers Club",
         slots: [liveNowSlot(now, 90, FIXTURE_TIMEZONE)],
       }),
       locked: build({
         ...remoteClub,
-        participationId: "demo-enrollment-locked",
+        id: "demo-enrollment-locked",
         productName: "Rocket League Club",
         slots: [futureSlot(now, 3, "17:00", 90, FIXTURE_TIMEZONE)],
       }),
       badged: build({
         ...remoteClub,
-        participationId: "demo-enrollment-badged",
+        id: "demo-enrollment-badged",
         productName: "Roblox Studio Club",
         slots: [futureSlot(now, 2, "16:30", 90, FIXTURE_TIMEZONE)],
         paymentProblem: true,
       }),
       cancelled: build({
         ...remoteClub,
-        participationId: "demo-enrollment-cancelled",
+        id: "demo-enrollment-cancelled",
         productName: "Stardew Valley Co-op Club",
         slots: [futureSlot(now, 4, "16:00", 90, FIXTURE_TIMEZONE)],
         cancelledAccessInDays: 12,
@@ -1608,7 +1608,7 @@ function EnrollmentCardDemo() {
       // have projected backwards, so it states when access ends instead.
       cancelledNoDate: build({
         ...remoteClub,
-        participationId: "demo-enrollment-cancelled-no-date",
+        id: "demo-enrollment-cancelled-no-date",
         productName: "Stardew Valley Co-op Club",
         slots: [futureSlot(now, 4, "16:00", 90, FIXTURE_TIMEZONE)],
         cancelledAccessInDays: 5,
@@ -1616,7 +1616,7 @@ function EnrollmentCardDemo() {
       }),
       awaiting: build({
         ...remoteClub,
-        participationId: "demo-enrollment-awaiting",
+        id: "demo-enrollment-awaiting",
         productName: "Terraria Builders Club",
         slots: [futureSlot(now, 5, "18:00", 90, FIXTURE_TIMEZONE)],
         startedDaysAgo: 1,
@@ -1624,7 +1624,7 @@ function EnrollmentCardDemo() {
       }),
       waitlisted: build({
         ...remoteClub,
-        participationId: "demo-enrollment-waitlisted",
+        id: "demo-enrollment-waitlisted",
         productName: "Valheim Survival Club",
         slots: [futureSlot(now, 6, "15:00", 90, FIXTURE_TIMEZONE)],
         waitlistPosition: 3,
@@ -1636,14 +1636,14 @@ function EnrollmentCardDemo() {
       // child's copy has no way to answer it.
       seatOffered: build({
         ...remoteClub,
-        participationId: "demo-enrollment-seat-offered",
+        id: "demo-enrollment-seat-offered",
         productName: "Valheim Survival Club",
         slots: [futureSlot(now, 6, "15:00", 90, FIXTURE_TIMEZONE)],
         waitlistPosition: 3,
         seatOfferedHoursAgo: 30,
       }),
       inPerson: build({
-        participationId: "demo-enrollment-in-person",
+        id: "demo-enrollment-in-person",
         productName: "Cosmic Builders Camp",
         productType: "camp",
         deliveryMode: "in_person",
@@ -1653,7 +1653,7 @@ function EnrollmentCardDemo() {
         siteName: ENROLLMENT_DEMO_SITE,
       }),
       finished: build({
-        participationId: "demo-enrollment-finished",
+        id: "demo-enrollment-finished",
         productName: "Summer Speedrun Camp",
         productType: "camp",
         deliveryMode: "online",
@@ -1669,7 +1669,7 @@ function EnrollmentCardDemo() {
       // back once the family says they are ready.
       prepOffered: build({
         ...remoteClub,
-        participationId: "demo-enrollment-prep-offered",
+        id: "demo-enrollment-prep-offered",
         productName: "Roblox Studio Club",
         topic: "roblox_studio",
         slots: [futureSlot(now, 3, "17:00", 90, FIXTURE_TIMEZONE)],
@@ -1702,7 +1702,7 @@ function EnrollmentCardDemo() {
           cards.badged,
           cards.cancelled,
           cards.cancelledNoDate,
-        ].map((card) => card.participationId),
+        ].flatMap((card) => card.liveSeatId ?? []),
       ),
     [cards],
   );
@@ -1836,7 +1836,7 @@ function EnrollmentCardDemo() {
         </div>
 
         {compared.map(({ label, enrollment }) => (
-          <div key={enrollment.participationId} className="space-y-3">
+          <div key={enrollment.id} className="space-y-3">
             <DemoCaption>{label}</DemoCaption>
             <div className="grid items-start gap-6 lg:grid-cols-3">
               {ENROLLMENT_AUDIENCES.map((audience) => (
@@ -1853,7 +1853,7 @@ function EnrollmentCardDemo() {
         </p>
         <div className="grid items-start gap-x-6 gap-y-8 lg:grid-cols-2">
           {customerOnly.map(({ label, enrollment, note }) => (
-            <div key={enrollment.participationId} className="space-y-3">
+            <div key={enrollment.id} className="space-y-3">
               <DemoCaption>{label}</DemoCaption>
               {note !== undefined && (
                 <p className="text-sm text-muted-foreground">{note}</p>
@@ -1871,7 +1871,7 @@ function EnrollmentCardDemo() {
         </p>
         <div className="grid items-start gap-x-6 gap-y-8 lg:grid-cols-2">
           {selfOnly.map(({ label, enrollment }) => (
-            <div key={enrollment.participationId} className="space-y-3">
+            <div key={enrollment.id} className="space-y-3">
               <DemoCaption>{label}</DemoCaption>
               {cell("self", enrollment)}
             </div>
@@ -3392,8 +3392,8 @@ function StyleGuide() {
 
       <Section title="Family — Enrollment Card">
         <p className="text-sm text-muted-foreground -mt-2">
-          One card per <em>enrollment</em> &mdash; a family&rsquo;s
-          participation in one product.
+          One card per <em>enrollment</em> &mdash; one participant on
+          one product, however many times they left and came back.
         </p>
         <p className="text-sm text-muted-foreground">
           <strong>Two states have nothing behind them</strong> &mdash; a queue
@@ -4831,7 +4831,7 @@ function ParticipantChipRow() {
       <div className="w-64 space-y-2 rounded-lg border border-border p-3">
         <DemoCaption>On a Minecraft product</DemoCaption>
         <ParticipantChip
-          participationId="demo-1"
+          chipId="demo-1"
           participantId={CHIP_PEOPLE.aino}
           firstName="Aino"
           birthYear={2014}
@@ -4843,7 +4843,7 @@ function ParticipantChipRow() {
           participantEmail={null}
         />
         <ParticipantChip
-          participationId="demo-2"
+          chipId="demo-2"
           participantId={CHIP_PEOPLE.joonas}
           firstName="Joonas"
           birthYear={2012}
@@ -4855,7 +4855,7 @@ function ParticipantChipRow() {
           participantEmail={null}
         />
         <ParticipantChip
-          participationId="demo-3"
+          chipId="demo-3"
           participantId={CHIP_PEOPLE.petra}
           firstName="Petra"
           birthYear={null}
@@ -4872,7 +4872,7 @@ function ParticipantChipRow() {
             badge carries the difference at a glance, and the address takes the
             line the parent's name had. */}
         <ParticipantChip
-          participationId="demo-5"
+          chipId="demo-5"
           participantId={CHIP_PEOPLE.marja}
           firstName="Marja"
           birthYear={null}
@@ -4891,7 +4891,7 @@ function ParticipantChipRow() {
       <div className="w-64 space-y-2 rounded-lg border border-border p-3">
         <DemoCaption>On a Roblox product</DemoCaption>
         <ParticipantChip
-          participationId="demo-6"
+          chipId="demo-6"
           participantId={CHIP_PEOPLE.aino}
           firstName="Aino"
           birthYear={2014}
@@ -4903,7 +4903,7 @@ function ParticipantChipRow() {
           participantEmail={null}
         />
         <ParticipantChip
-          participationId="demo-7"
+          chipId="demo-7"
           participantId={CHIP_PEOPLE.joonas}
           firstName="Joonas"
           birthYear={2012}
@@ -4922,7 +4922,7 @@ function ParticipantChipRow() {
       <div className="w-64 space-y-2 rounded-lg border border-border p-3">
         <DemoCaption>On a topic with no game account</DemoCaption>
         <ParticipantChip
-          participationId="demo-8"
+          chipId="demo-8"
           participantId={CHIP_PEOPLE.aino}
           firstName="Aino"
           birthYear={2014}
@@ -4934,7 +4934,7 @@ function ParticipantChipRow() {
           participantEmail={null}
         />
         <ParticipantChip
-          participationId="demo-9"
+          chipId="demo-9"
           participantId={CHIP_PEOPLE.petra}
           firstName="Petra"
           birthYear={null}
@@ -4950,7 +4950,7 @@ function ParticipantChipRow() {
       <div className="w-64 space-y-2 rounded-lg border border-border p-3">
         <DemoCaption>Mid-save</DemoCaption>
         <ParticipantChip
-          participationId="demo-4"
+          chipId="demo-4"
           participantId={CHIP_PEOPLE.aino}
           firstName="Aino"
           birthYear={2014}

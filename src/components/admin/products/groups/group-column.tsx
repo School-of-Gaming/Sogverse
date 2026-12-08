@@ -79,7 +79,7 @@ interface GroupColumnProps {
   onAddTrainee: (groupId: string) => void;
   onRemoveTrainee: (groupId: string, geduId: string) => void;
   /**
-   * Participation ids whose chip is greyed and undraggable — an in-flight move
+   * Seat ids whose chip is greyed and undraggable — an in-flight move
    * or removal, or a club switch committing. Handed down rather than derived
    * from `pending` here, because one of the writes that can busy a chip is not
    * one of the panel's own mutations and so is not in that registry.
@@ -304,7 +304,7 @@ export function GroupColumn({
           <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
             <Users className="h-3.5 w-3.5" />
             <span>
-              {t("group.participantCount", { count: group.participations.length })}
+              {t("group.participantCount", { count: group.members.length })}
             </span>
           </div>
         </CardHeader>
@@ -382,19 +382,19 @@ export function GroupColumn({
             </div>
           </div>
 
-          {/* Participations row */}
+          {/* Members row */}
           <div className="space-y-2">
             <Label className="text-xs uppercase tracking-wide text-muted-foreground">
               {t("group.participantsLabel")}
             </Label>
-            {group.participations.length === 0 ? (
+            {group.members.length === 0 ? (
               <p className="text-sm text-muted-foreground">{t("group.empty")}</p>
             ) : (
               <div className="flex flex-wrap gap-2">
-                {group.participations.map((p) => (
+                {group.members.map((p) => (
                   <ParticipantChip
-                    key={p.id}
-                    participationId={p.id}
+                    key={p.seat_id}
+                    chipId={p.seat_id}
                     participantId={p.participant_id}
                     participantEmail={p.participant_email}
                     firstName={p.participant_first_name}
@@ -404,7 +404,7 @@ export function GroupColumn({
                     parentFirstName={p.parent_first_name}
                     parentLastName={p.parent_last_name}
                     {...chipGameIdentity(p, gamePlatform, robloxRenders)}
-                    isPending={busyChipIds.has(p.id)}
+                    isPending={busyChipIds.has(p.seat_id)}
                   />
                 ))}
               </div>
@@ -418,10 +418,10 @@ export function GroupColumn({
         onOpenChange={setConfirmDelete}
         title={t("group.deleteConfirmTitle", { name: group.name })}
         description={
-          group.participations.length === 0
+          group.members.length === 0
             ? t("group.deleteConfirmEmpty")
             : t("group.deleteConfirmWithParticipants", {
-                count: group.participations.length,
+                count: group.members.length,
               })
         }
         confirmLabel={c("delete")}

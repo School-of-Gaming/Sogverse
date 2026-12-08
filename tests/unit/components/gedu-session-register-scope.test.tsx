@@ -14,6 +14,7 @@ import type {
   SessionEntryDraft,
   SessionFeedEntry,
   SessionFeedGamer,
+  SessionFeedMembers,
   SessionRecordDraft,
 } from "@/components/gedu/session-feed/types";
 
@@ -33,36 +34,22 @@ vi.mock("@/components/ui/rich-text-editor", () =>
 
 /**
  * ============================================================================
- * Who a past session's register is FOR, and — the part with teeth — what a save
- * of that session does to the marks it does not draw.
+ * Who a past session's register is FOR, and what a save of that session does
+ * to the marks it does not draw.
  * ============================================================================
  *
- * **The invariant this file exists to protect.** A member who joined the group
- * after a session ended is not drawn on it: no row in the editor, no chip on
- * the card, and no place in "3 of 5 marked". A mark that already exists for
- * such a member is nonetheless KEPT — the omission is a rendering decision and
- * reaches nothing that writes. `rosterScopedMarks` is what holds that line, and
- * it takes the FULL roster on the way into storage precisely so it can.
+ * A session's register is everybody placed in the group at some point during
+ * it — whether or not they are in the group now. A member placed after it ended
+ * is not drawn on it: no row in the editor, no chip on the card, and no place in
+ * "3 of 5 marked". A member who has since left is drawn on the sessions they
+ * were placed for, so their mark can still be corrected.
  *
- * **The breakage it is here to catch is a "simplification" one layer up.** The
- * unit test beside this one calls `rosterScopedMarks`, `editorStateFromEntry`
- * and `draftFromEditorState` directly, and it would go on passing if somebody
- * changed the CALL SITES instead — `SessionFeedItem` handing the editor a
- * pre-filtered roster, or `SessionRecordEditor` narrowing what it passes to
- * `draftFromEditorState`. Those two places are where the full roster and the
- * filtered one are visibly adjacent, which is exactly what makes collapsing
- * them into one look like tidying rather than like deleting data.
- *
- * And the data it deletes is the worst kind to lose silently: the false
- * absences gedus were forced to record before this rule existed, plus any
- * genuine mark made for a trial visit. There is no error and nothing on screen
- * — the mark simply stops being in the draft the next time somebody opens an
- * old session and presses Save. So this test mounts the real card, opens the
- * real editor, presses the real Save, and reads the draft that came out.
- *
- * **Do not delete this as redundant with the unit-level test.** The two substitution
- * different failures: that one covers the function, this one covers everything
- * between the props and the function.
+ * A stored mark for somebody off the register is nonetheless carried through
+ * the editor untouched: the omission is a rendering decision, and a save writes
+ * only the register's marks that changed. So this file mounts the real card,
+ * opens the real editor, presses the real Save, and reads the draft that came
+ * out — the call sites between the props and the derivations are where a
+ * "simplification" would start dropping such a mark with nothing on screen.
  */
 
 const copy = messages.gedu.sessionFeed;
@@ -79,19 +66,52 @@ const NOW = new Date("2026-03-17T09:00:00.000Z");
 
 const PAST_ID = "group-1:2026-03-16";
 
-/** In the group since long before the session — the one member it expected. */
-const FOUNDER: SessionFeedGamer = {
-  id: FOUNDER_ID,
-  firstName: "Aino",
-  inGroupSince: new Date("2020-01-01T00:00:00.000Z"),
-};
+const DEPARTED_ID = "6d2a9f17-c4e8-4b3a-8f05-1e7c9b2d4a60";
+
+/** In the group since long before the session, and still there. */
+const FOUNDER: SessionFeedGamer = { id: FOUNDER_ID, firstName: "Aino" };
+const FOUNDER_PLACED = new Date("2020-01-01T00:00:00.000Z");
 
 /** Placed into the group the day AFTER the session ended. */
-const LATE: SessionFeedGamer = {
-  id: LATE_ID,
-  firstName: "Linnea",
-  inGroupSince: new Date("2026-03-17T08:00:00.000Z"),
-};
+const LATE: SessionFeedGamer = { id: LATE_ID, firstName: "Linnea" };
+const LATE_PLACED = new Date("2026-03-17T08:00:00.000Z");
+
+/** In the group for the session, gone from it the morning after. */
+const DEPARTED: SessionFeedGamer = { id: DEPARTED_ID, firstName: "Onni" };
+
+/**
+ * The feed's members from who is in the group now. The founder and the late
+ * joiner are each placed once and still there; the departed member, when asked
+ * for, held one placement that spanned the session and ended the next morning.
+ */
+function membersOf(
+  roster: readonly SessionFeedGamer[],
+  { withDeparted = false } = {},
+): SessionFeedMembers {
+  const placedAt = (gamer: SessionFeedGamer) =>
+    gamer.id === LATE_ID ? LATE_PLACED : FOUNDER_PLACED;
+  return {
+    roster,
+    placements: [
+      ...roster.map((gamer) => ({
+        participantId: gamer.id,
+        firstName: gamer.firstName,
+        startedAt: placedAt(gamer),
+        endedAt: null,
+      })),
+      ...(withDeparted
+        ? [
+            {
+              participantId: DEPARTED_ID,
+              firstName: DEPARTED.firstName,
+              startedAt: FOUNDER_PLACED,
+              endedAt: new Date("2026-03-17T07:00:00.000Z"),
+            },
+          ]
+        : []),
+    ],
+  };
+}
 
 /**
  * Both members carry a stored mark, and the late joiner's is an ABSENCE on
@@ -121,7 +141,7 @@ function pastEntry(): SessionFeedEntry {
 }
 
 interface FeedProps {
-  roster: readonly SessionFeedGamer[];
+  members: SessionFeedMembers;
   onSaveEntry?: (entryId: string, draft: SessionEntryDraft) => void;
 }
 
@@ -157,7 +177,7 @@ function recordDraft(draft: SessionEntryDraft): SessionRecordDraft {
 }
 
 /** The feed with the one piece of state its caller owns — which entry is open. */
-function Feed({ roster, onSaveEntry = () => {} }: FeedProps) {
+function Feed({ members, onSaveEntry = () => {} }: FeedProps) {
   const [editingEntryId, setEditingEntryId] = useState<string | null>(PAST_ID);
   return (
     <NextIntlClientProvider locale="en" messages={messages}>
@@ -166,7 +186,7 @@ function Feed({ roster, onSaveEntry = () => {} }: FeedProps) {
           <SessionFeed
             entries={[pastEntry()]}
             now={NOW}
-            roster={roster}
+            members={members}
             sourceTimeZone="Europe/Helsinki"
             editingEntryId={editingEntryId}
             onEditEntry={setEditingEntryId}
@@ -209,9 +229,9 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("a past session's register draws only the members it expected", () => {
+describe("a past session's register draws the people placed during it", () => {
   it("omits the late joiner's row and counts the session over the rest", () => {
-    const view = renderFeed({ roster: [FOUNDER, LATE] });
+    const view = renderFeed({ members: membersOf([FOUNDER, LATE]) });
 
     // One row, for the one member who was in the group that afternoon.
     expect(rowFor(view, FOUNDER)).not.toBeNull();
@@ -223,13 +243,11 @@ describe("a past session's register draws only the members it expected", () => {
   });
 
   it("keeps the undrawn member's stored mark through a save", async () => {
-    // THE ONE THAT MATTERS. If the omission ever leaks into the roster handed
-    // to the editor's seed or its draft — at either call site, or inside
-    // `rosterScopedMarks` itself — this absence is dropped from the record by
-    // the mere act of opening the session and pressing Save, with nothing said
-    // and nothing shown.
+    // If the register's narrowing ever leaks into the editor's seed or its
+    // draft, this absence is dropped from the draft by the mere act of opening
+    // the session and pressing Save, with nothing said and nothing shown.
     const { drafts, onSaveEntry } = saveSpy();
-    const view = renderFeed({ roster: [FOUNDER, LATE], onSaveEntry });
+    const view = renderFeed({ members: membersOf([FOUNDER, LATE]), onSaveEntry });
 
     // Nothing is touched first, deliberately: the loss must not need an edit to
     // provoke it, and a gedu fixing a typo in the report is the likeliest way
@@ -240,32 +258,27 @@ describe("a past session's register draws only the members it expected", () => {
     expect(recordDraft(drafts[0]).attendance).toEqual(STORED_MARKS);
   });
 
-  it("still drops a mark for somebody who has left the group", async () => {
-    // The other half of the rule, and the reason it cannot simply be "keep
-    // every stored mark". Being outside what a session was FOR is not the same
-    // as being outside the group, and only the second is grounds for dropping a
-    // mark — so the roster handed into storage has to be the CURRENT one, not
-    // the whole of history and not the expected subset.
-    const { drafts, onSaveEntry } = saveSpy();
-    const view = renderFeed({ roster: [FOUNDER], onSaveEntry });
-
-    fireEvent.click(view.getByRole("button", { name: copy.save }));
-
-    await waitFor(() => expect(drafts).toHaveLength(1));
-    expect(recordDraft(drafts[0]).attendance).toEqual({
-      [FOUNDER_ID]: "present",
+  it("draws a member who has since left on the session they were placed for", () => {
+    // Gone from the group the morning after, and so not on the roster now —
+    // but in the room that afternoon, so on its register, unmarked, and owed.
+    const view = renderFeed({
+      members: membersOf([FOUNDER], { withDeparted: true }),
     });
+
+    expect(rowFor(view, FOUNDER)).not.toBeNull();
+    expect(rowFor(view, DEPARTED)).not.toBeNull();
+    expect(view.queryByText(markedCount(1, 2))).not.toBeNull();
   });
 });
 
 describe("a past session that expected nobody", () => {
   /**
-   * Reachable on a group formed mid-term: every seat's join stamp postdates
+   * Reachable on a group formed mid-term: every placement postdates
    * occurrences the schedule still projects, so the register has nobody to ask
    * about and the editor has to say so rather than draw a heading over a hole.
    */
   it("replaces the register with one line, and keeps neither count nor hint", () => {
-    const view = renderFeed({ roster: [LATE] });
+    const view = renderFeed({ members: membersOf([LATE]) });
 
     // The section is still named, so the editor's parts stay in the order and
     // under the words a gedu has learned everywhere else.
@@ -281,16 +294,13 @@ describe("a past session that expected nobody", () => {
 
   it("saves that session's marks untouched all the same", async () => {
     // The empty register is a rendering state and nothing more: the stored map
-    // still belongs to the group's current members and still comes back out of
-    // the draft intact.
+    // comes back out of the draft intact.
     const { drafts, onSaveEntry } = saveSpy();
-    const view = renderFeed({ roster: [LATE], onSaveEntry });
+    const view = renderFeed({ members: membersOf([LATE]), onSaveEntry });
 
     fireEvent.click(view.getByRole("button", { name: copy.save }));
 
     await waitFor(() => expect(drafts).toHaveLength(1));
-    expect(recordDraft(drafts[0]).attendance).toEqual({
-      [LATE_ID]: "absent",
-    });
+    expect(recordDraft(drafts[0]).attendance).toEqual(STORED_MARKS);
   });
 });

@@ -622,7 +622,7 @@ describe("bookings", () => {
       const [entry] = await entriesOn(WAITLIST_CLUB);
       expect(entry.booking_id).not.toBeNull();
       expect(await paymentMarkers(WAITLIST_CLUB)).toMatchObject([
-        { id: entry.id, has_payment_marker: false },
+        { waitlist_entry_id: entry.id, has_payment_marker: false },
       ]);
 
       await adminUser.rpc("promote_from_waitlist", {
@@ -630,7 +630,7 @@ describe("bookings", () => {
       });
       const [seat] = await seatsOn(WAITLIST_CLUB);
       expect(await paymentMarkers(WAITLIST_CLUB)).toMatchObject([
-        { id: seat.id, has_payment_marker: false },
+        { seat_id: seat.id, has_payment_marker: false },
       ]);
     });
 
@@ -647,7 +647,7 @@ describe("bookings", () => {
       });
       const [seat] = await seatsOn(WAITLIST_CLUB);
       expect(await paymentMarkers(WAITLIST_CLUB)).toMatchObject([
-        { id: seat.id, has_payment_marker: true },
+        { seat_id: seat.id, has_payment_marker: true },
       ]);
 
       const demoted = await adminUser.rpc("demote_to_waitlist", {
@@ -656,7 +656,7 @@ describe("bookings", () => {
       expect(demoted.error).toBeNull();
       const [entry] = await entriesOn(WAITLIST_CLUB);
       expect(await paymentMarkers(WAITLIST_CLUB)).toMatchObject([
-        { id: entry.id, has_payment_marker: true },
+        { waitlist_entry_id: entry.id, has_payment_marker: true },
       ]);
     });
 

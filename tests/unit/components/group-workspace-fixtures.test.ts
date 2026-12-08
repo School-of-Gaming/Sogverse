@@ -164,7 +164,7 @@ describe("the camp scenario", () => {
     const final = fixture.entries.find(
       (entry) => entry.id === obligation!.finalEntryId,
     )!;
-    expect(entryCompleteness(final, fixture.feedRoster, obligation)).toBeNull();
+    expect(entryCompleteness(final, fixture.feedMembers, obligation)).toBeNull();
   });
 });
 
@@ -196,14 +196,14 @@ describe("the owed scenario", () => {
 
   it("leaves at least two members owing, and most of the roster done", () => {
     const obligation = obligationFor(fixture);
-    const owing = fixture.feedRoster.filter(
+    const owing = fixture.feedMembers.roster.filter(
       (member) => !obligation!.withCreations.has(member.id),
     );
     // Two, so the marker is seen more than once and never reads as a quirk of
     // one row; and a minority, so the warning tone has a lit roster to stand
     // out against rather than becoming the roster's default.
     expect(owing.length).toBeGreaterThanOrEqual(2);
-    expect(owing.length).toBeLessThan(fixture.feedRoster.length / 2);
+    expect(owing.length).toBeLessThan(fixture.feedMembers.roster.length / 2);
   });
 
   it("owes creations and nothing else on the final session", () => {
@@ -214,20 +214,20 @@ describe("the owed scenario", () => {
       (e) => e.id === obligation!.finalEntryId,
     )!;
 
-    expect(entryOwesCreations(final, fixture.feedRoster, obligation)).toBe(true);
-    expect(entryCompleteness(final, fixture.feedRoster, obligation)).toBe(
+    expect(entryOwesCreations(final, fixture.feedMembers, obligation)).toBe(true);
+    expect(entryCompleteness(final, fixture.feedMembers, obligation)).toBe(
       "needs_attention",
     );
     // Without the obligation the very same entry is finished — which is what
     // proves the other three are discharged rather than merely assumed.
-    expect(entryCompleteness(final, fixture.feedRoster, null)).toBe("complete");
+    expect(entryCompleteness(final, fixture.feedMembers, null)).toBe("complete");
   });
 
   it("leaves every earlier session complete", () => {
     // The contrast is what makes the amber legible: one flagged card at the
     // top of a run of green ones.
     for (const entry of fixture.entries.slice(1)) {
-      expect(entryCompleteness(entry, fixture.feedRoster, null)).toBe(
+      expect(entryCompleteness(entry, fixture.feedMembers, null)).toBe(
         "complete",
       );
     }

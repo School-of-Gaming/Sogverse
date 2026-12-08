@@ -3,8 +3,7 @@
 import { AlertTriangle, Check, Eye, Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { cn } from "@/lib/cn";
-import { isExpectedOnEntry } from "./entry-state";
-import type { SessionFeedEntry, SessionFeedGamer } from "./types";
+import type { SessionFeedGamer } from "./types";
 
 /**
  * What the run's **final session** still owes in creations, itemized per member,
@@ -43,39 +42,33 @@ import type { SessionFeedEntry, SessionFeedGamer } from "./types";
  * buys is the whole of the owner's complaint: the work is discoverable while
  * there is still time to do it, rather than only after the run is over.
  *
- * **Every member is the members this session EXPECTED**, on the same test the
- * register beside it uses — a member placed into the group after the final
- * session ended is on neither list. The owner's principle is that a gedu owes a
- * creation for every gamer who was in the group at the time of the last
- * session, which is the register's question asked about a different obligation,
- * so it gets the register's answer. Without it this block would be the one part
- * of the card contradicting the rest: the same name absent from the register
- * directly above and itemized as owing directly below it, on one session.
+ * **Every member is the session's register, narrowed to the members still in
+ * the group** — `creationsMembers` derives it, the same list the completeness
+ * derivation measures. A member placed into the group after the final session
+ * ended is on neither the register nor this block; one who has left since owes
+ * nothing, because a creation can be filed only for a member. Without the
+ * register this block would be the one part of the card contradicting the
+ * rest: the same name absent from the register directly above and itemized as
+ * owing directly below it, on one session.
  *
- * **An empty expected set renders nothing at all**, which is the same exemption
- * the completeness derivation makes: there is nobody to owe, so there is
- * nothing to say and no space to hold for it. That now covers a second case —
- * a group formed entirely after its final session ran — and it should, for the
- * same reason.
+ * **An empty list renders nothing at all**, which is the same exemption the
+ * completeness derivation makes: there is nobody to owe, so there is nothing to
+ * say and no space to hold for it — including a group formed entirely after its
+ * final session ran.
  */
 export function SessionCreationsBlock({
-  entry,
-  roster,
+  members,
   withCreations,
   owed,
   disabled = false,
   onOpenMember,
 }: {
   /**
-   * The session this block belongs to — the run's final one, read only for its
-   * end instant, which is what decides who it expected.
+   * Who the final session's creations are owed for — its register, narrowed to
+   * the members still in the group. The tally runs over this, never over the
+   * creations map.
    */
-  entry: Pick<SessionFeedEntry, "endsAt">;
-  /**
-   * The group's current roster — the tally runs over the members of it this
-   * session expected, never over the creations map.
-   */
-  roster: readonly SessionFeedGamer[];
+  members: readonly SessionFeedGamer[];
   /** Who already has at least one creation in this group. */
   withCreations: ReadonlySet<string>;
   /**
@@ -99,13 +92,9 @@ export function SessionCreationsBlock({
 }) {
   const t = useTranslations("gedu.sessionFeed");
 
-  // The members this final session expected — see the note above. Everything
-  // below counts and lists over this, never over the whole roster.
-  const expected = roster.filter((gamer) => isExpectedOnEntry(entry, gamer));
+  if (members.length === 0) return null;
 
-  if (expected.length === 0) return null;
-
-  const added = expected.filter((gamer) => withCreations.has(gamer.id)).length;
+  const added = members.filter((gamer) => withCreations.has(gamer.id)).length;
 
   return (
     <div
@@ -141,14 +130,14 @@ export function SessionCreationsBlock({
             owed ? "text-warning" : "text-muted-foreground",
           )}
         >
-          {t("creationsAddedCount", { added, total: expected.length })}
+          {t("creationsAddedCount", { added, total: members.length })}
         </span>
       </div>
 
       <p className="text-xs text-muted-foreground">{t("creationsHint")}</p>
 
       <ul className="flex flex-wrap gap-1.5">
-        {expected.map((gamer) => {
+        {members.map((gamer) => {
           const has = withCreations.has(gamer.id);
           return (
             <li key={gamer.id}>
@@ -197,6 +186,8 @@ export function SessionCreationsBlock({
  * other could only render a signal nobody can act on.
  */
 export interface SessionCreationsState {
+  /** Who the creations are owed for — see the block's own prop. */
+  members: readonly SessionFeedGamer[];
   /** Who already has at least one creation in this group. */
   withCreations: ReadonlySet<string>;
   /** Whether the missing ones are owed *now* — see the block's own prop. */

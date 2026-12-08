@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterAll } from "vitest";
 import { act, fireEvent, render } from "@testing-library/react";
 import type {
-  CreateParticipationResponse,
+  CreateBookingResponse,
   JoinWaitlistResponse,
-} from "@/services/participations/participations.contracts";
+} from "@/services/enrollments/enrollments.contracts";
 import { asObject } from "../../helpers/json";
 
 /**
@@ -103,13 +103,13 @@ interface Handlers<TResponse> {
 
 const createMutate =
   vi.fn<
-    (input: unknown, handlers: Handlers<CreateParticipationResponse>) => void
+    (input: unknown, handlers: Handlers<CreateBookingResponse>) => void
   >();
 const waitlistMutate =
   vi.fn<(input: unknown, handlers: Handlers<JoinWaitlistResponse>) => void>();
 
-vi.mock("@/services/participations/participations.queries", () => ({
-  useCreateParticipation: () => ({ mutate: createMutate }),
+vi.mock("@/services/enrollments/enrollments.queries", () => ({
+  useCreateBooking: () => ({ mutate: createMutate }),
   useJoinWaitlist: () => ({ mutate: waitlistMutate }),
 }));
 
@@ -138,7 +138,8 @@ import type { AuthState } from "@/components/public/products/signup-panel-view";
 
 const PRODUCT_ID = "7c9e1f42-3a55-4c8e-b1d6-9f0a2e4c7b83";
 const CHILD_ID = "0a4e3f21-6c8d-4f0b-9a17-2b5e8c1d4f60";
-const PARTICIPATION_ID = "2d6a9c80-5b31-4e7f-a920-8c4d1e6f3b07";
+/** The seat or waitlist entry a signup answers with. */
+const PLACE_ID = "2d6a9c80-5b31-4e7f-a920-8c4d1e6f3b07";
 
 /** The concrete product page, which is what every event must name. */
 const PRODUCT_PATH = `/shop/${PRODUCT_ID}`;
@@ -270,7 +271,7 @@ function submit(container: HTMLElement) {
 }
 
 /** Hand the mutation the answer the server would have given. */
-function answerCreate(response: CreateParticipationResponse) {
+function answerCreate(response: CreateBookingResponse) {
   const { onSuccess } = createMutate.mock.calls[0][1];
   act(() => onSuccess(response));
 }
@@ -366,7 +367,7 @@ describe("a seat taken without paying is an enrolment", () => {
 
     answerCreate({
       status: "free_confirmed",
-      participationId: PARTICIPATION_ID,
+      seatId: PLACE_ID,
     });
 
     // Under the id the route's report of the same seat went out under, so each
@@ -402,7 +403,7 @@ describe("a seat taken without paying is an enrolment", () => {
 
     answerCreate({
       status: "free_confirmed",
-      participationId: PARTICIPATION_ID,
+      seatId: PLACE_ID,
     });
 
     // Not suppressed — suppression is an advertising rule, and leaving these
@@ -421,7 +422,7 @@ describe("a seat taken without paying is an enrolment", () => {
 
     answerCreate({
       status: "external_confirmed",
-      participationId: PARTICIPATION_ID,
+      seatId: PLACE_ID,
     });
 
     // It differs from the free municipality club above only in how the council
@@ -453,7 +454,7 @@ describe("a place in the queue counts once", () => {
     submit(container);
 
     answerWaitlist({
-      participationId: PARTICIPATION_ID,
+      waitlistEntryId: PLACE_ID,
       waitlistPosition: 3,
       status: "waitlisted",
       idempotent: false,
@@ -479,7 +480,7 @@ describe("a place in the queue counts once", () => {
     // gamer who already holds the place: the RPC hands back the existing row,
     // identical in every other field, and the flag is the only difference.
     answerWaitlist({
-      participationId: PARTICIPATION_ID,
+      waitlistEntryId: PLACE_ID,
       waitlistPosition: 3,
       status: "waitlisted",
       idempotent: true,
@@ -495,9 +496,8 @@ describe("a place in the queue counts once", () => {
     // The server's other half of the same gate: a fresh row that is not
     // `waitlisted` is a seat, and must not be reported as a place in line.
     answerWaitlist({
-      participationId: PARTICIPATION_ID,
-      waitlistPosition: 0,
       status: "active",
+      seatId: PLACE_ID,
       idempotent: false,
     });
 

@@ -5,10 +5,10 @@ import { ParentDashboardShell } from "@/components/parent/ParentDashboardShell";
 import { createClient, getUserWithProfile } from "@/lib/supabase/server";
 import { getServerTopicPrepReady } from "@/components/topic-prep/topic-prep-cookie.server";
 import {
-  ParticipationsService,
-  type MyUpcomingSessionRow,
+  EnrollmentsService,
+  type MyEnrollmentRow,
   type MyWaitlistRow,
-} from "@/services/participations/participations.service";
+} from "@/services/enrollments/enrollments.service";
 import { resolveCustomerFamilyViaRls } from "@/services/family/family.server";
 import type { FamilyMember } from "@/services/family/family.service";
 import { resolveBillingAccountsViaRls } from "@/services/billing/billing.server";
@@ -20,11 +20,11 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 /**
- * Server-prefetch the parent's `status='active'` participation rows. The
+ * Server-prefetch the parent's enrollment rows, one per card. The
  * RLS-filtered query is the same one the client hook would fire, one network hop
  * earlier — the result seeds React Query's cache as `initialData`, so the cards
  * paint on the first frame. Mutations elsewhere still cascade through
- * `participationKeys.all` and refetch normally; this prefetch only affects the
+ * `enrollmentKeys.all` and refetch normally; this prefetch only affects the
  * initial render.
  *
  * **Returns `null` on any failure (no session, RLS rejection, transient
@@ -36,18 +36,18 @@ export async function generateMetadata(): Promise<Metadata> {
  * mount, and it does not. The shell marks a `null` seed stale so it does; a
  * genuine `[]` stays cached, because it is a real answer.
  */
-async function getInitialSessionRows(): Promise<MyUpcomingSessionRow[] | null> {
+async function getInitialSessionRows(): Promise<MyEnrollmentRow[] | null> {
   try {
     const supabase = await createClient();
-    const service = new ParticipationsService(supabase);
-    return await service.getMyUpcomingSessions("customer");
+    const service = new EnrollmentsService(supabase);
+    return await service.getMyEnrollments("customer");
   } catch {
     return null;
   }
 }
 
 /**
- * Server-prefetch the parent's waitlisted participations and their live
+ * Server-prefetch the parent's waitlist entries and their live
  * positions, the same way and for the same reason as the session rows above.
  * These are cards in the same per-child lists rather than a band of their own,
  * so arriving late would insert rows above ones the parent was already reaching
@@ -56,7 +56,7 @@ async function getInitialSessionRows(): Promise<MyUpcomingSessionRow[] | null> {
 async function getInitialWaitlistRows(): Promise<MyWaitlistRow[] | null> {
   try {
     const supabase = await createClient();
-    const service = new ParticipationsService(supabase);
+    const service = new EnrollmentsService(supabase);
     return await service.getMyWaitlistEntries("customer");
   } catch {
     return null;

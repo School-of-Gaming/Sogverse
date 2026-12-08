@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { membersPlacedAt } from "../../mocks/session-feed-members";
 import {
   act,
   cleanup,
@@ -82,7 +83,6 @@ const ROSTER: readonly SessionFeedGamer[] = [
   {
     id: "d9d0f5a8-6f97-4b0a-9a51-01d5a25a0f1e",
     firstName: "Aino",
-    inGroupSince: FOUNDED,
   },
 ];
 
@@ -177,7 +177,7 @@ function renderFeed({
           <SessionFeed
             entries={entries}
             now={NOW}
-            roster={ROSTER}
+            members={membersPlacedAt(ROSTER, FOUNDED)}
             sourceTimeZone="Europe/Helsinki"
             editingEntryId={null}
             onEditEntry={() => {}}
@@ -923,7 +923,7 @@ function SubstitutionHarness({
           <SessionFeed
             entries={[futureEntry(requests, SANNA)]}
             now={NOW}
-            roster={ROSTER}
+            members={membersPlacedAt(ROSTER, FOUNDED)}
             sourceTimeZone="Europe/Helsinki"
             editingEntryId={null}
             onEditEntry={() => {}}
@@ -1027,7 +1027,7 @@ describe("the staffing region after a write lands", () => {
             <SessionFeed
               entries={[futureEntry([], SANNA)]}
               now={NOW}
-              roster={ROSTER}
+              members={membersPlacedAt(ROSTER, FOUNDED)}
               sourceTimeZone="Europe/Helsinki"
               editingEntryId={null}
               onEditEntry={() => {}}
@@ -1144,7 +1144,7 @@ describe("the staffing region after a write lands", () => {
                 futureEntry([openRequest({ id: SANNA, firstName: "Sanna" })], SANNA),
               ]}
               now={NOW}
-              roster={ROSTER}
+              members={membersPlacedAt(ROSTER, FOUNDED)}
               sourceTimeZone="Europe/Helsinki"
               editingEntryId={null}
               onEditEntry={() => {}}

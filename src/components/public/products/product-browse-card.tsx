@@ -9,8 +9,8 @@ import { catalogueImageSrc } from "@/lib/images/catalogue-image-url";
 import { DEFAULT_CURRENCY } from "@/lib/constants/currency";
 import type { ProductBrowseRow } from "@/types";
 import type {
-  ParticipationCounts,
-} from "@/services/participations/participations.service";
+  SeatCounts,
+} from "@/services/enrollments/enrollments.service";
 import { deriveRegistrationState } from "./derive-registration-state";
 import { formatProductLocation } from "@/lib/products/format-product-location";
 import { productPageHref } from "@/lib/products/product-page-href";
@@ -32,11 +32,11 @@ import type { AppHref } from "@/lib/constants/routes";
 interface ProductBrowseCardProps {
   product: ProductBrowseRow;
   /**
-   * Participation counts for this product. Pre-fetched at the browse-page
+   * Seat counts for this product. Pre-fetched at the browse-page
    * level (one query for the whole grid) and threaded through. `null` while
    * the counts query is in flight — card falls back to 0/0/0.
    */
-  counts?: ParticipationCounts | null;
+  counts?: SeatCounts | null;
   /**
    * Detail-page URL override. Defaults to the product's own page at the
    * reader's locale (`productPageHref`) — the storefront `/shop/[id]`, or a
@@ -58,7 +58,7 @@ interface ProductBrowseCardProps {
 
 // Adapter: resolves a `ProductBrowseRow` into the display props
 // `ProductBrowseCardView` consumes. All locale / currency / time /
-// participation lookups happen here, and so do the two resolutions the row
+// seat-count lookups happen here, and so do the two resolutions the row
 // cannot hand over as-is — the image path into a URL and the tag into a
 // value-plus-label pair — so the View stays purely presentational. That's
 // what lets the UI Components page render every state by hand without forging
@@ -88,7 +88,7 @@ export function ProductBrowseCard({
  */
 export function useBrowseCardViewProps(
   product: ProductBrowseRow,
-  counts: ParticipationCounts | null | undefined,
+  counts: SeatCounts | null | undefined,
   detailHref: AppHref | undefined,
   municipalityScoped: boolean,
 ): ProductBrowseCardViewProps {
@@ -112,8 +112,8 @@ export function useBrowseCardViewProps(
     uiLocale,
   );
 
-  // Seats are held by active participations alone. A parent part-way through
-  // Stripe Checkout holds nothing — the row is created when the payment lands —
+  // Only seats count. A parent part-way through Stripe Checkout holds nothing —
+  // the seat starts when the payment lands —
   // so this count and the capacity gate in the database read the same rows.
   const participationsCount = counts?.activeCount ?? 0;
 

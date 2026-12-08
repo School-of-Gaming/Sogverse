@@ -188,7 +188,7 @@ export function buildParentDashboardFixture(
         gamers: [
           gamer(clock, GAMER_IDS.aino, "Aino", [
             {
-              participationId: "mock-enrollment-roblox-studio-club",
+              id: "mock-enrollment-roblox-studio-club",
               productName: "Roblox Studio Club",
               productType: "consumer_club",
               deliveryMode: "online",
@@ -223,7 +223,7 @@ export function buildParentDashboardFixture(
         gamers: [
           gamer(clock, GAMER_IDS.aino, "Aino", [
             {
-              participationId: "mock-enrollment-minecraft-club",
+              id: "mock-enrollment-minecraft-club",
               productName: "Minecraft Explorers Club",
               productType: "consumer_club",
               deliveryMode: "online",
@@ -242,7 +242,7 @@ export function buildParentDashboardFixture(
               paymentProblem: true,
             },
             {
-              participationId: "mock-enrollment-fortnite-waitlist",
+              id: "mock-enrollment-fortnite-waitlist",
               productName: "Fortnite Creative Club",
               productType: "consumer_club",
               deliveryMode: "online",
@@ -261,7 +261,7 @@ export function buildParentDashboardFixture(
               // must not read as the same news.
               // The waitlist card says there is no seat; this one is a plain
               // seat that says nothing about placement at all.
-              participationId: "mock-enrollment-roblox-studio-awaiting",
+              id: "mock-enrollment-roblox-studio-awaiting",
               productName: "Roblox Studio Club",
               productType: "consumer_club",
               deliveryMode: "online",
@@ -280,7 +280,7 @@ export function buildParentDashboardFixture(
           // places user content decides the layout.
           gamer(clock, GAMER_IDS.aleksanteri, "Aleksanteri-Johannes", [
             {
-              participationId: "mock-enrollment-roblox-camp",
+              id: "mock-enrollment-roblox-camp",
               productName: "Roblox Builders Camp",
               productType: "camp",
               // In person: no room to join at all, so this card renders no Join
@@ -302,7 +302,7 @@ export function buildParentDashboardFixture(
             {
               // Hybrid: the gamers meet at the school and the Gedu joins
               // online, so the card names the site beside its locked Join.
-              participationId: "mock-enrollment-hybrid-school-club",
+              id: "mock-enrollment-hybrid-school-club",
               productName: "School Minecraft Club",
               productType: "municipality_club",
               deliveryMode: "hybrid",
@@ -316,7 +316,7 @@ export function buildParentDashboardFixture(
               // The edge case of a seat still unplaced when its session has
               // started: the Join stays locked and already names next week.
               // Marked ready (see `prepReady`) so the locked Join is what shows.
-              participationId: "mock-enrollment-game-studio-awaiting-live",
+              id: "mock-enrollment-game-studio-awaiting-live",
               productName: "Game Studio Club",
               productType: "consumer_club",
               deliveryMode: "online",
@@ -326,7 +326,7 @@ export function buildParentDashboardFixture(
               awaiting: true,
             },
             {
-              participationId: "mock-enrollment-rocket-league-club",
+              id: "mock-enrollment-rocket-league-club",
               productName: "Rocket League Club",
               productType: "municipality_club",
               deliveryMode: "online",
@@ -349,7 +349,7 @@ export function buildParentDashboardFixture(
               cancelledUpcomingSessions: 1,
             },
             {
-              participationId: "mock-enrollment-summer-camp",
+              id: "mock-enrollment-summer-camp",
               productName: "Summer Roblox Camp",
               productType: "camp",
               deliveryMode: "in_person",
@@ -372,7 +372,7 @@ export function buildParentDashboardFixture(
               siteName: CAMP_SITE_NAME,
             },
             {
-              participationId: "mock-enrollment-ended-fortnite-club",
+              id: "mock-enrollment-ended-fortnite-club",
               productName: "Fortnite Creative Club",
               productType: "consumer_club",
               deliveryMode: "online",
@@ -483,7 +483,7 @@ export function buildParentDashboardFixture(
           ]),
           gamer(clock, GAMER_IDS.kasper, "Kasper", [
             {
-              participationId: "mock-seven-kasper",
+              id: "mock-seven-kasper",
               productName: "Winter LAN Afternoon",
               productType: "event",
               deliveryMode: "in_person",
@@ -551,7 +551,7 @@ export function buildParentDashboardFixture(
 function parentsOwnSection(clock: FixtureClock): ParentDashboardParticipant {
   return gamer(clock, PARENT.id, PARENT.firstName, [
     {
-      participationId: "mock-enrollment-parents-evening",
+      id: "mock-enrollment-parents-evening",
       productName: "Parents’ Minecraft Evening",
       productType: "consumer_club",
       deliveryMode: "online",
@@ -564,7 +564,7 @@ function parentsOwnSection(clock: FixtureClock): ParentDashboardParticipant {
       endsInDays: null,
     },
     {
-      participationId: "mock-enrollment-parents-pokemon-walk",
+      id: "mock-enrollment-parents-pokemon-walk",
       productName: "Family Pokémon GO Walk",
       productType: "event",
       deliveryMode: "in_person",
@@ -612,13 +612,13 @@ function gamer(
 /** The ordinary online club — the shape most of these children are in. */
 function club(
   now: Date,
-  participationId: string,
+  id: string,
   productName: string,
   daysAhead: number,
   startTime: string,
 ): EnrollmentFixtureSpec {
   return {
-    participationId,
+    id,
     productName,
     productType: "consumer_club",
     deliveryMode: "online",

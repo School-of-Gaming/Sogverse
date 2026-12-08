@@ -345,7 +345,7 @@ export function GeduProductPageScene({
         // A partial send is still a send — the seats that got the mail must not
         // get it twice — so the entry is stamped either way and only the tally
         // differs.
-        const roster = fixture.feedRoster.length;
+        const roster = fixture.feedMembers.roster.length;
         resolve(
           outcome === "partial"
             ? { sent: roster - 1, failed: 1, skipped: 0 }
@@ -637,7 +637,7 @@ export function GeduProductPageScene({
       entries={staffedEntries}
       // The same frozen instant the fixture's sessions were laid out around.
       feedNow={now}
-      feedRoster={fixture.feedRoster}
+      feedMembers={fixture.feedMembers}
       // Resolved from the fixture's stored rows by the very function the two
       // live shells call, so what the block draws — and in particular that a
       // gamer with no row is "not allowed" — is the product's own rule rather

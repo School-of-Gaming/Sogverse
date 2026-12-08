@@ -5,9 +5,9 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { createClient } from "@/lib/supabase/server";
 import { ProductsService } from "@/services/products/products.service";
 import {
-  ParticipationsService,
-  type ParticipationCounts,
-} from "@/services/participations/participations.service";
+  EnrollmentsService,
+  type SeatCounts,
+} from "@/services/enrollments/enrollments.service";
 import {
   buildMunicipalityEntries,
   findMunicipalityBySlug,
@@ -28,7 +28,7 @@ interface MunicipalityPageData {
    *  narrows to this municipality's). */
   allClubs: ProductBrowseRow[];
   /** Seat counts for this municipality's clubs only. */
-  counts: ParticipationCounts[];
+  counts: SeatCounts[];
 }
 
 /**
@@ -86,9 +86,9 @@ const loadMunicipality = cache(
     // At least one club resolved to this municipality — that is how the entry
     // came to exist — so this can never come back empty.
     const muniClubs = selectClubsInMunicipality(allClubs, municipality.id);
-    const counts = await new ParticipationsService(
+    const counts = await new EnrollmentsService(
       supabase,
-    ).getParticipationCounts(muniClubs.map((c) => c.id));
+    ).getSeatCounts(muniClubs.map((c) => c.id));
 
     return { municipality, allClubs, counts };
   },

@@ -246,7 +246,7 @@ function routeAudience(
 /**
  * A subscription the parent has cancelled, as this page reads it.
  *
- * It is the participation-level half of what the dashboard's corner badge
+ * It is the enrollment-level half of what the dashboard's corner badge
  * carries — the badge additionally knows whether *that card* is the final
  * session, which is a per-occurrence fact and means nothing on a page about the
  * whole enrollment.

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { membersPlacedAt } from "../../mocks/session-feed-members";
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import enGedu from "@/../messages/en/gedu.json";
@@ -64,9 +65,9 @@ vi.mock("@/components/ui/rich-text-editor", () =>
 const FOUNDED = new Date("2020-01-01T00:00:00.000Z");
 
 const GAMERS: readonly SessionFeedGamer[] = [
-  { id: "26586f95-d91e-4cf3-ae9d-edf3e51d9e64", firstName: "Aino", inGroupSince: FOUNDED },
-  { id: "c6f10c3a-972d-41bc-9413-c7f674afea3d", firstName: "Elias", inGroupSince: FOUNDED },
-  { id: "cec00f11-094d-4b75-a5a4-828ca620d7cd", firstName: "Venla", inGroupSince: FOUNDED },
+  { id: "26586f95-d91e-4cf3-ae9d-edf3e51d9e64", firstName: "Aino" },
+  { id: "c6f10c3a-972d-41bc-9413-c7f674afea3d", firstName: "Elias" },
+  { id: "cec00f11-094d-4b75-a5a4-828ca620d7cd", firstName: "Venla" },
 ];
 
 /** A camp day running 08:00–23:00 Helsinki on Monday 16 March 2026. */
@@ -121,7 +122,7 @@ function renderFeed({
           <SessionFeed
             entries={entries}
             now={feedNow}
-            roster={GAMERS}
+            members={membersPlacedAt(GAMERS, FOUNDED)}
             sourceTimeZone="Europe/Helsinki"
             editingEntryId={editingEntryId}
             onEditEntry={() => {}}

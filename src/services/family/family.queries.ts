@@ -56,7 +56,7 @@ function familyQueryOptions(enabled: boolean | undefined, seed?: FamilySeed) {
  * Family list for the current viewer. `initialData` lets a server component
  * seed React Query's cache so the profile selector and the parent dashboard's
  * child sections paint populated on the first frame instead of flashing
- * skeletons — the same prefetch-and-hydrate shape the participation reads use.
+ * skeletons — the same prefetch-and-hydrate shape the enrollment reads use.
  * Omit it for client-only mounts (dialogs, the admin style guide).
  *
  * **A seed is not a first guess that a refetch will correct.** The client's

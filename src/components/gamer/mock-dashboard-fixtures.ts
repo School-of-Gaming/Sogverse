@@ -81,7 +81,7 @@ export function buildGamerDashboardFixture(
 
   const specs: EnrollmentFixtureSpec[] = [
     {
-      participationId: "mock-gamer-minecraft-club",
+      id: "mock-gamer-minecraft-club",
       productName: "Minecraft Explorers Club",
       productType: "consumer_club",
       deliveryMode: "online",
@@ -100,7 +100,7 @@ export function buildGamerDashboardFixture(
       endsInDays: null,
     },
     {
-      participationId: "mock-gamer-fortnite-waitlist",
+      id: "mock-gamer-fortnite-waitlist",
       productName: "Fortnite Creative Club",
       productType: "consumer_club",
       deliveryMode: "online",
@@ -114,7 +114,7 @@ export function buildGamerDashboardFixture(
       // as on the parent's: it is the card most likely to be met by a *new*
       // gamer — the account is a day old, the purchase has landed, and nothing
       // has a group yet — and it must read as a plain seat, its Join locked.
-      participationId: "mock-gamer-terraria-awaiting",
+      id: "mock-gamer-terraria-awaiting",
       productName: "Terraria Builders Club",
       productType: "consumer_club",
       deliveryMode: "online",
@@ -128,7 +128,7 @@ export function buildGamerDashboardFixture(
       // takes the locked Join's slot, which is the placement a child is most
       // likely to meet: a seat bought for them, a first session still ahead,
       // and a guide written to read the same to them as to their parent.
-      participationId: "mock-gamer-roblox-studio-club",
+      id: "mock-gamer-roblox-studio-club",
       productName: "Roblox Studio Club",
       productType: "consumer_club",
       deliveryMode: "online",
@@ -138,7 +138,7 @@ export function buildGamerDashboardFixture(
       endsInDays: null,
     },
     {
-      participationId: "mock-gamer-roblox-camp",
+      id: "mock-gamer-roblox-camp",
       productName: "Roblox Builders Camp",
       productType: "camp",
       deliveryMode: "in_person",
@@ -165,7 +165,7 @@ export function buildGamerDashboardFixture(
       // A single afternoon rather than a run — one slot, still to come, at its
       // own building — which is what an event is and what separates its card
       // from the camp's above it.
-      participationId: "mock-gamer-winter-lan-event",
+      id: "mock-gamer-winter-lan-event",
       productName: "Winter LAN Afternoon",
       productType: "event",
       deliveryMode: "in_person",

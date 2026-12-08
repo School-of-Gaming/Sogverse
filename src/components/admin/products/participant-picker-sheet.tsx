@@ -276,7 +276,7 @@ interface FamilyBlockRowProps {
  * The audience decides what to *offer*. But this button is also the sheet's
  * only sign that someone already holds a seat, and a product's audience can be
  * narrowed after seats were given out — `update_product` assigns both columns
- * on every save and nothing guards existing participations. So an
+ * on every save and nothing guards existing seats. So an
  * already-enrolled person keeps their button, disabled and reading "Added",
  * even once the audience would no longer admit them. Withholding it there would
  * not withdraw an offer; it would hide a fact, and leave a seated person

@@ -39,9 +39,10 @@ const ROUTE_LABEL = "/api/gedu/sessions/email-report";
 type AdminClient = ReturnType<typeof createAdminClient>;
 
 /**
- * One family mail to send — a seat, and one of the people it resolved to.
- * `participationId` is what the link is keyed by and what a failure is logged
- * against; the address itself never reaches a log line.
+ * One family mail to send — a place on the session's register, and one of the
+ * people it resolved to. `enrollmentId` is what the link is keyed by and
+ * `seatId` what a failure is logged against; the address itself never reaches
+ * a log line.
  *
  * A seat produces one of these per recipient: always the parent (or the adult
  * on their own seat), plus the child when they hold a mailbox of their own. The parent's is the *outcome* — it is what the tally counts and
@@ -49,7 +50,8 @@ type AdminClient = ReturnType<typeof createAdminClient>;
  * it: logged if it fails, never counted, never a reason to retry the send.
  */
 interface SeatMail {
-  participationId: string;
+  seatId: string;
+  enrollmentId: string;
   /** The child, or the adult holding their own seat: whoever the mail is about. */
   gamerName: string;
   recipient: FamilyRecipient;
@@ -179,10 +181,12 @@ function failureName(reason: unknown): string {
  * POST /api/gedu/sessions/email-report
  *
  * The gedu presses **Send to parents** on a past session's card, and this route
- * mails that session's report to every family in the group — one mail per active
- * participation, each in its reader's locale, each linking that child's own page
- * in My SOG — and then one copy to the sender, with every admin who opted into
- * session report copies in CC.
+ * mails that session's report to every family on the session's register — one
+ * mail per person placed in the group at some point during the session
+ * (`group_placements_during`, the register every session surface shows), each in
+ * its reader's locale, each linking that child's own page in My SOG — and then
+ * one copy to the sender, with every admin who opted into session report copies
+ * in CC.
  *
  * **A child with a mailbox of their own gets their own copy too**, beside the
  * parent's and never instead of it. Who that is, is decided by the shared
@@ -350,20 +354,26 @@ export const POST = defineRoute({
 
       if (adminsError) throw adminsError;
 
-      const { data: participations, error: participationsError } =
-        await adminClient
-          .from("participations")
-          // The participant's sign-in mode rides along because it decides
-          // whether the child gets a copy of their own; `gamer_profiles` is
-          // one-to-one off `profiles`, so the embed is an object or null (an
-          // adult on their own seat has none).
-          .select(
-            "id, participant_id, customer_id, participant:profiles!participations_participant_id_fkey!inner(first_name, email, role, locale, gamer_profiles(sign_in))",
-          )
-          .eq("group_id", claim.group_id)
-          .eq("status", "active");
+      // The session's register: every seat placed in the group at some point
+      // during the session, whether or not it is in the group now — the same
+      // register the session's card draws and record_attendance admits marks
+      // for — so a family whose child left the group since still gets the report
+      // of a session the child was at, and one placed after it does not.
+      const { data: register, error: registerError } = await adminClient.rpc(
+        "group_placements_during",
+        {
+          p_group_id: claim.group_id,
+          p_starts_at: claim.starts_at,
+          p_ends_at: claim.ends_at,
+        },
+      );
 
-      if (participationsError) throw participationsError;
+      if (registerError) throw registerError;
+
+      const seats = await readRegisterSeats(
+        adminClient,
+        register.map((place) => place.seat_id),
+      );
 
       // The session's photos, in the order every surface shows them —
       // `(created_at, id)`, the same ordering the feed RPCs apply, with the id
@@ -394,11 +404,11 @@ export const POST = defineRoute({
       // of rows — and not at all when there are no seats: an `IN ()` over an
       // empty list is a round trip whose answer is already known.
       const parentLinks =
-        participations.length === 0
+        seats.length === 0
           ? []
           : await readParentLinks(
               adminClient,
-              participations.map((participation) => participation.participant_id),
+              seats.map((seat) => seat.participant_id),
             );
 
       const earliestParent = new Map<string, (typeof parentLinks)[number]>();
@@ -413,8 +423,8 @@ export const POST = defineRoute({
       const mails: SeatMail[] = [];
       let skipped = 0;
 
-      for (const participation of participations) {
-        const participant = participation.participant;
+      for (const seat of seats) {
+        const participant = seat.enrollment.participant;
 
         // The roster RPC's exact test for "an adult holding their own seat",
         // role check included. Id equality alone would let a row with a gamer's
@@ -423,10 +433,10 @@ export const POST = defineRoute({
         // roster also shows the gedu which contact each seat resolves to, so
         // the two resolutions have to be one.
         const isSelfSeat =
-          participation.participant_id === participation.customer_id &&
+          seat.participant_id === seat.customer_id &&
           participant.role === "customer";
 
-        const parentLink = earliestParent.get(participation.participant_id);
+        const parentLink = earliestParent.get(seat.participant_id);
 
         // The parent first, always; the child only behind the resolver's
         // own-mailbox gate; nobody at all when there is no parent.
@@ -468,7 +478,8 @@ export const POST = defineRoute({
 
         for (const recipient of recipients) {
           mails.push({
-            participationId: participation.id,
+            seatId: seat.id,
+            enrollmentId: seat.enrollment_id,
             gamerName: participant.first_name,
             recipient,
           });
@@ -520,7 +531,7 @@ export const POST = defineRoute({
       let sent = 0;
       let failed = 0;
       outcomes.forEach((outcome, index) => {
-        const { recipient, participationId } = mails[index];
+        const { recipient, seatId } = mails[index];
         if (outcome.status === "fulfilled") {
           if (recipient.kind === "parent") sent += 1;
           return;
@@ -532,7 +543,7 @@ export const POST = defineRoute({
         // full provider reply is already in the log — the Brevo wrapper prints
         // the response body itself before it throws.
         console.error(
-          `[${ROUTE_LABEL}] family mail (${recipient.kind}) failed for session ${facts.sessionId}, participation ${participationId}: ${failureName(outcome.reason)}`,
+          `[${ROUTE_LABEL}] family mail (${recipient.kind}) failed for session ${facts.sessionId}, seat ${seatId}: ${failureName(outcome.reason)}`,
         );
       });
 
@@ -611,6 +622,36 @@ export const POST = defineRoute({
 });
 
 /**
+ * The seats on a session's register, each with its enrollment and its
+ * participant — one per enrollment. A participant can hold two seats over one
+ * session in one group (removed and seated again while it ran); both are on one
+ * enrollment, whose page the mail links, so the family is mailed once, about the
+ * later seat. A function rather than an inline read so the empty register skips
+ * the round trip without the call site naming the row shape.
+ *
+ * The participant's sign-in mode rides along because it decides whether the
+ * child gets a copy of their own; `gamer_profiles` is one-to-one off
+ * `profiles`, so the embed is an object or null (an adult on their own seat has
+ * none).
+ */
+async function readRegisterSeats(adminClient: AdminClient, seatIds: string[]) {
+  if (seatIds.length === 0) return [];
+  const { data, error } = await adminClient
+    .from("seats")
+    .select(
+      "id, enrollment_id, participant_id, customer_id, started_at, enrollment:enrollments!inner(participant:profiles!enrollments_participant_id_fkey!inner(first_name, email, role, locale, gamer_profiles(sign_in)))",
+    )
+    .in("id", seatIds)
+    .order("started_at", { ascending: true });
+
+  if (error) throw error;
+
+  const byEnrollment = new Map<string, (typeof data)[number]>();
+  for (const seat of data) byEnrollment.set(seat.enrollment_id, seat);
+  return [...byEnrollment.values()];
+}
+
+/**
  * Every parent link for a set of children, with the parent profile embedded.
  * A function rather than an inline read so the empty-roster case can skip it
  * without the call site having to name the row shape the select produces.
@@ -685,7 +726,7 @@ function spotlightsFor(
  * the photos are the same in both.
  */
 async function sendFamilyMail(
-  { participationId, gamerName, recipient }: SeatMail,
+  { enrollmentId, gamerName, recipient }: SeatMail,
   facts: SessionFacts,
 ): Promise<void> {
   const t = await getEmailTranslator(recipient.locale);
@@ -716,14 +757,14 @@ async function sendFamilyMail(
     // draws no spotlights on it either way — none are resolved for it, so
     // nothing here implies they would show.
     spotlights: gamerCopy ? [] : spotlightsFor(facts.spotlights, recipient.locale),
-    // Keyed by participation, not by product: two siblings in one club have two
+    // Keyed by enrollment, not by product: two siblings in one club have two
     // pages, and this mail is about one of them. The root follows the reader —
     // `/parent` for the parent or an adult on their own seat, `/gamer` for the
     // child's own copy, because role routing bounces a child off the other.
     productUrl: `${facts.origin}${
       gamerCopy
-        ? ROUTES.gamer.enrollmentPath(facts.productType, participationId)
-        : ROUTES.customer.enrollmentPath(facts.productType, participationId)
+        ? ROUTES.gamer.enrollmentPath(facts.productType, enrollmentId)
+        : ROUTES.customer.enrollmentPath(facts.productType, enrollmentId)
     }`,
     gamerCopy,
   };

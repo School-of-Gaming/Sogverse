@@ -5,6 +5,11 @@ import { GroupsPanel } from "@/components/admin/products/groups/groups-panel";
 import type { GeduPickerSheet } from "@/components/admin/products/gedu-picker-sheet";
 import { TimezoneProvider } from "@/providers";
 import type { UserListEntry } from "@/services/users/users.contracts";
+import {
+  groupMember,
+  groupSeat,
+  groupWaitlistEntry,
+} from "../../mocks/groups-panel";
 import type {
   BillingMode,
   ProductGroupsSnapshot,
@@ -94,7 +99,7 @@ vi.mock("next-intl", () => ({
 // The unassigned card is the one exception, and also deliberate: it is the
 // cheapest place to see a real chip, and which identity a chip draws is a panel
 // decision that only the rendered chip can prove. Every drag case below uses a
-// grouped or waitlisted participation, so the real card changes nothing for
+// group member or a waitlist entry, so the real card changes nothing for
 // them.
 // It records the one intent the gedu-assignment cases press: asking for the
 // picker on its group.
@@ -111,7 +116,7 @@ vi.mock("@/components/admin/products/groups/group-column", () => ({
 vi.mock("@/components/admin/products/groups/waitlist-card", () => ({
   WaitlistCard: (props: {
     seatOffers: { kind: string; groupCount?: number };
-    onSendSeatOffer?: (participationId: string) => Promise<void>;
+    onSendSeatOffer?: (waitlistEntryId: string) => Promise<void>;
   }) => {
     waitlistCard.props = props;
     return <div data-testid="waitlist-card" />;
@@ -126,12 +131,12 @@ vi.mock("@/components/admin/products/groups/waitlist-card", () => ({
 vi.mock("@/components/admin/products/groups/switch-club-sheet", () => ({
   SwitchClubSheet: ({
     open,
-    participationId,
+    seatId,
     mode,
     holderIsAdult,
   }: {
     open: boolean;
-    participationId: string;
+    seatId: string;
     mode: string;
     holderIsAdult: boolean;
   }) => (
@@ -141,7 +146,7 @@ vi.mock("@/components/admin/products/groups/switch-club-sheet", () => ({
       data-mode={mode}
       data-adult={String(holderIsAdult)}
     >
-      {participationId}
+      {seatId}
     </div>
   ),
 }));
@@ -167,7 +172,8 @@ const mutations = vi.hoisted(() => ({
   move: vi.fn(),
   promote: vi.fn(),
   demote: vi.fn(),
-  removeGamer: vi.fn(),
+  removeSeat: vi.fn(),
+  removeWaitlistEntry: vi.fn(),
   addGamer: vi.fn(),
   addGedu: vi.fn(),
   other: vi.fn(),
@@ -188,7 +194,7 @@ const geduPicker = vi.hoisted(() => ({
 const waitlistCard = vi.hoisted(() => ({
   props: null as {
     seatOffers: { kind: string; groupCount?: number };
-    onSendSeatOffer?: (participationId: string) => Promise<void>;
+    onSendSeatOffer?: (waitlistEntryId: string) => Promise<void>;
   } | null,
 }));
 
@@ -197,7 +203,7 @@ const waitlistCard = vi.hoisted(() => ({
 // asserts; it is stubbed so the panel does not reach for a Supabase client.
 const seatOffer = vi.hoisted(() => ({ send: vi.fn() }));
 
-vi.mock("@/services/participations/participations.queries", () => ({
+vi.mock("@/services/enrollments/enrollments.queries", () => ({
   useSeatOfferSweepOnMount: () => {},
 }));
 
@@ -237,7 +243,7 @@ vi.mock("@/services/groups/groups.queries", () => {
       trainees: new Set<string>(),
       creating: false,
     }),
-    useMoveParticipation: stub(() => mutations.move),
+    useMoveSeat: stub(() => mutations.move),
     usePromoteFromWaitlist: stub(() => mutations.promote),
     useDemoteToWaitlist: stub(() => mutations.demote),
     useSendSeatOffer: () => ({
@@ -245,7 +251,8 @@ vi.mock("@/services/groups/groups.queries", () => {
       mutateAsync: seatOffer.send,
       isPending: false,
     }),
-    useAdminRemoveParticipantFromProduct: stub(() => mutations.removeGamer),
+    useAdminRemoveSeat: stub(() => mutations.removeSeat),
+    useAdminRemoveWaitlistEntry: stub(() => mutations.removeWaitlistEntry),
     useAdminAddParticipantToProduct: stub(() => mutations.addGamer),
     useRenameGroup: stub(() => mutations.other),
     useCreateGroup: stub(() => mutations.other),
@@ -264,46 +271,14 @@ vi.mock("@/services/groups/groups.queries", () => {
 // --------------------------------------------------------------------------
 const IDS = {
   group: "2cf1cb0b-e2d5-4f50-9da9-4c3172a88d80",
-  queuedParticipation: "c6ea0b42-1ecf-45a1-9602-4d49cdf2f6c4",
-  subscribedParticipation: "afc496e5-57fa-4c19-9eb9-55300b9ddc54",
+  queuedEntry: "c6ea0b42-1ecf-45a1-9602-4d49cdf2f6c4",
+  subscribedSeat: "afc496e5-57fa-4c19-9eb9-55300b9ddc54",
   gamer: "373fc20a-a548-41a8-9af9-44eb67e34c0e",
 } as const;
 
-type Participation = ProductGroupsSnapshot["unassigned"][number];
-
-function participation(
-  id: string,
-  overrides: Partial<Participation> = {},
-): Participation {
-  return {
-    id,
-    participant_id: IDS.gamer,
-    participant_first_name: "Aino",
-    participant_birth_year: null,
-    participant_birth_month: null,
-    participant_gender: null,
-    participant_minecraft_username: null,
-    participant_minecraft_uuid: null,
-    participant_roblox_username: null,
-    participant_roblox_user_id: null,
-    parent_first_name: null,
-    parent_last_name: null,
-    parent_email: null,
-    participant_email: null,
-    status: "active",
-    signed_up_at: "2026-01-01T00:00:00Z",
-    has_live_subscription: false,
-    has_payment_marker: false,
-    // The staff-only flair. The groups panel draws neither mark — a
-    // chip there is a drag handle — so these ride the snapshot for shape parity
-    // and every fixture here carries the null shape.
-    group_joined_at: null,
-    note: null,
-    note_updated_by_first_name: null,
-    seat_offer_sent_at: null,
-    seat_offer_expiry_notified_at: null,
-    ...overrides,
-  };
+/** A seat in the unassigned inbox, held by the one gamer every case is about. */
+function seat(seatId: string, overrides: Parameters<typeof groupSeat>[1] = {}) {
+  return groupSeat(seatId, { participant_id: IDS.gamer, ...overrides });
 }
 
 const snapshot: ProductGroupsSnapshot = {
@@ -315,8 +290,9 @@ const snapshot: ProductGroupsSnapshot = {
       created_at: "2026-01-01T00:00:00Z",
       gedus: [],
       trainees: [],
-      participations: [
-        participation(IDS.subscribedParticipation, {
+      members: [
+        groupMember(IDS.subscribedSeat, {
+          participant_id: IDS.gamer,
           has_live_subscription: true,
           has_payment_marker: true,
         }),
@@ -324,9 +300,7 @@ const snapshot: ProductGroupsSnapshot = {
     },
   ],
   unassigned: [],
-  waitlist: [
-    participation(IDS.queuedParticipation, { status: "waitlisted" }),
-  ],
+  waitlist: [groupWaitlistEntry(IDS.queuedEntry, { participant_id: IDS.gamer })],
 };
 
 // The snapshot a single test wants instead — the identity cases need a chip in
@@ -371,10 +345,10 @@ function renderPanel(
 }
 
 /** Delivers the drop dnd-kit would have delivered. */
-function drop(participationId: string, over: Record<string, unknown>) {
+function drop(chipId: string, over: Record<string, unknown>) {
   act(() => {
     dnd.onDragEnd?.({
-      active: { data: { current: { participationId, firstName: "Aino" } } },
+      active: { data: { current: { chipId, firstName: "Aino" } } },
       over: { data: { current: over } },
     });
   });
@@ -402,7 +376,7 @@ beforeEach(() => {
 describe("GroupsPanel — the product's shape reaches the rule", () => {
   it("blocks a never-paid promotion on a paid consumer club", () => {
     renderPanel("consumer_club", "paid");
-    drop(IDS.queuedParticipation, { toGroupId: IDS.group });
+    drop(IDS.queuedEntry, { toGroupId: IDS.group });
 
     noMutationFired();
     expect(
@@ -417,10 +391,10 @@ describe("GroupsPanel — the product's shape reaches the rule", () => {
     // never reached the rule this case would block too, and the failure would
     // be invisible to the rules suite.
     renderPanel("consumer_club", "free");
-    drop(IDS.queuedParticipation, { toGroupId: IDS.group });
+    drop(IDS.queuedEntry, { toGroupId: IDS.group });
 
     expect(mutations.promote).toHaveBeenCalledWith({
-      participationId: IDS.queuedParticipation,
+      waitlistEntryId: IDS.queuedEntry,
       toGroupId: IDS.group,
     });
   });
@@ -430,7 +404,7 @@ describe("GroupsPanel — the product's shape reaches the rule", () => {
     // type: a camp's seat is a one-off settled out of band, so the drag is
     // trusted. Only the pair (consumer_club, paid) refuses.
     renderPanel("camp", "paid");
-    drop(IDS.queuedParticipation, { toGroupId: IDS.group });
+    drop(IDS.queuedEntry, { toGroupId: IDS.group });
 
     expect(mutations.promote).toHaveBeenCalledTimes(1);
   });
@@ -439,7 +413,7 @@ describe("GroupsPanel — the product's shape reaches the rule", () => {
 describe("GroupsPanel — a subscribed member, and the switch sheet at rest", () => {
   it("refuses to demote a subscribed member, and writes nothing", () => {
     renderPanel("consumer_club", "paid");
-    drop(IDS.subscribedParticipation, { waitlist: true });
+    drop(IDS.subscribedSeat, { waitlist: true });
 
     noMutationFired();
     expect(
@@ -486,7 +460,7 @@ describe("GroupsPanel — the inbox says the placement rule by being absent", ()
     // invisible, so their presence alone brings the card back.
     snapshotOverride = {
       ...snapshot,
-      unassigned: [participation("0a4c9f2e-8b71-4a3d-9f60-5c2e1d7b4a83")],
+      unassigned: [seat("0a4c9f2e-8b71-4a3d-9f60-5c2e1d7b4a83")],
     };
     renderPanel("consumer_club", "free");
 
@@ -508,10 +482,10 @@ describe("GroupsPanel — the seat menu", () => {
   const INBOX_SEAT = "9d1e7b40-3c5a-4f2e-8a61-0b7c4d2e9f15";
   const MENU = "admin.products.groupsPanel.seatMenu";
 
-  function seatInInbox(overrides: Partial<Participation> = {}) {
+  function seatInInbox(overrides: Parameters<typeof seat>[1] = {}) {
     snapshotOverride = {
       ...snapshot,
-      unassigned: [participation(INBOX_SEAT, overrides)],
+      unassigned: [seat(INBOX_SEAT, overrides)],
     };
   }
 
@@ -583,10 +557,18 @@ describe("GroupsPanel — the seat menu", () => {
 
     fireEvent.click(screen.getByRole("menuitem", { name: `${MENU}.remove` }));
 
-    expect(mutations.removeGamer).not.toHaveBeenCalled();
+    expect(mutations.removeSeat).not.toHaveBeenCalled();
     expect(
       screen.getByText("admin.products.groupsPanel.removeParticipant.confirmCta"),
     ).toBeTruthy();
+
+    // Confirmed, it ends the seat — through the seat's own route, never the
+    // waitlist entry's.
+    fireEvent.click(
+      screen.getByText("admin.products.groupsPanel.removeParticipant.confirmCta"),
+    );
+    expect(mutations.removeSeat).toHaveBeenCalledWith({ seatId: INBOX_SEAT });
+    expect(mutations.removeWaitlistEntry).not.toHaveBeenCalled();
   });
 
   it("opens the no-subscription move from a paid camp's seat too", () => {
@@ -664,7 +646,7 @@ describe("GroupsPanel — the topic decides which identity a chip draws", () => 
     snapshotOverride = {
       ...snapshot,
       unassigned: [
-        participation("6ff4a1c1-5b0a-4a58-9d2f-1e0a7c9b3d51", {
+        seat("6ff4a1c1-5b0a-4a58-9d2f-1e0a7c9b3d51", {
           participant_minecraft_username: "Notch",
           participant_minecraft_uuid: "8f3a1c92-77de-4b01-9c2e-a1b2c3d4e5f6",
           participant_roblox_username: "AinoBuilds",
@@ -777,10 +759,10 @@ describe("GroupsPanel — the seat offer's two preconditions reach the waitlist"
     // The one action on this panel that returns something: the row's Invite
     // button needs to know whether to let the admin press again.
     const result = waitlistCard.props?.onSendSeatOffer?.(
-      IDS.queuedParticipation,
+      IDS.queuedEntry,
     );
     expect(seatOffer.send).toHaveBeenCalledWith({
-      participationId: IDS.queuedParticipation,
+      waitlistEntryId: IDS.queuedEntry,
     });
     await expect(result).resolves.toBeUndefined();
 

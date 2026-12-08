@@ -4,9 +4,7 @@ import { ArrowRight, CalendarDays } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { ROUTES } from "@/lib/constants/routes";
-import type {
-  ParticipationCounts,
-} from "@/services/participations/participations.service";
+import type { SeatCounts } from "@/services/enrollments/enrollments.service";
 import type { ProductBrowseRow } from "@/types";
 import { ProductRail } from "@/components/public/products/product-rail";
 import { Heading } from "@sog/ui";
@@ -26,7 +24,7 @@ interface UpcomingEventsProps {
    * so the shell hands over what it fetched rather than a map it had to
    * assemble. The per-id map is built where the cards are, in the rail.
    */
-  counts?: readonly ParticipationCounts[];
+  counts?: readonly SeatCounts[];
 }
 
 /**

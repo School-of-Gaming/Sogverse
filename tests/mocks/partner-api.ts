@@ -134,6 +134,12 @@ function valuesAt(value: unknown, path: readonly string[]): unknown[] {
 }
 
 function matches(operator: string, operand: string, value: unknown): boolean {
+  if (operator === "is") {
+    if (operand !== "null") {
+      throw new Error(`the fixture does not evaluate is.${operand}`);
+    }
+    return value === null;
+  }
   if (typeof value !== "string") return false;
   switch (operator) {
     case "eq":
@@ -160,7 +166,7 @@ const NOT_FILTERS = new Set(["select", "order", "limit", "offset"]);
 /**
  * A table handler that applies the request's filters, offset and limit to rows
  * already in the requested order — enough PostgREST for a read that filters
- * with `eq`, `gt`, `gte`, `lte` and `in`, and what lets a suite's fixtures be
+ * with `eq`, `gt`, `gte`, `lte`, `in` and `is.null`, and what lets a suite's fixtures be
  * the whole world rather than one answer per call. A filter on an embedded
  * column narrows the top-level rows, as an `!inner` embed makes it, and a null
  * never matches a comparison, as in SQL. An operator it does not evaluate
@@ -182,5 +188,79 @@ export function filteringTable(rows: readonly unknown[]): TableHandler {
     const offset = Number(url.searchParams.get("offset") ?? 0);
     const limit = url.searchParams.get("limit");
     return filtered.slice(offset, limit === null ? undefined : offset + Number(limit));
+  };
+}
+
+// ---------------------------------------------------------------------------
+// The two tables a Programme place lives in
+// ---------------------------------------------------------------------------
+
+/**
+ * One Programme place as a suite writes it: the partner's view of an enrolment,
+ * whichever table it lives in. `status` says which — `active` is a seat live
+ * now, `ended` a seat that has ended, `waitlisted` a waitlist entry — and
+ * `signed_up_at` is the seat's start or the entry's waitlisting. Every other
+ * key (`programme`, `child`, `holder`, `activity`, …) is an embed the read asks
+ * for, written once and placed where each table's select puts it.
+ */
+export interface PlaceFixture {
+  id: string;
+  product_id: string;
+  group_id: string | null;
+  participant_id: string;
+  customer_id: string;
+  status: "active" | "ended" | "waitlisted";
+  signed_up_at: string;
+  [embed: string]: unknown;
+}
+
+/** The embeds a seat reaches through its enrollment rather than holding itself. */
+const ENROLLMENT_EMBEDS = ["programme", "child", "activity"] as const;
+
+/**
+ * Handlers for `seats` and `waitlist_entries` built from one list of places,
+ * each table's rows in the shape its select reads: a seat carries its group as
+ * an open placement, and its Programme scope, its child and its activity under
+ * the enrollment it reaches its product through (`scope`); a waitlist entry
+ * carries them as they stand. Both tables filter as `filteringTable` does, so
+ * an ended seat drops out on the read's `ended_at=is.null`.
+ */
+export function placeTables(
+  places: readonly PlaceFixture[],
+): Record<"seats" | "waitlist_entries", TableHandler> {
+  const seats = places
+    .filter((place) => place.status !== "waitlisted")
+    .map((place) => {
+      const row: Record<string, unknown> = {};
+      const scope: Record<string, unknown> = {};
+      for (const [key, value] of Object.entries(place)) {
+        if ((ENROLLMENT_EMBEDS as readonly string[]).includes(key)) scope[key] = value;
+        else if (key !== "status" && key !== "signed_up_at" && key !== "group_id") {
+          row[key] = value;
+        }
+      }
+      return {
+        ...row,
+        started_at: place.signed_up_at,
+        ended_at: place.status === "ended" ? "2026-09-30T10:00:00+00:00" : null,
+        placements:
+          place.group_id === null ? [] : [{ group_id: place.group_id, ended_at: null }],
+        scope,
+      };
+    });
+  const waitlist = places
+    .filter((place) => place.status === "waitlisted")
+    .map((place) => {
+      const row: Record<string, unknown> = {};
+      for (const [key, value] of Object.entries(place)) {
+        if (key !== "status" && key !== "signed_up_at" && key !== "group_id") {
+          row[key] = value;
+        }
+      }
+      return { ...row, waitlisted_at: place.signed_up_at };
+    });
+  return {
+    seats: filteringTable(seats),
+    waitlist_entries: filteringTable(waitlist),
   };
 }

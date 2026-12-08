@@ -133,7 +133,7 @@ export interface MyAssignedProductSessionRow {
   lastSessionDate: string | null;
   /** Total number of groups in the product (every `product_groups` row). */
   groupCount: number;
-  /** Active participations summed across every group in the product. */
+  /** The seats in every group of the product now, summed. */
   participantCount: number;
   slots: ScheduleSlots<{
     weekday: number;

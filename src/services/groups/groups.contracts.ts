@@ -3,11 +3,11 @@ import { Constants } from "@/types";
 
 /**
  * Contracts for the admin groups API (the apply route and the admin
- * participation add/remove routes). The route parses its request body with
- * the body schema, and BOTH ends validate the result shape: the route parses
- * the RPC's `Json` return before responding, the service parses the response
- * it receives — so the wire contract is checked where it's produced and
- * where it's consumed.
+ * comp-enrollment route). The route parses its request body with the body
+ * schema, and BOTH ends validate the result shape: the route parses the RPC's
+ * `Json` return before responding, the service parses the response it
+ * receives — so the wire contract is checked where it's produced and where
+ * it's consumed.
  */
 
 /**
@@ -53,9 +53,13 @@ export const groupChangeSet = z.object({
   geduAssignmentsRemoved: z.array(
     z.object({ groupId: z.string(), geduId: z.string() })
   ),
-  participationMoves: z.array(
+  /**
+   * Seats to move between groups: the seat's live placement ends and the next
+   * starts at one instant.
+   */
+  seatMoves: z.array(
     z.object({
-      participationId: z.string(),
+      seatId: z.string(),
       /** null = unassign (back to inbox); a tempId resolves via the new-group map */
       toGroupId: z.string().nullable(),
     })
@@ -88,17 +92,22 @@ export const applyGroupChangesResult = z.object({
 
 export type ApplyGroupChangesResult = z.infer<typeof applyGroupChangesResult>;
 
-/** Response of POST /api/admin/products/[id]/participations (comp-enrollment). */
-export const addParticipationResponse = z.object({
-  participation_id: z.string(),
+/** Response of POST /api/admin/products/[id]/seats (comp-enrollment). */
+export const addSeatResponse = z.object({
+  seat_id: z.string(),
+  enrollment_id: z.string(),
 });
 
-export const groupParticipationDetail = z.object({
-  id: z.string(),
+/**
+ * The person a panel item is about — whoever holds the place, and the contact
+ * behind them. Every item of the snapshot carries it, a seat and a waitlist
+ * entry alike, from the one person document the database builds each with.
+ */
+const groupPanelPerson = z.object({
   participant_id: z.string(),
   participant_first_name: z.string(),
   /**
-   * The child-shaped facts. Null together on an adult seat, which carries
+   * The child-shaped facts. Null together on an adult's place, which carries
    * no gamer profile and no linked game account — the chip renders that absence
    * deliberately rather than as a gap (parent game-account linking is out of
    * scope; the slot is meant to be empty).
@@ -121,88 +130,88 @@ export const groupParticipationDetail = z.object({
   participant_roblox_username: z.string().nullable(),
   participant_roblox_user_id: z.number().nullable(),
   /**
-   * The contact standing behind a *child's* seat — not the participant, which
+   * The contact standing behind a *child's* place — not the participant, which
    * is why these three carry neither a `gamer_` nor a `participant_` prefix.
-   * Null on an adult seat, which has no linked parent.
+   * Null on an adult's place, which has no linked parent.
    */
   parent_first_name: z.string().nullable(),
   parent_last_name: z.string().nullable(),
   /**
-   * The linked parent's real address on a child's seat, from the same parent
-   * the two names come from. Null on an adult seat, whose address is
+   * The linked parent's real address on a child's place, from the same parent
+   * the two names come from. Null on an adult's place, whose address is
    * `participant_email`.
    */
   parent_email: z.string().nullable(),
   /**
-   * The seat-holder's own address, emitted only for an adult participant —
+   * The place-holder's own address, emitted only for an adult participant —
    * who has no linked parent, so the two name fields above are null for them
-   * and this is the only contact the chip can show. Null on every child row,
-   * where a gamer profile's email is the synthetic
+   * and this is the only contact the chip can show. Null on every child's
+   * place, where a gamer profile's email is the synthetic
    * `@gamer.sogverse.internal` handle rather than a mailbox.
    *
    * Exactly one of `parent_first_name`/`participant_email` is populated on any
-   * row, and which one it is decides the chip's variant.
+   * item, and which one it is decides the chip's variant.
    */
   participant_email: z.string().nullable(),
-  status: z.enum(Constants.public.Enums.participation_status),
-  signed_up_at: z.string(),
+});
+
+/**
+ * A seat live now with no live placement — an item of the unassigned inbox, and
+ * the seat half of every group member.
+ */
+export const groupSeatDetail = groupPanelPerson.extend({
+  seat_id: z.string(),
+  enrollment_id: z.string(),
+  seat_started_at: z.string(),
   /**
-   * Whether this participation has a live Stripe subscription behind it —
-   * the condition `demote_to_waitlist` refuses on, resolved server-side so the
-   * panel's demote dialog can fire from the drag handler without a round trip
-   * per chip. Required on every participation object, including waitlisted
-   * ones, where it is a constant false: the RPC refuses to create a waitlisted
-   * row carrying a subscription, so there is nothing there to report.
+   * Whether a live Stripe subscription stands behind this seat — the condition
+   * `demote_to_waitlist` and `admin_remove_seat` refuse on, resolved
+   * server-side so the panel's dialogs can fire from the drag handler without a
+   * round trip per chip. A cancelled subscription is left out, so this is
+   * "live", not "ever existed".
    */
   has_live_subscription: z.boolean(),
+  /** Whether money ever arrived for this seat: its booking is a paid shape. */
+  has_payment_marker: z.boolean(),
+});
+
+/**
+ * A seat placed in a group now. Members are ordered by `placed_at`, so a seat
+ * moved into a group lands last, where the optimistic patch appends it.
+ *
+ * The staff-only note rides here for shape parity with the group feeds, which
+ * carry it on the same (group, member) pair. The groups panel draws no note —
+ * a chip there is a drag handle, and a note is a control — and the group
+ * details page reads it off the group *feed*, which is the copy a note write
+ * invalidates.
+ */
+export const groupMemberDetail = groupSeatDetail.extend({
+  placed_at: z.string(),
+  note: z.string().nullable(),
+  note_updated_by_first_name: z.string().nullable(),
+});
+
+/**
+ * A place in line on the product's waitlist. An entry holds no seat, so it
+ * carries no subscription.
+ */
+export const groupWaitlistEntryDetail = groupPanelPerson.extend({
+  waitlist_entry_id: z.string(),
+  waitlisted_at: z.string(),
   /**
-   * Whether money ever arrived for this participation — the seat's booking
-   * being a paid shape. It is a statement about the past, not about the seat
-   * being currently paid for: demotion to the waitlist preserves it, so a family
-   * that paid and was later demoted still reads true, while one that only ever
-   * joined the queue has a booking with no shape and reads false. That difference is the promote dialog's condition on a paid
-   * product.
+   * Whether money once arrived for this family's place: the booking the entry
+   * joined with, or the booking of the seat a demote ended. Demotion preserves
+   * it, so a family that paid and was later demoted reads true, while one that
+   * only ever joined the queue reads false. That difference is the promote
+   * dialog's condition on a subscription-shaped product.
    */
   has_payment_marker: z.boolean(),
   /**
-   * The staff-only flair, emitted identically in all three arms of the
-   * snapshot — grouped, unassigned and waitlist — from one shared LEFT JOIN.
-   * On the two group-less arms it comes back null throughout, which is the
-   * truth: a seat in no group is new to nothing and has no note filed under any
-   * group. Keeping one expression is what keeps the three shapes one shape, and
-   * this schema is where that shows up on the TypeScript side.
-   *
-   * The names are unprefixed, matching `status` / `signed_up_at` /
-   * `has_payment_marker` beside them: these are facts about the participation
-   * and the (group, member) pair rather than about the person — and they are
-   * spelled the same on all three readers.
-   *
-   * The groups panel draws **neither** mark: a participant chip there is a drag
-   * handle, a badge has no bearing on a move, and a note is a control. So all
-   * three fields ride here for **shape parity across the three roster readers**
-   * rather than for anything this document's own reader renders — today no admin
-   * surface draws them from THIS document at all: the group details page shows
-   * both marks and reads them off the group *feed*, which is the copy a note
-   * write invalidates. That is a known and accepted state, not an oversight: the
-   * parity is the decision, and one shared expression is what keeps the three
-   * arms one shape.
-   */
-  group_joined_at: z.string().nullable(),
-  note: z.string().nullable(),
-  note_updated_by_first_name: z.string().nullable(),
-  /**
-   * The seat offer, on exactly the terms the flair above it rides on:
-   * emitted identically in all three arms, and non-null only on the waitlist
-   * one — a CHECK forbids an offer stamp on any status but `waitlisted`, so
-   * these are null on a grouped or unassigned chip by construction rather than
-   * by a join that missed.
-   *
-   * Unlike the flair, this pair *is* read by a reader of this document: the
-   * waitlist card shows whether a family has been asked and how long they have
-   * left. Whether an offer is LIVE is derived here rather than sent — a stored
-   * "offered" flag would need sweeping back out when the window closed, and a
-   * derived one is simply true or false whenever anybody asks. The window is
-   * `SEAT_OFFER_WINDOW_DAYS`.
+   * The seat offer. The waitlist card shows whether a family has been asked and
+   * how long they have left. Whether an offer is LIVE is derived here rather
+   * than sent — a stored "offered" flag would need sweeping back out when the
+   * window closed, and a derived one is simply true or false whenever anybody
+   * asks. The window is `SEAT_OFFER_WINDOW_DAYS`.
    *
    * `seat_offer_expiry_notified_at` says staff have already been told this
    * offer lapsed. It is orthogonal to live-vs-expired: it records a
@@ -239,7 +248,8 @@ export const productGroupWithDetails = z.object({
   gedus: z.array(groupGeduDetail),
   /** The group's trainee seats, in placement order. */
   trainees: z.array(groupTraineeDetail),
-  participations: z.array(groupParticipationDetail),
+  /** The seats placed in the group now, in placement order. */
+  members: z.array(groupMemberDetail),
 });
 
 /**
@@ -251,13 +261,13 @@ export const productGroupWithDetails = z.object({
 export const productGroupsSnapshot = z.object({
   product_id: z.string(),
   groups: z.array(productGroupWithDetails),
-  unassigned: z.array(groupParticipationDetail),
+  /** The live seats with no live placement, oldest first. */
+  unassigned: z.array(groupSeatDetail),
   /**
-   * Waitlisted participants in derived order (waitlisted_at, id) — same detail shape
-   * as a group/unassigned chip. Waitlist position is the array index + 1,
-   * computed in the UI; it is never stored.
+   * The waitlist entries in the line's order (waitlisted_at, id). A position is
+   * the array index + 1, computed in the UI; it is never stored.
    */
-  waitlist: z.array(groupParticipationDetail),
+  waitlist: z.array(groupWaitlistEntryDetail),
 });
 
 /**
@@ -265,7 +275,10 @@ export const productGroupsSnapshot = z.object({
  * so the wire contract and the type can't drift. Re-exported through `@/types`
  * (see types/index.ts) so consumers keep a single import surface.
  */
-export type GroupParticipationDetail = z.infer<typeof groupParticipationDetail>;
+export type GroupPanelPerson = z.infer<typeof groupPanelPerson>;
+export type GroupSeatDetail = z.infer<typeof groupSeatDetail>;
+export type GroupMemberDetail = z.infer<typeof groupMemberDetail>;
+export type GroupWaitlistEntryDetail = z.infer<typeof groupWaitlistEntryDetail>;
 export type GroupGeduDetail = z.infer<typeof groupGeduDetail>;
 export type GroupTraineeDetail = z.infer<typeof groupTraineeDetail>;
 export type ProductGroupWithDetails = z.infer<typeof productGroupWithDetails>;

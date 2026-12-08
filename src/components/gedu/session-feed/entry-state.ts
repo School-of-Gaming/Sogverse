@@ -13,13 +13,15 @@
  */
 
 import { isWithheld, type Withheld } from "@/lib/withheld";
-import { hasReport, type AttendanceMark } from "@/components/session-feed";
+import { hasReport } from "@/components/session-feed";
 import type {
   AttendanceMarks,
   FutureSessionFeedEntry,
   SessionEditorState,
   SessionFeedEntry,
   SessionFeedGamer,
+  SessionFeedMembers,
+  SessionFeedPlacement,
   SessionPlanDraft,
   SessionPlanEditorState,
   SessionRecordDraft,
@@ -154,32 +156,21 @@ export interface CreationsObligation {
 }
 
 /**
- * Whether this entry is that final session **and** somebody the final session
- * **expected** still owes a creation for it.
+ * Whether this entry is that final session **and** somebody on its register who
+ * is still in the group owes a creation for it.
  *
- * Measured over the roster it is handed, never over the map's keys, exactly as
- * attendance is: leaving the group clears the debt. An empty roster owes
- * nothing, which falls out of `some` rather than needing to be said.
+ * **Scoped by the session's register** — see {@link sessionRegister}. The
+ * owner's principle: *if a gamer was in the group at the time of the last
+ * session then that gedu owes that gamer a creation.* So a member placed into
+ * the group after the final session had already ended owes nothing and cannot
+ * reopen a finished run, for the reason an old register does not reopen either
+ * — there was no session left for them to make anything at. One card cannot
+ * omit somebody from its register and bill them for a creation in the next
+ * block down, because both ask the same list.
  *
- * **Scoped by the same expectation test the register uses**, on this entry —
- * see {@link isExpectedOnEntry}. The owner's principle: *if a gamer was in the
- * group at the time of the last session then that gedu owes that gamer a
- * creation.* So a member placed into the group after the final session had
- * already ended owes nothing and cannot reopen a finished run, for the reason
- * an old register does not reopen either — there was no session left for them
- * to make anything at.
- *
- * This scoping shipped a release after the register's, and the gap between them
- * is what argues for it: a member could be absent from the final session's
- * register — no row, no chip, not part of "5 of 5 marked" — and be listed on
- * the very same card as owing a creation for it. One card, two answers to one
- * question. Both halves now ask the same one.
- *
- * **The other half of "was in the group at the time" is not implemented, and
- * cannot be from here.** A member who *was* in the group at the final session
- * and has since left owes nothing today, because a roster carries only its
- * active seats and a departure leaves no trace to measure against. Leaving
- * clears the debt; that is a limit of the data, not a decision.
+ * **And narrowed to the members still in the group**, because a creation can be
+ * filed only for one: a member who was on the final session and has since left
+ * owes nothing. The dashboard's SQL twin narrows the same way.
  *
  * **It says nothing about the clock or the epoch**, deliberately — the caller
  * pairs it with `owed` in the same breath as the emailed test, which is what
@@ -188,14 +179,28 @@ export interface CreationsObligation {
  */
 export function entryOwesCreations(
   entry: SessionFeedEntry,
-  roster: readonly SessionFeedGamer[],
+  members: SessionFeedMembers,
   creations: CreationsObligation | null,
 ): boolean {
   if (creations === null || creations.finalEntryId === null) return false;
   if (entry.id !== creations.finalEntryId) return false;
-  return roster.some(
-    (gamer) =>
-      isExpectedOnEntry(entry, gamer) && !creations.withCreations.has(gamer.id),
+  return creationsMembers(entry, members).some(
+    (gamer) => !creations.withCreations.has(gamer.id),
+  );
+}
+
+/**
+ * The people a session's creations obligation is measured over: its register,
+ * narrowed to the members of the group now — see {@link entryOwesCreations}.
+ * In register order, so a block listing them reads like the register above it.
+ */
+export function creationsMembers(
+  entry: Pick<SessionFeedEntry, "startsAt" | "endsAt">,
+  members: SessionFeedMembers,
+): SessionFeedGamer[] {
+  const current = new Set(members.roster.map((gamer) => gamer.id));
+  return sessionRegister(entry, members.placements).filter((gamer) =>
+    current.has(gamer.id),
   );
 }
 
@@ -206,7 +211,7 @@ export function entryOwesCreations(
  *
  * - `needs_attention` — the session is **owed** and one of the things it owes is
  *   missing. The warning tone, and the count behind every alert badge.
- * - `complete` — every child on the current roster has an answer, a report has
+ * - `complete` — everybody on the session's register has an answer, a report has
  *   been written for the families, *and* (on an owed session) that report has
  *   been emailed to them. The target state, and the green check.
  *
@@ -239,24 +244,23 @@ export type SessionCompleteness = "needs_attention" | "complete";
  * neutral however little is on them, and both can still reach `complete` —
  * somebody who goes back and finishes an old session earns the check for it.
  *
- * **A session nobody in the group was expected at is never flagged.** There
- * was no register to take and no family to write to, so an empty group must not
- * turn into a backlog of one alert per week — and nor must a group whose first
- * members joined after its first weeks had already run. The test is the roster
- * **expected on that session** (see {@link isExpectedOnEntry}), never the
- * current roster: a group that fills up later owes nothing for the weeks before
- * it did. It is the same exemption the dashboard's server-side count applies,
+ * **A session with an empty register is never flagged.** There was no register
+ * to take and no family to write to, so an empty group must not turn into a
+ * backlog of one alert per week — and nor must a group whose first members were
+ * placed after its first weeks had already run. The test is the session's
+ * **register** (see {@link sessionRegister}), never the current roster: a group
+ * that fills up later owes nothing for the weeks before it did. It is the same exemption the dashboard's server-side count applies,
  * and the two have to agree or the badge and the feed behind it tell different
  * stories. It is only the *warning* that is suppressed: a week that was finished
  * while the group still had children in it keeps its check when the last of
  * them leaves, rather than a whole year of history going grey the day a club
  * empties out.
  *
- * Attendance is measured against the *current* roster, never the stored map's
- * keys — but only over the members that roster **expected** on this session.
- * See {@link isExpectedOnEntry}: a child placed into the group after a session
- * had already finished is not one of them, and a session that was complete the
- * night it ran stays complete when the group grows.
+ * Attendance is measured against the session's register, never the stored
+ * map's keys. A child placed into the group after a session had already
+ * finished is not on it, so a session that was complete the night it ran stays
+ * complete when the group grows; a child who has since left or moved is still
+ * on it, so their departure neither finishes nor reopens it.
  *
  * **The reading this replaced was not a stricter preference; it rested on a
  * false premise.** It held that a late joiner reopened a finished session
@@ -297,10 +301,9 @@ export type SessionCompleteness = "needs_attention" | "complete";
  * flagged run, and rides beside the email test for the same reason.** The
  * owner's framing is that creations are the *final session's* work: on a product
  * that contractually requires one per member, that session is not finished until
- * every member **that session expected** has at least one — the same expectation
- * test the register runs, on the same entry, so a card cannot omit somebody
- * from its own register and bill them for a creation on it in the next block
- * down. It sits inside the `owed` branch because the SQL's own fourth condition
+ * member on **that session's register** still in the group has at least one —
+ * the same register, on the same entry, so a card cannot omit somebody from its
+ * own register and bill them for a creation on it in the next block down. It sits inside the `owed` branch because the SQL's own fourth condition
  * sits inside an occurrence set that is floored at the epoch — so a pre-epoch
  * final session ignores it here exactly as the badge ignores it there, and
  * history keeps its check.
@@ -331,16 +334,17 @@ export type SessionCompleteness = "needs_attention" | "complete";
  */
 export function entryCompleteness(
   entry: SessionFeedEntry,
-  roster: readonly SessionFeedGamer[],
+  members: SessionFeedMembers,
   creations: CreationsObligation | null = null,
 ): SessionCompleteness | null {
   if (entry.kind !== "past") return null;
+  const register = sessionRegister(entry, members.placements);
   const finished =
-    attendanceTally(entry, roster, entry.attendance).complete &&
+    attendanceTally(register, entry.attendance).complete &&
     hasReport(entry.report) &&
     (!entry.owed ||
       (entry.reportEmailedAt !== null &&
-        !entryOwesCreations(entry, roster, creations)));
+        !entryOwesCreations(entry, members, creations)));
   if (finished) return "complete";
   // A session the viewer was not expected at is not their work outstanding:
   // one before their period began or after it ended, another gedu's date a
@@ -358,9 +362,7 @@ export function entryCompleteness(
   // send is out of their reach — the dashboard's ended card drops it the same
   // way. Read off the staffing, so the date is the card's own.
   if (!entry.staffing.viewerMaySend) return null;
-  return entry.owed && roster.some((gamer) => isExpectedOnEntry(entry, gamer))
-    ? "needs_attention"
-    : null;
+  return entry.owed && register.length > 0 ? "needs_attention" : null;
 }
 
 /**
@@ -386,13 +388,13 @@ export function entryCompleteness(
  */
 export function entryNeedsAttention(
   entry: SessionFeedEntry,
-  roster: readonly SessionFeedGamer[],
+  members: SessionFeedMembers,
   creations: CreationsObligation | null = null,
 ): boolean {
-  // Reads the state rather than re-deriving it, so the epoch and nobody-expected
+  // Reads the state rather than re-deriving it, so the epoch and empty-register
   // exemptions above are applied exactly once and the badge can never disagree
   // with the card.
-  return entryCompleteness(entry, roster, creations) === "needs_attention";
+  return entryCompleteness(entry, members, creations) === "needs_attention";
 }
 
 /**
@@ -402,20 +404,20 @@ export function entryNeedsAttention(
  */
 export function entryIsComplete(
   entry: SessionFeedEntry,
-  roster: readonly SessionFeedGamer[],
+  members: SessionFeedMembers,
   creations: CreationsObligation | null = null,
 ): boolean {
-  return entryCompleteness(entry, roster, creations) === "complete";
+  return entryCompleteness(entry, members, creations) === "complete";
 }
 
 /** How many entries are the gedu's outstanding work — the alert-badge count. */
 export function countEntriesNeedingAttention(
   entries: readonly SessionFeedEntry[],
-  roster: readonly SessionFeedGamer[],
+  members: SessionFeedMembers,
   creations: CreationsObligation | null = null,
 ): number {
   return entries.filter((entry) =>
-    entryNeedsAttention(entry, roster, creations),
+    entryNeedsAttention(entry, members, creations),
   ).length;
 }
 
@@ -424,150 +426,152 @@ export function countEntriesNeedingAttention(
 /* ------------------------------------------------------------------ */
 
 /**
- * Whether this roster member is **expected on this entry's register** — the one
- * place the rule lives.
+ * Whether one placement period puts its member on a session's register — **the
+ * one place the rule lives**, the TypeScript twin of the database's
+ * `group_placements_during`.
  *
- * The rule: a member is expected on a session only if they were in the group
- * before that session **ended**. The claim being encoded is "you cannot have
- * attended a session that had already finished before you joined", which is
- * exactly what the comparison says and nothing more. The boundary is inclusive
- * and it is drawn at the end rather than the start, both in the generous
- * direction on purpose: somebody who joined while the club was running that
- * afternoon may well have walked in, so they stay expected and the gedu
- * decides.
+ * The rule (owner, 2026-12-08): a gamer is on a session's register when their
+ * placement in the group **overlaps** the session — placed before it ended, and
+ * not moved out or gone before it started — because a gamer can arrive late or
+ * leave early and still have attended. Both intervals are half-open,
+ * `[startedAt, endedAt)` against `[startsAt, endsAt)`, and an open placement
+ * runs on for ever. A session whose end equals its start is that one instant,
+ * and a placement counts when it holds it.
  *
- * The member's side of the comparison is {@link SessionFeedGamer.inGroupSince},
- * a lower bound rather than an exact join instant — read its own note for why a
- * bound is the safe shape here.
+ * Gedus are not placed by this: a gedu is expected at the session whose start
+ * instant their assignment period contains, because they run it.
  *
- * **This is the primitive everything else about expectation is built from**,
- * exactly as {@link isLiveEntry} is the primitive under the two editor
- * predicates: the tally scopes with it, the register and the read-side chips
- * draw their rows from it, the final session's creations obligation is measured
- * with it, and the dashboard's SQL twin encodes the same comparison — so the
- * module holds one rule about who a session is for rather than several that
- * have to be kept in step.
- *
- * **One thing deliberately does not use it: {@link rosterScopedMarks}.** That
- * one runs on the way into storage and is the one place the FULL roster is the
- * right list — read its own note before touching it.
- *
- * It takes the entry structurally, by the only field it reads, so a fixture
- * builder holding an occurrence's start/end pair before it has built an entry
- * can ask the same question of the same function.
+ * It takes the session structurally, by its two instants, so a fixture builder
+ * holding an occurrence's start/end pair can ask the same question.
  */
-export function isExpectedOnEntry(
-  entry: Pick<SessionFeedEntry, "endsAt">,
-  gamer: SessionFeedGamer,
+export function isPlacedDuringSession(
+  placement: Pick<SessionFeedPlacement, "startedAt" | "endedAt">,
+  session: Pick<SessionFeedEntry, "startsAt" | "endsAt">,
 ): boolean {
-  return gamer.inGroupSince.getTime() <= entry.endsAt.getTime();
+  const starts = session.startsAt.getTime();
+  const ends = session.endsAt.getTime();
+  const placed = placement.startedAt.getTime();
+  const left = placement.endedAt?.getTime() ?? null;
+  if (left !== null && left <= starts) return false;
+  return ends > starts ? placed < ends : placed <= starts;
 }
 
 /**
- * Resolve one roster row's join stamp into the instant the register measures
- * from — the single place the wire's column becomes a `Date`. A roster row is a
- * seat in the group, and the schema holds such a seat to a stamp, so there is
- * no absent case to resolve.
+ * A session's **register**: everybody with a placement period in the group that
+ * overlaps it (see {@link isPlacedDuringSession}), whether or not they are in
+ * the group now — one row per person however many of their periods overlap,
+ * in the order their first such period began.
  *
- * Every surface that builds a {@link SessionFeedGamer} calls this rather than
- * writing its own conversion. A surface that resolved it differently would
- * change who a register is for on that surface alone, and the drift would show
- * up only on whichever seats hit the differing branch — the hardest kind to
- * notice.
+ * **This is what every per-session question is asked over**: the tally, the
+ * register and read-side chips, the creations obligation, which marks a save
+ * may write and who the report is mailed to. A member placed after the session
+ * ended is not on it, so growing a group never reopens a finished session; a
+ * member who has since left or moved is, so a past register stays accurate and
+ * a gedu can still correct their mark.
  */
-export function resolveInGroupSince(groupJoinedAt: string): Date {
-  return new Date(groupJoinedAt);
+export function sessionRegister(
+  session: Pick<SessionFeedEntry, "startsAt" | "endsAt">,
+  placements: readonly SessionFeedPlacement[],
+): SessionFeedGamer[] {
+  const register: SessionFeedGamer[] = [];
+  const seen = new Set<string>();
+  for (const placement of placements) {
+    if (seen.has(placement.participantId)) continue;
+    if (!isPlacedDuringSession(placement, session)) continue;
+    seen.add(placement.participantId);
+    register.push({
+      id: placement.participantId,
+      firstName: placement.firstName,
+    });
+  }
+  return register;
+}
+
+/**
+ * Resolve a group document's placement periods into the shape the register is
+ * placed from — the single place the wire's columns become `Date`s, so no
+ * surface can resolve them differently and place a register of its own.
+ */
+export function resolvePlacements(
+  rows: readonly {
+    participant_id: string;
+    first_name: string;
+    started_at: string;
+    ended_at: string | null;
+  }[],
+): SessionFeedPlacement[] {
+  return rows.map((row) => ({
+    participantId: row.participant_id,
+    firstName: row.first_name,
+    startedAt: new Date(row.started_at),
+    endedAt: row.ended_at === null ? null : new Date(row.ended_at),
+  }));
+}
+
+/**
+ * Resolve a group document's roster and placement periods into what the feed
+ * takes — every shell builds its {@link SessionFeedMembers} through this, so the
+ * register is placed the same way on every surface.
+ *
+ * The roster crosses as an id and a first name and nothing more: a session card
+ * has no business holding a list of parents' mailboxes, and who the report
+ * reaches is resolved server-side by the route that mails them.
+ */
+export function resolveFeedMembers(
+  roster: readonly { participant_id: string; first_name: string }[],
+  placements: Parameters<typeof resolvePlacements>[0],
+): SessionFeedMembers {
+  return {
+    roster: roster.map((member) => ({
+      id: member.participant_id,
+      firstName: member.first_name,
+    })),
+    placements: resolvePlacements(placements),
+  };
 }
 
 export interface AttendanceTally {
-  /** Expected roster members marked present. */
+  /** People on the register marked present. */
   present: number;
-  /** Expected roster members carrying any mark at all, present or absent. */
+  /** People on the register carrying any mark at all, present or absent. */
   marked: number;
-  /** How many the register is **for** — the expected members, not the roster. */
+  /** How many the register is **for**. */
   total: number;
-  /** Whether every expected roster member has been marked. */
+  /** Whether everybody on the register has been marked. */
   complete: boolean;
 }
 
 /**
  * The one attendance derivation: how many are present, how far through the
- * roster the marking has got, and whether it is finished.
+ * register the marking has got, and whether it is finished.
  *
  * These three questions were three functions and are one because they are one
  * count over one list — every caller that wanted the headline also wanted to
- * know which headline to show, and splitting them meant walking the roster
- * twice to answer a single question. It is still **one walk**: the expectation
- * test is applied inside that same loop rather than by filtering the roster
- * into a second list first.
+ * know which headline to show.
  *
- * Everything is counted **over the roster**, never over the map's keys. A child
- * who left the group leaves their mark behind in the stored map; counting keys
- * would report "9 of 8 present" on a group of eight and would let a stale key
- * make an unfinished sheet look complete.
- *
- * And everything is counted over the members this entry **expected** — see
- * {@link isExpectedOnEntry}. A member who joined after the session ended is
- * outside all three counts, `present` included, so "3 of 5 marked" is a
- * statement about the same five people from both ends and can never read
- * "6 of 5". Such a member is not drawn on the session either — no row and no
- * chip — but a mark that does exist for them is still **stored**, and survives
- * every save of the session: the omission is what is rendered and what is
- * counted, never what is kept.
+ * Everything is counted **over the register** (see {@link sessionRegister}),
+ * never over the map's keys. A stored mark for somebody not on it is outside
+ * all three counts, `present` included, so "3 of 5 marked" is a statement about
+ * the same five people from both ends and can never read "6 of 5".
  */
 export function attendanceTally(
-  entry: Pick<SessionFeedEntry, "endsAt">,
-  roster: readonly SessionFeedGamer[],
+  register: readonly SessionFeedGamer[],
   attendance: AttendanceMarks,
 ): AttendanceTally {
   let present = 0;
   let marked = 0;
-  let total = 0;
-  for (const gamer of roster) {
-    if (!isExpectedOnEntry(entry, gamer)) continue;
-    total += 1;
+  for (const gamer of register) {
     const mark = attendance[gamer.id];
     if (mark === undefined) continue;
     marked += 1;
     if (mark === "present") present += 1;
   }
-  return { present, marked, total, complete: marked === total };
-}
-
-/**
- * Drop marks for anyone no longer on the roster.
- *
- * Applied on the way *into* storage so a saved record describes the group as it
- * is now. Without it a child who left would keep re-entering the record every
- * time an old session was reopened and saved again.
- *
- * **It scopes to the FULL roster, and deliberately not to the expected subset.**
- * This runs on the way into storage, so narrowing it to the members a session
- * expected would silently *delete* any mark a gedu legitimately made for a late
- * joiner — a trial attendance, or the false absences gedus were forced to
- * record before the expectation rule existed — on the next save of that
- * session. Being outside what a session is waiting for is not the same as being
- * outside the group, and only the second is grounds for dropping a mark. Do not
- * "tidy" this into taking the expected members.
- *
- * **The pull to do exactly that got stronger, not weaker, when the register
- * stopped drawing a row for such a member.** Two rosters now visibly differ —
- * the one the register renders and the one this scopes over — and collapsing
- * them into one reads as an obvious simplification. It is the bug: the two
- * callers of this function are the editor's seed and the editor's draft, so the
- * roster handed here is the roster whose marks a save keeps, and a mark with no
- * row on screen is precisely the mark nobody would notice going missing.
- */
-export function rosterScopedMarks(
-  roster: readonly SessionFeedGamer[],
-  attendance: AttendanceMarks,
-): AttendanceMarks {
-  const marks: Record<string, AttendanceMark> = {};
-  for (const gamer of roster) {
-    const mark = attendance[gamer.id];
-    if (mark !== undefined) marks[gamer.id] = mark;
-  }
-  return marks;
+  return {
+    present,
+    marked,
+    total: register.length,
+    complete: marked === register.length,
+  };
 }
 
 /* ------------------------------------------------------------------ */
@@ -593,11 +597,13 @@ export function rosterScopedMarks(
  * stop: a gedu could then save a room they never looked at, and the stored
  * record would claim eight children attended on the strength of one click.
  * Every mark is somebody deciding about one child.
+ *
+ * Every stored mark is seeded, a mark for somebody off the register included:
+ * the sheet draws and counts only the register, and a save writes only the
+ * register's marks that changed (the shells' save diff), so a stored mark for
+ * anybody else is carried through untouched and never cleared.
  */
-export function editorStateFromEntry(
-  entry: SessionFeedEntry,
-  roster: readonly SessionFeedGamer[],
-): SessionEditorState {
+export function editorStateFromEntry(entry: SessionFeedEntry): SessionEditorState {
   if (
     entry.kind === "no_record" ||
     entry.kind === "cancelled" ||
@@ -606,7 +612,7 @@ export function editorStateFromEntry(
     return { attendance: {}, report: "", staffNote: "" };
   }
   return {
-    attendance: rosterScopedMarks(roster, entry.attendance),
+    attendance: { ...entry.attendance },
     report: entry.report ?? "",
     staffNote: storedStaffNote(entry.staffNote),
   };
@@ -623,13 +629,10 @@ export function editorStateFromEntry(
  * path that turns "unmarked" into a stored mark, and the entry it lands on goes
  * on flagging itself until the roster is finished.
  */
-export function draftFromEditorState(
-  state: SessionEditorState,
-  roster: readonly SessionFeedGamer[],
-): SessionRecordDraft {
+export function draftFromEditorState(state: SessionEditorState): SessionRecordDraft {
   return {
     kind: "past",
-    attendance: rosterScopedMarks(roster, state.attendance),
+    attendance: state.attendance,
     report: state.report.trim(),
     staffNote: state.staffNote.trim(),
   };

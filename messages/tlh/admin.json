@@ -1376,7 +1376,7 @@
           "latestInvoiceNotPaid": "DIlbe’lu’ qorDu’ ghItlh Qav, vaj poH DIlta’ tu’lu’be’. StripeDaq nom yIQIj.",
           "subscriptionNotSingleItem": "wa’ Doch law’ ghaj Huch nge’ghach, vaj wa’ Huch chIjmeH tu’lu’be’. StripeDaq nom yIQIj.",
           "noTargetPriceInCurrency": "Huch nge’ghach Huch Segh ghajbe’ ghom’a’vam. euro neH lo’ ghom’a’pu’, vaj latlh Huch SeghDaq chenbogh Huch nge’ghach chIjlaHbe’lu’ naDev — StripeDaq nom yIQIj.",
-          "participationNotActive": "vumbe’ pa’vam, vaj vIHmeH pagh tu’lu’.",
+          "seatNotActive": "vumbe’ pa’vam, vaj vIHmeH pagh tu’lu’.",
           "noLiveSubscription": "pa’vam DungDaq taHbogh Huch nge’ghach tu’lu’be’, vaj jan lughbe’ ’oH: pa’ yIteq, ’ej latlh ghom’a’Daq SuvwI’ yIngu’.",
           "targetNotPaidSubscriptionClub": "jarmey Huch poQbogh ghom’a’ ’oHbe’ ngoptlhInvam’e’, vaj pa’ tlha’laHbe’ Huch nge’ghach.",
           "sameProduct": "ghom’a’vamDaq ghaHtaH SuvwI’’e’.",

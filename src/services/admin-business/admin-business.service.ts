@@ -1,7 +1,6 @@
 import { buildMunicipalityInvoicing } from "@/components/admin/municipality-invoicing/build-municipality-invoicing";
 import { buildGeduInvoicing } from "@/components/gedu-invoicing/build-gedu-invoicing";
 import { DEFAULT_LOCALE } from "@/lib/constants/locales";
-import { HELD_SEAT_STATUSES } from "@/lib/constants/participations";
 import { walkPages } from "@/lib/supabase/paging";
 import { GeduInvoicingService } from "@/services/gedu-invoicing/gedu-invoicing.service";
 import { MunicipalityInvoicingService } from "@/services/municipality-invoicing/municipality-invoicing.service";
@@ -34,7 +33,7 @@ export class AdminBusinessService {
    * Every figure on the page, as of `now` — which the caller fixes once per
    * request so the invoicing builds and this one share a clock.
    *
-   * A perceptibly slow read: every parent, gamer link, seat, waitlist place, subscription and payment,
+   * A perceptibly slow read: every parent, gamer link, seat, placement, waitlist place, subscription and payment,
    * plus twelve months of each invoicing document. A refusal from either
    * invoicing read (a municipality club whose location reaches no
    * municipality) fails the whole read, as it fails that page.
@@ -46,6 +45,7 @@ export class AdminBusinessService {
       gamerLinks,
       products,
       seats,
+      placements,
       waitlistPlaces,
       subscriptions,
       prices,
@@ -59,6 +59,7 @@ export class AdminBusinessService {
       this.readGamerLinks(),
       this.readProducts(),
       this.readSeats(),
+      this.readPlacements(),
       this.readWaitlistPlaces(),
       this.readSubscriptions(),
       this.readPrices(),
@@ -73,6 +74,7 @@ export class AdminBusinessService {
       gamerLinks,
       products,
       seats,
+      placements,
       waitlistPlaces,
       subscriptions,
       prices,
@@ -118,28 +120,39 @@ export class AdminBusinessService {
     );
   }
 
-  /** Every seat held now or once; a waitlist place never was one. */
+  /**
+   * Every seat held now or once — the history: the build reads each as a span
+   * of time and asks which spans cover an instant.
+   */
   private readSeats() {
     return walkPages("businessSeats", (from, to) =>
       this.supabase
-        .from("participations")
-        .select(
-          "id, customer_id, participant_id, product_id, group_id, group_joined_at, signed_up_at, ended_at",
-          { count: "exact" },
-        )
-        .in("status", [...HELD_SEAT_STATUSES, "ended"])
+        .from("seats")
+        .select("id, customer_id, participant_id, product_id, started_at, ended_at", {
+          count: "exact",
+        })
         .order("id")
         .range(from, to),
     );
   }
 
-  /** Every waitlist place held now: a place that leaves the line is deleted or becomes a seat. */
+  /** Every placement of a seat in a group, now or once — the history. */
+  private readPlacements() {
+    return walkPages("businessPlacements", (from, to) =>
+      this.supabase
+        .from("seat_placements")
+        .select("seat_id, group_id, started_at, ended_at", { count: "exact" })
+        .order("id")
+        .range(from, to),
+    );
+  }
+
+  /** Every waitlist place held now: an entry that leaves the line is deleted. */
   private readWaitlistPlaces() {
     return walkPages("businessWaitlistPlaces", (from, to) =>
       this.supabase
-        .from("participations")
-        .select("customer_id, signed_up_at", { count: "exact" })
-        .eq("status", "waitlisted")
+        .from("waitlist_entries")
+        .select("customer_id, waitlisted_at", { count: "exact" })
         .order("id")
         .range(from, to),
     );
@@ -149,7 +162,7 @@ export class AdminBusinessService {
     return walkPages("businessSubscriptions", (from, to) =>
       this.supabase
         .from("family_subscriptions")
-        .select("customer_id, participation_id, currency, status, created_at, ended_at", {
+        .select("customer_id, seat_id, currency, status, created_at, ended_at", {
           count: "exact",
         })
         .order("id")

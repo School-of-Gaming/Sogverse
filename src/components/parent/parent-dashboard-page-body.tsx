@@ -15,8 +15,8 @@ import type {
   FamilyParticipantEnrollments,
 } from "@/components/family/enrollment-rollup";
 import { ParentHelpFaq } from "@/components/help/help-faq";
-import type { SeatOfferRespondResponse } from "@/services/participations/seat-offer.contracts";
-import type { CancelEnrolmentResponse } from "@/services/participations/participations.contracts";
+import type { SeatOfferRespondResponse } from "@/services/enrollments/seat-offer.contracts";
+import type { CancelEnrollmentResponse } from "@/services/enrollments/enrollments.contracts";
 import type { CancelEnrolmentFeedback } from "@/components/family/CancelEnrolmentDialog";
 import { MAX_GAMERS_PER_PARENT } from "@/lib/constants/account-limits";
 import { ROUTES } from "@/lib/constants/routes";
@@ -209,7 +209,7 @@ export function ParentDashboardPageBody({
   onOpenPortal,
   onJoinClick,
   onLeaveWaitlist,
-  leavingParticipationIds,
+  leavingIds,
   onRespondToSeatOffer,
   onCancelEnrolment,
 }: {
@@ -289,7 +289,7 @@ export function ParentDashboardPageBody({
    */
   onLeaveWaitlist?: (action: ParentEnrollmentAction) => void;
   /**
-   * Which participations have a leave in flight.
+   * Which places in line have a leave in flight, by waitlist entry.
    *
    * A set rather than a single id, and held by the shell rather than derived
    * from the mutation's pending flag: a family can be queued for several things
@@ -297,7 +297,7 @@ export function ParentDashboardPageBody({
    * second leave started — un-dimming a card whose DELETE was still running,
    * which is exactly the re-enable the disabled-state rule forbids.
    */
-  leavingParticipationIds?: ReadonlySet<string>;
+  leavingIds?: ReadonlySet<string>;
   /**
    * A parent answered a seat offer — yes or no — on one of these cards.
    *
@@ -324,7 +324,7 @@ export function ParentDashboardPageBody({
   onCancelEnrolment?: (
     action: ParentEnrollmentAction,
     feedback: CancelEnrolmentFeedback,
-  ) => Promise<CancelEnrolmentResponse>;
+  ) => Promise<CancelEnrollmentResponse>;
 }) {
   const t = useTranslations("dashboardSections");
   const f = useTranslations("family");
@@ -497,7 +497,7 @@ export function ParentDashboardPageBody({
                     <div className="space-y-3">
                       {gamer.enrollments.map((enrollment) => (
                         <EnrollmentCard
-                          key={enrollment.participationId}
+                          key={enrollment.id}
                           enrollment={enrollment}
                           prepDismissed={prepDismissed}
                           audience="customer"
@@ -523,9 +523,7 @@ export function ParentDashboardPageBody({
                                 enrollment,
                               }))
                           }
-                          leavingWaitlist={leavingParticipationIds?.has(
-                            enrollment.participationId,
-                          )}
+                          leavingWaitlist={leavingIds?.has(enrollment.id)}
                           onRespondToSeatOffer={
                             onRespondToSeatOffer &&
                             ((accept) =>
@@ -615,7 +613,7 @@ export function ParentDashboardPageBody({
               <div className="space-y-3">
                 {self.enrollments.map((enrollment) => (
                   <EnrollmentCard
-                    key={enrollment.participationId}
+                    key={enrollment.id}
                     enrollment={enrollment}
                     prepDismissed={prepDismissed}
                     audience="self"
@@ -628,9 +626,7 @@ export function ParentDashboardPageBody({
                       onLeaveWaitlist &&
                       (() => onLeaveWaitlist({ seat: "self", enrollment }))
                     }
-                    leavingWaitlist={leavingParticipationIds?.has(
-                      enrollment.participationId,
-                    )}
+                    leavingWaitlist={leavingIds?.has(enrollment.id)}
                     onRespondToSeatOffer={
                       onRespondToSeatOffer &&
                       ((accept) =>

@@ -5,6 +5,7 @@ import {
   geduFeedSession,
   geduGroupFeed,
   geduFeedSite,
+  groupPlacementEntry,
   scheduleSlotSummary,
   sessionCancellation,
 } from "@/services/gedu-sessions/gedu-sessions.contracts";
@@ -30,22 +31,7 @@ import {
  * envelope carrying every group at once.
  */
 
-/**
- * One person on a group's register.
- *
- * Deliberately *not* the gedu feed's roster entry, which carries dates of
- * birth, game identities and contact addresses. The only thing this surface
- * does with a roster is take the attendance register, so it asks for the id to
- * key a mark by and the name to print beside the checkbox — and the groups
- * panel on the same page already answers "who are these people" through its own
- * admin read.
- */
-export const adminSessionRosterEntry = z.object({
-  participant_id: z.string(),
-  first_name: z.string(),
-});
-
-/** One group on the product: its standing notes, its register, its history. */
+/** One group on the product: its standing notes, its placements, its history. */
 export const adminSessionGroup = z.object({
   id: z.string(),
   name: z.string(),
@@ -53,7 +39,13 @@ export const adminSessionGroup = z.object({
   created_at: z.string(),
   public_note: z.string().nullable(),
   gedu_note: z.string().nullable(),
-  roster: z.array(adminSessionRosterEntry),
+  /**
+   * Every placement period the group has had, ended ones included — the gedu
+   * feed's shape verbatim. Taking each session's register is all this surface
+   * does with its members, and the groups panel on the same page already
+   * answers who they are now.
+   */
+  placements: z.array(groupPlacementEntry),
   sessions: z.array(geduFeedSession),
   /**
    * The group's assignment periods, ended ones included, with their roles and

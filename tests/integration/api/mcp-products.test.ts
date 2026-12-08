@@ -3,7 +3,7 @@ import { MCP_TEST_ORIGIN as ORIGIN, callTool, resultText } from "../../helpers/m
 
 /**
  * **The product tool, through the real endpoint.** The real gate, SDK and tool
- * module, with the products and participations services mocked: what is under
+ * module, with the products and enrollments services mocked: what is under
  * test is that the tool pages the admin product list — its filters and its
  * keyset cursor, on the admin's token — hands each product over with what an
  * AI app needs to write about it and pick it for a landing page, says whether
@@ -36,9 +36,9 @@ vi.mock("@/services/products/products.service", () => ({
   ProductsService: vi.fn(() => products),
 }));
 
-const participations = { getParticipationCounts: vi.fn() };
-vi.mock("@/services/participations/participations.service", () => ({
-  ParticipationsService: vi.fn(() => participations),
+const enrollments = { getSeatCounts: vi.fn() };
+vi.mock("@/services/enrollments/enrollments.service", () => ({
+  EnrollmentsService: vi.fn(() => enrollments),
 }));
 
 const groups = { getProductGroups: vi.fn() };
@@ -154,8 +154,8 @@ beforeEach(() => {
   mockMaybeSingle.mockResolvedValue({ data: { role: "admin" }, error: null });
   products.getAdminListPage.mockReset();
   products.listVisibleListingAmong.mockReset();
-  participations.getParticipationCounts.mockReset();
-  participations.getParticipationCounts.mockImplementation(countsFor());
+  enrollments.getSeatCounts.mockReset();
+  enrollments.getSeatCounts.mockImplementation(countsFor());
   mockRpc.mockReset();
   mockRpc.mockResolvedValue({ data: [], error: null });
   groups.getProductGroups.mockReset();
@@ -213,8 +213,8 @@ describe("list_products", () => {
     expect([...types].sort()).toEqual(["camp", "consumer_club", "event", "municipality_club"]);
     expect(ids).toEqual([CLUB, CAMP, MUNI, HIDDEN]);
     // The seat counts are read once, for the whole page.
-    expect(participations.getParticipationCounts).toHaveBeenCalledTimes(1);
-    expect(participations.getParticipationCounts).toHaveBeenCalledWith([CLUB, CAMP, MUNI, HIDDEN]);
+    expect(enrollments.getSeatCounts).toHaveBeenCalledTimes(1);
+    expect(enrollments.getSeatCounts).toHaveBeenCalledWith([CLUB, CAMP, MUNI, HIDDEN]);
     expect(result.isError).toBeUndefined();
     expect(result.structuredContent).toEqual({
       total: 4,
@@ -445,7 +445,7 @@ describe("list_products", () => {
       ],
     });
     products.listVisibleListingAmong.mockResolvedValue([]);
-    participations.getParticipationCounts.mockImplementation(
+    enrollments.getSeatCounts.mockImplementation(
       countsFor({
         [open]: { active: 9 },
         [full]: { active: 10, waitlist: 3 },
@@ -538,10 +538,9 @@ describe("get_product_registrations", () => {
   const QUEUED = "e1000000-0000-4000-8000-000000000003";
   const ADULT = "e1000000-0000-4000-8000-000000000004";
 
-  /** A seat as the snapshot carries it: a child's, any field overridden. */
-  function seat(participantId: string, overrides: Record<string, unknown> = {}) {
+  /** The person a place is about: a child's, any field overridden. */
+  function person(participantId: string) {
     return {
-      id: `f${participantId.slice(1)}`,
       participant_id: participantId,
       participant_first_name: "Aino",
       participant_birth_year: 2016,
@@ -555,13 +554,40 @@ describe("get_product_registrations", () => {
       parent_last_name: "Virtanen",
       parent_email: "maija@example.com",
       participant_email: null,
-      status: "active",
-      signed_up_at: "2026-10-20T08:00:00+00:00",
+    };
+  }
+
+  /** A seat as the snapshot carries it. */
+  function seat(participantId: string, overrides: Record<string, unknown> = {}) {
+    return {
+      ...person(participantId),
+      seat_id: `f${participantId.slice(1)}`,
+      enrollment_id: `d${participantId.slice(1)}`,
+      seat_started_at: "2026-10-20T08:00:00+00:00",
       has_live_subscription: false,
       has_payment_marker: true,
-      group_joined_at: null,
+      ...overrides,
+    };
+  }
+
+  /** A seat placed in a group, as the snapshot carries it. */
+  function member(participantId: string, overrides: Record<string, unknown> = {}) {
+    return {
+      ...seat(participantId),
+      placed_at: "2026-10-21T08:00:00+00:00",
       note: null,
       note_updated_by_first_name: null,
+      ...overrides,
+    };
+  }
+
+  /** A waitlist entry as the snapshot carries it. */
+  function entry(participantId: string, overrides: Record<string, unknown> = {}) {
+    return {
+      ...person(participantId),
+      waitlist_entry_id: `f${participantId.slice(1)}`,
+      waitlisted_at: "2026-10-20T08:00:00+00:00",
+      has_payment_marker: false,
       seat_offer_sent_at: null,
       seat_offer_expiry_notified_at: null,
       ...overrides,
@@ -584,7 +610,7 @@ describe("get_product_registrations", () => {
           },
         ],
         trainees: [],
-        participations: [seat(GROUPED, { group_joined_at: "2026-10-21T08:00:00+00:00" })],
+        members: [member(GROUPED)],
       },
     ],
     unassigned: [
@@ -602,7 +628,7 @@ describe("get_product_registrations", () => {
         participant_email: "liisa@example.com",
       }),
     ],
-    waitlist: [seat(QUEUED, { status: "waitlisted", has_payment_marker: false })],
+    waitlist: [entry(QUEUED)],
   };
 
   const registrations = (productId: string = EVENT) =>

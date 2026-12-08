@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { membersPlacedAt } from "../../mocks/session-feed-members";
 import { cleanup, render, screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import enGedu from "@/../messages/en/gedu.json";
@@ -47,9 +48,9 @@ const SIIRI = "3b6c9d0e-7f18-4c2a-9b3d-5e7f1a2b3c4d";
 const FOUNDED = new Date("2020-01-01T00:00:00.000Z");
 
 const ROSTER: readonly SessionFeedGamer[] = [
-  { id: AINO, firstName: "Aino", inGroupSince: FOUNDED },
-  { id: ELIAS, firstName: "Elias", inGroupSince: FOUNDED },
-  { id: SIIRI, firstName: "Siiri", inGroupSince: FOUNDED },
+  { id: AINO, firstName: "Aino" },
+  { id: ELIAS, firstName: "Elias" },
+  { id: SIIRI, firstName: "Siiri" },
 ];
 
 function row(
@@ -121,7 +122,7 @@ function renderFeed(photoConsents: ReadonlyMap<string, boolean> | null) {
           <SessionFeed
             entries={[pastEntry]}
             now={NOW}
-            roster={ROSTER}
+            members={membersPlacedAt(ROSTER, FOUNDED)}
             sourceTimeZone="Europe/Helsinki"
             // Open, because the block lives inside the editor.
             editingEntryId={PAST_ID}

@@ -27,9 +27,9 @@ import { holidayBreaksSpan } from "@/lib/products/holiday-breaks-shown";
 import type { HolidayBreak } from "@/lib/holiday-breaks";
 import { useGamerBirths, useMyGamers } from "@/services/gamers/gamers.queries";
 import {
-  useParticipationCounts,
+  useSeatCounts,
   useProductSeatCountsRealtime,
-} from "@/services/participations/participations.queries";
+} from "@/services/enrollments/enrollments.queries";
 import {
   deriveRegistrationState,
   registrationCtaKind,
@@ -215,7 +215,7 @@ export function ProductDetailPage({
   }
   const holidayBreaks = breaksReadFailed ? NO_BREAKS : (breakRows ?? NO_BREAKS);
 
-  const { data: counts, isLoading: countsLoading } = useParticipationCounts(
+  const { data: counts, isLoading: countsLoading } = useSeatCounts(
     product ? [product.id] : [],
   );
   const myCount = counts?.[0];
@@ -478,7 +478,7 @@ export function ProductDetailPage({
     };
   })();
 
-  // Seats are held by active participations alone — the seat-left pill reads
+  // Only seats that hold their place count — the seat-left pill reads
   // that one number, and so does the capacity gate in the database. A parent
   // part-way through Stripe Checkout holds no seat.
   const participationsCount = myCount?.activeCount ?? 0;

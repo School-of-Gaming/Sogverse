@@ -129,21 +129,20 @@ export const POST = defineRoute({
     // room, never to its moderation — cannot come out of this gate as one.
     let admission: Admission;
 
-    // One participant-keyed query for both seat-holding roles: `participant_id`
-    // is whoever occupies the seat, so a gamer's row and a parent's own row are
-    // the same shape and satisfy the same predicate. No customer-specific
-    // query, and no path to a child's seat (that row carries the child's id).
+    // One participant-keyed question for both seat-holding roles: is the joiner
+    // a member of the group now (group_members_now — a live seat with an open
+    // placement in it)? `participant_id` is whoever occupies the seat, so a
+    // gamer and a parent holding their own seat satisfy the same predicate. No
+    // customer-specific arm, and no path in through a child's seat (that row
+    // carries the child's id).
     if (role === "gamer" || role === "customer") {
-      const { data: participation } = await admin
-        .from("participations")
-        .select("id")
-        .eq("group_id", groupId)
-        .eq("participant_id", user.id)
-        .eq("status", "active")
-        .limit(1)
-        .maybeSingle();
+      const { data: members, error: membersErr } = await admin.rpc(
+        "group_members_now",
+        { p_group_id: groupId },
+      );
+      if (membersErr) throw membersErr;
 
-      if (!participation) {
+      if (!members.some((member) => member.participant_id === user.id)) {
         return NextResponse.json(
           { error: "You are not enrolled in this group" },
           { status: 403 },

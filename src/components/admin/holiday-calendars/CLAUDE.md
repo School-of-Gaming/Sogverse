@@ -62,7 +62,7 @@ not zero. A new calendar, or one nobody follows, never previews.
 future and past, and two slots on one day are one date to a family.
 
 **The save invalidates every plan reader, not only its own keys** — products and their
-plans, the holiday breaks a product page lists, the calendars, participations (the family
+plans, the holiday breaks a product page lists, the calendars, enrollments (the family
 feed nests under it), the gedu feed, the admin session document, substitutions, both
 invoicing ledgers and the admin dashboard. The set is one shared invalidation in
 `src/services/products/`, which a product save runs too, since a term, slot or calendar

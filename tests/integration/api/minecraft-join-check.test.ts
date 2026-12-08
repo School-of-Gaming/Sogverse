@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 
 import { GET } from "@/app/api/minecraft/join-check/route";
-import type { BillingMode, ParticipationStatus, ProductType, UserRole } from "@/types";
+import type { BillingMode, ProductType, UserRole } from "@/types";
 import {
   postgrestError,
   postgrestJson,
@@ -14,7 +14,7 @@ import {
 // The route reads through the service-role factory. A real typed client runs
 // against a fetch stub that answers from the two in-memory tables below,
 // applying the filters the query actually sends, so a test that seeds a row
-// under a different uuid or a non-active status sees it filtered out exactly as
+// under a different uuid or as an ended seat sees it filtered out exactly as
 // PostgREST would.
 
 const db = vi.hoisted(() => ({ fetch: undefined as FetchMock | undefined }));
@@ -48,7 +48,8 @@ interface AccountRow {
 
 interface SeatRow {
   participant_id: string;
-  status: ParticipationStatus;
+  started_at: string;
+  ended_at: string | null;
   name: string;
   product_type: ProductType;
   billing_mode: BillingMode;
@@ -80,27 +81,34 @@ function installDatabase() {
       );
     }
 
-    if (table === "participations") {
+    if (table === "seats") {
       const ids = (params.get("participant_id") ?? "")
         .replace(/^in\.\(|\)$/g, "")
         .split(",");
-      const status = params.get("status")?.replace(/^eq\./, "");
+      const unended = params.get("ended_at") === "is.null";
       return postgrestJson(
         seats
-          .filter((row) => ids.includes(row.participant_id) && row.status === status)
+          .filter(
+            (row) =>
+              ids.includes(row.participant_id) &&
+              (!unended || row.ended_at === null),
+          )
           .map((row) => ({
             participant_id: row.participant_id,
-            status: row.status,
-            product: {
-              product_type: row.product_type,
-              billing_mode: row.billing_mode,
-              start_date: row.start_date,
-              end_date: row.end_date,
-              timezone: "Europe/Helsinki",
-              product_translations: [
-                { locale: "fi", name: `${row.name} (fi)` },
-                { locale: "en", name: row.name },
-              ],
+            started_at: row.started_at,
+            ended_at: row.ended_at,
+            enrollment: {
+              product: {
+                product_type: row.product_type,
+                billing_mode: row.billing_mode,
+                start_date: row.start_date,
+                end_date: row.end_date,
+                timezone: "Europe/Helsinki",
+                product_translations: [
+                  { locale: "fi", name: `${row.name} (fi)` },
+                  { locale: "en", name: row.name },
+                ],
+              },
             },
           })),
       );
@@ -122,7 +130,8 @@ function account(overrides: Partial<AccountRow> & Pick<AccountRow, "user_id">): 
 
 function seat(overrides: Partial<SeatRow> & Pick<SeatRow, "participant_id">): SeatRow {
   return {
-    status: "active",
+    started_at: "2026-09-01T09:00:00Z",
+    ended_at: null,
     name: "Minecraft Java Club",
     product_type: "consumer_club",
     billing_mode: "paid",
@@ -255,12 +264,12 @@ describe("GET /api/minecraft/join-check", () => {
     expect(JSON.stringify(body)).not.toContain("Gedulina");
   });
 
-  it("denies a gamer whose only seats are free, municipality or waitlisted", async () => {
+  it("denies a gamer whose only seats are free, municipality or ended", async () => {
     accounts = [account({ user_id: "aino", minecraft_username: "AinoMC" })];
     seats = [
       seat({ participant_id: "aino", name: "Free Event", product_type: "event", billing_mode: "free", start_date: "2026-11-01", end_date: "2026-11-01" }),
       seat({ participant_id: "aino", name: "School Club", product_type: "municipality_club", billing_mode: "external_contract", start_date: "2026-08-15", end_date: "2026-12-15" }),
-      seat({ participant_id: "aino", name: "Waitlisted Club", status: "waitlisted" }),
+      seat({ participant_id: "aino", name: "Ended Club", ended_at: "2026-09-20T09:00:00Z" }),
     ];
 
     const { status, body } = await check();
@@ -271,7 +280,8 @@ describe("GET /api/minecraft/join-check", () => {
       {
         firstName: "Aino",
         minecraftUsername: "AinoMC",
-        // Only active seats are listed, none qualifying, by start date.
+        // Only seats that have not ended are listed, none qualifying, by start
+        // date.
         enrollments: [
           {
             product: "School Club",
@@ -355,7 +365,7 @@ describe("GET /api/minecraft/join-check", () => {
     expect(body.allowed).toBe(true);
   });
 
-  it.each(["minecraft_accounts", "participations"])(
+  it.each(["minecraft_accounts", "seats"])(
     "answers 500 when the %s read fails",
     async (table) => {
       accounts = [account({ user_id: "aino" })];

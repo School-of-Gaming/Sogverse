@@ -43,8 +43,8 @@ export function buildTraineeWorkspaceFixture(now: Date): {
     return {
       participant_id: member.participant_id,
       first_name: member.first_name,
-      signed_up_at: member.group_joined_at,
-      group_joined_at: member.group_joined_at,
+      seat_started_at: member.placed_at,
+      placed_at: member.placed_at,
       age: birth === null ? null : computeAge(birth, timeZone),
       gender: member.gender,
       minecraft_username: member.minecraft_username,

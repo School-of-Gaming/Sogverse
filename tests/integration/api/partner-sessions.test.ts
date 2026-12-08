@@ -11,8 +11,10 @@ import {
   filteringTable,
   inList,
   partnerRequest,
+  placeTables,
   postgrestTables,
   readsOf,
+  type PlaceFixture,
 } from "../../mocks/partner-api";
 
 // --- Mocks ---
@@ -99,17 +101,17 @@ const ATTENDANCE: Mark[] = [
   { session_id: MARKED, participant_id: MOVED_GAMER, status: "present" },
 ];
 
-type SeatRow = { participant_id: string; product_id: string; status: string };
+type SeatRow = Pick<PlaceFixture, "participant_id" | "product_id" | "status">;
 
 /** Every seat on file, live or not: the read has to narrow to the live ones itself. */
 const SEATS: SeatRow[] = [
   { participant_id: GAMER, product_id: PRODUCT, status: "active" },
   { participant_id: GAMER_2, product_id: PRODUCT, status: "waitlisted" },
-  { participant_id: CANCELLED_GAMER, product_id: PRODUCT, status: "cancelled" },
+  { participant_id: CANCELLED_GAMER, product_id: PRODUCT, status: "ended" },
   { participant_id: MOVED_GAMER, product_id: OTHER_PRODUCT, status: "active" },
 ];
 
-function seatRow(n: number, seat: SeatRow) {
+function seatRow(n: number, seat: SeatRow): PlaceFixture {
   return {
     id: `40000000-0000-4000-8000-${String(n).padStart(12, "0")}`,
     group_id: null,
@@ -143,7 +145,7 @@ function tables(
   cancellations: CancellationRow[] = [],
 ) {
   return postgrestTables({
-    participations: filteringTable(seats.map((seat, i) => seatRow(i + 1, seat))),
+    ...placeTables(seats.map((seat, i) => seatRow(i + 1, seat))),
     [CANCELLATIONS_RPC]: filteringTable(cancellations),
     group_sessions: (url) => {
       const matches = (row: SessionRow) => {
@@ -298,16 +300,24 @@ describe("GET /api/partner/v1/sessions", () => {
     // behind in the table and never leave through the API.
     expect(marked?.attendance.map((mark) => mark.participant_id)).toEqual([GAMER, GAMER_2]);
 
-    // One batched seat read per fetch, scoped to live Programme seats.
-    const seatReads = readsOf(db.fetch, "participations");
+    // One batched read of each table per fetch, scoped to live Programme
+    // places: seats not ended, and waitlist entries.
+    const seatReads = readsOf(db.fetch, "seats");
+    const waitlistReads = readsOf(db.fetch, "waitlist_entries");
     expect(seatReads).toHaveLength(1);
-    expect(seatReads[0].searchParams.get("status")).toBe("in.(active,waitlisted)");
-    expect(seatReads[0].searchParams.get("programme.programme_terms.document_slug")).toBe(
-      "eq.roblox-programme-terms",
-    );
-    expect(inList(seatReads[0], "participant_id").sort()).toEqual(
-      [GAMER, GAMER_2, CANCELLED_GAMER, MOVED_GAMER].sort(),
-    );
+    expect(waitlistReads).toHaveLength(1);
+    expect(seatReads[0].searchParams.get("ended_at")).toBe("is.null");
+    expect(
+      seatReads[0].searchParams.get("scope.programme.programme_terms.document_slug"),
+    ).toBe("eq.roblox-programme-terms");
+    expect(
+      waitlistReads[0].searchParams.get("programme.programme_terms.document_slug"),
+    ).toBe("eq.roblox-programme-terms");
+    for (const read of [seatReads[0], waitlistReads[0]]) {
+      expect(inList(read, "participant_id").sort()).toEqual(
+        [GAMER, GAMER_2, CANCELLED_GAMER, MOVED_GAMER].sort(),
+      );
+    }
   });
 
   it("still serves a session recorded only by marks whose seats are gone, with no marks, and pages exactly", async () => {

@@ -1,8 +1,8 @@
 "use client";
 
 import { useMemo } from "react";
-import { useParticipationCounts } from "@/services/participations/participations.queries";
-import type { ParticipationCounts } from "@/services/participations/participations.service";
+import { useSeatCounts } from "@/services/enrollments/enrollments.queries";
+import type { SeatCounts } from "@/services/enrollments/enrollments.service";
 import { useVisibleProductsByTypes } from "@/services/products/products.queries";
 import type { ProductBrowseRow, ProductType } from "@/types";
 import {
@@ -41,7 +41,7 @@ export function useProductRail(
   types: ProductType[],
   selection: ProductRailSelection,
   seed: ProductRailSeed,
-): { products: ProductBrowseRow[]; counts: readonly ParticipationCounts[] } {
+): { products: ProductBrowseRow[]; counts: readonly SeatCounts[] } {
   const { data: listing } = useVisibleProductsByTypes(types, {
     initialData: seed.initialListing,
   });
@@ -52,7 +52,7 @@ export function useProductRail(
   );
 
   const productIds = useMemo(() => products.map((product) => product.id), [products]);
-  const { data: counts } = useParticipationCounts(productIds, {
+  const { data: counts } = useSeatCounts(productIds, {
     initialData: seed.initialCounts,
   });
 

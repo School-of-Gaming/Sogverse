@@ -1,6 +1,5 @@
 import "server-only";
 
-import { OCCUPYING_STATUSES, isOccupyingStatus } from "@/lib/constants/participations";
 import {
   effectiveStatus,
   type EffectiveProductStatus,
@@ -14,7 +13,8 @@ import {
 
 /**
  * What the partner API may see at all: the Programme's products and the live
- * seats on them. Every resource is a view of this scope, so it is defined once.
+ * places on them, seats and waitlist entries. Every resource is a view of this
+ * scope, so it is defined once.
  *
  * Every read takes the client as its first argument (see
  * `partner-shared-db.server.ts`), walks anything not bounded by construction,
@@ -68,35 +68,66 @@ export async function readProgrammeProductIds(db: PartnerDb): Promise<string[]> 
 // In-scope seats
 // ---------------------------------------------------------------------------
 
-/**
- * The embed that scopes a `participations` select to Programme products,
- * without a product id list in the URL: `PROGRAMME_PRODUCT_EMBED`, reached
- * through the seat's product. Use it with
- * `IN_SCOPE_SEAT_FILTER`, and the live statuses, on a keyset page over seats:
+/*
+ * A Programme enrolment is one of two kinds of place, held in two tables: a
+ * **seat** live now (`seats`, not ended), and a **waitlist entry**
+ * (`waitlist_entries`, every row of which is a place in line now). Both keep the
+ * id the place has always had, so the partner sees one id space, and every read
+ * below pages the two together in id order.
  *
- *   db.from("participations")
- *     .select(`id, product_id, ${IN_SCOPE_SEAT_EMBED}`, { count: "exact" })
- *     .in("status", OCCUPYING_STATUSES)
- *     .eq(IN_SCOPE_SEAT_FILTER, PROGRAMME_TERMS_SLUG)
- *     .order("id")
- *
- * Both `!inner`s are load-bearing: without them the filter narrows only the
- * embedded array and every seat still comes back. The embed adds a small
- * `programme` object to each row, which a record builder ignores.
+ * Each table reaches the Programme scope through its own path: a waitlist entry
+ * names its product, while a seat reaches it through its enrollment. Every
+ * `!inner` on either path is load-bearing: without one the filter narrows only
+ * the embedded value and every row still comes back. The embed adds a small
+ * object to each row, which a record builder ignores.
  */
-export const IN_SCOPE_SEAT_EMBED = `programme:products!inner(${PROGRAMME_PRODUCT_EMBED})`;
+
+/** A seat's path to the Programme scope: its enrollment's product. */
+export const IN_SCOPE_SEAT_EMBED = `scope:enrollments!inner(programme:products!inner(${PROGRAMME_PRODUCT_EMBED}))`;
 
 /** The embedded column `IN_SCOPE_SEAT_EMBED` is filtered on. */
-export const IN_SCOPE_SEAT_FILTER = `programme.${PROGRAMME_PRODUCT_FILTER}`;
+export const IN_SCOPE_SEAT_FILTER = `scope.programme.${PROGRAMME_PRODUCT_FILTER}`;
 
-/** A live seat on a Programme product — the unit every family-facing resource starts from. */
+/** A waitlist entry's path to the Programme scope: its product. */
+export const IN_SCOPE_WAITLIST_EMBED = `programme:products!inner(${PROGRAMME_PRODUCT_EMBED})`;
+
+/** The embedded column `IN_SCOPE_WAITLIST_EMBED` is filtered on. */
+export const IN_SCOPE_WAITLIST_FILTER = `programme.${PROGRAMME_PRODUCT_FILTER}`;
+
+/**
+ * The seat's placements, from which its group now is read: a live seat is in
+ * the group of its one open placement, or in none.
+ */
+export const SEAT_PLACEMENTS_EMBED = "placements:seat_placements(group_id, ended_at)";
+
+/**
+ * The group a live seat is placed in now, or null — from its placements. A
+ * live seat holds at most one open placement, so a second is a broken invariant
+ * and throws.
+ */
+export function placedGroupOf(seat: {
+  id: string;
+  placements: readonly { group_id: string; ended_at: string | null }[];
+}): string | null {
+  const open = seat.placements.filter((placement) => placement.ended_at === null);
+  if (open.length > 1) {
+    throw new Error(`partner: seat ${seat.id} has ${open.length} open placements`);
+  }
+  return open[0]?.group_id ?? null;
+}
+
+/** A live place on a Programme product — the unit every family-facing resource starts from. */
 export interface InScopeSeat {
+  /** The seat's id, or the waitlist entry's. */
   id: string;
   product_id: string;
+  /** The group the seat is placed in now; null when unplaced, and on a waitlist entry. */
   group_id: string | null;
   participant_id: string;
   customer_id: string;
-  status: PartnerEnrolmentStatus;
+  /** `active` for a seat, `waitlisted` for a waitlist entry — the stored half of the reported status. */
+  status: Exclude<PartnerEnrolmentStatus, "completed">;
+  /** When the seat began, or when the entry joined the waitlist. */
   signed_up_at: string;
 }
 
@@ -106,79 +137,162 @@ export interface InScopeSeatFilter {
   customerIds?: readonly string[];
 }
 
-/**
- * An `InScopeSeat`'s columns with the scoping embed, for a resource that pages
- * its own select of seats rather than reading all of them.
- */
-export const IN_SCOPE_SEAT_COLUMNS = `id, product_id, group_id, participant_id, customer_id, status, signed_up_at, ${IN_SCOPE_SEAT_EMBED}`;
+/** An `InScopeSeat`'s columns from `seats`, with the scoping embed. */
+const SEAT_COLUMNS = `id, product_id, participant_id, customer_id, started_at, ${SEAT_PLACEMENTS_EMBED}, ${IN_SCOPE_SEAT_EMBED}`;
+
+/** An `InScopeSeat`'s columns from `waitlist_entries`, with the scoping embed. */
+const WAITLIST_COLUMNS = `id, product_id, participant_id, customer_id, waitlisted_at, ${IN_SCOPE_WAITLIST_EMBED}`;
 
 /**
- * Every in-scope seat — live, on a Programme product — optionally narrowed to
- * seats held by `participantIds` or paid for by `customerIds` (a seat matching
- * either is returned once). Ascending by seat id.
+ * The live seats on Programme products: a seat not ended. No writer dates a
+ * seat's start or end in the future, so a seat not ended is a seat live now.
+ */
+export function inScopeSeatsQuery(db: PartnerDb) {
+  return db
+    .from("seats")
+    .select(SEAT_COLUMNS, { count: "exact" })
+    .is("ended_at", null)
+    .eq(IN_SCOPE_SEAT_FILTER, PROGRAMME_TERMS_SLUG);
+}
+
+/** The waitlist entries on Programme products. */
+export function inScopeWaitlistQuery(db: PartnerDb) {
+  return db
+    .from("waitlist_entries")
+    .select(WAITLIST_COLUMNS, { count: "exact" })
+    .eq(IN_SCOPE_WAITLIST_FILTER, PROGRAMME_TERMS_SLUG);
+}
+
+type SeatRow = NonNullable<
+  Awaited<ReturnType<typeof inScopeSeatsQuery>>["data"]
+>[number];
+type WaitlistRow = NonNullable<
+  Awaited<ReturnType<typeof inScopeWaitlistQuery>>["data"]
+>[number];
+
+/** A live seat as the scope's unit. */
+export function inScopeSeatFromSeat(row: SeatRow): InScopeSeat {
+  return {
+    id: row.id,
+    product_id: row.product_id,
+    group_id: placedGroupOf(row),
+    participant_id: row.participant_id,
+    customer_id: row.customer_id,
+    status: "active",
+    signed_up_at: row.started_at,
+  };
+}
+
+/** A waitlist entry as the scope's unit. */
+export function inScopeSeatFromWaitlist(row: WaitlistRow): InScopeSeat {
+  return {
+    id: row.id,
+    product_id: row.product_id,
+    group_id: null,
+    participant_id: row.participant_id,
+    customer_id: row.customer_id,
+    status: "waitlisted",
+    signed_up_at: row.waitlisted_at,
+  };
+}
+
+/** Ascending by id — the order PostgREST sorts a uuid in, as lowercase hex. */
+export function compareIds(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+/**
+ * One keyset batch over two tables that share an id space: each fetch asked for
+ * `take` rows after the same cursor, in id order, and the batch is the first
+ * `take` of the two merged — so the next batch, asked after its last id, picks up
+ * exactly where it stopped on both sides. The exact count is the two counts
+ * summed, which is what `readPartnerPage` checks a short batch against; a side
+ * that came back short of its own count was truncated and throws here, since
+ * the merge could otherwise hide it.
+ */
+export async function mergedKeysetBatch<Row extends { id: string }>(
+  label: string,
+  take: number,
+  sides: readonly PromiseLike<{
+    data: Row[] | null;
+    error: unknown;
+    count: number | null;
+  }>[],
+): Promise<{ data: Row[]; error: null; count: number }> {
+  const batches = await Promise.all(sides);
+  const rows: Row[] = [];
+  let count = 0;
+  for (const batch of batches) {
+    if (batch.error) throw batch.error;
+    if (batch.data === null || batch.count === null) {
+      throw new Error(`${label}: a fetch returned no data or no count`);
+    }
+    if (batch.data.length < take && batch.count > batch.data.length) {
+      throw new Error(
+        `${label}: received ${batch.data.length} of ${batch.count} matching rows — the response was truncated`,
+      );
+    }
+    rows.push(...batch.data);
+    count += batch.count;
+  }
+  rows.sort((a, b) => compareIds(a.id, b.id));
+  return { data: rows.slice(0, take), error: null, count };
+}
+
+/**
+ * Every in-scope seat — a live seat or a waitlist entry, on a Programme product
+ * — optionally narrowed to those held by `participantIds` or paid for by
+ * `customerIds` (one matching either is returned once). Ascending by id.
  *
  * For a resource that needs the whole set to assemble its records (families,
  * campaign funnels). A resource that pages seats one to one — enrolments,
- * research rows — pages its own select with `IN_SCOPE_SEAT_EMBED` instead of
- * reading all of them per request.
+ * research rows — pages its own selects of the two tables instead of reading
+ * all of them per request.
  */
 export async function readInScopeSeats(
   db: PartnerDb,
   filter: InScopeSeatFilter = {},
 ): Promise<InScopeSeat[]> {
-  const base = () =>
-    db
-      .from("participations")
-      .select(IN_SCOPE_SEAT_COLUMNS, { count: "exact" })
-      .in("status", OCCUPYING_STATUSES)
-      .eq(IN_SCOPE_SEAT_FILTER, PROGRAMME_TERMS_SLUG);
-
-  type Row = Awaited<ReturnType<typeof base>>["data"];
-  const rows: NonNullable<Row> = [];
+  const seats = new Map<string, InScopeSeat>();
+  const keep = (place: InScopeSeat) => seats.set(place.id, place);
 
   if (filter.participantIds === undefined && filter.customerIds === undefined) {
-    rows.push(
-      ...(await walkPages("partner in-scope seats", (from, to) =>
-        base().order("id").range(from, to),
-      )),
-    );
+    for (const row of await walkPages("partner in-scope seats", (from, to) =>
+      inScopeSeatsQuery(db).order("id").range(from, to),
+    )) {
+      keep(inScopeSeatFromSeat(row));
+    }
+    for (const row of await walkPages("partner in-scope waitlist entries", (from, to) =>
+      inScopeWaitlistQuery(db).order("id").range(from, to),
+    )) {
+      keep(inScopeSeatFromWaitlist(row));
+    }
   } else {
     // Chunked for the URL, walked for the rows: one person holds many seats
     // over the terms, so a chunk of keys is not a bound on what comes back.
-    for (const chunk of chunkKeys([...(filter.participantIds ?? [])])) {
-      rows.push(
-        ...(await walkPages("partner in-scope seats by participant", (from, to) =>
-          base().in("participant_id", chunk).order("id").range(from, to),
-        )),
-      );
-    }
-    for (const chunk of chunkKeys([...(filter.customerIds ?? [])])) {
-      rows.push(
-        ...(await walkPages("partner in-scope seats by customer", (from, to) =>
-          base().in("customer_id", chunk).order("id").range(from, to),
-        )),
-      );
+    const narrowings = [
+      { column: "participant_id", keys: filter.participantIds ?? [] },
+      { column: "customer_id", keys: filter.customerIds ?? [] },
+    ] as const;
+    for (const { column, keys } of narrowings) {
+      for (const chunk of chunkKeys([...keys])) {
+        for (const row of await walkPages(`partner in-scope seats by ${column}`, (from, to) =>
+          inScopeSeatsQuery(db).in(column, chunk).order("id").range(from, to),
+        )) {
+          keep(inScopeSeatFromSeat(row));
+        }
+        for (const row of await walkPages(
+          `partner in-scope waitlist entries by ${column}`,
+          (from, to) =>
+            inScopeWaitlistQuery(db).in(column, chunk).order("id").range(from, to),
+        )) {
+          keep(inScopeSeatFromWaitlist(row));
+        }
+      }
     }
   }
 
-  const seats = new Map<string, InScopeSeat>();
-  for (const row of rows) {
-    // The query filters on the occupying statuses, so this narrows a type and
-    // refuses nothing the database did not already refuse.
-    if (!isOccupyingStatus(row.status)) {
-      throw new Error(`partner in-scope seats: seat ${row.id} came back ${row.status}`);
-    }
-    seats.set(row.id, {
-      id: row.id,
-      product_id: row.product_id,
-      group_id: row.group_id,
-      participant_id: row.participant_id,
-      customer_id: row.customer_id,
-      status: row.status,
-      signed_up_at: row.signed_up_at,
-    });
-  }
-  return [...seats.values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  return [...seats.values()].sort((a, b) => compareIds(a.id, b.id));
 }
 
 /** The key `readSeatHolders` answers with: one participant on one product. */

@@ -75,8 +75,9 @@ and must never answer 200 with a shape the page does not describe.
 **Rule: the Programme scope is defined once, in the partner scope module, and every
 resource reads through it.** A Programme product is one that requires the Programme's
 terms document — the slug read from the consent registry's Programme bundle, never spelled
-as a literal — whether or not the shop lists it. A live seat is an active, waitlisted or
-completed seat on a Programme product; a reservation is never one. A resource that reads
+as a literal — whether or not the shop lists it. A live place is a seat not ended or a
+waitlist entry on a Programme product — two tables sharing one id space, paged together
+in id order; a reservation is never one. A resource that reads
 seats, sessions, feedback or products selects through the scope's inner embeds rather
 than restating the join or fetching an id list, and the `!inner` on every step of such an
 embed is load-bearing: without it the filter narrows only the embedded rows and every
@@ -102,12 +103,11 @@ when none precedes it), accepted at its sign-up time. Where acceptance rows exis
 latest one at or before now is reported instead. A document version is free text in the
 database and a date on the wire; one that is not a date throws.
 
-**Rule: an enrolment's status is derived, never the stored one.** Nothing flips a seat
-when its product runs its course, so an active seat on a product whose effective status
-is completed reports `completed`, as does a stored `completed`; a waitlisted seat stays
-`waitlisted`. The `status` filter matches the reported value: the query narrows to the
-stored statuses that could report it, and the rest is decided per row after the
-product's status is known. The same shape holds for every value the database does not
+**Rule: an enrolment's status is derived, never stored.** Nothing ends a seat when its
+product runs its course, so a live seat reports `active`, or `completed` on a product whose
+effective status is completed; a waitlist entry reports `waitlisted`. The `status` filter
+matches the reported value: the query reads only the tables whose places could report it,
+and the rest is decided per row after the product's status is known. The same shape holds for every value the database does not
 store — a product's effective status, whether a session was ever recorded — and each is
 derived in one shared place so two resources cannot disagree about it.
 

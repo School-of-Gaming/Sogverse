@@ -5,7 +5,7 @@ import type {
   EnrollmentCancelCase,
   FamilyEnrollmentSummary,
 } from "@/components/family/enrollment-rollup";
-import type { CancelEnrolmentResponse } from "@/services/participations/participations.contracts";
+import type { CancelEnrollmentResponse } from "@/services/enrollments/enrollments.contracts";
 import { INERT_HREF } from "@/lib/constants/routes";
 import { hasVoiceRoom } from "@/lib/products/delivery-mode";
 import type { DeliveryMode } from "@/types";
@@ -50,16 +50,18 @@ vi.mock("@/providers", () => ({
   useAuth: () => ({ user: { id: "viewer", email: undefined } }),
 }));
 
-const PARTICIPATION_ID = "5d0e8f61-2b9a-4c1e-9f7d-3a6b8c2e4f10";
+const SEAT_ID = "5d0e8f61-2b9a-4c1e-9f7d-3a6b8c2e4f10";
+const ENROLLMENT_ID = "c27f4e90-1b3d-4a5e-8f6a-2d9c0b1e3f47";
 const NS = "parent.cancelEnrolment";
 /** The guide is dismissed, so the footer holds only the Join. */
-const PREP_READY = new Set([PARTICIPATION_ID]);
+const PREP_READY = new Set([SEAT_ID]);
 
 function enrollment(
   overrides: Partial<FamilyEnrollmentSummary> = {},
 ): FamilyEnrollmentSummary {
   return {
-    participationId: PARTICIPATION_ID,
+    id: ENROLLMENT_ID,
+    liveSeatId: SEAT_ID,
     productName: "Minecraft Club",
     productType: "consumer_club",
     topic: "esports",
@@ -87,7 +89,7 @@ function enrollment(
   };
 }
 
-type Cancel = (feedback: object) => Promise<CancelEnrolmentResponse>;
+type Cancel = (feedback: object) => Promise<CancelEnrollmentResponse>;
 
 function renderChildCard(
   overrides: Partial<FamilyEnrollmentSummary> = {},

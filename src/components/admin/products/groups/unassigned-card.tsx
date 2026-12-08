@@ -8,14 +8,14 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/cn";
 import type { GamePlatform } from "@/lib/constants/game-platforms";
-import type { GroupParticipationDetail } from "@/types";
+import type { GroupSeatDetail } from "@/services/groups/groups.contracts";
 import { ParticipantChip } from "./participant-chip";
 import type { RobloxRenderMap } from "@/services/roblox/roblox.contracts";
 import { chipGameIdentity } from "./panel-rules";
 
 interface UnassignedCardProps {
-  participations: GroupParticipationDetail[];
-  /** participation ids with an in-flight move or removal (greyed/undraggable). */
+  seats: GroupSeatDetail[];
+  /** seat ids with an in-flight move or removal (greyed/undraggable). */
   pendingChipIds: Set<string>;
   /** Which identity this product's chips draw, or null for a topic with none. */
   gamePlatform: GamePlatform | null;
@@ -24,7 +24,7 @@ interface UnassignedCardProps {
 }
 
 export function UnassignedCard({
-  participations,
+  seats,
   pendingChipIds,
   gamePlatform,
   robloxRenders,
@@ -48,9 +48,9 @@ export function UnassignedCard({
         <div className="flex items-center gap-2">
           <Inbox className="h-5 w-5 text-muted-foreground" />
           <Heading level={3} step="label">{t("unassigned.title")}</Heading>
-          {participations.length > 0 && (
+          {seats.length > 0 && (
             <Badge variant="outline" className="ml-1">
-              {participations.length}
+              {seats.length}
             </Badge>
           )}
         </div>
@@ -59,14 +59,14 @@ export function UnassignedCard({
         </p>
       </CardHeader>
       <CardContent>
-        {participations.length === 0 ? (
+        {seats.length === 0 ? (
           <p className="text-sm text-muted-foreground">{t("unassigned.empty")}</p>
         ) : (
           <div className="flex flex-wrap gap-2">
-            {participations.map((p) => (
+            {seats.map((p) => (
               <ParticipantChip
-                key={p.id}
-                participationId={p.id}
+                key={p.seat_id}
+                chipId={p.seat_id}
                 participantId={p.participant_id}
                 participantEmail={p.participant_email}
                 firstName={p.participant_first_name}
@@ -76,7 +76,7 @@ export function UnassignedCard({
                 parentFirstName={p.parent_first_name}
                 parentLastName={p.parent_last_name}
                 {...chipGameIdentity(p, gamePlatform, robloxRenders)}
-                isPending={pendingChipIds.has(p.id)}
+                isPending={pendingChipIds.has(p.seat_id)}
               />
             ))}
           </div>

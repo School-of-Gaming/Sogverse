@@ -7,8 +7,7 @@ import {
   attendanceMarkState,
 } from "@/components/session-feed";
 import { cn } from "@/lib/cn";
-import { isExpectedOnEntry } from "./entry-state";
-import type { AttendanceMarks, SessionFeedEntry, SessionFeedGamer } from "./types";
+import type { AttendanceMarks, SessionFeedGamer } from "./types";
 
 /**
  * The attendance chips under a past session — one per gamer, always visible.
@@ -20,34 +19,22 @@ import type { AttendanceMarks, SessionFeedEntry, SessionFeedGamer } from "./type
  * "which ones", which is what the chips say at a glance. Do not reintroduce a
  * collapse here without a ruling.
  *
- * **A member who joined after this session ended gets no chip.** The read side
- * follows the register exactly — the roster component beside this one carries
- * the owner's ruling and the reasoning — and it has to, or a card would list nine names
- * while its own editor listed eight. The chip shipped once muted and labelled
- * "joined later"; naming somebody as a late arrival on an afternoon months
- * before they joined says nothing a reader can use.
- *
- * As there, the omission is a rendering decision and reaches nothing that
- * writes: a stored mark for such a member is untouched and survives every save.
+ * **One chip per person on the session's register, and nobody else.** The read
+ * side follows the editor's register exactly — the roster component beside this
+ * one carries the owner's ruling and the reasoning — and it has to, or a card
+ * would list nine names while its own editor listed eight.
  */
 export function AttendanceSummary({
-  entry,
-  roster,
+  register,
   attendance,
 }: {
-  /** The session these chips are for — read only for its end instant. */
-  entry: Pick<SessionFeedEntry, "endsAt">;
-  roster: readonly SessionFeedGamer[];
+  /** The session's register, one chip each. */
+  register: readonly SessionFeedGamer[];
   attendance: AttendanceMarks;
 }) {
   const t = useTranslations("gedu.sessionFeed");
 
-  // One chip per member this session expected — the same list the register
-  // draws its rows from, and just as here, the full roster goes on travelling
-  // untouched to everything that stores marks.
-  const expected = roster.filter((gamer) => isExpectedOnEntry(entry, gamer));
-
-  if (expected.length === 0) return null;
+  if (register.length === 0) return null;
 
   return (
     // Named list: the label is what a screen reader announces in place of the
@@ -57,7 +44,7 @@ export function AttendanceSummary({
       aria-label={t("attendanceLegend")}
       className="flex flex-wrap gap-1.5"
     >
-      {expected.map((gamer) => {
+      {register.map((gamer) => {
         const mark = attendance[gamer.id];
         // The colours are the shared mark tones — the same map the family's
         // own chip reads, so "present is a small positive and absent is

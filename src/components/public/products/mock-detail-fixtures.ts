@@ -13,13 +13,13 @@ import { SUPPORTED_CURRENCIES } from "@/lib/constants/currency";
 import { holidayBreakRows, type HolidayBreak } from "@/lib/holiday-breaks";
 import type { ProductDetailRow } from "@/services/products/products.service";
 import type {
-  ParticipationCounts,
-} from "@/services/participations/participations.service";
+  SeatCounts,
+} from "@/services/enrollments/enrollments.service";
 import type { RegistrationState } from "./derive-registration-state";
 import type { ProductTag } from "./product-tag";
 import type {
   AuthState,
-  MyParticipationState,
+  MySignupState,
   SignupParticipantChoice,
 } from "./signup-panel-view";
 import type {
@@ -150,7 +150,7 @@ interface ScenarioBase {
    * exists to show the lockout on a self seat. Only meaningful when the
    * audience includes parents.
    */
-  selfSignupState?: MyParticipationState;
+  selfSignupState?: MySignupState;
   /**
    * Online municipality club: delivered online with a municipality-typed location
    * (no school site), so the card/detail render the "online — {city}" location
@@ -1029,7 +1029,7 @@ function shiftDateOnly(date: string | null, days: number): string | null {
 export function buildBrowseCounts(
   slug: PreviewScenario,
   productId: string,
-): ParticipationCounts {
+): SeatCounts {
   const config = SCENARIOS[slug];
   const isFullWaitlist =
     !("opensInMs" in config) && config.state.kind === "full_waitlist";
@@ -1313,7 +1313,7 @@ function buildAuthState(
   const hasGamers = config.auth === "signed-in-with-gamers";
   // The middle child already participates — on a full product with a waitlist
   // they hold a waitlist spot; otherwise they hold a seat.
-  const childState: MyParticipationState =
+  const childState: MySignupState =
     state.kind === "full_waitlist" ? "waitlisted" : "active";
   const outOfBandOnly = config.outOfBandRosterOnly === true;
   const gamerRows: SignupParticipantChoice[] =

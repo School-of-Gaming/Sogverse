@@ -9,6 +9,7 @@ import {
   it,
   vi,
 } from "vitest";
+import { membersPlacedAt } from "../../mocks/session-feed-members";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import enGedu from "@/../messages/en/gedu.json";
@@ -78,9 +79,9 @@ vi.mock("@/components/ui/rich-text-editor", () =>
 const FOUNDED = new Date("2020-01-01T00:00:00.000Z");
 
 const ROSTER: readonly SessionFeedGamer[] = [
-  { id: "d9d0f5a8-6f97-4b0a-9a51-01d5a25a0f1e", firstName: "Aino", inGroupSince: FOUNDED },
-  { id: "b1a3c6e4-7c1a-4a4e-9f2b-6c9d5f0f8a21", firstName: "Elias", inGroupSince: FOUNDED },
-  { id: "5f7b2c19-3f24-4e63-8d6a-2b0c7a9e4d55", firstName: "Venla", inGroupSince: FOUNDED },
+  { id: "d9d0f5a8-6f97-4b0a-9a51-01d5a25a0f1e", firstName: "Aino" },
+  { id: "b1a3c6e4-7c1a-4a4e-9f2b-6c9d5f0f8a21", firstName: "Elias" },
+  { id: "5f7b2c19-3f24-4e63-8d6a-2b0c7a9e4d55", firstName: "Venla" },
 ];
 
 const STARTS_AT = new Date("2026-03-16T14:30:00.000Z");
@@ -136,7 +137,7 @@ function Harness({
           <SessionFeed
             entries={[entry]}
             now={NOW}
-            roster={ROSTER}
+            members={membersPlacedAt(ROSTER, FOUNDED)}
             sourceTimeZone="Europe/Helsinki"
             editingEntryId={null}
             onEditEntry={() => {}}

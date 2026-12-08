@@ -63,7 +63,9 @@ vi.mock("@/providers", () => ({
 }));
 
 const NOW = new Date("2026-02-11T12:00:00.000Z");
-const PARTICIPATION_ID = "e0b5b0c3-7c8f-4b3e-9a11-5f2c6d7e8a90";
+/** The seat the card holds — what an answer to the guide is written against. */
+const SEAT_ID = "e0b5b0c3-7c8f-4b3e-9a11-5f2c6d7e8a90";
+const ENROLLMENT_ID = "4b8e2a17-93c6-4d0f-a215-7e6c9b3d1f08";
 /** Whoever is looking. The viewer half of every key written to the cookie. */
 const VIEWER_ID = "9c1f0f2e-3a4b-4c5d-8e9f-0a1b2c3d4e5f";
 
@@ -89,7 +91,8 @@ function enrollment(
   overrides: Partial<FamilyEnrollmentSummary> = {},
 ): FamilyEnrollmentSummary {
   return {
-    participationId: PARTICIPATION_ID,
+    id: ENROLLMENT_ID,
+    liveSeatId: SEAT_ID,
     productName: "Roblox Studio Club",
     productType: "consumer_club",
     topic: "roblox_studio",
@@ -207,7 +210,7 @@ describe("the prep guide in the Join's slot", () => {
    * itself a tick after hydration, which is the flash this replaces.
    */
   it("draws the locked Join from the first render when the prop says ready", () => {
-    renderCard({}, new Set([PARTICIPATION_ID]));
+    renderCard({}, new Set([SEAT_ID]));
 
     expect(screen.queryByText(TRIGGER)).toBeNull();
     expect(lockedJoin()).toBeTruthy();
@@ -223,7 +226,7 @@ describe("the prep guide in the Join's slot", () => {
     renderCard();
     sayReady();
 
-    expect(storedCookie()).toBe(`${VIEWER_ID}:${PARTICIPATION_ID}`);
+    expect(storedCookie()).toBe(`${VIEWER_ID}:${SEAT_ID}`);
   });
 
   /** A second card's answer joins the first rather than replacing it. */
@@ -233,11 +236,11 @@ describe("the prep guide in the Join's slot", () => {
     sayReady();
     cleanup();
 
-    renderCard({ participationId: other });
+    renderCard({ id: "8a1d2c3b-4e5f-4061-8a7b-9c0d1e2f3a4b", liveSeatId: other });
     sayReady();
 
     expect(storedCookie()).toBe(
-      `${VIEWER_ID}:${PARTICIPATION_ID},${VIEWER_ID}:${other}`,
+      `${VIEWER_ID}:${SEAT_ID},${VIEWER_ID}:${other}`,
     );
   });
 });
@@ -253,7 +256,7 @@ describe("a hybrid seat", () => {
     // sessions are joined in the room too, so the card says both.
     renderCard(
       { deliveryMode: "hybrid", siteName: "Kallion ala-aste" },
-      new Set([PARTICIPATION_ID]),
+      new Set([SEAT_ID]),
     );
     expect(lockedJoin()).toBeTruthy();
     expect(screen.getByText("Kallion ala-aste")).toBeTruthy();
@@ -284,7 +287,7 @@ describe("a remote seat not yet in a group", () => {
         nextSessionStart: new Date(NOW.getTime() + 120_000),
         nextSessionEnd: new Date(NOW.getTime() + 5_520_000),
       },
-      new Set([PARTICIPATION_ID]),
+      new Set([SEAT_ID]),
     );
 
     expect(lockedJoin()).toBeTruthy();
@@ -454,8 +457,8 @@ describe("the window the offer lives in", () => {
    * gedu, a new room and a new day wants. What must not come back with it is
    * the guide on a seat that was finished with, and nothing about this card
    * has to be careful for that to hold: the answer is written down against the
-   * **participation**, and a group move leaves the participation exactly where
-   * it was. So the reopened window finds the seat already answered and offers
+   * **seat**, and a group move ends one placement and starts the next on the
+   * same seat. So the reopened window finds the seat already answered and offers
    * nothing, in the Join's slot and under the footer sentence alike.
    */
   it("never re-asks a seat that has answered, even when a group move reopens the window", () => {
@@ -464,7 +467,7 @@ describe("the window the offer lives in", () => {
     // The reader's own answer, as the browser now holds it — which is exactly
     // what a page render parses back out of the cookie.
     const dismissed = topicPrepReadyFor(storedCookie(), VIEWER_ID);
-    expect([...dismissed]).toEqual([PARTICIPATION_ID]);
+    expect([...dismissed]).toEqual([SEAT_ID]);
     cleanup();
 
     // A fresh placement: the same seat, re-stamped, with a window running well

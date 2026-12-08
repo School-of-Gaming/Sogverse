@@ -5,8 +5,8 @@ import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import type {
-  ParticipationCounts,
-} from "@/services/participations/participations.service";
+  SeatCounts,
+} from "@/services/enrollments/enrollments.service";
 import type { ProductBrowseRow } from "@/types";
 import { filterProducts } from "./filter-products";
 import type { BrowseSurface } from "./browse-surface";
@@ -81,7 +81,7 @@ interface ProductBrowseResultsProps {
   /** Seat counts covering every section's products (any order). Built into a
    *  per-id map here so both browse hosts hand this component the raw query
    *  result, not a map. */
-  counts: ParticipationCounts[];
+  counts: SeatCounts[];
   /** Which page this is. It decides which filters the page offers — which
    *  rows are drawn, which params narrow the grid, and what lights Clear —
    *  and all three read that one decision, in `browse-surface.ts`, where the
@@ -136,7 +136,7 @@ export function ProductBrowseResults({
     withBrowseState(productHref?.(id) ?? ROUTES.shopProduct(id), searchParams);
 
   const countsByProduct = useMemo(() => {
-    const map = new Map<string, ParticipationCounts>();
+    const map = new Map<string, SeatCounts>();
     for (const c of counts) {
       map.set(c.productId, c);
     }

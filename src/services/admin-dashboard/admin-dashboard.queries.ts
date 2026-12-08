@@ -10,7 +10,7 @@ import { AdminDashboardService } from "./admin-dashboard.service";
  * The whole admin dashboard in one read, **seeded from the server render**.
  *
  * It is a perceptibly slow call by construction — four platform-wide
- * aggregates, one of them counting participations and groups across every live
+ * aggregates, one of them counting seats and groups across every live
  * product — and the answer to a slow call the page cannot render without is not
  * a better skeleton, it is to have made the call already. The route awaits it
  * server-side and hands the document in here, so the first paint is the finished

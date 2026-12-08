@@ -16,14 +16,14 @@ import { JoinVoiceButton } from "@/components/voice/JoinVoiceButton";
 import { GamerFlairDialog } from "@/components/member-flair";
 import {
   SessionFeed,
+  creationsMembers,
   entryOwesCreations,
-  isExpectedOnEntry,
   type CreationsObligation,
   type SessionSubstitutionRequestDraft,
   type SessionEntryDraft,
   type DatedSessionFeedEntry,
   type SessionFeedEntry,
-  type SessionFeedGamer,
+  type SessionFeedMembers,
   type SessionReportSendResult,
 } from "@/components/gedu/session-feed";
 import { ROUTES } from "@/lib/constants/routes";
@@ -262,8 +262,12 @@ interface GroupWorkspaceProps {
    * stopped.
    */
   feedNow: Date;
-  /** Attendance roster for the feed — same children as the group roster. */
-  feedRoster: readonly SessionFeedGamer[];
+  /**
+   * Who the feed is about: the group's members now — the same people as the
+   * rail's roster — and every placement period the group has had, which is
+   * what each session's register is placed from.
+   */
+  feedMembers: SessionFeedMembers;
   /**
    * Who on the roster may be photographed, keyed by roster id — or `null` on a
    * product that does not ask the photo consent, where every session editor's
@@ -536,7 +540,7 @@ export function GroupWorkspace({
   data,
   entries,
   feedNow,
-  feedRoster,
+  feedMembers,
   photoConsents,
   sourceTimeZone,
   materialUrl,
@@ -776,15 +780,15 @@ export function GroupWorkspace({
     finalEntry !== undefined &&
     finalEntry.kind === "past" &&
     finalEntry.owed &&
-    entryOwesCreations(finalEntry, feedRoster, creationsObligation);
+    entryOwesCreations(finalEntry, feedMembers, creationsObligation);
 
   /**
    * The session-level obligation itemized onto the rail's rows: who wears the
    * per-member creations marker.
    *
    * Derived here rather than row by row inside the card, because the itemization
-   * has to be measured over the same list the obligation itself is — the
-   * members the FINAL session expected, on the shared expectation test. A member
+   * has to be measured over the same list the obligation itself is — the FINAL
+   * session's register, narrowed to the members still in the group. A member
    * placed into the group after that session ended owes nothing, so a marker on
    * their row would be the rail asserting a debt the card beside it has already
    * said does not exist, on a session that does not even draw them.
@@ -800,15 +804,11 @@ export function GroupWorkspace({
       return new Set<string>();
     }
     return new Set(
-      feedRoster
-        .filter(
-          (gamer) =>
-            isExpectedOnEntry(finalEntry, gamer) &&
-            !creationsObligation.withCreations.has(gamer.id),
-        )
+      creationsMembers(finalEntry, feedMembers)
+        .filter((gamer) => !creationsObligation.withCreations.has(gamer.id))
         .map((gamer) => gamer.id),
     );
-  }, [creationsOwedNow, creationsObligation, finalEntry, feedRoster]);
+  }, [creationsOwedNow, creationsObligation, finalEntry, feedMembers]);
 
   /**
    * Where leaving a voice room lands — this workspace, always.
@@ -977,7 +977,7 @@ export function GroupWorkspace({
             <SessionFeed
               entries={entries}
               now={feedNow}
-              roster={feedRoster}
+              members={feedMembers}
               creations={creationsObligation}
               // The final session's block is a route into the same dialog the
               // rail's buttons open — one authoring surface, reached from
@@ -1364,9 +1364,9 @@ function GroupRailCard({
   memberFlair: RosterMemberFlair;
   /**
    * Who wears the per-row creations marker — already gated on the final
-   * session being owed at all, and already scoped to the members that session
-   * expected, so a row asks one membership question and cannot re-derive either
-   * half differently. Empty on every unflagged product, on an open-ended one,
+   * session being owed at all, and already scoped to the members on that
+   * session's register who are still in the group, so a row asks one
+   * membership question and cannot re-derive either half differently. Empty on every unflagged product, on an open-ended one,
    * on a flagged run whose last session has not finished yet, and on one that
    * is square.
    */

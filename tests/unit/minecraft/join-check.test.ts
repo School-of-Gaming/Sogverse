@@ -11,7 +11,8 @@ const NOW = new Date("2026-10-08T12:00:00Z");
 
 function seat(overrides: Partial<JoinCheckSeat> = {}): JoinCheckSeat {
   return {
-    status: "active",
+    startedAt: "2026-09-01T09:00:00Z",
+    endedAt: null,
     billingMode: "paid",
     startDate: "2026-09-01",
     endDate: null,
@@ -21,7 +22,7 @@ function seat(overrides: Partial<JoinCheckSeat> = {}): JoinCheckSeat {
 }
 
 describe("seatGrantsServerAccess", () => {
-  it("admits an active seat on an open-ended paid product", () => {
+  it("admits a live seat on an open-ended paid product", () => {
     expect(seatGrantsServerAccess(seat(), NOW)).toBe(true);
   });
 
@@ -35,12 +36,17 @@ describe("seatGrantsServerAccess", () => {
     ).toBe(false);
   });
 
-  it.each(["waitlisted", "ended"] as const)(
-    "refuses a %s seat",
-    (status) => {
-      expect(seatGrantsServerAccess(seat({ status }), NOW)).toBe(false);
-    },
-  );
+  it("refuses a seat that has ended", () => {
+    expect(
+      seatGrantsServerAccess(seat({ endedAt: "2026-10-01T09:00:00Z" }), NOW),
+    ).toBe(false);
+  });
+
+  it("refuses a seat that has not started yet", () => {
+    expect(
+      seatGrantsServerAccess(seat({ startedAt: "2026-10-08T12:00:01Z" }), NOW),
+    ).toBe(false);
+  });
 
   it("admits a seat whose product ends later", () => {
     expect(seatGrantsServerAccess(seat({ endDate: "2026-10-09" }), NOW)).toBe(true);

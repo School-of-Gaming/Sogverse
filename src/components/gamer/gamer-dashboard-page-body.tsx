@@ -163,7 +163,7 @@ export function GamerDashboardPageBody({
                   <div className="space-y-3">
                     {group.items.map((enrollment) => (
                       <EnrollmentCard
-                        key={enrollment.participationId}
+                        key={enrollment.id}
                         enrollment={enrollment}
                         prepDismissed={prepDismissed}
                         audience="gamer"

@@ -19,10 +19,11 @@ import { FamilyProductWorkspace } from "./FamilyProductWorkspace";
  * byte-identical pairs, which is six places for a change to be applied five
  * times.
  *
- * **The `[id]` is a PARTICIPATION id, not a product id.** The page is
+ * **The `[id]` is an ENROLLMENT id, not a product id.** The page is
  * participant-scoped: two siblings in one club get two pages, a parent holding
- * a seat of their own gets one more, and the participation row is the only
- * thing that names any of them.
+ * a seat of their own gets one more, and the enrollment is the only thing that
+ * names any of them. A seat id in its place — an older link's — is redirected
+ * to its enrollment's page by the server half.
  *
  * **The proxy needs nothing for these.** It gates by role-prefix scan, so
  * `/parent/**` is already behind the customer's session *and* the parent-PIN
@@ -51,7 +52,7 @@ function familyProductRoute(audience: SessionAudience) {
     params: Promise<{ id: string }>;
   }) {
     const { id } = await params;
-    return <FamilyProductWorkspace participationId={id} audience={audience} />;
+    return <FamilyProductWorkspace enrollmentId={id} audience={audience} />;
   };
 }
 

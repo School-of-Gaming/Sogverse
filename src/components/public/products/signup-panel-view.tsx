@@ -77,7 +77,7 @@ import { Heading } from "@sog/ui";
  *
  * The panel is deliberately id-agnostic about which is which. Everything that
  * makes a row work (selection, the identicon, the already-enrolled lockout) is
- * keyed on the id alone, and the participation-counts read is filtered on the
+ * keyed on the id alone, and the seat-counts read is filtered on the
  * customer and keyed on the participant column, so a parent's own seat lands
  * under their own id with no service change. `isSelf` exists only for the two
  * places the *wording* has to change, never for the mechanics.
@@ -91,7 +91,7 @@ export interface SignupParticipantChoice {
    * spot (`waitlisted`) on the product — the picker shows the row disabled and
    * labels its state in place instead of offering a second signup.
    */
-  signupState?: MyParticipationState | null;
+  signupState?: MySignupState | null;
   /**
    * When set, this child's age falls outside the product's own band — the row
    * is shown disabled and labels which side it fell out of, exactly as an
@@ -171,7 +171,7 @@ export type AuthState =
 /**
  * Per-gamer signup state on a product: the child already holds a seat
  * (`active`) or a waitlist spot (`waitlisted`). The detail page derives this
- * from `useParticipationCounts(...).myGamerStates` and threads it onto each
+ * from `useSeatCounts(...).myGamerStates` and threads it onto each
  * gamer in the `ready` auth state.
  *
  * Those two are the only states that lock a child out of the picker. A parent
@@ -179,7 +179,7 @@ export type AuthState =
  * when the payment lands — so an abandoned checkout leaves the child selectable
  * and the parent simply clicks Sign Up again.
  */
-export type MyParticipationState = "waitlisted" | "active";
+export type MySignupState = "waitlisted" | "active";
 
 /**
  * **The region lock, as this panel takes it.**
@@ -648,7 +648,7 @@ function FormOrAuth(props: FormOrAuthProps) {
       // already-joined picker row included, so a family that moves after buying
       // a seat is shown no acknowledgement of it here. Nothing about the seat is
       // touched: the product they own stays on their own dashboard, keyed by the
-      // participation, which is the surface for what a family already has. What
+      // enrollment, which is the surface for what a family already has. What
       // they lose is the ability to buy *further* seats until their location
       // matches again, which is the gate doing its job — it gates entrance, and
       // an enrolment is an entrance.

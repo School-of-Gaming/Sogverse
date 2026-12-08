@@ -67,8 +67,8 @@ vi.mock(
 const createMutate = vi.fn();
 const waitlistMutate = vi.fn();
 
-vi.mock("@/services/participations/participations.queries", () => ({
-  useCreateParticipation: () => ({ mutate: createMutate }),
+vi.mock("@/services/enrollments/enrollments.queries", () => ({
+  useCreateBooking: () => ({ mutate: createMutate }),
   useJoinWaitlist: () => ({ mutate: waitlistMutate }),
 }));
 

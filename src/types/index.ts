@@ -784,8 +784,11 @@ export type ChatChannelLockRow = Database["public"]["Tables"]["chat_channel_lock
 // importing these from `@/types`.
 export type {
   GroupGeduDetail,
-  GroupParticipationDetail,
+  GroupMemberDetail,
+  GroupPanelPerson,
+  GroupSeatDetail,
   GroupTraineeDetail,
+  GroupWaitlistEntryDetail,
   ProductGroupWithDetails,
   ProductGroupsSnapshot,
 } from "@/services/groups/groups.contracts";
@@ -845,17 +848,17 @@ export interface GeduAssignedProductRosterEntry {
    */
   participant_email: string | null;
   /**
-   * When this seat entered **this group** — not when it was taken on the
-   * product. A move between two groups of one product resets it, which is the
-   * whole claim the newcomer badge makes. Never null: a roster row is a seat
-   * in this group, and the schema holds a seat in a group to its stamp.
+   * When this seat's live placement in **this group** began — not when the
+   * seat was taken on the product. A move between two groups of one product
+   * starts a new placement, which is the whole claim the newcomer badge makes.
+   * Never null: a roster row is a member placed in this group now.
    *
    * Emitted unconditionally, on camps and events too. The timestamp is a
    * **fact**; whether to draw a badge from it is a **presentation** rule, and
    * that rule lives in one place (`showsNewcomerBadge`) rather than in four
    * RPCs.
    */
-  group_joined_at: string;
+  placed_at: string;
   /**
    * The staff-only note about this member **in this group**, and null when
    * nobody has written one — the absence of a row is what "no note" means

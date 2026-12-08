@@ -64,11 +64,11 @@ export const PROGRAMME_PRIVACY_SLUG = PROGRAMME_SLUGS.privacy;
 export const PROGRAMME_AGE_RANGE = { min: 13, max: 17 } as const;
 
 /**
- * The status an enrolment reports. A seat keeps `active` in storage after
- * its product has run its course — nothing flips it — so an active seat on a
- * completed product reports `completed`. A
- * waitlisted seat stays `waitlisted` whatever the product did: it never held a
- * place to complete. Filters on the reported value, never the stored one.
+ * The status an enrolment reports. A seat stays live after its product has run
+ * its course — nothing ends it — so a live seat (`active`) on a completed
+ * product reports `completed`. A waitlist entry stays `waitlisted` whatever the
+ * product did: it never held a place to complete. Filters on the reported
+ * value, never the stored kind.
  */
 export function reportedEnrolmentStatus(
   seatStatus: PartnerEnrolmentStatus,

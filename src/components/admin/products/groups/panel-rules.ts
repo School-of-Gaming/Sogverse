@@ -4,13 +4,13 @@ import {
   isSubscriptionShaped,
 } from "@/lib/constants/billing";
 import type { GamePlatform } from "@/lib/constants/game-platforms";
-import { isOccupyingStatus } from "@/lib/constants/participations";
 import type { EffectiveProductStatus } from "@/lib/products/effective-status";
+import type { AdminPlaceState } from "@/services/enrollments/enrollments.service";
+import type { GroupPanelPerson } from "@/services/groups/groups.contracts";
 import type { RobloxRenderMap } from "@/services/roblox/roblox.contracts";
 import { formatInTimeZone } from "date-fns-tz";
 import type {
   BillingMode,
-  GroupParticipationDetail,
   ProductGroupsSnapshot,
   ProductType,
 } from "@/types";
@@ -25,6 +25,11 @@ import type {
  * billed club, a subscribed member dragged onto the waitlist, which rows a
  * seat's menu offers) are decisions, not rendering, and a decision that only
  * exists inside a drag handler can't be tested without simulating a pointer.
+ *
+ * Every chip is one of two things: a SEAT (a group member or an inbox item) or
+ * a WAITLIST ENTRY. Its `chipId` is the seat's id or the entry's, and the
+ * subject read off the snapshot says which, so every action is handed the id
+ * of the kind it acts on.
  */
 
 // ---------------------------------------------------------------------------
@@ -35,23 +40,21 @@ import type {
 
 /** Payload attached by ParticipantChip's useDraggable. */
 export interface ChipDragData {
-  participationId: string;
+  /** The seat's id, or the waitlist entry's. */
+  chipId: string;
   firstName: string;
 }
 
 export function readChipDragData(value: unknown): ChipDragData | null {
   if (typeof value !== "object" || value === null) return null;
-  if (
-    !("participationId" in value) ||
-    typeof value.participationId !== "string"
-  ) {
+  if (!("chipId" in value) || typeof value.chipId !== "string") {
     return null;
   }
   if (!("firstName" in value) || typeof value.firstName !== "string") {
     return null;
   }
   return {
-    participationId: value.participationId,
+    chipId: value.chipId,
     firstName: value.firstName,
   };
 }
@@ -96,42 +99,45 @@ export type BlockedDropReason =
 export type DropOutcome =
   /** Nothing to do: dropped back where it started, or already there. */
   | { kind: "none" }
-  | { kind: "move"; toGroupId: string | null }
-  | { kind: "promote"; toGroupId: string | null }
-  | { kind: "demote" }
+  | { kind: "move"; seatId: string; toGroupId: string | null }
+  | { kind: "promote"; waitlistEntryId: string; toGroupId: string | null }
+  | { kind: "demote"; seatId: string }
   | { kind: "blocked"; reason: BlockedDropReason };
 
-/** The dragged participation's own facts, read off the panel's snapshot. */
-export interface DragSubject {
-  /** True when the chip currently sits on the waitlist. */
-  isWaitlisted: boolean;
-  /**
-   * Where an active chip sits now — a group id, or null for the unassigned
-   * inbox. Meaningless for a waitlisted chip, which has no group.
-   */
-  currentGroupId: string | null;
-  /**
-   * The participation has a live Stripe subscription behind it — carried by the
-   * groups snapshot, and the exact condition both `demote_to_waitlist` and
-   * `admin_remove_participation` refuse on. "Live" excludes a cancelled row:
-   * a dunning-dead subscription bills nothing and must not hold the seat.
-   */
-  hasLiveSubscription: boolean;
-  /**
-   * The participation carries a payment marker (a booking of a paid shape),
-   * i.e. money once arrived for this seat. Demotion preserves the marker, so a
-   * camper who paid and was later demoted still has one and promotes plainly;
-   * a family who joined the queue without paying never has one.
-   */
-  hasPaymentMarker: boolean;
-}
+/** The dragged chip's own facts, read off the panel's snapshot. */
+export type DragSubject =
+  | {
+      kind: "seat";
+      seatId: string;
+      /** The group the seat is placed in now, or null for the unassigned inbox. */
+      currentGroupId: string | null;
+      /**
+       * A live Stripe subscription stands behind the seat — carried by the
+       * groups snapshot, and the exact condition both `demote_to_waitlist` and
+       * `admin_remove_seat` refuse on. "Live" excludes a cancelled row: a
+       * dunning-dead subscription bills nothing and must not hold the seat.
+       */
+      hasLiveSubscription: boolean;
+    }
+  | {
+      kind: "waitlistEntry";
+      waitlistEntryId: string;
+      /**
+       * Money once arrived for this family's place (a booking of a paid shape).
+       * Demotion files the ended seat's booking on the entry, so a camper who
+       * paid and was later demoted still has one and promotes plainly; a family
+       * who joined the queue without paying never has one.
+       */
+      hasPaymentMarker: boolean;
+    };
 
 /**
- * Every draggable chip's facts, keyed by participation id, read in one pass
- * over the snapshot the panel already has. Both money questions a drop can ask
- * — the live subscription behind a seat, and whether money ever arrived for it
- * — are fields on the participation object, so a drag is decided from the same
- * document that drew the chip and no second query can disagree with it.
+ * Every draggable chip's facts, keyed by chip id, read in one pass over the
+ * snapshot the panel already has. Both money questions a drop can ask — the
+ * live subscription behind a seat, and whether money ever arrived for a
+ * waitlist entry — are fields on the snapshot's items, so a drag is decided
+ * from the same document that drew the chip and no second query can disagree
+ * with it.
  *
  * A chip that is not in the map cannot be reasoned about, and the panel refuses
  * the drop rather than guessing; every chip it renders comes from this snapshot,
@@ -143,29 +149,28 @@ export function dragSubjectsFrom(
   const subjects = new Map<string, DragSubject>();
   if (!snapshot) return subjects;
 
-  const add = (
-    participation: ProductGroupsSnapshot["unassigned"][number],
-    placement: { isWaitlisted: boolean; currentGroupId: string | null },
+  const addSeat = (
+    seat: ProductGroupsSnapshot["unassigned"][number],
+    currentGroupId: string | null,
   ) => {
-    subjects.set(participation.id, {
-      ...placement,
-      hasLiveSubscription: participation.has_live_subscription,
-      hasPaymentMarker: participation.has_payment_marker,
+    subjects.set(seat.seat_id, {
+      kind: "seat",
+      seatId: seat.seat_id,
+      currentGroupId,
+      hasLiveSubscription: seat.has_live_subscription,
     });
   };
 
   for (const group of snapshot.groups) {
-    for (const p of group.participations) {
-      add(p, { isWaitlisted: false, currentGroupId: group.id });
-    }
+    for (const member of group.members) addSeat(member, group.id);
   }
-  for (const p of snapshot.unassigned) {
-    add(p, { isWaitlisted: false, currentGroupId: null });
-  }
-  // A waitlisted row has no group; currentGroupId is meaningless for it and
-  // resolveDrop never reads it on that branch.
-  for (const p of snapshot.waitlist) {
-    add(p, { isWaitlisted: true, currentGroupId: null });
+  for (const seat of snapshot.unassigned) addSeat(seat, null);
+  for (const entry of snapshot.waitlist) {
+    subjects.set(entry.waitlist_entry_id, {
+      kind: "waitlistEntry",
+      waitlistEntryId: entry.waitlist_entry_id,
+      hasPaymentMarker: entry.has_payment_marker,
+    });
   }
 
   return subjects;
@@ -176,38 +181,40 @@ export function dragSubjectsFrom(
  * the mutation, so a blocked drop writes nothing at all — the panel shows the
  * dialog and the snapshot is left exactly as it was.
  *
- * The demote refusal keys on the participation's own live subscription, which
- * is the same condition the database refuses on, so the dialog and the RPC
- * always agree. The promote refusal — a never-paid waitlister — keys on the
- * product being subscription-shaped, not on it merely costing money: a one-off
- * paid camp or event is handled out of band and the admin's drag is trusted
- * there. It also asks for the payment marker, because demotion preserves it, so
- * a camper who genuinely paid and was later demoted promotes back plainly
- * rather than being trapped on the queue forever.
+ * The demote refusal keys on the seat's own live subscription, which is the
+ * same condition the database refuses on, so the dialog and the RPC always
+ * agree. The promote refusal — a never-paid waitlister — keys on the product
+ * being subscription-shaped, not on it merely costing money: a one-off paid
+ * camp or event is handled out of band and the admin's drag is trusted there.
+ * It also asks for the payment marker, because demotion preserves it, so a
+ * camper who genuinely paid and was later demoted promotes back plainly rather
+ * than being trapped on the queue forever.
  */
 export function resolveDrop(
   drop: DropData,
   subject: DragSubject,
   subscriptionShaped: boolean,
 ): DropOutcome {
-  switch (drop.kind) {
-    case "waitlist":
-      if (subject.isWaitlisted) return { kind: "none" };
-      if (subject.hasLiveSubscription) {
-        return { kind: "blocked", reason: "liveSubscription" };
-      }
-      return { kind: "demote" };
-
-    case "move":
-      if (subject.isWaitlisted) {
-        if (subscriptionShaped && !subject.hasPaymentMarker) {
-          return { kind: "blocked", reason: "unpaidPromote" };
-        }
-        return { kind: "promote", toGroupId: drop.toGroupId };
-      }
-      if (subject.currentGroupId === drop.toGroupId) return { kind: "none" };
-      return { kind: "move", toGroupId: drop.toGroupId };
+  if (subject.kind === "waitlistEntry") {
+    if (drop.kind === "waitlist") return { kind: "none" };
+    if (subscriptionShaped && !subject.hasPaymentMarker) {
+      return { kind: "blocked", reason: "unpaidPromote" };
+    }
+    return {
+      kind: "promote",
+      waitlistEntryId: subject.waitlistEntryId,
+      toGroupId: drop.toGroupId,
+    };
   }
+
+  if (drop.kind === "waitlist") {
+    if (subject.hasLiveSubscription) {
+      return { kind: "blocked", reason: "liveSubscription" };
+    }
+    return { kind: "demote", seatId: subject.seatId };
+  }
+  if (subject.currentGroupId === drop.toGroupId) return { kind: "none" };
+  return { kind: "move", seatId: subject.seatId, toGroupId: drop.toGroupId };
 }
 
 // ---------------------------------------------------------------------------
@@ -250,30 +257,32 @@ export interface SeatMenuItem {
  * cannot disagree about a seat. A live subscription is what makes removal
  * impossible and the paid switch possible: removal ends the seat and marks its
  * family_subscriptions row cancelled, so a live subscription would go on
- * billing a family the database says has left — and
- * `admin_remove_participation` refuses exactly this, whatever the product type.
+ * billing a family the database says has left — and `admin_remove_seat`
+ * refuses exactly this, whatever the product type.
  *
- * A waitlisted row offers removal alone. It holds no seat to move, and the
- * paid switch serves active seats only, so a waitlisted row with a live
- * subscription (a webhook race) is shown its removal disabled and nothing else.
+ * A waitlist entry offers removal alone, always pressable: it holds no seat to
+ * move, and no subscription stands behind a place in line.
  *
- * The move is offered on every active seat with no subscription behind it,
- * whatever the product charges: a paid camp's seat was paid for once, and only
- * the seat moves — a difference in price is the admin's to settle in Stripe.
+ * The move is offered on every seat with no subscription behind it, whatever
+ * the product charges: a paid camp's seat was paid for once, and only the seat
+ * moves — a difference in price is the admin's to settle in Stripe.
  */
 export function seatMenuItems(subject: DragSubject): SeatMenuItem[] {
-  const removeItem: SeatMenuItem = {
-    action: "remove",
-    disabledReason: subject.hasLiveSubscription ? "subscriptionLive" : null,
-  };
-
-  if (subject.isWaitlisted) return [removeItem];
-
-  if (subject.hasLiveSubscription) {
-    return [{ action: "switchClub", disabledReason: null }, removeItem];
+  if (subject.kind === "waitlistEntry") {
+    return [{ action: "remove", disabledReason: null }];
   }
 
-  return [{ action: "move", disabledReason: null }, removeItem];
+  if (subject.hasLiveSubscription) {
+    return [
+      { action: "switchClub", disabledReason: null },
+      { action: "remove", disabledReason: "subscriptionLive" },
+    ];
+  }
+
+  return [
+    { action: "move", disabledReason: null },
+    { action: "remove", disabledReason: null },
+  ];
 }
 
 // ---------------------------------------------------------------------------
@@ -474,7 +483,7 @@ const NO_GAME_IDENTITY: ChipGameIdentity = {
 
 /**
  * Which identity one chip draws, decided by the product's platform rather than
- * by what the participation happens to carry. A child may hold both handles;
+ * by what the place happens to carry. A child may hold both handles;
  * the chip shows the one the product is about, and nothing at all when the
  * product is about neither.
  *
@@ -486,7 +495,7 @@ const NO_GAME_IDENTITY: ChipGameIdentity = {
  * whichever stranger owns it beside a child's.
  */
 export function chipGameIdentity(
-  participation: GroupParticipationDetail,
+  person: GroupPanelPerson,
   platform: GamePlatform | null,
   renders: RobloxRenderMap | undefined,
 ): ChipGameIdentity {
@@ -495,17 +504,17 @@ export function chipGameIdentity(
   if (platform === "minecraft") {
     return {
       gamePlatform: "minecraft",
-      gameUsername: participation.participant_minecraft_username,
-      gameExternalId: participation.participant_minecraft_uuid,
+      gameUsername: person.participant_minecraft_username,
+      gameExternalId: person.participant_minecraft_uuid,
       // Omitted on purpose — see the type's note.
       gameAvatarUrl: undefined,
     };
   }
 
-  const robloxUserId = participation.participant_roblox_user_id;
+  const robloxUserId = person.participant_roblox_user_id;
   return {
     gamePlatform: "roblox",
-    gameUsername: participation.participant_roblox_username,
+    gameUsername: person.participant_roblox_username,
     gameExternalId: robloxUserId,
     gameAvatarUrl:
       robloxUserId === null ? null : (renders?.[String(robloxUserId)] ?? null),
@@ -532,13 +541,13 @@ export function robloxIdsFrom(
   if (platform !== "roblox" || !snapshot) return [];
 
   const ids: number[] = [];
-  const add = (p: GroupParticipationDetail) => {
+  const add = (p: GroupPanelPerson) => {
     if (p.participant_roblox_user_id !== null) {
       ids.push(p.participant_roblox_user_id);
     }
   };
 
-  for (const group of snapshot.groups) group.participations.forEach(add);
+  for (const group of snapshot.groups) group.members.forEach(add);
   snapshot.unassigned.forEach(add);
   snapshot.waitlist.forEach(add);
 
@@ -603,11 +612,11 @@ export interface SwitchTargetSource {
 }
 
 /**
- * Every active seat the target holds — grouped and unassigned alike — against
- * its own cap, or null where there is no cap or no snapshot yet.
+ * Every seat the target holds now — placed and unassigned alike — against its
+ * own cap, or null where there is no cap or no snapshot yet.
  *
  * The waitlist is not counted, because a queued family holds no seat; the
- * snapshot's two active arms are exactly what a cap is about. An uncapped club
+ * snapshot's two seat arms are exactly what a cap is about. An uncapped club
  * states nothing at all: "12 of ∞" is not a fact anyone needs.
  */
 export function switchTargetSeats(
@@ -618,7 +627,7 @@ export function switchTargetSeats(
   if (snapshot === undefined) return { taken: null, capacity: seatCount };
   return {
     taken:
-      snapshot.groups.reduce((sum, g) => sum + g.participations.length, 0) +
+      snapshot.groups.reduce((sum, g) => sum + g.members.length, 0) +
       snapshot.unassigned.length,
     capacity: seatCount,
   };
@@ -810,26 +819,26 @@ export function moveAudienceBlock(
   return candidate.for_gamers ? null : "parentsOnly";
 }
 
-/** What the held-place derivation reads off one of the gamer's participations. */
+/** What the held-place derivation reads off one of the gamer's places. */
 export interface HeldPlaceRow {
-  status: string;
-  product: { id: string } | null;
+  state: AdminPlaceState;
+  product: { id: string };
 }
 
 /**
- * The products the gamer already holds a place on, in the sense the unique
- * index means it: one row per (product, participant) covering
- * `OCCUPYING_STATUSES`. An ended seat leaves the pair free and is ignored.
+ * The products the gamer already holds a place on, in the sense the move's
+ * `already_on_target` refusal means it: a seat that holds its place, or a
+ * waitlist entry. An enrollment whose seats have all ended leaves the gamer
+ * free — a new seat joins it — and is ignored.
  *
  * The switch picker draws these clubs disabled, so an admin never reaches the
  * second stage on a club the move is bound to refuse. The route's refusal stays
- * the backstop: this is a snapshot, and the index is the truth.
+ * the backstop: this is a snapshot, and the database is the truth.
  */
 export function heldProductIds(rows: readonly HeldPlaceRow[]): Set<string> {
   const held = new Set<string>();
   for (const row of rows) {
-    if (row.product === null) continue;
-    if (isOccupyingStatus(row.status)) held.add(row.product.id);
+    if (row.state !== "ended") held.add(row.product.id);
   }
   return held;
 }

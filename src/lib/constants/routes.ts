@@ -162,7 +162,9 @@ function familyEnrollmentSegment(
  * Only an enrollment that has been **placed** has a page behind this URL. A
  * waitlist place and an unplaced seat have no group, so they have no feed and
  * nothing to render; both render no link at all rather than one landing on a
- * not-found card.
+ * not-found card. A link naming one of the enrollment's seat ids instead — an
+ * older email's — still lands: the route resolves it to the enrollment and
+ * redirects there.
  */
 function familyEnrollmentHref(
   root: "/parent" | "/gamer",

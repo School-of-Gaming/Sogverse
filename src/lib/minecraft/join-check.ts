@@ -1,5 +1,6 @@
 import { formatInTimeZone } from "date-fns-tz";
-import type { BillingMode, ParticipationStatus, ProductType } from "@/types";
+import { isLiveSeat } from "@/lib/constants/enrollments";
+import type { BillingMode, ProductType } from "@/types";
 
 /**
  * The join check's answer, and the one rule that decides it.
@@ -44,7 +45,10 @@ export interface JoinCheckResponse {
 
 /** One seat a linked gamer holds, with what the predicate needs to judge it. */
 export interface JoinCheckSeat {
-  status: ParticipationStatus;
+  /** When the seat began. */
+  startedAt: string;
+  /** When the seat ended, or null while it has not. */
+  endedAt: string | null;
   billingMode: BillingMode;
   /** `YYYY-MM-DD`, product-local. */
   startDate: string;
@@ -58,7 +62,7 @@ export interface JoinCheckSeat {
  * Whether this seat lets its gamer's Minecraft account onto the servers at `now`.
  *
  * The whole access rule lives here, so a change to it is a change to this
- * function alone. A seat qualifies when it is active, on a product the family
+ * function alone. A seat qualifies when it is live now, on a product the family
  * pays for, and today in the product's own zone falls within the product's
  * dates, both ends included; an open-ended club has no last day. One rule for
  * every product type, and deliberately no more than that (the organiser's
@@ -68,18 +72,19 @@ export interface JoinCheckSeat {
  *   times, and this gate only answers whether the account may play at all;
  * - a cancelled subscription's paid-up remainder, a payment Stripe is still
  *   retrying and a comped trial visit are all in, because each of them leaves
- *   the seat active until Stripe ends the subscription.
- * The loader fetches only `active` seats, so admitting another status means
- * widening its read too.
+ *   the seat live until Stripe ends the subscription.
+ * The loader fetches only seats that have not ended, so admitting an ended one
+ * means widening its read too.
  */
 export function seatGrantsServerAccess(seat: JoinCheckSeat, now: Date): boolean {
-  if (seat.status !== "active" || seat.billingMode !== "paid") return false;
+  if (!isLiveSeat(seat.startedAt, seat.endedAt, now)) return false;
+  if (seat.billingMode !== "paid") return false;
   const today = formatInTimeZone(now, seat.timezone, "yyyy-MM-dd");
   if (today < seat.startDate) return false;
   return seat.endDate === null || today <= seat.endDate;
 }
 
-/** A linked gamer and their active seats, as the loader gathered them. */
+/** A linked gamer and their seats that have not ended, as the loader gathered them. */
 export interface LinkedGamer {
   firstName: string;
   minecraftUsername: string | null;

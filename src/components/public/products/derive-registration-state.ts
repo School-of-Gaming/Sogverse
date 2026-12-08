@@ -25,10 +25,10 @@ import type { ScheduleSlots } from "@/lib/products/format-product-schedule";
 //                     duration_minutes, read in product.timezone). An event
 //                     with no slot falls back to the camp rule.
 //   full_waitlist ← seat_count IS NOT NULL
-//                   AND participations_count >= seat_count
+//                   AND held_seats >= seat_count
 //                   AND waitlist_enabled
 //   full_closed   ← seat_count IS NOT NULL
-//                   AND participations_count >= seat_count
+//                   AND held_seats >= seat_count
 //                   AND NOT waitlist_enabled
 //   open          ← otherwise
 //
@@ -93,7 +93,7 @@ export interface SeatAvailability {
   seatCount: number | null;
   /**
    * Seats still open, floored at zero. `null` exactly when `seatCount` is.
-   * Live: derived from the product's real active-participation count.
+   * Live: derived from the product's real count of held seats.
    */
   seatsLeft: number | null;
   waitlistEnabled: boolean;
@@ -150,7 +150,7 @@ export type RegistrationStateInputs = Pick<
 export interface DeriveRegistrationStateArgs {
   product: RegistrationStateInputs;
   now: Date;
-  /** Pass 0 until participations is wired up. */
+  /** The seats that hold their place on the product. */
   participationsCount: number;
 }
 
@@ -181,7 +181,7 @@ function eventEndInstant(product: RegistrationStateInputs): Date {
 }
 
 /**
- * The seat trio, read straight off the row and the live participation count.
+ * The seat trio, read straight off the row and the live count of held seats.
  * One helper rather than two copies because the signup-able states have to
  * agree exactly — the panel's whole no-shift guarantee rests on the bar being
  * identical either side of the pre-open → open swap.
