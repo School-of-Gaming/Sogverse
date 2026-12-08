@@ -962,12 +962,12 @@ describe("gamer creations", () => {
       });
 
       it("leaves an unmarked member to the register, which holds the session", async () => {
-        // With the mark cleared the session is still owed — but by the
-        // register, which is short a mark, and not by this condition. Turning
-        // the flag off proves which: the count does not move. What the
-        // creations condition alone answers for an unmarked member cannot show
-        // through the count, because the register always fires for them too;
-        // what this pins is that requiring the present mark opens no hole.
+        // Whenever an expected member is unmarked, the register condition
+        // holds the session owed on its own — so requiring the present mark
+        // opens no hole, and the count and the card cannot visibly disagree
+        // here whatever the creations condition answers. The count is per
+        // session and capped at 1, so it cannot say which condition fired;
+        // the flag-off half only shows that the register alone suffices.
         await mark("");
         expect(await owedCount()).toBe(1);
 
