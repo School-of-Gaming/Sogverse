@@ -7,18 +7,18 @@ import {
   createTestProduct,
   deleteTestProducts,
   payForBooking,
-  eraseParticipations,
+  eraseEnrollments,
+  seatFixture,
+  waitlistEntryFixture,
 } from "./product-helpers";
 import { z } from "zod";
 import { getString, getNumber } from "../helpers/json";
-import {
-  confirmBookingRpcResult,
-  createBookingRpcResult,
-  joinWaitlistRpcResult,
-} from "@/services/participations/participations.contracts";
+import { confirmed, joined, kindOnly } from "./seat-rpc-results";
+
+const kindOf = (data: unknown) => kindOnly.parse(data).kind;
 
 /**
- * Concurrency + idempotency tests for the participations lifecycle.
+ * Concurrency + idempotency tests for the seat and waitlist writers.
  *
  * The whole point of this file is to verify that the gate lock on
  * products (the SELECT … FOR UPDATE at the top of every RPC)
@@ -69,9 +69,10 @@ describe("participations race + idempotency", () => {
   });
 
   afterEach(async () => {
-    // Wipe participations between tests but keep products around (cheaper
-    // than recreating). CASCADE handles family_subscriptions etc.
-    await eraseParticipations(admin, (q) =>
+    // Wipe seats and waitlist entries between tests but keep products around
+    // (cheaper than recreating). CASCADE handles family_subscriptions etc.
+    await admin.from("waitlist_entries").delete().in("product_id", ALL_TEST_PRODUCTS);
+    await eraseEnrollments(admin, (q) =>
       q.in("product_id", ALL_TEST_PRODUCTS),
     );
   });
@@ -117,14 +118,14 @@ describe("participations race + idempotency", () => {
         ]);
 
         const { data: rows } = await admin
-          .from("participations")
+          .from("seats")
           .select("id")
           .eq("product_id", PRODUCT_RACE_1SEAT);
         expect(rows?.length, `iteration ${i}: row count`).toBe(1);
 
         // Reset for the next iteration so we always start from a clean
         // 0/1 seat state.
-        await eraseParticipations(admin, (q) =>
+        await eraseEnrollments(admin, (q) =>
           q.eq("product_id", PRODUCT_RACE_1SEAT),
         );
       }
@@ -141,10 +142,10 @@ describe("participations race + idempotency", () => {
         p_currency: "eur",
       });
       expect(pending.error).toBeNull();
-      expect(createBookingRpcResult.parse(pending.data).kind).toBe("pending");
+      expect(kindOf(pending.data)).toBe("pending");
 
       const { data: rows } = await admin
-        .from("participations")
+        .from("seats")
         .select("id")
         .eq("product_id", PRODUCT_RACE_1SEAT);
       expect(rows ?? []).toEqual([]);
@@ -161,25 +162,26 @@ describe("participations race + idempotency", () => {
         p_currency: "eur",
       });
       // Covers the 'full' kind of the same contract schema (no id).
-      expect(createBookingRpcResult.parse(second.data).kind).toBe("full");
+      expect(kindOf(second.data)).toBe("full");
     });
 
-    it.each(["active", "waitlisted"] as const)(
-      "refuses a signup when the gamer already holds a %s row",
-      async (status) => {
-        // These two are exactly the statuses `confirm_booking`
-        // conflicts on, and the two lists have to stay identical: a status this
-        // gate lets through but the confirmation refuses would take a parent's
-        // money and then hand them nothing.
-        const { error: seedErr } = await admin.from("participations").insert({
-          product_id: PRODUCT_RACE_1SEAT,
-          participant_id: TEST_IDS.GAMER,
-          customer_id: TEST_IDS.CUSTOMER,
-          status,
-          waitlisted_at:
-            status === "waitlisted" ? "2020-01-01T00:00:00Z" : null,
-        });
-        expect(seedErr).toBeNull();
+    it.each([
+      ["a seat", "holds a seat"],
+      ["a waitlist entry", "waitlist"],
+    ] as const)(
+      "refuses a signup when the gamer already has %s on the product",
+      async (what, message) => {
+        // These two are exactly what `confirm_booking` conflicts on, and the
+        // two have to stay identical: a state this gate lets through but the
+        // confirmation refuses would take a parent's money and then hand them
+        // nothing.
+        const held = {
+          productId: PRODUCT_RACE_1SEAT,
+          participantId: TEST_IDS.GAMER,
+          customerId: TEST_IDS.CUSTOMER,
+        };
+        if (what === "a seat") await seatFixture(admin, held);
+        else await waitlistEntryFixture(admin, held);
 
         const again = await admin.rpc("create_booking", {
           p_product_id: PRODUCT_RACE_1SEAT,
@@ -190,7 +192,7 @@ describe("participations race + idempotency", () => {
         });
         // 23505 is what the checkout route maps to a 409.
         expect(again.error?.code).toBe("23505");
-        expect(again.error?.message).toContain(status);
+        expect(again.error?.message).toContain(message);
       },
     );
   });
@@ -207,20 +209,19 @@ describe("participations race + idempotency", () => {
       });
     });
 
-    it("creates an active row and records the session that bought it", async () => {
+    it("starts a seat and records the session that bought it", async () => {
       const result = await payForBooking(admin, PRODUCT_CONFIRM, TEST_IDS.GAMER, TEST_IDS.CUSTOMER, "cs_confirm_1");
-      const body = confirmBookingRpcResult.parse(result.data);
-      if (body.kind !== "settled" || !body.participation_id) {
+      const body = confirmed.parse(result.data);
+      if (body.kind !== "settled" || !body.seat_id) {
         throw new Error("expected a settled seat");
       }
-      const participationId = body.participation_id;
 
       const { data: row } = await admin
-        .from("participations")
-        .select("status, customer_id, booking:bookings(stripe_checkout_session_id)")
-        .eq("id", participationId)
+        .from("seats")
+        .select("ended_at, customer_id, booking:bookings(stripe_checkout_session_id)")
+        .eq("id", body.seat_id)
         .single();
-      expect(row?.status).toBe("active");
+      expect(row?.ended_at).toBeNull();
       expect(row?.customer_id).toBe(TEST_IDS.CUSTOMER);
       expect(row?.booking?.stripe_checkout_session_id).toBe("cs_confirm_1");
     });
@@ -234,19 +235,19 @@ describe("participations race + idempotency", () => {
       const first = await payForBooking(admin, PRODUCT_CONFIRM, TEST_IDS.GAMER, TEST_IDS.CUSTOMER, "cs_replay_1");
       const second = await payForBooking(admin, PRODUCT_CONFIRM, TEST_IDS.GAMER, TEST_IDS.CUSTOMER, "cs_replay_1");
 
-      const a = confirmBookingRpcResult.parse(first.data);
-      const b = confirmBookingRpcResult.parse(second.data);
+      const a = confirmed.parse(first.data);
+      const b = confirmed.parse(second.data);
       expect(a.kind).toBe("settled");
       expect(b.kind).toBe("settled");
-      expect(b.kind === "settled" && b.participation_id).toBe(
-        a.kind === "settled" && a.participation_id,
+      expect(b.kind === "settled" && b.seat_id).toBe(
+        a.kind === "settled" && a.seat_id,
       );
       expect(
         z.object({ idempotent: z.boolean() }).parse(second.data).idempotent,
       ).toBe(true);
 
       const { data: rows } = await admin
-        .from("participations")
+        .from("seats")
         .select("id")
         .eq("product_id", PRODUCT_CONFIRM)
         .eq("participant_id", TEST_IDS.GAMER);
@@ -260,20 +261,20 @@ describe("participations race + idempotency", () => {
       // webhook records the charge and cancels the second subscription instead
       // of looping on Stripe retries.
       const first = await payForBooking(admin, PRODUCT_CONFIRM, TEST_IDS.GAMER, TEST_IDS.CUSTOMER, "cs_dup_first");
-      const firstBody = confirmBookingRpcResult.parse(first.data);
+      const firstBody = confirmed.parse(first.data);
 
       const second = await payForBooking(admin, PRODUCT_CONFIRM, TEST_IDS.GAMER, TEST_IDS.CUSTOMER, "cs_dup_second");
-      const secondBody = confirmBookingRpcResult.parse(second.data);
+      const secondBody = confirmed.parse(second.data);
 
       expect(secondBody.kind).toBe("duplicate_payment");
       expect(
         secondBody.kind === "duplicate_payment" &&
-          secondBody.existing_participation_id,
-      ).toBe(firstBody.kind === "settled" && firstBody.participation_id);
+          secondBody.existing_seat_id,
+      ).toBe(firstBody.kind === "settled" && firstBody.seat_id);
 
       // Still exactly one seat.
       const { data: rows } = await admin
-        .from("participations")
+        .from("seats")
         .select("id")
         .eq("product_id", PRODUCT_CONFIRM)
         .eq("participant_id", TEST_IDS.GAMER);
@@ -285,24 +286,19 @@ describe("participations race + idempotency", () => {
       // flight — there is no row to block them any more. The payment then lands
       // on a gamer who already holds a spot on the product, which is the same
       // "two claims, one seat" situation and gets the same answer.
-      const { data: waitlisted } = await admin
-        .from("participations")
-        .insert({
-          product_id: PRODUCT_CONFIRM,
-          participant_id: TEST_IDS.GAMER_2,
-          customer_id: TEST_IDS.CUSTOMER,
-          status: "waitlisted",
-          waitlisted_at: "2020-01-01T00:00:00Z",
-        })
-        .select("id")
-        .single();
+      const waitlisted = await waitlistEntryFixture(admin, {
+        productId: PRODUCT_CONFIRM,
+        participantId: TEST_IDS.GAMER_2,
+        customerId: TEST_IDS.CUSTOMER,
+        waitlistedAt: "2020-01-01T00:00:00Z",
+      });
 
       const result = await payForBooking(admin, PRODUCT_CONFIRM, TEST_IDS.GAMER_2, TEST_IDS.CUSTOMER, "cs_waitlist_clash");
-      const body = confirmBookingRpcResult.parse(result.data);
+      const body = confirmed.parse(result.data);
       expect(body.kind).toBe("duplicate_payment");
       expect(
-        body.kind === "duplicate_payment" && body.existing_participation_id,
-      ).toBe(waitlisted!.id);
+        body.kind === "duplicate_payment" && body.existing_waitlist_entry_id,
+      ).toBe(waitlisted);
     });
 
   });
@@ -338,10 +334,8 @@ describe("participations race + idempotency", () => {
       expect(a.error).toBeNull();
       expect(b.error).toBeNull();
 
-      // Parse both through the contract the waitlist route depends on
-      // (joinWaitlistRpcResult) so real RPC output guards the schema in CI.
-      const parsedA = joinWaitlistRpcResult.parse(a.data);
-      const parsedB = joinWaitlistRpcResult.parse(b.data);
+      const parsedA = joined.parse(a.data);
+      const parsedB = joined.parse(b.data);
 
       const positions = [
         parsedA.waitlist_position,
@@ -355,19 +349,19 @@ describe("participations race + idempotency", () => {
         p_product_id: PRODUCT_WAITLIST,
         p_participant_id: TEST_IDS.GAMER,
       });
-      const firstId = getString(first.data, "participation_id");
+      const firstId = getString(first.data, "waitlist_entry_id");
       const firstPos = getNumber(first.data, "waitlist_position");
 
       const second = await customer.rpc("join_product_waitlist", {
         p_product_id: PRODUCT_WAITLIST,
         p_participant_id: TEST_IDS.GAMER,
       });
-      expect(getString(second.data, "participation_id")).toBe(firstId);
+      expect(getString(second.data, "waitlist_entry_id")).toBe(firstId);
       expect(getNumber(second.data, "waitlist_position")).toBe(firstPos);
 
-      // And exactly one row exists.
+      // And exactly one entry exists.
       const { data: rows } = await admin
-        .from("participations")
+        .from("waitlist_entries")
         .select("id")
         .eq("product_id", PRODUCT_WAITLIST)
         .eq("participant_id", TEST_IDS.GAMER);
@@ -380,14 +374,14 @@ describe("participations race + idempotency", () => {
     // are both produced here, against the real RPC, parsed through the contract
     // the route parses with.
     it("reports idempotent=false only for the call that wrote the row", async () => {
-      // afterEach wipes participations, so this join is the first one on this
+      // afterEach wipes the waitlist, so this join is the first one on this
       // product in this test.
       const fresh = await customer.rpc("join_product_waitlist", {
         p_product_id: PRODUCT_WAITLIST,
         p_participant_id: TEST_IDS.GAMER,
       });
       expect(fresh.error).toBeNull();
-      const parsedFresh = joinWaitlistRpcResult.parse(fresh.data);
+      const parsedFresh = joined.parse(fresh.data);
       expect(parsedFresh.idempotent).toBe(false);
       expect(parsedFresh.status).toBe("waitlisted");
 
@@ -396,9 +390,9 @@ describe("participations race + idempotency", () => {
         p_participant_id: TEST_IDS.GAMER,
       });
       expect(replay.error).toBeNull();
-      const parsedReplay = joinWaitlistRpcResult.parse(replay.data);
+      const parsedReplay = joined.parse(replay.data);
       expect(parsedReplay.idempotent).toBe(true);
-      expect(parsedReplay.participation_id).toBe(parsedFresh.participation_id);
+      expect(parsedReplay.waitlist_entry_id).toBe(parsedFresh.waitlist_entry_id);
     });
   });
 
@@ -444,7 +438,7 @@ describe("participations race + idempotency", () => {
 
       // Sanity: only one row exists for the product.
       const { data: rows } = await admin
-        .from("participations")
+        .from("seats")
         .select("id")
         .eq("product_id", PRODUCT_FREE_CAP);
       expect(rows?.length).toBe(1);
@@ -479,7 +473,7 @@ describe("participations race + idempotency", () => {
     it("confirms an over-cap payment on a full product and writes the seat", async () => {
       // The one seat, taken.
       const filled = await payForBooking(admin, PRODUCT_PAID_CAP, TEST_IDS.GAMER, TEST_IDS.CUSTOMER, "cs_soft_cap_first");
-      expect(confirmBookingRpcResult.parse(filled.data).kind).toBe(
+      expect(kindOf(filled.data)).toBe(
         "settled",
       );
 
@@ -491,23 +485,23 @@ describe("participations race + idempotency", () => {
         p_purchase_shape: "subscription_monthly",
         p_currency: "eur",
       });
-      expect(createBookingRpcResult.parse(gate.data).kind).toBe("full");
+      expect(kindOf(gate.data)).toBe("full");
 
       // But someone who passed that gate earlier and has now paid gets their
       // seat regardless — this is the soft half, and it must stay true.
       const overCap = await payForBooking(admin, PRODUCT_PAID_CAP, TEST_IDS.GAMER_2, TEST_IDS.CUSTOMER, "cs_soft_cap_over");
       expect(overCap.error).toBeNull();
-      const parsed = confirmBookingRpcResult.parse(overCap.data);
-      if (parsed.kind !== "settled" || !parsed.participation_id) {
+      const parsed = confirmed.parse(overCap.data);
+      if (parsed.kind !== "settled" || !parsed.seat_id) {
         throw new Error("expected a settled seat");
       }
 
       const { data: row } = await admin
-        .from("participations")
-        .select("status")
-        .eq("id", parsed.participation_id)
+        .from("seats")
+        .select("ended_at")
+        .eq("id", parsed.seat_id)
         .single();
-      expect(row?.status).toBe("active");
+      expect(row?.ended_at).toBeNull();
 
       // The overfill is real and visible in the rollup the admin panel reads —
       // 2 seats taken against a cap of 1.

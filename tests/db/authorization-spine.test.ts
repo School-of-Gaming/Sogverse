@@ -261,10 +261,12 @@ const ROLE_GATED_RPCS: Record<string, RoleGatedRpc> = {
   // themselves. Past the admin guard, all-NULL arguments are refused with
   // `check_violation`.
   set_notification_preference: { permittedRoles: ["admin"] },
-  // Phase 3's new-RPC conversions. Past the admin guard, all-NULL arguments hit
-  // "no such product" / "no such participation" — an error, but not 42501.
+  // The admin comp-enroll and the two un-enrolls. Past the admin guard,
+  // all-NULL arguments hit "no such product" / "no such seat" / "no such
+  // waitlist entry" — an error, but not 42501.
   admin_enroll_participant: { permittedRoles: ["admin"] },
-  admin_remove_participation: { permittedRoles: ["admin"] },
+  admin_remove_seat: { permittedRoles: ["admin"] },
+  admin_remove_waitlist_entry: { permittedRoles: ["admin"] },
   // The database half of the admin club switch. Past the admin guard,
   // an all-NULL call hits "no such participation" — an error, but not 42501 —
   // so the positive half of the matrix is assertable here with no fixture,
@@ -879,13 +881,13 @@ const SELF_SCOPING: Record<string, { scopeTest: string; why: string }> = {
     scopeTest: "tests/db/waitlist-self-service.test.ts",
     why: "takes no argument at all: the set it answers with is defined by auth.uid() on the row's two owner columns, so rows ahead of the caller in a queue are counted but never returned",
   },
-  cancel_my_enrolment: {
-    scopeTest: "tests/db/cancel-my-enrolment.test.ts",
-    why: "both reads of the seat carry customer_id = auth.uid(), so another family's seat is answered not_found exactly like one that does not exist; the feedback row it writes names the caller as given_by, and the seat it ends or reports a subscription for is the one that read proved theirs. A gamer is never a seat's customer, so a gamer is refused the same way",
+  cancel_my_enrollment: {
+    scopeTest: "tests/db/cancel-my-enrollment.test.ts",
+    why: "both reads carry customer_id = auth.uid(): the enrollment is found only through a seat of it the caller pays for, so another family's enrollment is answered not_found exactly like one that does not exist, and the seat it ends or reports a subscription for is the one of that enrollment the caller holds now; the feedback row it writes names the caller as given_by. A gamer is never a seat's customer, so a gamer is refused the same way",
   },
   leave_my_waitlist_spot: {
     scopeTest: "tests/db/waitlist-self-service.test.ts",
-    why: "the only write here: both the lookup and the DELETE carry customer_id = auth.uid(), and a row belonging to someone else is answered identically to one that does not exist",
+    why: "the only write here: both the lookup and the DELETE of the waitlist entry carry customer_id = auth.uid(), and an entry belonging to someone else is answered identically to one that does not exist",
   },
   set_my_pin: {
     scopeTest: "tests/db/parent-pin.test.ts",
@@ -1105,15 +1107,21 @@ const PRIVILEGE_COLUMN_DENYLIST: readonly (readonly [string, string])[] = [
   ["gedu_profiles", "criminal_record_check_passed"],
   ["gedu_profiles", "criminal_record_check_at"],
   ["gedu_profiles", "criminal_record_check_by"],
-  // Enrollment state — a writable status is a free seat.
-  ["participations", "status"],
-  ["participations", "customer_id"],
-  ["participations", "participant_id"],
-  ["participations", "group_id"],
+  // Enrollment state — a writable period end, or a writable owner, is a free
+  // seat; a writable placement is a seat in a group nobody put it in.
+  ["enrollments", "participant_id"],
+  ["seats", "started_at"],
+  ["seats", "ended_at"],
+  ["seats", "customer_id"],
+  ["seats", "participant_id"],
+  ["seat_placements", "group_id"],
+  ["seat_placements", "ended_at"],
+  ["waitlist_entries", "waitlisted_at"],
+  ["waitlist_entries", "customer_id"],
   // The Checkout Session that paid for the seat: writable, it would let one
   // family point a seat at another family's payment — and it is what the paid
   // confirmation page and the webhook's own replay check both key on.
-  ["participations", "booking_id"],
+  ["seats", "booking_id"],
   // Money.
   ["payments", "amount_cents"],
   ["family_subscriptions", "status"],

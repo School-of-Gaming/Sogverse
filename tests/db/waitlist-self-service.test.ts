@@ -3,12 +3,15 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/database.types";
 import { createAdminTestClient, createAuthenticatedClient } from "./helpers";
 import { TEST_IDS, TEST_CREDENTIALS } from "./constants";
-import { createTestProduct, deleteTestProducts, eraseParticipations } from "./product-helpers";
 import {
-  joinWaitlistRpcResult,
-  leaveWaitlistRpcResult,
-  myWaitlistPositions,
-} from "@/services/participations/participations.contracts";
+  createTestProduct,
+  deleteTestProducts,
+  eraseEnrollments,
+  waitlistEntryFixture,
+} from "./product-helpers";
+import { myWaitlistPositions } from "@/services/participations/participations.contracts";
+import { joinedLine, leaveResult, promoted as promotedAnswer } from "./seat-rpc-results";
+
 
 /**
  * The parent/gamer side of the waitlist: the set-valued
@@ -79,7 +82,11 @@ describe("waitlist — self-service positions + leave", () => {
   });
 
   afterEach(async () => {
-    await eraseParticipations(admin, (q) =>
+    await admin
+      .from("waitlist_entries")
+      .delete()
+      .in("product_id", [PRODUCT_A, PRODUCT_B]);
+    await eraseEnrollments(admin, (q) =>
       q.in("product_id", [PRODUCT_A, PRODUCT_B]),
     );
   });
@@ -94,7 +101,24 @@ describe("waitlist — self-service positions + leave", () => {
       p_participant_id: gamerId,
     });
     expect(res.error).toBeNull();
-    return joinWaitlistRpcResult.parse(res.data).participation_id;
+    return joinedLine.parse(res.data).waitlist_entry_id;
+  }
+
+  async function leave(client: SupabaseClient<Database>, entryId: string) {
+    const res = await client.rpc("leave_my_waitlist_spot", {
+      p_waitlist_entry_id: entryId,
+    });
+    expect(res.error).toBeNull();
+    return leaveResult.parse(res.data);
+  }
+
+  async function entryExists(entryId: string) {
+    const { data } = await admin
+      .from("waitlist_entries")
+      .select("id")
+      .eq("id", entryId)
+      .maybeSingle();
+    return data !== null;
   }
 
   // -------------------------------------------------------------------------
@@ -132,9 +156,7 @@ describe("waitlist — self-service positions + leave", () => {
       expect(before.get(second)).toBe(2);
 
       // The position is recomputed live, not read from a stamped-at-join value.
-      await customer.rpc("leave_my_waitlist_spot", {
-        p_participation_id: first,
-      });
+      await leave(customer, first);
 
       const after = myWaitlistPositions.parse(
         (await customer.rpc("get_my_waitlist_positions")).data,
@@ -147,17 +169,12 @@ describe("waitlist — self-service positions + leave", () => {
     it("counts people ahead who belong to other families", async () => {
       // CUSTOMER_2's child joins first, so CUSTOMER's child is #2 — a rank the
       // caller's own RLS cannot see, which is why the function is DEFINER.
-      const { data: other } = await admin
-        .from("participations")
-        .insert({
-          product_id: PRODUCT_A,
-          participant_id: TEST_IDS.GAMER_2,
-          customer_id: TEST_IDS.CUSTOMER_2,
-          status: "waitlisted",
-          waitlisted_at: "2020-01-01T00:00:00Z",
-        })
-        .select("id")
-        .single();
+      const other = await waitlistEntryFixture(admin, {
+        productId: PRODUCT_A,
+        participantId: TEST_IDS.GAMER_2,
+        customerId: TEST_IDS.CUSTOMER_2,
+        waitlistedAt: "2020-01-01T00:00:00Z",
+      });
       const mine = await joinWaitlist(PRODUCT_A, TEST_IDS.GAMER);
 
       const rows = myWaitlistPositions.parse(
@@ -168,7 +185,7 @@ describe("waitlist — self-service positions + leave", () => {
       expect(rows).toHaveLength(1);
       expect(rows[0].participation_id).toBe(mine);
       expect(rows[0].waitlist_position).toBe(2);
-      expect(rows.some((r) => r.participation_id === other!.id)).toBe(false);
+      expect(rows.some((r) => r.participation_id === other)).toBe(false);
     });
 
     it("answers the gamer about their own spot and nobody else's", async () => {
@@ -201,9 +218,9 @@ describe("waitlist — self-service positions + leave", () => {
         ),
       ).toEqual([]);
 
-      // Only 'waitlisted' rows have a position; a promotion removes the card.
+      // Only an entry in line has a position; a promotion removes the card.
       await adminUser.rpc("promote_from_waitlist", {
-        p_participation_id: mine,
+        p_waitlist_entry_id: mine,
       });
       expect(
         myWaitlistPositions.parse(
@@ -218,22 +235,15 @@ describe("waitlist — self-service positions + leave", () => {
   // -------------------------------------------------------------------------
 
   describe("leave_my_waitlist_spot", () => {
-    it("deletes the purchasing parent's own waitlisted row", async () => {
+    it("deletes the purchasing parent's own waitlist entry", async () => {
       const mine = await joinWaitlist(PRODUCT_A, TEST_IDS.GAMER);
 
-      const res = await customer.rpc("leave_my_waitlist_spot", {
-        p_participation_id: mine,
+      expect(await leave(customer, mine)).toEqual({
+        kind: "left",
+        waitlist_entry_id: mine,
+        product_id: PRODUCT_A,
       });
-      expect(res.error).toBeNull();
-      const parsed = leaveWaitlistRpcResult.parse(res.data);
-      expect(parsed.kind).toBe("left");
-
-      const { data: row } = await admin
-        .from("participations")
-        .select("id")
-        .eq("id", mine)
-        .maybeSingle();
-      expect(row).toBeNull();
+      expect(await entryExists(mine)).toBe(false);
 
       // The seat-count rollup follows the delete, so the queue behind them
       // really does get shorter.
@@ -245,107 +255,57 @@ describe("waitlist — self-service positions + leave", () => {
       expect(counts?.waitlist_count).toBe(0);
     });
 
-    it("refuses another family's row, and says so the same way it says 'no such row'", async () => {
+    it("refuses another family's entry, and says so the same way it says 'no such entry'", async () => {
       const mine = await joinWaitlist(PRODUCT_A, TEST_IDS.GAMER);
 
-      const stranger = await customer2.rpc("leave_my_waitlist_spot", {
-        p_participation_id: mine,
-      });
-      expect(stranger.error).toBeNull();
-      expect(leaveWaitlistRpcResult.parse(stranger.data).kind).toBe(
-        "not_found",
-      );
-
-      const nonexistent = await customer2.rpc("leave_my_waitlist_spot", {
-        p_participation_id: "00000000-0000-0000-0000-0000000000ff",
-      });
+      expect((await leave(customer2, mine)).kind).toBe("not_found");
       // Identical answers: a prober learns nothing from which id they aim at.
-      expect(leaveWaitlistRpcResult.parse(nonexistent.data).kind).toBe(
-        "not_found",
-      );
+      expect(
+        (await leave(customer2, "00000000-0000-0000-0000-0000000000ff")).kind,
+      ).toBe("not_found");
 
-      const { data: row } = await admin
-        .from("participations")
-        .select("id")
-        .eq("id", mine)
-        .maybeSingle();
-      expect(row?.id).toBe(mine);
+      expect(await entryExists(mine)).toBe(true);
     });
 
     it("refuses the gamer their own spot — it is the parent's to give up", async () => {
       const mine = await joinWaitlist(PRODUCT_A, TEST_IDS.GAMER);
 
-      const res = await gamer.rpc("leave_my_waitlist_spot", {
-        p_participation_id: mine,
-      });
-      expect(res.error).toBeNull();
-      expect(leaveWaitlistRpcResult.parse(res.data).kind).toBe("not_found");
-
-      const { data: row } = await admin
-        .from("participations")
-        .select("id")
-        .eq("id", mine)
-        .maybeSingle();
-      expect(row?.id).toBe(mine);
+      expect((await leave(gamer, mine)).kind).toBe("not_found");
+      expect(await entryExists(mine)).toBe(true);
     });
 
-    it("noops on a row that has already been promoted, without deleting the seat", async () => {
+    it("cannot touch the seat a promotion started from the entry", async () => {
       const mine = await joinWaitlist(PRODUCT_A, TEST_IDS.GAMER);
-      await adminUser.rpc("promote_from_waitlist", {
-        p_participation_id: mine,
+      const promoted = await adminUser.rpc("promote_from_waitlist", {
+        p_waitlist_entry_id: mine,
       });
+      const seatId = promotedAnswer.parse(promoted.data).seat_id;
 
-      const res = await customer.rpc("leave_my_waitlist_spot", {
-        p_participation_id: mine,
-      });
-      expect(res.error).toBeNull();
-      const parsed = leaveWaitlistRpcResult.parse(res.data);
-      expect(parsed.kind).toBe("noop");
-      if (parsed.kind === "noop") expect(parsed.status).toBe("active");
-
-      // The seat the family now holds survives — the confirm dialog was about
-      // a waitlist spot, not about cancelling an enrollment.
-      const { data: row } = await admin
-        .from("participations")
-        .select("status")
-        .eq("id", mine)
-        .maybeSingle();
-      expect(row?.status).toBe("active");
+      // The entry left the line with the promotion, so there is nothing left
+      // to leave — and the seat the family now holds is a different row the
+      // leave never names.
+      expect((await leave(customer, mine)).kind).toBe("not_found");
+      const { data: seat } = await admin
+        .from("seats")
+        .select("ended_at")
+        .eq("id", seatId)
+        .single();
+      expect(seat?.ended_at).toBeNull();
     });
 
     it("is idempotent — leaving twice reports not_found the second time", async () => {
       const mine = await joinWaitlist(PRODUCT_A, TEST_IDS.GAMER);
 
-      expect(
-        leaveWaitlistRpcResult.parse(
-          (
-            await customer.rpc("leave_my_waitlist_spot", {
-              p_participation_id: mine,
-            })
-          ).data,
-        ).kind,
-      ).toBe("left");
-
-      expect(
-        leaveWaitlistRpcResult.parse(
-          (
-            await customer.rpc("leave_my_waitlist_spot", {
-              p_participation_id: mine,
-            })
-          ).data,
-        ).kind,
-      ).toBe("not_found");
+      expect((await leave(customer, mine)).kind).toBe("left");
+      expect((await leave(customer, mine)).kind).toBe("not_found");
     });
 
     it("frees the (product, gamer) pair so the family can join the line again", async () => {
       const first = await joinWaitlist(PRODUCT_A, TEST_IDS.GAMER);
-      await customer.rpc("leave_my_waitlist_spot", {
-        p_participation_id: first,
-      });
+      await leave(customer, first);
 
-      // uq_participations_active_or_waitlisted covers only active/waitlisted
-      // rows, so the delete really does clear the way — and the rejoin starts
-      // at the back of whatever line exists, per the dialog's warning.
+      // The delete really does clear the way — and the rejoin starts at the
+      // back of whatever line exists, per the dialog's warning.
       const second = await joinWaitlist(PRODUCT_A, TEST_IDS.GAMER);
       expect(second).not.toBe(first);
     });

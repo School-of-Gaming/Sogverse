@@ -6,7 +6,12 @@ import {
   createAuthenticatedClient,
 } from "./helpers";
 import { TEST_CREDENTIALS, TEST_IDS } from "./constants";
-import { createTestProduct, deleteTestProducts } from "./product-helpers";
+import {
+  createTestProduct,
+  deleteTestProducts,
+  seatFixture,
+  waitlistEntryFixture,
+} from "./product-helpers";
 
 /**
  * DB-level coverage for update_product(). Cousin of the create RPC,
@@ -37,17 +42,15 @@ const PRODUCT_ID = "00000000-0000-0000-0000-0000000005f1";
 // is meaningless on the consumer-club PRODUCT_ID and rejected by the muni-only
 // constraint). Muni clubs need a location, so it points at the seeded one.
 const MUNI_PRODUCT_ID = "00000000-0000-0000-0000-0000000005f2";
-// Its own product for the waitlist-deletion cases: they seed
-// participations (and, in two of them, a family_subscriptions row), which the
-// wipe-and-replace cases above have no business seeing.
+// Its own product for the waitlist-deletion cases: they seed seats and
+// waitlist entries, which the wipe-and-replace cases above have no business
+// seeing.
 const WAITLIST_PRODUCT_ID = "00000000-0000-0000-0000-0000000005f7";
-// A decoy with its own waitlisted row, asserted untouched by every
+// A decoy with its own waitlist entry, asserted untouched by every
 // queue-clearing save. This is the only thing anywhere that pins the delete's
-// `product_id = p_id` scoping: the migration's DO block checks the
-// participation-status predicate and the carve-out but not the product key, so
-// without this row a
-// predicate that lost its product scoping — one uncap wiping every queue in
-// the database — would pass the migration's own assertions and every test.
+// `product_id = p_id` scoping: without this entry a delete that lost its
+// product scoping — one uncap wiping every queue in the database — would pass
+// every test.
 const DECOY_PRODUCT_ID = "00000000-0000-0000-0000-0000000005f8";
 // The two seeded consent documents. Written out rather than imported from
 // the app's registry map: what these cases assert is that the RPC stored the
@@ -58,9 +61,8 @@ const CONSENT_PRIVACY = "roblox-privacy-policy";
 // Only booking judges when registration opens, and nothing here books, so it
 // is data: a fixed instant rather than a clock read.
 const REGISTRATION_OPENS_AT = "2020-01-01T00:00:00Z";
-// A waitlisted row needs the stamp (chk_participations_waitlisted_has_timestamp),
-// and nothing here orders the queue or asks the database about it, so it is data
-// too.
+// A waitlist entry needs its place in line, and nothing here orders the queue
+// or asks the database about it, so it is data too.
 const WAITLISTED_AT = "2020-01-01T00:00:00Z";
 /**
  * The Fennoa invoice customer the municipality club is pointed at.
@@ -1053,8 +1055,8 @@ describe("update_product", () => {
   // touching the second.
   //
   // The seeded family has exactly two gamers (GAMER, GAMER_2), both children of
-  // CUSTOMER, and uq_participations_active_or_waitlisted allows one live row per
-  // gamer per product — which is why each case seeds at most two rows.
+  // CUSTOMER, and a gamer holds a seat or an entry on a product, never both —
+  // which is why each case seeds at most two.
   describe("the voice room", () => {
     function voiceUpdateArgs(instructions: string | null) {
       return {
@@ -1186,9 +1188,9 @@ describe("update_product", () => {
 
   describe("waitlist deletion when the flag goes off", () => {
     /**
-     * Fresh product + no participations, before every case — plus the decoy
-     * product carrying one waitlisted row, which every queue-clearing case
-     * asserts survived (see DECOY_PRODUCT_ID).
+     * Fresh product with no seats or entries, before every case — plus the
+     * decoy product carrying one waitlist entry, which every queue-clearing
+     * case asserts survived (see DECOY_PRODUCT_ID).
      */
     async function freshWaitlistProduct(): Promise<void> {
       await deleteTestProducts(admin, [WAITLIST_PRODUCT_ID, DECOY_PRODUCT_ID]);
@@ -1206,50 +1208,36 @@ describe("update_product", () => {
         seatCount: 10,
         waitlistEnabled: true,
       });
-      const { error } = await admin.from("participations").insert({
-        product_id: DECOY_PRODUCT_ID,
-        participant_id: TEST_IDS.GAMER,
-        customer_id: TEST_IDS.CUSTOMER,
-        status: "waitlisted",
-        waitlisted_at: WAITLISTED_AT,
+      await waitlistEntryFixture(admin, {
+        productId: DECOY_PRODUCT_ID,
+        participantId: TEST_IDS.GAMER,
+        customerId: TEST_IDS.CUSTOMER,
+        waitlistedAt: WAITLISTED_AT,
       });
-      expect(error).toBeNull();
     }
 
     /** The other product's queue must survive every save of this one. */
     async function expectDecoyQueueUntouched(): Promise<void> {
       const { data } = await admin
-        .from("participations")
-        .select("participant_id, status")
+        .from("waitlist_entries")
+        .select("participant_id")
         .eq("product_id", DECOY_PRODUCT_ID);
-      expect(data).toEqual([
-        { participant_id: TEST_IDS.GAMER, status: "waitlisted" },
-      ]);
+      expect(data).toEqual([{ participant_id: TEST_IDS.GAMER }]);
     }
 
-    /**
-     * Seeds participations directly. Waitlisted rows carry `waitlisted_at`
-     * because chk_participations_waitlisted_has_timestamp requires it; the
-     * queue's order is derived from that column, never stored.
-     */
-    async function seedParticipations(
-      rows: { gamerId: string; status: "active" | "waitlisted" }[],
-    ): Promise<Record<string, string>> {
-      const { data, error } = await admin
-        .from("participations")
-        .insert(
-          rows.map((row) => ({
-            product_id: WAITLIST_PRODUCT_ID,
-            participant_id: row.gamerId,
-            customer_id: TEST_IDS.CUSTOMER,
-            status: row.status,
-            waitlisted_at:
-              row.status === "waitlisted" ? WAITLISTED_AT : null,
-          })),
-        )
-        .select("id, participant_id");
-      expect(error).toBeNull();
-      return Object.fromEntries(data!.map((r) => [r.participant_id, r.id]));
+    /** Seeds a seat held now or a waitlist entry for each gamer, directly. */
+    async function seed(
+      rows: { gamerId: string; holds: "seat" | "entry" }[],
+    ): Promise<void> {
+      for (const row of rows) {
+        const who = {
+          productId: WAITLIST_PRODUCT_ID,
+          participantId: row.gamerId,
+          customerId: TEST_IDS.CUSTOMER,
+        };
+        if (row.holds === "seat") await seatFixture(admin, who);
+        else await waitlistEntryFixture(admin, { ...who, waitlistedAt: WAITLISTED_AT });
+      }
     }
 
     /**
@@ -1283,27 +1271,37 @@ describe("update_product", () => {
       expect(error).toBeNull();
     }
 
-    /** The product's surviving participations, as participant_id → status. */
+    /** What survives on the product: participant_id → seat (held now) or entry. */
     async function survivors(): Promise<Record<string, string>> {
-      const { data } = await admin
-        .from("participations")
-        .select("participant_id, status")
-        .eq("product_id", WAITLIST_PRODUCT_ID);
-      return Object.fromEntries(data!.map((r) => [r.participant_id, r.status]));
+      const [{ data: seats }, { data: entries }] = await Promise.all([
+        admin
+          .from("seats")
+          .select("participant_id")
+          .eq("product_id", WAITLIST_PRODUCT_ID)
+          .is("ended_at", null),
+        admin
+          .from("waitlist_entries")
+          .select("participant_id")
+          .eq("product_id", WAITLIST_PRODUCT_ID),
+      ]);
+      return Object.fromEntries([
+        ...seats!.map((r) => [r.participant_id, "seat"]),
+        ...entries!.map((r) => [r.participant_id, "entry"]),
+      ]);
     }
 
-    it("uncapping a capped product deletes its waitlisted rows and leaves the active ones", async () => {
+    it("uncapping a capped product deletes its waitlist and leaves the seats", async () => {
       await freshWaitlistProduct();
-      await seedParticipations([
-        { gamerId: TEST_IDS.GAMER, status: "waitlisted" },
-        { gamerId: TEST_IDS.GAMER_2, status: "active" },
+      await seed([
+        { gamerId: TEST_IDS.GAMER, holds: "entry" },
+        { gamerId: TEST_IDS.GAMER_2, holds: "seat" },
       ]);
 
       // Unlimited seats: the form derives waitlist_enabled false from the same
       // answer, which is what makes uncapping a queue-clearing edit.
       await saveProduct({ waitlistEnabled: false });
 
-      expect(await survivors()).toEqual({ [TEST_IDS.GAMER_2]: "active" });
+      expect(await survivors()).toEqual({ [TEST_IDS.GAMER_2]: "seat" });
       await expectDecoyQueueUntouched();
 
       const { data: row } = await admin
@@ -1316,14 +1314,14 @@ describe("update_product", () => {
 
     it("unticking the waitlist on a still-capped product does the same", async () => {
       await freshWaitlistProduct();
-      await seedParticipations([
-        { gamerId: TEST_IDS.GAMER, status: "waitlisted" },
-        { gamerId: TEST_IDS.GAMER_2, status: "active" },
+      await seed([
+        { gamerId: TEST_IDS.GAMER, holds: "entry" },
+        { gamerId: TEST_IDS.GAMER_2, holds: "seat" },
       ]);
 
       await saveProduct({ seatCount: 10, waitlistEnabled: false });
 
-      expect(await survivors()).toEqual({ [TEST_IDS.GAMER_2]: "active" });
+      expect(await survivors()).toEqual({ [TEST_IDS.GAMER_2]: "seat" });
       await expectDecoyQueueUntouched();
 
       const { data: row } = await admin
@@ -1338,84 +1336,30 @@ describe("update_product", () => {
       // The negative half: the delete is keyed to the saved flag, so an
       // ordinary edit of a waitlist-enabled product must not touch the queue.
       await freshWaitlistProduct();
-      await seedParticipations([
-        { gamerId: TEST_IDS.GAMER, status: "waitlisted" },
-        { gamerId: TEST_IDS.GAMER_2, status: "active" },
+      await seed([
+        { gamerId: TEST_IDS.GAMER, holds: "entry" },
+        { gamerId: TEST_IDS.GAMER_2, holds: "seat" },
       ]);
 
       await saveProduct({ seatCount: 10, waitlistEnabled: true });
 
       expect(await survivors()).toEqual({
-        [TEST_IDS.GAMER]: "waitlisted",
-        [TEST_IDS.GAMER_2]: "active",
+        [TEST_IDS.GAMER]: "entry",
+        [TEST_IDS.GAMER_2]: "seat",
       });
     });
 
-    it("spares a waitlisted row carrying a live subscription, and deletes its unsubscribed neighbour", async () => {
-      // A waitlisted row with a live subscription is a webhook-race ghost (a
-      // demote landing between Checkout completing and the webhook's insert, or
-      // the manual sub-adoption process). Deleting it would CASCADE
-      // family_subscriptions away and orphan billing Stripe still runs — the
-      // hazard demote_to_waitlist and admin_remove_participation refuse for.
+    it("deletes every entry in the line, which holds no seat and so no subscription", async () => {
       await freshWaitlistProduct();
-      const ids = await seedParticipations([
-        { gamerId: TEST_IDS.GAMER, status: "waitlisted" },
-        { gamerId: TEST_IDS.GAMER_2, status: "waitlisted" },
+      await seed([
+        { gamerId: TEST_IDS.GAMER, holds: "entry" },
+        { gamerId: TEST_IDS.GAMER_2, holds: "entry" },
       ]);
-      await admin.from("family_subscriptions").insert({
-        participation_id: ids[TEST_IDS.GAMER],
-        customer_id: TEST_IDS.CUSTOMER,
-        stripe_subscription_id: "sub_waitlist_off_live",
-        stripe_customer_id: "cus_waitlist_off",
-        currency: "eur",
-        status: "active",
-      });
-
-      await saveProduct({ waitlistEnabled: false });
-
-      expect(await survivors()).toEqual({ [TEST_IDS.GAMER]: "waitlisted" });
-      await expectDecoyQueueUntouched();
-
-      // The subscription row is what the carve-out exists to protect, so assert
-      // it directly rather than inferring it from the participation surviving.
-      const { data: subs } = await admin
-        .from("family_subscriptions")
-        .select("participation_id")
-        .eq("stripe_subscription_id", "sub_waitlist_off_live");
-      expect(subs).toEqual([{ participation_id: ids[TEST_IDS.GAMER] }]);
-    });
-
-    it("deletes a waitlisted row whose subscription is cancelled", async () => {
-      // The liveness predicate, applied to the carve-out: `cancelled` is
-      // terminal (a dunning-dead subscription is stored that way and never
-      // fires subscription.deleted), so such a row is not protected — otherwise
-      // a dead subscription would strand a queue entry forever, the same
-      // failure the two admin refusals avoid.
-      await freshWaitlistProduct();
-      const ids = await seedParticipations([
-        { gamerId: TEST_IDS.GAMER, status: "waitlisted" },
-      ]);
-      await admin.from("family_subscriptions").insert({
-        participation_id: ids[TEST_IDS.GAMER],
-        customer_id: TEST_IDS.CUSTOMER,
-        stripe_subscription_id: "sub_waitlist_off_dead",
-        stripe_customer_id: "cus_waitlist_off",
-        currency: "eur",
-        status: "cancelled",
-      });
 
       await saveProduct({ waitlistEnabled: false });
 
       expect(await survivors()).toEqual({});
       await expectDecoyQueueUntouched();
-
-      // The dead subscription row went with it, via the ON DELETE CASCADE that
-      // makes the live case dangerous in the first place.
-      const { data: subs } = await admin
-        .from("family_subscriptions")
-        .select("participation_id")
-        .eq("stripe_subscription_id", "sub_waitlist_off_dead");
-      expect(subs).toEqual([]);
     });
   });
 });

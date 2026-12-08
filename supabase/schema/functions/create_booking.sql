@@ -10,11 +10,10 @@ DECLARE
   v_product               public.products;
   v_eff_status            public.effective_product_status;
   v_seats_taken           INTEGER;
-  v_existing_id           UUID;
-  v_existing_status       public.participation_status;
   v_is_parent             BOOLEAN;
   v_booking_id            UUID;
   v_open_sessions         JSONB;
+  v_confirmed             JSONB;
 BEGIN
   SELECT * INTO v_product FROM public.products WHERE id = p_product_id FOR UPDATE;
   IF NOT FOUND THEN
@@ -39,9 +38,9 @@ BEGIN
         USING ERRCODE = 'check_violation';
     END IF;
   ELSE
-    -- Somebody else's seat. The parent-link requirement is unchanged and is
-    -- what keeps "a parent can never enroll another adult" true: an unlinked
-    -- adult fails here exactly as an unlinked child does.
+    -- Somebody else's seat. The parent-link requirement is what keeps "a
+    -- parent can never enroll another adult" true: an unlinked adult fails here
+    -- exactly as an unlinked child does.
     SELECT EXISTS (
       SELECT 1 FROM public.parent_gamer
       WHERE parent_id = p_customer_id AND gamer_id = p_participant_id
@@ -81,17 +80,25 @@ BEGIN
       USING ERRCODE = 'check_violation';
   END IF;
 
-  -- The already-enrolled gate. Its status list has to match the one
-  -- confirm_booking conflicts on, or a signup can pass here, take the parent's
-  -- money, and then be refused at confirmation with nothing to show for it.
-  SELECT id, status INTO v_existing_id, v_existing_status
-    FROM public.participations
-    WHERE product_id = p_product_id
-      AND participant_id = p_participant_id
-      AND status IN ('active', 'waitlisted')
-    LIMIT 1;
-  IF v_existing_id IS NOT NULL THEN
-    RAISE EXCEPTION 'gamer % already has a participation on this product (status: %)', p_participant_id, v_existing_status
+  -- The already-enrolled gate. It has to refuse exactly what confirm_booking
+  -- conflicts on — a seat that has not ended, or a place in line — or a
+  -- signup can pass here, take the parent's money, and then be refused at
+  -- confirmation with nothing to show for it.
+  IF EXISTS (
+    SELECT 1 FROM public.seats s
+     WHERE s.product_id = p_product_id
+       AND s.participant_id = p_participant_id
+       AND (s.ended_at IS NULL OR s.ended_at > now())
+  ) THEN
+    RAISE EXCEPTION 'gamer % already holds a seat on this product', p_participant_id
+      USING ERRCODE = 'unique_violation';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM public.waitlist_entries w
+     WHERE w.product_id = p_product_id
+       AND w.participant_id = p_participant_id
+  ) THEN
+    RAISE EXCEPTION 'gamer % is already on this product''s waitlist', p_participant_id
       USING ERRCODE = 'unique_violation';
   END IF;
 
@@ -99,7 +106,7 @@ BEGIN
   -- (the schema permits it, incl. municipality clubs) is honored. A parent's own
   -- seat counts here like anybody else's: the cap is on seats, not on children.
   IF v_product.seat_count IS NOT NULL THEN
-    v_seats_taken := public.count_active_seats(p_product_id);
+    v_seats_taken := public.count_live_seats(p_product_id);
     IF v_seats_taken >= v_product.seat_count THEN
       RETURN jsonb_build_object('kind', 'full');
     END IF;
@@ -159,9 +166,11 @@ BEGIN
   RETURNING id INTO v_booking_id;
 
   IF p_purchase_shape IN ('free', 'external') THEN
+    v_confirmed := public.confirm_booking(v_booking_id);
     RETURN jsonb_build_object(
       'kind', CASE p_purchase_shape WHEN 'free' THEN 'free_active' ELSE 'external_active' END,
-      'participation_id', public.confirm_booking(v_booking_id)->'participation_id'
+      'seat_id', v_confirmed->'seat_id',
+      'enrollment_id', v_confirmed->'enrollment_id'
     );
   END IF;
 
@@ -180,7 +189,7 @@ $$;
 -- Name: FUNCTION create_booking(p_product_id uuid, p_participant_id uuid, p_customer_id uuid, p_purchase_shape text, p_currency text, p_consented_documents text[], p_utm_source text, p_utm_medium text, p_utm_campaign text, p_utm_content text, p_utm_term text, p_school_of_gaming_marketing_opt_in boolean); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.create_booking(p_product_id uuid, p_participant_id uuid, p_customer_id uuid, p_purchase_shape text, p_currency text, p_consented_documents text[], p_utm_source text, p_utm_medium text, p_utm_campaign text, p_utm_content text, p_utm_term text, p_school_of_gaming_marketing_opt_in boolean) IS 'The family self-enrollment gate: validates one signup against the product (audience, effective status, registration window, currency, purchase shape, duplicate seat, seat cap), records the required consents and writes the booking with the parent''s UTM tag and School of Gaming answer. Free and external bookings are settled in the same transaction and return kind=free_active or kind=external_active with participation_id. Paid shapes return kind=pending with booking_id and open_checkout_sessions, the session ids of any other pending booking for this product and participant whose Session is still open, for the route to expire; the seat waits for the Stripe webhook to call confirm_booking, and a pending booking holds no seat. A full product returns kind=full before any of it, because nobody enrolled. Holds the product row FOR UPDATE from its first statement, which is what makes the seat-cap count race-free against a concurrent signup. record_required_consents runs for EVERY purchase shape, because the parent agreed here, and an acceptance behind an abandoned Checkout is a harmless true statement; it names p_customer_id as accepted_by as well as customer, which tells these rows apart from the ones admin_enroll_participant writes. service_role only: this function has no auth.uid() and trusts the calling route to have pinned p_customer_id to the session user, and to pass the UTM tag only under marketing cookie consent.';
+COMMENT ON FUNCTION public.create_booking(p_product_id uuid, p_participant_id uuid, p_customer_id uuid, p_purchase_shape text, p_currency text, p_consented_documents text[], p_utm_source text, p_utm_medium text, p_utm_campaign text, p_utm_content text, p_utm_term text, p_school_of_gaming_marketing_opt_in boolean) IS 'The family self-enrollment gate: validates one signup against the product (audience, effective status, registration window, currency, purchase shape, a seat not yet ended or a waitlist entry already there, seat cap), records the required consents and writes the booking with the parent''s UTM tag and School of Gaming answer. Free and external bookings are settled in the same transaction and return kind=free_active or kind=external_active with the seat_id and enrollment_id confirm_booking started. Paid shapes return kind=pending with booking_id and open_checkout_sessions, the session ids of any other pending booking for this product and participant whose Session is still open, for the route to expire; the seat waits for the Stripe webhook to call confirm_booking, and a pending booking holds no seat. A full product (count_live_seats at the cap) returns kind=full before any of it, because nobody enrolled. Holds the product row FOR UPDATE from its first statement, which is what makes the seat-cap count race-free against a concurrent signup. record_required_consents runs for EVERY purchase shape, because the parent agreed here, and an acceptance behind an abandoned Checkout is a harmless true statement; it names p_customer_id as accepted_by as well as customer, which tells these rows apart from the ones admin_enroll_participant writes. service_role only: this function has no auth.uid() and trusts the calling route to have pinned p_customer_id to the session user, and to pass the UTM tag only under marketing cookie consent.';
 
 
 --

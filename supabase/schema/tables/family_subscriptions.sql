@@ -12,7 +12,7 @@ CREATE TABLE public.family_subscriptions (
     current_period_end timestamp with time zone,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    participation_id uuid NOT NULL,
+    seat_id uuid NOT NULL,
     stripe_price_id text,
     ended_at timestamp with time zone,
     CONSTRAINT chk_family_subscriptions_ended_is_cancelled CHECK (((ended_at IS NULL) OR (status = 'cancelled'::text))),
@@ -22,18 +22,17 @@ CREATE TABLE public.family_subscriptions (
 
 
 --
+-- Name: COLUMN family_subscriptions.seat_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.family_subscriptions.seat_id IS 'The seat this subscription pays for, one subscription per seat. A club switch ends the seat and starts one on the other club, and the subscription moves to the new seat. The row goes with the seat when the seat is erased.';
+
+
+--
 -- Name: COLUMN family_subscriptions.ended_at; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.family_subscriptions.ended_at IS 'When this subscription ended together with its seat, set by end_participation alongside status cancelled (chk_family_subscriptions_ended_is_cancelled). A row with it set is terminal: trg_family_subscriptions_ended_is_terminal refuses any update moving it off cancelled or changing the stamp, so a late Stripe event cannot revive it. NULL on every other row, including a cancelled one whose seat is still held — a subscription Stripe gave up on after failed payments is stored cancelled while its seat lives on until an admin removes it, and that row stays updatable.';
-
-
---
--- Name: family_subscriptions family_subscriptions_participation_id_key; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.family_subscriptions
-    ADD CONSTRAINT family_subscriptions_participation_id_key UNIQUE (participation_id);
+COMMENT ON COLUMN public.family_subscriptions.ended_at IS 'When this subscription ended together with its seat, set by end_seat alongside status cancelled (chk_family_subscriptions_ended_is_cancelled). A row with it set is terminal: trg_family_subscriptions_ended_is_terminal refuses any update moving it off cancelled or changing the stamp, so a late Stripe event cannot revive it. NULL on every other row, including a cancelled one whose seat is still held — a subscription Stripe gave up on after failed payments is stored cancelled while its seat lives on until an admin removes it, and that row stays updatable.';
 
 
 --
@@ -42,6 +41,14 @@ ALTER TABLE ONLY public.family_subscriptions
 
 ALTER TABLE ONLY public.family_subscriptions
     ADD CONSTRAINT family_subscriptions_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: family_subscriptions family_subscriptions_seat_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.family_subscriptions
+    ADD CONSTRAINT family_subscriptions_seat_id_key UNIQUE (seat_id);
 
 
 --
@@ -60,10 +67,10 @@ CREATE INDEX idx_family_subscriptions_customer ON public.family_subscriptions US
 
 
 --
--- Name: idx_family_subscriptions_participation; Type: INDEX; Schema: public; Owner: -
+-- Name: idx_family_subscriptions_seat; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX idx_family_subscriptions_participation ON public.family_subscriptions USING btree (participation_id);
+CREATE INDEX idx_family_subscriptions_seat ON public.family_subscriptions USING btree (seat_id);
 
 
 --
@@ -103,11 +110,11 @@ ALTER TABLE ONLY public.family_subscriptions
 
 
 --
--- Name: family_subscriptions family_subscriptions_participation_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: family_subscriptions family_subscriptions_seat_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.family_subscriptions
-    ADD CONSTRAINT family_subscriptions_participation_id_fkey FOREIGN KEY (participation_id) REFERENCES public.participations(id) ON DELETE CASCADE;
+    ADD CONSTRAINT family_subscriptions_seat_id_fkey FOREIGN KEY (seat_id) REFERENCES public.seats(id) ON DELETE CASCADE;
 
 
 --

@@ -10,12 +10,16 @@ DECLARE
   v_active     INTEGER;
   v_waitlist   INTEGER;
 BEGIN
-  SELECT
-    COUNT(*) FILTER (WHERE status = 'active'),
-    COUNT(*) FILTER (WHERE status = 'waitlisted')
-    INTO v_active, v_waitlist
-    FROM public.participations
-    WHERE product_id = p_product_id;
+  SELECT COUNT(*)
+    INTO v_active
+    FROM public.seats s
+   WHERE s.product_id = p_product_id
+     AND public.is_live_seat(s.started_at, s.ended_at);
+
+  SELECT COUNT(*)
+    INTO v_waitlist
+    FROM public.waitlist_entries w
+   WHERE w.product_id = p_product_id;
 
   INSERT INTO public.product_seat_counts (
     product_id, active_count, waitlist_count, updated_at

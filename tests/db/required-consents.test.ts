@@ -9,8 +9,10 @@ import {
   createAuthenticatedClient,
 } from "./helpers";
 import { TEST_IDS, TEST_CREDENTIALS } from "./constants";
-import { createTestProduct, deleteTestProducts, eraseParticipations } from "./product-helpers";
-import { createBookingRpcResult } from "@/services/participations/participations.contracts";
+import { createTestProduct, deleteTestProducts, eraseEnrollments } from "./product-helpers";
+import { kindOnly } from "./seat-rpc-results";
+
+const kindOf = (data: unknown) => kindOnly.parse(data).kind;
 
 /**
  * Product-required consents: the enrolment conditions a parent must
@@ -24,7 +26,7 @@ import { createBookingRpcResult } from "@/services/participations/participations
  * Two claims are worth stating up front because they are what the assertions
  * are actually about:
  *
- *   * The PAID shape records consent even though it writes no participation.
+ *   * The PAID shape records consent even though it starts no seat.
  *     The parent agreed at checkout; the seat arrives later from the webhook.
  *   * Acceptance is PER ENROLMENT, so a second child produces a second set of
  *     rows rather than inheriting the first child's agreement.
@@ -153,7 +155,8 @@ describe("product required consents", () => {
   });
 
   afterEach(async () => {
-    await eraseParticipations(admin, (q) =>
+    await admin.from("waitlist_entries").delete().in("product_id", ALL_TEST_PRODUCTS);
+    await eraseEnrollments(admin, (q) =>
       q.in("product_id", ALL_TEST_PRODUCTS),
     );
     await admin
@@ -184,13 +187,17 @@ describe("product required consents", () => {
     return data;
   }
 
-  /** How many participation rows the product carries right now. */
-  async function participationCount(productId: string) {
-    const { count } = await admin
-      .from("participations")
-      .select("id", { count: "exact", head: true })
-      .eq("product_id", productId);
-    return count;
+  /** How many seats and waitlist entries the product carries right now. */
+  async function placesHeld(productId: string) {
+    const [seats, entries] = await Promise.all(
+      (["seats", "waitlist_entries"] as const).map((table) =>
+        admin
+          .from(table)
+          .select("id", { count: "exact", head: true })
+          .eq("product_id", productId),
+      ),
+    );
+    return (seats.count ?? 0) + (entries.count ?? 0);
   }
 
   function enroll(
@@ -225,11 +232,7 @@ describe("product required consents", () => {
 
       // The refusal is the whole transaction: no seat, and no half-written
       // consent for the document that was covered.
-      const { count } = await admin
-        .from("participations")
-        .select("id", { count: "exact", head: true })
-        .eq("product_id", PRODUCT_FREE_REQUIRES);
-      expect(count).toBe(0);
+      expect(await placesHeld(PRODUCT_FREE_REQUIRES)).toBe(0);
       expect(await acceptancesFor(PRODUCT_FREE_REQUIRES)).toEqual([]);
     });
 
@@ -284,7 +287,7 @@ describe("product required consents", () => {
       // The half that made this a security defect rather than a bad error
       // message: without the fix the enrolment SUCCEEDED and two acceptance
       // rows were written for documents nobody had been shown.
-      expect(await participationCount(PRODUCT_FREE_REQUIRES)).toBe(0);
+      expect(await placesHeld(PRODUCT_FREE_REQUIRES)).toBe(0);
       expect(await acceptancesFor(PRODUCT_FREE_REQUIRES)).toEqual([]);
     });
 
@@ -302,7 +305,7 @@ describe("product required consents", () => {
       });
 
       expect(res.code).toBe(CHECK_VIOLATION);
-      expect(await participationCount(PRODUCT_FREE_REQUIRES)).toBe(0);
+      expect(await placesHeld(PRODUCT_FREE_REQUIRES)).toBe(0);
       expect(await acceptancesFor(PRODUCT_FREE_REQUIRES)).toEqual([]);
     });
 
@@ -312,7 +315,7 @@ describe("product required consents", () => {
         PRIVACY,
       ]);
       expect(res.error).toBeNull();
-      expect(createBookingRpcResult.parse(res.data).kind).toBe(
+      expect(kindOf(res.data)).toBe(
         "free_active",
       );
 
@@ -364,16 +367,12 @@ describe("product required consents", () => {
         [TERMS, PRIVACY],
       );
       expect(res.error).toBeNull();
-      expect(createBookingRpcResult.parse(res.data).kind).toBe("pending");
+      expect(kindOf(res.data)).toBe("pending");
 
       // The seat genuinely does not exist yet — it arrives from the Stripe
       // webhook — and the consent record is here anyway, because the parent
       // agreed here.
-      const { count } = await admin
-        .from("participations")
-        .select("id", { count: "exact", head: true })
-        .eq("product_id", PRODUCT_PAID_REQUIRES);
-      expect(count).toBe(0);
+      expect(await placesHeld(PRODUCT_PAID_REQUIRES)).toBe(0);
 
       const rows = await acceptancesFor(PRODUCT_PAID_REQUIRES);
       expect(rows).toHaveLength(2);
@@ -429,7 +428,7 @@ describe("product required consents", () => {
         "free",
       );
       expect(res.error).toBeNull();
-      expect(createBookingRpcResult.parse(res.data).kind).toBe(
+      expect(kindOf(res.data)).toBe(
         "free_active",
       );
       expect(await acceptancesFor(PRODUCT_REQUIRES_NOTHING)).toEqual([]);
@@ -469,11 +468,7 @@ describe("product required consents", () => {
       expect(res.error?.message).toContain(TERMS);
       expect(res.error?.message).toContain(PRIVACY);
 
-      const { count } = await admin
-        .from("participations")
-        .select("id", { count: "exact", head: true })
-        .eq("product_id", PRODUCT_WAITLIST_REQUIRES);
-      expect(count).toBe(0);
+      expect(await placesHeld(PRODUCT_WAITLIST_REQUIRES)).toBe(0);
       expect(await acceptancesFor(PRODUCT_WAITLIST_REQUIRES)).toEqual([]);
     });
 
@@ -491,7 +486,7 @@ describe("product required consents", () => {
       });
 
       expect(res.code).toBe(CHECK_VIOLATION);
-      expect(await participationCount(PRODUCT_WAITLIST_REQUIRES)).toBe(0);
+      expect(await placesHeld(PRODUCT_WAITLIST_REQUIRES)).toBe(0);
       expect(await acceptancesFor(PRODUCT_WAITLIST_REQUIRES)).toEqual([]);
     });
 
@@ -727,7 +722,7 @@ describe("product required consents", () => {
       // behaves on a consent-requiring product exactly as it does anywhere
       // else. The RPC takes no consent argument at all.
       expect(res.error).toBeNull();
-      expect(await participationCount(PRODUCT_FREE_REQUIRES)).toBe(1);
+      expect(await placesHeld(PRODUCT_FREE_REQUIRES)).toBe(1);
 
       const rows = await acceptancesFor(PRODUCT_FREE_REQUIRES);
       expect(rows).toEqual([
@@ -756,7 +751,7 @@ describe("product required consents", () => {
         p_participant_id: TEST_IDS.GAMER,
       });
       expect(res.error).toBeNull();
-      expect(await participationCount(PRODUCT_REQUIRES_NOTHING)).toBe(1);
+      expect(await placesHeld(PRODUCT_REQUIRES_NOTHING)).toBe(1);
       expect(await acceptancesFor(PRODUCT_REQUIRES_NOTHING)).toEqual([]);
     });
   });

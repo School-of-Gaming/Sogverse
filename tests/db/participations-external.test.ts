@@ -3,13 +3,14 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/database.types";
 import { createAdminTestClient, dbTime } from "./helpers";
 import { TEST_IDS } from "./constants";
-import { createTestProduct, deleteTestProducts, eraseParticipations } from "./product-helpers";
-import { createBookingRpcResult } from "@/services/participations/participations.contracts";
+import { createTestProduct, deleteTestProducts, eraseEnrollments } from "./product-helpers";
+import { bookedSeat, kindOnly } from "./seat-rpc-results";
+
 
 /**
  * create_booking for municipality clubs (billing_mode =
  * 'external_contract'). These are invoiced off-platform, so registration is
- * instant — active on the spot, no Stripe — mirroring the 'free' branch but gated
+ * instant — a seat held on the spot, no Stripe — mirroring the 'free' branch but gated
  * on the external billing mode.
  *
  * Product UUIDs in the 5b8–5b9 sub-range (see product-helpers allocation
@@ -54,7 +55,7 @@ describe("create_booking — external_contract (municipality) registration", () 
   });
 
   afterEach(async () => {
-    await eraseParticipations(admin, (q) =>
+    await eraseEnrollments(admin, (q) =>
       q.in("product_id", ALL_TEST_PRODUCTS),
     );
     // Reset the muni product to the default open/10-seat state so tests that
@@ -78,19 +79,20 @@ describe("create_booking — external_contract (municipality) registration", () 
     });
   }
 
-  it("registers instantly as active — no reservation row, no Stripe", async () => {
+  it("registers instantly as a held seat — no reservation row, no Stripe", async () => {
     const res = await register(PRODUCT_MUNI, TEST_IDS.GAMER);
     expect(res.error).toBeNull();
 
-    const parsed = createBookingRpcResult.parse(res.data);
+    const parsed = bookedSeat.parse(res.data);
     if (parsed.kind !== "external_active") throw new Error(parsed.kind);
 
     const { data: row } = await admin
-      .from("participations")
-      .select("status, waitlisted_at, booking:bookings(purchase_shape, status, stripe_checkout_session_id)")
-      .eq("id", parsed.participation_id)
+      .from("seats")
+      .select("enrollment_id, ended_at, booking:bookings(purchase_shape, status, stripe_checkout_session_id)")
+      .eq("id", parsed.seat_id)
       .single();
-    expect(row?.status).toBe("active");
+    expect(row?.enrollment_id).toBe(parsed.enrollment_id);
+    expect(row?.ended_at).toBeNull();
     // External registrations hold the seat outright — invoiced off-platform, so
     // no Stripe session bought it, and never on the waitlist.
     expect(row?.booking).toEqual({
@@ -98,7 +100,6 @@ describe("create_booking — external_contract (municipality) registration", () 
       status: "settled",
       stripe_checkout_session_id: null,
     });
-    expect(row?.waitlisted_at).toBeNull();
   });
 
   it("honors the seat cap — a full muni club returns kind='full'", async () => {
@@ -108,14 +109,14 @@ describe("create_booking — external_contract (municipality) registration", () 
       .eq("id", PRODUCT_MUNI);
 
     const first = await register(PRODUCT_MUNI, TEST_IDS.GAMER);
-    expect(createBookingRpcResult.parse(first.data).kind).toBe(
+    expect(kindOnly.parse(first.data).kind).toBe(
       "external_active",
     );
 
     // Second child, no seat left → full (so the UI can offer the waitlist).
     const second = await register(PRODUCT_MUNI, TEST_IDS.GAMER_2);
     expect(second.error).toBeNull();
-    expect(createBookingRpcResult.parse(second.data).kind).toBe("full");
+    expect(kindOnly.parse(second.data).kind).toBe("full");
   });
 
   it("rejects registration before the registration window opens", async () => {
@@ -137,12 +138,12 @@ describe("create_booking — external_contract (municipality) registration", () 
 
   it("is idempotent against a second registration for the same gamer", async () => {
     const first = await register(PRODUCT_MUNI, TEST_IDS.GAMER);
-    expect(createBookingRpcResult.parse(first.data).kind).toBe(
+    expect(kindOnly.parse(first.data).kind).toBe(
       "external_active",
     );
 
-    // A gamer who already holds an active spot can't be registered again — the
-    // existing-row guard raises a unique_violation (23505).
+    // A gamer who already holds a seat can't be registered again — the
+    // already-enrolled gate raises a unique_violation (23505).
     const again = await register(PRODUCT_MUNI, TEST_IDS.GAMER);
     expect(again.error?.code).toBe("23505");
   });

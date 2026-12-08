@@ -29,6 +29,14 @@ COMMENT ON COLUMN public.product_groups.gedu_note IS 'Standing gedu + admin note
 
 
 --
+-- Name: product_groups product_groups_id_product_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.product_groups
+    ADD CONSTRAINT product_groups_id_product_id_key UNIQUE (id, product_id);
+
+
+--
 -- Name: product_groups product_groups_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 

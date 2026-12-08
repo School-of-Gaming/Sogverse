@@ -4,7 +4,7 @@
 
 CREATE TABLE public.leaving_feedback (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
-    participation_id uuid NOT NULL,
+    seat_id uuid NOT NULL,
     reason public.leaving_reason,
     comment text,
     given_by uuid,
@@ -18,14 +18,14 @@ CREATE TABLE public.leaving_feedback (
 -- Name: TABLE leaving_feedback; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON TABLE public.leaving_feedback IS 'Why a family left: the reason and comment a parent gave when cancelling an enrolment, one row per time they gave one. A known gap, accepted because it is rare: on a monthly club the answer is written before the parent reaches the billing page, so a parent who tries again after that page failed to open, who backs out of it and cancels later, or who cancels from two tabs leaves more than one row for the same seat, and nothing merges them. Kept apart from participations because it is a different fact: end_reason records how a seat ended, this records why the family says they left, and for a subscription it is given before the seat ends, which may never happen if the parent changes their mind in the portal. participations is also read by gamers and gedus, and this is for admins alone. Written only by cancel_my_enrolment, and only when the parent gave a reason or a comment (chk_leaving_feedback_says_something); readable by admins, writable by no Data API role.';
+COMMENT ON TABLE public.leaving_feedback IS 'Why a family left: the reason and comment a parent gave when cancelling an enrollment, one row per time they gave one. A known gap, accepted because it is rare: on a monthly club the answer is written before the parent reaches the billing page, so a parent who tries again after that page failed to open, who backs out of it and cancels later, or who cancels from two tabs leaves more than one row for the same seat, and nothing merges them. Kept apart from seats because it is a different fact: a seat''s end_cause records how it ended, this records why the family says they left, and for a subscription it is given before the seat ends, which may never happen if the parent changes their mind in the portal. Seats are also read by gamers, and this is for admins alone. Written only by cancel_my_enrollment, and only when the parent gave a reason or a comment (chk_leaving_feedback_says_something); readable by admins, writable by no Data API role.';
 
 
 --
--- Name: COLUMN leaving_feedback.participation_id; Type: COMMENT; Schema: public; Owner: -
+-- Name: COLUMN leaving_feedback.seat_id; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.leaving_feedback.participation_id IS 'The seat the parent was cancelling. Its product and family are read through it; the row goes with the seat when the seat is erased.';
+COMMENT ON COLUMN public.leaving_feedback.seat_id IS 'The seat the parent was cancelling. Its product and family are read through it; the row goes with the seat when the seat is erased.';
 
 
 --
@@ -65,10 +65,10 @@ ALTER TABLE ONLY public.leaving_feedback
 
 
 --
--- Name: idx_leaving_feedback_participation; Type: INDEX; Schema: public; Owner: -
+-- Name: idx_leaving_feedback_seat; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX idx_leaving_feedback_participation ON public.leaving_feedback USING btree (participation_id);
+CREATE INDEX idx_leaving_feedback_seat ON public.leaving_feedback USING btree (seat_id);
 
 
 --
@@ -80,11 +80,11 @@ ALTER TABLE ONLY public.leaving_feedback
 
 
 --
--- Name: leaving_feedback leaving_feedback_participation_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: leaving_feedback leaving_feedback_seat_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.leaving_feedback
-    ADD CONSTRAINT leaving_feedback_participation_id_fkey FOREIGN KEY (participation_id) REFERENCES public.participations(id) ON DELETE CASCADE;
+    ADD CONSTRAINT leaving_feedback_seat_id_fkey FOREIGN KEY (seat_id) REFERENCES public.seats(id) ON DELETE CASCADE;
 
 
 --

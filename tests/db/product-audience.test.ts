@@ -20,7 +20,8 @@ import {
   createTestProduct,
   deleteTestProducts,
   payForBooking,
-  eraseParticipations,
+  eraseEnrollments,
+  seatFixture,
 } from "./product-helpers";
 import { seedAssignment } from "./assignment-helpers";
 
@@ -161,36 +162,31 @@ describe("product audience", () => {
       .from("product_groups")
       .insert({ id: GROUP_ROSTER, product_id: PRODUCT_ROSTER, name: "Mixed" });
     await seedAssignment(admin, { groupId: GROUP_ROSTER, geduId: TEST_IDS.GEDU, productId: PRODUCT_ROSTER });
-    await admin.from("participations").insert([
-      {
-        product_id: PRODUCT_ROSTER,
-        group_id: GROUP_ROSTER,
-        participant_id: TEST_IDS.GAMER,
-        customer_id: TEST_IDS.CUSTOMER,
-        status: "active",
-      },
-      // The self seat: participant IS the customer. No CHECK forbids it, and
-      // its presence here is the proof of that.
-      {
-        product_id: PRODUCT_ROSTER,
-        group_id: GROUP_ROSTER,
-        participant_id: TEST_IDS.CUSTOMER,
-        customer_id: TEST_IDS.CUSTOMER,
-        status: "active",
-      },
-    ]);
+    await seatFixture(admin, {
+      productId: PRODUCT_ROSTER,
+      groupId: GROUP_ROSTER,
+      participantId: TEST_IDS.GAMER,
+      customerId: TEST_IDS.CUSTOMER,
+    });
+    // The self seat: participant IS the customer. No CHECK forbids it, and its
+    // presence here is the proof of that.
+    await seatFixture(admin, {
+      productId: PRODUCT_ROSTER,
+      groupId: GROUP_ROSTER,
+      participantId: TEST_IDS.CUSTOMER,
+      customerId: TEST_IDS.CUSTOMER,
+    });
   });
 
   afterAll(async () => {
-    await eraseParticipations(admin, (q) => q.in("product_id", ALL_PRODUCTS));
     await deleteTestProducts(admin, ALL_PRODUCTS);
   });
 
   /** Everything except the roster fixture, which the roster block relies on. */
   beforeEach(async () => {
-    await eraseParticipations(admin, (q) =>
-      q.in("product_id", [PRODUCT_GAMERS, PRODUCT_PARENTS, PRODUCT_BOTH]),
-    );
+    const products = [PRODUCT_GAMERS, PRODUCT_PARENTS, PRODUCT_BOTH];
+    await admin.from("waitlist_entries").delete().in("product_id", products);
+    await eraseEnrollments(admin, (q) => q.in("product_id", products));
   });
 
   // -------------------------------------------------------------------------
@@ -357,7 +353,7 @@ describe("product audience", () => {
       expect(data).toMatchObject({ kind: "free_active" });
 
       const { data: row } = await admin
-        .from("participations")
+        .from("seats")
         .select("participant_id, customer_id")
         .eq("product_id", PRODUCT_PARENTS)
         .single();
@@ -420,9 +416,9 @@ describe("product audience", () => {
       expect(parent.error).toBeNull();
       expect(child.error).toBeNull();
 
-      // A parent seat consumes a seat like any other, so both rows are here.
+      // A parent seat consumes a seat like any other, so both are here.
       const { count } = await admin
-        .from("participations")
+        .from("seats")
         .select("id", { count: "exact", head: true })
         .eq("product_id", PRODUCT_BOTH);
       expect(count).toBe(2);
@@ -446,14 +442,13 @@ describe("product audience", () => {
       expect(data).toMatchObject({ status: "waitlisted", waitlist_position: 1 });
 
       const { data: row } = await admin
-        .from("participations")
-        .select("participant_id, customer_id, status")
+        .from("waitlist_entries")
+        .select("participant_id, customer_id")
         .eq("product_id", PRODUCT_PARENTS)
         .single();
       expect(row).toMatchObject({
         participant_id: TEST_IDS.CUSTOMER,
         customer_id: TEST_IDS.CUSTOMER,
-        status: "waitlisted",
       });
     });
 
@@ -585,14 +580,14 @@ describe("product audience", () => {
       expect(data).toMatchObject({ kind: "settled", idempotent: false });
 
       const { data: row } = await admin
-        .from("participations")
-        .select("participant_id, customer_id, status")
+        .from("seats")
+        .select("participant_id, customer_id, ended_at")
         .eq("product_id", PRODUCT_GAMERS)
         .single();
       expect(row).toMatchObject({
         participant_id: TEST_IDS.CUSTOMER,
         customer_id: TEST_IDS.CUSTOMER,
-        status: "active",
+        ended_at: null,
       });
     });
   });
@@ -713,7 +708,7 @@ describe("product audience", () => {
     /**
      * The email arm keys on the ROLE, not on id equality alone.
      *
-     * The manual Stripe-sub-adoption process writes participation rows by hand,
+     * The manual Stripe-sub-adoption process writes seats by hand,
      * so a gamer's id transposed into customer_id is a real input the typed
      * writers cannot produce. Such a row satisfies participant_id = customer_id,
      * so an arm inferring "adult seat" from exactly that equality
@@ -733,7 +728,7 @@ describe("product audience", () => {
       expect(gamerProfile?.email).toContain("@gamer.sogverse.internal");
 
       await admin
-        .from("participations")
+        .from("seats")
         .update({ customer_id: TEST_IDS.GAMER })
         .eq("product_id", PRODUCT_ROSTER)
         .eq("participant_id", TEST_IDS.GAMER);
@@ -753,7 +748,7 @@ describe("product audience", () => {
       } finally {
         // Restore the child seat's customer for the blocks that follow.
         await admin
-          .from("participations")
+          .from("seats")
           .update({ customer_id: TEST_IDS.CUSTOMER })
           .eq("product_id", PRODUCT_ROSTER)
           .eq("participant_id", TEST_IDS.GAMER);

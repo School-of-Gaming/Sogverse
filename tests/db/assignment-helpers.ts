@@ -29,7 +29,9 @@ export async function seedAssignments(
       product_id: row.productId,
       role: row.role ?? "primary",
       started_at: row.startedAt ?? EARLY_ASSIGNMENT_START,
+      start_cause: "assigned" as const,
       ended_at: row.endedAt ?? null,
+      end_cause: row.endedAt ? ("unassigned" as const) : null,
     })),
   );
   if (error) throw new Error(`seed assignments failed: ${error.message}`);
