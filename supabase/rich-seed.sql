@@ -335,7 +335,8 @@ $$;
 -- leaves: a Google search ad (all five fields), a Lynx newsletter (no term), a
 -- Meta ad (no term), and a bare `?utm_source=` (one field). The two `lynx-`
 -- campaigns are what the partner API's `/campaigns` counts. Everyone else
--- carries none, which is the common case.
+-- carries none, which is the common case. A tag is stored whole, as the
+-- sign-up route sends it: a part the link did not carry is ''.
 DO $$
 DECLARE
   r      record;
@@ -358,9 +359,9 @@ BEGIN
   LOOP
     v_utm := COALESCE((SELECT u.meta FROM (VALUES
       ('anna.jarvinen@example.com',   '{"utm_source":"google","utm_medium":"cpc","utm_campaign":"lynx-autumn-a","utm_content":"roblox-hero-video","utm_term":"roblox kerho lapsille"}'::jsonb),
-      ('camille.dubois@example.com',  '{"utm_source":"lynx","utm_medium":"email","utm_campaign":"lynx-autumn-a","utm_content":"newsletter-button"}'::jsonb),
-      ('james.whitfield@example.com', '{"utm_source":"facebook","utm_medium":"paid_social","utm_campaign":"autumn-clubs","utm_content":"carousel-minecraft"}'::jsonb),
-      ('satu.rantanen@example.com',   '{"utm_source":"school-flyer"}'::jsonb)
+      ('camille.dubois@example.com',  '{"utm_source":"lynx","utm_medium":"email","utm_campaign":"lynx-autumn-a","utm_content":"newsletter-button","utm_term":""}'::jsonb),
+      ('james.whitfield@example.com', '{"utm_source":"facebook","utm_medium":"paid_social","utm_campaign":"autumn-clubs","utm_content":"carousel-minecraft","utm_term":""}'::jsonb),
+      ('satu.rantanen@example.com',   '{"utm_source":"school-flyer","utm_medium":"","utm_campaign":"","utm_content":"","utm_term":""}'::jsonb)
     ) AS u(email, meta) WHERE u.email = r.email), '{}');
 
     v_id := pg_temp.parent(r.email, r.first_name, r.last_name, r.locale, r.phone, v_utm);
