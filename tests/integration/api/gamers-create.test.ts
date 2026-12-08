@@ -15,9 +15,17 @@ const mockCreateUser = vi.fn();
 const mockDeleteUser = vi.fn();
 const mockRpc = vi.fn();
 // The shared create helper's delete of a leftover sign-in with no profile
-// holding the address, asked only after GoTrue refuses the address as taken:
-// the id it deleted, or NULL when an account holds the address.
+// holding the address, asked after any failed create: the id it deleted, or
+// NULL when an account or nobody holds the address.
 const mockLeftoverDelete = vi.fn(
+  async (_args: unknown): Promise<{ data: string | null; error: null }> => ({
+    data: null,
+    error: null,
+  }),
+);
+// Who holds the address, profile or not, asked after a failed create or
+// address change that freed nothing: NULL, nobody, unless a test says so.
+const mockHolderLookup = vi.fn(
   async (_args: unknown): Promise<{ data: string | null; error: null }> => ({
     data: null,
     error: null,
@@ -34,7 +42,9 @@ vi.mock("@/lib/supabase/admin", () => ({
     rpc: (fn: string, args: unknown) =>
       fn === "delete_leftover_auth_user"
         ? mockLeftoverDelete(args)
-        : mockRpc(fn, args),
+        : fn === "auth_user_for_email"
+          ? mockHolderLookup(args)
+          : mockRpc(fn, args),
   })),
 }));
 

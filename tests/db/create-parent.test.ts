@@ -12,6 +12,7 @@ import {
   patchRaw,
   uniqueSuffix,
 } from "./helpers";
+import { authUserHoldingEmail } from "@/lib/auth-rows.contracts";
 import { TEST_IDS, TEST_CREDENTIALS } from "./constants";
 
 /** A uuid no auth user can hold: its version nibble is 0. */
@@ -444,6 +445,33 @@ describe("the auth row a sign-up builds on", () => {
     });
   });
 
+  describe("auth_user_for_email", () => {
+    it("finds the auth user behind an address that belongs to an account, whatever its case", async () => {
+      const { data, error } = await admin.rpc("auth_user_for_email", {
+        p_email: TEST_CREDENTIALS.CUSTOMER.email.toUpperCase(),
+      });
+      expect(error).toBeNull();
+      expect(authUserHoldingEmail.parse(data)).toBe(TEST_IDS.CUSTOMER);
+    });
+
+    it.each([
+      ["a password sign-up", TEST_IDS.PROFILELESS, TEST_CREDENTIALS.PROFILELESS.email],
+      ["a Google-only sign-in", TEST_IDS.GOOGLE_LEFTOVER, "google-customer@test.local"],
+    ])("finds %s with no profile", async (_label, userId, email) => {
+      const { data, error } = await admin.rpc("auth_user_for_email", { p_email: email });
+      expect(error).toBeNull();
+      expect(authUserHoldingEmail.parse(data)).toBe(userId);
+    });
+
+    it("answers NULL for an address nobody holds", async () => {
+      const { data, error } = await admin.rpc("auth_user_for_email", {
+        p_email: `nobody-${uniqueSuffix()}@test.local`,
+      });
+      expect(error).toBeNull();
+      expect(authUserHoldingEmail.parse(data)).toBeNull();
+    });
+  });
+
   it("is closed to every browser role", async () => {
     const anon = createAnonTestClient();
     const state = await anon.rpc("auth_user_sign_up_state", { p_user_id: TEST_IDS.CUSTOMER });
@@ -457,6 +485,15 @@ describe("the auth row a sign-up builds on", () => {
       p_email: TEST_CREDENTIALS.PROFILELESS.email,
     });
     expect(leftover.error?.code).toBe("42501");
+
+    const holder = await customer.rpc("auth_user_for_email", {
+      p_email: TEST_CREDENTIALS.CUSTOMER.email,
+    });
+    expect(holder.error?.code).toBe("42501");
+    const anonHolder = await anon.rpc("auth_user_for_email", {
+      p_email: TEST_CREDENTIALS.CUSTOMER.email,
+    });
+    expect(anonHolder.error?.code).toBe("42501");
 
     const created = await customer.rpc("create_parent", {
       p_user_id: TEST_IDS.PROFILELESS,
