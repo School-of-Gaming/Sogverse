@@ -17,7 +17,7 @@ import { GamerFlairDialog } from "@/components/member-flair";
 import {
   SessionFeed,
   entryOwesCreations,
-  isExpectedOnEntry,
+  isOwedCreationOnEntry,
   type CreationsObligation,
   type SessionSubstitutionRequestDraft,
   type SessionEntryDraft,
@@ -784,10 +784,10 @@ export function GroupWorkspace({
    *
    * Derived here rather than row by row inside the card, because the itemization
    * has to be measured over the same list the obligation itself is — the
-   * members the FINAL session expected, on the shared expectation test. A member
-   * placed into the group after that session ended owes nothing, so a marker on
-   * their row would be the rail asserting a debt the card beside it has already
-   * said does not exist, on a session that does not even draw them.
+   * members the FINAL session owes a creation from: expected on it and marked
+   * present on its register. A member who joined after it, or was marked absent
+   * at it, owes nothing, so a marker on their row would be the rail asserting a
+   * debt the card beside it has already said does not exist.
    *
    * An empty set is every case where nothing is owed at all, which is what lets
    * the row read one membership test rather than three conditions.
@@ -803,7 +803,7 @@ export function GroupWorkspace({
       feedRoster
         .filter(
           (gamer) =>
-            isExpectedOnEntry(finalEntry, gamer) &&
+            isOwedCreationOnEntry(finalEntry, gamer) &&
             !creationsObligation.withCreations.has(gamer.id),
         )
         .map((gamer) => gamer.id),

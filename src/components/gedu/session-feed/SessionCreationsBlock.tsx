@@ -3,8 +3,8 @@
 import { AlertTriangle, Check, Eye, Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { cn } from "@/lib/cn";
-import { isExpectedOnEntry } from "./entry-state";
-import type { SessionFeedEntry, SessionFeedGamer } from "./types";
+import { isOwedCreationOnEntry } from "./entry-state";
+import type { ScheduledSessionFeedEntry, SessionFeedGamer } from "./types";
 
 /**
  * What the run's **final session** still owes in creations, itemized per member,
@@ -25,38 +25,32 @@ import type { SessionFeedEntry, SessionFeedGamer } from "./types";
  * The one-authoring-surface rule is what forbids the obvious alternative of a
  * title-and-URL pair inline on the card.
  *
- * **Every member gets a chip, not only the ones still owing**, for the same
- * reason the roster's button is on every row: an added creation is the state a
- * gedu most often wants to *correct* (a link typed wrong is invisible from
- * here), and a list showing only the gaps would say nothing about whether the
- * rest is right. The check and the plus say which is which, and the accessible
- * name says it in words rather than leaving it to a glyph.
+ * **It lists owed work only: the members the final session owes a creation
+ * from**, on the one rule the completeness derivation uses — expected on the
+ * session and marked present on its register (owner ruling, 2026-12-08). A
+ * member marked absent, or not yet marked, is not on it: they made nothing at
+ * this session. Creations for anybody else are still added through the
+ * roster's button, which reaches the same dialog.
  *
- * **Two tones, and the neutral one is the point of the change.** Before the
- * session ends nothing is owed yet, so the block is informational: this is the
- * last session, here is what it will want. Once the session has ended and the
- * condition is unmet it takes the warning tone, which is exactly when the card's
- * own needs-attention line fires — the two are read off one derivation, so a
- * warning-toned block always sits under a warning-toned header. Not the
- * converse: a header takes the tone for any of four unmet conditions, so a card
- * owing nothing but its report is warning-toned over a perfectly calm block. What the neutral half
- * buys is the whole of the owner's complaint: the work is discoverable while
- * there is still time to do it, rather than only after the run is over.
+ * **Every owed member gets a chip, not only the ones still missing**, for the
+ * same reason the roster's button is on every row: an added creation is the
+ * state a gedu most often wants to *correct* (a link typed wrong is invisible
+ * from here), and a list showing only the gaps would say nothing about whether
+ * the rest is right. The check and the plus say which is which, and the
+ * accessible name says it in words rather than leaving it to a glyph.
  *
- * **Every member is the members this session EXPECTED**, on the same test the
- * register beside it uses — a member placed into the group after the final
- * session ended is on neither list. The owner's principle is that a gedu owes a
- * creation for every gamer who was in the group at the time of the last
- * session, which is the register's question asked about a different obligation,
- * so it gets the register's answer. Without it this block would be the one part
- * of the card contradicting the rest: the same name absent from the register
- * directly above and itemized as owing directly below it, on one session.
+ * **Two tones.** While the session is still running nothing is owed yet, so
+ * the block is neutral for the members already marked present. Once the session
+ * has ended and the condition is unmet it takes the warning tone, which is
+ * exactly when the card's own needs-attention line fires — the two are read off
+ * one derivation, so a warning-toned block always sits under a warning-toned
+ * header. Not the converse: a header takes the tone for any of four unmet
+ * conditions, so a card owing nothing but its report is warning-toned over a
+ * perfectly calm block.
  *
- * **An empty expected set renders nothing at all**, which is the same exemption
- * the completeness derivation makes: there is nobody to owe, so there is
- * nothing to say and no space to hold for it. That now covers a second case —
- * a group formed entirely after its final session ran — and it should, for the
- * same reason.
+ * **An empty owed set renders nothing at all** — before anybody is marked
+ * present, and on a final session nobody attended: there is nobody to owe, so
+ * there is nothing to say and no space to hold for it.
  */
 export function SessionCreationsBlock({
   entry,
@@ -67,13 +61,13 @@ export function SessionCreationsBlock({
   onOpenMember,
 }: {
   /**
-   * The session this block belongs to — the run's final one, read only for its
-   * end instant, which is what decides who it expected.
+   * The session this block belongs to — the run's final one, read for its end
+   * instant and its stored marks, which decide who it owes a creation from.
    */
-  entry: Pick<SessionFeedEntry, "endsAt">;
+  entry: ScheduledSessionFeedEntry;
   /**
    * The group's current roster — the tally runs over the members of it this
-   * session expected, never over the creations map.
+   * session owes a creation from, never over the creations map.
    */
   roster: readonly SessionFeedGamer[];
   /** Who already has at least one creation in this group. */
@@ -81,7 +75,7 @@ export function SessionCreationsBlock({
   /**
    * Whether this session is *owed* the missing creations right now — the
    * session has ended, it is owed at all, and somebody is still missing. False
-   * before the session ends, which is the informational half.
+   * while the session is still running, which is the neutral half.
    */
   owed: boolean;
   /**
@@ -99,13 +93,13 @@ export function SessionCreationsBlock({
 }) {
   const t = useTranslations("gedu.sessionFeed");
 
-  // The members this final session expected — see the note above. Everything
-  // below counts and lists over this, never over the whole roster.
-  const expected = roster.filter((gamer) => isExpectedOnEntry(entry, gamer));
+  // The members this final session owes a creation from — see the note above.
+  // Everything below counts and lists over this, never over the whole roster.
+  const owing = roster.filter((gamer) => isOwedCreationOnEntry(entry, gamer));
 
-  if (expected.length === 0) return null;
+  if (owing.length === 0) return null;
 
-  const added = expected.filter((gamer) => withCreations.has(gamer.id)).length;
+  const added = owing.filter((gamer) => withCreations.has(gamer.id)).length;
 
   return (
     <div
@@ -141,14 +135,14 @@ export function SessionCreationsBlock({
             owed ? "text-warning" : "text-muted-foreground",
           )}
         >
-          {t("creationsAddedCount", { added, total: expected.length })}
+          {t("creationsAddedCount", { added, total: owing.length })}
         </span>
       </div>
 
       <p className="text-xs text-muted-foreground">{t("creationsHint")}</p>
 
       <ul className="flex flex-wrap gap-1.5">
-        {expected.map((gamer) => {
+        {owing.map((gamer) => {
           const has = withCreations.has(gamer.id);
           return (
             <li key={gamer.id}>

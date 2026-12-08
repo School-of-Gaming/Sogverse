@@ -17,6 +17,7 @@ import { hasReport, type AttendanceMark } from "@/components/session-feed";
 import type {
   AttendanceMarks,
   FutureSessionFeedEntry,
+  ScheduledSessionFeedEntry,
   SessionEditorState,
   SessionFeedEntry,
   SessionFeedGamer,
@@ -154,32 +155,47 @@ export interface CreationsObligation {
 }
 
 /**
- * Whether this entry is that final session **and** somebody the final session
- * **expected** still owes a creation for it.
+ * Whether this roster member is one the final session **owes a creation from**
+ * — the one place the rule lives, asked of the final session's entry.
+ *
+ * The rule: the member was **expected** on the session (see
+ * {@link isExpectedOnEntry} — in the group before it ended) **and is marked
+ * present on it**. A gamer marked absent made nothing at the session the
+ * creation is the work of, so nothing is owed from them; an unmarked one owes
+ * nothing either, and leaves no hole, because the register keeps the session
+ * unfinished until every expected member has a mark (owner ruling,
+ * 2026-12-08). Whether a creation is already in is not part of this question —
+ * the callers ask it separately, because the block on the card lists the owed
+ * members with and without one.
+ *
+ * It reads the entry's **stored** marks. A `no_record` gap has none — nothing
+ * is recorded on it — so nobody on it was marked present and it owes nothing,
+ * which is the same answer the SQL twin gives for a date with no attendance
+ * rows.
+ *
+ * **The other half of "was in the group at the time" is not implemented, and
+ * cannot be from here.** A member who *was* at the final session and has since
+ * left owes nothing today, because a roster carries only its active seats and
+ * a departure leaves no trace to measure against. Leaving clears the debt;
+ * that is a limit of the data, not a decision.
+ */
+export function isOwedCreationOnEntry(
+  entry: ScheduledSessionFeedEntry,
+  gamer: SessionFeedGamer,
+): boolean {
+  if (entry.kind === "no_record") return false;
+  return (
+    isExpectedOnEntry(entry, gamer) && entry.attendance[gamer.id] === "present"
+  );
+}
+
+/**
+ * Whether this entry is that final session **and** a member it owes a creation
+ * from (see {@link isOwedCreationOnEntry}) has none yet.
  *
  * Measured over the roster it is handed, never over the map's keys, exactly as
  * attendance is: leaving the group clears the debt. An empty roster owes
  * nothing, which falls out of `some` rather than needing to be said.
- *
- * **Scoped by the same expectation test the register uses**, on this entry —
- * see {@link isExpectedOnEntry}. The owner's principle: *if a gamer was in the
- * group at the time of the last session then that gedu owes that gamer a
- * creation.* So a member placed into the group after the final session had
- * already ended owes nothing and cannot reopen a finished run, for the reason
- * an old register does not reopen either — there was no session left for them
- * to make anything at.
- *
- * This scoping shipped a release after the register's, and the gap between them
- * is what argues for it: a member could be absent from the final session's
- * register — no row, no chip, not part of "5 of 5 marked" — and be listed on
- * the very same card as owing a creation for it. One card, two answers to one
- * question. Both halves now ask the same one.
- *
- * **The other half of "was in the group at the time" is not implemented, and
- * cannot be from here.** A member who *was* in the group at the final session
- * and has since left owes nothing today, because a roster carries only its
- * active seats and a departure leaves no trace to measure against. Leaving
- * clears the debt; that is a limit of the data, not a decision.
  *
  * **It says nothing about the clock or the epoch**, deliberately — the caller
  * pairs it with `owed` in the same breath as the emailed test, which is what
@@ -187,7 +203,7 @@ export interface CreationsObligation {
  * epoch-floored, already-finished occurrence set as the other three.
  */
 export function entryOwesCreations(
-  entry: SessionFeedEntry,
+  entry: ScheduledSessionFeedEntry,
   roster: readonly SessionFeedGamer[],
   creations: CreationsObligation | null,
 ): boolean {
@@ -195,7 +211,8 @@ export function entryOwesCreations(
   if (entry.id !== creations.finalEntryId) return false;
   return roster.some(
     (gamer) =>
-      isExpectedOnEntry(entry, gamer) && !creations.withCreations.has(gamer.id),
+      isOwedCreationOnEntry(entry, gamer) &&
+      !creations.withCreations.has(gamer.id),
   );
 }
 
@@ -297,10 +314,10 @@ export type SessionCompleteness = "needs_attention" | "complete";
  * flagged run, and rides beside the email test for the same reason.** The
  * owner's framing is that creations are the *final session's* work: on a product
  * that contractually requires one per member, that session is not finished until
- * every member **that session expected** has at least one — the same expectation
- * test the register runs, on the same entry, so a card cannot omit somebody
- * from its own register and bill them for a creation on it in the next block
- * down. It sits inside the `owed` branch because the SQL's own fourth condition
+ * every member **it expected and the register marks present** has at least one
+ * (see {@link isOwedCreationOnEntry}) — so a card cannot omit somebody from its
+ * own register, or record them absent, and bill them for a creation on it in
+ * the next block down. It sits inside the `owed` branch because the SQL's own fourth condition
  * sits inside an occurrence set that is floored at the epoch — so a pre-epoch
  * final session ignores it here exactly as the badge ignores it there, and
  * history keeps its check.
@@ -443,8 +460,8 @@ export function countEntriesNeedingAttention(
  * **This is the primitive everything else about expectation is built from**,
  * exactly as {@link isLiveEntry} is the primitive under the two editor
  * predicates: the tally scopes with it, the register and the read-side chips
- * draw their rows from it, the final session's creations obligation is measured
- * with it, and the dashboard's SQL twin encodes the same comparison — so the
+ * draw their rows from it, the final session's creations obligation is built on
+ * it (with the present mark on top), and the dashboard's SQL twin encodes the same comparison — so the
  * module holds one rule about who a session is for rather than several that
  * have to be kept in step.
  *

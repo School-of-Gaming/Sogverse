@@ -897,8 +897,13 @@ const MONDAY_SLOTS = [
   { weekday: 0, start_time: "16:30", duration_minutes: 90 },
 ];
 
-/** The final session, finished on the other three counts and owing only this. */
-function finalSessionEntry(): PastSessionFeedEntry {
+/**
+ * The final session, finished on the other three counts and owing only this.
+ * Everybody is marked present unless a case says otherwise.
+ */
+function finalSessionEntry(
+  marks: PastSessionFeedEntry["attendance"] = {},
+): PastSessionFeedEntry {
   return {
     kind: "past",
     id: `${IDS.group}:${RUN_END_DATE}`,
@@ -911,6 +916,7 @@ function finalSessionEntry(): PastSessionFeedEntry {
       [IDS.siiri]: "present",
       [IDS.oskar]: "present",
       [IDS.emil]: "present",
+      ...marks,
     },
     images: [],
     owed: true,
@@ -931,6 +937,8 @@ function renderEndedRun(
    * one card on the page: only the *final* session carries the creations block.
    */
   earlierSessions: readonly PastSessionFeedEntry[] = [],
+  /** Marks on the final session that differ from everybody present. */
+  finalMarks: PastSessionFeedEntry["attendance"] = {},
 ): ReturnType<typeof render> {
   const product = assignedProduct("consumer_club");
   const shell = {
@@ -948,7 +956,7 @@ function renderEndedRun(
     final_session_date: shell.end_date === null ? null : RUN_END_DATE,
   };
   reads.feed = groupFeed("consumer_club");
-  feedEntries.value = [finalSessionEntry(), ...earlierSessions];
+  feedEntries.value = [finalSessionEntry(finalMarks), ...earlierSessions];
 
   return render(
     // A real client, unmocked: the page holds one only to wait on its own
@@ -1045,11 +1053,11 @@ describe("gedu product page — the owed-creation marker", () => {
  *
  * Four things are asserted here and each is a way the block could be built and
  * still be useless. It has to be on the **final** session and no other; it has
- * to render **before** that session ends, quietly, which is the half that makes
- * the work findable in time; it has to take the warning tone at the moment the
- * card's own header does; and every name on it has to reach the same dialog the
- * roster's button opens, because a signal that cannot be acted on is the thing
- * being fixed.
+ * to list only the members that session owes a creation from — marked present
+ * on its register — so an absent gamer is neither chipped nor marked; it has to
+ * take the warning tone at the moment the card's own header does; and every
+ * name on it has to reach the same dialog the roster's button opens, because a
+ * signal that cannot be acted on is the thing being fixed.
  */
 
 /** The Monday after this file's `NOW` — a final session still ahead of us. */
@@ -1151,20 +1159,28 @@ describe("gedu product page — the final session's creations block", () => {
     }
   });
 
-  it("renders before the run ends, and stays quiet there", () => {
-    // The answer to "it only turns yellow after the final session ends": the
-    // block is on that card from the day the session is scheduled, so the work
-    // is findable while there is still time to do it. Nothing is owed yet, so
-    // nothing is amber.
+  it("is absent before anybody is marked present on the final session", () => {
+    // The block lists owed work only, and a creation is owed only from a member
+    // the register marks present (owner ruling, 2026-12-08). A final session
+    // still ahead has no marks, so there is nobody to list — Oskar's creation
+    // included, which stays reachable from his roster row.
     renderUpcomingRun();
 
-    const chips = creationChips("Siiri", true);
-    expect(chips.length).toBeGreaterThan(0);
-    for (const chip of chips) expect(isWarningToned(chip)).toBe(false);
-    // Oskar's creation is already in — the same roster the owed case reads —
-    // so the count is the same on both sides of the session's end. What
-    // changes is only whether it is anybody's problem yet.
-    expect(screen.getAllByText("1 of 3 added").length).toBeGreaterThan(0);
+    expect(creationChips("Siiri", true)).toHaveLength(0);
+    expect(creationChips("Oskar", false)).toHaveLength(0);
+  });
+
+  it("leaves out a member marked absent, on the card and on the rail", () => {
+    // Emil was not there, so he made nothing at the session and owes nothing:
+    // no chip, no warning tone on his row, and a count over the two who were.
+    renderEndedRun({ requires_gamer_creations: true }, [], {
+      [IDS.emil]: "absent",
+    });
+
+    expect(creationChips("Emil", true)).toHaveLength(0);
+    expect(owedButton("Emil")).toBeNull();
+    expect(isOwedTone(owedFor("Siiri"))).toBe(true);
+    expect(screen.getAllByText("1 of 2 added").length).toBeGreaterThan(0);
   });
 
   it("opens the same dialog the roster's button opens", () => {
