@@ -31,12 +31,20 @@ const mockCreateUser = vi.fn();
 const mockDeleteUser = vi.fn();
 const mockRpc = vi.fn();
 const mockLeftoverDelete = vi.fn();
+// Who holds the address, profile or not, asked after a failed create or
+// address change that freed nothing: NULL, nobody, unless a test says so.
+const mockHolderLookup = vi.fn(
+  async (_args: unknown): Promise<{ data: string | null; error: null }> => ({
+    data: null,
+    error: null,
+  }),
+);
 
 // No `from` here on purpose: the route reaches the database only through the
 // account-creation RPC. It used to query `minecraft_accounts` first to reject
 // an already-linked account; sharing one is allowed now, so that read is gone.
-// The leftover lookup is the shared create helper's, asked only after GoTrue
-// refuses the address as taken.
+// The leftover delete and the holder lookup are the shared create helper's,
+// asked after a failed create.
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
     auth: {
@@ -48,7 +56,9 @@ vi.mock("@/lib/supabase/admin", () => ({
     rpc: (fn: string, args: unknown) =>
       fn === "delete_leftover_auth_user"
         ? mockLeftoverDelete(args)
-        : mockRpc(fn, args),
+        : fn === "auth_user_for_email"
+          ? mockHolderLookup(args)
+          : mockRpc(fn, args),
   }),
 }));
 

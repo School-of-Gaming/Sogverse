@@ -38,6 +38,8 @@ const mockProfileUpdate = vi.fn();
 const mockRpc = vi.fn();
 /** Whether the address is held by a profile-less leftover sign-in, and whose. */
 let leftoverId: string | null = null;
+/** The auth user holding the address, profile or not, as the database answers. */
+let holderId: string | null = null;
 
 const mockSendGamerWelcomeEmail = vi.fn();
 vi.mock("@/lib/gamer-welcome.server", () => ({
@@ -60,11 +62,17 @@ vi.mock("@/lib/supabase/admin", () => ({
     },
     rpc: (fn: string, args: unknown) => {
       // The shared update helper's delete of a profile-less row holding the
-      // address, in one locked step, asked only after GoTrue refuses the
-      // address as taken: the id it deleted, or NULL for an account.
+      // address, in one locked step, asked after any failed auth write: the id
+      // it deleted, or NULL for an account or nobody.
       if (fn === "delete_leftover_auth_user") {
         calls.push("rpc.delete_leftover_auth_user");
         return Promise.resolve({ data: leftoverId, error: null });
+      }
+      // Who holds the address, asked when nothing was deleted and GoTrue's
+      // error did not already say the address is taken.
+      if (fn === "auth_user_for_email") {
+        calls.push("rpc.auth_user_for_email");
+        return Promise.resolve({ data: holderId, error: null });
       }
       return mockRpc(fn, args);
     },
@@ -149,6 +157,7 @@ describe("PATCH /api/admin/users/[id]/email", () => {
     profileWriteResult = { error: null };
     gamerProfileRow = null;
     leftoverId = null;
+    holderId = null;
   });
 
   // -- Auth --
@@ -483,18 +492,82 @@ describe("PATCH /api/admin/users/[id]/email", () => {
     expect(mockProfileUpdate).not.toHaveBeenCalled();
   });
 
-  it("fails without touching profiles when the auth write fails for any other reason", async () => {
+  // GoTrue's duplicate check can miss a holder — one signed in only through
+  // Google is the case seen — and the unique index on the address then refuses
+  // the write with a generic server error. The database is asked instead.
+  const GOTRUE_GENERIC = {
+    data: { user: null },
+    error: { code: "unexpected_failure", status: 500, message: "Error updating user" },
+  };
+
+  it("deletes a leftover a generic auth failure hid, then moves the account onto the address", async () => {
+    leftoverId = "5a5a5a5a-5a5a-4a5a-8a5a-5a5a5a5a5a5a";
+    mockAdmin({ email: OLD });
+    mockGetUserById
+      .mockResolvedValueOnce(authUser(OLD))
+      .mockResolvedValueOnce(authUser(NEW));
+    mockUpdateUserById
+      .mockResolvedValueOnce(GOTRUE_GENERIC)
+      .mockResolvedValueOnce(authUser(NEW, OLD));
+    const spy = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+
+    const response = await PATCH(...createRequest(TARGET, { email: NEW }));
+
+    expect(response.status).toBe(200);
+    expect(calls).toEqual([
+      "auth.getUserById",
+      "auth.updateUserById",
+      "rpc.delete_leftover_auth_user",
+      "auth.updateUserById",
+      "auth.getUserById",
+      "profiles.update",
+    ]);
+    spy.mockRestore();
+  });
+
+  it("refuses with 409 and its code when a generic auth failure hid an account holding the address", async () => {
+    holderId = "6b6b6b6b-6b6b-4b6b-8b6b-6b6b6b6b6b6b";
     mockAdmin({ email: OLD });
     mockGetUserById.mockResolvedValueOnce(authUser(OLD));
-    mockUpdateUserById.mockResolvedValue({
-      data: { user: null },
-      error: { code: "unexpected_failure", message: "boom" },
-    });
+    mockUpdateUserById.mockResolvedValue(GOTRUE_GENERIC);
+    const spy = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+
+    const response = await PATCH(...createRequest(TARGET, { email: NEW }));
+
+    expect(response.status).toBe(409);
+    expect((await response.json()).code).toBe("EMAIL_TAKEN");
+    expect(calls).toEqual([
+      "auth.getUserById",
+      "auth.updateUserById",
+      "rpc.delete_leftover_auth_user",
+      "rpc.auth_user_for_email",
+    ]);
+    expect(mockProfileUpdate).not.toHaveBeenCalled();
+    spy.mockRestore();
+  });
+
+  it("fails without touching profiles when the auth write fails and nobody holds the address", async () => {
+    mockAdmin({ email: OLD });
+    mockGetUserById.mockResolvedValueOnce(authUser(OLD));
+    mockUpdateUserById.mockResolvedValue(GOTRUE_GENERIC);
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     const response = await PATCH(...createRequest(TARGET, { email: NEW }));
 
     expect(response.status).toBe(500);
     expect((await response.json()).code).toBeUndefined();
+    // GoTrue's code and status reach the log, so the next unexpected failure
+    // can be told apart from this one.
+    expect(String(logged.mock.calls[0]?.[0])).toContain(
+      "Error updating user (code unexpected_failure, status 500)",
+    );
+    logged.mockRestore();
+    expect(calls).toEqual([
+      "auth.getUserById",
+      "auth.updateUserById",
+      "rpc.delete_leftover_auth_user",
+      "rpc.auth_user_for_email",
+    ]);
     expect(mockProfileUpdate).not.toHaveBeenCalled();
   });
 

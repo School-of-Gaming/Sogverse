@@ -1,9 +1,10 @@
 import { z } from "zod";
 
 /**
- * The results of the service-role functions that write an auth row a sign-up
- * found, parsed because the generated types read a scalar function's result
- * off its declared return type alone and so call it never null.
+ * The results of the service-role functions that read or write an auth row by
+ * its address or id, parsed because the generated types read a scalar
+ * function's result off its declared return type alone and so call it never
+ * null.
  */
 
 /**
@@ -12,3 +13,9 @@ import { z } from "zod";
  * profile, or no row holds the address or id.
  */
 export const deletedLeftoverAuthUser = z.string().uuid().nullable();
+
+/**
+ * What `auth_user_for_email` answers: the id of the auth user holding the
+ * address, with or without a profile, or null when nobody holds it.
+ */
+export const authUserHoldingEmail = z.string().uuid().nullable();
