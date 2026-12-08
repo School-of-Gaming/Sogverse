@@ -119,6 +119,7 @@ describe("the session documents carry the plan", () => {
   let customerAuth: SupabaseClient<Database>;
   let geduAuth: SupabaseClient<Database>;
   let seatId = "";
+  let enrollmentId = "";
 
   beforeAll(async () => {
     admin = createAdminTestClient();
@@ -172,7 +173,7 @@ describe("the session documents carry the plan", () => {
     ]);
     expect(cancellations.error).toBeNull();
 
-    ({ seatId } = await seatFixture(admin, {
+    ({ seatId, enrollmentId } = await seatFixture(admin, {
       productId: OPEN,
       groupId: OPEN_GROUP,
       participantId: TEST_IDS.GAMER,
@@ -304,7 +305,7 @@ describe("the session documents carry the plan", () => {
         result: { data, error },
         reads,
       } = await dbInterval(async () =>
-        customerAuth.rpc("get_my_family_product_feed", { p_participation_id: seatId }),
+        customerAuth.rpc("get_my_family_product_feed", { p_enrollment_id: enrollmentId }),
       );
       expect(error).toBeNull();
       return { plan: familyProductFeed.parse(data).planned_sessions, reads };

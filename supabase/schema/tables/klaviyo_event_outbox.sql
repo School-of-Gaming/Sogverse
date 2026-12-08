@@ -39,7 +39,7 @@ COMMENT ON COLUMN public.klaviyo_event_outbox.id IS 'The outbox row''s own id, w
 -- Name: COLUMN klaviyo_event_outbox.source_id; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.klaviyo_event_outbox.source_id IS 'The row the event is about: the parent''s profile id for account_created, a participation for enrolled, waitlisted, seat_offered and cancelled, a session_attendance row for session.';
+COMMENT ON COLUMN public.klaviyo_event_outbox.source_id IS 'The row the event is about: the parent''s profile id for account_created, a seat for enrolled and cancelled, a waitlist entry for waitlisted and seat_offered, a session_attendance row for session.';
 
 
 --
@@ -60,7 +60,7 @@ COMMENT ON COLUMN public.klaviyo_event_outbox.product_id IS 'The product the eve
 -- Name: COLUMN klaviyo_event_outbox.occurred_at; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.klaviyo_event_outbox.occurred_at IS 'When it happened, taken from the source row: the profile''s creation, the participation''s activation, waitlisting, seat offer or ended_at, the attendance mark''s recorded_at — and, for the pair a seat''s move to another product files, the moment of the move.';
+COMMENT ON COLUMN public.klaviyo_event_outbox.occurred_at IS 'When it happened, taken from the source row: the profile''s creation, the seat''s start or end, the waitlist entry''s waitlisting or seat offer, the attendance mark''s recorded_at — and, for the pair a seat''s move to another product files, the moment of the move.';
 
 
 --

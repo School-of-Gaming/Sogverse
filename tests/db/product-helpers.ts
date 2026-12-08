@@ -29,7 +29,7 @@ import { callServiceRoleRpcRaw, dbNow, dbTime } from "./helpers";
  *   5ba–5bf        bookings.test.ts
  *   5c1            product-seat-counts-trigger.test.ts
  *   5c2            end-seat.test.ts (15c2 is its product_groups id)
- *   5c3–5c6        get-my-participation-subscription-states.test.ts
+ *   5c3–5c6        get-my-enrollment-subscription-states.test.ts
  *   5c7            waitlist-admin.test.ts (its muni product; see also 5f6)
  *   5c8–5ca        admin-seat-rpcs.test.ts (5ca is its free club)
  *   5d1–5da        session-credits-cron.test.ts

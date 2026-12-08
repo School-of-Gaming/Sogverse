@@ -141,7 +141,7 @@ describe("trainee gedus", () => {
   let traineeAuth: Admin;
   let traineeId = "";
   let traineeEmail = "";
-  let seatId = "";
+  let enrollmentId = "";
   let channelId = "";
 
   async function applyChanges(
@@ -200,7 +200,7 @@ describe("trainee gedus", () => {
 
     // Both seats start, placed, a month back, so the past sessions below
     // have them on their registers.
-    ({ seatId } = await seatFixture(admin, {
+    ({ enrollmentId } = await seatFixture(admin, {
       productId: PRODUCT_MAIN,
       groupId: GROUP_MINE,
       participantId: TEST_IDS.GAMER,
@@ -631,7 +631,7 @@ describe("trainee gedus", () => {
       }
 
       const family = await customerAuth.rpc("get_my_family_product_feed", {
-        p_participation_id: seatId,
+        p_enrollment_id: enrollmentId,
       });
       expect(family.error).toBeNull();
       const wire = JSON.stringify(family.data);

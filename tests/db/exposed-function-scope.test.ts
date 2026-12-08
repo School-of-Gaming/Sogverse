@@ -24,7 +24,7 @@ import { seedAssignment } from "./assignment-helpers";
  * The others are covered where they already were:
  * parent-pin.test.ts (set_my_pin / verify_my_pin / pin_is_set),
  * waitlist-admin.test.ts (get_waitlist_position), and
- * get-my-participation-subscription-states.test.ts.
+ * get-my-enrollment-subscription-states.test.ts.
  *
  * Product UUIDs 5a1, 5a2, 5aa and 5af (see the product-helpers allocation
  * registry).

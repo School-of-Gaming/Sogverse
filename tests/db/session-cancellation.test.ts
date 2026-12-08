@@ -65,6 +65,8 @@ import { seedAssignment } from "./assignment-helpers";
 const PRODUCT = "00000000-0000-0000-0000-00000000ca01";
 const GROUP = "00000000-0000-0000-0000-00000000ca02";
 const SEAT = "00000000-0000-0000-0000-00000000ca03";
+/** The enrollment SEAT is a period of, which the family page is keyed by. */
+let seatEnrollment = "";
 const CLUB = "00000000-0000-0000-0000-00000000ca04";
 const CLUB_GROUP = "00000000-0000-0000-0000-00000000ca05";
 /** The club's second group, which neither meets nor cancels in the month. */
@@ -162,14 +164,14 @@ describe("session cancellation", () => {
     // was built: a member placed today is on no past session's register, so
     // the owed count these tests measure would be nought before anything is
     // cancelled.
-    await seatFixture(admin, {
+    ({ enrollmentId: seatEnrollment } = await seatFixture(admin, {
       id: SEAT,
       productId: PRODUCT,
       groupId: GROUP,
       participantId: TEST_IDS.GAMER,
       customerId: TEST_IDS.CUSTOMER,
       startedAt: `${utcDayOffset(DB_NOW, -30)}T00:00:00.000Z`,
-    });
+    }));
 
     await seedAssignment(admin, { productId: PRODUCT, groupId: GROUP, geduId: TEST_IDS.GEDU, role: "primary" });
   });
@@ -223,7 +225,7 @@ describe("session cancellation", () => {
 
   async function familyFeed() {
     const { data, error } = await gamerAuth.rpc("get_my_family_product_feed", {
-      p_participation_id: SEAT,
+      p_enrollment_id: seatEnrollment,
     });
     expect(error).toBeNull();
     return familyProductFeed.parse(data);

@@ -5388,7 +5388,6 @@ export type Database = {
         Args: { p_enrollment_ids: string[] }
         Returns: number
       }
-      family_card_retention: { Args: never; Returns: string }
       file_klaviyo_profiles: {
         Args: { p_customer_ids: string[] }
         Returns: undefined
@@ -5642,8 +5641,17 @@ export type Database = {
           upcoming_sessions: Json
         }[]
       }
+      get_my_enrollment_subscription_states: {
+        Args: never
+        Returns: {
+          current_period_end: string
+          enrollment_id: string
+          seat_id: string
+          status: string
+        }[]
+      }
       get_my_family_product_feed: {
-        Args: { p_participation_id: string }
+        Args: { p_enrollment_id: string }
         Returns: Json
       }
       get_my_gamers: {
@@ -5716,20 +5724,12 @@ export type Database = {
           isSetofReturn: true
         }
       }
-      get_my_participation_subscription_states: {
-        Args: never
-        Returns: {
-          current_period_end: string
-          participation_id: string
-          status: string
-        }[]
-      }
       get_my_planned_sessions: {
         Args: never
         Returns: {
           cancelled: boolean
           ends_at: string
-          participation_id: string
+          enrollment_id: string
           session_date: string
           starts_at: string
         }[]
@@ -5737,7 +5737,7 @@ export type Database = {
       get_my_waitlist_positions: {
         Args: never
         Returns: {
-          participation_id: string
+          waitlist_entry_id: string
           waitlist_position: number
         }[]
       }
@@ -5795,7 +5795,7 @@ export type Database = {
         Returns: Database["public"]["Enums"]["user_role"]
       }
       get_waitlist_position: {
-        Args: { p_participation_id: string }
+        Args: { p_waitlist_entry_id: string }
         Returns: number
       }
       group_assignments_at: {
@@ -5829,6 +5829,10 @@ export type Database = {
           session_date: string
           starts_at: string
         }[]
+      }
+      group_panel_person_document: {
+        Args: { p_customer_id: string; p_participant_id: string }
+        Returns: Json
       }
       group_placements_document: { Args: { p_group_id: string }; Returns: Json }
       group_placements_during: {
@@ -6205,6 +6209,7 @@ export type Database = {
         Args: { p_slack_user_id: string }
         Returns: string
       }
+      resolve_my_enrollment: { Args: { p_id: string }; Returns: string }
       respond_seat_offer: {
         Args: {
           p_accept: boolean
@@ -6534,6 +6539,15 @@ export type Database = {
       unbind_klaviyo_profile: {
         Args: { p_customer_id: string; p_klaviyo_profile_id: string }
         Returns: boolean
+      }
+      unplaced_seats_now: {
+        Args: { p_product_id: string }
+        Returns: {
+          customer_id: string
+          participant_id: string
+          seat_id: string
+          seat_started_at: string
+        }[]
       }
       unpublish_landing_page: { Args: { p_id: string }; Returns: string }
       unpublish_library_article: { Args: { p_id: string }; Returns: string }

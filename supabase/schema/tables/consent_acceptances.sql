@@ -25,21 +25,21 @@ COMMENT ON TABLE public.consent_acceptances IS 'One row per (enrolment, required
 -- Name: COLUMN consent_acceptances.customer_id; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.consent_acceptances.customer_id IS 'The adult who agreed — the purchasing customer, taken from the enrolment in hand rather than from anything the caller supplied separately. Same FK and same cascade as participations.customer_id.';
+COMMENT ON COLUMN public.consent_acceptances.customer_id IS 'The adult who agreed — the purchasing customer, taken from the enrolment in hand rather than from anything the caller supplied separately. Same FK and same cascade as seats.customer_id.';
 
 
 --
 -- Name: COLUMN consent_acceptances.participant_id; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.consent_acceptances.participant_id IS 'Whose seat the agreement conditions: the child being enrolled, or the adult themselves on a product whose audience admits parents (participant_id = customer_id is what a self seat looks like, exactly as on participations).';
+COMMENT ON COLUMN public.consent_acceptances.participant_id IS 'Whose seat the agreement conditions: the child being enrolled, or the adult themselves on a product whose audience admits parents (participant_id = customer_id is what a self seat looks like, exactly as on seats).';
 
 
 --
 -- Name: COLUMN consent_acceptances.product_id; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.consent_acceptances.product_id IS 'The product enrolled onto. ON DELETE CASCADE, matching participations: a deleted product takes its seats with it, and an agreement to conditions of an enrolment that no longer exists conditions nothing.';
+COMMENT ON COLUMN public.consent_acceptances.product_id IS 'The product enrolled onto. ON DELETE CASCADE, matching enrollments: a deleted product takes its seats with it, and an agreement to conditions of an enrolment that no longer exists conditions nothing.';
 
 
 --

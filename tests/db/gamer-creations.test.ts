@@ -149,7 +149,7 @@ describe("gamer creations", () => {
   let gamerAuth: SupabaseClient<Database>;
 
   /** GAMER's seat on PRODUCT_CLUB — the family page this file reads. */
-  let gamerSeatId = "";
+  let gamerEnrollmentId = "";
 
   beforeAll(async () => {
     admin = createAdminTestClient();
@@ -236,7 +236,7 @@ describe("gamer creations", () => {
         customerId: TEST_IDS.CUSTOMER,
         startedAt: JOINED_AT_BACKDATE,
       });
-    ({ seatId: gamerSeatId } = await seat(PRODUCT_CLUB, GROUP_A, TEST_IDS.GAMER));
+    ({ enrollmentId: gamerEnrollmentId } = await seat(PRODUCT_CLUB, GROUP_A, TEST_IDS.GAMER));
     await seat(PRODUCT_CLUB, GROUP_B, TEST_IDS.GAMER_2);
     // GAMER really does sit in GROUP_OFF, which is what makes the refusal
     // there the ACTOR half and nothing else.
@@ -262,6 +262,20 @@ describe("gamer creations", () => {
       .single();
     if (seat.error) throw new Error(`seat lookup failed: ${seat.error.message}`);
     return seat.data.id;
+  }
+
+  /** The participant's enrollment on a product: what a family page is keyed by. */
+  async function enrollmentIdOf(productId: string, participantId: string) {
+    const enrollment = await admin
+      .from("enrollments")
+      .select("id")
+      .eq("product_id", productId)
+      .eq("participant_id", participantId)
+      .single();
+    if (enrollment.error) {
+      throw new Error(`enrollment lookup failed: ${enrollment.error.message}`);
+    }
+    return enrollment.data.id;
   }
 
   /** Every stored list on this file's groups, straight off the table. */
@@ -635,7 +649,7 @@ describe("gamer creations", () => {
     it("hands a family their own child's list, and only theirs", async () => {
       const { data, error } = await customerAuth.rpc(
         "get_my_family_product_feed",
-        { p_participation_id: gamerSeatId },
+        { p_enrollment_id: gamerEnrollmentId },
       );
       expect(error).toBeNull();
 
@@ -655,7 +669,7 @@ describe("gamer creations", () => {
       // Same body, same document: the page serves parent, self and gamer, and
       // this is how a gamer revisits their own work.
       const { data, error } = await gamerAuth.rpc("get_my_family_product_feed", {
-        p_participation_id: gamerSeatId,
+        p_enrollment_id: gamerEnrollmentId,
       });
       expect(error).toBeNull();
       expect(familyProductFeed.parse(data).creations).toEqual([
@@ -666,7 +680,7 @@ describe("gamer creations", () => {
 
     it("gives a family an empty array when nothing was written", async () => {
       const { data } = await customerAuth.rpc("get_my_family_product_feed", {
-        p_participation_id: await openSeatId(PRODUCT_OWED, TEST_IDS.GAMER),
+        p_enrollment_id: await enrollmentIdOf(PRODUCT_OWED, TEST_IDS.GAMER),
       });
       // Empty, never null: the card renders on "is this empty" and never on "is
       // this null", so no creations means no card and no reserved space.

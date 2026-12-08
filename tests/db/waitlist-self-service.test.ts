@@ -126,7 +126,7 @@ describe("waitlist — self-service positions + leave", () => {
   // -------------------------------------------------------------------------
 
   describe("get_my_waitlist_positions", () => {
-    it("returns one 1-based position per waitlisted row, across products", async () => {
+    it("returns one 1-based position per waitlist entry, across products", async () => {
       const a = await joinWaitlist(PRODUCT_A, TEST_IDS.GAMER);
       const b = await joinWaitlist(PRODUCT_B, TEST_IDS.GAMER_2);
 
@@ -135,7 +135,7 @@ describe("waitlist — self-service positions + leave", () => {
 
       const rows = myWaitlistPositions.parse(res.data);
       const byId = new Map(
-        rows.map((r) => [r.participation_id, r.waitlist_position]),
+        rows.map((r) => [r.waitlist_entry_id, r.waitlist_position]),
       );
       // Each is alone on its own product's waitlist, so both are #1 — the
       // position is per-product, not a rank across the parent's whole list.
@@ -150,7 +150,7 @@ describe("waitlist — self-service positions + leave", () => {
       const before = new Map(
         myWaitlistPositions
           .parse((await customer.rpc("get_my_waitlist_positions")).data)
-          .map((r) => [r.participation_id, r.waitlist_position]),
+          .map((r) => [r.waitlist_entry_id, r.waitlist_position]),
       );
       expect(before.get(first)).toBe(1);
       expect(before.get(second)).toBe(2);
@@ -162,7 +162,7 @@ describe("waitlist — self-service positions + leave", () => {
         (await customer.rpc("get_my_waitlist_positions")).data,
       );
       expect(after).toHaveLength(1);
-      expect(after[0].participation_id).toBe(second);
+      expect(after[0].waitlist_entry_id).toBe(second);
       expect(after[0].waitlist_position).toBe(1);
     });
 
@@ -183,9 +183,9 @@ describe("waitlist — self-service positions + leave", () => {
       // Only the caller's own row comes back — the other family's is counted,
       // never returned.
       expect(rows).toHaveLength(1);
-      expect(rows[0].participation_id).toBe(mine);
+      expect(rows[0].waitlist_entry_id).toBe(mine);
       expect(rows[0].waitlist_position).toBe(2);
-      expect(rows.some((r) => r.participation_id === other)).toBe(false);
+      expect(rows.some((r) => r.waitlist_entry_id === other)).toBe(false);
     });
 
     it("answers the gamer about their own spot and nobody else's", async () => {
@@ -197,14 +197,14 @@ describe("waitlist — self-service positions + leave", () => {
       const rows = myWaitlistPositions.parse(
         (await gamer.rpc("get_my_waitlist_positions")).data,
       );
-      expect(rows.map((r) => r.participation_id)).toEqual([mine]);
-      expect(rows.some((r) => r.participation_id === siblings)).toBe(false);
+      expect(rows.map((r) => r.waitlist_entry_id)).toEqual([mine]);
+      expect(rows.some((r) => r.waitlist_entry_id === siblings)).toBe(false);
 
       // The purchasing parent sees both.
       const parentRows = myWaitlistPositions.parse(
         (await customer.rpc("get_my_waitlist_positions")).data,
       );
-      expect(parentRows.map((r) => r.participation_id).sort()).toEqual(
+      expect(parentRows.map((r) => r.waitlist_entry_id).sort()).toEqual(
         [mine, siblings].sort(),
       );
     });

@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, afterEach } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/database.types";
+import { z } from "zod";
 import {
   callServiceRoleRpcRaw,
   createAdminTestClient,
@@ -799,16 +800,15 @@ describe("seat offers", () => {
     expect(res.error).toBeNull();
 
     const snapshot = productGroupsSnapshot.parse(res.data);
-    const withOffer = snapshot.waitlist.find((p) => p.id === offered)!;
-    const without = snapshot.waitlist.find((p) => p.id === unoffered)!;
+    const withOffer = snapshot.waitlist.find((p) => p.waitlist_entry_id === offered)!;
+    const without = snapshot.waitlist.find((p) => p.waitlist_entry_id === unoffered)!;
     expect(withOffer.seat_offer_sent_at).toBe(sentAt);
     expect(withOffer.seat_offer_expiry_notified_at).toBeNull();
-    // Null rather than absent: the schema requires the key on every arm, which
-    // is what keeps the three shapes one shape.
+    // Null rather than absent on an entry never offered a seat.
     expect(without.seat_offer_sent_at).toBeNull();
   });
 
-  it("a seated chip carries the offer keys as nulls, so all three arms are one shape", async () => {
+  it("a seated chip carries no offer keys: an offer is made to a waitlist entry, never to a seat", async () => {
     const { seatId } = await seatFixture(admin, {
       productId: P_CLUB,
       participantId: TEST_IDS.GAMER,
@@ -819,12 +819,18 @@ describe("seat offers", () => {
     const res = await adminUser.rpc("get_product_groups_with_details", {
       p_product_id: P_CLUB,
     });
-    const snapshot = productGroupsSnapshot.parse(res.data);
-    const chip = snapshot.groups
-      .flatMap((group) => group.participations)
-      .find((p) => p.id === seatId)!;
-    expect(chip.seat_offer_sent_at).toBeNull();
-    expect(chip.seat_offer_expiry_notified_at).toBeNull();
+    expect(res.error).toBeNull();
+    const raw = z
+      .object({
+        groups: z.array(z.object({ members: z.array(z.record(z.string(), z.unknown())) })),
+      })
+      .parse(res.data);
+    const chip = raw.groups
+      .flatMap((group) => group.members)
+      .find((m) => m.seat_id === seatId);
+    expect(chip).toBeDefined();
+    expect(chip).not.toHaveProperty("seat_offer_sent_at");
+    expect(chip).not.toHaveProperty("seat_offer_expiry_notified_at");
   });
 
   /**

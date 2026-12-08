@@ -7,28 +7,32 @@ CREATE FUNCTION public.klaviyo_attendance_marked() RETURNS trigger
     SET search_path TO ''
     AS $$
 DECLARE
+  v_group_id     uuid;
   v_session_date date;
   v_starts_at    timestamp with time zone;
   v_product_id   uuid;
   v_customer_id  uuid;
 BEGIN
-  SELECT gs.session_date, gs.starts_at, g.product_id
-    INTO v_session_date, v_starts_at, v_product_id
+  SELECT gs.group_id, gs.session_date, gs.starts_at, g.product_id
+    INTO v_group_id, v_session_date, v_starts_at, v_product_id
     FROM public.group_sessions gs
     JOIN public.product_groups g ON g.id = gs.group_id
    WHERE gs.id = NEW.session_id;
 
-  -- The parent is the customer of the seat the participant holds on the
-  -- session's product. A mark is only written for a seat held in the group,
-  -- but the seat may have moved or ended since; a live one is preferred,
-  -- and with none at all there is nobody to tell.
-  SELECT part.customer_id
+  -- The parent is the customer of the seat that put the participant on the
+  -- session's register, whether or not it has moved or ended since; the
+  -- latest-started when they held two over one session. With none there is
+  -- nobody to tell.
+  SELECT s.customer_id
     INTO v_customer_id
-    FROM public.participations part
-   WHERE part.product_id = v_product_id
-     AND part.participant_id = NEW.participant_id
-   ORDER BY public.is_live_seat(part.status) DESC,
-            part.signed_up_at DESC, part.id
+    FROM public.group_placements_during(
+           v_group_id,
+           public.group_session_starts_at(v_group_id, v_session_date),
+           public.group_session_ends_at(v_group_id, v_session_date)
+         ) r
+    JOIN public.seats s ON s.id = r.seat_id
+   WHERE r.participant_id = NEW.participant_id
+   ORDER BY s.started_at DESC, s.id
    LIMIT 1;
 
   IF v_customer_id IS NULL THEN
@@ -57,7 +61,7 @@ $$;
 -- Name: FUNCTION klaviyo_attendance_marked(); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.klaviyo_attendance_marked() IS 'Trigger on session_attendance, after an insert or a change of status: files a session event for the parent of the seat the participant holds on the session''s product (an active seat preferred; none, nothing filed), under the unique id `session:<session id>:<participant id>:<status>`, occurring at the mark''s recorded_at, with attended, the session''s session_date and session_starts_at, and klaviyo_seat_holder_facts. A deleted mark files nothing. Granted to nobody.';
+COMMENT ON FUNCTION public.klaviyo_attendance_marked() IS 'Trigger on session_attendance, after an insert or a change of status: files a session event for the parent of the seat that put the participant on the session''s register (group_placements_during over group_session_starts_at and group_session_ends_at; the latest-started of two; none, nothing filed), under the unique id `session:<session id>:<participant id>:<status>`, occurring at the mark''s recorded_at, with attended, the session''s session_date and session_starts_at, and klaviyo_seat_holder_facts. A deleted mark files nothing. Granted to nobody.';
 
 
 --

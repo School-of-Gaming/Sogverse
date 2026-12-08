@@ -105,7 +105,7 @@ describe("the session documents carry the holiday breaks", () => {
   let anon: SupabaseClient<Database>;
 
   let calendar = "";
-  let seatId = "";
+  let enrollmentId = "";
   let autumnId = "";
   let christmasId = "";
   let nearId = "";
@@ -178,7 +178,7 @@ describe("the session documents carry the holiday breaks", () => {
 
     await seedAssignment(admin, { productId: CLUB, groupId: CLUB_GROUP, geduId: TEST_IDS.GEDU, role: "primary" });
 
-    ({ seatId } = await seatFixture(admin, {
+    ({ enrollmentId } = await seatFixture(admin, {
       productId: CLUB,
       groupId: CLUB_GROUP,
       participantId: TEST_IDS.GAMER,
@@ -289,7 +289,7 @@ describe("the session documents carry the holiday breaks", () => {
   describe("the session feeds", () => {
     it("the family feed carries the breaks, and neither the holiday's record nor its cancellation", async () => {
       const { data, error } = await customerAuth.rpc("get_my_family_product_feed", {
-        p_participation_id: seatId,
+        p_enrollment_id: enrollmentId,
       });
       expect(error).toBeNull();
       const feed = familyProductFeed.parse(data);

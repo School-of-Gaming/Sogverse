@@ -849,17 +849,21 @@ const SELF_SCOPING: Record<string, { scopeTest: string; why: string }> = {
     scopeTest: "tests/db/chat-rpcs.test.ts",
     why: "the asymmetric half of the moderation principle, and the one entry here whose scope has two halves worth naming. The ACTOR half is keyed to auth.uid() through is_chat_channel_moderator; the TARGET half refuses anybody whose role moderates — between colleagues a lock is not moderation but one member of staff silencing another in front of children they are both responsible for — and refuses anybody not on the channel's roster, so a moderator may lock people in this room rather than write lock rows about arbitrary accounts",
   },
-  get_my_participation_subscription_states: {
-    scopeTest: "tests/db/get-my-participation-subscription-states.test.ts",
-    why: "billing-state signals for participations the caller is party to",
+  get_my_enrollment_subscription_states: {
+    scopeTest: "tests/db/get-my-enrollment-subscription-states.test.ts",
+    why: "billing-state signals for the live seats the caller pays for or holds: takes no argument, and every row is filtered on customer_id or participant_id = auth.uid()",
   },
   get_my_planned_sessions: {
     scopeTest: "tests/db/my-planned-sessions.test.ts",
-    why: "takes no argument at all: the seats it answers for are the active participations whose customer_id or participant_id is auth.uid(), so a caller reads the planned sessions of their own seats and of nobody else's. SECURITY DEFINER only to fold in which dates the seat's group cancelled, and it carries that as a bare flag — never the reason, the stamp or the author, which stay admin-only. The scope test asks it as the seat's child, as the paying parent and as another family's parent, requires the third to see nothing of the first family's seats, and asks the reverse for the second family's own seat",
+    why: "takes no argument at all: the seats it answers for are the live seats whose customer_id or participant_id is auth.uid(), so a caller reads the planned sessions of their own enrollments and of nobody else's. SECURITY DEFINER only to fold in which dates the seat's group cancelled, and it carries that as a bare flag — never the reason, the stamp or the author, which stay admin-only. The scope test asks it as the seat's child, as the paying parent and as another family's parent, requires the third to see nothing of the first family's seats, and asks the reverse for the second family's own seat",
   },
   get_my_family_product_feed: {
     scopeTest: "tests/db/family-product-feed.test.ts",
-    why: "the family club/camp/event page, keyed on ONE participation. Two roles reach the same document — the participation's participant, and any parent linked to them — so a role guard could only name both and would prove nothing; the real gate is the ownership predicate, which is keyed entirely to auth.uid(). That participant may be an adult holding a seat of their own, in which case the first arm of the same predicate matches directly and the parent-link fallback is never reached. A row that does not exist and a row belonging to another family are refused identically, so it cannot be used as an oracle for enrollment ids. The scope test is where the interesting half lives: a sibling in the SAME group is refused (the key is the participation, not the group), a parent of another family is refused, a child cannot read their own parent's seat in the group they share, and the document's attendance field carries one answer — the named participant's — rather than a roster map",
+    why: "the family club/camp/event page, keyed on ONE enrollment. Two roles reach the same document — the enrollment's participant, and any parent linked to them — so a role guard could only name both and would prove nothing; the real gate is the ownership predicate, which is keyed entirely to auth.uid(). That participant may be an adult holding a seat of their own, in which case the first arm of the same predicate matches directly and the parent-link fallback is never reached. A row that does not exist and a row belonging to another family are refused identically, so it cannot be used as an oracle for enrollment ids. The scope test is where the interesting half lives: a sibling in the SAME group is refused (the key is the enrollment, not the group), a parent of another family is refused, a child cannot read their own parent's seat in the group they share, and the document's attendance field carries one answer — the named participant's — rather than a roster map",
+  },
+  resolve_my_enrollment: {
+    scopeTest: "tests/db/family-product-feed.test.ts",
+    why: "turns an id from a family page's URL — an enrollment id, or the seat id an old link carries — into the enrollment, under get_my_family_product_feed's own ownership predicate keyed to auth.uid(): the participant or a parent linked to them. An id that is nothing and another family's are refused identically, so it is no oracle for ids; it returns only the enrollment id the caller could already read",
   },
   submit_my_help_request: {
     scopeTest: "tests/db/help-request.test.ts",

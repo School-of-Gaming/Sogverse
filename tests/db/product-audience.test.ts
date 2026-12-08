@@ -68,6 +68,11 @@ const PRODUCT_AGE_PROBE = "00000000-0000-0000-0000-000000000615";
 const DB_NOW = await dbNow();
 
 const YESTERDAY = utcDayOffset(DB_NOW, -1);
+/**
+ * When both roster seats began, placed: before YESTERDAY's session, so each
+ * holder is on its register and may be marked there.
+ */
+const ROSTER_SEATED_AT = `${utcDayOffset(DB_NOW, -7)}T00:00:00.000Z`;
 
 const ALL_PRODUCTS = [
   PRODUCT_GAMERS,
@@ -168,6 +173,7 @@ describe("product audience", () => {
       groupId: GROUP_ROSTER,
       participantId: TEST_IDS.GAMER,
       customerId: TEST_IDS.CUSTOMER,
+      startedAt: ROSTER_SEATED_AT,
     });
     // The self seat: participant IS the customer. No CHECK forbids it, and its
     // presence here is the proof of that.
@@ -176,6 +182,7 @@ describe("product audience", () => {
       groupId: GROUP_ROSTER,
       participantId: TEST_IDS.CUSTOMER,
       customerId: TEST_IDS.CUSTOMER,
+      startedAt: ROSTER_SEATED_AT,
     });
   });
 
@@ -640,10 +647,10 @@ describe("product audience", () => {
 
       const snapshot = productGroupsSnapshot.parse(data);
       const group = snapshot.groups.find((g) => g.id === GROUP_ROSTER);
-      const adult = group?.participations.find(
+      const adult = group?.members.find(
         (p) => p.participant_id === TEST_IDS.CUSTOMER,
       );
-      const child = group?.participations.find(
+      const child = group?.members.find(
         (p) => p.participant_id === TEST_IDS.GAMER,
       );
 

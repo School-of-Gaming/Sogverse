@@ -2,7 +2,7 @@
 -- Name: get_my_family_product_feed(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.get_my_family_product_feed(p_participation_id uuid) RETURNS jsonb
+CREATE FUNCTION public.get_my_family_product_feed(p_enrollment_id uuid) RETURNS jsonb
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
@@ -10,6 +10,7 @@ DECLARE
   v_uid            uuid := (SELECT auth.uid());
   v_participant_id uuid;
   v_group_id       uuid;
+  v_seat_id        uuid;
   v_product_id     uuid;
   v_participant    jsonb;
   v_product        jsonb;
@@ -22,8 +23,6 @@ DECLARE
   v_paid_through   date;
   v_start_date     date;
   v_horizon        date;
-  v_status         public.participation_status;
-  v_ended_at       timestamptz;
   v_access_end     timestamptz;
   v_planned        jsonb;
 BEGIN
@@ -36,19 +35,19 @@ BEGIN
     RAISE EXCEPTION 'Forbidden' USING ERRCODE = '42501';
   END IF;
 
-  SELECT part.participant_id, part.group_id, part.product_id, part.status, part.ended_at
-    INTO v_participant_id, v_group_id, v_product_id, v_status, v_ended_at
-    FROM public.participations part
-   WHERE part.id = p_participation_id;
+  SELECT e.participant_id, e.product_id
+    INTO v_participant_id, v_product_id
+    FROM public.enrollments e
+   WHERE e.id = p_enrollment_id;
 
-  -- A participation that does not exist and one belonging to another family
+  -- An enrollment that does not exist and one belonging to another family
   -- answer IDENTICALLY, on purpose. Distinguishing them would turn this
   -- function into an oracle for "is this a real enrollment id", which is a
   -- question no caller has a right to ask about a row that is not theirs.
   --
-  -- The first arm is also what admits a PARENT'S OWN SEAT with no change: the
-  -- participant is the caller, so it matches directly and the parent-link
-  -- fallback is never reached.
+  -- The first arm is also what admits a PARENT'S OWN ENROLLMENT with no
+  -- change: the participant is the caller, so it matches directly and the
+  -- parent-link fallback is never reached.
   --
   -- `IS NOT DISTINCT FROM`, not `=`: the equality form is only safe here
   -- because of the guard above, and a predicate whose correctness depends on a
@@ -61,26 +60,40 @@ BEGIN
     RAISE EXCEPTION 'Forbidden' USING ERRCODE = '42501';
   END IF;
 
-  -- An unplaced enrollment (purchased, awaiting a group) has no feed and no
-  -- page: the sessions, the gedus and the group note all hang off the group.
-  -- A DIFFERENT error from the refusal above, and deliberately so — the caller
-  -- owns this row, so there is nothing to conceal from them, and the client
-  -- renders both as not-found anyway. `no_data_found` is P0002, which PostgREST
-  -- maps to a 404; the refusals above are 42501, which it maps to a 403.
+  -- The page is about the group of the enrollment's latest placement, whichever
+  -- of its seats that placement belongs to: a member moved between groups
+  -- reads the group they are in, and a gamer who left and rejoined reads the
+  -- group of their latest seat. Its end, when it has one, is where the page
+  -- stops (below).
+  SELECT pl.group_id, pl.seat_id, pl.ended_at
+    INTO v_group_id, v_seat_id, v_access_end
+    FROM public.seat_placements pl
+    JOIN public.seats s ON s.id = pl.seat_id
+   WHERE s.enrollment_id = p_enrollment_id
+   ORDER BY pl.started_at DESC, pl.id DESC
+   LIMIT 1;
+
+  -- An enrollment never placed in a group (bought, awaiting a group) has no
+  -- feed and no page: the sessions, the gedus and the group note all hang off
+  -- the group. A DIFFERENT error from the refusal above, and deliberately so —
+  -- the caller owns this enrollment, so there is nothing to conceal from them,
+  -- and the client renders both as not-found anyway. `no_data_found` is P0002,
+  -- which PostgREST maps to a 404; the refusals above are 42501, which it maps
+  -- to a 403.
   IF v_group_id IS NULL THEN
-    RAISE EXCEPTION 'Participation % is not placed in a group', p_participation_id
+    RAISE EXCEPTION 'Enrollment % has never been placed in a group', p_enrollment_id
       USING ERRCODE = 'no_data_found';
   END IF;
 
-  -- An ended seat keeps its page as far as the seat went: up to the instant it
-  -- ended, and no further (owner ruling, 2026-11-03: reports up to the day they
-  -- left). Not raised to a subscription's paid-through date: a seat Stripe
-  -- cancels ends at its period end anyway, and an admin's removal is immediate,
-  -- so its page must not go on listing sessions the child no longer attends.
-  -- NULL on a seat that has not ended, which leaves every list below as it was.
-  IF v_status = 'ended' THEN
-    v_access_end := v_ended_at;
-  END IF;
+  -- A page whose placement has ended keeps its group as far as the placement
+  -- went: up to the instant it ended, and no further (owner ruling,
+  -- 2026-11-03: reports up to the day they left). A seat that ends ends its
+  -- placement at the same instant, so an enrollment with no live seat stops
+  -- where its last placed seat ended. Not raised to a subscription's
+  -- paid-through date: a seat Stripe cancels ends at its period end anyway, and
+  -- an admin's removal is immediate, so its page must not go on listing
+  -- sessions the child no longer attends. NULL while the placement is open,
+  -- which leaves every list below as it was.
 
   -- Whoever holds the seat. The page is participant-scoped and reachable by
   -- URL, so it cannot get the name from a dashboard card it was not opened
@@ -250,7 +263,7 @@ BEGIN
          -- family is told the session is off, and a report on it would say
          -- otherwise; a restore brings the row back here as it was.
          AND NOT public.group_session_is_cancelled(s.group_id, s.session_date)
-         -- An ended seat: nothing that started after its access ended.
+         -- An ended placement: nothing that started after it ended.
          AND (v_access_end IS NULL OR s.starts_at < v_access_end)
     ) AS session_rows;
 
@@ -280,17 +293,18 @@ BEGIN
              ))::date);
 
   -- The product-local date a cancelled membership is paid through: the
-  -- `canceling` subscription's current_period_end, the instant the family's
-  -- access ends, which the page also reads (as its access-until) to clamp the
-  -- list. NULL on anything else, which leaves the horizon as it is.
+  -- `canceling` subscription's current_period_end on the seat the page's
+  -- placement belongs to, the instant the family's access ends, which the page
+  -- also reads (as its access-until) to clamp the list. NULL on anything else,
+  -- which leaves the horizon as it is.
   SELECT (fs.current_period_end AT TIME ZONE p.timezone)::date
     INTO v_paid_through
     FROM public.family_subscriptions fs
     JOIN public.products p ON p.id = v_product_id
-   WHERE fs.participation_id = p_participation_id
+   WHERE fs.seat_id = v_seat_id
      AND fs.status = 'canceling';
 
-  -- An ended seat's access stops at the product-local date it ended.
+  -- An ended placement's access stops at the product-local date it ended.
   IF v_access_end IS NOT NULL THEN
     SELECT (v_access_end AT TIME ZONE p.timezone)::date
       INTO v_paid_through
@@ -302,14 +316,14 @@ BEGIN
   SELECT p.start_date INTO v_start_date
     FROM public.products p WHERE p.id = v_product_id;
   v_horizon := public.session_plan_horizon(v_product_id, v_group_id, v_paid_through);
-  -- For an ended seat the paid-through date is a ceiling as well as a floor:
-  -- the plan stops where the seat's access did.
+  -- For an ended placement the paid-through date is a ceiling as well as a
+  -- floor: the plan stops where the access did.
   IF v_access_end IS NOT NULL THEN
     v_horizon := LEAST(v_horizon, v_paid_through);
   END IF;
 
   v_planned := public.planned_sessions_document(v_product_id, v_horizon);
-  -- The horizon is a date, and an ended seat's access ended at an instant: a
+  -- The horizon is a date, and an ended placement ended at an instant: a
   -- session later on the day it ended is not the family's to join. The plan
   -- keeps only what started before that instant, in its own order.
   IF v_access_end IS NOT NULL THEN
@@ -333,7 +347,7 @@ BEGIN
     -- on an open-ended product — raised to the paid-through date, so a cancelled membership's
     -- plan reaches the last session the family may still attend. Plain plan
     -- rows; the cancellations above are laid over them by date. An ended
-    -- seat's plan stops at the instant the seat ended.
+    -- placement's plan stops at the instant it ended.
     'planned_sessions', v_planned,
     -- The holiday breaks over the same span, each with the sessions it
     -- withdrew from the plan above.
@@ -344,18 +358,18 @@ $$;
 
 
 --
--- Name: FUNCTION get_my_family_product_feed(p_participation_id uuid); Type: COMMENT; Schema: public; Owner: -
+-- Name: FUNCTION get_my_family_product_feed(p_enrollment_id uuid); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.get_my_family_product_feed(p_participation_id uuid) IS 'One round trip for a family club/camp/event page, scoped to ONE participation: the product shell, the group name and its family-facing note, the venue on in-person and hybrid products, the first names of the gedus teaching the group now (current assignment periods only), the group''s full stored session history with reports and PHOTOS, the named participant''s own attendance marks, and that participant''s own creations. Each session carries updated_by and the last editor''s first name — last editor of the SESSION, not author of the report: an attendance mark or a staff-note edit moves it. The name travels per session because a past session''s editor may no longer teach the group. Each session also carries `images`: {id, width, height} per photo, ordered by (created_at, id), the same shape the gedu and admin documents carry because one shared gallery renders all three, and never the uploader, which is safeguarding audit. That key rides on this strict family document under no versioned twin of its own, on the severity paragraph in docs/plans/CLAUDE.md: transient read-side breakage inside a release window is accepted. `creations` is a TOP-LEVEL array of {title, url} — this participant''s own, in this group, and structurally incapable of holding anybody else''s because it is not a map keyed by participant. It is the one staff-authored family-facing field that carries links, an owner-approved exception to the link-free rule session reports follow, and the render side parses each URL and degrades to the title as plain text when it is not http(s). Empty array when there is nothing, so the card renders on emptiness and never on null. `planned_sessions` is the product''s plan from start_date to session_plan_horizon for this group (planned_sessions_document), raised to the product-local date a `canceling` subscription''s current_period_end falls on — the paid-through instant the page clamps the list at — as plain {session_date, starts_at, ends_at} rows; the cancellations stay their own list, and leave out any on a holiday date. `holiday_breaks` is holiday_breaks_document over the same span: each break of a calendar the product follows, with its name in every locale and the plan rows it withdrew. An ENDED seat keeps its page: its stored sessions stop at those starting before its ended_at — never raised to a subscription''s current_period_end — its cancellations stop at that instant''s product-local date, and its plan at the instant itself — a session later on the day it ended is not listed — cut there rather than raised to a current_period_end. Self-scoping — the caller must be the participation''s participant (a child, or a parent holding a seat of their own) or a parent linked to them; an unplaced participation has no page and answers P0002; a row that does not exist and a row belonging to another family are refused identically, so it cannot be used as an oracle for enrollment ids. Carries no gedu note of any scope, no roster, no other participant''s marks or creations, no parent email, no material link, no requires_gamer_creations flag and no owed/completeness state.';
+COMMENT ON FUNCTION public.get_my_family_product_feed(p_enrollment_id uuid) IS 'One round trip for a family club/camp/event page, scoped to ONE enrollment — one participant on one product, across every seat they have held on it: the product shell, the group name and its family-facing note, the venue on in-person and hybrid products, the first names of the gedus teaching the group now (current assignment periods only), the group''s full stored session history with reports and PHOTOS, the participant''s own attendance marks, and that participant''s own creations. The group is the one of the enrollment''s latest placement, of whichever seat; a gamer who left and rejoined reads one page, carrying their marks from every seat, since a mark belongs to the participant. Each session carries updated_by and the last editor''s first name — last editor of the SESSION, not author of the report: an attendance mark or a staff-note edit moves it. The name travels per session because a past session''s editor may no longer teach the group. Each session also carries `images`: {id, width, height} per photo, ordered by (created_at, id), the same shape the gedu and admin documents carry because one shared gallery renders all three, and never the uploader, which is safeguarding audit. `creations` is a TOP-LEVEL array of {title, url} — this participant''s own, in this group, and structurally incapable of holding anybody else''s because it is not a map keyed by participant. It is the one staff-authored family-facing field that carries links, an owner-approved exception to the link-free rule session reports follow, and the render side parses each URL and degrades to the title as plain text when it is not http(s). Empty array when there is nothing, so the card renders on emptiness and never on null. `planned_sessions` is the product''s plan from start_date to session_plan_horizon for this group (planned_sessions_document), raised to the product-local date a `canceling` subscription''s current_period_end falls on — on the seat of the latest placement; the paid-through instant the page clamps the list at — as plain {session_date, starts_at, ends_at} rows; the cancellations stay their own list, and leave out any on a holiday date. `holiday_breaks` is holiday_breaks_document over the same span: each break of a calendar the product follows, with its name in every locale and the plan rows it withdrew. When the latest placement has ENDED — its seat ended, so the enrollment holds no live seat, or the seat left the group — the page stops there: its stored sessions stop at those starting before the placement''s ended_at — never raised to a subscription''s current_period_end — its cancellations stop at that instant''s product-local date, and its plan at the instant itself — a session later on the day it ended is not listed. Self-scoping — the caller must be the enrollment''s participant (a child, or a parent holding a seat of their own) or a parent linked to them; an enrollment never placed in a group has no page and answers P0002; an id that is no enrollment and an enrollment belonging to another family are refused identically (42501), so it cannot be used as an oracle for enrollment ids. An old link''s seat id is turned into its enrollment by resolve_my_enrollment first. Carries no gedu note of any scope, no roster, no other participant''s marks or creations, no parent email, no material link, no requires_gamer_creations flag and no owed/completeness state.';
 
 
 --
--- Name: FUNCTION get_my_family_product_feed(p_participation_id uuid); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION get_my_family_product_feed(p_enrollment_id uuid); Type: ACL; Schema: public; Owner: -
 --
 
-REVOKE ALL ON FUNCTION public.get_my_family_product_feed(p_participation_id uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.get_my_family_product_feed(p_participation_id uuid) TO authenticated;
-GRANT ALL ON FUNCTION public.get_my_family_product_feed(p_participation_id uuid) TO service_role;
+REVOKE ALL ON FUNCTION public.get_my_family_product_feed(p_enrollment_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.get_my_family_product_feed(p_enrollment_id uuid) TO authenticated;
+GRANT ALL ON FUNCTION public.get_my_family_product_feed(p_enrollment_id uuid) TO service_role;
 
 

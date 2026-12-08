@@ -602,14 +602,14 @@ describe("waitlist — admin read + promote/demote + self position", () => {
 
     // The purchasing parent (CUSTOMER) owns both entries → sees position 2.
     const owned = await customer.rpc("get_waitlist_position", {
-      p_participation_id: second,
+      p_waitlist_entry_id: second,
     });
     expect(owned.error).toBeNull();
     expect(waitlistPositionResult.parse(owned.data)).toBe(2);
 
     // A different parent gets NULL — no leak of another family's queue.
     const foreign = await customer2.rpc("get_waitlist_position", {
-      p_participation_id: second,
+      p_waitlist_entry_id: second,
     });
     expect(foreign.error).toBeNull();
     expect(waitlistPositionResult.parse(foreign.data)).toBeNull();

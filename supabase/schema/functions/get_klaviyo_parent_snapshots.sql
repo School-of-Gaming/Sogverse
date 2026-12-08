@@ -63,23 +63,36 @@ CREATE FUNCTION public.get_klaviyo_parent_snapshots(p_customer_ids uuid[]) RETUR
                JOIN public.gamer_profiles gp ON gp.user_id = pg.gamer_id
               WHERE pg.parent_id = p.id
            ), '[]'::jsonb),
-           'participations', COALESCE((
+           -- The seats the parent pays for that are live now. An ended seat is
+           -- history, which the lists and the events keep.
+           'seats', COALESCE((
              SELECT jsonb_agg(
                       jsonb_build_object(
-                        'id',      part.id,
-                        'status',  part.status,
-                        'product', public.klaviyo_product_document(part.product_id)
+                        'id',            s.id,
+                        'enrollment_id', s.enrollment_id,
+                        'product',       public.klaviyo_product_document(s.product_id)
                       )
-                      ORDER BY part.signed_up_at, part.id
+                      ORDER BY s.started_at, s.id
                     )
-               FROM public.participations part
-              WHERE part.customer_id = p.id
-                AND part.status <> 'ended'::public.participation_status
+               FROM public.seats s
+              WHERE s.customer_id = p.id
+                AND public.is_live_seat(s.started_at, s.ended_at)
+           ), '[]'::jsonb),
+           'waitlist_entries', COALESCE((
+             SELECT jsonb_agg(
+                      jsonb_build_object(
+                        'id',      w.id,
+                        'product', public.klaviyo_product_document(w.product_id)
+                      )
+                      ORDER BY w.waitlisted_at, w.id
+                    )
+               FROM public.waitlist_entries w
+              WHERE w.customer_id = p.id
            ), '[]'::jsonb),
            'subscriptions', COALESCE((
              SELECT jsonb_agg(
                       jsonb_build_object(
-                        'participation_id',   fs.participation_id,
+                        'seat_id',            fs.seat_id,
                         'current_period_end', fs.current_period_end
                       )
                       ORDER BY fs.created_at, fs.id
@@ -118,7 +131,7 @@ $$;
 -- Name: FUNCTION get_klaviyo_parent_snapshots(p_customer_ids uuid[]); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.get_klaviyo_parent_snapshots(p_customer_ids uuid[]) IS 'The single definition of what Klaviyo is told about a parent: one row per named id that is a parent (role customer), and none for any other — a parent deleted, an account promoted to gedu, or one that was never a parent — which tells the sync to delete that Klaviyo profile, or never create it. `profile`: id, email, names, phone, locale, spoken_languages, currency, created_at, email_verified_at and home_location ({id, name, country_code}, null when unset; the canonical name only). `attribution`: the five utm_* values, signup_intent_kind and signup_intent_id, and registration_marketing_consent — all write-once. `gamers`: every linked gamer as {birth_year, gender, minecraft, roblox}, the last two whether a username is linked — no name and no birth month. `participations`: every seat the parent holds or waits for (an ended seat left out) as {id, status, product}, product being klaviyo_product_document. `subscriptions`: every subscription that has not ended with its seat as {participation_id, current_period_end}. `payments`: {first_at, last_at, lifetime_cents}, lifetime_cents an object of summed amount_cents per currency, refunded duplicates (reservation_duplicate) left out of all three. Gamer facts and the parent''s phone are in it, so it is for the service role alone.';
+COMMENT ON FUNCTION public.get_klaviyo_parent_snapshots(p_customer_ids uuid[]) IS 'The single definition of what Klaviyo is told about a parent: one row per named id that is a parent (role customer), and none for any other — a parent deleted, an account promoted to gedu, or one that was never a parent — which tells the sync to delete that Klaviyo profile, or never create it. `profile`: id, email, names, phone, locale, spoken_languages, currency, created_at, email_verified_at and home_location ({id, name, country_code}, null when unset; the canonical name only). `attribution`: the five utm_* values, signup_intent_kind and signup_intent_id, and registration_marketing_consent — all write-once. `gamers`: every linked gamer as {birth_year, gender, minecraft, roblox}, the last two whether a username is linked — no name and no birth month. `seats`: every seat the parent pays for that is live now (is_live_seat) as {id, enrollment_id, product}, product being klaviyo_product_document; an ended seat is left out. `waitlist_entries`: every place in line the parent holds as {id, product}, in line order. `subscriptions`: every subscription that has not ended with its seat as {seat_id, current_period_end}. `payments`: {first_at, last_at, lifetime_cents}, lifetime_cents an object of summed amount_cents per currency, refunded duplicates (reservation_duplicate) left out of all three. Gamer facts and the parent''s phone are in it, so it is for the service role alone.';
 
 
 --

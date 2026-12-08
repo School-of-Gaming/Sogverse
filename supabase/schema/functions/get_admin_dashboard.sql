@@ -98,15 +98,17 @@ BEGIN
   -- Seven kinds of wrong, and each is stated as the fact rather than as a
   -- sentence — the page words them, because the wording is translated copy.
   --
-  --   * `unassigned_count`  — active seats sitting in no group. A child enrolled
-  --                           and nobody looking after them is the worst of these.
-  --   * `groups_without_gedu` — a group with members and no educator assigned.
+  --   * `unassigned_count`  — live seats sitting in no group
+  --                           (unplaced_seats_now). A child enrolled and nobody
+  --                           looking after them is the worst of these.
+  --   * `groups_without_gedu` — a group with members now (group_members_now)
+  --                           and no educator assigned.
   --   * `waitlist`          — people queueing while seats stand open AND those
   --                           seats have not all been offered to somebody. Only
   --                           meaningful on a capped product with the queue
   --                           switched on. NULL when there is nothing to say.
-  --   * `empty_groups_without_gedu` — a group with no educator AND no active
-  --                           member. An admin pre-building next term's groups
+  --   * `empty_groups_without_gedu` — a group with no educator AND no member
+  --                           now. An admin pre-building next term's groups
   --                           has not made a mistake, which is why this is a
   --                           SEPARATE and LOWER-ranked kind rather than part
   --                           of the one above — but it is still a loose end
@@ -178,10 +180,7 @@ BEGIN
         ) tr
         CROSS JOIN LATERAL (
           SELECT count(*) AS n
-            FROM public.participations pa
-           WHERE pa.product_id = c.id
-             AND pa.status = 'active'
-             AND pa.group_id IS NULL
+            FROM public.unplaced_seats_now(c.id)
         ) ua
         CROSS JOIN LATERAL (
           SELECT COALESCE((
@@ -191,10 +190,7 @@ BEGIN
                           )
                      FROM public.product_groups g
                     WHERE g.product_id = c.id
-                      AND EXISTS (
-                            SELECT 1 FROM public.participations pa
-                             WHERE pa.group_id = g.id AND pa.status = 'active'
-                          )
+                      AND EXISTS (SELECT 1 FROM public.group_members_now(g.id))
                       AND NOT EXISTS (
                             SELECT 1 FROM public.gedu_group_assignments ga
                              WHERE ga.group_id = g.id
@@ -218,10 +214,7 @@ BEGIN
                           )
                      FROM public.product_groups g
                     WHERE g.product_id = c.id
-                      AND NOT EXISTS (
-                            SELECT 1 FROM public.participations pa
-                             WHERE pa.group_id = g.id AND pa.status = 'active'
-                          )
+                      AND NOT EXISTS (SELECT 1 FROM public.group_members_now(g.id))
                       AND NOT EXISTS (
                             SELECT 1 FROM public.gedu_group_assignments ga
                              WHERE ga.group_id = g.id
@@ -244,9 +237,8 @@ BEGIN
             FROM public.product_seat_counts psc
             CROSS JOIN LATERAL (
               SELECT count(*)::integer AS n
-                FROM public.participations po
+                FROM public.waitlist_entries po
                WHERE po.product_id = c.id
-                 AND po.status = 'waitlisted'
                  AND po.seat_offer_sent_at IS NOT NULL
                  AND po.seat_offer_sent_at + interval '5 days' > now()
             ) lo
@@ -387,7 +379,7 @@ $$;
 -- Name: FUNCTION get_admin_dashboard(); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.get_admin_dashboard() IS 'The whole admin dashboard in one document: the Gedu tasks (one entry per Gedu who is uncertified or whose team profile is marked ready and not yet public, never two entries for one Gedu), live products carrying at least one ops issue, and the calendar facts the schedule and coming-up feed resolve weeks from. Admin-only, guard-first on assert_admin. Each Gedu task carries certification, NULL once the Gedu is certified and otherwise the standings the decision is made against, and team_profile_awaiting_review, true while the Gedu''s team profile is marked ready (opted_in) and not yet public (approved); an admin''s own team profile is never listed. The certification standings are contract_accepted_at — when they accepted the current gedu contract, or NULL — which informs the certification decision without gating it; that standing is judged on the version''s BASE, so either equally binding language of the current version counts, and a candidate holding both carries the earlier of the two signatures. Beside it is criminal_record_check_at — when an admin recorded seeing their criminal record extract, or NULL — which informs the same decision on the same terms and gates nothing either; the flag beside it is not shipped because the stamp is non-NULL exactly when the flag is true. The waitlist attention item asks whether there is something for an admin to DO rather than what state the product is in: an open seat that already carries a live seat offer is subtracted, so a product whose every open seat has been offered drops out of the queue, and a decline or an expiry raises it again on its own. The count rides in the emitted object as live_offer_count so the page can explain the absence. An unstaffed group with NO active member is named too, in its own empty_groups_without_gedu array beside groups_without_gedu, and can put a product in the queue by itself: an admin pre-building next term has not made a mistake, and that reasoning decides the item''s RANK on the page rather than hiding it. The two arrays are disjoint by construction and neither holds a group somebody is currently assigned to — a group whose every assignment period has ended is unstaffed. Both product sections ask effective_status() and nothing else: there is no stored status to pre-filter on, so the derived answer is the only lifecycle test either candidate set makes, and every date window is computed in the product''s own timezone. Each attention candidate also carries missing_invoice_customer — municipality clubs only, true when the club names no Fennoa invoice customer, and false everywhere else by construction because the CHECK forbids the column on any other product type. It puts a club in the queue on its own, exactly as the municipality fee beside it does: the link is nullable because a club is created before anybody has agreed who pays for it, and by the time it starts both the fee and the buyer are meant to be set, so a club still missing one is an admin omission rather than an ordinary state. The two are the bottom of the page''s ranking and sit together there, because both are a blank field on one form with one consequence — a month of invoices that cannot be written for that buyer. Each schedule product also carries group_ids, every group it has, and planned_sessions, planned_group_sessions over its window [product-local today - 30 days, + 4 months) as {session_date, starts_at, ends_at, cancelled_group_ids} rows, soonest first, so the page places each session at its start instant and can tell a date every group cancelled from one only some did, and holiday_breaks, holiday_breaks_document over the same window (each break of a calendar the product follows, with its name in every locale and the sessions it withdrew). Product names are shipped as the whole product_translations array because which one to read is a property of the reader, exactly as every other admin surface treats them.';
+COMMENT ON FUNCTION public.get_admin_dashboard() IS 'The whole admin dashboard in one document: the Gedu tasks (one entry per Gedu who is uncertified or whose team profile is marked ready and not yet public, never two entries for one Gedu), live products carrying at least one ops issue, and the calendar facts the schedule and coming-up feed resolve weeks from. Admin-only, guard-first on assert_admin. Each Gedu task carries certification, NULL once the Gedu is certified and otherwise the standings the decision is made against, and team_profile_awaiting_review, true while the Gedu''s team profile is marked ready (opted_in) and not yet public (approved); an admin''s own team profile is never listed. The certification standings are contract_accepted_at — when they accepted the current gedu contract, or NULL — which informs the certification decision without gating it; that standing is judged on the version''s BASE, so either equally binding language of the current version counts, and a candidate holding both carries the earlier of the two signatures. Beside it is criminal_record_check_at — when an admin recorded seeing their criminal record extract, or NULL — which informs the same decision on the same terms and gates nothing either; the flag beside it is not shipped because the stamp is non-NULL exactly when the flag is true. The waitlist attention item asks whether there is something for an admin to DO rather than what state the product is in: an open seat that already carries a live seat offer is subtracted, so a product whose every open seat has been offered drops out of the queue, and a decline or an expiry raises it again on its own. The count rides in the emitted object as live_offer_count so the page can explain the absence. An unstaffed group with NO member now is named too, in its own empty_groups_without_gedu array beside groups_without_gedu, and can put a product in the queue by itself: an admin pre-building next term has not made a mistake, and that reasoning decides the item''s RANK on the page rather than hiding it. The two arrays are disjoint by construction and neither holds a group somebody is currently assigned to — a group whose every assignment period has ended is unstaffed. Both product sections ask effective_status() and nothing else: there is no stored status to pre-filter on, so the derived answer is the only lifecycle test either candidate set makes, and every date window is computed in the product''s own timezone. Each attention candidate also carries missing_invoice_customer — municipality clubs only, true when the club names no Fennoa invoice customer, and false everywhere else by construction because the CHECK forbids the column on any other product type. It puts a club in the queue on its own, exactly as the municipality fee beside it does: the link is nullable because a club is created before anybody has agreed who pays for it, and by the time it starts both the fee and the buyer are meant to be set, so a club still missing one is an admin omission rather than an ordinary state. The two are the bottom of the page''s ranking and sit together there, because both are a blank field on one form with one consequence — a month of invoices that cannot be written for that buyer. Each schedule product also carries group_ids, every group it has, and planned_sessions, planned_group_sessions over its window [product-local today - 30 days, + 4 months) as {session_date, starts_at, ends_at, cancelled_group_ids} rows, soonest first, so the page places each session at its start instant and can tell a date every group cancelled from one only some did, and holiday_breaks, holiday_breaks_document over the same window (each break of a calendar the product follows, with its name in every locale and the sessions it withdrew). Product names are shipped as the whole product_translations array because which one to read is a property of the reader, exactly as every other admin surface treats them.';
 
 
 --

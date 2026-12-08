@@ -46,7 +46,7 @@ COMMENT ON COLUMN public.leaving_feedback.comment IS 'What the parent wrote, tri
 -- Name: COLUMN leaving_feedback.given_by; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.leaving_feedback.given_by IS 'The parent who gave the feedback, from auth.uid() inside cancel_my_enrolment and never from a caller. ON DELETE SET NULL rather than cascading: the seat already says which family it was, and the feedback stays the family''s answer if the account that typed it is removed while the seat is not. NULL therefore means that account has since been removed, never unknown at the time.';
+COMMENT ON COLUMN public.leaving_feedback.given_by IS 'The parent who gave the feedback, from auth.uid() inside cancel_my_enrollment and never from a caller. ON DELETE SET NULL rather than cascading: the seat already says which family it was, and the feedback stays the family''s answer if the account that typed it is removed while the seat is not. NULL therefore means that account has since been removed, never unknown at the time.';
 
 
 --
