@@ -30,8 +30,9 @@ import { TEST_IDS, TEST_CREDENTIALS } from "./constants";
 import {
   createTestProduct,
   deleteTestProducts,
-  eraseParticipations,
+  eraseEnrollments,
   everyWeekday,
+  seatFixture,
 } from "./product-helpers";
 import { seedAssignment, seedAssignments } from "./assignment-helpers";
 import { productRequiredQualifications } from "@/lib/products/session-requirements";
@@ -443,26 +444,20 @@ describe("session substitutions", () => {
       { groupId: GROUP_SITE, geduId: TEST_IDS.GEDU, productId: SITE_PRODUCT },
     ]);
 
-    // One active seat on GROUP_A, because the assignment summaries only count a
-    // past session someone was expected at. Its join is backdated a month: the
-    // stamping trigger sets `group_joined_at` to now(), which would put the seat
-    // in its group after every past occurrence. An UPDATE that does not name
-    // `group_id` leaves the trigger silent.
-    await admin.from("participations").insert({
-      product_id: PRODUCT,
-      group_id: GROUP_A,
-      participant_id: TEST_IDS.GAMER,
-      customer_id: TEST_IDS.CUSTOMER,
-      status: "active",
+    // One seat on GROUP_A, because the assignment summaries only count a past
+    // session somebody was on the register of. It starts, placed, a month back:
+    // one started now would be on no past session's register.
+    await seatFixture(admin, {
+      productId: PRODUCT,
+      groupId: GROUP_A,
+      participantId: TEST_IDS.GAMER,
+      customerId: TEST_IDS.CUSTOMER,
+      startedAt: `${utcDayOffset(DB_NOW, -30)}T00:00:00.000Z`,
     });
-    await admin
-      .from("participations")
-      .update({ group_joined_at: `${utcDayOffset(DB_NOW, -30)}T00:00:00.000Z` })
-      .eq("product_id", PRODUCT);
   });
 
   afterAll(async () => {
-    await eraseParticipations(admin, (q) => q.in("product_id", ALL_PRODUCTS));
+    await eraseEnrollments(admin, (q) => q.in("product_id", ALL_PRODUCTS));
     // Assignments hold ON DELETE RESTRICT onto profiles, and so do a substitution
     // request's two people — but requests cascade with their group, which
     // cascades with its product, so deleting the products is the whole of the

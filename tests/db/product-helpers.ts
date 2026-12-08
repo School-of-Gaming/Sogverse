@@ -170,6 +170,8 @@ import { callServiceRoleRpcRaw, dbNow, dbTime } from "./helpers";
  *                  a paid camp with one group, 6e3 the refused subscription
  *                  club, 6e4 a parents-only camp. 6e5 and 6e6 are the groups
  *                  on 6e1 and 6e2, 6e7 a group of the source)
+ *   6f0-6f2        session-registers.test.ts (6f0 the club, 6f1 and 6f2 its
+ *                  two groups)
  *   6ee            marketing-consents.test.ts's must-NOT-exist product id,
  *                  backing the case that the ask-set writer refuses an unknown
  *                  product even on a call that clears. Declared here for the
@@ -747,9 +749,10 @@ export async function deleteTestProducts(
 /**
  * A seat held now, written straight into the tables as fixture: the
  * participant's enrollment on the product (inserted if it is their first), a
- * seat in it started at the database's clock, and a placement in `groupId`
- * from the same instant when one is given. For tests whose subject is not the
- * writer that starts seats; a test of a writer calls the writer.
+ * seat in it started at the database's clock — or at `startedAt`, for a seat
+ * that has to precede past sessions — and a placement in `groupId` from the
+ * same instant when one is given. For tests whose subject is not the writer
+ * that starts seats; a test of a writer calls the writer.
  */
 export async function seatFixture(
   admin: SupabaseClient<Database>,
@@ -760,6 +763,9 @@ export async function seatFixture(
     groupId?: string | null;
     bookingId?: string | null;
     startCause?: Database["public"]["Enums"]["seat_start_cause"];
+    startedAt?: string;
+    /** A fixed seat id, for a test that names the seat in a constant. */
+    id?: string;
   },
 ): Promise<{ seatId: string; enrollmentId: string }> {
   const enrollment = await admin
@@ -776,14 +782,18 @@ export async function seatFixture(
   // The clock's own text, microseconds and all: a Date floors them, and a
   // start floored below the end of a seat this enrollment just ended would
   // overlap it.
-  const clock = await admin.rpc("db_clock");
-  if (clock.error) {
-    throw new Error(`seatFixture (clock) failed: ${clock.error.message}`);
+  let startedAt = seat.startedAt;
+  if (startedAt === undefined) {
+    const clock = await admin.rpc("db_clock");
+    if (clock.error) {
+      throw new Error(`seatFixture (clock) failed: ${clock.error.message}`);
+    }
+    startedAt = clock.data;
   }
-  const startedAt = clock.data;
   const inserted = await admin
     .from("seats")
     .insert({
+      ...(seat.id === undefined ? {} : { id: seat.id }),
       enrollment_id: enrollment.data.id,
       product_id: seat.productId,
       participant_id: seat.participantId,

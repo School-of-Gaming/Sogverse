@@ -738,13 +738,13 @@ const SELF_SCOPING: Record<string, { scopeTest: string; why: string }> = {
     scopeTest: "tests/db/exposed-function-scope.test.ts",
     why: "read predicate behind the product policies; anon-reachable on purpose, and it answers TRUE for any product that exists and false only for an id no product has. Every product stays readable by direct link forever (owner decision 2026-09-15), because a parent following an old link should land on the product's page and read that it has ended rather than meet a not-found. That makes it self-scoping by the widest reading the category admits — the same one search_locations and the fold primitives sit on: it names no user, reads no uid, takes no argument that could be aimed at somebody else, and answers every caller identically. There is no scope to leak because there is no per-caller answer, and the scope test is what proves that rather than assumes it: an anonymous caller and a privileged one are asked the same ids and get the same answers. It stays a function rather than a USING (true) in each of the seven policies that call it — products plus its six satellite tables — so a future tightening is one edit; the arms it used to carry (admin, a party to an active or waitlisted participation, an assigned gedu, and the term test that bounded the public one) are removed rather than dormant, because with existence answering true none of them could decide anything. is_visible is not tested here either and never was — that column decides LISTING on the browse pages, which is a query filter, not a read rule",
   },
-  has_active_participation_on_product: {
+  has_live_seat_on_product: {
     scopeTest: "tests/db/exposed-function-scope.test.ts",
-    why: "answers only 'am I a party to an active participation on X', bounded to the caller's uid; consumed by the customer-side assignment policy",
+    why: "answers only 'do I pay for or hold a seat live now on X', bounded to the caller's uid; consumed by the customer-side assignment policy",
   },
-  has_active_participation_in_group: {
+  has_live_seat_in_group: {
     scopeTest: "tests/db/exposed-function-scope.test.ts",
-    why: "the group-level sibling of the above; consumed by the customer- and gamer-side group policies",
+    why: "the group-level sibling of the above — a live seat placed in the group now (group_members_now); consumed by the customer- and gamer-side group policies and the session_feedback policies",
   },
   get_my_gamers: {
     scopeTest: "tests/db/exposed-function-scope.test.ts",
@@ -778,7 +778,7 @@ const SELF_SCOPING: Record<string, { scopeTest: string; why: string }> = {
   },
   gedu_teaches_gamer: {
     scopeTest: "tests/db/gamer-photo-consents.test.ts",
-    why: "boolean about the CALLER — is this gamer on a roster I can open — and the predicate behind the gedu read policy on gamer_photo_consents. Exposed only because an RLS policy evaluates its USING clause as the querying role, so a policy cannot call a private helper. Deliberately composed from the roster's own two halves (gedu_teaches_group, plus the active-participation filter get_gedu_group_feed applies) rather than computed afresh, so the set of children a gedu may see a photo answer for cannot drift away from the set already on their rosters. Total: an unknown gamer id is false, never NULL, so a USING clause is never handed a three-valued answer",
+    why: "boolean about the CALLER — is this gamer on a roster I can open — and the predicate behind the gedu read policy on gamer_photo_consents. Exposed only because an RLS policy evaluates its USING clause as the querying role, so a policy cannot call a private helper. Deliberately composed from the roster's own two halves (gedu_teaches_group, plus group_members_now, the rule get_gedu_group_feed's roster applies) rather than computed afresh, so the set of children a gedu may see a photo answer for cannot drift away from the set already on their rosters. Total: an unknown gamer id is false, never NULL, so a USING clause is never handed a three-valued answer",
   },
 
   // --- chat ----------------------------------------------------------------

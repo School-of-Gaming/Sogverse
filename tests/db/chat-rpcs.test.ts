@@ -20,7 +20,8 @@ import { TEST_IDS, TEST_CREDENTIALS } from "./constants";
 import {
   createTestProduct,
   deleteTestProducts,
-  eraseParticipations,
+  eraseEnrollments,
+  seatFixture,
 } from "./product-helpers";
 import { getStringRecord } from "../helpers/json";
 import { seedAssignment } from "./assignment-helpers";
@@ -236,24 +237,13 @@ describe("chat RPCs", () => {
     );
     silentGroup = getStringRecord(silent, "tempMap").tSilent;
 
-    const seats = await admin.from("participations").insert([
-      {
-        product_id: PRODUCT_LIVE,
-        participant_id: TEST_IDS.GAMER,
-        customer_id: TEST_IDS.CUSTOMER,
-        status: "active",
-        group_id: liveGroup,
-      },
-      {
-        product_id: PRODUCT_LIVE,
-        participant_id: TEST_IDS.GAMER_2,
-        customer_id: TEST_IDS.CUSTOMER,
-        status: "active",
-        group_id: liveGroup,
-      },
-    ]);
-    if (seats.error) {
-      throw new Error(`seed participations failed: ${seats.error.message}`);
+    for (const participantId of [TEST_IDS.GAMER, TEST_IDS.GAMER_2]) {
+      await seatFixture(admin, {
+        productId: PRODUCT_LIVE,
+        participantId,
+        customerId: TEST_IDS.CUSTOMER,
+        groupId: liveGroup,
+      });
     }
 
     const [channel] = ensureChatChannelResult.parse(
@@ -312,7 +302,7 @@ describe("chat RPCs", () => {
     // delete them explicitly so a failed run does not leave rows behind that
     // outlive the product teardown.
     await admin.from("chat_channels").delete().eq("group_id", liveGroup);
-    await eraseParticipations(admin, (q) => q.in("product_id", ALL_PRODUCTS));
+    await eraseEnrollments(admin, (q) => q.in("product_id", ALL_PRODUCTS));
     await deleteTestProducts(admin, ALL_PRODUCTS);
   });
 

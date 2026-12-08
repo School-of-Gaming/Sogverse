@@ -3,7 +3,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/types/database.types";
 import { createAdminTestClient, createAuthenticatedClient } from "./helpers";
 import { TEST_IDS, TEST_CREDENTIALS } from "./constants";
-import { createTestProduct, deleteTestProducts, eraseParticipations } from "./product-helpers";
+import { createTestProduct, deleteTestProducts, eraseEnrollments,
+  seatFixture } from "./product-helpers";
 
 /**
  * `session_feedback` — the row a child writes on the way out of an
@@ -127,25 +128,8 @@ describe("session_feedback RLS + shape constraints", () => {
 
     // Two children, one group, one parent — the sibling pair is what makes
     // "reads only their own row" provable rather than merely true.
-    const seats = await admin.from("participations").insert([
-      {
-        product_id: PRODUCT_X,
-        group_id: GROUP_X,
-        participant_id: TEST_IDS.GAMER,
-        customer_id: TEST_IDS.CUSTOMER,
-        status: "active",
-      },
-      {
-        product_id: PRODUCT_X,
-        group_id: GROUP_X,
-        participant_id: TEST_IDS.GAMER_2,
-        customer_id: TEST_IDS.CUSTOMER,
-        status: "active",
-      },
-    ]);
-    if (seats.error) {
-      throw new Error(`seed participations failed: ${seats.error.message}`);
-    }
+    await seatFixture(admin, { productId: PRODUCT_X, groupId: GROUP_X, participantId: TEST_IDS.GAMER, customerId: TEST_IDS.CUSTOMER });
+    await seatFixture(admin, { productId: PRODUCT_X, groupId: GROUP_X, participantId: TEST_IDS.GAMER_2, customerId: TEST_IDS.CUSTOMER });
 
     // The rows the read and update cases act on, written as admin so that no
     // case is a precondition for another. The policies are proven by the cases
@@ -164,7 +148,7 @@ describe("session_feedback RLS + shape constraints", () => {
       .from("session_feedback")
       .delete()
       .in("group_id", [GROUP_X, GROUP_Y]);
-    await eraseParticipations(admin, (q) => q.in("product_id", ALL_PRODUCTS));
+    await eraseEnrollments(admin, (q) => q.in("product_id", ALL_PRODUCTS));
     await deleteTestProducts(admin, ALL_PRODUCTS);
   });
 

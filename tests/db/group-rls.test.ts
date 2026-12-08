@@ -3,7 +3,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/database.types";
 import { createAdminTestClient, createAuthenticatedClient } from "./helpers";
 import { TEST_IDS, TEST_CREDENTIALS } from "./constants";
-import { createTestProduct, deleteTestProducts, eraseParticipations } from "./product-helpers";
+import { createTestProduct, deleteTestProducts, eraseEnrollments,
+  seatFixture } from "./product-helpers";
 import { getStringRecord } from "../helpers/json";
 
 /**
@@ -17,7 +18,7 @@ import { getStringRecord } from "../helpers/json";
  * Reads we verify:
  *   - admin: sees everything
  *   - gedu: own assigned group + colleagues on the same product, NOT product Y
- *   - gamer: own group only (assigned via participations.group_id)
+ *   - gamer: own group only (the group their live seat is placed in now)
  *   - customer: groups for products their gamers are in
  *   - anon: nothing
  *
@@ -71,13 +72,7 @@ describe("product_groups + gedu_group_assignments RLS", () => {
     });
     groupX1 = getStringRecord(x.data, "tempMap").tX1;
 
-    await admin.from("participations").insert({
-      product_id: PRODUCT_X,
-      participant_id: TEST_IDS.GAMER,
-      customer_id: TEST_IDS.CUSTOMER,
-      status: "active",
-      group_id: groupX1,
-    });
+    await seatFixture(admin, { productId: PRODUCT_X, participantId: TEST_IDS.GAMER, customerId: TEST_IDS.CUSTOMER, groupId: groupX1 });
 
     // Group on product Y with no relevant ownership.
     const y = await adminAuth.rpc("apply_group_changes", {
@@ -88,7 +83,7 @@ describe("product_groups + gedu_group_assignments RLS", () => {
   });
 
   afterAll(async () => {
-    await eraseParticipations(admin, (q) => q.in("product_id", ALL_PRODUCTS));
+    await eraseEnrollments(admin, (q) => q.in("product_id", ALL_PRODUCTS));
     await deleteTestProducts(admin, ALL_PRODUCTS);
   });
 
@@ -122,7 +117,7 @@ describe("product_groups + gedu_group_assignments RLS", () => {
       expect((data ?? []).map((r) => r.id)).toEqual([groupX1]);
     });
 
-    it("customer sees groups via their gamers' participations", async () => {
+    it("customer sees groups via their gamers' seats", async () => {
       const { data } = await customerAuth
         .from("product_groups")
         .select("id")
@@ -205,6 +200,7 @@ describe("product_groups + gedu_group_assignments RLS", () => {
         gedu_id: TEST_IDS.ADMIN,
         product_id: PRODUCT_X,
         started_at: "2000-01-01T00:00:00Z",
+        start_cause: "assigned",
       });
       expect(error).not.toBeNull();
     });
@@ -212,26 +208,57 @@ describe("product_groups + gedu_group_assignments RLS", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Non-active participations don't grant ongoing visibility.
-// The participation_status enum is ('active', 'waitlisted', 'ended') — no
-// 'cancelled'. The realistic leak
-// is a former participant
-// of a finished product retaining visibility into its current group/Gedu
-// structure, which the migration closes by gating on status = 'active'.
-// Uses its own product fixture so the active-state assertions above keep
-// their seed assumptions.
+// An ended seat doesn't grant ongoing visibility. The realistic leak is a
+// former participant of a finished product retaining visibility into its
+// current group/Gedu structure, which has_live_seat_in_group and
+// has_live_seat_on_product close by asking for a seat live now (and, for the
+// group, placed in it now). Uses its own product fixture so the live-state
+// assertions above keep their seed assumptions.
 // ---------------------------------------------------------------------------
 
 const PRODUCT_Z = "00000000-0000-0000-0000-0000000007b3";
 
-describe("ended participation loses RLS visibility on v2 groups", () => {
+describe("an ended seat loses RLS visibility on v2 groups", () => {
   let admin: SupabaseClient<Database>;
   let adminAuth: SupabaseClient<Database>;
   let customerAuth: SupabaseClient<Database>;
   let gamerAuth: SupabaseClient<Database>;
 
   let groupZ: string;
-  let participationZ: string;
+
+  /** Starts GAMER's seat on PRODUCT_Z, placed in groupZ. */
+  async function startSeat(): Promise<void> {
+    await seatFixture(admin, {
+      productId: PRODUCT_Z,
+      participantId: TEST_IDS.GAMER,
+      customerId: TEST_IDS.CUSTOMER,
+      groupId: groupZ,
+    });
+  }
+
+  /**
+   * Ends GAMER's open seat on PRODUCT_Z, runs `body`, and starts a fresh seat
+   * in the same enrollment for the next case: an ended seat stays ended.
+   */
+  async function withSeatEnded(body: () => Promise<void>): Promise<void> {
+    const seat = await admin
+      .from("seats")
+      .select("id")
+      .eq("product_id", PRODUCT_Z)
+      .is("ended_at", null)
+      .single();
+    if (seat.error) throw new Error(`seat lookup failed: ${seat.error.message}`);
+    const ended = await admin.rpc("end_seat", {
+      p_seat_id: seat.data.id,
+      p_cause: "admin_removed",
+    });
+    expect(ended.error).toBeNull();
+    try {
+      await body();
+    } finally {
+      await startSeat();
+    }
+  }
 
   beforeAll(async () => {
     admin = createAdminTestClient();
@@ -257,96 +284,48 @@ describe("ended participation loses RLS visibility on v2 groups", () => {
     });
     groupZ = getStringRecord(created.data, "tempMap").tZ;
 
-    const { data: part } = await admin
-      .from("participations")
-      .insert({
-        product_id: PRODUCT_Z,
-        participant_id: TEST_IDS.GAMER,
-        customer_id: TEST_IDS.CUSTOMER,
-        status: "active",
-        group_id: groupZ,
-      })
-      .select("id")
-      .single();
-    participationZ = part!.id;
+    await startSeat();
   });
 
   afterAll(async () => {
-    await eraseParticipations(admin, (q) => q.eq("product_id", PRODUCT_Z));
+    await eraseEnrollments(admin, (q) => q.eq("product_id", PRODUCT_Z));
     await deleteTestProducts(admin, [PRODUCT_Z]);
   });
 
-  it("customer loses product_groups visibility once their participation is no longer active", async () => {
-    // Sanity: visible while active.
+  it("customer loses product_groups visibility once their seat has ended", async () => {
+    // Sanity: visible while live.
     const before = await customerAuth
       .from("product_groups")
       .select("id")
       .eq("id", groupZ);
     expect((before.data ?? []).map((r) => r.id)).toEqual([groupZ]);
 
-    await admin
-      .from("participations")
-      .update({
-        status: "ended",
-        ended_at: "2020-01-01T00:00:00Z",
-        end_reason: "admin_removed",
-      })
-      .eq("id", participationZ);
-
-    const after = await customerAuth
-      .from("product_groups")
-      .select("id")
-      .eq("id", groupZ);
-    expect(after.data ?? []).toEqual([]);
-
-    // Restore for subsequent assertions.
-    await admin
-      .from("participations")
-      .update({ status: "active", ended_at: null, end_reason: null })
-      .eq("id", participationZ);
+    await withSeatEnded(async () => {
+      const after = await customerAuth
+        .from("product_groups")
+        .select("id")
+        .eq("id", groupZ);
+      expect(after.data ?? []).toEqual([]);
+    });
   });
 
-  it("gamer loses product_groups visibility once their own participation is no longer active", async () => {
-    await admin
-      .from("participations")
-      .update({
-        status: "ended",
-        ended_at: "2020-01-01T00:00:00Z",
-        end_reason: "admin_removed",
-      })
-      .eq("id", participationZ);
-
-    const { data } = await gamerAuth
-      .from("product_groups")
-      .select("id")
-      .eq("id", groupZ);
-    expect(data ?? []).toEqual([]);
-
-    await admin
-      .from("participations")
-      .update({ status: "active", ended_at: null, end_reason: null })
-      .eq("id", participationZ);
+  it("gamer loses product_groups visibility once their own seat has ended", async () => {
+    await withSeatEnded(async () => {
+      const { data } = await gamerAuth
+        .from("product_groups")
+        .select("id")
+        .eq("id", groupZ);
+      expect(data ?? []).toEqual([]);
+    });
   });
 
-  it("customer loses gedu_group_assignments visibility once the participation is no longer active", async () => {
-    await admin
-      .from("participations")
-      .update({
-        status: "ended",
-        ended_at: "2020-01-01T00:00:00Z",
-        end_reason: "admin_removed",
-      })
-      .eq("id", participationZ);
-
-    const { data } = await customerAuth
-      .from("gedu_group_assignments")
-      .select("gedu_id")
-      .eq("product_id", PRODUCT_Z);
-    expect(data ?? []).toEqual([]);
-
-    await admin
-      .from("participations")
-      .update({ status: "active", ended_at: null, end_reason: null })
-      .eq("id", participationZ);
+  it("customer loses gedu_group_assignments visibility once the seat has ended", async () => {
+    await withSeatEnded(async () => {
+      const { data } = await customerAuth
+        .from("gedu_group_assignments")
+        .select("gedu_id")
+        .eq("product_id", PRODUCT_Z);
+      expect(data ?? []).toEqual([]);
+    });
   });
 });

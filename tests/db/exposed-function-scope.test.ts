@@ -7,7 +7,7 @@ import {
   createAuthenticatedClient,
 } from "./helpers";
 import { TEST_CREDENTIALS, TEST_IDS } from "./constants";
-import { createTestProduct, deleteTestProducts } from "./product-helpers";
+import { createTestProduct, deleteTestProducts, seatFixture } from "./product-helpers";
 import { seedAssignment } from "./assignment-helpers";
 
 /**
@@ -141,12 +141,11 @@ describe("self-scoping exposed functions", () => {
       .from("product_groups")
       .insert({ id: GROUP_ID, product_id: ENROLLED_PRODUCT, name: "Scope" });
     await seedAssignment(admin, { groupId: GROUP_ID, geduId: TEST_IDS.GEDU, productId: ENROLLED_PRODUCT });
-    await admin.from("participations").insert({
-      product_id: ENROLLED_PRODUCT,
-      group_id: GROUP_ID,
-      participant_id: TEST_IDS.GAMER,
-      customer_id: TEST_IDS.CUSTOMER,
-      status: "active",
+    await seatFixture(admin, {
+      productId: ENROLLED_PRODUCT,
+      groupId: GROUP_ID,
+      participantId: TEST_IDS.GAMER,
+      customerId: TEST_IDS.CUSTOMER,
     });
   });
 
@@ -342,15 +341,15 @@ describe("self-scoping exposed functions", () => {
 
   /**
    * The two §3.2 party-to predicates. They unify the customer and gamer columns
-   * into one question — "am I a party to an active participation here" — which
+   * into one question — "do I pay for or hold a seat live here" — which
    * is what makes them reusable across the customer-side and gamer-side
    * policies that used to inline the subquery separately. So the scoping claim
    * has two halves: both parties get `true`, and nobody else does.
    */
-  describe("has_active_participation_on_product", () => {
-    it("is true for both parties to the participation and no one else", async () => {
+  describe("has_live_seat_on_product", () => {
+    it("is true for both parties to the seat and no one else", async () => {
       for (const client of [customer, gamer]) {
-        const { data } = await client.rpc("has_active_participation_on_product", {
+        const { data } = await client.rpc("has_live_seat_on_product", {
           p_product_id: ENROLLED_PRODUCT,
         });
         expect(data).toBe(true);
@@ -361,7 +360,7 @@ describe("self-scoping exposed functions", () => {
       // is not the same question as can_read_product (which now answers true
       // for all three of them, and for everybody else).
       for (const client of [customer2, gedu, adminAuth]) {
-        const { data } = await client.rpc("has_active_participation_on_product", {
+        const { data } = await client.rpc("has_live_seat_on_product", {
           p_product_id: ENROLLED_PRODUCT,
         });
         expect(data).toBe(false);
@@ -369,24 +368,24 @@ describe("self-scoping exposed functions", () => {
     });
 
     it("is false for a product the caller is a party to nothing on", async () => {
-      const { data } = await customer.rpc("has_active_participation_on_product", {
+      const { data } = await customer.rpc("has_live_seat_on_product", {
         p_product_id: PUBLIC_PRODUCT,
       });
       expect(data).toBe(false);
     });
   });
 
-  describe("has_active_participation_in_group", () => {
-    it("is true for both parties to the participation and no one else", async () => {
+  describe("has_live_seat_in_group", () => {
+    it("is true for both parties to the seat and no one else", async () => {
       for (const client of [customer, gamer]) {
-        const { data } = await client.rpc("has_active_participation_in_group", {
+        const { data } = await client.rpc("has_live_seat_in_group", {
           p_group_id: GROUP_ID,
         });
         expect(data).toBe(true);
       }
 
       for (const client of [customer2, gedu, adminAuth]) {
-        const { data } = await client.rpc("has_active_participation_in_group", {
+        const { data } = await client.rpc("has_live_seat_in_group", {
           p_group_id: GROUP_ID,
         });
         expect(data).toBe(false);

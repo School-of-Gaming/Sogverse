@@ -11,7 +11,8 @@ import { SEED, TEST_IDS, TEST_CREDENTIALS } from "./constants";
 import {
   createTestProduct,
   deleteTestProducts,
-  eraseParticipations,
+  eraseEnrollments,
+  seatFixture,
 } from "./product-helpers";
 import { seedAssignment } from "./assignment-helpers";
 
@@ -124,22 +125,8 @@ describe("get_gedu_assigned_product", () => {
     sisterGroupId = tempMap.tB;
 
     // GAMER in the caller's own group; GAMER_2 in the sister group.
-    await admin.from("participations").insert([
-      {
-        product_id: PRODUCT_GEDU_ON,
-        participant_id: TEST_IDS.GAMER,
-        customer_id: TEST_IDS.CUSTOMER,
-        status: "active",
-        group_id: myGroupId,
-      },
-      {
-        product_id: PRODUCT_GEDU_ON,
-        participant_id: TEST_IDS.GAMER_2,
-        customer_id: TEST_IDS.CUSTOMER,
-        status: "active",
-        group_id: sisterGroupId,
-      },
-    ]);
+    await seatFixture(admin, { productId: PRODUCT_GEDU_ON, participantId: TEST_IDS.GAMER, customerId: TEST_IDS.CUSTOMER, groupId: myGroupId });
+    await seatFixture(admin, { productId: PRODUCT_GEDU_ON, participantId: TEST_IDS.GAMER_2, customerId: TEST_IDS.CUSTOMER, groupId: sisterGroupId });
 
     // Give GAMER a verified Minecraft account (username + uuid) so the
     // roster's minecraft columns are exercised end-to-end.
@@ -168,7 +155,7 @@ describe("get_gedu_assigned_product", () => {
   });
 
   afterAll(async () => {
-    await eraseParticipations(admin, (q) => q.in("product_id", ALL_PRODUCTS));
+    await eraseEnrollments(admin, (q) => q.in("product_id", ALL_PRODUCTS));
     await admin
       .from("minecraft_accounts")
       .delete()
@@ -354,56 +341,45 @@ describe("get_gedu_assigned_product", () => {
       expect(entry?.parent_email).not.toBeNull();
     });
 
-    it("excludes non-active participations from the roster and participant_count", async () => {
-      // Flip GAMER's own-group participation through every non-active status
-      // and assert it disappears. Pins the `status = 'active'` filter shared
-      // by the roster sub-aggregate and the participant_count sub-select.
-      //
-      // A CHECK constraint requires waitlisted to carry a waitlisted_at. The
-      // admin (service-role) client bypasses RLS but NOT CHECK constraints.
-      const fixtures = [
-        {
-          status: "waitlisted" as const,
-          extras: { waitlisted_at: "2020-01-01T00:00:00Z" },
-        },
-        {
-          status: "ended" as const,
-          extras: {
-            ended_at: "2020-01-01T00:00:00Z",
-            end_reason: "admin_removed" as const,
-          },
-        },
-      ];
-
-      for (const { status, extras } of fixtures) {
-        const { error: updateErr } = await admin
-          .from("participations")
-          .update({ status, ...extras })
-          .eq("product_id", PRODUCT_GEDU_ON)
-          .eq("participant_id", TEST_IDS.GAMER);
-        expect(updateErr).toBeNull();
-
-        const { data, error } = await geduAuth.rpc(
-          "get_gedu_assigned_product",
-          { p_product_id: PRODUCT_GEDU_ON },
-        );
-        expect(error).toBeNull();
-        const result = geduAssignedProduct.parse(data);
-        const mine = result.groups.find((g) => g.id === myGroupId);
-        expect(mine?.roster).toEqual([]);
-        expect(mine?.participant_count).toBe(0);
-      }
-
-      await admin
-        .from("participations")
-        .update({ status: "active", ended_at: null, end_reason: null })
+    it("excludes a seat that has ended from the roster and participant_count", async () => {
+      // GAMER's seat in the caller's group ends, and the roster and the head
+      // count both read the group now (group_members_now), so it disappears
+      // from both. A fresh seat in the same enrollment puts GAMER back for the
+      // cases after this one.
+      const seat = await admin
+        .from("seats")
+        .select("id")
         .eq("product_id", PRODUCT_GEDU_ON)
-        .eq("participant_id", TEST_IDS.GAMER);
+        .eq("participant_id", TEST_IDS.GAMER)
+        .is("ended_at", null)
+        .single();
+      if (seat.error) throw new Error(`seat lookup failed: ${seat.error.message}`);
+      const ended = await admin.rpc("end_seat", {
+        p_seat_id: seat.data.id,
+        p_cause: "admin_removed",
+      });
+      expect(ended.error).toBeNull();
+
+      const { data, error } = await geduAuth.rpc("get_gedu_assigned_product", {
+        p_product_id: PRODUCT_GEDU_ON,
+      });
+      expect(error).toBeNull();
+      const result = geduAssignedProduct.parse(data);
+      const mine = result.groups.find((g) => g.id === myGroupId);
+      expect(mine?.roster).toEqual([]);
+      expect(mine?.participant_count).toBe(0);
+
+      await seatFixture(admin, {
+        productId: PRODUCT_GEDU_ON,
+        participantId: TEST_IDS.GAMER,
+        customerId: TEST_IDS.CUSTOMER,
+        groupId: myGroupId,
+      });
     });
   });
 
   // ---------------------------------------------------------------------------
-  // The staff-only flair — group_joined_at, note, note_updated_by_first
+  // The staff-only flair — placed_at, note, note_updated_by_first
   // _name. Widening a document's contract without running real output through it
   // is exactly the gap the contracts convention exists to close, so these parse
   // through `geduAssignedProduct` like everything above.
@@ -432,7 +408,7 @@ describe("get_gedu_assigned_product", () => {
       // Stamped by the trigger when the seat was inserted into a group, and
       // emitted unconditionally: the stamp is a FACT, and the clubs-only
       // newcomer rule is a presentation rule the client applies.
-      expect(entry?.group_joined_at).not.toBeNull();
+      expect(entry?.placed_at).not.toBeNull();
       // Absence of a row is what "no note" means, on every surface.
       expect(entry?.note).toBeNull();
       expect(entry?.note_updated_by_first_name).toBeNull();
@@ -450,7 +426,7 @@ describe("get_gedu_assigned_product", () => {
       const entry = await ownRosterEntry();
       expect(entry?.note).toBe("Bring the spare headset for this one.");
       expect(entry?.note_updated_by_first_name).toBeTruthy();
-      expect(entry?.group_joined_at).not.toBeNull();
+      expect(entry?.placed_at).not.toBeNull();
     });
 
     it("drops the note again on a trimmed-empty save, keeping the stamp", async () => {
@@ -464,7 +440,7 @@ describe("get_gedu_assigned_product", () => {
       expect(entry?.note).toBeNull();
       expect(entry?.note_updated_by_first_name).toBeNull();
       // The clock is not the note's to clear — the two marks are independent.
-      expect(entry?.group_joined_at).not.toBeNull();
+      expect(entry?.placed_at).not.toBeNull();
     });
   });
 });

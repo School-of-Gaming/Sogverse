@@ -22,6 +22,7 @@ import {
   createTestProduct,
   everyWeekday,
   deleteTestProducts,
+  seatFixture,
 } from "./product-helpers";
 import { seedAssignment } from "./assignment-helpers";
 
@@ -104,7 +105,7 @@ describe("the session documents carry the holiday breaks", () => {
   let anon: SupabaseClient<Database>;
 
   let calendar = "";
-  let participationId = "";
+  let seatId = "";
   let autumnId = "";
   let christmasId = "";
   let nearId = "";
@@ -177,19 +178,12 @@ describe("the session documents carry the holiday breaks", () => {
 
     await seedAssignment(admin, { productId: CLUB, groupId: CLUB_GROUP, geduId: TEST_IDS.GEDU, role: "primary" });
 
-    const seat = await admin
-      .from("participations")
-      .insert({
-        product_id: CLUB,
-        group_id: CLUB_GROUP,
-        participant_id: TEST_IDS.GAMER,
-        customer_id: TEST_IDS.CUSTOMER,
-        status: "active",
-      })
-      .select("id")
-      .single();
-    expect(seat.error).toBeNull();
-    participationId = seat.data?.id ?? "";
+    ({ seatId } = await seatFixture(admin, {
+      productId: CLUB,
+      groupId: CLUB_GROUP,
+      participantId: TEST_IDS.GAMER,
+      customerId: TEST_IDS.CUSTOMER,
+    }));
 
     const sessions = await admin.from("group_sessions").insert(
       [ORDINARY, HOLIDAY].map((date) => ({
@@ -295,7 +289,7 @@ describe("the session documents carry the holiday breaks", () => {
   describe("the session feeds", () => {
     it("the family feed carries the breaks, and neither the holiday's record nor its cancellation", async () => {
       const { data, error } = await customerAuth.rpc("get_my_family_product_feed", {
-        p_participation_id: participationId,
+        p_participation_id: seatId,
       });
       expect(error).toBeNull();
       const feed = familyProductFeed.parse(data);

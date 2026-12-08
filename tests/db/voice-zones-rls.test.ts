@@ -3,7 +3,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/database.types";
 import { createAdminTestClient, createAuthenticatedClient } from "./helpers";
 import { TEST_IDS, TEST_CREDENTIALS } from "./constants";
-import { createTestProduct, deleteTestProducts, eraseParticipations } from "./product-helpers";
+import { createTestProduct, deleteTestProducts, eraseEnrollments,
+  seatFixture } from "./product-helpers";
 import { getStringRecord } from "../helpers/json";
 import { seedAssignment } from "./assignment-helpers";
 
@@ -67,13 +68,7 @@ describe("voice_zones + voice_private_zone_occupants RLS", () => {
     });
     groupX1 = getStringRecord(x.data, "tempMap").tX1;
 
-    await admin.from("participations").insert({
-      product_id: PRODUCT_X,
-      participant_id: TEST_IDS.GAMER,
-      customer_id: TEST_IDS.CUSTOMER,
-      status: "active",
-      group_id: groupX1,
-    });
+    await seatFixture(admin, { productId: PRODUCT_X, participantId: TEST_IDS.GAMER, customerId: TEST_IDS.CUSTOMER, groupId: groupX1 });
 
     const y = await adminAuth.rpc("apply_group_changes", {
       p_product_id: PRODUCT_Y,
@@ -152,7 +147,7 @@ describe("voice_zones + voice_private_zone_occupants RLS", () => {
     // failed run doesn't leak rows that outlive the product teardown.
     await admin.from("voice_private_zone_occupants").delete().in("group_id", [groupX1, groupY1]);
     await admin.from("voice_zones").delete().in("group_id", [groupX1, groupY1]);
-    await eraseParticipations(admin, (q) => q.in("product_id", ALL_PRODUCTS));
+    await eraseEnrollments(admin, (q) => q.in("product_id", ALL_PRODUCTS));
     await deleteTestProducts(admin, ALL_PRODUCTS);
   });
 

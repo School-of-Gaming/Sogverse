@@ -15,8 +15,8 @@
 --  1. The cause enums.
 --  2. product_groups gains UNIQUE (id, product_id), the target of the
 --     placements' composite foreign key.
---  3. The helpers: is_live_seat over a period, group_placements_during,
---     group_session_ends_at and family_card_retention.
+--  3. The helpers: is_live_seat over a period, group_placements_during and
+--     group_session_ends_at.
 --  4. The four tables, with their keys, checks, indexes, policies and grants.
 --  5. Their validating triggers: periods, placements within their seat, the
 --     waitlist and a seat excluding each other, a seat ending only after its
@@ -144,18 +144,6 @@ COMMENT ON FUNCTION public.group_session_ends_at(p_group_id uuid, p_session_date
 
 REVOKE ALL ON FUNCTION public.group_session_ends_at(p_group_id uuid, p_session_date date) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.group_session_ends_at(p_group_id uuid, p_session_date date) TO service_role;
-
-CREATE FUNCTION public.family_card_retention() RETURNS interval
-    LANGUAGE sql IMMUTABLE
-    SET search_path TO ''
-    AS $$
-  SELECT interval '3 months';
-$$;
-
-COMMENT ON FUNCTION public.family_card_retention() IS 'How long a family''s My SOG card stays after its enrollment finished — the earlier of its last seat''s end and the product''s last session. The one place the length is written, so changing it is a change to this function alone. Not granted to `authenticated`.';
-
-REVOKE ALL ON FUNCTION public.family_card_retention() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.family_card_retention() TO service_role;
 
 -- ---------------------------------------------------------------------------
 -- 4. The tables

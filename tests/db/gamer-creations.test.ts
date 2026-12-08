@@ -24,7 +24,8 @@ import {
   createTestProduct,
   everyWeekday,
   deleteTestProducts,
-  eraseParticipations,
+  eraseEnrollments,
+  seatFixture,
 } from "./product-helpers";
 import { seedAssignments } from "./assignment-helpers";
 
@@ -118,25 +119,16 @@ const YESTERDAY = utcDayOffset(DB_NOW, -1);
 const FINAL_SESSION_ENDS_AT = `${TODAY}T00:00:00.000Z`;
 
 /**
- * When GROUP_OWED's seat entered the group — the product's own start date, a
- * month before the run ended.
+ * When every fixture seat started, placed in its group — the products' own
+ * start date, a month before the run ended.
  *
  * **A fixture written before the rule existed does not get to be the rule's
- * counter-example.** `group_joined_at` is stamped `now()` by its trigger, so
- * an unadorned insert puts every seat in the group TODAY — strictly after the
- * final occurrence ended at midnight — and a seat that joined after
- * a session ended is not expected on it. The creations condition would then
- * find nobody to ask, and the block below would assert zero for a reason that
- * has nothing to do with what it is testing.
- *
- * Backdating is the fix, and it belongs here rather than in the SQL: a member
- * who was in the group for the whole run is what the fixture always meant, and
- * the predicate refusing to bill somebody who was not is the branch working.
- * The table comment's standing "do not set group_joined_at by hand" is aimed at
- * application code — the column has one writer in production, and a schema-side
- * backfill is the only other statement that legitimately names it. An UPDATE that
- * does not name `group_id` never fires the stamping trigger, so this write
- * stands.
+ * counter-example.** A fixture seat starts and is placed at the database's
+ * clock, TODAY — strictly after the final occurrence ended at midnight — and a
+ * member placed after a session is not on its register. The creations
+ * condition would then find nobody to ask, and the block below would assert
+ * zero for a reason that has nothing to do with what it is testing. A member
+ * placed for the whole run is what the fixture always meant.
  */
 const JOINED_AT_BACKDATE = `${utcDayOffset(DB_NOW, -30)}T00:00:00.000Z`;
 
@@ -157,7 +149,7 @@ describe("gamer creations", () => {
   let gamerAuth: SupabaseClient<Database>;
 
   /** GAMER's seat on PRODUCT_CLUB — the family page this file reads. */
-  let gamerParticipationId = "";
+  let gamerSeatId = "";
 
   beforeAll(async () => {
     admin = createAdminTestClient();
@@ -232,66 +224,45 @@ describe("gamer creations", () => {
       { groupId: GROUP_OWED, geduId: TEST_IDS.GEDU, productId: PRODUCT_OWED },
     ]);
 
-    await admin.from("participations").insert([
-      {
-        product_id: PRODUCT_CLUB,
-        group_id: GROUP_A,
-        participant_id: TEST_IDS.GAMER,
-        customer_id: TEST_IDS.CUSTOMER,
-        status: "active",
-      },
-      {
-        product_id: PRODUCT_CLUB,
-        group_id: GROUP_B,
-        participant_id: TEST_IDS.GAMER_2,
-        customer_id: TEST_IDS.CUSTOMER,
-        status: "active",
-      },
-      // GAMER really does sit in GROUP_OFF, which is what makes the refusal
-      // there the ACTOR half and nothing else.
-      {
-        product_id: PRODUCT_OFF,
-        group_id: GROUP_OFF,
-        participant_id: TEST_IDS.GAMER,
-        customer_id: TEST_IDS.CUSTOMER,
-        status: "active",
-      },
-      {
-        product_id: PRODUCT_OWED,
-        group_id: GROUP_OWED,
-        participant_id: TEST_IDS.GAMER,
-        customer_id: TEST_IDS.CUSTOMER,
-        status: "active",
-      },
-    ]);
-
-    // Backdate every seat's join stamp to the products' start date. See
-    // JOINED_AT_BACKDATE: left at the trigger's `now()`, each of these seats
-    // joins its group today, which makes it unexpected on every
-    // session that has already finished — and the creations block at the foot
-    // of this file is entirely about sessions that have already finished.
-    // Doing it for all of them, rather than only the seat that needs it, keeps
-    // "when did this fixture's people join" one answer instead of two.
-    await admin
-      .from("participations")
-      .update({ group_joined_at: JOINED_AT_BACKDATE })
-      .in("product_id", ALL_PRODUCTS);
-
-    const { data: seat } = await admin
-      .from("participations")
-      .select("id")
-      .eq("product_id", PRODUCT_CLUB)
-      .eq("participant_id", TEST_IDS.GAMER)
-      .single();
-    gamerParticipationId = seat!.id;
+    // Every seat starts, placed, at JOINED_AT_BACKDATE: placed at the fixture's
+    // own clock, each would be on no session that has already finished — and
+    // the creations block at the foot of this file is entirely about sessions
+    // that have already finished.
+    const seat = (productId: string, groupId: string, participantId: string) =>
+      seatFixture(admin, {
+        productId,
+        groupId,
+        participantId,
+        customerId: TEST_IDS.CUSTOMER,
+        startedAt: JOINED_AT_BACKDATE,
+      });
+    ({ seatId: gamerSeatId } = await seat(PRODUCT_CLUB, GROUP_A, TEST_IDS.GAMER));
+    await seat(PRODUCT_CLUB, GROUP_B, TEST_IDS.GAMER_2);
+    // GAMER really does sit in GROUP_OFF, which is what makes the refusal
+    // there the ACTOR half and nothing else.
+    await seat(PRODUCT_OFF, GROUP_OFF, TEST_IDS.GAMER);
+    await seat(PRODUCT_OWED, GROUP_OWED, TEST_IDS.GAMER);
   });
 
   afterAll(async () => {
-    await eraseParticipations(admin, (q) => q.in("product_id", ALL_PRODUCTS));
+    await eraseEnrollments(admin, (q) => q.in("product_id", ALL_PRODUCTS));
     // Creations cascade with their group, which cascades with its product — so
     // deleting the products is the whole of the cleanup.
     await deleteTestProducts(admin, ALL_PRODUCTS);
   });
+
+  /** The participant's open seat on a product. */
+  async function openSeatId(productId: string, participantId: string) {
+    const seat = await admin
+      .from("seats")
+      .select("id")
+      .eq("product_id", productId)
+      .eq("participant_id", participantId)
+      .is("ended_at", null)
+      .single();
+    if (seat.error) throw new Error(`seat lookup failed: ${seat.error.message}`);
+    return seat.data.id;
+  }
 
   /** Every stored list on this file's groups, straight off the table. */
   async function storedRows(groupId: string, participantId: string) {
@@ -450,33 +421,32 @@ describe("gamer creations", () => {
     });
 
     it("refuses a list filed against a member whose seat has ended in that group", async () => {
-      // An ended seat keeps its group, so the family still reads the feed;
-      // staff writing about a child who has left is what this refuses.
-      const ended = await admin
-        .from("participations")
-        .update({
-          status: "ended",
-          ended_at: "2020-01-01T00:00:00Z",
-          end_reason: "admin_removed",
-        })
-        .eq("group_id", GROUP_A)
-        .eq("participant_id", TEST_IDS.GAMER);
-      expect(ended.error).toBeNull();
-
-      const { error } = await geduAuth.rpc("set_gamer_group_creations", {
-        p_group_id: GROUP_A,
-        p_participant_id: TEST_IDS.GAMER,
-        p_creations: [ROBLOX_GAME],
+      // An ended seat keeps its placement as history, so the family still
+      // reads the feed; staff writing about a child who has left is what this
+      // refuses. GAMER's PRODUCT_OFF seat ends — GROUP_OFF is an admin's to
+      // write in, which keeps the actor half out of the way — and a fresh seat
+      // in the same enrollment puts them back for the cases after this one.
+      const ended = await admin.rpc("end_seat", {
+        p_seat_id: await openSeatId(PRODUCT_OFF, TEST_IDS.GAMER),
+        p_cause: "admin_removed",
       });
-      expect(error?.code).toBe("42501");
-
-      const restored = await admin
-        .from("participations")
-        .update({ status: "active", ended_at: null, end_reason: null })
-        .eq("group_id", GROUP_A)
-        .eq("participant_id", TEST_IDS.GAMER);
-      expect(restored.error).toBeNull();
-      expect(await storedRows(GROUP_A, TEST_IDS.GAMER)).toEqual([]);
+      expect(ended.error).toBeNull();
+      try {
+        const { error } = await adminAuth.rpc("set_gamer_group_creations", {
+          p_group_id: GROUP_OFF,
+          p_participant_id: TEST_IDS.GAMER,
+          p_creations: [ROBLOX_GAME],
+        });
+        expect(error?.code).toBe("42501");
+        expect(await storedRows(GROUP_OFF, TEST_IDS.GAMER)).toEqual([]);
+      } finally {
+        await seatFixture(admin, {
+          productId: PRODUCT_OFF,
+          groupId: GROUP_OFF,
+          participantId: TEST_IDS.GAMER,
+          customerId: TEST_IDS.CUSTOMER,
+        });
+      }
     });
 
     it("refuses a customer and a gamer on the first statement", async () => {
@@ -665,7 +635,7 @@ describe("gamer creations", () => {
     it("hands a family their own child's list, and only theirs", async () => {
       const { data, error } = await customerAuth.rpc(
         "get_my_family_product_feed",
-        { p_participation_id: gamerParticipationId },
+        { p_participation_id: gamerSeatId },
       );
       expect(error).toBeNull();
 
@@ -685,7 +655,7 @@ describe("gamer creations", () => {
       // Same body, same document: the page serves parent, self and gamer, and
       // this is how a gamer revisits their own work.
       const { data, error } = await gamerAuth.rpc("get_my_family_product_feed", {
-        p_participation_id: gamerParticipationId,
+        p_participation_id: gamerSeatId,
       });
       expect(error).toBeNull();
       expect(familyProductFeed.parse(data).creations).toEqual([
@@ -695,15 +665,8 @@ describe("gamer creations", () => {
     });
 
     it("gives a family an empty array when nothing was written", async () => {
-      const { data: seat } = await admin
-        .from("participations")
-        .select("id")
-        .eq("product_id", PRODUCT_OWED)
-        .eq("participant_id", TEST_IDS.GAMER)
-        .single();
-
       const { data } = await customerAuth.rpc("get_my_family_product_feed", {
-        p_participation_id: seat!.id,
+        p_participation_id: await openSeatId(PRODUCT_OWED, TEST_IDS.GAMER),
       });
       // Empty, never null: the card renders on "is this empty" and never on "is
       // this null", so no creations means no card and no reserved space.
@@ -797,9 +760,9 @@ describe("gamer creations", () => {
       // is ever owed a creation.
       //
       // Which means the zero below has to be the FLAG's doing and nothing
-      // else's. It nearly stopped being: with the seat left on the trigger's
-      // `now()` stamp this returned zero because the member had not joined in
-      // time to be asked, flag or no flag. The fixture's backdate is what keeps
+      // else's. It nearly stopped being: with the seat placed at the fixture's
+      // own clock this returned zero because the member had not been placed in
+      // time to be asked, flag or no flag. The fixture's placement is what keeps
       // this control a control.
       await admin
         .from("products")
@@ -826,8 +789,8 @@ describe("gamer creations", () => {
       //
       // A control on the same terms as the one above, and vulnerable in the
       // same way: this zero has to come from there being no final session, not
-      // from the member having joined too late to be asked about one. The
-      // fixture's backdate is what rules the second reading out.
+      // from the member having been placed too late to be asked about one. The
+      // fixture's early placement is what rules the second reading out.
       await admin
         .from("gamer_group_creations")
         .delete()
@@ -852,8 +815,8 @@ describe("gamer creations", () => {
     });
 
     /**
-     * Who the final session was FOR — the join-date scoping on this
-     * condition, asserted from both sides.
+     * Who the final session was FOR — its register, placements overlapping
+     * it (group_placements_during), asserted from both sides.
      *
      * These two are the predicate's only semantic coverage: the schema's
      * end-state block greps its own source for the column name,
@@ -864,55 +827,64 @@ describe("gamer creations", () => {
      * was square — so it is asserted against the exact boundary rather than
      * against a comfortable margin.
      *
-     * These run last and leave the stamp where they found it, so nothing above
-     * has to know they happened. No creations exist by this point: the two
+     * These run last and leave the placement where they found it, so nothing
+     * above has to know they happened. No creations exist by this point: the two
      * control tests above each delete them, so the base state here is "one
      * member, no creations", which is the state that owes exactly one.
      */
-    describe("the join-date scoping", () => {
-      /** Move GROUP_OWED's only seat, without naming group_id and re-stamping it. */
-      async function setJoinedAt(value: string): Promise<void> {
-        const { error } = await admin
-          .from("participations")
-          .update({ group_joined_at: value })
-          .eq("group_id", GROUP_OWED)
-          .eq("participant_id", TEST_IDS.GAMER);
-        expect(error).toBeNull();
+    describe("the register's scoping", () => {
+      /**
+       * Replaces GROUP_OWED's only placement with one open from `value`: a
+       * placement's start never moves, so the row is swapped rather than
+       * edited.
+       */
+      async function setPlacedAt(value: string): Promise<void> {
+        const seatId = await openSeatId(PRODUCT_OWED, TEST_IDS.GAMER);
+        const removed = await admin
+          .from("seat_placements")
+          .delete()
+          .eq("seat_id", seatId);
+        expect(removed.error).toBeNull();
+        const placed = await admin.from("seat_placements").insert({
+          seat_id: seatId,
+          group_id: GROUP_OWED,
+          product_id: PRODUCT_OWED,
+          started_at: value,
+          start_cause: "with_seat",
+        });
+        expect(placed.error).toBeNull();
       }
 
       afterAll(async () => {
-        await setJoinedAt(JOINED_AT_BACKDATE);
+        await setPlacedAt(JOINED_AT_BACKDATE);
       });
 
-      it("owes a creation from a member who joined before the final session ended", async () => {
+      it("owes a creation from a member placed before the final session ended", async () => {
         // Mid-run, and again half an hour into the final session itself: both
         // are "in the group at the time of the last session", which is the
         // owner's principle in the words it was given in.
-        await setJoinedAt(`${utcDayOffset(DB_NOW, -15)}T09:00:00.000Z`);
+        await setPlacedAt(`${utcDayOffset(DB_NOW, -15)}T09:00:00.000Z`);
         expect(await owedCount()).toBe(1);
 
-        await setJoinedAt(`${YESTERDAY}T23:30:00.000Z`);
+        await setPlacedAt(`${YESTERDAY}T23:30:00.000Z`);
+        expect(await owedCount()).toBe(1);
+
+        // A millisecond before the session ended is still during it.
+        await setPlacedAt(`${YESTERDAY}T23:59:59.999Z`);
         expect(await owedCount()).toBe(1);
       });
 
-      it("owes nothing from a member who joined after the final session ended", async () => {
-        // The boundary is INCLUSIVE and it is drawn at the end instant, both
-        // deliberately and both matched by the TypeScript twin: somebody
-        // stamped at the very moment the session ended is still expected on it.
-        await setJoinedAt(FINAL_SESSION_ENDS_AT);
-        expect(await owedCount()).toBe(1);
-
-        // One millisecond past it, and the run is square. Without the join-date
-        // scoping this same seat would be billed for a
-        // creation on a session it postdates, on a card that does not even draw
-        // it a register row.
-        await setJoinedAt(`${TODAY}T00:00:00.001Z`);
+      it("owes nothing from a member placed as or after the final session ended", async () => {
+        // The overlap is half-open: a session is [start, end), so a member
+        // placed at the very instant it ended was never in the group during
+        // it — matched by the TypeScript twin.
+        await setPlacedAt(FINAL_SESSION_ENDS_AT);
         expect(await owedCount()).toBe(0);
 
-        // And a stamp well clear of the boundary rather than a millisecond
-        // past it: the same answer, so the zero above is the predicate and not
-        // a rounding artefact somewhere in the comparison.
-        await setJoinedAt(`${TODAY}T12:00:00.000Z`);
+        // And a placement well clear of the boundary: the same answer, so the
+        // zero above is the predicate and not a rounding artefact somewhere in
+        // the comparison.
+        await setPlacedAt(`${TODAY}T12:00:00.000Z`);
         expect(await owedCount()).toBe(0);
       });
     });

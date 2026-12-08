@@ -155,3 +155,15 @@ export const cancelResult = z.discriminatedUnion("kind", [
   }),
   z.object({ kind: z.literal("ended"), product_id: uuid }),
 ]);
+
+/**
+ * One element of a session document's `placements` (group_placements_document):
+ * a placement period of the group, the input a session's register is placed
+ * from.
+ */
+export const placementPeriod = z.object({
+  participant_id: uuid,
+  first_name: z.string(),
+  started_at: z.string(),
+  ended_at: z.string().nullable(),
+});

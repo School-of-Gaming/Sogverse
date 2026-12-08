@@ -5809,6 +5809,16 @@ export type Database = {
         Args: { p_group_id: string }
         Returns: string
       }
+      group_members_now: {
+        Args: { p_group_id: string }
+        Returns: {
+          customer_id: string
+          participant_id: string
+          placed_at: string
+          seat_id: string
+          seat_started_at: string
+        }[]
+      }
       group_open_session_windows: {
         Args: { p_at?: string; p_group_id: string }
         Returns: {
@@ -5820,6 +5830,7 @@ export type Database = {
           starts_at: string
         }[]
       }
+      group_placements_document: { Args: { p_group_id: string }; Returns: Json }
       group_placements_during: {
         Args: { p_ends_at: string; p_group_id: string; p_starts_at: string }
         Returns: {
@@ -5859,11 +5870,8 @@ export type Database = {
         Args: { p_group_id: string }
         Returns: Json
       }
-      has_active_participation_in_group: {
-        Args: { p_group_id: string }
-        Returns: boolean
-      }
-      has_active_participation_on_product: {
+      has_live_seat_in_group: { Args: { p_group_id: string }; Returns: boolean }
+      has_live_seat_on_product: {
         Args: { p_product_id: string }
         Returns: boolean
       }

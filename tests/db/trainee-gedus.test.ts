@@ -24,7 +24,8 @@ import {
   createTestProduct,
   everyWeekday,
   deleteTestProducts,
-  eraseParticipations,
+  eraseEnrollments,
+  seatFixture,
 } from "./product-helpers";
 import { seedAssignment } from "./assignment-helpers";
 
@@ -111,14 +112,14 @@ const TRAINEE_ROSTER_KEYS = [
   "creations",
   "first_name",
   "gender",
-  "group_joined_at",
   "has_note",
   "minecraft_username",
   "minecraft_uuid",
   "participant_id",
+  "placed_at",
   "roblox_user_id",
   "roblox_username",
-  "signed_up_at",
+  "seat_started_at",
 ].sort();
 
 /** The sentinels a trainee must never receive, anywhere in either document. */
@@ -140,7 +141,7 @@ describe("trainee gedus", () => {
   let traineeAuth: Admin;
   let traineeId = "";
   let traineeEmail = "";
-  let participationId = "";
+  let seatId = "";
   let channelId = "";
 
   async function applyChanges(
@@ -197,31 +198,22 @@ describe("trainee gedus", () => {
     ]);
     await seedAssignment(admin, { groupId: GROUP_MINE, geduId: TEST_IDS.GEDU, productId: PRODUCT_MAIN });
 
-    const { data: seats } = await admin
-      .from("participations")
-      .insert([
-        {
-          product_id: PRODUCT_MAIN,
-          group_id: GROUP_MINE,
-          participant_id: TEST_IDS.GAMER,
-          customer_id: TEST_IDS.CUSTOMER,
-          status: "active",
-        },
-        {
-          product_id: PRODUCT_MAIN,
-          group_id: GROUP_SIBLING,
-          participant_id: TEST_IDS.GAMER_2,
-          customer_id: TEST_IDS.CUSTOMER,
-          status: "active",
-        },
-      ])
-      .select("id, participant_id");
-    participationId = seats?.find((s) => s.participant_id === TEST_IDS.GAMER)?.id ?? "";
-    expect(participationId).toBeTruthy();
-    await admin
-      .from("participations")
-      .update({ group_joined_at: `${utcDayOffset(DB_NOW, -30)}T00:00:00.000Z` })
-      .in("product_id", ALL_PRODUCTS);
+    // Both seats start, placed, a month back, so the past sessions below
+    // have them on their registers.
+    ({ seatId } = await seatFixture(admin, {
+      productId: PRODUCT_MAIN,
+      groupId: GROUP_MINE,
+      participantId: TEST_IDS.GAMER,
+      customerId: TEST_IDS.CUSTOMER,
+      startedAt: `${utcDayOffset(DB_NOW, -30)}T00:00:00.000Z`,
+    }));
+    await seatFixture(admin, {
+      productId: PRODUCT_MAIN,
+      groupId: GROUP_SIBLING,
+      participantId: TEST_IDS.GAMER_2,
+      customerId: TEST_IDS.CUSTOMER,
+      startedAt: `${utcDayOffset(DB_NOW, -30)}T00:00:00.000Z`,
+    });
 
     await admin.from("gamer_group_notes").insert({
       group_id: GROUP_MINE,
@@ -275,7 +267,7 @@ describe("trainee gedus", () => {
     await admin.from("group_sessions").delete().in("group_id", ALL_GROUPS);
     await admin.from("gedu_group_trainees").delete().in("product_id", ALL_PRODUCTS);
     await admin.from("gedu_group_assignments").delete().in("product_id", ALL_PRODUCTS);
-    await eraseParticipations(admin, (q) => q.in("product_id", ALL_PRODUCTS));
+    await eraseEnrollments(admin, (q) => q.in("product_id", ALL_PRODUCTS));
     await deleteTestProducts(admin, ALL_PRODUCTS);
     if (traineeId) await admin.auth.admin.deleteUser(traineeId);
   });
@@ -459,11 +451,11 @@ describe("trainee gedus", () => {
       const raw = z.object({ members: z.record(z.string(), record) }).parse(data);
       expect(Object.keys(raw.members[TEST_IDS.GAMER]).sort()).toEqual([
         "creations",
-        "group_joined_at",
         "has_note",
+        "placed_at",
       ]);
       expect(doc.members[TEST_IDS.GAMER]).toEqual({
-        group_joined_at: expect.any(String),
+        placed_at: expect.any(String),
         has_note: true,
         creations: [],
       });
@@ -639,7 +631,7 @@ describe("trainee gedus", () => {
       }
 
       const family = await customerAuth.rpc("get_my_family_product_feed", {
-        p_participation_id: participationId,
+        p_participation_id: seatId,
       });
       expect(family.error).toBeNull();
       const wire = JSON.stringify(family.data);
@@ -746,6 +738,7 @@ describe("trainee gedus", () => {
         gedu_id: traineeId,
         product_id: PRODUCT_MAIN,
         started_at: "2000-01-01T00:00:00Z",
+        start_cause: "assigned",
       });
       expect(direct.error?.code).toBe("23505");
     });

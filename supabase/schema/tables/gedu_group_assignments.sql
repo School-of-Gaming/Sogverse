@@ -185,7 +185,7 @@ CREATE POLICY admin_full_access_gedu_assignments ON public.gedu_group_assignment
 -- Name: gedu_group_assignments customers_read_assignments_via_gamers; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY customers_read_assignments_via_gamers ON public.gedu_group_assignments FOR SELECT TO authenticated USING (((( SELECT public.get_user_role() AS get_user_role) = 'customer'::public.user_role) AND ( SELECT public.has_active_participation_on_product(gedu_group_assignments.product_id) AS has_active_participation_on_product) AND (ended_at IS NULL)));
+CREATE POLICY customers_read_assignments_via_gamers ON public.gedu_group_assignments FOR SELECT TO authenticated USING (((( SELECT public.get_user_role() AS get_user_role) = 'customer'::public.user_role) AND ( SELECT public.has_live_seat_on_product(gedu_group_assignments.product_id) AS has_live_seat_on_product) AND (ended_at IS NULL)));
 
 
 --

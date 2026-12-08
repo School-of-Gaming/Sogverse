@@ -1352,7 +1352,7 @@ BEGIN
     ('Minecraft Java Club',                      'Ryhmä A',      v_gedu,  'primary', 'Ryhmä B',      v_aino),
     ('Roblox Studio Club',                       'Ryhmä A',      v_sofia, 'primary', NULL,           NULL),
     ('Fortnite Creative Club',                   'Crew A',       v_lucas, 'primary', NULL,           NULL),
-    ('Creator Studio Club',                      'Ryhmä A',      v_gedu,  'primary', NULL,           NULL),
+    ('Creator Studio Club',                      'Ryhmä A',      v_gedu,  'primary', 'Ryhmä B',      v_mikko),
     ('Minecraft Bedrock Club',                   'Ryhmä A',      v_gedu,  'primary', NULL,           NULL),
     ('Roblox Builders Club',                     'Ryhmä A',      v_sofia, 'primary', NULL,           NULL),
     ('Minecraft Redstone Club',                  'Ryhmä A',      v_aino,  'primary', NULL,           NULL),
@@ -1679,83 +1679,155 @@ BEGIN
 END;
 $$;
 
--- Paid seats land in the unassigned inbox by design, so an admin still has to
--- place them. This is that placement, through the same batch RPC the panel uses:
--- alternate children between the Minecraft Java club's two groups, and put everybody
--- else in their product's only group.
+-- Seats on a product with more than one group, and paid seats, land in the
+-- unassigned inbox by design, so an admin still has to place them. This is
+-- that placement, through the same batch RPC the panel uses: alternate
+-- children between the Minecraft Java club's two groups; put three of the
+-- Creator Studio Club's children by name in Mikko's Ryhmä B — so Otso and Nea
+-- stay together in Ryhmä A, and section 9 gives Ryhmä B sessions and
+-- attendance but no feedback at all, the admin feedback page's "ran sessions,
+-- heard nothing back"; and put everybody else in their product's only group.
 DO $$
 DECLARE
-  r      record;
-  v_moves jsonb;
+  r         record;
+  v_moves   jsonb;
+  v_creator uuid := (SELECT product_id FROM public.product_translations
+                      WHERE locale = 'en' AND name = 'Creator Studio Club');
 BEGIN
-  FOR r IN SELECT DISTINCT p.product_id FROM public.participations p
-            WHERE p.group_id IS NULL AND p.status = 'active'
+  FOR r IN SELECT DISTINCT s.product_id FROM public.seats s
+            WHERE s.ended_at IS NULL
+              AND NOT EXISTS (SELECT 1 FROM public.seat_placements pl
+                               WHERE pl.seat_id = s.id AND pl.ended_at IS NULL)
   LOOP
     WITH groups AS (
-      SELECT id, (row_number() OVER (ORDER BY name)) - 1 AS idx,
+      SELECT id, name, (row_number() OVER (ORDER BY name)) - 1 AS idx,
              count(*) OVER () AS total
         FROM public.product_groups WHERE product_id = r.product_id
-    ), seats AS (
-      SELECT id, (row_number() OVER (ORDER BY signed_up_at, id)) - 1 AS idx
-        FROM public.participations
-       WHERE product_id = r.product_id AND group_id IS NULL AND status = 'active'
+    ), unplaced AS (
+      SELECT s.id, pr.email, (row_number() OVER (ORDER BY s.started_at, s.id)) - 1 AS idx
+        FROM public.seats s
+        JOIN public.profiles pr ON pr.id = s.participant_id
+       WHERE s.product_id = r.product_id AND s.ended_at IS NULL
+         AND NOT EXISTS (SELECT 1 FROM public.seat_placements pl
+                          WHERE pl.seat_id = s.id AND pl.ended_at IS NULL)
     )
-    SELECT jsonb_agg(jsonb_build_object('participationId', s.id, 'toGroupId', g.id))
+    SELECT jsonb_agg(jsonb_build_object('seatId', u.id, 'toGroupId', g.id))
       INTO v_moves
-      FROM seats s JOIN groups g ON g.idx = s.idx % g.total;
+      FROM unplaced u
+      JOIN groups g
+        ON CASE WHEN r.product_id = v_creator
+                THEN g.name = CASE WHEN u.email IN ('sointu@gamer.example.com',
+                                                    'pihla@gamer.example.com',
+                                                    'aada@gamer.example.com')
+                                   THEN 'Ryhmä B' ELSE 'Ryhmä A' END
+                ELSE g.idx = u.idx % g.total END;
 
     IF v_moves IS NOT NULL THEN
-      PERFORM public.apply_group_changes(r.product_id, p_participation_moves => v_moves);
+      PERFORM public.apply_group_changes(r.product_id, p_seat_moves => v_moves);
     END IF;
   END LOOP;
 END;
 $$;
 
--- The Creator Studio Club splits into a second group, Mikko's, which three of
--- its children move to by name — so Otso and Nea stay together in Ryhmä A.
--- Section 9 gives this group sessions and attendance but no feedback at all:
--- the admin feedback page's "ran sessions, heard nothing back".
-DO $$
-DECLARE
-  v_product uuid := (SELECT product_id FROM public.product_translations
-                      WHERE locale = 'en' AND name = 'Creator Studio Club');
-  v_group   uuid;
+-- The sign-ups that are already here, moved back to when they would have
+-- happened, so /admin/business draws a year behind them and sections 9 and 11
+-- have registers for the sessions they write up. The paid clubs' seats are
+-- placed by hand, a family at a time from each club's first weeks, because
+-- each is a subscription whose months show on the page. Every other seat falls
+-- somewhere after its product's registration opens, never later than an hour
+-- ago: a municipality's before its first day, as the city hands its roster
+-- over; a free club's within its first month; a camp's or event's up to a few
+-- months into its run.
+--
+-- pg_temp.backdate_seat moves one seat: its start, its enrollment's creation
+-- with it, its end when it has one, and its placement. Seven placements in ten
+-- began the moment their seat did, the rest a few days later, when an admin
+-- got round to placing them — a municipality's more often than not, since its
+-- roster arrives as a list — never after the seat ended and never later than
+-- a minute ago; a placement ends with its seat. Done as the database owner,
+-- because no RPC writes a timestamp it did not take itself, and with the
+-- tables' triggers off around it, because a period's start never moves once
+-- written: this is the seed saying when it was written, not a period moving.
+-- Section 16.5 moves the year's new seats back with it too.
+RESET ROLE;
+CREATE FUNCTION pg_temp.backdate_seat(
+  p_seat_id uuid, p_started_at timestamptz, p_ended_at timestamptz
+) RETURNS void LANGUAGE plpgsql AS $$
 BEGIN
-  PERFORM public.apply_group_changes(
-    v_product,
-    p_added_groups => jsonb_build_array(jsonb_build_object(
-      'tempId', 'b', 'name', 'Ryhmä B',
-      'gedus', jsonb_build_array(jsonb_build_object(
-        'geduId', (SELECT id FROM public.profiles WHERE email = 'mikko.lehtinen@example.com'),
-        'role', 'primary')))));
-  v_group := (SELECT id FROM public.product_groups
-               WHERE product_id = v_product AND name = 'Ryhmä B');
-  PERFORM public.apply_group_changes(
-    v_product,
-    p_participation_moves => (
-      SELECT jsonb_agg(jsonb_build_object('participationId', pa.id, 'toGroupId', v_group))
-        FROM public.participations pa
-        JOIN public.profiles pr ON pr.id = pa.participant_id
-       WHERE pa.product_id = v_product AND pa.status = 'active'
-         AND pr.email IN ('sointu@gamer.example.com', 'pihla@gamer.example.com',
-                          'aada@gamer.example.com')));
+  UPDATE public.seats
+     SET started_at = p_started_at, created_at = p_started_at, ended_at = p_ended_at
+   WHERE id = p_seat_id;
+
+  UPDATE public.enrollments e
+     SET created_at = (SELECT min(s.started_at) FROM public.seats s
+                        WHERE s.enrollment_id = e.id)
+   WHERE e.id = (SELECT s.enrollment_id FROM public.seats s WHERE s.id = p_seat_id);
+
+  UPDATE public.seat_placements pl
+     SET started_at = LEAST(
+           now() - interval '1 minute',
+           COALESCE(p_ended_at - interval '1 minute', 'infinity'),
+           p_started_at
+             + CASE WHEN abs(hashtext('placed' || p_seat_id::text)) % 100
+                         < CASE p.product_type WHEN 'municipality_club' THEN 55 ELSE 20 END
+                    THEN make_interval(days => 1 + abs(hashtext('late' || p_seat_id::text)) % 6,
+                                       hours => abs(hashtext('hour' || p_seat_id::text)) % 10)
+                    ELSE interval '0' END),
+         ended_at = p_ended_at
+    FROM public.products p
+   WHERE pl.seat_id = p_seat_id AND p.id = pl.product_id;
 END;
 $$;
 
--- apply_group_changes stamps a new assignment period with the moment it runs, which
--- leaves every session the seeded product already held unstaffed. Backdate the
--- periods to their product's start so the past sessions have their educator.
--- Done as the database owner, because no RPC writes a timestamp it did not take
--- itself, and with the period trigger off for the one statement, because a
--- period's start never moves once written: this is the seed saying when it was
--- written, not a period moving.
-RESET ROLE;
-ALTER TABLE public.gedu_group_assignments DISABLE TRIGGER trg_validate_gedu_assignment_periods;
-UPDATE public.gedu_group_assignments a
-   SET started_at = LEAST(a.started_at, p.start_date::timestamp AT TIME ZONE p.timezone)
-  FROM public.products p
- WHERE p.id = a.product_id;
-ALTER TABLE public.gedu_group_assignments ENABLE TRIGGER trg_validate_gedu_assignment_periods;
+ALTER TABLE public.seats DISABLE TRIGGER USER;
+ALTER TABLE public.seat_placements DISABLE TRIGGER USER;
+
+DO $$
+DECLARE r record;
+BEGIN
+  FOR r IN
+    SELECT s.id, s.ended_at,
+           now() - make_interval(days => t.days, mins => abs(hashtext(s.id::text)) % 600) AS at
+      FROM (VALUES
+        ('Minecraft Java Club',  'milo',   226), ('Minecraft Java Club',  'elias',  223),
+        ('Minecraft Java Club',  'onni',   219), ('Minecraft Java Club',  'sanni',  214),
+        ('Minecraft Java Club',  'oskari', 204), ('Minecraft Java Club',  'hugo',   190),
+        ('Minecraft Java Club',  'aada',   150), ('Minecraft Java Club',  'leevi',  60),
+        ('Roblox Builders Club', 'venla',  160), ('Roblox Builders Club', 'vaino',  155),
+        ('Roblox Builders Club', 'lea',    140), ('Roblox Builders Club', 'olivia', 100),
+        ('Roblox Builders Club', 'aarne',  60),  ('Roblox Builders Club', 'rasmus', 20),
+        ('Roblox Studio Club',   'nea',    6),   ('Roblox Studio Club',   'venla',  6),
+        ('Roblox Studio Club',   'eino',   5),   ('Roblox Studio Club',   'lea',    4),
+        ('Roblox Studio Club',   'rasmus', 2)
+      ) AS t(product_name, gamer, days)
+      JOIN public.product_translations pt ON pt.locale = 'en' AND pt.name = t.product_name
+      JOIN public.profiles g ON g.email = t.gamer || '@gamer.example.com'
+      JOIN public.seats s ON s.product_id = pt.product_id AND s.participant_id = g.id
+    UNION ALL
+    SELECT s.id, s.ended_at,
+           LEAST(now() - interval '1 hour',
+                 w.opens + (w.closes - w.opens)
+                           * ((abs(hashtext('booked' || s.id::text)) % 1000) / 1000.0))
+      FROM public.seats s
+      JOIN public.products p ON p.id = s.product_id
+      CROSS JOIN LATERAL (
+        SELECT GREATEST(p.registration_opens_at,
+                        (p.start_date - 21)::timestamp AT TIME ZONE p.timezone) AS opens,
+               LEAST(now() - interval '1 hour',
+                     (p.start_date + CASE p.product_type
+                                       WHEN 'municipality_club' THEN 0
+                                       WHEN 'consumer_club'     THEN 30
+                                       ELSE 120 END)::timestamp AT TIME ZONE p.timezone) AS closes
+      ) w
+     WHERE p.product_type <> 'consumer_club' OR p.billing_mode <> 'paid'
+  LOOP
+    PERFORM pg_temp.backdate_seat(r.id, r.at, r.ended_at);
+  END LOOP;
+END;
+$$;
+
+ALTER TABLE public.seats ENABLE TRIGGER USER;
+ALTER TABLE public.seat_placements ENABLE TRIGGER USER;
 
 COMMIT;
 
@@ -1805,6 +1877,8 @@ DECLARE
   d        date;
   v_dates  date[];
   v_people uuid[];
+  v_placed timestamptz[];
+  v_ends   timestamptz;
   v_person uuid;
   v_report text;
   v_n      integer;
@@ -1876,10 +1950,13 @@ BEGIN
        ORDER BY dd DESC
        LIMIT CASE WHEN grp.online THEN 31 ELSE 10 END);
     v_total := COALESCE(array_length(v_dates, 1), 0);
-    v_people := ARRAY(
-      SELECT participant_id FROM public.participations
-       WHERE group_id = grp.group_id AND status = 'active'
-       ORDER BY participant_id);
+    -- The group's members now, and when each was placed in it.
+    SELECT array_agg(s.participant_id ORDER BY s.participant_id),
+           array_agg(pl.started_at ORDER BY s.participant_id)
+      INTO v_people, v_placed
+      FROM public.seat_placements pl
+      JOIN public.seats s ON s.id = pl.seat_id
+     WHERE pl.group_id = grp.group_id AND pl.ended_at IS NULL AND s.ended_at IS NULL;
 
     PERFORM set_config('request.jwt.claims',
       json_build_object('sub', grp.gedu_id::text, 'role', 'authenticated')::text, true);
@@ -1887,6 +1964,8 @@ BEGIN
     v_n := 0;
     FOREACH d IN ARRAY v_dates LOOP
       v_n := v_n + 1;
+      v_ends := ((d + grp.start_time)::timestamp AT TIME ZONE grp.timezone)
+                + make_interval(mins => grp.duration_minutes);
       v_report := CASE v_n % 3
         WHEN 0 THEN 'We finished the redstone door project and started planning next week''s build. Everyone had something working by the end.'
         WHEN 1 THEN 'A quieter session. Two of the group worked on their own worlds while the rest built the shared village square together.'
@@ -1900,6 +1979,9 @@ BEGIN
           ELSE NULL END);
 
       FOREACH v_person IN ARRAY COALESCE(v_people, ARRAY[]::uuid[]) LOOP
+        -- Only the session's register is marked: a member placed after the
+        -- session ended was not on it, and record_attendance refuses them.
+        CONTINUE WHEN v_placed[array_position(v_people, v_person)] >= v_ends;
         v_present := (v_n + abs(hashtext(v_person::text))) % 7 <> 0;
         PERFORM public.record_attendance(
           grp.group_id, d, v_person,
@@ -2328,9 +2410,19 @@ BEGIN
       (SELECT id FROM public.profiles WHERE email = r.absent_email),
       v_sub, r.reason, r.reason_note);
 
+    -- The session's register, which is who record_attendance lets be marked:
+    -- the group's members placed before the session ended.
     v_people := ARRAY(
-      SELECT participant_id FROM public.participations
-       WHERE group_id = v_group AND status = 'active');
+      SELECT s.participant_id
+        FROM public.seat_placements pl
+        JOIN public.seats s ON s.id = pl.seat_id
+        JOIN public.products p ON p.id = pl.product_id
+        JOIN public.schedule_slots ss
+          ON ss.product_id = p.id
+         AND ss.weekday = EXTRACT(ISODOW FROM v_date)::integer - 1
+       WHERE pl.group_id = v_group AND pl.ended_at IS NULL AND s.ended_at IS NULL
+         AND pl.started_at < ((v_date + ss.start_time)::timestamp AT TIME ZONE p.timezone)
+                             + make_interval(mins => ss.duration_minutes));
 
     PERFORM set_config('request.jwt.claims',
       json_build_object('sub', v_sub::text, 'role', 'authenticated')::text, true);
@@ -2392,14 +2484,15 @@ DECLARE
 BEGIN
   -- The past one: the second most recent date up to yesterday, which section 9
   -- has already written up.
-  v_group := (SELECT pa.group_id
-                FROM public.participations pa
-                JOIN public.profiles pr ON pr.id = pa.participant_id
+  v_group := (SELECT pl.group_id
+                FROM public.seat_placements pl
+                JOIN public.seats s ON s.id = pl.seat_id
+                JOIN public.profiles pr ON pr.id = s.participant_id
                 JOIN public.product_translations t
-                  ON t.product_id = pa.product_id AND t.locale = 'en'
+                  ON t.product_id = s.product_id AND t.locale = 'en'
                WHERE t.name = 'Schools Game Club'
                  AND pr.email = 'milo@gamer.example.com'
-                 AND pa.status = 'active');
+                 AND pl.ended_at IS NULL);
   v_date := (SELECT dd::date
                FROM public.product_groups g
                JOIN public.products p ON p.id = g.product_id
@@ -2428,14 +2521,15 @@ BEGIN
      'The educator is at a training day; the group meets again the week after.')
   ) AS t(product_name, gamer_email, nth, reason)
   LOOP
-    v_group := (SELECT pa.group_id
-                  FROM public.participations pa
-                  JOIN public.profiles pr ON pr.id = pa.participant_id
+    v_group := (SELECT pl.group_id
+                  FROM public.seat_placements pl
+                  JOIN public.seats s ON s.id = pl.seat_id
+                  JOIN public.profiles pr ON pr.id = s.participant_id
                   JOIN public.product_translations t
-                    ON t.product_id = pa.product_id AND t.locale = 'en'
+                    ON t.product_id = s.product_id AND t.locale = 'en'
                  WHERE t.name = r.product_name
                    AND pr.email = r.gamer_email
-                   AND pa.status = 'active');
+                   AND pl.ended_at IS NULL);
     v_date := (SELECT upcoming.day
                  FROM (SELECT DISTINCT p.local_today + i AS day
                          FROM (SELECT pp.id, pp.timezone, pp.start_date, pp.end_date,
@@ -3368,12 +3462,12 @@ COMMIT;
 --     to sign-ups, exactly as a family found them, and only then have their
 --     dates moved back to when they ran. The date is the one thing an RPC
 --     cannot turn back.
---   * A seat that ended months ago ends through end_participation, and its
+--   * A seat that ended months ago ends through end_seat, and its
 --     stamp is then moved back. A subscription that ended with it cannot be
 --     treated the same way: once `ended_at` is set, the terminal-subscription
 --     trigger refuses to move it. So an ended seat's subscription row is
 --     written after the seat has ended, directly in the terminal state
---     end_participation would have left it in — cancelled, with the seat's
+--     end_seat would have left it in — cancelled, with the seat's
 --     own end as its `ended_at`.
 
 -- The plan, as rows. Days are counted back from the build. Temporary tables,
@@ -3643,65 +3737,8 @@ INSERT INTO history_seat (product, participant, booked_days, ended_days, sub_sta
   ('Youth Centre Game Club',  'lilja',    NULL, NULL, 'active', NULL),
   ('Youth Centre Game Club',  'emilia',   NULL, NULL, 'active', NULL);
 
--- 16.1 The sign-ups that are already here, moved back. Done before this
--- section books anything, so "already here" is every seat that exists now.
--- The paid clubs' seats are placed by hand, a family at a time from each
--- club's first weeks, because each is a subscription whose months show on the
--- page. Every other seat falls somewhere after its product's registration
--- opens, never later than an hour ago: a municipality's before its first day,
--- as the city hands its roster over; a free club's within its first month; a
--- camp's or event's up to a few months into its run.
-BEGIN;
-DO $$
-DECLARE r record;
-BEGIN
-  FOR r IN SELECT * FROM (VALUES
-    ('Minecraft Java Club',  'milo',   226), ('Minecraft Java Club',  'elias',  223),
-    ('Minecraft Java Club',  'onni',   219), ('Minecraft Java Club',  'sanni',  214),
-    ('Minecraft Java Club',  'oskari', 204), ('Minecraft Java Club',  'hugo',   190),
-    ('Minecraft Java Club',  'aada',   150), ('Minecraft Java Club',  'leevi',  60),
-    ('Roblox Builders Club', 'venla',  160), ('Roblox Builders Club', 'vaino',  155),
-    ('Roblox Builders Club', 'lea',    140), ('Roblox Builders Club', 'olivia', 100),
-    ('Roblox Builders Club', 'aarne',  60),  ('Roblox Builders Club', 'rasmus', 20),
-    ('Roblox Studio Club',   'nea',    6),   ('Roblox Studio Club',   'venla',  6),
-    ('Roblox Studio Club',   'eino',   5),   ('Roblox Studio Club',   'lea',    4),
-    ('Roblox Studio Club',   'rasmus', 2)
-  ) AS t(product_name, gamer, days)
-  LOOP
-    UPDATE public.participations pa
-       SET signed_up_at = now() - make_interval(days => r.days, mins => abs(hashtext(pa.id::text)) % 600),
-           created_at   = now() - make_interval(days => r.days, mins => abs(hashtext(pa.id::text)) % 600)
-     WHERE pa.product_id = (SELECT product_id FROM public.product_translations
-                             WHERE locale = 'en' AND name = r.product_name)
-       AND pa.participant_id = (SELECT id FROM public.profiles
-                                 WHERE email = r.gamer || '@gamer.example.com');
-  END LOOP;
-
-  UPDATE public.participations pa
-     SET signed_up_at = v.at, created_at = v.at
-    FROM (
-      SELECT pa2.id,
-             LEAST(now() - interval '1 hour',
-                   w.opens + (w.closes - w.opens)
-                             * ((abs(hashtext('booked' || pa2.id::text)) % 1000) / 1000.0)) AS at
-        FROM public.participations pa2
-        JOIN public.products p ON p.id = pa2.product_id
-        CROSS JOIN LATERAL (
-          SELECT GREATEST(p.registration_opens_at,
-                          (p.start_date - 21)::timestamp AT TIME ZONE p.timezone) AS opens,
-                 LEAST(now() - interval '1 hour',
-                       (p.start_date + CASE p.product_type
-                                         WHEN 'municipality_club' THEN 0
-                                         WHEN 'consumer_club'     THEN 30
-                                         ELSE 120 END)::timestamp AT TIME ZONE p.timezone) AS closes
-        ) w
-       WHERE pa2.status <> 'waitlisted'
-         AND (p.product_type <> 'consumer_club' OR p.billing_mode <> 'paid')
-    ) v
-   WHERE v.id = pa.id AND pa.status <> 'waitlisted';
-END;
-$$;
-COMMIT;
+-- 16.1 The sign-ups that were already here were moved back at the end of
+-- section 8, before section 9 took their registers.
 
 -- 16.2 The new families: their accounts, PINs and children, exactly as
 -- sections 1, 3 and 4 make them.
@@ -4044,11 +4081,13 @@ BEGIN
     PERFORM set_config('request.jwt.claims', v_admin_claims, true);
   END LOOP;
 
-  FOR r IN SELECT DISTINCT pa.product_id FROM public.participations pa
-            WHERE pa.group_id IS NULL AND pa.status = 'active'
+  FOR r IN SELECT DISTINCT st.product_id FROM public.seats st
+            WHERE st.ended_at IS NULL
+              AND NOT EXISTS (SELECT 1 FROM public.seat_placements pl
+                               WHERE pl.seat_id = st.id AND pl.ended_at IS NULL)
   LOOP
     SELECT jsonb_agg(jsonb_build_object(
-             'participationId', pa.id,
+             'seatId', st.id,
              'toGroupId', COALESCE(
                (SELECT g.id FROM history_seat s
                   JOIN public.product_translations t
@@ -4056,13 +4095,15 @@ BEGIN
                   JOIN public.product_groups g
                     ON g.product_id = r.product_id AND g.name = s.grp
                   JOIN public.profiles pr ON pr.email = s.participant || '@gamer.example.com'
-                 WHERE pr.id = pa.participant_id),
+                 WHERE pr.id = st.participant_id),
                (SELECT g.id FROM public.product_groups g
                  WHERE g.product_id = r.product_id ORDER BY g.name LIMIT 1))))
       INTO v_moves
-      FROM public.participations pa
-     WHERE pa.product_id = r.product_id AND pa.group_id IS NULL AND pa.status = 'active';
-    PERFORM public.apply_group_changes(r.product_id, p_participation_moves => v_moves);
+      FROM public.seats st
+     WHERE st.product_id = r.product_id AND st.ended_at IS NULL
+       AND NOT EXISTS (SELECT 1 FROM public.seat_placements pl
+                        WHERE pl.seat_id = st.id AND pl.ended_at IS NULL);
+    PERFORM public.apply_group_changes(r.product_id, p_seat_moves => v_moves);
   END LOOP;
 END;
 $$;
@@ -4075,15 +4116,15 @@ SET LOCAL ROLE service_role;
 DO $$
 DECLARE r record;
 BEGIN
-  FOR r IN SELECT pa.id
+  FOR r IN SELECT st.id
              FROM history_seat s
              JOIN public.product_translations t ON t.locale = 'en' AND t.name = s.product
              JOIN public.profiles g ON g.email = s.participant || '@gamer.example.com'
-             JOIN public.participations pa
-               ON pa.product_id = t.product_id AND pa.participant_id = g.id
+             JOIN public.seats st
+               ON st.product_id = t.product_id AND st.participant_id = g.id
             WHERE s.ended_days IS NOT NULL
   LOOP
-    PERFORM public.end_participation(r.id, 'subscription_cancelled');
+    PERFORM public.end_seat(r.id, 'subscription_cancelled');
   END LOOP;
 END;
 $$;
@@ -4092,8 +4133,11 @@ COMMIT;
 -- 16.5 Turning the clock back on what 16.3 and 16.4 wrote: the new seats'
 -- bookings and ends, the past camps' dates, then the money, then the
 -- accounts. Done as the database owner, because no RPC writes a timestamp
--- it did not take itself.
+-- it did not take itself, with the seats' and placements' triggers off around
+-- it, as at the end of section 8.
 BEGIN;
+ALTER TABLE public.seats DISABLE TRIGGER USER;
+ALTER TABLE public.seat_placements DISABLE TRIGGER USER;
 DO $$
 DECLARE
   r         record;
@@ -4102,10 +4146,11 @@ DECLARE
   v_until   timestamptz;
   v_n       integer;
 BEGIN
-  -- The new seats' bookings and ends. A seat with no day of its own is on a
-  -- section 6 club dated from the quarter rather than from today, and is
-  -- booked as 16.1 books a municipality's: in the weeks before its first day.
-  FOR r IN SELECT pa.id, pa.booking_id, s.booked_days, s.ended_days,
+  -- The new seats' bookings, starts, ends and placements. A seat with no day
+  -- of its own is on a section 6 club dated from the quarter rather than from
+  -- today, and is booked as section 8 moves a municipality's back: in the
+  -- weeks before its first day.
+  FOR r IN SELECT st.id, st.booking_id, s.booked_days, s.ended_days,
                   GREATEST(p.registration_opens_at,
                            (p.start_date - 21)::timestamp AT TIME ZONE p.timezone) AS opens,
                   LEAST(now() - interval '1 hour',
@@ -4114,21 +4159,20 @@ BEGIN
              JOIN public.product_translations t ON t.locale = 'en' AND t.name = s.product
              JOIN public.products p ON p.id = t.product_id
              JOIN public.profiles g ON g.email = s.participant || '@gamer.example.com'
-             JOIN public.participations pa
-               ON pa.product_id = t.product_id AND pa.participant_id = g.id
+             JOIN public.seats st
+               ON st.product_id = t.product_id AND st.participant_id = g.id
   LOOP
     v_at := CASE WHEN r.booked_days IS NULL
                  THEN LEAST(r.closes, r.opens + (r.closes - r.opens)
                                       * ((abs(hashtext('booked' || r.id::text)) % 1000) / 1000.0))
                  ELSE now() - make_interval(days => r.booked_days,
                                             mins => abs(hashtext(r.id::text)) % 600) END;
-    UPDATE public.participations
-       SET signed_up_at = v_at, created_at = v_at,
-           ended_at = CASE WHEN r.ended_days IS NULL THEN NULL
-                           ELSE now() - make_interval(days => r.ended_days,
-                                                      mins => abs(hashtext('ended' || r.id::text)) % 600)
-                      END
-     WHERE id = r.id;
+    PERFORM pg_temp.backdate_seat(
+      r.id, v_at,
+      CASE WHEN r.ended_days IS NULL THEN NULL
+           ELSE now() - make_interval(days => r.ended_days,
+                                      mins => abs(hashtext('ended' || r.id::text)) % 600)
+      END);
     UPDATE public.bookings SET created_at = v_at WHERE id = r.booking_id;
   END LOOP;
 
@@ -4148,65 +4192,44 @@ BEGIN
                   WHERE locale = 'en' AND name = r.product_name);
   END LOOP;
 
-  -- Every seat's group join, this section's and the sections' above alike,
-  -- which the trigger stamped when the seed placed it. Seven seats in ten
-  -- joined the moment they were booked, the rest a few days later, when an
-  -- admin got round to placing them — a municipality's more often than not,
-  -- since its roster arrives as a list. Never after the seat ended, and never
-  -- later than a minute ago. Written as the owner, the only way past the
-  -- trigger: an UPDATE that leaves group_id alone does not fire it.
-  UPDATE public.participations pa
-     SET group_joined_at = LEAST(
-           now() - interval '1 minute',
-           COALESCE(pa.ended_at - interval '1 minute', 'infinity'),
-           pa.signed_up_at
-             + CASE WHEN abs(hashtext('placed' || pa.id::text)) % 100
-                         < CASE p.product_type WHEN 'municipality_club' THEN 55 ELSE 20 END
-                    THEN make_interval(days => 1 + abs(hashtext('late' || pa.id::text)) % 6,
-                                       hours => abs(hashtext('hour' || pa.id::text)) % 10)
-                    ELSE interval '0' END)
-    FROM public.products p
-   WHERE p.id = pa.product_id AND pa.group_id IS NOT NULL;
-
   -- The money, for every paid seat a family checked out — this section's and
   -- section 8's alike.
-  FOR r IN SELECT pa.id, pa.customer_id, pa.participant_id, pa.product_id,
-                  pa.signed_up_at, pa.ended_at, b.purchase_shape,
+  FOR r IN SELECT st.id, st.customer_id, st.participant_id, st.product_id,
+                  st.started_at, st.ended_at, b.purchase_shape,
                   p.start_date, p.timezone, pr.price_cents,
                   COALESCE(s.sub_status, 'active') AS sub_status
-             FROM public.participations pa
-             JOIN public.bookings b ON b.id = pa.booking_id
-             JOIN public.products p ON p.id = pa.product_id
+             FROM public.seats st
+             JOIN public.bookings b ON b.id = st.booking_id
+             JOIN public.products p ON p.id = st.product_id
              JOIN public.product_prices pr ON pr.product_id = p.id AND pr.currency = 'eur'
-             LEFT JOIN public.profiles g ON g.id = pa.participant_id
+             LEFT JOIN public.profiles g ON g.id = st.participant_id
              LEFT JOIN public.product_translations t ON t.product_id = p.id AND t.locale = 'en'
              LEFT JOIN history_seat s
                ON s.product = t.name AND s.participant || '@gamer.example.com' = g.email
             WHERE b.purchase_shape IN ('subscription_monthly', 'single_payment')
-              AND pa.status IN ('active', 'ended')
-            ORDER BY pa.signed_up_at
+            ORDER BY st.started_at
   LOOP
     IF r.purchase_shape = 'single_payment' THEN
       INSERT INTO public.payments
         (customer_id, amount_cents, currency, purpose, stripe_payment_intent_id,
-         stripe_event_id, metadata, created_at, participation_id, product_id)
+         stripe_event_id, metadata, created_at, seat_id, product_id)
       VALUES
         (r.customer_id, r.price_cents, 'eur', 'single_payment',
          'pi_seed_' || md5(r.id::text), 'evt_seed_' || md5(r.id::text),
          jsonb_build_object('gamerId', r.participant_id, 'productId', r.product_id,
                             'purchaseShape', 'single_payment', 'participationId', r.id),
-         r.signed_up_at + interval '2 minutes', r.id, r.product_id);
+         r.started_at + interval '2 minutes', r.id, r.product_id);
       CONTINUE;
     END IF;
 
     -- A club bought before its first day is charged nothing at checkout and
     -- first charged on that day; one bought while running, at checkout.
-    v_first := GREATEST(r.signed_up_at + interval '2 minutes',
+    v_first := GREATEST(r.started_at + interval '2 minutes',
                         (r.start_date + time '09:00') AT TIME ZONE r.timezone);
     v_until := COALESCE(r.ended_at, now());
 
     INSERT INTO public.family_subscriptions
-      (customer_id, participation_id, stripe_subscription_id, stripe_customer_id,
+      (customer_id, seat_id, stripe_subscription_id, stripe_customer_id,
        currency, status, current_period_end, created_at, updated_at, ended_at)
     SELECT r.customer_id, r.id, 'sub_seed_' || md5(r.id::text),
            'cus_seed_' || md5(r.customer_id::text), 'eur',
@@ -4215,19 +4238,19 @@ BEGIN
                 ELSE (SELECT min(v_first + make_interval(months => k))
                         FROM generate_series(0, 24) k
                        WHERE v_first + make_interval(months => k) > now()) END,
-           r.signed_up_at, COALESCE(r.ended_at, r.signed_up_at), r.ended_at;
+           r.started_at, COALESCE(r.ended_at, r.started_at), r.ended_at;
 
     v_n := 0;
     WHILE v_first + make_interval(months => v_n) < v_until LOOP
       INSERT INTO public.payments
         (customer_id, amount_cents, currency, purpose, stripe_invoice_id,
-         stripe_event_id, metadata, created_at, participation_id, product_id)
+         stripe_event_id, metadata, created_at, seat_id, product_id)
       VALUES
         (r.customer_id, r.price_cents, 'eur', 'subscription_invoice',
          'in_seed_' || md5(r.id::text || v_n), 'evt_seed_' || md5(r.id::text || v_n),
          jsonb_build_object('stripeSubscriptionId', 'sub_seed_' || md5(r.id::text),
                             'billingReason',
-                            CASE WHEN v_n = 0 AND r.signed_up_at >= (r.start_date::timestamp AT TIME ZONE r.timezone)
+                            CASE WHEN v_n = 0 AND r.started_at >= (r.start_date::timestamp AT TIME ZONE r.timezone)
                                  THEN 'subscription_create' ELSE 'subscription_cycle' END),
          v_first + make_interval(months => v_n), r.id, r.product_id);
       v_n := v_n + 1;
@@ -4244,24 +4267,31 @@ BEGIN
 
   -- The four families' waitlist places, joined a day or two after the account
   -- was opened, or when the camp's registration opened if that came later.
-  -- Only the booking moves: `waitlisted_at` is the place in the line, and the
-  -- line stays in the order section 8 and this section joined it.
-  UPDATE public.participations pa
-     SET signed_up_at = LEAST(now() - interval '1 hour',
-                              GREATEST(pr.registration_opens_at,
-                                       c.created_at + make_interval(days => 1,
-                                         hours => abs(hashtext('line' || pa.id::text)) % 20)))
+  -- Only the entry's creation and its join booking move: `waitlisted_at` is
+  -- the place in the line, and the line stays in the order section 8 and this
+  -- section joined it.
+  UPDATE public.waitlist_entries w
+     SET created_at = LEAST(now() - interval '1 hour',
+                            GREATEST(pr.registration_opens_at,
+                                     c.created_at + make_interval(days => 1,
+                                       hours => abs(hashtext('line' || w.id::text)) % 20)))
     FROM public.profiles c, public.products pr, history_family f
-   WHERE pa.status = 'waitlisted'
-     AND c.id = pa.customer_id AND c.email = f.email
-     AND pr.id = pa.product_id;
+   WHERE c.id = w.customer_id AND c.email = f.email
+     AND pr.id = w.product_id;
+  UPDATE public.bookings b
+     SET created_at = w.created_at
+    FROM public.waitlist_entries w
+   WHERE b.id = w.booking_id;
 
   UPDATE public.profiles p
      SET created_at = v.first_booking
                       - make_interval(days => 2 + abs(hashtext(p.email)) % 12,
                                       mins => abs(hashtext('at' || p.email)) % 600)
-    FROM (SELECT customer_id, min(signed_up_at) AS first_booking
-            FROM public.participations GROUP BY customer_id) v
+    FROM (SELECT customer_id, min(at) AS first_booking
+            FROM (SELECT customer_id, started_at AS at FROM public.seats
+                  UNION ALL
+                  SELECT customer_id, created_at FROM public.waitlist_entries) booked
+           GROUP BY customer_id) v
    WHERE v.customer_id = p.id
      AND p.role = 'customer'
      AND p.email LIKE '%@example.com'
@@ -4279,6 +4309,8 @@ BEGIN
    WHERE p.id = u.id AND p.role IN ('customer', 'gamer');
 END;
 $$;
+ALTER TABLE public.seats ENABLE TRIGGER USER;
+ALTER TABLE public.seat_placements ENABLE TRIGGER USER;
 COMMIT;
 
 -- apply_group_changes stamped 16.3's assignment periods with the moment it
@@ -4450,9 +4482,9 @@ COMMIT;
 -- already ended.
 BEGIN;
 RESET ROLE;
-INSERT INTO public.leaving_feedback (participation_id, reason, comment, given_by, created_at)
-SELECT pa.id, a.reason::public.leaving_reason, a.comment, pa.customer_id,
-       COALESCE(pa.ended_at - interval '18 days', now() - make_interval(days => a.days_ago))
+INSERT INTO public.leaving_feedback (seat_id, reason, comment, given_by, created_at)
+SELECT st.id, a.reason::public.leaving_reason, a.comment, st.customer_id,
+       COALESCE(st.ended_at - interval '18 days', now() - make_interval(days => a.days_ago))
   FROM (VALUES
     ('Roblox Obby Club',        'joel',   'schedule_doesnt_fit',
      'Hockey moved to Thursdays, so he can''t make it any more.', NULL),
@@ -4464,7 +4496,7 @@ SELECT pa.id, a.reason::public.leaving_reason, a.comment, pa.customer_id,
   ) AS a(product, participant, reason, comment, days_ago)
   JOIN public.product_translations t ON t.locale = 'en' AND t.name = a.product
   JOIN public.profiles g ON g.email = a.participant || '@gamer.example.com'
-  JOIN public.participations pa ON pa.product_id = t.product_id AND pa.participant_id = g.id;
+  JOIN public.seats st ON st.product_id = t.product_id AND st.participant_id = g.id;
 COMMIT;
 
 -- 16.10 What the year adds up to, a line per Helsinki month: sign-ups, seats
@@ -4485,9 +4517,8 @@ BEGIN
              (SELECT count(*) FROM public.profiles p
                WHERE p.role = 'customer'
                  AND date_trunc('month', p.created_at AT TIME ZONE 'Europe/Helsinki')::date = m),
-             (SELECT count(*) FROM public.participations pa
-               WHERE pa.status <> 'waitlisted'
-                 AND date_trunc('month', pa.signed_up_at AT TIME ZONE 'Europe/Helsinki')::date = m),
+             (SELECT count(*) FROM public.seats st
+               WHERE date_trunc('month', st.started_at AT TIME ZONE 'Europe/Helsinki')::date = m),
              (SELECT count(*) FROM public.family_subscriptions fs
                WHERE date_trunc('month', fs.ended_at AT TIME ZONE 'Europe/Helsinki')::date = m),
              (SELECT COALESCE(sum(amount_cents), 0) / 100 FROM public.payments py
@@ -4520,13 +4551,14 @@ BEGIN
              FROM public.products p GROUP BY 1 ORDER BY 1
   LOOP RAISE NOTICE '  % : %', r.k, r.n; END LOOP;
 
-  RAISE NOTICE 'rich-seed: groups %, sessions %, attendance marks %, feedback answers %, participations %, waitlisted %, substitutions %, cancelled sessions %',
+  RAISE NOTICE 'rich-seed: groups %, sessions %, attendance marks %, feedback answers %, seats live %, seats ended %, waitlisted %, substitutions %, cancelled sessions %',
     (SELECT count(*) FROM public.product_groups),
     (SELECT count(*) FROM public.group_sessions),
     (SELECT count(*) FROM public.session_attendance),
     (SELECT count(*) FROM public.session_feedback),
-    (SELECT count(*) FROM public.participations WHERE status = 'active'),
-    (SELECT count(*) FROM public.participations WHERE status = 'waitlisted'),
+    (SELECT count(*) FROM public.seats WHERE ended_at IS NULL),
+    (SELECT count(*) FROM public.seats WHERE ended_at IS NOT NULL),
+    (SELECT count(*) FROM public.waitlist_entries),
     (SELECT count(*) FROM public.session_substitution_requests),
     (SELECT count(*) FROM public.session_cancellations);
 

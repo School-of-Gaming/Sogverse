@@ -29,6 +29,7 @@ import {
   createTestProduct,
   everyWeekday,
   deleteTestProducts,
+  seatFixture,
 } from "./product-helpers";
 import { seedAssignment } from "./assignment-helpers";
 
@@ -63,7 +64,7 @@ import { seedAssignment } from "./assignment-helpers";
 
 const PRODUCT = "00000000-0000-0000-0000-00000000ca01";
 const GROUP = "00000000-0000-0000-0000-00000000ca02";
-const PARTICIPATION = "00000000-0000-0000-0000-00000000ca03";
+const SEAT = "00000000-0000-0000-0000-00000000ca03";
 const CLUB = "00000000-0000-0000-0000-00000000ca04";
 const CLUB_GROUP = "00000000-0000-0000-0000-00000000ca05";
 /** The club's second group, which neither meets nor cancels in the month. */
@@ -157,25 +158,18 @@ describe("session cancellation", () => {
     ]);
     expect(groups.error).toBeNull();
 
-    const seat = await admin.from("participations").insert({
-      id: PARTICIPATION,
-      product_id: PRODUCT,
-      group_id: GROUP,
-      participant_id: TEST_IDS.GAMER,
-      customer_id: TEST_IDS.CUSTOMER,
-      status: "active",
+    // The seat starts, placed, at the product's start, not at the instant it
+    // was built: a member placed today is on no past session's register, so
+    // the owed count these tests measure would be nought before anything is
+    // cancelled.
+    await seatFixture(admin, {
+      id: SEAT,
+      productId: PRODUCT,
+      groupId: GROUP,
+      participantId: TEST_IDS.GAMER,
+      customerId: TEST_IDS.CUSTOMER,
+      startedAt: `${utcDayOffset(DB_NOW, -30)}T00:00:00.000Z`,
     });
-    expect(seat.error).toBeNull();
-    // The seat joins at the product's start, not at the instant it was built:
-    // the stamping trigger sets `group_joined_at` to now(), and a member who
-    // joined today was expected at no past session, so the owed count these
-    // tests measure would be nought before anything is cancelled. An UPDATE
-    // that does not name `group_id` leaves the trigger silent.
-    const joined = await admin
-      .from("participations")
-      .update({ group_joined_at: `${utcDayOffset(DB_NOW, -30)}T00:00:00.000Z` })
-      .eq("id", PARTICIPATION);
-    expect(joined.error).toBeNull();
 
     await seedAssignment(admin, { productId: PRODUCT, groupId: GROUP, geduId: TEST_IDS.GEDU, role: "primary" });
   });
@@ -229,7 +223,7 @@ describe("session cancellation", () => {
 
   async function familyFeed() {
     const { data, error } = await gamerAuth.rpc("get_my_family_product_feed", {
-      p_participation_id: PARTICIPATION,
+      p_participation_id: SEAT,
     });
     expect(error).toBeNull();
     return familyProductFeed.parse(data);

@@ -29,22 +29,20 @@ BEGIN
     JOIN public.products p ON p.id = g.product_id
    WHERE g.id = p_group_id;
 
-  -- The staff overlay's map, one entry per active member, with the note's text
-  -- and editor replaced by whether a note exists, and the creations empty: a
-  -- gamer sees only their own.
-  SELECT COALESCE(jsonb_object_agg(part.participant_id, jsonb_build_object(
-           'group_joined_at', part.group_joined_at,
+  -- The staff overlay's map, one entry per member of the group now, with the
+  -- note's text and editor replaced by whether a note exists, and the
+  -- creations empty: a gamer sees only their own.
+  SELECT COALESCE(jsonb_object_agg(m.participant_id, jsonb_build_object(
+           'placed_at',       m.placed_at,
            -- A note row exists only while it holds text (the table's CHECK).
            'has_note',        (n.participant_id IS NOT NULL),
            'creations',       '[]'::jsonb
          )), '{}'::jsonb)
     INTO v_members
-    FROM public.participations part
+    FROM public.group_members_now(p_group_id) m
     LEFT JOIN public.gamer_group_notes n
-           ON n.group_id       = part.group_id
-          AND n.participant_id = part.participant_id
-   WHERE part.group_id = p_group_id
-     AND part.status   = 'active'::public.participation_status;
+           ON n.group_id       = p_group_id
+          AND n.participant_id = m.participant_id;
 
   RETURN jsonb_build_object(
     'product_type', v_product_type,
@@ -58,7 +56,7 @@ $$;
 -- Name: FUNCTION get_trainee_group_overlay(p_group_id uuid); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.get_trainee_group_overlay(p_group_id uuid) IS 'The trainee''s twin of get_group_staff_overlay, for the voice room of the group they shadow: product_type, and a map keyed by participant id with one entry per ACTIVE member carrying group_joined_at, `has_note` (whether a staff note exists, never its text or its editor) and `creations` always []. So the room draws a trainee the same note buttons, lit where a note exists, and the same newcomer badges an assigned gedu sees, and the dialog behind a button opens with the note withheld. Guard-first on assert_role (an admin or a gedu), then gedu_trains_group as a second 42501: a trainee reads their own group only, an assigned gedu reads the staff overlay instead. An admin passes outright, to preview the trainee''s view. Nothing on it is contact data.';
+COMMENT ON FUNCTION public.get_trainee_group_overlay(p_group_id uuid) IS 'The trainee''s twin of get_group_staff_overlay, for the voice room of the group they shadow: product_type, and a map keyed by participant id with one entry per member of the group now (group_members_now) carrying placed_at, `has_note` (whether a staff note exists, never its text or its editor) and `creations` always []. So the room draws a trainee the same note buttons, lit where a note exists, and the same newcomer badges an assigned gedu sees, and the dialog behind a button opens with the note withheld. Guard-first on assert_role (an admin or a gedu), then gedu_trains_group as a second 42501: a trainee reads their own group only, an assigned gedu reads the staff overlay instead. An admin passes outright, to preview the trainee''s view. Nothing on it is contact data.';
 
 
 --
