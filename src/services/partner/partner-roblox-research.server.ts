@@ -3,6 +3,7 @@ import "server-only";
 import { z } from "zod";
 
 import { readPartnerPage } from "@/lib/api/partner-cursor.server";
+import { liveSeatFilter } from "@/lib/constants/enrollments";
 import { possibleAgeOnDate } from "@/lib/gamer-age-eligibility";
 import type {
   PartnerResearchRow,
@@ -117,11 +118,10 @@ export async function readRobloxResearch(
   query: PartnerRobloxResearchQuery,
 ): Promise<{ data: PartnerResearchRow[]; next_cursor: string | null }> {
   const fetchPlaces = (after: string | null, take: number) => {
-    // A seat is live when it has not ended: no writer dates an end ahead.
     let seats = db
       .from("seats")
       .select(RESEARCH_SEAT_COLUMNS, { count: "exact" })
-      .is("ended_at", null)
+      .or(liveSeatFilter(new Date()))
       .eq(IN_SCOPE_SEAT_FILTER, PROGRAMME_TERMS_SLUG)
       .eq("scope.child.role", "gamer");
     if (query.product_id !== undefined) seats = seats.eq("product_id", query.product_id);

@@ -1,20 +1,21 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/database.types";
+import { heldSeatFilter } from "@/lib/constants/enrollments";
 import { DEFAULT_LOCALE } from "@/lib/constants/locales";
 import { resolveRequiredTranslation } from "@/lib/i18n/resolve-translation";
 import type { JoinCheckLookup, LinkedGamer } from "./join-check";
 
 /**
  * Gathers everything the join check judges for one Minecraft UUID: every
- * account that linked it, and each linked gamer's seats that have not ended.
+ * account that linked it, and each linked gamer's seats that hold their place.
  *
  * `minecraft_uuid` is not unique — siblings share a Minecraft account — so the
  * lookup is a set and the answer is "does anyone holding this UUID qualify",
  * never a single row. Nothing can tell which sibling is at the keyboard.
  *
  * Two round trips: the linked accounts with their profiles, then the gamers'
- * seats that have not ended, with their products. Only gamers are carried
+ * held seats (`heldSeatFilter`), with their products. Only gamers are carried
  * forward; a gedu who linked the UUID makes it "linked" and nothing more, and no
  * gedu's name leaves this function. Which seats qualify is decided by
  * `seatGrantsServerAccess`, with one exception: ended seats are not fetched, so
@@ -62,7 +63,9 @@ export async function loadJoinCheck(
       "participant_id",
       gamerAccounts.map((account) => account.user_id),
     )
-    .is("ended_at", null);
+    // The seats that may still be live; which are is the join check's to say,
+    // on its own clock.
+    .or(heldSeatFilter(new Date()));
   if (seatsError) return { error: seatsError.message };
 
   const gamers: LinkedGamer[] = gamerAccounts.map((account) => ({

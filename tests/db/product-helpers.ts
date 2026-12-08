@@ -23,9 +23,9 @@ import { callServiceRoleRpcRaw, dbNow, dbTime } from "./helpers";
  *                  for the same reason 6ee and 6ff below are)
  *   5a4–5a9        write-idor.test.ts (5a4 is the product; 5a5, 5a6 and 5a9
  *                  are the group / zone / slot fixtures it seeds)
- *   5b1–5b5        participations-race.test.ts (5b2 is its soft-cap product)
- *   5b6–5b7        participations-rls.test.ts
- *   5b8–5b9        participations-external.test.ts
+ *   5b1–5b5        seat-race.test.ts (5b2 is its soft-cap product)
+ *   5b6–5b7        enrollments-rls.test.ts (its groups are 6f3–6f4)
+ *   5b8–5b9        booking-external-contract.test.ts
  *   5ba–5bf        bookings.test.ts
  *   5c1            product-seat-counts-trigger.test.ts
  *   5c2            end-seat.test.ts (15c2 is its product_groups id)
@@ -37,8 +37,8 @@ import { callServiceRoleRpcRaw, dbNow, dbTime } from "./helpers";
  *                  the reserving-row and the no-participation products, the
  *                  negative controls for a carve-out that stopped existing when
  *                  every product became readable by direct link)
- *   5e5–5e8        products-purchaser-rls.test.ts (5e7 and 5e8 are FREE, for
- *                  the same reason as 5e3 and 5e4)
+ *   5e5–5e8        products-purchaser-rls.test.ts (5e7 is its ended-seat
+ *                  product; 5e8 is FREE, for the same reason as 5e3 and 5e4)
  *   5f1, 5f2, 5f7, 5f8, 5ff
  *                  update-product.test.ts (5f7 is the product its
  *                  waitlist-deletion cases seed seats and entries on, kept apart
@@ -172,6 +172,9 @@ import { callServiceRoleRpcRaw, dbNow, dbTime } from "./helpers";
  *                  on 6e1 and 6e2, 6e7 a group of the source)
  *   6f0-6f2        session-registers.test.ts (6f0 the club, 6f1 and 6f2 its
  *                  two groups)
+ *   6f3-6f4        enrollments-rls.test.ts (its two groups, one on each of
+ *                  5b6 and 5b7)
+ *   6f5            seat-filters.test.ts
  *   6ee            marketing-consents.test.ts's must-NOT-exist product id,
  *                  backing the case that the ask-set writer refuses an unknown
  *                  product even on a call that clears. Declared here for the

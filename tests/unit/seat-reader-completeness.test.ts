@@ -1,151 +1,128 @@
 import { beforeAll, describe, it, expect } from "vitest";
-import { readFileSync, readdirSync } from "node:fs";
-import { join, relative, sep } from "node:path";
 import {
+  type SeatReadKind,
   DB_SEAT_READERS,
   TS_SEAT_READERS,
 } from "../helpers/seat-reader-registry";
+import { DB_PLACEMENT_READERS } from "../helpers/placement-reader-registry";
+import {
+  type TsRead,
+  callsAny,
+  dbReaders,
+  dbRegistryProblems,
+  schemaObjects,
+  tsReaders,
+  tsRegistryProblems,
+} from "../helpers/reader-scan";
 
 /**
- * Every reader of seats says whether it means the seats held now or the history.
+ * Every reader of seats says whether it means the seats live now, the seats at
+ * a session, or the history.
  *
- * A seat ends and stays, so a read of `participations` or `family_subscriptions`
- * that never asks about status treats a family who left as a current one. The
- * registry in `tests/helpers/seat-reader-registry.ts` classifies each read; this
- * check enumerates the reads afresh on every run and fails on one the registry
- * does not name, and on an entry whose read no longer exists.
- *
- * The database half reads `supabase/schema/` rather than the catalog: CI
- * regenerates that directory from the migrations and fails when it differs, so
- * it is the catalog, readable on every run without a database.
+ * A seat is a period that ends and stays, so a read of `seats`, `enrollments`
+ * or `family_subscriptions` that never asks about its bounds treats a family
+ * who left as a current one. The registry in
+ * `tests/helpers/seat-reader-registry.ts` classifies each read; this check
+ * enumerates the reads afresh on every run and fails on one the registry does
+ * not name, and on an entry whose read no longer exists. It also holds each
+ * entry to the mark of its class, so a `now` reader that forgot the live rule
+ * fails rather than passing on its label.
  */
 
-const ROOT = join(__dirname, "..", "..");
-const TABLE = /\b(?:participations|family_subscriptions)\b/;
-
-function walk(dir: string, keep: (file: string) => boolean, out: string[] = []): string[] {
-  // eslint-disable-next-line security/detect-non-literal-fs-filename -- a fixed in-repo directory, walked from this file's own location
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const path = join(dir, entry.name);
-    if (entry.isDirectory()) walk(path, keep, out);
-    else if (keep(path)) out.push(path);
-  }
-  return out;
-}
-
-function read(path: string): string {
-  // eslint-disable-next-line security/detect-non-literal-fs-filename -- reads a file discovered by the fixed in-repo walk above
-  return readFileSync(path, "utf8");
-}
-
-function repoPath(path: string): string {
-  return relative(ROOT, path).split(sep).join("/");
-}
-
-const withoutSqlComments = (sql: string) => sql.replace(/--[^\n]*/g, "");
+const TABLES = ["seats", "enrollments", "family_subscriptions"];
 
 /**
- * Every function, view and policy in the schema dump that names a seat table.
- * pg_dump heads each object with `-- Name: <name>; Type: <type>; …`, so the
- * dump splits into one chunk per object on that header.
+ * The seat helpers whose call is a read of seats under a rule. The placement
+ * helpers are the placement registry's.
  */
-function dbReaders(): Set<string> {
-  const found = new Set<string>();
-  for (const file of walk(join(ROOT, "supabase", "schema"), (f) => f.endsWith(".sql"))) {
-    for (const chunk of read(file).split(/^-- Name: /m).slice(1)) {
-      const [name, typeField] = chunk.split("; Type: ", 2);
-      const type = typeField.slice(0, typeField.indexOf(";"));
-      const definition = withoutSqlComments(chunk.slice(chunk.indexOf("\n")));
-      if (type === "FUNCTION") {
-        if (TABLE.test(definition)) found.add(`function:${name.slice(0, name.indexOf("("))}`);
-      } else if (type === "VIEW" || type === "MATERIALIZED VIEW") {
-        if (TABLE.test(definition)) found.add(`view:${name}`);
-      } else if (type === "POLICY") {
-        // The expression only: the policy's own table is named in its ON clause.
-        const using = definition.search(/ (?:USING|WITH CHECK) /);
-        const [table, policy] = name.split(" ");
-        if (using >= 0 && TABLE.test(definition.slice(using))) {
-          found.add(`policy:${table}.${policy}`);
-        }
-      }
-    }
-  }
-  return found;
-}
+const SEAT_HELPERS = ["count_held_seats", "has_live_seat_on_product"];
 
-const TS_READ =
-  /\.from\(\s*["'](?:participations|family_subscriptions)["']|\b(?:participations|family_subscriptions)(?:\(|!\w)/g;
+/** The calls that are an at-session read: the rule, and the periods it is applied to. */
+const AT_SESSION_RULES = ["group_placements_during", "group_placements_document"];
 
-/** Comments out, so prose naming a table is not a read. */
-function stripComments(source: string): string {
-  return source
-    .replace(/\/\*[\s\S]*?\*\//g, "")
-    .replace(/(^|[^:])\/\/[^\n]*/g, "$1");
+/** The functions of a class in either registry, which a reader of that class may delegate to. */
+function functionsOf(kind: SeatReadKind): string[] {
+  return [...Object.entries(DB_SEAT_READERS), ...Object.entries(DB_PLACEMENT_READERS)]
+    .filter(([key, e]) => e.kind === kind && key.startsWith("function:"))
+    .map(([key]) => key.slice("function:".length));
 }
 
 /**
- * Every read of a seat table under `src/`, by file, as the source between the
- * read before it (or the top of the file) and this one.
+ * What each class's definition must contain, as a description of what is
+ * missing, or `undefined` when it carries its mark. The rule functions
+ * themselves are the at-session mark, so they carry it by being it.
  */
-function tsReaders(): Map<string, string[]> {
-  const found = new Map<string, string[]>();
-  const files = walk(
-    join(ROOT, "src"),
-    (f) => /\.tsx?$/.test(f) && !f.endsWith("database.types.ts"),
-  );
-  for (const file of files) {
-    const source = stripComments(read(file));
-    const starts = [...source.matchAll(TS_READ)].map((m) => m.index);
-    const spans = starts.map((start, i) => source.slice(i === 0 ? 0 : starts[i - 1], start));
-    if (spans.length > 0) found.set(repoPath(file), spans);
-  }
-  return found;
-}
+const DB_MARKS: Partial<
+  Record<SeatReadKind, (definition: string, key: string) => string | undefined>
+> = {
+  now: (d) =>
+    callsAny(d, ["is_live_seat", "is_held_seat", ...functionsOf("now")])
+      ? undefined
+      : "calls neither `is_live_seat`, `is_held_seat` nor a `now` function",
+  "at-session": (d, key) =>
+    AT_SESSION_RULES.some((rule) => key === `function:${rule}`) ||
+    callsAny(d, [...AT_SESSION_RULES, ...functionsOf("at-session")])
+      ? undefined
+      : "calls neither `group_placements_during`, `group_placements_document` nor another at-session function",
+};
+
+const TS_MARKS: Partial<Record<SeatReadKind, (read: TsRead) => string | undefined>> = {
+  now: (read) =>
+    /\b(?:liveSeatFilter|heldSeatFilter)\(/.test(read.query) ||
+    /\b(?:isLiveSeat|isHeldSeat)\(/.test(read.after)
+      ? undefined
+      : "neither filters with `liveSeatFilter`/`heldSeatFilter` nor asks `isLiveSeat`/`isHeldSeat`",
+  "at-session": (read) =>
+    /\b(?:sessionRegister|isPlacedDuringSession)\(/.test(read.after)
+      ? undefined
+      : "asks neither `sessionRegister` nor `isPlacedDuringSession`",
+};
 
 describe("seat readers", () => {
   // Each scan walks a whole tree, so it runs once and every test reads the
   // result; its time is the hook's, not any one test's.
-  let db: Set<string>;
-  let ts: Map<string, string[]>;
+  let db: Map<string, string>;
+  let ts: Map<string, TsRead[]>;
   beforeAll(() => {
-    db = dbReaders();
-    ts = tsReaders();
+    db = dbReaders(schemaObjects(), TABLES, SEAT_HELPERS);
+    ts = tsReaders(TABLES);
   }, 60_000);
 
   it("the scans see the readers they are known to have", () => {
     // A scan whose pattern stopped matching would pass on an empty set.
-    expect(db).toContain("function:end_participation");
-    expect(ts.has("src/services/participations/switch-club.server.ts")).toBe(true);
+    expect(db.has("function:end_seat")).toBe(true);
+    expect(db.has("policy:gedu_group_assignments.customers_read_assignments_via_gamers")).toBe(true);
+    expect(ts.has("src/services/enrollments/switch-club.server.ts")).toBe(true);
   });
 
   it("every database reader is classified, and every entry still reads", () => {
-    const found = db;
-    const registered = new Set(Object.keys(DB_SEAT_READERS));
-    expect([...found].filter((k) => !registered.has(k)).sort()).toEqual([]);
-    expect([...registered].filter((k) => !found.has(k)).sort()).toEqual([]);
+    expect(dbRegistryProblems(db, DB_SEAT_READERS)).toEqual({ unclassified: [], vanished: [] });
   });
 
   it("every TypeScript reader is classified, in order, inside the code it names", () => {
-    const found = ts;
+    expect(tsRegistryProblems(ts, TS_SEAT_READERS)).toEqual([]);
+  });
+
+  it("every database reader carries the mark of its class", () => {
     const problems: string[] = [];
-    for (const [file, reads] of found) {
-      const entries = TS_SEAT_READERS[file] ?? [];
-      if (entries.length !== reads.length) {
-        problems.push(`${file}: ${reads.length} reads, ${entries.length} entries`);
-        continue;
-      }
-      // An entry's code is named between the previous read and its own, unless
-      // it shares the previous entry's code.
-      entries.forEach((entry, i) => {
-        const sharesPrevious = i > 0 && entries[i - 1].in === entry.in;
-        const names: readonly string[] = reads[i].match(/\w+/g) ?? [];
-        if (!sharesPrevious && !names.includes(entry.in)) {
-          problems.push(`${file}: read ${i + 1} is not inside ${entry.in}`);
-        }
-      });
+    for (const [key, entry] of Object.entries(DB_SEAT_READERS)) {
+      const definition = db.get(key);
+      if (definition === undefined) continue; // the classification check names it
+      const missing = DB_MARKS[entry.kind]?.(definition, key);
+      if (missing) problems.push(`${key} (${entry.kind}): ${missing}`);
     }
-    for (const file of Object.keys(TS_SEAT_READERS)) {
-      if (!found.has(file)) problems.push(`${file}: registered, but reads no seat table`);
+    expect(problems).toEqual([]);
+  });
+
+  it("every TypeScript reader carries the mark of its class", () => {
+    const problems: string[] = [];
+    for (const [file, reads] of ts) {
+      (TS_SEAT_READERS[file] ?? []).forEach((entry, i) => {
+        const read = reads.at(i);
+        if (read === undefined) return; // the classification check names it
+        const missing = TS_MARKS[entry.kind]?.(read);
+        if (missing) problems.push(`${file}: read ${i + 1} in ${entry.in} (${entry.kind}) ${missing}`);
+      });
     }
     expect(problems).toEqual([]);
   });

@@ -1,5 +1,6 @@
 import "server-only";
 
+import { liveSeatFilter, openPlacementOf } from "@/lib/constants/enrollments";
 import {
   effectiveStatus,
   type EffectiveProductStatus,
@@ -100,20 +101,12 @@ export const IN_SCOPE_WAITLIST_FILTER = `programme.${PROGRAMME_PRODUCT_FILTER}`;
  */
 export const SEAT_PLACEMENTS_EMBED = "placements:seat_placements(group_id, ended_at)";
 
-/**
- * The group a live seat is placed in now, or null — from its placements. A
- * live seat holds at most one open placement, so a second is a broken invariant
- * and throws.
- */
+/** The group a live seat is placed in now — its open placement's — or null. */
 export function placedGroupOf(seat: {
   id: string;
   placements: readonly { group_id: string; ended_at: string | null }[];
 }): string | null {
-  const open = seat.placements.filter((placement) => placement.ended_at === null);
-  if (open.length > 1) {
-    throw new Error(`partner: seat ${seat.id} has ${open.length} open placements`);
-  }
-  return open[0]?.group_id ?? null;
+  return openPlacementOf(seat.id, seat.placements)?.group_id ?? null;
 }
 
 /** A live place on a Programme product — the unit every family-facing resource starts from. */
@@ -143,15 +136,12 @@ const SEAT_COLUMNS = `id, product_id, participant_id, customer_id, started_at, $
 /** An `InScopeSeat`'s columns from `waitlist_entries`, with the scoping embed. */
 const WAITLIST_COLUMNS = `id, product_id, participant_id, customer_id, waitlisted_at, ${IN_SCOPE_WAITLIST_EMBED}`;
 
-/**
- * The live seats on Programme products: a seat not ended. No writer dates a
- * seat's start or end in the future, so a seat not ended is a seat live now.
- */
+/** The seats live now on Programme products. */
 export function inScopeSeatsQuery(db: PartnerDb) {
   return db
     .from("seats")
     .select(SEAT_COLUMNS, { count: "exact" })
-    .is("ended_at", null)
+    .or(liveSeatFilter(new Date()))
     .eq(IN_SCOPE_SEAT_FILTER, PROGRAMME_TERMS_SLUG);
 }
 

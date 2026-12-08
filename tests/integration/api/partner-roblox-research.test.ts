@@ -10,6 +10,7 @@ import {
   partnerRequest,
   placeTables,
   postgrestTables,
+  liveSeatFilterSent,
   readsOf,
   type PlaceFixture,
   type TableHandler,
@@ -310,7 +311,7 @@ describe("GET /api/partner/v1/roblox-research", () => {
       "eq.roblox-programme-terms",
     );
     expect(seatRead.searchParams.get("scope.child.role")).toBe("eq.gamer");
-    expect(seatRead.searchParams.get("ended_at")).toBe("is.null");
+    expect(seatRead.searchParams.get("or")).toBe(liveSeatFilterSent(seatRead));
     expect(seatRead.searchParams.get("order")).toBe("id.asc");
     // A waitlist entry names its product and its child itself.
     const [waitlistRead] = waitlistUrls();

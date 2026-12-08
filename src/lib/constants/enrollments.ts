@@ -61,3 +61,48 @@ export function isLiveSeat(
 export function isHeldSeat(endedAt: Instant | null, now: Date): boolean {
   return endedAt === null || now.getTime() < toTime(endedAt);
 }
+
+/**
+ * `isLiveSeat` as a PostgREST filter on `seats`, for a query that narrows to
+ * the seats live at `now` in the database rather than after the read:
+ * `.or(liveSeatFilter(now))`. The same comparison as `isLiveSeat` and
+ * `is_live_seat()`, never `ended_at` null alone.
+ */
+export function liveSeatFilter(now: Date): string {
+  const at = quotedInstant(now);
+  return `and(started_at.lte.${at},or(ended_at.is.null,ended_at.gt.${at}))`;
+}
+
+/**
+ * `isHeldSeat` as a PostgREST filter on `seats`: `.or(heldSeatFilter(now))`.
+ * The same comparison as `isHeldSeat` and `is_held_seat()`.
+ */
+export function heldSeatFilter(now: Date): string {
+  const at = quotedInstant(now);
+  return `ended_at.is.null,ended_at.gt.${at}`;
+}
+
+/**
+ * An instant as a value inside a PostgREST logic tree: quoted, because its
+ * `.` and `:` are reserved characters there.
+ */
+function quotedInstant(now: Date): string {
+  return `"${now.toISOString()}"`;
+}
+
+/**
+ * A seat's open placement — the group it is in now when the seat is live — or
+ * null when it is unplaced. The TypeScript twin of the open placement
+ * `group_members_now()` reads. A seat holds at most one open placement, so a
+ * second is a broken invariant and throws.
+ */
+export function openPlacementOf<T extends { ended_at: string | null }>(
+  seatId: string,
+  placements: readonly T[],
+): T | null {
+  const open = placements.filter((placement) => placement.ended_at === null);
+  if (open.length > 1) {
+    throw new Error(`seat ${seatId} has ${open.length} open placements`);
+  }
+  return open.at(0) ?? null;
+}

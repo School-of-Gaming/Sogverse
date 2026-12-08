@@ -1,5 +1,6 @@
 import { vi } from "vitest";
 
+import { liveSeatFilter } from "@/lib/constants/enrollments";
 import { requestedUrl, type FetchMock } from "./postgrest-fetch";
 
 /**
@@ -112,6 +113,17 @@ export function inList(url: URL, column: string): string[] {
   return /^in\.\((.*)\)$/.exec(value)?.[1].split(",") ?? [];
 }
 
+/**
+ * What `.or(liveSeatFilter(at))` sends, for the instant a read named in its
+ * filter, or a note that it sent none — so a read made on the real clock is held
+ * to the helper's exact filter without the test knowing its instant.
+ */
+export function liveSeatFilterSent(url: URL): string {
+  const at = /started_at\.lte\."([^"]+)"/.exec(url.searchParams.get("or") ?? "");
+  if (at === null) return "no live-seat filter";
+  return `(${liveSeatFilter(new Date(at[1]))})`;
+}
+
 /** Every PostgREST `op.value` filter on a column, split. */
 export function columnFilters(url: URL, column: string): { op: string; value: string }[] {
   return url.searchParams.getAll(column).map((raw) => {
@@ -133,6 +145,52 @@ function valuesAt(value: unknown, path: readonly string[]): unknown[] {
   return entry === undefined ? [] : valuesAt(entry[1], path.slice(1));
 }
 
+/**
+ * Two instants compare as instants, since a filter writes `Z` where a fixture
+ * may write `+00:00`; anything else compares as text, as a uuid or a date does.
+ */
+function compare(value: string, operand: string): number {
+  const [a, b] = [value, operand].map((text) => (text.includes("T") ? Date.parse(text) : NaN));
+  if (Number.isFinite(a) && Number.isFinite(b)) return a - b;
+  return value < operand ? -1 : value > operand ? 1 : 0;
+}
+
+/** A logic tree's list split into its terms, on the commas outside parentheses and quotes. */
+function logicTerms(list: string): string[] {
+  const terms: string[] = [];
+  let depth = 0;
+  let quoted = false;
+  let start = 0;
+  for (let i = 0; i < list.length; i++) {
+    const char = list[i];
+    if (char === '"') quoted = !quoted;
+    else if (!quoted && char === "(") depth++;
+    else if (!quoted && char === ")") depth--;
+    else if (!quoted && depth === 0 && char === ",") {
+      terms.push(list.slice(start, i));
+      start = i + 1;
+    }
+  }
+  terms.push(list.slice(start));
+  return terms;
+}
+
+/** Whether a row passes one term of an `or`/`and` tree: a nested tree, or `column.operator.operand`. */
+function matchesTerm(row: unknown, term: string): boolean {
+  const tree = /^(and|or)\((.*)\)$/.exec(term);
+  if (tree !== null) {
+    const terms = logicTerms(tree[2]);
+    return tree[1] === "and"
+      ? terms.every((t) => matchesTerm(row, t))
+      : terms.some((t) => matchesTerm(row, t));
+  }
+  const [column, operator] = term.split(".", 2);
+  const operand = term
+    .slice(column.length + operator.length + 2)
+    .replace(/^"(.*)"$/, "$1");
+  return valuesAt(row, column.split(".")).some((value) => matches(operator, operand, value));
+}
+
 function matches(operator: string, operand: string, value: unknown): boolean {
   if (operator === "is") {
     if (operand !== "null") {
@@ -141,15 +199,16 @@ function matches(operator: string, operand: string, value: unknown): boolean {
     return value === null;
   }
   if (typeof value !== "string") return false;
+  const order = compare(value, operand);
   switch (operator) {
     case "eq":
       return value === operand;
     case "gt":
-      return value > operand;
+      return order > 0;
     case "gte":
-      return value >= operand;
+      return order >= 0;
     case "lte":
-      return value <= operand;
+      return order <= 0;
     case "in":
       return operand
         .slice(1, -1)
@@ -166,7 +225,8 @@ const NOT_FILTERS = new Set(["select", "order", "limit", "offset"]);
 /**
  * A table handler that applies the request's filters, offset and limit to rows
  * already in the requested order — enough PostgREST for a read that filters
- * with `eq`, `gt`, `gte`, `lte`, `in` and `is.null`, and what lets a suite's fixtures be
+ * with `eq`, `gt`, `gte`, `lte`, `in` and `is.null`, alone or in an `or`/`and`
+ * tree, and what lets a suite's fixtures be
  * the whole world rather than one answer per call. A filter on an embedded
  * column narrows the top-level rows, as an `!inner` embed makes it, and a null
  * never matches a comparison, as in SQL. An operator it does not evaluate
@@ -177,6 +237,7 @@ export function filteringTable(rows: readonly unknown[]): TableHandler {
     const filtered = rows.filter((row) =>
       [...url.searchParams].every(([name, expression]) => {
         if (NOT_FILTERS.has(name)) return true;
+        if (name === "or" || name === "and") return matchesTerm(row, `${name}${expression}`);
         const dot = expression.indexOf(".");
         const operator = expression.slice(0, dot);
         const operand = expression.slice(dot + 1);
@@ -223,7 +284,7 @@ const ENROLLMENT_EMBEDS = ["programme", "child", "activity"] as const;
  * an open placement, and its Programme scope, its child and its activity under
  * the enrollment it reaches its product through (`scope`); a waitlist entry
  * carries them as they stand. Both tables filter as `filteringTable` does, so
- * an ended seat drops out on the read's `ended_at=is.null`.
+ * an ended seat drops out on the read's live-seat filter.
  */
 export function placeTables(
   places: readonly PlaceFixture[],
@@ -242,7 +303,8 @@ export function placeTables(
       return {
         ...row,
         started_at: place.signed_up_at,
-        ended_at: place.status === "ended" ? "2026-09-30T10:00:00+00:00" : null,
+        // Ended after every fixture's start and before every suite's clock.
+        ended_at: place.status === "ended" ? "2026-09-10T10:00:00+00:00" : null,
         placements:
           place.group_id === null ? [] : [{ group_id: place.group_id, ended_at: null }],
         scope,

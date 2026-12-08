@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 
 import { GET } from "@/app/api/minecraft/join-check/route";
+import { isHeldSeat } from "@/lib/constants/enrollments";
 import type { BillingMode, ProductType, UserRole } from "@/types";
 import {
   postgrestError,
@@ -85,13 +86,17 @@ function installDatabase() {
       const ids = (params.get("participant_id") ?? "")
         .replace(/^in\.\(|\)$/g, "")
         .split(",");
-      const unended = params.get("ended_at") === "is.null";
+      // The held-seat filter's instant, when the read sends `heldSeatFilter`.
+      const heldAt = /^\(ended_at\.is\.null,ended_at\.gt\."([^"]+)"\)$/.exec(
+        params.get("or") ?? "",
+      );
       return postgrestJson(
         seats
           .filter(
             (row) =>
               ids.includes(row.participant_id) &&
-              (!unended || row.ended_at === null),
+              (heldAt === null ||
+                isHeldSeat(row.ended_at, new Date(heldAt[1]))),
           )
           .map((row) => ({
             participant_id: row.participant_id,

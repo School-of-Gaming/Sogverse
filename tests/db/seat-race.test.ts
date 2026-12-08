@@ -45,7 +45,7 @@ const ALL_TEST_PRODUCTS = [
   PRODUCT_FREE_CAP,
 ];
 
-describe("participations race + idempotency", () => {
+describe("seat race + idempotency", () => {
   let admin: SupabaseClient<Database>;
   // The waitlist engine is not callable by service_role; the
   // waitlist block below goes through the guarded wrapper as CUSTOMER, who is
