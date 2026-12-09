@@ -188,12 +188,14 @@ a family gets back between payments, and a family that never learns it is there
 gets nothing.
 
 **Rule: exactly one session of a run can owe a fourth thing, and it is the last
-one.** On a product flagged as requiring a creation from every member, the run's
-**final session** — the last date of the plan on or before the end date that
-the group has not cancelled, which the feed document names — is not finished until every roster
-member that session EXPECTED has
-at least one (the join-date rule below scopes this exactly as it scopes the
-register).
+one.** On a product flagged as requiring creations, the run's **final session**
+— the last date of the plan on or before the end date that the group has not
+cancelled, which the feed document names — is not finished until every member it
+owes a creation from has at least one. It owes one from a member it EXPECTED (the
+join-date rule below) whom its register marks present, and from nobody else: a
+gamer marked absent made nothing at the session the creation is the work of, and
+an unmarked one owes nothing either. That opens no hole, because a member still
+unmarked already keeps the session owed through the register.
 The framing is what makes it fit: creations are that session's work, so they
 ride the owed pattern the other three already have rather than inventing a
 second one, and the badge's unit is unchanged — the final session simply has one
@@ -206,21 +208,22 @@ it — the fourth obligation is itemized on the card itself.** The other three a
 provided from the session surface: the register in the editor, the write-up in
 the editor, the send under the report. A fourth that could only be *diagnosed*
 from a rail card elsewhere on the page left a gedu opening the editor, finding
-every field full, and having nothing to fix. So the final session's card carries
-the roster with each member marked done or still wanted, and each name opens
-that member's per-gamer dialog — the one authoring surface, reached from the
-place the obligation is stated rather than duplicated at it. The roster's own
-per-row marker stays: it answers the same question from the other end of the
-page, off the same derivation, so the two can never disagree.
+every field full, and having nothing to fix. So the final session's card lists
+the members it owes a creation from, each marked done or still wanted, and each
+name opens that member's per-gamer dialog — the one authoring surface, reached
+from the place the obligation is stated rather than duplicated at it. The
+roster's own per-row marker stays: it answers the same question from the other
+end of the page, off the same derivation, so the two can never disagree.
 
-**Rule: that block renders from the day the final session is scheduled, not from
-the moment it is owed.** Before the session ends it is informational — this is
-the last session, here is what it will want — and it takes the warning tone
-exactly when the card's needs-attention line fires. Work that only announces
-itself after the last chance to do it has passed is a complaint rather than a
-queue. **Nothing about the completeness derivation moved with it**: what is
-*owed* still flips at the final session's end instant like every other thing a
-session owes, and only the block's rendering runs ahead of it.
+**Rule: the block is for owed work only, so it lists nobody the session does not
+owe a creation from.** A member marked absent or not yet marked is not on it,
+and a gedu adds a creation for them from that member's roster row instead. The
+block therefore appears as the register marks people present — which can only
+happen once the session has started — and renders nothing before that, or on a
+final session nobody attended. While the session runs it is neutral, and it
+takes the warning tone exactly when the card's needs-attention line fires: what
+is *owed* still flips at the final session's end instant, like every other thing
+a session owes.
 
 **Rule: the send is asked of *owed* sessions only, and the other two are asked
 of every past one.** What is owed is dated from the recording epoch, and the
@@ -311,22 +314,23 @@ read side falls silent on the same test, so the card and the editor agree. The
 two written fields are untouched: a session nobody was enrolled for is still
 written up.
 
-**Rule: the final session's CREATIONS obligation is scoped by the same test.**
-The owner's principle: if a gamer was in the group at the time of the last
-session then that gedu owes that gamer a creation. So a member placed into the
-group after the final session ended owes nothing and cannot reopen a finished
-run, and one card cannot omit somebody from its register while itemizing them as
-owing a creation for the very same session. Only the JOIN half of the principle
-is implemented: a member who was there and has SINCE LEFT owes nothing, because
-a roster carries only active seats and a departure leaves no trace to measure
-against. That is a limit of the data, not a decision.
+**Rule: the final session's CREATIONS obligation is scoped by the same test,
+and then narrowed to the present.** A member placed into the group after the
+final session ended owes nothing and cannot reopen a finished run, and one card
+cannot omit somebody from its register while itemizing them as owing a creation
+for the very same session. On top of that the member must be marked present on
+that session's register, as the fourth obligation above states. A member who
+was there and has SINCE LEFT owes nothing either, because a roster carries only
+active seats and a departure leaves no trace to measure against. That is a limit
+of the data, not a decision.
 
 **Rule: this derivation exists twice — in TypeScript for the card and in SQL for
 the dashboard badge — and a change to one is a change to both, in the same
 commit.** They answer the same question for two surfaces, and a badge counting a
 session the card calls finished is worse than either being wrong alone. The two
 places already share the whitespace-trimmed test for "has a report"; they also
-share the emailed test and its epoch gate, and now the creations condition. Which
+share the emailed test and its epoch gate, and the creations condition with its
+present mark. Which
 session is a run's last is *not* derived twice: the database answers it once, the
 count reads that answer and the card reads it from its document, so the two
 cannot name different final sessions. A cancelled date is never owed on either

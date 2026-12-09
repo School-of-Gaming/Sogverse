@@ -732,13 +732,12 @@ export function SessionFeed({
    *
    * **The obligation belongs to a single entry and the feed is what knows
    * which**, so a card never asks whether it is the last session of the run.
-   * Two things are decided here and both matter. Whether the block renders at
-   * all is the *flag*, not the clock: a flagged run's final session carries it
-   * from the day it is scheduled, which is what makes the work findable while
-   * there is still time to do it. Whether the block is **owed** is the same
-   * test the header's warning tone is derived from — finished, owed at all, and
-   * somebody still missing — so the block and the line above it can never
-   * disagree about the state of one card.
+   * Two things are decided here and both matter. Whether the card is handed
+   * the block is the *flag*, not the clock — what it then lists is the members
+   * the session's register marks present, so it fills as the register does.
+   * Whether the block is **owed** is the same test the header's warning tone is
+   * derived from — finished, owed at all, and somebody still missing — so the
+   * block and the line above it can never disagree about the state of one card.
    */
   const creationsFor = (
     entry: SessionFeedEntry,

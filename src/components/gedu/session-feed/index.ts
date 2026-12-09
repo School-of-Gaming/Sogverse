@@ -57,6 +57,7 @@ export {
   isEditableEntry,
   isExpectedOnEntry,
   isLiveEntry,
+  isOwedCreationOnEntry,
   isPlannableEntry,
   planDraftFromEditorState,
   planEditorStateFromEntry,

@@ -84,13 +84,6 @@ import type {
  * that one page at once (the final card's needs-attention line, its timeline
  * marker, the block on the card naming who it is waiting on, and those members'
  * rows), so there is one page to open rather than four.
- *
- * The *other* half of that signal — a flagged run whose last session has not
- * happened yet, where the same block states what will be wanted and nothing is
- * owed — is the **camp's**, and it costs no sixth page: the camp is already the
- * only end-dated run still going, so flagging it adds a state that genuinely
- * coexists with everything else on that page instead of asking for one of its
- * own.
  */
 export const GROUP_WORKSPACE_SCENARIOS = [
   "club",
@@ -320,11 +313,10 @@ interface ScenarioConfig {
    * the admin flag, and the only thing that puts the creations block on a
    * session card at all.
    *
-   * **Two scenarios carry it, and they are the block's two tones.** The camp is
-   * flagged with a run still going, so its last session states the obligation
-   * in the informational tone while there is a month left to meet it; `owed` is
-   * flagged with a run that has ended, so its last session states the same
-   * thing in warning. Neither can be the other without losing what it is for.
+   * **Only `owed` carries it**, with a run that has ended, so its last session
+   * lists the members present at it, in warning. A flagged run still going
+   * would show nothing: its last session has nobody marked present yet, and
+   * the block lists only those who are.
    * Creations themselves are on show without the flag at all — the club's rail
    * has rows lit by one — because the flag adds the obligation, not the data.
    */
@@ -1092,9 +1084,7 @@ function campMemberFlair(): MemberFlairFixture {
     // Nothing yet, and that is the point of having it here: a camp writes its
     // creations up on the last day, and this one is nine days into a run with
     // four weeks to go. Every row's button is therefore lit by a note or by
-    // nothing, which is the other half of the comparison the club's rail makes
-    // — and, since this scenario is flagged, it is also what the last day's
-    // creations block looks like at nought of nine with nothing owed yet.
+    // nothing, which is the other half of the comparison the club's rail makes.
     creations: {},
   };
 }
@@ -1125,11 +1115,12 @@ function quietMemberFlair(): MemberFlairFixture {
  * it stands out.
  *
  * **One of the two who owe is Marja, the adult holding a seat of her own.** The
- * rule is one rule — every current member of the group owes, and an adult seat
- * is a member — so the only way to see that there is no special case is to put
- * an adult on the owing side of it. Emil is the other, and he is the newest
- * arrival: somebody who joined near the end still owes, because the tally runs
- * over the roster as it stands rather than over who was here in week one.
+ * rule is one rule — every member present at the final session owes, and an
+ * adult seat is a member — so the only way to see that there is no special case
+ * is to put an adult on the owing side of it. Emil is the other, and he is the
+ * newest arrival: somebody who joined near the end still owes, because the
+ * tally runs over who was at the last session rather than who was here in week
+ * one. Both are marked present on it, as the whole roster is.
  *
  * Emil carries a newcomer stamp to match, which is the one extra thing on this
  * page and earns its place: it is the only fixture anywhere where the warning
@@ -1333,15 +1324,6 @@ const SCENARIOS: Record<GroupWorkspaceScenario, ScenarioConfig> = {
    * count at one now that a missing write-up is owed work too. The club beside
    * it carries the real backlog; one gap here is the difference between "a camp
    * gedu who is on top of it" and "a card state nobody can see".
-   *
-   * **It is also the only scenario whose creations are wanted but not yet
-   * owed**, which is the state the whole pre-end half of that block exists for.
-   * The camp is flagged and its run has a month left, so the last day of it —
-   * top of the future block, behind the divider's reveal — carries the block in
-   * its informational tone with nobody published yet. That is a state no
-   * finished run can show and no unflagged product can have, and it is the
-   * answer to "a gedu should be able to see this coming"; `owed` is the same
-   * block after the last session has been and gone.
    */
   camp: {
     productName: "Roblox Builders Camp",
@@ -1369,21 +1351,16 @@ const SCENARIOS: Record<GroupWorkspaceScenario, ScenarioConfig> = {
     slots: CAMP_SLOTS,
     startedDaysAgo: 9,
     // **The day of its own last scheduled session**, read off the feed rather
-    // than guessed at as an offset. It used to be a round four weeks out, which
-    // comfortably covered the seventeen future entries and was wrong by a few
-    // days in a way nothing noticed — until the creations block, which is drawn
-    // on the run's *final* session and so has to be able to find it. Being
-    // end-dated at all is what takes the eight-occurrence cap off the horizon
-    // and lets the future block be seventeen entries long; being end-dated on
-    // the right day is what lets the last of them know it is the last.
+    // than guessed at as an offset: a round four weeks out covers the seventeen
+    // future entries and sits a few days off the run's real last day, which
+    // nothing on the page catches. Being end-dated at all is what takes the
+    // eight-occurrence cap off the horizon and lets the future block be
+    // seventeen entries long.
     endsInDays: "last-session",
-    // Flagged, and the run has **not** finished — which is the other half of
-    // the creations signal and the only scenario that can be it. The final
-    // session sits at the top of the future block carrying the block in its
-    // informational tone: nine members, none of them published yet, nothing
-    // owed and four weeks to go. `owed` below is the same block after the run
-    // has ended, and the two are the whole of what the block can look like.
-    requiresGamerCreations: true,
+    // Unflagged: a flagged run still going shows nothing, because its final
+    // session has nobody marked present on it yet. `owed` is the one flagged
+    // scenario.
+    requiresGamerCreations: false,
     asksGamerPhotoConsent: false,
     deliveryMode: "in_person",
     // The site pair is deliberately half-written: the family note is there and
@@ -1556,7 +1533,8 @@ const SCENARIOS: Record<GroupWorkspaceScenario, ScenarioConfig> = {
    *
    * **Everything the signal does is on this one page.** The newest card carries
    * the warning-toned needs-attention line, its marker on the timeline takes the warning
-   * tone, the card itself names the two members it is waiting on, and those two
+   * tone, the card itself lists the members present at it and names the two it
+   * is waiting on, and those two
    * carry the warning tone on their roster buttons — every one of which opens
    * the same dialog every other row's button opens, because there is one
    * authoring surface and each signal is a route to it rather than a second way
@@ -1773,9 +1751,8 @@ export function buildGroupWorkspaceFixture(
         delivery_mode: config.deliveryMode,
         voice_room_mode: "sogverse",
         external_voice_url: null,
-        // Flagged on two scenarios, one per tone of the session card's
-        // creations block: the camp, whose run is still going, states the
-        // obligation quietly; `owed`, whose run has ended, states it in the warning tone.
+        // Flagged on `owed` alone, whose run has ended and which states the
+        // obligation in the warning tone.
         // Creations themselves are on show without the flag — the club's rail
         // has rows lit by one — because what the flag adds is the obligation,
         // not the data.

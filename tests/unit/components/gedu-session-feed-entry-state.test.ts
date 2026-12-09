@@ -12,6 +12,7 @@ import {
   entryOwesCreations,
   isEditableEntry,
   isExpectedOnEntry,
+  isOwedCreationOnEntry,
   isPlannableEntry,
   planDraftFromEditorState,
   planEditorStateFromEntry,
@@ -789,6 +790,9 @@ describe("countEntriesNeedingAttention", () => {
  * - and over only the members the final session **expected** (SQL: the same
  *   group_joined_at predicate, against the same per-occurrence end instant, on
  *   that EXISTS);
+ * - and of those, only the ones its register marks **present** (SQL: an EXISTS
+ *   on a `present` row in session_attendance for that occurrence, on the same
+ *   EXISTS) — absent and unmarked members owe nothing;
  * - an **open-ended** run never owes (SQL: the lateral answers NULL and the
  *   equality never holds);
  * - it never fires **before the epoch** (SQL: the occurrence set is floored
@@ -857,16 +861,56 @@ describe("entryOwesCreations", () => {
 
   it("still owes for a member who joined while the final session ran", () => {
     // The generous boundary the register draws, drawn here too: somebody placed
-    // into the group mid-afternoon may well have been in the room, so the run
-    // is not finished until they have supplied something.
+    // into the group mid-afternoon may well have been in the room, and when the
+    // register says she was, the run is not finished until she has supplied
+    // something.
     const midSession = [
       ...ROSTER,
       { id: "d", firstName: "Hilda", inGroupSince: new Date(START.getTime() + 60_000) },
     ];
+    const final = sentPast("final", {
+      attendance: { ...ALL_MARKED, d: "present" },
+    });
 
+    expect(entryOwesCreations(final, midSession, ALL_CREATED)).toBe(true);
+  });
+
+  it("owes nothing from a member marked absent at the final session", () => {
+    // Väinö is marked absent on the fixture register and has no creation. He
+    // made nothing at the session the creation is the work of, so the run is
+    // square (owner ruling, 2026-12-08).
     expect(
-      entryOwesCreations(sentPast("final"), midSession, ALL_CREATED),
-    ).toBe(true);
+      entryOwesCreations(sentPast("final"), ROSTER, obligation(["a", "c"])),
+    ).toBe(false);
+  });
+
+  it("owes from the same member once the register marks them present", () => {
+    // The same entry with Väinö's mark turned round: now he owes.
+    const final = sentPast("final", {
+      attendance: { a: "present", b: "present", c: "present" },
+    });
+
+    expect(entryOwesCreations(final, ROSTER, obligation(["a", "c"]))).toBe(
+      true,
+    );
+  });
+
+  it("owes nothing from a member not yet marked — the register holds the session instead", () => {
+    // Väinö has no mark and no creation. The creations condition does not count
+    // him, but the session is not finished either: its register is short a
+    // mark, which is the condition that keeps it owed until somebody answers.
+    const final = sentPast("final", {
+      attendance: { a: "present", c: "present" },
+    });
+    const missingVaino = obligation(["a", "c"]);
+
+    expect(entryOwesCreations(final, ROSTER, missingVaino)).toBe(false);
+    expect(entryCompleteness(final, ROSTER, missingVaino)).toBe(
+      "needs_attention",
+    );
+    expect(attendanceTally(final, ROSTER, final.attendance).complete).toBe(
+      false,
+    );
   });
 
   it("owes nothing when the final session expected nobody", () => {
@@ -884,6 +928,49 @@ describe("entryOwesCreations", () => {
     expect(entryOwesCreations(sentPast("final"), [], obligation([]))).toBe(
       false,
     );
+  });
+});
+
+describe("isOwedCreationOnEntry", () => {
+  const MARKS = { a: "present", b: "absent" } as const;
+
+  it("is true for an expected member marked present", () => {
+    expect(isOwedCreationOnEntry(past("e", { attendance: MARKS }), ROSTER[0])).toBe(
+      true,
+    );
+  });
+
+  it("is false for an expected member marked absent", () => {
+    expect(isOwedCreationOnEntry(past("e", { attendance: MARKS }), ROSTER[1])).toBe(
+      false,
+    );
+  });
+
+  it("is false for an expected member with no mark", () => {
+    expect(isOwedCreationOnEntry(past("e", { attendance: MARKS }), ROSTER[2])).toBe(
+      false,
+    );
+  });
+
+  it("is false for a member who joined after the session, whatever is stored", () => {
+    // A stored mark for somebody the session did not expect is kept, never
+    // counted — the register's rule, and this one's.
+    const joiner = lateJoiner("d", "Linnéa");
+    expect(
+      isOwedCreationOnEntry(past("e", { attendance: { d: "present" } }), joiner),
+    ).toBe(false);
+  });
+
+  it("reads a running session's marks the same way", () => {
+    // The final session in progress: the register is open, and a member marked
+    // present already counts, though nothing is owed until the session ends.
+    expect(
+      isOwedCreationOnEntry(future("e", { attendance: MARKS }), ROSTER[0]),
+    ).toBe(true);
+  });
+
+  it("is false on a gap, which has nothing recorded on it", () => {
+    expect(isOwedCreationOnEntry(noRecord("e"), ROSTER[0])).toBe(false);
   });
 });
 

@@ -259,10 +259,10 @@ interface SessionFeedItemProps {
  * means to discharge it.** The final session's card draws the creations block
  * under its register, in the collapsed state and in the open editor alike, so a
  * gedu who opens the session to fix what it is flagged for finds out who it is
- * waiting on and gets to that member's dialog from there. It renders before the
- * run ends as well as after — informational then, warning-toned once the session
- * has ended owing something — because work that only announces itself after the
- * last chance to do it has passed is a complaint rather than a queue.
+ * waiting on and gets to that member's dialog from there. It lists the members
+ * the session owes a creation from — those its register marks present — so it
+ * appears as the register fills, neutral while the session runs and
+ * warning-toned once it has ended owing something.
  *
  * **The report counts as owed work, and that reverses an earlier call.** A
  * marked-off session with nothing written used to be deliberately silent, on the
@@ -418,9 +418,10 @@ export function SessionFeedItem({
   const creationsBlock = (inEditor: boolean) =>
     creations === null ? null : (
       <SessionCreationsBlock
-        // The entry is what tells the block who this session expected — the
-        // same scoping the register above it applies, so one card cannot omit a
-        // member from its register and bill them for a creation on it.
+        // The entry is what tells the block who this session owes a creation
+        // from — expected on it and marked present on the register above, so
+        // one card cannot omit or record a member absent and bill them for a
+        // creation on it.
         entry={entry}
         roster={roster}
         withCreations={creations.withCreations}
