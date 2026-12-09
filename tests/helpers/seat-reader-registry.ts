@@ -22,7 +22,10 @@
  * a place held now and there is no choice for a reader to state.
  *
  * - `now`: the seats live now (`is_live_seat`), or holding their place
- *   (`is_held_seat`) where a writer's gate or capacity asks. A seat whose
+ *   (`is_held_seat`) where a writer's gate or capacity asks, and where a seat
+ *   booked ahead already counts — a trial's, written at booking with its
+ *   session still to come, is in its family's card and its group from then
+ *   (`group_members_now`, `get_my_planned_sessions`). A seat whose
  *   period has ended, or not yet begun, read here keeps a family who left in a
  *   roster or a count. Mark: a call to `is_live_seat(` or `is_held_seat(`, or to
  *   a `now` function of either registry; in TypeScript, the query selecting or
@@ -65,9 +68,9 @@ export const DB_SEAT_READERS: Record<string, SeatRead> = {
   "function:gedu_teaches_gamer": { kind: "now", why: "a gedu teaches a gamer through a seat placed in their group now (group_members_now): an ended seat would keep a gamer who left in reach" },
   "function:get_klaviyo_parent_snapshots": { kind: "now", why: "a profile lists the seats a family holds now and the subscriptions not yet ended: an ended seat would keep a family who left on a club's list" },
   "function:get_my_enrollment_subscription_states": { kind: "now", why: "the payment badge and the access-until clamp are about the subscription behind the seat live now; an ended seat's subscription is cancelled and says nothing" },
-  "function:get_my_planned_sessions": { kind: "now", why: "sessions are planned for the seats live now in their open placement: an ended seat would keep planning a club the family left" },
+  "function:get_my_planned_sessions": { kind: "now", why: "sessions are planned for the seats holding their place, from booking on a trial, in the placement holding one: an ended seat would keep planning a club the family left" },
   "function:get_product_groups_with_details": { kind: "now", why: "the groups panel edits who is in each group now and the unassigned inbox (group_members_now, unplaced_seats_now)" },
-  "function:group_members_now": { kind: "now", why: "the one rule for who is in a group now: a live seat in an open placement" },
+  "function:group_members_now": { kind: "now", why: "the one rule for who is in a group now: a seat holding its place in a placement holding one, started or still to start" },
   "function:has_live_seat_on_product": { kind: "now", why: "whether the caller holds or pays for a seat on the product now: the policies' gate, which an ended seat must not pass" },
   "function:is_held": { kind: "now", why: "the seat's computed field for whether it holds its place (is_held_seat), so a TypeScript read takes the database's answer rather than its own clock's" },
   "function:is_live": { kind: "now", why: "the seat's computed field for whether it is live (is_live_seat), so a TypeScript read takes the database's answer rather than its own clock's" },
@@ -75,7 +78,7 @@ export const DB_SEAT_READERS: Record<string, SeatRead> = {
   "function:get_trial_session_seat_counts": { kind: "now", why: "each bookable trial session's count is the seats holding their place that overlap it, the number its cap is measured against" },
   "function:set_group_member_minecraft": { kind: "now", why: "a gedu edits a gamer's account through a seat placed in their group now: an ended seat would let them edit a gamer who left" },
   "function:set_group_member_roblox": { kind: "now", why: "a gedu edits a gamer's account through a seat placed in their group now: an ended seat would let them edit a gamer who left" },
-  "function:unplaced_seats_now": { kind: "now", why: "the unassigned inbox is the live seats with no open placement: an ended seat would sit in it for ever" },
+  "function:unplaced_seats_now": { kind: "now", why: "the unassigned inbox is the seats holding their place, started or still to start, with no placement holding one: an ended seat would sit in it for ever" },
   "policy:gedu_group_assignments.customers_read_assignments_via_gamers": { kind: "now", why: "a family reads who staffs their gamer's product while they hold a seat on it now (has_live_seat_on_product)" },
 
   // --- at-session ----------------------------------------------------------

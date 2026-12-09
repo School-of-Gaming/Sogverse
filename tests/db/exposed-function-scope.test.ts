@@ -7,7 +7,12 @@ import {
   createAuthenticatedClient,
 } from "./helpers";
 import { TEST_CREDENTIALS, TEST_IDS } from "./constants";
-import { createTestProduct, deleteTestProducts, seatFixture } from "./product-helpers";
+import {
+  createTestProduct,
+  deleteTestProducts,
+  seatFixture,
+  sessionRunningNow,
+} from "./product-helpers";
 import { seedAssignment } from "./assignment-helpers";
 
 /**
@@ -62,6 +67,13 @@ const UNLISTED_PRODUCT = "00000000-0000-0000-0000-0000000005aa";
  * registry) so no other suite can create a product underneath it.
  */
 const NO_SUCH_PRODUCT = "00000000-0000-0000-0000-0000000005af";
+/**
+ * A club with a session running while the file runs, its gamer placed and its
+ * gedu assigned: the voice room's seat arm admits only during a window, and
+ * ENROLLED_PRODUCT, long finished, has none.
+ */
+const LIVE_PRODUCT = "00000000-0000-0000-0000-0000000005ab";
+const LIVE_GROUP = "00000000-0000-0000-0000-0000000005ac";
 
 describe("self-scoping exposed functions", () => {
   let admin: SupabaseClient<Database>;
@@ -100,8 +112,16 @@ describe("self-scoping exposed functions", () => {
       PUBLIC_PRODUCT,
       ENROLLED_PRODUCT,
       UNLISTED_PRODUCT,
+      LIVE_PRODUCT,
     ]);
 
+    const running = await sessionRunningNow();
+    await createTestProduct({
+      id: LIVE_PRODUCT,
+      seatCount: null,
+      startDate: running.startDate,
+      slots: [running.slot],
+    });
     await createTestProduct({
       id: PUBLIC_PRODUCT,
       isVisible: true,
@@ -147,6 +167,17 @@ describe("self-scoping exposed functions", () => {
       participantId: TEST_IDS.GAMER,
       customerId: TEST_IDS.CUSTOMER,
     });
+
+    await admin
+      .from("product_groups")
+      .insert({ id: LIVE_GROUP, product_id: LIVE_PRODUCT, name: "Live" });
+    await seedAssignment(admin, { groupId: LIVE_GROUP, geduId: TEST_IDS.GEDU, productId: LIVE_PRODUCT });
+    await seatFixture(admin, {
+      productId: LIVE_PRODUCT,
+      groupId: LIVE_GROUP,
+      participantId: TEST_IDS.GAMER,
+      customerId: TEST_IDS.CUSTOMER,
+    });
   });
 
   afterAll(async () => {
@@ -154,8 +185,19 @@ describe("self-scoping exposed functions", () => {
       PUBLIC_PRODUCT,
       ENROLLED_PRODUCT,
       UNLISTED_PRODUCT,
+      LIVE_PRODUCT,
     ]);
   });
+
+  /** The instant the session window open now on LIVE_GROUP opens. */
+  async function liveWindowOpensAt(): Promise<string> {
+    const { data, error } = await admin.rpc("group_open_session_windows", {
+      p_group_id: LIVE_GROUP,
+    });
+    expect(error).toBeNull();
+    expect(data).toHaveLength(1);
+    return data![0].opens_at;
+  }
 
   describe("get_user_role", () => {
     it("returns the caller's own role and no one else's", async () => {
@@ -375,17 +417,17 @@ describe("self-scoping exposed functions", () => {
     });
   });
 
-  describe("has_live_seat_in_group", () => {
+  describe("holds_place_in_group", () => {
     it("is true for both parties to the seat and no one else", async () => {
       for (const client of [customer, gamer]) {
-        const { data } = await client.rpc("has_live_seat_in_group", {
+        const { data } = await client.rpc("holds_place_in_group", {
           p_group_id: GROUP_ID,
         });
         expect(data).toBe(true);
       }
 
       for (const client of [customer2, gedu, adminAuth]) {
-        const { data } = await client.rpc("has_live_seat_in_group", {
+        const { data } = await client.rpc("holds_place_in_group", {
           p_group_id: GROUP_ID,
         });
         expect(data).toBe(false);
@@ -393,11 +435,40 @@ describe("self-scoping exposed functions", () => {
     });
   });
 
+  describe("is_placed_in_planned_session_window", () => {
+    it("is true for the seat's occupant on the window they were placed during, and no one else", async () => {
+      const opensAt = await liveWindowOpensAt();
+      const { data: own } = await gamer.rpc("is_placed_in_planned_session_window", {
+        p_group_id: LIVE_GROUP,
+        p_opens_at: opensAt,
+      });
+      expect(own).toBe(true);
+
+      // The paying parent is not placed anywhere: the seat is the gamer's.
+      for (const client of [customer, customer2, gedu, adminAuth]) {
+        const { data } = await client.rpc("is_placed_in_planned_session_window", {
+          p_group_id: LIVE_GROUP,
+          p_opens_at: opensAt,
+        });
+        expect(data).toBe(false);
+      }
+    });
+
+    it("is false for an instant no planned window opens at", async () => {
+      const opensAt = await liveWindowOpensAt();
+      const { data } = await gamer.rpc("is_placed_in_planned_session_window", {
+        p_group_id: LIVE_GROUP,
+        p_opens_at: new Date(Date.parse(opensAt) + 60_000).toISOString(),
+      });
+      expect(data).toBe(false);
+    });
+  });
+
   describe("is_voice_group_member", () => {
-    it("is true only for the admin, the enrolled gamer and the assigned gedu", async () => {
+    it("is true only for the admin, the gamer placed for the open window and the assigned gedu", async () => {
       for (const client of [adminAuth, gamer, gedu]) {
         const { data } = await client.rpc("is_voice_group_member", {
-          p_group_id: GROUP_ID,
+          p_group_id: LIVE_GROUP,
         });
         expect(data).toBe(true);
       }
@@ -406,10 +477,23 @@ describe("self-scoping exposed functions", () => {
       // not the family's.
       for (const client of [customer, customer2]) {
         const { data } = await client.rpc("is_voice_group_member", {
-          p_group_id: GROUP_ID,
+          p_group_id: LIVE_GROUP,
         });
         expect(data).toBe(false);
       }
+    });
+
+    it("admits a seat-holder only while a window is open", async () => {
+      // GROUP_ID's product finished long ago, so no window opens on it: the
+      // gamer placed there is in no room, while the staff arms still answer.
+      const { data: seat } = await gamer.rpc("is_voice_group_member", {
+        p_group_id: GROUP_ID,
+      });
+      expect(seat).toBe(false);
+      const { data: staff } = await gedu.rpc("is_voice_group_member", {
+        p_group_id: GROUP_ID,
+      });
+      expect(staff).toBe(true);
     });
   });
 

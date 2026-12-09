@@ -742,9 +742,13 @@ const SELF_SCOPING: Record<string, { scopeTest: string; why: string }> = {
     scopeTest: "tests/db/exposed-function-scope.test.ts",
     why: "answers only 'do I pay for or hold a seat live now on X', bounded to the caller's uid; consumed by the customer-side assignment policy",
   },
-  has_live_seat_in_group: {
+  holds_place_in_group: {
     scopeTest: "tests/db/exposed-function-scope.test.ts",
-    why: "the group-level sibling of the above — a live seat placed in the group now (group_members_now); consumed by the customer- and gamer-side group policies and the session_feedback policies",
+    why: "the group-level sibling of the above — a seat holding a place in the group now, started or still to start (group_members_now); consumed by the customer- and gamer-side group policies",
+  },
+  is_placed_in_planned_session_window: {
+    scopeTest: "tests/db/exposed-function-scope.test.ts",
+    why: "answers only 'was I placed in this group during the planned session window opening at this instant', bounded to the caller's uid as the seat's occupant; the session_feedback policies' gate",
   },
   // A seat's two computed fields and the predicates they delegate to. None of
   // the four reads a table: the fields decide from the seat row PostgREST hands

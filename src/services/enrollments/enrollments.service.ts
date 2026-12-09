@@ -160,8 +160,10 @@ export interface MyEnrollmentRow {
     translations: ProductTranslation[];
   };
   /**
-   * The group of the current seat's placement: on a live seat its live
-   * placement, `null` while nobody has placed it (no voice access, no page);
+   * The group of the current seat's placement: on a seat holding its place
+   * the placement holding one — from booking on a trial, whose placement is
+   * its booked session — and `null` while nobody has placed it (no voice
+   * access, no page);
    * on a finished enrollment the last placement its last seat had, which is
    * the page the finished card opens. The dashboard treats null as "no voice
    * destination" — the button stays inert exactly like an in-person product.
@@ -623,9 +625,10 @@ export class EnrollmentsService {
    * all ended only if its participant was seated at a session
    * (`was_seated_at_a_session`): then it is the family's history, shown as a
    * finished card. One given up or removed before its first session is not
-   * returned at all. A live seat with no live placement is returned too: the
-   * schedule lives on the *product* (`schedule_slots`), not the group, so an
-   * unplaced gamer's sessions are identical to a placed one's — the only
+   * returned at all. A held seat with no placement holding a place is
+   * returned too: the schedule lives on the *product* (`schedule_slots`), not
+   * the group, so an unplaced gamer's sessions are identical to a placed one's
+   * — the only
    * difference is there's no voice room to join yet. The adapter keys off
    * `groupId` (null → a plain card whose Join stays locked and which opens no
    * page) so a parent sees their purchase reflected immediately instead of an
@@ -1347,10 +1350,16 @@ function toMyEnrollmentRow(
   const { product, participant } = row;
   const held = seatAnswer(seat.is_held);
   const placement = lastPlacementOf(seat.seat_placements);
-  // On a held seat only its open placement places it now; a placement that
-  // ended while the seat goes on was a regroup's, and the next one is open.
+  // On a held seat its last placement places it now while that placement is
+  // open or runs to the seat's own end, as a trial's booked session does; one
+  // that ends before the seat does was a regroup's out of every group. Both
+  // ends are the database's instants, so no clock here decides it.
   const placedNow =
-    placement !== null && (!held || placement.ended_at === null)
+    placement !== null &&
+    (!held ||
+      placement.ended_at === null ||
+      (seat.ended_at !== null &&
+        Date.parse(placement.ended_at) === Date.parse(seat.ended_at)))
       ? placement
       : null;
   return {

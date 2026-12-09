@@ -128,7 +128,7 @@ describe("guard primitives", () => {
       const onProduct = await admin.rpc("has_live_seat_on_product", {
         p_product_id: TEST_IDS.ADMIN,
       });
-      const inGroup = await admin.rpc("has_live_seat_in_group", {
+      const inGroup = await admin.rpc("holds_place_in_group", {
         p_group_id: TEST_IDS.ADMIN,
       });
 

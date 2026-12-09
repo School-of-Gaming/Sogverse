@@ -33,9 +33,11 @@ const TABLES = ["seat_placements"];
 const PLACEMENT_HELPERS = [
   "group_members_now",
   "unplaced_seats_now",
-  "has_live_seat_in_group",
+  "holds_place_in_group",
   "group_placements_during",
   "group_placements_document",
+  "is_placed_in_session_window",
+  "is_placed_in_planned_session_window",
 ];
 
 /** The calls that are an at-session read: the rule, and the periods it is applied to. */
@@ -57,10 +59,9 @@ const DB_MARKS: Partial<
   Record<PlacementReadKind, (definition: string, key: string) => string | undefined>
 > = {
   now: (d) =>
-    (/\bended_at\s+IS\s+NULL\b/i.test(d) && callsAny(d, ["is_live_seat"])) ||
-    callsAny(d, functionsOf("now"))
+    callsAny(d, ["is_held_placement", ...functionsOf("now")])
       ? undefined
-      : "neither reads an open placement (`ended_at IS NULL`) of a seat asked `is_live_seat` nor calls a `now` function",
+      : "neither asks `is_held_placement` nor calls a `now` function",
   "at-session": (d, key) =>
     AT_SESSION_RULES.some((rule) => key === `function:${rule}`) ||
     callsAny(d, [...AT_SESSION_RULES, ...functionsOf("at-session")])

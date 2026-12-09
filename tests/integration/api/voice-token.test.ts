@@ -158,8 +158,9 @@ function authAs(
 /**
  * Build the `from(...)` router used by the route — `product_groups`, then
  * `gedu_group_assignments` and its neighbours for a gedu — dispatched by table
- * name, and the two RPCs: the open session windows, and `group_members_now`,
- * which seat-holders (gamer or customer) are admitted by.
+ * name, and the RPCs: the open session windows, `group_placements_during`,
+ * which seat-holders (gamer or customer) are admitted by when a window is open,
+ * and `group_members_now`, which tells a member from a stranger when none is.
  */
 function mockTables(opts: {
   group: {
@@ -172,11 +173,18 @@ function mockTables(opts: {
     voice_room_mode?: VoiceRoomMode;
   } | null;
   /**
-   * Whether the joiner is a member of the group now. Either way the group has
+   * Whether the joiner holds a place in the group now. Either way the group has
    * another member too, so a refusal is the route finding the joiner absent from
    * a real list rather than reading an empty one.
    */
   member?: boolean;
+  /**
+   * Whether the joiner was placed in the group during the first open window —
+   * answered only when the route asks with that window's own bounds. Defaults
+   * to `member`: a club seat holding its place now was placed during the
+   * window too.
+   */
+  placedInWindow?: boolean;
   geduAssignment?: { group_id: string } | null;
   /**
    * The gedu's live substitution on this group, if any, keyed by the session date the
@@ -197,7 +205,26 @@ function mockTables(opts: {
   minecraftAccount?: { minecraft_username: string | null; minecraft_uuid: string | null } | null;
   robloxAccount?: { roblox_username: string | null; roblox_user_id: number | null } | null;
 }) {
-  mockAdminRpc.mockImplementation((fn: string, args: { p_group_id: string }) => {
+  mockAdminRpc.mockImplementation((
+    fn: string,
+    args: { p_group_id: string; p_starts_at?: string; p_ends_at?: string },
+  ) => {
+    if (fn === "group_placements_during") {
+      const window = openWindows.at(0);
+      const askedTheWindow =
+        args.p_group_id === GROUP_ID &&
+        window !== undefined &&
+        args.p_starts_at === window.opens_at &&
+        args.p_ends_at === window.closes_at;
+      const ids = !askedTheWindow
+        ? []
+        : (opts.placedInWindow ?? opts.member) === true
+          ? ["another-member-id", authedUserId]
+          : ["another-member-id"];
+      return Promise.resolve(
+        mockSupabaseSuccess(ids.map((id) => ({ seat_id: `seat-${id}`, participant_id: id }))),
+      );
+    }
     if (fn === "group_members_now") {
       const asked = args.p_group_id;
       const ids = asked !== GROUP_ID
@@ -455,6 +482,28 @@ describe("POST /api/voice/token", () => {
     it("rejects a gamer who is not a member of the group now", async () => {
       authAs("gamer-id", { role: "gamer", first_name: "Kid" });
       mockTables({ group: {}, member: false });
+      const res = await POST(tokenRequest({ groupId: GROUP_ID }));
+      const data = await res.json();
+      expect(res.status).toBe(403);
+      expect(data.error).toBe("You are not enrolled in this group");
+    });
+
+    it("admits a seat placed in the group for the window, though it holds no place now", async () => {
+      // A trial seat is its one session: at the lead-in it has not started,
+      // and in the five minutes after the session it has ended. Placed during
+      // the window is the question, so the room opens to it for the whole of
+      // it.
+      authAs("gamer-id", { role: "gamer", first_name: "Kid" });
+      mockTables({ group: {}, member: false, placedInWindow: true });
+      const res = await POST(tokenRequest({ groupId: GROUP_ID }));
+      expect(res.status).toBe(200);
+    });
+
+    it("refuses a seat holding a place in the group that is not placed for this window", async () => {
+      // A trial booked for a later session of the group holds its place now,
+      // and is in that session's room, not this one.
+      authAs("gamer-id", { role: "gamer", first_name: "Kid" });
+      mockTables({ group: {}, member: true, placedInWindow: false });
       const res = await POST(tokenRequest({ groupId: GROUP_ID }));
       const data = await res.json();
       expect(res.status).toBe(403);

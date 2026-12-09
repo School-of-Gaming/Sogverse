@@ -210,7 +210,13 @@ describe("list_products", () => {
       { cursor: undefined },
     );
     const [types, ids] = products.listVisibleListingAmong.mock.calls[0];
-    expect([...types].sort()).toEqual(["camp", "consumer_club", "event", "municipality_club"]);
+    expect([...types].sort()).toEqual([
+      "camp",
+      "consumer_club",
+      "event",
+      "municipality_club",
+      "trial",
+    ]);
     expect(ids).toEqual([CLUB, CAMP, MUNI, HIDDEN]);
     // The seat counts are read once, for the whole page.
     expect(enrollments.getSeatCounts).toHaveBeenCalledTimes(1);

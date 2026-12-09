@@ -16,8 +16,10 @@ import { callServiceRoleRpcRaw, dbNow, dbTime } from "./helpers";
  *
  * Allocation registry — keep this current when adding a v2 db test. The
  * suffix is the last byte of the UUID (`...0000000005XX`):
- *   5a1–5a3, 5aa,  exposed-function-scope.test.ts (5a3 is its product_groups
- *   5af            id; 5aa is its unlisted-but-published product; 5af is an id
+ *   5a1–5a3, 5aa–  exposed-function-scope.test.ts (5a3 is its product_groups
+ *   5ac, 5af       id; 5aa is its unlisted-but-published product; 5ab is a
+ *                  club with a session running while the file runs, and 5ac
+ *                  its group; 5af is an id
  *                  no product may ever hold, backing the one case
  *                  `can_read_product` still answers false for — declared here
  *                  for the same reason 6ee and 6ff below are)
@@ -186,6 +188,9 @@ import { callServiceRoleRpcRaw, dbNow, dbTime } from "./helpers";
  *                  same reason 6ff is: allocate it to a real fixture and that
  *                  case quietly starts pointing at a row that exists, which is
  *                  the one thing it must never do
+ *   71a1-71af      trial-bookings.test.ts (71a1 the trial with its one group
+ *                  71a2, 71a3 a club; 71a4 a trial with two groups 71a5 and
+ *                  71a6, for the inbox and the regroup)
  *   7e1-7e2        chat-rpcs.test.ts (7e1 is the club whose schedule slot is
  *                  placed so its session window is OPEN while the file runs —
  *                  which is what lets ensure_chat_channel find one — and 7e2 is
@@ -550,6 +555,30 @@ export function everyWeekday(startTime: string, durationMinutes = 60): TestSlot[
     startTime,
     durationMinutes,
   }));
+}
+
+/**
+ * A weekly slot whose session started `minutesAgo` minutes ago by the
+ * database's clock and runs an hour, with a term that began a week ago — for a
+ * test that needs a session window open while it runs. In UTC, the zone
+ * `createTestProduct` defaults to, so pass it no other.
+ */
+export async function sessionRunningNow(
+  minutesAgo = 20,
+): Promise<{ slot: TestSlot; startDate: string }> {
+  const now = await dbNow();
+  const started = new Date(now.getTime() - minutesAgo * 60_000);
+  const hh = String(started.getUTCHours()).padStart(2, "0");
+  const mm = String(started.getUTCMinutes()).padStart(2, "0");
+  return {
+    // getUTCDay() is 0 = Sunday; a slot's weekday is 0 = Monday.
+    slot: {
+      weekday: (started.getUTCDay() + 6) % 7,
+      startTime: `${hh}:${mm}`,
+      durationMinutes: 60,
+    },
+    startDate: new Date(now.getTime() - 7 * 86_400_000).toISOString().slice(0, 10),
+  };
 }
 
 /**

@@ -17,8 +17,9 @@ import { createTestProduct, deleteTestProducts, eraseEnrollments,
  * with the read scoping and the shape constraints:
  *
  *   - The policy authorises BOTH halves — the caller is the participant named
- *     on the row AND holds an active participation in the group. A case for
- *     each half failing on its own, so neither can be carrying the other.
+ *     on the row AND was placed in the group during the session window the row
+ *     names. A case for each half failing on its own, so neither can be
+ *     carrying the other.
  *   - A member reads their own row and nobody else's, proven with two children
  *     seated in the SAME group each holding a row.
  *   - The UPDATE policy's WITH CHECK, which is what stops an existing row being
@@ -39,7 +40,8 @@ import { createTestProduct, deleteTestProducts, eraseEnrollments,
  *   PRODUCT_X / GROUP_X — GAMER and GAMER_2 both hold an active seat.
  *   PRODUCT_Y / GROUP_Y — nobody does. It is the control that makes every
  *                         "refused in a group they are not in" case fail for
- *                         the group clause alone.
+ *                         the group clause alone, so it plans the same
+ *                         sessions as PRODUCT_X.
  */
 
 const PRODUCT_X = "00000000-0000-0000-0000-000000000801";
@@ -50,15 +52,24 @@ const ALL_PRODUCTS = [PRODUCT_X, PRODUCT_Y];
 
 /**
  * Fixed window instants, one per concern, so a case that writes a row cannot
- * move a row another case asserts on. They are arbitrary — the column is
- * client-asserted and bounds nothing, which is the whole point of it.
+ * move a row another case asserts on. Each is the opening of a planned
+ * session's window — five minutes before the 10:05 session both products hold
+ * on each of Monday 2030-06-17 to Saturday 2030-06-22 — because the policy
+ * admits a row only on a window its child was placed in the group during, and
+ * the seats below, started now and open-ended, are placed during every one.
  */
-const WINDOW_OWN = "2026-06-16T10:00:00+00:00";
-const WINDOW_SIBLING = "2026-06-16T11:00:00+00:00";
-const WINDOW_UPSERT = "2026-06-16T12:00:00+00:00";
-const WINDOW_SHAPE = "2026-06-16T13:00:00+00:00";
-const WINDOW_WRITE = "2026-06-16T14:00:00+00:00";
-const WINDOW_REKEY = "2026-06-16T15:00:00+00:00";
+const WINDOW_OWN = "2030-06-17T10:00:00+00:00";
+const WINDOW_SIBLING = "2030-06-18T10:00:00+00:00";
+const WINDOW_UPSERT = "2030-06-19T10:00:00+00:00";
+const WINDOW_SHAPE = "2030-06-20T10:00:00+00:00";
+const WINDOW_WRITE = "2030-06-21T10:00:00+00:00";
+const WINDOW_REKEY = "2030-06-22T10:00:00+00:00";
+/** Monday to Saturday (0 = Monday), one slot a weekday as a product holds. */
+const SLOTS = [0, 1, 2, 3, 4, 5].map((weekday) => ({
+  weekday,
+  startTime: "10:05",
+  durationMinutes: 30,
+}));
 
 /** The rows `beforeAll` lays down, so the cases that read or update one do not
  * have to have written it. WINDOW_OWN and WINDOW_SIBLING are the pair the read
@@ -115,8 +126,8 @@ describe("session_feedback RLS + shape constraints", () => {
     );
 
     await deleteTestProducts(admin, ALL_PRODUCTS);
-    await createTestProduct({ id: PRODUCT_X, seatCount: 50 });
-    await createTestProduct({ id: PRODUCT_Y, seatCount: 50 });
+    await createTestProduct({ id: PRODUCT_X, seatCount: 50, slots: SLOTS });
+    await createTestProduct({ id: PRODUCT_Y, seatCount: 50, slots: SLOTS });
 
     const groups = await admin.from("product_groups").insert([
       { id: GROUP_X, product_id: PRODUCT_X, name: "X" },

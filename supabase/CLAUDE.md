@@ -566,8 +566,11 @@ means now, a session, or the history.**
   trial's seat is the one session it was booked for, written with that session's start
   and end both still ahead, so it is the one seat whose end is set when it starts.
 - A **placement** is a period of one seat in one group of its product. A regroup ends one
-  placement and starts the next at one instant; a seat's end ends its placement at the same
-  instant. A live seat with no open placement is in the unassigned inbox.
+  placement and starts the next at one instant, the next running to the seat's end; one that
+  has not started yet is replaced instead, having no history, and one written to run to its
+  seat's end has that end brought forward — the one way an end moves. A seat's end ends its
+  placement at the same instant. A held seat with no placement holding a place is in the
+  unassigned inbox.
 - A **waitlist entry** is a place in line and holds no seat. A demote ends the seat and
   files an entry; a promotion or an accepted offer deletes the entry and starts a seat.
 
@@ -598,13 +601,22 @@ ended a moment ago would still read as held. It selects or filters on the seat's
 fields `is_live` and `is_held`, which ask the two predicates on the database's clock.
 
 **Now and at a session are different questions, each with one helper.** In the group now is
-`group_members_now()` (and the inbox `unplaced_seats_now()`). A gamer is on a session's
+`group_members_now()` (and the inbox `unplaced_seats_now()`): a placement holding its place,
+`is_held_placement()` — not ended by the clock, **whether it has started or is still to
+start** — of a seat holding its place. A trial's seat and placement are its booked session,
+written at booking with both ends ahead, so asking for a started placement would leave a
+gamer out of their group, their card and their gedu's reach until the session began; a club's
+start at booking, so for a club the two readings are one set. A gamer is on a session's
 register when a placement of theirs in the group **overlaps** the session —
 `group_placements_during()` asked with `group_session_starts_at()` and
 `group_session_ends_at()` — because a gamer who arrives late or leaves early still
 attended. That is deliberately not the gedu rule below, the period holding the session's
 start, because a gedu runs the session and must be there when it starts. Neither is
-restated inline, in SQL or in TypeScript, where one helper twins the overlap.
+restated inline, in SQL or in TypeScript, where one helper twins the overlap. A session's
+voice room, its chat and the feedback left on it ask the register's rule of the session's
+voice window, five minutes either side, through `is_placed_in_session_window()`: a trial
+gamer is in from the lead-in to the window's close, and a child keeps the feedback of a
+session they were on after their seat has ended.
 
 Each reader of seats or subscriptions, and each reader of placements — a function, view or
 policy in `schema/`, or a read under `src/` — is classified in
@@ -612,7 +624,8 @@ policy in `schema/`, or a read under `src/` — is classified in
 what it means (now, at a session, the history, one row by id, or a writer), and a unit test
 fails on one that is missing, on an entry whose read is gone, and on a now or at-session
 read that does not carry its class's mark: a call to its helper, or in TypeScript the
-computed field selected or filtered on — `is_live` or `is_held` for now,
+computed field selected or filtered on — `is_held_placement()` for a placement now,
+`is_live` or `is_held` for a seat now,
 `was_seated_at_a_session` for at a session.
 
 **Who deletes what.** A seat is deleted only by erasure, `erase_enrollments()`, which takes

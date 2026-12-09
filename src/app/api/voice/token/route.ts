@@ -33,7 +33,8 @@ import {
  *
  * Gates:
  *   1. Membership — participants (a gamer, or a parent holding their own seat
- *      on a for-parents product) via an active participation, gedus via a
+ *      on a for-parents product) via a seat placed in the group during the
+ *      session window being joined, gedus via a
  *      product-level assignment (cross-group voice mobility) **or a live substitution
  *      on this group for the session being joined** **or a trainee seat on this
  *      group**, admins pass through. The substitution arm is date-scoped where the
@@ -57,8 +58,9 @@ import {
  * gate 3.
  *
  * Notably absent: there is no "did you enroll before this session started?"
- * gate. Active membership is the binary access predicate. (Credit-based
- * billing makes a mid-session enrollment cut-off irrelevant.)
+ * gate. Being placed at any point during the window is the binary access
+ * predicate. (Credit-based billing makes a mid-session enrollment cut-off
+ * irrelevant.)
  *
  * A `customer` reaches this route only for a seat they occupy themselves —
  * `participations.participant_id` is the seat's occupant, so the one
@@ -129,17 +131,27 @@ export const POST = defineRoute({
     // room, never to its moderation — cannot come out of this gate as one.
     let admission: Admission;
 
-    // One participant-keyed question for both seat-holding roles: is the joiner
-    // a member of the group now (group_members_now — a live seat with an open
-    // placement in it)? `participant_id` is whoever occupies the seat, so a
-    // gamer and a parent holding their own seat satisfy the same predicate. No
+    // One participant-keyed question for both seat-holding roles: was the
+    // joiner placed in the group at some point during the open window
+    // (group_placements_during, asked with the window's bounds — the seat arm
+    // of `is_voice_group_member`)? So a seat that starts with its session, as
+    // a trial's does, is in from the lead-in, and one that ends inside the
+    // session keeps the room until the window closes. With no window open
+    // there is no session to ask about, so the question is whether they hold a
+    // place in the group now (group_members_now): a member is then told below
+    // that the room is not open yet, and a stranger that they are not
+    // enrolled. `participant_id` is whoever occupies the seat, so a gamer and
+    // a parent holding their own seat satisfy the same predicate. No
     // customer-specific arm, and no path in through a child's seat (that row
     // carries the child's id).
     if (role === "gamer" || role === "customer") {
-      const { data: members, error: membersErr } = await admin.rpc(
-        "group_members_now",
-        { p_group_id: groupId },
-      );
+      const { data: members, error: membersErr } = openWindow
+        ? await admin.rpc("group_placements_during", {
+            p_group_id: groupId,
+            p_starts_at: openWindow.opens_at,
+            p_ends_at: openWindow.closes_at,
+          })
+        : await admin.rpc("group_members_now", { p_group_id: groupId });
       if (membersErr) throw membersErr;
 
       if (!members.some((member) => member.participant_id === user.id)) {

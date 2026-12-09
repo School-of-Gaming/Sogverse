@@ -389,7 +389,7 @@ CREATE TYPE public.placement_end_cause AS ENUM (
 -- Name: TYPE placement_end_cause; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON TYPE public.placement_end_cause IS 'Why a placement ended. regrouped: an admin moved the seat to another group or out of every group (apply_group_changes). seat_ended: its seat ended, at the same instant.';
+COMMENT ON TYPE public.placement_end_cause IS 'Why a placement ended. regrouped: an admin moved the seat to another group or out of every group (apply_group_changes), at that instant, bringing forward an end still to come when the placement was written to run to its seat''s end. seat_ended: its seat ended, at the same instant — on a trial, the end the placement was written with.';
 
 
 --

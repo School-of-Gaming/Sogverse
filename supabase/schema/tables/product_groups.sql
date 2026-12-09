@@ -77,14 +77,14 @@ CREATE POLICY admin_full_access_product_groups ON public.product_groups TO authe
 -- Name: product_groups customers_read_groups_via_gamers; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY customers_read_groups_via_gamers ON public.product_groups FOR SELECT TO authenticated USING (((( SELECT public.get_user_role() AS get_user_role) = 'customer'::public.user_role) AND ( SELECT public.has_live_seat_in_group(product_groups.id) AS has_live_seat_in_group)));
+CREATE POLICY customers_read_groups_via_gamers ON public.product_groups FOR SELECT TO authenticated USING (((( SELECT public.get_user_role() AS get_user_role) = 'customer'::public.user_role) AND ( SELECT public.holds_place_in_group(product_groups.id) AS holds_place_in_group)));
 
 
 --
 -- Name: product_groups gamers_read_own_group; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY gamers_read_own_group ON public.product_groups FOR SELECT TO authenticated USING (((( SELECT public.get_user_role() AS get_user_role) = 'gamer'::public.user_role) AND ( SELECT public.has_live_seat_in_group(product_groups.id) AS has_live_seat_in_group)));
+CREATE POLICY gamers_read_own_group ON public.product_groups FOR SELECT TO authenticated USING (((( SELECT public.get_user_role() AS get_user_role) = 'gamer'::public.user_role) AND ( SELECT public.holds_place_in_group(product_groups.id) AS holds_place_in_group)));
 
 
 --

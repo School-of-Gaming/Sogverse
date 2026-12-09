@@ -5909,12 +5909,12 @@ export type Database = {
         Args: { p_group_id: string }
         Returns: Json
       }
-      has_live_seat_in_group: { Args: { p_group_id: string }; Returns: boolean }
       has_live_seat_on_product: {
         Args: { p_product_id: string }
         Returns: boolean
       }
       hide_chat_message: { Args: { p_id: string }; Returns: string }
+      holds_place_in_group: { Args: { p_group_id: string }; Returns: boolean }
       holiday_breaks_document: {
         Args: { p_from: string; p_product_id: string; p_to: string }
         Returns: Json
@@ -5939,6 +5939,7 @@ export type Database = {
           error: true
         } & "the function public.is_held with parameter or with a single unnamed json/jsonb parameter, but no matches were found in the schema cache"
       }
+      is_held_placement: { Args: { p_ended_at: string }; Returns: boolean }
       is_held_seat: { Args: { p_ended_at: string }; Returns: boolean }
       is_live: {
         Args: { "": Database["public"]["Tables"]["seats"]["Row"] }
@@ -5955,6 +5956,14 @@ export type Database = {
         Returns: boolean
       }
       is_parent_of: { Args: { gamer_uuid: string }; Returns: boolean }
+      is_placed_in_planned_session_window: {
+        Args: { p_group_id: string; p_opens_at: string }
+        Returns: boolean
+      }
+      is_placed_in_session_window: {
+        Args: { p_closes_at: string; p_group_id: string; p_opens_at: string }
+        Returns: boolean
+      }
       is_public_team_photo: { Args: { p_name: string }; Returns: boolean }
       is_subscription_shaped: {
         Args: {
