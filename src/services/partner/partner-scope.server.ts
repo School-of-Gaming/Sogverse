@@ -137,7 +137,7 @@ export interface InScopeSeatFilter {
 const SEAT_COLUMNS = `id, product_id, participant_id, customer_id, started_at, ${SEAT_PLACEMENTS_EMBED}, ${IN_SCOPE_SEAT_EMBED}`;
 
 /** An `InScopeSeat`'s columns from `waitlist_entries`, with the scoping embed. */
-const WAITLIST_COLUMNS = `id, product_id, participant_id, customer_id, waitlisted_at, ${IN_SCOPE_WAITLIST_EMBED}`;
+const WAITLIST_COLUMNS = `id, product_id, participant_id, customer_id, created_at, ${IN_SCOPE_WAITLIST_EMBED}`;
 
 /** The seats live now on Programme products. */
 export function inScopeSeatsQuery(db: PartnerDb) {
@@ -176,7 +176,12 @@ export function inScopeSeatFromSeat(row: SeatRow): InScopeSeat {
   };
 }
 
-/** A waitlist entry as the scope's unit. */
+/**
+ * A waitlist entry as the scope's unit. Its sign-up is when the entry was
+ * written — the join, or the demote that put the child in line — never the
+ * queue's ordering key, which an unanswered seat offer moves to the back of the
+ * line while the entry keeps its id.
+ */
 export function inScopeSeatFromWaitlist(row: WaitlistRow): InScopeSeat {
   return {
     id: row.id,
@@ -185,7 +190,7 @@ export function inScopeSeatFromWaitlist(row: WaitlistRow): InScopeSeat {
     participant_id: row.participant_id,
     customer_id: row.customer_id,
     status: "waitlisted",
-    signed_up_at: row.waitlisted_at,
+    signed_up_at: row.created_at,
   };
 }
 

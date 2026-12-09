@@ -93,12 +93,13 @@ function joinFacts(parts: readonly string[]): string {
   return parts.filter((part) => part !== "").join(" · ");
 }
 
-interface SwitchClubSheetProps {
-  /** Open state, driven by the panel — the sheet stays mounted either way. */
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  /** The product the seat is on today — half of the route's path. */
-  productId: string;
+/**
+ * The seat a switch sheet is about, as the panel captured it off its snapshot
+ * when the admin asked — a value, not an id to look up again, because the sheet
+ * goes on asking about this seat after the snapshot has stopped holding it.
+ */
+export interface SwitchClubSeat {
+  /** The seat being moved — the other half of the route's path. */
   seatId: string;
   /**
    * Who holds the seat — the participant, not the seat. Read for one
@@ -107,25 +108,18 @@ interface SwitchClubSheetProps {
    */
   participantId: string;
   /** The seat holder's first name, woven into the sheet's description. */
-  gamerName: string;
+  name: string;
   /**
    * The seat holder's age today, or null on an adult seat, which carries no
    * birth month. Stated beside the target's own age range on stage two.
    */
-  gamerAge: number | null;
+  age: number | null;
   /**
    * The seat is an adult's own (a parent holding it themselves) rather than a
    * child's. The no-subscription move draws a product closed to the holder's
    * audience disabled, because its RPC refuses one.
    */
-  holderIsAdult: boolean;
-  /**
-   * Told whenever the commit starts or fails, so the panel can mark the chip
-   * busy for as long as money is moving. Not derived from the mutation's own
-   * pending flag: that clears before the sheet closes, and a chip that un-greys
-   * a frame early is a chip an admin can start dragging mid-switch.
-   */
-  onCommittingChange: (committing: boolean) => void;
+  isAdult: boolean;
   /**
    * Which of the sheet's two actions this is: `subscription`, the paid club
    * switch, or `no_subscription`, the move of a seat no live subscription
@@ -133,6 +127,27 @@ interface SwitchClubSheetProps {
    * moves no money, and its catalogue spans every product type.
    */
   mode: SwitchClubMode;
+}
+
+interface SwitchClubSheetProps {
+  /** Open state, driven by the panel — the sheet stays mounted either way. */
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** The product the seat is on today — half of the route's path. */
+  productId: string;
+  /**
+   * The seat the sheet is about: the one the admin last asked about, kept
+   * through the close so the exit still names it. Null only before the first
+   * request, while the sheet has never opened.
+   */
+  seat: SwitchClubSeat | null;
+  /**
+   * Told whenever the commit starts or fails, so the panel can mark the chip
+   * busy for as long as money is moving. Not derived from the mutation's own
+   * pending flag: that clears before the sheet closes, and a chip that un-greys
+   * a frame early is a chip an admin can start dragging mid-switch.
+   */
+  onCommittingChange: (committing: boolean) => void;
 }
 
 /**
@@ -155,23 +170,71 @@ interface SwitchClubSheetProps {
  * shows the monthly clubs disabled with the reason; its second stage states
  * what the family experiences where the paid switch shows the money.
  *
- * **Always mounted, opened by its `open` prop**, like the gedu and participant
- * pickers beside it — a sheet mounted already open plays neither its enter nor
- * its exit animation, and the seat it was about has to stay readable for as
- * long as the exit runs.
+ * **The shell is always mounted, opened by its `open` prop**, like the gedu and
+ * participant pickers beside it — a sheet mounted already open plays neither
+ * its enter nor its exit animation. **The body inside it exists only once
+ * there is a seat**: every read and write it makes is about that seat, so
+ * before the first request there is nothing for it to ask, and from then on it
+ * stays mounted, holding the seat the panel captured, through every close and
+ * reopen.
  */
 export function SwitchClubSheet({
   open,
   onOpenChange,
   productId,
-  seatId,
-  participantId,
-  gamerName,
-  gamerAge,
-  holderIsAdult,
+  seat,
   onCommittingChange,
-  mode,
 }: SwitchClubSheetProps) {
+  // Whether a commit is in flight, as the body reports it — the one fact of
+  // the body's that the shell's own dismissals (Escape, the scrim) need, since
+  // a close while money moves is refused. It clears on the outcome, success
+  // included, and by then a successful commit has closed the sheet.
+  const [inFlight, setInFlight] = useState(false);
+  const reportCommitting = (committing: boolean) => {
+    setInFlight(committing);
+    onCommittingChange(committing);
+  };
+
+  return (
+    <Sheet
+      open={open}
+      onOpenChange={(next) => {
+        if (!next && !inFlight) onOpenChange(false);
+      }}
+    >
+      {seat !== null && (
+        <SwitchClubSheetBody
+          open={open}
+          onOpenChange={onOpenChange}
+          productId={productId}
+          seat={seat}
+          onCommittingChange={reportCommitting}
+        />
+      )}
+    </Sheet>
+  );
+}
+
+/**
+ * The sheet's contents and everything they read and write, for one seat.
+ * Rendered only with a seat, so no read or write in it is ever about anything
+ * but a real one.
+ */
+function SwitchClubSheetBody({
+  open,
+  onOpenChange,
+  productId,
+  seat,
+  onCommittingChange,
+}: Omit<SwitchClubSheetProps, "seat"> & { seat: SwitchClubSeat }) {
+  const {
+    seatId,
+    participantId,
+    name: gamerName,
+    age: gamerAge,
+    isAdult: holderIsAdult,
+    mode,
+  } = seat;
   const t = useTranslations("admin.products.groupsPanel.switchClub");
   const tn = useTranslations(
     "admin.products.groupsPanel.switchClub.noSubscription",
@@ -192,35 +255,28 @@ export function SwitchClubSheet({
   const [committing, setCommitting] = useState(false);
   const [failure, setFailure] = useState<SwitchClubCommitError | null>(null);
 
-  // One request id for the life of one OPEN — not of the mount, which now
-  // outlives every open the panel makes. Every press carries it, which is what
+  // One request id for the life of one OPEN — not of the mount, which outlives
+  // every open after the first. Every press carries it, which is what
   // makes a retry after a timeout or a failed database step replay one payment
   // request rather than charge twice; going back to the list and forward again
   // is still the same open and keeps the id, a fresh open mints a new one, and
   // the route's no-op item update is the second line of defence there.
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
 
-  // The open transition does what unmounting used to: a reopened sheet is a
-  // fresh one. Two things about where this lives. It fires on the false → true
+  // The open transition does what unmounting would: a reopened sheet is a
+  // fresh one, whether it reopens on the same seat or another. Two things
+  // about where this lives. It fires on the false → true
   // edge rather than on close, because resetting on close would collapse stage
   // two back to the list underneath the sheet while its exit animation is still
   // playing. And it adjusts state *during* the render that sees the new prop,
   // React's own shape for derived-from-props state — an effect doing the same
   // would paint the stale stage for a frame first, and would be a cascading
-  // render the lint rule exists to stop.
-  //
-  // The same transition latches `hasOpened`, which is what lets the club
-  // catalogue read stay unfired until an admin actually asks for it: the sheet
-  // is in the tree from the panel's first render, and reading every consumer
-  // club on the platform for a page nobody opened a switch on is a cost with no
-  // reader. The latch never clears, so Back and forward between the stages —
-  // and the close animation — keep the data that is already in hand.
+  // render the lint rule exists to stop. The first open needs none of it: the
+  // body mounts on it, already fresh.
   const [wasOpen, setWasOpen] = useState(open);
-  const [hasOpened, setHasOpened] = useState(open);
   if (wasOpen !== open) {
     setWasOpen(open);
     if (open) {
-      setHasOpened(true);
       setRequestId(crypto.randomUUID());
       setSearch("");
       setTargetId(null);
@@ -230,27 +286,24 @@ export function SwitchClubSheet({
     }
   }
 
-  // Disabled until the first open, so `isLoading` is false while the sheet is
-  // shut and true on the frame the catalogue is first asked for — which is
-  // exactly when stage one wants its skeleton.
+  // Fired once this body exists — on the first open, never for a page nobody
+  // opened a switch on, since reading every consumer club on the platform for
+  // it is a cost with no reader — so `isLoading` is true on the frame the
+  // catalogue is first asked for, which is exactly when stage one wants its
+  // skeleton. The body stays mounted from then on, so Back and forward between
+  // the stages, and the close animation, keep the data already in hand.
   //
   // The paid switch moves between consumer clubs only, so it reads that one
   // type. The no-subscription move may land on a product of any type and any
   // price, so it reads the other three as well, unfiltered by billing — each
   // its own cached read, the same one every other per-type list of the
   // admin's shares, and each fired only once a move is actually opened.
-  const consumerClubs = useProductsByType("consumer_club", {
-    enabled: hasOpened,
-  });
+  const consumerClubs = useProductsByType("consumer_club");
   const municipalityClubs = useProductsByType("municipality_club", {
-    enabled: hasOpened && noSubscription,
+    enabled: noSubscription,
   });
-  const camps = useProductsByType("camp", {
-    enabled: hasOpened && noSubscription,
-  });
-  const events = useProductsByType("event", {
-    enabled: hasOpened && noSubscription,
-  });
+  const camps = useProductsByType("camp", { enabled: noSubscription });
+  const events = useProductsByType("event", { enabled: noSubscription });
   const products = useMemo(() => {
     if (!noSubscription) return consumerClubs.data;
     if (
@@ -278,16 +331,12 @@ export function SwitchClubSheet({
     consumerClubs.isLoading ||
     (noSubscription &&
       (municipalityClubs.isLoading || camps.isLoading || events.isLoading));
-  // Every place this gamer already holds, in every status — gated on the same
-  // latch, because it is as pointless as the catalogue read on a sheet nobody
-  // has opened. A small, indexed read of one child's rows, so the list waits
-  // for nothing: while it is in flight every row stays pressable and the
-  // route's own refusal is what stands behind them.
+  // Every place this gamer already holds, in every status. A small, indexed
+  // read of one child's rows, so the list waits for nothing: while it is in
+  // flight every row stays pressable and the route's own refusal is what
+  // stands behind them.
   const heldPlaces = usePlacesForGamers(
     useMemo(() => [participantId], [participantId]),
-    // The empty id is the panel's "no seat is being switched" placeholder, and
-    // asking the database about it would be a round trip with no subject.
-    { enabled: hasOpened && participantId !== "" },
   );
   const held = useMemo(
     () => heldProductIds(heldPlaces.data ?? []),
@@ -515,294 +564,292 @@ export function SwitchClubSheet({
   };
 
   return (
-    <Sheet open={open} onOpenChange={(next) => !next && close()}>
-      <SheetContent>
-        <SheetHeader onClose={close}>
-          <SheetTitle>{noSubscription ? tn("title") : t("title")}</SheetTitle>
-          <SheetDescription>
-            {noSubscription
-              ? tn("description", { name: gamerName })
-              : t("description", { name: gamerName })}
-          </SheetDescription>
-        </SheetHeader>
+    <SheetContent>
+      <SheetHeader onClose={close}>
+        <SheetTitle>{noSubscription ? tn("title") : t("title")}</SheetTitle>
+        <SheetDescription>
+          {noSubscription
+            ? tn("description", { name: gamerName })
+            : t("description", { name: gamerName })}
+        </SheetDescription>
+      </SheetHeader>
 
-        {targetId === null ? (
-          <div className="border-b border-border px-6 py-4">
-            <div className="relative">
-              <Search
-                aria-hidden
-                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
-              />
-              <Input
-                ref={searchRef}
-                type="search"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder={searchPlaceholder}
-                aria-label={searchPlaceholder}
-                className="pl-9"
-              />
-            </div>
-          </div>
-        ) : (
-          <div className="border-b border-border px-6 py-4">
-            <button
-              ref={backRef}
-              type="button"
-              onClick={handleBack}
-              disabled={committing}
-              className="flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
-            >
-              <ArrowLeft className="h-4 w-4" aria-hidden />
-              {t("back")}
-            </button>
-          </div>
-        )}
-
-        <SheetBody>
-          {targetId === null ? (
-            <ClubList
-              rows={rows}
-              held={held}
-              blocked={blocked}
-              loading={productsLoading}
-              empty={
-                noSubscription
-                  ? candidates.length === 0
-                    ? tn("picker.empty")
-                    : tn("picker.noMatch")
-                  : candidates.length === 0
-                    ? t("picker.empty")
-                    : t("picker.noMatch")
-              }
-              locale={uiLocale}
-              now={now}
-              locationOf={locationOf}
-              factsOf={factsOf}
-              onSelect={handleSelect}
+      {targetId === null ? (
+        <div className="border-b border-border px-6 py-4">
+          <div className="relative">
+            <Search
+              aria-hidden
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
             />
-          ) : (
-            <div className="space-y-4">
-              {target && targetStatus && (
-                <div className="rounded-lg border border-border p-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <p className="font-medium">
-                      {resolveRequiredTranslation(target.product_translations, uiLocale).name}
-                    </p>
-                    <ProductStatusChip status={targetStatus} />
-                  </div>
-                  <p
-                    className="mt-1 truncate text-xs text-muted-foreground"
-                    title={locationOf(target)}
-                  >
-                    {locationOf(target)}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    {factsOf(target)}
-                  </p>
-                </div>
-              )}
+            <Input
+              ref={searchRef}
+              type="search"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder={searchPlaceholder}
+              aria-label={searchPlaceholder}
+              className="pl-9"
+            />
+          </div>
+        </div>
+      ) : (
+        <div className="border-b border-border px-6 py-4">
+          <button
+            ref={backRef}
+            type="button"
+            onClick={handleBack}
+            disabled={committing}
+            className="flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
+          >
+            <ArrowLeft className="h-4 w-4" aria-hidden />
+            {t("back")}
+          </button>
+        </div>
+      )}
 
-              <div>
-                <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                  {t("group.label")}
+      <SheetBody>
+        {targetId === null ? (
+          <ClubList
+            rows={rows}
+            held={held}
+            blocked={blocked}
+            loading={productsLoading}
+            empty={
+              noSubscription
+                ? candidates.length === 0
+                  ? tn("picker.empty")
+                  : tn("picker.noMatch")
+                : candidates.length === 0
+                  ? t("picker.empty")
+                  : t("picker.noMatch")
+            }
+            locale={uiLocale}
+            now={now}
+            locationOf={locationOf}
+            factsOf={factsOf}
+            onSelect={handleSelect}
+          />
+        ) : (
+          <div className="space-y-4">
+            {target && targetStatus && (
+              <div className="rounded-lg border border-border p-3">
+                <div className="flex items-start justify-between gap-2">
+                  <p className="font-medium">
+                    {resolveRequiredTranslation(target.product_translations, uiLocale).name}
+                  </p>
+                  <ProductStatusChip status={targetStatus} />
+                </div>
+                <p
+                  className="mt-1 truncate text-xs text-muted-foreground"
+                  title={locationOf(target)}
+                >
+                  {locationOf(target)}
                 </p>
-                {/* A fixed box the group list scrolls inside: how many groups
-                    the target happens to run is not something the money block
-                    below should move for. */}
-                <div className="h-40 overflow-y-auto rounded-lg border border-border p-1">
-                  <ul className="space-y-1">
-                    <li>
+                <p className="text-xs text-muted-foreground">
+                  {factsOf(target)}
+                </p>
+              </div>
+            )}
+
+            <div>
+              <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                {t("group.label")}
+              </p>
+              {/* A fixed box the group list scrolls inside: how many groups
+                  the target happens to run is not something the money block
+                  below should move for. */}
+              <div className="h-40 overflow-y-auto rounded-lg border border-border p-1">
+                <ul className="space-y-1">
+                  <li>
+                    <GroupOption
+                      label={t("group.unassigned")}
+                      detail={null}
+                      selected={groupId === null}
+                      disabled={committing}
+                      onSelect={() => setGroupId(null)}
+                    />
+                  </li>
+                  {(targetGroups.data?.groups ?? []).map((group) => (
+                    <li key={group.id}>
                       <GroupOption
-                        label={t("group.unassigned")}
-                        detail={null}
-                        selected={groupId === null}
+                        label={group.name}
+                        detail={joinFacts([
+                          group.gedus.map((g) => g.first_name).join(", "),
+                          t("group.members", {
+                            count: group.members.length,
+                          }),
+                        ])}
+                        selected={groupId === group.id}
                         disabled={committing}
-                        onSelect={() => setGroupId(null)}
+                        onSelect={() => setGroupId(group.id)}
                       />
                     </li>
-                    {(targetGroups.data?.groups ?? []).map((group) => (
-                      <li key={group.id}>
-                        <GroupOption
-                          label={group.name}
-                          detail={joinFacts([
-                            group.gedus.map((g) => g.first_name).join(", "),
-                            t("group.members", {
-                              count: group.members.length,
-                            }),
-                          ])}
-                          selected={groupId === group.id}
-                          disabled={committing}
-                          onSelect={() => setGroupId(group.id)}
-                        />
-                      </li>
-                    ))}
-                  </ul>
-                </div>
+                  ))}
+                </ul>
               </div>
+            </div>
 
-              {/* The check's answer: the money, or in the no-subscription move
-                  what the family experiences. A round trip to the route fills
-                  either, so the skeleton is immediate and the box already
-                  stands at its final height — waiting for the answer and
-                  reading it happen without a pixel below moving. */}
-              {noSubscription ? (
-                // Taller than the money's box: it holds the four family lines
-                // whole in every locale at the sheet's desktop width (French,
-                // the longest, wraps two of them), so the answer is read
-                // without scrolling inside it.
-                <div className="h-48 overflow-y-auto rounded-lg border border-border p-3">
-                  <NoSubscriptionLines
-                    answered={check.data?.kind === "no_subscription"}
-                    refusals={refusals}
-                    isError={check.isError}
-                    gamerName={gamerName}
-                  />
+            {/* The check's answer: the money, or in the no-subscription move
+                what the family experiences. A round trip to the route fills
+                either, so the skeleton is immediate and the box already
+                stands at its final height — waiting for the answer and
+                reading it happen without a pixel below moving. */}
+            {noSubscription ? (
+              // Taller than the money's box: it holds the four family lines
+              // whole in every locale at the sheet's desktop width (French,
+              // the longest, wraps two of them), so the answer is read
+              // without scrolling inside it.
+              <div className="h-48 overflow-y-auto rounded-lg border border-border p-3">
+                <NoSubscriptionLines
+                  answered={check.data?.kind === "no_subscription"}
+                  refusals={refusals}
+                  isError={check.isError}
+                  gamerName={gamerName}
+                />
+              </div>
+            ) : (
+            <div className="h-36 overflow-y-auto rounded-lg border border-border p-3">
+              {check.isError ? (
+                <p className="text-sm text-muted-foreground">
+                  {t("prices.error")}
+                </p>
+              ) : refusals.length > 0 ? (
+                // Ahead of the skeleton: an answer of the other kind (the
+                // seat lost its subscription under the sheet) carries its
+                // refusal and no money, and must not read as still loading.
+                <RefusalList refusals={refusals} gamerName={gamerName} />
+              ) : subscriptionCheck === undefined ? (
+                <div className="space-y-2">
+                  <div className="h-4 w-24 animate-pulse rounded bg-lifted" />
+                  <div className="h-7 w-56 animate-pulse rounded bg-lifted" />
+                  <div className="h-4 w-full animate-pulse rounded bg-lifted" />
+                  <div className="h-4 w-3/4 animate-pulse rounded bg-lifted" />
                 </div>
               ) : (
-              <div className="h-36 overflow-y-auto rounded-lg border border-border p-3">
-                {check.isError ? (
-                  <p className="text-sm text-muted-foreground">
-                    {t("prices.error")}
-                  </p>
-                ) : refusals.length > 0 ? (
-                  // Ahead of the skeleton: an answer of the other kind (the
-                  // seat lost its subscription under the sheet) carries its
-                  // refusal and no money, and must not read as still loading.
-                  <RefusalList refusals={refusals} gamerName={gamerName} />
-                ) : subscriptionCheck === undefined ? (
-                  <div className="space-y-2">
-                    <div className="h-4 w-24 animate-pulse rounded bg-lifted" />
-                    <div className="h-7 w-56 animate-pulse rounded bg-lifted" />
-                    <div className="h-4 w-full animate-pulse rounded bg-lifted" />
-                    <div className="h-4 w-3/4 animate-pulse rounded bg-lifted" />
-                  </div>
-                ) : (
-                  <div className="space-y-2">
-                    <div className="flex items-end gap-3">
-                      <div>
-                        <p className="text-xs text-muted-foreground">
-                          {t("prices.current")}
-                        </p>
-                        <p className="text-lg font-semibold tabular-nums">
-                          {formatAmount(
-                            subscriptionCheck.currentAmountCents,
-                            subscriptionCheck.currency,
-                            uiLocale,
-                          ) ?? t("prices.unavailable")}
-                        </p>
-                      </div>
-                      <ArrowRight
-                        className="mb-1.5 h-4 w-4 shrink-0 text-muted-foreground"
-                        aria-hidden
-                      />
-                      <div>
-                        <p className="text-xs text-muted-foreground">
-                          {t("prices.target")}
-                        </p>
-                        <p className="text-lg font-semibold tabular-nums">
-                          {formatAmount(
-                            subscriptionCheck.targetAmountCents,
-                            subscriptionCheck.currency,
-                            uiLocale,
-                          ) ?? t("prices.unavailable")}
-                        </p>
-                      </div>
+                <div className="space-y-2">
+                  <div className="flex items-end gap-3">
+                    <div>
+                      <p className="text-xs text-muted-foreground">
+                        {t("prices.current")}
+                      </p>
+                      <p className="text-lg font-semibold tabular-nums">
+                        {formatAmount(
+                          subscriptionCheck.currentAmountCents,
+                          subscriptionCheck.currency,
+                          uiLocale,
+                        ) ?? t("prices.unavailable")}
+                      </p>
                     </div>
-                    <p className="text-sm text-muted-foreground">
-                      {subscriptionCheck.settlement === "nothing_paid" &&
-                      subscriptionCheck.nextChargeAt !== null
-                        ? t("prices.nothingPaid", {
-                            date: formatDate(
-                              subscriptionCheck.nextChargeAt,
-                              uiLocale,
-                              { dateStyle: "medium", timeZone },
-                            ),
-                          })
-                        : t("prices.proration")}
-                    </p>
+                    <ArrowRight
+                      className="mb-1.5 h-4 w-4 shrink-0 text-muted-foreground"
+                      aria-hidden
+                    />
+                    <div>
+                      <p className="text-xs text-muted-foreground">
+                        {t("prices.target")}
+                      </p>
+                      <p className="text-lg font-semibold tabular-nums">
+                        {formatAmount(
+                          subscriptionCheck.targetAmountCents,
+                          subscriptionCheck.currency,
+                          uiLocale,
+                        ) ?? t("prices.unavailable")}
+                      </p>
+                    </div>
                   </div>
-                )}
-              </div>
-              )}
-
-              <TargetFactLines
-                facts={facts}
-                locale={uiLocale}
-                timeZone={timeZone}
-                name={gamerName}
-                noSubscription={noSubscription}
-                subscriptionEndsAt={subscriptionCheck?.subscriptionEndsAt ?? null}
-              />
-
-              {failure && (
-                <Alert variant={retryable ? "warning" : "destructive"}>
-                  <AlertDescription>
-                    {/* Refusals win the wording: a named reason is what the
-                        admin can act on, and the "press again" line would be a
-                        lie beside one. Where the money moved anyway, the stuck
-                        line is added UNDER the reason rather than replacing it
-                        — the reason is what happened, and the money is what has
-                        to be sorted out in Stripe on top of it. */}
-                    {commitRefusals.length > 0 ? (
-                      <>
-                        {commitRefusals
-                          .map((refusal) =>
-                            t(`refusals.${REFUSAL_KEY[refusal]}`, {
-                              name: gamerName,
-                            }),
-                          )
-                          .join(" ")}
-                        {failure.stripeUpdated && (
-                          <span className="mt-2 block">
-                            {t("commit.stripeUpdatedStuck")}
-                          </span>
-                        )}
-                      </>
-                    ) : failure.stripeUpdated ? (
-                      // Money moved and no refusal to name: the outage invites
-                      // the press, and the permanent 4xx says so instead of
-                      // asking for one that cannot land.
-                      retryable ? (
-                        t("commit.stripeUpdated")
-                      ) : (
-                        t("commit.stripeUpdatedStuck")
-                      )
-                    ) : conflicted ? (
-                      tn("commitConflict")
-                    ) : noSubscription ? (
-                      tn("commitFailed")
-                    ) : (
-                      t("commit.failed")
-                    )}
-                  </AlertDescription>
-                </Alert>
+                  <p className="text-sm text-muted-foreground">
+                    {subscriptionCheck.settlement === "nothing_paid" &&
+                    subscriptionCheck.nextChargeAt !== null
+                      ? t("prices.nothingPaid", {
+                          date: formatDate(
+                            subscriptionCheck.nextChargeAt,
+                            uiLocale,
+                            { dateStyle: "medium", timeZone },
+                          ),
+                        })
+                      : t("prices.proration")}
+                  </p>
+                </div>
               )}
             </div>
-          )}
-        </SheetBody>
+            )}
 
-        <div className="flex flex-col-reverse gap-2 border-t border-border px-6 py-4 sm:flex-row sm:justify-end">
-          <Button variant="outline" onClick={close} disabled={committing}>
-            {c("cancel")}
-          </Button>
-          {/* Present from the moment the sheet opens, in both stages, so
-              nothing lands in the footer after the fact — a confirm appearing
-              on stage two would land on TOP of the mobile stack and push Cancel
-              down. It is simply dead in stage one, where no club is chosen yet.
-              The check is what enables it, and the one exception is the retry: a
-              commit that updated Stripe and then failed to move the row for no
-              stated reason leaves this live so the admin can press again with
-              the same request id. A failure that DOES name a refusal — or that
-              names a permanent reason of its own — is final, so it kills the
-              confirm however far the money got. */}
-          <Button onClick={handleConfirm} disabled={confirmDisabled}>
-            {committing && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}
-            {noSubscription ? tn("confirm") : t("confirm")}
-          </Button>
-        </div>
-      </SheetContent>
-    </Sheet>
+            <TargetFactLines
+              facts={facts}
+              locale={uiLocale}
+              timeZone={timeZone}
+              name={gamerName}
+              noSubscription={noSubscription}
+              subscriptionEndsAt={subscriptionCheck?.subscriptionEndsAt ?? null}
+            />
+
+            {failure && (
+              <Alert variant={retryable ? "warning" : "destructive"}>
+                <AlertDescription>
+                  {/* Refusals win the wording: a named reason is what the
+                      admin can act on, and the "press again" line would be a
+                      lie beside one. Where the money moved anyway, the stuck
+                      line is added UNDER the reason rather than replacing it
+                      — the reason is what happened, and the money is what has
+                      to be sorted out in Stripe on top of it. */}
+                  {commitRefusals.length > 0 ? (
+                    <>
+                      {commitRefusals
+                        .map((refusal) =>
+                          t(`refusals.${REFUSAL_KEY[refusal]}`, {
+                            name: gamerName,
+                          }),
+                        )
+                        .join(" ")}
+                      {failure.stripeUpdated && (
+                        <span className="mt-2 block">
+                          {t("commit.stripeUpdatedStuck")}
+                        </span>
+                      )}
+                    </>
+                  ) : failure.stripeUpdated ? (
+                    // Money moved and no refusal to name: the outage invites
+                    // the press, and the permanent 4xx says so instead of
+                    // asking for one that cannot land.
+                    retryable ? (
+                      t("commit.stripeUpdated")
+                    ) : (
+                      t("commit.stripeUpdatedStuck")
+                    )
+                  ) : conflicted ? (
+                    tn("commitConflict")
+                  ) : noSubscription ? (
+                    tn("commitFailed")
+                  ) : (
+                    t("commit.failed")
+                  )}
+                </AlertDescription>
+              </Alert>
+            )}
+          </div>
+        )}
+      </SheetBody>
+
+      <div className="flex flex-col-reverse gap-2 border-t border-border px-6 py-4 sm:flex-row sm:justify-end">
+        <Button variant="outline" onClick={close} disabled={committing}>
+          {c("cancel")}
+        </Button>
+        {/* Present from the moment the sheet opens, in both stages, so
+            nothing lands in the footer after the fact — a confirm appearing
+            on stage two would land on TOP of the mobile stack and push Cancel
+            down. It is simply dead in stage one, where no club is chosen yet.
+            The check is what enables it, and the one exception is the retry: a
+            commit that updated Stripe and then failed to move the row for no
+            stated reason leaves this live so the admin can press again with
+            the same request id. A failure that DOES name a refusal — or that
+            names a permanent reason of its own — is final, so it kills the
+            confirm however far the money got. */}
+        <Button onClick={handleConfirm} disabled={confirmDisabled}>
+          {committing && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}
+          {noSubscription ? tn("confirm") : t("confirm")}
+        </Button>
+      </div>
+    </SheetContent>
   );
 }
 

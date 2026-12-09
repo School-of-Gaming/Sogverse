@@ -43,6 +43,7 @@ const member: DragSubject = {
   seatId: "seat-1",
   currentGroupId: "group-1",
   hasLiveSubscription: false,
+  row: groupSeat("seat-1"),
 };
 
 const waitlisted: DragSubject = {

@@ -127,26 +127,23 @@ vi.mock("@/components/admin/products/groups/waitlist-card", () => ({
 // the platform's whole club catalogue and talks to Stripe through the check
 // route, none of which the panel knows anything about. The stub renders
 // whatever it is handed, open or not — the sheet is always mounted, so "opened"
-// is a prop here rather than a mount.
+// is a prop here rather than a mount. What the sheet does with the seat once it
+// has one is `switch-club-sheet-seat.test.tsx`'s.
 vi.mock("@/components/admin/products/groups/switch-club-sheet", () => ({
   SwitchClubSheet: ({
     open,
-    seatId,
-    mode,
-    holderIsAdult,
+    seat,
   }: {
     open: boolean;
-    seatId: string;
-    mode: string;
-    holderIsAdult: boolean;
+    seat: { seatId: string; mode: string; isAdult: boolean } | null;
   }) => (
     <div
       data-testid="switch-club-sheet"
       data-open={String(open)}
-      data-mode={mode}
-      data-adult={String(holderIsAdult)}
+      data-mode={seat?.mode}
+      data-adult={seat === null ? undefined : String(seat.isAdult)}
     >
-      {seatId}
+      {seat?.seatId}
     </div>
   ),
 }));
@@ -429,9 +426,11 @@ describe("GroupsPanel — a subscribed member, and the switch sheet at rest", ()
     // enter nor its exit animation.
     renderPanel("consumer_club", "paid");
 
-    expect(
-      screen.getByTestId("switch-club-sheet").dataset.open,
-    ).toBe("false");
+    const sheet = screen.getByTestId("switch-club-sheet");
+    expect(sheet.dataset.open).toBe("false");
+    // And about no seat at all — never a stand-in for one.
+    expect(sheet.dataset.mode).toBeUndefined();
+    expect(sheet.textContent).toBe("");
   });
 });
 
