@@ -35,6 +35,8 @@
  *     line — "Upcoming sessions · fi · phone". This is what a reader is sent:
  *     each file on its own, with its caption.
  *   - `index.html`: the same captures in a column, captioned, for reading back.
+ *   - `NN-…--failed.png` beside a capture whose step or focus failed: the
+ *     viewport as it stood at the failure, its path printed under the ✗.
  *   - With `--composite` only: `NN-<group>.jpg`, one sheet per group for Slack.
  *   - With `--before-after <a> <b>`: each capture is shot on both servers and
  *     the pair is joined side by side into the one PNG, under a strip labelled
@@ -80,6 +82,8 @@
  * same control in every locale. Every target is checked for shape and every
  * message read before a browser starts; at run time a target must match
  * exactly one visible element, and none or several fails the shot by name.
+ * Content inside an `inert` subtree is not visible: a closed sheet stays
+ * mounted, inert, so wait for a sheet by its title heading.
  *
  * **Steps** run in order once the page is ready (after `waitFor` and the
  * banner): `{ click: target }`, `{ press: "Escape", on?: target }` (`on` is
@@ -770,6 +774,23 @@ function locatorOf(page, target) {
 }
 
 /**
+ * What a target matches that a person could see and use: visible, and outside
+ * any `inert` subtree.
+ *
+ * Playwright's own visibility is a non-empty box that is not hidden by style,
+ * and it ignores `inert` — so an overlay that stays mounted while closed, made
+ * inert and slid off-screen (the app's sheets), counts as visible the whole
+ * time, and a wait for its title passes before anything has opened. Inert is
+ * the page's own statement that nobody can perceive or reach that content, so
+ * it is what the tool honours.
+ */
+function perceivable(page, target) {
+  return locatorOf(page, target)
+    .filter({ visible: true })
+    .and(page.locator(":not([inert], [inert] *)"));
+}
+
+/**
  * The one visible element a target names, waiting for it to appear.
  *
  * **Exactly one, never the first of several.** A target that matches two
@@ -779,7 +800,7 @@ function locatorOf(page, target) {
  * names the count, the same as none.
  */
 async function resolveOne(page, target, what, timeout = TARGET_TIMEOUT) {
-  const visible = locatorOf(page, target).filter({ visible: true });
+  const visible = perceivable(page, target);
   const deadline = Date.now() + timeout;
   let count = await visible.count();
   while (count === 0 && Date.now() < deadline) {
@@ -797,7 +818,7 @@ async function resolveOne(page, target, what, timeout = TARGET_TIMEOUT) {
 
 /** Wait until a target matches no visible element. */
 async function resolveNone(page, target, what, timeout = TARGET_TIMEOUT) {
-  const visible = locatorOf(page, target).filter({ visible: true });
+  const visible = perceivable(page, target);
   const deadline = Date.now() + timeout;
   while ((await visible.count()) > 0) {
     if (Date.now() > deadline) {
@@ -1015,6 +1036,25 @@ function assertLanded(page, shot, base) {
   if (bounced) throw new Error(`${shot.viewer?.key ?? "signed out"}: ${bounced}`);
 }
 
+/**
+ * The viewport as it stood when a step or the focus failed, saved beside where
+ * the shot would have gone as `…--failed.png`: what the page showed is usually
+ * the whole diagnosis (the wrong page, a sheet that never opened, a filter
+ * hiding the row), and it is gone once the next shot navigates. The error
+ * carries the path so the run can print it under the ✗.
+ */
+async function withFailureShot(page, error, dest) {
+  const failedPath = dest.replace(/\.png$/, "--failed.png");
+  try {
+    await page.screenshot({ path: failedPath });
+    error.failureShot = failedPath;
+  } catch {
+    // The page itself is gone (a crashed tab, a closed context): the error
+    // that got here is still the one to report.
+  }
+  return error;
+}
+
 async function shoot(page, shot, base, dest) {
   // Belt and braces on the language. The `/{locale}/` prefix is the authority,
   // but next-intl reads the `locale` cookie ahead of `Accept-Language`, and the
@@ -1044,15 +1084,19 @@ async function shoot(page, shot, base, dest) {
 
   if (shot.banner) await answerBanner(page, shot);
 
-  if (shot.steps.length > 0) {
-    await runSteps(page, shot);
-    // A step that followed a link can be bounced to a gate just as a goto can.
-    assertLanded(page, shot, base);
-    await page.waitForLoadState("networkidle").catch(() => {});
-    await settle(page);
+  let focus = null;
+  try {
+    if (shot.steps.length > 0) {
+      await runSteps(page, shot);
+      // A step that followed a link can be bounced to a gate just as a goto can.
+      assertLanded(page, shot, base);
+      await page.waitForLoadState("networkidle").catch(() => {});
+      await settle(page);
+    }
+    if (shot.focus) focus = await focusOn(page, shot);
+  } catch (error) {
+    throw await withFailureShot(page, error, dest);
   }
-
-  const focus = shot.focus ? await focusOn(page, shot) : null;
 
   if (shot.capture === "page") await revealLazyContent(page);
   else await imagesLoaded(page);
@@ -1856,6 +1900,8 @@ async function run({ preset, presetName, origins, locales, viewports, only, comp
         error: String(error.message ?? error).split("\n")[0].slice(0, 300),
       });
       console.error(`  ✗ ${shot.file} — ${String(error.message ?? error).split("\n")[0]}`);
+      const failureShot = error.failureShot ?? error.cause?.failureShot;
+      if (failureShot) console.error(`    the page as it stood: ${failureShot}`);
     }
   }
 
@@ -1930,7 +1976,8 @@ function standInPage(locale, variant) {
   header { position: sticky; top: 0; z-index: 10; height: 64px; display: flex; align-items: center; padding: 0 16px; background: ${accent}; }
   main { padding: 16px; }
   #target { border-top: 4px solid #f5c518; padding-top: 8px; }
-  dialog { width: 280px; height: 200px; padding: 0; border: 0; background: #ff00aa; color: #000; }
+  #sheet { position: fixed; z-index: 20; inset: 0; margin: auto; width: 280px; height: 200px; background: #ff00aa; color: #000; translate: 0 120vh; }
+  #sheet.open { translate: none; }
   #consent { position: fixed; left: 0; right: 0; bottom: 0; padding: 16px; background: #333; }
 </style></head><body>
 <header><strong>Stand-in · ${variant}</strong></header>
@@ -1944,7 +1991,7 @@ function standInPage(locale, variant) {
   <section id="target"><h2>${esc(sessions)}</h2>${filler(4)}</section>
   ${filler(40)}
 </main>
-<dialog id="sheet"><h2 style="margin:12px">Sheet</h2></dialog>
+<div id="sheet" inert><h2 style="margin:12px">Sheet title</h2></div>
 <section id="consent" aria-labelledby="consent-heading">
   <h2 id="consent-heading">${esc(heading)}</h2>
   <button type="button" id="reject">${esc(rejectAll)}</button>
@@ -1954,13 +2001,18 @@ function standInPage(locale, variant) {
   // no React to put it there.
   document.getElementById("reject")["__reactFiber$selftest"] = true;
   document.getElementById("reject").onclick = () => document.getElementById("consent").remove();
-  document.getElementById("open").onclick = () => {
+  // Like the app's sheets: mounted while closed, inert and off-screen, so its
+  // title is in the page all along, and opened a beat after the click, as a
+  // state update is. A wait for the title that counted inert content would
+  // pass at once and photograph the sheet still closed.
+  document.getElementById("open").onclick = () => setTimeout(() => {
     const sheet = document.getElementById("sheet");
-    sheet.showModal();
+    sheet.inert = false;
+    sheet.classList.add("open");
     // Script-driven motion, which the CSS suppression cannot reach: what the
     // settle after the last step has to wait out.
     sheet.animate([{ transform: "translateY(120vh)" }, { transform: "none" }], { duration: 700, easing: "ease-out" });
-  };
+  }, 400);
   document.getElementById("delete").onclick = () => { document.title = "deleted"; };
   document.getElementById("form").onsubmit = (event) => {
     event.preventDefault();
@@ -2007,7 +2059,7 @@ const SELFTEST_PRESET = {
           locales: ["en"],
           steps: [
             { click: { role: "button", name: "Open sheet" } },
-            { waitFor: { role: "dialog" } },
+            { waitFor: { role: "heading", name: "Sheet title" } },
           ],
         },
         {
@@ -2137,7 +2189,17 @@ async function selftest(dir) {
     // The output: run-ordered PNGs, the index in the same order, composites
     // only when asked.
     const files = readdirSync(main.out);
-    const pngs = files.filter((f) => f.endsWith(".png")).sort();
+    const failureShots = files.filter((f) => f.endsWith("--failed.png"));
+    const pngs = files.filter((f) => f.endsWith(".png") && !failureShots.includes(f)).sort();
+    // A step that failed left the page as it stood beside it, and only those.
+    const failedFiles = main.results
+      .filter((r) => r.state === "failed")
+      .map((r) => r.file.replace(/\.png$/, "--failed.png"))
+      .sort();
+    check(
+      JSON.stringify(failureShots.sort()) === JSON.stringify(failedFiles),
+      `failure captures ${failureShots.join(", ") || "none"}, expected ${failedFiles.join(", ")}`,
+    );
     const index = JSON.parse(readFileSync(path.join(main.out, "index.json"), "utf8"));
     check(
       JSON.stringify(index.map((e) => e.file)) === JSON.stringify(pngs),

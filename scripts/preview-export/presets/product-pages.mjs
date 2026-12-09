@@ -75,9 +75,12 @@ const preset = {
                 name: { message: "admin.products.groupsPanel.unassigned.addParticipant" },
               },
             },
+            // The sheet's title, not a dialog: a sheet is a panel with no
+            // dialog role. It stays mounted while closed, inert, so its title
+            // only counts once the sheet is open.
             {
               waitFor: {
-                role: "dialog",
+                role: "heading",
                 name: { message: "admin.products.participantPicker.title" },
               },
             },

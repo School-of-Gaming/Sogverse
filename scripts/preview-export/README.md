@@ -129,6 +129,10 @@ a browser starts**, and a malformed target or a missing key is refused naming th
 entry. At run time **a target must match exactly one visible element**: none, or
 several, fails the shot by name. The first of several would be a guess that
 photographs or clicks the wrong thing the day a page gains a second match.
+Anything inside an `inert` subtree does not count as visible: the app keeps a
+closed sheet mounted, inert and off-screen, and Playwright alone would call its
+title visible before the sheet had opened. A sheet has no `dialog` role, so wait
+for one by its title heading.
 
 ### Steps
 
@@ -146,6 +150,11 @@ document's animations to finish (`document.getAnimations()`, capped at five
 seconds), so a sheet is photographed fully slid in rather than halfway. CSS
 transitions are already suppressed in every shot; this catches motion driven
 from script.
+
+When a step or the `focus` fails, the viewport as it stood is saved beside the
+shot as `NN-…--failed.png` and its path printed under the ✗. The page at the
+moment of failure (the wrong page, a sheet that never opened, a filter hiding
+the row) is usually the whole diagnosis.
 
 ### The write guard: steps never change data
 

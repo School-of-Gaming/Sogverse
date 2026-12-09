@@ -76,6 +76,9 @@ one-off list goes through `--pages <path>` instead. What is easy to get wrong:
   `product-pages` does.
 - **Name targets by message key** (`{ role: "button", name: { message: "ns.key" } }`)
   so one entry works in every locale. A target must match exactly one visible element.
+- **Wait for a sheet by its title heading, not `role: "dialog"`.** The app's sheets have
+  no dialog role, and they stay mounted while closed; the tool treats inert content as
+  not visible, so the title only matches once the sheet is open.
 - **Steps never change data.** A click on a submit button or a control named Save,
   Delete, Pay, Cancel and the like is refused, because the run is signed in as real
   accounts on a real database. `allowWrite: true` on one step licenses that one click,
@@ -87,7 +90,9 @@ one-off list goes through `--pages <path>` instead. What is easy to get wrong:
   per server.
 - The summary ends `N captured · 0 failed`; a failed capture is listed with its reason
   (a target matching none or several, a refused write, a bounce to the login or PIN gate)
-  and the run exits non-zero.
+  and the run exits non-zero. A step or focus failure also saves the page as it stood,
+  `…--failed.png`, printed under the ✗: open it first, because it usually shows the cause
+  (a sheet that never opened, the wrong page, a filter hiding the row).
 - Open the PNGs with the Read tool before sending them, and check that each shows what
   its caption says: the focused section just under the header, the sheet fully open, the
   right language, the right viewer (a parent's dashboard has the children's sections, a
