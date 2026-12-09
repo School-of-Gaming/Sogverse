@@ -81,6 +81,7 @@ export const DB_PLACEMENT_READERS: Record<string, PlacementRead> = {
   "function:group_placements_during": { kind: "at-session", why: "the one register rule: placed in the group at some point during the session" },
   "function:klaviyo_attendance_marked": { kind: "at-session", why: "an attendance mark is attributed to the seat on the session's register, whatever became of it since" },
   "function:record_attendance": { kind: "at-session", why: "a mark is accepted for a participant on the session's register: one who has moved since still attended" },
+  "function:was_seated_at_a_session": { kind: "at-session", why: "an enrollment's card outlives its seats only when a placement of one was on the register of a session that has started and ran" },
 
   // --- history -------------------------------------------------------------
   "function:get_my_family_product_feed": { kind: "history", why: "an enrollment's page shows the group of its latest placement, ended or not" },

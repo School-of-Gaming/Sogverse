@@ -175,6 +175,11 @@ import { callServiceRoleRpcRaw, dbNow, dbTime } from "./helpers";
  *   6f3-6f4        enrollments-rls.test.ts (its two groups, one on each of
  *                  5b6 and 5b7)
  *   6f5            seat-filters.test.ts
+ *   6f7-6fc        enrollment-seated-at-a-session.test.ts (6f7 a club ten days
+ *                  into its run, 6f9 one starting the day after tomorrow and
+ *                  6fb one whose session is under way, with their groups 6f8,
+ *                  6fa and 6fc: no single product holds sessions past, ahead
+ *                  and running at once)
  *   6ee            marketing-consents.test.ts's must-NOT-exist product id,
  *                  backing the case that the ask-set writer refuses an unknown
  *                  product even on a call that clears. Declared here for the

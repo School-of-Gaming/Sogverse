@@ -50,6 +50,7 @@ describe("purchaser dashboard: product join shapes on an ended term", () => {
   let customerClient: SupabaseClient<Database>;
   let heldEnrollmentId: string;
   let endedEnrollmentId: string;
+  let neverSeatedEnrollmentId: string;
 
   beforeAll(async () => {
     admin = createAdminTestClient();
@@ -72,9 +73,21 @@ describe("purchaser dashboard: product join shapes on an ended term", () => {
       seatCount: 10,
       slots: [{ weekday: 1, startTime: "10:00" }],
     });
-    for (const id of [CLOSED_WAITLISTED_PRODUCT, ENDED_SEAT_PRODUCT]) {
-      await createTestProduct({ id, endDate: CLOSED_END, seatCount: 10 });
-    }
+    await createTestProduct({ id: CLOSED_WAITLISTED_PRODUCT, endDate: CLOSED_END, seatCount: 10 });
+    // A month of weekly sessions, so a seat placed through it was seated at
+    // some.
+    await createTestProduct({
+      id: ENDED_SEAT_PRODUCT,
+      startDate: "2020-01-01",
+      endDate: CLOSED_END,
+      seatCount: 10,
+    });
+    const group = await admin
+      .from("product_groups")
+      .insert({ product_id: ENDED_SEAT_PRODUCT, name: "Ended seats" })
+      .select("id")
+      .single();
+    if (group.error) throw group.error;
 
     // CUSTOMER's places, one of each kind the rail renders, written as
     // fixture rather than through the signup RPCs.
@@ -88,15 +101,29 @@ describe("purchaser dashboard: product join shapes on an ended term", () => {
       waitlistedAt: "2020-01-01T00:00:00Z",
     });
 
-    // A seat held and then ended through the one writer, as the Stripe
-    // deletion or an admin removal ends one.
-    const endedSeat = await seatFixture(admin, { productId: ENDED_SEAT_PRODUCT, ...family });
-    endedEnrollmentId = endedSeat.enrollmentId;
-    const ended = await admin.rpc("end_seat", {
-      p_seat_id: endedSeat.seatId,
-      p_cause: "admin_removed",
+    // Seats held and then ended through the one writer, as the Stripe
+    // deletion or an admin removal ends one: GAMER's placed through the
+    // month's sessions, GAMER_2's never placed.
+    const endedSeat = await seatFixture(admin, {
+      productId: ENDED_SEAT_PRODUCT,
+      ...family,
+      groupId: group.data.id,
+      startedAt: "2020-01-01T00:00:00Z",
     });
-    if (ended.error) throw ended.error;
+    endedEnrollmentId = endedSeat.enrollmentId;
+    const neverSeated = await seatFixture(admin, {
+      productId: ENDED_SEAT_PRODUCT,
+      participantId: TEST_IDS.GAMER_2,
+      customerId: TEST_IDS.CUSTOMER,
+    });
+    neverSeatedEnrollmentId = neverSeated.enrollmentId;
+    for (const seatId of [endedSeat.seatId, neverSeated.seatId]) {
+      const ended = await admin.rpc("end_seat", {
+        p_seat_id: seatId,
+        p_cause: "admin_removed",
+      });
+      if (ended.error) throw ended.error;
+    }
 
     const trans = await admin.from("product_translations").insert({
       product_id: CLOSED_SEAT_PRODUCT,
@@ -183,20 +210,22 @@ describe("purchaser dashboard: product join shapes on an ended term", () => {
     expect(row?.product_translations.length).toBeGreaterThan(0);
   });
 
-  it("the dashboard read keeps an ended enrollment, marked ended, beside the held one", async () => {
+  it("the dashboard read keeps an ended enrollment seated at a session, marked ended, beside the held one", async () => {
     // The family dashboards draw an enrollment whose seats have all ended as a
-    // finished card, so the read behind them has to return it — and say when
-    // it ended.
+    // finished card when its participant was seated at a session, so the read
+    // behind them has to return it — and say when it ended. One never seated
+    // has no card.
     const rows = await new EnrollmentsService(customerClient).getMyEnrollments("customer");
-    const byProduct = new Map(rows.map((row) => [row.product.id, row]));
+    const byEnrollment = new Map(rows.map((row) => [row.enrollmentId, row]));
 
-    expect(byProduct.get(CLOSED_SEAT_PRODUCT)?.enrollmentId).toBe(heldEnrollmentId);
-    expect(byProduct.get(CLOSED_SEAT_PRODUCT)?.endedAt).toBeNull();
-    const ended = byProduct.get(ENDED_SEAT_PRODUCT);
-    expect(ended?.enrollmentId).toBe(endedEnrollmentId);
+    expect(byEnrollment.get(heldEnrollmentId)?.product.id).toBe(CLOSED_SEAT_PRODUCT);
+    expect(byEnrollment.get(heldEnrollmentId)?.endedAt).toBeNull();
+    const ended = byEnrollment.get(endedEnrollmentId);
+    expect(ended?.product.id).toBe(ENDED_SEAT_PRODUCT);
     expect(ended?.liveSeatId).toBeNull();
     expect(ended?.endedAt).toBeInstanceOf(Date);
+    expect(byEnrollment.has(neverSeatedEnrollmentId)).toBe(false);
     // A waitlist place is the other read's, never this one's.
-    expect(byProduct.has(CLOSED_WAITLISTED_PRODUCT)).toBe(false);
+    expect(rows.some((row) => row.product.id === CLOSED_WAITLISTED_PRODUCT)).toBe(false);
   });
 });

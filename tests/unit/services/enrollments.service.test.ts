@@ -211,10 +211,12 @@ describe("EnrollmentsService.getMyEnrollments", () => {
     id: string,
     participantFirstName: string,
     seats: unknown[] = [liveSeat(`seat-${id}`)],
+    wasSeatedAtASession = false,
   ) {
     return {
       id,
       participant_id: `gamer-${id}`,
+      was_seated_at_a_session: wasSeatedAtASession,
       product: {
         id: "prod-1",
         product_type: "consumer_club",
@@ -352,26 +354,31 @@ describe("EnrollmentsService.getMyEnrollments", () => {
     });
   });
 
-  it("draws a finished enrollment from its last seat, keeping the group that seat ended in", async () => {
-    mockBackend(
+  /** An enrollment whose one seat, placed in `group-1`, ended in March. */
+  function finishedRow(id: string, firstName: string, wasSeatedAtASession: boolean) {
+    return rawRow(
+      id,
+      firstName,
       [
-        rawRow("e1", "Alex", [
-          {
-            ...liveSeat("seat-1"),
-            ended_at: "2026-03-01T10:00:00Z",
-            is_held: false,
-            seat_placements: [
-              {
-                group_id: "group-1",
-                started_at: "2026-01-05T10:00:00Z",
-                ended_at: "2026-03-01T10:00:00Z",
-              },
-            ],
-          },
-        ]),
+        {
+          ...liveSeat(`seat-${id}`),
+          ended_at: "2026-03-01T10:00:00Z",
+          is_held: false,
+          seat_placements: [
+            {
+              group_id: "group-1",
+              started_at: "2026-01-05T10:00:00Z",
+              ended_at: "2026-03-01T10:00:00Z",
+            },
+          ],
+        },
       ],
-      { rows: [] },
+      wasSeatedAtASession,
     );
+  }
+
+  it("draws a finished enrollment from its last seat, keeping the group that seat ended in", async () => {
+    mockBackend([finishedRow("e1", "Alex", true)], { rows: [] });
 
     const [row] = await service.getMyEnrollments("customer");
 
@@ -380,6 +387,44 @@ describe("EnrollmentsService.getMyEnrollments", () => {
       groupId: "group-1",
       endedAt: new Date("2026-03-01T10:00:00Z"),
     });
+  });
+
+  it("selects whether each enrollment was seated at a session, the database's answer", async () => {
+    mockBackend([], { rows: [] });
+
+    await service.getMyEnrollments("customer");
+
+    const enrollmentsUrl = fetchMock.mock.calls
+      .map(([input]) => requestedUrl(input))
+      .find((u) => u.pathname === "/rest/v1/enrollments");
+    expect(enrollmentsUrl?.searchParams.get("select")).toMatch(/\bwas_seated_at_a_session\b/);
+  });
+
+  it("keeps a card that holds no seat only when its participant was seated at a session", async () => {
+    // Demoted after sitting sessions, and given up before the first one.
+    mockBackend([finishedRow("e1", "Alex", true), finishedRow("e2", "Bobby", false)], {
+      rows: [],
+    });
+
+    const result = await service.getMyEnrollments("customer");
+
+    expect(result.map((row) => row.enrollmentId)).toEqual(["e1"]);
+  });
+
+  it("keeps a card while its seat holds its place, before any session has been sat", async () => {
+    mockBackend([rawRow("e1", "Alex", undefined, false)], { rows: [] });
+
+    const result = await service.getMyEnrollments("gamer");
+
+    expect(result.map((row) => row.enrollmentId)).toEqual(["e1"]);
+    expect(result[0].liveSeatId).toBe("seat-e1");
+  });
+
+  it("refuses a read that answered nothing about a card holding no seat", async () => {
+    const row = { ...finishedRow("e1", "Alex", true), was_seated_at_a_session: null };
+    mockBackend([row], { rows: [] });
+
+    await expect(service.getMyEnrollments("customer")).rejects.toThrow();
   });
 
   it("leaves a live seat nobody has placed unassigned", async () => {

@@ -555,7 +555,11 @@ means now, a session, or the history.**
 - An **enrollment** is one participant on one product, ever: what a family's My SOG card
   and the family product page are about. Leaving and rejoining adds a seat to the same
   enrollment, never a second one. Whether it is live is derived from its seats, never
-  stored.
+  stored. Its card shows while it holds a seat, and once it holds none only if its
+  participant was seated at a session: the computed field `was_seated_at_a_session`, true
+  when a placement of one of its seats is on the register of a session that has started
+  and was not cancelled or a holiday — so a place given up, removed or demoted before its
+  first session leaves no card.
 - A **seat** is a period within an enrollment, and who pays for it is on the seat. A seat
   never changes product: a club switch or a move ends it and starts one on the target
   product's enrollment. Its subscription, payments and leaving feedback name the seat.
@@ -596,8 +600,9 @@ policy in `schema/`, or a read under `src/` — is classified in
 `tests/helpers/seat-reader-registry.ts` or `tests/helpers/placement-reader-registry.ts` by
 what it means (now, at a session, the history, one row by id, or a writer), and a unit test
 fails on one that is missing, on an entry whose read is gone, and on a now or at-session
-read that does not carry its class's mark: a call to its helper, or in TypeScript for now,
-the computed field selected or filtered on.
+read that does not carry its class's mark: a call to its helper, or in TypeScript the
+computed field selected or filtered on — `is_live` or `is_held` for now,
+`was_seated_at_a_session` for at a session.
 
 **Who deletes what.** A seat is deleted only by erasure, `erase_enrollments()`, which takes
 the enrollment and everything under it; a trigger refuses any other deletion, the cascade

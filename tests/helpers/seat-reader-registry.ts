@@ -33,7 +33,9 @@
  *   `group_placements_document(` (every placement with its bounds, which the
  *   session document places through the rule's TypeScript twin) or another
  *   at-session function; in TypeScript, `sessionRegister(` or
- *   `isPlacedDuringSession(` after the read.
+ *   `isPlacedDuringSession(` after the read, or the query selecting or
+ *   filtering on a computed field that is an at-session function of either
+ *   registry — the database's answer, as for `now`.
  * - `history`: deliberately every period, ended ones included; the reason says
  *   why that is the meaning wanted. No mark.
  * - `writer`: starts, ends or guards periods; what it touches is decided by the
@@ -79,6 +81,7 @@ export const DB_SEAT_READERS: Record<string, SeatRead> = {
   "function:group_placements_document": { kind: "at-session", why: "every placement a group has had with its bounds, for the session document to place each session's register by the overlap rule; a live-only read would rewrite past registers with today's roster" },
   "function:group_placements_during": { kind: "at-session", why: "the one register rule: placed in the group at some point during the session" },
   "function:klaviyo_attendance_marked": { kind: "at-session", why: "an attendance mark is attributed to the seat on the session's register, so a gamer who has since left or moved is still the one marked" },
+  "function:was_seated_at_a_session": { kind: "at-session", why: "whether a seat of the enrollment was on the register of a session that has started and ran: a family's card outlives its seats only then" },
 
   // --- history -------------------------------------------------------------
   "function:enqueue_klaviyo_parents_of_location": { kind: "history", why: "an over-wide fan-out: re-snapshotting a family whose seat ended costs one profile sync and changes nothing" },
@@ -165,7 +168,7 @@ export const TS_SEAT_READERS: Record<string, readonly TsSeatRead[]> = {
     { in: "getConfirmationByCheckoutSession", kind: "by-id", why: "the seat the booking started, which reads as seat_gone unless it holds its place (is_held)" },
     { in: "buildGamerEnrollmentsQuery", kind: "history", why: "the admin user page lists every product a gamer was ever enrolled on" },
     { in: "buildGamerEnrollmentsQuery", kind: "history", why: "every seat of those enrollments, so the page shows each period" },
-    { in: "buildMyEnrollmentsQuery", kind: "history", why: "My SOG shows one card per enrollment and a card never leaves; an ended one draws as finished" },
+    { in: "buildMyEnrollmentsQuery", kind: "at-session", why: "My SOG shows one card per enrollment while its seat holds its place (is_held), and once it holds none only if its participant was on a session's register (was_seated_at_a_session); an ended one draws as finished" },
     { in: "buildMyEnrollmentsQuery", kind: "history", why: "every seat of the enrollment, from which the card's current or last seat is picked" },
     { in: "buildMyEnrollmentsQuery", kind: "history", why: "each seat's subscription, for the cancel dialog's payment split, whatever its state" },
   ],

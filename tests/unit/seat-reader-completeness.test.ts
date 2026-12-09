@@ -72,10 +72,13 @@ const TS_MARKS: Partial<Record<SeatReadKind, (read: TsRead) => string | undefine
     /\bis_(?:live|held)\b/.test(read.query)
       ? undefined
       : "neither selects nor filters on the seat's `is_live` or `is_held`",
+  // The register's TypeScript twin after the read, or a computed field the
+  // database answers by the register, selected or filtered on in the query.
   "at-session": (read) =>
-    /\b(?:sessionRegister|isPlacedDuringSession)\(/.test(read.after)
+    /\b(?:sessionRegister|isPlacedDuringSession)\(/.test(read.after) ||
+    (read.query.match(/\b\w+\b/g) ?? []).some((name) => functionsOf("at-session").includes(name))
       ? undefined
-      : "asks neither `sessionRegister` nor `isPlacedDuringSession`",
+      : "asks neither `sessionRegister` nor `isPlacedDuringSession`, nor selects an at-session computed field",
 };
 
 describe("seat readers", () => {

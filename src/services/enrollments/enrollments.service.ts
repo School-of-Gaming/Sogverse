@@ -74,10 +74,11 @@ export interface ProductSiteName {
  * run has ended) and the timezone those are stated in.
  *
  * An enrollment is one participant on one product, ever: leaving and rejoining
- * adds a seat to it, never a second card. Its card never leaves My SOG — an
- * enrollment whose seats have all ended comes back with `endedAt` set and
- * renders as a finished card that opens its page up to the end. A place in a
- * waitlist is not an enrollment and is read by `getMyWaitlistEntries`.
+ * adds a seat to it, never a second card. Its card shows while it holds a
+ * seat; once its seats have all ended it stays only if its participant was
+ * seated at a session, and comes back with `endedAt` set as a finished card
+ * that opens its page up to the end. A place in a waitlist is not an
+ * enrollment and is read by `getMyWaitlistEntries`.
  *
  * Everything seat-shaped below is about the enrollment's **current seat**: the
  * one it holds now, or, when it holds none, the last one it held.
@@ -188,8 +189,9 @@ export interface MyEnrollmentRow {
   /**
    * When the enrollment's last seat ended, `null` while it holds a seat.
    *
-   * A finished enrollment stays on the family's dashboard as a finished card,
-   * exactly like a seat on a product whose dates have passed: no next session,
+   * A finished enrollment — returned only once its participant was seated at a
+   * session — draws on the family's dashboard as a finished card, exactly like
+   * a seat on a product whose dates have passed: no next session,
    * no Join, and a link to its page, whose feed the database bounds at the end.
    */
   endedAt: Date | null;
@@ -617,9 +619,11 @@ export class EnrollmentsService {
    * bits the family dashboards need: per-product weekly slots, start/end-date
    * bounds and timezone, and each enrollment's seats with their placements.
    *
-   * Every enrollment is returned, live and finished alike: an enrollment whose
-   * seats have all ended is the family's history, shown as a finished card,
-   * and never cleared. A live seat with no live placement is returned too: the
+   * An enrollment is returned while it holds a seat, and once its seats have
+   * all ended only if its participant was seated at a session
+   * (`was_seated_at_a_session`): then it is the family's history, shown as a
+   * finished card. One given up or removed before its first session is not
+   * returned at all. A live seat with no live placement is returned too: the
    * schedule lives on the *product* (`schedule_slots`), not the group, so an
    * unplaced gamer's sessions are identical to a placed one's — the only
    * difference is there's no voice room to join yet. The adapter keys off
@@ -715,6 +719,7 @@ export class EnrollmentsService {
       // `seats!inner` and the composite foreign key leave no enrollment
       // without a seat; the customer filter keeps those with one they pay for.
       if (seat === null) return [];
+      if (!showsOnMySog(row, seat)) return [];
       return [
         toMyEnrollmentRow(row, seat, {
           paymentProblem: problemIds.has(row.id),
@@ -1241,6 +1246,7 @@ function buildMyEnrollmentsQuery(supabase: AppSupabaseClient) {
     `
       id,
       participant_id,
+      was_seated_at_a_session,
       product:products!inner(
         id, product_type, topic, timezone, start_date, end_date, delivery_mode,
         voice_room_mode, external_voice_url,
@@ -1314,6 +1320,17 @@ function buildMyWaitlistQuery(
 }
 
 type RawMyWaitlistRow = QueryData<ReturnType<typeof buildMyWaitlistQuery>>[number];
+
+/**
+ * Whether an enrollment has a card on My SOG: while its current seat holds its
+ * place, and once it holds none only if its participant was seated at a
+ * session — on the register of one that has started and was not cancelled.
+ * A place given up or removed before its first session leaves no card. Both
+ * halves are the database's answers, so no clock here decides either.
+ */
+function showsOnMySog(row: RawMyEnrollmentRow, seat: RawMySeat): boolean {
+  return seatAnswer(seat.is_held) || seatAnswer(row.was_seated_at_a_session);
+}
 
 function toMyEnrollmentRow(
   row: RawMyEnrollmentRow,

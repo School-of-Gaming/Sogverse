@@ -665,6 +665,7 @@ export type Database = {
           id: string
           participant_id: string
           product_id: string
+          was_seated_at_a_session: boolean | null
         }
         Insert: {
           created_at?: string
@@ -6627,6 +6628,12 @@ export type Database = {
       verify_pin_for_any: {
         Args: { p_pin: string; p_user_ids: string[] }
         Returns: string
+      }
+      was_seated_at_a_session: {
+        Args: { "": Database["public"]["Tables"]["enrollments"]["Row"] }
+        Returns: {
+          error: true
+        } & "the function public.was_seated_at_a_session with parameter or with a single unnamed json/jsonb parameter, but no matches were found in the schema cache"
       }
       withdraw_session_substitution_request: {
         Args: { p_request_id: string }

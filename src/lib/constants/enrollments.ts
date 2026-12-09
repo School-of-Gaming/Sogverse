@@ -30,19 +30,21 @@ export const CONFIRMATION_POLL_INTERVAL_MS = 2_000;
 export const CONFIRMATION_POLL_TIMEOUT_MS = 30_000;
 
 /**
- * A seat's `is_live` or `is_held` as a read selected it. Whether a seat is live
- * now (started and not yet ended) or holds its place (not yet ended) is the
- * database's answer, on the clock that stamped the seat's instants — never this
- * process's, which runs apart from it, so a seat the database ended a moment
- * ago would still read as held on it. A read selects the computed field, or
- * filters on it (`.eq("is_live", true)`), and takes the answer as it comes.
+ * A seat's `is_live` or `is_held`, or an enrollment's `was_seated_at_a_session`,
+ * as a read selected it. Whether a seat is live now (started and not yet ended)
+ * or holds its place (not yet ended), and whether an enrollment's participant
+ * was on the register of a session that has started, are the database's
+ * answers, on the clock that stamped the instants — never this process's,
+ * which runs apart from it, so a seat the database ended a moment ago would
+ * still read as held on it. A read selects the computed field, or filters on
+ * it (`.eq("is_live", true)`), and takes the answer as it comes.
  *
- * The generated row types every computed field as nullable; both answer for
- * every seat, so a null is a broken read and throws.
+ * The generated row types every computed field as nullable; each answers for
+ * every row, so a null is a broken read and throws.
  */
 export function seatAnswer(answer: boolean | null): boolean {
   if (typeof answer !== "boolean") {
-    throw new Error("a seat read selected is_live or is_held and got no answer");
+    throw new Error("a seat read selected a computed field and got no answer");
   }
   return answer;
 }

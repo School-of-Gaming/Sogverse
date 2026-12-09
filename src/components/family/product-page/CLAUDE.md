@@ -212,7 +212,10 @@ plan at the instant that placement ended — never at a later paid-through date,
 admin's removal is immediate and a seat Stripe cancels ends at its period end anyway; the
 dashboard draws it as a finished card, the same as a seat on a product whose dates have
 passed, dated the day the last seat ended (or the run's last day, when the run finished
-first), with no next session and no Join. The card never leaves My SOG.
+first), with no next session and no Join. My SOG keeps that card only if the participant
+was seated at a session — on the register of one that started and ran — so a place given
+up, removed or demoted before its first session leaves no card. The page does not follow
+the card: an old link to such an enrollment still opens while it has a placement.
 
 ## One fetch, and a scroll sentinel over it
 
