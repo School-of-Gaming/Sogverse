@@ -90,6 +90,25 @@ export interface SwitchClubSeat {
   mode: SwitchClubMode;
 }
 
+/**
+ * One request for the sheet — one open — as the panel made it when the admin
+ * asked: the seat it is about, and the id that names this open.
+ */
+export interface SwitchClubRequest {
+  seat: SwitchClubSeat;
+  /**
+   * Minted by the panel on every request, never reused. It is the body's key,
+   * so a sheet reopened while its last exit is still running — the one reopen
+   * that finds a request still held — starts as fresh as any other. And it is
+   * the request id every commit press in this open carries, which is what
+   * makes a retry after a timeout or a failed database step replay one payment
+   * request rather than charge twice; going back to the list and forward again
+   * is still the same open and keeps it, and the route's no-op item update is
+   * the second line of defence across opens.
+   */
+  requestId: string;
+}
+
 interface SwitchClubSheetProps {
   /** Open state, driven by the panel — the sheet stays mounted either way. */
   open: boolean;
@@ -106,18 +125,11 @@ interface SwitchClubSheetProps {
   /** The product the seat is on today — half of the route's path. */
   productId: string;
   /**
-   * The seat the sheet is about: the one the admin asked about, held from the
-   * request until the close has slid out, so the exit still names it. Null
-   * while the sheet is closed and still.
+   * The request the sheet is open for: the seat the admin asked about and the
+   * id of this open, held from the request until the close has slid out, so
+   * the exit still names the seat. Null while the sheet is closed and still.
    */
-  seat: SwitchClubSeat | null;
-  /**
-   * Which request this is, changed by the panel on every one. The body is
-   * keyed on it, so a sheet reopened while its last exit is still running —
-   * the one reopen that finds a seat still held — starts as fresh as any
-   * other.
-   */
-  openId: number;
+  request: SwitchClubRequest | null;
   /**
    * Told whenever the commit starts or settles, so the panel can mark the chip
    * busy for as long as money is moving. Not derived from the mutation's own
@@ -154,8 +166,9 @@ interface SwitchClubSheetBodyHandle {
  *
  * **The shell is always mounted, opened by its `open` prop**, like the gedu and
  * participant pickers beside it, so it slides in and out rather than appearing
- * and vanishing. **The body inside it exists only while there is a seat**:
- * from the request until the close has slid out, when the panel lets go of it.
+ * and vanishing. **The body inside it exists only while there is a request**:
+ * from the admin's ask until the close has slid out, when the panel lets go of
+ * it.
  * Every open therefore starts from a body mounted for it, with nothing carried
  * over from the last one.
  */
@@ -164,8 +177,7 @@ export function SwitchClubSheet({
   onClose,
   onExitComplete,
   productId,
-  seat,
-  openId,
+  request,
   onCommittingChange,
 }: SwitchClubSheetProps) {
   const body = useRef<SwitchClubSheetBodyHandle>(null);
@@ -178,12 +190,13 @@ export function SwitchClubSheet({
       }}
       onExitComplete={onExitComplete}
     >
-      {seat !== null && (
+      {request !== null && (
         <SwitchClubSheetBody
-          key={openId}
+          key={request.requestId}
           ref={body}
           productId={productId}
-          seat={seat}
+          seat={request.seat}
+          requestId={request.requestId}
           onClose={onClose}
           onCommittingChange={onCommittingChange}
         />
@@ -201,12 +214,15 @@ function SwitchClubSheetBody({
   ref,
   productId,
   seat,
+  requestId,
   onClose,
   onCommittingChange,
 }: {
   ref: Ref<SwitchClubSheetBodyHandle>;
   productId: string;
   seat: SwitchClubSeat;
+  /** This open's id, which every press in it carries — see `SwitchClubRequest`. */
+  requestId: string;
   onClose: () => void;
   onCommittingChange: (committing: boolean) => void;
 }) {
@@ -232,14 +248,6 @@ function SwitchClubSheetBody({
   const [groupId, setGroupId] = useState<string | null>(null);
   const [committing, setCommitting] = useState(false);
   const [failure, setFailure] = useState<SwitchClubCommitError | null>(null);
-
-  // One request id for the life of one open, which is the life of this body.
-  // Every press carries it, which is what makes a retry after a timeout or a
-  // failed database step replay one payment request rather than charge twice;
-  // going back to the list and forward again is still the same open and keeps
-  // the id, a fresh open is a fresh body with a new one, and the route's no-op
-  // item update is the second line of defence there.
-  const [requestId] = useState(() => crypto.randomUUID());
 
   // Fired once a body exists — on an open, never for a page nobody opened a
   // switch on, since reading every consumer club on the platform for it is a
@@ -479,8 +487,9 @@ function SwitchClubSheetBody({
       productId={productId}
       seat={seat}
       targetId={targetId}
-      target={target}
-      summary={target === null ? null : summaryOf(target)}
+      chosen={
+        target === null ? null : { product: target, summary: summaryOf(target) }
+      }
       groupId={groupId}
       onGroupChange={setGroupId}
       committing={committing}
@@ -491,6 +500,12 @@ function SwitchClubSheetBody({
       onConfirm={() => handleConfirm(targetId)}
     />
   );
+}
+
+/** The club picked on stage one: the product, and how both stages state it. */
+interface SwitchClubChosen {
+  product: ProductWithDetails;
+  summary: SwitchClubProductSummary;
 }
 
 /**
@@ -504,8 +519,7 @@ function SwitchClubConfirm({
   productId,
   seat,
   targetId,
-  target,
-  summary,
+  chosen,
   groupId,
   onGroupChange,
   committing,
@@ -519,11 +533,10 @@ function SwitchClubConfirm({
   seat: SwitchClubSeat;
   targetId: string;
   /**
-   * The chosen product, null only where the catalogue stopped listing it after
-   * it was picked — the check and the seating are asked by id regardless.
+   * The chosen club, null only where the catalogue stopped listing it after it
+   * was picked — the check and the seating are asked by id regardless.
    */
-  target: ProductWithDetails | null;
-  summary: SwitchClubProductSummary | null;
+  chosen: SwitchClubChosen | null;
   groupId: string | null;
   onGroupChange: (groupId: string | null) => void;
   committing: boolean;
@@ -555,16 +568,16 @@ function SwitchClubConfirm({
   // present as a fact from the first render (with nothing in it yet), so the
   // block stands at its final height before the snapshot lands.
   const facts =
-    target === null || summary === null
+    chosen === null
       ? []
       : switchTargetFacts(
           {
-            minAge: target.min_age,
-            maxAge: target.max_age,
-            regionLockCountry: target.region_lock_country,
-            startDate: target.start_date,
-            status: summary.status,
-            seatCount: target.seat_count,
+            minAge: chosen.product.min_age,
+            maxAge: chosen.product.max_age,
+            regionLockCountry: chosen.product.region_lock_country,
+            startDate: chosen.product.start_date,
+            status: chosen.summary.status,
+            seatCount: chosen.product.seat_count,
           },
           seat.age,
           targetGroups.data,
@@ -614,7 +627,7 @@ function SwitchClubConfirm({
     <SwitchClubConfirmStage
       mode={mode}
       gamerName={seat.name}
-      target={summary}
+      target={chosen?.summary ?? null}
       groups={groups}
       groupId={groupId}
       onGroupChange={onGroupChange}

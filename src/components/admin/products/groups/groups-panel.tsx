@@ -31,7 +31,11 @@ import {
   type GeduPickerUnavailability,
 } from "../gedu-picker-sheet";
 import { GroupsPanelView, type GroupsPanelActions } from "./groups-panel-view";
-import { SwitchClubSheet, type SwitchClubSeat } from "./switch-club-sheet";
+import {
+  SwitchClubSheet,
+  type SwitchClubRequest,
+  type SwitchClubSeat,
+} from "./switch-club-sheet";
 import { robloxIdsFrom } from "./panel-rules";
 import { useRobloxRenders } from "@/services/roblox/roblox.queries";
 import { platformForTopic } from "@/lib/products/topics";
@@ -215,16 +219,17 @@ export function GroupsPanel({
   // animating out — still names it and asks about it until the exit ends, so
   // no later snapshot touches it. The open flag is separate state because
   // closing leaves the seat held until the slide has finished; only then is it
-  // let go, and the sheet's body with it. Each request is counted too: the
-  // sheet keys its body on the count, so a request landing while the last exit
-  // is still running starts as fresh as one after it.
-  const [switchingSeat, setSwitchingSeat] = useState<SwitchClubSeat | null>(
+  // let go, and the sheet's body with it. Beside the seat sits the id of this
+  // open, minted fresh on every request: the sheet keys its body on it, so a
+  // request landing while the last exit is still running starts as fresh as
+  // one after it, and every commit press in the open carries it as its request
+  // id.
+  const [switchRequest, setSwitchRequest] = useState<SwitchClubRequest | null>(
     null,
   );
   const [switchOpen, setSwitchOpen] = useState(false);
-  const [switchOpenId, setSwitchOpenId] = useState(0);
   const [switchCommitting, setSwitchCommitting] = useState(false);
-  const releaseSwitchingSeat = useCallback(() => setSwitchingSeat(null), []);
+  const releaseSwitchRequest = useCallback(() => setSwitchRequest(null), []);
 
   // Anyone already holding a seat blocks a re-add via the picker.
   const enrolledParticipantIds = useMemo(() => {
@@ -315,8 +320,10 @@ export function GroupsPanel({
     // a seat's, since neither the switch nor the move is ever offered on a
     // waitlist entry.
     onRequestSwitchClub: (row) => {
-      setSwitchingSeat(switchClubSeatOf(row, timeZone));
-      setSwitchOpenId((id) => id + 1);
+      setSwitchRequest({
+        seat: switchClubSeatOf(row, timeZone),
+        requestId: crypto.randomUUID(),
+      });
       setSwitchOpen(true);
     },
   };
@@ -331,7 +338,9 @@ export function GroupsPanel({
       isLoading={isLoading}
       pending={pending}
       switchingSeatId={
-        switchCommitting && switchingSeat !== null ? switchingSeat.seatId : null
+        switchCommitting && switchRequest !== null
+          ? switchRequest.seat.seatId
+          : null
       }
       productType={productType}
       billingMode={billingMode}
@@ -446,17 +455,17 @@ export function GroupsPanel({
               to Stripe, neither
               of which the presentational panel knows anything about. Mounted
               from the start and driven by `open`, exactly as they are, so it
-              slides in and out. It is handed the captured seat, never a
-              stand-in: while no seat is held it has none, and asks nothing.
+              slides in and out. It is handed the captured seat and its open's
+              id, never a stand-in: while no request is held it has none, and
+              asks nothing.
               Whether it may close is the sheet's own decision — it refuses
               while money moves — so the panel only hears that it did. */}
           <SwitchClubSheet
             open={switchOpen}
             onClose={() => setSwitchOpen(false)}
-            onExitComplete={releaseSwitchingSeat}
+            onExitComplete={releaseSwitchRequest}
             productId={productId}
-            seat={switchingSeat}
-            openId={switchOpenId}
+            request={switchRequest}
             onCommittingChange={setSwitchCommitting}
           />
         </>

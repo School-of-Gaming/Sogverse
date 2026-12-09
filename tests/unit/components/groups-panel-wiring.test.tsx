@@ -132,18 +132,20 @@ vi.mock("@/components/admin/products/groups/waitlist-card", () => ({
 vi.mock("@/components/admin/products/groups/switch-club-sheet", () => ({
   SwitchClubSheet: ({
     open,
-    seat,
+    request,
   }: {
     open: boolean;
-    seat: { seatId: string; mode: string; isAdult: boolean } | null;
+    request: {
+      seat: { seatId: string; mode: string; isAdult: boolean };
+    } | null;
   }) => (
     <div
       data-testid="switch-club-sheet"
       data-open={String(open)}
-      data-mode={seat?.mode}
-      data-adult={seat === null ? undefined : String(seat.isAdult)}
+      data-mode={request?.seat.mode}
+      data-adult={request === null ? undefined : String(request.seat.isAdult)}
     >
-      {seat?.seatId}
+      {request?.seat.seatId}
     </div>
   ),
 }));
