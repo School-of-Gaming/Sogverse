@@ -107,11 +107,12 @@ async function readCommitError(response: Response): Promise<never> {
  * refusals alone for the no-subscription move. The route answers whichever
  * kind the seat is, and the answer's `kind` says which.
  *
- * Disabled until a target is picked, and keyed on the pair — choosing another
- * club is a different question with a different answer, so the previous one is
- * not carried over and the dialog's price block returns to its skeleton. The
- * call reads Stripe, which is the perceptibly-slow category, so the skeleton is
- * immediate and the block it sits in already has its final height.
+ * Asked only once a target is picked — the sheet calls it from its second
+ * stage alone — and keyed on the pair: choosing another club is a different
+ * question with a different answer, so the previous one is not carried over
+ * and the dialog's price block returns to its skeleton. The call reads Stripe,
+ * which is the perceptibly-slow category, so the skeleton is immediate and the
+ * block it sits in already has its final height.
  *
  * Deliberately no `staleTime`: this is the state of a family's money, and a
  * cached answer from earlier in the session is not the same fact, so every open
@@ -124,14 +125,14 @@ async function readCommitError(response: Response): Promise<never> {
 export function useSwitchClubCheck(
   productId: string,
   seatId: string,
-  targetProductId: string | null,
+  targetProductId: string,
 ) {
   return useQuery({
-    queryKey: switchClubKeys.check(seatId, targetProductId ?? ""),
+    queryKey: switchClubKeys.check(seatId, targetProductId),
     queryFn: async (): Promise<SwitchClubCheckResponse> => {
       const response = await fetch(
         `${switchPath(productId, seatId)}?target=${encodeURIComponent(
-          targetProductId!,
+          targetProductId,
         )}`,
       );
       if (!response.ok) {
@@ -142,7 +143,6 @@ export function useSwitchClubCheck(
       }
       return parseJsonResponse(response, switchClubCheckResponse);
     },
-    enabled: targetProductId !== null,
   });
 }
 

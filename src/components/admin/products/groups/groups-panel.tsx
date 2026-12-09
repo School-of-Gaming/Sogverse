@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import {
   useAddGedu,
@@ -213,14 +213,18 @@ export function GroupsPanel({
   // on, for the life of that sheet. A successful switch or move refetches the
   // snapshot without it, while the sheet — always mounted, closing by
   // animating out — still names it and asks about it until the exit ends, so
-  // no later snapshot touches it; asking for the sheet on another seat
-  // replaces it. The open flag is separate state because closing leaves the
-  // seat where it is. Null only before the first request.
+  // no later snapshot touches it. The open flag is separate state because
+  // closing leaves the seat held until the slide has finished; only then is it
+  // let go, and the sheet's body with it. Each request is counted too: the
+  // sheet keys its body on the count, so a request landing while the last exit
+  // is still running starts as fresh as one after it.
   const [switchingSeat, setSwitchingSeat] = useState<SwitchClubSeat | null>(
     null,
   );
   const [switchOpen, setSwitchOpen] = useState(false);
+  const [switchOpenId, setSwitchOpenId] = useState(0);
   const [switchCommitting, setSwitchCommitting] = useState(false);
+  const releaseSwitchingSeat = useCallback(() => setSwitchingSeat(null), []);
 
   // Anyone already holding a seat blocks a re-add via the picker.
   const enrolledParticipantIds = useMemo(() => {
@@ -312,6 +316,7 @@ export function GroupsPanel({
     // waitlist entry.
     onRequestSwitchClub: (row) => {
       setSwitchingSeat(switchClubSeatOf(row, timeZone));
+      setSwitchOpenId((id) => id + 1);
       setSwitchOpen(true);
     },
   };
@@ -440,21 +445,18 @@ export function GroupsPanel({
               (the platform's catalogue of switch and move targets) and talks
               to Stripe, neither
               of which the presentational panel knows anything about. Mounted
-              from the start and driven by `open`, exactly as they are — a sheet
-              mounted already open plays no enter animation and, unmounted on
-              close, no exit one either. It is handed the captured seat, never
-              a stand-in: before the first request it has none, and asks
-              nothing. */}
+              from the start and driven by `open`, exactly as they are, so it
+              slides in and out. It is handed the captured seat, never a
+              stand-in: while no seat is held it has none, and asks nothing.
+              Whether it may close is the sheet's own decision — it refuses
+              while money moves — so the panel only hears that it did. */}
           <SwitchClubSheet
             open={switchOpen}
-            onOpenChange={(next) => {
-              if (!next) {
-                setSwitchOpen(false);
-                setSwitchCommitting(false);
-              }
-            }}
+            onClose={() => setSwitchOpen(false)}
+            onExitComplete={releaseSwitchingSeat}
             productId={productId}
             seat={switchingSeat}
+            openId={switchOpenId}
             onCommittingChange={setSwitchCommitting}
           />
         </>

@@ -38,7 +38,6 @@ export function useProductGroups(productId: string) {
   return useQuery({
     queryKey: groupsKeys.byProduct(productId),
     queryFn: () => service.getProductGroups(productId),
-    enabled: !!productId,
   });
 }
 
