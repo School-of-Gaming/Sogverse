@@ -1,6 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextResponse } from "next/server";
 import { POST } from "@/app/api/admin/products/[id]/update/route";
+import { readApiError } from "@/lib/api/json-response";
+import {
+  TRIAL_BOOKINGS_OFF_PLAN_SQLSTATE,
+  trialBookingsOffPlanCount,
+} from "@/services/products/trial-bookings-off-plan";
 
 // The update route is the create route's mirror, and it no longer has a hazard
 // of its own: it used to move blobs in a bucket the caller has no rights to,
@@ -741,6 +746,25 @@ describe("POST /api/admin/products/[id]/update", () => {
     expect((await response.json()).error).toBe(
       "At least one translation is required",
     );
+    spy.mockRestore();
+  });
+
+  it("keeps the code and the count of an edit that would strand trial bookings", async () => {
+    mockAuthenticatedAdmin();
+    const message =
+      "This change would move or remove the session of 2 trial bookings; cancel them first";
+    mockUserRpc.mockResolvedValue({
+      data: null,
+      error: { code: TRIAL_BOOKINGS_OFF_PLAN_SQLSTATE, message },
+    });
+    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    const response = await POST(updateRequest(), { params });
+
+    expect(response.status).toBe(409);
+    // What the form reads off the error the service rebuilds from the body.
+    expect(trialBookingsOffPlanCount(await readApiError(response, "failed"))).toBe(2);
+    expect(mockUserUpdate).not.toHaveBeenCalled();
     spy.mockRestore();
   });
 

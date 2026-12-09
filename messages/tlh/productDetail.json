@@ -79,7 +79,8 @@
       "beyondHorizon": "waHghach Hop law’. latlh yIwIv.",
       "sessionCancelled": "waHghach qIllu’ta’. latlh yIwIv.",
       "alreadyAttended": "waHghach wa’logh neH DaQaplaH. Qaptaghpu’.",
-      "alreadyBooked": "waHghach DaghItlhpu’. Rinchugh, latlh DaghItlhlaH."
+      "alreadyBooked": "waHghach DaghItlhpu’. Rinchugh, latlh DaghItlhlaH.",
+      "previousSessionUnmarked": "waHghach Qav wISuqbe'pu'. Suqlu'DI' latlh DaSeHlaH."
     },
     "verb": {
       "consumer_club": "yImuv",

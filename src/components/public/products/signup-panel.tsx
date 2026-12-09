@@ -153,6 +153,7 @@ const TRIAL_REFUSAL_KEY = {
   trial_session_cancelled: "trialRefusal.sessionCancelled",
   trial_already_attended: "trialRefusal.alreadyAttended",
   trial_already_booked: "trialRefusal.alreadyBooked",
+  trial_previous_session_unmarked: "trialRefusal.previousSessionUnmarked",
 } as const satisfies Record<TrialBookingRefusalCode, `trialRefusal.${string}`>;
 
 /**

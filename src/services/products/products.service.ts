@@ -27,6 +27,7 @@ import {
 } from "@/lib/products/effective-status";
 import {
   parseJsonResponse,
+  readApiError,
   readErrorMessage,
 } from "@/lib/api/json-response";
 import {
@@ -1046,10 +1047,10 @@ export class ProductsService {
       body: JSON.stringify(input),
     });
 
+    // Kept as an ApiError so the route's code survives: the form tells a
+    // refused edit that would strand trial bookings apart by it.
     if (!response.ok) {
-      throw new Error(
-        await readErrorMessage(response, "Failed to update product"),
-      );
+      throw await readApiError(response, "Failed to update product");
     }
 
     return parseJsonResponse(response, productIdResponse);

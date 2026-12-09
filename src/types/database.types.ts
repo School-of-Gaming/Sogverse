@@ -6225,6 +6225,10 @@ export type Database = {
         }
         Returns: undefined
       }
+      refuse_trial_bookings_off_plan: {
+        Args: { p_product_ids: string[] }
+        Returns: undefined
+      }
       remove_guide_file: {
         Args: { p_id: string; p_locale: string }
         Returns: string
@@ -6449,6 +6453,13 @@ export type Database = {
         Args: { p_product: Database["public"]["Tables"]["products"]["Row"] }
         Returns: Json
       }
+      session_room_placements: {
+        Args: { p_closes_at: string; p_group_id: string; p_opens_at: string }
+        Returns: {
+          participant_id: string
+          seat_id: string
+        }[]
+      }
       set_chat_lock: {
         Args: { p_channel_id: string; p_locked: boolean; p_user_id: string }
         Returns: undefined
@@ -6619,6 +6630,10 @@ export type Database = {
         Returns: boolean
       }
       trial_booking_horizon: { Args: never; Returns: string }
+      trial_bookings_off_plan: {
+        Args: { p_product_id: string }
+        Returns: number
+      }
       unbind_klaviyo_profile: {
         Args: { p_customer_id: string; p_klaviyo_profile_id: string }
         Returns: boolean

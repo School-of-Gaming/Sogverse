@@ -79,7 +79,8 @@
       "beyondHorizon": "Cette séance est trop lointaine pour être réservée. Choisissez-en une plus proche.",
       "sessionCancelled": "Cette séance est annulée. Choisissez-en une autre.",
       "alreadyAttended": "La séance d’essai ne se fait qu’une fois, et c’est déjà fait.",
-      "alreadyBooked": "Une séance est déjà réservée. Vous pourrez en réserver une autre une fois celle-ci passée."
+      "alreadyBooked": "Une séance est déjà réservée. Vous pourrez en réserver une autre une fois celle-ci passée.",
+      "previousSessionUnmarked": "La dernière séance d’essai n’a pas encore été validée. Vous pourrez en réserver une autre ensuite."
     },
     "verb": {
       "consumer_club": "S’inscrire",

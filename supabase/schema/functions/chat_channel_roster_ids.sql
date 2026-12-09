@@ -8,7 +8,7 @@ CREATE FUNCTION public.chat_channel_roster_ids(p_channel_id uuid) RETURNS SETOF 
     AS $$
   SELECT m.participant_id
     FROM public.chat_channels c
-   CROSS JOIN LATERAL public.group_placements_during(
+   CROSS JOIN LATERAL public.session_room_placements(
            c.group_id, c.session_opens_at, c.session_ends_at
          ) m
    WHERE c.id = p_channel_id
@@ -36,7 +36,7 @@ $$;
 -- Name: FUNCTION chat_channel_roster_ids(p_channel_id uuid); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.chat_channel_roster_ids(p_channel_id uuid) IS 'Internal: the account ids a channel''s roster names — the seat-holders placed in the group during the channel''s window (group_placements_during, the same people is_chat_channel_member admits), the product''s currently assigned gedus (a gedu whose period ended stays only through a message of theirs), the channel''s own group''s trainees, who are members of its room, and everyone who has a message in the channel. The single definition behind both get_chat_channel_roster and the send/edit mention validation, so the picker can never offer a name the send would refuse. Not exposed to `authenticated`: it is called from inside the SECURITY DEFINER chat RPCs.';
+COMMENT ON FUNCTION public.chat_channel_roster_ids(p_channel_id uuid) IS 'Internal: the account ids a channel''s roster names — the seat-holders its session''s room admits now (session_room_placements over the channel''s window, the same people is_chat_channel_member admits), the product''s currently assigned gedus (a gedu whose period ended stays only through a message of theirs), the channel''s own group''s trainees, who are members of its room, and everyone who has a message in the channel. The single definition behind both get_chat_channel_roster and the send/edit mention validation, so the picker can never offer a name the send would refuse. Not exposed to `authenticated`: it is called from inside the SECURITY DEFINER chat RPCs.';
 
 
 --

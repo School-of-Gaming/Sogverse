@@ -2599,6 +2599,13 @@ describe("POST /api/checkout/products/create", () => {
         "trial_already_attended",
       ],
       [
+        "an earlier session still unmarked",
+        "23514",
+        `participant ${GAMER_ID} has an earlier session of trial ${PRODUCT_ID} with no attendance mark yet`,
+        409,
+        "trial_previous_session_unmarked",
+      ],
+      [
         "a session already booked",
         "23505",
         `gamer ${GAMER_ID} already holds a seat on this product`,

@@ -16,6 +16,7 @@ import {
   type SupportedLocale,
 } from "@/lib/constants/locales";
 import { formatCompactDateRange } from "@/lib/date-format";
+import { trialBookingsOffPlanCount } from "@/services/products/trial-bookings-off-plan";
 import type {
   HolidayCalendarInput,
 } from "@/services/holiday-calendars/holiday-calendars.contracts";
@@ -182,6 +183,10 @@ export function HolidayCalendarForm({
   }
 
   function failureSentence(failure: unknown): string {
+    const stranded = trialBookingsOffPlanCount(failure);
+    if (stranded !== null) {
+      return t("errors.trialBookingsOffPlan", { count: stranded });
+    }
     const reason = holidayCalendarFailureReason(failure);
     return reason === null
       ? t("errors.saveFailed")

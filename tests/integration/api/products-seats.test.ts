@@ -204,6 +204,20 @@ describe("POST /api/admin/products/[id]/seats", () => {
     expect(getString(await response.json(), "error")).toContain("cancelled");
   });
 
+  it("says the gamer's last trial session wants marking first", async () => {
+    mockAuthenticatedAdmin();
+    rpcFails(
+      "23514",
+      "participant x has an earlier session of trial y with no attendance mark yet",
+    );
+    const response = await POST(
+      createRequest({ participantId: GAMER_ID, sessionDate: "2027-01-12" }),
+      { params },
+    );
+    expect(response.status).toBe(400);
+    expect(getString(await response.json(), "error")).toContain("isn't marked yet");
+  });
+
   it("answers a trial session already booked with 409 naming the booking", async () => {
     mockAuthenticatedAdmin();
     rpcFails("23505", "participant x already holds a session of trial y");

@@ -247,7 +247,8 @@
       "breakNameMissing": "{name} needs a name in {language}.",
       "overlap": "{first} and {second} overlap. A day can only be in one break.",
       "saveFailed": "The calendar could not be saved. Try again.",
-      "saveFailedWithReason": "The calendar could not be saved — {reason}"
+      "saveFailedWithReason": "The calendar could not be saved — {reason}",
+      "trialBookingsOffPlan": "{count, plural, one {# trial booking is} other {# trial bookings are}} on a session these breaks would remove. Cancel {count, plural, one {it} other {them}} first."
     },
     "impact": {
       "title": "Save these changes?",
@@ -1044,7 +1045,8 @@
       "assistantGeduFeeInvalid": "Enter an assistant Gedu fee greater than 0, or choose None or Volunteer",
       "municipalityFeeInvalid": "Enter a municipality fee greater than 0, or choose Unknown",
       "registrationOpensDateRequired": "Pick a date when registration should open",
-      "createFailed": "Failed to create product"
+      "createFailed": "Failed to create product",
+      "trialBookingsOffPlan": "{count, plural, one {# trial booking is} other {# trial bookings are}} on a session this change would move or remove. Cancel {count, plural, one {it} other {them}} first."
     },
     "actions": {
       "cancel": "Cancel",
@@ -1519,6 +1521,7 @@
       "recordKept": "The notes, photos and attendance already recorded for this session are kept. Families will not see them while it is cancelled, and they come back if the session is restored.",
       "recordKeptEmailed": "The notes, photos and attendance already recorded for this session are kept. Families will not see them while it is cancelled, and they come back if the session is restored. The report has already been emailed to families, and that email cannot be recalled.",
       "cancelFailed": "That could not be saved. Try again.",
+      "trialBookingsOffPlan": "This trial session has {count, plural, one {# booking} other {# bookings}}. Cancel {count, plural, one {it} other {them}} first.",
       "restoreTitle": "Restore this session?",
       "restoreBody": "{date}. Families and Gedus will see this session as scheduled again, and it can be recorded as usual. Nobody is notified.",
       "restoreConfirm": "Restore the session",

@@ -247,7 +247,8 @@
       "breakNameMissing": "{name} tarvitsee nimen kielellä {language}.",
       "overlap": "{first} ja {second} menevät päällekkäin. Päivä voi kuulua vain yhteen taukoon.",
       "saveFailed": "Kalenteria ei voitu tallentaa. Yritä uudelleen.",
-      "saveFailedWithReason": "Kalenteria ei voitu tallentaa – {reason}"
+      "saveFailedWithReason": "Kalenteria ei voitu tallentaa – {reason}",
+      "trialBookingsOffPlan": "{count, plural, one {# varaus on} other {# varausta on}} kokeilukerralla, jonka nämä lomat poistaisivat. Peru {count, plural, one {se} other {ne}} ensin."
     },
     "impact": {
       "title": "Tallennetaanko muutokset?",
@@ -1044,7 +1045,8 @@
       "assistantGeduFeeInvalid": "Anna avustavan Gedun palkkio, joka on suurempi kuin 0, tai valitse Ei ole tai Vapaaehtoinen",
       "municipalityFeeInvalid": "Anna kunnan maksu, joka on suurempi kuin 0, tai valitse Ei tiedossa",
       "registrationOpensDateRequired": "Valitse päivämäärä, jolloin ilmoittautuminen avautuu",
-      "createFailed": "Tuotteen luonti epäonnistui"
+      "createFailed": "Tuotteen luonti epäonnistui",
+      "trialBookingsOffPlan": "{count, plural, one {# varaus on} other {# varausta on}} kokeilukerralla, jonka tämä muutos siirtäisi tai poistaisi. Peru {count, plural, one {se} other {ne}} ensin."
     },
     "actions": {
       "cancel": "Peruuta",
@@ -1519,6 +1521,7 @@
       "recordKept": "Kerralle jo kirjatut muistiinpanot, kuvat ja läsnäolot säilyvät. Perheet eivät näe niitä, kun kerta on peruttu, ja ne palaavat, jos kerta palautetaan.",
       "recordKeptEmailed": "Kerralle jo kirjatut muistiinpanot, kuvat ja läsnäolot säilyvät. Perheet eivät näe niitä, kun kerta on peruttu, ja ne palaavat, jos kerta palautetaan. Raportti on jo lähetetty perheille sähköpostilla, eikä viestiä voi perua.",
       "cancelFailed": "Tallentaminen ei onnistunut. Yritä uudelleen.",
+      "trialBookingsOffPlan": "Tälle kokeilukerralle on {count, plural, one {# varaus} other {# varausta}}. Peru {count, plural, one {se} other {ne}} ensin.",
       "restoreTitle": "Palautetaanko kerta?",
       "restoreBody": "{date}. Perheet ja Gedut näkevät kerran taas aikataulussa, ja sille voi kirjata tavalliseen tapaan. Kenellekään ei ilmoiteta.",
       "restoreConfirm": "Palauta kerta",

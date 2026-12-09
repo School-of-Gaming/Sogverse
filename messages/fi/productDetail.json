@@ -79,7 +79,8 @@
       "beyondHorizon": "Kertaa ei voi vielä varata, koska se on niin kaukana. Valitse aiempi.",
       "sessionCancelled": "Kerta on peruttu. Valitse toinen.",
       "alreadyAttended": "Kokeilukerran voi käyttää vain kerran, ja se on jo käytetty.",
-      "alreadyBooked": "Yksi kerta on jo varattu. Voit varata uuden, kun se on ohi."
+      "alreadyBooked": "Yksi kerta on jo varattu. Voit varata uuden, kun se on ohi.",
+      "previousSessionUnmarked": "Edellistä kokeilukertaa ei ole vielä kuitattu. Voit varata uuden, kun se on kuitattu."
     },
     "verb": {
       "consumer_club": "Ilmoittaudu",

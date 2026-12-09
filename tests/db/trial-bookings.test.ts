@@ -329,27 +329,101 @@ describe("trials", () => {
       expect(error).toBeNull();
     });
 
-    it("lets a gamer who held an earlier session with no mark book again", async () => {
-      // Written straight into the tables: no writer dates a seat in the past.
+    /**
+     * The seat of the session on `past`, which ran its course, written
+     * straight into the tables — no writer dates a seat in the past — and
+     * placed in the trial's group for that session unless `placed` is false.
+     */
+    async function pastSession({ placed }: { placed: boolean }) {
       const session = await plannedSession(past);
       const { data: enrollment } = await admin
         .from("enrollments")
         .insert({ product_id: TRIAL, participant_id: TEST_IDS.GAMER })
         .select("id")
         .single();
-      const earlier = await admin.from("seats").insert({
-        enrollment_id: enrollment!.id,
-        product_id: TRIAL,
-        participant_id: TEST_IDS.GAMER,
-        customer_id: TEST_IDS.CUSTOMER,
-        started_at: session.starts_at,
-        ended_at: session.ends_at,
-        end_cause: "session_over",
-        start_cause: "booked",
-      });
-      expect(earlier.error).toBeNull();
-      const { error } = await book(TRIAL, dateA);
+      const { data: seat, error } = await admin
+        .from("seats")
+        .insert({
+          enrollment_id: enrollment!.id,
+          product_id: TRIAL,
+          participant_id: TEST_IDS.GAMER,
+          customer_id: TEST_IDS.CUSTOMER,
+          started_at: session.starts_at,
+          ended_at: session.ends_at,
+          end_cause: "session_over",
+          start_cause: "booked",
+        })
+        .select("id")
+        .single();
       expect(error).toBeNull();
+      if (!placed) return;
+      const placement = await admin.from("seat_placements").insert({
+        seat_id: seat!.id,
+        group_id: TRIAL_GROUP,
+        product_id: TRIAL,
+        started_at: session.starts_at,
+        start_cause: "with_seat",
+        ended_at: session.ends_at,
+        end_cause: "seat_ended",
+      });
+      expect(placement.error).toBeNull();
+    }
+
+    describe("while the last session is unmarked", () => {
+      it("refuses a booking, on the family's path and the admin's", async () => {
+        await pastSession({ placed: true });
+        const family = await book(TRIAL, dateA);
+        expect(family.error?.code).toBe(CHECK_VIOLATION);
+        expect(family.error?.message).toContain("no attendance mark yet");
+        const enrolled = await adminAuth.rpc("admin_enroll_participant", {
+          p_product_id: TRIAL,
+          p_participant_id: TEST_IDS.GAMER,
+          p_session_date: dateA,
+        });
+        expect(enrolled.error?.code).toBe(CHECK_VIOLATION);
+        expect(enrolled.error?.message).toContain("no attendance mark yet");
+      });
+
+      it("lets them book once they are marked absent", async () => {
+        await pastSession({ placed: true });
+        await markAttendance("absent");
+        expect((await book(TRIAL, dateA)).error).toBeNull();
+      });
+
+      it("refuses them once marked present, as the try used", async () => {
+        await pastSession({ placed: true });
+        await markAttendance("present");
+        const { error } = await book(TRIAL, dateA);
+        expect(error?.code).toBe(CHECK_VIOLATION);
+        expect(error?.message).toContain("already attended");
+      });
+
+      it("does not hold a gamer whose session was cancelled for their group", async () => {
+        await pastSession({ placed: true });
+        const cancelled = await admin.from("session_cancellations").insert({
+          group_id: TRIAL_GROUP,
+          session_date: past,
+          cancelled_by: TEST_IDS.ADMIN,
+        });
+        expect(cancelled.error).toBeNull();
+        expect((await book(TRIAL, dateA)).error).toBeNull();
+      });
+
+      it("does not hold a gamer never placed in a group, who was on no register", async () => {
+        await pastSession({ placed: false });
+        expect((await book(TRIAL, dateA)).error).toBeNull();
+      });
+    });
+
+    it("is not held up by a booking cancelled before its session", async () => {
+      const { data, error } = await book(TRIAL, dateA);
+      expect(error).toBeNull();
+      const removed = await adminAuth.rpc("admin_remove_seat", {
+        p_product_id: TRIAL,
+        p_seat_id: seatResult.parse(data).seat_id,
+      });
+      expect(removed.error).toBeNull();
+      expect((await book(TRIAL, dateB)).error).toBeNull();
     });
   });
 

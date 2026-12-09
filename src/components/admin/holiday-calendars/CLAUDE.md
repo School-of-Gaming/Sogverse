@@ -58,6 +58,10 @@ the form's error, verbatim. An empty answer saves straight on; otherwise the con
 dialog lists each affected club and what its families will see, only the counts that are
 not zero. A new calendar, or one nobody follows, never previews.
 
+**An edit that would take away a booked trial session is refused at the save, not the
+preview**, with the number of bookings it would strand (`docs/architecture/products.md`,
+Trials): the admin cancels those bookings first.
+
 **A session on a club's today counts as still to come** in the dialog's split between
 future and past, and two slots on one day are one date to a family.
 

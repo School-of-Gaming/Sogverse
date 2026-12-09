@@ -16,6 +16,7 @@ import {
 import { formatCurrencyFromCents } from "@/lib/money";
 import { useLocale } from "next-intl";
 import { useLanguageNames } from "@/hooks/use-language-names";
+import { trialBookingsOffPlanCount } from "@/services/products/trial-bookings-off-plan";
 import { AudienceSection } from "./sections/audience-section";
 import { BillingSection } from "./sections/billing-section";
 import { ConsentsSection } from "./sections/consents-section";
@@ -201,7 +202,12 @@ export function ProductFormShell({
       if (result) setWarning(result);
     } catch (err) {
       setCommitting(false);
-      setError(err instanceof Error ? err.message : t("errors.createFailed"));
+      const stranded = trialBookingsOffPlanCount(err);
+      if (stranded !== null) {
+        setError(t("errors.trialBookingsOffPlan", { count: stranded }));
+      } else {
+        setError(err instanceof Error ? err.message : t("errors.createFailed"));
+      }
     }
   }
 

@@ -12,8 +12,9 @@
  *
  * A call to a placement helper counts as a read: `group_members_now`,
  * `unplaced_seats_now`, `holds_place_in_group`, `group_placements_during`,
- * `group_placements_document`, `is_placed_in_session_window` and
- * `is_placed_in_planned_session_window` are the table read under a rule, and
+ * `group_placements_document`, `session_room_placements`,
+ * `is_placed_in_session_window` and `is_placed_in_planned_session_window` are
+ * the table read under a rule, and
  * most readers reach placements through them rather than by name.
  *
  * - `now`: in the group now — a placement holding its seat's place
@@ -28,8 +29,9 @@
  *   `now` seat read already narrowed to live ones (`is_live`, the database's
  *   answer).
  * - `at-session`: on a session's register — placed at some point during it,
- *   or during its voice window, which is how a session's room, its chat and the
- *   feedback left on it admit people. Mark: a call to
+ *   or during its voice window, which is how the feedback left on a session
+ *   admits people, and, less the placements someone ended before now, how its
+ *   room and its chat do. Mark: a call to
  *   `group_placements_during(`, `group_placements_document(` or another
  *   at-session function; in TypeScript, `sessionRegister(` or
  *   `isPlacedDuringSession(` after the read.
@@ -72,21 +74,23 @@ export const DB_PLACEMENT_READERS: Record<string, PlacementRead> = {
   "function:set_gamer_group_note": { kind: "now", why: "staff write only about someone in the group now: an ended placement refuses" },
   "function:set_group_member_minecraft": { kind: "now", why: "a gedu reaches a gamer through a seat placed in their group now" },
   "function:set_group_member_roblox": { kind: "now", why: "a gedu reaches a gamer through a seat placed in their group now" },
+  "function:trial_bookings_off_plan": { kind: "now", why: "a trial seat holding its place is stranded when the group its placement holds a place in cancelled the session: a placement the seat left is not where it is booked" },
   "function:unplaced_seats_now": { kind: "now", why: "the unassigned inbox: seats holding their place, started or still to start, with no placement holding one, so a trial booked on a product with several groups is in it from booking" },
   "policy:product_groups.customers_read_groups_via_gamers": { kind: "now", why: "a family reads a group while their gamer holds a place in it, from booking on a trial (holds_place_in_group)" },
   "policy:product_groups.gamers_read_own_group": { kind: "now", why: "a gamer reads a group while holding a place in it, from booking on a trial (holds_place_in_group)" },
 
   // --- at-session ----------------------------------------------------------
-  "function:chat_channel_roster_ids": { kind: "at-session", why: "a session chat's roster is the seats placed in the group during the channel's own window, the people is_chat_channel_member admits: the group now would list a trial gamer booked for another session and drop one whose session just ended" },
-  "function:is_chat_channel_member": { kind: "at-session", why: "a family reads a session's chat while placed in the group during that channel's stored window (is_placed_in_session_window), so the chat outlives a seat or placement that ended inside the session" },
-  "function:is_placed_in_planned_session_window": { kind: "at-session", why: "the feedback policies' gate: placed during the planned window that opens at the instant a feedback row names (is_placed_in_session_window)" },
-  "function:is_placed_in_session_window": { kind: "at-session", why: "the one seat question of a session's room: placed in the group at some point during the session's voice window (group_placements_during)" },
-  "function:is_voice_group_member": { kind: "at-session", why: "voice admits a seat placed in the group during a window open now (is_placed_in_session_window): a trial gamer from the lead-in to the window's close, and a gamer who moved or left only until the window they were in closes" },
+  "function:chat_channel_roster_ids": { kind: "at-session", why: "a session chat's roster is the seats its room admits over the channel's own window (session_room_placements), the people is_chat_channel_member admits: the group now would list a trial gamer booked for another session and drop one whose session just ended" },
+  "function:is_chat_channel_member": { kind: "at-session", why: "a family reads a session's chat while its room admits them over that channel's stored window (is_placed_in_session_window): a trial's chat outlives a session that ran its course, never a placement someone ended" },
+  "function:is_placed_in_planned_session_window": { kind: "at-session", why: "the feedback policies' gate: placed during the planned window that opens at the instant a feedback row names (group_placements_during), so a child keeps the feedback of a session they were on whatever became of their seat since" },
+  "function:is_placed_in_session_window": { kind: "at-session", why: "the one seat question of a session's room, for the caller: admitted to the window by session_room_placements" },
+  "function:is_voice_group_member": { kind: "at-session", why: "voice admits a seat the room of a window open now admits (is_placed_in_session_window): a trial gamer from the lead-in to the window's close, and a gamer someone removed or moved only until that instant" },
   "function:gedu_assignment_summaries": { kind: "at-session", why: "expected attendance counts each session's register (group_placements_during); the roster count beside it is the members now (group_members_now)" },
   "function:get_admin_product_sessions": { kind: "at-session", why: "hands every placement with its bounds (group_placements_document), so each session shows its own register; the roster now would rewrite past sessions" },
   "function:get_gedu_group_feed": { kind: "at-session", why: "hands every placement with its bounds (group_placements_document) so each session card shows its register; the roster beside it is the members now (group_members_now)" },
   "function:group_placements_document": { kind: "at-session", why: "every placement a group has had with its bounds, for the session document to place each register by the overlap rule" },
   "function:group_placements_during": { kind: "at-session", why: "the one register rule: placed in the group at some point during the session" },
+  "function:session_room_placements": { kind: "at-session", why: "who a session's room admits now: placed in the group during its window (group_placements_during), by a placement nobody ended by now or one that ended with its trial session" },
   "function:klaviyo_attendance_marked": { kind: "at-session", why: "an attendance mark is attributed to the seat on the session's register, whatever became of it since" },
   "function:record_attendance": { kind: "at-session", why: "a mark is accepted for a participant on the session's register: one who has moved since still attended" },
   "function:was_seated_at_a_session": { kind: "at-session", why: "an enrollment's card outlives its seats only when a placement of one was on the register of a session that has started and ran" },
@@ -100,6 +104,7 @@ export const DB_PLACEMENT_READERS: Record<string, PlacementRead> = {
   "policy:seat_placements.gamer_select_own_seat_placements": { kind: "history", why: "a gamer reads every placement of their own seats, ended ones included" },
 
   // --- writer --------------------------------------------------------------
+  "function:bookable_seat_period": { kind: "writer", why: "a seat writer's gate: a trial booking waits while the participant's last session is unmarked, which is only owed where an ended seat had a placement in a group that ran it" },
   "function:apply_group_changes": { kind: "writer", why: "a move ends the placement holding the seat's place and starts the next at one instant, replacing one not yet started, and a move to the group it is already in writes nothing" },
   "function:end_seat": { kind: "writer", why: "ends the seat's placement holding a place at the instant the seat ends, bringing a trial's end forward; one of a seat not started yet goes with the seat" },
   "function:start_seat": { kind: "writer", why: "starts the new seat's placement when a group is chosen" },

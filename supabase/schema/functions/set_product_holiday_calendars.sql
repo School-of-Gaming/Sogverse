@@ -45,6 +45,8 @@ BEGIN
       FROM unnest(p_calendar_ids) AS c
     ON CONFLICT (product_id, calendar_id) DO NOTHING;
   END IF;
+  -- A break that withdraws a booked trial session refuses the attachment.
+  PERFORM public.refuse_trial_bookings_off_plan(ARRAY[p_product_id]);
 END;
 $$;
 
@@ -53,7 +55,7 @@ $$;
 -- Name: FUNCTION set_product_holiday_calendars(p_product_id uuid, p_calendar_ids uuid[]); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.set_product_holiday_calendars(p_product_id uuid, p_calendar_ids uuid[]) IS 'Replace the set of holiday calendars a club or a trial follows, admin-only and guard-first on assert_admin. The only writer of product_holiday_calendars — no Data API role holds a write grant — and what create_product and update_product both call. NULL and an empty array both mean "follows none", which is how the set is cleared. A non-empty set on a product that is neither a club (consumer_club or municipality_club) nor a trial is refused with check_violation, and on a product that does not exist with no_data_found; an unknown calendar is refused by the foreign key. A NULL element is refused with check_violation, and the replacing DELETE is a two-valued NOT EXISTS, as in set_product_required_consents.';
+COMMENT ON FUNCTION public.set_product_holiday_calendars(p_product_id uuid, p_calendar_ids uuid[]) IS 'Replace the set of holiday calendars a club or a trial follows, admin-only and guard-first on assert_admin. The only writer of product_holiday_calendars — no Data API role holds a write grant — and what create_product and update_product both call. NULL and an empty array both mean "follows none", which is how the set is cleared. A non-empty set on a product that is neither a club (consumer_club or municipality_club) nor a trial is refused with check_violation, and on a product that does not exist with no_data_found; an unknown calendar is refused by the foreign key. A NULL element is refused with check_violation, and the replacing DELETE is a two-valued NOT EXISTS, as in set_product_required_consents. On a trial it refuses with P0037, naming the count, a set whose breaks would withdraw the session of a booking held there (refuse_trial_bookings_off_plan).';
 
 
 --

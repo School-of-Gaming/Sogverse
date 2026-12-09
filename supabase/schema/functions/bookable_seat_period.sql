@@ -70,6 +70,41 @@ BEGIN
     RAISE EXCEPTION 'participant % has already attended trial %', p_participant_id, p_product_id
       USING ERRCODE = 'check_violation';
   END IF;
+  -- The last session settled first: a seat on the trial whose session ran its
+  -- course, placed in a group that ran it, with no mark for the participant on
+  -- that date yet. Until a gedu marks them absent they would look booked into
+  -- two sessions. A seat never placed was on no register, so no mark can come
+  -- for it, and a session its group cancelled takes none; neither holds them.
+  IF EXISTS (
+    SELECT 1
+      FROM public.seats s
+      JOIN public.products p ON p.id = s.product_id
+     CROSS JOIN LATERAL (
+           SELECT (s.started_at AT TIME ZONE p.timezone)::date AS session_date
+           ) AS d
+     WHERE s.product_id = p_product_id
+       AND s.participant_id = p_participant_id
+       AND s.end_cause = 'session_over'
+       AND NOT public.is_held_seat(s.ended_at)
+       AND EXISTS (
+             SELECT 1
+               FROM public.seat_placements sp
+              WHERE sp.seat_id = s.id
+                AND NOT public.group_session_is_cancelled(sp.group_id, d.session_date)
+           )
+       AND NOT EXISTS (
+             SELECT 1
+               FROM public.session_attendance a
+               JOIN public.group_sessions gs ON gs.id = a.session_id
+               JOIN public.product_groups g ON g.id = gs.group_id
+              WHERE g.product_id = p_product_id
+                AND gs.session_date = d.session_date
+                AND a.participant_id = p_participant_id
+           )
+  ) THEN
+    RAISE EXCEPTION 'participant % has an earlier session of trial % with no attendance mark yet', p_participant_id, p_product_id
+      USING ERRCODE = 'check_violation';
+  END IF;
 END;
 $$;
 
@@ -78,7 +113,7 @@ $$;
 -- Name: FUNCTION bookable_seat_period(p_product_id uuid, p_participant_id uuid, p_session_date date, p_until timestamp with time zone, OUT starts_at timestamp with time zone, OUT ends_at timestamp with time zone); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.bookable_seat_period(p_product_id uuid, p_participant_id uuid, p_session_date date, p_until timestamp with time zone, OUT starts_at timestamp with time zone, OUT ends_at timestamp with time zone) IS 'Internal: the period a new seat for this participant on this product would hold, after refusing what a booking may not ask for. Any product but a trial: now() and open-ended, and a session date is refused. A trial: the session the date names, required, from planned_session_period, refused (check_violation) when the plan holds none, when it has started by the clock, when it starts after p_until (the family''s booking horizon; NULL for an admin, who has none), when every group of the product cancelled it, or when the participant was marked present at a session of the trial — a trial is tried once, and a cancellation or an absence costs nothing. A participant whose trial seat still holds its place is refused with unique_violation: one upcoming session at a time. The caller holds the product lock. Granted to nobody: the SECURITY DEFINER seat writers call it.';
+COMMENT ON FUNCTION public.bookable_seat_period(p_product_id uuid, p_participant_id uuid, p_session_date date, p_until timestamp with time zone, OUT starts_at timestamp with time zone, OUT ends_at timestamp with time zone) IS 'Internal: the period a new seat for this participant on this product would hold, after refusing what a booking may not ask for. Any product but a trial: now() and open-ended, and a session date is refused. A trial: the session the date names, required, from planned_session_period, refused (check_violation) when the plan holds none, when it has started by the clock, when it starts after p_until (the family''s booking horizon; NULL for an admin, who has none), when every group of the product cancelled it, when the participant was marked present at a session of the trial — a trial is tried once, and a cancellation or an absence costs nothing — or when the participant has an earlier session of the trial behind them, placed in a group that did not cancel it, with no attendance mark for them on its date yet: they book again once it is marked. A participant whose trial seat still holds its place is refused with unique_violation: one upcoming session at a time. The caller holds the product lock. Granted to nobody: the SECURITY DEFINER seat writers call it.';
 
 
 --

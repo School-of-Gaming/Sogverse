@@ -158,7 +158,7 @@ function authAs(
 /**
  * Build the `from(...)` router used by the route — `product_groups`, then
  * `gedu_group_assignments` and its neighbours for a gedu — dispatched by table
- * name, and the RPCs: the open session windows, `group_placements_during`,
+ * name, and the RPCs: the open session windows, `session_room_placements`,
  * which seat-holders (gamer or customer) are admitted by when a window is open,
  * and `group_members_now`, which tells a member from a stranger when none is.
  */
@@ -179,10 +179,9 @@ function mockTables(opts: {
    */
   member?: boolean;
   /**
-   * Whether the joiner was placed in the group during the first open window —
-   * answered only when the route asks with that window's own bounds. Defaults
-   * to `member`: a club seat holding its place now was placed during the
-   * window too.
+   * Whether the first open window's room admits the joiner — answered only
+   * when the route asks with that window's own bounds. Defaults to `member`:
+   * a club seat holding its place now is admitted to the window too.
    */
   placedInWindow?: boolean;
   geduAssignment?: { group_id: string } | null;
@@ -207,15 +206,15 @@ function mockTables(opts: {
 }) {
   mockAdminRpc.mockImplementation((
     fn: string,
-    args: { p_group_id: string; p_starts_at?: string; p_ends_at?: string },
+    args: { p_group_id: string; p_opens_at?: string; p_closes_at?: string },
   ) => {
-    if (fn === "group_placements_during") {
+    if (fn === "session_room_placements") {
       const window = openWindows.at(0);
       const askedTheWindow =
         args.p_group_id === GROUP_ID &&
         window !== undefined &&
-        args.p_starts_at === window.opens_at &&
-        args.p_ends_at === window.closes_at;
+        args.p_opens_at === window.opens_at &&
+        args.p_closes_at === window.closes_at;
       const ids = !askedTheWindow
         ? []
         : (opts.placedInWindow ?? opts.member) === true
@@ -497,6 +496,21 @@ describe("POST /api/voice/token", () => {
       mockTables({ group: {}, member: false, placedInWindow: true });
       const res = await POST(tokenRequest({ groupId: GROUP_ID }));
       expect(res.status).toBe(200);
+    });
+
+    it("refuses a gamer an admin removed mid-session, though they were placed during the window", async () => {
+      // The register would still list them: their placement overlaps the
+      // window. The room asks whether it admits them now, and a placement
+      // someone ended admits nobody from that instant.
+      authAs("gamer-id", { role: "gamer", first_name: "Kid" });
+      mockTables({ group: {}, member: false, placedInWindow: false });
+      const res = await POST(tokenRequest({ groupId: GROUP_ID }));
+      const data = await res.json();
+      expect(res.status).toBe(403);
+      expect(data.error).toBe("You are not enrolled in this group");
+      const asked = mockAdminRpc.mock.calls.map(([fn]) => fn);
+      expect(asked).toContain("session_room_placements");
+      expect(asked).not.toContain("group_placements_during");
     });
 
     it("refuses a seat holding a place in the group that is not placed for this window", async () => {

@@ -620,11 +620,13 @@ register when a placement of theirs in the group **overlaps** the session —
 `group_session_ends_at()` — because a gamer who arrives late or leaves early still
 attended. That is deliberately not the gedu rule below, the period holding the session's
 start, because a gedu runs the session and must be there when it starts. Neither is
-restated inline, in SQL or in TypeScript, where one helper twins the overlap. A session's
-voice room, its chat and the feedback left on it ask the register's rule of the session's
-voice window, five minutes either side, through `is_placed_in_session_window()`: a trial
-gamer is in from the lead-in to the window's close, and a child keeps the feedback of a
-session they were on after their seat has ended.
+restated inline, in SQL or in TypeScript, where one helper twins the overlap. The feedback
+left on a session asks the register's rule of the session's voice window, five minutes
+either side, so a child keeps the feedback of a session they were on after their seat has
+ended. A session's voice room and its chat ask `session_room_placements()` of that window:
+the register less any placement someone ended before now, so an admin removing a gamer
+cuts them off at once, while a trial seat whose session ran its course keeps the room to
+the window's close and a booked one is in from the lead-in.
 
 Each reader of seats or subscriptions, and each reader of placements — a function, view or
 policy in `schema/`, or a read under `src/` — is classified in

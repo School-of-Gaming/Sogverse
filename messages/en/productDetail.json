@@ -79,7 +79,8 @@
       "beyondHorizon": "That session is too far ahead to book yet. Please choose an earlier one.",
       "sessionCancelled": "That session is cancelled. Please choose another.",
       "alreadyAttended": "The free session can be tried once, and it already has been.",
-      "alreadyBooked": "A session is already booked. You can book another once it’s over."
+      "alreadyBooked": "A session is already booked. You can book another once it’s over.",
+      "previousSessionUnmarked": "The last free session hasn’t been checked off yet. You can book another once it has."
     },
     "verb": {
       "consumer_club": "Enrol",

@@ -247,7 +247,8 @@
       "breakNameMissing": "{name} doit avoir un nom en {language}.",
       "overlap": "{first} et {second} se chevauchent. Un jour ne peut appartenir qu’à une seule pause.",
       "saveFailed": "Le calendrier n’a pas pu être enregistré. Réessayez.",
-      "saveFailedWithReason": "Le calendrier n’a pas pu être enregistré — {reason}"
+      "saveFailedWithReason": "Le calendrier n’a pas pu être enregistré — {reason}",
+      "trialBookingsOffPlan": "{count, plural, one {# réservation d’essai porte} other {# réservations d’essai portent}} sur une séance que ces vacances supprimeraient. Annulez-{count, plural, one {la} other {les}} d’abord."
     },
     "impact": {
       "title": "Enregistrer ces modifications ?",
@@ -1044,7 +1045,8 @@
       "assistantGeduFeeInvalid": "Saisissez une rémunération de Gedu assistant supérieure à 0, ou choisissez Aucune ou Bénévole",
       "municipalityFeeInvalid": "Saisissez un montant commune supérieur à 0, ou choisissez Inconnu",
       "registrationOpensDateRequired": "Choisissez une date d’ouverture des inscriptions",
-      "createFailed": "Échec de la création du produit"
+      "createFailed": "Échec de la création du produit",
+      "trialBookingsOffPlan": "{count, plural, one {# réservation d’essai porte} other {# réservations d’essai portent}} sur une séance que cette modification déplacerait ou supprimerait. Annulez-{count, plural, one {la} other {les}} d’abord."
     },
     "actions": {
       "cancel": "Annuler",
@@ -1519,6 +1521,7 @@
       "recordKept": "Les notes, photos et présences déjà enregistrées pour cette séance sont conservées. Les familles ne les voient pas tant que la séance est annulée, et elles réapparaissent si la séance est rétablie.",
       "recordKeptEmailed": "Les notes, photos et présences déjà enregistrées pour cette séance sont conservées. Les familles ne les voient pas tant que la séance est annulée, et elles réapparaissent si la séance est rétablie. Le compte rendu a déjà été envoyé aux familles par e-mail, et cet e-mail ne peut pas être rappelé.",
       "cancelFailed": "L’enregistrement n’a pas abouti. Réessayez.",
+      "trialBookingsOffPlan": "Cette séance d’essai compte {count, plural, one {# réservation} other {# réservations}}. Annulez-{count, plural, one {la} other {les}} d’abord.",
       "restoreTitle": "Rétablir cette séance ?",
       "restoreBody": "{date}. Les familles et les Gedus verront à nouveau cette séance au programme, et elle pourra être enregistrée comme d’habitude. Personne n’est prévenu.",
       "restoreConfirm": "Rétablir la séance",

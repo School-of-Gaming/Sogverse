@@ -156,5 +156,8 @@ function compEnrollRefusal(message: string): string {
   if (message.includes("has already attended")) {
     return "This gamer has already been to a session of this trial.";
   }
+  if (message.includes("with no attendance mark yet")) {
+    return "This gamer's last session of this trial isn't marked yet. Mark their attendance first.";
+  }
   return "This participant cannot be enrolled on this product.";
 }

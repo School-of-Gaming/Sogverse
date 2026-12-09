@@ -247,7 +247,8 @@
       "breakNameMissing": "{name} needs a name in {language}.",
       "overlap": "{first} and {second} clash. One day, one rest.",
       "saveFailed": "Hovtay' pollaHbe'. yInIDqa'!",
-      "saveFailedWithReason": "Hovtay' pollaHbe' — {reason}"
+      "saveFailedWithReason": "Hovtay' pollaHbe' — {reason}",
+      "trialBookingsOffPlan": "{count, plural, one {# waHghach chaw'} other {# waHghach chaw'mey}} Qaw' leSpoHmeyvam. wa'DIch {count, plural, one {'oH} other {chaH}} yIQIl."
     },
     "impact": {
       "title": "choHmeyvam DapolneS'a'?",
@@ -1044,7 +1045,8 @@
       "assistantGeduFeeInvalid": "Gedu boQwI’ Huch (0 law’) yIqon, pagh «pagh» «matlh» je yIwIv",
       "municipalityFeeInvalid": "veng Huch (0 law’) yIqon, pagh «Sovbe’» yIwIv",
       "registrationOpensDateRequired": "ghItlh tagh jaj yIwIv",
-      "createFailed": "De’ chu’ Qap pagh"
+      "createFailed": "De’ chu’ Qap pagh",
+      "trialBookingsOffPlan": "{count, plural, one {# waHghach chaw'} other {# waHghach chaw'mey}} Qaw'lu'. wa'DIch {count, plural, one {'oH} other {chaH}} yIQIl."
     },
     "actions": {
       "cancel": "pegh",
@@ -1519,6 +1521,7 @@
       "recordKept": "may’vam qonmey, mIlloghmey, pawlu’ghach je polmoHlu’. qIllu’taHvIS may’, bIH leghbe’ qorDu’pu’. may’ chu’qa’lu’chugh, chegh.",
       "recordKeptEmailed": "may’vam qonmey, mIlloghmey, pawlu’ghach je polmoHlu’. qIllu’taHvIS may’, bIH leghbe’ qorDu’pu’. may’ chu’qa’lu’chugh, chegh. qorDu’pu’vaD ja’ ngeHlu’pu’, ’ej QIn lI’ qa’laHbe’lu’.",
       "cancelFailed": "polmoHlu’laHbe’. yInID je.",
+      "trialBookingsOffPlan": "{count, plural, one {# chaw'} other {# chaw'mey}} ghaj waHghach poHvam. wa'DIch {count, plural, one {'oH} other {chaH}} yIQIl.",
       "restoreTitle": "may’vam Dachu’qa’’a’?",
       "restoreBody": "{date}. may’vam nab legh qorDu’pu’ Gedupu’ je, ’ej motlh qonlu’laH. vay’ ghelbe’lu’.",
       "restoreConfirm": "may’ yIchu’qa’",

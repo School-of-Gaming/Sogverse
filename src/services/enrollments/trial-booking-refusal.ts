@@ -22,6 +22,7 @@ export const TRIAL_BOOKING_REFUSAL_CODES = {
   sessionCancelled: "trial_session_cancelled",
   alreadyAttended: "trial_already_attended",
   alreadyBooked: "trial_already_booked",
+  previousSessionUnmarked: "trial_previous_session_unmarked",
 } as const;
 
 export type TrialBookingRefusalCode =
@@ -89,6 +90,12 @@ const REFUSALS: readonly {
     code: TRIAL_BOOKING_REFUSAL_CODES.alreadyAttended,
     status: 400,
     message: "This trial has already been attended",
+  },
+  {
+    pattern: /has an earlier session of trial .+ with no attendance mark yet$/,
+    code: TRIAL_BOOKING_REFUSAL_CODES.previousSessionUnmarked,
+    status: 409,
+    message: "The last session booked has not been marked yet",
   },
   {
     pattern: /already holds a seat on this product$/,

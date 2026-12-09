@@ -247,7 +247,8 @@
       "breakNameMissing": "{name} behöver ett namn på {language}.",
       "overlap": "{first} och {second} överlappar. En dag kan bara höra till ett uppehåll.",
       "saveFailed": "Kalendern kunde inte sparas. Försök igen.",
-      "saveFailedWithReason": "Kalendern kunde inte sparas – {reason}"
+      "saveFailedWithReason": "Kalendern kunde inte sparas – {reason}",
+      "trialBookingsOffPlan": "{count, plural, one {# provbokning gäller} other {# provbokningar gäller}} ett pass som de här loven skulle ta bort. Avboka {count, plural, one {den} other {dem}} först."
     },
     "impact": {
       "title": "Spara ändringarna?",
@@ -1044,7 +1045,8 @@
       "assistantGeduFeeInvalid": "Ange ett assisterande Gedu-arvode större än 0, eller välj Inget eller Volontär",
       "municipalityFeeInvalid": "Ange en kommunavgift större än 0, eller välj Okänt",
       "registrationOpensDateRequired": "Välj ett datum då anmälan ska öppnas",
-      "createFailed": "Det gick inte att skapa produkten"
+      "createFailed": "Det gick inte att skapa produkten",
+      "trialBookingsOffPlan": "{count, plural, one {# provbokning gäller} other {# provbokningar gäller}} ett pass som ändringen skulle flytta eller ta bort. Avboka {count, plural, one {den} other {dem}} först."
     },
     "actions": {
       "cancel": "Avbryt",
@@ -1519,6 +1521,7 @@
       "recordKept": "Anteckningar, foton och närvaro som redan registrerats för tillfället sparas. Familjerna ser dem inte medan tillfället är inställt, och de kommer tillbaka om tillfället återställs.",
       "recordKeptEmailed": "Anteckningar, foton och närvaro som redan registrerats för tillfället sparas. Familjerna ser dem inte medan tillfället är inställt, och de kommer tillbaka om tillfället återställs. Rapporten har redan mejlats till familjerna, och det mejlet kan inte återkallas.",
       "cancelFailed": "Det gick inte att spara. Försök igen.",
+      "trialBookingsOffPlan": "Det här provpasset har {count, plural, one {# bokning} other {# bokningar}}. Avboka {count, plural, one {den} other {dem}} först.",
       "restoreTitle": "Återställa det här tillfället?",
       "restoreBody": "{date}. Familjer och Geduer ser tillfället som schemalagt igen, och det kan registreras som vanligt. Ingen meddelas.",
       "restoreConfirm": "Återställ tillfället",
