@@ -464,34 +464,42 @@ async function confirmBooking(
 }
 
 /**
- * An invoice as either webhook endpoint pin delivers it. An endpoint pinned to
- * `2025-02-24.acacia` or earlier carries the subscription at the top level as
- * `subscription`, with no `parent`; one pinned to `2025-03-31.basil` or later —
- * `2026-11-18.endive` included — carries it under
- * `parent.subscription_details.subscription`, with no top-level field. The SDK
- * types describe only the later shape, so both fields are optional here: the
- * SDK's `Stripe.Invoice` is assignable to this type, and an earlier-shaped
- * payload is described by it truthfully.
+ * The two places an invoice has carried the subscription it was raised for, and
+ * nothing else — so the type is true of an invoice at any API version, and the
+ * SDK's own invoice type is assignable to it.
+ *
+ * A version from `2025-03-31.basil` on carries it under
+ * `parent.subscription_details.subscription`, with no top-level field; an
+ * earlier one carries it at the top level as `subscription`, with no `parent`.
  */
-type InvoiceInEitherShape = Omit<Stripe.Invoice, "parent"> & {
-  parent?: Stripe.Invoice["parent"];
-  subscription?: string | Stripe.Subscription | null;
-};
+interface InvoiceSubscriptionRef {
+  parent?: {
+    subscription_details?: {
+      subscription?: string | { id: string } | null;
+    } | null;
+  } | null;
+  subscription?: string | { id: string } | null;
+}
 
 /**
  * The subscription an invoice was raised for, read from both places Stripe has
  * kept it.
  *
- * Which one a delivery carries is decided by the webhook endpoint's own API
- * version, so neither can be assumed — read the `parent` location first and
+ * Which one a delivery carries is decided by the API version the event was
+ * rendered at, so neither can be assumed — read the `parent` location first and
  * fall back to the top-level one, and a renewal is recorded under either.
  * Reading only one is a silent failure: the handler returns early, the route
  * answers 200, and renewals simply stop being recorded.
  *
+ * The top-level read stays live whatever the deployed endpoints are pinned to:
+ * the Stripe CLI's local listener forwards events at the account's default
+ * version, which is an earlier one, and an event created before an endpoint was
+ * re-pinned keeps the shape it was created with when it is retried or resent.
+ *
  * Both fields are expandable, so each can arrive as an id string or as the
  * object; webhook payloads never expand, but the object form costs one line.
  */
-function invoiceSubscriptionId(invoice: InvoiceInEitherShape): string | null {
+function invoiceSubscriptionId(invoice: InvoiceSubscriptionRef): string | null {
   return (
     expandableId(invoice.parent?.subscription_details?.subscription) ??
     expandableId(invoice.subscription)
