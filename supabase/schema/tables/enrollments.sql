@@ -14,7 +14,7 @@ CREATE TABLE public.enrollments (
 -- Name: TABLE enrollments; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON TABLE public.enrollments IS 'One participant on one product, ever: what a family''s My SOG card and the family product page are about. Its seats are the periods it held a seat in; leaving and rejoining adds a seat to the same enrollment, never a second enrollment. Live while any of its seats is live (is_live_seat) — derived, never stored. Written only together with its first seat: a booking, an admin''s enrolment, a promotion or a switch that is the participant''s first on the product creates it. Deleted only with its product or participant, which takes its seats with it.';
+COMMENT ON TABLE public.enrollments IS 'One participant on one product, ever: what a family''s My SOG card and the family product page are about. Its seats are the periods it held a seat in; leaving and rejoining adds a seat to the same enrollment, never a second enrollment. Live while any of its seats is live (is_live_seat) — derived, never stored. Written only together with its first seat: a booking, an admin''s enrolment, a promotion or a switch that is the participant''s first on the product creates it. It can be left holding no seat: erasing a parent deletes the seats they paid for (seats.customer_id ON DELETE CASCADE) and keeps the enrollment, which is the participant''s. Deleted with its product or participant, which takes its seats with it, and by erase_enrollments.';
 
 
 --

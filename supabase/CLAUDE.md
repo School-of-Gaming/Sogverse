@@ -575,13 +575,17 @@ default. A period's start never moves and its end is set once; no two seats of o
 enrollment, nor two placements of one seat, overlap, and a placement lies within its seat.
 
 **Two seat predicates, because a writer under the product lock cannot ask about now.**
-`is_live_seat()` — started and not yet ended — is what a reader asks: rosters, access, who
-is in the club now. `is_held_seat()` — not yet ended, started or not — is what capacity and
-every gate a writer checks under the product lock ask, because `now()` is the transaction's
-start, which predates the lock, so a seat another writer started while this one queued is
-not yet live to it and yet holds its place. The two agree while no writer starts a seat in
-the future. Never `ended_at IS NULL` alone, since a period may start or end at an instant
-still to come. **A TypeScript read never decides either against its own clock**: a seat's
+`is_live_seat()` — started and not yet ended, both at `now()` — is what a reader asks:
+rosters, access, who is in the club now. `is_held_seat()` — not ended by the clock when
+asked, started or not — is what capacity and every gate a writer checks under the product
+lock ask. `now()` is the transaction's start, which predates the lock, and writers date a
+seat's start and end with their own `now()`, so to a writer that queued, a seat another
+writer started meanwhile is not yet live and yet holds its place, and a seat another writer
+ended meanwhile ends after its `now()`. So the held predicate asks nothing of the start and
+reads the end against `clock_timestamp()`, which is past every end a committed writer or
+this transaction stamped; read against `now()`, that ended seat would still hold its place,
+and a paid booking would be confirmed as a duplicate. Never `ended_at IS NULL` alone, since
+a period may start or end at an instant still to come. **A TypeScript read never decides either against its own clock**: a seat's
 instants are the database's `now()`, and the app's clock runs apart from it, so a seat
 ended a moment ago would still read as held. It selects or filters on the seat's computed
 fields `is_live` and `is_held`, which ask the two predicates on the database's clock.

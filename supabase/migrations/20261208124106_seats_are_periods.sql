@@ -23,7 +23,9 @@
 --     placements, and the delete guard.
 --  6. gedu_group_assignments gains its causes, backfilled.
 --  7. The existing participations are copied in: seat and entry ids are the
---     participation ids.
+--     participation ids. A demoted participation that money or feedback
+--     still names also gets its seat back, ended at the demotion, under a
+--     new id.
 --  8. family_subscriptions, payments and leaving_feedback follow the seat.
 --  9. product_seat_counts and the Klaviyo outbox are fed from the new tables.
 -- 10. participations goes, with the trigger functions and the type only it
@@ -163,7 +165,7 @@ CREATE TABLE public.enrollments (
     CONSTRAINT enrollments_participant_id_fkey FOREIGN KEY (participant_id) REFERENCES public.profiles(id) ON DELETE CASCADE
 );
 
-COMMENT ON TABLE public.enrollments IS 'One participant on one product, ever: what a family''s My SOG card and the family product page are about. Its seats are the periods it held a seat in; leaving and rejoining adds a seat to the same enrollment, never a second enrollment. Live while any of its seats is live (is_live_seat) — derived, never stored. Written only together with its first seat: a booking, an admin''s enrolment, a promotion or a switch that is the participant''s first on the product creates it. Deleted only with its product or participant, which takes its seats with it.';
+COMMENT ON TABLE public.enrollments IS 'One participant on one product, ever: what a family''s My SOG card and the family product page are about. Its seats are the periods it held a seat in; leaving and rejoining adds a seat to the same enrollment, never a second enrollment. Live while any of its seats is live (is_live_seat) — derived, never stored. Written only together with its first seat: a booking, an admin''s enrolment, a promotion or a switch that is the participant''s first on the product creates it. It can be left holding no seat: erasing a parent deletes the seats they paid for (seats.customer_id ON DELETE CASCADE) and keeps the enrollment, which is the participant''s. Deleted with its product or participant, which takes its seats with it, and by erase_enrollments.';
 
 COMMENT ON COLUMN public.enrollments.participant_id IS 'The profile enrolled: a gamer enrolled by their parent, or — on a product whose audience admits adults — the paying customer themselves. Who pays is on each seat (seats.customer_id), since two guardians may pay different seats of one enrollment.';
 
@@ -725,35 +727,39 @@ COMMENT ON COLUMN public.gedu_group_assignments.ended_by IS 'The admin whose bat
 -- 7. The existing participations are copied in
 -- ---------------------------------------------------------------------------
 
+-- A waitlisted participation becomes a waitlist entry, which holds no seat. A
+-- demotion kept the participation's row, so one that held a seat before an
+-- admin demoted it can still be named by the subscription, payments and
+-- leaving feedback of that seat. Each such participation gets its seat back as
+-- an ended seat, from its signup until the demotion (waitlisted_at), and those
+-- rows are repointed to it below. The entry keeps the participation's id and
+-- the rebuilt seat takes a new one, because the entry is where the place is
+-- now: a seat offer's link signs the entry's id, and the partner API already
+-- knows the place under it. No placement is rebuilt: the demotion cleared the
+-- group.
+CREATE TEMPORARY TABLE demoted_seats AS
+SELECT p.id AS participation_id, gen_random_uuid() AS seat_id
+  FROM public.participations p
+ WHERE p.status = 'waitlisted'
+   AND (EXISTS (SELECT 1 FROM public.family_subscriptions fs WHERE fs.participation_id = p.id)
+        OR EXISTS (SELECT 1 FROM public.payments pm WHERE pm.participation_id = p.id)
+        OR EXISTS (SELECT 1 FROM public.leaving_feedback lf WHERE lf.participation_id = p.id));
+
 -- What the new model has no place for is refused here, by name, rather than
--- dropped. A waitlisted participation becomes a waitlist entry, which is not a
--- seat, so nothing that follows the seat may name one.
+-- dropped.
 DO $$
 DECLARE
   v_count integer;
 BEGIN
+  -- A rebuilt seat runs from the signup to the demotion, so it needs the one
+  -- before the other. A waitlist join that never held a seat has none to
+  -- rebuild, and money or feedback naming one is refused.
   SELECT count(*) INTO v_count
-    FROM public.family_subscriptions fs
-    JOIN public.participations p ON p.id = fs.participation_id
-   WHERE p.status = 'waitlisted';
+    FROM pg_temp.demoted_seats d
+    JOIN public.participations p ON p.id = d.participation_id
+   WHERE p.waitlisted_at <= p.signed_up_at;
   IF v_count > 0 THEN
-    RAISE EXCEPTION '% family_subscriptions row(s) name a waitlisted participation, which becomes a waitlist entry and not a seat', v_count;
-  END IF;
-
-  SELECT count(*) INTO v_count
-    FROM public.payments pm
-    JOIN public.participations p ON p.id = pm.participation_id
-   WHERE p.status = 'waitlisted';
-  IF v_count > 0 THEN
-    RAISE EXCEPTION '% payments row(s) name a waitlisted participation, which becomes a waitlist entry and not a seat', v_count;
-  END IF;
-
-  SELECT count(*) INTO v_count
-    FROM public.leaving_feedback lf
-    JOIN public.participations p ON p.id = lf.participation_id
-   WHERE p.status = 'waitlisted';
-  IF v_count > 0 THEN
-    RAISE EXCEPTION '% leaving_feedback row(s) name a waitlisted participation, which becomes a waitlist entry and not a seat', v_count;
+    RAISE EXCEPTION '% waitlisted participation(s) named by a subscription, a payment or leaving feedback were waitlisted no later than they signed up, so no seat can be rebuilt for them', v_count;
   END IF;
 
   -- A placement must start before its ended seat ends.
@@ -768,16 +774,35 @@ BEGIN
 END;
 $$;
 
+-- Every seat to copy in: the active and ended participations, each under its
+-- own id, and the seats rebuilt from demotions, each under its new id.
+CREATE TEMPORARY VIEW seat_sources AS
+SELECT p.id, p.product_id, p.participant_id, p.customer_id, p.booking_id,
+       p.signed_up_at, p.ended_at,
+       p.end_reason::text::public.seat_end_cause AS end_cause,
+       p.created_at
+  FROM public.participations p
+ WHERE p.status IN ('active', 'ended')
+UNION ALL
+SELECT d.seat_id, p.product_id, p.participant_id, p.customer_id, p.booking_id,
+       p.signed_up_at, p.waitlisted_at,
+       'demoted_to_waitlist'::public.seat_end_cause,
+       p.created_at
+  FROM pg_temp.demoted_seats d
+  JOIN public.participations p ON p.id = d.participation_id;
+
 -- One enrollment per (participant, product) that ever held a seat: duplicate
 -- rows of one pair become seats of one enrollment.
 INSERT INTO public.enrollments (product_id, participant_id, created_at)
-SELECT p.product_id, p.participant_id, min(p.created_at)
-  FROM public.participations p
- WHERE p.status IN ('active', 'ended')
- GROUP BY p.product_id, p.participant_id;
+SELECT s.product_id, s.participant_id, min(s.created_at)
+  FROM pg_temp.seat_sources s
+ GROUP BY s.product_id, s.participant_id;
 
--- Each seat keeps its participation's id. A seat signed up for before the
--- previous seat of its enrollment ended starts when that one ended.
+-- A seat signed up for before the previous seat of its enrollment ended starts
+-- when that one ended. A seat started as booked only when its booking was a
+-- purchase on the seat's own product: a booking with no purchase shape is a
+-- waitlist join, so a seat that carries one came off the waitlist, by a
+-- promotion or an accepted offer that cannot now be told apart.
 INSERT INTO public.seats (
   id, enrollment_id, product_id, participant_id, customer_id, booking_id,
   started_at, start_cause, started_by, ended_at, end_cause, ended_by, created_at
@@ -794,27 +819,27 @@ SELECT o.id, o.enrollment_id, o.product_id, o.participant_id, o.customer_id, o.b
                   FROM public.bookings b
                  WHERE b.id = o.booking_id
                    AND b.product_id = o.product_id
+                   AND b.purchase_shape IS NOT NULL
               )
          THEN 'booked'::public.seat_start_cause
          ELSE 'unknown'::public.seat_start_cause
        END,
        NULL,
        o.ended_at,
-       o.end_reason::text::public.seat_end_cause,
+       o.end_cause,
        NULL,
        o.created_at
   FROM (
-    SELECT p.*,
+    SELECT s.*,
            e.id AS enrollment_id,
-           lag(p.ended_at) OVER (
-             PARTITION BY p.participant_id, p.product_id
-             ORDER BY p.signed_up_at, p.id
+           lag(s.ended_at) OVER (
+             PARTITION BY s.participant_id, s.product_id
+             ORDER BY s.signed_up_at, s.id
            ) AS previous_ended_at
-      FROM public.participations p
+      FROM pg_temp.seat_sources s
       JOIN public.enrollments e
-        ON e.participant_id = p.participant_id
-       AND e.product_id     = p.product_id
-     WHERE p.status IN ('active', 'ended')
+        ON e.participant_id = s.participant_id
+       AND e.product_id     = s.product_id
   ) o
  ORDER BY o.participant_id, o.product_id, o.signed_up_at, o.id;
 
@@ -847,7 +872,7 @@ DECLARE
   v_expected integer;
   v_actual   integer;
 BEGIN
-  SELECT count(*) INTO v_expected FROM public.participations WHERE status IN ('active', 'ended');
+  SELECT count(*) INTO v_expected FROM pg_temp.seat_sources;
   SELECT count(*) INTO v_actual FROM public.seats;
   IF v_expected <> v_actual THEN
     RAISE EXCEPTION 'expected % seats, copied %', v_expected, v_actual;
@@ -874,6 +899,21 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'a copied seat''s liveness differs from its participation''s status';
   END IF;
+
+  -- A rebuilt seat ended at its demotion, beside the entry the demotion filed.
+  IF EXISTS (
+    SELECT 1
+      FROM pg_temp.demoted_seats d
+      JOIN public.participations p ON p.id = d.participation_id
+      LEFT JOIN public.seats s ON s.id = d.seat_id
+      LEFT JOIN public.waitlist_entries w ON w.id = d.participation_id
+     WHERE s.id IS NULL
+        OR w.id IS NULL
+        OR s.ended_at IS DISTINCT FROM p.waitlisted_at
+        OR s.end_cause IS DISTINCT FROM 'demoted_to_waitlist'::public.seat_end_cause
+  ) THEN
+    RAISE EXCEPTION 'a seat rebuilt from a demotion is missing, misdated or has no waitlist entry beside it';
+  END IF;
 END;
 $$;
 
@@ -885,6 +925,14 @@ ALTER TABLE public.family_subscriptions DROP CONSTRAINT family_subscriptions_par
 ALTER TABLE public.family_subscriptions RENAME COLUMN participation_id TO seat_id;
 ALTER TABLE public.family_subscriptions RENAME CONSTRAINT family_subscriptions_participation_id_key TO family_subscriptions_seat_id_key;
 ALTER INDEX public.idx_family_subscriptions_participation RENAME TO idx_family_subscriptions_seat;
+-- The rows naming a demoted participation follow the seat rebuilt for it. The
+-- subscription's updated_at stays as it was: nothing about it changed.
+ALTER TABLE public.family_subscriptions DISABLE TRIGGER family_subscriptions_updated_at;
+UPDATE public.family_subscriptions fs
+   SET seat_id = d.seat_id
+  FROM pg_temp.demoted_seats d
+ WHERE fs.seat_id = d.participation_id;
+ALTER TABLE public.family_subscriptions ENABLE TRIGGER family_subscriptions_updated_at;
 ALTER TABLE public.family_subscriptions
   ADD CONSTRAINT family_subscriptions_seat_id_fkey FOREIGN KEY (seat_id) REFERENCES public.seats(id) ON DELETE CASCADE;
 
@@ -893,6 +941,10 @@ COMMENT ON COLUMN public.family_subscriptions.seat_id IS 'The seat this subscrip
 ALTER TABLE public.payments DROP CONSTRAINT payments_participation_id_fkey;
 ALTER TABLE public.payments RENAME COLUMN participation_id TO seat_id;
 ALTER INDEX public.idx_payments_participation RENAME TO idx_payments_seat;
+UPDATE public.payments pm
+   SET seat_id = d.seat_id
+  FROM pg_temp.demoted_seats d
+ WHERE pm.seat_id = d.participation_id;
 ALTER TABLE public.payments
   ADD CONSTRAINT payments_seat_id_fkey FOREIGN KEY (seat_id) REFERENCES public.seats(id) ON DELETE SET NULL;
 
@@ -901,6 +953,10 @@ COMMENT ON COLUMN public.payments.seat_id IS 'The seat this payment paid for. Se
 ALTER TABLE public.leaving_feedback DROP CONSTRAINT leaving_feedback_participation_id_fkey;
 ALTER TABLE public.leaving_feedback RENAME COLUMN participation_id TO seat_id;
 ALTER INDEX public.idx_leaving_feedback_participation RENAME TO idx_leaving_feedback_seat;
+UPDATE public.leaving_feedback lf
+   SET seat_id = d.seat_id
+  FROM pg_temp.demoted_seats d
+ WHERE lf.seat_id = d.participation_id;
 ALTER TABLE public.leaving_feedback
   ADD CONSTRAINT leaving_feedback_seat_id_fkey FOREIGN KEY (seat_id) REFERENCES public.seats(id) ON DELETE CASCADE;
 
@@ -1156,6 +1212,8 @@ COMMENT ON TYPE public.klaviyo_event_kind IS 'What happened to a parent, as a Kl
 -- 10. participations goes
 -- ---------------------------------------------------------------------------
 
+DROP VIEW pg_temp.seat_sources;
+DROP TABLE pg_temp.demoted_seats;
 DROP TABLE public.participations;
 
 DROP FUNCTION public.stamp_participation_group_joined_at();

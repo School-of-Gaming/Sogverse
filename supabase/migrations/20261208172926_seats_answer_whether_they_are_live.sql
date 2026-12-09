@@ -5,8 +5,8 @@
 -- instants against a clock of its own.
 --
 -- The fields run as their caller, so the caller needs the two predicates as
--- well. Both are pure functions of the instants they are handed and now(),
--- reading no table, so granting them exposes nothing.
+-- well. Both decide from the instants they are handed and the clock, reading
+-- no table, so granting them exposes nothing.
 
 GRANT EXECUTE ON FUNCTION public.is_live_seat(timestamp with time zone, timestamp with time zone) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.is_held_seat(timestamp with time zone) TO authenticated;
@@ -25,7 +25,7 @@ GRANT EXECUTE ON FUNCTION public.is_live(public.seats) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.is_live(public.seats) TO service_role;
 
 CREATE FUNCTION public.is_held(public.seats) RETURNS boolean
-    LANGUAGE sql STABLE
+    LANGUAGE sql VOLATILE
     SET search_path TO ''
     AS $$
   SELECT public.is_held_seat(($1).ended_at);

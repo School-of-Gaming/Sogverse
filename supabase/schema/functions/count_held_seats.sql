@@ -3,7 +3,7 @@
 --
 
 CREATE FUNCTION public.count_held_seats(p_product_id uuid) RETURNS integer
-    LANGUAGE sql STABLE SECURITY DEFINER
+    LANGUAGE sql SECURITY DEFINER
     SET search_path TO ''
     AS $$
   SELECT COUNT(*)::INTEGER

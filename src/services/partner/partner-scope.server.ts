@@ -71,10 +71,13 @@ export async function readProgrammeProductIds(db: PartnerDb): Promise<string[]> 
 
 /*
  * A Programme enrolment is one of two kinds of place, held in two tables: a
- * **seat** live now (`seats`, not ended), and a **waitlist entry**
- * (`waitlist_entries`, every row of which is a place in line now). Both keep the
- * id the place has always had, so the partner sees one id space, and every read
- * below pages the two together in id order.
+ * **seat** live now (`seats` filtered on its computed field `is_live`), and a
+ * **waitlist entry** (`waitlist_entries`, every row of which is a place in line
+ * now). The two tables' ids never collide, so every read below pages them
+ * together in id order. A place does not keep one id for its life: one copied
+ * in from before seats were periods kept the id it had then, but a promotion,
+ * an accepted seat offer, a demotion, a rejoin, a club switch or a move writes
+ * a new row, and the partner sees the place under that row's id from then on.
  *
  * Each table reaches the Programme scope through its own path: a waitlist entry
  * names its product, while a seat reaches it through its enrollment. Every

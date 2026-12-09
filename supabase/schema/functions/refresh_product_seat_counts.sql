@@ -13,7 +13,8 @@ BEGIN
   -- is_held_seat, as the cap is measured: a trigger runs inside the writer's
   -- transaction, whose now() predates the product lock, so "live now" would
   -- leave out a seat another writer started while this one queued and the
-  -- stored count would come out one short.
+  -- stored count would come out one short, and count one another writer
+  -- ended while it queued.
   SELECT COUNT(*)
     INTO v_active
     FROM public.seats s

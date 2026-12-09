@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeAll, afterAll, afterEach } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/database.types";
-import { createAdminTestClient } from "./helpers";
+import { z } from "zod";
+import { callServiceRoleRpcRaw, createAdminTestClient } from "./helpers";
 import { TEST_IDS } from "./constants";
 import {
   createTestProduct,
@@ -22,6 +23,14 @@ import {
 
 const PRODUCT = "00000000-0000-0000-0000-0000000005c2";
 const GROUP = "00000000-0000-0000-0000-0000000015c2";
+
+/** What `_test_seat_held_once_ended` saw inside its own transaction. */
+const watcherAnswer = z.object({
+  transaction_began_at: z.string(),
+  ended_at: z.string(),
+  held: z.boolean(),
+  held_seats: z.number(),
+});
 
 describe("end_seat", () => {
   let admin: SupabaseClient<Database>;
@@ -188,6 +197,32 @@ describe("end_seat", () => {
     expect(second.seatId).not.toBe(first.seatId);
     expect(second.enrollmentId).toBe(first.enrollmentId);
     expect((await readSeat(second.seatId))?.ended_at).toBeNull();
+  });
+
+  it("no longer holds its place to a writer whose transaction began before the end committed", async () => {
+    // The end is stamped with end_seat's now(), which is later than the
+    // watcher's: read against the watcher's own now() the seat would still
+    // hold its place. The watcher fixture is in seed.sql.
+    const held = await seat(TEST_IDS.GAMER_2);
+    const { seatId } = await seat();
+    const watcher = callServiceRoleRpcRaw("_test_seat_held_once_ended", {
+      p_seat_id: seatId,
+    });
+    // Awaited below; this keeps a refusal that arrives first from going unhandled.
+    void watcher.catch(() => undefined);
+    expect(
+      await callServiceRoleRpcRaw("_test_await_seat_watcher", { p_seat_id: seatId }),
+    ).toBe(true);
+    const { error } = await end(seatId, "admin_removed");
+    expect(error).toBeNull();
+
+    const seen = watcherAnswer.parse(await watcher);
+    expect(new Date(seen.ended_at).getTime()).toBeGreaterThan(
+      new Date(seen.transaction_began_at).getTime(),
+    );
+    expect(seen.held).toBe(false);
+    expect(seen.held_seats).toBe(1);
+    expect((await readSeat(held.seatId))?.ended_at).toBeNull();
   });
 
   describe("the delete guard", () => {

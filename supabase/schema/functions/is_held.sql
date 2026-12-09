@@ -3,7 +3,7 @@
 --
 
 CREATE FUNCTION public.is_held(public.seats) RETURNS boolean
-    LANGUAGE sql STABLE
+    LANGUAGE sql
     SET search_path TO ''
     AS $_$
   SELECT public.is_held_seat(($1).ended_at);

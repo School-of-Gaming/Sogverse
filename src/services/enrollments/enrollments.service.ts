@@ -716,8 +716,9 @@ export class EnrollmentsService {
 
     return data.flatMap((row) => {
       const seat = currentSeatOf(row.seats);
-      // `seats!inner` and the composite foreign key leave no enrollment
-      // without a seat; the customer filter keeps those with one they pay for.
+      // `seats!inner` returns only an enrollment with a seat in the read: not
+      // one whose seats went with the erasure of the parent who paid for them,
+      // nor, on the customer read, one with no seat this parent pays for.
       if (seat === null) return [];
       if (!showsOnMySog(row, seat)) return [];
       return [
@@ -1169,8 +1170,9 @@ interface SeatPeriodColumns {
 /**
  * The enrollment's current seat: the last one it started. Seats of one
  * enrollment never overlap, so the last to start is the live one whenever any
- * is live, and otherwise the one whose end finished the enrollment. `null` only
- * for an empty list, which an enrollment never has.
+ * is live, and otherwise the one whose end finished the enrollment. `null` for
+ * an empty list: an enrollment can hold no seat once the parent who paid for
+ * its seats is erased, since their seats go with them and the enrollment stays.
  */
 function currentSeatOf<T extends SeatPeriodColumns>(seats: readonly T[]): T | null {
   let current: T | null = null;

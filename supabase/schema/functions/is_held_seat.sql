@@ -3,10 +3,10 @@
 --
 
 CREATE FUNCTION public.is_held_seat(p_ended_at timestamp with time zone) RETURNS boolean
-    LANGUAGE sql STABLE
+    LANGUAGE sql
     SET search_path TO ''
     AS $$
-  SELECT p_ended_at IS NULL OR p_ended_at > now();
+  SELECT p_ended_at IS NULL OR p_ended_at > clock_timestamp();
 $$;
 
 
@@ -14,7 +14,7 @@ $$;
 -- Name: FUNCTION is_held_seat(p_ended_at timestamp with time zone); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.is_held_seat(p_ended_at timestamp with time zone) IS 'Whether a seat whose period ends at p_ended_at holds its place on the product: it has not ended — it is open, or ends at an instant still to come — whether it has started or is still to start. The question capacity and the seat writers'' gates ask: the seat cap (count_held_seats, product_seat_counts), whether a participant already holds a seat, and the exclusion between a seat and a waitlist entry. Not is_live_seat, because a writer asks under the product lock and now() is its transaction''s start, which predates the lock: a seat another writer started while this one queued began after now() and is not yet live to it, yet it holds its place. Readers asking who is in the club now — rosters, access — ask is_live_seat. The two agree on every seat while no writer dates a start in the future.';
+COMMENT ON FUNCTION public.is_held_seat(p_ended_at timestamp with time zone) IS 'Whether a seat whose period ends at p_ended_at holds its place on the product: it has not ended by the clock at the moment of asking (clock_timestamp()) — it is open, or ends at an instant still to come — whether it has started or is still to start. The question capacity and the seat writers'' gates ask: the seat cap (count_held_seats, product_seat_counts), whether a participant already holds a seat, and the exclusion between a seat and a waitlist entry. A writer asks under the product lock, and its now() is its transaction''s start, which predates the lock, so neither side of the question can be asked of now(). The start is not asked at all: a seat another writer started while this one queued began after this one''s now(), is not yet live to it (is_live_seat), and yet holds its place. The end is asked of the clock: writers stamp an end with their own now(), so a seat another writer ended while this one queued can carry an end later than this one''s now(), and read against now() it would still hold its place — a paid booking confirmed as a duplicate, a rejoin refused, a place counted twice. The clock when asked is past every end a committed writer stamped and every end this transaction stamped itself, so none of those seats holds its place. Readers asking who is in the club now — rosters, access — ask is_live_seat. VOLATILE because it reads the clock.';
 
 
 --
