@@ -137,6 +137,13 @@ export const PRODUCT_KIND_GRAMMAR = {
   /**
    * Glow, as the consumer club it is a first taste of: the same community, met
    * once. Its mark is the ticket — one session, booked.
+   *
+   * Sharing the club's family is settled only for the surfaces that draw this
+   * row today, which are all admin surfaces, where the glyph is enough to tell
+   * a trial row from a club row. The first surface that shows a product kind
+   * to families reopens it as an owner decision: whether a trial needs a
+   * family of its own there, or a lighter treatment of glow that reads as a
+   * taste of a club.
    */
   trial: { family: "glow", glyph: Ticket },
 } as const satisfies Record<ProductKindId, GrammarRow>;
