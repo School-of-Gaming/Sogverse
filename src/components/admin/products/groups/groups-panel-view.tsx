@@ -45,6 +45,7 @@ import type { GroupPending } from "@/services/groups/groups.queries";
 import type {
   BillingMode,
   GeduAssignmentRole,
+  GroupSeatDetail,
   ProductGroupsSnapshot,
   ProductTopic,
   ProductType,
@@ -111,10 +112,10 @@ export interface GroupsPanelActions {
    * One request for both of the sheet's actions — the paid club switch and the
    * no-subscription move — because which one a seat gets is a fact of the seat (a
    * live subscription stands behind it or not), and the shell reads that fact
-   * off the same snapshot. It fires from the seat menu's Switch club and Move
-   * rows.
+   * off the seat's row. It fires from the seat menu's Switch club and Move
+   * rows, with the snapshot row of the seat whose menu was opened.
    */
-  onRequestSwitchClub?: (seatId: string) => void;
+  onRequestSwitchClub?: (seat: GroupSeatDetail) => void;
 }
 
 interface GroupsPanelViewProps {
@@ -327,7 +328,7 @@ export function GroupsPanelView({
           case "switchClub":
           case "move":
             // Only a seat's menu carries these rows.
-            if (subject.kind === "seat") onRequestSwitchClub?.(subject.seatId);
+            if (subject.kind === "seat") onRequestSwitchClub?.(subject.row);
             return;
           case "remove":
             // Admin removal comes with no refund — confirm before acting.

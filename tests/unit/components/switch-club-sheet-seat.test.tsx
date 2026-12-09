@@ -213,12 +213,26 @@ function panel(queryClient: QueryClient): ReactNode {
   );
 }
 
+/** Ask for the sheet the way the seat menu does: with the seat's snapshot row. */
 function requestSwitch(seatId: string) {
-  act(() => view.props?.actions.onRequestSwitchClub?.(seatId));
+  const row = view.props?.snapshot?.unassigned.find(
+    (seat) => seat.seat_id === seatId,
+  );
+  if (!row) throw new Error(`seat ${seatId} is not on the board`);
+  act(() => view.props?.actions.onRequestSwitchClub?.(row));
 }
 
 const DESCRIPTION =
   "admin.products.groupsPanel.switchClub.noSubscription.description";
+const CONFIRM = "admin.products.groupsPanel.switchClub.noSubscription.confirm";
+
+/**
+ * Whether the sheet is open: a closed one stays mounted to slide out, and is
+ * made inert while it does.
+ */
+function sheetIsOpen(): boolean {
+  return screen.getByText(`${DESCRIPTION} Aino`).closest("[inert]") === null;
+}
 
 /** Every check the sheet asked the route, as the paths it asked them on. */
 function checkUrls(): string[] {
@@ -275,5 +289,62 @@ describe("GroupsPanel — the switch sheet keeps the seat it was opened for", ()
       );
     }
     expect(screen.getByText(`${DESCRIPTION} Aino`)).toBeTruthy();
+  });
+
+  it("refuses to close while the move is in flight, and closes once it lands", async () => {
+    // The commit's POST is held open, so the money is still moving when the
+    // admin tries to dismiss the sheet.
+    let land: (response: Response) => void = () => {};
+    const checkAnswer = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation((input, init) =>
+      init?.method === "POST"
+        ? new Promise<Response>((resolve) => {
+            land = resolve;
+          })
+        : checkAnswer(input, init),
+    );
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(panel(queryClient));
+
+    requestSwitch(SEAT_ID);
+    fireEvent.click(screen.getByText("Other Club").closest("button")!);
+    const confirm = screen.getByRole("button", { name: CONFIRM });
+    await waitFor(() => expect(confirm.hasAttribute("disabled")).toBe(false));
+
+    fireEvent.click(confirm);
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(([, init]) => init?.method === "POST"),
+      ).toBe(true),
+    );
+
+    // Escape and the scrim both ask the sheet to close; neither may.
+    fireEvent.keyDown(document, { key: "Escape" });
+    fireEvent.click(document.querySelector(".bg-scrim")!);
+    expect(sheetIsOpen()).toBe(true);
+    expect(screen.getByText(`${DESCRIPTION} Aino`)).toBeTruthy();
+    expect(view.props?.switchingSeatId).toBe(SEAT_ID);
+
+    // The move lands: the chip's latch clears and the sheet closes.
+    await act(async () => {
+      land(
+        new Response(
+          JSON.stringify({
+            kind: "no_subscription",
+            sourceSeatId: SEAT_ID,
+            targetSeatId: "1d0c3a59-3f8e-4f43-9d0e-6f1e4bb1d7a2",
+            targetEnrollmentId: "5b7f8d3e-2a51-4a9c-8f63-0f5e9f4c2b17",
+            sourceProductId: PRODUCT_ID,
+            targetProductId: TARGET_ID,
+            groupId: null,
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      );
+    });
+    await waitFor(() => expect(view.props?.switchingSeatId).toBeNull());
+    expect(sheetIsOpen()).toBe(false);
   });
 });

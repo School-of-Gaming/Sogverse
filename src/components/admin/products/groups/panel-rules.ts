@@ -6,7 +6,10 @@ import {
 import type { GamePlatform } from "@/lib/constants/game-platforms";
 import type { EffectiveProductStatus } from "@/lib/products/effective-status";
 import type { AdminPlaceState } from "@/services/enrollments/enrollments.service";
-import type { GroupPanelPerson } from "@/services/groups/groups.contracts";
+import type {
+  GroupPanelPerson,
+  GroupSeatDetail,
+} from "@/services/groups/groups.contracts";
 import type { RobloxRenderMap } from "@/services/roblox/roblox.contracts";
 import { formatInTimeZone } from "date-fns-tz";
 import type {
@@ -118,6 +121,12 @@ export type DragSubject =
        * dunning-dead subscription bills nothing and must not hold the seat.
        */
       hasLiveSubscription: boolean;
+      /**
+       * The snapshot row that drew the chip — what the seat menu hands the
+       * shell when it asks for the switch sheet, so the sheet is opened on the
+       * very row the menu was decided from.
+       */
+      row: GroupSeatDetail;
     }
   | {
       kind: "waitlistEntry";
@@ -158,6 +167,7 @@ export function dragSubjectsFrom(
       seatId: seat.seat_id,
       currentGroupId,
       hasLiveSubscription: seat.has_live_subscription,
+      row: seat,
     });
   };
 

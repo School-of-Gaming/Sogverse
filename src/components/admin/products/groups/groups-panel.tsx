@@ -307,20 +307,10 @@ export function GroupsPanel({
     // looking exactly as it did and the admin has to be able to press again.
     onSendSeatOffer: (waitlistEntryId) =>
       sendSeatOffer.mutateAsync({ waitlistEntryId }),
-    // Read off the snapshot this render holds, which is the one the asking
-    // chip was drawn from. Only seats are searched: neither the switch nor the
-    // move is ever offered on a waitlist entry. The seat menu resolves its chip
-    // on this same snapshot and the click is synchronous, so the seat is here.
-    onRequestSwitchClub: (seatId) => {
-      const row = snapshot
-        ? [
-            ...snapshot.groups.flatMap((g) => g.members),
-            ...snapshot.unassigned,
-          ].find((p) => p.seat_id === seatId)
-        : undefined;
-      if (!row) {
-        throw new Error(`seat ${seatId} is not in the groups snapshot`);
-      }
+    // The view hands over the snapshot row its seat menu was decided from —
+    // a seat's, since neither the switch nor the move is ever offered on a
+    // waitlist entry.
+    onRequestSwitchClub: (row) => {
       setSwitchingSeat(switchClubSeatOf(row, timeZone));
       setSwitchOpen(true);
     },
