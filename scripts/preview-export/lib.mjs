@@ -1,7 +1,9 @@
 /**
  * The decisions `export.mjs` makes before a browser starts — which origins a
  * signed-in run may point at, what backend the server at `--base` runs
- * against, who views each entry, and which account that viewer signs in as.
+ * against, who views each entry, and which account that viewer signs in as —
+ * plus the shape of what each entry asks the browser to do (its capture,
+ * targets, steps and locales) and the write guard every click passes.
  *
  * Kept apart from the runner, and pure, so the guards that stand between a
  * password and the wrong server are proven by unit tests rather than by a run
@@ -413,4 +415,472 @@ export function viewportsOf(entry, known) {
     );
   }
   return names;
+}
+
+/**
+ * The locale codes an entry (or the preset, for entries naming none) narrows
+ * the run to, or `null` when neither names any. The same shape and the same
+ * reason as `viewportsOf`: a misspelt code matches nothing and would drop the
+ * entry from the run without a word, so an unknown one is refused.
+ */
+export function localesOf(entry, preset, known) {
+  const own = entry.locales !== undefined;
+  const raw = own ? entry.locales : preset.locales;
+  if (raw === undefined) return null;
+  const names = Array.isArray(raw) ? raw : [];
+  const unknown = names.filter((n) => !known.includes(n));
+  if (names.length === 0 || unknown.length > 0) {
+    throw new Error(
+      `${own ? `Entry "${entry.slug}"` : "The preset"} names locales ` +
+        `${JSON.stringify(raw)}; expected a list of ${known.join(", ")}.`,
+    );
+  }
+  return names;
+}
+
+// ---------------------------------------------------------------------------
+// What an entry asks the browser to do
+// ---------------------------------------------------------------------------
+
+/**
+ * `"viewport"` — the screen as the device shows it, the default because it is
+ * what a reader of the picture is being asked about; `"page"` — the whole
+ * document, top to bottom, which is what a Slack sheet of a long page wants.
+ */
+export const CAPTURE_MODES = ["viewport", "page"];
+
+export function captureOf(entry) {
+  const capture = entry.capture ?? "viewport";
+  if (!CAPTURE_MODES.includes(capture)) {
+    throw new Error(
+      `Entry "${entry.slug}" sets capture ${show(entry.capture)}; expected ` +
+        `"viewport" (the default: the screen as the device shows it) or "page" ` +
+        `(the whole document).`,
+    );
+  }
+  return capture;
+}
+
+const show = (value) =>
+  typeof value === "function" ? "a function" : (JSON.stringify(value) ?? String(value));
+
+/**
+ * The roles a `{ role }` target may name — WAI-ARIA 1.2's, which is what
+ * Playwright's `getByRole` accepts. Checked before a browser starts, so a typo
+ * is a refusal naming the entry rather than a failure in the middle of a run.
+ */
+export const ARIA_ROLES = [
+  "alert", "alertdialog", "application", "article", "banner", "blockquote",
+  "button", "caption", "cell", "checkbox", "code", "columnheader", "combobox",
+  "complementary", "contentinfo", "definition", "deletion", "dialog",
+  "directory", "document", "emphasis", "feed", "figure", "form", "generic",
+  "grid", "gridcell", "group", "heading", "img", "insertion", "link", "list",
+  "listbox", "listitem", "log", "main", "marquee", "math", "meter", "menu",
+  "menubar", "menuitem", "menuitemcheckbox", "menuitemradio", "navigation",
+  "none", "note", "option", "paragraph", "presentation", "progressbar", "radio",
+  "radiogroup", "region", "row", "rowgroup", "rowheader", "scrollbar", "search",
+  "searchbox", "separator", "slider", "spinbutton", "status", "strong",
+  "subscript", "superscript", "switch", "tab", "table", "tablist", "tabpanel",
+  "term", "textbox", "time", "timer", "toolbar", "tooltip", "tree", "treegrid",
+  "treeitem",
+];
+
+const TARGET_KINDS = ["selector", "text", "role"];
+
+const TARGET_HELP =
+  'A target is one of { selector: "css" }, { text: T } or { role, name?: T }, ' +
+  'where T is a string, a function (locale) => string, or { message: "namespace.key" }.';
+
+/** A message key: a namespace file under `messages/<locale>/`, then a path into it. */
+const isMessageKey = (key) => {
+  const parts = key.split(".");
+  return parts.length >= 2 && parts.every((part) => /^[\w-]+$/.test(part));
+};
+
+function parseText(value, where, field) {
+  if (typeof value === "string" && value.trim() !== "") return value;
+  if (typeof value === "function") return value;
+  if (
+    value !== null &&
+    typeof value === "object" &&
+    Object.keys(value).length === 1 &&
+    typeof value.message === "string" &&
+    isMessageKey(value.message)
+  ) {
+    return { message: value.message };
+  }
+  throw new Error(
+    `${where}: its ${field} is ${show(value)}, which is not a non-empty string, ` +
+      `a function (locale) => string, or { message: "namespace.key" }.`,
+  );
+}
+
+/**
+ * A target as an entry wrote it, checked for shape — one kind, no stray keys,
+ * a known role — before any browser starts. `where` names the entry and the
+ * field, so the refusal says which one.
+ */
+export function parseTarget(raw, where) {
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
+    throw new Error(`${where} is ${show(raw)}, not a target. ${TARGET_HELP}`);
+  }
+  const keys = Object.keys(raw);
+  const kinds = keys.filter((k) => TARGET_KINDS.includes(k));
+  if (kinds.length !== 1) {
+    throw new Error(
+      `${where} names ${kinds.length === 0 ? "no target kind" : kinds.join(" and ")}; ` +
+        `expected exactly one. ${TARGET_HELP}`,
+    );
+  }
+  const kind = kinds[0];
+  const allowed = kind === "role" ? ["role", "name"] : [kind];
+  const stray = keys.filter((k) => !allowed.includes(k));
+  if (stray.length > 0) {
+    throw new Error(`${where} has ${stray.join(", ")}, which a ${kind} target does not take.`);
+  }
+  if (kind === "selector") {
+    if (typeof raw.selector !== "string" || raw.selector.trim() === "") {
+      throw new Error(`${where}: its selector is ${show(raw.selector)}; expected a CSS selector.`);
+    }
+    return { selector: raw.selector };
+  }
+  if (kind === "text") return { text: parseText(raw.text, where, "text") };
+  if (!ARIA_ROLES.includes(raw.role)) {
+    throw new Error(`${where}: role ${show(raw.role)} is not an ARIA role.`);
+  }
+  return raw.name === undefined
+    ? { role: raw.role }
+    : { role: raw.role, name: parseText(raw.name, where, "name") };
+}
+
+/**
+ * Where a locale's missing key is looked up instead, as the app does it: the
+ * Klingon catalogue is laid over English, and every other locale is complete,
+ * so a key missing there is a mistake and fails by name.
+ */
+const FALLBACK_LOCALE = { tlh: "en" };
+
+/**
+ * A message's text in a locale, read through `readNamespace(locale, namespace)`
+ * (the parsed `messages/<locale>/<namespace>.json`, or `undefined`). A message
+ * that takes arguments or carries markup has no one text a page renders, so it
+ * is refused rather than matched against something the page never shows.
+ */
+export function messageText(key, locale, readNamespace, where) {
+  const [namespace, ...keyPath] = key.split(".");
+  const lookup = (l) =>
+    keyPath.reduce(
+      (node, part) =>
+        node !== null && typeof node === "object" && Object.hasOwn(node, part)
+          ? node[part]
+          : undefined,
+      readNamespace(l, namespace),
+    );
+  let text = lookup(locale);
+  if (text === undefined && Object.hasOwn(FALLBACK_LOCALE, locale)) {
+    text = lookup(FALLBACK_LOCALE[locale]);
+  }
+  if (typeof text !== "string") {
+    throw new Error(
+      `${where}: message ${key} has no ${locale} text ` +
+        `(messages/${locale}/${namespace}.json).`,
+    );
+  }
+  if (/[{<]/.test(text)) {
+    throw new Error(
+      `${where}: message ${key} in ${locale} takes arguments or markup ` +
+        `(${JSON.stringify(text)}), so no one text matches it. Use a function instead.`,
+    );
+  }
+  return text;
+}
+
+/** A target's text in one locale: a string as written, a function called, a message read. */
+export function resolveText(value, locale, readNamespace, where) {
+  if (typeof value === "string") return value;
+  if (typeof value === "function") {
+    const out = value(locale);
+    if (typeof out !== "string" || out.trim() === "") {
+      throw new Error(
+        `${where}: its text function gave ${show(out)} for ${locale}; expected a non-empty string.`,
+      );
+    }
+    return out;
+  }
+  return messageText(value.message, locale, readNamespace, where);
+}
+
+/** A parsed target with its text resolved for one locale — what the browser is handed. */
+export function resolveTarget(target, locale, readNamespace, where) {
+  if (target.text !== undefined) {
+    return { text: resolveText(target.text, locale, readNamespace, where) };
+  }
+  if (target.name !== undefined) {
+    return { role: target.role, name: resolveText(target.name, locale, readNamespace, where) };
+  }
+  return { ...target };
+}
+
+/** A resolved target in words, for the messages that name one. */
+export function describeTarget(target) {
+  if (target.selector !== undefined) return `selector ${target.selector}`;
+  if (target.text !== undefined) return `text "${target.text}"`;
+  return target.name === undefined
+    ? `role ${target.role}`
+    : `role ${target.role} named "${target.name}"`;
+}
+
+/**
+ * An entry's `focus` target, or `null`. Focus scrolls the viewport so a
+ * section sits under the pinned header, so it means nothing on a whole-page
+ * capture, and nothing on a banner-up shot, which is the first screen.
+ */
+export function focusOf(entry, capture, banner) {
+  if (entry.focus === undefined) return null;
+  if (capture !== "viewport") {
+    throw new Error(
+      `Entry "${entry.slug}" sets focus on a "${capture}" capture. Focus scrolls ` +
+        `the viewport to a section; a whole-page capture has no viewport to scroll.`,
+    );
+  }
+  if (banner === "up") {
+    throw new Error(
+      `Entry "${entry.slug}" sets focus on a banner-up shot, which is the first ` +
+        `screen and nothing else.`,
+    );
+  }
+  return parseTarget(entry.focus, `Entry "${entry.slug}" focus`);
+}
+
+export const STEP_KINDS = ["click", "press", "waitFor"];
+export const WAIT_STATES = ["visible", "hidden"];
+
+function stepKeys(kind) {
+  switch (kind) {
+    case "click":
+      return ["click", "allowWrite"];
+    case "press":
+      return ["press", "on", "allowWrite"];
+    default:
+      return ["waitFor", "state"];
+  }
+}
+
+/**
+ * An entry's `steps`, checked for shape before any browser starts. Steps are
+ * numbered from 1 in every message, as a reader counts them in the preset.
+ */
+export function stepsOf(entry) {
+  if (entry.steps === undefined) return [];
+  if (!Array.isArray(entry.steps)) {
+    throw new Error(`Entry "${entry.slug}" sets steps ${show(entry.steps)}; expected a list.`);
+  }
+  return entry.steps.map((raw, i) => {
+    const where = `Entry "${entry.slug}" step ${i + 1}`;
+    if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
+      throw new Error(`${where} is ${show(raw)}; expected { click }, { press } or { waitFor }.`);
+    }
+    const kinds = Object.keys(raw).filter((k) => STEP_KINDS.includes(k));
+    if (kinds.length !== 1) {
+      throw new Error(
+        `${where} names ${kinds.length === 0 ? "no action" : kinds.join(" and ")}; ` +
+          `expected exactly one of ${STEP_KINDS.join(", ")}.`,
+      );
+    }
+    const kind = kinds[0];
+    const stray = Object.keys(raw).filter((k) => !stepKeys(kind).includes(k));
+    if (stray.length > 0) {
+      throw new Error(`${where} has ${stray.join(", ")}, which a ${kind} step does not take.`);
+    }
+    if (raw.allowWrite !== undefined && raw.allowWrite !== true) {
+      throw new Error(`${where}: allowWrite is true or absent, never ${show(raw.allowWrite)}.`);
+    }
+    const allowWrite = raw.allowWrite === true;
+    if (kind === "click") {
+      return { kind, target: parseTarget(raw.click, `${where}'s click`), allowWrite };
+    }
+    if (kind === "press") {
+      if (typeof raw.press !== "string" || raw.press.trim() === "") {
+        throw new Error(`${where}: press ${show(raw.press)} is not a key name.`);
+      }
+      return {
+        kind,
+        key: raw.press,
+        on: raw.on === undefined ? null : parseTarget(raw.on, `${where}'s on`),
+        allowWrite,
+      };
+    }
+    const state = raw.state ?? "visible";
+    if (!WAIT_STATES.includes(state)) {
+      throw new Error(`${where}: state ${show(raw.state)}; expected ${WAIT_STATES.join(" or ")}.`);
+    }
+    return { kind, target: parseTarget(raw.waitFor, `${where}'s waitFor`), state };
+  });
+}
+
+// ---------------------------------------------------------------------------
+// The write guard
+// ---------------------------------------------------------------------------
+
+/**
+ * Words on a control that commit or destroy something, in the four review
+ * languages. **A screenshot run never changes data**: it runs signed in as real
+ * accounts against a real database, so a step that pressed Save, Delete or
+ * Pay would be a write nobody reviewed, made by a tool whose job is to look.
+ *
+ * English, Swedish and French are matched as whole words or phrases; Finnish
+ * is matched by stem at a word's start, because a Finnish verb carries its
+ * endings on the stem (`Poista`, `Poistetaanko`). A false hit costs an
+ * `allowWrite` on a step that did not need one; a miss costs a write, so the
+ * list leans wide.
+ */
+const COMMITTING_WORDS = [
+  // English
+  "save", "submit", "confirm", "send", "pay", "buy", "purchase", "order",
+  "checkout", "check out", "delete", "remove", "cancel", "archive",
+  "unarchive", "publish", "unpublish", "approve", "accept", "decline",
+  "reject", "refund", "enrol", "enroll", "register", "sign up", "subscribe",
+  "unsubscribe", "switch", "move", "invite", "reset", "sign out", "log out",
+  "logout", "leave", "end", "join", "book", "apply", "update", "transfer",
+  "promote", "demote", "assign", "unassign", "withdraw", "restore", "upload",
+  "mark",
+  // Swedish
+  "spara", "skicka", "bekräfta", "betala", "köp", "köpa", "beställ",
+  "beställa", "ta bort", "radera", "avbryt", "arkivera", "publicera",
+  "avpublicera", "godkänn", "acceptera", "avböj", "avvisa", "återbetala",
+  "anmäl", "anmäla", "registrera", "prenumerera", "byt", "byta", "flytta",
+  "bjud in", "återställ", "logga ut", "lämna", "avsluta", "gå med", "boka",
+  "skicka in", "uppdatera", "ladda upp",
+  // French
+  "enregistrer", "soumettre", "valider", "confirmer", "envoyer", "payer",
+  "acheter", "commander", "supprimer", "retirer", "annuler", "archiver",
+  "désarchiver", "publier", "dépublier", "approuver", "accepter", "refuser",
+  "rejeter", "rembourser", "inscrire", "s'inscrire", "abonner", "s'abonner",
+  "désabonner", "changer", "déplacer", "inviter", "réinitialiser",
+  "déconnecter", "se déconnecter", "déconnexion", "quitter", "terminer",
+  "rejoindre", "réserver", "mettre à jour", "téléverser",
+  // Finnish words too short to match as a stem ("peru" would catch "perus")
+  "peru", "osta",
+];
+
+/**
+ * Stems, never shorter than the word that would collide with them: `siirrä`
+ * (move) and not `siirr`, which is also `siirry` (go to); no `lataa`, which is
+ * download as often as upload.
+ */
+const FINNISH_STEMS = [
+  "tallenn", "lähet", "poist", "peruut", "peruta", "vahvist", "maksa",
+  "ostet", "tilaa", "julkai", "hyväksy", "hylkää", "hylätä", "ilmoittau",
+  "rekisteröi", "kirjaudu ulos", "vaihda", "siirrä", "siirret", "kutsu",
+  "nollaa", "arkistoi", "hyvit", "lopeta", "irtisano", "liity", "varaa",
+  "päivitä",
+];
+
+const escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+// A space in a phrase matches any run of spaces or hyphens ("sign-up").
+const phrase = (s) => escapeRegExp(s).replace(/ /g, "[\\s-]+");
+
+// eslint-disable-next-line security/detect-non-literal-regexp -- built once from the fixed word list above, escaped, never from input
+const WHOLE_WORD = new RegExp(
+  `(?<![\\p{L}\\p{N}])(${COMMITTING_WORDS.map(phrase).join("|")})(?![\\p{L}\\p{N}])`,
+  "iu",
+);
+// eslint-disable-next-line security/detect-non-literal-regexp -- built once from the fixed stem list above, escaped, never from input
+const STEM = new RegExp(`(?<![\\p{L}\\p{N}])(${FINNISH_STEMS.map(phrase).join("|")})`, "iu");
+
+/** The committing word a label carries, or `null`. */
+export function committingWord(label) {
+  const text = String(label ?? "").normalize("NFC").replace(/[’ʼ]/g, "'");
+  const match = WHOLE_WORD.exec(text) ?? STEM.exec(text);
+  return match ? match[1].toLowerCase() : null;
+}
+
+/**
+ * Whether activating an element would submit or commit something, judged on
+ * the element itself — `{ tag, type, hasTypeAttr, inForm, hasFormAction,
+ * name, text }`, read from the page at run time — and on how it is activated:
+ * `"click"`, or `"key"` for Enter or Space pressed on it.
+ *
+ * Returns `null`, or `{ rule, reason }` where `rule` is `"submit"` (its
+ * semantics submit a form), `"form-key"` (a key pressed in a form submits it)
+ * or `"word"` (its name says it commits). A `<button>` with no `type` inside a
+ * form *is* a submit button, so that is judged as one; the same button
+ * outside a form submits nothing, which is how most of the app's buttons are
+ * written.
+ */
+export function classifyWrite(el, activation = "click") {
+  if (activation === "key" && el.inForm) {
+    return { rule: "form-key", reason: "a key pressed inside a form submits it" };
+  }
+  const tag = String(el.tag ?? "").toLowerCase();
+  const type = String(el.type ?? "").toLowerCase();
+  if (tag === "input" && (type === "submit" || type === "image")) {
+    return { rule: "submit", reason: `an input of type "${type}" submits its form` };
+  }
+  if (tag === "button") {
+    if (el.hasFormAction) {
+      return { rule: "submit", reason: "a button with a formaction submits a form" };
+    }
+    // An absent or unknown type is "submit" by HTML's own default.
+    const effective = el.hasTypeAttr && ["button", "reset"].includes(type) ? type : "submit";
+    if (effective === "submit" && (el.inForm || type === "submit")) {
+      return {
+        rule: "submit",
+        reason: el.hasTypeAttr
+          ? 'a button of type "submit"'
+          : "a button with no type inside a form, which makes it a submit button",
+      };
+    }
+  }
+  for (const label of [el.name, el.text]) {
+    const word = committingWord(label);
+    if (word) {
+      return {
+        rule: "word",
+        reason: `its name reads "${String(label).trim()}", and "${word}" commits or destroys`,
+      };
+    }
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------------------
+// The run's shape and its files
+// ---------------------------------------------------------------------------
+
+/**
+ * One server, or two compared. `--before-after` shoots every capture on both
+ * and joins each pair, so it cannot also take `--base` (which server would
+ * that be?) or `--composite` (a sheet of pairs is the tiling the pair exists
+ * to avoid). `base` is `undefined` when the flag was not given.
+ */
+export function runModeOf({ base, beforeAfter, composite }) {
+  if (beforeAfter === undefined) return { bases: [base], composite };
+  if (base !== undefined) {
+    throw new Error("--before-after names both servers, so it cannot also take --base.");
+  }
+  if (composite) {
+    throw new Error(
+      "--before-after joins each pair into one image; it cannot also build --composite sheets.",
+    );
+  }
+  if (
+    beforeAfter.length !== 2 ||
+    beforeAfter.some((b) => typeof b !== "string" || b === "" || b.startsWith("--"))
+  ) {
+    throw new Error(
+      "--before-after takes two origins: the server before the change, then the one after it.",
+    );
+  }
+  return { bases: beforeAfter, composite: false };
+}
+
+/** The zero-padded run-order prefix, so a directory listing is run order. */
+export function runOrderPrefix(index, total) {
+  return String(index + 1).padStart(Math.max(2, String(total).length), "0");
+}
+
+/** One line per capture: what it is · locale · device. */
+export function captionOf({ label, locale, device }, pair = false) {
+  return `${label} · ${locale} · ${device}${pair ? " (before / after)" : ""}`;
 }

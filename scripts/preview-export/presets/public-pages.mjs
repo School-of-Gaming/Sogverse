@@ -21,9 +21,10 @@
  * Each is a separate first visit in a fresh browser, so no picture depends on
  * what an earlier one clicked.
  *
- * **One group per page, which is one image per page.** A reviewer's unit is a
- * page: its first screens and its full length belong in one picture, and three
- * files post as a single message.
+ * **One group per page, which with `--composite` is one Slack image per page.**
+ * A reviewer's unit is a page: its first screens and its full length belong in
+ * one picture, and three files post as a single message. The whole-page shots
+ * are for that sheet; on their own, the first screens are what to look at.
  *
  * Routes are internal paths. The proxy redirects each to its translated slug
  * (`/fi/shop` → `/fi/kauppa`), so this list never goes stale when a slug does.
@@ -55,7 +56,7 @@ const groups = PAGES.map(({ key, label, route }) => ({
       slug: `${key}--full`,
       label: "Whole page — after “Reject all”",
       route,
-      capture: "fullPage",
+      capture: "page",
     },
   ],
 }));

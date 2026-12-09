@@ -1,58 +1,106 @@
 /**
- * Export a set of app pages — as the staging admin or as a signed-out visitor,
- * in several locales, at both widths — into **a handful of images you can drop
- * into a Slack thread**.
+ * Photograph app pages the way a device shows them — as a signed-in viewer or
+ * a signed-out visitor, in several locales, at phone and desktop width — **one
+ * PNG per capture**, each the screen as it renders on that device: the
+ * viewport at the device's size, scrolled so the section that matters is in
+ * view, with the menu or sheet open when that is the point.
  *
- * The owner's words for what it is for: *"It works well if I need to see a lot
- * of versions of a page with a given account and it would be too many steps to
- * do it manually. It's not only for checking copy but also a UI layout. UI
- * Previews already does most of this for me. This is mostly adding the
- * convenience so I can export some UI as a single view to share it in a
- * review."* And for the shape of the output: *"it's more like I want a digitally
- * rendered static preview of web pages in a single output format that someone
- * can easily view in Slack."*
+ * The owner's words for why the tool exists: *"It works well if I need to see a
+ * lot of versions of a page with a given account and it would be too many steps
+ * to do it manually. It's not only for checking copy but also a UI layout."*
+ * And for what to look at: one screenshot per image, sent one at a time; never
+ * a sheet that tiles captures, never a full-page capture. The Slack sheet the
+ * tool used to make by default is still here, but only on request
+ * (`--composite`).
  *
  * So the tool is generic and the *list of pages is the input*: a *preset* names
- * the surfaces, and the tool walks them, shoots each one, and composes them into
- * one image per group. A review is a preset under `presets/`, not a script.
+ * the surfaces, and the tool walks them and shoots each one. A review is a
+ * preset under `presets/`, not a script.
  *
- *   node scripts/preview-export/export.mjs --preset topic-copy
- *   node scripts/preview-export/export.mjs --preset topic-copy --locales en,fi --viewports mobile
- *   node scripts/preview-export/export.mjs --preset public-pages --base https://sog.gg
- *   node scripts/preview-export/export.mjs --pages ./my-pages.mjs --only minecraft_java--about
+ *   node scripts/preview-export/export.mjs --preset product-pages
+ *   node scripts/preview-export/export.mjs --preset product-pages --locales en,fi --viewports mobile
+ *   node scripts/preview-export/export.mjs --preset public-pages --base https://sog.gg --composite
+ *   node scripts/preview-export/export.mjs --preset product-pages --before-after http://localhost:3005 http://localhost:3021
+ *   node scripts/preview-export/export.mjs --pages ./my-pages.mjs --only family--sessions
  *   node scripts/preview-export/export.mjs --selftest       # no app, no login
  *
- * Everything lands in `scripts/output/preview-export/<preset>-<date>/`: the
- * composites as `<nn>-<group>.jpg`, an `index.html` that scrolls through them,
- * and every capture at full resolution as `<slug>--<locale>--<viewport>.png`, so
- * one page can be pasted on its own.
+ * ## What a run writes
+ *
+ * Everything lands in `scripts/output/preview-export/<preset>-<date>/`:
+ *
+ *   - `NN-<slug>--<locale>--<viewport>.png` per capture. `NN` is the capture's
+ *     place in run order — group, then entry, then locale, then viewport — so a
+ *     directory listing *is* run order.
+ *   - `index.json`: `[{ file, caption }]` in run order, where the caption is one
+ *     line — "Upcoming sessions · fi · phone". This is what a reader is sent:
+ *     each file on its own, with its caption.
+ *   - `index.html`: the same captures in a column, captioned, for reading back.
+ *   - With `--composite` only: `NN-<group>.jpg`, one sheet per group for Slack.
+ *   - With `--before-after <a> <b>`: each capture is shot on both servers and
+ *     the pair is joined side by side into the one PNG, under a strip labelled
+ *     "Before" (a) and "After" (b); the raw halves are kept in `parts/`.
  *
  * ## What a preset looks like
  *
  * A module whose default export is
  *
- *   { title, description, signedOut?, groups: [ { label, entries: [entry, …] } ] }
+ *   { title, description, signedOut?, viewer?, locales?, groups: [ { label, entries: [entry, …] } ] }
  *
  * and an entry is
  *
  *   {
  *     slug,                      // unique; names the PNG
- *     label?,                    // how the composite labels this block
- *     route,                     // "/preview/…" or (locale) => "/preview/…";
+ *     label?,                    // the caption's first part (default: slug)
+ *     route,                     // "/parent" or (locale) => "/…";
  *                                //   the /{locale}/ prefix is added for you
- *     capture,                   // "viewport" | "fullPage" | { selector }
- *     waitFor?,                  // a selector to wait for before shooting
+ *     capture?,                  // "viewport" (default) | "page" (the whole document)
+ *     waitFor?,                  // a CSS selector to wait for, leniently, before anything else
  *     banner?,                   // signed-out only: "rejected" (default) | "up"
  *     viewer?,                   // signed-in only: "admin" (default) | "parent"
  *                                //   | "gedu" | "gamer" | "gamer:<first name>"
  *     viewports?,                // e.g. ["desktop"]; narrows --viewports
+ *     locales?,                  // e.g. ["en"]; narrows --locales
+ *     steps?,                    // [{ click }, { press }, { waitFor }], in order
+ *     focus?,                    // a target scrolled to just under the pinned header
  *   }
  *
- * A preset may also set `viewer` once for every entry that names none.
+ * A preset may set `viewer` and `locales` once for every entry naming none.
+ * `viewports` and `locales` narrow the run's own lists and never widen them:
+ * an entry is shot in the run's locales that it also names, in the run's
+ * order, so `--locales fi` with an entry naming `["en"]` shoots that entry not
+ * at all. One run can then shoot family pages in four locales while the admin
+ * pages beside them stay in English at desktop width.
  *
- * **A group is one image**, so grouping is how a preset decides what a reader
- * receives as a unit — and the tool refuses more than ten groups, because ten
- * files is what one Slack message takes.
+ * ## Targets, steps and focus
+ *
+ * A **target** is one of `{ selector: "css" }`, `{ text: T }` (exact text) or
+ * `{ role: "button", name?: T }` (role and exact accessible name), where `T`
+ * is a string, a function `(locale) => string`, or `{ message: "ns.key.path" }`
+ * read from `messages/<locale>/<ns>.json` — so a target written once finds the
+ * same control in every locale. Every target is checked for shape and every
+ * message read before a browser starts; at run time a target must match
+ * exactly one visible element, and none or several fails the shot by name.
+ *
+ * **Steps** run in order once the page is ready (after `waitFor` and the
+ * banner): `{ click: target }`, `{ press: "Escape", on?: target }` (`on` is
+ * focused first) and `{ waitFor: target, state?: "visible" | "hidden" }`. After
+ * the last one the tool waits for the document's animations to finish, so a
+ * sheet is photographed fully in. **`focus`** then scrolls its target into
+ * view with its top just below whatever is pinned to the top of the viewport —
+ * the header stays in the picture, as it does on the device.
+ *
+ * ## The write guard — steps never change data
+ *
+ * **A screenshot run runs signed in as real accounts against a real database,
+ * so it must never change data.** Every click is judged on the element it
+ * actually lands on, after resolving it: one whose semantics submit a form (a
+ * submit button, a button with no type inside a form, an image input, a
+ * `formaction`), or whose name carries a committing or destructive verb in
+ * any review language (save, delete, pay, cancel, …; `lib.mjs` holds the list),
+ * is refused, and so is Enter or Space pressed inside a form. The refusal
+ * names the entry, the step, the element and the rule that matched. A step may
+ * carry `allowWrite: true`, which licenses exactly that one click or key — for
+ * the rare shot of a post-submit state on a disposable local stack.
  *
  * ## Signed in or signed out — the preset decides
  *
@@ -70,7 +118,9 @@
  * viewer drives the real login form once and that session is reused for every
  * shot it views; a parent is PIN-unlocked, and a gamer is the parent switched
  * into a child's session. No value is ever printed. The consent banner is
- * answered with a stored refusal, so it never mounts.
+ * answered with a stored refusal, so it never mounts. In a before/after run
+ * each server is asked, signed in to and kept apart on its own, because each
+ * checkout's server can run against a database of its own.
  *
  * **Signed out** is a property of the preset, `signedOut: true`, never a flag:
  * the public pages are only worth photographing as a visitor sees them — a
@@ -97,8 +147,9 @@
  * **A signed-in run only ever points a browser at loopback, and there is no
  * override flag — because it types a real password into whatever `--base`
  * names.** A signed-out run types nothing, so it accepts any `http` or `https`
- * origin: production, a Vercel preview deployment, a local server. The guard
- * runs before the browser starts and before the credentials are read, and the
+ * origin: production, a Vercel preview deployment, a local server. Both
+ * servers of `--before-after` answer to exactly the same guard. The guard runs
+ * before the browser starts and before the credentials are read, and the
  * seed's password goes only to a server on a local stack, staging's only to a
  * server on staging.
  *
@@ -116,6 +167,7 @@ import { execFileSync } from "node:child_process";
 import {
   existsSync,
   readFileSync,
+  readdirSync,
   writeFileSync,
   mkdirSync,
   rmSync,
@@ -131,13 +183,23 @@ import { outputDir } from "../lib/output.mjs";
 import {
   assertPinVerified,
   assertProbeLanding,
+  captionOf,
+  captureOf,
+  classifyWrite,
   credentialsFor,
+  describeTarget,
+  focusOf,
   isLoopbackHost,
+  localesOf,
   pickGamer,
   resolveBase,
   resolveStack,
+  resolveTarget,
+  runModeOf,
+  runOrderPrefix,
   shotLandingError,
   stackFromSupabaseOrigin,
+  stepsOf,
   supabaseOriginFromCsp,
   viewerOf,
   viewportsOf,
@@ -177,6 +239,12 @@ function arg(name, fallback = undefined) {
   return i >= 0 && process.argv[i + 1] ? process.argv[i + 1] : fallback;
 }
 
+/** The two origins after `--before-after`, or `undefined` when it is absent. */
+function beforeAfterArg() {
+  const i = process.argv.indexOf("--before-after");
+  return i < 0 ? undefined : process.argv.slice(i + 1, i + 3);
+}
+
 function fail(message) {
   console.error(`\n${message}\n`);
   process.exit(1);
@@ -189,6 +257,7 @@ const list = (value) =>
     .filter(Boolean);
 
 const SELFTEST = process.argv.includes("--selftest");
+const COMPOSITE = process.argv.includes("--composite");
 
 /** `fail` with the message of whichever guard in `lib.mjs` refused. */
 function guarded(fn) {
@@ -199,23 +268,36 @@ function guarded(fn) {
   }
 }
 
-/** Set once the preset is loaded and says whether the run signs in. */
-let BASE = null;
+/** Every locale the app has a catalogue for — what `--locales` and `locales` may name. */
+const KNOWN_LOCALES = readdirSync(path.join(REPO_ROOT, "messages"), {
+  withFileTypes: true,
+})
+  .filter((d) => d.isDirectory())
+  .map((d) => d.name);
 
 /** `tlh` is the Klingon easter egg — a real locale, but never a review locale. */
 const LOCALES = list(arg("locales", "en,fi,sv,fr"));
+const unknownLocales = LOCALES.filter((l) => !KNOWN_LOCALES.includes(l));
+if (unknownLocales.length > 0) {
+  fail(
+    `--locales names ${unknownLocales.join(", ")}, which the app has no catalogue ` +
+      `for (known: ${KNOWN_LOCALES.join(", ")}).`,
+  );
+}
 const ONLY = list(arg("only"));
 
 /**
  * The two widths, **copied from `scripts/page-capture/pages.mjs` exactly.** Two
  * tools photographing the same app at two different "mobile" widths produce
  * pictures nobody can lay side by side, and which of 360 and 390 is the truer
- * phone is not a question worth having two answers to.
+ * phone is not a question worth having two answers to. `device` is the word a
+ * caption uses.
  */
 const ALL_VIEWPORTS = [
-  { name: "desktop", width: 1440, height: 900, deviceScaleFactor: 1 },
+  { name: "desktop", device: "desktop", width: 1440, height: 900, deviceScaleFactor: 1 },
   {
     name: "mobile",
+    device: "phone",
     width: 360,
     height: 800,
     deviceScaleFactor: 2,
@@ -234,6 +316,56 @@ if (VIEWPORTS.length === 0) {
     `--viewports names none of the known widths ` +
       `(${ALL_VIEWPORTS.map((v) => v.name).join(", ")}).`,
   );
+}
+
+const viewportNamed = (name) => ALL_VIEWPORTS.find((v) => v.name === name);
+
+// ---------------------------------------------------------------------------
+// The message catalogue
+// ---------------------------------------------------------------------------
+
+/**
+ * One namespace of a locale's catalogue, parsed once and kept: a run resolves
+ * every target's text up front, in every locale it shoots, and reads the same
+ * few files over and over.
+ */
+const catalogue = new Map();
+
+function readNamespace(locale, namespace) {
+  const file = path.join(REPO_ROOT, "messages", locale, `${namespace}.json`);
+  if (!catalogue.has(file)) {
+    let parsed;
+    try {
+      parsed = JSON.parse(readFileSync(file, "utf8"));
+    } catch {
+      parsed = undefined;
+    }
+    catalogue.set(file, parsed);
+  }
+  return catalogue.get(file);
+}
+
+/**
+ * The banner's own words in a locale, read from the message catalogue the app
+ * renders them from — so the button pressed is the one a visitor reading that
+ * language presses, and a reworded button cannot leave this tool clicking at
+ * nothing. A locale whose catalogue lacks them (the Klingon one is partial)
+ * falls back to English, as the app does.
+ */
+function bannerStringsFor(locale) {
+  const own = readNamespace(locale, "consent");
+  const en = readNamespace("en", "consent");
+  const strings = {
+    heading: own?.heading ?? en?.heading,
+    rejectAll: own?.rejectAll ?? en?.rejectAll,
+  };
+  if (!strings.heading || !strings.rejectAll) {
+    fail(
+      "Could not read the consent banner's heading and reject button from " +
+        "messages/<locale>/consent.json.",
+    );
+  }
+  return strings;
 }
 
 // ---------------------------------------------------------------------------
@@ -278,7 +410,7 @@ async function loadPreset() {
  */
 const BANNER_MODES = ["rejected", "up"];
 
-function bannerFor(entry, signedOut) {
+function bannerFor(entry, signedOut, capture) {
   if (entry.banner === undefined) return signedOut ? "rejected" : null;
   if (!signedOut) {
     fail(
@@ -293,7 +425,7 @@ function bannerFor(entry, signedOut) {
         `${BANNER_MODES.join(", ")}.`,
     );
   }
-  if (entry.banner === "up" && (entry.capture ?? "viewport") !== "viewport") {
+  if (entry.banner === "up" && capture !== "viewport") {
     fail(
       `Entry "${entry.slug}" asks for the banner up on a non-viewport capture. ` +
         `A banner-up shot is the first screen only.`,
@@ -307,31 +439,62 @@ function bannerFor(entry, signedOut) {
  * one more redirect for nothing. Any other internal path is handed to the
  * proxy as it is, and a translated public slug (`/fi/shop` → `/fi/kauppa`) is
  * reached by the proxy's own redirect, so no preset keeps a second copy of the
- * pathnames map.
+ * pathnames map. A path, not a URL: in a before/after run one shot is taken on
+ * two origins.
  */
-const pageUrl = (locale, route) =>
-  route === "/" ? `${BASE}/${locale}` : `${BASE}/${locale}${route}`;
+const pagePath = (locale, route) =>
+  route === "/" ? `/${locale}` : `/${locale}${route}`;
 
-/** Every shot the run will attempt, in the order the sheet prints them. */
-function planShots(preset, signedOut) {
+/**
+ * Every shot the run will attempt, in run order — group, entry, locale,
+ * viewport — with every target's text resolved for its locale. All of it is
+ * checked here, before a browser starts: a malformed target, an unknown
+ * locale or a missing message key is a refusal naming the entry.
+ */
+function planShots(preset, { signedOut, locales, viewports, only, pair }) {
   const shots = [];
+  const slugs = new Set();
   for (const group of preset.groups) {
     for (const entry of group.entries) {
-      if (ONLY.length > 0 && !ONLY.includes(entry.slug)) continue;
-      const banner = bannerFor(entry, signedOut);
+      if (slugs.has(entry.slug)) {
+        fail(`Two entries are named "${entry.slug}"; a slug names the PNG, so it is unique.`);
+      }
+      slugs.add(entry.slug);
+      if (only.length > 0 && !only.includes(entry.slug)) continue;
+      const capture = guarded(() => captureOf(entry));
+      const banner = bannerFor(entry, signedOut, capture);
       const viewer = guarded(() => viewerOf(entry, preset));
-      // An entry may narrow the run's widths — an admin-only page beside family
-      // pages is shot at desktop alone — but never widen them.
-      const narrowed = guarded(() =>
+      const focus = guarded(() => focusOf(entry, capture, banner));
+      const steps = guarded(() => stepsOf(entry));
+      // An entry may narrow the run's widths and locales — an admin-only page
+      // beside family pages is shot at desktop alone, in English — but never
+      // widen them.
+      const narrowedWidths = guarded(() =>
         viewportsOf(
           entry,
           ALL_VIEWPORTS.map((v) => v.name),
         ),
       );
-      const widths = narrowed
-        ? VIEWPORTS.filter((v) => narrowed.includes(v.name))
-        : VIEWPORTS;
-      for (const locale of LOCALES) {
+      const widths = narrowedWidths
+        ? viewports.filter((v) => narrowedWidths.includes(v.name))
+        : viewports;
+      const narrowedLocales = guarded(() =>
+        localesOf(entry, preset, KNOWN_LOCALES),
+      );
+      const entryLocales = narrowedLocales
+        ? locales.filter((l) => narrowedLocales.includes(l))
+        : locales;
+      for (const locale of entryLocales) {
+        const resolve = (target, what) =>
+          target &&
+          guarded(() =>
+            resolveTarget(target, locale, readNamespace, `Entry "${entry.slug}" ${what}`),
+          );
+        const resolvedSteps = steps.map((step, i) => ({
+          ...step,
+          target: resolve(step.target, `step ${i + 1}`),
+          on: resolve(step.on, `step ${i + 1}`),
+        }));
         const route =
           typeof entry.route === "function" ? entry.route(locale) : entry.route;
         for (const viewport of widths) {
@@ -339,19 +502,26 @@ function planShots(preset, signedOut) {
             group: group.label,
             slug: entry.slug,
             label: entry.label ?? entry.slug,
-            notes: entry.notes ?? null,
-            capture: entry.capture ?? "viewport",
+            capture,
             waitFor: entry.waitFor ?? null,
             banner,
             viewer,
+            focus: resolve(focus, "focus"),
+            steps: resolvedSteps,
             locale,
             viewport: viewport.name,
-            url: pageUrl(locale, route),
-            file: `${entry.slug}--${locale}--${viewport.name}.png`,
+            device: viewport.device,
+            scale: viewport.deviceScaleFactor,
+            path: pagePath(locale, route),
           });
         }
       }
     }
+  }
+  for (const [i, shot] of shots.entries()) {
+    const prefix = runOrderPrefix(i, shots.length);
+    shot.file = `${prefix}-${shot.slug}--${shot.locale}--${shot.viewport}.png`;
+    shot.caption = captionOf(shot, pair);
   }
   return shots;
 }
@@ -361,16 +531,16 @@ function planShots(preset, signedOut) {
 // ---------------------------------------------------------------------------
 
 /**
- * Which database the server at `--base` runs against — asked of the server
+ * Which database the server at `base` runs against — asked of the server
  * itself, because the checkout this tool runs from need not be the one serving.
  * `lib.mjs` reads the answer off the CSP header every page is sent with.
  */
-async function detectStack() {
+async function detectStack(base) {
   // Through `node:http` on a connection of its own rather than `fetch`: fetch
   // pools the socket, and a refusal's `process.exit` while a pooled socket is
   // still open aborts Node on Windows with a libuv assertion instead of the
   // refusal's own exit code.
-  const url = new URL(`${BASE}/en/login`);
+  const url = new URL(`${base}/en/login`);
   const get = url.protocol === "https:" ? https.get : http.get;
   let csp;
   try {
@@ -381,7 +551,7 @@ async function detectStack() {
       }).on("error", reject);
     });
   } catch (error) {
-    fail(`Nothing answered at ${BASE} (${error.code ?? error.message}).\n` +
+    fail(`Nothing answered at ${base} (${error.code ?? error.message}).\n` +
       "  Is the dev server up?");
   }
   const origin = supabaseOriginFromCsp(csp);
@@ -402,10 +572,10 @@ async function detectStack() {
  * switched into a child's session — the two calls the app's own PIN gate and
  * profile switcher make.
  */
-async function signIn(context, viewer, { email, password, pin, source }) {
+async function signIn(context, base, viewer, { email, password, pin, source }) {
 
   const page = await context.newPage();
-  await page.goto(`${BASE}/en/login`, { waitUntil: "domcontentloaded" });
+  await page.goto(`${base}/en/login`, { waitUntil: "domcontentloaded" });
   /**
    * **Wait for React to own the form before touching it.**
    *
@@ -433,7 +603,7 @@ async function signIn(context, viewer, { email, password, pin, source }) {
     )
     .catch(() => {
       fail(
-        `The login form at ${BASE} never hydrated within 60s.\n` +
+        `The login form at ${base} never hydrated within 60s.\n` +
           "  Is the dev server up, and did it finish compiling?",
       );
     });
@@ -489,7 +659,7 @@ async function signIn(context, viewer, { email, password, pin, source }) {
 
   if (!session) {
     fail(
-      `Sign-in as ${viewer.key} failed — no Supabase session cookie was written.\n` +
+      `Sign-in as ${viewer.key} at ${base} failed — no Supabase session cookie was written.\n` +
         (message ? `  The login form said: ${message.trim()}\n` : "") +
         `  Check ${source}.`,
     );
@@ -499,7 +669,7 @@ async function signIn(context, viewer, { email, password, pin, source }) {
   // sends the context's cookies and stores the ones each answer sets, and needs
   // no page. What each call was for is then checked in the jar itself.
   const call = async (route, body) => {
-    const url = `${BASE}${route}`;
+    const url = `${base}${route}`;
     const response =
       body === null
         ? await context.request.get(url)
@@ -517,7 +687,7 @@ async function signIn(context, viewer, { email, password, pin, source }) {
     guarded(() =>
       assertPinVerified(viewer.key, unlocked.status, unlocked.json, source),
     );
-    const jar = await context.cookies(BASE);
+    const jar = await context.cookies(base);
     if (!jar.some((c) => c.name === PIN_COOKIE)) {
       fail(
         `The PIN unlock for ${viewer.key} was accepted, but its ${PIN_COOKIE} ` +
@@ -531,7 +701,7 @@ async function signIn(context, viewer, { email, password, pin, source }) {
     const gamer = guarded(() =>
       pickGamer(family.json?.family ?? [], viewer.gamer),
     );
-    const before = await sessionToken(context);
+    const before = await sessionToken(context, base);
     const switched = await call("/api/auth/switch-account", {
       userId: gamer.id,
     });
@@ -541,7 +711,7 @@ async function signIn(context, viewer, { email, password, pin, source }) {
           `(HTTP ${switched.status}).`,
       );
     }
-    const after = await sessionToken(context);
+    const after = await sessionToken(context, base);
     if (!after || after === before) {
       fail(
         `Switching into ${gamer.first_name}'s session was accepted, but the ` +
@@ -555,7 +725,7 @@ async function signIn(context, viewer, { email, password, pin, source }) {
   // is a parent still behind the PIN gate.
   const probe = `/en${VIEWER_PROBE[viewer.role]}`;
   const probePage = await context.newPage();
-  await probePage.goto(`${BASE}${probe}`, { waitUntil: "domcontentloaded" });
+  await probePage.goto(`${base}${probe}`, { waitUntil: "domcontentloaded" });
   const landed = new URL(probePage.url()).pathname;
   await probePage.close();
   try {
@@ -576,18 +746,276 @@ const PIN_COOKIE = "sog_pin_verified";
  * The Supabase session cookie's value in this context, its chunks joined, or
  * `null` — compared before and after a switch to prove the session changed.
  */
-async function sessionToken(context) {
-  const chunks = (await context.cookies(BASE))
+async function sessionToken(context, base) {
+  const chunks = (await context.cookies(base))
     .filter((c) => /^sb-.*auth-token/.test(c.name))
     .sort((a, b) => a.name.localeCompare(b.name));
   return chunks.length > 0 ? chunks.map((c) => c.value).join("") : null;
 }
 
 // ---------------------------------------------------------------------------
+// Targets on the page
+// ---------------------------------------------------------------------------
+
+/** How long a target is given to appear: a step that navigated may be waiting on a cold dev compile. */
+const TARGET_TIMEOUT = 30_000;
+
+function locatorOf(page, target) {
+  if (target.selector !== undefined) return page.locator(target.selector);
+  if (target.text !== undefined) return page.getByText(target.text, { exact: true });
+  return page.getByRole(
+    target.role,
+    target.name === undefined ? {} : { name: target.name, exact: true },
+  );
+}
+
+/**
+ * The one visible element a target names, waiting for it to appear.
+ *
+ * **Exactly one, never the first of several.** A target that matches two
+ * elements is a preset that cannot say which it means, and the first in
+ * document order is a guess that silently photographs or clicks the wrong
+ * thing the day the page gains a second match. So several is a failure that
+ * names the count, the same as none.
+ */
+async function resolveOne(page, target, what, timeout = TARGET_TIMEOUT) {
+  const visible = locatorOf(page, target).filter({ visible: true });
+  const deadline = Date.now() + timeout;
+  let count = await visible.count();
+  while (count === 0 && Date.now() < deadline) {
+    await page.waitForTimeout(100);
+    count = await visible.count();
+  }
+  if (count !== 1) {
+    throw new Error(
+      `${what}: ${describeTarget(target)} matched ` +
+        (count === 0 ? "no visible element" : `${count} visible elements, not one`),
+    );
+  }
+  return visible.first();
+}
+
+/** Wait until a target matches no visible element. */
+async function resolveNone(page, target, what, timeout = TARGET_TIMEOUT) {
+  const visible = locatorOf(page, target).filter({ visible: true });
+  const deadline = Date.now() + timeout;
+  while ((await visible.count()) > 0) {
+    if (Date.now() > deadline) {
+      throw new Error(`${what}: ${describeTarget(target)} was still visible after ${timeout / 1000}s`);
+    }
+    await page.waitForTimeout(100);
+  }
+}
+
+/**
+ * Wait for React to own an element before acting on it — on a Next page only.
+ * A click before hydration lands on an element with no handler and does
+ * nothing, and the next step's wait then blames the page; the sign-in and the
+ * banner wait the same way, for the same reason.
+ */
+async function whenHydrated(locator, what) {
+  const handle = await locator.elementHandle();
+  await locator
+    .page()
+    .waitForFunction(
+      (el) =>
+        !("__next_f" in self) ||
+        Object.keys(el).some((k) => k.startsWith("__react")),
+      handle,
+      { timeout: 30_000 },
+    )
+    .catch(() => {
+      throw new Error(`${what}: the element never hydrated within 30s`);
+    });
+}
+
+/**
+ * What the write guard is shown of an element: the control a click on it
+ * actually activates (a span's button or link), described plainly. Runs in the
+ * page, so it is self-contained.
+ */
+function describeActivated(node) {
+  const el =
+    node.closest(
+      'button, a[href], input, select, textarea, summary, label, [role="button"], [role="link"], [role="menuitem"], [role="tab"], [role="option"]',
+    ) ?? node;
+  const labelledBy = el.getAttribute("aria-labelledby");
+  const fromLabelledBy = labelledBy
+    ? labelledBy
+        .split(/\s+/)
+        .map((id) => document.getElementById(id)?.textContent ?? "")
+        .join(" ")
+    : "";
+  const tag = el.tagName.toLowerCase();
+  // A button-like input is named by its value; a field by its labels, never by
+  // what has been typed into it.
+  const buttonLike =
+    tag === "input" && ["submit", "button", "reset", "image"].includes(el.type);
+  const fromLabels = Array.from(el.labels ?? [])
+    .map((label) => label.textContent ?? "")
+    .join(" ");
+  const name =
+    el.getAttribute("aria-label") ||
+    fromLabelledBy ||
+    (buttonLike ? el.value : fromLabels) ||
+    el.getAttribute("title") ||
+    "";
+  return {
+    tag,
+    type: el.getAttribute("type") ?? "",
+    hasTypeAttr: el.hasAttribute("type"),
+    inForm: Boolean(el.form ?? el.closest("form")),
+    hasFormAction: el.hasAttribute("formaction"),
+    name: name.trim(),
+    text: (el.innerText ?? el.textContent ?? "").trim().slice(0, 120),
+  };
+}
+
+/** Keys that activate the focused element the way a click does. */
+const ACTIVATING_KEYS = ["Enter", "Space", " "];
+
+function refusal(shot, index, element, write) {
+  const name = element.name || element.text || `<${element.tag}>`;
+  return new Error(
+    `"${shot.slug}" step ${index + 1}: refused "${name}" — ${write.reason} ` +
+      `(rule: ${write.rule}). A screenshot run never changes data; a step that ` +
+      `really needs the post-submit state, on a disposable local stack, says ` +
+      `allowWrite: true.`,
+  );
+}
+
+/** An entry's steps, in order, each judged by the write guard before it acts. */
+async function runSteps(page, shot) {
+  for (const [i, step] of shot.steps.entries()) {
+    const what = `step ${i + 1}`;
+    if (step.kind === "waitFor") {
+      if (step.state === "hidden") await resolveNone(page, step.target, what);
+      else await resolveOne(page, step.target, what);
+      continue;
+    }
+    if (step.kind === "click") {
+      const target = await resolveOne(page, step.target, what);
+      await whenHydrated(target, what);
+      const element = await target.evaluate(describeActivated);
+      const write = classifyWrite(element, "click");
+      if (write && !step.allowWrite) throw refusal(shot, i, element, write);
+      await target.click();
+      continue;
+    }
+    if (step.on) {
+      const target = await resolveOne(page, step.on, what);
+      await whenHydrated(target, what);
+      await target.focus();
+    }
+    if (ACTIVATING_KEYS.includes(step.key.split("+").at(-1))) {
+      const focused = await page.evaluateHandle(() => document.activeElement ?? document.body);
+      const element = await focused.evaluate(describeActivated);
+      const write = classifyWrite(element, "key");
+      if (write && !step.allowWrite) throw refusal(shot, i, element, write);
+    }
+    await page.keyboard.press(step.key);
+  }
+}
+
+/**
+ * Let what the last step started finish moving before the shot.
+ *
+ * Waits on the document's own animations (`document.getAnimations()`) rather
+ * than a fixed pause: a pause is a guess that is too short on a slow machine
+ * and dead time on a fast one. CSS transitions and animations are already
+ * suppressed to zero in a real run, so this mostly returns at once; what it
+ * catches is motion driven from script through the Web Animations API, which
+ * the suppression cannot reach. An infinite animation (a spinner) never
+ * finishes and is not waited for, and the wait is capped.
+ */
+async function settle(page) {
+  await page.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+  );
+  await page
+    .waitForFunction(
+      () =>
+        document
+          .getAnimations()
+          .every(
+            (a) =>
+              a.playState !== "running" ||
+              a.effect?.getComputedTiming().iterations === Infinity,
+          ),
+      null,
+      { timeout: 5_000, polling: "raf" },
+    )
+    .catch(() => {});
+}
+
+/** The gap left between the pinned header's bottom edge and the focused section. */
+const FOCUS_GAP = 16;
+
+/**
+ * Scroll the focus target into view as the device would show it: its top just
+ * below whatever is pinned to the top of the viewport, plus a small gap.
+ *
+ * `scrollIntoView` because the app may scroll an inner container rather than
+ * the window, and it scrolls every scroller between the element and the
+ * viewport. The pinned height is measured, not assumed: every `fixed` or
+ * `sticky` element stacked down from the viewport's top edge, so a header with
+ * a sticky bar under it counts as both. Measured twice, because scrolling can
+ * pin something that was not pinned before (a sticky sub-header reaching the
+ * top). Returns where the target ended up, which the self-test asserts on.
+ */
+async function focusOn(page, shot) {
+  const target = await resolveOne(page, shot.focus, "focus");
+  return target.evaluate(async (el, gap) => {
+    const pinnedBottom = () => {
+      const candidates = [];
+      for (const node of document.querySelectorAll("body *")) {
+        if (node === el || node.contains(el) || el.contains(node)) continue;
+        const style = getComputedStyle(node);
+        if (style.position !== "fixed" && style.position !== "sticky") continue;
+        if (style.visibility === "hidden" || style.display === "none") continue;
+        const rect = node.getBoundingClientRect();
+        // A backdrop or a full-screen overlay is not a header.
+        if (rect.width === 0 || rect.height === 0 || rect.height > innerHeight / 2) continue;
+        candidates.push(rect);
+      }
+      candidates.sort((a, b) => a.top - b.top);
+      let bottom = 0;
+      for (const rect of candidates) {
+        if (rect.top <= bottom + 1 && rect.bottom > bottom) bottom = rect.bottom;
+      }
+      return bottom;
+    };
+    const frame = () =>
+      new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const previous = el.style.scrollMarginTop;
+    for (let pass = 0; pass < 2; pass++) {
+      el.style.scrollMarginTop = `${pinnedBottom() + gap}px`;
+      el.scrollIntoView({ block: "start", inline: "nearest", behavior: "instant" });
+      await frame();
+    }
+    el.style.scrollMarginTop = previous;
+    return {
+      top: el.getBoundingClientRect().top,
+      pinnedBottom: pinnedBottom(),
+      viewportHeight: innerHeight,
+    };
+  }, FOCUS_GAP);
+}
+
+// ---------------------------------------------------------------------------
 // Taking the shots
 // ---------------------------------------------------------------------------
 
-async function shoot(page, shot) {
+/** A shot bounced to a gate photographed the gate, so it fails by name. */
+function assertLanded(page, shot, base) {
+  const bounced = shotLandingError(
+    new URL(base + shot.path).pathname,
+    new URL(page.url()).pathname,
+  );
+  if (bounced) throw new Error(`${shot.viewer?.key ?? "signed out"}: ${bounced}`);
+}
+
+async function shoot(page, shot, base, dest) {
   // Belt and braces on the language. The `/{locale}/` prefix is the authority,
   // but next-intl reads the `locale` cookie ahead of `Accept-Language`, and the
   // sign-in seeds that cookie from the admin's own profile — so one redirect
@@ -596,15 +1024,11 @@ async function shoot(page, shot) {
   // pins the cookie for the same reason.
   await page
     .context()
-    .addCookies([{ name: "locale", value: shot.locale, url: BASE }]);
-  await page.goto(shot.url, { waitUntil: "domcontentloaded" });
+    .addCookies([{ name: "locale", value: shot.locale, url: base }]);
+  await page.goto(base + shot.path, { waitUntil: "domcontentloaded" });
   // A page the viewer is not let into is bounced to a gate, and a picture of
   // the gate labelled as the page is worse than no picture.
-  const bounced = shotLandingError(
-    new URL(shot.url).pathname,
-    new URL(page.url()).pathname,
-  );
-  if (bounced) throw new Error(`${shot.viewer?.key ?? "signed out"}: ${bounced}`);
+  assertLanded(page, shot, base);
   // Network idle plus fonts: a shot taken mid-webfont-swap measures and reads
   // differently from the page the reviewer is being asked about.
   await page.waitForLoadState("networkidle").catch(() => {});
@@ -620,88 +1044,31 @@ async function shoot(page, shot) {
 
   if (shot.banner) await answerBanner(page, shot);
 
-  if (shot.capture === "fullPage") await revealLazyContent(page);
+  if (shot.steps.length > 0) {
+    await runSteps(page, shot);
+    // A step that followed a link can be bounced to a gate just as a goto can.
+    assertLanded(page, shot, base);
+    await page.waitForLoadState("networkidle").catch(() => {});
+    await settle(page);
+  }
+
+  const focus = shot.focus ? await focusOn(page, shot) : null;
+
+  if (shot.capture === "page") await revealLazyContent(page);
   else await imagesLoaded(page);
 
-  const dest = path.join(OUT, shot.file);
-
-  if (shot.capture === "viewport" || shot.capture === "fullPage") {
-    await page.screenshot({
-      path: dest,
-      fullPage: shot.capture === "fullPage",
-    });
-    // Measured off the file rather than off the viewport: a full-page shot is
-    // as tall as the document, which is the number the sheet has to lay out
-    // with, and only the PNG knows it.
-    const meta = await sharp(dest).metadata();
-    const scale =
-      VIEWPORTS.find((v) => v.name === shot.viewport)?.deviceScaleFactor ?? 1;
-    return {
-      ...shot,
-      state: "ok",
-      width: Math.round(meta.width / scale),
-      height: Math.round(meta.height / scale),
-    };
-  }
-
-  const target = page.locator(shot.capture.selector).first();
-  try {
-    await target.waitFor({ state: "visible", timeout: 8_000 });
-  } catch {
-    // Not a failure: a surface that renders nothing for this entry is a real
-    // answer — a topic with no About card, a panel a state does not draw — and
-    // the sheet says so rather than the run stopping.
-    return { ...shot, state: "no-card" };
-  }
-
-  await hideStickyChrome(target);
-  const box = await target.boundingBox();
-  await target.screenshot({ path: dest });
-  await restoreStickyChrome(page);
-
+  await page.screenshot({ path: dest, fullPage: shot.capture === "page" });
+  // Measured off the file rather than off the viewport: a full-page shot is
+  // as tall as the document, which is the number the sheet has to lay out
+  // with, and only the PNG knows it.
+  const meta = await sharp(dest).metadata();
   return {
     ...shot,
     state: "ok",
-    width: Math.round(box?.width ?? 0),
-    height: Math.round(box?.height ?? 0),
+    focus,
+    width: Math.round(meta.width / shot.scale),
+    height: Math.round(meta.height / shot.scale),
   };
-}
-
-/**
- * The banner's own words in a locale, read from the message catalogue the app
- * renders them from — so the button pressed is the one a visitor reading that
- * language presses, and a reworded button cannot leave this tool clicking at
- * nothing. A locale whose catalogue lacks them (the Klingon one is partial)
- * falls back to English, as the app does.
- */
-const bannerStrings = new Map();
-
-function bannerStringsFor(locale) {
-  // exact-locale: a memo of the banner strings per page locale, which fall back to English below
-  if (bannerStrings.has(locale)) return bannerStrings.get(locale);
-  const read = (l) => {
-    try {
-      return JSON.parse(
-        readFileSync(path.join(REPO_ROOT, "messages", l, "consent.json"), "utf8"),
-      );
-    } catch {
-      return undefined;
-    }
-  };
-  const own = read(locale);
-  const en = read("en");
-  const strings = {
-    heading: own?.heading ?? en?.heading,
-    rejectAll: own?.rejectAll ?? en?.rejectAll,
-  };
-  if (!strings.heading || !strings.rejectAll) {
-    fail(
-      "Could not read the consent banner's heading and reject button from " +
-        "messages/<locale>/consent.json.",
-    );
-  }
-  bannerStrings.set(locale, strings);
-  return strings;
 }
 
 /**
@@ -752,19 +1119,19 @@ async function answerBanner(page, shot) {
 /**
  * Wait, capped, for the images the shot will actually contain to finish.
  *
- * Only images that are rendered and fall inside the area being shot: a lazy
- * image nobody has scrolled near has not started loading and never reports
- * complete, and one hidden by a breakpoint never loads at all — waiting on
- * every image in the document would sit out the whole cap on every shot.
+ * Only images that are rendered and fall inside the area being shot — the
+ * viewport as it is now scrolled, or the whole document: a lazy image nobody
+ * has scrolled near has not started loading and never reports complete, and
+ * one hidden by a breakpoint never loads at all — waiting on every image in
+ * the document would sit out the whole cap on every shot. Measured in viewport
+ * coordinates, so it holds after a focus has scrolled the window or an inner
+ * container.
  */
 async function imagesLoaded(page, wholePage = false) {
   await page
     .waitForFunction(
-      (whole) => {
-        const bottom = whole
-          ? document.documentElement.scrollHeight
-          : window.innerHeight;
-        return Array.from(document.images).every((img) => {
+      (whole) =>
+        Array.from(document.images).every((img) => {
           const rect = img.getBoundingClientRect();
           // Horizontally the shot is always the viewport's width, so an image
           // off to the side in an overflowing row is outside it and, being
@@ -774,11 +1141,9 @@ async function imagesLoaded(page, wholePage = false) {
             rect.height > 0 &&
             rect.right > 0 &&
             rect.left < window.innerWidth &&
-            rect.bottom + window.scrollY > 0 &&
-            rect.top + window.scrollY < bottom;
+            (whole || (rect.bottom > 0 && rect.top < window.innerHeight));
           return !shown || img.complete;
-        });
-      },
+        }),
       wholePage,
       { timeout: 15_000 },
     )
@@ -809,74 +1174,70 @@ async function revealLazyContent(page) {
   await imagesLoaded(page, true);
 }
 
-/**
- * Stop the page's pinned chrome painting over a tall element capture.
- *
- * An element taller than the viewport is shot by scrolling and stitching, and
- * the site header is `position: sticky top-0` — so it stays put while the
- * card moves under it and lands **in the middle of the picture**, once per
- * screenful. The first real run put the whole header across the third step of
- * the Fortnite guide.
- *
- * **Which elements those are is computed, not guessed.** A selector list
- * (`header`, `.sticky`, `[data-sticky]`) is a guess that goes stale the moment
- * something else is pinned, and there is no stable handle on the header to key
- * off — `SiteHeaderShell` renders a plain `<header>` with utility classes. So
- * this asks the browser which elements are actually `sticky` or `fixed` right
- * now, and hides those. Exact, and it keeps working when a new pinned thing
- * appears.
- *
- * It hides with `visibility` and nothing else. `display: none` or
- * `position: static` would reflow the document — a sticky element reserves its
- * slot in flow — and the card would be measured and shot at a different size
- * than the page really renders it. `visibility: hidden` changes what is
- * painted and nothing about the layout, which is exactly the difference wanted.
- *
- * Ancestors of the target are skipped: hiding one would hide the card itself.
- */
-const STICKY_MARK = "data-preview-export-hidden";
+// ---------------------------------------------------------------------------
+// Before and after
+// ---------------------------------------------------------------------------
 
-async function hideStickyChrome(target) {
-  await target.evaluate((el, mark) => {
-    for (const node of el.ownerDocument.querySelectorAll("body *")) {
-      if (node === el || el.contains(node) || node.contains(el)) continue;
-      const position = getComputedStyle(node).position;
-      if (position !== "sticky" && position !== "fixed") continue;
-      node.setAttribute(mark, node.style.visibility);
-      node.style.setProperty("visibility", "hidden", "important");
-    }
-  }, STICKY_MARK);
-}
+/** The label strip's height above a joined pair, in CSS pixels. */
+const PAIR_STRIP = 44;
 
 /**
- * Put it back. Every shot is preceded by a fresh navigation, which would drop
- * these changes anyway — but a page that is left as it was found cannot be the
- * reason a later shot looks wrong, and that is worth four lines.
+ * Join a before and an after capture side by side under a strip naming each,
+ * at the captures' own resolution: the width is the two widths, the height the
+ * strip plus the taller of the two. No gutter, so the joined picture is the two
+ * screens and nothing else; the divider is drawn in the strip only.
  */
-async function restoreStickyChrome(page) {
-  await page.evaluate((mark) => {
-    for (const node of document.querySelectorAll(`[${mark}]`)) {
-      node.style.visibility = node.getAttribute(mark);
-      node.removeAttribute(mark);
-    }
-  }, STICKY_MARK);
+async function joinPair(beforeFile, afterFile, dest, scale, origins) {
+  const [a, b] = await Promise.all([
+    sharp(beforeFile).metadata(),
+    sharp(afterFile).metadata(),
+  ]);
+  const strip = Math.round(PAIR_STRIP * scale);
+  const width = a.width + b.width;
+  const height = strip + Math.max(a.height, b.height);
+  const pad = Math.round(12 * scale);
+  const label = (x, title, origin) =>
+    `<text x="${x + pad}" y="${Math.round(strip * 0.62)}" class="t">${esc(title)}` +
+    `<tspan class="o" dx="${pad}">${esc(origin)}</tspan></text>`;
+  const svg = Buffer.from(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${strip}">
+      <style>
+        .t { fill: ${COLORS.foreground}; font: 600 ${Math.round(17 * scale)}px sans-serif; }
+        .o { fill: ${COLORS.muted}; font: 400 ${Math.round(13 * scale)}px sans-serif; }
+      </style>
+      ${label(0, "Before", origins[0])}
+      ${label(a.width, "After", origins[1])}
+      <rect x="${a.width}" y="0" width="${Math.max(1, Math.round(scale))}" height="${strip}" fill="${COLORS.muted}"/>
+    </svg>`,
+  );
+  await sharp({
+    create: { width, height, channels: 3, background: COLORS.background },
+  })
+    .composite([
+      { input: svg, left: 0, top: 0 },
+      { input: beforeFile, left: 0, top: strip },
+      { input: afterFile, left: a.width, top: strip },
+    ])
+    .png()
+    .toFile(dest);
+  return { width, height, parts: [a, b], strip };
 }
 
 // ---------------------------------------------------------------------------
-// The composites — the thing this tool actually produces
+// The composites — the Slack sheet, on request
 // ---------------------------------------------------------------------------
 
 /**
- * One image per group, and that image *is* the deliverable.
+ * One image per group, built only with `--composite`.
  *
- * The owner's words, after a PDF version: *"PDF makes it seem like I want a
- * series of paper pages. Think of it this way, it's more like I want a digitally
+ * The owner's words, after a PDF version: *"it's more like I want a digitally
  * rendered static preview of web pages in a single output format that someone
  * can easily view in Slack."* So a group is composed into one tall JPEG — for
- * each of its entries, the four phone captures side by side as full
- * scroll-height strips (the usual way a mobile layout is showcased on a static
- * page), the desktop pages beneath them two-up — on the app's own background
- * colour, so the picture reads as the product rather than as a scan of it.
+ * each of its entries, the phone captures side by side, the desktop captures
+ * beneath them two-up — on the app's own background colour, so the picture
+ * reads as the product rather than as a scan of it. It is the format for
+ * posting a review to Slack, and not the one for looking at a screen: a sheet
+ * tiles captures, and the owner reads one screen per image.
  *
  * **Ten files, each under ten megabytes.** That is not a rule of thumb: the
  * workspace is on Slack's free plan, which takes ten files per message, so a run
@@ -951,6 +1312,18 @@ const esc = (s) =>
   );
 
 /**
+ * Phones first, desktops beneath — whatever order the viewport list happens to
+ * be in. The phone width is where a translated line wraps into three and where
+ * a card runs off the fold, so it is what the reader should meet at the top of
+ * the picture; the desktop view is the check that it also holds up wide.
+ */
+function rowOrder(viewports) {
+  const names = viewports.map((v) => v.name);
+  const preferred = ["mobile", "desktop"].filter((n) => names.includes(n));
+  return [...preferred, ...names.filter((n) => !preferred.includes(n))];
+}
+
+/**
  * Lay out one group: where every picture goes, what every label says, and how
  * tall the result is.
  *
@@ -959,19 +1332,7 @@ const esc = (s) =>
  * that would exceed what a JPEG can address is caught by measuring rather than
  * after twenty seconds of encoding.
  */
-/**
- * Phones first, desktops beneath — whatever order the viewport list happens to
- * be in. The phone width is where a translated line wraps into three and where
- * a card runs off the fold, so it is what the reader should meet at the top of
- * the picture; the desktop view is the check that it also holds up wide.
- */
-function rowOrder() {
-  const names = VIEWPORTS.map((v) => v.name);
-  const preferred = ["mobile", "desktop"].filter((n) => names.includes(n));
-  return [...preferred, ...names.filter((n) => !preferred.includes(n))];
-}
-
-function planComposite(shots, title) {
+function planComposite(shots, title, { locales, viewports }) {
   const placements = [];
   const captions = [];
   let y = COMPOSITE_PAD + HEADING_HEIGHT;
@@ -981,8 +1342,8 @@ function planComposite(shots, title) {
     captions.push({ text: entry[0].label, top: y + 22, kind: "entry" });
     y += ENTRY_LABEL_HEIGHT;
 
-    for (const viewport of rowOrder()) {
-      const row = LOCALES.flatMap((locale) =>
+    for (const viewport of rowOrder(viewports)) {
+      const row = locales.flatMap((locale) =>
         // exact-locale: screenshots are filed per UI locale
         entry.filter((s) => s.locale === locale && s.viewport === viewport),
       ).filter((s) => s.state === "ok");
@@ -998,7 +1359,7 @@ function planComposite(shots, title) {
           // long as its neighbour should look twice as long.
           const height = Math.round((shot.height * width) / shot.width);
           captions.push({
-            text: `${shot.locale} · ${shot.viewport}`,
+            text: `${shot.locale} · ${shot.device}`,
             left: x,
             top: y + 17,
             kind: "shot",
@@ -1120,6 +1481,9 @@ const slugify = (s) =>
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
 
+/** The groups a run's shots fall into, in preset order. */
+const groupsOf = (shots) => [...new Set(shots.map((s) => s.group))];
+
 /**
  * Every group, composed, in preset order. Returns what was written.
  *
@@ -1128,41 +1492,42 @@ const slugify = (s) =>
  * topic review ends up as eight files (one per topic, its About views and its
  * guides stacked inside) rather than nineteen.
  */
-async function buildComposites(shots, dir) {
-  const groups = [...new Set(shots.map((s) => s.group))];
-  if (groups.length > SLACK_FILES_PER_MESSAGE) {
-    fail(
-      `This preset declares ${groups.length} groups, and a Slack message takes ` +
-        `${SLACK_FILES_PER_MESSAGE} files.\n` +
-        `  Merge groups in the preset so one message carries the whole review.`,
-    );
-  }
-
+async function buildComposites(shots, dir, layout) {
   const written = [];
-  for (const [index, group] of groups.entries()) {
+  for (const [index, group] of groupsOf(shots).entries()) {
     const mine = shots.filter((s) => s.group === group);
-    const notes = mine.filter((s) => s.state !== "ok");
+    const failedHere = mine.filter((s) => s.state !== "ok");
     const subtitle =
-      notes.length > 0
-        ? `${LOCALES.join("  ·  ")}    (${notes.length} of ${
+      failedHere.length > 0
+        ? `${layout.locales.join("  ·  ")}    (${failedHere.length} of ${
             mine.length
-          } captures had nothing to shoot or failed)`
-        : LOCALES.join("  ·  ");
+          } captures failed)`
+        : layout.locales.join("  ·  ");
     const file = `${String(index + 1).padStart(2, "0")}-${slugify(group)}.jpg`;
     written.push(
-      await renderComposite(planComposite(mine, group), subtitle, dir, file),
+      await renderComposite(planComposite(mine, group, layout), subtitle, dir, file),
     );
   }
   return written;
 }
 
+// ---------------------------------------------------------------------------
+// The index
+// ---------------------------------------------------------------------------
+
 /**
- * A plain scrolling column of every composite, for reading the run back
- * locally. Deliberately not a design: the composites are the artefact and this
- * is the window they are looked at through.
+ * `index.json` — every capture written, in run order, with its caption — and
+ * `index.html`, the same column for reading the run back. Deliberately not a
+ * design: the captures are the artefact and this is the window they are
+ * looked at through.
  */
-function writeIndex(dir, composites, meta) {
-  const rows = composites
+function writeIndex(dir, captures, composites, meta) {
+  writeFileSync(
+    path.join(dir, "index.json"),
+    `${JSON.stringify(captures.map(({ file, caption }) => ({ file, caption })), null, 2)}\n`,
+    "utf8",
+  );
+  const sheets = composites
     .map(
       (c) =>
         `<figure><figcaption>${esc(c.file)} · ${c.width}×${c.height} · ${(
@@ -1172,6 +1537,13 @@ function writeIndex(dir, composites, meta) {
         )}"></figure>`,
     )
     .join("\n");
+  const rows = captures
+    .map(
+      (c) =>
+        `<figure><figcaption>${esc(c.caption)} <span>${esc(c.file)}</span></figcaption>` +
+        `<img src="${esc(c.file)}" alt="${esc(c.caption)}"></figure>`,
+    )
+    .join("\n");
   const html = `<!doctype html><html><head><meta charset="utf-8">
     <title>${esc(meta.title)}</title>
     <style>
@@ -1179,25 +1551,24 @@ function writeIndex(dir, composites, meta) {
              color: ${COLORS.foreground};
              font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
       h1 { font-size: 20px; margin: 0 0 4px; }
+      h2 { font-size: 16px; margin: 32px 0 12px; }
       p.meta { color: ${COLORS.muted}; margin: 0 0 24px; }
       figure { margin: 0 0 32px; }
-      figcaption { color: ${COLORS.muted}; font-size: 12px; margin: 0 0 6px; }
-      img { display: block; width: 100%; height: auto; }
+      figcaption { margin: 0 0 6px; }
+      figcaption span { color: ${COLORS.muted}; font-size: 12px; margin-left: 8px; }
+      img { display: block; max-width: 100%; height: auto; }
     </style></head>
     <body>
       <h1>${esc(meta.title)}</h1>
       <p class="meta">${esc(meta.date)} · ${esc(meta.base)} · ${esc(
         meta.branch,
       )} (${esc(meta.sha)}) · preset ${esc(meta.preset)} · ${esc(
-        LOCALES.join(", "),
-      )} · ${esc(String(meta.ok))} captured, ${esc(
-        String(meta.noCard),
-      )} with nothing to shoot, ${esc(String(meta.failed))} failed</p>
+        meta.locales.join(", "),
+      )} · ${esc(String(meta.ok))} captured, ${esc(String(meta.failed))} failed</p>
+      ${sheets ? `<h2>Composites</h2>${sheets}<h2>Captures</h2>` : ""}
       ${rows}
     </body></html>`;
-  const file = path.join(dir, "index.html");
-  writeFileSync(file, html, "utf8");
-  return file;
+  writeFileSync(path.join(dir, "index.html"), html, "utf8");
 }
 
 function gitMeta() {
@@ -1218,186 +1589,8 @@ function gitMeta() {
 }
 
 // ---------------------------------------------------------------------------
-// Self-test: everything downstream of the browser gate, with no app and no login
+// The run
 // ---------------------------------------------------------------------------
-
-/**
- * Everything downstream of the browser gate, exercised on placeholder pages.
- *
- * It needs no credentials and no dev server, which makes it the only way to
- * prove the composing, the labels and the size cap without an admin account —
- * so it stays in the tool rather than being a thing that was run once.
- */
-async function selftest(browser, dir) {
-  mkdirSync(dir, { recursive: true });
-
-  // Full-page captures of a stand-in document, so the composite is built from
-  // the shape of input a real run gives it: a tall strip at the phone width and
-  // a wide one at the desktop width.
-  const shots = [];
-  for (const viewport of VIEWPORTS) {
-    for (const locale of LOCALES) {
-      const file = `selftest--${locale}--${viewport.name}.png`;
-      const page = await browser.newPage({
-        viewport: { width: viewport.width, height: viewport.height },
-        deviceScaleFactor: viewport.deviceScaleFactor,
-        isMobile: viewport.isMobile ?? false,
-        hasTouch: viewport.hasTouch ?? false,
-      });
-      await page.setContent(
-        `<body style="margin:0;background:${COLORS.background};
-           color:${COLORS.foreground};font:16px system-ui">
-           <div style="padding:24px">
-             <h1 style="margin:0 0 12px">Placeholder page</h1>
-             <p style="margin:0 0 24px;color:${COLORS.muted}">${locale} · ${
-               viewport.name
-             } · ${viewport.width}px viewport</p>
-             ${Array.from(
-               { length: 10 },
-               (_, i) =>
-                 `<p style="margin:0 0 16px">Paragraph ${
-                   i + 1
-                 }. Enough copy to make the document longer than the viewport,
-                  which is what a capture of a real page looks like.</p>`,
-             ).join("")}
-           </div>
-         </body>`,
-      );
-      await page.screenshot({ path: path.join(dir, file), fullPage: true });
-      const meta = await sharp(path.join(dir, file)).metadata();
-      await page.close();
-      shots.push({
-        group: "Self-test",
-        slug: "selftest--placeholder",
-        label: "Placeholder entry",
-        locale,
-        viewport: viewport.name,
-        file,
-        state: "ok",
-        width: Math.round(meta.width / viewport.deviceScaleFactor),
-        height: Math.round(meta.height / viewport.deviceScaleFactor),
-      });
-    }
-  }
-  // A capture that found nothing, so the subtitle's other branch is drawn too.
-  shots.push({
-    group: "Self-test",
-    slug: "selftest--placeholder",
-    label: "Placeholder entry",
-    locale: LOCALES[0],
-    viewport: "desktop",
-    file: "",
-    state: "no-card",
-  });
-
-  const { branch, sha } = gitMeta();
-  const composites = await buildComposites(shots, dir);
-  const indexPath = writeIndex(dir, composites, {
-    title: "Preview export — self-test",
-    preset: "selftest",
-    date: new Date().toISOString().slice(0, 10),
-    base: "(self-test — no app was loaded)",
-    branch,
-    sha,
-    ok: shots.filter((s) => s.state === "ok").length,
-    noCard: 1,
-    failed: 0,
-  });
-
-  for (const c of composites) {
-    console.log(
-      `[selftest] ${c.file}  ${c.width}×${c.height}  q${c.quality}  ${(
-        c.size / 1e6
-      ).toFixed(2)} MB`,
-    );
-  }
-  console.log(`[selftest] index → ${indexPath}`);
-}
-
-// ---------------------------------------------------------------------------
-// Run
-// ---------------------------------------------------------------------------
-
-const DATE = new Date().toISOString().slice(0, 10);
-
-/**
- * A run never writes into another run's folder. The dated name is the one a
- * reader wants; a second run on the same day takes `-2`, `-3` and so on rather
- * than overwriting pictures somebody may already be reviewing.
- */
-function freshOutputDir() {
-  const root = outputDir(import.meta.url, "preview-export");
-  if (SELFTEST) return path.join(root, "selftest");
-  const base = path.join(root, `${PRESET_NAME}-${DATE}`);
-  if (!existsSync(base)) return base;
-  for (let n = 2; ; n++) {
-    const candidate = `${base}-${n}`;
-    if (!existsSync(candidate)) return candidate;
-  }
-}
-
-if (SELFTEST) {
-  const dir = arg("out") ?? freshOutputDir();
-  const browser = await chromium.launch();
-  await selftest(browser, dir);
-  await browser.close();
-  process.exit(0);
-}
-
-// The preset first, because it decides whether the run signs in — and so
-// which guard `--base` answers to, and whether the credentials are read at all.
-const preset = await loadPreset();
-const SIGNED_OUT = preset.signedOut === true;
-BASE = guarded(() =>
-  resolveBase(arg("base", "http://localhost:3005"), SIGNED_OUT),
-);
-
-const planned = planShots(preset, SIGNED_OUT);
-
-// Before the browser: a signed-in run with no credentials for one of its
-// viewers cannot see that viewer's pages, and finding that out after a launch
-// is noise in front of the one line that matters. Which credentials those are
-// is the server's answer, so it is asked first; detecting staging loads
-// `.env.local`, which holds staging's ref and accounts, and a local stack never
-// does. A signed-out run asks nothing and never loads the file.
-const STACK = SIGNED_OUT ? null : await detectStack();
-const VIEWERS = new Map();
-for (const { viewer } of planned) {
-  if (!viewer || VIEWERS.has(viewer.key)) continue;
-  VIEWERS.set(viewer.key, {
-    viewer,
-    credentials: guarded(() =>
-      credentialsFor(viewer.role, STACK, new URL(BASE).hostname, process.env),
-    ),
-  });
-}
-if (planned.length === 0) {
-  fail(
-    `Nothing to shoot. ${
-      ONLY.length > 0
-        ? `--only ${ONLY.join(",")} matched no slug in this preset.`
-        : "The preset declares no entries."
-    }`,
-  );
-}
-
-// Created only once the run is known to be going ahead, so a refused `--base`
-// or a missing credential leaves no empty folder behind.
-const OUT = arg("out") ?? freshOutputDir();
-mkdirSync(OUT, { recursive: true });
-
-/** How the run was signed, for the start line and the index's header. */
-const SIGNED_AS = SIGNED_OUT
-  ? "signed out"
-  : `signed in on ${STACK === "local" ? "a local stack" : "staging"} as ` +
-    [...VIEWERS.keys()].join(", ");
-
-console.error(
-  `[preview-export] ${preset.title} · ${BASE} · ${SIGNED_AS} · ` +
-    `${LOCALES.join(",")} · ${planned.length} shots → ${OUT}`,
-);
-
-const browser = await chromium.launch();
 
 const contextOptions = (viewport, extra = {}) => ({
   viewport: { width: viewport.width, height: viewport.height },
@@ -1420,8 +1613,8 @@ const contextOptions = (viewport, extra = {}) => ({
  *   answered through its own buttons.
  * - **The dev overlay, animations and carets** — the same suppression, and the
  *   same reasons, as `scripts/page-capture/capture.mjs`: the Next badge lands in
- *   the corner of a full-page shot, and anything that moves is a difference
- *   between two otherwise identical runs.
+ *   the corner of a shot, and anything that moves is a difference between two
+ *   otherwise identical runs.
  */
 const CHROME_SUPPRESSION = `
   nextjs-portal { display: none !important; }
@@ -1435,7 +1628,7 @@ const CHROME_SUPPRESSION = `
   * { caret-color: transparent !important; }
 `;
 
-async function prepareContext(context, { storeRefusal }) {
+async function prepareContext(context, base, { storeRefusal }) {
   if (storeRefusal) {
     await context.addCookies([
       {
@@ -1448,7 +1641,7 @@ async function prepareContext(context, { storeRefusal }) {
             marketing: false,
           }),
         ),
-        url: BASE,
+        url: base,
       },
     ]);
   }
@@ -1473,22 +1666,21 @@ async function prepareContext(context, { storeRefusal }) {
  * session cookie — a signed-out picture that was in fact signed in would be
  * the one mistake this mode exists to rule out, so it fails the shot by name.
  */
-async function shootSignedOut(shot) {
-  const viewport = VIEWPORTS.find((v) => v.name === shot.viewport);
+async function shootSignedOut(browser, shot, base, dest) {
   const context = await browser.newContext(
-    contextOptions(viewport, { locale: shot.locale }),
+    contextOptions(viewportNamed(shot.viewport), { locale: shot.locale }),
   );
   try {
-    await prepareContext(context, { storeRefusal: false });
-    const result = await shoot(await context.newPage(), shot);
+    await prepareContext(context, base, { storeRefusal: false });
+    const result = await shoot(await context.newPage(), shot, base, dest);
     const session = (await context.cookies()).find((c) =>
       /^sb-.*auth-token/.test(c.name),
     );
     if (session) {
-      // The PNG is already written, and a reader checks the per-capture files
-      // as well as the composites — so the picture this check exists to rule
-      // out must not be left behind looking like a signed-out one.
-      rmSync(path.join(OUT, shot.file), { force: true });
+      // The PNG is already written, and a reader may open the folder — so the
+      // picture this check exists to rule out must not be left behind looking
+      // like a signed-out one.
+      rmSync(dest, { force: true });
       throw new Error(
         `a session cookie (${session.name}) was present — this shot was not signed out`,
       );
@@ -1499,95 +1691,555 @@ async function shootSignedOut(shot) {
   }
 }
 
-// Signed in: per viewer, one sign-in, then one context per viewport carrying
-// it. Signing in per viewport or per shot would be several sessions for no
-// reason, and the login form is not what this tool is exercising. Every viewer
-// signs in before the first shot, so a refused one stops the run before it has
-// spent minutes on the others.
-const contexts = [];
-const pages = {};
-const pageKey = (viewerKey, viewport) => `${viewerKey}|${viewport}`;
-for (const { viewer, credentials } of VIEWERS.values()) {
-  const first = await browser.newContext(contextOptions(VIEWPORTS[0]));
-  await prepareContext(first, { storeRefusal: true });
-  await signIn(first, viewer, credentials);
-  const storageState = await first.storageState();
+/**
+ * Run one preset against one server, or against two for a before/after.
+ *
+ * Everything that can refuse happens before the browser starts and before the
+ * output folder exists: the plan (every entry's shape, every target's text),
+ * each server's guard, each server's stack and each viewer's credentials. A
+ * refused run leaves no empty folder behind.
+ */
+async function run({ preset, presetName, origins, locales, viewports, only, composite, out }) {
+  const signedOut = preset.signedOut === true;
+  const pair = origins.length === 2;
+  // Every server answers to exactly the same guard — in a before/after run,
+  // both of them.
+  const labels = pair ? ["Before", "After"] : [null];
+  const sides = origins.map((raw, i) => ({
+    origin: guarded(() => {
+      try {
+        return resolveBase(raw, signedOut);
+      } catch (error) {
+        throw labels[i]
+          ? new Error(`--before-after's ${labels[i].toLowerCase()} server: ${error.message}`)
+          : error;
+      }
+    }),
+    label: labels[i],
+    stack: null,
+    viewers: new Map(),
+    pages: new Map(),
+    contexts: [],
+  }));
 
-  contexts.push(first);
-  pages[pageKey(viewer.key, VIEWPORTS[0].name)] = await first.newPage();
-  for (const viewport of VIEWPORTS.slice(1)) {
-    const context = await browser.newContext(
-      contextOptions(viewport, { storageState }),
+  const planned = planShots(preset, { signedOut, locales, viewports, only, pair });
+  if (planned.length === 0) {
+    fail(
+      `Nothing to shoot. ${
+        only.length > 0
+          ? `--only ${only.join(",")} matched no slug in this preset.`
+          : "The preset declares no entries in this run's locales and widths."
+      }`,
     );
-    await prepareContext(context, { storeRefusal: true });
-    contexts.push(context);
-    pages[pageKey(viewer.key, viewport.name)] = await context.newPage();
   }
+  if (composite && groupsOf(planned).length > SLACK_FILES_PER_MESSAGE) {
+    fail(
+      `This preset declares ${groupsOf(planned).length} groups, and a Slack ` +
+        `message takes ${SLACK_FILES_PER_MESSAGE} files.\n` +
+        `  Merge groups in the preset so one message carries the whole review.`,
+    );
+  }
+
+  // A signed-in run with no credentials for one of its viewers cannot see that
+  // viewer's pages, and finding that out after a launch is noise in front of
+  // the one line that matters. Which credentials those are is each server's
+  // answer, so it is asked first, per server: the two servers of a before/after
+  // can run against different databases. Detecting staging loads `.env.local`,
+  // which holds staging's ref and accounts; a local stack never does. A
+  // signed-out run asks nothing and never loads the file.
+  for (const side of sides) {
+    if (signedOut) continue;
+    side.stack = await detectStack(side.origin);
+    for (const { viewer } of planned) {
+      if (side.viewers.has(viewer.key)) continue;
+      side.viewers.set(viewer.key, {
+        viewer,
+        credentials: guarded(() =>
+          credentialsFor(viewer.role, side.stack, new URL(side.origin).hostname, process.env),
+        ),
+      });
+    }
+  }
+
+  mkdirSync(out, { recursive: true });
+  if (pair) mkdirSync(path.join(out, "parts"), { recursive: true });
+
+  const signedAs = (side) =>
+    signedOut
+      ? "signed out"
+      : `signed in on ${side.stack === "local" ? "a local stack" : "staging"} as ` +
+        [...side.viewers.keys()].join(", ");
+  const where = sides
+    .map((s) => `${s.label ? `${s.label} ` : ""}${s.origin} · ${signedAs(s)}`)
+    .join("  |  ");
+  console.error(
+    `[preview-export] ${preset.title} · ${where} · ` +
+      `${locales.join(",")} · ${planned.length} ${pair ? "pairs" : "shots"} → ${out}`,
+  );
+
+  const browser = await chromium.launch();
+
+  // Signed in: per server and viewer, one sign-in, then one context per
+  // viewport carrying it. Signing in per viewport or per shot would be several
+  // sessions for no reason, and the login form is not what this tool is
+  // exercising. Every viewer signs in before the first shot, so a refused one
+  // stops the run before it has spent minutes on the others.
+  const pageKey = (viewerKey, viewport) => `${viewerKey}|${viewport}`;
+  for (const side of sides) {
+    for (const { viewer, credentials } of side.viewers.values()) {
+      const first = await browser.newContext(contextOptions(viewports[0]));
+      await prepareContext(first, side.origin, { storeRefusal: true });
+      await signIn(first, side.origin, viewer, credentials);
+      const storageState = await first.storageState();
+
+      side.contexts.push(first);
+      side.pages.set(pageKey(viewer.key, viewports[0].name), await first.newPage());
+      for (const viewport of viewports.slice(1)) {
+        const context = await browser.newContext(
+          contextOptions(viewport, { storageState }),
+        );
+        await prepareContext(context, side.origin, { storeRefusal: true });
+        side.contexts.push(context);
+        side.pages.set(pageKey(viewer.key, viewport.name), await context.newPage());
+      }
+    }
+  }
+
+  const shootOn = (side, shot, dest) =>
+    signedOut
+      ? shootSignedOut(browser, shot, side.origin, dest)
+      : shoot(side.pages.get(pageKey(shot.viewer.key, shot.viewport)), shot, side.origin, dest);
+
+  const results = [];
+  for (const shot of planned) {
+    const dest = path.join(out, shot.file);
+    try {
+      let result;
+      if (!pair) {
+        result = await shootOn(sides[0], shot, dest);
+      } else {
+        // Both halves, then the join. A half that fails fails the pair, by
+        // which side it was.
+        const halves = [];
+        for (const side of sides) {
+          const part = path.join(out, "parts", shot.file.replace(/\.png$/, `--${side.label.toLowerCase()}.png`));
+          try {
+            halves.push({ part, shot: await shootOn(side, shot, part) });
+          } catch (error) {
+            throw new Error(`${side.label} (${side.origin}): ${String(error.message ?? error)}`, { cause: error });
+          }
+        }
+        const joined = await joinPair(
+          halves[0].part,
+          halves[1].part,
+          dest,
+          shot.scale,
+          sides.map((s) => s.origin),
+        );
+        result = {
+          ...shot,
+          state: "ok",
+          focus: halves[1].shot.focus,
+          width: Math.round(joined.width / shot.scale),
+          height: Math.round(joined.height / shot.scale),
+          joined,
+          parts: halves.map((h) => h.part),
+        };
+      }
+      results.push(result);
+      console.error(`  ✓ ${shot.file}`);
+    } catch (error) {
+      // Per shot, so one bad page costs one picture rather than the whole run.
+      results.push({
+        ...shot,
+        state: "failed",
+        error: String(error.message ?? error).split("\n")[0].slice(0, 300),
+      });
+      console.error(`  ✗ ${shot.file} — ${String(error.message ?? error).split("\n")[0]}`);
+    }
+  }
+
+  for (const side of sides) {
+    for (const context of side.contexts) await context.close();
+  }
+  await browser.close();
+
+  const ok = results.filter((r) => r.state === "ok");
+  const failed = results.filter((r) => r.state === "failed");
+  const composites = composite
+    ? await buildComposites(results, out, { locales, viewports })
+    : [];
+
+  const { branch, sha } = gitMeta();
+  writeIndex(out, ok, composites, {
+    title: preset.title,
+    preset: presetName,
+    date: DATE,
+    base: where,
+    branch,
+    sha,
+    locales,
+    ok: ok.length,
+    failed: failed.length,
+  });
+
+  console.log(`\n${out}`);
+  for (const c of ok) console.log(`  ${c.file}  —  ${c.caption}`);
+  for (const f of failed) console.log(`  ✗ ${f.file}  —  ${f.error}`);
+  console.log(`  index.json, index.html — the captures in order, with their captions`);
+  if (composite) {
+    for (const c of composites) {
+      console.log(
+        `  ${c.file.padEnd(34)} ${String(c.width).padStart(5)}×${String(
+          c.height,
+        ).padEnd(6)} q${c.quality}  ${(c.size / 1e6).toFixed(2)} MB`,
+      );
+    }
+  }
+  console.log(
+    `\n${ok.length} captured · ${failed.length} failed` +
+      (composite
+        ? ` · ${composites.length} composite${composites.length === 1 ? "" : "s"}, ` +
+          `${(composites.reduce((n, c) => n + c.size, 0) / 1e6).toFixed(1)} MB total`
+        : ""),
+  );
+  return { results, composites, out };
 }
 
-const results = [];
-for (const shot of planned) {
+// ---------------------------------------------------------------------------
+// Self-test: the real planning and shooting path, against stand-in pages
+// ---------------------------------------------------------------------------
+
+/**
+ * A stand-in for the app, served from 127.0.0.1: a sticky header, a section
+ * far down the page whose heading comes from the real message catalogue, a
+ * button that opens a sheet sliding in from below, a form, a delete button, and
+ * the consent banner a signed-out run must answer. `variant` is the only
+ * difference between the before and the after server.
+ */
+function standInPage(locale, variant) {
+  const { heading, rejectAll } = bannerStringsFor(locale);
+  const sessions = readNamespace(locale, "familyProduct")?.feedHeading ?? "Sessions";
+  const accent = variant === "after" ? "#1f7a4d" : "#2b4c9a";
+  const filler = (n) =>
+    Array.from({ length: n }, (_, i) => `<p>Paragraph ${i + 1} of the stand-in page.</p>`).join("");
+  return `<!doctype html><html lang="${locale}"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  body { margin: 0; font: 16px/1.5 system-ui, sans-serif; background: ${COLORS.background}; color: ${COLORS.foreground}; }
+  header { position: sticky; top: 0; z-index: 10; height: 64px; display: flex; align-items: center; padding: 0 16px; background: ${accent}; }
+  main { padding: 16px; }
+  #target { border-top: 4px solid #f5c518; padding-top: 8px; }
+  dialog { width: 280px; height: 200px; padding: 0; border: 0; background: #ff00aa; color: #000; }
+  #consent { position: fixed; left: 0; right: 0; bottom: 0; padding: 16px; background: #333; }
+</style></head><body>
+<header><strong>Stand-in · ${variant}</strong></header>
+<main>
+  <h1>${locale} placeholder page</h1>
+  <button type="button" id="open">Open sheet</button>
+  <button type="button" id="delete">Delete thing</button>
+  <form id="form"><input name="q" value="x"> <button>Go</button></form>
+  <p id="sent" hidden>Form sent</p>
+  ${filler(40)}
+  <section id="target"><h2>${esc(sessions)}</h2>${filler(4)}</section>
+  ${filler(40)}
+</main>
+<dialog id="sheet"><h2 style="margin:12px">Sheet</h2></dialog>
+<section id="consent" aria-labelledby="consent-heading">
+  <h2 id="consent-heading">${esc(heading)}</h2>
+  <button type="button" id="reject">${esc(rejectAll)}</button>
+</section>
+<script>
+  // The mark answerBanner waits for before pressing the button: here, there is
+  // no React to put it there.
+  document.getElementById("reject")["__reactFiber$selftest"] = true;
+  document.getElementById("reject").onclick = () => document.getElementById("consent").remove();
+  document.getElementById("open").onclick = () => {
+    const sheet = document.getElementById("sheet");
+    sheet.showModal();
+    // Script-driven motion, which the CSS suppression cannot reach: what the
+    // settle after the last step has to wait out.
+    sheet.animate([{ transform: "translateY(120vh)" }, { transform: "none" }], { duration: 700, easing: "ease-out" });
+  };
+  document.getElementById("delete").onclick = () => { document.title = "deleted"; };
+  document.getElementById("form").onsubmit = (event) => {
+    event.preventDefault();
+    document.getElementById("sent").hidden = false;
+  };
+</script></body></html>`;
+}
+
+function serveStandIn(variant) {
+  const server = http.createServer((request, response) => {
+    const locale = new URL(request.url, "http://x").pathname.split("/")[1] || "en";
+    response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+    response.end(standInPage(KNOWN_LOCALES.includes(locale) ? locale : "en", variant));
+  });
+  return new Promise((resolve) => {
+    server.listen(0, "127.0.0.1", () =>
+      resolve({ server, origin: `http://127.0.0.1:${server.address().port}` }),
+    );
+  });
+}
+
+const SELFTEST_PRESET = {
+  title: "Preview export — self-test",
+  signedOut: true,
+  groups: [
+    {
+      label: "Focus and locales",
+      entries: [
+        {
+          slug: "focus",
+          label: "Focused section",
+          route: "/long",
+          focus: { role: "heading", name: { message: "familyProduct.feedHeading" } },
+        },
+      ],
+    },
+    {
+      label: "Steps and the write guard",
+      entries: [
+        {
+          slug: "sheet",
+          label: "Sheet open",
+          route: "/sheet",
+          locales: ["en"],
+          steps: [
+            { click: { role: "button", name: "Open sheet" } },
+            { waitFor: { role: "dialog" } },
+          ],
+        },
+        {
+          slug: "submit-allowed",
+          label: "Form sent",
+          route: "/form",
+          locales: ["en"],
+          viewports: ["desktop"],
+          steps: [
+            { click: { role: "button", name: "Go" }, allowWrite: true },
+            // A function, so the self-test resolves that form of text too.
+            { waitFor: { text: () => "Form sent" } },
+          ],
+        },
+        {
+          slug: "submit-refused",
+          route: "/form",
+          locales: ["en"],
+          viewports: ["desktop"],
+          steps: [{ click: { role: "button", name: "Go" } }],
+        },
+        {
+          slug: "delete-refused",
+          route: "/form",
+          locales: ["en"],
+          viewports: ["desktop"],
+          steps: [{ click: { text: "Delete thing" } }],
+        },
+        {
+          slug: "enter-refused",
+          route: "/form",
+          locales: ["en"],
+          viewports: ["desktop"],
+          steps: [{ press: "Enter", on: { selector: "#form input" } }],
+        },
+      ],
+    },
+  ],
+};
+
+/** The shots the self-test expects the write guard to refuse, and by which rule. */
+const EXPECTED_REFUSALS = {
+  "submit-refused": /rule: submit/,
+  "delete-refused": /rule: word/,
+  "enter-refused": /rule: form-key/,
+};
+
+/**
+ * The real run, end to end, on stand-in pages — no app and no login.
+ *
+ * It exercises what a run does that a unit test cannot: focus landing under a
+ * measured sticky header, a sheet photographed after its animation, per-entry
+ * locales narrowing the run, the write guard refusing at run time and letting
+ * an `allowWrite` step through, the output layout with and without
+ * `--composite`, and a before/after join. It drives the same `run()` a preset
+ * does, signed out, so it needs no credentials; the signed-in path is the one
+ * part it cannot reach.
+ */
+async function selftest(dir) {
+  rmSync(dir, { recursive: true, force: true });
+  const problems = [];
+  const check = (ok, message) => {
+    if (!ok) problems.push(message);
+  };
+  const before = await serveStandIn("before");
+  const after = await serveStandIn("after");
+  const locales = ["en", "fi"];
   try {
-    const result = SIGNED_OUT
-      ? await shootSignedOut(shot)
-      : await shoot(pages[pageKey(shot.viewer.key, shot.viewport)], shot);
-    results.push(result);
-    console.error(
-      `  ${result.state === "ok" ? "✓" : "·"} ${shot.file}` +
-        (result.state === "ok" ? "" : ` (${result.state})`),
-    );
-  } catch (error) {
-    // Per shot, so one bad page costs one picture rather than the whole run —
-    // the point of the composites is the pages that did render.
-    results.push({
-      ...shot,
-      state: "failed",
-      error: String(error).slice(0, 200),
+    const main = await run({
+      preset: SELFTEST_PRESET,
+      presetName: "selftest",
+      origins: [before.origin],
+      locales,
+      viewports: ALL_VIEWPORTS,
+      only: [],
+      composite: COMPOSITE,
+      out: path.join(dir, "run"),
     });
-    console.error(`  ✗ ${shot.file} — ${String(error).split("\n")[0]}`);
+    const bySlug = (slug) => main.results.filter((r) => r.slug === slug);
+
+    // Focus: under the header, in the viewport, in every locale and width.
+    for (const r of bySlug("focus")) {
+      const f = r.focus;
+      check(r.state === "ok" && f, `focus ${r.locale}/${r.viewport} did not run: ${r.error}`);
+      if (!f) continue;
+      check(f.pinnedBottom >= 63, `focus ${r.locale}/${r.viewport}: sticky header measured at ${f.pinnedBottom}px, expected 64`);
+      check(
+        f.top >= f.pinnedBottom && f.top <= f.pinnedBottom + FOCUS_GAP + 2,
+        `focus ${r.locale}/${r.viewport}: section top ${f.top}px, expected just under the header at ${f.pinnedBottom}px`,
+      );
+      check(f.top < f.viewportHeight, `focus ${r.locale}/${r.viewport}: section is below the viewport`);
+    }
+
+    // Locales: the run's two for the focus entry, English only for the sheet.
+    const localesOfSlug = (slug) => [...new Set(bySlug(slug).map((r) => r.locale))].sort();
+    check(JSON.stringify(localesOfSlug("focus")) === '["en","fi"]', `focus shot in ${localesOfSlug("focus")}, expected en and fi`);
+    check(JSON.stringify(localesOfSlug("sheet")) === '["en"]', `sheet shot in ${localesOfSlug("sheet")}, expected en only`);
+
+    // The sheet is open and fully in: its centre is the viewport's centre.
+    for (const r of bySlug("sheet")) {
+      check(r.state === "ok", `sheet ${r.viewport} failed: ${r.error}`);
+      if (r.state !== "ok") continue;
+      const image = sharp(path.join(main.out, r.file));
+      const { width, height } = await image.metadata();
+      const { data } = await image
+        .extract({ left: Math.floor(width / 2), top: Math.floor(height / 2), width: 1, height: 1 })
+        .raw()
+        .toBuffer({ resolveWithObject: true });
+      check(
+        data[0] > 200 && data[1] < 60 && data[2] > 120,
+        `sheet ${r.viewport}: the centre pixel is rgb(${data[0]},${data[1]},${data[2]}), not the open sheet's pink`,
+      );
+    }
+
+    // The write guard: three refusals by their rules, one allowed write.
+    const [allowed] = bySlug("submit-allowed");
+    check(allowed?.state === "ok", `the allowWrite click failed: ${allowed?.error}`);
+    for (const [slug, rule] of Object.entries(EXPECTED_REFUSALS)) {
+      const [r] = bySlug(slug);
+      check(r?.state === "failed" && rule.test(r.error), `${slug} was not refused by ${rule}: ${r?.state} ${r?.error ?? ""}`);
+    }
+    const unexpected = main.results.filter(
+      (r) => r.state === "failed" && !Object.hasOwn(EXPECTED_REFUSALS, r.slug),
+    );
+    check(unexpected.length === 0, `unexpected failures: ${unexpected.map((r) => `${r.file} ${r.error}`).join("; ")}`);
+
+    // The output: run-ordered PNGs, the index in the same order, composites
+    // only when asked.
+    const files = readdirSync(main.out);
+    const pngs = files.filter((f) => f.endsWith(".png")).sort();
+    const index = JSON.parse(readFileSync(path.join(main.out, "index.json"), "utf8"));
+    check(
+      JSON.stringify(index.map((e) => e.file)) === JSON.stringify(pngs),
+      "index.json does not list the PNGs in directory order",
+    );
+    check(
+      index[0]?.caption === "Focused section · en · desktop",
+      `the first caption is "${index[0]?.caption}"`,
+    );
+    const jpgs = files.filter((f) => f.endsWith(".jpg"));
+    check(
+      COMPOSITE ? jpgs.length === 2 : jpgs.length === 0,
+      `${jpgs.length} composites with --composite ${COMPOSITE ? "on" : "off"}`,
+    );
+
+    // Before/after: every capture on both servers, joined with a label strip.
+    const ba = await run({
+      preset: SELFTEST_PRESET,
+      presetName: "selftest",
+      origins: [before.origin, after.origin],
+      locales: ["en"],
+      viewports: ALL_VIEWPORTS,
+      only: ["focus"],
+      composite: false,
+      out: path.join(dir, "before-after"),
+    });
+    check(ba.results.length === 2, `before/after made ${ba.results.length} pairs, expected 2`);
+    for (const r of ba.results) {
+      check(r.state === "ok", `before/after ${r.viewport} failed: ${r.error}`);
+      if (r.state !== "ok") continue;
+      const joined = await sharp(path.join(ba.out, r.file)).metadata();
+      const [a, b] = await Promise.all(r.parts.map((p) => sharp(p).metadata()));
+      const strip = Math.round(PAIR_STRIP * r.scale);
+      check(
+        joined.width === a.width + b.width && joined.height === strip + Math.max(a.height, b.height),
+        `before/after ${r.viewport}: ${joined.width}×${joined.height}, expected ` +
+          `${a.width + b.width}×${strip + Math.max(a.height, b.height)}`,
+      );
+      check(r.caption.endsWith("(before / after)"), `before/after caption is "${r.caption}"`);
+    }
+  } finally {
+    before.server.close();
+    after.server.close();
+  }
+
+  console.log("");
+  if (problems.length > 0) {
+    for (const p of problems) console.error(`[selftest] FAIL ${p}`);
+    return false;
+  }
+  console.log(`[selftest] all checks passed → ${dir}`);
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+// Main
+// ---------------------------------------------------------------------------
+
+const DATE = new Date().toISOString().slice(0, 10);
+
+/**
+ * A run never writes into another run's folder. The dated name is the one a
+ * reader wants; a second run on the same day takes `-2`, `-3` and so on rather
+ * than overwriting pictures somebody may already be reviewing.
+ */
+function freshOutputDir() {
+  const root = outputDir(import.meta.url, "preview-export");
+  if (SELFTEST) return path.join(root, "selftest");
+  const base = path.join(root, `${PRESET_NAME}-${DATE}`);
+  if (!existsSync(base)) return base;
+  for (let n = 2; ; n++) {
+    const candidate = `${base}-${n}`;
+    if (!existsSync(candidate)) return candidate;
   }
 }
 
-for (const context of contexts) await context.close();
-await browser.close();
-
-const ok = results.filter((r) => r.state === "ok").length;
-const noCard = results.filter((r) => r.state === "no-card").length;
-const failed = results.filter((r) => r.state === "failed").length;
-
-const { branch, sha } = gitMeta();
-const composites = await buildComposites(results, OUT);
-writeIndex(OUT, composites, {
-  title: preset.title,
-  preset: PRESET_NAME,
-  date: DATE,
-  base: `${BASE} · ${SIGNED_AS}`,
-  branch,
-  sha,
-  ok,
-  noCard,
-  failed,
-});
-
-console.log(`\n${OUT}`);
-for (const c of composites) {
-  console.log(
-    `  ${c.file.padEnd(34)} ${String(c.width).padStart(5)}×${String(
-      c.height,
-    ).padEnd(6)} q${c.quality}  ${(c.size / 1e6).toFixed(2)} MB`,
-  );
+if (SELFTEST) {
+  const passed = await selftest(arg("out") ?? freshOutputDir());
+  process.exit(passed ? 0 : 1);
 }
-console.log(`  index.html — the whole run in a scrolling column`);
-console.log(
-  `\n${composites.length} composite${composites.length === 1 ? "" : "s"} · ` +
-    `${(composites.reduce((n, c) => n + c.size, 0) / 1e6).toFixed(1)} MB total · ` +
-    `${ok} captured · ${noCard} with nothing to shoot · ${failed} failed`,
+
+const mode = guarded(() =>
+  runModeOf({
+    base: arg("base"),
+    beforeAfter: beforeAfterArg(),
+    composite: COMPOSITE,
+  }),
 );
-// Said before the owner opens Slack rather than after the upload is refused.
-if (composites.length > SLACK_FILES_PER_MESSAGE) {
-  console.log(
-    `Slack takes ${SLACK_FILES_PER_MESSAGE} files per message, so this needs ` +
-      `${Math.ceil(composites.length / SLACK_FILES_PER_MESSAGE)} messages.`,
-  );
-}
-process.exit(failed > 0 ? 1 : 0);
+
+// The preset first, because it decides whether the run signs in — and so
+// which guard each server answers to, and whether the credentials are read.
+const preset = await loadPreset();
+const outcome = await run({
+  preset,
+  presetName: PRESET_NAME,
+  origins: mode.bases.map((b) => b ?? "http://localhost:3005"),
+  locales: LOCALES,
+  viewports: VIEWPORTS,
+  only: ONLY,
+  composite: mode.composite,
+  // Only named here: `run` creates it once nothing can refuse any more, so a
+  // refused run leaves no empty folder behind.
+  out: arg("out") ?? freshOutputDir(),
+});
+process.exit(outcome.results.some((r) => r.state === "failed") ? 1 : 0);

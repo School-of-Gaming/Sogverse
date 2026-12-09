@@ -13,8 +13,8 @@
  *   Guides, remote      /{locale}/preview/topic-prep/remote
  *   Guides, in person   /{locale}/preview/topic-prep/in-person
  *
- * **One group per topic for the About cards, which is one image per topic**,
- * because the reviewer's unit of attention there is a topic. **The guides are
+ * **One group per topic for the About cards, which with `--composite` is one
+ * Slack image per topic**, because the reviewer's unit of attention there is a topic. **The guides are
  * one group of their own.** No page a family meets shows a guide in a preview
  * scene any more — they live in the confirmation mail and behind the My SOG
  * enrolment card's dialog — so the topic-prep scene, which lays every guide
@@ -72,7 +72,7 @@ const aboutGroups = PRODUCT_TOPIC_VALUES.filter(topicHasInfoCard).map(
           slug: `${topic}--about`,
           label: "About card — product page",
           route: `/preview/products/consumer-club?topic=${topic}`,
-          capture: "fullPage",
+          capture: "page",
           waitFor: aboutHeading(label),
         },
       ],
@@ -87,14 +87,14 @@ const guidesGroup = {
       slug: "prep--remote",
       label: "Every guide — remote products",
       route: "/preview/topic-prep/remote",
-      capture: "fullPage",
+      capture: "page",
       waitFor: prepList,
     },
     {
       slug: "prep--in-person",
       label: "Every guide — in person, accounts only",
       route: "/preview/topic-prep/in-person",
-      capture: "fullPage",
+      capture: "page",
       waitFor: prepList,
     },
   ],

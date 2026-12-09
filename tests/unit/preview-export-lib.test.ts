@@ -4,13 +4,26 @@ import { SITE_HOST, SITE_ORIGIN } from "../mocks/site-origin";
 import {
   assertPinVerified,
   assertProbeLanding,
+  captionOf,
+  captureOf,
+  classifyWrite,
+  committingWord,
   credentialsFor,
+  describeTarget,
+  focusOf,
   gateOf,
+  localesOf,
+  messageText,
+  parseTarget,
   pickGamer,
   resolveBase,
   resolveStack,
+  resolveTarget,
+  runModeOf,
+  runOrderPrefix,
   shotLandingError,
   stackFromSupabaseOrigin,
+  stepsOf,
   supabaseOriginFromCsp,
   viewerOf,
   viewportsOf,
@@ -296,5 +309,272 @@ describe("viewportsOf", () => {
     expect(() => viewportsOf({ slug: "a", viewports: ["dekstop"] }, known)).toThrow(/Entry "a".*dekstop/);
     expect(() => viewportsOf({ slug: "a", viewports: [] }, known)).toThrow(/Entry "a"/);
     expect(() => viewportsOf({ slug: "a", viewports: "desktop" }, known)).toThrow(/Entry "a"/);
+  });
+});
+
+describe("localesOf", () => {
+  const known = ["en", "fi", "fr", "sv", "tlh"];
+
+  it("is null when neither the entry nor the preset names any", () => {
+    expect(localesOf({ slug: "a" }, {}, known)).toBeNull();
+  });
+
+  it("takes the entry's list, and the preset's for an entry naming none", () => {
+    expect(localesOf({ slug: "a", locales: ["en"] }, { locales: ["fi"] }, known)).toEqual(["en"]);
+    expect(localesOf({ slug: "a" }, { locales: ["en", "fi"] }, known)).toEqual(["en", "fi"]);
+  });
+
+  it("refuses an unknown code or an empty list, naming who wrote it", () => {
+    expect(() => localesOf({ slug: "a", locales: ["en", "de"] }, {}, known)).toThrow(/Entry "a".*"de"/);
+    expect(() => localesOf({ slug: "a", locales: [] }, {}, known)).toThrow(/Entry "a"/);
+    expect(() => localesOf({ slug: "a" }, { locales: ["xx"] }, known)).toThrow(/The preset/);
+  });
+});
+
+describe("captureOf", () => {
+  it("defaults to the viewport and takes the whole page when asked", () => {
+    expect(captureOf({ slug: "a" })).toBe("viewport");
+    expect(captureOf({ slug: "a", capture: "page" })).toBe("page");
+  });
+
+  it("refuses the old names and the element crop by name", () => {
+    expect(() => captureOf({ slug: "a", capture: "fullPage" })).toThrow(/Entry "a".*"fullPage"/);
+    expect(() => captureOf({ slug: "a", capture: { selector: "main" } })).toThrow(/Entry "a"/);
+  });
+});
+
+describe("parseTarget", () => {
+  it("takes each of the three kinds", () => {
+    expect(parseTarget({ selector: "#x" }, "w")).toEqual({ selector: "#x" });
+    expect(parseTarget({ text: "Sessions" }, "w")).toEqual({ text: "Sessions" });
+    expect(parseTarget({ role: "button" }, "w")).toEqual({ role: "button" });
+    expect(parseTarget({ role: "heading", name: { message: "familyProduct.feedHeading" } }, "w")).toEqual({
+      role: "heading",
+      name: { message: "familyProduct.feedHeading" },
+    });
+    const fn = (locale: string) => locale;
+    expect(parseTarget({ text: fn }, "w").text).toBe(fn);
+  });
+
+  it("refuses no kind, two kinds, and stray keys, naming where", () => {
+    expect(() => parseTarget({}, 'Entry "a" focus')).toThrow(/Entry "a" focus names no target kind/);
+    expect(() => parseTarget({ selector: "#x", text: "y" }, "w")).toThrow(/selector and text/);
+    expect(() => parseTarget({ text: "y", name: "z" }, "w")).toThrow(/name/);
+    expect(() => parseTarget("#x", "w")).toThrow(/not a target/);
+  });
+
+  it("refuses an unknown role, an empty text and a malformed message key", () => {
+    expect(() => parseTarget({ role: "buton" }, "w")).toThrow(/not an ARIA role/);
+    expect(() => parseTarget({ text: " " }, "w")).toThrow(/non-empty string/);
+    expect(() => parseTarget({ text: { message: "nodots" } }, "w")).toThrow(/namespace\.key/);
+    expect(() => parseTarget({ text: { message: "a.b", extra: 1 } }, "w")).toThrow(/namespace\.key/);
+  });
+});
+
+describe("messageText and resolveTarget", () => {
+  const catalogue: Record<string, Record<string, unknown>> = {
+    "en/familyProduct": { feedHeading: "Sessions", greeting: "Hi {name}" },
+    "fi/familyProduct": { feedHeading: "Kerrat" },
+    "en/admin": { products: { groupsPanel: { unassigned: { addParticipant: "Add participant" } } } },
+  };
+  const read = (locale: string, namespace: string) => catalogue[`${locale}/${namespace}`];
+
+  it("reads a key, nested or not, in the shot's locale", () => {
+    expect(messageText("familyProduct.feedHeading", "fi", read, "w")).toBe("Kerrat");
+    expect(messageText("admin.products.groupsPanel.unassigned.addParticipant", "en", read, "w")).toBe(
+      "Add participant",
+    );
+  });
+
+  it("falls back to English for Klingon only, as the app does", () => {
+    expect(messageText("familyProduct.feedHeading", "tlh", read, "w")).toBe("Sessions");
+    expect(() => messageText("admin.products.groupsPanel.unassigned.addParticipant", "fi", read, "w")).toThrow(
+      /has no fi text \(messages\/fi\/admin\.json\)/,
+    );
+  });
+
+  it("fails a missing key by name, and refuses a message with arguments", () => {
+    expect(() => messageText("familyProduct.nope", "en", read, 'Entry "a" focus')).toThrow(
+      /Entry "a" focus: message familyProduct.nope has no en text/,
+    );
+    expect(() => messageText("familyProduct.greeting", "en", read, "w")).toThrow(/takes arguments/);
+  });
+
+  it("resolves every form of text for one locale", () => {
+    const target = parseTarget({ role: "heading", name: { message: "familyProduct.feedHeading" } }, "w");
+    expect(resolveTarget(target, "fi", read, "w")).toEqual({ role: "heading", name: "Kerrat" });
+    const club = { en: "Minecraft Java Club", fi: "Minecraft Java -kerho" };
+    expect(resolveTarget({ text: (l: "en" | "fi") => club[l] }, "fi", read, "w")).toEqual({
+      text: "Minecraft Java -kerho",
+    });
+    expect(() => resolveTarget({ text: () => "" }, "en", read, "w")).toThrow(/non-empty string/);
+    expect(resolveTarget({ selector: "#x" }, "en", read, "w")).toEqual({ selector: "#x" });
+  });
+
+  it("describes a resolved target in words", () => {
+    expect(describeTarget({ role: "button", name: "Go" })).toBe('role button named "Go"');
+    expect(describeTarget({ text: "Sessions" })).toBe('text "Sessions"');
+    expect(describeTarget({ selector: "#x" })).toBe("selector #x");
+  });
+});
+
+describe("focusOf", () => {
+  it("parses the target on a viewport capture", () => {
+    expect(focusOf({ slug: "a", focus: { text: "Sessions" } }, "viewport", null)).toEqual({ text: "Sessions" });
+    expect(focusOf({ slug: "a" }, "page", null)).toBeNull();
+  });
+
+  it("refuses focus on a whole-page capture or a banner-up shot", () => {
+    expect(() => focusOf({ slug: "a", focus: { text: "x" } }, "page", null)).toThrow(/Entry "a".*"page"/);
+    expect(() => focusOf({ slug: "a", focus: { text: "x" } }, "viewport", "up")).toThrow(/banner-up/);
+  });
+});
+
+describe("stepsOf", () => {
+  it("parses each kind with its defaults", () => {
+    expect(
+      stepsOf({
+        slug: "a",
+        steps: [
+          { click: { role: "button", name: "Open" } },
+          { click: { text: "Go" }, allowWrite: true },
+          { press: "Escape" },
+          { press: "Enter", on: { selector: "input" } },
+          { waitFor: { role: "dialog" } },
+          { waitFor: { role: "dialog" }, state: "hidden" },
+        ],
+      }),
+    ).toEqual([
+      { kind: "click", target: { role: "button", name: "Open" }, allowWrite: false },
+      { kind: "click", target: { text: "Go" }, allowWrite: true },
+      { kind: "press", key: "Escape", on: null, allowWrite: false },
+      { kind: "press", key: "Enter", on: { selector: "input" }, allowWrite: false },
+      { kind: "waitFor", target: { role: "dialog" }, state: "visible" },
+      { kind: "waitFor", target: { role: "dialog" }, state: "hidden" },
+    ]);
+    expect(stepsOf({ slug: "a" })).toEqual([]);
+  });
+
+  it("refuses a malformed step by entry and number", () => {
+    expect(() => stepsOf({ slug: "a", steps: [{ hover: { text: "x" } }] })).toThrow(/Entry "a" step 1 names no action/);
+    expect(() => stepsOf({ slug: "a", steps: [{ text: "x" }, { click: {} }] })).toThrow(/step 1/);
+    expect(() => stepsOf({ slug: "a", steps: [{ click: { text: "x" } }, { click: {} }] })).toThrow(
+      /Entry "a" step 2's click names no target kind/,
+    );
+    expect(() => stepsOf({ slug: "a", steps: [{ click: { text: "x" }, press: "Enter" }] })).toThrow(/click and press/);
+    expect(() => stepsOf({ slug: "a", steps: [{ waitFor: { text: "x" }, allowWrite: true }] })).toThrow(/allowWrite/);
+    expect(() => stepsOf({ slug: "a", steps: [{ click: { text: "x" }, allowWrite: "yes" }] })).toThrow(/true or absent/);
+    expect(() => stepsOf({ slug: "a", steps: [{ waitFor: { text: "x" }, state: "gone" }] })).toThrow(/state/);
+    expect(() => stepsOf({ slug: "a", steps: { click: { text: "x" } } })).toThrow(/expected a list/);
+  });
+});
+
+describe("classifyWrite", () => {
+  const element = (over: Record<string, unknown> = {}) => ({
+    tag: "button",
+    type: "button",
+    hasTypeAttr: true,
+    inForm: false,
+    hasFormAction: false,
+    name: "",
+    text: "",
+    ...over,
+  });
+
+  it("refuses a button that submits by its semantics", () => {
+    expect(classifyWrite(element({ type: "submit", text: "Go" }))?.rule).toBe("submit");
+    expect(classifyWrite(element({ type: "", hasTypeAttr: false, inForm: true, text: "Go" }))?.rule).toBe("submit");
+    expect(classifyWrite(element({ hasFormAction: true, text: "Go" }))?.rule).toBe("submit");
+    expect(classifyWrite(element({ tag: "input", type: "submit", text: "" }))?.rule).toBe("submit");
+    expect(classifyWrite(element({ tag: "input", type: "image" }))?.rule).toBe("submit");
+  });
+
+  it("lets a typeless button outside a form through: it submits nothing", () => {
+    expect(classifyWrite(element({ type: "", hasTypeAttr: false, text: "Add participant" }))).toBeNull();
+    expect(classifyWrite(element({ inForm: true, text: "Open menu" }))).toBeNull();
+  });
+
+  it("refuses a committing word in its name or its text, in each language", () => {
+    for (const label of [
+      "Save changes",
+      "Delete group",
+      "Sign out",
+      "sign-up",
+      "Cancel enrolment",
+      "Tallenna",
+      "Poistetaanko ryhmä?",
+      "Kirjaudu ulos",
+      "Ta bort",
+      "Avbryt",
+      "Supprimer",
+      "S’inscrire",
+    ]) {
+      expect(classifyWrite(element({ text: label })), label).toMatchObject({ rule: "word" });
+    }
+    expect(classifyWrite(element({ name: "Remove Milo", text: "" }))?.reason).toMatch(/"remove"/);
+  });
+
+  it("passes the names a screenshot run clicks to look", () => {
+    for (const label of [
+      "Add participant",
+      "Open menu",
+      "Upcoming sessions",
+      "Minecraft Java Club",
+      "Minecraft Java -kerho",
+      "Perustiedot",
+      "Siirry kauppaan",
+      "Weekend camp",
+      "Facebook",
+    ]) {
+      expect(committingWord(label), label).toBeNull();
+      expect(classifyWrite(element({ tag: "a", type: "", hasTypeAttr: false, text: label })), label).toBeNull();
+    }
+  });
+
+  it("refuses a key pressed inside a form, and judges a key elsewhere like a click", () => {
+    expect(classifyWrite(element({ tag: "input", type: "text", inForm: true }), "key")?.rule).toBe("form-key");
+    expect(classifyWrite(element({ text: "Delete" }), "key")?.rule).toBe("word");
+    expect(classifyWrite(element({ text: "Open sheet" }), "key")).toBeNull();
+  });
+});
+
+describe("runModeOf", () => {
+  it("is one server by default, or two for a before/after", () => {
+    expect(runModeOf({ base: undefined, beforeAfter: undefined, composite: true })).toEqual({
+      bases: [undefined],
+      composite: true,
+    });
+    expect(
+      runModeOf({ base: undefined, beforeAfter: ["http://localhost:3005", "http://localhost:3021"], composite: false }),
+    ).toEqual({ bases: ["http://localhost:3005", "http://localhost:3021"], composite: false });
+  });
+
+  it("refuses --before-after with --base or --composite, or without two origins", () => {
+    expect(() => runModeOf({ base: "http://localhost:3005", beforeAfter: ["a", "b"], composite: false })).toThrow(
+      /--base/,
+    );
+    expect(() => runModeOf({ base: undefined, beforeAfter: ["a", "b"], composite: true })).toThrow(/--composite/);
+    expect(() => runModeOf({ base: undefined, beforeAfter: ["http://localhost:3005"], composite: false })).toThrow(
+      /two origins/,
+    );
+    expect(() => runModeOf({ base: undefined, beforeAfter: ["a", "--locales"], composite: false })).toThrow(
+      /two origins/,
+    );
+  });
+});
+
+describe("the run's file names and captions", () => {
+  it("pads the run-order prefix so a listing sorts in run order", () => {
+    expect(runOrderPrefix(0, 9)).toBe("01");
+    expect(runOrderPrefix(11, 120)).toBe("012");
+  });
+
+  it("captions a capture in one line, and marks a pair", () => {
+    expect(captionOf({ label: "Upcoming sessions", locale: "fi", device: "phone" })).toBe(
+      "Upcoming sessions · fi · phone",
+    );
+    expect(captionOf({ label: "Sessions", locale: "en", device: "desktop" }, true)).toBe(
+      "Sessions · en · desktop (before / after)",
+    );
   });
 });
