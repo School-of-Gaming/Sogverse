@@ -1523,6 +1523,19 @@
       "restoreBody": "{date}. Families and Gedus will see this session as scheduled again, and it can be recorded as usual. Nobody is notified.",
       "restoreConfirm": "Restore the session",
       "restoreFailed": "The session could not be restored. Try again."
+    },
+    "trialSessions": {
+      "title": "Upcoming sessions",
+      "seatsPerSession": "{count} seats per session",
+      "when": "{date}, {time}",
+      "booked": "{booked} of {capacity} booked",
+      "bookedUncapped": "{booked} booked",
+      "bookedFull": "{booked} of {capacity} booked, full",
+      "option": "{when} · {booked}",
+      "cancelled": "Cancelled",
+      "none": "No upcoming sessions",
+      "pickerLabel": "Session",
+      "pickerPlaceholder": "Choose a session"
     }
   },
   "users": {

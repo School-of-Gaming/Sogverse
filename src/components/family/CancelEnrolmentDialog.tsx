@@ -116,9 +116,10 @@ type CancellableCase = Exclude<EnrollmentCancelCase, { kind: "alreadyCancelled" 
  * fields are disabled by the same committing flag as the buttons, so the flag
  * is kept here, inline, and the dialog closes itself. The flag is set before
  * the request and stays set on the two outcomes where the dialog is about to
- * go anyway — `ended`, whose refetch takes the menu (and this dialog) off the
- * card, and `portal`, where the page unloads — and is cleared on the two a
- * parent retries from: a subscription still being set up, and a failure.
+ * go anyway — `ended` and a trial's `booking_cancelled`, whose refetch takes
+ * the menu (and this dialog) off the card, and `portal`, where the page
+ * unloads — and is cleared where the dialog stays to say why: a subscription
+ * still being set up, a trial session that has already started, and a failure.
  * `not_active` and `not_found` mean the seat is no longer one to cancel, and
  * the refetch that already ran says what it is now, so the dialog closes.
  *
@@ -204,7 +205,9 @@ function CancelEnrolmentBody({
   const [reason, setReason] = useState<LeavingReason | null>(null);
   const [comment, setComment] = useState("");
   const [committing, setCommitting] = useState(false);
-  const [notice, setNotice] = useState<"tryAgainShortly" | "error" | null>(null);
+  const [notice, setNotice] = useState<
+    "tryAgainShortly" | "sessionStarted" | "error" | null
+  >(null);
 
   // The flag is deliberately still set when this unmounts on the paths that
   // end the dialog, and the ref outlives the unmount — so it is handed back
@@ -258,7 +261,15 @@ function CancelEnrolmentBody({
         setCommitting(false);
         setNotice("tryAgainShortly");
         return;
+      case "session_started":
+        // A trial whose session began while the dialog was open: nothing
+        // changed, and the notice says why the place stays.
+        committingRef.current = false;
+        setCommitting(false);
+        setNotice("sessionStarted");
+        return;
       case "ended":
+      case "booking_cancelled":
       case "not_active":
       case "not_found":
         // The reads have already refetched: the card now shows what the seat

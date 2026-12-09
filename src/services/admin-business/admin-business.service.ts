@@ -128,7 +128,7 @@ export class AdminBusinessService {
     return walkPages("businessSeats", (from, to) =>
       this.supabase
         .from("seats")
-        .select("id, customer_id, participant_id, product_id, started_at, ended_at", {
+        .select("id, customer_id, participant_id, product_id, created_at, started_at, ended_at", {
           count: "exact",
         })
         .order("id")

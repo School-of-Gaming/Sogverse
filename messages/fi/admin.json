@@ -1523,6 +1523,19 @@
       "restoreBody": "{date}. Perheet ja Gedut näkevät kerran taas aikataulussa, ja sille voi kirjata tavalliseen tapaan. Kenellekään ei ilmoiteta.",
       "restoreConfirm": "Palauta kerta",
       "restoreFailed": "Kerran palauttaminen ei onnistunut. Yritä uudelleen."
+    },
+    "trialSessions": {
+      "title": "Tulevat kerrat",
+      "seatsPerSession": "{count} paikkaa kerralle",
+      "when": "{date} klo {time}",
+      "booked": "{booked}/{capacity} varattu",
+      "bookedUncapped": "{booked} varattu",
+      "bookedFull": "{booked}/{capacity} varattu, täynnä",
+      "option": "{when} · {booked}",
+      "cancelled": "Peruttu",
+      "none": "Ei tulevia kertoja",
+      "pickerLabel": "Kerta",
+      "pickerPlaceholder": "Valitse kerta"
     }
   },
   "users": {

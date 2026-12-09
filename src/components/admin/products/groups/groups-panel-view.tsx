@@ -509,8 +509,10 @@ export function GroupsPanelView({
                 say ("0 remaining" is true of 20/20 and 22/20 alike), so the
                 overfill line takes the same slot — same sizing, and held to the
                 bar's height (its text line, gap and track), so crossing the cap
-                in either direction moves nothing on the row or below it. */}
-            {overfill ? (
+                in either direction moves nothing on the row or below it.
+                A trial draws neither: its cap is per session, and the product
+                page counts each session's bookings instead. */}
+            {productType === "trial" ? null : overfill ? (
               <p className="flex min-h-7.5 max-w-sm min-w-56 flex-1 items-center gap-1.5 text-xs font-medium text-warning">
                 <Users className="h-3 w-3 shrink-0" aria-hidden />
                 <span className="truncate tabular-nums">

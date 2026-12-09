@@ -79,6 +79,7 @@
       "detailPlaceholder": "Några ord, om du vill"
     },
     "tryAgainShortly": "Platsen går inte att avanmäla riktigt än. Försök igen om en minut.",
+    "sessionStarted": "Provpasset har redan börjat, så det går inte att avboka nu.",
     "error": "Något gick fel. Försök igen eller skriv till oss på {supportEmail}."
   },
   "billing": {

@@ -390,6 +390,19 @@ describe("PATCH /api/admin/products/[id]/waitlist/[waitlistEntryId] and …/seat
     spy.mockRestore();
   });
 
+  it("refuses demoting a trial seat, which has no waitlist", async () => {
+    mockAuthenticatedAdmin();
+    mockRpc.mockResolvedValue({
+      data: null,
+      error: { code: "P0036", message: "seat is a trial's booked session" },
+    });
+
+    const response = await PATCH_SEAT(patchRequest(demote), { params: seatParams });
+
+    expect(response.status).toBe(400);
+    expect((await response.json()).error).toContain("A trial has no waitlist");
+  });
+
   // -- Happy paths --
 
   it("promotes into the named group", async () => {

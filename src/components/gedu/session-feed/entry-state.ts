@@ -500,6 +500,23 @@ export function sessionRegister(
 }
 
 /**
+ * Who is coming to a session that has not started: its register, read before
+ * it can be marked — or `null` once the session has started, when the register
+ * itself opens and says the same thing with marks on it.
+ *
+ * Nothing new is derived: the register rule already places a trial's gamer on
+ * the one session they booked and nobody else's, and a club's members on every
+ * session ahead. That is why it is the register handed in, not placements.
+ */
+export function expectedAtSession(
+  entry: SessionFeedEntry,
+  register: readonly SessionFeedGamer[],
+  now: Date,
+): readonly SessionFeedGamer[] | null {
+  return isPlannableEntry(entry, now) ? register : null;
+}
+
+/**
  * Resolve a group document's placement periods into the shape the register is
  * placed from — the single place the wire's columns become `Date`s, so no
  * surface can resolve them differently and place a register of its own.

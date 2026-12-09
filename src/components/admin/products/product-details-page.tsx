@@ -80,6 +80,9 @@ import { PRODUCT_TYPE_CONFIG } from "./product-type-config";
 import type { ProductType } from "@/types";
 import type { AppHref } from "@/lib/constants/routes";
 import { sessionRequirements } from "@/lib/products/session-requirements";
+import { useTrialSessionSeatCounts } from "@/services/groups/groups.queries";
+import type { TrialSessionSeatCount } from "@/services/groups/groups.contracts";
+import { useTrialSessionWords } from "./trial-sessions";
 
 interface ProductDetailsPageProps {
   productType: ProductType;
@@ -152,7 +155,17 @@ export function ProductDetailsPage({
   // (it is a table select, not a document), so the wait is a second round trip
   // behind the first; the plan read is one bounded RPC. A failed plan read
   // ends the wait like a landed one, and the page renders with no plan.
-  const isLoading = productLoading || (product != null && planPending);
+  //
+  // A trial waits for its sessions' bookings on the same terms: they are rows
+  // in the details card, and rows arriving after it painted would push every
+  // section under them down. The read is keyed on the route's type, so it
+  // starts beside the product's rather than behind it.
+  const isTrial = productType === "trial";
+  const { data: trialSessions, isPending: trialSessionsPending } =
+    useTrialSessionSeatCounts(productId, isTrial);
+  const isLoading =
+    productLoading ||
+    (product != null && (planPending || (isTrial && trialSessionsPending)));
 
   const listHref = ROUTES.admin.productList(productType);
   const editHref = ROUTES.admin.productEdit(productType, productId);
@@ -251,6 +264,7 @@ export function ProductDetailsPage({
             topic={product.topic}
             audience={productAudience(product)}
             seatCount={product.seat_count}
+            productTimeZone={product.timezone}
             waitlistEnabled={product.waitlist_enabled}
             voiceAvailable={voiceAvailable}
             voiceRoom={voiceRoom}
@@ -263,6 +277,7 @@ export function ProductDetailsPage({
         <ProductDetailsCard
           product={product}
           plannedSessions={plannedSessions}
+          trialSessions={isTrial ? (trialSessions ?? []) : null}
           topicName={topicName}
           voiceRoom={voiceRoom}
           uiLocale={uiLocale}
@@ -388,6 +403,7 @@ const SESSION_DATE_FORMAT: Intl.DateTimeFormatOptions = {
 function ProductDetailsCard({
   product,
   plannedSessions,
+  trialSessions,
   topicName,
   voiceRoom,
   uiLocale,
@@ -398,6 +414,11 @@ function ProductDetailsCard({
   product: ProductAdminDetailRow;
   /** The product's plan; `undefined` only when the read failed. */
   plannedSessions: readonly PlannedSession[] | undefined;
+  /**
+   * On a trial, its sessions ahead with the bookings on each (empty when the
+   * read failed); `null` on every other product.
+   */
+  trialSessions: readonly TrialSessionSeatCount[] | null;
   topicName: string | null;
   voiceRoom: ProductVoiceRoom;
   uiLocale: SupportedLocale;
@@ -544,10 +565,13 @@ function ProductDetailsCard({
       : t("ageGate.above.soft", { age: end.age }),
   );
 
+  // A trial's cap is per session, so its line says so.
   const seatsLine =
-    product.seat_count !== null
-      ? t("list.seats", { count: product.seat_count })
-      : t("detailsPage.uncapped");
+    product.seat_count === null
+      ? t("detailsPage.uncapped")
+      : trialSessions !== null
+        ? t("trialSessions.seatsPerSession", { count: product.seat_count })
+        : t("list.seats", { count: product.seat_count });
 
   const waitlistSuffix = product.waitlist_enabled
     ? ` · ${t("detailsPage.waitlistOn")}`
@@ -789,6 +813,16 @@ function ProductDetailsCard({
                 {waitlistSuffix}
               </DetailRow>
 
+              {trialSessions !== null && (
+                <DetailRow label={t("trialSessions.title")}>
+                  <TrialSessionBookings
+                    sessions={trialSessions}
+                    seatCount={product.seat_count}
+                    productTimeZone={product.timezone}
+                  />
+                </DetailRow>
+              )}
+
               <DetailRow label={t("detailsPage.fields.registrationOpensAt")}>
                 {formatDate(product.registration_opens_at, uiLocale, {
                   dateStyle: "medium",
@@ -1021,6 +1055,42 @@ function ProductDetailsCard({
  * width of the column they are in: when the card pairs its sections up, a row
  * answers to its half, not to the whole card.
  */
+/**
+ * A trial's sessions ahead, each with its bookings against the per-session cap —
+ * the count a trial has in place of a product-wide one. A full session is named
+ * full; a session every group has cancelled stays in its dated place, named
+ * cancelled, so the admin answering a family sees why it was not bookable.
+ */
+function TrialSessionBookings({
+  sessions,
+  seatCount,
+  productTimeZone,
+}: {
+  sessions: readonly TrialSessionSeatCount[];
+  seatCount: number | null;
+  productTimeZone: string;
+}) {
+  const t = useTranslations("admin.products.trialSessions");
+  const words = useTrialSessionWords(productTimeZone, seatCount);
+  if (sessions.length === 0) {
+    return <span className="text-muted-foreground">{t("none")}</span>;
+  }
+  return (
+    <ul className="space-y-0.5">
+      {sessions.map(({ session, bookedCount }) => (
+        <li key={session.date} className="flex flex-wrap items-baseline gap-x-2">
+          <span className={session.cancelled ? "text-muted-foreground line-through" : undefined}>
+            {words.when(session)}
+          </span>
+          <span className="tabular-nums text-muted-foreground">
+            {session.cancelled ? t("cancelled") : words.booked(bookedCount)}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function DetailsSection({
   title,
   children,

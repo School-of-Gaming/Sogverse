@@ -55,6 +55,8 @@ export type Database = {
       bookings: {
         Row: {
           ad_purchase_reported_at: string | null
+          cancelled_at: string | null
+          cancelled_by: string | null
           checkout_closes_at: string | null
           created_at: string
           currency: string | null
@@ -76,6 +78,8 @@ export type Database = {
         }
         Insert: {
           ad_purchase_reported_at?: string | null
+          cancelled_at?: string | null
+          cancelled_by?: string | null
           checkout_closes_at?: string | null
           created_at?: string
           currency?: string | null
@@ -97,6 +101,8 @@ export type Database = {
         }
         Update: {
           ad_purchase_reported_at?: string | null
+          cancelled_at?: string | null
+          cancelled_by?: string | null
           checkout_closes_at?: string | null
           created_at?: string
           currency?: string | null
@@ -117,6 +123,20 @@ export type Database = {
           utm_term?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "bookings_cancelled_by_fkey"
+            columns: ["cancelled_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bookings_cancelled_by_fkey"
+            columns: ["cancelled_by"]
+            isOneToOne: false
+            referencedRelation: "user_list_entries"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "bookings_customer_id_fkey"
             columns: ["customer_id"]

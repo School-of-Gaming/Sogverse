@@ -14,7 +14,8 @@ import {
  * product, in their enrollment there (created on their first seat), bypassing
  * payment, seat caps, registration windows, and effective-status gates. The
  * participant is a child or — on a for-parents product — an adult taking a
- * seat on their own account.
+ * seat on their own account. On a trial the body names the session the gamer
+ * is booked onto, which an admin may choose however far ahead it is.
  *
  * `seats` is grant-locked — `authenticated` holds SELECT and nothing else,
  * because a stray write there is a free seat — so this runs on the user-bound
@@ -45,18 +46,24 @@ export const POST = defineRoute({
     const { data, error } = await supabase.rpc("admin_enroll_participant", {
       p_product_id: params.id,
       p_participant_id: body.participantId,
+      p_session_date: body.sessionDate,
     });
 
     if (error) {
       // The one code carrying copy the admin needs: the shared table's bare
       // "Conflict" would not tell them this person is already on the product.
+      // On a trial it is a session already booked and not yet over.
       if (error.code === "23505") {
         return NextResponse.json(
-          { error: "This participant is already enrolled on the product" },
+          {
+            error: error.message.includes("already holds a session")
+              ? "This gamer already has a session of this trial booked."
+              : "This participant is already enrolled on the product",
+          },
           { status: 409 },
         );
       }
-      // The RPC's four deliberate refusals all raise `check_violation`, which
+      // The RPC's deliberate refusals all raise `check_violation`, which
       // the shared table renders as a bare "Invalid request" — true, and useless
       // to an admin who has just clicked Add beside a name and wants to know
       // why. They are translated here rather than passed through, because the
@@ -90,6 +97,7 @@ export const POST = defineRoute({
         admin_id: user.id,
         product_id: params.id,
         participant_id: body.participantId,
+        session_date: body.sessionDate ?? null,
         customer_id: parsed.data.customer_id,
         seat_id: parsed.data.seat_id,
         enrollment_id: parsed.data.enrollment_id,
@@ -130,6 +138,23 @@ function compEnrollRefusal(message: string): string {
   }
   if (message.includes("subscription-billed consumer clubs")) {
     return "A subscription-billed club cannot be comp-enrolled — its seat needs a Stripe subscription this cannot create.";
+  }
+  // A trial's session: the picker offers only planned sessions still ahead and
+  // not cancelled, so these are the races between opening it and pressing Add.
+  if (message.includes("names the session it is for")) {
+    return "Choose the session this gamer is coming to.";
+  }
+  if (message.includes("has already started")) {
+    return "That session has already started — choose a later one.";
+  }
+  if (message.includes("is cancelled")) {
+    return "That session is cancelled — choose another.";
+  }
+  if (message.includes("has no session planned")) {
+    return "There is no session on that date — choose another.";
+  }
+  if (message.includes("has already attended")) {
+    return "This gamer has already been to a session of this trial.";
   }
   return "This participant cannot be enrolled on this product.";
 }

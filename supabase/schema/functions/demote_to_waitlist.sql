@@ -21,6 +21,18 @@ BEGIN
     RAISE EXCEPTION 'Seat not found' USING ERRCODE = 'P0002';
   END IF;
 
+  -- A trial seat is the one session it was booked for: it is cancelled
+  -- (admin_remove_seat), never demoted. Keyed on the product type, as every
+  -- trial session check is.
+  IF EXISTS (
+    SELECT 1 FROM public.products p
+     WHERE p.id = v_product_id
+       AND p.product_type = 'trial'
+  ) THEN
+    RAISE EXCEPTION 'seat % is a trial''s booked session, which is cancelled, never demoted', p_seat_id
+      USING ERRCODE = 'P0036';
+  END IF;
+
   -- The product gate lock, as every seat writer takes it.
   PERFORM 1 FROM public.products WHERE id = v_product_id FOR UPDATE;
 
@@ -93,7 +105,7 @@ $$;
 -- Name: FUNCTION demote_to_waitlist(p_seat_id uuid); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.demote_to_waitlist(p_seat_id uuid) IS 'Admin-gated demotion of a seat held now to the back of the product waitlist, under the product gate lock: ends the seat through end_seat (cause demoted_to_waitlist, ended_by the acting admin), which ends its placement at the same instant, then files a waitlist entry stamped with clock_timestamp() carrying the seat''s booking. Returns kind=demoted with seat_id, waitlist_entry_id and product_id. Refuses any seat carrying a LIVE Stripe subscription — a family_subscriptions row whose status is anything but ''cancelled'' — on any product type, because ending the seat ends its subscription row while Stripe would go on billing; raised with object_not_in_prerequisite_state, the errcode admin_remove_seat uses for the same condition. A ''cancelled'' row is explicitly not live: dunning-exhausted subscriptions are stored that way and never fire subscription.deleted, so counting them would hold the seat hostage forever. A seat already demoted answers kind=noop; one ended any other way raises check_violation; one that does not exist raises P0002.';
+COMMENT ON FUNCTION public.demote_to_waitlist(p_seat_id uuid) IS 'Admin-gated demotion of a seat held now to the back of the product waitlist, under the product gate lock: ends the seat through end_seat (cause demoted_to_waitlist, ended_by the acting admin), which ends its placement at the same instant, then files a waitlist entry stamped with clock_timestamp() carrying the seat''s booking. Returns kind=demoted with seat_id, waitlist_entry_id and product_id. Refuses any seat carrying a LIVE Stripe subscription — a family_subscriptions row whose status is anything but ''cancelled'' — on any product type, because ending the seat ends its subscription row while Stripe would go on billing; raised with object_not_in_prerequisite_state, the errcode admin_remove_seat uses for the same condition. A ''cancelled'' row is explicitly not live: dunning-exhausted subscriptions are stored that way and never fire subscription.deleted, so counting them would hold the seat hostage forever. A seat already demoted answers kind=noop; one ended any other way raises check_violation; one that does not exist raises P0002. A seat on a trial is refused with P0036 before anything is locked: it is the one session it was booked for, and is cancelled through admin_remove_seat instead.';
 
 
 --

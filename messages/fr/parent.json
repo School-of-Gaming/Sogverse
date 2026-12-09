@@ -79,6 +79,7 @@
       "detailPlaceholder": "Quelques mots, si vous le souhaitez"
     },
     "tryAgainShortly": "L’inscription ne peut pas encore être annulée. Réessayez dans une minute.",
+    "sessionStarted": "La séance d’essai a déjà commencé et ne peut plus être annulée.",
     "error": "Une erreur est survenue. Réessayez ou écrivez-nous à {supportEmail}."
   },
   "billing": {

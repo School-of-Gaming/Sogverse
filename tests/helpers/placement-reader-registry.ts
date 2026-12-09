@@ -101,7 +101,7 @@ export const DB_PLACEMENT_READERS: Record<string, PlacementRead> = {
 
   // --- writer --------------------------------------------------------------
   "function:apply_group_changes": { kind: "writer", why: "a move ends the placement holding the seat's place and starts the next at one instant, replacing one not yet started, and a move to the group it is already in writes nothing" },
-  "function:end_seat": { kind: "writer", why: "ends the seat's open placement at the instant the seat ends" },
+  "function:end_seat": { kind: "writer", why: "ends the seat's placement holding a place at the instant the seat ends, bringing a trial's end forward; one of a seat not started yet goes with the seat" },
   "function:start_seat": { kind: "writer", why: "starts the new seat's placement when a group is chosen" },
   "function:validate_placement_periods": { kind: "writer", why: "the trigger refusing overlapping placements of one seat: it reads every period, ended ones included, because overlap with history is the defect" },
   "function:validate_seat_end_after_placements": { kind: "writer", why: "the trigger refusing a seat's end while a placement of it is open or ends later: it reads every placement of the seat" },

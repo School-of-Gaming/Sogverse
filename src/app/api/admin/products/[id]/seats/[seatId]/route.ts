@@ -6,6 +6,7 @@ import {
   demoteToWaitlistRpcResult,
   endSeatRpcResult,
   seatActionBody,
+  TRIAL_SEAT_IS_ONE_SESSION_SQLSTATE,
 } from "@/services/enrollments/enrollments.contracts";
 
 /** Both handlers address one seat on one product, by URL path. */
@@ -20,8 +21,10 @@ const routeParams = z.object({
  * Admin-only un-enrollment — the inverse of the comp-enrollment POST on the
  * collection route. Ends the seat through `end_seat` with cause
  * `admin_removed`: the seat is kept as history with its placement ended, and
- * its family_subscriptions row is marked cancelled. A place in a waitlist is
- * removed through the waitlist route instead.
+ * its family_subscriptions row is marked cancelled. On a trial the RPC answers
+ * for the session: a booking whose session has not started is cancelled and
+ * its seat deleted, and a session under way ends for the gamer now. A place in
+ * a waitlist is removed through the waitlist route instead.
  *
  * The write goes through `admin_remove_seat`, an admin-guarded SECURITY
  * DEFINER RPC, because `seats` is grant-locked. Two preconditions live inside
@@ -160,7 +163,10 @@ export const PATCH = defineRoute({
   // fault. Normally unreachable — the groups panel's dialog stops the drag
   // first. The handler returns the admin-facing copy itself; this pins the
   // status.
-  errorStatus: { "55000": 400 },
+  //
+  // P0036 is a seat on a trial, which has no waitlist to go to: its one
+  // session is cancelled by removing the seat instead.
+  errorStatus: { "55000": 400, [TRIAL_SEAT_IS_ONE_SESSION_SQLSTATE]: 400 },
 
   handler: async ({ supabase, user, params, body }) => {
     const { id: productId, seatId } = params;
@@ -202,6 +208,15 @@ export const PATCH = defineRoute({
           {
             error:
               "This gamer's seat has a live Stripe subscription, so they can't be moved to the waitlist. Cancel the subscription first.",
+          },
+          { status: 400 },
+        );
+      }
+      if (error.code === TRIAL_SEAT_IS_ONE_SESSION_SQLSTATE) {
+        return NextResponse.json(
+          {
+            error:
+              "A trial has no waitlist. To cancel this gamer's session, remove them instead.",
           },
           { status: 400 },
         );

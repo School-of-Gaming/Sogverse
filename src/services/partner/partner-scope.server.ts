@@ -100,16 +100,19 @@ export const IN_SCOPE_WAITLIST_FILTER = `programme.${PROGRAMME_PRODUCT_FILTER}`;
 
 /**
  * The seat's placements, from which its group now is read: a live seat is in
- * the group of its one open placement, or in none.
+ * the group of its one held placement, or in none.
  */
 export const SEAT_PLACEMENTS_EMBED = "placements:seat_placements(group_id, ended_at)";
 
-/** The group a live seat is placed in now — its open placement's — or null. */
-export function placedGroupOf(seat: {
-  id: string;
-  placements: readonly { group_id: string; ended_at: string | null }[];
-}): string | null {
-  return openPlacementOf(seat.id, seat.placements)?.group_id ?? null;
+/** The group a live seat is placed in now — its held placement's — or null. */
+export function placedGroupOf(
+  seat: {
+    id: string;
+    placements: readonly { group_id: string; ended_at: string | null }[];
+  },
+  now: Date,
+): string | null {
+  return openPlacementOf(seat.id, seat.placements, now)?.group_id ?? null;
 }
 
 /** A live place on a Programme product — the unit every family-facing resource starts from. */
@@ -164,11 +167,11 @@ type WaitlistRow = NonNullable<
 >[number];
 
 /** A live seat as the scope's unit. */
-export function inScopeSeatFromSeat(row: SeatRow): InScopeSeat {
+export function inScopeSeatFromSeat(row: SeatRow, now: Date): InScopeSeat {
   return {
     id: row.id,
     product_id: row.product_id,
-    group_id: placedGroupOf(row),
+    group_id: placedGroupOf(row, now),
     participant_id: row.participant_id,
     customer_id: row.customer_id,
     status: "active",
@@ -248,12 +251,13 @@ export async function readInScopeSeats(
 ): Promise<InScopeSeat[]> {
   const seats = new Map<string, InScopeSeat>();
   const keep = (place: InScopeSeat) => seats.set(place.id, place);
+  const now = new Date();
 
   if (filter.participantIds === undefined && filter.customerIds === undefined) {
     for (const row of await walkPages("partner in-scope seats", (from, to) =>
       inScopeSeatsQuery(db).order("id").range(from, to),
     )) {
-      keep(inScopeSeatFromSeat(row));
+      keep(inScopeSeatFromSeat(row, now));
     }
     for (const row of await walkPages("partner in-scope waitlist entries", (from, to) =>
       inScopeWaitlistQuery(db).order("id").range(from, to),
@@ -272,7 +276,7 @@ export async function readInScopeSeats(
         for (const row of await walkPages(`partner in-scope seats by ${column}`, (from, to) =>
           inScopeSeatsQuery(db).in(column, chunk).order("id").range(from, to),
         )) {
-          keep(inScopeSeatFromSeat(row));
+          keep(inScopeSeatFromSeat(row, now));
         }
         for (const row of await walkPages(
           `partner in-scope waitlist entries by ${column}`,

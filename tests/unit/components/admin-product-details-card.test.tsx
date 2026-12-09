@@ -42,11 +42,19 @@ const messages = {
 
 const reads = vi.hoisted(() => ({
   product: undefined as unknown,
+  trialSessions: [] as unknown[],
 }));
 
 vi.mock("@/services/products/products.queries", () => ({
   useProductAdmin: () => ({ data: reads.product, isLoading: false }),
   usePlannedSessions: () => ({ data: [], isPending: false }),
+}));
+
+vi.mock("@/services/groups/groups.queries", () => ({
+  useTrialSessionSeatCounts: (_productId: string, enabled: boolean) => ({
+    data: enabled ? reads.trialSessions : undefined,
+    isPending: !enabled,
+  }),
 }));
 
 vi.mock("@/components/admin/products/groups/groups-panel", () => ({
@@ -56,6 +64,7 @@ vi.mock("@/components/admin/products/groups/groups-panel", () => ({
 const NOW = new Date("2026-03-16T12:00:00.000Z");
 
 function renderPage(product: ProductAdminDetailRow) {
+  const productType = product.product_type;
   // No picture: the header would otherwise build a storage URL from an env var
   // this suite has no reason to set.
   reads.product = {
@@ -68,7 +77,7 @@ function renderPage(product: ProductAdminDetailRow) {
     <NextIntlClientProvider locale="en" messages={messages}>
       <TimezoneProvider initialTimezone="Europe/Helsinki">
         <NowProvider initialNow={NOW}>
-          <ProductDetailsPage productType="consumer_club" productId={product.id} />
+          <ProductDetailsPage productType={productType} productId={product.id} />
         </NowProvider>
       </TimezoneProvider>
     </NextIntlClientProvider>,
@@ -204,5 +213,44 @@ describe("the admin product details card", () => {
     const header = title.closest("header");
     if (!(header instanceof HTMLElement)) throw new Error("no header");
     expect(within(header).queryByRole("link", { name: /\/shop\// })).toBeNull();
+  });
+
+  /**
+   * A trial's cap is per session, so the card counts each session's bookings
+   * where every other product has one product-wide figure.
+   */
+  it("counts a trial's bookings per session, naming the full and the cancelled", () => {
+    const session = (date: string, startsAt: string, bookedCount: number, cancelled = false) => ({
+      session: {
+        date,
+        startsAt: new Date(startsAt),
+        endsAt: new Date(Date.parse(startsAt) + 90 * 60_000),
+        cancelled,
+      },
+      bookedCount,
+    });
+    reads.trialSessions = [
+      session("2026-03-17", "2026-03-17T15:00:00.000Z", 3),
+      session("2026-03-24", "2026-03-24T15:00:00.000Z", 8),
+      session("2026-03-31", "2026-03-31T14:00:00.000Z", 0, true),
+    ];
+    renderPage({
+      ...syntheticConsumerProduct(),
+      product_type: "trial",
+      billing_mode: "free",
+      seat_count: 8,
+      waitlist_enabled: false,
+      timezone: "Europe/Helsinki",
+    });
+
+    expect(valueOf("Seats").textContent).toBe("8 seats per session");
+    const rows = within(valueOf("Upcoming sessions"))
+      .getAllByRole("listitem")
+      .map((row) => row.textContent);
+    expect(rows).toEqual([
+      "Tue 17 Mar, 17:003 of 8 booked",
+      "Tue 24 Mar, 17:008 of 8 booked, full",
+      "Tue 31 Mar, 17:00Cancelled",
+    ]);
   });
 });

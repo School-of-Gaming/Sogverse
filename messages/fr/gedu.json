@@ -220,7 +220,9 @@
     "substitutionWithdrawBody": "Vous animez de nouveau la séance et toutes les propositions de remplacement sont abandonnées.",
     "substitutionWithdrawConfirm": "Annuler le signalement",
     "substitutionWithdrawFailed": "Cela n’a pas été enregistré. Réessayez.",
-    "cancelledByOn": "Annulée par {name}, {when}"
+    "cancelledByOn": "Annulée par {name}, {when}",
+    "coming": "Attendus ({count}) : {names}",
+    "comingNobody": "Personne d’inscrit pour l’instant"
   },
   "groupNotes": {
     "heading": "À propos du groupe",

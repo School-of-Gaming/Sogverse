@@ -21,8 +21,10 @@ import {
 import { cn } from "@/lib/cn";
 import { AttendanceSummary } from "./AttendanceSummary";
 import { CollapsibleRegion } from "./CollapsibleRegion";
+import { SessionComingLine } from "./SessionComingLine";
 import {
   editorStateFromEntry,
+  expectedAtSession,
   isEditableEntry,
   isLiveEntry,
   isPlannableEntry,
@@ -660,6 +662,7 @@ export function SessionFeedItem({
         <SessionEntryBody
           entry={entry}
           register={register}
+          coming={expectedAtSession(entry, register, now)}
           live={live}
           clampReport={clampReport}
           reportAction={reportSend}
@@ -743,6 +746,7 @@ function SessionDateLine({
 function SessionEntryBody({
   entry,
   register,
+  coming,
   live,
   clampReport,
   reportAction,
@@ -750,6 +754,8 @@ function SessionEntryBody({
 }: {
   entry: ScheduledSessionFeedEntry;
   register: readonly SessionFeedGamer[];
+  /** Who is coming to a session not yet started, or `null` once it has. */
+  coming: readonly SessionFeedGamer[] | null;
   /** Whether this is the session in progress — see the attendance note below. */
   live: boolean;
   clampReport: boolean;
@@ -810,6 +816,9 @@ function SessionEntryBody({
         live && register.some((gamer) => marks[gamer.id] !== undefined);
       return (
         <div className="space-y-3 pb-1 pt-3">
+          {/* Before the start, who is coming takes the slot the register's
+              chips take once it opens — the two never share a card. */}
+          {coming !== null && <SessionComingLine coming={coming} />}
           {showAttendance && (
             <AttendanceSummary register={register} attendance={marks} />
           )}

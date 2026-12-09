@@ -220,7 +220,9 @@
     "substitutionWithdrawBody": "may’ DaDevqa’, ’ej Hoch lIw nob lunatlhlu’.",
     "substitutionWithdrawConfirm": "yInatlh",
     "substitutionWithdrawFailed": "pollu’be’. yIboq.",
-    "cancelledByOn": "qIl {name}, {when}"
+    "cancelledByOn": "qIl {name}, {when}",
+    "coming": "ghoS ({count}): {names}",
+    "comingNobody": "pagh ghoS"
   },
   "groupNotes": {
     "heading": "ghom’a’vam",

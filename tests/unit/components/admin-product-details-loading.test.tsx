@@ -57,6 +57,11 @@ vi.mock("@/services/products/products.queries", () => ({
   usePlannedSessions: () => reads.plan,
 }));
 
+// Not a trial: the per-session bookings are never read here.
+vi.mock("@/services/groups/groups.queries", () => ({
+  useTrialSessionSeatCounts: () => ({ data: undefined, isPending: true }),
+}));
+
 vi.mock("@/components/admin/products/groups/groups-panel", () => ({
   GroupsPanel: ({ voiceAvailable }: { voiceAvailable: boolean }) => {
     voiceSeen.value.push(voiceAvailable);

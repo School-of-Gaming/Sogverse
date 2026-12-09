@@ -1523,6 +1523,19 @@
       "restoreBody": "{date}. Les familles et les Gedus verront à nouveau cette séance au programme, et elle pourra être enregistrée comme d’habitude. Personne n’est prévenu.",
       "restoreConfirm": "Rétablir la séance",
       "restoreFailed": "La séance n’a pas pu être rétablie. Réessayez."
+    },
+    "trialSessions": {
+      "title": "Prochaines séances",
+      "seatsPerSession": "{count} places par séance",
+      "when": "{date} à {time}",
+      "booked": "Réservations : {booked}/{capacity}",
+      "bookedUncapped": "Réservations : {booked}",
+      "bookedFull": "Réservations : {booked}/{capacity}, complète",
+      "option": "{when} · {booked}",
+      "cancelled": "Annulée",
+      "none": "Aucune séance à venir",
+      "pickerLabel": "Séance",
+      "pickerPlaceholder": "Choisir une séance"
     }
   },
   "users": {

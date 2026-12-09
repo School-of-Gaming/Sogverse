@@ -11,9 +11,12 @@ import {
   addSeatResponse,
   applyGroupChangesResult,
   productGroupsSnapshot,
+  trialSessionSeatCounts,
   type ApplyGroupChangesResult,
   type GroupChangeSet,
+  type TrialSessionSeatCount,
 } from "./groups.contracts";
+import type { AdminEnrollParticipantBody } from "@/services/enrollments/enrollments.contracts";
 
 /**
  * `GroupChangeSet` — a set of group-structure changes applied atomically by
@@ -62,6 +65,23 @@ export class GroupsService {
     if (error) throw error;
     // The RPC returns `Json`; the contract schema is the structure.
     return productGroupsSnapshot.parse(data);
+  }
+
+  /**
+   * A trial's sessions from now to the booking horizon, soonest first, each
+   * with the seats booked on it — what the admin enrols a gamer onto and what
+   * the product page counts bookings by. Empty for a product that is not a
+   * trial.
+   */
+  async getTrialSessionSeatCounts(
+    productId: string,
+  ): Promise<TrialSessionSeatCount[]> {
+    const { data, error } = await this.supabase.rpc(
+      "get_trial_session_seat_counts",
+      { p_product_id: productId },
+    );
+    if (error) throw error;
+    return trialSessionSeatCounts.parse(data);
   }
 
   /**
@@ -224,7 +244,8 @@ export class GroupsService {
    * registration windows, and the effective-status gate. The participant is a
    * child or, on a for-parents product, an adult taking a seat on their own
    * account; the RPC decides which by their role and refuses a wrong-audience
-   * pick. Blocked server-side on subscription-billed clubs — recurring billing
+   * pick. On a trial the body also names the session they are booked onto.
+   * Blocked server-side on subscription-billed clubs — recurring billing
    * makes a no-payment comp awkward and we don't model it.
    *
    * This deliberately does NOT go through `apply_group_changes`: starting a
@@ -238,12 +259,12 @@ export class GroupsService {
    */
   async addParticipantToProduct(
     productId: string,
-    participantId: string,
+    body: AdminEnrollParticipantBody,
   ): Promise<{ seat_id: string; enrollment_id: string }> {
     const response = await fetch(`/api/admin/products/${productId}/seats`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ participantId }),
+      body: JSON.stringify(body),
     });
     if (!response.ok) {
       throw new Error(

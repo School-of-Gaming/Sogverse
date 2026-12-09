@@ -79,6 +79,7 @@
       "detailPlaceholder": "A few words, if you like"
     },
     "tryAgainShortly": "This place can’t be cancelled just yet. Please try again in a minute.",
+    "sessionStarted": "The free session has already started, so it can’t be cancelled now.",
     "error": "Something went wrong. Please try again, or write to us at {supportEmail}."
   },
   "billing": {

@@ -1,0 +1,156 @@
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import enAdmin from "@/../messages/en/admin.json";
+import enCommon from "@/../messages/en/common.json";
+import { ParticipantPickerSheet } from "@/components/admin/products/participant-picker-sheet";
+import { TimezoneProvider } from "@/providers/timezone-provider";
+import type { TrialSessionSeatCount } from "@/services/groups/groups.contracts";
+import type {
+  UserListEntry,
+  UserListGamer,
+} from "@/services/users/users.contracts";
+
+/**
+ * On a trial the admin books a gamer onto one session, so the picker asks which
+ * before any Add can go, and every Add carries the session chosen. A full
+ * session is offered all the same, named full: admins are trusted, and the
+ * count is the fact they weigh. A cancelled one is not offered at all.
+ */
+
+// Real UUIDs, hardcoded: rows draw identicons from the id's hex bytes.
+const PARENT_ID = "4f0c2a3e-58b1-4b0e-a7a3-0f61c1e5d2b4";
+const CHILD_ID = "b7e1d6c2-3a4f-4e59-8c0d-2f9a6b1e7c35";
+
+const CHILD: UserListGamer = {
+  id: CHILD_ID,
+  first_name: "Oona",
+  last_name: "Virtanen",
+  email: "oona@gamer.sogverse.internal",
+  email_verified_at: null,
+  role: "gamer",
+  created_at: "2026-01-01T00:00:00.000Z",
+  sign_in: "parent",
+};
+
+const PARENT: UserListEntry = {
+  id: PARENT_ID,
+  first_name: "Marja",
+  last_name: "Virtanen",
+  email: "marja@example.test",
+  email_verified_at: null,
+  role: "customer",
+  phone: null,
+  currency: null,
+  locale: "en",
+  home_location_id: null,
+  utm_source: null,
+  utm_medium: null,
+  utm_campaign: null,
+  utm_content: null,
+  utm_term: null,
+  registration_marketing_consent: null,
+  signup_intent_kind: null,
+  signup_intent_id: null,
+  spoken_languages: [],
+  created_at: "2026-01-01T00:00:00.000Z",
+  updated_at: "2026-01-01T00:00:00.000Z",
+  certified: false,
+  criminal_record_check_passed: false,
+  linked_gamers: [CHILD],
+  qualifications: [],
+};
+
+vi.mock("@/services/users/users.queries", () => ({
+  useUserList: () => ({
+    data: { rows: [PARENT], total: 1 },
+    isPending: false,
+    isPlaceholderData: false,
+    hasNextPage: false,
+    isFetching: false,
+    isFetchingNextPage: false,
+    fetchNextPage: () => Promise.resolve(),
+  }),
+}));
+
+function session(
+  date: string,
+  startsAt: string,
+  bookedCount: number,
+  cancelled = false,
+): TrialSessionSeatCount {
+  return {
+    session: {
+      date,
+      startsAt: new Date(startsAt),
+      endsAt: new Date(Date.parse(startsAt) + 90 * 60_000),
+      cancelled,
+    },
+    bookedCount,
+  };
+}
+
+function openPicker(onAddParticipant: (id: string, date: string | null) => Promise<void>) {
+  render(
+    <NextIntlClientProvider locale="en" messages={{ admin: enAdmin, common: enCommon }}>
+      <TimezoneProvider initialTimezone="Europe/Helsinki">
+        <ParticipantPickerSheet
+          open
+          onOpenChange={() => {}}
+          audience="gamers"
+          enrolledParticipantIds={new Set()}
+          trial={{
+            sessions: [
+              session("2026-12-15", "2026-12-15T15:00:00.000Z", 2),
+              session("2026-12-22", "2026-12-22T15:00:00.000Z", 6),
+              session("2026-12-29", "2026-12-29T15:00:00.000Z", 0, true),
+            ],
+            seatCount: 6,
+            timeZone: "Europe/Helsinki",
+          }}
+          onAddParticipant={onAddParticipant}
+        />
+      </TimezoneProvider>
+    </NextIntlClientProvider>,
+  );
+}
+
+// The provider's seed answers only the first render; after mount it takes the
+// runtime's zone, so the runtime is pinned to Helsinki for this file.
+beforeAll(() => {
+  vi.stubEnv("TZ", "Europe/Helsinki");
+});
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
+
+describe("the participant picker on a trial", () => {
+  it("offers every session ahead that runs, a full one named full, and no cancelled one", () => {
+    openPicker(async () => {});
+
+    const options = screen
+      .getAllByRole("option")
+      .map((option) => option.textContent);
+    expect(options).toEqual([
+      "Choose a session",
+      "Tue 15 Dec, 17:00 · 2 of 6 booked",
+      "Tue 22 Dec, 17:00 · 6 of 6 booked, full",
+    ]);
+  });
+
+  it("holds every Add until a session is chosen, then books onto it", async () => {
+    const onAdd = vi.fn(async () => {});
+    openPicker(onAdd);
+
+    const add = screen.getByRole("button", { name: "Add" });
+    expect(add.hasAttribute("disabled")).toBe(true);
+
+    fireEvent.change(screen.getByLabelText("Session"), {
+      target: { value: "2026-12-22" },
+    });
+    expect(add.hasAttribute("disabled")).toBe(false);
+
+    fireEvent.click(add);
+    await waitFor(() => expect(onAdd).toHaveBeenCalledWith(CHILD_ID, "2026-12-22"));
+  });
+});

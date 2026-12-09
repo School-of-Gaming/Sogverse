@@ -17,6 +17,11 @@ import {
   type TestSlot,
 } from "./product-helpers";
 import { EnrollmentsService } from "@/services/enrollments/enrollments.service";
+import {
+  cancelEnrollmentRpcResult,
+  endSeatRpcResult,
+  TRIAL_SEAT_IS_ONE_SESSION_SQLSTATE,
+} from "@/services/enrollments/enrollments.contracts";
 
 /**
  * A trial: a free product a gamer books one upcoming session of. The seat is
@@ -41,6 +46,7 @@ const seatResult = z.object({ seat_id: z.string() });
 
 const CHECK_VIOLATION = "23514";
 const UNIQUE_VIOLATION = "23505";
+const RESTRICT_VIOLATION = "23001";
 
 /** A calendar date `days` from `from`, both `YYYY-MM-DD`, in UTC. */
 function addDays(from: string, days: number): string {
@@ -792,6 +798,300 @@ describe("trials", () => {
       } finally {
         await admin.from("session_feedback").delete().eq("group_id", TRIAL_GROUP);
       }
+    });
+  });
+
+  describe("cancelling a trial", () => {
+    let customer: SupabaseClient<Database>;
+
+    beforeAll(async () => {
+      customer = await createAuthenticatedClient(
+        TEST_CREDENTIALS.CUSTOMER.email,
+        TEST_CREDENTIALS.CUSTOMER.password,
+      );
+    });
+
+    /** The seat a booking started, with its enrollment and booking. */
+    async function bookedSeat(date: string) {
+      const { data, error } = await book(TRIAL, date);
+      expect(error).toBeNull();
+      const seatId = seatResult.parse(data).seat_id;
+      const { data: seat } = await admin
+        .from("seats")
+        .select("id, enrollment_id, booking_id")
+        .eq("id", seatId)
+        .single();
+      return { seatId, enrollmentId: seat!.enrollment_id, bookingId: seat!.booking_id! };
+    }
+
+    /**
+     * A trial seat on TRIAL with the given period, placed in its group for the
+     * same period, written straight into the tables: no writer dates a seat in
+     * the past.
+     */
+    async function writtenSeat(startedAt: string, endsAt: string) {
+      const { data: enrollment } = await admin
+        .from("enrollments")
+        .insert({ product_id: TRIAL, participant_id: TEST_IDS.GAMER })
+        .select("id")
+        .single();
+      const { data: seat, error } = await admin
+        .from("seats")
+        .insert({
+          enrollment_id: enrollment!.id,
+          product_id: TRIAL,
+          participant_id: TEST_IDS.GAMER,
+          customer_id: TEST_IDS.CUSTOMER,
+          started_at: startedAt,
+          ended_at: endsAt,
+          end_cause: "session_over",
+          start_cause: "booked",
+        })
+        .select("id")
+        .single();
+      expect(error).toBeNull();
+      const placed = await admin.from("seat_placements").insert({
+        seat_id: seat!.id,
+        group_id: TRIAL_GROUP,
+        product_id: TRIAL,
+        started_at: startedAt,
+        start_cause: "with_seat",
+        ended_at: endsAt,
+        end_cause: "seat_ended",
+      });
+      expect(placed.error).toBeNull();
+      return { seatId: seat!.id, enrollmentId: enrollment!.id };
+    }
+
+    /** A seat on TRIAL whose session started ten minutes ago. */
+    async function runningSeat() {
+      const now = await dbNow();
+      return writtenSeat(
+        new Date(now.getTime() - 10 * 60_000).toISOString(),
+        new Date(now.getTime() + 50 * 60_000).toISOString(),
+      );
+    }
+
+    async function cancelledEvent(seatId: string) {
+      const { data } = await admin
+        .from("klaviyo_event_outbox")
+        .select("facts")
+        .eq("unique_id", `cancelled:${seatId}`)
+        .maybeSingle();
+      await admin.from("klaviyo_event_outbox").delete().eq("source_id", seatId);
+      return data;
+    }
+
+    async function expectCancelledBefore(
+      booked: Awaited<ReturnType<typeof bookedSeat>>,
+      cancelledBy: string,
+      reason: string,
+    ) {
+      const { data: booking } = await admin
+        .from("bookings")
+        .select("status, cancelled_at, cancelled_by")
+        .eq("id", booked.bookingId)
+        .single();
+      expect(booking).toMatchObject({ status: "settled", cancelled_by: cancelledBy });
+      expect(booking!.cancelled_at).not.toBeNull();
+
+      const seats = await admin.from("seats").select("id").eq("id", booked.seatId);
+      expect(seats.data).toEqual([]);
+      const placements = await admin
+        .from("seat_placements")
+        .select("id")
+        .eq("seat_id", booked.seatId);
+      expect(placements.data).toEqual([]);
+      // The enrollment stays, holding no seat.
+      const enrollment = await admin
+        .from("enrollments")
+        .select("id")
+        .eq("id", booked.enrollmentId);
+      expect(enrollment.data).toHaveLength(1);
+
+      expect(await cancelledEvent(booked.seatId)).toMatchObject({ facts: { reason } });
+    }
+
+    it("lets the parent cancel a booking before its session, freeing the place and the try", async () => {
+      const booked = await bookedSeat(dateA);
+
+      const { data, error } = await customer.rpc("cancel_my_enrollment", {
+        p_enrollment_id: booked.enrollmentId,
+        p_reason: "other",
+        p_comment: "not this week",
+      });
+      expect(error).toBeNull();
+      expect(data).toEqual({ kind: "booking_cancelled", product_id: TRIAL });
+      await expectCancelledBefore(booked, TEST_IDS.CUSTOMER, "parent_left");
+      // No leaving feedback is kept: it would name a seat that is gone.
+      const feedback = await admin
+        .from("leaving_feedback")
+        .select("id")
+        .eq("seat_id", booked.seatId);
+      expect(feedback.data).toEqual([]);
+
+      // The place is free at once: the session's one seat goes to another gamer.
+      const other = await admin.rpc("create_booking", {
+        p_product_id: TRIAL,
+        p_participant_id: TEST_IDS.GAMER_2,
+        p_customer_id: TEST_IDS.CUSTOMER,
+        p_purchase_shape: "free",
+        p_currency: "eur",
+        p_session_date: dateA,
+      });
+      expect(other.error).toBeNull();
+      expect(other.data).toMatchObject({ seat_id: expect.any(String) });
+
+      // And the try is not used: the gamer books again, into the same enrollment.
+      const again = await book(TRIAL, dateB);
+      expect(again.error).toBeNull();
+      const { data: rebooked } = await admin
+        .from("seats")
+        .select("enrollment_id")
+        .eq("id", seatResult.parse(again.data).seat_id)
+        .single();
+      expect(rebooked!.enrollment_id).toBe(booked.enrollmentId);
+    });
+
+    it("lets an admin cancel a booking before its session", async () => {
+      const booked = await bookedSeat(dateA);
+
+      const { data, error } = await adminAuth.rpc("admin_remove_seat", {
+        p_product_id: TRIAL,
+        p_seat_id: booked.seatId,
+      });
+      expect(error).toBeNull();
+      expect(endSeatRpcResult.parse(data)).toEqual({
+        kind: "cancelled_before_start",
+        product_id: TRIAL,
+        reason: "admin_removed",
+      });
+      await expectCancelledBefore(booked, TEST_IDS.ADMIN, "admin_removed");
+    });
+
+    it("refuses the parent once the session has started", async () => {
+      const running = await runningSeat();
+
+      const { data, error } = await customer.rpc("cancel_my_enrollment", {
+        p_enrollment_id: running.enrollmentId,
+      });
+      expect(error).toBeNull();
+      expect(cancelEnrollmentRpcResult.parse(data)).toEqual({ kind: "session_started" });
+      const { data: seat } = await admin
+        .from("seats")
+        .select("end_cause")
+        .eq("id", running.seatId)
+        .single();
+      expect(seat!.end_cause).toBe("session_over");
+    });
+
+    it("lets an admin end a session under way for the gamer now", async () => {
+      const running = await runningSeat();
+
+      const { data, error } = await adminAuth.rpc("admin_remove_seat", {
+        p_product_id: TRIAL,
+        p_seat_id: running.seatId,
+      });
+      expect(error).toBeNull();
+      expect(endSeatRpcResult.parse(data)).toMatchObject({
+        kind: "cancelled",
+        reason: "admin_removed",
+      });
+
+      const now = await dbNow();
+      const { data: seat } = await admin
+        .from("seats")
+        .select("ended_at, end_cause, ended_by")
+        .eq("id", running.seatId)
+        .single();
+      expect(seat).toMatchObject({ end_cause: "admin_removed", ended_by: TEST_IDS.ADMIN });
+      expect(Date.parse(seat!.ended_at!)).toBeLessThanOrEqual(now.getTime());
+      const { data: placements } = await admin
+        .from("seat_placements")
+        .select("ended_at, ended_by")
+        .eq("seat_id", running.seatId);
+      expect(placements).toHaveLength(1);
+      expect(new Date(placements![0].ended_at!)).toEqual(new Date(seat!.ended_at!));
+      expect(placements![0].ended_by).toBe(TEST_IDS.ADMIN);
+      expect(await membersNow(TRIAL_GROUP)).toEqual([]);
+      expect(await cancelledEvent(running.seatId)).toMatchObject({
+        facts: { reason: "admin_removed" },
+      });
+    });
+
+    it("leaves a trial seat whose session is over as it ended", async () => {
+      const session = await plannedSession(past);
+      const over = await writtenSeat(session.starts_at, session.ends_at);
+
+      const removed = await adminAuth.rpc("admin_remove_seat", {
+        p_product_id: TRIAL,
+        p_seat_id: over.seatId,
+      });
+      expect(removed.error).toBeNull();
+      expect(removed.data).toEqual({ kind: "noop" });
+      const cancelled = await customer.rpc("cancel_my_enrollment", {
+        p_enrollment_id: over.enrollmentId,
+      });
+      expect(cancelled.data).toEqual({ kind: "not_active" });
+      const { data: seat } = await admin
+        .from("seats")
+        .select("ended_at, end_cause")
+        .eq("id", over.seatId)
+        .single();
+      expect(seat!.end_cause).toBe("session_over");
+      expect(new Date(seat!.ended_at!)).toEqual(new Date(session.ends_at));
+    });
+
+    it("refuses deleting a seat that has started, a trial's or a club's", async () => {
+      const running = await runningSeat();
+      const trialDelete = await admin.from("seats").delete().eq("id", running.seatId);
+      expect(trialDelete.error?.code).toBe(RESTRICT_VIOLATION);
+
+      const club = await seatFixture(admin, {
+        productId: CLUB,
+        participantId: TEST_IDS.GAMER,
+        customerId: TEST_IDS.CUSTOMER,
+      });
+      const clubDelete = await admin.from("seats").delete().eq("id", club.seatId);
+      expect(clubDelete.error?.code).toBe(RESTRICT_VIOLATION);
+    });
+
+    it("refuses a seat's end moved later, or brought forward past now", async () => {
+      const running = await runningSeat();
+      const now = await dbNow();
+      const later = await admin
+        .from("seats")
+        .update({ ended_at: new Date(now.getTime() + 120 * 60_000).toISOString() })
+        .eq("id", running.seatId);
+      expect(later.error?.code).toBe(CHECK_VIOLATION);
+      const before = await admin
+        .from("seats")
+        .update({ ended_at: new Date(now.getTime() - 5 * 60_000).toISOString() })
+        .eq("id", running.seatId);
+      expect(before.error?.code).toBe(CHECK_VIOLATION);
+    });
+
+    it("refuses demoting, moving or switching a trial seat with P0036", async () => {
+      const booked = await bookedSeat(dateA);
+
+      const demoted = await adminAuth.rpc("demote_to_waitlist", { p_seat_id: booked.seatId });
+      expect(demoted.error?.code).toBe(TRIAL_SEAT_IS_ONE_SESSION_SQLSTATE);
+
+      const moved = await adminAuth.rpc("admin_move_seat", {
+        p_seat_id: booked.seatId,
+        p_target_product_id: CLUB,
+        p_expected_source_product_id: TRIAL,
+      });
+      expect(moved.error?.code).toBe(TRIAL_SEAT_IS_ONE_SESSION_SQLSTATE);
+
+      const switched = await adminAuth.rpc("admin_switch_club", {
+        p_seat_id: booked.seatId,
+        p_target_product_id: CLUB,
+        p_stripe_price_id: "price_unused",
+        p_expected_source_product_id: TRIAL,
+        p_expected_stripe_price_id: "price_unused",
+      });
+      expect(switched.error?.code).toBe(TRIAL_SEAT_IS_ONE_SESSION_SQLSTATE);
     });
   });
 

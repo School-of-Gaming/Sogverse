@@ -154,6 +154,10 @@ export type CancelEnrollmentBody = z.infer<typeof cancelEnrollmentBody>;
  * - `ended` — the seat has ended; refetch.
  * - `portal` — the seat has a live subscription and is still held; navigate
  *   the whole page to `url`, Stripe's portal, where the parent cancels it.
+ * - `booking_cancelled` — a trial booked for a session still to come is
+ *   cancelled and its place is free; refetch.
+ * - `session_started` — a trial whose session is under way, which the parent
+ *   can no longer cancel; nothing changed.
  * - `subscription_pending` — the seat's subscription is still being set up by
  *   the payment that bought it; nothing changed, try again shortly.
  * - `not_active` / `not_found` — the enrollment has no live seat the caller
@@ -162,6 +166,8 @@ export type CancelEnrollmentBody = z.infer<typeof cancelEnrollmentBody>;
  */
 export const cancelEnrollmentResponse = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("ended") }),
+  z.object({ kind: z.literal("booking_cancelled") }),
+  z.object({ kind: z.literal("session_started") }),
   z.object({ kind: z.literal("portal"), url: z.string() }),
   z.object({ kind: z.literal("subscription_pending") }),
   z.object({ kind: z.literal("not_active") }),
@@ -314,11 +320,20 @@ export const joinWaitlistRpcResult = z.discriminatedUnion("status", [
 
 /**
  * Body of POST /api/admin/products/[id]/seats — admin comp-enrollment. The
- * product comes from the URL path, so the body names only the participant.
+ * product comes from the URL path, so the body names the participant and, on a
+ * trial, the session they are booked onto: its product-local date, the key a
+ * session has everywhere. Whether a date is required or refused is the RPC's
+ * to say, because it depends on the product's type, which the body cannot see.
  */
 export const adminEnrollParticipantBody = z.object({
   participantId: z.string().min(1, "participantId is required"),
+  sessionDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "sessionDate must be YYYY-MM-DD")
+    .optional(),
 });
+
+export type AdminEnrollParticipantBody = z.infer<typeof adminEnrollParticipantBody>;
 
 /**
  * Body of PATCH /api/admin/products/[id]/waitlist/[waitlistEntryId] — the
@@ -418,14 +433,19 @@ export const leaveWaitlistRpcResult = z.discriminatedUnion("kind", [
 /**
  * `cancel_my_enrollment` RPC result (Json in codegen; structure from
  * supabase/schema/functions/). `ended` when the enrollment's live seat ended
- * with cause `parent_left`; `subscription` when that seat carries a live
- * subscription and was left held, with what the portal session needs;
- * `subscription_pending` when its subscription has not been recorded yet;
- * `not_active` when the enrollment has no live seat; `not_found` when no
- * enrollment with that id is the caller's to cancel.
+ * with cause `parent_left`; `booking_cancelled` when it was a trial seat whose
+ * session had not started, now deleted with its booking marked cancelled;
+ * `session_started` when it is a trial seat whose session is under way, left
+ * as it is; `subscription` when that seat carries a live subscription and was
+ * left held, with what the portal session needs; `subscription_pending` when
+ * its subscription has not been recorded yet; `not_active` when the enrollment
+ * has no seat holding its place; `not_found` when no enrollment with that id
+ * is the caller's to cancel.
  */
 export const cancelEnrollmentRpcResult = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("ended"), product_id: z.string() }),
+  z.object({ kind: z.literal("booking_cancelled"), product_id: z.string() }),
+  z.object({ kind: z.literal("session_started") }),
   z.object({
     kind: z.literal("subscription"),
     stripe_subscription_id: z.string(),
@@ -486,8 +506,10 @@ export const adminEnrollParticipantRpcResult = z.object({
 /**
  * `end_seat` RPC result, which `admin_remove_seat` answers with too: `cancelled`
  * with the details the audit line and the webhook need (the seat is ended and
- * kept, its live subscription row marked cancelled), or `noop` when the seat
- * had already ended or gone. `reason` is the cause the seat ended with.
+ * kept, its live subscription row marked cancelled); `cancelled_before_start`
+ * when it was a trial seat whose session had not started, deleted with its
+ * placement while its booking records the cancellation; or `noop` when the
+ * seat had already ended or gone. `reason` is the cause given.
  */
 export const endSeatRpcResult = z.discriminatedUnion("kind", [
   z.object({
@@ -496,8 +518,21 @@ export const endSeatRpcResult = z.discriminatedUnion("kind", [
     stripe_subscription_id: z.string().nullable(),
     reason: z.enum(Constants.public.Enums.seat_end_cause),
   }),
+  z.object({
+    kind: z.literal("cancelled_before_start"),
+    product_id: z.string(),
+    reason: z.enum(Constants.public.Enums.seat_end_cause),
+  }),
   z.object({ kind: z.literal("noop") }),
 ]);
+
+/**
+ * SQLSTATE `P0036` — `demote_to_waitlist`, `admin_move_seat` or
+ * `admin_switch_club` refusing a seat on a trial, which is the one session it
+ * was booked for: it is cancelled through the seat's removal, never demoted,
+ * moved or switched.
+ */
+export const TRIAL_SEAT_IS_ONE_SESSION_SQLSTATE = "P0036";
 
 /**
  * `admin_remove_waitlist_entry` RPC result: `removed` when the entry left the

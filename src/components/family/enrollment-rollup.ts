@@ -100,7 +100,7 @@ export interface FamilyEnrollmentSummary {
    * card back would be the platform noticing them for the first time on the
    * day we shipped this. So the offer is bounded by the run's own beginning
    * *for them*: from the moment the seat became theirs to the end of the second
-   * session that starts after it. See `topicPrepWindowEnd`.
+   * session that starts at or after it. See `topicPrepWindowEnd`.
    *
    * **The end travels, not an is-it-open boolean**, because the card holds the
    * live clock and the summary does not: a window closing while a page is open
@@ -321,10 +321,12 @@ export const TOPIC_PREP_WINDOW_SESSIONS = 2;
  * The instant the prep offer closes, given the occurrences ahead of the moment
  * the seat became this family's.
  *
- * **Only occurrences that *start* after the moment count.** A family placed
+ * **Only occurrences that start at or after the moment count.** A family placed
  * mid-session did not attend that one, so it teaches them nothing and must not
  * spend half their window; a family placed fifteen minutes before a session
- * gets that session and the one after it.
+ * gets that session and the one after it. A session starting at the very
+ * moment is theirs whole, and it is a trial's one session: a trial seat and its
+ * placement start when the booked session does, so that session is its window.
  *
  * Three answers, and the third is the one worth stating outright:
  *
@@ -345,7 +347,7 @@ export function topicPrepWindowEnd(
   startMoment: Date,
 ): Date | null {
   const theirs = occurrences.filter(
-    (occurrence) => occurrence.start.getTime() > startMoment.getTime(),
+    (occurrence) => occurrence.start.getTime() >= startMoment.getTime(),
   );
   if (theirs.length === 0) return null;
   const last = theirs[Math.min(TOPIC_PREP_WINDOW_SESSIONS, theirs.length) - 1];

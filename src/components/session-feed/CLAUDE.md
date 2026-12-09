@@ -315,6 +315,13 @@ go; and one line says why there is nothing to mark. The read side falls silent o
 test, so the card and the editor agree. The two written fields are untouched: a session
 nobody was enrolled for is still written up.
 
+**Rule: a session that has not started shows who is coming, and it is the same register read
+early.** One quiet, read-only line on the staff card, in the slot the register's chips take
+once the session starts; marking still opens only at the start. It derives nothing of its own:
+a trial's gamer is placed for the one session they booked, so they are on that card and no
+other, and a club's members are on every card ahead, which repeats the roster and is why the
+line stays quiet. Never on the family feed: it names other people's children.
+
 **Rule: the final session's CREATIONS obligation is scoped by the same register, narrowed to
 the members marked present on it and still in the group.** The owner's principle: if a gamer
 was in the group at the time of the last session then that gedu owes that gamer a creation.

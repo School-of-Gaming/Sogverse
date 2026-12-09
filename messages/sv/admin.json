@@ -1523,6 +1523,19 @@
       "restoreBody": "{date}. Familjer och Geduer ser tillfället som schemalagt igen, och det kan registreras som vanligt. Ingen meddelas.",
       "restoreConfirm": "Återställ tillfället",
       "restoreFailed": "Tillfället kunde inte återställas. Försök igen."
+    },
+    "trialSessions": {
+      "title": "Kommande tillfällen",
+      "seatsPerSession": "{count} platser per tillfälle",
+      "when": "{date} kl. {time}",
+      "booked": "{booked} av {capacity} bokade",
+      "bookedUncapped": "{booked} bokade",
+      "bookedFull": "{booked} av {capacity} bokade, fullt",
+      "option": "{when} · {booked}",
+      "cancelled": "Inställt",
+      "none": "Inga kommande tillfällen",
+      "pickerLabel": "Tillfälle",
+      "pickerPlaceholder": "Välj ett tillfälle"
     }
   },
   "users": {

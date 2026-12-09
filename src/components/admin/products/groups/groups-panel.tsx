@@ -19,6 +19,7 @@ import {
   useRemoveTrainee,
   useRenameGroup,
   useSendSeatOffer,
+  useTrialSessionSeatCounts,
 } from "@/services/groups/groups.queries";
 import {
   useSeatOfferSweepOnMount,
@@ -73,8 +74,13 @@ interface GroupsPanelProps {
    * admin is never handed an action the enrollment RPC is bound to refuse.
    */
   audience: ProductAudience;
-  /** Capacity cap, or null for uncapped — drives the seat-availability bar. */
+  /**
+   * Capacity cap, or null for uncapped — drives the seat-availability bar, and
+   * on a trial the per-session count the enrol picker states.
+   */
   seatCount: number | null;
+  /** The product's own zone: a trial session's time is named when it differs. */
+  productTimeZone: string;
   /** Whether the product opens a waitlist once full — drives the seat bar copy. */
   waitlistEnabled: boolean;
   /**
@@ -122,6 +128,7 @@ export function GroupsPanel({
   topic,
   audience,
   seatCount,
+  productTimeZone,
   waitlistEnabled,
   voiceAvailable,
   voiceRoom,
@@ -133,6 +140,10 @@ export function GroupsPanel({
   const timeZone = useTimezone();
   const { data: snapshot, isLoading } = useProductGroups(productId);
   const pending = useGroupPending(productId);
+  // A trial books one session, so its picker asks which. The product page has
+  // already read these before painting, so this is the cached answer.
+  const isTrial = productType === "trial";
+  const { data: trialSessions } = useTrialSessionSeatCounts(productId, isTrial);
 
   const move = useMoveSeat(productId);
   const rename = useRenameGroup(productId);
@@ -343,8 +354,20 @@ export function GroupsPanel({
             onOpenChange={setParticipantPickerOpen}
             audience={audience}
             enrolledParticipantIds={enrolledParticipantIds}
-            onAddParticipant={async (participantId) => {
-              await addParticipant.mutateAsync(participantId);
+            trial={
+              isTrial
+                ? {
+                    sessions: trialSessions ?? [],
+                    seatCount,
+                    timeZone: productTimeZone,
+                  }
+                : null
+            }
+            onAddParticipant={async (participantId, sessionDate) => {
+              await addParticipant.mutateAsync({
+                participantId,
+                sessionDate: sessionDate ?? undefined,
+              });
             }}
           />
 

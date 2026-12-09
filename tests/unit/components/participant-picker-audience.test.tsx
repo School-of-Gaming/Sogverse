@@ -124,6 +124,7 @@ function openPicker(
       onOpenChange={() => {}}
       audience={audience}
       enrolledParticipantIds={enrolledParticipantIds}
+      trial={null}
       onAddParticipant={async () => {}}
     />,
   );

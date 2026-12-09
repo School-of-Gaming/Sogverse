@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { AlertCircle, Check, Loader2, Plus, Search } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Avatar } from "@/components/ui/avatar";
@@ -29,6 +29,9 @@ import {
   type UserListGamer,
 } from "@/services/users/users.contracts";
 import type { UserRole } from "@/types";
+import { Field } from "@/components/ui/field";
+import type { TrialSessionSeatCount } from "@/services/groups/groups.contracts";
+import { useTrialSessionWords } from "./trial-sessions";
 
 /**
  * How far below the last family counts as reached. Shorter than the page's own
@@ -47,8 +50,23 @@ interface ParticipantPickerSheetProps {
   audience: ProductAudience;
   /** Profile ids already enrolled on the product — their Add button is disabled. */
   enrolledParticipantIds: Set<string>;
-  /** Async add handler — sheet stays open while the mutation runs. */
-  onAddParticipant: (participantId: string) => Promise<void>;
+  /**
+   * On a trial, the sessions a gamer can be booked onto and what the product
+   * caps each at; `null` on every other product, which books no session.
+   */
+  trial: {
+    sessions: readonly TrialSessionSeatCount[];
+    seatCount: number | null;
+    timeZone: string;
+  } | null;
+  /**
+   * Async add handler — sheet stays open while the mutation runs. On a trial it
+   * is handed the chosen session's date, and `null` on every other product.
+   */
+  onAddParticipant: (
+    participantId: string,
+    sessionDate: string | null,
+  ) => Promise<void>;
 }
 
 /**
@@ -108,10 +126,16 @@ export function ParticipantPickerSheet({
   onOpenChange,
   audience,
   enrolledParticipantIds,
+  trial,
   onAddParticipant,
 }: ParticipantPickerSheetProps) {
   const t = useTranslations("admin.products.participantPicker");
   const [search, setSearch] = useState("");
+  // On a trial, the session every Add in this opening books onto. Chosen once
+  // above the list rather than per row: an admin booking a batch is booking
+  // them onto one session, and changing it mid-batch is one select away.
+  const [sessionDate, setSessionDate] = useState<string | null>(null);
+  const needsSession = trial !== null && sessionDate === null;
   const [pendingIds, setPendingIds] = useState<Set<string>>(new Set());
   // Participants added in the current session — shows the "Added" affordance
   // even before the parent's enrolledParticipantIds prop refreshes from the
@@ -142,6 +166,7 @@ export function ParticipantPickerSheet({
     if (open) {
       setHasOpened(true);
       setSearch("");
+      setSessionDate(null);
       setAddedIds(new Set());
       setErrorById({});
     }
@@ -181,7 +206,7 @@ export function ParticipantPickerSheet({
       return next;
     });
     try {
-      await onAddParticipant(participantId);
+      await onAddParticipant(participantId, sessionDate);
       setAddedIds((prev) => {
         const next = new Set(prev);
         next.add(participantId);
@@ -208,6 +233,13 @@ export function ParticipantPickerSheet({
         </SheetHeader>
 
         <div className="space-y-2 border-b border-border px-6 py-4">
+          {trial !== null && (
+            <TrialSessionSelect
+              trial={trial}
+              value={sessionDate}
+              onChange={setSessionDate}
+            />
+          )}
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
@@ -237,6 +269,7 @@ export function ParticipantPickerSheet({
                   enrolledParticipantIds={enrolledParticipantIds}
                   addedIds={addedIds}
                   pendingIds={pendingIds}
+                  needsSession={needsSession}
                   errorById={errorById}
                   onAdd={handleAdd}
                 />
@@ -265,6 +298,8 @@ interface FamilyBlockRowProps {
   enrolledParticipantIds: Set<string>;
   addedIds: Set<string>;
   pendingIds: Set<string>;
+  /** A trial with no session chosen yet: every Add waits for one. */
+  needsSession: boolean;
   errorById: Record<string, string>;
   onAdd: (participantId: string) => void;
 }
@@ -318,6 +353,7 @@ function FamilyBlockRow({
   enrolledParticipantIds,
   addedIds,
   pendingIds,
+  needsSession,
   errorById,
   onAdd,
 }: FamilyBlockRowProps) {
@@ -358,6 +394,7 @@ function FamilyBlockRow({
               isEnrolled={enrolledParticipantIds.has(parent.id)}
               isAdded={addedIds.has(parent.id)}
               isPending={pendingIds.has(parent.id)}
+              needsSession={needsSession}
               onAdd={() => onAdd(parent.id)}
             />
           )}
@@ -379,6 +416,7 @@ function FamilyBlockRow({
               isEnrolled={enrolledParticipantIds.has(gamer.id)}
               isAdded={addedIds.has(gamer.id)}
               isPending={pendingIds.has(gamer.id)}
+              needsSession={needsSession}
               error={errorById[gamer.id]}
               onAdd={() => onAdd(gamer.id)}
             />
@@ -396,6 +434,7 @@ interface GamerPickerRowProps {
   isEnrolled: boolean;
   isAdded: boolean;
   isPending: boolean;
+  needsSession: boolean;
   error: string | undefined;
   onAdd: () => void;
 }
@@ -406,6 +445,7 @@ function GamerPickerRow({
   isEnrolled,
   isAdded,
   isPending,
+  needsSession,
   error,
   onAdd,
 }: GamerPickerRowProps) {
@@ -435,10 +475,59 @@ function GamerPickerRow({
           isEnrolled={isEnrolled}
           isAdded={isAdded}
           isPending={isPending}
+          needsSession={needsSession}
           onAdd={onAdd}
         />
       )}
     </div>
+  );
+}
+
+/**
+ * The session a trial booking is for: every session ahead that some group runs,
+ * each with its bookings against the cap. A full one is named full and still
+ * offered — an admin may seat a gamer past the cap, and the count beside it is
+ * the fact they weigh.
+ *
+ * The sessions come from the read the product page already made before it
+ * painted, so they are in hand when the sheet opens and nothing here waits.
+ */
+function TrialSessionSelect({
+  trial,
+  value,
+  onChange,
+}: {
+  trial: NonNullable<ParticipantPickerSheetProps["trial"]>;
+  value: string | null;
+  onChange: (sessionDate: string) => void;
+}) {
+  const t = useTranslations("admin.products.trialSessions");
+  const words = useTrialSessionWords(trial.timeZone, trial.seatCount);
+  const id = useId();
+  const sessions = trial.sessions.filter(({ session }) => !session.cancelled);
+
+  return (
+    <Field label={t("pickerLabel")} htmlFor={id}>
+      <select
+        id={id}
+        value={value ?? ""}
+        onChange={(e) => onChange(e.target.value)}
+        disabled={sessions.length === 0}
+        className="flex h-10 w-full rounded-md border border-border bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-act focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        <option value="" disabled>
+          {sessions.length === 0 ? t("none") : t("pickerPlaceholder")}
+        </option>
+        {sessions.map(({ session, bookedCount }) => (
+          <option key={session.date} value={session.date}>
+            {t("option", {
+              when: words.when(session),
+              booked: words.booked(bookedCount),
+            })}
+          </option>
+        ))}
+      </select>
+    </Field>
   );
 }
 
@@ -450,11 +539,14 @@ function AddButton({
   isEnrolled,
   isAdded,
   isPending,
+  needsSession,
   onAdd,
 }: {
   isEnrolled: boolean;
   isAdded: boolean;
   isPending: boolean;
+  /** A trial with no session chosen yet: the button waits for the select above the list. */
+  needsSession: boolean;
   onAdd: () => void;
 }) {
   const t = useTranslations("admin.products.participantPicker");
@@ -473,7 +565,7 @@ function AddButton({
       type="button"
       size="sm"
       variant={alreadyDone ? "outline" : "default"}
-      disabled={alreadyDone || isPending}
+      disabled={alreadyDone || isPending || needsSession}
       onClick={onAdd}
       className="shrink-0"
     >

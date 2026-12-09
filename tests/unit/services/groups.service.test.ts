@@ -236,7 +236,7 @@ describe("GroupsService intent methods", () => {
       jsonResponse({ seat_id: "s1", enrollment_id: "e1" }),
     );
     await expect(
-      service.addParticipantToProduct(PRODUCT_ID, "gamer-1"),
+      service.addParticipantToProduct(PRODUCT_ID, { participantId: "gamer-1" }),
     ).resolves.toEqual({ seat_id: "s1", enrollment_id: "e1" });
     expect(fetchMock).toHaveBeenCalledWith(
       `/api/admin/products/${PRODUCT_ID}/seats`,

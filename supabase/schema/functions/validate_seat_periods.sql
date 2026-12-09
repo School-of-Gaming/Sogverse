@@ -12,7 +12,17 @@ BEGIN
       RAISE EXCEPTION 'a seat''s start does not move (seat %)', OLD.id
         USING ERRCODE = 'check_violation';
     END IF;
-    IF OLD.ended_at IS NOT NULL AND NEW.ended_at IS DISTINCT FROM OLD.ended_at THEN
+    -- An end is set once, except that an end still to come may be brought
+    -- forward to the writer's instant: an admin removing a gamer from a trial
+    -- session under way. An end already passed, an end moved later or taken
+    -- away, and an end brought back before now are refused, so no session
+    -- that has happened changes who held a seat at it.
+    IF OLD.ended_at IS NOT NULL
+       AND NEW.ended_at IS DISTINCT FROM OLD.ended_at
+       AND NOT (NEW.ended_at IS NOT NULL
+                AND OLD.ended_at > clock_timestamp()
+                AND NEW.ended_at < OLD.ended_at
+                AND NEW.ended_at >= now()) THEN
       RAISE EXCEPTION 'a seat ends once (seat % ended at %)', OLD.id, OLD.ended_at
         USING ERRCODE = 'check_violation';
     END IF;
@@ -52,7 +62,7 @@ $$;
 -- Name: FUNCTION validate_seat_periods(); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.validate_seat_periods() IS 'Trigger on seats: no two seats of one enrollment overlap, closed ones included, refused with exclusion_violation — the constraint btree_gist would otherwise express. Two open seats are left to uq_seats_open_per_enrollment and its unique_violation. Also refuses moving a seat''s start and moving an end once set (check_violation): a seat ends once. Takes a transaction-scoped advisory lock on the enrollment, so racing writers queue rather than each finding the other absent. Granted to nobody.';
+COMMENT ON FUNCTION public.validate_seat_periods() IS 'Trigger on seats: no two seats of one enrollment overlap, closed ones included, refused with exclusion_violation — the constraint btree_gist would otherwise express. Two open seats are left to uq_seats_open_per_enrollment and its unique_violation. Also refuses moving a seat''s start and moving an end once set (check_violation): a seat ends once, except that an end still to come by the clock may be brought forward to no earlier than the writer''s now(), which is how an admin removes a gamer from a trial session under way. Takes a transaction-scoped advisory lock on the enrollment, so racing writers queue rather than each finding the other absent. Granted to nobody.';
 
 
 --

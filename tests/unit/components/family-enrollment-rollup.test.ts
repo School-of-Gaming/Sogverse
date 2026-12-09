@@ -1206,6 +1206,19 @@ describe("topicPrepWindowEnd", () => {
 
     expect(end?.toISOString()).toBe("2026-02-13T18:30:00.000Z");
   });
+
+  /**
+   * A trial seat and its placement start when the booked session does, and
+   * that session is its whole plan — so a session starting at the very moment
+   * is theirs, and its end closes the window.
+   */
+  it("counts a session starting at the moment — a trial's booked session", () => {
+    const booked = at("2026-02-06T17:00:00.000Z", 90);
+
+    expect(topicPrepWindowEnd([booked], booked.start)?.toISOString()).toBe(
+      "2026-02-06T18:30:00.000Z",
+    );
+  });
 });
 
 describe("toFamilyEnrollments — the prep window on a row", () => {

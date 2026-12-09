@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { Constants } from "@/types";
+import { plannedSessionRow } from "@/lib/planned-sessions";
 
 /**
  * Contracts for the admin groups API (the apply route and the admin
@@ -97,6 +98,30 @@ export const addSeatResponse = z.object({
   seat_id: z.string(),
   enrollment_id: z.string(),
 });
+
+/**
+ * `get_trial_session_seat_counts` rows: a trial's planned sessions from now to
+ * the booking horizon, each with the seats booked on it and whether every
+ * group has it cancelled. The session is parsed by the shared plan row schema,
+ * so it reads as the same `PlannedSession` every other reader of the plan does.
+ */
+export const trialSessionSeatCounts = z.array(
+  z
+    .object({
+      session_date: z.string(),
+      starts_at: z.string(),
+      ends_at: z.string(),
+      held_count: z.number().int().nonnegative(),
+      cancelled: z.boolean(),
+    })
+    .strict()
+    .transform(({ held_count, ...session }) => ({
+      session: plannedSessionRow.parse(session),
+      bookedCount: held_count,
+    })),
+);
+
+export type TrialSessionSeatCount = z.output<typeof trialSessionSeatCounts>[number];
 
 /**
  * The person a panel item is about — whoever holds the place, and the contact

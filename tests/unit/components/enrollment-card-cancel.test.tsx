@@ -485,6 +485,36 @@ describe("pressing the affirmative", () => {
 
     expect(screen.queryByText(`${NS}.free.confirm`)).toBeNull();
   });
+
+  it("closes once a trial booking is cancelled", async () => {
+    const onCancel = vi.fn<Cancel>(() =>
+      Promise.resolve({ kind: "booking_cancelled" }),
+    );
+    renderChildCard({ cancelCase: { kind: "free" } }, onCancel);
+    openCancelDialog();
+
+    await act(async () => {
+      screen.getByText(`${NS}.free.confirm`).click();
+    });
+
+    expect(screen.queryByText(`${NS}.free.confirm`)).toBeNull();
+  });
+
+  it("says a trial session already under way can no longer be cancelled", async () => {
+    const onCancel = vi.fn<Cancel>(() =>
+      Promise.resolve({ kind: "session_started" }),
+    );
+    renderChildCard({ cancelCase: { kind: "free" } }, onCancel);
+    openCancelDialog();
+
+    await act(async () => {
+      screen.getByText(`${NS}.free.confirm`).click();
+    });
+
+    expect(screen.getByRole("alert").textContent).toContain(
+      `${NS}.sessionStarted`,
+    );
+  });
 });
 
 describe("the chevron", () => {

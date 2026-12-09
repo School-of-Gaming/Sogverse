@@ -11,6 +11,7 @@ import {
   entryIsComplete as entryIsCompleteOf,
   entryNeedsAttention as entryNeedsAttentionOf,
   entryOwesCreations as entryOwesCreationsOf,
+  expectedAtSession,
   isEditableEntry,
   isPlacedDuringSession,
   isPlannableEntry,
@@ -1610,6 +1611,36 @@ describe("sessionRegister", () => {
         },
       ],
     });
+  });
+});
+
+/**
+ * Who is coming to a session not yet started is its register, read early. On a
+ * trial that is exactly the gamers who booked this session — their placement is
+ * the session — and on a club it is the group.
+ */
+describe("expectedAtSession", () => {
+  const WEEK = 7 * 24 * 60;
+  const placements: SessionFeedPlacement[] = [
+    // A club member, placed for good.
+    { participantId: "a", firstName: "Aino", startedAt: FOUNDED, endedAt: null },
+    // Booked this session of a trial.
+    { participantId: "t", firstName: "Toivo", startedAt: START, endedAt: END },
+    // Booked next week's.
+    { participantId: "n", firstName: "Nella", startedAt: at(START, WEEK), endedAt: at(END, WEEK) },
+  ];
+  const register = sessionRegister(WHEN, placements);
+
+  it("names everybody the session's register will hold, and nobody booked for another", () => {
+    expect(expectedAtSession(future("u"), register, BEFORE_START)).toEqual([
+      { id: "a", firstName: "Aino" },
+      { id: "t", firstName: "Toivo" },
+    ]);
+  });
+
+  it("says nothing once the session has started, when the register itself opens", () => {
+    expect(expectedAtSession(future("live"), register, MID_SESSION)).toBeNull();
+    expect(expectedAtSession(past("g"), register, AFTER_END)).toBeNull();
   });
 });
 

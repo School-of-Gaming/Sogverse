@@ -1523,6 +1523,19 @@
       "restoreBody": "{date}. may’vam nab legh qorDu’pu’ Gedupu’ je, ’ej motlh qonlu’laH. vay’ ghelbe’lu’.",
       "restoreConfirm": "may’ yIchu’qa’",
       "restoreFailed": "may’ chu’qa’lu’laHbe’. yInID je."
+    },
+    "trialSessions": {
+      "title": "ghom pIjmey",
+      "seatsPerSession": "{count} pa’ ghomvaD",
+      "when": "{date}, {time}",
+      "booked": "{booked}/{capacity} ngaS",
+      "bookedUncapped": "{booked} ngaS",
+      "bookedFull": "{booked}/{capacity} ngaS, teb",
+      "option": "{when} · {booked}",
+      "cancelled": "qIl",
+      "none": "ghom pIj tu’lu’be’",
+      "pickerLabel": "ghom",
+      "pickerPlaceholder": "ghom yIwIv"
     }
   },
   "users": {

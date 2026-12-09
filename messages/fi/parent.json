@@ -79,6 +79,7 @@
       "detailPlaceholder": "Muutama sana, jos haluat"
     },
     "tryAgainShortly": "Paikkaa ei voi perua ihan vielä. Yritä uudelleen minuutin päästä.",
+    "sessionStarted": "Kokeilukerta on jo alkanut, joten sitä ei voi enää perua.",
     "error": "Jokin meni pieleen. Yritä uudelleen tai kirjoita meille osoitteeseen {supportEmail}."
   },
   "billing": {

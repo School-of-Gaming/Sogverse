@@ -24,11 +24,19 @@ import type {
   GroupSeatDetail,
   GroupWaitlistEntryDetail,
 } from "./groups.contracts";
+import type { AdminEnrollParticipantBody } from "@/services/enrollments/enrollments.contracts";
 
 export const groupsKeys = {
   all: ["groups"] as const,
   byProduct: (productId: string) =>
     [...groupsKeys.all, "product", productId] as const,
+  /**
+   * Under the product's snapshot on purpose: every panel action invalidates
+   * that key, and a prefix match carries the refetch here, so a seat added,
+   * moved or removed is counted on its session without a list of its own.
+   */
+  trialSessions: (productId: string) =>
+    [...groupsKeys.byProduct(productId), "trialSessions"] as const,
 };
 
 export function useProductGroups(productId: string) {
@@ -39,6 +47,20 @@ export function useProductGroups(productId: string) {
     queryKey: groupsKeys.byProduct(productId),
     queryFn: () => service.getProductGroups(productId),
     enabled: !!productId,
+  });
+}
+
+/**
+ * A trial's sessions from now to the booking horizon with the seats booked on
+ * each. Read only for a trial: `enabled` is the caller's knowledge of the type.
+ */
+export function useTrialSessionSeatCounts(productId: string, enabled: boolean) {
+  const service = new GroupsService(getClient());
+
+  return useQuery({
+    queryKey: groupsKeys.trialSessions(productId),
+    queryFn: () => service.getTrialSessionSeatCounts(productId),
+    enabled: enabled && !!productId,
   });
 }
 
@@ -615,8 +637,8 @@ export function useAdminAddParticipantToProduct(productId: string) {
   const service = new GroupsService(getClient());
 
   return useMutation({
-    mutationFn: (participantId: string) =>
-      service.addParticipantToProduct(productId, participantId),
+    mutationFn: (body: AdminEnrollParticipantBody) =>
+      service.addParticipantToProduct(productId, body),
     onSuccess: () => {
       invalidateGroupChange(queryClient, groupsKeys.byProduct(productId));
     },

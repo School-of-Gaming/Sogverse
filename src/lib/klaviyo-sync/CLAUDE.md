@@ -132,7 +132,9 @@ always deliberate.
   `SV Waitlisted` carries the waitlist join's tag under the same five names.
 - `SV Cancelled` is `SV Enrolled`'s counterpart: one event per seat that ends, whatever
   its product's type or billing mode, at the moment it ended, except a trial seat whose
-  session ran its course, which is nobody leaving. It carries the same seat
+  session ran its course, which is nobody leaving. A trial booking cancelled before its
+  session sends it too, at the cancel: its seat is deleted rather than ended, so the
+  function deleting it files the event, since the row is not there to announce it. It carries the same seat
   facts — product, `billing_mode`, who holds it — and `reason`, the seat's end cause
   (`subscription_cancelled`, `admin_removed`, `parent_left` or `demoted_to_waitlist`, or
   `moved` for a club switch or a move), but not the booking's UTM tag, which belongs to

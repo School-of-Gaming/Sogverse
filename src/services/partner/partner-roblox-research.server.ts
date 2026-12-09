@@ -116,6 +116,7 @@ export async function readRobloxResearch(
   db: PartnerDb,
   query: PartnerRobloxResearchQuery,
 ): Promise<{ data: PartnerResearchRow[]; next_cursor: string | null }> {
+  const now = new Date();
   const fetchPlaces = (after: string | null, take: number) => {
     let seats = db
       .from("seats")
@@ -148,7 +149,7 @@ export async function readRobloxResearch(
             batch.data?.map((row) => ({
               id: row.id,
               product_id: row.product_id,
-              group_id: placedGroupOf(row),
+              group_id: placedGroupOf(row, now),
               participant_id: row.participant_id,
               child: row.scope.child,
               holder: row.holder,

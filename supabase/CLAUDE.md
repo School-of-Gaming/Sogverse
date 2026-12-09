@@ -546,11 +546,11 @@ spine, and each browser read re-routed through a server route. Reopen it only on
 fact, such as reads no longer being browser-direct, not on the observation that there are
 a lot of functions.
 
-## A seat is a period; it ends and is not deleted
+## A seat is a period; once started, it ends and is not deleted
 
 **Rule: a participant's place on a product is four tables, and the seat and its placements
-are periods, `[started_at, ended_at)`, that end and stay — so every read says whether it
-means now, a session, or the history.**
+are periods, `[started_at, ended_at)`, that end and stay once started — so every read says
+whether it means now, a session, or the history.**
 
 - An **enrollment** is one participant on one product, ever: what a family's My SOG card
   and the family product page are about. Leaving and rejoining adds a seat to the same
@@ -564,7 +564,9 @@ means now, a session, or the history.**
   never changes product: a club switch or a move ends it and starts one on the target
   product's enrollment. Its subscription, payments and leaving feedback name the seat. A
   trial's seat is the one session it was booked for, written with that session's start
-  and end both still ahead, so it is the one seat whose end is set when it starts.
+  and end both still ahead, so it is the one seat whose end is set when it starts, and the
+  one that can be cancelled before it starts. A trial seat is never demoted, moved or
+  switched.
 - A **placement** is a period of one seat in one group of its product. A regroup ends one
   placement and starts the next at one instant, the next running to the seat's end; one that
   has not started yet is replaced instead, having no history, and one written to run to its
@@ -576,8 +578,10 @@ means now, a session, or the history.**
 
 Every period records who started and ended it (NULL when the system acted) and why, as one
 enum per end with one value per writer; a writer names its `started_at`, since there is no
-default. A period's start never moves and its end is set once; no two seats of one
-enrollment, nor two placements of one seat, overlap, and a placement lies within its seat.
+default. A period's start never moves and its end is set once, except that an end still to
+come may be brought forward to the writer's `now()` — a regroup, or an admin removing a
+gamer from a trial session under way; no two seats of one enrollment, nor two placements of
+one seat, overlap, and a placement lies within its seat.
 
 **Two seat predicates, because a writer under the product lock cannot ask about now.**
 `is_live_seat()` — started and not yet ended, both at `now()` — is what a reader asks:
@@ -628,9 +632,13 @@ computed field selected or filtered on — `is_held_placement()` for a placement
 `is_live` or `is_held` for a seat now,
 `was_seated_at_a_session` for at a session.
 
-**Who deletes what.** A seat is deleted only by erasure, `erase_enrollments()`, which takes
-the enrollment and everything under it; a trigger refuses any other deletion, the cascade
-from a product or a profile included. A placement goes with its seat or its group, which
+**Who deletes what.** A seat is deleted by erasure, `erase_enrollments()`, which takes
+the enrollment and everything under it, and otherwise only while it has not started by the
+deleting writer's `now()`: a trial booking cancelled before its session, which never held a
+place, so `end_seat` deletes the seat and its placement and the booking records the
+cancellation (`cancelled_at`, `cancelled_by`). A trigger refuses every other deletion, the
+cascade from a product or a profile included; no club seat is ever unstarted, since a club
+seat starts at its writer's `now()`. A placement goes with its seat or its group, which
 leaves a deleted group's live members unassigned. A waitlist entry is deleted when it
 leaves the line — left, declined, promoted, accepted, removed, or the waitlist turned off —
 and its history goes with it. A payment that named a seat keeps its product.

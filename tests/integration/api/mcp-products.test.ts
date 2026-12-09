@@ -41,7 +41,7 @@ vi.mock("@/services/enrollments/enrollments.service", () => ({
   EnrollmentsService: vi.fn(() => enrollments),
 }));
 
-const groups = { getProductGroups: vi.fn() };
+const groups = { getProductGroups: vi.fn(), getTrialSessionSeatCounts: vi.fn() };
 vi.mock("@/services/groups/groups.service", () => ({
   GroupsService: vi.fn(() => groups),
 }));
@@ -159,6 +159,7 @@ beforeEach(() => {
   mockRpc.mockReset();
   mockRpc.mockResolvedValue({ data: [], error: null });
   groups.getProductGroups.mockReset();
+  groups.getTrialSessionSeatCounts.mockReset();
   photoConsents.getForGamers.mockReset();
   productPhotoConsents.getForProduct.mockReset();
 });
@@ -258,7 +259,7 @@ describe("list_products", () => {
           registrationOpensAt: "2026-08-01T09:00:00+00:00",
           billingMode: "free",
           prices: [],
-          seats: { capacity: null, taken: 0, waitlisted: 0, waitlistEnabled: true },
+          seats: { capacity: null, taken: 0, waitlisted: 0, waitlistEnabled: true, sessions: null },
           registration: { kind: "open", seatCount: null, seatsLeft: null, waitlistEnabled: true },
           pageLink: `${ORIGIN}/en/shop/${CLUB}`,
           publiclyListed: true,
@@ -463,13 +464,65 @@ describe("list_products", () => {
     expect(result.structuredContent?.products).toEqual([
       expect.objectContaining({
         productId: open,
-        seats: { capacity: 10, taken: 9, waitlisted: 0, waitlistEnabled: true },
+        seats: { capacity: 10, taken: 9, waitlisted: 0, waitlistEnabled: true, sessions: null },
         registration: { kind: "open", seatCount: 10, seatsLeft: 1, waitlistEnabled: true },
       }),
       expect.objectContaining({
         productId: full,
-        seats: { capacity: 10, taken: 10, waitlisted: 3, waitlistEnabled: false },
+        seats: { capacity: 10, taken: 10, waitlisted: 3, waitlistEnabled: false, sessions: null },
         registration: { kind: "full_closed", seatCount: 10 },
+      }),
+    ]);
+  });
+
+  it("counts a trial's bookings per session, as its admin page reads them, and reads none for any other type", async () => {
+    const trial = "c3000000-0000-4000-8000-000000000023";
+    products.getAdminListPage.mockResolvedValue({
+      total: 2,
+      rows: [
+        adminRow(trial, { product_type: "trial", seat_count: 6, waitlist_enabled: false }),
+        adminRow(CLUB),
+      ],
+    });
+    products.listVisibleListingAmong.mockResolvedValue([]);
+    groups.getTrialSessionSeatCounts.mockResolvedValue([
+      {
+        session: {
+          date: "2026-11-02",
+          startsAt: new Date("2026-11-02T14:00:00Z"),
+          endsAt: new Date("2026-11-02T15:30:00Z"),
+          cancelled: false,
+        },
+        bookedCount: 6,
+      },
+    ]);
+
+    const result = await tool();
+
+    expect(groups.getTrialSessionSeatCounts).toHaveBeenCalledTimes(1);
+    expect(groups.getTrialSessionSeatCounts).toHaveBeenCalledWith(trial);
+    expect(result.structuredContent?.products).toEqual([
+      expect.objectContaining({
+        productId: trial,
+        seats: {
+          capacity: 6,
+          taken: 0,
+          waitlisted: 0,
+          waitlistEnabled: false,
+          sessions: [
+            {
+              date: "2026-11-02",
+              startsAt: "2026-11-02T14:00:00.000Z",
+              endsAt: "2026-11-02T15:30:00.000Z",
+              booked: 6,
+              cancelled: false,
+            },
+          ],
+        },
+      }),
+      expect.objectContaining({
+        productId: CLUB,
+        seats: expect.objectContaining({ sessions: null }),
       }),
     ]);
   });
