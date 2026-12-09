@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import {
   useAddGedu,
@@ -31,7 +31,11 @@ import {
   type GeduPickerUnavailability,
 } from "../gedu-picker-sheet";
 import { GroupsPanelView, type GroupsPanelActions } from "./groups-panel-view";
-import { SwitchClubSheet, type SwitchClubSeat } from "./switch-club-sheet";
+import {
+  SwitchClubSheet,
+  type SwitchClubRequest,
+  type SwitchClubSeat,
+} from "./switch-club-sheet";
 import { robloxIdsFrom } from "./panel-rules";
 import { useRobloxRenders } from "@/services/roblox/roblox.queries";
 import { platformForTopic } from "@/lib/products/topics";
@@ -213,14 +217,19 @@ export function GroupsPanel({
   // on, for the life of that sheet. A successful switch or move refetches the
   // snapshot without it, while the sheet — always mounted, closing by
   // animating out — still names it and asks about it until the exit ends, so
-  // no later snapshot touches it; asking for the sheet on another seat
-  // replaces it. The open flag is separate state because closing leaves the
-  // seat where it is. Null only before the first request.
-  const [switchingSeat, setSwitchingSeat] = useState<SwitchClubSeat | null>(
+  // no later snapshot touches it. The open flag is separate state because
+  // closing leaves the seat held until the slide has finished; only then is it
+  // let go, and the sheet's body with it. Beside the seat sits the id of this
+  // open, minted fresh on every request: the sheet keys its body on it, so a
+  // request landing while the last exit is still running starts as fresh as
+  // one after it, and every commit press in the open carries it as its request
+  // id.
+  const [switchRequest, setSwitchRequest] = useState<SwitchClubRequest | null>(
     null,
   );
   const [switchOpen, setSwitchOpen] = useState(false);
   const [switchCommitting, setSwitchCommitting] = useState(false);
+  const releaseSwitchRequest = useCallback(() => setSwitchRequest(null), []);
 
   // Anyone already holding a seat blocks a re-add via the picker.
   const enrolledParticipantIds = useMemo(() => {
@@ -311,7 +320,10 @@ export function GroupsPanel({
     // a seat's, since neither the switch nor the move is ever offered on a
     // waitlist entry.
     onRequestSwitchClub: (row) => {
-      setSwitchingSeat(switchClubSeatOf(row, timeZone));
+      setSwitchRequest({
+        seat: switchClubSeatOf(row, timeZone),
+        requestId: crypto.randomUUID(),
+      });
       setSwitchOpen(true);
     },
   };
@@ -326,7 +338,9 @@ export function GroupsPanel({
       isLoading={isLoading}
       pending={pending}
       switchingSeatId={
-        switchCommitting && switchingSeat !== null ? switchingSeat.seatId : null
+        switchCommitting && switchRequest !== null
+          ? switchRequest.seat.seatId
+          : null
       }
       productType={productType}
       billingMode={billingMode}
@@ -440,21 +454,18 @@ export function GroupsPanel({
               (the platform's catalogue of switch and move targets) and talks
               to Stripe, neither
               of which the presentational panel knows anything about. Mounted
-              from the start and driven by `open`, exactly as they are — a sheet
-              mounted already open plays no enter animation and, unmounted on
-              close, no exit one either. It is handed the captured seat, never
-              a stand-in: before the first request it has none, and asks
-              nothing. */}
+              from the start and driven by `open`, exactly as they are, so it
+              slides in and out. It is handed the captured seat and its open's
+              id, never a stand-in: while no request is held it has none, and
+              asks nothing.
+              Whether it may close is the sheet's own decision — it refuses
+              while money moves — so the panel only hears that it did. */}
           <SwitchClubSheet
             open={switchOpen}
-            onOpenChange={(next) => {
-              if (!next) {
-                setSwitchOpen(false);
-                setSwitchCommitting(false);
-              }
-            }}
+            onClose={() => setSwitchOpen(false)}
+            onExitComplete={releaseSwitchRequest}
             productId={productId}
-            seat={switchingSeat}
+            request={switchRequest}
             onCommittingChange={setSwitchCommitting}
           />
         </>

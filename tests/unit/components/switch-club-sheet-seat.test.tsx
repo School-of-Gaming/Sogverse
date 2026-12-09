@@ -6,6 +6,7 @@ import { GroupsPanel } from "@/components/admin/products/groups/groups-panel";
 import type { GroupsPanelView } from "@/components/admin/products/groups/groups-panel-view";
 import { NowProvider, TimezoneProvider } from "@/providers";
 import type { ProductWithDetails } from "@/services/products/products.service";
+import { switchClubCommitBody } from "@/services/enrollments/switch-club.contracts";
 import type { ProductGroupsSnapshot } from "@/types";
 import { groupSeat } from "../../mocks/groups-panel";
 
@@ -20,6 +21,11 @@ import { groupSeat } from "../../mocks/groups-panel";
  * the sheet here is the real one, with the real check hook behind a stubbed
  * `fetch`, and what is asserted is every URL the check asked: each one names
  * the captured seat, and none is a path with the seat left out.
+ *
+ * The same container decides the life of one open: a close is refused while a
+ * commit is in flight, the seat is let go once the close has slid out, and
+ * every open — even one landing while the last close is still sliding out —
+ * presses with a request id of its own.
  *
  * The board itself is stubbed down to the two things this file needs from it:
  * the `actions` the panel hands it, so a case can ask for the sheet the way
@@ -227,11 +233,14 @@ const DESCRIPTION =
 const CONFIRM = "admin.products.groupsPanel.switchClub.noSubscription.confirm";
 
 /**
- * Whether the sheet is open: a closed one stays mounted to slide out, and is
- * made inert while it does.
+ * Whether the sheet is open. The shell stays mounted whether or not it holds
+ * a seat, and is made inert while closed, so the scrim answers either way —
+ * while the body is still sliding out, and once it has been let go.
  */
 function sheetIsOpen(): boolean {
-  return screen.getByText(`${DESCRIPTION} Aino`).closest("[inert]") === null;
+  const scrim = document.querySelector(".bg-scrim");
+  if (scrim === null) throw new Error("the sheet's shell is not mounted");
+  return scrim.closest("[inert]") === null;
 }
 
 /** Every check the sheet asked the route, as the paths it asked them on. */
@@ -240,6 +249,51 @@ function checkUrls(): string[] {
     .map(([input]) => String(input))
     .filter((url) => url.includes("/switch"));
 }
+
+/** The request id every commit press carried, in the order they were pressed. */
+function commitRequestIds(): string[] {
+  return fetchMock.mock.calls
+    .filter(([, init]) => init?.method === "POST")
+    .map(
+      ([, init]) =>
+        switchClubCommitBody.parse(JSON.parse(String(init?.body))).requestId,
+    );
+}
+
+/** Pick the one target and press the confirm once the check allows it. */
+async function pickAndConfirm() {
+  fireEvent.click(screen.getByText("Other Club").closest("button")!);
+  const confirm = screen.getByRole("button", { name: CONFIRM });
+  await waitFor(() => expect(confirm.hasAttribute("disabled")).toBe(false));
+  const presses = commitRequestIds().length;
+  fireEvent.click(confirm);
+  await waitFor(() => expect(commitRequestIds()).toHaveLength(presses + 1));
+}
+
+/**
+ * Every commit fails with the route's outage: nothing moved and nothing
+ * refuses it, so the confirm stays live for another press.
+ */
+function commitFailsWithOutage() {
+  const checkAnswer = fetchMock.getMockImplementation()!;
+  fetchMock.mockImplementation(async (input, init) =>
+    init?.method === "POST"
+      ? new Response(JSON.stringify({ error: "outage" }), {
+          status: 500,
+          headers: { "Content-Type": "application/json" },
+        })
+      : checkAnswer(input, init),
+  );
+}
+
+/**
+ * How long the sheet waits for a slide that never reports its end, as none
+ * does in jsdom — so on a held clock, the instant the close has finished.
+ */
+const EXIT_FALLBACK_MS = 500;
+
+const COMMIT_FAILED =
+  "admin.products.groupsPanel.switchClub.noSubscription.commitFailed";
 
 beforeEach(() => {
   view.props = null;
@@ -256,6 +310,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -274,9 +329,11 @@ describe("GroupsPanel — the switch sheet keeps the seat it was opened for", ()
     await waitFor(() => expect(checkUrls()).toHaveLength(1));
 
     // The move went through: the snapshot is refetched without the seat, and
-    // the sheet closes, animating out with the target still picked.
+    // the sheet closes, animating out with the target still picked. The clock
+    // is held from here, so the slide cannot finish under the assertions.
     groups.snapshot = snapshotWithoutSeat();
     rerender(panel(queryClient));
+    vi.useFakeTimers();
     fireEvent.click(screen.getByRole("button", { name: "common.cancel" }));
     rerender(panel(queryClient));
     await act(async () => {});
@@ -288,7 +345,13 @@ describe("GroupsPanel — the switch sheet keeps the seat it was opened for", ()
         `/api/admin/products/${PRODUCT_ID}/seats/${SEAT_ID}/switch?target=${TARGET_ID}`,
       );
     }
+    expect(sheetIsOpen()).toBe(false);
     expect(screen.getByText(`${DESCRIPTION} Aino`)).toBeTruthy();
+
+    // Once the slide is over the panel lets go of the seat, and the body that
+    // asked about it goes with it.
+    act(() => vi.advanceTimersByTime(EXIT_FALLBACK_MS));
+    expect(screen.queryByText(`${DESCRIPTION} Aino`)).toBeNull();
   });
 
   it("refuses to close while the move is in flight, and closes once it lands", async () => {
@@ -320,9 +383,16 @@ describe("GroupsPanel — the switch sheet keeps the seat it was opened for", ()
       ).toBe(true),
     );
 
-    // Escape and the scrim both ask the sheet to close; neither may.
+    // Escape, the scrim and the header's X all ask the sheet to close; none
+    // may, and Cancel cannot be pressed at all.
     fireEvent.keyDown(document, { key: "Escape" });
     fireEvent.click(document.querySelector(".bg-scrim")!);
+    fireEvent.click(screen.getByRole("button", { name: "common.close" }));
+    expect(
+      screen
+        .getByRole("button", { name: "common.cancel" })
+        .hasAttribute("disabled"),
+    ).toBe(true);
     expect(sheetIsOpen()).toBe(true);
     expect(screen.getByText(`${DESCRIPTION} Aino`)).toBeTruthy();
     expect(view.props?.switchingSeatId).toBe(SEAT_ID);
@@ -346,5 +416,70 @@ describe("GroupsPanel — the switch sheet keeps the seat it was opened for", ()
     });
     await waitFor(() => expect(view.props?.switchingSeatId).toBeNull());
     expect(sheetIsOpen()).toBe(false);
+  });
+});
+
+describe("GroupsPanel — the switch sheet's request id is one per open", () => {
+  it("reuses the id for every press in one open, and mints a new one for the next", async () => {
+    commitFailsWithOutage();
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(panel(queryClient));
+
+    requestSwitch(SEAT_ID);
+    await pickAndConfirm();
+    // The outage leaves the confirm live; the second press is the same request.
+    const confirm = screen.getByRole("button", { name: CONFIRM });
+    await waitFor(() => expect(confirm.hasAttribute("disabled")).toBe(false));
+    fireEvent.click(confirm);
+    await waitFor(() => expect(commitRequestIds()).toHaveLength(2));
+    const [first, second] = commitRequestIds();
+    expect(second).toBe(first);
+
+    // Closed, and let go once the slide is over.
+    vi.useFakeTimers();
+    fireEvent.click(screen.getByRole("button", { name: "common.cancel" }));
+    act(() => vi.advanceTimersByTime(EXIT_FALLBACK_MS));
+    expect(screen.queryByText(`${DESCRIPTION} Aino`)).toBeNull();
+    vi.useRealTimers();
+
+    // Reopened: a fresh body, back on the list, pressing with a new id.
+    requestSwitch(SEAT_ID);
+    expect(sheetIsOpen()).toBe(true);
+    expect(screen.getByRole("searchbox")).toBeTruthy();
+    await pickAndConfirm();
+    expect(commitRequestIds()[2]).not.toBe(first);
+  });
+
+  it("starts fresh when reopened before the last close has slid out", async () => {
+    commitFailsWithOutage();
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(panel(queryClient));
+
+    requestSwitch(SEAT_ID);
+    await pickAndConfirm();
+    await waitFor(() => expect(screen.getByText(COMMIT_FAILED)).toBeTruthy());
+
+    // The clock is held, so the slide out is still running when the admin
+    // asks again — the one reopen that finds the seat still held.
+    vi.useFakeTimers();
+    fireEvent.click(screen.getByRole("button", { name: "common.cancel" }));
+    expect(sheetIsOpen()).toBe(false);
+    requestSwitch(SEAT_ID);
+    // The reopen tore down the wait for the slide; whatever else the held
+    // clock queued runs before it is handed back.
+    act(() => vi.runOnlyPendingTimers());
+    vi.useRealTimers();
+
+    // Open again, back on the list, with no failure, and pressing a new id.
+    expect(sheetIsOpen()).toBe(true);
+    expect(screen.getByRole("searchbox")).toBeTruthy();
+    expect(screen.queryByText(COMMIT_FAILED)).toBeNull();
+    await pickAndConfirm();
+    const [first, second] = commitRequestIds();
+    expect(second).not.toBe(first);
   });
 });
