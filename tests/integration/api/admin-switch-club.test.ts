@@ -512,7 +512,7 @@ describe("GET …/seats/[seatId]/switch — the check", () => {
   });
 
   it("refuses a participant who already holds a seat on the target club", async () => {
-    reads.seats = [activeSeat(), { data: [{ ended_at: null }], error: null }];
+    reads.seats = [activeSeat(), { data: [{ id: OTHER_PLACE_ID }], error: null }];
     mockAuthenticatedAdmin();
 
     const response = await GET(checkRequest(), { params });

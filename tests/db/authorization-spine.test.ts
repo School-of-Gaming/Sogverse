@@ -746,6 +746,28 @@ const SELF_SCOPING: Record<string, { scopeTest: string; why: string }> = {
     scopeTest: "tests/db/exposed-function-scope.test.ts",
     why: "the group-level sibling of the above — a live seat placed in the group now (group_members_now); consumed by the customer- and gamer-side group policies and the session_feedback policies",
   },
+  // A seat's two computed fields and the predicates they delegate to. None of
+  // the four reads a table: the fields decide from the seat row PostgREST hands
+  // them, which the caller's own RLS on `seats` already let through, and the
+  // predicates from the instants they are handed and the database's clock.
+  // They are exposed so every TypeScript read takes whether a seat is live, or
+  // holds its place, from the database rather than from its own clock.
+  is_live: {
+    scopeTest: "tests/db/seat-answers.test.ts",
+    why: "SECURITY INVOKER computed field on `seats`, read as a column beside the row's own: it decides from the row it is handed and reads nothing, so it can say nothing about a seat the caller's own RLS did not already show them. The scope test reads it as one parent and shows another family's seat never comes back",
+  },
+  is_held: {
+    scopeTest: "tests/db/seat-answers.test.ts",
+    why: "the is_held_seat sibling of is_live, by the same reading: a computed field deciding from the row the caller's own RLS handed it, reading nothing",
+  },
+  is_live_seat: {
+    scopeTest: "tests/db/seat-answers.test.ts",
+    why: "pure predicate over the two instants it is handed and now(), reading no table; reachable because the is_live computed field runs as its caller and asks it",
+  },
+  is_held_seat: {
+    scopeTest: "tests/db/seat-answers.test.ts",
+    why: "pure predicate over the instant it is handed and now(), reading no table; reachable because the is_held computed field runs as its caller and asks it",
+  },
   get_my_gamers: {
     scopeTest: "tests/db/exposed-function-scope.test.ts",
     why: "the caller's own linked gamers",

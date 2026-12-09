@@ -13,7 +13,7 @@ import {
   isSupportedCurrency,
   type SupportedCurrency,
 } from "@/lib/constants/currency";
-import { isHeldSeat } from "@/lib/constants/enrollments";
+import { seatAnswer } from "@/lib/constants/enrollments";
 import { gamersAttendSite } from "@/lib/products/delivery-mode";
 import type { QueryData } from "@supabase/supabase-js";
 import {
@@ -82,12 +82,8 @@ export interface ProductSiteName {
  * Everything seat-shaped below is about the enrollment's **current seat**: the
  * one it holds now, or, when it holds none, the last one it held.
  *
- * **"Holds" is `isHeldSeat`, not `isLiveSeat`, on purpose.** A family read
- * runs on the reader's clock, and a seat started a moment ago by the database
- * is not yet started on a clock running behind it — asking whether the seat
- * has started would draw a purchase just made as a finished card. Asking only
- * whether it has ended is the same answer for every seat a writer produces,
- * since none starts a seat at an instant still to come.
+ * "Holds" is the seat's `is_held`, the database's answer on its own clock:
+ * the card is current until its seat ends.
  */
 export interface MyEnrollmentRow {
   /** The `enrollments.id` — what the card and the family product page are about. */
@@ -357,7 +353,7 @@ export interface MyWaitlistRow {
  * What a participant holds on one product, as the admin "assigned products"
  * surfaces state it:
  *
- * - `seated` — the enrollment's current seat holds its place (`isHeldSeat`);
+ * - `seated` — the enrollment's current seat holds its place (`is_held`);
  * - `ended` — the enrollment's seats have all ended;
  * - `waitlisted` — a place in the product's line, which is not an enrollment.
  */
@@ -581,7 +577,6 @@ export class EnrollmentsService {
     if (error) throw error;
     if (entriesError) throw entriesError;
 
-    const now = new Date();
     const places: AdminGamerPlace[] = [
       ...enrollments.flatMap((enrollment): AdminGamerPlace[] => {
         const seat = currentSeatOf(enrollment.seats);
@@ -591,7 +586,7 @@ export class EnrollmentsService {
           {
             id: enrollment.id,
             participantId: enrollment.participant_id,
-            state: isHeldSeat(seat.ended_at, now) ? "seated" : "ended",
+            state: seatAnswer(seat.is_held) ? "seated" : "ended",
             product: enrollment.product,
             groupName: placement?.group.name ?? null,
             since: seat.started_at,
@@ -715,14 +710,13 @@ export class EnrollmentsService {
       }
     }
 
-    const now = new Date();
     return data.flatMap((row) => {
       const seat = currentSeatOf(row.seats);
       // `seats!inner` and the composite foreign key leave no enrollment
       // without a seat; the customer filter keeps those with one they pay for.
       if (seat === null) return [];
       return [
-        toMyEnrollmentRow(row, seat, now, {
+        toMyEnrollmentRow(row, seat, {
           paymentProblem: problemIds.has(row.id),
           subscriptionEndsAt: cancelEnds.get(row.id) ?? null,
           plan: planByEnrollment.get(row.id) ?? [],
@@ -835,9 +829,10 @@ export class EnrollmentsService {
       const [{ data: seats }, { data: entries }] = await Promise.all([
         this.supabase
           .from("seats")
-          .select("product_id, participant_id, ended_at")
+          .select("product_id, participant_id")
           .eq("customer_id", userId)
-          .in("product_id", productIds),
+          .in("product_id", productIds)
+          .eq("is_held", true),
         this.supabase
           .from("waitlist_entries")
           .select("product_id, participant_id")
@@ -848,10 +843,9 @@ export class EnrollmentsService {
         const counts = countsByProduct.get(entry.product_id);
         if (counts) counts.myGamerStates[entry.participant_id] = "waitlisted";
       }
-      const now = new Date();
       for (const seat of seats ?? []) {
         const counts = countsByProduct.get(seat.product_id);
-        if (counts && isHeldSeat(seat.ended_at, now)) {
+        if (counts) {
           counts.myGamerStates[seat.participant_id] = "active";
         }
       }
@@ -873,9 +867,9 @@ export class EnrollmentsService {
    * forged `?p=` link), which the page renders as a friendly "couldn't find
    * that order" fallback.
    *
-   * A seat that is no longer live has no confirmation to show: an ended seat is
-   * kept as history, and an old link to it reads as null like a seat that is
-   * gone, never as "enrolled".
+   * A seat that no longer holds its place has no confirmation to show: an
+   * ended seat is kept as history, and an old link to it reads as null like a
+   * seat that is gone, never as "enrolled".
    */
   async getConfirmation(id: string): Promise<SignupConfirmation | null> {
     const [
@@ -886,7 +880,7 @@ export class EnrollmentsService {
         .from("seats")
         .select(
           `
-            id, product_id, participant_id, customer_id, started_at, ended_at,
+            id, product_id, participant_id, customer_id, is_held,
             enrollment:enrollments!seats_enrollment_fkey!inner(
               participant:profiles!enrollments_participant_id_fkey!inner(first_name)
             )
@@ -910,8 +904,7 @@ export class EnrollmentsService {
     if (entryError) throw entryError;
 
     if (seat) {
-      // Held rather than live, for the clock reason `MyEnrollmentRow` gives.
-      if (!isHeldSeat(seat.ended_at, new Date())) return null;
+      if (!seatAnswer(seat.is_held)) return null;
       return {
         status: "active",
         seatId: seat.id,
@@ -954,7 +947,7 @@ export class EnrollmentsService {
         `
           id, status, currency, participant_id, customer_id,
           participant:profiles!bookings_participant_id_fkey(first_name),
-          seats!seats_booking_id_fkey(id, product_id, start_cause, started_at, ended_at)
+          seats!seats_booking_id_fkey(id, product_id, start_cause, is_held)
         `,
       )
       .eq("stripe_checkout_session_id", checkoutSessionId)
@@ -965,9 +958,7 @@ export class EnrollmentsService {
 
     if (data.status !== "settled") return { state: data.status };
     const seat = data.seats.find((s) => s.start_cause === "booked");
-    // Held rather than live: this page is read seconds after the webhook
-    // started the seat, and the reader's clock may run behind the database's.
-    if (!seat || !isHeldSeat(seat.ended_at, new Date())) {
+    if (!seat || !seatAnswer(seat.is_held)) {
       return { state: "seat_gone" };
     }
     // A booking with a Checkout Session has a paid shape, so a currency
@@ -1211,7 +1202,7 @@ function buildGamerEnrollmentsQuery(
         id, participant_id,
         product:products!inner(id, product_type, product_translations(*)),
         seats!seats_enrollment_fkey(
-          started_at, ended_at,
+          started_at, ended_at, is_held,
           seat_placements!seat_placements_seat_fkey(
             started_at, ended_at,
             group:product_groups!seat_placements_group_fkey!inner(name)
@@ -1259,7 +1250,7 @@ function buildMyEnrollmentsQuery(supabase: AppSupabaseClient) {
       ),
       participant:profiles!enrollments_participant_id_fkey!inner(first_name),
       seats!seats_enrollment_fkey!inner(
-        id, customer_id, started_at, ended_at,
+        id, customer_id, started_at, ended_at, is_held,
         booking:bookings(purchase_shape),
         subscription:family_subscriptions(status),
         seat_placements!seat_placements_seat_fkey(group_id, started_at, ended_at)
@@ -1327,7 +1318,6 @@ type RawMyWaitlistRow = QueryData<ReturnType<typeof buildMyWaitlistQuery>>[numbe
 function toMyEnrollmentRow(
   row: RawMyEnrollmentRow,
   seat: RawMySeat,
-  now: Date,
   signals: Pick<
     MyEnrollmentRow,
     "paymentProblem" | "subscriptionEndsAt" | "plan" | "seatPayment"
@@ -1335,7 +1325,7 @@ function toMyEnrollmentRow(
 ): MyEnrollmentRow {
   // Both non-null via the `!inner` joins in buildMyEnrollmentsQuery.
   const { product, participant } = row;
-  const held = isHeldSeat(seat.ended_at, now);
+  const held = seatAnswer(seat.is_held);
   const placement = lastPlacementOf(seat.seat_placements);
   // On a held seat only its open placement places it now; a placement that
   // ended while the seat goes on was a regroup's, and the next one is open.

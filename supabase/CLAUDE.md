@@ -577,9 +577,10 @@ every gate a writer checks under the product lock ask, because `now()` is the tr
 start, which predates the lock, so a seat another writer started while this one queued is
 not yet live to it and yet holds its place. The two agree while no writer starts a seat in
 the future. Never `ended_at IS NULL` alone, since a period may start or end at an instant
-still to come. The TypeScript twins live in `src/lib/constants/`; a family surface asks the
-held one, so a seat the database clock has just started never draws as finished on a client
-clock a moment behind.
+still to come. **A TypeScript read never decides either against its own clock**: a seat's
+instants are the database's `now()`, and the app's clock runs apart from it, so a seat
+ended a moment ago would still read as held. It selects or filters on the seat's computed
+fields `is_live` and `is_held`, which ask the two predicates on the database's clock.
 
 **Now and at a session are different questions, each with one helper.** In the group now is
 `group_members_now()` (and the inbox `unplaced_seats_now()`). A gamer is on a session's
@@ -595,7 +596,8 @@ policy in `schema/`, or a read under `src/` — is classified in
 `tests/helpers/seat-reader-registry.ts` or `tests/helpers/placement-reader-registry.ts` by
 what it means (now, at a session, the history, one row by id, or a writer), and a unit test
 fails on one that is missing, on an entry whose read is gone, and on a now or at-session
-read that does not call its class's helper.
+read that does not carry its class's mark: a call to its helper, or in TypeScript for now,
+the computed field selected or filtered on.
 
 **Who deletes what.** A seat is deleted only by erasure, `erase_enrollments()`, which takes
 the enrollment and everything under it; a trigger refuses any other deletion, the cascade

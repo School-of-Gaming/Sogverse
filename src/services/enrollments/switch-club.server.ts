@@ -10,7 +10,6 @@ import {
   type SupportedCurrency,
 } from "@/lib/constants/currency";
 import { DEFAULT_LOCALE, resolveLocale } from "@/lib/constants/locales";
-import { isHeldSeat } from "@/lib/constants/enrollments";
 import { ROUTES } from "@/lib/constants/routes";
 import { getOrigin } from "@/lib/url";
 import { resolveRequiredTranslation } from "@/lib/i18n/resolve-translation";
@@ -694,9 +693,10 @@ export async function holdsPlaceOnTarget(
     await Promise.all([
       supabase
         .from("seats")
-        .select("ended_at")
+        .select("id")
         .eq("product_id", targetProductId)
-        .eq("participant_id", seat.participant_id),
+        .eq("participant_id", seat.participant_id)
+        .eq("is_held", true),
       supabase
         .from("waitlist_entries")
         .select("id")
@@ -706,8 +706,7 @@ export async function holdsPlaceOnTarget(
     ]);
   if (error) throw error;
   if (entryError) throw entryError;
-  const now = new Date();
-  return entry !== null || seats.some((s) => isHeldSeat(s.ended_at, now));
+  return entry !== null || seats.length > 0;
 }
 
 /**

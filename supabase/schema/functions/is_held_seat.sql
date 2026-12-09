@@ -23,5 +23,6 @@ COMMENT ON FUNCTION public.is_held_seat(p_ended_at timestamp with time zone) IS 
 
 REVOKE ALL ON FUNCTION public.is_held_seat(p_ended_at timestamp with time zone) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.is_held_seat(p_ended_at timestamp with time zone) TO service_role;
+GRANT ALL ON FUNCTION public.is_held_seat(p_ended_at timestamp with time zone) TO authenticated;
 
 

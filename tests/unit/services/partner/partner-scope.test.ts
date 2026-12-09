@@ -9,7 +9,6 @@ import {
 } from "@/services/partner/partner-scope.server";
 import { createFetchStubbedClient, requestedUrl } from "../../../mocks/postgrest-fetch";
 import {
-  liveSeatFilterSent,
   placeTables,
   postgrestTables,
   readsOf,
@@ -91,7 +90,7 @@ describe("readInScopeSeats", () => {
       "scope:enrollments!inner(programme:products!inner(programme_terms:product_required_consents!inner(document_slug)))",
     );
     expect(seatRead.searchParams.get(IN_SCOPE_SEAT_FILTER)).toBe("eq.roblox-programme-terms");
-    expect(seatRead.searchParams.get("or")).toBe(liveSeatFilterSent(seatRead));
+    expect(seatRead.searchParams.get("is_live")).toBe("eq.true");
     const [waitlistRead] = readsOf(fetch, "waitlist_entries");
     expect(waitlistRead.searchParams.get("select")).toContain(
       "programme:products!inner(programme_terms:product_required_consents!inner(document_slug))",

@@ -10,7 +10,6 @@ import {
   partnerRequest,
   placeTables,
   postgrestTables,
-  liveSeatFilterSent,
   readsOf,
   type PlaceFixture,
   type TableHandler,
@@ -313,7 +312,7 @@ describe("GET /api/partner/v1/enrolments", () => {
     expect(seatRead.searchParams.get("scope.programme.programme_terms.document_slug")).toBe(
       "eq.roblox-programme-terms",
     );
-    expect(seatRead.searchParams.get("or")).toBe(liveSeatFilterSent(seatRead));
+    expect(seatRead.searchParams.get("is_live")).toBe("eq.true");
     expect(seatRead.searchParams.get("order")).toBe("id.asc");
     // Waitlist entries reach it through their own product.
     const [waitlistRead] = waitlistUrls();

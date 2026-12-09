@@ -1,4 +1,4 @@
-import { isHeldSeat } from "@/lib/constants/enrollments";
+import { seatAnswer } from "@/lib/constants/enrollments";
 import type { SupportedLocale } from "@/lib/constants/locales";
 import { resolveRequiredTranslation } from "@/lib/i18n/resolve-translation";
 import { walkPages } from "@/lib/supabase/paging";
@@ -33,13 +33,15 @@ export interface AdminLeavingFeedback {
   place: LeavingPlace;
 }
 
-/** What the seat is now, from the seat and its subscription as they stand at `now`. */
+/**
+ * What the seat is now, from the seat — whether it holds its place, the
+ * database's answer — and its subscription.
+ */
 export function leavingPlace(
-  seat: { ended_at: string | null; end_cause: SeatEndCause | null },
+  seat: { ended_at: string | null; is_held: boolean | null; end_cause: SeatEndCause | null },
   subscription: { status: string; current_period_end: string | null } | null,
-  now: Date,
 ): LeavingPlace {
-  if (seat.ended_at !== null && !isHeldSeat(seat.ended_at, now)) {
+  if (seat.ended_at !== null && !seatAnswer(seat.is_held)) {
     return seat.end_cause === "demoted_to_waitlist"
       ? { kind: "waitlisted" }
       : { kind: "ended", at: seat.ended_at };
@@ -51,7 +53,7 @@ export function leavingPlace(
 }
 
 const LEAVING_FEEDBACK_COLUMNS = `id, reason, comment, created_at,
-  seat:seats(ended_at, end_cause,
+  seat:seats(ended_at, is_held, end_cause,
     enrollment:enrollments!seats_enrollment_fkey(
       product:products(id, product_type, translations:product_translations(locale, name)),
       participant:profiles!enrollments_participant_id_fkey(id, first_name, last_name)
@@ -88,7 +90,6 @@ export class LeavingFeedbackService {
         .range(from, to),
     );
 
-    const now = new Date();
     return rows.map(({ id, reason, comment, created_at, seat }) => {
       const { enrollment, subscription } = seat;
       const { product, participant } = enrollment;
@@ -106,7 +107,7 @@ export class LeavingFeedbackService {
           id: participant.id,
           name: [participant.first_name, participant.last_name].filter(Boolean).join(" "),
         },
-        place: leavingPlace(seat, subscription, now),
+        place: leavingPlace(seat, subscription),
       };
     });
   }

@@ -81,6 +81,7 @@ describe("EnrollmentsService.getPlacesForGamers", () => {
             {
               started_at: "2026-01-01T00:00:00Z",
               ended_at: "2026-02-01T00:00:00Z",
+              is_held: false,
               seat_placements: [
                 {
                   started_at: "2026-01-01T00:00:00Z",
@@ -92,6 +93,7 @@ describe("EnrollmentsService.getPlacesForGamers", () => {
             {
               started_at: "2026-03-01T00:00:00Z",
               ended_at: null,
+              is_held: true,
               seat_placements: [
                 {
                   started_at: "2026-03-01T00:00:00Z",
@@ -110,6 +112,7 @@ describe("EnrollmentsService.getPlacesForGamers", () => {
             {
               started_at: "2025-09-01T00:00:00Z",
               ended_at: "2025-12-01T00:00:00Z",
+              is_held: false,
               seat_placements: [],
             },
           ],
@@ -194,6 +197,7 @@ describe("EnrollmentsService.getMyEnrollments", () => {
       customer_id: "user-1",
       started_at: "2026-01-05T10:00:00Z",
       ended_at: null,
+      is_held: true,
       // A seat taken free: no booking and no subscription behind it.
       booking: null,
       subscription: null,
@@ -313,6 +317,7 @@ describe("EnrollmentsService.getMyEnrollments", () => {
             ...liveSeat("seat-old"),
             started_at: "2025-09-01T10:00:00Z",
             ended_at: "2025-12-01T10:00:00Z",
+            is_held: false,
             seat_placements: [
               {
                 group_id: "group-old",
@@ -354,6 +359,7 @@ describe("EnrollmentsService.getMyEnrollments", () => {
           {
             ...liveSeat("seat-1"),
             ended_at: "2026-03-01T10:00:00Z",
+            is_held: false,
             seat_placements: [
               {
                 group_id: "group-1",
@@ -730,8 +736,7 @@ describe("EnrollmentsService.getConfirmation", () => {
         product_id: "prod-1",
         participant_id: "g1",
         customer_id: "c1",
-        started_at: "2026-01-01T00:00:00Z",
-        ended_at: null,
+        is_held: true,
         enrollment: { participant: { first_name: "Aino" } },
       },
       null,
@@ -773,8 +778,7 @@ describe("EnrollmentsService.getConfirmation", () => {
         product_id: "prod-1",
         participant_id: "g1",
         customer_id: "c1",
-        started_at: "2026-01-01T00:00:00Z",
-        ended_at: "2026-02-01T00:00:00Z",
+        is_held: false,
         enrollment: { participant: { first_name: "Aino" } },
       },
       null,

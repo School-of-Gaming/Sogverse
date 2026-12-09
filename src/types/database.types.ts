@@ -3459,6 +3459,8 @@ export type Database = {
           start_cause: Database["public"]["Enums"]["seat_start_cause"]
           started_at: string
           started_by: string | null
+          is_held: boolean | null
+          is_live: boolean | null
         }
         Insert: {
           booking_id?: string | null
@@ -5898,7 +5900,19 @@ export type Database = {
         Args: { p_channel_id: string }
         Returns: boolean
       }
+      is_held: {
+        Args: { "": Database["public"]["Tables"]["seats"]["Row"] }
+        Returns: {
+          error: true
+        } & "the function public.is_held with parameter or with a single unnamed json/jsonb parameter, but no matches were found in the schema cache"
+      }
       is_held_seat: { Args: { p_ended_at: string }; Returns: boolean }
+      is_live: {
+        Args: { "": Database["public"]["Tables"]["seats"]["Row"] }
+        Returns: {
+          error: true
+        } & "the function public.is_live with parameter or with a single unnamed json/jsonb parameter, but no matches were found in the schema cache"
+      }
       is_live_seat: {
         Args: { p_ended_at: string; p_started_at: string }
         Returns: boolean

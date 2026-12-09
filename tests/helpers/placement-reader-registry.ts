@@ -20,7 +20,7 @@
  *   "placed now" only while its seat is live. Mark: both in the definition, or
  *   a call to a `now` function of this registry or the seat registry; in
  *   TypeScript, `openPlacementOf(` after the read, on seats a `now` seat read
- *   already narrowed to live ones.
+ *   already narrowed to live ones (`is_live`, the database's answer).
  * - `at-session`: on a session's register — placed at some point during it.
  *   Mark: a call to `group_placements_during(`, `group_placements_document(` or
  *   another at-session function; in TypeScript, `sessionRegister(` or

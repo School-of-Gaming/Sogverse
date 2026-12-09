@@ -3,7 +3,6 @@ import "server-only";
 import { z } from "zod";
 
 import { readPartnerPage } from "@/lib/api/partner-cursor.server";
-import { liveSeatFilter } from "@/lib/constants/enrollments";
 import { possibleAgeOnDate } from "@/lib/gamer-age-eligibility";
 import type {
   PartnerResearchRow,
@@ -121,7 +120,7 @@ export async function readRobloxResearch(
     let seats = db
       .from("seats")
       .select(RESEARCH_SEAT_COLUMNS, { count: "exact" })
-      .or(liveSeatFilter(new Date()))
+      .eq("is_live", true)
       .eq(IN_SCOPE_SEAT_FILTER, PROGRAMME_TERMS_SLUG)
       .eq("scope.child.role", "gamer");
     if (query.product_id !== undefined) seats = seats.eq("product_id", query.product_id);

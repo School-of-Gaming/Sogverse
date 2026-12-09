@@ -1,6 +1,6 @@
 import "server-only";
 
-import { liveSeatFilter, openPlacementOf } from "@/lib/constants/enrollments";
+import { openPlacementOf } from "@/lib/constants/enrollments";
 import {
   effectiveStatus,
   type EffectiveProductStatus,
@@ -141,7 +141,7 @@ export function inScopeSeatsQuery(db: PartnerDb) {
   return db
     .from("seats")
     .select(SEAT_COLUMNS, { count: "exact" })
-    .or(liveSeatFilter(new Date()))
+    .eq("is_live", true)
     .eq(IN_SCOPE_SEAT_FILTER, PROGRAMME_TERMS_SLUG);
 }
 

@@ -67,11 +67,11 @@ const DB_MARKS: Partial<
 };
 
 const TS_MARKS: Partial<Record<SeatReadKind, (read: TsRead) => string | undefined>> = {
+  // The database's answer, selected or filtered on in the query itself.
   now: (read) =>
-    /\b(?:liveSeatFilter|heldSeatFilter)\(/.test(read.query) ||
-    /\b(?:isLiveSeat|isHeldSeat)\(/.test(read.after)
+    /\bis_(?:live|held)\b/.test(read.query)
       ? undefined
-      : "neither filters with `liveSeatFilter`/`heldSeatFilter` nor asks `isLiveSeat`/`isHeldSeat`",
+      : "neither selects nor filters on the seat's `is_live` or `is_held`",
   "at-session": (read) =>
     /\b(?:sessionRegister|isPlacedDuringSession)\(/.test(read.after)
       ? undefined

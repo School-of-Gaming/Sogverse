@@ -25,9 +25,9 @@
  *   (`is_held_seat`) where a writer's gate or capacity asks. A seat whose
  *   period has ended, or not yet begun, read here keeps a family who left in a
  *   roster or a count. Mark: a call to `is_live_seat(` or `is_held_seat(`, or to
- *   a `now` function of either registry; in TypeScript, `liveSeatFilter(` or
- *   `heldSeatFilter(` on the query (the helpers' exact PostgREST equivalents),
- *   or `isLiveSeat(` / `isHeldSeat(` in the code after the read.
+ *   a `now` function of either registry; in TypeScript, the query selecting or
+ *   filtering on the seat's computed field `is_live` or `is_held` — the
+ *   database's answer, so no read decides it on its own clock.
  * - `at-session`: the seats on a session's register — placed in the group at
  *   some point during it. Mark: a call to `group_placements_during(` (the rule),
  *   `group_placements_document(` (every placement with its bounds, which the
@@ -67,6 +67,8 @@ export const DB_SEAT_READERS: Record<string, SeatRead> = {
   "function:get_product_groups_with_details": { kind: "now", why: "the groups panel edits who is in each group now and the unassigned inbox (group_members_now, unplaced_seats_now)" },
   "function:group_members_now": { kind: "now", why: "the one rule for who is in a group now: a live seat in an open placement" },
   "function:has_live_seat_on_product": { kind: "now", why: "whether the caller holds or pays for a seat on the product now: the policies' gate, which an ended seat must not pass" },
+  "function:is_held": { kind: "now", why: "the seat's computed field for whether it holds its place (is_held_seat), so a TypeScript read takes the database's answer rather than its own clock's" },
+  "function:is_live": { kind: "now", why: "the seat's computed field for whether it is live (is_live_seat), so a TypeScript read takes the database's answer rather than its own clock's" },
   "function:refresh_product_seat_counts": { kind: "now", why: "the parent-facing counter is the seats holding their place, the number the cap is measured against" },
   "function:set_group_member_minecraft": { kind: "now", why: "a gedu edits a gamer's account through a seat placed in their group now: an ended seat would let them edit a gamer who left" },
   "function:set_group_member_roblox": { kind: "now", why: "a gedu edits a gamer's account through a seat placed in their group now: an ended seat would let them edit a gamer who left" },
@@ -142,7 +144,7 @@ export const TS_SEAT_READERS: Record<string, readonly TsSeatRead[]> = {
     { in: "handleSubscriptionDeleted", kind: "by-id", why: "by Stripe id; ending an already ended seat is a noop" },
   ],
   "src/lib/minecraft/join-check.server.ts": [
-    { in: "loadJoinCheck", kind: "now", why: "the gamers' held seats (heldSeatFilter); the join check then admits only a live one (isLiveSeat) on its own clock" },
+    { in: "loadJoinCheck", kind: "now", why: "the gamers' seats that hold their place (is_held), each with whether it is live (is_live), which the join check admits on" },
     { in: "loadJoinCheck", kind: "by-id", why: "each seat's own enrollment, for its product" },
   ],
   "src/services/admin-business/admin-business.service.ts": [
@@ -157,10 +159,10 @@ export const TS_SEAT_READERS: Record<string, readonly TsSeatRead[]> = {
     { in: "ownsStripeCustomer", kind: "history", why: "an ownership proof: any subscription the parent ever had shows the Stripe customer is theirs" },
   ],
   "src/services/enrollments/enrollments.service.ts": [
-    { in: "getSeatCounts", kind: "now", why: "the picker locks a child out as signed up while a seat holds its place (isHeldSeat); an ended seat leaves them free to sign up again" },
-    { in: "getConfirmation", kind: "by-id", why: "the seat a confirmation link names, which reads as null unless it holds its place (isHeldSeat)" },
+    { in: "getSeatCounts", kind: "now", why: "the picker locks a child out as signed up while a seat holds its place (is_held); an ended seat leaves them free to sign up again" },
+    { in: "getConfirmation", kind: "by-id", why: "the seat a confirmation link names, which reads as null unless it holds its place (is_held)" },
     { in: "getConfirmation", kind: "by-id", why: "that seat's own enrollment, for the participant's name" },
-    { in: "getConfirmationByCheckoutSession", kind: "by-id", why: "the seat the booking started, which reads as seat_gone unless it holds its place (isHeldSeat)" },
+    { in: "getConfirmationByCheckoutSession", kind: "by-id", why: "the seat the booking started, which reads as seat_gone unless it holds its place (is_held)" },
     { in: "buildGamerEnrollmentsQuery", kind: "history", why: "the admin user page lists every product a gamer was ever enrolled on" },
     { in: "buildGamerEnrollmentsQuery", kind: "history", why: "every seat of those enrollments, so the page shows each period" },
     { in: "buildMyEnrollmentsQuery", kind: "history", why: "My SOG shows one card per enrollment and a card never leaves; an ended one draws as finished" },
@@ -174,7 +176,7 @@ export const TS_SEAT_READERS: Record<string, readonly TsSeatRead[]> = {
   "src/services/enrollments/switch-club.server.ts": [
     { in: "checkSwitchClub", kind: "by-id", why: "the seat the route names, refused when it has ended, as the RPC refuses it" },
     { in: "checkSwitchClub", kind: "by-id", why: "the subscription of that seat; its Stripe status decides, anything but cancelled" },
-    { in: "holdsPlaceOnTarget", kind: "now", why: "a seat on the target collides only while it holds its place (isHeldSeat); an ended one is the enrollment the new seat joins" },
+    { in: "holdsPlaceOnTarget", kind: "now", why: "a seat on the target collides only while it holds its place (is_held); an ended one is the enrollment the new seat joins" },
   ],
   "src/services/leaving-feedback/leaving-feedback.service.ts": [
     { in: "LEAVING_FEEDBACK_COLUMNS", kind: "history", why: "an answer stays whatever became of its seat: whether the place ended is what the admin page shows" },
@@ -183,10 +185,10 @@ export const TS_SEAT_READERS: Record<string, readonly TsSeatRead[]> = {
   ],
   "src/services/partner/partner-roblox-research.server.ts": [
     { in: "RESEARCH_SEAT_COLUMNS", kind: "by-id", why: "each seat's own enrollment, its path to the Programme scope; the seats query states the period" },
-    { in: "fetchPlaces", kind: "now", why: "the research rows are the places held now (liveSeatFilter)" },
+    { in: "fetchPlaces", kind: "now", why: "the research rows are the places live now (is_live)" },
   ],
   "src/services/partner/partner-scope.server.ts": [
     { in: "IN_SCOPE_SEAT_EMBED", kind: "by-id", why: "each seat's own enrollment, its path to the Programme scope; the seats query states the period" },
-    { in: "inScopeSeatsQuery", kind: "now", why: "the partner sees the places held now (liveSeatFilter)" },
+    { in: "inScopeSeatsQuery", kind: "now", why: "the partner sees the places live now (is_live)" },
   ],
 };

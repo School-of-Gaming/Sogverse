@@ -1,7 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 
 import { GET } from "@/app/api/minecraft/join-check/route";
-import { isHeldSeat } from "@/lib/constants/enrollments";
 import type { BillingMode, ProductType, UserRole } from "@/types";
 import {
   postgrestError,
@@ -49,8 +48,9 @@ interface AccountRow {
 
 interface SeatRow {
   participant_id: string;
-  started_at: string;
-  ended_at: string | null;
+  /** The database's answers for the seat: whether it holds its place, and whether it is live. */
+  is_held: boolean;
+  is_live: boolean;
   name: string;
   product_type: ProductType;
   billing_mode: BillingMode;
@@ -86,22 +86,17 @@ function installDatabase() {
       const ids = (params.get("participant_id") ?? "")
         .replace(/^in\.\(|\)$/g, "")
         .split(",");
-      // The held-seat filter's instant, when the read sends `heldSeatFilter`.
-      const heldAt = /^\(ended_at\.is\.null,ended_at\.gt\."([^"]+)"\)$/.exec(
-        params.get("or") ?? "",
-      );
+      const heldOnly = params.get("is_held") === "eq.true";
       return postgrestJson(
         seats
           .filter(
             (row) =>
               ids.includes(row.participant_id) &&
-              (heldAt === null ||
-                isHeldSeat(row.ended_at, new Date(heldAt[1]))),
+              (!heldOnly || row.is_held),
           )
           .map((row) => ({
             participant_id: row.participant_id,
-            started_at: row.started_at,
-            ended_at: row.ended_at,
+            is_live: row.is_live,
             enrollment: {
               product: {
                 product_type: row.product_type,
@@ -135,8 +130,8 @@ function account(overrides: Partial<AccountRow> & Pick<AccountRow, "user_id">): 
 
 function seat(overrides: Partial<SeatRow> & Pick<SeatRow, "participant_id">): SeatRow {
   return {
-    started_at: "2026-09-01T09:00:00Z",
-    ended_at: null,
+    is_held: true,
+    is_live: true,
     name: "Minecraft Java Club",
     product_type: "consumer_club",
     billing_mode: "paid",
@@ -274,7 +269,7 @@ describe("GET /api/minecraft/join-check", () => {
     seats = [
       seat({ participant_id: "aino", name: "Free Event", product_type: "event", billing_mode: "free", start_date: "2026-11-01", end_date: "2026-11-01" }),
       seat({ participant_id: "aino", name: "School Club", product_type: "municipality_club", billing_mode: "external_contract", start_date: "2026-08-15", end_date: "2026-12-15" }),
-      seat({ participant_id: "aino", name: "Ended Club", ended_at: "2026-09-20T09:00:00Z" }),
+      seat({ participant_id: "aino", name: "Ended Club", is_held: false, is_live: false }),
     ];
 
     const { status, body } = await check();

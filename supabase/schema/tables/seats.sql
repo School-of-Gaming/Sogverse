@@ -40,7 +40,7 @@ COMMENT ON COLUMN public.seats.customer_id IS 'Who pays for this seat: the paren
 -- Name: COLUMN seats.booking_id; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.seats.booking_id IS 'The booking this seat came from, where the UTM tag and the School of Gaming answer live and which says whether money was involved. Required on a seat started as booked, which is the one seat its booking confirms (uq_seats_booked_booking). A promotion or an accepted seat offer carries the waitlist entry''s booking, and a seat started by a switch or a move carries the booking of the seat it replaced, so its booking''s product can differ from the seat''s and one booking can be named by several seats. NULL for a seat an admin or a partner created.';
+COMMENT ON COLUMN public.seats.booking_id IS 'The booking this seat came from, where the UTM tag and the School of Gaming answer live and which says whether money was involved. A seat started as booked names its booking when it is written, and is the one seat that booking confirms (uq_seats_booked_booking). A promotion or an accepted seat offer carries the waitlist entry''s booking, and a seat started by a switch or a move carries the booking of the seat it replaced, so its booking''s product can differ from the seat''s and one booking can be named by several seats. NULL for a seat an admin or a partner created, and on any seat once an erasure has deleted its booking (ON DELETE SET NULL), which it does before it deletes the seats; so no check requires the booking even on a seat started as booked.';
 
 
 --

@@ -1,5 +1,4 @@
 import { formatInTimeZone } from "date-fns-tz";
-import { isLiveSeat } from "@/lib/constants/enrollments";
 import type { BillingMode, ProductType } from "@/types";
 
 /**
@@ -45,10 +44,8 @@ export interface JoinCheckResponse {
 
 /** One seat a linked gamer holds, with what the predicate needs to judge it. */
 export interface JoinCheckSeat {
-  /** When the seat began. */
-  startedAt: string;
-  /** When the seat ended, or null while it has not. */
-  endedAt: string | null;
+  /** Whether the seat is live now, as the database answers it (`is_live`). */
+  live: boolean;
   billingMode: BillingMode;
   /** `YYYY-MM-DD`, product-local. */
   startDate: string;
@@ -77,7 +74,7 @@ export interface JoinCheckSeat {
  * means widening its read too.
  */
 export function seatGrantsServerAccess(seat: JoinCheckSeat, now: Date): boolean {
-  if (!isLiveSeat(seat.startedAt, seat.endedAt, now)) return false;
+  if (!seat.live) return false;
   if (seat.billingMode !== "paid") return false;
   const today = formatInTimeZone(now, seat.timezone, "yyyy-MM-dd");
   if (today < seat.startDate) return false;

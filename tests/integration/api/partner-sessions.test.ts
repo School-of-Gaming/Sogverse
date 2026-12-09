@@ -13,7 +13,6 @@ import {
   partnerRequest,
   placeTables,
   postgrestTables,
-  liveSeatFilterSent,
   readsOf,
   type PlaceFixture,
 } from "../../mocks/partner-api";
@@ -307,7 +306,7 @@ describe("GET /api/partner/v1/sessions", () => {
     const waitlistReads = readsOf(db.fetch, "waitlist_entries");
     expect(seatReads).toHaveLength(1);
     expect(waitlistReads).toHaveLength(1);
-    expect(seatReads[0].searchParams.get("or")).toBe(liveSeatFilterSent(seatReads[0]));
+    expect(seatReads[0].searchParams.get("is_live")).toBe("eq.true");
     expect(
       seatReads[0].searchParams.get("scope.programme.programme_terms.document_slug"),
     ).toBe("eq.roblox-programme-terms");

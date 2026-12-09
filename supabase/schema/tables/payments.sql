@@ -31,7 +31,7 @@ COMMENT ON COLUMN public.payments.seat_id IS 'The seat this payment paid for. Se
 -- Name: COLUMN payments.product_id; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.payments.product_id IS 'The product this payment paid for: the seat''s product at the moment it was paid, which a club switch can later move the seat away from. Set on every checkout (single_payment, subscription_invoice, reservation_duplicate) and every renewal. NULL only on a row written before this column whose product could not be recovered — a renewal whose seat had been deleted, or a bundle row carrying no product. ON DELETE RESTRICT: a product money was taken for is not deleted.';
+COMMENT ON COLUMN public.payments.product_id IS 'The product this payment paid for: the product of the seat it paid for, which a seat never leaves — a club switch ends the seat and starts another on the target product. Set on every checkout (single_payment, subscription_invoice, reservation_duplicate) and every renewal. NULL only on a row written before this column whose product could not be recovered — a renewal whose seat had been deleted, or a bundle row carrying no product. ON DELETE RESTRICT: a product money was taken for is not deleted.';
 
 
 --
