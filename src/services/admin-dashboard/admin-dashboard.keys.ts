@@ -13,7 +13,7 @@
  * and reaches the dashboard through its own next read instead.
  *
  * **Deliberately not in `admin-dashboard.queries.ts`,** for the same reason the
- * family-feed, participations and gedu-session factories are not in theirs: that
+ * family-feed, enrollments and gedu-session factories are not in theirs: that
  * file is `"use client"`, so a server component importing from it gets a client
  * reference rather than the object. The `/admin` route hydrates this cache entry
  * server-side and has to name the very key the hook reads.

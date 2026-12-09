@@ -666,11 +666,11 @@ function sceneBackedFacts(now: Date): {
   const attention: Record<string, number> = {};
   const siteNames: Record<string, string | null> = {};
   for (const [productId, scenario] of Object.entries(SCENE_BY_PRODUCT)) {
-    const { entries, feedRoster, site } = buildGroupWorkspaceFixture(
+    const { entries, feedMembers, site } = buildGroupWorkspaceFixture(
       now,
       scenario,
     );
-    attention[productId] = countEntriesNeedingAttention(entries, feedRoster);
+    attention[productId] = countEntriesNeedingAttention(entries, feedMembers);
     siteNames[productId] = site?.name ?? null;
   }
   return { attention, siteNames };

@@ -4,8 +4,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import {
   claimExpiredSeatOffers,
   mailClaimedSeatOfferExpiries,
-} from "@/services/participations/seat-offer-email.server";
-import { seatOfferSweepResponse } from "@/services/participations/seat-offer.contracts";
+} from "@/services/enrollments/seat-offer-email.server";
+import { seatOfferSweepResponse } from "@/services/enrollments/seat-offer.contracts";
 
 /**
  * POST /api/admin/seat-offers/sweep — tell staff about the offers that ran out.

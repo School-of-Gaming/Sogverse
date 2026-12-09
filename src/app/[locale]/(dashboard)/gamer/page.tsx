@@ -5,10 +5,10 @@ import { GamerDashboardShell } from "@/components/gamer/GamerDashboardShell";
 import { createClient, getUserWithProfile } from "@/lib/supabase/server";
 import { getServerTopicPrepReady } from "@/components/topic-prep/topic-prep-cookie.server";
 import {
-  ParticipationsService,
-  type MyUpcomingSessionRow,
+  EnrollmentsService,
+  type MyEnrollmentRow,
   type MyWaitlistRow,
-} from "@/services/participations/participations.service";
+} from "@/services/enrollments/enrollments.service";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("metadata.pages");
@@ -22,23 +22,23 @@ export async function generateMetadata(): Promise<Metadata> {
  * failure into one told a child they were signed up for nothing and then left
  * that on screen.
  */
-async function getInitialSessionRows(): Promise<MyUpcomingSessionRow[] | null> {
+async function getInitialSessionRows(): Promise<MyEnrollmentRow[] | null> {
   try {
     const supabase = await createClient();
-    const service = new ParticipationsService(supabase);
-    return await service.getMyUpcomingSessions("gamer");
+    const service = new EnrollmentsService(supabase);
+    return await service.getMyEnrollments("gamer");
   } catch {
     return null;
   }
 }
 
-/** The waitlisted rows, read-only for this audience: a child can see where they
+/** The waitlist entries, read-only for this audience: a child can see where they
  *  are in a queue and cannot leave it. Same prefetch shape and the same
  *  `null`-on-failure fallback as the sessions read above. */
 async function getInitialWaitlistRows(): Promise<MyWaitlistRow[] | null> {
   try {
     const supabase = await createClient();
-    const service = new ParticipationsService(supabase);
+    const service = new EnrollmentsService(supabase);
     return await service.getMyWaitlistEntries("gamer");
   } catch {
     return null;
@@ -50,8 +50,8 @@ async function getInitialWaitlistRows(): Promise<MyWaitlistRow[] | null> {
  *
  * Two reads instead of four: a child has no family to enumerate (their own page
  * has exactly one person on it) and no billing to resolve. Both reads pass
- * `audience: "gamer"`, so RLS keys them off `gamer_id` and this account sees its
- * own enrollments rather than every participation its parent has paid for
+ * `audience: "gamer"`, so the reads key off the participant and this account
+ * sees its own enrollments rather than every seat its parent has paid for
  * across siblings.
  *
  * The third thing it resolves is the child's own **identity**, and the two

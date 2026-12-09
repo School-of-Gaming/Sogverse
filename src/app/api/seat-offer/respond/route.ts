@@ -9,9 +9,9 @@ import { resolveSeatOfferDeadEnd } from "@/lib/seat-offer.server";
 import {
   emailedSeatOfferRespondResponse,
   seatOfferRespondBody,
-} from "@/services/participations/seat-offer.contracts";
-import { settleSeatOfferAnswer } from "@/services/participations/seat-offer-answer.server";
-import { notifyExpiredSeatOffers } from "@/services/participations/seat-offer-email.server";
+} from "@/services/enrollments/seat-offer.contracts";
+import { settleSeatOfferAnswer } from "@/services/enrollments/seat-offer-answer.server";
+import { notifyExpiredSeatOffers } from "@/services/enrollments/seat-offer-email.server";
 
 /**
  * POST /api/seat-offer/respond — a family answering a seat offer from the link
@@ -27,7 +27,7 @@ import { notifyExpiredSeatOffers } from "@/services/participations/seat-offer-em
  * **The signature is the line, and the disclosure sits on one side of it.** A
  * token we cannot read is answered `invalid` and told nothing else, which is
  * what stops this endpoint from confirming to an unauthenticated prober that
- * any given participation id exists. A token whose HMAC checks out is one we
+ * any given waitlist entry id exists. A token whose HMAC checks out is one we
  * minted for one exact offer, so its holder may be told that offer is over:
  * every consumed shape — accepted, promoted, declined, withdrawn, superseded —
  * comes back as the single `used`, which says the link is spent without
@@ -43,7 +43,7 @@ import { notifyExpiredSeatOffers } from "@/services/participations/seat-offer-em
 export const POST = defineRoute({
   posture: "public",
   reason:
-    "the signed token in the body IS the authorization, and the reader has no usable session: a parent opens this from their inbox on the family tablet, where they are as likely to be signed in as their own child as signed in as themselves. The token names one participation and one exact offer instant, both HMAC'd, and the RPC behind it compares that instant against the row before writing — so possession of the link authorizes exactly one answer to exactly one offer, and nothing else. Every unrecognised token gets one generic answer, so the route confirms nothing about which ids exist",
+    "the signed token in the body IS the authorization, and the reader has no usable session: a parent opens this from their inbox on the family tablet, where they are as likely to be signed in as their own child as signed in as themselves. The token names one waitlist entry and one exact offer instant, both HMAC'd, and the RPC behind it compares that instant against the row before writing — so possession of the link authorizes exactly one answer to exactly one offer, and nothing else. Every unrecognised token gets one generic answer, so the route confirms nothing about which ids exist",
   body: seatOfferRespondBody,
   response: emailedSeatOfferRespondResponse,
 
@@ -65,7 +65,7 @@ export const POST = defineRoute({
     // deletes the row. Only the claim is short-circuited, and only for the one
     // direction the window actually governs.
     //
-    // Scoped to the participation the TOKEN names, and that is the whole of
+    // Scoped to the waitlist entry the TOKEN names, and that is the whole of
     // what this credential authorizes: the signature never expires, so a link
     // leaked out of an old inbox is a permanent trigger, and an unscoped claim
     // would let it write across the platform and fan staff mail out about
@@ -75,7 +75,7 @@ export const POST = defineRoute({
         notifyExpiredSeatOffers({
           client: admin,
           request,
-          participationId: claims.participationId,
+          waitlistEntryId: claims.waitlistEntryId,
         }),
       );
       return { outcome: "expired" as const };
@@ -88,7 +88,7 @@ export const POST = defineRoute({
     const sentAt = new Date(claims.sentAtMs).toISOString();
 
     const { data, error } = await admin.rpc("respond_seat_offer", {
-      p_participation_id: claims.participationId,
+      p_waitlist_entry_id: claims.waitlistEntryId,
       p_offer_sent_at: sentAt,
       p_accept: body.accept,
     });
@@ -100,7 +100,7 @@ export const POST = defineRoute({
       client: admin,
       request,
       data,
-      participationId: claims.participationId,
+      waitlistEntryId: claims.waitlistEntryId,
       sentAt,
     });
     if (settled) return { outcome: settled };

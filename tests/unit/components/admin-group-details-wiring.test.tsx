@@ -60,8 +60,8 @@ vi.mock("@/components/ui/rich-text-editor", () =>
  * that body takes**:
  *
  *  1. **The roster and its flair come from the group *feed*, not from the admin
- *     session record.** The record's roster is deliberately thin (an id and a
- *     first name, enough to key an attendance mark by) and carries no marks at
+ *     session record.** The record's placements are deliberately thin (an id and a
+ *     first name and a period, enough to place a register by) and carry no marks at
  *     all, so a shell that built the rail from it would ship a page with no
  *     badge, no note and no error. Every fixture here therefore puts the marks
  *     on the feed and nothing on the record, which is the only arrangement that
@@ -307,7 +307,7 @@ function feedMember(
   participantId: string,
   firstName: string,
   flair: {
-    group_joined_at?: string;
+    placed_at?: string;
     note?: string | null;
     note_updated_by_first_name?: string | null;
     creations?: GeduGroupFeed["roster"][number]["creations"];
@@ -316,7 +316,7 @@ function feedMember(
   return {
     participant_id: participantId,
     first_name: firstName,
-    signed_up_at: "2025-09-01T00:00:00.000Z",
+    seat_started_at: "2025-09-01T00:00:00.000Z",
     birth_year: 2015,
     birth_month: 5,
     gender: "girl",
@@ -326,7 +326,7 @@ function feedMember(
     roblox_user_id: null,
     parent_email: `${firstName.toLowerCase()}.parent@example.com`,
     participant_email: null,
-    group_joined_at: flair.group_joined_at ?? "2025-09-01T00:00:00.000Z",
+    placed_at: flair.placed_at ?? "2025-09-01T00:00:00.000Z",
     note: flair.note ?? null,
     note_updated_by_first_name: flair.note_updated_by_first_name ?? null,
     // `[]` is what the RPC emits for a member with none — a list has a real
@@ -337,10 +337,26 @@ function feedMember(
 }
 
 /**
+ * The group's placement periods — the three members, each placed since the
+ * product began and still placed. Both documents carry them; neither carries a
+ * mark.
+ */
+const PLACEMENTS = [
+  { participant_id: IDS.siiri, first_name: "Siiri" },
+  { participant_id: IDS.oskar, first_name: "Oskar" },
+  { participant_id: IDS.emil, first_name: "Emil" },
+].map((member) => ({
+  ...member,
+  started_at: "2025-09-01T00:00:00.000Z",
+  ended_at: null,
+}));
+
+/**
  * The admin session record.
  *
- * Its roster carries **no** marks and could not: the shape is an id and a first
- * name. That is what makes every assertion below a claim about the feed.
+ * Its placements carry **no** marks and could not: the shape is an id, a first
+ * name and a period. That is what makes every assertion below a claim about the
+ * feed.
  */
 function adminSessions(): AdminProductSessions {
   return {
@@ -368,11 +384,7 @@ function adminSessions(): AdminProductSessions {
         created_at: "2025-09-01T00:00:00.000Z",
         public_note: null,
         gedu_note: null,
-        roster: [
-          { participant_id: IDS.siiri, first_name: "Siiri" },
-          { participant_id: IDS.oskar, first_name: "Oskar" },
-          { participant_id: IDS.emil, first_name: "Emil" },
-        ],
+        placements: PLACEMENTS,
         sessions: recordedDates.value.map((date) => storedRow(date)),
         // The staffing derivation's two inputs. Empty: this suite is about the
         // admin shell's wiring, not about who is running the sessions.
@@ -387,7 +399,7 @@ function adminSessions(): AdminProductSessions {
         created_at: "2025-09-02T00:00:00.000Z",
         public_note: null,
         gedu_note: null,
-        roster: [],
+        placements: [],
         sessions: [],
         // The staffing derivation's two inputs. Empty: this suite is about the
         // admin shell's wiring, not about who is running the sessions.
@@ -427,14 +439,15 @@ function groupFeed(productType: ProductType): GeduGroupFeed {
     site: null,
     roster: [
       feedMember(IDS.siiri, "Siiri", {
-        group_joined_at: JOINED_RECENTLY,
+        placed_at: JOINED_RECENTLY,
         note: STORED_NOTE,
         note_updated_by_first_name: "Sanna",
       }),
       // A creation and no note — the other half of the "lit by either" claim.
       feedMember(IDS.oskar, "Oskar", { creations: [STORED_CREATION] }),
-      feedMember(IDS.emil, "Emil", { group_joined_at: JOINED_RECENTLY }),
+      feedMember(IDS.emil, "Emil", { placed_at: JOINED_RECENTLY }),
     ],
+    placements: PLACEMENTS,
     sessions: [],
     gedus: [],
     substitutions: [],
@@ -518,7 +531,7 @@ function groupsSnapshot(): ProductGroupsSnapshot {
         created_at: "2025-09-01T00:00:00.000Z",
         gedus: [],
         trainees: [],
-        participations: [],
+        members: [],
       },
     ],
     unassigned: [],

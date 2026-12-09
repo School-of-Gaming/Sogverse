@@ -106,18 +106,18 @@ BEGIN
   WHERE p.id = v_product_id
     AND p.delivery_mode <> 'online';
 
-  -- The current roster, keyed by participant_id like the gedu document's.
-  -- An age rather than a birth year and month, no contact address of any kind, and
-  -- whether a staff note exists rather than what it says. `creations` is
-  -- always empty: a gamer sees only their own.
+  -- The roster of the group now (group_members_now), keyed by participant_id
+  -- like the gedu document's. An age rather than a birth year and month, no
+  -- contact address of any kind, and whether a staff note exists rather than
+  -- what it says. `creations` is always empty: a gamer sees only their own.
   SELECT COALESCE(jsonb_agg(entry ORDER BY entry->>'first_name'), '[]'::jsonb)
     INTO v_roster
     FROM (
       SELECT jsonb_build_object(
-        'participant_id',     part.participant_id,
+        'participant_id',     m.participant_id,
         'first_name',         gmp.first_name,
-        'signed_up_at',       part.signed_up_at,
-        'group_joined_at',    part.group_joined_at,
+        'seat_started_at',    m.seat_started_at,
+        'placed_at',          m.placed_at,
         'age', CASE WHEN gprof.birth_year IS NOT NULL THEN
                  EXTRACT(YEAR FROM age(v_today::timestamp,
                                        make_date(gprof.birth_year, gprof.birth_month, 1)::timestamp))::integer
@@ -131,16 +131,14 @@ BEGIN
         'has_note',           (gn.participant_id IS NOT NULL),
         'creations',          '[]'::jsonb
       ) AS entry
-        FROM public.participations part
-        JOIN public.profiles gmp                ON gmp.id        = part.participant_id
-        LEFT JOIN public.gamer_profiles gprof   ON gprof.user_id = part.participant_id
-        LEFT JOIN public.minecraft_accounts mca ON mca.user_id   = part.participant_id
-        LEFT JOIN public.roblox_accounts rba    ON rba.user_id   = part.participant_id
+        FROM public.group_members_now(p_group_id) m
+        JOIN public.profiles gmp                ON gmp.id        = m.participant_id
+        LEFT JOIN public.gamer_profiles gprof   ON gprof.user_id = m.participant_id
+        LEFT JOIN public.minecraft_accounts mca ON mca.user_id   = m.participant_id
+        LEFT JOIN public.roblox_accounts rba    ON rba.user_id   = m.participant_id
         LEFT JOIN public.gamer_group_notes gn
-               ON gn.group_id       = part.group_id
-              AND gn.participant_id = part.participant_id
-       WHERE part.group_id = p_group_id
-         AND part.status   = 'active'::public.participation_status
+               ON gn.group_id       = p_group_id
+              AND gn.participant_id = m.participant_id
     ) AS roster_rows;
 
   -- Every stored session the group's families are shown, newest first: the
@@ -257,7 +255,7 @@ $$;
 -- Name: FUNCTION get_trainee_group_feed(p_group_id uuid); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.get_trainee_group_feed(p_group_id uuid) IS 'The trainee''s group workspace: the same document get_gedu_group_feed serves, with everything a trainee may not see ABSENT from the wire rather than blanked, so the same page body renders it. A trainee sees what a gamer on the group sees, plus the material link and the roster. Guard-first on assert_role (an admin or a gedu), then gedu_trains_group as a second 42501; an admin passes outright, to preview the trainee''s view. Carries: the product shell with material_url; the group''s public note (never gedu_note); the site''s name, address and public note (never gedu_note); a roster row per active seat with participant_id, first_name, signed_up_at, group_joined_at, an integer `age` (never the birth year or month), gender, both game identities, `has_note` (whether a staff note exists, never its text or editor) and `creations` always []; no parent_email or participant_email. Every stored session a family is shown — a record kept under a cancellation does not travel — with report, report_emailed_at, updated_by and updated_by_first_name, images, and `attendance` always {}; never gedu_note, created_at, created_by or updated_at. `gedus` as get_gedu_group_feed carries them — every assignment period, ended ones included, as {id, first_name, role, started_at, ended_at}; `substitutions` always []; `cancellations` in session_cancellation_document''s shape with the admin-only detail null, none on a holiday date; `trainees` as {id, first_name}; `planned_sessions`, `holiday_breaks` and `final_session_date` as get_gedu_group_feed carries them. Photo-consent answers are not on it and the trainee cannot read them elsewhere: their read policy asks gedu_teaches_gamer, which has no trainee arm.';
+COMMENT ON FUNCTION public.get_trainee_group_feed(p_group_id uuid) IS 'The trainee''s group workspace: the same document get_gedu_group_feed serves, with everything a trainee may not see ABSENT from the wire rather than blanked, so the same page body renders it. A trainee sees what a gamer on the group sees, plus the material link and the roster. Guard-first on assert_role (an admin or a gedu), then gedu_trains_group as a second 42501; an admin passes outright, to preview the trainee''s view. Carries: the product shell with material_url; the group''s public note (never gedu_note); the site''s name, address and public note (never gedu_note); a roster row per member of the group now (group_members_now) with participant_id, first_name, seat_started_at, placed_at, an integer `age` (never the birth year or month), gender, both game identities, `has_note` (whether a staff note exists, never its text or editor) and `creations` always []; no parent_email or participant_email. Every stored session a family is shown — a record kept under a cancellation does not travel — with report, report_emailed_at, updated_by and updated_by_first_name, images, and `attendance` always {}; never gedu_note, created_at, created_by or updated_at. `gedus` as get_gedu_group_feed carries them — every assignment period, ended ones included, as {id, first_name, role, started_at, ended_at}; `substitutions` always []; `cancellations` in session_cancellation_document''s shape with the admin-only detail null, none on a holiday date; `trainees` as {id, first_name}; `planned_sessions`, `holiday_breaks` and `final_session_date` as get_gedu_group_feed carries them. Photo-consent answers are not on it and the trainee cannot read them elsewhere: their read policy asks gedu_teaches_gamer, which has no trainee arm.';
 
 
 --

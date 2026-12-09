@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { confirmBookingRpcResult } from "@/services/participations/participations.contracts";
+import { confirmBookingRpcResult } from "@/services/enrollments/enrollments.contracts";
 import { TEST_CREDENTIALS, TEST_IDS } from "./constants";
 import {
   createAdminTestClient,
@@ -9,7 +9,7 @@ import {
 import {
   createTestProduct,
   deleteTestProducts,
-  eraseParticipations,
+  eraseEnrollments,
   payForBooking,
 } from "./product-helpers";
 
@@ -22,7 +22,8 @@ describe("payments stand on their own", () => {
   const admin = createAdminTestClient();
   const RUN = crypto.randomUUID().slice(0, 8);
   let productId = "";
-  let participationId = "";
+  let seatId = "";
+  let enrollmentId = "";
   const paymentIds: string[] = [];
   const eventIds: string[] = [];
 
@@ -36,10 +37,15 @@ describe("payments stand on their own", () => {
       `cs_payments_${RUN}`,
     );
     const confirmed = confirmBookingRpcResult.parse(paid.data);
-    if (confirmed.kind !== "settled" || confirmed.participation_id === null) {
+    if (
+      confirmed.kind !== "settled" ||
+      confirmed.seat_id === null ||
+      confirmed.enrollment_id === null
+    ) {
       throw new Error("the fixture seat was not created");
     }
-    participationId = confirmed.participation_id;
+    seatId = confirmed.seat_id;
+    enrollmentId = confirmed.enrollment_id;
   });
 
   afterAll(async () => {
@@ -63,7 +69,7 @@ describe("payments stand on their own", () => {
         amount_cents: 4900,
         currency: "eur",
         purpose: "subscription_invoice",
-        participation_id: participationId,
+        seat_id: seatId,
         product_id: productId,
         stripe_event_id: `evt_payments_${RUN}_${paymentIds.length}`,
       })
@@ -77,7 +83,7 @@ describe("payments stand on their own", () => {
   it("refuses deleting a product money was taken for", async () => {
     await insertPayment();
     // Its seat erased first, so only the payment stands in the way.
-    await eraseParticipations(admin, (q) => q.eq("id", participationId));
+    await eraseEnrollments(admin, (q) => q.eq("id", enrollmentId));
 
     const deleted = await admin.from("products").delete().eq("id", productId);
     expect(deleted.error?.code).toBe("23503");
@@ -87,11 +93,11 @@ describe("payments stand on their own", () => {
     // The seat was erased above; the payment is the accounting record.
     const { data, error } = await admin
       .from("payments")
-      .select("participation_id, product_id, amount_cents")
+      .select("seat_id, product_id, amount_cents")
       .in("id", paymentIds);
     expect(error).toBeNull();
     expect(data).toEqual([
-      { participation_id: null, product_id: productId, amount_cents: 4900 },
+      { seat_id: null, product_id: productId, amount_cents: 4900 },
     ]);
 
     // Cleared here so afterAll's product delete is not refused.

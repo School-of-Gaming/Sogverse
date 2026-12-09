@@ -198,7 +198,8 @@ describe("a parent's card for their child's seat, mid-session", () => {
 
   function enrollment(voiceRoom: ProductVoiceRoom): FamilyEnrollmentSummary {
     return {
-      participationId: "e0b5b0c3-7c8f-4b3e-9a11-5f2c6d7e8a90",
+      id: "e0b5b0c3-7c8f-4b3e-9a11-5f2c6d7e8a90",
+      liveSeatId: "7c4d1e9a-2f3b-4a6c-8d5e-0b9f1a2c3d4e",
       productName: "Minecraft Club",
       productType: "consumer_club",
       topic: "minecraft_java",

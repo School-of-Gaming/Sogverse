@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { membersPlacedAt } from "../../mocks/session-feed-members";
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import enGedu from "@/../messages/en/gedu.json";
@@ -75,8 +76,8 @@ const copy = messages.gedu.sessionFeed;
 const FOUNDED = new Date("2020-01-01T00:00:00.000Z");
 
 const ROSTER: readonly SessionFeedGamer[] = [
-  { id: "0d5f9c2b-0a1c-4a2e-9d5c-1f0a5a7e2b31", firstName: "Aino", inGroupSince: FOUNDED },
-  { id: "9a2b1c4d-3e5f-4a6b-8c7d-2e1f0a3b4c5d", firstName: "Elias", inGroupSince: FOUNDED },
+  { id: "0d5f9c2b-0a1c-4a2e-9d5c-1f0a5a7e2b31", firstName: "Aino" },
+  { id: "9a2b1c4d-3e5f-4a6b-8c7d-2e1f0a3b4c5d", firstName: "Elias" },
 ];
 
 /** Monday 16 March 2026, a 90-minute Helsinki club. */
@@ -200,7 +201,7 @@ function Feed({
           <SessionFeed
             entries={entries}
             now={NOW}
-            roster={ROSTER}
+            members={membersPlacedAt(ROSTER, FOUNDED)}
             sourceTimeZone="Europe/Helsinki"
             editingEntryId={editingEntryId}
             onEditEntry={setEditingEntryId}

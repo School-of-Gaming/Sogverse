@@ -15,7 +15,7 @@ import { parseJsonResponse } from "@/lib/api/json-response";
 import {
   emailedSeatOfferRespondResponse,
   type EmailedSeatOfferRespondResponse,
-} from "@/services/participations/seat-offer.contracts";
+} from "@/services/enrollments/seat-offer.contracts";
 
 /** What answering did — the wire's own word for it. */
 type Outcome = EmailedSeatOfferRespondResponse["outcome"];

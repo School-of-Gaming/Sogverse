@@ -38,8 +38,8 @@ import type { GamerCreation } from "@/types";
  */
 export interface RosterFlairSource {
   participant_id: string;
-  /** When this seat entered THIS group. */
-  group_joined_at: string;
+  /** When the member's open placement in THIS group began. */
+  placed_at: string;
   note: string | null;
   note_updated_by_first_name: string | null;
   /**
@@ -68,7 +68,7 @@ export function deriveRosterFlairMaps(
 
   for (const member of roster) {
     if (drawsNewcomerBadge) {
-      newcomers[member.participant_id] = member.group_joined_at;
+      newcomers[member.participant_id] = member.placed_at;
     }
     if (member.note !== null) {
       notes[member.participant_id] = member.note;

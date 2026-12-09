@@ -44,13 +44,13 @@ type ReportedProduct = Parameters<typeof gtmEcommerce>[0] &
 export function PurchaseAdReport({
   checkoutSessionId,
   bookingId,
-  participationId,
+  seatId,
   currency,
   product,
 }: {
   checkoutSessionId: string;
   bookingId: string;
-  participationId: string;
+  seatId: string;
   currency: SupportedCurrency;
   product: ReportedProduct;
 }) {
@@ -84,14 +84,14 @@ export function PurchaseAdReport({
       }
       push({
         event: GTM_EVENTS.enrolment,
-        event_id: participationId,
+        event_id: seatId,
         page_path: pagePath,
         outcome: "enrolled",
         ecommerce: gtmEcommerce(product, { priced: true, currency }),
         advertised,
       });
     });
-  }, [isOpen, push, checkoutSessionId, bookingId, participationId, currency, product]);
+  }, [isOpen, push, checkoutSessionId, bookingId, seatId, currency, product]);
 
   return null;
 }

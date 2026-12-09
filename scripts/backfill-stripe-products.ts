@@ -39,7 +39,7 @@
  *
  * `src/lib/stripe/client.ts` is `server-only` and binds its key at import, so
  * it cannot be imported here and cannot be pointed at a second account anyway.
- * The reconcile in `src/lib/stripe/participation-prices.ts` is likewise
+ * The reconcile in `src/lib/stripe/product-prices.ts` is likewise
  * unreachable, so the desired-shape and diff logic below deliberately mirrors
  * it — semantics included: names resolve at the default locale, a null date is
  * an absent metadata key, an absent key is written as `""`, and nothing that
@@ -130,7 +130,7 @@ function requireEnv(name: string): string {
 }
 
 // ---------------------------------------------------------------------------
-// Desired shape — mirrors the reconcile in src/lib/stripe/participation-prices.ts
+// Desired shape — mirrors the reconcile in src/lib/stripe/product-prices.ts
 // ---------------------------------------------------------------------------
 
 /** The Stripe Product metadata keys the app owns, and therefore all this may rewrite. */

@@ -12,17 +12,18 @@ for a month.
 
 ## A seat is a span of time
 
-Each seat held now or once is a span from the later of its sign-up and its product's first
+Each seat held now or once is a span from the later of its start and its product's first
 day to whichever comes first: its end, or the end of its product's run, both days read in
 the product's zone. **A seat is not held before its product begins**: a camp booked months
 ahead is not held, taught or staffed until it runs, so no figure counts it before then, and
 a seat that ended before its product began was never held at all. **A seat on a product
-whose run is over is not held either**, though its status stays active: camps, events and
-municipality terms keep their seats active after the last day, and counting them would
-make every family that ever bought a camp a paying family. A seat promoted from the
-waitlist is dated from its sign-up, the only booking a seat records. The figures about
+whose run is over is not held either**, though nothing ends it: camps, events and
+municipality terms keep their seats open after the last day, and counting them would
+make every family that ever bought a camp a paying family. A club switch or a move ends
+one seat and starts another, so a family keeps holding a seat across it. The figures about
 when a family committed (engaged in first week, and first seats by month) take the
-booking, not the span's start. Every figure "now"
+seat's own start, not the span's start; a seat promoted from the waitlist starts at its
+promotion, and the line it waited in is gone. Every figure "now"
 and "at the end of last month" asks which spans cover that instant, so the comparison costs
 nothing; what it cannot see is a change that leaves no timestamp (below).
 
@@ -48,8 +49,8 @@ nothing; what it cannot see is a change that leaves no timestamp (below).
 - **Engaged in first week**: of the parent accounts created 37 to 7 days ago, so each has
   had its whole week, how many booked any seat (held now or ended, any product, any
   participant) or joined a waitlist within 7 days of creation. A seat counts from its
-  booking, a place from its row's `signed_up_at` (the line position, `waitlisted_at`,
-  moves); a place since left is deleted, so it is not seen. Last month's figure is the
+  start, a place from when it joined the line; a place since left is deleted, so it is
+  not seen. Last month's figure is the
   same window measured at its end. Every parent account counts, one still owing its
   registration too.
 - **Families by engagement**: every parent account in exactly one slice, the first it
@@ -82,10 +83,9 @@ nothing; what it cannot see is a change that leaves no timestamp (below).
     counts only once something is recorded for it, never on a cancelled or holiday date, and
     a session no gedu is paid for (nobody was assigned to its group when it started) is left
     out rather than counted as gamers with nobody in front of them.
-  - *A gamer seated*: a gamer's seat (never a parent's own) in that group, held at any moment
-    of the session's product-local day. A seat is in its group from the moment it joined
-    it; a move between groups keeps only the latest, so a gamer who moved counts in their
-    present group from the day they moved, and in the earlier one not at all.
+  - *A gamer seated*: a gamer's seat (never a parent's own) placed in that group, while the
+    seat is held, at any moment of the session's product-local day. Placements are periods,
+    so a gamer who moved counts in each group on the days they were placed in it.
   - Months before the first one with a session in the window are absent; a later month with
     none has no ratio.
   - The figure over the line is the last complete month's point, never a second "now" rule:

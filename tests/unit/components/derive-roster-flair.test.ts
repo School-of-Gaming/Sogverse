@@ -45,7 +45,7 @@ function member(
 ): RosterFlairSource {
   return {
     participant_id: participantId,
-    group_joined_at: JOINED_LONG_AGO,
+    placed_at: JOINED_LONG_AGO,
     note: null,
     note_updated_by_first_name: null,
     // Never null on the wire: a list has a real empty value where a note does
@@ -67,7 +67,7 @@ const TOWER = {
 
 const ROSTER: readonly RosterFlairSource[] = [
   member(IDS.siiri, {
-    group_joined_at: JOINED_RECENTLY,
+    placed_at: JOINED_RECENTLY,
     note: STORED_NOTE,
     note_updated_by_first_name: "Sanna",
   }),
@@ -75,7 +75,7 @@ const ROSTER: readonly RosterFlairSource[] = [
   // carrying a note, because the row's marker is lit by either and a roster
   // where the same people had both could never show that.
   member(IDS.oskar, { creations: [CASTLE, TOWER] }),
-  member(IDS.emil, { group_joined_at: JOINED_RECENTLY }),
+  member(IDS.emil, { placed_at: JOINED_RECENTLY }),
 ];
 
 describe("deriveRosterFlairMaps — the clubs-only badge gate", () => {

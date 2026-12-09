@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { z } from "zod";
 import type { Database } from "@/types/database.types";
 import { adminProductSessions } from "@/services/admin-sessions/admin-sessions.contracts";
 import {
@@ -19,8 +20,10 @@ import {
   createTestProduct,
   everyWeekday,
   deleteTestProducts,
+  seatFixture,
 } from "./product-helpers";
 import { seedAssignments } from "./assignment-helpers";
+import { placementPeriod } from "./seat-rpc-results";
 
 /**
  * The admin session surface: one product-keyed read of its own, and the
@@ -170,22 +173,20 @@ describe("admin product sessions", () => {
     // Deliberately NO gedu_group_assignments row for anybody. Every admin pass
     // below is therefore a pass by role: if the assignment half were still
     // being asked, none of these calls could succeed.
-    await admin.from("participations").insert([
-      {
-        product_id: PRODUCT,
-        group_id: GROUP_A,
-        participant_id: TEST_IDS.GAMER,
-        customer_id: TEST_IDS.CUSTOMER,
-        status: "active",
-      },
-      {
-        product_id: DECOY_PRODUCT,
-        group_id: DECOY_GROUP,
-        participant_id: TEST_IDS.GAMER_2,
-        customer_id: TEST_IDS.CUSTOMER,
-        status: "active",
-      },
-    ]);
+    // Placed a month back, so yesterday's session has GAMER on its register.
+    await seatFixture(admin, {
+      productId: PRODUCT,
+      groupId: GROUP_A,
+      participantId: TEST_IDS.GAMER,
+      customerId: TEST_IDS.CUSTOMER,
+      startedAt: `${utcDayOffset(DB_NOW, -30)}T00:00:00.000Z`,
+    });
+    await seatFixture(admin, {
+      productId: DECOY_PRODUCT,
+      groupId: DECOY_GROUP,
+      participantId: TEST_IDS.GAMER_2,
+      customerId: TEST_IDS.CUSTOMER,
+    });
   });
 
   afterAll(async () => {
@@ -322,17 +323,32 @@ describe("admin product sessions", () => {
       expect(adminProductSessions.parse(data).site).toBeNull();
     });
 
-    it("carries each group's register roster", async () => {
-      const document = await readDocument();
+    it("carries each group's placement periods, the register's input", async () => {
+      const { data, error } = await adminAuth.rpc("get_admin_product_sessions", {
+        p_product_id: PRODUCT,
+      });
+      expect(error).toBeNull();
+      const document = z
+        .object({
+          groups: z.array(
+            z.object({ id: z.string(), placements: z.array(placementPeriod) }),
+          ),
+        })
+        .parse(data);
       const groupA = document.groups.find((group) => group.id === GROUP_A);
 
-      expect(groupA?.roster).toEqual([
-        expect.objectContaining({ participant_id: TEST_IDS.GAMER }),
+      expect(groupA?.placements).toEqual([
+        expect.objectContaining({
+          participant_id: TEST_IDS.GAMER,
+          first_name: expect.any(String),
+          started_at: expect.any(String),
+          ended_at: null,
+        }),
       ]);
       // Group B has nobody in it, which is a real state and must come back as
       // an empty list rather than as a missing key.
       expect(
-        document.groups.find((group) => group.id === GROUP_B)?.roster,
+        document.groups.find((group) => group.id === GROUP_B)?.placements,
       ).toEqual([]);
     });
 
@@ -634,7 +650,7 @@ describe("admin product sessions", () => {
   // -------------------------------------------------------------------------
 
   describe("the rules an admin is still bound by", () => {
-    it("refuses an admin a mark aimed at somebody not on the roster", async () => {
+    it("refuses an admin a mark aimed at somebody not on the session's register", async () => {
       // GAMER_2 holds a seat on the DECOY product, so they exist and are
       // enrolled somewhere — which is what makes this the target check rather
       // than a missing-row lookup.

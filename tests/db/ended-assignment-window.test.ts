@@ -14,7 +14,7 @@ import {
   utcDayOffset,
 } from "./helpers";
 import { TEST_IDS, TEST_CREDENTIALS } from "./constants";
-import { createTestProduct, deleteTestProducts } from "./product-helpers";
+import { createTestProduct, deleteTestProducts, seatFixture } from "./product-helpers";
 import { seedAssignment, seedAssignments } from "./assignment-helpers";
 
 /**
@@ -35,7 +35,7 @@ import { seedAssignment, seedAssignments } from "./assignment-helpers";
 const PRODUCT = "00000000-0000-0000-0000-000000000af0";
 const GROUP = "00000000-0000-0000-0000-000000000af1";
 const GROUP_2 = "00000000-0000-0000-0000-000000000af2";
-const PARTICIPATION = "00000000-0000-0000-0000-000000000af3";
+const SEAT = "00000000-0000-0000-0000-000000000af3";
 const GROUPS = [GROUP, GROUP_2];
 
 const GEDU = TEST_IDS.GEDU;
@@ -97,22 +97,15 @@ describe("an ended assignment keeps a substitute's window", () => {
     ]);
     expect(groups.error).toBeNull();
 
-    const seat = await admin.from("participations").insert({
-      id: PARTICIPATION,
-      product_id: PRODUCT,
-      group_id: GROUP,
-      participant_id: TEST_IDS.GAMER,
-      customer_id: TEST_IDS.CUSTOMER,
-      status: "active",
+    // Placed from the start, so every session has them on its register.
+    await seatFixture(admin, {
+      id: SEAT,
+      productId: PRODUCT,
+      groupId: GROUP,
+      participantId: TEST_IDS.GAMER,
+      customerId: TEST_IDS.CUSTOMER,
+      startedAt: `${utcDayOffset(DB_NOW, -30)}T00:00:00.000Z`,
     });
-    expect(seat.error).toBeNull();
-    // Joined at the start, so every session expected them. An UPDATE that
-    // does not name group_id leaves the join-stamping trigger silent.
-    const joined = await admin
-      .from("participations")
-      .update({ group_joined_at: `${utcDayOffset(DB_NOW, -30)}T00:00:00.000Z` })
-      .eq("id", PARTICIPATION);
-    expect(joined.error).toBeNull();
   });
 
   afterAll(async () => {

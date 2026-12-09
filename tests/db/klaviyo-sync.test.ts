@@ -14,11 +14,23 @@ import {
   createAuthenticatedClient,
   createTestAccount,
   dbInterval,
-  dbNow,
   uniqueSuffix,
 } from "./helpers";
 import { SEED, TEST_CREDENTIALS, TEST_IDS } from "./constants";
-import { createTestProduct, deleteTestProducts, eraseParticipations } from "./product-helpers";
+import {
+  createTestProduct,
+  deleteTestProducts,
+  eraseEnrollments,
+  seatFixture,
+  waitlistEntryFixture,
+} from "./product-helpers";
+import {
+  bookedSeat,
+  demoted as demotedAnswer,
+  joinedLine,
+  movedSeat,
+  promoted as promotedAnswer,
+} from "./seat-rpc-results";
 
 /**
  * Parents announce their changes to Klaviyo: the triggers that file a parent in
@@ -170,23 +182,39 @@ describe("the Klaviyo sync", () => {
     return data ?? [];
   }
 
+  /** A seat the seeded gamer holds now on a product; answers the seat's id. */
   async function seat(
     productId: string,
-    status: "active" | "waitlisted",
+    options: { groupId?: string; startedAt?: string; participantId?: string } = {},
   ): Promise<string> {
-    const { data, error } = await admin
-      .from("participations")
-      .insert({
-        product_id: productId,
-        participant_id: TEST_IDS.GAMER,
-        customer_id: TEST_IDS.CUSTOMER,
-        status,
-        ...(status === "waitlisted" ? { waitlisted_at: (await dbNow()).toISOString() } : {}),
-      })
-      .select("id")
-      .single();
+    const { seatId } = await seatFixture(admin, {
+      productId,
+      participantId: options.participantId ?? TEST_IDS.GAMER,
+      customerId: TEST_IDS.CUSTOMER,
+      groupId: options.groupId ?? null,
+      startedAt: options.startedAt,
+    });
+    return seatId;
+  }
+
+  /** The seeded gamer's place in a product's waitlist; answers the entry's id. */
+  async function waitlist(productId: string): Promise<string> {
+    return waitlistEntryFixture(admin, {
+      productId,
+      participantId: TEST_IDS.GAMER,
+      customerId: TEST_IDS.CUSTOMER,
+    });
+  }
+
+  /** Erases the enrollments the named seats are periods of, seats and all. */
+  async function eraseSeats(seatIds: string[]) {
+    const { data, error } = await admin.from("seats").select("enrollment_id").in("id", seatIds);
     expect(error).toBeNull();
-    return data?.id ?? "";
+    await eraseEnrollments(admin, (q) => q.in("id", (data ?? []).map((row) => row.enrollment_id)));
+  }
+
+  async function deleteEntries(entryIds: string[]) {
+    expect((await admin.from("waitlist_entries").delete().in("id", entryIds)).error).toBeNull();
   }
 
   beforeAll(async () => {
@@ -330,7 +358,7 @@ describe("the Klaviyo sync", () => {
     });
 
     it("files every parent with a seat in a product whose name, topic or billing change", async () => {
-      const participationId = await seat(CLUB, "active");
+      const sourceId = await seat(CLUB);
       await clearProfiles([TEST_IDS.CUSTOMER]);
 
       await admin.from("product_translations").update({ name: "Klaviyo Club II" }).eq("product_id", CLUB).eq("locale", "en");
@@ -341,13 +369,13 @@ describe("the Klaviyo sync", () => {
       expect((await profileRow(TEST_IDS.CUSTOMER))?.seq).toBe(3);
       await admin.from("products").update({ billing_mode: "paid" }).eq("id", CLUB);
 
-      await eraseParticipations(admin, (q) => q.eq("id", participationId));
+      await eraseSeats([sourceId]);
       expect((await profileRow(TEST_IDS.CUSTOMER))?.seq).toBe(5);
     });
 
     it("files every parent with a seat in a product whose language or location's name changes", async () => {
-      const clubSeat = await seat(CLUB, "active");
-      const muniSeat = await seat(MUNI, "active");
+      const clubSeat = await seat(CLUB);
+      const muniSeat = await seat(MUNI);
       await clearProfiles([TEST_IDS.CUSTOMER]);
 
       await admin.from("products").update({ spoken_language_code: "fi" }).eq("id", CLUB);
@@ -360,7 +388,7 @@ describe("the Klaviyo sync", () => {
       expect((await profileRow(TEST_IDS.CUSTOMER))?.seq).toBe(3);
       await admin.from("locations").update({ name: location?.name ?? "" }).eq("id", TEST_IDS.LOCATION_MUNICIPALITY);
 
-      await eraseParticipations(admin, (q) => q.in("id", [clubSeat, muniSeat]));
+      await eraseSeats([clubSeat, muniSeat]);
       await clearProfiles([TEST_IDS.CUSTOMER]);
     });
   });
@@ -508,7 +536,7 @@ describe("the Klaviyo sync", () => {
 
     it("files an enrolment, a waitlist joined and a seat offered, once each", async () => {
       await clearEvents([TEST_IDS.CUSTOMER]);
-      const active = await seat(CLUB, "active");
+      const active = await seat(CLUB);
       const enrolled = await eventRow("enrolled", active);
       expect(enrolled).toMatchObject({
         product_id: CLUB,
@@ -516,31 +544,32 @@ describe("the Klaviyo sync", () => {
         facts: GAMER_SEAT_UNTAGGED,
       });
 
-      const waiting = await seat(ENDED, "waitlisted");
+      const waiting = await waitlist(ENDED);
       const waitlisted = await eventRow("waitlisted", waiting);
       expect(waitlisted?.product_id).toBe(ENDED);
       expect(waitlisted?.facts).toEqual(WAITLISTED_UNTAGGED);
       expect(await eventRow("enrolled", waiting)).toBeNull();
 
       const offeredAt = SOME_PAST;
-      await admin.from("participations").update({ seat_offer_sent_at: offeredAt }).eq("id", waiting);
+      await admin.from("waitlist_entries").update({ seat_offer_sent_at: offeredAt }).eq("id", waiting);
       const offered = await eventRow("seat_offered", waiting);
       expect(new Date(offered?.occurred_at ?? "").getTime()).toBe(new Date(offeredAt).getTime());
 
-      // Off the waitlist into the seat: that is an enrolment too.
-      await admin.from("participations").update({ status: "active", seat_offer_sent_at: null }).eq("id", waiting);
-      expect(await eventRow("enrolled", waiting)).toMatchObject({ product_id: ENDED, facts: GAMER_SEAT_UNTAGGED });
+      // Off the waitlist into a seat: that is an enrolment too, of the new seat.
+      await deleteEntries([waiting]);
+      const seated = await seat(ENDED);
+      expect(await eventRow("enrolled", seated)).toMatchObject({ product_id: ENDED, facts: GAMER_SEAT_UNTAGGED });
 
-      await eraseParticipations(admin, (q) => q.in("id", [active, waiting]));
+      await eraseSeats([active, seated]);
     });
 
     it("files an enrolment for a seat on a free product and on a municipality's contract", async () => {
       await clearEvents([TEST_IDS.CUSTOMER]);
-      const free = await seat(FREE, "active");
-      const muni = await seat(MUNI, "active");
+      const free = await seat(FREE);
+      const muni = await seat(MUNI);
       expect(await eventRow("enrolled", free)).toMatchObject({ product_id: FREE, facts: GAMER_SEAT_UNTAGGED });
       expect(await eventRow("enrolled", muni)).toMatchObject({ product_id: MUNI, facts: GAMER_SEAT_UNTAGGED });
-      await eraseParticipations(admin, (q) => q.in("id", [free, muni]));
+      await eraseSeats([free, muni]);
     });
 
     it("records the booking's UTM tag and School of Gaming answer the seat writer was handed", async () => {
@@ -558,12 +587,12 @@ describe("the Klaviyo sync", () => {
         p_school_of_gaming_marketing_opt_in: true,
       });
       expect(error).toBeNull();
-      const participationId = z.object({ participation_id: z.string() }).parse(data).participation_id;
+      const sourceId = bookedSeat.parse(data).seat_id;
 
       const { data: written } = await admin
-        .from("participations")
+        .from("seats")
         .select("booking:bookings(utm_source, utm_medium, utm_campaign, utm_content, utm_term, school_of_gaming_marketing_opt_in)")
-        .eq("id", participationId)
+        .eq("id", sourceId)
         .single();
       expect(written?.booking).toEqual({
         utm_source: "lynx",
@@ -573,7 +602,7 @@ describe("the Klaviyo sync", () => {
         utm_term: "",
         school_of_gaming_marketing_opt_in: true,
       });
-      expect(await eventRow("enrolled", participationId)).toMatchObject({
+      expect(await eventRow("enrolled", sourceId)).toMatchObject({
         facts: {
           ...GAMER_SEAT_UNTAGGED,
           ...EMPTY_TAG_FACTS,
@@ -584,7 +613,7 @@ describe("the Klaviyo sync", () => {
         },
       });
 
-      await eraseParticipations(admin, (q) => q.eq("id", participationId));
+      await eraseSeats([sourceId]);
     });
 
     it("carries the School of Gaming answer only with the booking, never with a later re-activation", async () => {
@@ -604,24 +633,27 @@ describe("the Klaviyo sync", () => {
         p_school_of_gaming_marketing_opt_in: true,
       });
       expect(error).toBeNull();
-      const participationId = z.object({ participation_id: z.string() }).parse(data).participation_id;
-      expect(await eventRow("enrolled", participationId)).toMatchObject({
+      const sourceId = bookedSeat.parse(data).seat_id;
+      expect(await eventRow("enrolled", sourceId)).toMatchObject({
         facts: { utm_source: "lynx", marketing_opt_in: true },
       });
 
-      // The booking's event has been sent, so the next activation files anew.
+      // The booking's event has been sent; a demote and a promotion end that
+      // seat and start another, which files its own enrolment.
       await clearEvents([TEST_IDS.CUSTOMER]);
-      const demoted = await adminUser.rpc("demote_to_waitlist", { p_participation_id: participationId });
+      const demoted = await adminUser.rpc("demote_to_waitlist", { p_seat_id: sourceId });
       expect(demoted.error).toBeNull();
-      const promoted = await adminUser.rpc("promote_from_waitlist", { p_participation_id: participationId });
+      const entryId = demotedAnswer.parse(demoted.data).waitlist_entry_id;
+      const promoted = await adminUser.rpc("promote_from_waitlist", { p_waitlist_entry_id: entryId });
       expect(promoted.error).toBeNull();
+      const reseated = promotedAnswer.parse(promoted.data).seat_id;
 
-      // The booking still holds the parent's answer; the re-activation does not repeat it.
-      expect(await eventRow("enrolled", participationId)).toMatchObject({
+      // The booking still holds the parent's answer; the new seat does not repeat it.
+      expect(await eventRow("enrolled", reseated)).toMatchObject({
         facts: { ...GAMER_SEAT_UNTAGGED, ...EMPTY_TAG_FACTS, utm_source: "lynx", marketing_opt_in: null },
       });
 
-      await eraseParticipations(admin, (q) => q.eq("id", participationId));
+      await eraseSeats([sourceId, reseated]);
     });
 
     it("carries a waitlist join's campaign tag on every waitlisted event, and its School of Gaming answer only on the join", async () => {
@@ -639,19 +671,19 @@ describe("the Klaviyo sync", () => {
         p_school_of_gaming_marketing_opt_in: true,
       });
       expect(error).toBeNull();
-      const participationId = z.object({ participation_id: z.string() }).parse(data).participation_id;
+      const sourceId = joinedLine.parse(data).waitlist_entry_id;
 
       const { data: written } = await admin
-        .from("participations")
+        .from("waitlist_entries")
         .select("booking:bookings(utm_source, utm_campaign, school_of_gaming_marketing_opt_in)")
-        .eq("id", participationId)
+        .eq("id", sourceId)
         .single();
       expect(written?.booking).toEqual({
         utm_source: "lynx",
         utm_campaign: "lynx-autumn",
         school_of_gaming_marketing_opt_in: true,
       });
-      expect((await eventRow("waitlisted", participationId))?.facts).toEqual({
+      expect((await eventRow("waitlisted", sourceId))?.facts).toEqual({
         ...WAITLISTED_UNTAGGED,
         ...EMPTY_TAG_FACTS,
         utm_source: "lynx",
@@ -659,10 +691,11 @@ describe("the Klaviyo sync", () => {
         marketing_opt_in: true,
       });
 
-      // Promoted into the seat: the enrolment keeps the tag but not the answer.
-      const promoted = await adminUser.rpc("promote_from_waitlist", { p_participation_id: participationId });
+      // Promoted into a seat: the enrolment keeps the tag but not the answer.
+      const promoted = await adminUser.rpc("promote_from_waitlist", { p_waitlist_entry_id: sourceId });
       expect(promoted.error).toBeNull();
-      expect(await eventRow("enrolled", participationId)).toMatchObject({
+      const seatId = promotedAnswer.parse(promoted.data).seat_id;
+      expect(await eventRow("enrolled", seatId)).toMatchObject({
         facts: {
           ...GAMER_SEAT_UNTAGGED,
           ...EMPTY_TAG_FACTS,
@@ -675,31 +708,27 @@ describe("the Klaviyo sync", () => {
       // Demoted back onto the waitlist: that waitlisted event keeps the tag of
       // the visit that made the booking, but carries no answer.
       await clearEvents([TEST_IDS.CUSTOMER]);
-      const demoted = await adminUser.rpc("demote_to_waitlist", { p_participation_id: participationId });
+      const demoted = await adminUser.rpc("demote_to_waitlist", { p_seat_id: seatId });
       expect(demoted.error).toBeNull();
-      expect((await eventRow("waitlisted", participationId))?.facts).toEqual({
+      const entryId = demotedAnswer.parse(demoted.data).waitlist_entry_id;
+      expect((await eventRow("waitlisted", entryId))?.facts).toEqual({
         ...WAITLISTED_UNTAGGED,
         ...EMPTY_TAG_FACTS,
         utm_source: "lynx",
         utm_campaign: "lynx-autumn",
       });
 
-      await eraseParticipations(admin, (q) => q.eq("id", participationId));
+      await deleteEntries([entryId]);
+      await eraseSeats([seatId]);
     });
 
     it("tells a parent's own seat apart from their gamer's", async () => {
       await clearEvents([TEST_IDS.CUSTOMER]);
-      const { data, error } = await admin
-        .from("participations")
-        .insert({ product_id: FREE, participant_id: TEST_IDS.CUSTOMER, customer_id: TEST_IDS.CUSTOMER, status: "active" })
-        .select("id")
-        .single();
-      expect(error).toBeNull();
-      const own = data?.id ?? "";
+      const own = await seat(FREE, { participantId: TEST_IDS.CUSTOMER });
       expect(await eventRow("enrolled", own)).toMatchObject({
         facts: { ...GAMER_SEAT_UNTAGGED, seat_holder: "parent", gamer_birth_year: null, gamer_gender: null },
       });
-      await eraseParticipations(admin, (q) => q.eq("id", own));
+      await eraseSeats([own]);
     });
 
     describe("attendance", () => {
@@ -720,13 +749,8 @@ describe("the Klaviyo sync", () => {
 
       beforeAll(async () => {
         expect((await admin.from("product_groups").insert({ id: GROUP, product_id: CLUB, name: "Klaviyo crew" })).error).toBeNull();
-        const placed = await admin
-          .from("participations")
-          .insert({ product_id: CLUB, participant_id: TEST_IDS.GAMER, customer_id: TEST_IDS.CUSTOMER, status: "active", group_id: GROUP })
-          .select("id")
-          .single();
-        expect(placed.error).toBeNull();
-        groupSeat = placed.data?.id ?? "";
+        // Placed before the session, so the seat is on its register.
+        groupSeat = await seat(CLUB, { groupId: GROUP, startedAt: "2026-10-01T00:00:00Z" });
         const session = await admin
           .from("group_sessions")
           .insert({
@@ -742,7 +766,7 @@ describe("the Klaviyo sync", () => {
       });
 
       afterAll(async () => {
-        await eraseParticipations(admin, (q) => q.eq("id", groupSeat));
+        await eraseSeats([groupSeat]);
         await admin.from("product_groups").delete().eq("id", GROUP);
       });
 
@@ -856,12 +880,12 @@ describe("the Klaviyo sync", () => {
 
     it("files nothing for a subscription asked to cancel, and one cancelled event when its seat ends", async () => {
       await clearEvents([TEST_IDS.CUSTOMER]);
-      const participationId = await seat(CLUB, "active");
+      const sourceId = await seat(CLUB);
       const { data, error } = await admin
         .from("family_subscriptions")
         .insert({
           customer_id: TEST_IDS.CUSTOMER,
-          participation_id: participationId,
+          seat_id: sourceId,
           stripe_subscription_id: `sub_klaviyo_${uniqueSuffix()}`,
           stripe_customer_id: "cus_klaviyo",
           currency: "eur",
@@ -877,15 +901,15 @@ describe("the Klaviyo sync", () => {
       const asked = await admin.from("klaviyo_event_outbox").select("id").eq("customer_id", TEST_IDS.CUSTOMER);
       expect(asked.data).toEqual([]);
 
-      const ended = await admin.rpc("end_participation", {
-        p_participation_id: participationId,
-        p_reason: "subscription_cancelled",
+      const ended = await admin.rpc("end_seat", {
+        p_seat_id: sourceId,
+        p_cause: "subscription_cancelled",
       });
       expect(ended.error).toBeNull();
       const { data: endedSeat } = await admin
-        .from("participations")
+        .from("seats")
         .select("ended_at")
-        .eq("id", participationId)
+        .eq("id", sourceId)
         .single();
 
       const all = await admin.from("klaviyo_event_outbox").select("*").eq("customer_id", TEST_IDS.CUSTOMER);
@@ -893,9 +917,9 @@ describe("the Klaviyo sync", () => {
       const event = all.data?.[0];
       expect(event).toMatchObject({
         kind: "cancelled",
-        source_id: participationId,
+        source_id: sourceId,
         product_id: CLUB,
-        unique_id: `cancelled:${participationId}`,
+        unique_id: `cancelled:${sourceId}`,
       });
       expect(event?.facts).toEqual({
         seat_holder: "gamer",
@@ -913,28 +937,22 @@ describe("the Klaviyo sync", () => {
 
       // A redelivered end writes nothing, so nothing is filed again.
       await clearEvents([TEST_IDS.CUSTOMER]);
-      expect((await admin.rpc("end_participation", {
-        p_participation_id: participationId,
-        p_reason: "subscription_cancelled",
+      expect((await admin.rpc("end_seat", {
+        p_seat_id: sourceId,
+        p_cause: "subscription_cancelled",
       })).error).toBeNull();
-      expect(await eventRow("cancelled", participationId)).toBeNull();
+      expect(await eventRow("cancelled", sourceId)).toBeNull();
 
       await admin.from("family_subscriptions").delete().eq("id", subscriptionId);
-      await eraseParticipations(admin, (q) => q.eq("id", participationId));
+      await eraseSeats([sourceId]);
       await clearEvents([TEST_IDS.CUSTOMER]);
     });
 
     it("files a cancelled event for an admin's removal of a parent's own seat on a free product", async () => {
       await clearEvents([TEST_IDS.CUSTOMER]);
-      const { data, error } = await admin
-        .from("participations")
-        .insert({ product_id: FREE, participant_id: TEST_IDS.CUSTOMER, customer_id: TEST_IDS.CUSTOMER, status: "active" })
-        .select("id")
-        .single();
-      expect(error).toBeNull();
-      const own = data?.id ?? "";
+      const own = await seat(FREE, { participantId: TEST_IDS.CUSTOMER });
       const staff = await createAuthenticatedClient(TEST_CREDENTIALS.ADMIN.email, TEST_CREDENTIALS.ADMIN.password);
-      const removed = await staff.rpc("admin_remove_participation", { p_product_id: FREE, p_participation_id: own });
+      const removed = await staff.rpc("admin_remove_seat", { p_product_id: FREE, p_seat_id: own });
       expect(removed.error).toBeNull();
 
       expect(await eventRow("cancelled", own)).toMatchObject({
@@ -942,57 +960,57 @@ describe("the Klaviyo sync", () => {
         facts: { seat_holder: "parent", gamer_birth_year: null, gamer_gender: null, reason: "admin_removed" },
       });
 
-      await eraseParticipations(admin, (q) => q.eq("id", own));
+      await eraseSeats([own]);
       await clearEvents([TEST_IDS.CUSTOMER]);
     });
 
-    it("files no cancelled event for a waitlisted row leaving the line", async () => {
+    it("files no cancelled event for a waitlist entry leaving the line", async () => {
       await clearEvents([TEST_IDS.CUSTOMER]);
-      const waiting = await seat(FREE, "waitlisted");
-      expect((await admin.rpc("end_participation", {
-        p_participation_id: waiting,
-        p_reason: "admin_removed",
-      })).error).toBeNull();
+      const waiting = await waitlist(FREE);
+      await deleteEntries([waiting]);
       expect(await eventRow("cancelled", waiting)).toBeNull();
       await clearEvents([TEST_IDS.CUSTOMER]);
     });
 
     describe("a seat moved to another product", () => {
-      /** A move's unique id: the kind, the seat, the product the event names and the moment, in UTC to the microsecond. */
-      const MOVE_ID = /^(cancelled|enrolled):([0-9a-f-]{36}):([0-9a-f-]{36}):(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z)$/;
+      beforeEach(async () => {
+        await eraseEnrollments(admin, (q) => q.in("product_id", PRODUCTS));
+      });
 
-      async function seatEvents(seatId: string): Promise<EventOutbox[]> {
+      async function seatEvents(seatIds: string[]): Promise<EventOutbox[]> {
         const { data, error } = await admin
           .from("klaviyo_event_outbox")
           .select("*")
-          .eq("source_id", seatId)
+          .in("source_id", seatIds)
           .order("occurred_at")
-          // A move's pair shares its moment; its ids put the cancellation first.
-          .order("unique_id");
+          // A move's pair shares its moment; the enum puts cancelled after enrolled.
+          .order("kind", { ascending: false });
         expect(error).toBeNull();
         return data ?? [];
       }
 
-      async function move(seatId: string, from: string, to: string) {
+      /** Moves a seat; a move ends it and starts one on the other product, whose id it answers. */
+      async function move(seatId: string, from: string, to: string): Promise<string> {
         const staff = await createAuthenticatedClient(TEST_CREDENTIALS.ADMIN.email, TEST_CREDENTIALS.ADMIN.password);
-        const { error } = await staff.rpc("admin_move_unsubscribed_participation", {
-          p_participation_id: seatId,
+        const { data, error } = await staff.rpc("admin_move_seat", {
+          p_seat_id: seatId,
           p_target_product_id: to,
           p_expected_source_product_id: from,
         });
         expect(error).toBeNull();
+        return movedSeat.parse(data).target_seat_id;
       }
 
-      it("files a cancelled event on the product it left and an enrolled one on the product it joined, at one moment", async () => {
-        const seatId = await seat(FREE, "active");
+      it("files a cancelled event for the seat it ended and an enrolled one for the seat it started, at one moment", async () => {
+        const seatId = await seat(FREE);
         await clearEvents([TEST_IDS.CUSTOMER]);
 
-        await move(seatId, FREE, MUNI);
+        const moved = await move(seatId, FREE, MUNI);
 
-        const events = await seatEvents(seatId);
-        expect(events.map((e) => [e.kind, e.product_id])).toEqual([
-          ["cancelled", FREE],
-          ["enrolled", MUNI],
+        const events = await seatEvents([seatId, moved]);
+        expect(events.map((e) => [e.kind, e.source_id, e.product_id])).toEqual([
+          ["cancelled", seatId, FREE],
+          ["enrolled", moved, MUNI],
         ]);
         const [cancelled, enrolled] = events;
         expect(cancelled.facts).toEqual({
@@ -1003,13 +1021,8 @@ describe("the Klaviyo sync", () => {
         });
         expect(enrolled.facts).toEqual(GAMER_SEAT_UNTAGGED);
         expect(cancelled.occurred_at).toBe(enrolled.occurred_at);
-
-        const cancelledId = MOVE_ID.exec(cancelled.unique_id);
-        const enrolledId = MOVE_ID.exec(enrolled.unique_id);
-        expect(cancelledId?.slice(1, 4)).toEqual(["cancelled", seatId, FREE]);
-        expect(enrolledId?.slice(1, 4)).toEqual(["enrolled", seatId, MUNI]);
-        expect(cancelledId?.[4]).toBe(enrolledId?.[4]);
-        expect(new Date(cancelledId?.[4] ?? "").getTime()).toBe(new Date(cancelled.occurred_at).getTime());
+        expect(cancelled.unique_id).toBe(`cancelled:${seatId}`);
+        expect(enrolled.unique_id).toBe(`enrolled:${moved}`);
 
         // The drain reads the move's reason through the contract.
         const read = await admin.rpc("get_klaviyo_events", { p_event_ids: [cancelled.id] });
@@ -1017,7 +1030,7 @@ describe("the Klaviyo sync", () => {
         const [row] = (read.data ?? []).map((r) => klaviyoEventRow.parse(r));
         expect(row).toMatchObject({ kind: "cancelled", properties: { reason: "moved", product: { id: FREE } } });
 
-        await eraseParticipations(admin, (q) => q.eq("id", seatId));
+        await eraseSeats([seatId, moved]);
         await clearEvents([TEST_IDS.CUSTOMER]);
       });
 
@@ -1035,12 +1048,12 @@ describe("the Klaviyo sync", () => {
           p_school_of_gaming_marketing_opt_in: true,
         });
         expect(error).toBeNull();
-        const seatId = z.object({ participation_id: z.string() }).parse(data).participation_id;
+        const seatId = bookedSeat.parse(data).seat_id;
         await clearEvents([TEST_IDS.CUSTOMER]);
 
-        await move(seatId, FREE, MUNI);
+        const moved = await move(seatId, FREE, MUNI);
 
-        const enrolled = (await seatEvents(seatId)).find((e) => e.kind === "enrolled");
+        const enrolled = (await seatEvents([moved])).find((e) => e.kind === "enrolled");
         expect(enrolled?.product_id).toBe(MUNI);
         expect(enrolled?.facts).toEqual({
           ...GAMER_SEAT_UNTAGGED,
@@ -1050,41 +1063,41 @@ describe("the Klaviyo sync", () => {
           marketing_opt_in: null,
         });
 
-        await eraseParticipations(admin, (q) => q.eq("id", seatId));
+        await eraseSeats([seatId, moved]);
         await clearEvents([TEST_IDS.CUSTOMER]);
       });
 
-      it("files its own pair for every move, back and forth, and its end under the seat's own id", async () => {
-        const seatId = await seat(FREE, "active");
+      it("files its own pair for every move, back and forth, and the last seat's end under its own id", async () => {
+        const first = await seat(FREE);
         await clearEvents([TEST_IDS.CUSTOMER]);
 
-        await move(seatId, FREE, MUNI);
-        await move(seatId, MUNI, FREE);
-        await move(seatId, FREE, MUNI);
-        await move(seatId, MUNI, FREE);
+        const second = await move(first, FREE, MUNI);
+        const third = await move(second, MUNI, FREE);
+        const fourth = await move(third, FREE, MUNI);
+        const fifth = await move(fourth, MUNI, FREE);
+        const seats = [first, second, third, fourth, fifth];
 
-        const events = await seatEvents(seatId);
-        expect(events.map((e) => [e.kind, e.product_id])).toEqual([
-          ["cancelled", FREE], ["enrolled", MUNI],
-          ["cancelled", MUNI], ["enrolled", FREE],
-          ["cancelled", FREE], ["enrolled", MUNI],
-          ["cancelled", MUNI], ["enrolled", FREE],
+        const events = await seatEvents(seats);
+        expect(events.map((e) => [e.kind, e.source_id, e.product_id])).toEqual([
+          ["cancelled", first, FREE], ["enrolled", second, MUNI],
+          ["cancelled", second, MUNI], ["enrolled", third, FREE],
+          ["cancelled", third, FREE], ["enrolled", fourth, MUNI],
+          ["cancelled", fourth, MUNI], ["enrolled", fifth, FREE],
         ]);
-        expect(events.every((e) => MOVE_ID.test(e.unique_id))).toBe(true);
         expect(new Set(events.map((e) => e.unique_id)).size).toBe(8);
         expect(new Set(events.map((e) => e.occurred_at)).size).toBe(4);
 
-        // Ending the seat is not a move: it files what it always has, under the seat's own id.
+        // Ending the last seat is not a move: it files what any end does, under the seat's own id.
         await clearEvents([TEST_IDS.CUSTOMER]);
-        expect((await admin.rpc("end_participation", {
-          p_participation_id: seatId,
-          p_reason: "admin_removed",
+        expect((await admin.rpc("end_seat", {
+          p_seat_id: fifth,
+          p_cause: "admin_removed",
         })).error).toBeNull();
-        expect(await seatEvents(seatId)).toEqual([
+        expect(await seatEvents([fifth])).toEqual([
           expect.objectContaining({
             kind: "cancelled",
             product_id: FREE,
-            unique_id: `cancelled:${seatId}`,
+            unique_id: `cancelled:${fifth}`,
             facts: {
               seat_holder: "gamer",
               gamer_birth_year: SEED.GAMER_BIRTH.birth_year,
@@ -1094,7 +1107,7 @@ describe("the Klaviyo sync", () => {
           }),
         ]);
 
-        await eraseParticipations(admin, (q) => q.eq("id", seatId));
+        await eraseSeats(seats);
         await clearEvents([TEST_IDS.CUSTOMER]);
       });
     });
@@ -1247,7 +1260,7 @@ describe("the Klaviyo sync", () => {
 
     it("claims, sends and finishes an event", async () => {
       await clearEvents([TEST_IDS.CUSTOMER]);
-      const participationId = await seat(CLUB, "active");
+      const sourceId = await seat(CLUB);
       // The parent's profile is bound and current.
       await clearLinks([TEST_IDS.CUSTOMER]);
       await bind(TEST_IDS.CUSTOMER);
@@ -1259,11 +1272,11 @@ describe("the Klaviyo sync", () => {
 
       const failed = await admin.rpc("finish_klaviyo_event_job", { p_event_id: eventId, p_error: "boom" });
       expect(failed.error).toBeNull();
-      expect(await eventRow("enrolled", participationId)).toMatchObject({ attempts: 1, last_error: "boom" });
+      expect(await eventRow("enrolled", sourceId)).toMatchObject({ attempts: 1, last_error: "boom" });
 
       await admin.rpc("finish_klaviyo_event_job", { p_event_id: eventId });
-      expect(await eventRow("enrolled", participationId)).toBeNull();
-      await eraseParticipations(admin, (q) => q.eq("id", participationId));
+      expect(await eventRow("enrolled", sourceId)).toBeNull();
+      await eraseSeats([sourceId]);
       await clearLinks([TEST_IDS.CUSTOMER]);
     });
   });
@@ -1466,7 +1479,7 @@ describe("the Klaviyo sync", () => {
 
     describe("files a parent with a due event and no binding, whom the claim would never take", () => {
       const gone = goneParent();
-      let participationId = "";
+      let sourceId = "";
 
       /** Everyone filed in the profile outbox: the filing reads the whole table. */
       async function filedParents(): Promise<string[]> {
@@ -1488,7 +1501,7 @@ describe("the Klaviyo sync", () => {
 
       beforeAll(async () => {
         await clearEvents([TEST_IDS.CUSTOMER, TEST_IDS.CUSTOMER_2]);
-        participationId = await seat(CLUB, "active");
+        sourceId = await seat(CLUB);
         // A bound parent, and a gone one, each with a due event.
         const filed = await admin.from("klaviyo_event_outbox").insert(
           [TEST_IDS.CUSTOMER_2, gone].map((customerId) => ({
@@ -1505,7 +1518,7 @@ describe("the Klaviyo sync", () => {
       });
 
       afterAll(async () => {
-        await eraseParticipations(admin, (q) => q.eq("id", participationId));
+        await eraseSeats([sourceId]);
         await clearEvents([TEST_IDS.CUSTOMER, TEST_IDS.CUSTOMER_2, gone]);
         await clearProfiles([TEST_IDS.CUSTOMER, TEST_IDS.CUSTOMER_2]);
         await clearLinks([TEST_IDS.CUSTOMER, TEST_IDS.CUSTOMER_2]);
@@ -1553,15 +1566,15 @@ describe("the Klaviyo sync", () => {
     });
 
     describe("holds a parent's events back until their profile is bound and current", () => {
-      let participationId = "";
+      let sourceId = "";
 
       beforeAll(async () => {
         await clearEvents([TEST_IDS.CUSTOMER]);
-        participationId = await seat(CLUB, "active");
+        sourceId = await seat(CLUB);
       });
 
       afterAll(async () => {
-        await eraseParticipations(admin, (q) => q.eq("id", participationId));
+        await eraseSeats([sourceId]);
         await clearEvents([TEST_IDS.CUSTOMER]);
         await clearProfiles([TEST_IDS.CUSTOMER]);
         await clearLinks([TEST_IDS.CUSTOMER]);
@@ -1570,7 +1583,7 @@ describe("the Klaviyo sync", () => {
       it("does not claim an unbound parent's event", async () => {
         await clearLinks([TEST_IDS.CUSTOMER]);
         await clearProfiles([TEST_IDS.CUSTOMER]);
-        expect(await eventRow("enrolled", participationId)).not.toBeNull();
+        expect(await eventRow("enrolled", sourceId)).not.toBeNull();
         expect(await claimEvents([TEST_IDS.CUSTOMER])).toEqual([]);
       });
 
@@ -1635,10 +1648,16 @@ describe("the Klaviyo sync", () => {
   // -------------------------------------------------------------------------
 
   describe("the reads", () => {
+    // A case that failed part-way leaves its seat open, and the next would
+    // collide with it: each case here starts from no seat on these products.
+    beforeEach(async () => {
+      await eraseEnrollments(admin, (q) => q.in("product_id", PRODUCTS));
+    });
+
     it("snapshots an existing parent through the contract, and nobody else", async () => {
-      const active = await seat(CLUB, "active");
-      const past = await seat(ENDED, "active");
-      const muni = await seat(MUNI, "active");
+      const active = await seat(CLUB);
+      const past = await seat(ENDED);
+      const muni = await seat(MUNI);
       await admin.from("minecraft_accounts").delete().eq("user_id", TEST_IDS.GAMER);
       await admin.from("roblox_accounts").delete().eq("user_id", TEST_IDS.GAMER);
       const minecraft = await admin
@@ -1669,7 +1688,7 @@ describe("the Klaviyo sync", () => {
         roblox: false,
       });
 
-      const byId = new Map(snapshot.participations.map((p) => [p.id, p]));
+      const byId = new Map(snapshot.seats.map((p) => [p.id, p]));
       expect(byId.get(active)?.product).toMatchObject({
         billing_mode: "paid",
         product_type: "consumer_club",
@@ -1683,16 +1702,16 @@ describe("the Klaviyo sync", () => {
         expect.arrayContaining([expect.objectContaining({ locale: "fi", name: "Klaviyo-kerho" })]),
       );
 
-      await eraseParticipations(admin, (q) => q.in("id", [active, past, muni]));
+      await eraseSeats([active, past, muni]);
       await admin.from("minecraft_accounts").delete().eq("user_id", TEST_IDS.GAMER);
     });
 
     it("leaves an ended seat and its ended subscription out of the snapshot", async () => {
-      const held = await seat(MUNI, "active");
-      const left = await seat(CLUB, "active");
+      const held = await seat(MUNI);
+      const left = await seat(CLUB);
       const sub = await admin.from("family_subscriptions").insert({
         customer_id: TEST_IDS.CUSTOMER,
-        participation_id: left,
+        seat_id: left,
         stripe_subscription_id: "sub_klaviyo_ended",
         stripe_customer_id: "cus_klaviyo_ended",
         currency: "eur",
@@ -1700,9 +1719,9 @@ describe("the Klaviyo sync", () => {
         current_period_end: SOME_PAST,
       });
       expect(sub.error).toBeNull();
-      const ended = await admin.rpc("end_participation", {
-        p_participation_id: left,
-        p_reason: "subscription_cancelled",
+      const ended = await admin.rpc("end_seat", {
+        p_seat_id: left,
+        p_cause: "subscription_cancelled",
       });
       expect(ended.error).toBeNull();
 
@@ -1711,16 +1730,16 @@ describe("the Klaviyo sync", () => {
       });
       expect(error).toBeNull();
       const snapshot = klaviyoParentSnapshotRow.parse(data?.[0]).snapshot;
-      expect(snapshot.participations.map((p) => p.id)).toEqual([held]);
+      expect(snapshot.seats.map((p) => p.id)).toEqual([held]);
       expect(snapshot.subscriptions).toEqual([]);
 
-      await eraseParticipations(admin, (q) => q.in("id", [held, left]));
+      await eraseSeats([held, left]);
     });
 
     it("reads a claimed event through the contract, with its unique id and product", async () => {
       await clearEvents([TEST_IDS.CUSTOMER]);
-      const participationId = await seat(CLUB, "active");
-      const event = await eventRow("enrolled", participationId);
+      const sourceId = await seat(CLUB);
+      const event = await eventRow("enrolled", sourceId);
 
       const { data, error } = await admin.rpc("get_klaviyo_events", { p_event_ids: [event?.id ?? ""] });
       expect(error).toBeNull();
@@ -1728,13 +1747,13 @@ describe("the Klaviyo sync", () => {
       expect(rows).toHaveLength(1);
       expect(rows[0]).toMatchObject({
         kind: "enrolled",
-        unique_id: `enrolled:${participationId}`,
+        unique_id: `enrolled:${sourceId}`,
         customer_id: TEST_IDS.CUSTOMER,
-        properties: { source_id: participationId, ...GAMER_SEAT_UNTAGGED },
+        properties: { source_id: sourceId, ...GAMER_SEAT_UNTAGGED },
       });
       expect(rows[0].properties.product?.id).toBe(CLUB);
 
-      await eraseParticipations(admin, (q) => q.eq("id", participationId));
+      await eraseSeats([sourceId]);
       await clearEvents([TEST_IDS.CUSTOMER]);
     });
   });

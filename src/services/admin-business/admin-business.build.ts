@@ -7,10 +7,12 @@ import type {
   FamilySubscription,
   GeduGroupAssignment,
   GeduProfile,
-  Participation,
   Payment,
   Product,
   ProductType,
+  Seat,
+  SeatPlacement,
+  WaitlistEntry,
 } from "@/types";
 import {
   helsinkiMonthOf,
@@ -63,25 +65,22 @@ export type BusinessProductRow = Pick<
   "id" | "product_type" | "billing_mode" | "start_date" | "end_date" | "timezone"
 >;
 export type BusinessSeatRow = Pick<
-  Participation,
-  | "id"
-  | "customer_id"
-  | "participant_id"
-  | "product_id"
-  | "group_id"
-  | "group_joined_at"
-  | "signed_up_at"
-  | "ended_at"
+  Seat,
+  "id" | "customer_id" | "participant_id" | "product_id" | "started_at" | "ended_at"
+>;
+/** One period of a seat in one group. */
+export type BusinessPlacementRow = Pick<
+  SeatPlacement,
+  "seat_id" | "group_id" | "started_at" | "ended_at"
 >;
 /**
  * A waitlist place held now: the family waiting, on any product, for any gamer,
- * and when it joined the line — `signed_up_at` is stamped when the row is
- * written and never moved, unlike the line position.
+ * and when it joined the line.
  */
-export type BusinessWaitlistPlaceRow = Pick<Participation, "customer_id" | "signed_up_at">;
+export type BusinessWaitlistPlaceRow = Pick<WaitlistEntry, "customer_id" | "waitlisted_at">;
 export type BusinessSubscriptionRow = Pick<
   FamilySubscription,
-  "customer_id" | "participation_id" | "currency" | "status" | "created_at" | "ended_at"
+  "customer_id" | "seat_id" | "currency" | "status" | "created_at" | "ended_at"
 >;
 export type BusinessPriceRow = {
   product_id: string;
@@ -128,8 +127,10 @@ export interface BusinessFacts {
   /** Every parent–gamer link. */
   gamerLinks: readonly BusinessGamerLinkRow[];
   products: readonly BusinessProductRow[];
-  /** Every seat held now or once — active and ended, never waitlisted. */
+  /** Every seat held now or once — live and ended; a waitlist place is not one. */
   seats: readonly BusinessSeatRow[];
+  /** Every placement of a seat in a group, now or once. */
+  placements: readonly BusinessPlacementRow[];
   /** Every waitlist place held now; a place is not a seat, and keeps no history. */
   waitlistPlaces: readonly BusinessWaitlistPlaceRow[];
   subscriptions: readonly BusinessSubscriptionRow[];
@@ -303,23 +304,19 @@ export interface BusinessOverview {
 // ---------------------------------------------------------------------------
 
 /**
- * When a seat was held: from the later of its sign-up and its product's first
+ * When a seat was held: from the later of its start and its product's first
  * day, until it ended or its product's run did, whichever came first — both
  * days in the product's zone. `end` is null for a seat still open-ended.
- * `signedUpAt` is the booking, kept apart for the figures that measure when a
- * family committed rather than when the seat was in use.
+ * `startedAt` is the seat's own start, kept apart for the figures that measure
+ * when a family committed rather than when the seat was in use.
  */
 export interface SeatSpan {
   seatId: string;
   customerId: string;
   participantId: string;
-  /** The seat's group now, or the one it ended in; null for a seat in none. */
-  groupId: string | null;
-  /** When the seat entered that group; null exactly when `groupId` is. */
-  groupJoinedAt: number | null;
   productType: ProductType;
   billingMode: BillingMode;
-  signedUpAt: number;
+  startedAt: number;
   start: number;
   end: number | null;
 }
@@ -338,9 +335,9 @@ export function seatSpans(
     if (product === undefined) {
       throw new Error(`Seat ${seat.id} names product ${seat.product_id}, which was not read`);
     }
-    const signedUpAt = Date.parse(seat.signed_up_at);
+    const startedAt = Date.parse(seat.started_at);
     const runStart = fromZonedTime(`${product.start_date}T00:00:00`, product.timezone).getTime();
-    const start = Math.max(signedUpAt, runStart);
+    const start = Math.max(startedAt, runStart);
     const ended = seat.ended_at === null ? null : Date.parse(seat.ended_at);
     const runEnd = endDateToCutoff(product.end_date, product.timezone);
     // The cutoff is the run's last millisecond; the span ends just after it.
@@ -353,11 +350,9 @@ export function seatSpans(
         seatId: seat.id,
         customerId: seat.customer_id,
         participantId: seat.participant_id,
-        groupId: seat.group_id,
-        groupJoinedAt: seat.group_joined_at === null ? null : Date.parse(seat.group_joined_at),
         productType: product.product_type,
         billingMode: product.billing_mode,
-        signedUpAt,
+        startedAt,
         start,
         end,
       },
@@ -367,10 +362,6 @@ export function seatSpans(
 
 function heldAt(span: SeatSpan, at: number): boolean {
   return span.start <= at && (span.end === null || span.end > at);
-}
-
-function overlaps(span: SeatSpan, from: number, to: number): boolean {
-  return span.start < to && (span.end === null || span.end > from);
 }
 
 /**
@@ -473,7 +464,7 @@ function recurringRevenueAt(facts: BusinessFacts, at: number): RecurringRevenue 
   for (const sub of live) {
     const amount =
       sub.currency === "eur"
-        ? price.get(`${seatProduct.get(sub.participation_id)}:eur`)
+        ? price.get(`${seatProduct.get(sub.seat_id)}:eur`)
         : undefined;
     if (amount === undefined) outside++;
     else priced.push(amount);
@@ -531,7 +522,7 @@ function engagementOf(
   const awaitingStart = new Set(
     facts.subscriptions
       .filter((sub) => {
-        const span = spanBySeat.get(sub.participation_id);
+        const span = spanBySeat.get(sub.seat_id);
         return subscriptionLiveAt(sub, now) && span !== undefined && span.start > now;
       })
       .map((sub) => sub.customer_id),
@@ -718,16 +709,55 @@ function nextDate(date: string): string {
   return `${next.getUTCFullYear()}-${pad(next.getUTCMonth() + 1)}-${pad(next.getUTCDate())}`;
 }
 
+/** A gamer's placement in a group: one period of a child's seat there. */
+interface GamerPlacement {
+  participantId: string;
+  start: number;
+  end: number | null;
+}
+
 /**
- * The gamers seated in a group on a session's date: a gamer's seat in that
- * group held at any moment of the product-local day. A seat is in its group
- * from when it joined it, and a move between groups keeps only the latest, so
- * a gamer who moved counts in their present group from the day they moved and
- * in their earlier one not at all.
+ * Every placement of a gamer's seat (never a parent's own), by group, held
+ * only while its seat is: clipped to the seat's span, so nobody is in front of
+ * a gedu before the product begins or after its run is over. A placement names
+ * a seat that was read, so a miss is a read that went wrong.
+ */
+function gamerPlacementsByGroup(
+  facts: BusinessFacts,
+  spans: readonly SeatSpan[],
+): Map<string, GamerPlacement[]> {
+  const seatIds = new Set(facts.seats.map((seat) => seat.id));
+  const spanBySeat = new Map(spans.map((span) => [span.seatId, span]));
+  const byGroup = new Map<string, GamerPlacement[]>();
+  for (const placement of facts.placements) {
+    if (!seatIds.has(placement.seat_id)) {
+      throw new Error(`Placement names seat ${placement.seat_id}, which was not read`);
+    }
+    // A seat with no span was never held, so neither was its placement.
+    const span = spanBySeat.get(placement.seat_id);
+    if (span === undefined || span.participantId === span.customerId) continue;
+    const placedEnd = placement.ended_at === null ? null : Date.parse(placement.ended_at);
+    const ends = [placedEnd, span.end].filter((ms): ms is number => ms !== null);
+    const entry: GamerPlacement = {
+      participantId: span.participantId,
+      start: Math.max(Date.parse(placement.started_at), span.start),
+      end: ends.length === 0 ? null : Math.min(...ends),
+    };
+    const group = byGroup.get(placement.group_id);
+    if (group === undefined) byGroup.set(placement.group_id, [entry]);
+    else group.push(entry);
+  }
+  return byGroup;
+}
+
+/**
+ * The gamers seated in a group on a session's date: a gamer placed in that
+ * group at any moment of the product-local day. A gamer who moved between
+ * groups counts in each group on the days they were placed in it.
  */
 function gamersAtSession(
   session: HeldSession,
-  spansByGroup: ReadonlyMap<string, readonly SeatSpan[]>,
+  placementsByGroup: ReadonlyMap<string, readonly GamerPlacement[]>,
   products: ReadonlyMap<string, BusinessProductRow>,
 ): number {
   const product = products.get(session.productId);
@@ -736,14 +766,11 @@ function gamersAtSession(
   }
   const from = fromZonedTime(`${session.date}T00:00:00`, product.timezone).getTime();
   const to = fromZonedTime(`${nextDate(session.date)}T00:00:00`, product.timezone).getTime();
-  const seated = (spansByGroup.get(session.groupId) ?? []).filter(
-    (span) =>
-      span.participantId !== span.customerId &&
-      span.groupJoinedAt !== null &&
-      span.groupJoinedAt < to &&
-      overlaps(span, from, to),
+  const seated = (placementsByGroup.get(session.groupId) ?? []).filter(
+    (placement) =>
+      placement.start < to && (placement.end === null || placement.end > from),
   );
-  return new Set(seated.map((span) => span.participantId)).size;
+  return new Set(seated.map((placement) => placement.participantId)).size;
 }
 
 function gedusOf(
@@ -753,13 +780,7 @@ function gedusOf(
   now: Date,
 ): BusinessGedus {
   const products = new Map(facts.products.map((product) => [product.id, product]));
-  const spansByGroup = new Map<string, SeatSpan[]>();
-  for (const span of spans) {
-    if (span.groupId === null) continue;
-    const group = spansByGroup.get(span.groupId);
-    if (group === undefined) spansByGroup.set(span.groupId, [span]);
-    else group.push(span);
-  }
+  const placementsByGroup = gamerPlacementsByGroup(facts, spans);
   const sessionsByMonth = new Map(facts.geduMonths.map((m) => [m.month, m.sessions]));
   const recordsBeginMonth =
     months.find((month) => (sessionsByMonth.get(month)?.length ?? 0) > 0) ?? null;
@@ -786,7 +807,7 @@ function gedusOf(
       let gamers = 0;
       let gedus = 0;
       for (const session of sessions) {
-        gamers += gamersAtSession(session, spansByGroup, products);
+        gamers += gamersAtSession(session, placementsByGroup, products);
         gedus += session.geduIds.length;
       }
       return {
@@ -817,23 +838,30 @@ export function buildBusinessOverview(facts: BusinessFacts, now: Date): Business
   const lastMonthEnd = helsinkiMonthStart(currentMonth).getTime() - 1;
 
   const spans = seatSpans(facts.seats, facts.products);
-  // A family's first seat is dated by its booking, not by when the product
+  // A family's first seat is dated by the seat's start, not by when the product
   // began: it measures when the family committed.
   const firstSeatByFamily = new Map<string, number>();
   for (const span of spans) {
     const first = firstSeatByFamily.get(span.customerId);
-    if (first === undefined || span.signedUpAt < first) {
-      firstSeatByFamily.set(span.customerId, span.signedUpAt);
+    if (first === undefined || span.startedAt < first) {
+      firstSeatByFamily.set(span.customerId, span.startedAt);
     }
   }
 
-  // A family's first booking or line joined, by when it was made. Every seat
-  // row counts, one with no span included: booking it was the commitment.
+  // A family's first seat or line joined, by when it began. Every seat counts,
+  // one with no span included: starting it was the commitment.
   const firstCommitByFamily = new Map<string, number>();
-  for (const row of [...facts.seats, ...facts.waitlistPlaces]) {
-    const at = Date.parse(row.signed_up_at);
-    const first = firstCommitByFamily.get(row.customer_id);
-    if (first === undefined || at < first) firstCommitByFamily.set(row.customer_id, at);
+  const commits = [
+    ...facts.seats.map((seat) => ({ customerId: seat.customer_id, at: seat.started_at })),
+    ...facts.waitlistPlaces.map((place) => ({
+      customerId: place.customer_id,
+      at: place.waitlisted_at,
+    })),
+  ];
+  for (const commit of commits) {
+    const at = Date.parse(commit.at);
+    const first = firstCommitByFamily.get(commit.customerId);
+    if (first === undefined || at < first) firstCommitByFamily.set(commit.customerId, at);
   }
 
   const revenue = revenueOf(facts, months);

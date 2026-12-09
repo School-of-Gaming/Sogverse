@@ -7,14 +7,21 @@ import {
 } from "@/services/member-flair/member-flair.contracts";
 import { createAdminTestClient, createAuthenticatedClient, createTestAccount, uniqueSuffix } from "./helpers";
 import { TEST_IDS, TEST_CREDENTIALS } from "./constants";
-import { createTestProduct, deleteTestProducts, eraseParticipations } from "./product-helpers";
+import {
+  createTestProduct,
+  deleteTestProducts,
+  eraseEnrollments,
+  seatFixture,
+} from "./product-helpers";
 import { seedAssignments } from "./assignment-helpers";
 
 /**
  * The two staff-only marks a gedu meets before a session starts: the
- * newcomer badge's clock — `participations.group_joined_at`, wound by a trigger
- * and by nothing else — and the per-(group, member) note, read through
- * `get_group_staff_overlay` and written through `set_gamer_group_note`.
+ * newcomer badge's clock — `placed_at`, the start of the member's open
+ * placement in the group — and the per-(group, member) note, read through
+ * `get_group_staff_overlay` and written through `set_gamer_group_note`. Both
+ * are about the group NOW (group_members_now): a member whose seat ended, or
+ * who moved out, has neither.
  *
  * Three things about this file are decisions rather than convenience, and each
  * would otherwise read as a gap:
@@ -55,9 +62,6 @@ import { seedAssignments } from "./assignment-helpers";
  *     sits in it, so a refusal there is the ACTOR half alone. An admin writing
  *     the same note succeeds, which is what proves the target was never the
  *     problem.
- *   - PRODUCT_TRIGGER carries the trigger's own groups, kept apart from
- *     everything above because two of its cases delete rows — a group among
- *     them — and neither may disturb a roster another block is asserting on.
  */
 
 const PRODUCT_FLAIR = "00000000-0000-0000-0000-000000000650";
@@ -65,19 +69,14 @@ const GROUP_A = "00000000-0000-0000-0000-000000000651";
 const GROUP_B = "00000000-0000-0000-0000-000000000652";
 const PRODUCT_OFF = "00000000-0000-0000-0000-000000000653";
 const GROUP_OFF = "00000000-0000-0000-0000-000000000654";
-const PRODUCT_TRIGGER = "00000000-0000-0000-0000-000000000655";
-const GROUP_T1 = "00000000-0000-0000-0000-000000000656";
-const GROUP_T2 = "00000000-0000-0000-0000-000000000657";
-const GROUP_T3 = "00000000-0000-0000-0000-000000000658";
-
-const ALL_PRODUCTS = [PRODUCT_FLAIR, PRODUCT_OFF, PRODUCT_TRIGGER];
+const ALL_PRODUCTS = [PRODUCT_FLAIR, PRODUCT_OFF];
 
 /**
  * A timestamptz as whole microseconds since the epoch.
  *
  * `Date.parse` truncates to milliseconds, and two HTTP round trips can land
  * inside one — so a millisecond comparison of two stamps that really are
- * ordered would tie, and the "strictly greater" assertions below would flake on
+ * ordered would tie, and the "strictly greater" assertion below would flake on
  * a fast day rather than fail on a broken one. Postgres emits the fraction to
  * microsecond precision (and omits trailing zeros), so this pads it back out
  * and reads the last three digits `Date.parse` threw away.
@@ -164,8 +163,6 @@ describe("member flair", () => {
       { id: GROUP_A, product_id: PRODUCT_FLAIR, name: "Cohort A" },
       { id: GROUP_B, product_id: PRODUCT_FLAIR, name: "Cohort B" },
       { id: GROUP_OFF, product_id: PRODUCT_OFF, name: "Cohort Elsewhere" },
-      { id: GROUP_T1, product_id: PRODUCT_TRIGGER, name: "Trigger One" },
-      { id: GROUP_T2, product_id: PRODUCT_TRIGGER, name: "Trigger Two" },
     ]);
 
     // One gedu per group of the SAME product, and neither on PRODUCT_OFF.
@@ -174,35 +171,30 @@ describe("member flair", () => {
       { groupId: GROUP_B, geduId: sisterGeduId, productId: PRODUCT_FLAIR },
     ]);
 
-    await admin.from("participations").insert([
-      {
-        product_id: PRODUCT_FLAIR,
-        group_id: GROUP_A,
-        participant_id: TEST_IDS.GAMER,
-        customer_id: TEST_IDS.CUSTOMER,
-        status: "active",
-      },
-      {
-        product_id: PRODUCT_FLAIR,
-        group_id: GROUP_B,
-        participant_id: TEST_IDS.GAMER_2,
-        customer_id: TEST_IDS.CUSTOMER,
-        status: "active",
-      },
-      // GAMER really does sit in GROUP_OFF, which is what makes the refusal
-      // there the ACTOR half and nothing else.
-      {
-        product_id: PRODUCT_OFF,
-        group_id: GROUP_OFF,
-        participant_id: TEST_IDS.GAMER,
-        customer_id: TEST_IDS.CUSTOMER,
-        status: "active",
-      },
-    ]);
+    await seatFixture(admin, {
+      productId: PRODUCT_FLAIR,
+      groupId: GROUP_A,
+      participantId: TEST_IDS.GAMER,
+      customerId: TEST_IDS.CUSTOMER,
+    });
+    await seatFixture(admin, {
+      productId: PRODUCT_FLAIR,
+      groupId: GROUP_B,
+      participantId: TEST_IDS.GAMER_2,
+      customerId: TEST_IDS.CUSTOMER,
+    });
+    // GAMER really does sit in GROUP_OFF, which is what makes the refusal
+    // there the ACTOR half and nothing else.
+    await seatFixture(admin, {
+      productId: PRODUCT_OFF,
+      groupId: GROUP_OFF,
+      participantId: TEST_IDS.GAMER,
+      customerId: TEST_IDS.CUSTOMER,
+    });
   });
 
   afterAll(async () => {
-    await eraseParticipations(admin, (q) => q.in("product_id", ALL_PRODUCTS));
+    await eraseEnrollments(admin, (q) => q.in("product_id", ALL_PRODUCTS));
     // The assignment FK onto profiles is ON DELETE RESTRICT, so the row has to
     // go before the account does.
     await admin
@@ -215,176 +207,55 @@ describe("member flair", () => {
     await admin.auth.admin.deleteUser(sisterGeduId);
   });
 
-  // -------------------------------------------------------------------------
-  // 1. The clock, and the trigger that is its only writer
-  // -------------------------------------------------------------------------
+  /** The participant's open seat on a product. */
+  async function openSeatId(productId: string, participantId: string) {
+    const seat = await admin
+      .from("seats")
+      .select("id")
+      .eq("product_id", productId)
+      .eq("participant_id", participantId)
+      .is("ended_at", null)
+      .single();
+    if (seat.error) throw new Error(`seat lookup failed: ${seat.error.message}`);
+    return seat.data.id;
+  }
 
-  describe("trg_participations_stamp_group_joined_at", () => {
-    afterEach(async () => {
-      await eraseParticipations(admin, (q) =>
-        q.eq("product_id", PRODUCT_TRIGGER),
-      );
-      // GROUP_T3 exists only inside the cascade case, which deletes it itself;
-      // this is the belt to that braces, so a failure mid-test cannot leave a
-      // third group behind for the next one to trip over.
-      await admin.from("product_groups").delete().eq("id", GROUP_T3);
+  /**
+   * Ends GAMER's seat on PRODUCT_FLAIR — the seat keeps its placement in
+   * GROUP_A as history — runs `body`, then starts a fresh seat in the same
+   * enrollment back in GROUP_A for the cases after it.
+   */
+  async function withGamerSeatEnded(body: () => Promise<void>): Promise<void> {
+    const ended = await admin.rpc("end_seat", {
+      p_seat_id: await openSeatId(PRODUCT_FLAIR, TEST_IDS.GAMER),
+      p_cause: "admin_removed",
     });
-
-    /** The seat's stamp as the database currently holds it. */
-    async function stampOf(participationId: string): Promise<string | null> {
-      const { data } = await admin
-        .from("participations")
-        .select("group_joined_at")
-        .eq("id", participationId)
-        .single();
-      return data?.group_joined_at ?? null;
+    expect(ended.error).toBeNull();
+    try {
+      await body();
+    } finally {
+      await seatFixture(admin, {
+        productId: PRODUCT_FLAIR,
+        groupId: GROUP_A,
+        participantId: TEST_IDS.GAMER,
+        customerId: TEST_IDS.CUSTOMER,
+      });
     }
+  }
 
-    /** A seat on PRODUCT_TRIGGER, in `groupId` or in no group at all. */
-    async function seat(groupId: string | null) {
-      const { data, error } = await admin
-        .from("participations")
-        .insert({
-          product_id: PRODUCT_TRIGGER,
-          group_id: groupId,
-          participant_id: TEST_IDS.GAMER,
-          customer_id: TEST_IDS.CUSTOMER,
-          status: "active",
-        })
-        .select("id, group_joined_at")
-        .single();
-      expect(error).toBeNull();
-      return data!;
-    }
-
-    it("stamps a seat inserted into a group", async () => {
-      const row = await seat(GROUP_T1);
-      expect(row.group_joined_at).not.toBeNull();
+  /** Moves GAMER_2's seat to `groupId` through the admin groups panel's RPC. */
+  async function moveGamer2To(groupId: string): Promise<void> {
+    const { error } = await adminAuth.rpc("apply_group_changes", {
+      p_product_id: PRODUCT_FLAIR,
+      p_seat_moves: [
+        { seatId: await openSeatId(PRODUCT_FLAIR, TEST_IDS.GAMER_2), toGroupId: groupId },
+      ],
     });
-
-    it("leaves a seat inserted with no group unstamped", async () => {
-      // A member with no group is not new to anything, so NULL is the answer
-      // rather than "joined nothing at 12:04".
-      const row = await seat(null);
-      expect(row.group_joined_at).toBeNull();
-    });
-
-    it("re-stamps a move between two groups of one product", async () => {
-      const row = await seat(GROUP_T1);
-      const before = row.group_joined_at!;
-
-      const { error } = await admin
-        .from("participations")
-        .update({ group_id: GROUP_T2 })
-        .eq("id", row.id);
-      expect(error).toBeNull();
-
-      const after = await stampOf(row.id);
-      expect(after).not.toBeNull();
-      // Strictly greater — and that comparison holds here ONLY because the two
-      // writes are separate round trips. The trigger stamps `now()`, which is
-      // the TRANSACTION timestamp: two moves inside one statement or one RPC
-      // call stamp identically, and that is correct, because they are one
-      // decision. A reader who later meets a same-transaction pair of moves
-      // wants a second round trip, not a "fix" to clock_timestamp() — which
-      // would buy nothing here and would break this column's parity with
-      // signed_up_at beside it.
-      expect(micros(after!)).toBeGreaterThan(micros(before));
-    });
-
-    it("clears the stamp when the seat leaves its group", async () => {
-      const row = await seat(GROUP_T1);
-      expect(row.group_joined_at).not.toBeNull();
-
-      await admin
-        .from("participations")
-        .update({ group_id: null })
-        .eq("id", row.id);
-
-      expect(await stampOf(row.id)).toBeNull();
-    });
-
-    it("clears the stamp when the GROUP is deleted (the ON DELETE SET NULL cascade)", async () => {
-      // The path no function would ever have covered: deleting a group rewrites
-      // group_id on every member row with nothing in between, which is the whole
-      // reason the stamp lives in a trigger rather than in apply_group_changes.
-      await admin
-        .from("product_groups")
-        .insert({ id: GROUP_T3, product_id: PRODUCT_TRIGGER, name: "Doomed" });
-
-      const { data: row, error } = await admin
-        .from("participations")
-        .insert({
-          product_id: PRODUCT_TRIGGER,
-          group_id: GROUP_T3,
-          participant_id: TEST_IDS.GAMER,
-          customer_id: TEST_IDS.CUSTOMER,
-          status: "active",
-        })
-        .select("id, group_joined_at")
-        .single();
-      expect(error).toBeNull();
-      expect(row!.group_joined_at).not.toBeNull();
-
-      await admin.from("product_groups").delete().eq("id", GROUP_T3);
-
-      const { data: after } = await admin
-        .from("participations")
-        .select("group_id, group_joined_at")
-        .eq("id", row!.id)
-        .single();
-      expect(after?.group_id).toBeNull();
-      expect(after?.group_joined_at).toBeNull();
-    });
-
-    it("refuses a stamp out of step with group_id", async () => {
-      // A write that does not name group_id never reaches the trigger, so the
-      // CHECK is what holds a seat in a group to its stamp — the guarantee the
-      // register's readers rely on in place of a NULL branch.
-      const row = await seat(GROUP_T1);
-
-      const { error } = await admin
-        .from("participations")
-        .update({ group_joined_at: null })
-        .eq("id", row.id);
-      expect(error?.code).toBe("23514");
-    });
-
-    it("does not re-stamp on an UPDATE that never names group_id", async () => {
-      // The trigger is BEFORE INSERT OR UPDATE **OF group_id**, so a status
-      // change — or the updated_at touch riding with it — cannot reach it.
-      const row = await seat(GROUP_T1);
-      const before = row.group_joined_at!;
-
-      await admin
-        .from("participations")
-        .update({
-          status: "ended",
-          ended_at: "2020-01-01T00:00:00Z",
-          end_reason: "admin_removed",
-        })
-        .eq("id", row.id);
-
-      expect(await stampOf(row.id)).toBe(before);
-    });
-
-    it("does not re-stamp on an UPDATE setting group_id to the value it already held", async () => {
-      // This one DOES fire the trigger — group_id is named — and the
-      // `IS DISTINCT FROM` comparison is the whole of what makes it a no-op.
-      const row = await seat(GROUP_T1);
-      const before = row.group_joined_at!;
-
-      await admin
-        .from("participations")
-        .update({ group_id: GROUP_T1 })
-        .eq("id", row.id);
-
-      expect(await stampOf(row.id)).toBe(before);
-    });
-  });
+    expect(error).toBeNull();
+  }
 
   // -------------------------------------------------------------------------
-  // 2. The staff overlay read
+  // 1. The staff overlay read
   // -------------------------------------------------------------------------
 
   describe("get_group_staff_overlay", () => {
@@ -441,7 +312,7 @@ describe("member flair", () => {
       expect(groupStaffOverlay.parse(data).product_type).toBe("consumer_club");
     });
 
-    it("covers the ACTIVE roster, note or no note, stamp or no stamp", async () => {
+    it("covers the members of the group now, note or no note", async () => {
       const { data } = await geduAuth.rpc("get_group_staff_overlay", {
         p_group_id: GROUP_A,
       });
@@ -453,36 +324,22 @@ describe("member flair", () => {
       expect(member).toBeDefined();
       expect(member.note).toBeNull();
       expect(member.note_updated_by_first_name).toBeNull();
-      // Stamped at insert by the trigger, since the seat was created in a group.
-      expect(member.group_joined_at).not.toBeNull();
+      // The start of the open placement the fixture wrote with the seat.
+      expect(member.placed_at).not.toBeNull();
     });
 
-    it("drops a member from the map once their seat is no longer active", async () => {
-      await admin
-        .from("participations")
-        .update({
-          status: "ended",
-          ended_at: "2020-01-01T00:00:00Z",
-          end_reason: "admin_removed",
-        })
-        .eq("product_id", PRODUCT_FLAIR)
-        .eq("participant_id", TEST_IDS.GAMER);
-
-      const { data } = await geduAuth.rpc("get_group_staff_overlay", {
-        p_group_id: GROUP_A,
+    it("drops a member from the map once their seat has ended", async () => {
+      await withGamerSeatEnded(async () => {
+        const { data } = await geduAuth.rpc("get_group_staff_overlay", {
+          p_group_id: GROUP_A,
+        });
+        expect(groupStaffOverlay.parse(data).members).toEqual({});
       });
-      expect(groupStaffOverlay.parse(data).members).toEqual({});
-
-      await admin
-        .from("participations")
-        .update({ status: "active", ended_at: null, end_reason: null })
-        .eq("product_id", PRODUCT_FLAIR)
-        .eq("participant_id", TEST_IDS.GAMER);
     });
   });
 
   // -------------------------------------------------------------------------
-  // 3. The note write
+  // 2. The note write
   // -------------------------------------------------------------------------
 
   describe("set_gamer_group_note", () => {
@@ -677,38 +534,28 @@ describe("member flair", () => {
       expect(gamerGroupNoteResult.parse(data).note).toHaveLength(2000);
     });
 
-    it("refuses a note about a member whose seat has ended, though the seat keeps the group", async () => {
-      const ended = await admin
-        .from("participations")
-        .update({
-          status: "ended",
-          ended_at: "2020-01-01T00:00:00Z",
-          end_reason: "admin_removed",
-        })
-        .eq("product_id", PRODUCT_FLAIR)
-        .eq("participant_id", TEST_IDS.GAMER)
-        .select("group_id")
-        .single();
-      expect(ended.data?.group_id).toBe(GROUP_A);
+    it("refuses a note about a member whose seat has ended, though the seat keeps its placement as history", async () => {
+      await withGamerSeatEnded(async () => {
+        // GROUP_A holds nobody else, so its ended placement is GAMER's.
+        const { data: kept } = await admin
+          .from("seat_placements")
+          .select("id")
+          .eq("group_id", GROUP_A)
+          .not("ended_at", "is", null);
+        expect(kept?.length).toBeGreaterThan(0);
 
-      const { error } = await geduAuth.rpc("set_gamer_group_note", {
-        p_group_id: GROUP_A,
-        p_participant_id: TEST_IDS.GAMER,
-        p_note: "Written after they left.",
+        const { error } = await geduAuth.rpc("set_gamer_group_note", {
+          p_group_id: GROUP_A,
+          p_participant_id: TEST_IDS.GAMER,
+          p_note: "Written after they left.",
+        });
+        expect(error?.code).toBe("42501");
       });
-      expect(error?.code).toBe("42501");
-
-      const restored = await admin
-        .from("participations")
-        .update({ status: "active", ended_at: null, end_reason: null })
-        .eq("product_id", PRODUCT_FLAIR)
-        .eq("participant_id", TEST_IDS.GAMER);
-      expect(restored.error).toBeNull();
     });
   });
 
   // -------------------------------------------------------------------------
-  // 4. A note does not follow a member
+  // 3. A note does not follow a member
   // -------------------------------------------------------------------------
 
   describe("moving a member between two groups of one product", () => {
@@ -723,32 +570,15 @@ describe("member flair", () => {
       });
       expect(write.error).toBeNull();
 
-      const { data: seatBefore } = await admin
-        .from("participations")
-        .select("id, group_joined_at")
-        .eq("product_id", PRODUCT_FLAIR)
-        .eq("participant_id", TEST_IDS.GAMER_2)
-        .single();
-      const before = seatBefore!.group_joined_at!;
-
-      const { error: moveError } = await admin
-        .from("participations")
-        .update({ group_id: GROUP_A })
-        .eq("id", seatBefore!.id);
-      expect(moveError).toBeNull();
-
-      // The badge resets: the member is new to THAT group, which is the whole
-      // claim the badge makes. Strictly greater holds for the same reason it
-      // does in the trigger block — the write above and this one are separate
-      // round trips, so they are separate transactions.
-      const { data: seatAfter } = await admin
-        .from("participations")
-        .select("group_joined_at")
-        .eq("id", seatBefore!.id)
-        .single();
-      expect(micros(seatAfter!.group_joined_at!)).toBeGreaterThan(
-        micros(before),
+      const { data: overlayBefore } = await sisterGeduAuth.rpc(
+        "get_group_staff_overlay",
+        { p_group_id: GROUP_B },
       );
+      const before = groupStaffOverlay.parse(overlayBefore).members[
+        TEST_IDS.GAMER_2
+      ].placed_at;
+
+      await moveGamer2To(GROUP_A);
 
       // The note stayed behind, and the new group starts empty.
       const { data: rows } = await admin
@@ -767,10 +597,15 @@ describe("member flair", () => {
       ];
       expect(moved.note).toBeNull();
       expect(moved.note_updated_by_first_name).toBeNull();
+      // The badge resets: the member is new to THAT group, which is the whole
+      // claim the badge makes — the move ended one placement and started the
+      // next. Strictly greater holds because the fixture and the move are
+      // separate round trips, so separate transactions.
+      expect(micros(moved.placed_at)).toBeGreaterThan(micros(before));
 
       // The orphan is an ACCEPTED leftover — nothing cleans it up, and the write
-      // RPC now refuses to edit it back into life, because its target check asks
-      // whether the participant currently sits in that group.
+      // RPC refuses to edit it back into life, because its target check asks
+      // whether the participant is in that group now.
       const { error: orphanEdit } = await geduAuth.rpc("set_gamer_group_note", {
         p_group_id: GROUP_B,
         p_participant_id: TEST_IDS.GAMER_2,
@@ -779,10 +614,7 @@ describe("member flair", () => {
       expect(orphanEdit?.code).toBe("42501");
 
       // Put the fixture back the way the rest of the file expects to find it.
-      await admin
-        .from("participations")
-        .update({ group_id: GROUP_B })
-        .eq("id", seatBefore!.id);
+      await moveGamer2To(GROUP_B);
       await admin
         .from("gamer_group_notes")
         .delete()

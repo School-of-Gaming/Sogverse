@@ -29,6 +29,14 @@ COMMENT ON COLUMN public.product_groups.gedu_note IS 'Standing gedu + admin note
 
 
 --
+-- Name: product_groups product_groups_id_product_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.product_groups
+    ADD CONSTRAINT product_groups_id_product_id_key UNIQUE (id, product_id);
+
+
+--
 -- Name: product_groups product_groups_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -69,14 +77,14 @@ CREATE POLICY admin_full_access_product_groups ON public.product_groups TO authe
 -- Name: product_groups customers_read_groups_via_gamers; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY customers_read_groups_via_gamers ON public.product_groups FOR SELECT TO authenticated USING (((( SELECT public.get_user_role() AS get_user_role) = 'customer'::public.user_role) AND ( SELECT public.has_active_participation_in_group(product_groups.id) AS has_active_participation_in_group)));
+CREATE POLICY customers_read_groups_via_gamers ON public.product_groups FOR SELECT TO authenticated USING (((( SELECT public.get_user_role() AS get_user_role) = 'customer'::public.user_role) AND ( SELECT public.has_live_seat_in_group(product_groups.id) AS has_live_seat_in_group)));
 
 
 --
 -- Name: product_groups gamers_read_own_group; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY gamers_read_own_group ON public.product_groups FOR SELECT TO authenticated USING (((( SELECT public.get_user_role() AS get_user_role) = 'gamer'::public.user_role) AND ( SELECT public.has_active_participation_in_group(product_groups.id) AS has_active_participation_in_group)));
+CREATE POLICY gamers_read_own_group ON public.product_groups FOR SELECT TO authenticated USING (((( SELECT public.get_user_role() AS get_user_role) = 'gamer'::public.user_role) AND ( SELECT public.has_live_seat_in_group(product_groups.id) AS has_live_seat_in_group)));
 
 
 --

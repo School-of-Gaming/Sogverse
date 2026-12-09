@@ -6,9 +6,12 @@ that has happened. Six URLs render it — `/parent/{clubs,camps,events}/[id]` an
 triplet — over one page. The type segment is vocabulary families use, not a routing
 decision; the role root fixes the audience, which is the only thing that varies.
 
-**The page is participant-scoped and keyed by participation id, not product id.** One page
-per (participant × product): two siblings in one club get two pages, and a parent holding a
-seat of their own gets one more. Everything the page carries is per-participant —
+**The page is participant-scoped and keyed by enrollment id, not product id.** One page
+per (participant × product), however many times they left and rejoined: two siblings in one
+club get two pages, and a parent holding a seat of their own gets one more. A seat id in the
+URL — what older emailed links carry — is resolved to its enrollment by the route's server
+half and redirected, locale-prefixed, to that enrollment's page; the redirect is asked only
+after the page read refuses the id, so an ordinary visit pays nothing for it. Everything the page carries is per-participant —
 attendance today, planned absences and a line to the gedu tomorrow — so a product-scoped
 page would have grown a person selector the moment the second of those landed. **Only a
 placed enrollment has a page**: no group means no feed and nothing to show, so a waitlisted
@@ -201,20 +204,25 @@ dashboard's sort alike — and it bounds *stored rows* as well as planned sessio
 row exists whether or not the plan holds it. A listed session nobody may turn up to is a promise the platform will not
 keep.
 
-**Rule: an ended seat keeps its page up to its end, and nothing after it.** A seat that
-ended — its membership ran out, or an admin removed it — is kept with its group, so the
-family goes on reading the reports from the time they were in the club. The feed read
-bounds an ended seat's sessions, cancellations and plan at the instant it ended — never
-at a later paid-through date, since an admin's removal is immediate and a seat Stripe
-cancels ends at its period end anyway; the dashboard draws it as a finished card, the
-same as a seat on a product whose dates have passed, dated the day the seat ended (or the
-run's last day, when the run finished first), with no next session and no Join.
+**Rule: a finished enrollment keeps its page up to its end, and nothing after it.** An
+enrollment whose seats have all ended — its membership ran out, or an admin removed it —
+is kept with the group of its latest placement, so the family goes on reading the reports
+from the time they were in the club. The feed read bounds its sessions, cancellations and
+plan at the instant that placement ended — never at a later paid-through date, since an
+admin's removal is immediate and a seat Stripe cancels ends at its period end anyway; the
+dashboard draws it as a finished card, the same as a seat on a product whose dates have
+passed, dated the day the last seat ended (or the run's last day, when the run finished
+first), with no next session and no Join. My SOG keeps that card only if the participant
+was seated at a session — on the register of one that started and ran — so a place given
+up, removed or demoted before its first session leaves no card. The page does not follow
+the card: an old link to such an enrollment still opens while it has a placement.
 
 ## One fetch, and a scroll sentinel over it
 
 **Rule: the whole history arrives in one JSONB document; the feed pages nothing.** The
 feed read is a single self-scoping RPC returning **the participant**, the product shell, the
-group, the site, the gedus, every stored session and that child's marks. The reveal
+group, the site, the gedus, every stored session and that child's marks from all of the
+enrollment's seats. The reveal
 mechanism belongs to the shared feed shell — a scroll sentinel over fully-loaded data, no
 button and no spinner — and the arithmetic ruling paging out is documented with it.
 
@@ -306,8 +314,8 @@ session-feed module, and both surfaces inherit it.
 
 ## The refusal state
 
-**Rule: a participation that is not the caller's, one that does not exist, and one that
-exists but is unplaced all render the same card.** The read keeps the first two
+**Rule: an enrollment that is not the caller's, one that does not exist, and one that
+exists but was never placed all render the same card.** The read keeps the first two
 indistinguishable on purpose — an error that told them apart would answer "does this id
 exist" for any id anyone cared to try — and this surface collapses the third into them
 too, because a family has nothing to *do* with any of the three answers. A genuinely

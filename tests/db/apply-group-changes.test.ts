@@ -1,9 +1,14 @@
-import { describe, it, expect, beforeAll, afterAll, afterEach } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, afterEach, beforeEach } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/database.types";
 import { createAdminTestClient, createAuthenticatedClient } from "./helpers";
 import { TEST_IDS, TEST_CREDENTIALS } from "./constants";
-import { createTestProduct, deleteTestProducts, eraseParticipations } from "./product-helpers";
+import {
+  createTestProduct,
+  deleteTestProducts,
+  eraseEnrollments,
+  seatFixture,
+} from "./product-helpers";
 import { seedAssignment } from "./assignment-helpers";
 import { getStringRecord } from "../helpers/json";
 import { productGroupsSnapshot } from "@/services/groups/groups.contracts";
@@ -195,9 +200,7 @@ describe("apply_group_changes", () => {
 
   describe("deleting groups", () => {
     afterEach(async () => {
-      await eraseParticipations(admin, (q) =>
-        q.eq("product_id", PRODUCT_DELETE),
-      );
+      await eraseEnrollments(admin, (q) => q.eq("product_id", PRODUCT_DELETE));
       await admin
         .from("product_groups")
         .delete()
@@ -223,38 +226,38 @@ describe("apply_group_changes", () => {
       expect(assignments).toEqual([]);
     });
 
-    it("sends participations back to the unassigned inbox", async () => {
+    it("sends its seats back to the unassigned inbox", async () => {
       const created = await adminAuth.rpc("apply_group_changes", {
         p_product_id: PRODUCT_DELETE,
         p_added_groups: [{ tempId: "t1", name: "Group A", gedus: [] }],
       });
       const groupId = getStringRecord(created.data, "tempMap").t1;
+      const { seatId } = await seatFixture(admin, {
+        productId: PRODUCT_DELETE,
+        participantId: TEST_IDS.GAMER,
+        customerId: TEST_IDS.CUSTOMER,
+        groupId,
+      });
 
-      // Insert an active participation in the group.
-      const { data: part } = await admin
-        .from("participations")
-        .insert({
-          product_id: PRODUCT_DELETE,
-          participant_id: TEST_IDS.GAMER,
-          customer_id: TEST_IDS.CUSTOMER,
-          status: "active",
-          group_id: groupId,
-        })
-        .select("id")
-        .single();
-
-      await adminAuth.rpc("apply_group_changes", {
+      const { error } = await adminAuth.rpc("apply_group_changes", {
         p_product_id: PRODUCT_DELETE,
         p_deleted_group_ids: [groupId],
       });
+      expect(error).toBeNull();
 
+      // The group's placements go with it, by the foreign key; the seat holds
+      // its place, with no live placement — the inbox.
+      const { data: placements } = await admin
+        .from("seat_placements")
+        .select("id")
+        .eq("seat_id", seatId);
+      expect(placements).toEqual([]);
       const { data: row } = await admin
-        .from("participations")
-        .select("group_id, status")
-        .eq("id", part!.id)
+        .from("seats")
+        .select("ended_at")
+        .eq("id", seatId)
         .single();
-      expect(row?.group_id).toBeNull();
-      expect(row?.status).toBe("active");
+      expect(row?.ended_at).toBeNull();
     });
 
     it("ignores groups that belong to a different product", async () => {
@@ -368,13 +371,31 @@ describe("apply_group_changes", () => {
   });
 
   // ---------------------------------------------------------------------------
-  // Participation moves
+  // Seat moves
   // ---------------------------------------------------------------------------
 
-  describe("participation moves", () => {
+  describe("seat moves", () => {
     let groupA: string;
     let groupB: string;
-    let participationId: string;
+    let seatId: string;
+
+    /** A seat's placements, oldest first. */
+    async function placementsOf(id: string) {
+      const { data, error } = await admin
+        .from("seat_placements")
+        .select("group_id, started_at, start_cause, started_by, ended_at, end_cause, ended_by")
+        .eq("seat_id", id)
+        .order("started_at");
+      expect(error).toBeNull();
+      return data ?? [];
+    }
+
+    /** The group a seat is placed in now, or null for the inbox. */
+    async function liveGroupOf(id: string): Promise<string | null> {
+      const live = (await placementsOf(id)).filter((p) => p.ended_at === null);
+      expect(live.length).toBeLessThanOrEqual(1);
+      return live[0]?.group_id ?? null;
+    }
 
     beforeAll(async () => {
       const setup = await adminAuth.rpc("apply_group_changes", {
@@ -388,98 +409,104 @@ describe("apply_group_changes", () => {
       groupA = map.tA;
       groupB = map.tB;
 
-      const { data: part } = await admin
-        .from("participations")
-        .insert({
-          product_id: PRODUCT_MOVES,
-          participant_id: TEST_IDS.GAMER,
-          customer_id: TEST_IDS.CUSTOMER,
-          status: "active",
-          group_id: null,
-        })
-        .select("id")
-        .single();
-      participationId = part!.id;
+      ({ seatId } = await seatFixture(admin, {
+        productId: PRODUCT_MOVES,
+        participantId: TEST_IDS.GAMER,
+        customerId: TEST_IDS.CUSTOMER,
+      }));
     });
 
     afterAll(async () => {
-      await eraseParticipations(admin, (q) =>
-        q.eq("product_id", PRODUCT_MOVES),
-      );
+      await eraseEnrollments(admin, (q) => q.eq("product_id", PRODUCT_MOVES));
       await admin
         .from("product_groups")
         .delete()
         .eq("product_id", PRODUCT_MOVES);
     });
 
-    it("moves a participation from unassigned to a group", async () => {
-      await adminAuth.rpc("apply_group_changes", {
+    it("places a seat from the unassigned inbox in a group", async () => {
+      const { error } = await adminAuth.rpc("apply_group_changes", {
         p_product_id: PRODUCT_MOVES,
-        p_participation_moves: [{ participationId, toGroupId: groupA }],
+        p_seat_moves: [{ seatId, toGroupId: groupA }],
       });
-      const { data: row } = await admin
-        .from("participations")
-        .select("group_id")
-        .eq("id", participationId)
-        .single();
-      expect(row?.group_id).toBe(groupA);
+      expect(error).toBeNull();
+
+      expect(await placementsOf(seatId)).toEqual([
+        expect.objectContaining({
+          group_id: groupA,
+          start_cause: "regrouped",
+          started_by: TEST_IDS.ADMIN,
+          ended_at: null,
+        }),
+      ]);
     });
 
-    it("moves a participation from group A to group B", async () => {
-      await adminAuth.rpc("apply_group_changes", {
+    it("a regroup from A to B leaves two placement periods, the first ending where the second begins", async () => {
+      const { error } = await adminAuth.rpc("apply_group_changes", {
         p_product_id: PRODUCT_MOVES,
-        p_participation_moves: [{ participationId, toGroupId: groupB }],
+        p_seat_moves: [{ seatId, toGroupId: groupB }],
       });
-      const { data: row } = await admin
-        .from("participations")
-        .select("group_id")
-        .eq("id", participationId)
-        .single();
-      expect(row?.group_id).toBe(groupB);
+      expect(error).toBeNull();
+
+      const [onA, onB, ...rest] = await placementsOf(seatId);
+      expect(rest).toEqual([]);
+      expect(onA).toMatchObject({
+        group_id: groupA,
+        end_cause: "regrouped",
+        ended_by: TEST_IDS.ADMIN,
+      });
+      expect(onB).toMatchObject({
+        group_id: groupB,
+        start_cause: "regrouped",
+        started_by: TEST_IDS.ADMIN,
+        ended_at: null,
+      });
+      expect(onA.ended_at).toBe(onB.started_at);
     });
 
-    it("toGroupId=null sends the participation back to the inbox", async () => {
-      await adminAuth.rpc("apply_group_changes", {
+    it("a move to the group the seat is already in writes nothing", async () => {
+      const before = await placementsOf(seatId);
+
+      const { error } = await adminAuth.rpc("apply_group_changes", {
         p_product_id: PRODUCT_MOVES,
-        p_participation_moves: [{ participationId, toGroupId: null }],
+        p_seat_moves: [{ seatId, toGroupId: groupB }],
       });
-      const { data: row } = await admin
-        .from("participations")
-        .select("group_id")
-        .eq("id", participationId)
-        .single();
-      expect(row?.group_id).toBeNull();
+      expect(error).toBeNull();
+
+      expect(await placementsOf(seatId)).toEqual(before);
     });
 
-    it("can move a participation to a brand-new group via temp id resolution", async () => {
-      const { data } = await adminAuth.rpc("apply_group_changes", {
+    it("toGroupId=null ends the placement and leaves the seat in the inbox", async () => {
+      const { error } = await adminAuth.rpc("apply_group_changes", {
+        p_product_id: PRODUCT_MOVES,
+        p_seat_moves: [{ seatId, toGroupId: null }],
+      });
+      expect(error).toBeNull();
+
+      const placements = await placementsOf(seatId);
+      expect(placements).toHaveLength(2);
+      expect(placements[1]).toMatchObject({ group_id: groupB, end_cause: "regrouped" });
+      expect(await liveGroupOf(seatId)).toBeNull();
+    });
+
+    it("can move a seat to a brand-new group via temp id resolution", async () => {
+      const { data, error } = await adminAuth.rpc("apply_group_changes", {
         p_product_id: PRODUCT_MOVES,
         p_added_groups: [{ tempId: "tNew", name: "Brand New", gedus: [] }],
-        p_participation_moves: [
-          { participationId, toGroupId: "tNew" },
-        ],
+        p_seat_moves: [{ seatId, toGroupId: "tNew" }],
       });
+      expect(error).toBeNull();
       const newId = getStringRecord(data, "tempMap").tNew;
 
-      const { data: row } = await admin
-        .from("participations")
-        .select("group_id")
-        .eq("id", participationId)
-        .single();
-      expect(row?.group_id).toBe(newId);
+      expect(await liveGroupOf(seatId)).toBe(newId);
     });
 
     it("rolls back the entire batch if any single statement fails", async () => {
-      // Snapshot current group_id so we can verify it's unchanged afterwards.
-      const { data: before } = await admin
-        .from("participations")
-        .select("group_id")
-        .eq("id", participationId)
-        .single();
+      const before = await placementsOf(seatId);
 
       // Set up: a second live Gedu assignment will trip the one-live-period
-      // index inside the RPC. We pair it with a participation move and expect
-      // the move to be rolled back too.
+      // index inside the RPC. We pair it with a seat move and expect the move
+      // to be rolled back too.
       await seedAssignment(admin, {
         groupId: groupA,
         geduId: GEDU_A,
@@ -490,16 +517,11 @@ describe("apply_group_changes", () => {
         p_product_id: PRODUCT_MOVES,
         // Will fail: GEDU_A already assigned to groupA in this product.
         p_gedu_assignments_added: [{ groupId: groupB, geduId: GEDU_A }],
-        p_participation_moves: [{ participationId, toGroupId: groupA }],
+        p_seat_moves: [{ seatId, toGroupId: groupA }],
       });
       expect(error?.code).toBe("23505");
 
-      const { data: after } = await admin
-        .from("participations")
-        .select("group_id")
-        .eq("id", participationId)
-        .single();
-      expect(after?.group_id).toBe(before?.group_id);
+      expect(await placementsOf(seatId)).toEqual(before);
 
       // Cleanup the seed assignment.
       await admin
@@ -511,37 +533,29 @@ describe("apply_group_changes", () => {
 
     it("leaves an ended seat in the group it ended in", async () => {
       // A panel loaded before the seat ended still offers to move it.
-      const { data: seat, error: seatError } = await admin
-        .from("participations")
-        .insert({
-          product_id: PRODUCT_MOVES,
-          participant_id: TEST_IDS.GAMER_2,
-          customer_id: TEST_IDS.CUSTOMER,
-          status: "active",
-          group_id: groupA,
-        })
-        .select("id")
-        .single();
-      expect(seatError).toBeNull();
-      const endedId = seat!.id;
-      const ended = await admin.rpc("end_participation", {
-        p_participation_id: endedId,
-        p_reason: "admin_removed",
+      const { seatId: endedId } = await seatFixture(admin, {
+        productId: PRODUCT_MOVES,
+        participantId: TEST_IDS.GAMER_2,
+        customerId: TEST_IDS.CUSTOMER,
+        groupId: groupA,
+      });
+      const ended = await admin.rpc("end_seat", {
+        p_seat_id: endedId,
+        p_cause: "admin_removed",
       });
       expect(ended.error).toBeNull();
+      const before = await placementsOf(endedId);
 
       const { error } = await adminAuth.rpc("apply_group_changes", {
         p_product_id: PRODUCT_MOVES,
-        p_participation_moves: [{ participationId: endedId, toGroupId: groupB }],
+        p_seat_moves: [{ seatId: endedId, toGroupId: groupB }],
       });
       expect(error).toBeNull();
 
-      const { data: row } = await admin
-        .from("participations")
-        .select("status, group_id")
-        .eq("id", endedId)
-        .single();
-      expect(row).toEqual({ status: "ended", group_id: groupA });
+      expect(await placementsOf(endedId)).toEqual(before);
+      expect(before).toEqual([
+        expect.objectContaining({ group_id: groupA, end_cause: "seat_ended" }),
+      ]);
     });
   });
 
@@ -622,7 +636,13 @@ describe("get_product_groups_with_details", () => {
     await deleteTestProducts(admin, [PRODUCT_DETAILS]);
   });
 
-  it("returns groups, their gedus + participations, and the unassigned inbox", async () => {
+  // A case that failed part-way leaves its seats open, and the next would
+  // collide with them: each case starts from no seat on the product.
+  beforeEach(async () => {
+    await eraseEnrollments(admin, (q) => q.eq("product_id", PRODUCT_DETAILS));
+  });
+
+  it("returns groups with their gedus and members now, and the unassigned inbox", async () => {
     const setup = await adminAuth.rpc("apply_group_changes", {
       p_product_id: PRODUCT_DETAILS,
       p_added_groups: [
@@ -631,23 +651,38 @@ describe("get_product_groups_with_details", () => {
     });
     const groupA = getStringRecord(setup.data, "tempMap").tA;
 
-    // One participation in Alpha, one unassigned.
-    await admin.from("participations").insert([
-      {
-        product_id: PRODUCT_DETAILS,
-        participant_id: TEST_IDS.GAMER,
-        customer_id: TEST_IDS.CUSTOMER,
-        status: "active",
-        group_id: groupA,
-      },
-      {
-        product_id: PRODUCT_DETAILS,
-        participant_id: TEST_IDS.GAMER_2,
-        customer_id: TEST_IDS.CUSTOMER,
-        status: "active",
-        group_id: null,
-      },
-    ]);
+    // One seat in Alpha, one unassigned, and one that ended in Alpha.
+    const placed = await seatFixture(admin, {
+      productId: PRODUCT_DETAILS,
+      participantId: TEST_IDS.GAMER,
+      customerId: TEST_IDS.CUSTOMER,
+      groupId: groupA,
+    });
+    const inbox = await seatFixture(admin, {
+      productId: PRODUCT_DETAILS,
+      participantId: TEST_IDS.GAMER_2,
+      customerId: TEST_IDS.CUSTOMER,
+    });
+    const gone = await seatFixture(admin, {
+      productId: PRODUCT_DETAILS,
+      participantId: TEST_IDS.CUSTOMER,
+      customerId: TEST_IDS.CUSTOMER,
+      groupId: groupA,
+      startedAt: "2020-01-01T00:00:00Z",
+    });
+    const goneEnd = "2020-02-01T00:00:00Z";
+    expect(
+      (await admin
+        .from("seat_placements")
+        .update({ ended_at: goneEnd, end_cause: "seat_ended" })
+        .eq("seat_id", gone.seatId)).error,
+    ).toBeNull();
+    expect(
+      (await admin
+        .from("seats")
+        .update({ ended_at: goneEnd, end_cause: "admin_removed" })
+        .eq("id", gone.seatId)).error,
+    ).toBeNull();
 
     const { data, error } = await adminAuth.rpc(
       "get_product_groups_with_details",
@@ -658,66 +693,56 @@ describe("get_product_groups_with_details", () => {
     // Parse through the production contract schema (not an ad-hoc subset) so
     // this real RPC output is the CI guard that groups.contracts.ts stays true
     // to Postgres. The admin Groups panel calls productGroupsSnapshot.parse()
-    // on this exact shape; a drift would throw and blank the whole panel, so
-    // the schema needs a test that runs real output through it. This row has a
-    // grouped + an unassigned participation, exercising both detail arrays.
+    // on this exact shape; a drift would throw and blank the whole panel.
     const result = productGroupsSnapshot.parse(data);
 
     expect(result.product_id).toBe(PRODUCT_DETAILS);
     expect(result.groups).toHaveLength(1);
     expect(result.groups[0].name).toBe("Alpha");
     expect(result.groups[0].gedus.map((g) => g.id)).toEqual([GEDU_A]);
-    expect(result.groups[0].participations.map((p) => p.participant_id)).toEqual([
-      TEST_IDS.GAMER,
-    ]);
-    expect(result.unassigned.map((p) => p.participant_id)).toEqual([TEST_IDS.GAMER_2]);
-    // The per-participation subscription flag, on the two branches that read
-    // family_subscriptions. Neither seat has a subscription behind it, so both
-    // report false; the true case and the waitlist branch's constant false are
-    // pinned in waitlist-admin.test.ts.
-    expect(result.groups[0].participations[0].has_live_subscription).toBe(false);
-    expect(result.unassigned[0].has_live_subscription).toBe(false);
-    // The payment marker, on the same two branches. These seats were
-    // written straight into the table with no Checkout Session behind them —
-    // the shape a free enrollment or a comp-enrollment produces — so no money
-    // ever arrived for them and the marker is false. The true case lives on the
-    // waitlist, in waitlist-admin.test.ts.
-    expect(result.groups[0].participations[0].has_payment_marker).toBe(false);
-    expect(result.unassigned[0].has_payment_marker).toBe(false);
+    // The ended seat is history: in neither the group nor the inbox.
+    expect(result.groups[0].members.map((m) => m.seat_id)).toEqual([placed.seatId]);
+    expect(result.groups[0].members[0]).toMatchObject({
+      participant_id: TEST_IDS.GAMER,
+      enrollment_id: placed.enrollmentId,
+      has_live_subscription: false,
+      // Written with no Checkout Session behind it — the shape a free
+      // enrollment produces — so no money ever arrived for it.
+      has_payment_marker: false,
+    });
+    expect(result.unassigned.map((s) => s.seat_id)).toEqual([inbox.seatId]);
+    expect(result.unassigned[0]).toMatchObject({
+      participant_id: TEST_IDS.GAMER_2,
+      has_live_subscription: false,
+      has_payment_marker: false,
+    });
 
-    // Cleanup.
-    await eraseParticipations(admin, (q) =>
-      q.eq("product_id", PRODUCT_DETAILS),
-    );
+    await eraseEnrollments(admin, (q) => q.eq("product_id", PRODUCT_DETAILS));
   });
 
-  it("orders participations by updated_at (most recently moved last)", async () => {
+  it("orders a group's members by when they were placed in it", async () => {
     const setup = await adminAuth.rpc("apply_group_changes", {
       p_product_id: PRODUCT_DETAILS,
       p_added_groups: [{ tempId: "tA", name: "Alpha", gedus: [] }],
     });
     const groupA = getStringRecord(setup.data, "tempMap").tA;
 
-    // Two gamers in the group; GAMER_2 touched more recently than GAMER, so the
-    // RPC must return GAMER first and GAMER_2 last.
-    await admin.from("participations").insert([
-      {
-        product_id: PRODUCT_DETAILS,
-        participant_id: TEST_IDS.GAMER,
-        customer_id: TEST_IDS.CUSTOMER,
-        status: "active",
-        group_id: groupA,
-        updated_at: "2026-01-01T00:00:00Z",
-      },
-      {
-        product_id: PRODUCT_DETAILS,
-        participant_id: TEST_IDS.GAMER_2,
-        customer_id: TEST_IDS.CUSTOMER,
-        status: "active",
-        group_id: groupA,
-        updated_at: "2026-02-01T00:00:00Z",
-      },
-    ]);
+    // GAMER_2 placed first, GAMER after: the order is the placements', not the
+    // seats' or the names'.
+    await seatFixture(admin, {
+      productId: PRODUCT_DETAILS,
+      participantId: TEST_IDS.GAMER_2,
+      customerId: TEST_IDS.CUSTOMER,
+      groupId: groupA,
+      startedAt: "2026-01-01T00:00:00Z",
+    });
+    await seatFixture(admin, {
+      productId: PRODUCT_DETAILS,
+      participantId: TEST_IDS.GAMER,
+      customerId: TEST_IDS.CUSTOMER,
+      groupId: groupA,
+      startedAt: "2026-02-01T00:00:00Z",
+    });
 
     const { data } = await adminAuth.rpc("get_product_groups_with_details", {
       p_product_id: PRODUCT_DETAILS,
@@ -727,55 +752,39 @@ describe("get_product_groups_with_details", () => {
         groups: z.array(
           z.object({
             id: z.string(),
-            participations: z.array(z.object({ participant_id: z.string() })),
+            members: z.array(z.object({ participant_id: z.string() })),
           }),
         ),
       })
       .parse(data);
     // A prior test leaves its own group behind, so target the one we created.
     const alpha = result.groups.find((g) => g.id === groupA);
-    expect(alpha?.participations.map((p) => p.participant_id)).toEqual([
-      TEST_IDS.GAMER,
+    expect(alpha?.members.map((m) => m.participant_id)).toEqual([
       TEST_IDS.GAMER_2,
+      TEST_IDS.GAMER,
     ]);
 
-    // Cleanup.
-    await eraseParticipations(admin, (q) =>
-      q.eq("product_id", PRODUCT_DETAILS),
-    );
+    await eraseEnrollments(admin, (q) => q.eq("product_id", PRODUCT_DETAILS));
   });
 
-  it("carries the staff-only flair identically on the grouped and group-less arms", async () => {
-    // The staff-only flair's three fields, on the groups-snapshot reader. No
-    // admin surface draws them from this document today — the admin group
-    // details page reads both marks off the group feed — so what is asserted
-    // here is the shape
-    // parity itself. The two arms are the point: one shared
-    // LEFT JOIN feeds all three participation arms, so a seat in a group can
-    // carry a note and a seat in none comes back null throughout — which is the
-    // truth, and is what keeps the three shapes one shape.
+  it("carries a member's placement and staff-only note, and an inbox seat neither", async () => {
     const setup = await adminAuth.rpc("apply_group_changes", {
       p_product_id: PRODUCT_DETAILS,
       p_added_groups: [{ tempId: "tF", name: "Flair", gedus: [] }],
     });
     const groupF = getStringRecord(setup.data, "tempMap").tF;
 
-    await admin.from("participations").insert([
-      {
-        product_id: PRODUCT_DETAILS,
-        participant_id: TEST_IDS.GAMER,
-        customer_id: TEST_IDS.CUSTOMER,
-        status: "active",
-        group_id: groupF,
-      },
-      {
-        product_id: PRODUCT_DETAILS,
-        participant_id: TEST_IDS.GAMER_2,
-        customer_id: TEST_IDS.CUSTOMER,
-        status: "active",
-        group_id: null,
-      },
-    ]);
+    await seatFixture(admin, {
+      productId: PRODUCT_DETAILS,
+      participantId: TEST_IDS.GAMER,
+      customerId: TEST_IDS.CUSTOMER,
+      groupId: groupF,
+    });
+    await seatFixture(admin, {
+      productId: PRODUCT_DETAILS,
+      participantId: TEST_IDS.GAMER_2,
+      customerId: TEST_IDS.CUSTOMER,
+    });
 
     // Written through the real RPC, by an admin — who has full read/write
     // parity with the gedus on the product.
@@ -789,29 +798,31 @@ describe("get_product_groups_with_details", () => {
     const { data } = await adminAuth.rpc("get_product_groups_with_details", {
       p_product_id: PRODUCT_DETAILS,
     });
-    const result = productGroupsSnapshot.parse(data);
+    const raw = z
+      .object({
+        groups: z.array(
+          z.object({ id: z.string(), members: z.array(z.record(z.string(), z.unknown())) }),
+        ),
+        unassigned: z.array(z.record(z.string(), z.unknown())),
+      })
+      .parse(data);
 
-    const noted = result.groups
+    const noted = raw.groups
       .find((g) => g.id === groupF)
-      ?.participations.find((p) => p.participant_id === TEST_IDS.GAMER);
+      ?.members.find((m) => m.participant_id === TEST_IDS.GAMER);
     expect(noted?.note).toBe("Sits with the quieter table.");
     expect(noted?.note_updated_by_first_name).toBeTruthy();
-    // Stamped by the trigger on insert, since this seat was created in a group.
-    // It rides here for shape parity rather than for a badge — the newcomer
-    // badge is drawn on no admin surface.
-    expect(noted?.group_joined_at).not.toBeNull();
+    expect(noted?.placed_at).toBeTruthy();
 
-    const unassigned = result.unassigned.find(
-      (p) => p.participant_id === TEST_IDS.GAMER_2,
-    );
-    expect(unassigned?.note).toBeNull();
-    expect(unassigned?.note_updated_by_first_name).toBeNull();
-    expect(unassigned?.group_joined_at).toBeNull();
+    // A seat in no group has no placement and no note filed under any group:
+    // neither key is on it.
+    const unassigned = raw.unassigned.find((s) => s.participant_id === TEST_IDS.GAMER_2);
+    expect(unassigned).toBeDefined();
+    expect(unassigned).not.toHaveProperty("placed_at");
+    expect(unassigned).not.toHaveProperty("note");
 
-    // Cleanup. The note row goes with the group, which goes with the product.
-    await eraseParticipations(admin, (q) =>
-      q.eq("product_id", PRODUCT_DETAILS),
-    );
+    // The note row goes with the group, which goes with the product.
+    await eraseEnrollments(admin, (q) => q.eq("product_id", PRODUCT_DETAILS));
   });
 
   it("returns Forbidden when called by a non-admin", async () => {

@@ -16,7 +16,8 @@ import {
   createTestProduct,
   everyWeekday,
   deleteTestProducts,
-  eraseParticipations,
+  eraseEnrollments,
+  seatFixture,
 } from "./product-helpers";
 import { seedAssignment, seedAssignments } from "./assignment-helpers";
 
@@ -32,7 +33,7 @@ import { seedAssignment, seedAssignments } from "./assignment-helpers";
  *      answering about somebody else, and the sharp case is not an outsider —
  *      it is a SIBLING. GAMER and GAMER_2 share a parent and sit in the same
  *      group, so a naive "is the caller in this group" gate would let each read
- *      the other's page. The key is the participation, not the group.
+ *      the other's page. The key is the enrollment, not the group.
  *   2. **The privacy line.** A family surface may never carry a gedu note of any
  *      scope, another child's name or marks, a parent email, the lesson-material
  *      link, a photo's uploader, or any completeness/owed state. The fixtures
@@ -43,8 +44,9 @@ import { seedAssignment, seedAssignments } from "./assignment-helpers";
  * Layout. PRODUCT_MINE is remote and runs seven days a week, so any date is a
  * legal session date; GAMER and GAMER_2 are both on GROUP_MINE's roster, both
  * children of CUSTOMER. PRODUCT_SITE is in-person, for the site block.
- * PRODUCT_UNPLACED holds a purchased-but-ungrouped participation — the state
- * that has no page. CUSTOMER_2 is a parent of nobody, so they are the
+ * PRODUCT_UNPLACED holds a purchased-but-ungrouped enrollment — the state that
+ * has no page. Every fixture seat starts SEAT_START, before the history, so a
+ * test may end one in the past. CUSTOMER_2 is a parent of nobody, so they are the
  * different-family case.
  */
 
@@ -56,8 +58,8 @@ const GROUP_SITE = "00000000-0000-0000-0000-00000000060b";
 
 const ALL_PRODUCTS = [PRODUCT_MINE, PRODUCT_SITE, PRODUCT_UNPLACED];
 
-/** A participation id that belongs to nobody. */
-const NO_SUCH_PARTICIPATION = "00000000-0000-0000-0000-0000000006ff";
+/** An id that is no enrollment and no seat. */
+const NO_SUCH_ENROLLMENT = "00000000-0000-0000-0000-0000000006ff";
 
 /**
  * The database's clock, read when the file loads: the dates below are built
@@ -68,6 +70,7 @@ const DB_NOW = await dbNow();
 const LONG_AGO = utcDayOffset(DB_NOW, -40);
 const YESTERDAY = utcDayOffset(DB_NOW, -1);
 const TWO_DAYS_AGO = utcDayOffset(DB_NOW, -2);
+const SEAT_START = `${utcDayOffset(DB_NOW, -50)}T00:00:00.000Z`;
 
 const GEDU_NOTE = "PRIVATE-STAFF-NOTE-must-never-reach-a-family";
 const MATERIAL_URL = "https://drive.sog.gg/PRIVATE-lesson-plans";
@@ -81,13 +84,42 @@ describe("family product feed", () => {
   let geduAuth: SupabaseClient<Database>;
   let gamerAuth: SupabaseClient<Database>;
 
-  /** participations.id, filled in beforeAll once the rows exist. */
+  /** Enrollment ids — what a page is keyed by — filled in beforeAll. */
   let minePlaced = "";
+  /** The seat of minePlaced: what an old link carries. */
+  let mineSeat = "";
   let siblingPlaced = "";
+  /** The sibling's first seat, which the history tests end. */
+  let siblingSeat = "";
   let sitePlaced = "";
   let unplaced = "";
   /** The parent's OWN seat in the same group — participant = customer. */
   let selfPlaced = "";
+
+  /**
+   * Ends an enrollment's open seat at an instant in the past, as the writers
+   * do: its open placement first, at the same instant, then the seat.
+   */
+  async function endOpenSeat(enrollmentId: string, endedAt: string) {
+    const open = await admin
+      .from("seats")
+      .select("id")
+      .eq("enrollment_id", enrollmentId)
+      .is("ended_at", null)
+      .single();
+    if (!open.data) throw new Error(`no open seat on ${enrollmentId}`);
+    const placement = await admin
+      .from("seat_placements")
+      .update({ ended_at: endedAt, end_cause: "seat_ended" })
+      .eq("seat_id", open.data.id)
+      .is("ended_at", null);
+    expect(placement.error).toBeNull();
+    const seat = await admin
+      .from("seats")
+      .update({ ended_at: endedAt, end_cause: "admin_removed" })
+      .eq("id", open.data.id);
+    expect(seat.error).toBeNull();
+  }
 
   beforeAll(async () => {
     admin = createAdminTestClient();
@@ -179,66 +211,28 @@ describe("family product feed", () => {
 
     // Two siblings in ONE group, plus a placement on the in-person product and
     // one purchased seat with no group at all.
-    const { data: parts, error } = await admin
-      .from("participations")
-      .insert([
-        {
-          product_id: PRODUCT_MINE,
-          group_id: GROUP_MINE,
-          participant_id: TEST_IDS.GAMER,
-          customer_id: TEST_IDS.CUSTOMER,
-          status: "active",
-        },
-        {
-          product_id: PRODUCT_MINE,
-          group_id: GROUP_MINE,
-          participant_id: TEST_IDS.GAMER_2,
-          customer_id: TEST_IDS.CUSTOMER,
-          status: "active",
-        },
-        {
-          product_id: PRODUCT_SITE,
-          group_id: GROUP_SITE,
-          participant_id: TEST_IDS.GAMER,
-          customer_id: TEST_IDS.CUSTOMER,
-          status: "active",
-        },
-        {
-          product_id: PRODUCT_UNPLACED,
-          group_id: null,
-          participant_id: TEST_IDS.GAMER,
-          customer_id: TEST_IDS.CUSTOMER,
-          status: "active",
-        },
-        // The parent's own seat, in the same group as their children's. Written
-        // directly rather than through create_booking, exactly as every
-        // other row here is: this file tests the read, and the audience gate
-        // that would police the write has its own coverage in the enrollment
-        // suite. What matters here is that the row shape (participant =
-        // customer) is one the table permits.
-        {
-          product_id: PRODUCT_MINE,
-          group_id: GROUP_MINE,
-          participant_id: TEST_IDS.CUSTOMER,
-          customer_id: TEST_IDS.CUSTOMER,
-          status: "active",
-        },
-      ])
-      .select("id, product_id, participant_id, group_id");
-    expect(error).toBeNull();
-
-    const find = (productId: string, participantId: string) => {
-      const row = (parts ?? []).find(
-        (p) => p.product_id === productId && p.participant_id === participantId,
-      );
-      if (!row) throw new Error(`fixture participation missing: ${productId}`);
-      return row.id;
-    };
-    minePlaced = find(PRODUCT_MINE, TEST_IDS.GAMER);
-    siblingPlaced = find(PRODUCT_MINE, TEST_IDS.GAMER_2);
-    sitePlaced = find(PRODUCT_SITE, TEST_IDS.GAMER);
-    unplaced = find(PRODUCT_UNPLACED, TEST_IDS.GAMER);
-    selfPlaced = find(PRODUCT_MINE, TEST_IDS.CUSTOMER);
+    const seat = (productId: string, participantId: string, groupId: string | null) =>
+      seatFixture(admin, {
+        productId,
+        participantId,
+        customerId: TEST_IDS.CUSTOMER,
+        groupId,
+        startedAt: SEAT_START,
+      });
+    const mine = await seat(PRODUCT_MINE, TEST_IDS.GAMER, GROUP_MINE);
+    minePlaced = mine.enrollmentId;
+    mineSeat = mine.seatId;
+    const sibling = await seat(PRODUCT_MINE, TEST_IDS.GAMER_2, GROUP_MINE);
+    siblingPlaced = sibling.enrollmentId;
+    siblingSeat = sibling.seatId;
+    sitePlaced = (await seat(PRODUCT_SITE, TEST_IDS.GAMER, GROUP_SITE)).enrollmentId;
+    unplaced = (await seat(PRODUCT_UNPLACED, TEST_IDS.GAMER, null)).enrollmentId;
+    // The parent's own seat, in the same group as their children's. Written
+    // directly rather than through create_booking, exactly as every other row
+    // here is: this file tests the read, and the audience gate that would police
+    // the write has its own coverage in the enrollment suite. What matters here
+    // is that the shape (participant = customer) is one the tables permit.
+    selfPlaced = (await seat(PRODUCT_MINE, TEST_IDS.CUSTOMER, GROUP_MINE)).enrollmentId;
 
     // Three sessions of stored history on GROUP_MINE, seeded directly rather
     // than through the gedu write RPCs: this file tests the read, and direct
@@ -289,7 +283,7 @@ describe("family product feed", () => {
   });
 
   afterAll(async () => {
-    await eraseParticipations(admin, (q) => q.in("product_id", ALL_PRODUCTS));
+    await eraseEnrollments(admin, (q) => q.in("product_id", ALL_PRODUCTS));
     await deleteTestProducts(admin, ALL_PRODUCTS);
     await admin
       .from("site_details")
@@ -308,7 +302,7 @@ describe("family product feed", () => {
   describe("the document", () => {
     it("hands the gamer their own page, parsed through the contract schema", async () => {
       const { data, error } = await gamerAuth.rpc("get_my_family_product_feed", {
-        p_participation_id: minePlaced,
+        p_enrollment_id: minePlaced,
       });
       expect(error).toBeNull();
 
@@ -332,10 +326,10 @@ describe("family product feed", () => {
 
     it("hands a linked parent the same page", async () => {
       const asGamer = await gamerAuth.rpc("get_my_family_product_feed", {
-        p_participation_id: minePlaced,
+        p_enrollment_id: minePlaced,
       });
       const asParent = await customerAuth.rpc("get_my_family_product_feed", {
-        p_participation_id: minePlaced,
+        p_enrollment_id: minePlaced,
       });
 
       expect(asParent.error).toBeNull();
@@ -350,18 +344,18 @@ describe("family product feed", () => {
      * **A parent's own seat is a page like any other**, and this is the case
      * the `participant` key exists for.
      *
-     * The access predicate's first arm — "the participation's participant is
+     * The access predicate's first arm — "the enrollment's participant is
      * the caller" — is what admits it, with the parent-link fallback never
      * reached; the plan calls that true by construction post-rename, and this
      * is where "by construction" is checked rather than assumed. The child of
      * the same parent, in the same group, is *not* reachable from this
-     * document, which is the same participation-not-group scoping the sibling
+     * document, which is the same enrollment-not-group scoping the sibling
      * case pins from the other side.
      */
     it("hands a parent their own seat, named as the participant", async () => {
       const { data, error } = await customerAuth.rpc(
         "get_my_family_product_feed",
-        { p_participation_id: selfPlaced },
+        { p_enrollment_id: selfPlaced },
       );
       expect(error).toBeNull();
 
@@ -375,16 +369,16 @@ describe("family product feed", () => {
 
     it("refuses a parent's own seat to their child", async () => {
       // The other direction of the same scoping: a child in the group cannot
-      // read the adult's participation just because they share it.
+      // read the adult's enrollment just because they share it.
       const { error } = await gamerAuth.rpc("get_my_family_product_feed", {
-        p_participation_id: selfPlaced,
+        p_enrollment_id: selfPlaced,
       });
       expect(error?.code).toBe("42501");
     });
 
     it("carries the site on an in-person product", async () => {
       const { data } = await customerAuth.rpc("get_my_family_product_feed", {
-        p_participation_id: sitePlaced,
+        p_enrollment_id: sitePlaced,
       });
       const feed = familyProductFeed.parse(data);
 
@@ -402,7 +396,7 @@ describe("family product feed", () => {
   describe("history", () => {
     it("returns the group's full stored history, newest first, unwindowed", async () => {
       const { data } = await customerAuth.rpc("get_my_family_product_feed", {
-        p_participation_id: minePlaced,
+        p_enrollment_id: minePlaced,
       });
       const feed = familyProductFeed.parse(data);
 
@@ -429,69 +423,106 @@ describe("family product feed", () => {
       const endedAt = `${TWO_DAYS_AGO}T18:00:00.000Z`;
       const sub = await admin.from("family_subscriptions").insert({
         customer_id: TEST_IDS.CUSTOMER,
-        participation_id: siblingPlaced,
-        stripe_subscription_id: `sub_feed_ended_${siblingPlaced}`,
+        seat_id: siblingSeat,
+        stripe_subscription_id: `sub_feed_ended_${siblingSeat}`,
         stripe_customer_id: "cus_feed_ended",
         currency: "eur",
         status: "cancelled",
         current_period_end: `${utcDayOffset(DB_NOW, 30)}T00:00:00.000Z`,
       });
       expect(sub.error).toBeNull();
-      const ended = await admin
-        .from("participations")
-        .update({
-          status: "ended",
-          ended_at: endedAt,
-          end_reason: "admin_removed",
+      await endOpenSeat(siblingPlaced, endedAt);
+
+      const { data, error } = await customerAuth.rpc(
+        "get_my_family_product_feed",
+        { p_enrollment_id: siblingPlaced },
+      );
+      expect(error).toBeNull();
+      const feed = familyProductFeed.parse(data);
+      expect(feed.sessions.map((s) => s.session_date)).toEqual([
+        TWO_DAYS_AGO,
+        LONG_AGO,
+      ]);
+      for (const planned of feed.planned_sessions) {
+        expect(planned.startsAt.getTime()).toBeLessThan(Date.parse(endedAt));
+      }
+    });
+
+    it("hands a gamer who left and rejoined one page, with their marks from both seats", async () => {
+      // The sibling's seat ended in the test above; they rejoin into the same
+      // group. A mark on a session after the rejoin is the second seat's.
+      const rejoined = await seatFixture(admin, {
+        productId: PRODUCT_MINE,
+        participantId: TEST_IDS.GAMER_2,
+        customerId: TEST_IDS.CUSTOMER,
+        groupId: GROUP_MINE,
+      });
+      expect(rejoined.enrollmentId).toBe(siblingPlaced);
+      const tomorrow = utcDayOffset(DB_NOW, 1);
+      const later = await admin
+        .from("group_sessions")
+        .insert({
+          group_id: GROUP_MINE,
+          session_date: tomorrow,
+          starts_at: `${tomorrow}T17:00:00.000Z`,
+          ends_at: `${tomorrow}T18:30:00.000Z`,
+          report: `Report for ${tomorrow}`,
         })
-        .eq("id", siblingPlaced);
-      expect(ended.error).toBeNull();
+        .select("id")
+        .single();
+      expect(later.error).toBeNull();
+      if (!later.data) throw new Error("fixture session missing");
+      const mark = await admin.from("session_attendance").insert({
+        session_id: later.data.id,
+        participant_id: TEST_IDS.GAMER_2,
+        status: "present",
+      });
+      expect(mark.error).toBeNull();
 
       try {
+        const enrollments = await admin
+          .from("enrollments")
+          .select("id")
+          .eq("product_id", PRODUCT_MINE)
+          .eq("participant_id", TEST_IDS.GAMER_2);
+        expect(enrollments.data?.map((e) => e.id)).toEqual([siblingPlaced]);
+
         const { data, error } = await customerAuth.rpc(
           "get_my_family_product_feed",
-          { p_participation_id: siblingPlaced },
+          { p_enrollment_id: siblingPlaced },
         );
         expect(error).toBeNull();
         const feed = familyProductFeed.parse(data);
+        // The page is no longer bounded: the live seat's placement is open.
         expect(feed.sessions.map((s) => s.session_date)).toEqual([
+          tomorrow,
+          YESTERDAY,
           TWO_DAYS_AGO,
           LONG_AGO,
         ]);
-        for (const planned of feed.planned_sessions) {
-          expect(planned.startsAt.getTime()).toBeLessThan(Date.parse(endedAt));
-        }
+        const markOn = (date: string) =>
+          feed.sessions.find((s) => s.session_date === date)?.attendance;
+        // TWO_DAYS_AGO was marked under the first seat, tomorrow under the second.
+        expect(markOn(TWO_DAYS_AGO)).toBe("present");
+        expect(markOn(tomorrow)).toBe("present");
       } finally {
-        await admin
-          .from("participations")
-          .update({ status: "active", ended_at: null, end_reason: null })
-          .eq("id", siblingPlaced);
-        await admin
-          .from("family_subscriptions")
-          .delete()
-          .eq("participation_id", siblingPlaced);
+        await admin.from("group_sessions").delete().eq("id", later.data.id);
+        await admin.from("family_subscriptions").delete().eq("seat_id", siblingSeat);
       }
     });
 
     it("stops an ended seat's plan at the instant it ended, not at the end of that day", async () => {
       // Ended at noon on a day whose session starts at 17:00: that evening's
       // session is past the seat's end and must not be offered, while the day
-      // before, which started earlier, stays.
+      // before, which started earlier, stays. The parent's own seat, so the
+      // siblings' marks below stand.
       const endedAt = `${YESTERDAY}T12:00:00.000Z`;
-      const ended = await admin
-        .from("participations")
-        .update({
-          status: "ended",
-          ended_at: endedAt,
-          end_reason: "admin_removed",
-        })
-        .eq("id", siblingPlaced);
-      expect(ended.error).toBeNull();
+      await endOpenSeat(selfPlaced, endedAt);
 
       try {
         const { data, error } = await customerAuth.rpc(
           "get_my_family_product_feed",
-          { p_participation_id: siblingPlaced },
+          { p_enrollment_id: selfPlaced },
         );
         expect(error).toBeNull();
         const feed = familyProductFeed.parse(data);
@@ -502,14 +533,68 @@ describe("family product feed", () => {
           expect(planned.startsAt.getTime()).toBeLessThan(Date.parse(endedAt));
         }
       } finally {
-        await admin
-          .from("participations")
-          .update({ status: "active", ended_at: null, end_reason: null })
-          .eq("id", siblingPlaced);
-        await admin
-          .from("family_subscriptions")
-          .delete()
-          .eq("participation_id", siblingPlaced);
+        // A rejoin, which leaves the parent's page as the earlier tests read it.
+        await seatFixture(admin, {
+          productId: PRODUCT_MINE,
+          participantId: TEST_IDS.CUSTOMER,
+          customerId: TEST_IDS.CUSTOMER,
+          groupId: GROUP_MINE,
+        });
+      }
+    });
+
+    it("stops at a placement that ended while the seat stayed live", async () => {
+      // The seat taken out of its group into the inbox: the page is the group's
+      // up to the instant the seat left it, as it is for a seat that ended.
+      // Out of the group seven days ago and back in six days ago, so the seat is
+      // in the group again for every later case's session.
+      const before = utcDayOffset(DB_NOW, -10);
+      const after = utcDayOffset(DB_NOW, -5);
+      const leftAt = `${utcDayOffset(DB_NOW, -7)}T12:00:00.000Z`;
+      const backAt = `${utcDayOffset(DB_NOW, -6)}T00:00:00.000Z`;
+      const site = await admin
+        .from("seats")
+        .select("id")
+        .eq("enrollment_id", sitePlaced)
+        .is("ended_at", null)
+        .single();
+      if (!site.data) throw new Error("fixture seat missing");
+      const sessions = await admin
+        .from("group_sessions")
+        .insert(
+          [before, after].map((date) => ({
+            group_id: GROUP_SITE,
+            session_date: date,
+            starts_at: `${date}T17:00:00.000Z`,
+            ends_at: `${date}T18:30:00.000Z`,
+          })),
+        );
+      expect(sessions.error).toBeNull();
+      const left = await admin
+        .from("seat_placements")
+        .update({ ended_at: leftAt, end_cause: "regrouped" })
+        .eq("seat_id", site.data.id)
+        .is("ended_at", null);
+      expect(left.error).toBeNull();
+
+      try {
+        const { data, error } = await customerAuth.rpc(
+          "get_my_family_product_feed",
+          { p_enrollment_id: sitePlaced },
+        );
+        expect(error).toBeNull();
+        const feed = familyProductFeed.parse(data);
+        expect(feed.sessions.map((s) => s.session_date)).toEqual([before]);
+      } finally {
+        await admin.from("group_sessions").delete().eq("group_id", GROUP_SITE);
+        const back = await admin.from("seat_placements").insert({
+          seat_id: site.data.id,
+          group_id: GROUP_SITE,
+          product_id: PRODUCT_SITE,
+          started_at: backAt,
+          start_cause: "regrouped",
+        });
+        expect(back.error).toBeNull();
       }
     });
 
@@ -517,14 +602,14 @@ describe("family product feed", () => {
       const mine = familyProductFeed.parse(
         (
           await customerAuth.rpc("get_my_family_product_feed", {
-            p_participation_id: minePlaced,
+            p_enrollment_id: minePlaced,
           })
         ).data,
       );
       const sibling = familyProductFeed.parse(
         (
           await customerAuth.rpc("get_my_family_product_feed", {
-            p_participation_id: siblingPlaced,
+            p_enrollment_id: siblingPlaced,
           })
         ).data,
       );
@@ -532,7 +617,7 @@ describe("family product feed", () => {
       const markOn = (feed: typeof mine, date: string) =>
         feed.sessions.find((s) => s.session_date === date)?.attendance;
 
-      // Same session, same parent, two participations, two different answers.
+      // Same session, same parent, two enrollments, two different answers.
       expect(markOn(mine, YESTERDAY)).toBe("present");
       expect(markOn(sibling, YESTERDAY)).toBe("absent");
 
@@ -565,7 +650,7 @@ describe("family product feed", () => {
       expect(staff?.gedu_note).toBe(GEDU_NOTE);
 
       const { data } = await customerAuth.rpc("get_my_family_product_feed", {
-        p_participation_id: minePlaced,
+        p_enrollment_id: minePlaced,
       });
       const document = JSON.stringify(data);
 
@@ -587,7 +672,7 @@ describe("family product feed", () => {
 
     it("keeps the gedu note on the in-person site block", async () => {
       const { data } = await customerAuth.rpc("get_my_family_product_feed", {
-        p_participation_id: sitePlaced,
+        p_enrollment_id: sitePlaced,
       });
       const feed = familyProductFeed.parse(data);
 
@@ -606,7 +691,7 @@ describe("family product feed", () => {
     it("refuses a parent of a different family", async () => {
       const { data, error } = await customer2Auth.rpc(
         "get_my_family_product_feed",
-        { p_participation_id: minePlaced },
+        { p_enrollment_id: minePlaced },
       );
 
       expect(error).not.toBeNull();
@@ -614,29 +699,29 @@ describe("family product feed", () => {
       expect(data).toBeNull();
     });
 
-    it("refuses the gamer of a different participation, sibling or not", async () => {
+    it("refuses the gamer of a different enrollment, sibling or not", async () => {
       // GAMER_2 shares a parent with GAMER and sits in the SAME group, which is
       // what makes this the sharp case: a gate written against the group rather
-      // than the participation would let this through.
+      // than the enrollment would let this through.
       const gamer2Auth = await createAuthenticatedClient(
         TEST_CREDENTIALS.GAMER_2.email,
         TEST_CREDENTIALS.GAMER_2.password,
       );
 
       const { error } = await gamer2Auth.rpc("get_my_family_product_feed", {
-        p_participation_id: minePlaced,
+        p_enrollment_id: minePlaced,
       });
       expect(error?.code).toBe("42501");
 
-      // Their own participation, in that same group, is fine — so the refusal
+      // Their own enrollment, in that same group, is fine — so the refusal
       // above is about whose row it is, not about the group being unreachable.
       const own = await gamer2Auth.rpc("get_my_family_product_feed", {
-        p_participation_id: siblingPlaced,
+        p_enrollment_id: siblingPlaced,
       });
       expect(own.error).toBeNull();
     });
 
-    it("refuses an unplaced participation as not-found, for its own owners", async () => {
+    it("refuses an unplaced enrollment as not-found, for its own owners", async () => {
       // Not an authorization failure — this parent owns the row. There is
       // simply no page: no group means no feed, no gedus and no group note.
       //
@@ -647,20 +732,20 @@ describe("family product feed", () => {
       // so the code is the contract and this asserts it.
       for (const client of [customerAuth, gamerAuth]) {
         const { error } = await client.rpc("get_my_family_product_feed", {
-          p_participation_id: unplaced,
+          p_enrollment_id: unplaced,
         });
         expect(error?.code).toBe("P0002");
       }
     });
 
-    it("answers a nonexistent participation exactly as it answers someone else's", async () => {
+    it("answers a nonexistent enrollment exactly as it answers someone else's", async () => {
       // Identical replies, so the function cannot be used as an oracle for
       // "is this a real enrollment id".
       const missing = await customerAuth.rpc("get_my_family_product_feed", {
-        p_participation_id: NO_SUCH_PARTICIPATION,
+        p_enrollment_id: NO_SUCH_ENROLLMENT,
       });
       const theirs = await customer2Auth.rpc("get_my_family_product_feed", {
-        p_participation_id: minePlaced,
+        p_enrollment_id: minePlaced,
       });
 
       expect(missing.error?.code).toBe("42501");
@@ -673,7 +758,7 @@ describe("family product feed", () => {
       // enrollment, and this RPC answers only to parties.
       for (const client of [geduAuth, adminAuth]) {
         const { error } = await client.rpc("get_my_family_product_feed", {
-          p_participation_id: minePlaced,
+          p_enrollment_id: minePlaced,
         });
         expect(error?.code).toBe("42501");
       }
@@ -681,7 +766,7 @@ describe("family product feed", () => {
 
     it("is not reachable without a session", async () => {
       const { error } = await anon.rpc("get_my_family_product_feed", {
-        p_participation_id: minePlaced,
+        p_enrollment_id: minePlaced,
       });
       // No grant to `anon` — refused at the privilege layer, before the body.
       expect(error).not.toBeNull();
@@ -693,18 +778,59 @@ describe("family product feed", () => {
       // carries no `sub`, so auth.uid() is NULL inside it. An ownership
       // predicate that evaluates to NULL is read as false by PL/pgSQL, which
       // would leave the guard unfired and hand back the FULL family document
-      // for an arbitrary participation id: a complete cross-family read for any
+      // for an arbitrary enrollment id: a complete cross-family read for any
       // server-side caller that passed through a URL-supplied id.
       //
-      // `minePlaced` is a real, placed participation, which is what makes this
+      // `minePlaced` is a real, placed enrollment, which is what makes this
       // non-vacuous: with a nonexistent id the not-found arm raises either way
       // and a broken function would pass this test.
       const { data, error } = await admin.rpc("get_my_family_product_feed", {
-        p_participation_id: minePlaced,
+        p_enrollment_id: minePlaced,
       });
 
       expect(error?.code).toBe("42501");
       expect(data).toBeNull();
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // 4b. An old link's id
+  // -------------------------------------------------------------------------
+
+  describe("resolve_my_enrollment", () => {
+    it("turns a seat id from an old link into its enrollment, for the gamer and the parent", async () => {
+      for (const client of [gamerAuth, customerAuth]) {
+        const { data, error } = await client.rpc("resolve_my_enrollment", {
+          p_id: mineSeat,
+        });
+        expect(error).toBeNull();
+        expect(data).toBe(minePlaced);
+      }
+    });
+
+    it("answers an enrollment id with itself", async () => {
+      const { data, error } = await customerAuth.rpc("resolve_my_enrollment", {
+        p_id: minePlaced,
+      });
+      expect(error).toBeNull();
+      expect(data).toBe(minePlaced);
+    });
+
+    it("refuses another family's id exactly as it refuses one that is nothing", async () => {
+      const theirs = await customer2Auth.rpc("resolve_my_enrollment", {
+        p_id: mineSeat,
+      });
+      const missing = await customer2Auth.rpc("resolve_my_enrollment", {
+        p_id: NO_SUCH_ENROLLMENT,
+      });
+      expect(theirs.error?.code).toBe("42501");
+      expect(missing.error?.code).toBe("42501");
+      expect(theirs.error?.message).toBe(missing.error?.message);
+    });
+
+    it("refuses the service-role client, which has no identity", async () => {
+      const { error } = await admin.rpc("resolve_my_enrollment", { p_id: mineSeat });
+      expect(error?.code).toBe("42501");
     });
   });
 
@@ -784,7 +910,7 @@ describe("family product feed", () => {
     async function sessionOn(date: string) {
       const { data, error } = await customerAuth.rpc(
         "get_my_family_product_feed",
-        { p_participation_id: sitePlaced },
+        { p_enrollment_id: sitePlaced },
       );
       expect(error).toBeNull();
       return familyProductFeed
@@ -794,7 +920,7 @@ describe("family product feed", () => {
 
     it("leaves a gedu whose period on the group ended out of the gedus header", async () => {
       const { data, error } = await gamerAuth.rpc("get_my_family_product_feed", {
-        p_participation_id: minePlaced,
+        p_enrollment_id: minePlaced,
       });
       expect(error).toBeNull();
       const feed = familyProductFeed.parse(data);
@@ -866,7 +992,7 @@ describe("family product feed", () => {
       // answer and the card renders no chip — which is why a consumer wants
       // BOTH halves before it names anyone.
       const { data } = await customerAuth.rpc("get_my_family_product_feed", {
-        p_participation_id: minePlaced,
+        p_enrollment_id: minePlaced,
       });
       const feed = familyProductFeed.parse(data);
 
@@ -953,7 +1079,7 @@ describe("family product feed", () => {
     it("carries the session's photos, oldest first, and nothing about who uploaded them", async () => {
       const { data, error } = await customerAuth.rpc(
         "get_my_family_product_feed",
-        { p_participation_id: minePlaced },
+        { p_enrollment_id: minePlaced },
       );
       expect(error).toBeNull();
 
@@ -986,7 +1112,7 @@ describe("family product feed", () => {
 
     it("hands back an empty array for a session with no photos", async () => {
       const { data } = await customerAuth.rpc("get_my_family_product_feed", {
-        p_participation_id: minePlaced,
+        p_enrollment_id: minePlaced,
       });
       const feed = familyProductFeed.parse(data);
 

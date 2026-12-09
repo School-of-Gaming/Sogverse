@@ -175,11 +175,11 @@
           "status": "Dotlhvam muvmoHghachmey neH."
         },
         "fields": {
-          "id": "muvmoHghach pong mI'.",
+          "id": "muvmoHghach pong mI'. Daq choHDI', chu' muvmoHghach Hev muvwI' — <code>id</code> chu' ghaj — 'ej ngo'vetlh nobqa'be'lu': <code>waitlisted</code> muvmoHghach Daq Hevpu'DI' (ghoSmoHlu'DI' pagh Daq nob laj), <code>active</code> muvmoHghach chu' 'oH; <code>active</code> muvmoHghach loSmeH tlheghDaq chegh, <code>waitlisted</code> muvmoHghach chu' 'oH; latlh De'wI'Daq vIHmoHlu'DI', De'wI'vetlhDaq muvmoHghach chu' 'oH. muvwI' wa' De'wI' wa' je yItlha'meH, <code>participant_id</code> <code>product_id</code> je yIlo' — <code>id</code>'e' yIlo'Qo'.",
           "productGroupId": "De'wI', je ghom — puq chelbogh Daq. <code>group_id</code> <code>null</code> 'oH ra'wI' Daq chelpa'.",
           "participantParentId": "Daq ghajbogh ghot, je Daq qengbogh account ghajbogh vav. <code>participant_id</code> 'oH puq pong mI' <code>gamers[].id</code>vo', qoj vav Daq nItebDaq vav pong mI' <code>parents[].id</code>vo' — <code>parent_id</code> rap.",
           "status": "<code>active</code> qengbogh Daq, <code>waitlisted</code> loSbogh qorDu', <code>completed</code> De'wI' Qavpu'DI'. <code>status</code> <code>completed</code> ghajbogh De'wI'Daq qengbogh Daq <code>completed</code> ja'; loSbogh Daq <code>waitlisted</code> ratlh. <code>status</code> waHwI' naDev ja'lu'bogh mu' rap.",
-          "signedUpAt": "ghorgh muv qorDu' De'wI'Daq: He'So' wejDIch nuq — muvmoHghach.",
+          "signedUpAt": "ghorgh muv qorDu' De'wI'Daq: He'So' wejDIch nuq — muvmoHghach. <code>waitlisted</code> muvmoHghach tamtaHbogh <code>active</code> muvmoHghach: Daq nobta'lu'pu'DI' ja'; loSmeH tlheghDaq ghoSpu'DI' ja'be'.",
           "consents": "muvmoHghachvamvaD Creator Academy Terms & Conditions je Creator Academy Privacy Policy laj vav: Hoch ghItlh mIw — 'angchoHlu' jaj — je lajlu' poH. Hoch mIw'a' De'wI' cha' nIS, vaj Hoch muvmoHghach cha' qeng. laj ghItlhbe'lu'chugh — qorDu'vaD ra'wI' puq muvmoHDI' — <code>signed_up_at</code> jaj pa' 'angchoHlu'bogh ghItlh ret lo'lu' (tu'lu'be'chugh, ghItlh 'angchoHlu'bogh wa'DIch lo'lu'), 'ej <code>accepted_at</code> <code>signed_up_at</code> rap.",
           "attendance": "'ar ghot ghom poHmey ghItlh ghaj, 'ej chaHvo' 'ar ghot tu'lu'pu'. poH ghItlhlu' Gedu' ja'chuq ghItlhDI' qoj tu'wI'pu' ghItlhDI'; vaj cha'vam Hutlhbogh poH toghbe'lu'. ghom mI' 'oH, 'ej ghomDaq ghot 'elpa' poHmey je qeng. Daq ghomDaq chellu'pa' 0 cha'. <code>sessions_present</code> 1 law' ghot — He'So'Daq “juSpu'” 'oH.",
           "creations": "De'wI' poHDaq ghot chenmoHbogh, DaH ghomDajDaq Gedu'Daj qoj ra'wI' ghItlhpu'bogh: Hoch Doch pong je tlhegh, 'ang mIwDaq. <code>is_roblox_url</code> <code>true</code> 'oH tlhegh roblox.com qoj www.roblox.com rur puqloDDaj ghoSDI'. chIm tetlh: not ghItlhlu'."
@@ -310,7 +310,7 @@
       "heading": "boq De'mey",
       "items": {
         "sync": "boq 'oH chenmoHlu'bogh mIw'e' — DaH tlhob 'oHbe': poH wIvlu'bogh tlha' Lynx Daq Hoch De'meywIj tlhaplu', 'ej Daqvetlh Daq leghmeH chenmoHlu'. Hoch tlhap Hoch De' nob, tlhob poHDaq laDlu'; vaj Lynx De' ngo' tam.",
-        "join": "pong mI'mey 'oH jonmeH ngoQmey'e'. vav QIn Daq nargh, chIl, narghqa' chaw' choHtaHvIS; <code>id</code>Daj not choH.",
+        "join": "pong mI'mey 'oH jonmeH ngoQmey'e'. vav QIn Daq nargh, chIl, narghqa' chaw' choHtaHvIS; <code>id</code>Daj not choH. muvmoHghach <code>id</code>'e' yapbe': muvwI' Daq choHDI' choH.",
         "consent": "chaw' choHmey je chIlmey: 'angbogh boq poHDaq vangnISlu' 'e' qechlu'. qorDu' <code>marketing_consent.granted</code> <code>false</code> mojDI' — rap jaj QIn Hevbe'choH; 'ej Hoch De' tlhapvo' mejbogh De'wI' — rap jaj Lynx Daqvo' mej. cha' ghom ra' mIw'a' pegh chut, 'ej Hoch jaj wa'logh tlhaplu'DI' Dochvam chaw'lu'.",
         "derived": "“juSpu'” je “chenmoHpu'” — toghlu'bogh, polbe'lu'bogh. Dungdaq yotlh Delmey cha'vam 'ang, Lynx mI'mey maj mI'mey je rapmeH; qech choHnISDI', naDev yIchoH wa'DIch.",
         "readOnly": "naDev pagh ghItlh. muvmoHghach, chaw', je chenmoHghach — Sogverse-Daq qorDu'pu' Gedu'pu' je ghItlh; API 'oH Qorwaghvetlh'e'."

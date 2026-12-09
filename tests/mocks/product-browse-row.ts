@@ -1,4 +1,4 @@
-import type { ParticipationCounts } from "@/services/participations/participations.service";
+import type { SeatCounts } from "@/services/enrollments/enrollments.service";
 import type { ProductBrowseRow } from "@/types";
 
 /**
@@ -40,6 +40,6 @@ export function browseRow(
 }
 
 /** Seat counts for a product, nobody seated. */
-export function emptyCounts(productId: string): ParticipationCounts {
+export function emptyCounts(productId: string): SeatCounts {
   return { productId, activeCount: 0, waitlistCount: 0, myGamerStates: {} };
 }

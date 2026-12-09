@@ -122,14 +122,13 @@ BEGIN
         'name',          pg.name,
         'created_at',    pg.created_at,
         'is_my_group',   (pg.id = v_my_group_id),
-        -- Every active seat on the group, whoever holds it — named for the
-        -- participant rather than for a gamer, because an adult parent can hold
-        -- one and a gamer-shaped name would be a lie the badge repeats on screen.
+        -- Every seat in the group now (group_members_now), whoever holds it —
+        -- named for the participant rather than for a gamer, because an adult
+        -- parent can hold one and a gamer-shaped name would be a lie the badge
+        -- repeats on screen.
         'participant_count',   (
           SELECT COUNT(*)::INTEGER
-            FROM participations part
-           WHERE part.group_id = pg.id
-             AND part.status   = 'active'
+            FROM public.group_members_now(pg.id)
         ),
         -- The group's staff now — current periods only — each with their
         -- assignment ROLE, primary or assistant. Every read that LISTS a
@@ -155,7 +154,7 @@ BEGIN
             COALESCE((
               SELECT jsonb_agg(
                        jsonb_build_object(
-                         'participant_id',     part.participant_id,
+                         'participant_id',     m.participant_id,
                          'first_name',         gmp.first_name,
                          'birth_year',         gprof.birth_year,
                          'birth_month',        gprof.birth_month,
@@ -168,7 +167,7 @@ BEGIN
                            SELECT pp.email
                              FROM parent_gamer pgm
                              JOIN profiles pp ON pp.id = pgm.parent_id
-                            WHERE pgm.gamer_id = part.participant_id
+                            WHERE pgm.gamer_id = m.participant_id
                             ORDER BY pgm.created_at ASC NULLS LAST,
                                      pgm.id           ASC
                             LIMIT 1
@@ -182,15 +181,15 @@ BEGIN
                          -- step with the feed: an id transposition yields NULL
                          -- rather than a gamer's synthetic handle.
                          'participant_email',
-                           CASE WHEN part.participant_id = part.customer_id
+                           CASE WHEN m.participant_id = m.customer_id
                                  AND gmp.role = 'customer'
                                 THEN gmp.email END,
                          -- The staff-only flair. Emitted for every roster row,
-                         -- note or no note, stamp or no stamp. The
-                         -- join stamp is a FACT and the clubs-only newcomer
-                         -- rule is a PRESENTATION rule applied client-side, so
-                         -- nothing here is nulled out by product type.
-                         'group_joined_at',            part.group_joined_at,
+                         -- note or no note. When the member was placed in the
+                         -- group is a FACT and the clubs-only newcomer rule is
+                         -- a PRESENTATION rule applied client-side, so nothing
+                         -- here is nulled out by product type.
+                         'placed_at',                  m.placed_at,
                          'note',                       gn.note,
                          'note_updated_by_first_name', ned.first_name,
                          -- In parity with the feed's roster. Always an array,
@@ -199,23 +198,21 @@ BEGIN
                        )
                        ORDER BY gmp.first_name
                      )
-                FROM participations part
-                JOIN profiles gmp              ON gmp.id        = part.participant_id
-                LEFT JOIN gamer_profiles gprof  ON gprof.user_id = part.participant_id
-                LEFT JOIN minecraft_accounts mca ON mca.user_id  = part.participant_id
-                LEFT JOIN roblox_accounts rba    ON rba.user_id   = part.participant_id
+                FROM public.group_members_now(pg.id) m
+                JOIN profiles gmp              ON gmp.id        = m.participant_id
+                LEFT JOIN gamer_profiles gprof  ON gprof.user_id = m.participant_id
+                LEFT JOIN minecraft_accounts mca ON mca.user_id  = m.participant_id
+                LEFT JOIN roblox_accounts rba    ON rba.user_id   = m.participant_id
                 -- Keyed on exactly (group_id, participant_id), so this cannot
                 -- fan the row out; profiles.id behind it is a primary key.
                 LEFT JOIN public.gamer_group_notes gn
-                       ON gn.group_id       = part.group_id
-                      AND gn.participant_id = part.participant_id
+                       ON gn.group_id       = pg.id
+                      AND gn.participant_id = m.participant_id
                 LEFT JOIN public.profiles ned ON ned.id = gn.updated_by
                 -- Same key, same guarantee.
                 LEFT JOIN public.gamer_group_creations gc
-                       ON gc.group_id       = part.group_id
-                      AND gc.participant_id = part.participant_id
-               WHERE part.group_id = pg.id
-                 AND part.status   = 'active'
+                       ON gc.group_id       = pg.id
+                      AND gc.participant_id = m.participant_id
             ), '[]'::jsonb)
           ELSE NULL
           END
@@ -244,7 +241,7 @@ $$;
 -- Name: FUNCTION get_gedu_assigned_product(p_product_id uuid, p_group_id uuid); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.get_gedu_assigned_product(p_product_id uuid, p_group_id uuid) IS 'One round trip for a gedu opening a product they have a seat on: the product shell, which group is theirs, and every group on the product with its participant_count and gedus. The roster rides only on the caller''s own group and is keyed by participant_id — the same shape get_gedu_group_feed serves, kept in parity on purpose even though the rendered roster always comes from the feed''s fresher copy. The shell carries the product''s topic (which decides whether a game identity is shown at all, and which one) and each roster entry carries roblox_username/roblox_user_id beside the Minecraft pair. Each roster entry also carries the staff-only flair — group_joined_at, note and note_updated_by_first_name — emitted unconditionally, because the join stamp is a fact and the clubs-only newcomer rule is applied by the client. Each roster entry carries `creations` too (always an array, [] when there is no row) and the shell carries requires_gamer_creations, both in parity with get_gedu_group_feed for the same reason every other field is: the page composes both documents. THIS IS THE DOOR A SUBSTITUTION COMES THROUGH, and both halves of it are widened rather than only the gate: p_group_id is optional and, when given, must name a group of this product that the caller is currently assigned to or substitutes on — which is what lets a gedu substituting a SIBLING group of a product they already teach land in the right workspace instead of their own group''s. Without it the group of the caller''s current assignment period is resolved, and a caller with no current period on the product falls back to their substituted group, deterministically ordered. A caller with neither is refused with 42501. `gedus` lists each group''s staff now, current periods only, and each entry additionally carries the assignment `role`. The document also carries `planned_sessions`, read to the resolved group''s session_plan_horizon, and that group''s `final_session_date`, in parity with get_gedu_group_feed.';
+COMMENT ON FUNCTION public.get_gedu_assigned_product(p_product_id uuid, p_group_id uuid) IS 'One round trip for a gedu opening a product they have a seat on: the product shell, which group is theirs, and every group on the product with its participant_count (the seats in it now, group_members_now) and gedus. The roster — the members of the group now — rides only on the caller''s own group and is keyed by participant_id — the same shape get_gedu_group_feed serves, kept in parity on purpose even though the rendered roster always comes from the feed''s fresher copy. The shell carries the product''s topic (which decides whether a game identity is shown at all, and which one) and each roster entry carries roblox_username/roblox_user_id beside the Minecraft pair. Each roster entry also carries the staff-only flair — placed_at (when the member''s open placement in the group began), note and note_updated_by_first_name — emitted unconditionally, because when a member was placed is a fact and the clubs-only newcomer rule is applied by the client. Each roster entry carries `creations` too (always an array, [] when there is no row) and the shell carries requires_gamer_creations, both in parity with get_gedu_group_feed for the same reason every other field is: the page composes both documents. THIS IS THE DOOR A SUBSTITUTION COMES THROUGH, and both halves of it are widened rather than only the gate: p_group_id is optional and, when given, must name a group of this product that the caller is currently assigned to or substitutes on — which is what lets a gedu substituting a SIBLING group of a product they already teach land in the right workspace instead of their own group''s. Without it the group of the caller''s current assignment period is resolved, and a caller with no current period on the product falls back to their substituted group, deterministically ordered. A caller with neither is refused with 42501. `gedus` lists each group''s staff now, current periods only, and each entry additionally carries the assignment `role`. The document also carries `planned_sessions`, read to the resolved group''s session_plan_horizon, and that group''s `final_session_date`, in parity with get_gedu_group_feed.';
 
 
 --

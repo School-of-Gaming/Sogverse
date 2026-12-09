@@ -3,9 +3,9 @@
 import { useGamerEnrollments } from "@/components/family/use-family-enrollments";
 import { HelpRequestCard } from "@/components/help/help-request-card";
 import type {
-  MyUpcomingSessionRow,
+  MyEnrollmentRow,
   MyWaitlistRow,
-} from "@/services/participations/participations.service";
+} from "@/services/enrollments/enrollments.service";
 import { GamerDashboardPageBody } from "./gamer-dashboard-page-body";
 
 /**
@@ -40,10 +40,10 @@ export function GamerDashboardShell({
    * so the roll-up hook seeds it stale and the client refetches instead of
    * telling a child they are signed up for nothing for the next minute.
    */
-  initialSessionRows: MyUpcomingSessionRow[] | null;
+  initialSessionRows: MyEnrollmentRow[] | null;
   initialWaitlistRows: MyWaitlistRow[] | null;
   /**
-   * The enrolments this child has already finished the prep guide for, parsed
+   * The seats this child has already finished the prep guide for, parsed
    * from the cookie by the server component above. Read where the page is
    * rendered so the first paint is final -- see the parent shell's own note.
    */

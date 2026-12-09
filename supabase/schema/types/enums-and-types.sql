@@ -1,4 +1,38 @@
 --
+-- Name: assignment_end_cause; Type: TYPE; Schema: public; Owner: -
+--
+
+CREATE TYPE public.assignment_end_cause AS ENUM (
+    'unassigned',
+    'role_changed'
+);
+
+
+--
+-- Name: TYPE assignment_end_cause; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TYPE public.assignment_end_cause IS 'Why a gedu assignment period ended. unassigned: an admin took the gedu off the group. role_changed: the gedu''s role on the group changed, and the next period starts at this one''s end.';
+
+
+--
+-- Name: assignment_start_cause; Type: TYPE; Schema: public; Owner: -
+--
+
+CREATE TYPE public.assignment_start_cause AS ENUM (
+    'assigned',
+    'role_changed'
+);
+
+
+--
+-- Name: TYPE assignment_start_cause; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TYPE public.assignment_start_cause IS 'Why a gedu assignment period started. assigned: an admin put the gedu on the group. role_changed: the gedu''s role on the group changed, which ends one period and starts this one at the same instant.';
+
+
+--
 -- Name: billing_mode; Type: TYPE; Schema: public; Owner: -
 --
 
@@ -220,7 +254,7 @@ CREATE TYPE public.klaviyo_event_kind AS ENUM (
 -- Name: TYPE klaviyo_event_kind; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON TYPE public.klaviyo_event_kind IS 'What happened to a parent, as a Klaviyo event: account_created (they accepted the terms for the first time, which only a parent''s registration does), enrolled (a participation on a product of any billing mode became active, or a held one moved onto the product), waitlisted (a participation joined a waitlist), seat_offered (a waitlisted participation was offered a seat), cancelled (a participation on a product of any billing mode ended, or a held one moved off the product) and session (an attendance mark was written, or its status changed). The sync sends each with the unique id stored on its outbox row, so a retry, or the same transition happening twice, is never counted twice.';
+COMMENT ON TYPE public.klaviyo_event_kind IS 'What happened to a parent, as a Klaviyo event: account_created (they accepted the terms for the first time, which only a parent''s registration does), enrolled (a seat started, on a product of any billing mode), waitlisted (a waitlist entry was filed), seat_offered (a waitlist entry was offered a seat), cancelled (a seat ended, on a product of any billing mode) and session (an attendance mark was written, or its status changed). The sync sends each with the unique id stored on its outbox row, so a retry, or the same transition happening twice, is never counted twice.';
 
 
 --
@@ -330,42 +364,6 @@ COMMENT ON TYPE public.notification_kind IS 'What a notification a person can op
 
 
 --
--- Name: participation_end_reason; Type: TYPE; Schema: public; Owner: -
---
-
-CREATE TYPE public.participation_end_reason AS ENUM (
-    'subscription_cancelled',
-    'admin_removed',
-    'parent_left'
-);
-
-
---
--- Name: TYPE participation_end_reason; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON TYPE public.participation_end_reason IS 'Why a seat ended. subscription_cancelled: its Stripe subscription was deleted (customer.subscription.deleted), whether the family cancelled in the portal or Stripe gave up on the payments. admin_removed: an admin took the seat away (admin_remove_participation). parent_left: the parent who holds the seat cancelled it from My SOG, on a seat with no live subscription to cancel (cancel_my_enrolment).';
-
-
---
--- Name: participation_status; Type: TYPE; Schema: public; Owner: -
---
-
-CREATE TYPE public.participation_status AS ENUM (
-    'active',
-    'waitlisted',
-    'ended'
-);
-
-
---
--- Name: TYPE participation_status; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON TYPE public.participation_status IS 'Where a participation stands. active: it holds a seat now. waitlisted: a place in line, not a seat; leaving the line deletes the row. ended: it held a seat and does not any more, kept so who was in which club, when, and why they left survives, with ended_at and end_reason saying when and why (end_participation is the one writer). Whether the product itself has finished is derived from its dates and never stored here.';
-
-
---
 -- Name: payment_purpose; Type: TYPE; Schema: public; Owner: -
 --
 
@@ -375,6 +373,41 @@ CREATE TYPE public.payment_purpose AS ENUM (
     'single_payment',
     'reservation_duplicate'
 );
+
+
+--
+-- Name: placement_end_cause; Type: TYPE; Schema: public; Owner: -
+--
+
+CREATE TYPE public.placement_end_cause AS ENUM (
+    'regrouped',
+    'seat_ended'
+);
+
+
+--
+-- Name: TYPE placement_end_cause; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TYPE public.placement_end_cause IS 'Why a placement ended. regrouped: an admin moved the seat to another group or out of every group (apply_group_changes). seat_ended: its seat ended, at the same instant.';
+
+
+--
+-- Name: placement_start_cause; Type: TYPE; Schema: public; Owner: -
+--
+
+CREATE TYPE public.placement_start_cause AS ENUM (
+    'with_seat',
+    'regrouped',
+    'unknown'
+);
+
+
+--
+-- Name: TYPE placement_start_cause; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TYPE public.placement_start_cause IS 'Why a placement started. with_seat: the seat was placed in the same step that started it, and the seat''s start cause names the writer. regrouped: an admin placed the seat in a group, or moved it from one group to another (apply_group_changes). unknown: a placement copied in from before seats were periods.';
 
 
 --
@@ -426,6 +459,50 @@ CREATE TYPE public.product_type AS ENUM (
     'camp',
     'event'
 );
+
+
+--
+-- Name: seat_end_cause; Type: TYPE; Schema: public; Owner: -
+--
+
+CREATE TYPE public.seat_end_cause AS ENUM (
+    'subscription_cancelled',
+    'admin_removed',
+    'parent_left',
+    'demoted_to_waitlist',
+    'club_switched',
+    'moved'
+);
+
+
+--
+-- Name: TYPE seat_end_cause; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TYPE public.seat_end_cause IS 'Why a seat ended. subscription_cancelled: its Stripe subscription was deleted, whether the family cancelled in the portal or Stripe gave up on the payments. admin_removed: an admin took the seat away. parent_left: the parent cancelled it from My SOG, on a seat with no live subscription to cancel. demoted_to_waitlist: an admin moved it back onto the waitlist, which files a waitlist entry in its place. club_switched: an admin switched the participant to another club, which starts a seat there. moved: an admin moved an unsubscribed participant to another product, which starts a seat there.';
+
+
+--
+-- Name: seat_start_cause; Type: TYPE; Schema: public; Owner: -
+--
+
+CREATE TYPE public.seat_start_cause AS ENUM (
+    'booked',
+    'admin_enrolled',
+    'promoted_from_waitlist',
+    'seat_offer_accepted',
+    'club_switched',
+    'moved',
+    'adopted',
+    'unknown'
+);
+
+
+--
+-- Name: TYPE seat_start_cause; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TYPE public.seat_start_cause IS 'Why a seat started, one value per writer. booked: confirm_booking turned a booking into the seat (a free or external booking through create_booking, a paid one through the Stripe webhook). admin_enrolled: admin_enroll_participant. promoted_from_waitlist: promote_from_waitlist. seat_offer_accepted: the family accepted a seat offer (respond_seat_offer). club_switched: admin_switch_club started it on the club switched to. moved: admin_move_seat started it on the product moved to. adopted: a Stripe subscription created outside Sogverse was adopted onto it by hand. unknown: a seat copied in from before seats were periods whose start cannot be told.';
 
 
 --

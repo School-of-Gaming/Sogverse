@@ -17,11 +17,9 @@ import {
 } from "@/services/family-product-feed/family-product-feed.queries";
 import {
   seedAge,
-  useMyUpcomingSessionRows,
-} from "@/services/participations/participations.queries";
-import {
-  type MyUpcomingSessionRow,
-} from "@/services/participations/participations.service";
+  useMyEnrollmentRows,
+} from "@/services/enrollments/enrollments.queries";
+import { type MyEnrollmentRow } from "@/services/enrollments/enrollments.service";
 import type { SessionAudience } from "@/types";
 import { FamilyProductNotFound } from "./FamilyProductNotFound";
 import { FamilyProductPageBody } from "./FamilyProductPageBody";
@@ -31,17 +29,18 @@ import { getPathname } from "@/i18n/navigation";
 
 /**
  * The data shell behind `/parent/{clubs,camps,events}/[id]` and its gamer
- * twin — one enrollment's page, keyed by **participation id**.
+ * twin — one enrollment's page, keyed by **enrollment id**.
  *
  * **Two reads, and they answer different halves of the page.**
  *
  * The feed RPC answers everything about the club itself: whoever holds the
  * seat, the product shell and its schedule, the group and its note, the site,
- * the gedus, and the group's whole stored history. It is self-scoping, so a
- * participation that is not this caller's and one with no group yet come back
- * as `unavailable` rather than as an error — both render the not-found card.
+ * the gedus, and the group's whole stored history. It is self-scoping, so an
+ * enrollment that is not this caller's and one never placed in a group come
+ * back as `unavailable` rather than as an error — both render the not-found
+ * card.
  *
- * The participation rows answer everything about **this family's place in it**:
+ * The enrollment rows answer everything about **this family's place in it**:
  * whether the card behind the subscription is failing, and when paid access
  * runs out on a membership the parent has cancelled. That is deliberately not
  * on the feed document — the feed describes a group, and a group does not have
@@ -71,21 +70,21 @@ import { getPathname } from "@/i18n/navigation";
  * prefetch still land on.
  */
 export function FamilyProductPage({
-  participationId,
+  enrollmentId,
   audience,
   initialSessionRows,
 }: {
-  participationId: string;
+  enrollmentId: string;
   /** Whose copy of the page this is — the URL prefix the route was reached by. */
   audience: SessionAudience;
   /**
-   * The viewer's active participation rows, server-prefetched — or `null` when
+   * The viewer's enrollment rows, server-prefetched — or `null` when
    * that prefetch failed, which is a different thing from no rows and is
    * treated as one below.
    */
-  initialSessionRows: MyUpcomingSessionRow[] | null;
+  initialSessionRows: MyEnrollmentRow[] | null;
 }) {
-  const { data: result, isPending } = useFamilyProductFeed(participationId);
+  const { data: result, isPending } = useFamilyProductFeed(enrollmentId);
   /**
    * Who is reading, so the page can tell "my child's club" from "my club".
    *
@@ -98,7 +97,7 @@ export function FamilyProductPage({
    * the masthead re-words itself after hydration.
    */
   const { user } = useAuth();
-  const rows = useMyUpcomingSessionRows(audience, {
+  const rows = useMyEnrollmentRows(audience, {
     initialData: initialSessionRows ?? [],
     // A failed prefetch is seeded **stale**, so the client refetches on mount
     // rather than trusting an empty list for the next 60 seconds. The stake on
@@ -121,20 +120,20 @@ export function FamilyProductPage({
   const feed = result?.status === "ok" ? result.feed : null;
 
   /**
-   * This enrollment's row among the viewer's held and ended participations.
+   * This enrollment's row among the viewer's enrollments.
    *
-   * `undefined` is a real and harmless answer: a waitlisted or unplaced
-   * participation is not in this read at all (and has no page behind it
-   * either), and a rows read that failed degrades to `[]`. Both leave the page
+   * `null` is a real and harmless answer: an enrollment whose seats a parent
+   * does not pay for is not in their read at all (a linked parent reaching the
+   * page of a seat someone else pays for), and a rows read that failed
+   * degrades to `[]`. Both leave the page
    * with no billing notice and no clamp, which is the same fallback the
    * dashboards take and is strictly the *quieter* wrong answer of the two
    * available.
    */
   const row = useMemo(
     () =>
-      rows.find((candidate) => candidate.participationId === participationId) ??
-      null,
-    [rows, participationId],
+      rows.find((candidate) => candidate.enrollmentId === enrollmentId) ?? null,
+    [rows, enrollmentId],
   );
   const accessUntil = row?.subscriptionEndsAt ?? null;
 
@@ -234,7 +233,7 @@ export function FamilyProductPage({
           firstName: gedu.first_name,
         }))}
         groupPublicNote={feed.group.public_note}
-        // Already this participation's own list and nobody else's — the
+        // Already this participant's own list and nobody else's — the
         // document carries a flat array rather than a map keyed by
         // participant, so there is no filtering to do here and none to forget.
         creations={feed.creations}

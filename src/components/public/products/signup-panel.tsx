@@ -24,14 +24,14 @@ import {
   useSetGamerPhotoConsent,
 } from "@/services/gamer-photo-consents/gamer-photo-consents.queries";
 import {
-  useCreateParticipation,
+  useCreateBooking,
   useJoinWaitlist,
-} from "@/services/participations/participations.queries";
+} from "@/services/enrollments/enrollments.queries";
 import {
-  type CreateParticipationInput,
-} from "@/services/participations/participations.service";
-import { isConsentRefusal } from "@/services/participations/consent-refusal";
-import { CHECKOUT_ALREADY_PAID_CODE } from "@/services/participations/participations.contracts";
+  type CreateBookingInput,
+} from "@/services/enrollments/enrollments.service";
+import { isConsentRefusal } from "@/services/enrollments/consent-refusal";
+import { CHECKOUT_ALREADY_PAID_CODE } from "@/services/enrollments/enrollments.contracts";
 import { useUpdateProfile } from "@/services/users/users.queries";
 import { purchaseShapeFor } from "./pricing-options";
 import type { RegionGate } from "./region-lock/region-gate";
@@ -47,7 +47,7 @@ import type { RegistrationState } from "./derive-registration-state";
 
 // Production adapter: takes the shared view fields from `useSignupPanelFields`
 // (gamer / agreed / pricing — the same hook the preview panel uses) and adds the
-// live create-participation / join-waitlist mutations on top. Every paid signup
+// live create-booking / join-waitlist mutations on top. Every paid signup
 // goes through Stripe Checkout (one Stripe sub per gamer×club for
 // subscriptions), so there's no "add to existing sub" branch to detect.
 
@@ -190,7 +190,7 @@ export function SignupPanel({
   const [addGamerOpen, setAddGamerOpen] = useState(false);
   const [locationDialogOpen, setLocationDialogOpen] = useState(false);
 
-  const createMutation = useCreateParticipation();
+  const createMutation = useCreateBooking();
   const waitlistMutation = useJoinWaitlist();
   const updateProfile = useUpdateProfile();
   const setMarketingConsent = useSetMarketingConsent();
@@ -208,7 +208,7 @@ export function SignupPanel({
   //
   // The await behind this spinner is also load-bearing for correctness, not
   // just UX: for 'free_confirmed' and the waitlist join we router.push to the
-  // summary, which reads the participation row by id — so we must wait for the
+  // summary, which reads the seat or waitlist entry by id — so we must wait for the
   // create/join mutation to commit that row before navigating, or the summary
   // races the write and 404s. (The preview panel fakes this wait to match.)
   const [committing, setCommitting] = useState(false);
@@ -370,7 +370,7 @@ export function SignupPanel({
     // One id per attempt, shared by the route's conversion report and the push
     // below, so each platform counts the seat once; a retry is a new attempt.
     const eventId = crypto.randomUUID();
-    const input: CreateParticipationInput = {
+    const input: CreateBookingInput = {
       productId: product.id,
       // The parent's own id when they picked their own row. The route pins
       // `p_customer_id` to the session user either way and the RPC's audience
@@ -415,8 +415,8 @@ export function SignupPanel({
           response.status === "free_confirmed" ||
           response.status === "external_confirmed"
         ) {
-          // No-charge signups skip Stripe — the participation is already
-          // active. That is any product whose billing is free (a club as
+          // No-charge signups skip Stripe — the seat has already
+          // started. That is any product whose billing is free (a club as
           // readily as an event; this branch has never read product_type) plus
           // the externally-contracted municipality clubs. Send the parent to
           // the same confirmation page the paid flow lands on. Keep
@@ -449,12 +449,12 @@ export function SignupPanel({
             advertised,
             page_path: productPagePath,
           });
-          router.push(ROUTES.shopConfirmation(response.participationId));
+          router.push(ROUTES.shopConfirmation(response.seatId));
           return;
         }
         // Only 'full' remains: the seat went between the click and the
         // server-side check. The panel will swap to FullWaitlistPanel once
-        // participation queries refetch — release so the new "Join the
+        // enrollment queries refetch — release so the new "Join the
         // waitlist" button is clickable.
         setCommitting(false);
       },
@@ -511,8 +511,15 @@ export function SignupPanel({
             });
           }
           // Mirror the free-signup branch: land the parent on the summary
-          // (waitlist variant). Keep `committing` set — the panel unmounts on nav.
-          router.push(ROUTES.shopConfirmation(response.participationId));
+          // (waitlist variant), or on the seat a second parent found already
+          // held. Keep `committing` set — the panel unmounts on nav.
+          router.push(
+            ROUTES.shopConfirmation(
+              response.status === "waitlisted"
+                ? response.waitlistEntryId
+                : response.seatId,
+            ),
+          );
         },
         onError: (err) => {
           setCommitting(false);

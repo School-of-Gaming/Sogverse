@@ -5,7 +5,7 @@ import { EnrollmentCard } from "@/components/family/EnrollmentCard";
 import { NO_TOPIC_PREP_READY } from "@/components/topic-prep/topic-prep-cookie";
 import type { FamilyEnrollmentSummary } from "@/components/family/enrollment-rollup";
 import { SEAT_OFFER_WINDOW_MS } from "@/lib/constants/seat-offer";
-import type { ProductGroupsSnapshot } from "@/types";
+import { groupWaitlistEntry } from "../../mocks/groups-panel";
 
 /**
  * What an offer looks like on the two cards that draw one.
@@ -81,7 +81,7 @@ const OFFERED_AND_LAPSED = new Date(
   NOW.getTime() - SEAT_OFFER_WINDOW_MS - 60_000,
 ).toISOString();
 
-const PARTICIPATION_ID = "0d4dd1e6-2e0b-4ee6-8f6f-6d3d3f7d3f0b";
+const WAITLIST_ENTRY_ID = "0d4dd1e6-2e0b-4ee6-8f6f-6d3d3f7d3f0b";
 const PARTICIPANT_ID = "a3a1d0f9-6b3f-4c3d-9a1e-2f0b7c5d8e41";
 
 beforeEach(() => {
@@ -92,34 +92,11 @@ beforeEach(() => {
 // The admin waitlist card
 // ---------------------------------------------------------------------------
 
-type Participation = ProductGroupsSnapshot["unassigned"][number];
-
-function queued(seatOfferSentAt: string | null): Participation {
-  return {
-    id: PARTICIPATION_ID,
+function queued(seatOfferSentAt: string | null) {
+  return groupWaitlistEntry(WAITLIST_ENTRY_ID, {
     participant_id: PARTICIPANT_ID,
-    participant_first_name: "Aino",
-    participant_birth_year: null,
-    participant_birth_month: null,
-    participant_gender: null,
-    participant_minecraft_username: null,
-    participant_minecraft_uuid: null,
-    participant_roblox_username: null,
-    participant_roblox_user_id: null,
-    parent_first_name: null,
-    parent_last_name: null,
-    parent_email: null,
-    participant_email: null,
-    status: "waitlisted",
-    signed_up_at: "2026-01-01T00:00:00Z",
-    has_live_subscription: false,
-    has_payment_marker: false,
-    group_joined_at: null,
-    note: null,
-    note_updated_by_first_name: null,
     seat_offer_sent_at: seatOfferSentAt,
-    seat_offer_expiry_notified_at: null,
-  };
+  });
 }
 
 function renderWaitlist(
@@ -127,11 +104,11 @@ function renderWaitlist(
   seatOffers: Parameters<typeof WaitlistCard>[0]["seatOffers"] = {
     kind: "available",
   },
-  onSendSeatOffer?: (participationId: string) => Promise<void>,
+  onSendSeatOffer?: (waitlistEntryId: string) => Promise<void>,
 ) {
   render(
     <WaitlistCard
-      participations={[queued(seatOfferSentAt)]}
+      entries={[queued(seatOfferSentAt)]}
       pendingChipIds={new Set()}
       gamePlatform={null}
       robloxRenders={undefined}
@@ -183,7 +160,7 @@ describe("WaitlistCard — the offer states", () => {
       button?.click();
     });
 
-    expect(send).toHaveBeenCalledWith(PARTICIPATION_ID);
+    expect(send).toHaveBeenCalledWith(WAITLIST_ENTRY_ID);
     expect(
       screen.getByText(`${PANEL}.invite`).closest("button")?.disabled,
     ).toBe(true);
@@ -218,7 +195,8 @@ function waitlistedEnrollment(
   seatOfferSentAt: string | null,
 ): FamilyEnrollmentSummary {
   return {
-    participationId: PARTICIPATION_ID,
+    id: WAITLIST_ENTRY_ID,
+    liveSeatId: null,
     productName: "Fortnite Creative Club",
     productType: "consumer_club",
     topic: "fortnite",

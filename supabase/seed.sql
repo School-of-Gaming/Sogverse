@@ -427,3 +427,89 @@ $$;
 
 REVOKE EXECUTE ON FUNCTION public._test_create_product(jsonb, jsonb) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public._test_create_product(jsonb, jsonb) TO service_role;
+
+-- A writer whose transaction began before another writer ended a seat, asking
+-- whether that seat still holds its place.
+--
+-- Each Data API request is its own transaction, so the order is built from two
+-- functions. The watcher takes an advisory lock keyed to the seat as its first
+-- act, which other sessions can see in pg_locks before it commits anything,
+-- then reads the seat again statement by statement until another transaction
+-- has ended it and committed, and answers what this transaction sees: its own
+-- start, the seat's end, whether the seat holds its place, and the product's
+-- held seats. The waiter answers true once the watcher's lock is visible, so a
+-- writer called after it begins after the watcher did.
+CREATE FUNCTION public._test_seat_watcher_key(p_seat_id uuid)
+RETURNS bigint
+LANGUAGE sql IMMUTABLE
+SET search_path TO ''
+AS $$
+  SELECT hashtextextended('test_seat_watcher:' || p_seat_id::text, 0);
+$$;
+
+CREATE FUNCTION public._test_seat_held_once_ended(p_seat_id uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+SET search_path TO ''
+AS $$
+DECLARE
+  v_ended_at   timestamptz;
+  v_product_id uuid;
+BEGIN
+  PERFORM pg_advisory_xact_lock(public._test_seat_watcher_key(p_seat_id));
+  LOOP
+    SELECT s.ended_at, s.product_id
+      INTO v_ended_at, v_product_id
+      FROM public.seats s
+     WHERE s.id = p_seat_id;
+    EXIT WHEN v_ended_at IS NOT NULL;
+    IF clock_timestamp() - now() > interval '30 seconds' THEN
+      RAISE EXCEPTION 'seat % was not ended while the watcher waited', p_seat_id;
+    END IF;
+    PERFORM pg_sleep(0.01);
+  END LOOP;
+
+  RETURN jsonb_build_object(
+    'transaction_began_at', now(),
+    'ended_at',             v_ended_at,
+    'held',                 public.is_held_seat(v_ended_at),
+    'held_seats',           public.count_held_seats(v_product_id)
+  );
+END;
+$$;
+
+CREATE FUNCTION public._test_await_seat_watcher(p_seat_id uuid)
+RETURNS boolean
+LANGUAGE plpgsql
+SET search_path TO ''
+AS $$
+DECLARE
+  v_key bigint := public._test_seat_watcher_key(p_seat_id);
+BEGIN
+  LOOP
+    -- An advisory lock on a bigint shows its high half as classid and its low
+    -- half as objid.
+    EXIT WHEN EXISTS (
+      SELECT 1
+        FROM pg_catalog.pg_locks l
+       WHERE l.locktype = 'advisory'
+         AND l.granted
+         AND l.classid  = ((v_key >> 32) & 4294967295)::oid
+         AND l.objid    = (v_key & 4294967295)::oid
+         AND l.objsubid = 1
+    );
+    IF clock_timestamp() - now() > interval '30 seconds' THEN
+      RAISE EXCEPTION 'no watcher began on seat %', p_seat_id;
+    END IF;
+    PERFORM pg_sleep(0.01);
+  END LOOP;
+  RETURN true;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public._test_seat_watcher_key(uuid) FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public._test_seat_held_once_ended(uuid) FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public._test_await_seat_watcher(uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public._test_seat_watcher_key(uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public._test_seat_held_once_ended(uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public._test_await_seat_watcher(uuid) TO service_role;

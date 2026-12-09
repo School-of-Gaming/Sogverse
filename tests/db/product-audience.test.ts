@@ -20,9 +20,11 @@ import {
   createTestProduct,
   deleteTestProducts,
   payForBooking,
-  eraseParticipations,
+  eraseEnrollments,
+  seatFixture,
 } from "./product-helpers";
 import { seedAssignment } from "./assignment-helpers";
+import { demoted } from "./seat-rpc-results";
 
 /**
  * A product's AUDIENCE, and the seat a parent may take on their own account.
@@ -66,6 +68,11 @@ const PRODUCT_AGE_PROBE = "00000000-0000-0000-0000-000000000615";
 const DB_NOW = await dbNow();
 
 const YESTERDAY = utcDayOffset(DB_NOW, -1);
+/**
+ * When both roster seats began, placed: before YESTERDAY's session, so each
+ * holder is on its register and may be marked there.
+ */
+const ROSTER_SEATED_AT = `${utcDayOffset(DB_NOW, -7)}T00:00:00.000Z`;
 
 const ALL_PRODUCTS = [
   PRODUCT_GAMERS,
@@ -161,36 +168,33 @@ describe("product audience", () => {
       .from("product_groups")
       .insert({ id: GROUP_ROSTER, product_id: PRODUCT_ROSTER, name: "Mixed" });
     await seedAssignment(admin, { groupId: GROUP_ROSTER, geduId: TEST_IDS.GEDU, productId: PRODUCT_ROSTER });
-    await admin.from("participations").insert([
-      {
-        product_id: PRODUCT_ROSTER,
-        group_id: GROUP_ROSTER,
-        participant_id: TEST_IDS.GAMER,
-        customer_id: TEST_IDS.CUSTOMER,
-        status: "active",
-      },
-      // The self seat: participant IS the customer. No CHECK forbids it, and
-      // its presence here is the proof of that.
-      {
-        product_id: PRODUCT_ROSTER,
-        group_id: GROUP_ROSTER,
-        participant_id: TEST_IDS.CUSTOMER,
-        customer_id: TEST_IDS.CUSTOMER,
-        status: "active",
-      },
-    ]);
+    await seatFixture(admin, {
+      productId: PRODUCT_ROSTER,
+      groupId: GROUP_ROSTER,
+      participantId: TEST_IDS.GAMER,
+      customerId: TEST_IDS.CUSTOMER,
+      startedAt: ROSTER_SEATED_AT,
+    });
+    // The self seat: participant IS the customer. No CHECK forbids it, and its
+    // presence here is the proof of that.
+    await seatFixture(admin, {
+      productId: PRODUCT_ROSTER,
+      groupId: GROUP_ROSTER,
+      participantId: TEST_IDS.CUSTOMER,
+      customerId: TEST_IDS.CUSTOMER,
+      startedAt: ROSTER_SEATED_AT,
+    });
   });
 
   afterAll(async () => {
-    await eraseParticipations(admin, (q) => q.in("product_id", ALL_PRODUCTS));
     await deleteTestProducts(admin, ALL_PRODUCTS);
   });
 
   /** Everything except the roster fixture, which the roster block relies on. */
   beforeEach(async () => {
-    await eraseParticipations(admin, (q) =>
-      q.in("product_id", [PRODUCT_GAMERS, PRODUCT_PARENTS, PRODUCT_BOTH]),
-    );
+    const products = [PRODUCT_GAMERS, PRODUCT_PARENTS, PRODUCT_BOTH];
+    await admin.from("waitlist_entries").delete().in("product_id", products);
+    await eraseEnrollments(admin, (q) => q.in("product_id", products));
   });
 
   // -------------------------------------------------------------------------
@@ -357,7 +361,7 @@ describe("product audience", () => {
       expect(data).toMatchObject({ kind: "free_active" });
 
       const { data: row } = await admin
-        .from("participations")
+        .from("seats")
         .select("participant_id, customer_id")
         .eq("product_id", PRODUCT_PARENTS)
         .single();
@@ -420,9 +424,9 @@ describe("product audience", () => {
       expect(parent.error).toBeNull();
       expect(child.error).toBeNull();
 
-      // A parent seat consumes a seat like any other, so both rows are here.
+      // A parent seat consumes a seat like any other, so both are here.
       const { count } = await admin
-        .from("participations")
+        .from("seats")
         .select("id", { count: "exact", head: true })
         .eq("product_id", PRODUCT_BOTH);
       expect(count).toBe(2);
@@ -446,14 +450,13 @@ describe("product audience", () => {
       expect(data).toMatchObject({ status: "waitlisted", waitlist_position: 1 });
 
       const { data: row } = await admin
-        .from("participations")
-        .select("participant_id, customer_id, status")
+        .from("waitlist_entries")
+        .select("participant_id, customer_id")
         .eq("product_id", PRODUCT_PARENTS)
         .single();
       expect(row).toMatchObject({
         participant_id: TEST_IDS.CUSTOMER,
         customer_id: TEST_IDS.CUSTOMER,
-        status: "waitlisted",
       });
     });
 
@@ -585,14 +588,14 @@ describe("product audience", () => {
       expect(data).toMatchObject({ kind: "settled", idempotent: false });
 
       const { data: row } = await admin
-        .from("participations")
-        .select("participant_id, customer_id, status")
+        .from("seats")
+        .select("participant_id, customer_id, ended_at")
         .eq("product_id", PRODUCT_GAMERS)
         .single();
       expect(row).toMatchObject({
         participant_id: TEST_IDS.CUSTOMER,
         customer_id: TEST_IDS.CUSTOMER,
-        status: "active",
+        ended_at: null,
       });
     });
   });
@@ -644,10 +647,10 @@ describe("product audience", () => {
 
       const snapshot = productGroupsSnapshot.parse(data);
       const group = snapshot.groups.find((g) => g.id === GROUP_ROSTER);
-      const adult = group?.participations.find(
+      const adult = group?.members.find(
         (p) => p.participant_id === TEST_IDS.CUSTOMER,
       );
-      const child = group?.participations.find(
+      const child = group?.members.find(
         (p) => p.participant_id === TEST_IDS.GAMER,
       );
 
@@ -663,14 +666,25 @@ describe("product audience", () => {
     });
 
     it("carries the parent email on the unassigned and waitlist arms too", async () => {
-      const moveSeats = (
-        patch: Database["public"]["Tables"]["participations"]["Update"],
-      ) =>
-        admin
-          .from("participations")
-          .update(patch)
+      /** The two roster seats open now. */
+      const rosterSeatIds = async () => {
+        const { data, error } = await admin
+          .from("seats")
+          .select("id")
           .eq("product_id", PRODUCT_ROSTER)
-          .in("participant_id", [TEST_IDS.CUSTOMER, TEST_IDS.GAMER]);
+          .in("participant_id", [TEST_IDS.CUSTOMER, TEST_IDS.GAMER])
+          .is("ended_at", null);
+        expect(error).toBeNull();
+        return (data ?? []).map((row) => row.id);
+      };
+      /** Moves both roster seats through the groups panel's writer. */
+      const placeSeats = async (toGroupId: string | null) => {
+        const { error } = await adminAuth.rpc("apply_group_changes", {
+          p_product_id: PRODUCT_ROSTER,
+          p_seat_moves: (await rosterSeatIds()).map((seatId) => ({ seatId, toGroupId })),
+        });
+        expect(error).toBeNull();
+      };
       const snapshot = async () => {
         const { data, error } = await adminAuth.rpc(
           "get_product_groups_with_details",
@@ -689,31 +703,39 @@ describe("product audience", () => {
         expect(child?.parent_email).toBe(TEST_CREDENTIALS.CUSTOMER.email);
       };
 
+      const entryIds: string[] = [];
       try {
-        expect((await moveSeats({ group_id: null })).error).toBeNull();
+        expect(await rosterSeatIds()).toHaveLength(2);
+        await placeSeats(null);
         expectContacts((await snapshot()).unassigned);
 
-        const { error } = await moveSeats({
-          status: "waitlisted",
-          waitlisted_at: (await dbNow()).toISOString(),
-        });
-        expect(error).toBeNull();
+        for (const seatId of await rosterSeatIds()) {
+          const { data, error } = await adminAuth.rpc("demote_to_waitlist", {
+            p_seat_id: seatId,
+          });
+          expect(error).toBeNull();
+          entryIds.push(demoted.parse(data).waitlist_entry_id);
+        }
         expectContacts((await snapshot()).waitlist);
       } finally {
-        // Back into the group for the blocks that follow.
-        const restored = await moveSeats({
-          status: "active",
-          waitlisted_at: null,
-          group_id: GROUP_ROSTER,
-        });
-        expect(restored.error).toBeNull();
+        // Back into the group for the blocks that follow: a promotion starts a
+        // seat in the participant's enrollment, placed in the group, and a
+        // seat never demoted is moved back.
+        for (const entryId of entryIds) {
+          const { error } = await adminAuth.rpc("promote_from_waitlist", {
+            p_waitlist_entry_id: entryId,
+            p_group_id: GROUP_ROSTER,
+          });
+          expect(error).toBeNull();
+        }
+        await placeSeats(GROUP_ROSTER);
       }
     });
 
     /**
      * The email arm keys on the ROLE, not on id equality alone.
      *
-     * The manual Stripe-sub-adoption process writes participation rows by hand,
+     * The manual Stripe-sub-adoption process writes seats by hand,
      * so a gamer's id transposed into customer_id is a real input the typed
      * writers cannot produce. Such a row satisfies participant_id = customer_id,
      * so an arm inferring "adult seat" from exactly that equality
@@ -733,7 +755,7 @@ describe("product audience", () => {
       expect(gamerProfile?.email).toContain("@gamer.sogverse.internal");
 
       await admin
-        .from("participations")
+        .from("seats")
         .update({ customer_id: TEST_IDS.GAMER })
         .eq("product_id", PRODUCT_ROSTER)
         .eq("participant_id", TEST_IDS.GAMER);
@@ -753,7 +775,7 @@ describe("product audience", () => {
       } finally {
         // Restore the child seat's customer for the blocks that follow.
         await admin
-          .from("participations")
+          .from("seats")
           .update({ customer_id: TEST_IDS.CUSTOMER })
           .eq("product_id", PRODUCT_ROSTER)
           .eq("participant_id", TEST_IDS.GAMER);

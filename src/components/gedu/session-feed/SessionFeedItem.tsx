@@ -51,7 +51,8 @@ import type {
 
 interface SessionFeedItemProps {
   entry: ScheduledSessionFeedEntry;
-  roster: readonly SessionFeedGamer[];
+  /** This session's register — who it was for, from the group's placements. */
+  register: readonly SessionFeedGamer[];
   labels: SessionLabels;
   /**
    * Whether this is the soonest session still ahead of us. It changes the
@@ -140,7 +141,7 @@ interface SessionFeedItemProps {
    */
   photoEditing: SessionPhotoEditing;
   /**
-   * Who on the roster may be photographed, or `null` on a product that does not
+   * Who on the register may be photographed, or `null` on a product that does not
    * ask the question. Handed straight to the photo block on whichever editor
    * this card opens; the card itself has no other use for it.
    */
@@ -311,7 +312,7 @@ interface SessionFeedItemProps {
  */
 export function SessionFeedItem({
   entry,
-  roster,
+  register,
   labels,
   prominent = false,
   now,
@@ -392,11 +393,11 @@ export function SessionFeedItem({
       // Greyed with everything else while the card commits: what is staged here
       // is part of what this Save is carrying.
       disabled={committing}
-      // The roster travels with the answers rather than beside them: the block
-      // draws one row per roster member and marks it from the map, so the two
-      // are one datum and a card could not render either half alone.
+      // The register travels with the answers rather than beside them: the
+      // block draws one row per person on it and marks it from the map, so the
+      // two are one datum and a card could not render either half alone.
       consent={
-        photoConsents === null ? null : { roster, allowed: photoConsents }
+        photoConsents === null ? null : { roster: register, allowed: photoConsents }
       }
       lock={photoLock}
       {...photoEditing}
@@ -418,12 +419,7 @@ export function SessionFeedItem({
   const creationsBlock = (inEditor: boolean) =>
     creations === null ? null : (
       <SessionCreationsBlock
-        // The entry is what tells the block who this session owes a creation
-        // from — expected on it and marked present on the register above, so
-        // one card cannot omit or record a member absent and bill them for a
-        // creation on it.
-        entry={entry}
-        roster={roster}
+        members={creations.members}
         withCreations={creations.withCreations}
         owed={creations.owed}
         disabled={inEditor && committing}
@@ -471,8 +467,8 @@ export function SessionFeedItem({
       <SessionRecordEditor
         open={editing}
         entry={entry}
-        roster={roster}
-        initialState={editorStateFromEntry(entry, roster)}
+        register={register}
+        initialState={editorStateFromEntry(entry)}
         committing={committing}
         error={saveError}
         photoStrip={photoStrip}
@@ -663,7 +659,7 @@ export function SessionFeedItem({
       <CollapsibleRegion open={!editing} instant>
         <SessionEntryBody
           entry={entry}
-          roster={roster}
+          register={register}
           live={live}
           clampReport={clampReport}
           reportAction={reportSend}
@@ -746,14 +742,14 @@ function SessionDateLine({
 
 function SessionEntryBody({
   entry,
-  roster,
+  register,
   live,
   clampReport,
   reportAction,
   creationsBlock,
 }: {
   entry: ScheduledSessionFeedEntry;
-  roster: readonly SessionFeedGamer[];
+  register: readonly SessionFeedGamer[];
   /** Whether this is the session in progress — see the attendance note below. */
   live: boolean;
   clampReport: boolean;
@@ -811,15 +807,11 @@ function SessionEntryBody({
        */
       const marks = entry.attendance;
       const showAttendance =
-        live && roster.some((gamer) => marks[gamer.id] !== undefined);
+        live && register.some((gamer) => marks[gamer.id] !== undefined);
       return (
         <div className="space-y-3 pb-1 pt-3">
           {showAttendance && (
-            <AttendanceSummary
-              entry={entry}
-              roster={roster}
-              attendance={marks}
-            />
+            <AttendanceSummary register={register} attendance={marks} />
           )}
           {creationsBlock}
           <WrittenFields entry={entry} clampReport={clampReport} />
@@ -848,8 +840,7 @@ function SessionEntryBody({
       return (
         <div className="space-y-3 pb-1 pt-3">
           <AttendanceSummary
-            entry={entry}
-            roster={roster}
+            register={register}
             attendance={entry.attendance}
           />
           {creationsBlock}

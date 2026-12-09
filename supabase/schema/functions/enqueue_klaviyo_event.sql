@@ -8,8 +8,8 @@ CREATE FUNCTION public.enqueue_klaviyo_event(p_kind public.klaviyo_event_kind, p
     AS $$
 BEGIN
   -- Only a parent's events: a seat a gamer holds is its parent's
-  -- (participations.customer_id), and every other source names the parent
-  -- directly.
+  -- (seats.customer_id, waitlist_entries.customer_id), and every other source
+  -- names the parent directly.
   IF NOT EXISTS (
        SELECT 1
          FROM public.profiles p

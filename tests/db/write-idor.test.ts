@@ -4,7 +4,7 @@ import { z } from "zod";
 import type { Database } from "@/types/database.types";
 import { createAdminTestClient, createAuthenticatedClient } from "./helpers";
 import { TEST_CREDENTIALS, TEST_IDS } from "./constants";
-import { createTestProduct, deleteTestProducts } from "./product-helpers";
+import { createTestProduct, deleteTestProducts, seatFixture } from "./product-helpers";
 
 /**
  * Check 3 of the verification spine — the write-path IDOR loop
@@ -680,23 +680,11 @@ describe("write-path IDOR (§3.4 check 3)", () => {
     await admin
       .from("product_groups")
       .insert({ id: GROUP, product_id: PRODUCT, name: "IDOR" });
-    await admin.from("participations").insert({
-      product_id: PRODUCT,
-      group_id: GROUP,
-      participant_id: TEST_IDS.GAMER,
-      customer_id: TEST_IDS.CUSTOMER,
-      status: "active",
-    });
+    await seatFixture(admin, { productId: PRODUCT, groupId: GROUP, participantId: TEST_IDS.GAMER, customerId: TEST_IDS.CUSTOMER });
     // The sibling holds a seat in the SAME group, which is what makes them the
     // sharp attacker for session_feedback: the group clause of that table's
     // policy is satisfied, so only the participant clause is left to fail.
-    await admin.from("participations").insert({
-      product_id: PRODUCT,
-      group_id: GROUP,
-      participant_id: TEST_IDS.GAMER_2,
-      customer_id: TEST_IDS.CUSTOMER,
-      status: "active",
-    });
+    await seatFixture(admin, { productId: PRODUCT, groupId: GROUP, participantId: TEST_IDS.GAMER_2, customerId: TEST_IDS.CUSTOMER });
     await admin.from("session_feedback").insert({
       group_id: GROUP,
       participant_id: TEST_IDS.GAMER,

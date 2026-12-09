@@ -1,18 +1,19 @@
+import { seatAnswer } from "@/lib/constants/enrollments";
 import type { SupportedLocale } from "@/lib/constants/locales";
 import { resolveRequiredTranslation } from "@/lib/i18n/resolve-translation";
 import { walkPages } from "@/lib/supabase/paging";
 import type {
   AppSupabaseClient,
   LeavingReason,
-  ParticipationStatus,
   ProductType,
+  SeatEndCause,
 } from "@/types";
 
 /**
- * What became of the place a parent was cancelling, read now: ended, ending on
+ * What became of the seat a parent was cancelling, read now: ended, ending on
  * the date its subscription runs to (`null` where Stripe sent no period end),
- * back on the waitlist (an admin demoted it), or still held — a parent sent to
- * Stripe who backed out.
+ * ended by an admin moving the family to the waitlist, or still held — a parent
+ * sent to Stripe who backed out.
  */
 export type LeavingPlace =
   | { kind: "ended"; at: string }
@@ -32,25 +33,31 @@ export interface AdminLeavingFeedback {
   place: LeavingPlace;
 }
 
-/** What the place is now, from the seat and its subscription as they stand. */
+/**
+ * What the seat is now, from the seat — whether it holds its place, the
+ * database's answer — and its subscription.
+ */
 export function leavingPlace(
-  seat: { status: ParticipationStatus; ended_at: string | null },
+  seat: { ended_at: string | null; is_held: boolean | null; end_cause: SeatEndCause | null },
   subscription: { status: string; current_period_end: string | null } | null,
 ): LeavingPlace {
-  if (seat.status === "ended") {
-    if (seat.ended_at === null) throw new Error("An ended seat arrived with no end");
-    return { kind: "ended", at: seat.ended_at };
+  if (seat.ended_at !== null && !seatAnswer(seat.is_held)) {
+    return seat.end_cause === "demoted_to_waitlist"
+      ? { kind: "waitlisted" }
+      : { kind: "ended", at: seat.ended_at };
   }
   if (subscription?.status === "canceling") {
     return { kind: "ending", at: subscription.current_period_end };
   }
-  return seat.status === "waitlisted" ? { kind: "waitlisted" } : { kind: "held" };
+  return { kind: "held" };
 }
 
 const LEAVING_FEEDBACK_COLUMNS = `id, reason, comment, created_at,
-  seat:participations(status, ended_at,
-    product:products(id, product_type, translations:product_translations(locale, name)),
-    participant:profiles!participations_participant_id_fkey(id, first_name, last_name),
+  seat:seats(ended_at, is_held, end_cause,
+    enrollment:enrollments!seats_enrollment_fkey(
+      product:products(id, product_type, translations:product_translations(locale, name)),
+      participant:profiles!enrollments_participant_id_fkey(id, first_name, last_name)
+    ),
     subscription:family_subscriptions(status, current_period_end))` as const;
 
 /**
@@ -84,7 +91,8 @@ export class LeavingFeedbackService {
     );
 
     return rows.map(({ id, reason, comment, created_at, seat }) => {
-      const { product, participant, subscription } = seat;
+      const { enrollment, subscription } = seat;
+      const { product, participant } = enrollment;
       return {
         id,
         givenAt: created_at,

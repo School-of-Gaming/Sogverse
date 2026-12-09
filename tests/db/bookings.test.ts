@@ -3,14 +3,14 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import type { Database } from "@/types/database.types";
 import { productGroupsSnapshot } from "@/services/groups/groups.contracts";
-import { ParticipationsService } from "@/services/participations/participations.service";
+import { EnrollmentsService } from "@/services/enrollments/enrollments.service";
 import { createAdminTestClient, createAuthenticatedClient, dbTime } from "./helpers";
 import { TEST_IDS, TEST_CREDENTIALS } from "./constants";
 import {
   createTestProduct,
   deleteTestProducts,
   insertPaidBooking,
-  eraseParticipations,
+  eraseEnrollments,
 } from "./product-helpers";
 
 /**
@@ -26,7 +26,7 @@ const WAITLIST_CLUB = "00000000-0000-0000-0000-0000000005be";
 const ALL_PRODUCTS = [PAID_CLUB, PAID_CAMP, FREE_CLUB, MUNI_CLUB, WAITLIST_CLUB];
 
 const pendingResult = z.object({ booking_id: z.string() });
-const seatResult = z.object({ participation_id: z.string() });
+const seatResult = z.object({ seat_id: z.string(), enrollment_id: z.string() });
 
 describe("bookings", () => {
   let admin: SupabaseClient<Database>;
@@ -83,7 +83,8 @@ describe("bookings", () => {
   });
 
   afterEach(async () => {
-    await eraseParticipations(admin, (q) => q.in("product_id", ALL_PRODUCTS));
+    await admin.from("waitlist_entries").delete().in("product_id", ALL_PRODUCTS);
+    await eraseEnrollments(admin, (q) => q.in("product_id", ALL_PRODUCTS));
     // No role can delete a booking, so a case's rows go with the products
     // afterAll. Settling them keeps one case's open Session out of the next.
     await admin
@@ -163,21 +164,36 @@ describe("bookings", () => {
     return count;
   }
 
+  /** Every seat a product has had, held or ended, in the order they started. */
   async function seatsOn(productId: string) {
     const { data, error } = await admin
-      .from("participations")
-      .select("id, status, booking_id")
+      .from("seats")
+      .select("id, enrollment_id, ended_at, booking_id, start_cause, started_by")
+      .eq("product_id", productId)
+      .order("started_at");
+    expect(error).toBeNull();
+    return (data ?? []).map((seat) => ({
+      ...seat,
+      status: seat.ended_at === null ? "held" : "ended",
+    }));
+  }
+
+  async function entriesOn(productId: string) {
+    const { data, error } = await admin
+      .from("waitlist_entries")
+      .select("id, booking_id")
       .eq("product_id", productId);
     expect(error).toBeNull();
     return data ?? [];
   }
 
-  /** Ends every seat on a product, as a Stripe deletion or an admin would. */
+  /** Ends every held seat on a product, as a Stripe deletion would. */
   async function endSeatsOn(productId: string) {
     for (const seat of await seatsOn(productId)) {
-      const { error } = await admin.rpc("end_participation", {
-        p_participation_id: seat.id,
-        p_reason: "subscription_cancelled",
+      if (seat.status !== "held") continue;
+      const { error } = await admin.rpc("end_seat", {
+        p_seat_id: seat.id,
+        p_cause: "subscription_cancelled",
       });
       expect(error).toBeNull();
     }
@@ -232,10 +248,17 @@ describe("bookings", () => {
       const { data, error } = await book(productId, shape, tagArgs({ p_utm_campaign: "autumn" }));
       expect(error).toBeNull();
       expect(data).toMatchObject({ kind });
-      const seatId = seatResult.parse(data).participation_id;
+      const { seat_id: seatId, enrollment_id: enrollmentId } = seatResult.parse(data);
 
       const [seat] = await seatsOn(productId);
-      expect(seat).toMatchObject({ id: seatId, status: "active" });
+      // The booking's customer made the booking, so they started the seat.
+      expect(seat).toMatchObject({
+        id: seatId,
+        enrollment_id: enrollmentId,
+        status: "held",
+        start_cause: "booked",
+        started_by: TEST_IDS.CUSTOMER,
+      });
       expect(await readBooking(seat.booking_id!)).toMatchObject({
         status: "settled",
         purchase_shape: shape,
@@ -267,7 +290,7 @@ describe("bookings", () => {
 
       await pendingBooking(PAID_CAMP);
 
-      const { data: seats, error } = await admin.rpc("count_active_seats", {
+      const { data: seats, error } = await admin.rpc("count_held_seats", {
         p_product_id: PAID_CAMP,
       });
       expect(error).toBeNull();
@@ -343,11 +366,18 @@ describe("bookings", () => {
       expect(error).toBeNull();
 
       const [seat] = await seatsOn(PAID_CLUB);
-      expect(seat).toMatchObject({ status: "active", booking_id: bookingId });
+      // Confirmed by the webhook, but started by the parent whose booking it was.
+      expect(seat).toMatchObject({
+        status: "held",
+        booking_id: bookingId,
+        start_cause: "booked",
+        started_by: TEST_IDS.CUSTOMER,
+      });
       expect(data).toEqual({
         kind: "settled",
         idempotent: false,
-        participation_id: seat.id,
+        seat_id: seat.id,
+        enrollment_id: seat.enrollment_id,
         booking_id: bookingId,
         customer_id: TEST_IDS.CUSTOMER,
         participant_id: TEST_IDS.GAMER,
@@ -377,7 +407,8 @@ describe("bookings", () => {
       expect(second.data).toMatchObject({
         kind: "settled",
         idempotent: true,
-        participation_id: seatResult.parse(first.data).participation_id,
+        seat_id: seatResult.parse(first.data).seat_id,
+        enrollment_id: seatResult.parse(first.data).enrollment_id,
       });
       expect(await seatsOn(PAID_CLUB)).toHaveLength(1);
     });
@@ -392,11 +423,30 @@ describe("bookings", () => {
       expect(data).toMatchObject({
         kind: "settled",
         idempotent: true,
-        participation_id: null,
+        seat_id: null,
+        enrollment_id: null,
       });
       expect((await seatsOn(PAID_CLUB)).map((seat) => seat.status)).toEqual([
         "ended",
       ]);
+    });
+
+    it("marks a payment for a gamer in the line duplicate, naming the entry", async () => {
+      await customer.rpc("join_product_waitlist", {
+        p_product_id: WAITLIST_CLUB,
+        p_participant_id: TEST_IDS.GAMER,
+      });
+      const [entry] = await entriesOn(WAITLIST_CLUB);
+
+      const bookingId = await paidBooking("cs_booking_in_line", WAITLIST_CLUB);
+      const { data, error } = await confirm(bookingId, "cs_booking_in_line");
+      expect(error).toBeNull();
+      expect(data).toMatchObject({
+        kind: "duplicate_payment",
+        existing_seat_id: null,
+        existing_waitlist_entry_id: entry.id,
+      });
+      expect(await seatsOn(WAITLIST_CLUB)).toEqual([]);
     });
 
     it("marks a second payment duplicate and leaves the first seat alone", async () => {
@@ -409,8 +459,8 @@ describe("bookings", () => {
       expect(error).toBeNull();
       expect(data).toMatchObject({
         kind: "duplicate_payment",
-        existing_participation_id: seat.id,
-        existing_status: "active",
+        existing_seat_id: seat.id,
+        existing_waitlist_entry_id: null,
         booking_id: secondBooking,
         customer_id: TEST_IDS.CUSTOMER,
         purchase_shape: "subscription_monthly",
@@ -423,7 +473,8 @@ describe("bookings", () => {
       const again = await confirm(secondBooking, "cs_booking_second");
       expect(again.data).toMatchObject({
         kind: "duplicate_payment",
-        existing_participation_id: null,
+        existing_seat_id: null,
+        existing_waitlist_entry_id: null,
       });
       expect((await seatsOn(PAID_CLUB)).map((s) => s.status)).toEqual(["ended"]);
     });
@@ -437,9 +488,10 @@ describe("bookings", () => {
       const { data, error } = await confirm(second, "cs_booking_after_end");
       expect(error).toBeNull();
       expect(data).toMatchObject({ kind: "settled", idempotent: false });
-      expect(
-        (await seatsOn(PAID_CLUB)).map((seat) => seat.status).sort(),
-      ).toEqual(["active", "ended"]);
+      // A second seat in the same enrollment: one card, two periods.
+      const seats = await seatsOn(PAID_CLUB);
+      expect(seats.map((seat) => seat.status)).toEqual(["ended", "held"]);
+      expect(seats[1].enrollment_id).toBe(seats[0].enrollment_id);
     });
 
     it("refuses a session other than the booking's", async () => {
@@ -470,16 +522,16 @@ describe("bookings", () => {
       });
     }
 
-    it("writes a settled booking with no shape or currency, and links the seat", async () => {
+    it("writes a settled booking with no shape or currency, and links the entry", async () => {
       const { error } = await join({
         ...tagArgs({ p_utm_source: "lynx" }),
         p_school_of_gaming_marketing_opt_in: false,
       });
       expect(error).toBeNull();
 
-      const [seat] = await seatsOn(WAITLIST_CLUB);
-      expect(seat.status).toBe("waitlisted");
-      expect(await readBooking(seat.booking_id!)).toMatchObject({
+      expect(await seatsOn(WAITLIST_CLUB)).toEqual([]);
+      const [entry] = await entriesOn(WAITLIST_CLUB);
+      expect(await readBooking(entry.booking_id!)).toMatchObject({
         status: "settled",
         purchase_shape: null,
         currency: null,
@@ -492,41 +544,43 @@ describe("bookings", () => {
       const before = await bookingsOn(WAITLIST_CLUB);
       const { error } = await join({ p_utm_source: "lynx" });
       expect(error?.code).toBe("23514");
-      expect(await seatsOn(WAITLIST_CLUB)).toEqual([]);
+      expect(await entriesOn(WAITLIST_CLUB)).toEqual([]);
       expect(await bookingsOn(WAITLIST_CLUB)).toBe(before);
 
       expect((await join()).error).toBeNull();
-      const [untagged] = await seatsOn(WAITLIST_CLUB);
+      const [untagged] = await entriesOn(WAITLIST_CLUB);
       expect(await readBooking(untagged.booking_id!)).toMatchObject(NO_TAG);
     });
 
     it("writes nothing on a replay", async () => {
       await join();
-      const [seat] = await seatsOn(WAITLIST_CLUB);
+      const [entry] = await entriesOn(WAITLIST_CLUB);
       const before = await bookingsOn(WAITLIST_CLUB);
 
       const replay = await join(tagArgs({ p_utm_source: "lynx" }));
       expect(replay.error).toBeNull();
+      expect(replay.data).toMatchObject({ waitlist_entry_id: entry.id, idempotent: true });
 
       expect(await bookingsOn(WAITLIST_CLUB)).toBe(before);
-      expect((await readBooking(seat.booking_id!)).utm_source).toBeNull();
+      expect((await readBooking(entry.booking_id!)).utm_source).toBeNull();
     });
 
     it("keeps its booking through promotion and demotion", async () => {
       await join();
-      const [seat] = await seatsOn(WAITLIST_CLUB);
+      const [entry] = await entriesOn(WAITLIST_CLUB);
 
       const promoted = await adminUser.rpc("promote_from_waitlist", {
-        p_participation_id: seat.id,
+        p_waitlist_entry_id: entry.id,
       });
       expect(promoted.error).toBeNull();
-      expect((await seatsOn(WAITLIST_CLUB))[0].booking_id).toBe(seat.booking_id);
+      const [seat] = await seatsOn(WAITLIST_CLUB);
+      expect(seat.booking_id).toBe(entry.booking_id);
 
       const demoted = await adminUser.rpc("demote_to_waitlist", {
-        p_participation_id: seat.id,
+        p_seat_id: seat.id,
       });
       expect(demoted.error).toBeNull();
-      expect((await seatsOn(WAITLIST_CLUB))[0].booking_id).toBe(seat.booking_id);
+      expect((await entriesOn(WAITLIST_CLUB))[0].booking_id).toBe(entry.booking_id);
     });
 
     it("a shape and a currency come together or not at all", async () => {
@@ -565,17 +619,18 @@ describe("bookings", () => {
         p_product_id: WAITLIST_CLUB,
         p_participant_id: TEST_IDS.GAMER,
       });
-      const [seat] = await seatsOn(WAITLIST_CLUB);
-      expect(seat.booking_id).not.toBeNull();
+      const [entry] = await entriesOn(WAITLIST_CLUB);
+      expect(entry.booking_id).not.toBeNull();
       expect(await paymentMarkers(WAITLIST_CLUB)).toMatchObject([
-        { id: seat.id, has_payment_marker: false },
+        { waitlist_entry_id: entry.id, has_payment_marker: false },
       ]);
 
       await adminUser.rpc("promote_from_waitlist", {
-        p_participation_id: seat.id,
+        p_waitlist_entry_id: entry.id,
       });
+      const [seat] = await seatsOn(WAITLIST_CLUB);
       expect(await paymentMarkers(WAITLIST_CLUB)).toMatchObject([
-        { id: seat.id, has_payment_marker: false },
+        { seat_id: seat.id, has_payment_marker: false },
       ]);
     });
 
@@ -592,15 +647,16 @@ describe("bookings", () => {
       });
       const [seat] = await seatsOn(WAITLIST_CLUB);
       expect(await paymentMarkers(WAITLIST_CLUB)).toMatchObject([
-        { id: seat.id, has_payment_marker: true },
+        { seat_id: seat.id, has_payment_marker: true },
       ]);
 
       const demoted = await adminUser.rpc("demote_to_waitlist", {
-        p_participation_id: seat.id,
+        p_seat_id: seat.id,
       });
       expect(demoted.error).toBeNull();
+      const [entry] = await entriesOn(WAITLIST_CLUB);
       expect(await paymentMarkers(WAITLIST_CLUB)).toMatchObject([
-        { id: seat.id, has_payment_marker: true },
+        { waitlist_entry_id: entry.id, has_payment_marker: true },
       ]);
     });
 
@@ -681,7 +737,7 @@ describe("bookings", () => {
       const { session, bookingId } = await settledBooking();
       const [seat] = await seatsOn(PAID_CAMP);
 
-      const answer = await new ParticipationsService(
+      const answer = await new EnrollmentsService(
         customer,
       ).getConfirmationByCheckoutSession(session);
 
@@ -690,8 +746,8 @@ describe("bookings", () => {
         bookingId,
         currency: "eur",
         confirmation: {
-          participationId: seat.id,
           status: "active",
+          seatId: seat.id,
           productId: PAID_CAMP,
           customerId: TEST_IDS.CUSTOMER,
           participantName: expect.any(String),
@@ -704,7 +760,7 @@ describe("bookings", () => {
       const { session } = await settledBooking();
       const [seat] = await seatsOn(PAID_CAMP);
       await endSeatsOn(PAID_CAMP);
-      const service = new ParticipationsService(customer);
+      const service = new EnrollmentsService(customer);
 
       expect(await service.getConfirmationByCheckoutSession(session)).toEqual({
         state: "seat_gone",
@@ -715,7 +771,7 @@ describe("bookings", () => {
     it("hands a different parent nothing", async () => {
       const { session } = await settledBooking();
 
-      const answer = await new ParticipationsService(
+      const answer = await new EnrollmentsService(
         customer2,
       ).getConfirmationByCheckoutSession(session);
 
@@ -733,7 +789,7 @@ describe("bookings", () => {
       "school_of_gaming_marketing_opt_in",
     ])("no longer has a %s column", async (column) => {
       const { error } = await admin
-        .from("participations")
+        .from("seats")
         .select(column)
         .limit(1);
       expect(error?.code).toBe("42703");

@@ -283,7 +283,7 @@ describe("POST /api/admin/send-test-email", () => {
       // The calendar half of the form, which the schema requires whole: one
       // slot, the fewest a product has, online so no site is named — what is
       // checked here is the route's param handling.
-      participationId: "",
+      seatId: "",
       attendeeName: "Marja Virtanen",
       attendeeEmail: "marja@example.com",
       shortDescription: "",

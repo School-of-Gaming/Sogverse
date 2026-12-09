@@ -11,7 +11,7 @@ BEGIN
 
   -- Everything else — product lock, parent-of-gamer check, waitlist_enabled
   -- gate, idempotency, the consent gate, the clock_timestamp() ordering stamp,
-  -- the row's tag and answer — lives in the engine. This function's whole job
+  -- the entry's tag and answer — lives in the engine. This function's whole job
   -- is authorization plus pinning the actor to the session.
   RETURN public.join_waitlist(
     p_product_id, p_participant_id, (SELECT auth.uid()), p_consented_documents,
@@ -26,7 +26,7 @@ $$;
 -- Name: FUNCTION join_product_waitlist(p_product_id uuid, p_participant_id uuid, p_consented_documents text[], p_utm_source text, p_utm_medium text, p_utm_campaign text, p_utm_content text, p_utm_term text, p_school_of_gaming_marketing_opt_in boolean); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.join_product_waitlist(p_product_id uuid, p_participant_id uuid, p_consented_documents text[], p_utm_source text, p_utm_medium text, p_utm_campaign text, p_utm_content text, p_utm_term text, p_school_of_gaming_marketing_opt_in boolean) IS 'Guarded, authenticated-facing entry point for joining a product waitlist. The customer is auth.uid(); the parent-of-gamer check and the required-consent gate both live in join_waitlist. The UTM tag and School of Gaming mailing answer are written onto the booking a fresh join inserts. The waitlist route passes the tag only under the request''s marketing cookie consent; a parent calling this function directly can label only their own place in line, with values they typed themselves rather than ones read off a tracked visit, and the label grants nothing.';
+COMMENT ON FUNCTION public.join_product_waitlist(p_product_id uuid, p_participant_id uuid, p_consented_documents text[], p_utm_source text, p_utm_medium text, p_utm_campaign text, p_utm_content text, p_utm_term text, p_school_of_gaming_marketing_opt_in boolean) IS 'Guarded, authenticated-facing entry point for joining a product waitlist, returning join_waitlist''s answer. The customer is auth.uid(); the parent-of-gamer check and the required-consent gate both live in join_waitlist. The UTM tag and School of Gaming mailing answer are written onto the booking a fresh join inserts. The waitlist route passes the tag only under the request''s marketing cookie consent; a parent calling this function directly can label only their own place in line, with values they typed themselves rather than ones read off a tracked visit, and the label grants nothing.';
 
 
 --

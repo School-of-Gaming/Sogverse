@@ -33,6 +33,7 @@ import {
   seatOfferAvailability,
   showUnassignedSection,
   type BlockedDropReason,
+  type DragSubject,
 } from "./panel-rules";
 import { SeatMenuContext, type SeatMenuContextValue } from "./seat-menu";
 import { UnassignedCard } from "./unassigned-card";
@@ -63,10 +64,11 @@ import type { ProductVoiceRoom } from "@/lib/products/voice-room";
  * RPC, a local `setState`, or nothing at all belongs to whoever mounted it.
  */
 export interface GroupsPanelActions {
-  onMove: (participationId: string, toGroupId: string | null) => void;
-  onPromote: (participationId: string, toGroupId: string | null) => void;
-  onDemote: (participationId: string) => void;
-  onRemoveParticipant: (participationId: string) => void;
+  onMoveSeat: (seatId: string, toGroupId: string | null) => void;
+  onPromote: (waitlistEntryId: string, toGroupId: string | null) => void;
+  onDemote: (seatId: string) => void;
+  onRemoveSeat: (seatId: string) => void;
+  onRemoveWaitlistEntry: (waitlistEntryId: string) => void;
   onRenameGroup: (groupId: string, name: string) => void;
   onDeleteGroup: (groupId: string) => void;
   onCreateGroup: (name: string) => void;
@@ -99,7 +101,7 @@ export interface GroupsPanelActions {
    * does nothing. It answers back — see the card's own note on why this one
    * action needs an outcome.
    */
-  onSendSeatOffer?: (participationId: string) => Promise<void>;
+  onSendSeatOffer?: (waitlistEntryId: string) => Promise<void>;
   /**
    * Ask the shell to open its switch sheet for this seat. Optional like the
    * seat offer beside it, and for the same reason: a shell with no sheet behind
@@ -112,7 +114,7 @@ export interface GroupsPanelActions {
    * off the same snapshot. It fires from the seat menu's Switch club and Move
    * rows.
    */
-  onRequestSwitchClub?: (participationId: string) => void;
+  onRequestSwitchClub?: (seatId: string) => void;
 }
 
 interface GroupsPanelViewProps {
@@ -131,7 +133,7 @@ interface GroupsPanelViewProps {
    * own mutations — the shell's dialog owns it — but the chip has to read as
    * busy on exactly the same terms while money is moving.
    */
-  switchingParticipationId?: string | null;
+  switchingSeatId?: string | null;
   productType: ProductType;
   /**
    * How the product is paid for. Only ever read together with the type, and
@@ -188,28 +190,34 @@ function DragOverlayContent({
 }) {
   const { active } = useDndContext();
 
-  const overlay = useMemo(() => {
+  const found = useMemo(() => {
     if (!active || !snapshot) return null;
     const data = readChipDragData(active.data.current);
     if (!data) return null;
 
-    const all = [
-      ...snapshot.unassigned,
-      ...snapshot.groups.flatMap((g) => g.participations),
-      ...snapshot.waitlist,
+    const items = [
+      ...snapshot.unassigned.map((seat) => ({ chipId: seat.seat_id, item: seat })),
+      ...snapshot.groups.flatMap((g) =>
+        g.members.map((member) => ({ chipId: member.seat_id, item: member })),
+      ),
+      ...snapshot.waitlist.map((entry) => ({
+        chipId: entry.waitlist_entry_id,
+        item: entry,
+      })),
     ];
-    return all.find((p) => p.id === data.participationId) ?? null;
+    return items.find(({ chipId }) => chipId === data.chipId) ?? null;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- intentionally keyed on active?.id rather than the ref-changing `active` object
   }, [active?.id, snapshot]);
 
-  if (!overlay) return null;
+  if (!found) return null;
+  const overlay = found.item;
 
   // `drag-ghost` (globals.css) makes the lifted chip read as grabbing — it's the
   // element under the pointer mid-drag, and overrides the chip's own grab.
   return (
     <div className="drag-ghost">
       <ParticipantChip
-        participationId={overlay.id}
+        chipId={found.chipId}
         participantId={overlay.participant_id}
         participantEmail={overlay.participant_email}
         firstName={overlay.participant_first_name}
@@ -242,7 +250,7 @@ export function GroupsPanelView({
   snapshot,
   isLoading,
   pending,
-  switchingParticipationId,
+  switchingSeatId,
   productType,
   billingMode,
   topic,
@@ -260,11 +268,13 @@ export function GroupsPanelView({
 }: GroupsPanelViewProps) {
   const t = useTranslations("admin.products.groupsPanel");
 
-  // The gamer pending removal-confirmation (id + name for the dialog copy), or
-  // null when the confirm dialog is closed. The action only fires on confirm.
-  const [removing, setRemoving] = useState<{ id: string; name: string } | null>(
-    null,
-  );
+  // The chip pending removal-confirmation (its subject + name for the dialog
+  // copy), or null when the confirm dialog is closed. The action only fires on
+  // confirm.
+  const [removing, setRemoving] = useState<{
+    subject: DragSubject;
+    name: string;
+  } | null>(null);
   // A drop the panel refused, held only to explain itself. Nothing was written
   // when this is set — the dialog is acknowledge-only.
   const [blocked, setBlocked] = useState<{
@@ -278,9 +288,9 @@ export function GroupsPanelView({
   const subscriptionShaped = isSubscriptionShaped(productType, billingMode);
   const canAddGamer = canCompEnroll(productType, billingMode);
 
-  // Everything a drop needs to know about each chip — where it sits, whether a
-  // live subscription stands behind its seat, whether money ever arrived for it
-  // — read off the one snapshot.
+  // Everything a drop needs to know about each chip — seat or waitlist entry,
+  // where a seat sits and whether a live subscription stands behind it, whether
+  // money ever arrived for an entry — read off the one snapshot.
   const dragSubjects = useMemo(() => dragSubjectsFrom(snapshot), [snapshot]);
 
   // Which identity every chip on this panel is about — one answer for the whole
@@ -288,12 +298,11 @@ export function GroupsPanelView({
   // carry no identity row.
   const gamePlatform = platformForTopic(topic);
 
-  // Seats taken = every active participation (groups + unassigned; the snapshot
-  // only ever holds active rows there).
+  // Seats taken = every seat live now (group members + unassigned).
   const activeCount = useMemo(() => {
     if (!snapshot) return 0;
     return (
-      snapshot.groups.reduce((n, g) => n + g.participations.length, 0) +
+      snapshot.groups.reduce((n, g) => n + g.members.length, 0) +
       snapshot.unassigned.length
     );
   }, [snapshot]);
@@ -304,23 +313,27 @@ export function GroupsPanelView({
   const onRequestSwitchClub = actions.onRequestSwitchClub;
   const seatMenu = useMemo<SeatMenuContextValue>(
     () => ({
-      itemsFor: (participationId) => {
-        const subject = dragSubjects.get(participationId);
+      itemsFor: (chipId) => {
+        const subject = dragSubjects.get(chipId);
         if (!subject) return null;
         return seatMenuItems(subject).filter(
           (item) => item.action === "remove" || onRequestSwitchClub !== undefined,
         );
       },
-      onSelect: (participationId, firstName, action) => {
+      onSelect: (chipId, firstName, action) => {
+        const subject = dragSubjects.get(chipId);
+        if (!subject) return;
         switch (action) {
           case "switchClub":
           case "move":
-            onRequestSwitchClub?.(participationId);
+            // Only a seat's menu carries these rows.
+            if (subject.kind === "seat") onRequestSwitchClub?.(subject.seatId);
             return;
           case "remove":
-            // Admin removal is a hard delete with no refund — confirm before
-            // acting. Stash the chip's identity for the dialog copy.
-            setRemoving({ id: participationId, name: firstName });
+            // Admin removal comes with no refund — confirm before acting.
+            // Stash the chip's subject for the action and its name for the
+            // dialog copy.
+            setRemoving({ subject, name: firstName });
             return;
         }
       },
@@ -340,10 +353,10 @@ export function GroupsPanelView({
     const dropData = readDropData(over.data.current);
     if (!dragData || !dropData) return;
 
-    const { participationId, firstName } = dragData;
+    const { chipId, firstName } = dragData;
     // Every chip on screen came out of this snapshot, so a miss here means the
-    // drag outlived the row it started on — write nothing.
-    const subject = dragSubjects.get(participationId);
+    // drag outlived the item it started on — write nothing.
+    const subject = dragSubjects.get(chipId);
     if (!subject) return;
 
     const outcome = resolveDrop(dropData, subject, subscriptionShaped);
@@ -357,16 +370,16 @@ export function GroupsPanelView({
         setBlocked({ reason: outcome.reason, name: firstName });
         return;
       case "demote":
-        actions.onDemote(participationId);
+        actions.onDemote(outcome.seatId);
         return;
       case "promote":
         // Give them a seat. No confirm: the header's seat count already shows
         // the admin where capacity stands (over-capacity included), and the
         // action is reversible.
-        actions.onPromote(participationId, outcome.toGroupId);
+        actions.onPromote(outcome.waitlistEntryId, outcome.toGroupId);
         return;
       case "move":
-        actions.onMove(participationId, outcome.toGroupId);
+        actions.onMoveSeat(outcome.seatId, outcome.toGroupId);
         return;
     }
   };
@@ -423,7 +436,7 @@ export function GroupsPanelView({
   // product entirely, and a chip an admin can still drag while its subscription
   // is being repriced is a second write racing the first.
   const busyChipIds = new Set<string>([...pending.moves, ...pending.removes]);
-  if (switchingParticipationId) busyChipIds.add(switchingParticipationId);
+  if (switchingSeatId) busyChipIds.add(switchingSeatId);
 
   // Whether the inbox card is drawn at all. On a product where every arriving
   // seat is written straight into its only group, an empty inbox is a box
@@ -569,7 +582,7 @@ export function GroupsPanelView({
               does on refocus, and is accepted on the same terms. */}
           {showUnassigned && (
             <UnassignedCard
-              participations={unassigned}
+              seats={unassigned}
               pendingChipIds={busyChipIds}
               gamePlatform={gamePlatform}
               robloxRenders={robloxRenders}
@@ -627,7 +640,7 @@ export function GroupsPanelView({
               target that would demote actives onto a waitlist it doesn't offer. */}
           {waitlistEnabled && (
             <WaitlistCard
-              participations={waitlist}
+              entries={waitlist}
               pendingChipIds={busyChipIds}
               gamePlatform={gamePlatform}
               robloxRenders={robloxRenders}
@@ -665,7 +678,11 @@ export function GroupsPanelView({
             name: removing.name,
           })}
           confirmLabel={t("removeParticipant.confirmCta")}
-          onConfirm={() => actions.onRemoveParticipant(removing.id)}
+          onConfirm={() =>
+            removing.subject.kind === "seat"
+              ? actions.onRemoveSeat(removing.subject.seatId)
+              : actions.onRemoveWaitlistEntry(removing.subject.waitlistEntryId)
+          }
         >
           <Alert variant="destructive">
             <AlertDescription>

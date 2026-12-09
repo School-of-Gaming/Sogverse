@@ -11,6 +11,12 @@ CREATE TABLE public.gedu_group_assignments (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     started_at timestamp with time zone NOT NULL,
     ended_at timestamp with time zone,
+    started_by uuid,
+    start_cause public.assignment_start_cause NOT NULL,
+    ended_by uuid,
+    end_cause public.assignment_end_cause,
+    CONSTRAINT chk_gedu_group_assignments_ended_by_needs_end CHECK (((ended_at IS NOT NULL) OR (ended_by IS NULL))),
+    CONSTRAINT chk_gedu_group_assignments_ended_iff_end_cause CHECK (((ended_at IS NULL) = (end_cause IS NULL))),
     CONSTRAINT chk_gedu_group_assignments_ends_after_start CHECK (((ended_at IS NULL) OR (ended_at > started_at)))
 );
 
@@ -41,6 +47,34 @@ COMMENT ON COLUMN public.gedu_group_assignments.started_at IS 'The instant this 
 --
 
 COMMENT ON COLUMN public.gedu_group_assignments.ended_at IS 'The instant this period ended, exclusive — a session starting at exactly this instant belongs to whoever was added then, not to this period. NULL while the period is current. Set once and never moved.';
+
+
+--
+-- Name: COLUMN gedu_group_assignments.started_by; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.gedu_group_assignments.started_by IS 'The admin whose batch started this period. NULL on a period written before causes were recorded, or once that admin''s account is gone.';
+
+
+--
+-- Name: COLUMN gedu_group_assignments.start_cause; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.gedu_group_assignments.start_cause IS 'Why this period started: the gedu was assigned to the group, or their role on it changed.';
+
+
+--
+-- Name: COLUMN gedu_group_assignments.ended_by; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.gedu_group_assignments.ended_by IS 'The admin whose batch ended this period. NULL while current, on a period ended before causes were recorded, or once that admin''s account is gone.';
+
+
+--
+-- Name: COLUMN gedu_group_assignments.end_cause; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.gedu_group_assignments.end_cause IS 'Why this period ended: the gedu was taken off the group, or their role on it changed. NULL exactly while the period is current (chk_gedu_group_assignments_ended_iff_end_cause).';
 
 
 --
@@ -101,6 +135,14 @@ CREATE TRIGGER trg_validate_one_gedu_seat_per_product BEFORE INSERT OR UPDATE OF
 
 
 --
+-- Name: gedu_group_assignments gedu_group_assignments_ended_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.gedu_group_assignments
+    ADD CONSTRAINT gedu_group_assignments_ended_by_fkey FOREIGN KEY (ended_by) REFERENCES public.profiles(id) ON DELETE SET NULL;
+
+
+--
 -- Name: gedu_group_assignments gedu_group_assignments_gedu_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -125,6 +167,14 @@ ALTER TABLE ONLY public.gedu_group_assignments
 
 
 --
+-- Name: gedu_group_assignments gedu_group_assignments_started_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.gedu_group_assignments
+    ADD CONSTRAINT gedu_group_assignments_started_by_fkey FOREIGN KEY (started_by) REFERENCES public.profiles(id) ON DELETE SET NULL;
+
+
+--
 -- Name: gedu_group_assignments admin_full_access_gedu_assignments; Type: POLICY; Schema: public; Owner: -
 --
 
@@ -135,7 +185,7 @@ CREATE POLICY admin_full_access_gedu_assignments ON public.gedu_group_assignment
 -- Name: gedu_group_assignments customers_read_assignments_via_gamers; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY customers_read_assignments_via_gamers ON public.gedu_group_assignments FOR SELECT TO authenticated USING (((( SELECT public.get_user_role() AS get_user_role) = 'customer'::public.user_role) AND ( SELECT public.has_active_participation_on_product(gedu_group_assignments.product_id) AS has_active_participation_on_product) AND (ended_at IS NULL)));
+CREATE POLICY customers_read_assignments_via_gamers ON public.gedu_group_assignments FOR SELECT TO authenticated USING (((( SELECT public.get_user_role() AS get_user_role) = 'customer'::public.user_role) AND ( SELECT public.has_live_seat_on_product(gedu_group_assignments.product_id) AS has_live_seat_on_product) AND (ended_at IS NULL)));
 
 
 --

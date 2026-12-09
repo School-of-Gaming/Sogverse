@@ -4,7 +4,12 @@ import type { Database } from "@/types/database.types";
 import { applyGroupChangesResult } from "@/services/groups/groups.contracts";
 import { createAdminTestClient, createAuthenticatedClient } from "./helpers";
 import { TEST_IDS, TEST_CREDENTIALS } from "./constants";
-import { createTestProduct, deleteTestProducts } from "./product-helpers";
+import {
+  createTestProduct,
+  deleteTestProducts,
+  seatFixture,
+  waitlistEntryFixture,
+} from "./product-helpers";
 
 /**
  * Regression gate for the gamer dashboard's own read of a club whose term ended
@@ -12,7 +17,7 @@ import { createTestProduct, deleteTestProducts } from "./product-helpers";
  * family is still owed.
  *
  * The bug behind it: `getMyUpcomingSessions("gamer")` walks
- * `participations` → `products!inner` → (`schedule_slots`,
+ * `enrollments` → `products!inner` → (`schedule_slots`,
  * `product_translations`). An inner join drops the row entirely when the
  * product is unreadable, and an empty slots array drops it one layer later
  * (the reported empty-Sessions bug); an empty translations array renders a
@@ -87,34 +92,29 @@ describe("gamer dashboard: product join shapes on an ended term", () => {
       seatCount: 10,
     });
 
-    // The active product gets a real group so the gamer's participation can
-    // be placed — this lets the dashboard join-shape assertion (which
-    // requires group_id NOT NULL) exercise the same query the dashboard runs.
+    // The active product gets a real group so the gamer's seat can be placed —
+    // this lets the dashboard join-shape assertion, which reads the placement,
+    // exercise the same embeds the card read makes.
     const created = await adminAuth.rpc("apply_group_changes", {
       p_product_id: CLOSED_ACTIVE_PRODUCT,
       p_added_groups: [{ tempId: "tA", name: "Cohort A", gedus: [] }],
     });
     activeGroupId = applyGroupChangesResult.parse(created.data).tempMap.tA;
 
-    // GAMER's participations, keyed on participant_id (the child's own account).
-    // Admin client bypasses RLS to stage the post-signup state directly.
-    const seed = await admin.from("participations").insert([
-      {
-        product_id: CLOSED_ACTIVE_PRODUCT,
-        participant_id: TEST_IDS.GAMER,
-        customer_id: TEST_IDS.CUSTOMER,
-        status: "active",
-        group_id: activeGroupId,
-      },
-      {
-        product_id: CLOSED_WAITLISTED_PRODUCT,
-        participant_id: TEST_IDS.GAMER,
-        customer_id: TEST_IDS.CUSTOMER,
-        status: "waitlisted",
-        waitlisted_at: "2020-01-01T00:00:00Z",
-      },
-    ]);
-    if (seed.error) throw seed.error;
+    // GAMER's seat and place in line, keyed on participant_id (the child's own
+    // account). The admin client bypasses RLS to stage them directly.
+    await seatFixture(admin, {
+      productId: CLOSED_ACTIVE_PRODUCT,
+      participantId: TEST_IDS.GAMER,
+      customerId: TEST_IDS.CUSTOMER,
+      groupId: activeGroupId,
+    });
+    await waitlistEntryFixture(admin, {
+      productId: CLOSED_WAITLISTED_PRODUCT,
+      participantId: TEST_IDS.GAMER,
+      customerId: TEST_IDS.CUSTOMER,
+      waitlistedAt: "2020-01-01T00:00:00Z",
+    });
 
     const trans = await admin.from("product_translations").insert({
       product_id: CLOSED_ACTIVE_PRODUCT,
@@ -129,7 +129,7 @@ describe("gamer dashboard: product join shapes on an ended term", () => {
     await deleteTestProducts(admin, ALL_PRODUCTS);
   });
 
-  it("gamer with an active participation can SELECT the ended product", async () => {
+  it("gamer with a seat can SELECT the ended product", async () => {
     const { data, error } = await gamerClient
       .from("products")
       .select("id, end_date")
@@ -143,7 +143,7 @@ describe("gamer dashboard: product join shapes on an ended term", () => {
     expect(data?.end_date).toBe(CLOSED_END);
   });
 
-  it("gamer with a waitlisted participation can SELECT the ended product", async () => {
+  it("gamer with a waitlist entry can SELECT the ended product", async () => {
     const { data, error } = await gamerClient
       .from("products")
       .select("id, end_date")
@@ -155,15 +155,15 @@ describe("gamer dashboard: product join shapes on an ended term", () => {
     expect(data?.end_date).toBe(CLOSED_END);
   });
 
-  it("dashboard join: gamer's active+placed session carries the ended product with its slots and translations", async () => {
+  it("dashboard join: the gamer's enrollment carries its seat, its placement and the ended product with its slots and translations", async () => {
+    // The card read: the gamer's enrollments under their own policies, each
+    // with its seats and their placements, and the product embedded.
     const query = gamerClient
-      .from("participations")
+      .from("enrollments")
       .select(
-        "participant_id, group_id, product:products!inner(id, end_date, schedule_slots(weekday), product_translations(locale, name))",
+        "id, participant_id, seats(id, started_at, ended_at, seat_placements(group_id, started_at, ended_at)), product:products!inner(id, end_date, schedule_slots(weekday), product_translations(locale, name))",
       )
       .eq("participant_id", TEST_IDS.GAMER)
-      .eq("status", "active")
-      .not("group_id", "is", null)
       .eq("product_id", CLOSED_ACTIVE_PRODUCT);
 
     const { data, error } = await query;
@@ -171,6 +171,9 @@ describe("gamer dashboard: product join shapes on an ended term", () => {
     expect(error).toBeNull();
     const rows: QueryData<typeof query> = data ?? [];
     expect(rows).toHaveLength(1);
+    expect(rows[0].seats).toHaveLength(1);
+    expect(rows[0].seats[0].ended_at).toBeNull();
+    expect(rows[0].seats[0].seat_placements.map((p) => p.group_id)).toEqual([activeGroupId]);
     expect(rows[0].product.id).toBe(CLOSED_ACTIVE_PRODUCT);
     expect(rows[0].product.end_date).toBe(CLOSED_END);
     // The product surviving the inner join isn't enough: the dashboard reads

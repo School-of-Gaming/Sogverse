@@ -5,8 +5,8 @@ import type { ProductType } from "@/types";
  * The newcomer badge's clock and its product gate, as pure functions.
  *
  * A gamer is "new" to a group for {@link NEWCOMER_WINDOW_DAYS} days after
- * `group_joined_at` was stamped, and the badge spends that window visibly —
- * a Gedu glancing at a roster reads not just "new" but "how new", and a gamer
+ * `placed_at`, the start of their open placement in it, and the badge spends
+ * that window visibly — a Gedu glancing at a roster reads not just "new" but "how new", and a gamer
  * three weeks in visibly needs less of a welcome than one who joined
  * yesterday. All this module owns is the number of days and whether a product
  * of this type draws the badge at all; how the badge looks is the badge's
@@ -50,9 +50,9 @@ export function newcomerDaysIn(
  * once and "new" distinguishes nobody.
  *
  * **This is the whole of the clubs-only gate, and it lives here rather than in
- * the four RPCs that emit `group_joined_at`.** The stamp is a *fact*; whether to
+ * the RPCs that emit `placed_at`.** The stamp is a *fact*; whether to
  * draw it is a *presentation* rule. Making an RPC lie about the fact so a client
- * need not know the rule would put the same decision in four places, and would
+ * need not know the rule would put the same decision in every one of them, and would
  * leave a future reader unable to tell a silently-nulled camp column from a seat
  * with no stamp at all.
  *

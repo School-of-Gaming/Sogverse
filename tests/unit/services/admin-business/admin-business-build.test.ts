@@ -4,6 +4,7 @@ import {
   mergeSpans,
   type BusinessFacts,
   type BusinessPaymentRow,
+  type BusinessPlacementRow,
   type BusinessProductRow,
   type BusinessSeatRow,
   type BusinessSubscriptionRow,
@@ -25,21 +26,24 @@ const PRODUCTS: BusinessProductRow[] = [
   { id: "free", product_type: "camp", billing_mode: "free", start_date: "2026-01-01", end_date: "2026-12-01", timezone: "Europe/Helsinki" },
 ];
 
-function seat(id: string, customer: string, product: string, start: string, ended: string | null = null, participant = `${customer}-kid`, group: { id: string; joined: string } | null = null): BusinessSeatRow {
+function seat(id: string, customer: string, product: string, start: string, ended: string | null = null, participant = `${customer}-kid`): BusinessSeatRow {
   return {
     id,
     customer_id: customer,
     participant_id: participant,
     product_id: product,
-    group_id: group?.id ?? null,
-    group_joined_at: group?.joined ?? null,
-    signed_up_at: start,
+    started_at: start,
     ended_at: ended,
   };
 }
 
+/** One period of a seat in a group; open-ended unless it has an end. */
+function placed(seatId: string, groupId: string, start: string, ended: string | null = null): BusinessPlacementRow {
+  return { seat_id: seatId, group_id: groupId, started_at: start, ended_at: ended };
+}
+
 function sub(customer: string, seatId: string, created: string, status: string, ended: string | null = null, currency = "eur"): BusinessSubscriptionRow {
-  return { customer_id: customer, participation_id: seatId, currency, status, created_at: created, ended_at: ended };
+  return { customer_id: customer, seat_id: seatId, currency, status, created_at: created, ended_at: ended };
 }
 
 function payment(customer: string, cents: number, at: string, product: string | null, purpose: BusinessPaymentRow["purpose"] = "subscription_invoice", currency = "eur"): BusinessPaymentRow {
@@ -52,6 +56,7 @@ function facts(overrides: Partial<BusinessFacts> = {}): BusinessFacts {
     gamerLinks: [],
     products: PRODUCTS,
     seats: [],
+    placements: [],
     waitlistPlaces: [],
     subscriptions: [],
     prices: [
@@ -68,7 +73,7 @@ function facts(overrides: Partial<BusinessFacts> = {}): BusinessFacts {
 }
 
 const family = (id: string, created = "2025-01-01T10:00:00Z") => ({ id, created_at: created });
-const place = (customer: string, joined = "2026-09-01T10:00:00Z") => ({ customer_id: customer, signed_up_at: joined });
+const place = (customer: string, joined = "2026-09-01T10:00:00Z") => ({ customer_id: customer, waitlisted_at: joined });
 
 describe("the headline", () => {
   it("counts a family as paying only while a paid seat is held, and a seat ends with its product's run", () => {
@@ -530,18 +535,23 @@ describe("families by month", () => {
 });
 
 describe("gamers per gedu", () => {
-  const gA = (joined: string) => ({ id: "gA", joined });
-  const gB = (joined: string) => ({ id: "gB", joined });
   const SEATS = [
-    seat("a1", "a", "club", "2026-09-01T10:00:00Z", null, "kidA", gA("2026-09-01T10:00:00Z")),
+    seat("a1", "a", "club", "2026-09-01T10:00:00Z", null, "kidA"),
     // Joined on 10 October and left on 20 October.
-    seat("b1", "b", "club", "2026-10-10T10:00:00Z", "2026-10-20T10:00:00Z", "kidB", gA("2026-10-10T10:00:00Z")),
+    seat("b1", "b", "club", "2026-10-10T10:00:00Z", "2026-10-20T10:00:00Z", "kidB"),
     // A parent's own seat is never a gamer in front of a gedu.
-    seat("c1", "c", "club", "2026-09-01T10:00:00Z", null, "c", gA("2026-09-01T10:00:00Z")),
-    seat("d1", "d", "club2", "2026-09-01T10:00:00Z", null, "kidD", gB("2026-09-01T10:00:00Z")),
-    seat("e1", "e", "club2", "2026-09-01T10:00:00Z", null, "kidE", gB("2026-09-01T10:00:00Z")),
+    seat("c1", "c", "club", "2026-09-01T10:00:00Z", null, "c"),
+    seat("d1", "d", "club2", "2026-09-01T10:00:00Z", null, "kidD"),
+    seat("e1", "e", "club2", "2026-09-01T10:00:00Z", null, "kidE"),
     // Booked onto the club but in no group: in front of nobody.
     seat("f1", "f", "club", "2026-09-01T10:00:00Z", null, "kidF"),
+  ];
+  const PLACEMENTS = [
+    placed("a1", "gA", "2026-09-01T10:00:00Z"),
+    placed("b1", "gA", "2026-10-10T10:00:00Z", "2026-10-20T10:00:00Z"),
+    placed("c1", "gA", "2026-09-01T10:00:00Z"),
+    placed("d1", "gB", "2026-09-01T10:00:00Z"),
+    placed("e1", "gB", "2026-09-01T10:00:00Z"),
   ];
   const session = (groupId: string, productId: string, date: string, geduIds: string[]) => ({
     groupId,
@@ -560,6 +570,7 @@ describe("gamers per gedu", () => {
     const overview = buildBusinessOverview(
       facts({
         seats: SEATS,
+        placements: PLACEMENTS,
         geduMonths: MONTHS.map((month) => ({
           month,
           sessions: month === "2026-10-01" ? OCTOBER : [],
@@ -592,10 +603,9 @@ describe("gamers per gedu", () => {
     const at = (date: string) =>
       buildBusinessOverview(
         facts({
-          seats: [
-            // Joined at 00:30 on 10 October in Helsinki, still the 9th in UTC.
-            seat("b1", "b", "club", "2026-10-01T10:00:00Z", null, "kidB", gA("2026-10-09T21:30:00Z")),
-          ],
+          seats: [seat("b1", "b", "club", "2026-10-01T10:00:00Z", null, "kidB")],
+          // Placed at 00:30 on 10 October in Helsinki, still the 9th in UTC.
+          placements: [placed("b1", "gA", "2026-10-09T21:30:00Z")],
           geduMonths: MONTHS.map((month) => ({
             month,
             sessions: month === "2026-10-01" ? [session("gA", "club", date, ["g1"])] : [],
@@ -605,6 +615,29 @@ describe("gamers per gedu", () => {
       ).gedus.months.find((m) => m.month === "2026-10-01")?.ratio?.gamers;
     expect(at("2026-10-09")).toBe(0);
     expect(at("2026-10-10")).toBe(1);
+  });
+
+  it("counts a gamer who moved in each group on the days they were placed in it", () => {
+    const gamersIn = (groupId: string, date: string) =>
+      buildBusinessOverview(
+        facts({
+          seats: [seat("b1", "b", "club", "2026-09-01T10:00:00Z", null, "kidB")],
+          // In gA until 12 October, in gB from then on.
+          placements: [
+            placed("b1", "gA", "2026-09-01T10:00:00Z", "2026-10-12T10:00:00Z"),
+            placed("b1", "gB", "2026-10-12T10:00:00Z"),
+          ],
+          geduMonths: MONTHS.map((month) => ({
+            month,
+            sessions: month === "2026-10-01" ? [session(groupId, "club", date, ["g1"])] : [],
+          })),
+        }),
+        NOW,
+      ).gedus.months.find((m) => m.month === "2026-10-01")?.ratio?.gamers;
+    expect(gamersIn("gA", "2026-10-05")).toBe(1);
+    expect(gamersIn("gB", "2026-10-05")).toBe(0);
+    expect(gamersIn("gA", "2026-10-20")).toBe(0);
+    expect(gamersIn("gB", "2026-10-20")).toBe(1);
   });
 
   it("counts certified gedus, and those of them assigned to a product running now, once each", () => {
@@ -665,7 +698,8 @@ describe("a seat's span starts no earlier than its product", () => {
     const overview = buildBusinessOverview(
       facts({
         products,
-        seats: [seat("a1", "a", "autumn", "2026-10-05T10:00:00Z", null, "kidA", { id: "gAutumn", joined: "2026-10-05T10:00:00Z" })],
+        seats: [seat("a1", "a", "autumn", "2026-10-05T10:00:00Z", null, "kidA")],
+        placements: [placed("a1", "gAutumn", "2026-10-05T10:00:00Z")],
         geduMonths: MONTHS.map((month) => ({
           month,
           // A session stored ahead of the run, the day before it begins.

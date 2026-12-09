@@ -322,7 +322,7 @@ describe("get_admin_session_feedback", () => {
     const handover = "2025-03-13T00:00:00Z";
     const ended = await admin
       .from("gedu_group_assignments")
-      .update({ ended_at: handover })
+      .update({ ended_at: handover, end_cause: "unassigned" })
       .eq("group_id", GROUP)
       .eq("gedu_id", assistantId)
       .is("ended_at", null);

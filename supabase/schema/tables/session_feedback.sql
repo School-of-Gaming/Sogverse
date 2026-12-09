@@ -84,21 +84,21 @@ ALTER TABLE public.session_feedback ENABLE ROW LEVEL SECURITY;
 -- Name: session_feedback session_feedback_insert; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY session_feedback_insert ON public.session_feedback FOR INSERT TO authenticated WITH CHECK (((participant_id = ( SELECT auth.uid() AS uid)) AND ( SELECT public.has_active_participation_in_group(session_feedback.group_id) AS has_active_participation_in_group)));
+CREATE POLICY session_feedback_insert ON public.session_feedback FOR INSERT TO authenticated WITH CHECK (((participant_id = ( SELECT auth.uid() AS uid)) AND ( SELECT public.has_live_seat_in_group(session_feedback.group_id) AS has_live_seat_in_group)));
 
 
 --
 -- Name: session_feedback session_feedback_select; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY session_feedback_select ON public.session_feedback FOR SELECT TO authenticated USING (((participant_id = ( SELECT auth.uid() AS uid)) AND ( SELECT public.has_active_participation_in_group(session_feedback.group_id) AS has_active_participation_in_group)));
+CREATE POLICY session_feedback_select ON public.session_feedback FOR SELECT TO authenticated USING (((participant_id = ( SELECT auth.uid() AS uid)) AND ( SELECT public.has_live_seat_in_group(session_feedback.group_id) AS has_live_seat_in_group)));
 
 
 --
 -- Name: session_feedback session_feedback_update; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY session_feedback_update ON public.session_feedback FOR UPDATE TO authenticated USING (((participant_id = ( SELECT auth.uid() AS uid)) AND ( SELECT public.has_active_participation_in_group(session_feedback.group_id) AS has_active_participation_in_group))) WITH CHECK (((participant_id = ( SELECT auth.uid() AS uid)) AND ( SELECT public.has_active_participation_in_group(session_feedback.group_id) AS has_active_participation_in_group)));
+CREATE POLICY session_feedback_update ON public.session_feedback FOR UPDATE TO authenticated USING (((participant_id = ( SELECT auth.uid() AS uid)) AND ( SELECT public.has_live_seat_in_group(session_feedback.group_id) AS has_live_seat_in_group))) WITH CHECK (((participant_id = ( SELECT auth.uid() AS uid)) AND ( SELECT public.has_live_seat_in_group(session_feedback.group_id) AS has_live_seat_in_group)));
 
 
 --

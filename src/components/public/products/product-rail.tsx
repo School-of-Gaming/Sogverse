@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
-import type { ParticipationCounts } from "@/services/participations/participations.service";
+import type { SeatCounts } from "@/services/enrollments/enrollments.service";
 import type { ProductBrowseRow } from "@/types";
 import type { ProductBrowseCardViewProps } from "./browse-card-shell";
 import { ProductBrowseCard } from "./product-browse-card";
@@ -88,7 +88,7 @@ interface ProductRailProps {
   /** Seat counts covering those products, in any order — built into a per-id
    *  map here rather than taken as one, so this stays a plain-array boundary a
    *  server component could cross. */
-  counts: readonly ParticipationCounts[];
+  counts: readonly SeatCounts[];
   /** The two arrows' accessible names, in the surface's own words — "Previous
    *  events" where the rail shows a programme's events. */
   labels: { previous: string; next: string };
@@ -249,7 +249,7 @@ export function ProductRail({ products, counts, labels, titleLevel }: ProductRai
     products.length < CARDS_PER_ROW.lg && "lg:justify-center",
   );
 
-  const countsByProduct = new Map<string, ParticipationCounts>();
+  const countsByProduct = new Map<string, SeatCounts>();
   for (const c of counts) {
     countsByProduct.set(c.productId, c);
   }

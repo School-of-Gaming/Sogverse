@@ -6,12 +6,13 @@ import {
   useAddGedu,
   useAddTrainee,
   useAdminAddParticipantToProduct,
-  useAdminRemoveParticipantFromProduct,
+  useAdminRemoveSeat,
+  useAdminRemoveWaitlistEntry,
   useCreateGroup,
   useDeleteGroup,
   useDemoteToWaitlist,
   useGroupPending,
-  useMoveParticipation,
+  useMoveSeat,
   useProductGroups,
   usePromoteFromWaitlist,
   useRemoveGedu,
@@ -21,7 +22,7 @@ import {
 } from "@/services/groups/groups.queries";
 import {
   useSeatOfferSweepOnMount,
-} from "@/services/participations/participations.queries";
+} from "@/services/enrollments/enrollments.queries";
 import type { ProductAudience } from "@/lib/products/product-audience";
 import { ParticipantPickerSheet } from "../participant-picker-sheet";
 import {
@@ -133,7 +134,7 @@ export function GroupsPanel({
   const { data: snapshot, isLoading } = useProductGroups(productId);
   const pending = useGroupPending(productId);
 
-  const move = useMoveParticipation(productId);
+  const move = useMoveSeat(productId);
   const rename = useRenameGroup(productId);
   const createGroup = useCreateGroup(productId);
   const addGedu = useAddGedu(productId);
@@ -142,7 +143,8 @@ export function GroupsPanel({
   const removeTrainee = useRemoveTrainee(productId);
   const deleteGroup = useDeleteGroup(productId);
   const addParticipant = useAdminAddParticipantToProduct(productId);
-  const removeParticipant = useAdminRemoveParticipantFromProduct(productId);
+  const removeSeat = useAdminRemoveSeat(productId);
+  const removeWaitlistEntry = useAdminRemoveWaitlistEntry(productId);
   const promote = usePromoteFromWaitlist(productId);
   const demote = useDemoteToWaitlist(productId);
   const sendSeatOffer = useSendSeatOffer(productId);
@@ -183,16 +185,15 @@ export function GroupsPanel({
   // The seat the switch sheet is about, read off the same snapshot that drew
   // its chip — so the sheet's age line and the chip are one fact. It outlives
   // the close on purpose (see above), which is what keeps the gamer's name in
-  // the description from blanking mid-animation. Only active seats are
-  // searched: neither the switch nor the move is ever offered on a waitlisted
-  // row.
+  // the description from blanking mid-animation. Only seats are searched:
+  // neither the switch nor the move is ever offered on a waitlist entry.
   const switching = useMemo(() => {
     if (!snapshot || switchingId === null) return null;
-    const active = [
-      ...snapshot.groups.flatMap((g) => g.participations),
+    const seats = [
+      ...snapshot.groups.flatMap((g) => g.members),
       ...snapshot.unassigned,
     ];
-    const row = active.find((p) => p.id === switchingId);
+    const row = seats.find((p) => p.seat_id === switchingId);
     if (!row) return null;
     // Null on an adult seat, which carries no birth month — the sheet then
     // states the club's age range alone rather than beside a guessed age.
@@ -201,7 +202,7 @@ export function GroupsPanel({
       row.participant_birth_month,
     );
     return {
-      id: row.id,
+      seatId: row.seat_id,
       participantId: row.participant_id,
       name: row.participant_first_name,
       age: birth === null ? null : computeAge(birth, timeZone),
@@ -222,7 +223,7 @@ export function GroupsPanel({
     const ids = new Set<string>();
     if (!snapshot) return ids;
     for (const g of snapshot.groups) {
-      for (const p of g.participations) ids.add(p.participant_id);
+      for (const p of g.members) ids.add(p.participant_id);
     }
     for (const p of snapshot.unassigned) ids.add(p.participant_id);
     return ids;
@@ -256,13 +257,13 @@ export function GroupsPanel({
   const { data: robloxRenders } = useRobloxRenders(robloxIds, "head");
 
   const actions: GroupsPanelActions = {
-    onMove: (participationId, toGroupId) =>
-      move.mutate({ participationId, toGroupId }),
-    onPromote: (participationId, toGroupId) =>
-      promote.mutate({ participationId, toGroupId }),
-    onDemote: (participationId) => demote.mutate({ participationId }),
-    onRemoveParticipant: (participationId) =>
-      removeParticipant.mutate({ participationId }),
+    onMoveSeat: (seatId, toGroupId) => move.mutate({ seatId, toGroupId }),
+    onPromote: (waitlistEntryId, toGroupId) =>
+      promote.mutate({ waitlistEntryId, toGroupId }),
+    onDemote: (seatId) => demote.mutate({ seatId }),
+    onRemoveSeat: (seatId) => removeSeat.mutate({ seatId }),
+    onRemoveWaitlistEntry: (waitlistEntryId) =>
+      removeWaitlistEntry.mutate({ waitlistEntryId }),
     onRenameGroup: (groupId, name) => rename.mutate({ groupId, name }),
     onDeleteGroup: (groupId) => deleteGroup.mutate({ groupId }),
     onCreateGroup: (name) => createGroup.mutate({ name }),
@@ -300,10 +301,10 @@ export function GroupsPanel({
     // `mutateAsync`, unlike every intent above it: the row's Invite button has
     // to know whether the offer went out, because a failed one leaves the row
     // looking exactly as it did and the admin has to be able to press again.
-    onSendSeatOffer: (participationId) =>
-      sendSeatOffer.mutateAsync({ participationId }),
-    onRequestSwitchClub: (participationId) => {
-      setSwitchingId(participationId);
+    onSendSeatOffer: (waitlistEntryId) =>
+      sendSeatOffer.mutateAsync({ waitlistEntryId }),
+    onRequestSwitchClub: (seatId) => {
+      setSwitchingId(seatId);
       setSwitchOpen(true);
     },
   };
@@ -317,7 +318,7 @@ export function GroupsPanel({
       snapshot={snapshot}
       isLoading={isLoading}
       pending={pending}
-      switchingParticipationId={switchCommitting ? switchingId : null}
+      switchingSeatId={switchCommitting ? switchingId : null}
       productType={productType}
       billingMode={billingMode}
       topic={topic}
@@ -442,7 +443,7 @@ export function GroupsPanel({
               }
             }}
             productId={productId}
-            participationId={switching?.id ?? ""}
+            seatId={switching?.seatId ?? ""}
             participantId={switching?.participantId ?? ""}
             gamerName={switching?.name ?? ""}
             gamerAge={switching?.age ?? null}

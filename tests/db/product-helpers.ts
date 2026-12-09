@@ -23,25 +23,25 @@ import { callServiceRoleRpcRaw, dbNow, dbTime } from "./helpers";
  *                  for the same reason 6ee and 6ff below are)
  *   5a4–5a9        write-idor.test.ts (5a4 is the product; 5a5, 5a6 and 5a9
  *                  are the group / zone / slot fixtures it seeds)
- *   5b1–5b5        participations-race.test.ts (5b2 is its soft-cap product)
- *   5b6–5b7        participations-rls.test.ts
- *   5b8–5b9        participations-external.test.ts
+ *   5b1–5b5        seat-race.test.ts (5b2 is its soft-cap product)
+ *   5b6–5b7        enrollments-rls.test.ts (its groups are 6f3–6f4)
+ *   5b8–5b9        booking-external-contract.test.ts
  *   5ba–5bf        bookings.test.ts
  *   5c1            product-seat-counts-trigger.test.ts
- *   5c2            end-participation.test.ts (15c2 is its product_groups id)
- *   5c3–5c6        get-my-participation-subscription-states.test.ts
+ *   5c2            end-seat.test.ts (15c2 is its product_groups id)
+ *   5c3–5c6        get-my-enrollment-subscription-states.test.ts
  *   5c7            waitlist-admin.test.ts (its muni product; see also 5f6)
- *   5c8–5ca        admin-participation-rpcs.test.ts (5ca is its free club)
+ *   5c8–5ca        admin-seat-rpcs.test.ts (5ca is its free club)
  *   5d1–5da        session-credits-cron.test.ts
  *   5e1–5e4        products-gamer-rls.test.ts (5e3 and 5e4 are FREE: they held
  *                  the reserving-row and the no-participation products, the
  *                  negative controls for a carve-out that stopped existing when
  *                  every product became readable by direct link)
- *   5e5–5e8        products-purchaser-rls.test.ts (5e7 and 5e8 are FREE, for
- *                  the same reason as 5e3 and 5e4)
+ *   5e5–5e8        products-purchaser-rls.test.ts (5e7 is its ended-seat
+ *                  product; 5e8 is FREE, for the same reason as 5e3 and 5e4)
  *   5f1, 5f2, 5f7, 5f8, 5ff
  *                  update-product.test.ts (5f7 is the product its
- *                  waitlist-deletion cases seed participations on, kept apart
+ *                  waitlist-deletion cases seed seats and entries on, kept apart
  *                  from 5f1 so the wipe-and-replace cases never see them;
  *                  5f8 is the decoy whose queue pins the delete's product
  *                  scoping)
@@ -151,7 +151,7 @@ import { callServiceRoleRpcRaw, dbNow, dbTime } from "./helpers";
  *                  product id, backing the case that the ask-set writer refuses
  *                  an unknown product even on a call that clears; declared here
  *                  for the same reason 6ee and 6ff are)
- *   6d0-6d4, 6df   admin-move-participation.test.ts (two PAID consumer clubs
+ *   6d0-6d4, 6df   admin-switch-club.test.ts (two PAID consumer clubs
  *                  6d0 and 6d1 — the switch needs a source and a target, and
  *                  the pair is also what the opposite-directions deadlock case
  *                  moves between — plus a FREE club 6d2, the no-charge target
@@ -164,12 +164,22 @@ import { callServiceRoleRpcRaw, dbNow, dbTime } from "./helpers";
  *                  a group id that must NEVER exist, backing the case that an
  *                  unknown group is refused exactly as a foreign one is —
  *                  declared here for the same reason 6ee and 6ff are)
- *   6e0-6e7        admin-move-unsubscribed-participation.test.ts (five
+ *   6e0-6e7        admin-move-seat.test.ts (five
  *                  products: 6e0 the free source open to gamers and parents,
  *                  6e1 a free target with one group and required consents, 6e2
  *                  a paid camp with one group, 6e3 the refused subscription
  *                  club, 6e4 a parents-only camp. 6e5 and 6e6 are the groups
  *                  on 6e1 and 6e2, 6e7 a group of the source)
+ *   6f0-6f2        session-registers.test.ts (6f0 the club, 6f1 and 6f2 its
+ *                  two groups)
+ *   6f3-6f4        enrollments-rls.test.ts (its two groups, one on each of
+ *                  5b6 and 5b7)
+ *   6f5            seat-filters.test.ts
+ *   6f7-6fc        enrollment-seated-at-a-session.test.ts (6f7 a club ten days
+ *                  into its run, 6f9 one starting the day after tomorrow and
+ *                  6fb one whose session is under way, with their groups 6f8,
+ *                  6fa and 6fc: no single product holds sessions past, ahead
+ *                  and running at once)
  *   6ee            marketing-consents.test.ts's must-NOT-exist product id,
  *                  backing the case that the ask-set writer refuses an unknown
  *                  product even on a call that clears. Declared here for the
@@ -429,7 +439,7 @@ import { callServiceRoleRpcRaw, dbNow, dbTime } from "./helpers";
  *   950-952        product-schedule-slots-required.test.ts (950 and 952 are
  *                  built by the fixture; 951 is the id a raw insert without
  *                  slots is refused for, so it never exists after that case)
- *   960-963, 9ff   cancel-my-enrolment.test.ts (960 a free club, 961 a
+ *   960-963, 9ff   cancel-my-enrollment.test.ts (960 a free club, 961 a
  *                  municipality club on an external contract, 962 a paid club,
  *                  963 a paid camp; 9ff is not a product but a seat id that
  *                  must NEVER exist)
@@ -438,6 +448,8 @@ import { callServiceRoleRpcRaw, dbNow, dbTime } from "./helpers";
  *   af0-af3        ended-assignment-window.test.ts (the every-day club af0 with
  *                  its two groups af1 and af2; af3 is not a product but the
  *                  seeded gamer's seat in af1)
+ *   c01-c02        seat-writers.test.ts (c01 a free club with its one group
+ *                  c02)
  *
  * One file reserves no PRODUCT id and is listed anyway, so nobody goes looking
  * for its range: **create-product.test.ts**. It is the only file that calls
@@ -581,8 +593,7 @@ const productsWithDefaultSlot = new Set<string>();
  *
  * `options.columns` carries any other `products` column the caller needs.
  *
- * The caller is responsible for deletion (CASCADE handles participations,
- * the slots and the seat-count rollup row).
+ * The caller is responsible for deletion, through `deleteTestProducts`.
  */
 export async function createTestProduct(options: ProductOptions = {}): Promise<string> {
   const product = await testProductRow(options);
@@ -677,61 +688,182 @@ export async function createScheduleSlot(
   }
 }
 
-/** The query `eraseParticipations` narrows: every participation's id. */
-function participationIds(admin: SupabaseClient<Database>) {
-  return admin.from("participations").select("id");
+/** The query `eraseEnrollments` narrows: every enrollment's id. */
+function enrollmentIds(admin: SupabaseClient<Database>) {
+  return admin.from("enrollments").select("id");
 }
 
 /**
- * Deletes the participations a filter selects, whatever their status. A seat
- * that has been held is history, and the table's delete guard refuses an
- * ordinary DELETE of it, so teardown goes through `erase_participations`, the
- * service-role door the GDPR erasure uses. Their family_subscriptions rows
- * cascade with them. Errors throw, for the reason `deleteTestProducts` gives.
+ * Deletes the enrollments a filter selects, with every seat of them. A seat
+ * that has been held is history, and its delete guard refuses an ordinary
+ * DELETE of it, so teardown goes through `erase_enrollments`, the
+ * service-role door the GDPR erasure uses. Their seats' placements and
+ * family_subscriptions rows cascade with them. Errors throw, for the reason
+ * `deleteTestProducts` gives.
  */
-export async function eraseParticipations(
+export async function eraseEnrollments(
   admin: SupabaseClient<Database>,
   filter: (
-    query: ReturnType<typeof participationIds>,
-  ) => ReturnType<typeof participationIds>,
+    query: ReturnType<typeof enrollmentIds>,
+  ) => ReturnType<typeof enrollmentIds>,
 ): Promise<void> {
-  const { data, error } = await filter(participationIds(admin));
+  const { data, error } = await filter(enrollmentIds(admin));
   if (error) {
-    throw new Error(`eraseParticipations (select) failed: ${error.message}`);
+    throw new Error(`eraseEnrollments (select) failed: ${error.message}`);
   }
   if (data.length === 0) return;
-  const erased = await admin.rpc("erase_participations", {
-    p_participation_ids: data.map((row) => row.id),
+  const erased = await admin.rpc("erase_enrollments", {
+    p_enrollment_ids: data.map((row) => row.id),
   });
   if (erased.error) {
-    throw new Error(`eraseParticipations failed: ${erased.error.message}`);
+    throw new Error(`eraseEnrollments failed: ${erased.error.message}`);
   }
 }
 
 /**
- * Hard-deletes v2 products by id, participations first. Every FK from
- * products cascades, but the AFTER DELETE trigger on participations
- * re-inserts a product_seat_counts row for the product mid-cascade —
- * which violates its FK once the product row is gone and aborts the
- * whole delete. Deleting participations as their own statement lets the
- * trigger run while the product still exists (family_subscriptions
- * cascade from participations, so they go too). Errors throw: a cleanup
- * that silently fails leaves the id occupied, and the next
- * createTestProduct in the same CI run dies on a duplicate key with no
- * hint of why.
+ * Hard-deletes v2 products by id, their waitlist entries and enrollments
+ * first. Every FK from products cascades, but the AFTER DELETE triggers on
+ * seats and waitlist_entries re-insert a product_seat_counts row for the
+ * product mid-cascade — which violates its FK once the product row is gone
+ * and aborts the whole delete — and a seat refuses any delete outside an
+ * erasure. Deleting them as their own statements lets the triggers run while
+ * the product still exists. Errors throw: a cleanup that silently fails leaves
+ * the id occupied, and the next createTestProduct in the same CI run dies on a
+ * duplicate key with no hint of why.
  */
 export async function deleteTestProducts(
   admin: SupabaseClient<Database>,
   productIds: string[],
 ): Promise<void> {
   if (productIds.length === 0) return;
-  await eraseParticipations(admin, (q) => q.in("product_id", productIds));
+  const entries = await admin
+    .from("waitlist_entries")
+    .delete()
+    .in("product_id", productIds);
+  if (entries.error) {
+    throw new Error(
+      `deleteTestProducts (waitlist_entries) failed: ${entries.error.message}`,
+    );
+  }
+  await eraseEnrollments(admin, (q) => q.in("product_id", productIds));
   const products = await admin.from("products").delete().in("id", productIds);
   if (products.error) {
     throw new Error(
       `deleteTestProducts (products) failed: ${products.error.message}`,
     );
   }
+}
+
+/**
+ * A seat held now, written straight into the tables as fixture: the
+ * participant's enrollment on the product (inserted if it is their first), a
+ * seat in it started at the database's clock — or at `startedAt`, for a seat
+ * that has to precede past sessions — and a placement in `groupId` from the
+ * same instant when one is given. For tests whose subject is not the writer
+ * that starts seats; a test of a writer calls the writer.
+ */
+export async function seatFixture(
+  admin: SupabaseClient<Database>,
+  seat: {
+    productId: string;
+    participantId: string;
+    customerId: string;
+    groupId?: string | null;
+    bookingId?: string | null;
+    startCause?: Database["public"]["Enums"]["seat_start_cause"];
+    startedAt?: string;
+    /** A fixed seat id, for a test that names the seat in a constant. */
+    id?: string;
+  },
+): Promise<{ seatId: string; enrollmentId: string }> {
+  const enrollment = await admin
+    .from("enrollments")
+    .upsert(
+      { product_id: seat.productId, participant_id: seat.participantId },
+      { onConflict: "participant_id,product_id" },
+    )
+    .select("id")
+    .single();
+  if (enrollment.error) {
+    throw new Error(`seatFixture (enrollment) failed: ${enrollment.error.message}`);
+  }
+  // The clock's own text, microseconds and all: a Date floors them, and a
+  // start floored below the end of a seat this enrollment just ended would
+  // overlap it.
+  let startedAt = seat.startedAt;
+  if (startedAt === undefined) {
+    const clock = await admin.rpc("db_clock");
+    if (clock.error) {
+      throw new Error(`seatFixture (clock) failed: ${clock.error.message}`);
+    }
+    startedAt = clock.data;
+  }
+  const inserted = await admin
+    .from("seats")
+    .insert({
+      ...(seat.id === undefined ? {} : { id: seat.id }),
+      enrollment_id: enrollment.data.id,
+      product_id: seat.productId,
+      participant_id: seat.participantId,
+      customer_id: seat.customerId,
+      booking_id: seat.bookingId ?? null,
+      started_at: startedAt,
+      start_cause: seat.startCause ?? "admin_enrolled",
+    })
+    .select("id")
+    .single();
+  if (inserted.error) {
+    throw new Error(`seatFixture (seat) failed: ${inserted.error.message}`);
+  }
+  if (seat.groupId) {
+    const placed = await admin.from("seat_placements").insert({
+      seat_id: inserted.data.id,
+      group_id: seat.groupId,
+      product_id: seat.productId,
+      started_at: startedAt,
+      start_cause: "with_seat",
+    });
+    if (placed.error) {
+      throw new Error(`seatFixture (placement) failed: ${placed.error.message}`);
+    }
+  }
+  return { seatId: inserted.data.id, enrollmentId: enrollment.data.id };
+}
+
+/**
+ * A place in a product's waitlist, written straight into the table as
+ * fixture. `waitlistedAt` orders the line; it defaults to the database's
+ * clock.
+ */
+export async function waitlistEntryFixture(
+  admin: SupabaseClient<Database>,
+  entry: {
+    productId: string;
+    participantId: string;
+    customerId: string;
+    waitlistedAt?: string;
+    bookingId?: string | null;
+    seatOfferSentAt?: string | null;
+    seatOfferExpiryNotifiedAt?: string | null;
+  },
+): Promise<string> {
+  const { data, error } = await admin
+    .from("waitlist_entries")
+    .insert({
+      product_id: entry.productId,
+      participant_id: entry.participantId,
+      customer_id: entry.customerId,
+      booking_id: entry.bookingId ?? null,
+      waitlisted_at: entry.waitlistedAt ?? (await dbNow()).toISOString(),
+      seat_offer_sent_at: entry.seatOfferSentAt ?? null,
+      seat_offer_expiry_notified_at: entry.seatOfferExpiryNotifiedAt ?? null,
+    })
+    .select("id")
+    .single();
+  if (error) {
+    throw new Error(`waitlistEntryFixture failed: ${error.message}`);
+  }
+  return data.id;
 }
 
 /**

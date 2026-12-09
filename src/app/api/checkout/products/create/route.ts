@@ -3,7 +3,7 @@ import type Stripe from "stripe";
 import { defineRoute } from "@/lib/api/define-route";
 import { ApiError } from "@/lib/api/api-error";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { consentRefusalError } from "@/services/participations/consent-refusal";
+import { consentRefusalError } from "@/services/enrollments/consent-refusal";
 import type { SupportedCurrency } from "@/lib/constants/currency";
 import {
   DEFAULT_LOCALE,
@@ -15,19 +15,19 @@ import {
   CHECKOUT_ALREADY_PAID_CODE,
   createBookingRpcResult,
   createCheckoutBody,
-  createParticipationResponse,
-} from "@/services/participations/participations.contracts";
-import { sendProductConfirmationEmail } from "@/services/participations/product-confirmation-email.server";
+  createBookingResponse,
+} from "@/services/enrollments/enrollments.contracts";
+import { sendProductConfirmationEmail } from "@/services/enrollments/product-confirmation-email.server";
 import { ROUTES } from "@/lib/constants/routes";
 import {
   computeSinglePaymentAmount,
   ensureStripeProductForProduct,
   getOrCreateSubscriptionPrice,
-} from "@/lib/stripe/participation-prices";
+} from "@/lib/stripe/product-prices";
 import { getOrCreateStripeCustomer } from "@/lib/stripe/customer";
 import { firstChargeAnchor } from "@/lib/stripe/first-charge-anchor";
 import { stripe } from "@/lib/stripe/client";
-import { CHECKOUT_SESSION_LIFETIME_MINUTES } from "@/lib/constants/participations";
+import { CHECKOUT_SESSION_LIFETIME_MINUTES } from "@/lib/constants/enrollments";
 import {
   advertisedProductDetails,
   isAdvertisedProduct,
@@ -37,7 +37,7 @@ import { reportAdConversion } from "@/lib/ad-conversions.server";
 import { getOrigin } from "@/lib/url";
 import { parseConsentCookieHeader } from "@/lib/consent";
 import { utmFromCookieHeader } from "@/lib/utm";
-import { seatAnswerArgs } from "@/services/participations/seat-answers";
+import { seatAnswerArgs } from "@/services/enrollments/seat-answers";
 
 /**
  * POST /api/checkout/products/create
@@ -66,7 +66,7 @@ export const POST = defineRoute({
   // `currency` arrive as the supported enums rather than as strings the handler
   // has to re-test.
   body: createCheckoutBody,
-  response: createParticipationResponse,
+  response: createBookingResponse,
 
   // `no_data_found`: the RPC raises it for a product that does not exist, which
   // is the same call the waitlist route makes and gets the same answer — the
@@ -275,7 +275,7 @@ export const POST = defineRoute({
           customerId: user.id,
           participantId,
           productId,
-          participationId: rpcJson.participation_id,
+          seatId: rpcJson.seat_id,
           mode: rpcJson.kind === "external_active" ? "external" : "free",
         }),
       );
@@ -315,16 +315,16 @@ export const POST = defineRoute({
       }
 
       // Municipality clubs are invoiced off-platform, so like the free flow the
-      // participation is already active and we never touch Stripe. Both land on
+      // seat has already started and we never touch Stripe. Both land on
       // the same confirmation page.
       return rpcJson.kind === "free_active"
         ? {
             status: "free_confirmed" as const,
-            participationId: rpcJson.participation_id,
+            seatId: rpcJson.seat_id,
           }
         : {
             status: "external_confirmed" as const,
-            participationId: rpcJson.participation_id,
+            seatId: rpcJson.seat_id,
           };
     }
 
@@ -353,7 +353,7 @@ export const POST = defineRoute({
 
       const origin = getOrigin(request);
       // Success lands on the confirmation page keyed by the Checkout Session,
-      // not by a participation — there is no participation yet.
+      // not by a seat — there is no seat yet.
       // `{CHECKOUT_SESSION_ID}` is Stripe's literal placeholder, substituted at
       // redirect time; it must reach Stripe unencoded. The page reads the booking
       // that holds this session id, and shows a finalizing state until the
@@ -460,7 +460,7 @@ export const POST = defineRoute({
       // event isn't even handled. It bounds a *stale tab*: the Session
       // freezes the amount at creation, so leaving it payable for Stripe's
       // 24h default means a forgotten tab can pay yesterday's price and create
-      // a participation long after the parent last looked at the product.
+      // a seat long after the parent last looked at the product.
       const expiresAt =
         Math.floor(Date.now() / 1000) + CHECKOUT_SESSION_LIFETIME_MINUTES * 60;
 

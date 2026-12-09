@@ -13,6 +13,13 @@ CREATE TABLE public.product_seat_counts (
 
 
 --
+-- Name: TABLE product_seat_counts; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.product_seat_counts IS 'Per product, the seats that hold their place and the entries waiting, kept by triggers on seats (insert, an end, a delete) and waitlist_entries (insert, delete) through refresh_product_seat_counts, so the parent-facing counter can subscribe to it live. A seat counts when is_held_seat holds at the moment of the write that refreshed the row — the rule the seat cap is measured by. A seat dated to start in the future holds its place from when it is written, so only an END at an instant still in the future when written leaves this row stale, counting the seat after it has ended until the next write on the product: the first writer of a future end must replace this table with a count derived when read.';
+
+
+--
 -- Name: product_seat_counts product_seat_counts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 

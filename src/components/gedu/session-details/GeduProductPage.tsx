@@ -4,10 +4,9 @@ import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import type { GameAccountStatus } from "@/components/game-account";
 import {
-  resolveInGroupSince,
+  resolveFeedMembers,
   type SessionSubstitutionRequestDraft,
   type SessionFeedEntry,
-  type SessionFeedGamer,
 } from "@/components/gedu/session-feed";
 import { showsNewcomerBadge } from "@/components/member-flair";
 import { buildGeduSessionFeed } from "@/lib/gedu-session-feed";
@@ -365,26 +364,12 @@ function Workspace({
   // AttendanceRoster is the fix if it proves worth it); flagged so the lossy
   // map stays a choice rather than an oversight.
   //
-  // The third field is the register's own datum: which sessions this seat was
-  // in the group for. It crosses because a register that cannot tell a week-six
-  // arrival from a founding member asks the gedu to answer for afternoons that
-  // member had no part in.
-  //
-  // What stays on this side of the map is the FAMILY CONTACT DATA, most
-  // deliberately of all: a session card has no business holding a list of
-  // parents' mailboxes, and who the report reaches is resolved server-side by
-  // the route that mails them.
-  const feedRoster = useMemo<SessionFeedGamer[]>(
-    () =>
-      feed.roster.map((member) => ({
-        id: member.participant_id,
-        firstName: member.first_name,
-        // Through the shared resolver, on every surface that builds this
-        // roster, so no surface can decide who a register is for differently
-        // from the others.
-        inGroupSince: resolveInGroupSince(member.group_joined_at),
-      })),
-    [feed.roster],
+  // Beside the members now travel the group's placement periods, which each
+  // session's register is placed from — so a member who has since left is still
+  // on the sessions they were placed for.
+  const feedMembers = useMemo(
+    () => resolveFeedMembers(feed.roster, feed.placements),
+    [feed.roster, feed.placements],
   );
 
   /**
@@ -412,9 +397,11 @@ function Workspace({
     feed.product.id,
   );
   const asksPhotoConsent = (askedPhotoConsents?.length ?? 0) > 0;
+  // The members now: a past register can carry somebody who has since left,
+  // and a missing answer for them reads as a refusal, which is the safe one.
   const rosterIds = useMemo(
-    () => feedRoster.map((member) => member.id),
-    [feedRoster],
+    () => feedMembers.roster.map((member) => member.id),
+    [feedMembers],
   );
   const { data: photoConsentRows } = useGamerPhotoConsentsForGamers(rosterIds, {
     enabled: asksPhotoConsent,
@@ -522,7 +509,7 @@ function Workspace({
     createSessionEntrySaves({
       groupId,
       entries,
-      roster: feedRoster,
+      placements: feedMembers.placements,
       setSessionNotes,
       recordAttendance,
       emailSessionReport,
@@ -636,7 +623,7 @@ function Workspace({
       // open. Handing the feed anything fresher would step around the freeze
       // and reclassify a card under a gedu who is typing into it.
       feedNow={now}
-      feedRoster={feedRoster}
+      feedMembers={feedMembers}
       // `null` on every product that does not ask the photo consent, which is
       // what leaves the session editors' photo block exactly as it was.
       photoConsents={photoConsents}

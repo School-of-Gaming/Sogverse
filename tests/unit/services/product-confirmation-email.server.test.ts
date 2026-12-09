@@ -38,7 +38,7 @@ vi.mock("@/lib/brevo", () => ({ sendTransactionalEmail }));
 // CPU contention that alone took longer than the clock, and the test timed
 // out on a machine running lint and type-check beside it. The mock above is
 // hoisted over this import either way, so nothing else changes.
-import { sendProductConfirmationEmail } from "@/services/participations/product-confirmation-email.server";
+import { sendProductConfirmationEmail } from "@/services/enrollments/product-confirmation-email.server";
 
 describe("sendProductConfirmationEmail's product read", () => {
   let fetchMock: FetchMock;
@@ -60,7 +60,7 @@ describe("sendProductConfirmationEmail's product read", () => {
       customerId: "11111111-1111-1111-1111-111111111111",
       participantId: "22222222-2222-2222-2222-222222222222",
       productId: "33333333-3333-3333-3333-333333333333",
-      participationId: "44444444-4444-4444-4444-444444444444",
+      seatId: "44444444-4444-4444-4444-444444444444",
       mode: "free",
     });
 
@@ -161,7 +161,7 @@ describe("sendProductConfirmationEmail's plan read", () => {
       customerId: PARENT,
       participantId: CHILD,
       productId: PRODUCT,
-      participationId: "44444444-4444-4444-4444-444444444444",
+      seatId: "44444444-4444-4444-4444-444444444444",
       mode: "free",
     });
 
@@ -193,7 +193,7 @@ describe("sendProductConfirmationEmail's plan read", () => {
       customerId: PARENT,
       participantId: CHILD,
       productId: PRODUCT,
-      participationId: "44444444-4444-4444-4444-444444444444",
+      seatId: "44444444-4444-4444-4444-444444444444",
       mode: "free",
     });
   }

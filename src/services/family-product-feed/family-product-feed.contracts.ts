@@ -61,7 +61,7 @@ import { gamerCreationList } from "@/services/member-flair/member-flair.contract
  *   SECURITY DEFINER RPC admitting an admin or a gedu assigned to the group's
  *   product. No family member, and no gamer, can put a link into this field.
  * - **Only the gamer's own family reads it.** It is a TOP-LEVEL array on a
- *   document already scoped to one participation, never a map keyed by
+ *   document already scoped to one enrollment, never a map keyed by
  *   participant — so another child's creations have nowhere to live here BY
  *   TYPE, and no downstream filter can be forgotten.
  * - **An unparseable value degrades to text, never to an anchor.** The URL is
@@ -99,7 +99,7 @@ import { gamerCreationList } from "@/services/member-flair/member-flair.contract
  * database, not a per-document choice. A second copy here would be a second
  * source of truth for one fact. What stays this file's own decision is the
  * thing that actually carries the privacy: the *shape* of the key on this
- * document, which is a flat array for one participation and never a map.
+ * document, which is a flat array for one enrollment and never a map.
  */
 
 const productTranslationSummary = z

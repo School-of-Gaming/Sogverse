@@ -3,8 +3,11 @@ import type Stripe from "stripe";
 import { stripe } from "@/lib/stripe/client";
 import { currentPeriodEndOf } from "@/lib/stripe/subscription-period";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { confirmBookingRpcResult } from "@/services/participations/participations.contracts";
-import { sendProductConfirmationEmail } from "@/services/participations/product-confirmation-email.server";
+import {
+  confirmBookingRpcResult,
+  endSeatRpcResult,
+} from "@/services/enrollments/enrollments.contracts";
+import { sendProductConfirmationEmail } from "@/services/enrollments/product-confirmation-email.server";
 import { isSupportedCurrency } from "@/lib/constants/currency";
 import type { Json, PaymentPurpose } from "@/types";
 
@@ -57,7 +60,7 @@ export async function POST(request: Request) {
 
       // No `checkout.session.expired` case on purpose: an abandoned session
       // leaves a pending booking that holds nothing, so there is nothing to
-      // reclaim. The participation is created here, at payment confirmation,
+      // reclaim. The seat is started here, at payment confirmation,
       // not before Checkout.
 
       case "invoice.paid":
@@ -140,7 +143,7 @@ async function handleCheckoutCompleted(
   // one: a club whose first charge is deferred to a future start date
   // (`billing_cycle_anchor` + `proration_behavior: "none"` — see the checkout
   // route), and a 100%-off promotion code. Both create a live subscription that
-  // will bill later, so requiring `"paid"` here meant creating no participation
+  // will bill later, so requiring `"paid"` here meant starting no seat
   // at all for either — a silent failure, since the route still answered 200.
   //
   // The widening is per *mode*, not per deferral: payment-mode sessions
@@ -161,7 +164,7 @@ async function handleCheckoutCompleted(
   // first delivery or the re-run of one that died part-way. Every write below is
   // safe to repeat on that re-run, and the comments on each say why.
   //
-  // The money has arrived, so this is where the participation is created, and
+  // The money has arrived, so this is where the seat is started, and
   // the answer carries every fact the writes below need. Two outcomes:
   //   settled           — a fresh seat, or the seat this very session already
   //                       bought (the re-run case). Either way the writes below
@@ -189,7 +192,8 @@ async function handleCheckoutCompleted(
     console.error(
       "[stripe/products webhook] duplicate payment detected — admin must refund manually",
       {
-        existingParticipationId: confirmed.existing_participation_id,
+        existingSeatId: confirmed.existing_seat_id,
+        existingWaitlistEntryId: confirmed.existing_waitlist_entry_id,
         eventId: event.id,
         customerId,
         participantId,
@@ -201,7 +205,7 @@ async function handleCheckoutCompleted(
       },
     );
 
-    // A duplicate bought no seat, so it names none: the seat the family
+    // A duplicate bought no seat, so it names none: the place the family
     // already held is the metadata's `existingParticipationId`. Recorded before
     // the cancel below, so a cancel that keeps failing still leaves the money
     // on record; a re-run meets the UNIQUE on stripe_event_id.
@@ -211,21 +215,25 @@ async function handleCheckoutCompleted(
       amountCents: session.amount_total ?? 0,
       currency,
       purpose: "reservation_duplicate",
-      participationId: null,
+      seatId: null,
       productId,
       stripePaymentIntentId: expandableId(session.payment_intent),
       stripeInvoiceId: expandableId(session.invoice),
-      // The ledger echo KEEPS the historical `gamerId` key. Every payments row
-      // ever written carries it, nothing reads the column programmatically
-      // (it is an admin's forensic breadcrumb when a family reports a double
-      // charge), and renaming it here would fork the stored shape into a
-      // before/after that any future reader has to know about. One spelling,
-      // for all of history.
+      // The ledger echo KEEPS its historical keys — `gamerId`, and the
+      // `participationId` pair. Every payments row ever written carries them,
+      // nothing reads the column programmatically (it is an admin's forensic
+      // breadcrumb when a family reports a double charge), and renaming them
+      // here would fork the stored shape into a before/after that any future
+      // reader has to know about. One spelling, for all of history: the
+      // `participationId` keys hold a seat's id, or here the id of whatever the
+      // family already held — a seat or a waitlist entry, which share one id
+      // space with every value these keys hold.
       metadata: {
         gamerId: participantId,
         productId,
         purchaseShape,
-        existingParticipationId: confirmed.existing_participation_id,
+        existingParticipationId:
+          confirmed.existing_seat_id ?? confirmed.existing_waitlist_entry_id,
       },
     });
 
@@ -249,14 +257,14 @@ async function handleCheckoutCompleted(
   }
 
   // A redelivery after the seat this session bought has ended: confirm_booking
-  // answers a settled booking whose seat ended with no participation id. It can
+  // answers a settled booking whose seat ended with no seat id. It can
   // only get this far when the first delivery died before it was marked
   // processed, so the money may be unrecorded. The seat stays ended, which rules
   // out every seat-dependent write below: no subscription row and no mail. The
   // payment still lands, as the record of the charge, naming the product but no
   // seat (the answer carries none), and a live subscription now has nothing
   // tracking it, so the log names it for a person.
-  if (confirmed.participation_id === null) {
+  if (confirmed.seat_id === null) {
     console.error(
       "[stripe/products webhook] completed session for a seat that has since ended — check the subscription and refund by hand",
       {
@@ -274,7 +282,7 @@ async function handleCheckoutCompleted(
       amountCents: session.amount_total ?? 0,
       currency,
       purpose: paymentPurposeFor(purchaseShape),
-      participationId: null,
+      seatId: null,
       productId,
       stripePaymentIntentId: expandableId(session.payment_intent),
       stripeInvoiceId: expandableId(session.invoice),
@@ -288,18 +296,18 @@ async function handleCheckoutCompleted(
     return;
   }
 
-  // Subscription mode: the per-participation family_subscriptions row. A
+  // Subscription mode: the seat's family_subscriptions row. A
   // failed insert throws, so the event is not marked processed and Stripe's
   // retry re-runs the handler and gets another shot at it — rather than leaving
   // a live, untracked recurring Stripe sub (renewals would then drop in
-  // handleInvoicePaid, and a cancellation would find no row to tear the
-  // participation down). That re-run is only safe because the booking records
+  // handleInvoicePaid, and a cancellation would find no row to end the seat
+  // by). That re-run is only safe because the booking records
   // that it settled: the RPC above hands back the same seat rather than
   // mistaking it for a second payment.
   //
   // Each subscription Checkout creates a brand-new Stripe sub (one per
   // gamer×club), so there's nothing to find-or-merge — just insert, keyed to the
-  // participation. Idempotent on replay via the UNIQUE participation_id /
+  // seat. Idempotent on replay via the UNIQUE seat_id /
   // stripe_subscription_id (insert and swallow 23505).
   // The confirmation mail's "your first payment is on …" line, and this handler
   // is the only send site that gets it for free: the subscription is retrieved
@@ -319,7 +327,7 @@ async function handleCheckoutCompleted(
 
     const { error: subErr } = await admin.from("family_subscriptions").insert({
       customer_id: customerId,
-      participation_id: confirmed.participation_id,
+      seat_id: confirmed.seat_id,
       stripe_subscription_id: subId,
       stripe_customer_id: stripeCustomerId,
       stripe_price_id: sub.items.data[0]?.price.id ?? null,
@@ -353,16 +361,17 @@ async function handleCheckoutCompleted(
     amountCents: session.amount_total ?? 0,
     currency,
     purpose: paymentPurposeFor(purchaseShape),
-    participationId: confirmed.participation_id,
+    seatId: confirmed.seat_id,
     productId,
     stripePaymentIntentId: expandableId(session.payment_intent),
     stripeInvoiceId: expandableId(session.invoice),
-    // `gamerId` again, and deliberately — see the duplicate branch above.
+    // `gamerId` and `participationId` again, and deliberately — see the
+    // duplicate branch above.
     metadata: {
       gamerId: participantId,
       productId,
       purchaseShape,
-      participationId: confirmed.participation_id,
+      participationId: confirmed.seat_id,
     },
   });
 
@@ -373,7 +382,7 @@ async function handleCheckoutCompleted(
   // redelivers, and a redelivery that gets this far — because the first attempt
   // died before the event was marked processed, so the route's check did not
   // short-circuit it — calls the RPC again and is answered `settled`
-  // with the same participation id. The two answers are indistinguishable
+  // with the same seat id. The two answers are indistinguishable
   // except for this flag, which the function sets from whether it INSERTed or
   // found the booking already settled. Keying on
   // the id, or on the absence of a payment row, would send the mail twice.
@@ -381,7 +390,7 @@ async function handleCheckoutCompleted(
   // **Last, after every write.** Putting a third-party round trip in front of
   // the payment row would add latency and a failure surface to the middle of a
   // money path. The accepted cost is
-  // the narrow case where a delivery creates the participation and then fails a
+  // the narrow case where a delivery starts the seat and then fails a
   // later write: its retry reports `idempotent`, so no mail is ever sent for
   // that seat. The seat itself is intact and visible in My SOG, which is the
   // outcome that matters.
@@ -396,7 +405,7 @@ async function handleCheckoutCompleted(
       customerId,
       participantId,
       productId,
-      participationId: confirmed.participation_id,
+      seatId: confirmed.seat_id,
       // The price shape, from the shape that was bought: a club is a monthly
       // subscription, a camp or event is paid once.
       mode: isSubscription ? "subscription" : "upfront",
@@ -519,22 +528,23 @@ async function handleInvoicePaid(admin: Admin, event: Stripe.InvoicePaidEvent) {
   if (!subId || invoice.billing_reason === "subscription_create") return;
   const { data: famSub, error: famSubErr } = await admin
     .from("family_subscriptions")
-    .select("customer_id, participation_id, participations!inner(product_id)")
+    .select("customer_id, seat_id, seat:seats!inner(product_id)")
     .eq("stripe_subscription_id", subId)
     .maybeSingle();
   if (famSubErr) throw famSubErr;
   if (!famSub) return;
 
-  // The seat's product as it stands when the renewal is paid: a club switch
-  // moves the seat, and this renewal paid for the club it is in now.
+  // The product of the seat the subscription pays for now: a club switch
+  // moves the subscription onto the seat it starts, and this renewal paid for
+  // that club.
   await recordPayment(admin, {
     stripeEventId: event.id,
     customerId: famSub.customer_id,
     amountCents: invoice.amount_paid,
     currency: invoice.currency,
     purpose: "subscription_invoice",
-    participationId: famSub.participation_id,
-    productId: famSub.participations.product_id,
+    seatId: famSub.seat_id,
+    productId: famSub.seat.product_id,
     stripePaymentIntentId: null,
     stripeInvoiceId: invoice.id,
     metadata: {
@@ -729,8 +739,8 @@ function statusForSubscriptionUpdate(
  * payment row and the processed mark have not been written yet. Stripe's
  * retry would re-read the same unmapped status and fail again, forever, so the
  * subscription would be left with no `family_subscriptions` row at all: renewals
- * drop in the invoice handler, and a cancellation finds nothing to tear the
- * participation down with. That is the exact state the sub-row comment further
+ * drop in the invoice handler, and a cancellation finds nothing to end the
+ * seat by. That is the exact state the sub-row comment further
  * up this file exists to prevent, and a status we failed to translate is not a
  * good enough reason to enter it.
  *
@@ -769,7 +779,7 @@ async function handleSubscriptionDeleted(
   // and leave the seat held after Stripe stopped billing it.
   const { data: famSub, error: famSubErr } = await admin
     .from("family_subscriptions")
-    .select("participation_id")
+    .select("seat_id")
     .eq("stripe_subscription_id", sub.id)
     .maybeSingle();
   if (famSubErr) throw famSubErr;
@@ -779,15 +789,17 @@ async function handleSubscriptionDeleted(
   // Portal-only cancellation (§4.5c): the parent cancelled this club's sub in
   // Stripe's hosted portal, Stripe fired this event, and now the seat ends.
   // Stripe has ALREADY cancelled the sub, so this path must not call Stripe
-  // again — `end_participation` only touches our DB. The seat is kept, ended,
-  // with its family_subscriptions row cancelled and stamped. A replayed
-  // deletion finds that row again and end_participation answers kind='noop'
-  // for a seat already ended, so the redelivery writes nothing.
-  const { error } = await admin.rpc("end_participation", {
-    p_participation_id: famSub.participation_id,
-    p_reason: "subscription_cancelled",
+  // again — `end_seat` only touches our DB. The seat is kept, ended, with its
+  // placement and its family_subscriptions row cancelled and stamped. A
+  // replayed deletion finds that row again and end_seat answers kind='noop'
+  // for a seat already ended, so the redelivery writes nothing. The system
+  // ends it, so no actor is named.
+  const { data, error } = await admin.rpc("end_seat", {
+    p_seat_id: famSub.seat_id,
+    p_cause: "subscription_cancelled",
   });
   if (error) throw error;
+  endSeatRpcResult.parse(data);
 }
 
 interface InsertPaymentParams {
@@ -797,7 +809,7 @@ interface InsertPaymentParams {
   currency: string;
   purpose: PaymentPurpose;
   /** The seat paid for; null where none was bought (see the column's comment). */
-  participationId: string | null;
+  seatId: string | null;
   productId: string;
   stripePaymentIntentId: string | null;
   stripeInvoiceId: string | null;
@@ -819,7 +831,7 @@ async function recordPayment(admin: Admin, params: InsertPaymentParams) {
     amount_cents: params.amountCents,
     currency: params.currency,
     purpose: params.purpose,
-    participation_id: params.participationId,
+    seat_id: params.seatId,
     product_id: params.productId,
     stripe_payment_intent_id: params.stripePaymentIntentId,
     stripe_invoice_id: params.stripeInvoiceId,

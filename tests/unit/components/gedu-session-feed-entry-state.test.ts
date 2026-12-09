@@ -2,22 +2,22 @@ import { describe, it, expect } from "vitest";
 import {
   applyDraftToEntry,
   applyPlanDraftToEntry,
-  attendanceTally,
-  countEntriesNeedingAttention,
+  attendanceTally as attendanceTallyOf,
+  countEntriesNeedingAttention as countEntriesNeedingAttentionOf,
+  creationsMembers,
   draftFromEditorState,
   editorStateFromEntry,
-  entryCompleteness,
-  entryIsComplete,
-  entryNeedsAttention,
-  entryOwesCreations,
+  entryCompleteness as entryCompletenessOf,
+  entryIsComplete as entryIsCompleteOf,
+  entryNeedsAttention as entryNeedsAttentionOf,
+  entryOwesCreations as entryOwesCreationsOf,
   isEditableEntry,
-  isExpectedOnEntry,
-  isOwedCreationOnEntry,
+  isPlacedDuringSession,
   isPlannableEntry,
   planDraftFromEditorState,
   planEditorStateFromEntry,
-  resolveInGroupSince,
-  rosterScopedMarks,
+  resolveFeedMembers,
+  sessionRegister,
 } from "@/components/gedu/session-feed/entry-state";
 import type { CreationsObligation } from "@/components/gedu/session-feed/entry-state";
 import {
@@ -25,6 +25,7 @@ import {
   NO_SESSION_STAFFING,
 } from "@/lib/session-staffing";
 import type {
+  AttendanceMarks,
   CancelledSessionFeedEntry,
   FutureSessionFeedEntry,
   NoRecordSessionFeedEntry,
@@ -33,6 +34,8 @@ import type {
   SessionEditorState,
   SessionFeedEntry,
   SessionFeedGamer,
+  SessionFeedMembers,
+  SessionFeedPlacement,
 } from "@/components/gedu/session-feed/types";
 
 /**
@@ -58,12 +61,12 @@ const FOUNDED = new Date("2026-01-05T09:00:00.000Z");
  * Three seats. What a session owes does not change with who can be written to —
  * deliberately, because a group nobody can be mailed must not sit flagged for
  * ever with nothing to do about it — so a roster here is ids, names and the
- * instant each seat joined the group, exactly as the register needs them.
+ * instant each was placed in the group, which is all the register needs.
  */
-const ROSTER: SessionFeedGamer[] = [
-  { id: "a", firstName: "Aino", inGroupSince: FOUNDED },
-  { id: "b", firstName: "Väinö", inGroupSince: FOUNDED },
-  { id: "c", firstName: "Elias", inGroupSince: FOUNDED },
+const ROSTER: Member[] = [
+  { id: "a", firstName: "Aino", placedAt: FOUNDED },
+  { id: "b", firstName: "Väinö", placedAt: FOUNDED },
+  { id: "c", firstName: "Elias", placedAt: FOUNDED },
 ];
 
 /**
@@ -74,13 +77,74 @@ const ROSTER: SessionFeedGamer[] = [
  * on which side of a boundary a rounding lands; the boundary itself gets its
  * own cases, which name their instants outright.
  */
-function lateJoiner(id: string, firstName: string): SessionFeedGamer {
+function lateJoiner(id: string, firstName: string): Member {
   return {
     id,
     firstName,
-    inGroupSince: new Date(END.getTime() + 24 * 60 * 60 * 1000),
+    placedAt: new Date(END.getTime() + 24 * 60 * 60 * 1000),
   };
 }
+
+/**
+ * A group member as a case writes one: who, when they were placed in the group,
+ * and — for one who has since left — when they left.
+ */
+interface Member extends SessionFeedGamer {
+  placedAt: Date;
+  leftAt?: Date;
+}
+
+/**
+ * The feed's members from a case's group: everybody who has not left is in the
+ * roster now, and everybody has one placement period, open until they left.
+ */
+function members(group: readonly Member[]): SessionFeedMembers {
+  return {
+    roster: group
+      .filter((member) => member.leftAt === undefined)
+      .map(({ id, firstName }) => ({ id, firstName })),
+    placements: group.map((member) => ({
+      participantId: member.id,
+      firstName: member.firstName,
+      startedAt: member.placedAt,
+      endedAt: member.leftAt ?? null,
+    })),
+  };
+}
+
+// The derivations as the cases below ask them: of an entry and a group written
+// as its members, each placed when they were. The group goes through
+// `members()`, so every case exercises the real register.
+const entryCompleteness = (
+  entry: SessionFeedEntry,
+  group: readonly Member[],
+  creations: CreationsObligation | null = null,
+) => entryCompletenessOf(entry, members(group), creations);
+const entryIsComplete = (
+  entry: SessionFeedEntry,
+  group: readonly Member[],
+  creations: CreationsObligation | null = null,
+) => entryIsCompleteOf(entry, members(group), creations);
+const entryNeedsAttention = (
+  entry: SessionFeedEntry,
+  group: readonly Member[],
+  creations: CreationsObligation | null = null,
+) => entryNeedsAttentionOf(entry, members(group), creations);
+const countEntriesNeedingAttention = (
+  entries: readonly SessionFeedEntry[],
+  group: readonly Member[],
+  creations: CreationsObligation | null = null,
+) => countEntriesNeedingAttentionOf(entries, members(group), creations);
+const entryOwesCreations = (
+  entry: SessionFeedEntry,
+  group: readonly Member[],
+  creations: CreationsObligation | null,
+) => entryOwesCreationsOf(entry, members(group), creations);
+const attendanceTally = (
+  entry: SessionFeedEntry,
+  group: readonly Member[],
+  marks: AttendanceMarks,
+) => attendanceTallyOf(sessionRegister(entry, members(group).placements), marks);
 
 /**
  * Every roster member answered — one of the two halves an owed session needs.
@@ -662,7 +726,7 @@ describe("entryNeedsAttention", () => {
     const entry = sentPast("r2");
     const grown = [
       ...ROSTER,
-      { id: "d", firstName: "Linnéa", inGroupSince: new Date(START.getTime() + 60_000) },
+      { id: "d", firstName: "Linnéa", placedAt: new Date(START.getTime() + 60_000) },
     ];
     expect(entryNeedsAttention(entry, grown)).toBe(true);
   });
@@ -785,14 +849,13 @@ describe("countEntriesNeedingAttention", () => {
  *
  * - it fires on **exactly one occurrence** of a run (SQL: an equality against
  *   the final-occurrence lateral);
- * - it is measured over the **current roster** (SQL: an EXISTS over active
- *   participations, exactly as the attendance condition is);
- * - and over only the members the final session **expected** (SQL: the same
- *   group_joined_at predicate, against the same per-occurrence end instant, on
- *   that EXISTS);
+ * - it is measured over the final session's **register** (SQL: the same
+ *   group_placements_during the attendance condition asks);
+ * - and over only the members of it still in the group (SQL: narrowed to the
+ *   members of the group now);
  * - and of those, only the ones its register marks **present** (SQL: an EXISTS
- *   on a `present` row in session_attendance for that occurrence, on the same
- *   EXISTS) — absent and unmarked members owe nothing;
+ *   on a `present` row in session_attendance for that occurrence) — absent and
+ *   unmarked members owe nothing;
  * - an **open-ended** run never owes (SQL: the lateral answers NULL and the
  *   equality never holds);
  * - it never fires **before the epoch** (SQL: the occurrence set is floored
@@ -866,7 +929,7 @@ describe("entryOwesCreations", () => {
     // something.
     const midSession = [
       ...ROSTER,
-      { id: "d", firstName: "Hilda", inGroupSince: new Date(START.getTime() + 60_000) },
+      { id: "d", firstName: "Hilda", placedAt: new Date(START.getTime() + 60_000) },
     ];
     const final = sentPast("final", {
       attendance: { ...ALL_MARKED, d: "present" },
@@ -931,46 +994,33 @@ describe("entryOwesCreations", () => {
   });
 });
 
-describe("isOwedCreationOnEntry", () => {
+describe("creationsMembers", () => {
   const MARKS = { a: "present", b: "absent" } as const;
+  const owedIds = (entry: SessionFeedEntry, group: readonly Member[]) =>
+    creationsMembers(entry, members(group)).map((gamer) => gamer.id);
 
-  it("is true for an expected member marked present", () => {
-    expect(isOwedCreationOnEntry(past("e", { attendance: MARKS }), ROSTER[0])).toBe(
-      true,
-    );
+  it("lists the members on the register marked present, and no one else", () => {
+    // Aino is present, Väinö absent and Elias unmarked: only Aino is owed from.
+    expect(owedIds(past("e", { attendance: MARKS }), ROSTER)).toEqual(["a"]);
   });
 
-  it("is false for an expected member marked absent", () => {
-    expect(isOwedCreationOnEntry(past("e", { attendance: MARKS }), ROSTER[1])).toBe(
-      false,
-    );
-  });
-
-  it("is false for an expected member with no mark", () => {
-    expect(isOwedCreationOnEntry(past("e", { attendance: MARKS }), ROSTER[2])).toBe(
-      false,
-    );
-  });
-
-  it("is false for a member who joined after the session, whatever is stored", () => {
-    // A stored mark for somebody the session did not expect is kept, never
-    // counted — the register's rule, and this one's.
-    const joiner = lateJoiner("d", "Linnéa");
+  it("leaves out a member placed after the session, whatever is stored", () => {
+    // A stored mark for somebody off the register is kept, never counted — the
+    // register's rule, and this one's.
+    const grown = [...ROSTER, lateJoiner("d", "Linnéa")];
     expect(
-      isOwedCreationOnEntry(past("e", { attendance: { d: "present" } }), joiner),
-    ).toBe(false);
+      owedIds(past("e", { attendance: { ...MARKS, d: "present" } }), grown),
+    ).toEqual(["a"]);
   });
 
   it("reads a running session's marks the same way", () => {
     // The final session in progress: the register is open, and a member marked
     // present already counts, though nothing is owed until the session ends.
-    expect(
-      isOwedCreationOnEntry(future("e", { attendance: MARKS }), ROSTER[0]),
-    ).toBe(true);
+    expect(owedIds(future("e", { attendance: MARKS }), ROSTER)).toEqual(["a"]);
   });
 
-  it("is false on a gap, which has nothing recorded on it", () => {
-    expect(isOwedCreationOnEntry(noRecord("e"), ROSTER[0])).toBe(false);
+  it("is empty on a gap, which has nothing recorded on it", () => {
+    expect(owedIds(noRecord("e"), ROSTER)).toEqual([]);
   });
 });
 
@@ -1418,41 +1468,12 @@ describe("attendanceTally", () => {
   });
 });
 
-describe("rosterScopedMarks", () => {
-  it("keeps every mark belonging to a current roster member", () => {
-    expect(rosterScopedMarks(ROSTER, ALL_MARKED)).toEqual(ALL_MARKED);
-  });
-
-  it("drops a mark for a child who has left the group", () => {
-    expect(
-      rosterScopedMarks(ROSTER, { a: "present", departed: "absent" }),
-    ).toEqual({ a: "present" });
-  });
-
-  it("leaves an unmarked roster member out rather than inventing a mark", () => {
-    expect(rosterScopedMarks(ROSTER, { b: "absent" })).toEqual({ b: "absent" });
-  });
-
-  it("keeps a mark for a member this session never expected", () => {
-    // Load-bearing, and the likeliest way to break this feature: this runs on
-    // the way INTO storage, so scoping it to the expected members would delete
-    // a mark a gedu legitimately made for a late joiner — including the false
-    // absences they were forced to record before the rule existed — on the
-    // next save of the session.
-    const grown = [...ROSTER, lateJoiner("d", "Linnéa")];
-    expect(rosterScopedMarks(grown, { ...ALL_MARKED, d: "absent" })).toEqual({
-      ...ALL_MARKED,
-      d: "absent",
-    });
-  });
-
-  it("survives a full open-and-save round trip for a member with no row", () => {
-    // The same guarantee stated end to end, over the pair of functions the
-    // editor actually calls, because that is where the loss would happen: the
-    // register draws no row for Linnéa on this session, so nothing on screen
-    // would show her mark disappearing, and the next save is the moment it
-    // would go. Reopening and saving an old session has to be inert.
-    const grown = [...ROSTER, lateJoiner("d", "Linnéa")];
+describe("the editor and stored marks off the register", () => {
+  it("survives a full open-and-save round trip for somebody off the register", () => {
+    // The editor carries every stored mark and the save writes only the
+    // register's marks that changed, so a mark for somebody the session's
+    // register does not hold — Linnéa, placed after it ended — is neither drawn
+    // nor counted nor touched: reopening and saving an old session is inert.
     const entry = past("s", {
       attendance: { ...ALL_MARKED, d: "absent" },
       report: "Redstone week.",
@@ -1460,53 +1481,172 @@ describe("rosterScopedMarks", () => {
 
     const saved = applyDraftToEntry(
       entry,
-      draftFromEditorState(editorStateFromEntry(entry, grown), grown),
+      draftFromEditorState(editorStateFromEntry(entry)),
     );
 
     expect(saved).toEqual(entry);
     expect(saved).toMatchObject({ attendance: { d: "absent" } });
+    expect(
+      attendanceTally(entry, [...ROSTER, lateJoiner("d", "Linnéa")], {
+        ...ALL_MARKED,
+        d: "absent",
+      }),
+    ).toEqual({ present: 2, marked: 3, total: 3, complete: true });
   });
 });
 
-describe("isExpectedOnEntry", () => {
-  it("expects a member who was in the group before the session ended", () => {
-    expect(isExpectedOnEntry(past("e"), ROSTER[0])).toBe(true);
+/** A placement period as a case writes it: from, and until (or still open). */
+function period(startedAt: Date, endedAt: Date | null): SessionFeedPlacement {
+  return { participantId: "d", firstName: "Linnéa", startedAt, endedAt };
+}
+
+const MINUTE = 60_000;
+const at = (base: Date, minutes: number) => new Date(base.getTime() + minutes * MINUTE);
+
+describe("isPlacedDuringSession", () => {
+  it("puts somebody placed before the session and still placed on its register", () => {
+    expect(isPlacedDuringSession(period(FOUNDED, null), WHEN)).toBe(true);
   });
 
-  it("does not expect a member who joined after the session ended", () => {
-    expect(isExpectedOnEntry(past("e"), lateJoiner("d", "Linnéa"))).toBe(false);
+  it("puts a late arrival on it — placed after the start, before the end", () => {
+    expect(isPlacedDuringSession(period(at(START, 30), null), WHEN)).toBe(true);
   });
 
-  it("expects a member who joined while the session was running", () => {
-    // The generous direction, and the reason the comparison is against the end
-    // rather than the start: somebody placed into the group that afternoon may
-    // well have walked in, so the gedu decides rather than the arithmetic.
-    const midSession = {
-      id: "d",
-      firstName: "Linnéa",
-      inGroupSince: new Date((START.getTime() + END.getTime()) / 2),
-    };
-    expect(isExpectedOnEntry(past("e"), midSession)).toBe(true);
+  it("puts an early leaver on it — gone after the start, before the end", () => {
+    expect(isPlacedDuringSession(period(FOUNDED, at(START, 30)), WHEN)).toBe(true);
   });
 
-  it("expects a member who joined at the exact instant the session ended", () => {
-    // The boundary is inclusive, on the same generous reasoning.
-    const onTheBell = { id: "d", firstName: "Linnéa", inGroupSince: END };
-    expect(isExpectedOnEntry(past("e"), onTheBell)).toBe(true);
-    const oneTickLater = {
-      id: "d",
-      firstName: "Linnéa",
-      inGroupSince: new Date(END.getTime() + 1),
-    };
-    expect(isExpectedOnEntry(past("e"), oneTickLater)).toBe(false);
+  it("puts a trial-shaped placement spanning exactly the session on it", () => {
+    expect(isPlacedDuringSession(period(START, END), WHEN)).toBe(true);
+    // …and on neither neighbour: it ends as the session ends and began as it began.
+    const nextWeek = { startsAt: at(START, 7 * 24 * 60), endsAt: at(END, 7 * 24 * 60) };
+    const lastWeek = { startsAt: at(START, -7 * 24 * 60), endsAt: at(END, -7 * 24 * 60) };
+    expect(isPlacedDuringSession(period(START, END), nextWeek)).toBe(false);
+    expect(isPlacedDuringSession(period(START, END), lastWeek)).toBe(false);
+  });
+
+  it("keeps off somebody placed at the session's end or later — half-open", () => {
+    expect(isPlacedDuringSession(period(END, null), WHEN)).toBe(false);
+    expect(isPlacedDuringSession(period(at(END, 1), null), WHEN)).toBe(false);
+    expect(isPlacedDuringSession(period(at(END, -1), null), WHEN)).toBe(true);
+  });
+
+  it("keeps off somebody gone at the session's start or earlier — half-open", () => {
+    expect(isPlacedDuringSession(period(FOUNDED, START), WHEN)).toBe(false);
+    expect(isPlacedDuringSession(period(FOUNDED, at(START, -1)), WHEN)).toBe(false);
+    expect(isPlacedDuringSession(period(FOUNDED, at(START, 1)), WHEN)).toBe(true);
+  });
+
+  it("treats a zero-length session as its one instant, held or not", () => {
+    const instant = { startsAt: START, endsAt: START };
+    // Placed at the instant, or before and still there: held.
+    expect(isPlacedDuringSession(period(START, null), instant)).toBe(true);
+    expect(isPlacedDuringSession(period(FOUNDED, at(START, 1)), instant)).toBe(true);
+    // Gone at the instant, or placed after it: not held.
+    expect(isPlacedDuringSession(period(FOUNDED, START), instant)).toBe(false);
+    expect(isPlacedDuringSession(period(at(START, 1), null), instant)).toBe(false);
   });
 });
 
-describe("resolveInGroupSince", () => {
-  it("reads a stamp straight through", () => {
-    expect(resolveInGroupSince("2026-02-01T10:00:00.000Z")).toEqual(
-      new Date("2026-02-01T10:00:00.000Z"),
-    );
+describe("sessionRegister", () => {
+  it("places a moved member on the old group's sessions before the move and the new group's after", () => {
+    const MOVED = at(END, 3 * 24 * 60);
+    const before = WHEN;
+    const after = { startsAt: at(START, 7 * 24 * 60), endsAt: at(END, 7 * 24 * 60) };
+    const oldGroup: SessionFeedPlacement[] = [
+      { participantId: "a", firstName: "Aino", startedAt: FOUNDED, endedAt: null },
+      { participantId: "m", firstName: "Onni", startedAt: FOUNDED, endedAt: MOVED },
+    ];
+    const newGroup: SessionFeedPlacement[] = [
+      { participantId: "m", firstName: "Onni", startedAt: MOVED, endedAt: null },
+    ];
+
+    expect(sessionRegister(before, oldGroup).map((gamer) => gamer.id)).toEqual(["a", "m"]);
+    expect(sessionRegister(after, oldGroup).map((gamer) => gamer.id)).toEqual(["a"]);
+    expect(sessionRegister(before, newGroup)).toEqual([]);
+    expect(sessionRegister(after, newGroup)).toEqual([{ id: "m", firstName: "Onni" }]);
+  });
+
+  it("lists somebody once however many of their periods overlap, in the order the first began", () => {
+    const placements: SessionFeedPlacement[] = [
+      { participantId: "b", firstName: "Väinö", startedAt: FOUNDED, endedAt: null },
+      { participantId: "d", firstName: "Linnéa", startedAt: FOUNDED, endedAt: at(START, 20) },
+      { participantId: "d", firstName: "Linnéa", startedAt: at(START, 40), endedAt: null },
+    ];
+    expect(sessionRegister(WHEN, placements)).toEqual([
+      { id: "b", firstName: "Väinö" },
+      { id: "d", firstName: "Linnéa" },
+    ]);
+  });
+
+  it("resolves the wire's periods into the instants it compares", () => {
+    expect(
+      resolveFeedMembers(
+        [{ participant_id: "a", first_name: "Aino" }],
+        [
+          { participant_id: "a", first_name: "Aino", started_at: "2026-02-01T10:00:00.000Z", ended_at: null },
+          {
+            participant_id: "z",
+            first_name: "Zoe",
+            started_at: "2026-01-01T10:00:00.000Z",
+            ended_at: "2026-02-01T10:00:00.000Z",
+          },
+        ],
+      ),
+    ).toEqual({
+      roster: [{ id: "a", firstName: "Aino" }],
+      placements: [
+        {
+          participantId: "a",
+          firstName: "Aino",
+          startedAt: new Date("2026-02-01T10:00:00.000Z"),
+          endedAt: null,
+        },
+        {
+          participantId: "z",
+          firstName: "Zoe",
+          startedAt: new Date("2026-01-01T10:00:00.000Z"),
+          endedAt: new Date("2026-02-01T10:00:00.000Z"),
+        },
+      ],
+    });
+  });
+});
+
+describe("a member who has since left", () => {
+  const LEFT = at(END, 2 * 24 * 60);
+  const departed: Member = { id: "d", firstName: "Linnéa", placedAt: FOUNDED, leftAt: LEFT };
+
+  it("is still on the register of a session they were placed for, and owed there", () => {
+    const entry = sentPast("before-leaving", { attendance: ALL_MARKED });
+    expect(entryCompleteness(entry, [...ROSTER, departed])).toBe("needs_attention");
+    expect(
+      entryCompleteness(
+        sentPast("before-leaving", { attendance: { ...ALL_MARKED, d: "present" } }),
+        [...ROSTER, departed],
+      ),
+    ).toBe("complete");
+  });
+
+  it("is on no register after they left", () => {
+    const later = {
+      ...sentPast("after-leaving", { attendance: ALL_MARKED }),
+      startsAt: at(START, 7 * 24 * 60),
+      endsAt: at(END, 7 * 24 * 60),
+    };
+    expect(entryCompleteness(later, [...ROSTER, departed])).toBe("complete");
+  });
+
+  it("owes no creation for the final session, since one can be filed only for a member", () => {
+    const final = sentPast("final", { attendance: { ...ALL_MARKED, d: "present" } });
+    const obligation: CreationsObligation = {
+      finalEntryId: "final",
+      withCreations: new Set(["a", "b", "c"]),
+    };
+    expect(entryOwesCreations(final, [...ROSTER, departed], obligation)).toBe(false);
+    expect(
+      creationsMembers(final, members([...ROSTER, departed])).map((gamer) => gamer.id),
+    ).toEqual(["a", "c"]);
   });
 });
 
@@ -1534,7 +1674,7 @@ describe("attendanceTally — the expected members", () => {
   it("counts a mid-session joiner in", () => {
     const grown = [
       ...ROSTER,
-      { id: "d", firstName: "Linnéa", inGroupSince: new Date(START.getTime() + 60_000) },
+      { id: "d", firstName: "Linnéa", placedAt: new Date(START.getTime() + 60_000) },
     ];
     expect(attendanceTally(past("t"), grown, ALL_MARKED)).toEqual({
       present: 2,
@@ -1565,9 +1705,9 @@ describe("the reported scenario", () => {
     // present the day it ran; two more members placed into the group the next
     // day; and the card demanding an answer for an afternoon they had no part
     // in, clearable only by recording two absences that never happened.
-    const pair: SessionFeedGamer[] = [
-      { id: "a", firstName: "Aino", inGroupSince: FOUNDED },
-      { id: "b", firstName: "Väinö", inGroupSince: FOUNDED },
+    const pair: Member[] = [
+      { id: "a", firstName: "Aino", placedAt: FOUNDED },
+      { id: "b", firstName: "Väinö", placedAt: FOUNDED },
     ];
     const entry = sentPast("reported", {
       attendance: { a: "present", b: "present" },
@@ -1606,7 +1746,7 @@ describe("editorStateFromEntry", () => {
   it("opens an untouched session with every row unmarked", () => {
     // Never pre-ticked: a gedu must not be able to save a room they never
     // looked at as a room full of children who were present.
-    expect(editorStateFromEntry(past("g"), ROSTER)).toEqual({
+    expect(editorStateFromEntry(past("g"))).toEqual({
       attendance: {},
       report: "",
       staffNote: "",
@@ -1616,7 +1756,6 @@ describe("editorStateFromEntry", () => {
   it("keeps an unmarked session's existing notes when it opens", () => {
     const state = editorStateFromEntry(
       past("g", { report: "Redstone week.", staffNote: "Watch Siiri." }),
-      ROSTER,
     );
     expect(state.report).toBe("Redstone week.");
     expect(state.staffNote).toBe("Watch Siiri.");
@@ -1630,7 +1769,6 @@ describe("editorStateFromEntry", () => {
           report: "We built a clock tower.",
           attendance: ALL_MARKED,
         }),
-        ROSTER,
       ),
     ).toEqual({
       attendance: { a: "present", b: "absent", c: "present" },
@@ -1644,23 +1782,21 @@ describe("editorStateFromEntry", () => {
     // to one row left rather than three.
     const state = editorStateFromEntry(
       past("p", { attendance: { a: "present", b: "absent" } }),
-      ROSTER,
     );
     expect(state.attendance).toEqual({ a: "present", b: "absent" });
   });
 
-  it("drops a departed child's stale mark as the editor opens", () => {
+  it("carries a stored mark for somebody off the register, which a save never writes", () => {
     const state = editorStateFromEntry(
       past("p", { attendance: { a: "present", departed: "absent" } }),
-      ROSTER,
     );
-    expect(state.attendance).toEqual({ a: "present" });
+    expect(state.attendance).toEqual({ a: "present", departed: "absent" });
   });
 
   it("opens a pre-epoch gap on a blank sheet with blank notes", () => {
     // It is exactly what it says it is: an occurrence nobody has ever written
     // anything against. The editor is the same one, seeded with nothing.
-    expect(editorStateFromEntry(noRecord("n"), ROSTER)).toEqual({
+    expect(editorStateFromEntry(noRecord("n"))).toEqual({
       attendance: {},
       report: "",
       staffNote: "",
@@ -1676,7 +1812,7 @@ describe("draftFromEditorState", () => {
   };
 
   it("emits the past branch, trimmed, with the marks as they stand", () => {
-    expect(draftFromEditorState(base, ROSTER)).toEqual({
+    expect(draftFromEditorState(base)).toEqual({
       kind: "past",
       attendance: { a: "present", b: "present", c: "absent" },
       report: "We finished the square.",
@@ -1688,7 +1824,7 @@ describe("draftFromEditorState", () => {
     // It used to return null here and the gedu lost the marks they had made.
     // The unmarked rows stay unmarked — nothing is padded into an absence.
     expect(
-      draftFromEditorState({ ...base, attendance: { a: "present" } }, ROSTER),
+      draftFromEditorState({ ...base, attendance: { a: "present" } }),
     ).toEqual({
       kind: "past",
       attendance: { a: "present" },
@@ -1699,24 +1835,22 @@ describe("draftFromEditorState", () => {
 
   it("emits an empty map for a sheet nobody has touched", () => {
     expect(
-      draftFromEditorState({ ...base, attendance: {} }, ROSTER),
+      draftFromEditorState({ ...base, attendance: {} }),
     ).toMatchObject({ attendance: {} });
   });
 
-  it("drops marks for anyone no longer on the roster", () => {
+  it("carries every mark through — the save diff is what writes only the register", () => {
     expect(
       draftFromEditorState(
         { ...base, attendance: { a: "present", departed: "present" } },
-        ROSTER,
       ),
-    ).toMatchObject({ attendance: { a: "present" } });
+    ).toMatchObject({ attendance: { a: "present", departed: "present" } });
   });
 
   it("saves happily with no notes at all — they are the optional half", () => {
     expect(
       draftFromEditorState(
         { ...base, report: "  ", staffNote: "" },
-        ROSTER,
       ),
     ).toEqual({
       kind: "past",
@@ -1870,8 +2004,7 @@ describe("applyDraftToEntry", () => {
       attendance: ALL_MARKED,
     });
     const draft = draftFromEditorState(
-      editorStateFromEntry(entry, ROSTER),
-      ROSTER,
+      editorStateFromEntry(entry),
     );
     expect(applyDraftToEntry(entry, draft)).toEqual(entry);
   });
@@ -1893,8 +2026,7 @@ describe("applyDraftToEntry", () => {
   it("round-trips a partial entry through the editor without filling it in", () => {
     const entry = past("p", { attendance: { b: "absent" } });
     const draft = draftFromEditorState(
-      editorStateFromEntry(entry, ROSTER),
-      ROSTER,
+      editorStateFromEntry(entry),
     );
     expect(applyDraftToEntry(entry, draft)).toEqual(entry);
   });
@@ -1937,7 +2069,6 @@ describe("a cancelled session", () => {
     const entry = cancelled(false);
     const draft = draftFromEditorState(
       { attendance: { a: "present" }, report: "Ran after all", staffNote: "" },
-      ROSTER,
     );
     expect(applyDraftToEntry(entry, draft)).toBe(entry);
   });

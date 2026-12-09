@@ -141,8 +141,6 @@ The seam exists *because* Stripe subscriptions must reference a persistent Price
 
 **Stripe limits checked (not a blocker):** Stripe imposes **no cap** on the number of Products/Prices; only rate limits (25 req/s endpoint, 20/s Search) and a 20-items-**per-subscription** cap (irrelevant — our subs are single-item). So A2's object proliferation won't break anything; its real costs are the VAT and reporting ones above. Note the Search-call arithmetic: *every* paid checkout now performs a `products.search`, one-off and subscription alike, so A2 would drop that call rather than avoid adding one.
 
-**Reporting prerequisite for A2 (also a standalone bug):** subscription **renewal** payments (`handleInvoicePaid`) write metadata `{ stripeSubscriptionId, billingReason }` with **no `productId`** — club attribution relies on joining `stripe_subscription_id → family_subscriptions → participation_id → participations.product_id`, a chain that's **hard-deleted on cancellation**. So renewals of cancelled subs are already un-attributable to a club from our DB. A2 removes the Stripe-native fallback, so before adopting it we'd need to stamp `productId` (+ `gamerId`) onto renewal payment metadata. Worth doing regardless of the locale decision.
-
 **Deferred deliberately** — the customer base is small enough that the English line item is an acceptable edge for now. That judgement was made when this affected subscriptions only; it now affects camps and events too, so the surface is wider than when it was first accepted, and camps are the products families buy in a burst each spring. Recorded so the tradeoff (A1 keeps product-level reporting and the tax code; A2 is less code but trades reporting away and must carry the tax code by hand) is captured when someone revisits.
 
 The platform is deliberately locked to EUR. Admins author prices in EUR, customers see EUR, and our records (`payments`, `family_subscriptions`) are in EUR. Stripe Checkout's **Adaptive Pricing** (enabled in `src/app/api/checkout/products/create/route.ts`) already presents each customer their local currency and settles us in EUR at the price we set — so "buy in another currency" works today without us modelling other currencies internally.
@@ -238,7 +236,7 @@ than built.
 
 **If we pick it up, the investigation is already done — don't redo it.** The
 approach that works keeps the `backHref` prop and changes what callers pass; no
-database work is needed, because every call site already holds the participation
+database work is needed, because every call site already holds the enrollment
 id and product type that the destination is built from. Three of the five
 in-scope call sites are already correct (both product-page bodies pass or
 default to their own page; the gedu dashboard card already passes the
@@ -246,7 +244,7 @@ workspace), so the change is essentially one prop on the family enrollment card
 plus the two items below. The alternative — deriving the destination server-side
 in the voice route — was rejected: it needs a group-to-product lookup on a page
 that does no database work today, and the family product page is keyed by
-participation id rather than product id, so it needs a second query on top.
+enrollment id rather than product id, so it needs a second query on top.
 
 - [ ] Pass the family product page as `backHref` from the enrollment card on the
       parent and gamer dashboards (the card already carries the href it links to)
@@ -255,7 +253,7 @@ participation id rather than product id, so it needs a second query on top.
       redirects to a bare voice URL — so that child always falls back to the
       gamer dashboard on leave, whatever we decide here. The fix can't reuse the
       card's own href (that one points into the parent's root); it has to be the
-      gamer's copy of the same participation
+      gamer's copy of the same enrollment
 - [ ] Consider making `backHref` required and deleting the current-pathname
       default, so the rule is enforced by the type system rather than by each
       call site happening to pass the right thing. Without this the change is a

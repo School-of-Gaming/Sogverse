@@ -13,7 +13,7 @@ import type { SupportedCurrency } from "@/lib/constants/currency";
 //   municipality_club → external (invoiced off-site)
 //   free product → free
 // The detail page renders one row; the same `kind` flows through to the
-// create-participation route so the server knows which line item to charge.
+// checkout create route so the server knows which line item to charge.
 //
 // Authoritative source for amounts is the per-currency row in `product_prices`.
 // The client never sends a price during checkout — the server recomputes from
@@ -60,7 +60,7 @@ export function buildPricingOption({
 }
 
 // Maps the one pricing option a product offers to the purchase shape the
-// create-participation route expects. `null` means "not purchasable" — only
+// checkout create route expects. `null` means "not purchasable" — only
 // the `unavailable` case (product not sold in the viewer's currency), which the
 // signup panel renders as a disabled CTA rather than a submit. Every other kind
 // has a real shape, including `external` (municipality clubs: instant, off-

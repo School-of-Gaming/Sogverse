@@ -9,7 +9,7 @@ import {
   sessionStartsForCadence,
   type EntrySpec,
 } from "@/components/gedu/session-feed/mock-fixtures";
-import { isExpectedOnEntry } from "@/components/gedu/session-feed/entry-state";
+import { sessionRegister } from "@/components/gedu/session-feed/entry-state";
 import { OPEN_ENDED_OCCURRENCE_CAP } from "@/lib/planned-sessions";
 
 /**
@@ -381,18 +381,17 @@ describe("buildSessionFeedFixture", () => {
   });
 
   it("marks the whole roster present, minus any named absentees", () => {
-    // "The whole roster" means the members the session EXPECTED — the fixture
-    // group has one late joiner, and marking her present on a session that
-    // finished before she arrived would be asserting she was in a room she was
-    // not in.
-    const { entries, roster } = buildSessionFeedFixture(now, {
+    // "The whole roster" means the session's register — the fixture group has
+    // one late joiner, and marking her present on a session that finished
+    // before she arrived would be asserting she was in a room she was not in.
+    const { entries, members } = buildSessionFeedFixture(now, {
       specs: [
         { kind: "past", allPresent: true },
         { kind: "past", absent: [SESSION_FEED_ROSTER[0].id] },
       ],
     });
     const expected = (index: number) =>
-      roster.filter((g) => isExpectedOnEntry(entries[index], g));
+      sessionRegister(entries[index], members.placements);
 
     expect(entries[0]).toMatchObject({
       attendance: Object.fromEntries(
@@ -413,21 +412,25 @@ describe("buildSessionFeedFixture", () => {
     // The state the register's muted row exists to explain: a session marked
     // off to the last expected child, with one unanswered row on it that is
     // nobody's outstanding work.
-    const { entries, roster } = buildSessionFeedFixture(now, {
+    const { entries, members } = buildSessionFeedFixture(now, {
       specs: [
         { kind: "past", allPresent: true },
         { kind: "past", allPresent: true },
       ],
     });
-    const joiner = roster.find((g) => g.id === SESSION_FEED_LATE_JOINER_ID);
+    const joiner = members.roster.find((g) => g.id === SESSION_FEED_LATE_JOINER_ID);
     expect(joiner).toBeDefined();
-    expect(isExpectedOnEntry(entries[1], joiner!)).toBe(false);
+    const onRegister = (index: number) =>
+      sessionRegister(entries[index], members.placements).some(
+        (g) => g.id === joiner!.id,
+      );
+    expect(onRegister(1)).toBe(false);
     expect(entries[1]).toMatchObject({ kind: "past" });
     if (entries[1].kind !== "past") throw new Error("expected a past entry");
     expect(entries[1].attendance[joiner!.id]).toBeUndefined();
     // And she is on the newer one, which she was in the group for.
     if (entries[0].kind !== "past") throw new Error("expected a past entry");
-    expect(isExpectedOnEntry(entries[0], joiner!)).toBe(true);
+    expect(onRegister(0)).toBe(true);
     expect(entries[0].attendance[joiner!.id]).toBe("present");
   });
 

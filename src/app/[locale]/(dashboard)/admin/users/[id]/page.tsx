@@ -34,11 +34,10 @@ import { GamerService } from "@/services/gamers/gamers.service";
 import { MinecraftService } from "@/services/minecraft/minecraft.service";
 import { RobloxService } from "@/services/roblox/roblox.service";
 import {
-  ParticipationsService,
-} from "@/services/participations/participations.service";
-import type {
-  AdminGamerParticipationRow,
-} from "@/services/participations/participations.service";
+  EnrollmentsService,
+  type AdminGamerPlace,
+  type AdminPlaceState,
+} from "@/services/enrollments/enrollments.service";
 // From the service module, for the reason given for the contract service below.
 import {
   AssignmentsService,
@@ -70,13 +69,13 @@ import {
 } from "@/services/slack-link/slack-link.service";
 import discordSymbol from "@/assets/partners/discord-symbol-blurple.svg";
 import slackMark from "@/assets/partners/slack-mark-color.svg";
-import type { GeduContractAcceptance, ParticipationStatus } from "@/types";
+import type { GeduContractAcceptance } from "@/types";
 
 /**
- * A participation's state, on the lifecycle chip's one shape: a neutral edge,
- * no fill, and the word in the state's own colour.
+ * A place's state, on the lifecycle chip's one shape: a neutral edge, no fill,
+ * and the word in the state's own colour.
  *
- * Per state, on the same reading the product lifecycle chip takes: `active` is
+ * Per state, on the same reading the product lifecycle chip takes: `seated` is
  * success, the state where the thing is working; `waitlisted` is info — a fact
  * an admin needs and did not ask for, where a warning on every queued row would
  * be table noise rather than a nudge; `ended` spends no colour at all, because
@@ -89,8 +88,8 @@ import type { GeduContractAcceptance, ParticipationStatus } from "@/types";
  * The colour never carries the meaning alone: the word is the state's name and
  * the hue reinforces it, so removing the colour loses nothing.
  */
-const STATUS_BADGE_STYLES: Record<ParticipationStatus, string> = {
-  active: "border border-border bg-transparent text-success",
+const STATUS_BADGE_STYLES: Record<AdminPlaceState, string> = {
+  seated: "border border-border bg-transparent text-success",
   waitlisted: "border border-border bg-transparent text-info",
   ended: "border border-border bg-transparent text-muted-foreground",
 };
@@ -125,7 +124,7 @@ const SEAT_BADGE_STYLE = "border border-border bg-transparent text-muted-foregro
 /**
  * One assigned-product row: the product's name over one line about the group,
  * with a chip at the end, linking into the admin product pages. Shared by the
- * two roles that have such rows — a gamer's participations and a gedu's seats
+ * two roles that have such rows — a gamer's places and a gedu's seats
  * — so the two sections read as one design; each decides its own line, chip
  * and destination.
  */
@@ -162,26 +161,26 @@ function AssignedProductRow({
 }
 
 /**
- * A participation row's line under the product name: its group, or why it has
- * none.
+ * A place's line under the product name: its group, or why it has none.
  *
- * An *active* participation with no group is unplaced — the gamer has paid in
- * but isn't in a cohort yet, so the admin needs to assign one. That row gets a
- * warning treatment to flag the action. Waitlisted/awaiting-payment/completed
- * rows have no group by design, so those stay neutral.
+ * A seated place with no group is unplaced — the gamer has paid in but isn't
+ * in a cohort yet, so the admin needs to assign one. That row gets a warning
+ * treatment to flag the action. A waitlist entry has no group by design, and
+ * an ended enrollment that was never placed has nothing left to place, so
+ * those stay neutral.
  */
-function ParticipationGroupLine({
+function PlaceGroupLine({
   groupName,
-  status,
+  state,
   unassignedLabel,
   needsGroupLabel,
 }: {
   groupName: string | null;
-  status: ParticipationStatus;
+  state: AdminPlaceState;
   unassignedLabel: string;
   needsGroupLabel: string;
 }) {
-  if (status === "active" && groupName === null) {
+  if (state === "seated" && groupName === null) {
     return (
       <p className="flex items-center gap-1 truncate text-xs font-medium text-warning">
         <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
@@ -332,7 +331,7 @@ export default async function AdminUserDetailPage({
       : Promise.resolve<SlackLinkSummary | null>(null),
     // The products a gedu is on — lead assignments and trainee seats, read
     // by the gedu's id. Admin RLS permits the cross-user read on both tables.
-    // A failure reads as no seats, the way a gamer's participations do below.
+    // A failure reads as no seats, the way a gamer's places do below.
     isGedu
       ? new AssignmentsService(supabase)
           .getSeatsForGedu(userId)
@@ -348,27 +347,26 @@ export default async function AdminUserDetailPage({
       : Promise.resolve<string | null>(null),
   ]);
 
-  // Products this user is assigned to. For a gamer, their own participations;
-  // for a parent, every participation across their linked gamers (grouped per
-  // child below). Admin RLS (admin_full_access_participations) permits the
-  // cross-user read. Fetched after the block above because the parent case
+  // Products this user is on. For a gamer, their own enrollments and waitlist
+  // entries; for a parent, every one across their linked gamers (grouped per
+  // child below). The admin RLS policies permit the cross-user read. Fetched after the block above because the parent case
   // needs the linked-gamer ids first.
   const assignedGamerIds = isGamer
     ? [userId]
     : isCustomer
       ? linkedGamers.map((g) => g.id)
       : [];
-  const assignedParticipations = assignedGamerIds.length
-    ? await new ParticipationsService(supabase)
-        .getParticipationsForGamers(assignedGamerIds)
-        .catch(() => [] as AdminGamerParticipationRow[])
+  const assignedPlaces = assignedGamerIds.length
+    ? await new EnrollmentsService(supabase)
+        .getPlacesForGamers(assignedGamerIds)
+        .catch(() => [] as AdminGamerPlace[])
     : [];
 
-  const participationsByGamer = new Map<string, AdminGamerParticipationRow[]>();
-  for (const row of assignedParticipations) {
-    const list = participationsByGamer.get(row.participant_id) ?? [];
-    list.push(row);
-    participationsByGamer.set(row.participant_id, list);
+  const placesByGamer = new Map<string, AdminGamerPlace[]>();
+  for (const place of assignedPlaces) {
+    const list = placesByGamer.get(place.participantId) ?? [];
+    list.push(place);
+    placesByGamer.set(place.participantId, list);
   }
 
   // Whether this account's stored address is a mailbox rather than one of our
@@ -381,13 +379,13 @@ export default async function AdminUserDetailPage({
   });
 
   const uiLocale = resolveLocale(locale);
-  const statusLabels: Record<ParticipationStatus, string> = {
-    active: t("participationStatus.active"),
+  const statusLabels: Record<AdminPlaceState, string> = {
+    seated: t("participationStatus.active"),
     waitlisted: t("participationStatus.waitlisted"),
     ended: t("participationStatus.ended"),
   };
 
-  const renderAssignedProducts = (rows: AdminGamerParticipationRow[]) =>
+  const renderAssignedProducts = (rows: AdminGamerPlace[]) =>
     rows.map((row) => {
       const product = row.product;
       const name = resolveRequiredTranslation(
@@ -400,15 +398,15 @@ export default async function AdminUserDetailPage({
           href={ROUTES.admin.product(product.product_type, product.id)}
           name={name}
           detail={
-            <ParticipationGroupLine
-              groupName={row.group?.name ?? null}
-              status={row.status}
+            <PlaceGroupLine
+              groupName={row.groupName}
+              state={row.state}
               unassignedLabel={t("unassignedGroup")}
               needsGroupLabel={t("needsGroup")}
             />
           }
-          badgeLabel={statusLabels[row.status]}
-          badgeClassName={STATUS_BADGE_STYLES[row.status]}
+          badgeLabel={statusLabels[row.state]}
+          badgeClassName={STATUS_BADGE_STYLES[row.state]}
         />
       );
     });
@@ -587,7 +585,7 @@ export default async function AdminUserDetailPage({
                 {isCustomer && linkedGamers.length > 0 && (
                   <div className="space-y-4">
                     {linkedGamers.map((gamer) => {
-                      const rows = participationsByGamer.get(gamer.id) ?? [];
+                      const rows = placesByGamer.get(gamer.id) ?? [];
                       return (
                         <div key={gamer.id} className="space-y-2">
                           <Link
@@ -680,9 +678,9 @@ export default async function AdminUserDetailPage({
                 </div>
               </CardHeader>
               <CardContent>
-                {participationsByGamer.get(userId)?.length ? (
+                {placesByGamer.get(userId)?.length ? (
                   <div className="space-y-2">
-                    {renderAssignedProducts(participationsByGamer.get(userId)!)}
+                    {renderAssignedProducts(placesByGamer.get(userId)!)}
                   </div>
                 ) : (
                   <p className="text-sm text-muted-foreground">{t('noAssignedProducts')}</p>

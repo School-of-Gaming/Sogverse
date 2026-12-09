@@ -2,12 +2,13 @@
 -- Name: apply_group_changes(uuid, jsonb, jsonb, uuid[], jsonb, jsonb, jsonb, jsonb, jsonb); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.apply_group_changes(p_product_id uuid, p_added_groups jsonb DEFAULT '[]'::jsonb, p_renamed_groups jsonb DEFAULT '[]'::jsonb, p_deleted_group_ids uuid[] DEFAULT '{}'::uuid[], p_gedu_assignments_added jsonb DEFAULT '[]'::jsonb, p_gedu_assignments_removed jsonb DEFAULT '[]'::jsonb, p_participation_moves jsonb DEFAULT '[]'::jsonb, p_trainees_added jsonb DEFAULT '[]'::jsonb, p_trainees_removed jsonb DEFAULT '[]'::jsonb) RETURNS jsonb
+CREATE FUNCTION public.apply_group_changes(p_product_id uuid, p_added_groups jsonb DEFAULT '[]'::jsonb, p_renamed_groups jsonb DEFAULT '[]'::jsonb, p_deleted_group_ids uuid[] DEFAULT '{}'::uuid[], p_gedu_assignments_added jsonb DEFAULT '[]'::jsonb, p_gedu_assignments_removed jsonb DEFAULT '[]'::jsonb, p_seat_moves jsonb DEFAULT '[]'::jsonb, p_trainees_added jsonb DEFAULT '[]'::jsonb, p_trainees_removed jsonb DEFAULT '[]'::jsonb) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
 DECLARE
   v_now             TIMESTAMPTZ;
+  v_actor           UUID;
   v_group           JSONB;
   v_assignment      JSONB;
   v_move            JSONB;
@@ -15,11 +16,13 @@ DECLARE
   v_real_to_id      UUID;
   v_resolved_group  UUID;
   v_gedu_id         UUID;
+  v_seat_id         UUID;
   v_temp_map        JSONB := '{}'::jsonb;
   v_inline_gedu     JSONB;
   v_adds            JSONB := '[]'::jsonb;
   v_role            public.gedu_assignment_role;
   v_current         RECORD;
+  v_placement       RECORD;
   v_removed_group   UUID;
   v_removed_gedu    UUID;
   v_sweep_groups    UUID[] := '{}';
@@ -34,11 +37,14 @@ BEGIN
     RAISE EXCEPTION 'Product not found' USING ERRCODE = 'P0002';
   END IF;
 
-  -- The one instant every period this batch ends or starts is stamped with,
-  -- read under the product's lock: two admins' transactions can start in one
-  -- order and take the lock in the other, and now() would stamp them in the
-  -- first. One instant also means a gedu moved between groups leaves one
-  -- period exactly where the next begins.
+  -- The admin every period this batch starts or ends is recorded against.
+  v_actor := (SELECT auth.uid());
+
+  -- The one instant every assignment period this batch ends or starts is
+  -- stamped with, read under the product's lock: two admins' transactions can
+  -- start in one order and take the lock in the other, and now() would stamp
+  -- them in the first. One instant also means a gedu moved between groups
+  -- leaves one period exactly where the next begins.
   v_now := clock_timestamp();
 
   -- Removes first, so an admin can move a Gedu from group A to B in one batch:
@@ -48,7 +54,9 @@ BEGIN
     v_removed_gedu  := (v_assignment->>'geduId')::UUID;
 
     UPDATE gedu_group_assignments
-       SET ended_at = v_now
+       SET ended_at  = v_now,
+           end_cause = 'unassigned',
+           ended_by  = v_actor
      WHERE group_id   = v_removed_group
        AND gedu_id    = v_removed_gedu
        AND product_id = p_product_id
@@ -90,6 +98,9 @@ BEGIN
        AND gedu_id  = (v_trainee->>'geduId')::UUID;
   END LOOP;
 
+  -- A deleted group takes its assignments, sessions and seat placements with
+  -- it, by their foreign keys, so the seats placed in it are back in the
+  -- unassigned inbox.
   IF array_length(p_deleted_group_ids, 1) > 0 THEN
     DELETE FROM product_groups
      WHERE id = ANY(p_deleted_group_ids)
@@ -127,13 +138,14 @@ BEGIN
   -- An add { groupId, geduId, role } (an omitted role is a primary):
   --   - a current period on that group in that role: nothing to do;
   --   - a current period there in another role: a role change, which ends that
-  --     period and starts one in the new role, so past sessions keep the role
-  --     they were taught in — unless the period began in this very batch, when
-  --     its role is corrected in place, since ending it at the instant it
-  --     began would leave a period of no length;
-  --   - otherwise a new period from this instant. A gedu still current on
-  --     another group of the product meets the one-live-period index, which is
-  --     the error an admin assigning one gedu to two groups has always met.
+  --     period and starts one in the new role, both with cause role_changed, so
+  --     past sessions keep the role they were taught in — unless the period
+  --     began in this very batch, when its role is corrected in place, since
+  --     ending it at the instant it began would leave a period of no length;
+  --   - otherwise a new period from this instant, cause assigned. A gedu still
+  --     current on another group of the product meets the one-live-period
+  --     index, which is the error an admin assigning one gedu to two groups has
+  --     always met.
   FOR v_assignment IN SELECT * FROM jsonb_array_elements(v_adds) LOOP
     IF v_temp_map ? (v_assignment->>'groupId') THEN
       v_resolved_group := (v_temp_map->>(v_assignment->>'groupId'))::UUID;
@@ -165,12 +177,23 @@ BEGIN
       END IF;
 
       UPDATE gedu_group_assignments
-         SET ended_at = v_now
+         SET ended_at  = v_now,
+             end_cause = 'role_changed',
+             ended_by  = v_actor
        WHERE id = v_current.id;
-    END IF;
 
-    INSERT INTO gedu_group_assignments (group_id, gedu_id, product_id, role, started_at)
-    VALUES (v_resolved_group, v_gedu_id, p_product_id, v_role, v_now);
+      INSERT INTO gedu_group_assignments (
+        group_id, gedu_id, product_id, role, started_at, start_cause, started_by
+      ) VALUES (
+        v_resolved_group, v_gedu_id, p_product_id, v_role, v_now, 'role_changed', v_actor
+      );
+    ELSE
+      INSERT INTO gedu_group_assignments (
+        group_id, gedu_id, product_id, role, started_at, start_cause, started_by
+      ) VALUES (
+        v_resolved_group, v_gedu_id, p_product_id, v_role, v_now, 'assigned', v_actor
+      );
+    END IF;
   END LOOP;
 
   -- Trainee seats added, after every remove. A group added in this batch is
@@ -187,7 +210,12 @@ BEGIN
     VALUES (v_resolved_group, (v_trainee->>'geduId')::UUID, p_product_id);
   END LOOP;
 
-  FOR v_move IN SELECT * FROM jsonb_array_elements(p_participation_moves) LOOP
+  -- A seat moved between groups, a move { seatId, toGroupId } with a NULL
+  -- toGroupId meaning the unassigned inbox: its live placement ends and the
+  -- next starts at one instant, both with cause regrouped. Placements are
+  -- stamped with now(), as every seat and placement writer stamps them, so a
+  -- placement's instants compare with its seat's.
+  FOR v_move IN SELECT * FROM jsonb_array_elements(p_seat_moves) LOOP
     IF (v_move->'toGroupId') IS NULL OR jsonb_typeof(v_move->'toGroupId') = 'null' THEN
       v_real_to_id := NULL;
     ELSIF v_temp_map ? (v_move->>'toGroupId') THEN
@@ -195,16 +223,43 @@ BEGIN
     ELSE
       v_real_to_id := (v_move->>'toGroupId')::UUID;
     END IF;
+    v_seat_id := (v_move->>'seatId')::UUID;
 
-    -- Only a seat held now moves: an ended seat keeps the group it ended in,
-    -- and a waitlisted row has none. A move naming either, from a panel that
-    -- loaded before the seat ended, is skipped; the panel refetches after the
-    -- batch and no longer shows it.
-    UPDATE participations
-       SET group_id = v_real_to_id
-     WHERE id = (v_move->>'participationId')::UUID
-       AND product_id = p_product_id
-       AND status = 'active';
+    -- Only a seat that holds its place moves: an ended seat keeps the group it
+    -- ended in. A move naming one, from a panel that loaded before the seat
+    -- ended, is skipped; the panel refetches after the batch and no longer
+    -- shows it.
+    PERFORM 1
+       FROM seats s
+      WHERE s.id = v_seat_id
+        AND s.product_id = p_product_id
+        AND public.is_held_seat(s.ended_at);
+    CONTINUE WHEN NOT FOUND;
+
+    SELECT pl.id, pl.group_id INTO v_placement
+      FROM seat_placements pl
+     WHERE pl.seat_id = v_seat_id
+       AND pl.ended_at IS NULL
+       FOR UPDATE;
+
+    IF FOUND THEN
+      -- Already there: nothing starts or ends.
+      CONTINUE WHEN v_placement.group_id = v_real_to_id;
+
+      UPDATE seat_placements
+         SET ended_at  = now(),
+             end_cause = 'regrouped',
+             ended_by  = v_actor
+       WHERE id = v_placement.id;
+    END IF;
+
+    IF v_real_to_id IS NOT NULL THEN
+      INSERT INTO seat_placements (
+        seat_id, group_id, product_id, started_at, start_cause, started_by
+      ) VALUES (
+        v_seat_id, v_real_to_id, p_product_id, now(), 'regrouped', v_actor
+      );
+    END IF;
   END LOOP;
 
   -- The removals' sweeps, against the batch's end state. Each is the same
@@ -225,18 +280,18 @@ $$;
 
 
 --
--- Name: FUNCTION apply_group_changes(p_product_id uuid, p_added_groups jsonb, p_renamed_groups jsonb, p_deleted_group_ids uuid[], p_gedu_assignments_added jsonb, p_gedu_assignments_removed jsonb, p_participation_moves jsonb, p_trainees_added jsonb, p_trainees_removed jsonb); Type: COMMENT; Schema: public; Owner: -
+-- Name: FUNCTION apply_group_changes(p_product_id uuid, p_added_groups jsonb, p_renamed_groups jsonb, p_deleted_group_ids uuid[], p_gedu_assignments_added jsonb, p_gedu_assignments_removed jsonb, p_seat_moves jsonb, p_trainees_added jsonb, p_trainees_removed jsonb); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.apply_group_changes(p_product_id uuid, p_added_groups jsonb, p_renamed_groups jsonb, p_deleted_group_ids uuid[], p_gedu_assignments_added jsonb, p_gedu_assignments_removed jsonb, p_participation_moves jsonb, p_trainees_added jsonb, p_trainees_removed jsonb) IS 'The admin groups panel''s whole batch, applied in one transaction: end assignments, delete groups, rename groups, add groups (each with its educators inline), add assignments, and move participations between groups — only active seats move, so a move naming an ended or waitlisted row is skipped silently. Admin-only, guard-first, and it takes the PRODUCT row''s lock first so two admins editing one product''s groups serialize rather than interleave; every period the batch ends or starts is stamped with ONE clock_timestamp() read under that lock. An assignment is a PERIOD: a removal { groupId, geduId } ends the current period at that instant (no current period is a silent no-op) and never deletes it; an add { groupId, geduId, role } is a no-op when the gedu is current on that group in that role, a ROLE CHANGE when current there in another role — the period ends and one in the new role starts at the same instant, so past sessions keep the role they were taught in, except that a period begun in this same batch has its role corrected in place rather than leave a period of no length — and otherwise starts a new period at that instant. Re-adding a gedu who was removed is a new row; the gap belongs to neither. Removes run BEFORE adds, so moving an educator from group A to group B is one batch: A''s period ends where B''s begins, and the one-live-period-per-product index would otherwise refuse the add, as it refuses assigning one gedu to two groups of a product. Newly added groups are addressed by a client-minted `tempId` and the returned `tempMap` hands back the real ids, which is what lets one batch create a group and move members into it. An added GROUP''s educators arrive as gedus: [{ geduId, role }] and are added exactly as explicit adds are, ahead of them. An omitted role is a primary, which is also the column''s default. This function is DELIBERATELY ASSIGNMENT-ONLY with respect to session substitutions, and is annotated as such in the completeness check: it is the writer of the permanent relationship, not a gate on it. Ending an assignment also sweeps the substitution requests it orphans: for every date the removed gedu held a live request on whose session starts at or after the removal, the same fixpoint every other unseating runs — a session that started before the removal still belongs to the ended period, so nothing in the past is withdrawn. The sweeps run at the end of the batch, after the adds, so a gedu removed and re-added in one batch keeps the requests their new period covers. It remains ASSIGNMENT-ONLY as a GATE — it still gates on nothing and still writes no substitution row — but a writer that can unseat somebody has to leave the derivation consistent, or an admin could answer a request filed by a person who is no longer expected at the session. TRAINEE SEATS ride the same batch: p_trainees_removed and p_trainees_added, each element { groupId, geduId } (an added one may name a tempId), removed with the assignments and added after them, so the one-seat-per-product trigger, which refuses a gedu holding both a current assignment and a trainee seat on the product, judges the batch''s end state. An added trainee seat has no ON CONFLICT, so placing a gedu already seated on the product is refused.';
+COMMENT ON FUNCTION public.apply_group_changes(p_product_id uuid, p_added_groups jsonb, p_renamed_groups jsonb, p_deleted_group_ids uuid[], p_gedu_assignments_added jsonb, p_gedu_assignments_removed jsonb, p_seat_moves jsonb, p_trainees_added jsonb, p_trainees_removed jsonb) IS 'The admin groups panel''s whole batch, applied in one transaction: end assignments, delete groups, rename groups, add groups (each with its educators inline), add assignments, and move seats between groups. Admin-only, guard-first, and it takes the PRODUCT row''s lock first so two admins editing one product''s groups serialize rather than interleave. Every period the batch starts or ends records the acting admin as started_by or ended_by. An assignment is a PERIOD, and every assignment period the batch ends or starts is stamped with ONE clock_timestamp() read under that lock: a removal { groupId, geduId } ends the current period at that instant with cause unassigned (no current period is a silent no-op) and never deletes it; an add { groupId, geduId, role } is a no-op when the gedu is current on that group in that role, a ROLE CHANGE when current there in another role — the period ends and one in the new role starts at the same instant, both with cause role_changed, so past sessions keep the role they were taught in, except that a period begun in this same batch has its role corrected in place rather than leave a period of no length — and otherwise starts a new period at that instant with cause assigned. Re-adding a gedu who was removed is a new row; the gap belongs to neither. Removes run BEFORE adds, so moving an educator from group A to group B is one batch: A''s period ends where B''s begins, and the one-live-period-per-product index would otherwise refuse the add, as it refuses assigning one gedu to two groups of a product. A seat move { seatId, toGroupId } (toGroupId NULL for the unassigned inbox) ends the seat''s live placement and starts the next at one instant, now() as every placement writer stamps it, both with cause regrouped; a move to the group the seat is already in writes nothing, and a move of a seat that no longer holds its place (is_held_seat) is skipped silently, so an ended seat keeps the group it ended in. Deleting a group deletes its assignments, sessions and seat placements by their foreign keys, which leaves its seats in the unassigned inbox. Newly added groups are addressed by a client-minted `tempId` and the returned `tempMap` hands back the real ids, which is what lets one batch create a group and move seats into it. An added GROUP''s educators arrive as gedus: [{ geduId, role }] and are added exactly as explicit adds are, ahead of them. An omitted role is a primary, which is also the column''s default. This function is DELIBERATELY ASSIGNMENT-ONLY with respect to session substitutions, and is annotated as such in the completeness check: it is the writer of the permanent relationship, not a gate on it. Ending an assignment also sweeps the substitution requests it orphans: for every date the removed gedu held a live request on whose session starts at or after the removal, the same fixpoint every other unseating runs — a session that started before the removal still belongs to the ended period, so nothing in the past is withdrawn. The sweeps run at the end of the batch, after the adds, so a gedu removed and re-added in one batch keeps the requests their new period covers. It remains ASSIGNMENT-ONLY as a GATE — it still gates on nothing and still writes no substitution row — but a writer that can unseat somebody has to leave the derivation consistent, or an admin could answer a request filed by a person who is no longer expected at the session. TRAINEE SEATS ride the same batch: p_trainees_removed and p_trainees_added, each element { groupId, geduId } (an added one may name a tempId), removed with the assignments and added after them, so the one-seat-per-product trigger, which refuses a gedu holding both a current assignment and a trainee seat on the product, judges the batch''s end state. An added trainee seat has no ON CONFLICT, so placing a gedu already seated on the product is refused.';
 
 
 --
--- Name: FUNCTION apply_group_changes(p_product_id uuid, p_added_groups jsonb, p_renamed_groups jsonb, p_deleted_group_ids uuid[], p_gedu_assignments_added jsonb, p_gedu_assignments_removed jsonb, p_participation_moves jsonb, p_trainees_added jsonb, p_trainees_removed jsonb); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION apply_group_changes(p_product_id uuid, p_added_groups jsonb, p_renamed_groups jsonb, p_deleted_group_ids uuid[], p_gedu_assignments_added jsonb, p_gedu_assignments_removed jsonb, p_seat_moves jsonb, p_trainees_added jsonb, p_trainees_removed jsonb); Type: ACL; Schema: public; Owner: -
 --
 
-REVOKE ALL ON FUNCTION public.apply_group_changes(p_product_id uuid, p_added_groups jsonb, p_renamed_groups jsonb, p_deleted_group_ids uuid[], p_gedu_assignments_added jsonb, p_gedu_assignments_removed jsonb, p_participation_moves jsonb, p_trainees_added jsonb, p_trainees_removed jsonb) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.apply_group_changes(p_product_id uuid, p_added_groups jsonb, p_renamed_groups jsonb, p_deleted_group_ids uuid[], p_gedu_assignments_added jsonb, p_gedu_assignments_removed jsonb, p_participation_moves jsonb, p_trainees_added jsonb, p_trainees_removed jsonb) TO authenticated;
-GRANT ALL ON FUNCTION public.apply_group_changes(p_product_id uuid, p_added_groups jsonb, p_renamed_groups jsonb, p_deleted_group_ids uuid[], p_gedu_assignments_added jsonb, p_gedu_assignments_removed jsonb, p_participation_moves jsonb, p_trainees_added jsonb, p_trainees_removed jsonb) TO service_role;
+REVOKE ALL ON FUNCTION public.apply_group_changes(p_product_id uuid, p_added_groups jsonb, p_renamed_groups jsonb, p_deleted_group_ids uuid[], p_gedu_assignments_added jsonb, p_gedu_assignments_removed jsonb, p_seat_moves jsonb, p_trainees_added jsonb, p_trainees_removed jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.apply_group_changes(p_product_id uuid, p_added_groups jsonb, p_renamed_groups jsonb, p_deleted_group_ids uuid[], p_gedu_assignments_added jsonb, p_gedu_assignments_removed jsonb, p_seat_moves jsonb, p_trainees_added jsonb, p_trainees_removed jsonb) TO authenticated;
+GRANT ALL ON FUNCTION public.apply_group_changes(p_product_id uuid, p_added_groups jsonb, p_renamed_groups jsonb, p_deleted_group_ids uuid[], p_gedu_assignments_added jsonb, p_gedu_assignments_removed jsonb, p_seat_moves jsonb, p_trainees_added jsonb, p_trainees_removed jsonb) TO service_role;
 
 

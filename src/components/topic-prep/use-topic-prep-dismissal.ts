@@ -76,12 +76,13 @@ function rememberReady(key: string): void {
 }
 
 /**
- * @param participationId the enrolment this card is about
+ * @param seatId the seat this card holds, or `null` on a card holding none —
+ *   a finished enrollment or a place in line, neither of which offers the guide
  * @param readyFromCookie the server's parse of the cookie, already scoped to
- *   this viewer: `true` when this enrolment is in it
+ *   this viewer: `true` when this seat is in it
  */
 export function useTopicPrepDismissal(
-  participationId: string,
+  seatId: string | null,
   readyFromCookie: boolean,
 ): TopicPrepDismissal {
   const { user } = useAuth();
@@ -89,23 +90,32 @@ export function useTopicPrepDismissal(
   // than initialising state from it, so a refetch that re-renders the card with
   // a fresh seed cannot un-answer a dialog the reader has just answered — and
   // so the two facts stay legible: what the browser remembers, and what just
-  // happened. Every list keys its cards by participation id, so this state
-  // cannot outlive the enrolment it belongs to.
-  const [saidReady, setSaidReady] = useState(false);
+  // happened. Held as the seat it was given for rather than a flag, because a
+  // card is keyed by enrollment and outlives its seat: a seat that ended and a
+  // rejoin that started the next one leave the card mounted, and the answer
+  // belongs to the seat it was given about.
+  const [saidReadyFor, setSaidReadyFor] = useState<string | null>(null);
 
   const markReady = useCallback(() => {
-    setSaidReady(true);
     // **A fixture surface writes a real cookie here, and that is accepted.**
     // "I'm ready" on a preview scene or a style-guide demo stores an entry
-    // under the admin's own user id keyed by the fixture's stable participation
-    // id, exactly as a family's own answer would be. It is inert: those
+    // under the admin's own user id keyed by the fixture's stable seat id,
+    // exactly as a family's own answer would be. It is inert: those
     // surfaces state the answer as a prop and never read the cookie back, so
     // nothing a demo writes can change what a demo shows, and nothing a family
     // has stored reaches one. The key is fixed, so pressing it a hundred times
     // stores one entry, and the cap bounds the cookie whatever gets written.
     // The whole cost is a few entries of cap headroom on an admin's browser.
-    rememberReady(topicPrepReadyKey(user?.id ?? null, participationId));
-  }, [user?.id, participationId]);
+    // Only a card holding a seat offers the guide, so only one can answer it.
+    if (seatId === null) {
+      throw new Error("The prep guide was answered on a card holding no seat");
+    }
+    setSaidReadyFor(seatId);
+    rememberReady(topicPrepReadyKey(user?.id ?? null, seatId));
+  }, [user?.id, seatId]);
 
-  return { ready: readyFromCookie || saidReady, markReady };
+  return {
+    ready: readyFromCookie || (seatId !== null && saidReadyFor === seatId),
+    markReady,
+  };
 }

@@ -40,11 +40,11 @@ import {
   useSwitchClub,
   useSwitchClubCheck,
   type SwitchClubMode,
-} from "@/services/participations/switch-club.queries";
+} from "@/services/enrollments/switch-club.queries";
 import {
-  useParticipationsForGamers,
-} from "@/services/participations/participations.queries";
-import type { SwitchClubRefusal } from "@/services/participations/switch-club.contracts";
+  usePlacesForGamers,
+} from "@/services/enrollments/enrollments.queries";
+import type { SwitchClubRefusal } from "@/services/enrollments/switch-club.contracts";
 import { filterProductsBySearch } from "../product-name-search";
 import { ProductStatusChip } from "../product-status-chip";
 import { PRODUCT_TYPE_PRESENTATION } from "@/components/admin/dashboard/product-type-presentation";
@@ -68,7 +68,7 @@ const REFUSAL_KEY = {
   latest_invoice_not_paid: "latestInvoiceNotPaid",
   subscription_not_single_item: "subscriptionNotSingleItem",
   no_target_price_in_currency: "noTargetPriceInCurrency",
-  participation_not_active: "participationNotActive",
+  seat_not_active: "seatNotActive",
   no_live_subscription: "noLiveSubscription",
   target_not_paid_subscription_club: "targetNotPaidSubscriptionClub",
   same_product: "sameProduct",
@@ -99,10 +99,10 @@ interface SwitchClubSheetProps {
   onOpenChange: (open: boolean) => void;
   /** The product the seat is on today — half of the route's path. */
   productId: string;
-  participationId: string;
+  seatId: string;
   /**
-   * Who holds the seat — the participant, not the participation. Read for one
-   * thing: the clubs this gamer already has a row on, which the picker draws
+   * Who holds the seat — the participant, not the seat. Read for one
+   * thing: the clubs this gamer already holds a place on, which the picker draws
    * disabled rather than letting an admin walk into the refusal.
    */
   participantId: string;
@@ -164,7 +164,7 @@ export function SwitchClubSheet({
   open,
   onOpenChange,
   productId,
-  participationId,
+  seatId,
   participantId,
   gamerName,
   gamerAge,
@@ -283,7 +283,7 @@ export function SwitchClubSheet({
   // has opened. A small, indexed read of one child's rows, so the list waits
   // for nothing: while it is in flight every row stays pressable and the
   // route's own refusal is what stands behind them.
-  const heldPlaces = useParticipationsForGamers(
+  const heldPlaces = usePlacesForGamers(
     useMemo(() => [participantId], [participantId]),
     // The empty id is the panel's "no seat is being switched" placeholder, and
     // asking the database about it would be a round trip with no subject.
@@ -294,8 +294,8 @@ export function SwitchClubSheet({
     [heldPlaces.data],
   );
 
-  const check = useSwitchClubCheck(productId, participationId, targetId);
-  const commit = useSwitchClub(productId, participationId);
+  const check = useSwitchClubCheck(productId, seatId, targetId);
+  const commit = useSwitchClub(productId, seatId);
   // The paid switch's answer, which is the only one with money in it.
   const subscriptionCheck =
     check.data?.kind === "subscription" ? check.data : undefined;
@@ -628,7 +628,7 @@ export function SwitchClubSheet({
                           detail={joinFacts([
                             group.gedus.map((g) => g.first_name).join(", "),
                             t("group.members", {
-                              count: group.participations.length,
+                              count: group.members.length,
                             }),
                           ])}
                           selected={groupId === group.id}
@@ -904,7 +904,7 @@ function ClubList({
                     second pill would be the one row wider than all the others.
                     The two wear the same pill geometry — same border, same text
                     size, same vertical padding — so the swap when the
-                    participations read lands changes the word, not the row's
+                    places read lands changes the word, not the row's
                     height. */}
                 <span className="shrink-0">
                   {disabledReason !== null ? (

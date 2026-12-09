@@ -64,7 +64,7 @@ export interface TraineeFlairMaps {
  * The redacted roster turned into the flair maps.
  *
  * - **Newcomers** follow the staff rule exactly — clubs only, gated by the
- *   caller — because a join stamp is on the trainee's roster and the badge is
+ *   caller — because a placement stamp is on the trainee's roster and the badge is
  *   something a gamer on the group would notice too.
  * - **Notes** are keyed only for members with one, and the value is withheld:
  *   the row's button lights (the owner allows the trainee to know a note
@@ -79,7 +79,7 @@ export function traineeFlairMaps(
   const notes: Record<string, Withheld> = {};
   for (const member of roster) {
     if (drawsNewcomerBadge) {
-      newcomers[member.participant_id] = member.group_joined_at;
+      newcomers[member.participant_id] = member.placed_at;
     }
     if (member.has_note) notes[member.participant_id] = WITHHELD;
   }

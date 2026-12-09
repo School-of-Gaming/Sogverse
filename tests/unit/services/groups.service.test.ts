@@ -21,7 +21,7 @@ const EMPTY: GroupChangeSet = {
   deletedGroupIds: [],
   geduAssignmentsAdded: [],
   geduAssignmentsRemoved: [],
-  participationMoves: [],
+  seatMoves: [],
   traineesAdded: [],
   traineesRemoved: [],
 };
@@ -116,19 +116,17 @@ describe("GroupsService intent methods", () => {
     expect({ ...sent, deletedGroupIds: [] }).toEqual(EMPTY);
   });
 
-  it("moveParticipation sends only participationMoves (group and unassign)", async () => {
+  it("moveSeat sends only seatMoves (group and unassign)", async () => {
     mockApplyResponse();
-    await service.moveParticipation(PRODUCT_ID, "p1", "G1");
-    expect(sentChangeSet().participationMoves).toEqual([
-      { participationId: "p1", toGroupId: "G1" },
+    await service.moveSeat(PRODUCT_ID, "s1", "G1");
+    expect(sentChangeSet().seatMoves).toEqual([
+      { seatId: "s1", toGroupId: "G1" },
     ]);
 
-    await service.moveParticipation(PRODUCT_ID, "p2", null);
+    await service.moveSeat(PRODUCT_ID, "s2", null);
     const sent = sentChangeSet();
-    expect(sent.participationMoves).toEqual([
-      { participationId: "p2", toGroupId: null },
-    ]);
-    expect({ ...sent, participationMoves: [] }).toEqual(EMPTY);
+    expect(sent.seatMoves).toEqual([{ seatId: "s2", toGroupId: null }]);
+    expect({ ...sent, seatMoves: [] }).toEqual(EMPTY);
   });
 
   it("addGedu sends only geduAssignmentsAdded, defaulting to primary", async () => {
@@ -184,9 +182,66 @@ describe("GroupsService intent methods", () => {
       deletedGroupIds: [],
       geduAssignmentsAdded: [],
       geduAssignmentsRemoved: [],
-      participationMoves: [],
+      seatMoves: [],
     };
     expect(groupChangeSet.parse(legacy)).toEqual(EMPTY);
+  });
+
+  it("sends a seat's actions to the seat's route and an entry's to the entry's", async () => {
+    // A seat and a waitlist entry are different things with routes of their
+    // own, so each action names the kind it acts on in its URL.
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ ok: true })));
+    const sent = () => {
+      const call = fetchMock.mock.calls.at(-1);
+      if (!call) throw new Error("expected fetch to have been called");
+      const [url, init] = call;
+      return {
+        url,
+        method: init?.method,
+        body: typeof init?.body === "string" ? JSON.parse(init.body) : null,
+      };
+    };
+    const base = `/api/admin/products/${PRODUCT_ID}`;
+
+    await service.demoteToWaitlist(PRODUCT_ID, "s1");
+    expect(sent()).toEqual({
+      url: `${base}/seats/s1`,
+      method: "PATCH",
+      body: { action: "demote" },
+    });
+
+    await service.removeSeat(PRODUCT_ID, "s1");
+    expect(sent()).toEqual({ url: `${base}/seats/s1`, method: "DELETE", body: null });
+
+    await service.promoteFromWaitlist(PRODUCT_ID, "w1", "G1");
+    expect(sent()).toEqual({
+      url: `${base}/waitlist/w1`,
+      method: "PATCH",
+      body: { action: "promote", groupId: "G1" },
+    });
+
+    await service.sendSeatOffer(PRODUCT_ID, "w1");
+    expect(sent()).toEqual({
+      url: `${base}/waitlist/w1`,
+      method: "PATCH",
+      body: { action: "invite" },
+    });
+
+    await service.removeWaitlistEntry(PRODUCT_ID, "w1");
+    expect(sent()).toEqual({ url: `${base}/waitlist/w1`, method: "DELETE", body: null });
+  });
+
+  it("comp-enrolls through the seats route and hands back the new seat", async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse({ seat_id: "s1", enrollment_id: "e1" }),
+    );
+    await expect(
+      service.addParticipantToProduct(PRODUCT_ID, "gamer-1"),
+    ).resolves.toEqual({ seat_id: "s1", enrollment_id: "e1" });
+    expect(fetchMock).toHaveBeenCalledWith(
+      `/api/admin/products/${PRODUCT_ID}/seats`,
+      expect.objectContaining({ method: "POST" }),
+    );
   });
 
   it("surfaces the route's error message when the request fails", async () => {

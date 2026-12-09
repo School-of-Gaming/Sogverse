@@ -21,8 +21,8 @@ import { findOption } from "@/lib/type-guards";
 import { Constants, type LeavingReason } from "@/types";
 import {
   LEAVING_COMMENT_MAX_LENGTH,
-  type CancelEnrolmentResponse,
-} from "@/services/participations/participations.contracts";
+  type CancelEnrollmentResponse,
+} from "@/services/enrollments/enrollments.contracts";
 import type { EnrollmentCancelCase } from "./enrollment-rollup";
 
 /** What the parent said on their way out — either half may be left out. */
@@ -146,7 +146,7 @@ export function CancelEnrolmentDialog({
    * The cancel, resolving with the server's answer once the reads that follow
    * it have settled.
    */
-  onCancel: (feedback: CancelEnrolmentFeedback) => Promise<CancelEnrolmentResponse>;
+  onCancel: (feedback: CancelEnrolmentFeedback) => Promise<CancelEnrollmentResponse>;
 }) {
   /**
    * Whether the request is in the air — out here, because the two close paths
@@ -194,7 +194,7 @@ function CancelEnrolmentBody({
   productName: string;
   gamerFirstName: string | null;
   hasOnlinePart: boolean;
-  onCancel: (feedback: CancelEnrolmentFeedback) => Promise<CancelEnrolmentResponse>;
+  onCancel: (feedback: CancelEnrolmentFeedback) => Promise<CancelEnrollmentResponse>;
   /** Closes past the committing guard — for the outcomes that end the dialog. */
   close: () => void;
   committingRef: RefObject<boolean>;
@@ -234,7 +234,7 @@ function CancelEnrolmentBody({
     setNotice(null);
 
     const trimmed = comment.trim();
-    let outcome: CancelEnrolmentResponse;
+    let outcome: CancelEnrollmentResponse;
     try {
       outcome = await onCancel({
         ...(reason !== null && { reason }),

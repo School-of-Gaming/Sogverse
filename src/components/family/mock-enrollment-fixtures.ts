@@ -20,7 +20,7 @@ import {
   type FamilyEnrollmentSummary,
 } from "./enrollment-rollup";
 import { INERT_HREF } from "@/lib/constants/routes";
-import type { SeatPayment } from "@/services/participations/participations.service";
+import type { SeatPayment } from "@/services/enrollments/enrollments.service";
 
 /**
  * The shared half of the family dashboards' fixtures: turning a short
@@ -57,8 +57,12 @@ export interface FixtureClock {
 }
 
 export interface EnrollmentFixtureSpec {
-  /** Stable key; also what a payment badge would route a portal session by. */
-  participationId: string;
+  /**
+   * Stable key — the summary's `id`. A fixture holding a seat uses it as its
+   * seat id too, which is what a payment badge routes by and what the prep
+   * guide's dismissal is keyed on.
+   */
+  id: string;
   productName: string;
   productType: ProductType;
   /**
@@ -229,7 +233,9 @@ export function buildEnrollmentFixture(
       : new Date(now.getTime() + cancelledAccessInDays * 86_400_000);
 
   return {
-    participationId: spec.participationId,
+    id: spec.id,
+    liveSeatId:
+      waitlistPosition !== null || seatEndedOn !== null ? null : spec.id,
     productName: spec.productName,
     productType: spec.productType,
     // Derived rather than authored, exactly as the next session is: the window
@@ -251,8 +257,8 @@ export function buildEnrollmentFixture(
     // A label-only topic by default: it brings no steps of its own, so an
     // untouched in-person fixture draws no prep affordance and one with a room
     // draws the shortest guide in the product. Every fixture carries its own
-    // `participationId`, which is half the dismissal key, so a card dismissed
-    // in a demo takes no other card's guide away with it.
+    // id, its seat's and half the dismissal key, so a card dismissed in a demo
+    // takes no other card's guide away with it.
     topic: spec.topic ?? "esports",
     deliveryMode: spec.deliveryMode,
     voiceRoom: { mode: "sogverse" },
@@ -286,7 +292,7 @@ export function buildEnrollmentFixture(
             accessUntil,
             // `null` is the window-exhausted case: no session left to name, so
             // the line falls back to stating when access ends. Otherwise the
-            // line names the participation's final session — and on a run with
+            // line names the enrollment's final session — and on a run with
             // several left, this card is not it.
             lastSessionStart:
               spec.cancelledWithNoSessionLeft === true

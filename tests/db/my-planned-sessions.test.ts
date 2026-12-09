@@ -1,30 +1,34 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/database.types";
-import { myPlannedSessions } from "@/services/participations/participations.contracts";
+import { myPlannedSessions } from "@/services/enrollments/enrollments.contracts";
 import { createAdminTestClient, createAuthenticatedClient, dbNow, utcDayOffset } from "./helpers";
 import { TEST_CREDENTIALS, TEST_IDS } from "./constants";
 import {
   createTestProduct,
   everyWeekday,
   deleteTestProducts,
+  seatFixture,
 } from "./product-helpers";
 
 /**
- * `get_my_planned_sessions`: the plan behind the family My SOG cards.
+ * `get_my_planned_sessions`: the plan behind the family My SOG cards, one per
+ * enrollment.
  *
  * What the cards lean on, in order: the read answers only for the caller's own
- * seats, in either role; each seat's span starts the day before the earlier of
- * today and the day the seat became the family's, and ends at the plan's
- * horizon for its group raised to a cancelled membership's paid-through date;
- * a date the seat's group cancelled is flagged, and never on an unplaced seat;
- * and a seat placed just now still has the two sessions its prep window counts.
+ * live seats, in either role, keyed by their enrollment; each span starts the
+ * day before the earlier of today and the day the live seat was placed in its
+ * group (its own start when unplaced), and ends at the plan's horizon for its
+ * group raised to a cancelled membership's paid-through date; a date the seat's
+ * group cancelled is flagged, and never on an unplaced seat; and a seat placed
+ * just now still has the two sessions its prep window counts.
  *
  * Layout, all in UTC so a calendar date is the date the assertions read:
  *
  * - DAILY runs a 23:00 hour every day, open-ended, started thirty days ago.
- *   The seeded gamer holds a seat in its group, bought and placed twenty days
- *   ago, so the span reaches back past today.
+ *   The seeded gamer holds a seat bought twenty-five days ago and placed in its
+ *   group twenty days ago, so the span reaches back past today, to the
+ *   placement.
  * - WEEKLY runs one 23:00 hour a week on tomorrow's weekday, open-ended. The
  *   seeded gamer holds a seat placed just now, on a membership the parent has
  *   cancelled with paid access running twelve weeks out — past the plan's
@@ -68,6 +72,9 @@ describe("get_my_planned_sessions", () => {
   let stranger: SupabaseClient<Database>;
   /** When WEEKLY_SEAT became the family's — the instant it was placed. */
   let weeklySeatMoment: Date;
+  let dailyEnrollment = "";
+  let weeklyEnrollment = "";
+  let unplacedEnrollment = "";
 
   beforeAll(async () => {
     admin = createAdminTestClient();
@@ -110,63 +117,50 @@ describe("get_my_planned_sessions", () => {
     ]);
     expect(groups.error).toBeNull();
 
+    // DAILY_SEAT was bought twenty-five days ago and placed twenty days ago:
+    // the span counts from its placement, not from the seat's start.
     const twentyDaysAgo = `${utcDayOffset(DB_NOW, -20)}T09:00:00.000Z`;
-    // Its own insert: a bulk insert sends every row the union of the rows'
-    // columns, and a NULL signed_up_at on the others is refused.
-    const dailySeat = await admin.from("participations").insert({
+    ({ enrollmentId: dailyEnrollment } = await seatFixture(admin, {
       id: DAILY_SEAT,
-      product_id: DAILY,
+      productId: DAILY,
+      participantId: TEST_IDS.GAMER,
+      customerId: TEST_IDS.CUSTOMER,
+      startedAt: `${utcDayOffset(DB_NOW, -25)}T09:00:00.000Z`,
+    }));
+    const placed = await admin.from("seat_placements").insert({
+      seat_id: DAILY_SEAT,
       group_id: DAILY_GROUP,
-      participant_id: TEST_IDS.GAMER,
-      customer_id: TEST_IDS.CUSTOMER,
-      status: "active",
-      signed_up_at: twentyDaysAgo,
+      product_id: DAILY,
+      started_at: twentyDaysAgo,
+      start_cause: "regrouped",
     });
-    expect(dailySeat.error).toBeNull();
-    const seats = await admin.from("participations").insert([
-      {
-        id: WEEKLY_SEAT,
-        product_id: WEEKLY,
-        group_id: WEEKLY_GROUP,
-        participant_id: TEST_IDS.GAMER,
-        customer_id: TEST_IDS.CUSTOMER,
-        status: "active",
-      },
-      {
-        id: UNPLACED_SEAT,
-        product_id: WEEKLY,
-        group_id: null,
-        participant_id: TEST_IDS.GAMER_2,
-        customer_id: TEST_IDS.CUSTOMER_2,
-        status: "active",
-      },
-    ]);
-    expect(seats.error).toBeNull();
-    // The stamping trigger sets group_joined_at to now(); DAILY_SEAT was
-    // placed the day it was bought. An UPDATE that does not name group_id
-    // leaves the trigger silent.
-    const joined = await admin
-      .from("participations")
-      .update({ group_joined_at: twentyDaysAgo })
-      .eq("id", DAILY_SEAT);
-    expect(joined.error).toBeNull();
+    expect(placed.error).toBeNull();
+    ({ enrollmentId: weeklyEnrollment } = await seatFixture(admin, {
+      id: WEEKLY_SEAT,
+      productId: WEEKLY,
+      groupId: WEEKLY_GROUP,
+      participantId: TEST_IDS.GAMER,
+      customerId: TEST_IDS.CUSTOMER,
+    }));
+    ({ enrollmentId: unplacedEnrollment } = await seatFixture(admin, {
+      id: UNPLACED_SEAT,
+      productId: WEEKLY,
+      participantId: TEST_IDS.GAMER_2,
+      customerId: TEST_IDS.CUSTOMER_2,
+    }));
 
-    const weeklySeat = await admin
-      .from("participations")
-      .select("signed_up_at, group_joined_at")
-      .eq("id", WEEKLY_SEAT)
+    // The fixture places WEEKLY_SEAT at the instant its seat starts.
+    const weeklyPlacement = await admin
+      .from("seat_placements")
+      .select("started_at")
+      .eq("seat_id", WEEKLY_SEAT)
       .single();
-    expect(weeklySeat.error).toBeNull();
-    weeklySeatMoment = new Date(
-      Math.max(
-        Date.parse(weeklySeat.data!.signed_up_at),
-        Date.parse(weeklySeat.data!.group_joined_at!),
-      ),
-    );
+    expect(weeklyPlacement.error).toBeNull();
+    weeklySeatMoment = new Date(weeklyPlacement.data!.started_at);
 
     const sub = await admin.from("family_subscriptions").insert({
       customer_id: TEST_IDS.CUSTOMER,
-      participation_id: WEEKLY_SEAT,
+      seat_id: WEEKLY_SEAT,
       stripe_subscription_id: "sub_mps_weekly",
       stripe_customer_id: "cus_mps_weekly",
       stripe_price_id: "price_mps_weekly",
@@ -182,7 +176,7 @@ describe("get_my_planned_sessions", () => {
       .from("session_cancellations")
       .delete()
       .in("group_id", [DAILY_GROUP, WEEKLY_GROUP]);
-    // Participations go first inside the helper, and their subscriptions
+    // Enrollments go first inside the helper, and their seats' subscriptions
     // cascade with them.
     await deleteTestProducts(admin, ALL_PRODUCTS);
   });
@@ -197,13 +191,13 @@ describe("get_my_planned_sessions", () => {
   /** The caller's plan rows for one seat, parsed through the app's contract. */
   async function planFor(
     client: SupabaseClient<Database>,
-    participationId: string,
+    enrollmentId: string,
   ) {
     const { data, error } = await client.rpc("get_my_planned_sessions");
     expect(error).toBeNull();
     return myPlannedSessions
       .parse(data)
-      .filter((row) => row.participationId === participationId)
+      .filter((row) => row.enrollmentId === enrollmentId)
       .map((row) => row.session);
   }
 
@@ -224,7 +218,7 @@ describe("get_my_planned_sessions", () => {
    */
   async function dailyPlanWithin(client: SupabaseClient<Database>) {
     const opening = await horizon(DAILY, DAILY_GROUP);
-    const plan = await planFor(client, DAILY_SEAT);
+    const plan = await planFor(client, dailyEnrollment);
     const closing = await horizon(DAILY, DAILY_GROUP);
     return { plan, horizons: [opening, closing] };
   }
@@ -233,25 +227,26 @@ describe("get_my_planned_sessions", () => {
     // WEEKLY_SEAT's span runs from the day before its placement to its
     // paid-through date, neither of which moves with the clock, so two reads
     // agree whenever they run.
-    const asGamer = await planFor(gamerAuth, WEEKLY_SEAT);
-    const asParent = await planFor(customerAuth, WEEKLY_SEAT);
+    const asGamer = await planFor(gamerAuth, weeklyEnrollment);
+    const asParent = await planFor(customerAuth, weeklyEnrollment);
     expect(asGamer.length).toBeGreaterThan(0);
     expect(asParent).toEqual(asGamer);
 
-    expect(await planFor(stranger, DAILY_SEAT)).toEqual([]);
-    expect(await planFor(stranger, WEEKLY_SEAT)).toEqual([]);
+    expect(await planFor(stranger, dailyEnrollment)).toEqual([]);
+    expect(await planFor(stranger, weeklyEnrollment)).toEqual([]);
     // The other direction: the second family's own unplaced seat is theirs,
     // and the first family never sees it.
-    expect((await planFor(stranger, UNPLACED_SEAT)).length).toBeGreaterThan(0);
-    expect(await planFor(customerAuth, UNPLACED_SEAT)).toEqual([]);
+    expect((await planFor(stranger, unplacedEnrollment)).length).toBeGreaterThan(0);
+    expect(await planFor(customerAuth, unplacedEnrollment)).toEqual([]);
   });
 
   it("spans from the day before the seat became theirs to the group's horizon", async () => {
     const { plan, horizons } = await dailyPlanWithin(customerAuth);
     const dates = plan.map((session) => session.date);
 
-    // Placed twenty days ago, so the span opens the day before that rather
-    // than the day before today.
+    // Placed twenty days ago, five days after the seat began: the span opens the
+    // day before the placement, not the seat's start, and not the day before
+    // today.
     expect(dates[0]).toBe(utcDayOffset(DB_NOW, -21));
     expect(horizons).toContain(dates.at(-1));
     // Every day in between, once, soonest first: the club runs daily.
@@ -285,10 +280,10 @@ describe("get_my_planned_sessions", () => {
     });
     expect(cancelled.error).toBeNull();
 
-    const placed = await planFor(customerAuth, WEEKLY_SEAT);
+    const placed = await planFor(customerAuth, weeklyEnrollment);
     expect(placed.find((s) => s.date === TOMORROW)?.cancelled).toBe(true);
 
-    const unplaced = await planFor(stranger, UNPLACED_SEAT);
+    const unplaced = await planFor(stranger, unplacedEnrollment);
     expect(unplaced.find((s) => s.date === TOMORROW)?.cancelled).toBe(false);
     expect(unplaced.every((session) => !session.cancelled)).toBe(true);
     // No group, no group horizon: the product's own.
@@ -296,7 +291,7 @@ describe("get_my_planned_sessions", () => {
   });
 
   it("reaches a cancelled membership's paid-through date beyond the eighth session", async () => {
-    const plan = await planFor(customerAuth, WEEKLY_SEAT);
+    const plan = await planFor(customerAuth, weeklyEnrollment);
     const upcoming = plan.filter((session) => session.date >= TODAY);
 
     // Weekly from tomorrow to twelve weeks after it: thirteen sessions, where
@@ -313,7 +308,7 @@ describe("get_my_planned_sessions", () => {
   });
 
   it("holds the prep window's two sessions for a seat placed just now", async () => {
-    const plan = await planFor(gamerAuth, WEEKLY_SEAT);
+    const plan = await planFor(gamerAuth, weeklyEnrollment);
 
     // Placed today, so nothing from before yesterday: the first weekly session
     // in the span is tomorrow's.

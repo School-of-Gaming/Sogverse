@@ -27,8 +27,8 @@ import { cn } from "@/lib/cn";
 import { formatDate, formatDateOnly, formatTime } from "@/lib/date-format";
 import { PaymentProblemBadge } from "@/components/parent/PaymentProblemBadge";
 import { seatOfferState, type SeatOfferState } from "@/lib/seat-offer-state";
-import type { SeatOfferRespondResponse } from "@/services/participations/seat-offer.contracts";
-import type { CancelEnrolmentResponse } from "@/services/participations/participations.contracts";
+import type { SeatOfferRespondResponse } from "@/services/enrollments/seat-offer.contracts";
+import type { CancelEnrollmentResponse } from "@/services/enrollments/enrollments.contracts";
 import { CancelledAheadNotice } from "@/components/session-feed/CancelledAheadNotice";
 import { CardMenu } from "@/components/ui/card-menu";
 import { SeatOfferBlock } from "./SeatOfferBlock";
@@ -190,8 +190,8 @@ import {
 interface EnrollmentCardCommonProps {
   enrollment: FamilyEnrollmentSummary;
   /**
-   * The enrolments this viewer has already finished the prep guide for, read
-   * from the cookie by whatever rendered the page.
+   * The seats this viewer has already finished the prep guide for, read from
+   * the cookie by whatever rendered the page.
    *
    * **A set handed down rather than a question the card asks**, and that is the
    * whole of the fix it belongs to: the answer lives in a cookie precisely so
@@ -267,7 +267,7 @@ interface EnrollmentCardBillingProps {
    */
   onCancelEnrolment?: (
     feedback: CancelEnrolmentFeedback,
-  ) => Promise<CancelEnrolmentResponse>;
+  ) => Promise<CancelEnrollmentResponse>;
 }
 
 /**
@@ -391,7 +391,7 @@ export function EnrollmentCard(props: EnrollmentCardProps) {
   const now = useNow();
 
   const {
-    participationId,
+    liveSeatId,
     productName,
     productType,
     topic,
@@ -500,8 +500,8 @@ export function EnrollmentCard(props: EnrollmentCardProps) {
    */
   const prepPlan = seated ? resolveTopicPrep(topic, deliveryMode) : null;
   const prepDismissal = useTopicPrepDismissal(
-    participationId,
-    prepDismissed.has(participationId),
+    liveSeatId,
+    liveSeatId !== null && prepDismissed.has(liveSeatId),
   );
   /**
    * **Is the offer still this family's to take** — the fourth question, and the
@@ -1073,9 +1073,11 @@ export function EnrollmentCard(props: EnrollmentCardProps) {
           the card body. The corner carries exactly one thing: an alarm the
           parent can act on. Information — the waitlist position, the
           won't-renew line — lives in the card body instead. */}
-      {billing !== null && paymentProblem && (
+      {/* A failing card is a live seat's subscription, so a badged card
+          always holds the seat the portal session is opened for. */}
+      {billing !== null && paymentProblem && liveSeatId !== null && (
         <PaymentProblemBadge
-          participationId={participationId}
+          seatId={liveSeatId}
           // The badge's own audience is about who may open a portal, which is
           // the account holder in both adult cases — a parent's own seat is
           // billed to exactly the same Stripe customer as their child's.
@@ -1157,7 +1159,7 @@ function CancelEnrolmentAffordance({
   clearsCornerBadge: boolean;
   onCancel: (
     feedback: CancelEnrolmentFeedback,
-  ) => Promise<CancelEnrolmentResponse>;
+  ) => Promise<CancelEnrollmentResponse>;
 }) {
   const t = useTranslations("parent.cancelEnrolment");
   const [open, setOpen] = useState(false);

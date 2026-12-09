@@ -226,10 +226,10 @@ ban, and the ESLint config says so.
   three things — the session feed's completeness, the block on the final session's own
   card, and the roster's per-row marker — so a row can never be marked while the card
   beside it reads finished, and whenever the card's block is warning-toned the rail
-  marks the same people. A creation is owed only from a member the final session
-  expected **and its register marks present** (owner ruling, 2026-12-08): one marked
-  absent, or not yet marked, owes nothing and is not in the block, though their
-  dialog still takes a creation from the roster. Only that direction holds: while
+  marks the same people. A creation is owed only from a member on the final session's
+  register **whom it marks present** (owner ruling, 2026-12-08) and who is still in the
+  group: one marked absent, or not yet marked, owes nothing and is not in the block,
+  though their dialog still takes a creation from the roster. Only that direction holds: while
   the final session is still running nothing is owed yet, so the block lists the
   members marked present so far in its neutral tone and the rail marks nobody — a
   card naming somebody the rail leaves unmarked is that state rather than a

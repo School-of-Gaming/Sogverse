@@ -12,6 +12,7 @@ DECLARE
   v_group      jsonb;
   v_site       jsonb;
   v_roster     jsonb;
+  v_placements jsonb;
   v_sessions   jsonb;
   v_gedus      jsonb;
   v_substitutions     jsonb;
@@ -121,11 +122,10 @@ BEGIN
   WHERE p.id = v_product_id
     AND p.delivery_mode <> 'online';
 
-  -- The current roster. There is deliberately no joined-by-date machinery and
-  -- no enrollment-at-the-time derivation: "who was enrolled then" is knowledge
-  -- we do not have and choose not to fake. `signed_up_at` travels with each row
-  -- so the client can tell someone who joined last week from one who has been
-  -- here all term.
+  -- The roster: the members of the group now (group_members_now). Who was
+  -- on a past session's register is the `placements` list below, not this.
+  -- `seat_started_at` travels with each row so the client can tell someone
+  -- who joined last week from one who has been here all term.
   --
   -- The identity key is `participant_id`. Every row on this roster is whoever
   -- holds the seat, and that can be an adult — the
@@ -137,17 +137,17 @@ BEGIN
   -- by the product's topic, which this document does not carry — the page takes
   -- it from get_gedu_assigned_product.
   --
-  -- `signed_up_at` and `group_joined_at` answer two different questions and
-  -- both travel: the first is when this seat was taken on the PRODUCT,
+  -- `seat_started_at` and `placed_at` answer two different questions and
+  -- both travel: the first is when the member's seat on the PRODUCT began,
   -- the second when it entered THIS GROUP, and a member moved between two
   -- groups of one product has a fresh second and an unchanged first.
   SELECT COALESCE(jsonb_agg(entry ORDER BY entry->>'first_name'), '[]'::jsonb)
     INTO v_roster
     FROM (
       SELECT jsonb_build_object(
-        'participant_id',     part.participant_id,
+        'participant_id',     m.participant_id,
         'first_name',         gmp.first_name,
-        'signed_up_at',       part.signed_up_at,
+        'seat_started_at',    m.seat_started_at,
         'birth_year',         gprof.birth_year,
         'birth_month',        gprof.birth_month,
         'gender',             gprof.gender,
@@ -163,7 +163,7 @@ BEGIN
           SELECT pp.email
             FROM public.parent_gamer pgm
             JOIN public.profiles pp ON pp.id = pgm.parent_id
-           WHERE pgm.gamer_id = part.participant_id
+           WHERE pgm.gamer_id = m.participant_id
            ORDER BY pgm.created_at ASC NULLS LAST, pgm.id ASC
            LIMIT 1
         ),
@@ -176,12 +176,13 @@ BEGIN
         -- customer_id satisfies the equality but is not a customer, and yields
         -- NULL here rather than leaking the synthetic handle.
         'participant_email',
-          CASE WHEN part.participant_id = part.customer_id
+          CASE WHEN m.participant_id = m.customer_id
                 AND gmp.role = 'customer' THEN gmp.email END,
         -- The staff-only flair, in parity with
         -- get_gedu_assigned_product's roster — the two shapes are kept
         -- identical on purpose, and this is the copy the page renders.
-        'group_joined_at',            part.group_joined_at,
+        -- placed_at is when the member's open placement in this group began.
+        'placed_at',                  m.placed_at,
         'note',                       gn.note,
         'note_updated_by_first_name', ned.first_name,
         -- The one field on this roster that is NOT staff-only: the
@@ -192,24 +193,30 @@ BEGIN
         -- Always an array, never null.
         'creations',                  COALESCE(gc.creations, '[]'::jsonb)
       ) AS entry
-        FROM public.participations part
-        JOIN public.profiles gmp                ON gmp.id        = part.participant_id
-        LEFT JOIN public.gamer_profiles gprof   ON gprof.user_id = part.participant_id
-        LEFT JOIN public.minecraft_accounts mca ON mca.user_id   = part.participant_id
-        LEFT JOIN public.roblox_accounts rba    ON rba.user_id   = part.participant_id
+        FROM public.group_members_now(p_group_id) m
+        JOIN public.profiles gmp                ON gmp.id        = m.participant_id
+        LEFT JOIN public.gamer_profiles gprof   ON gprof.user_id = m.participant_id
+        LEFT JOIN public.minecraft_accounts mca ON mca.user_id   = m.participant_id
+        LEFT JOIN public.roblox_accounts rba    ON rba.user_id   = m.participant_id
         -- Keyed on exactly (group_id, participant_id), so this cannot fan the
         -- row out; profiles.id behind it is a primary key.
         LEFT JOIN public.gamer_group_notes gn
-               ON gn.group_id       = part.group_id
-              AND gn.participant_id = part.participant_id
+               ON gn.group_id       = p_group_id
+              AND gn.participant_id = m.participant_id
         LEFT JOIN public.profiles ned           ON ned.id        = gn.updated_by
         -- Same key, same guarantee.
         LEFT JOIN public.gamer_group_creations gc
-               ON gc.group_id       = part.group_id
-              AND gc.participant_id = part.participant_id
-       WHERE part.group_id = p_group_id
-         AND part.status   = 'active'::public.participation_status
+               ON gc.group_id       = p_group_id
+              AND gc.participant_id = m.participant_id
     ) AS roster_rows;
+
+  -- Every placement period the group has had, ended ones included: the input
+  -- the client places each session's register from, by the overlap rule
+  -- group_placements_during states — placed before the session ended and not
+  -- moved out or gone before it started — so a member who has since left or
+  -- moved is still on the sessions they were placed for, and one placed after
+  -- a session is not on it. First name only, in the shape of `gedus`.
+  SELECT public.group_placements_document(p_group_id) INTO v_placements;
 
   -- Every stored row for the group, newest first — including rows the schedule
   -- no longer projects. An orphan is history, not a mistake.
@@ -444,6 +451,7 @@ BEGIN
     'group',    v_group,
     'site',     v_site,
     'roster',   v_roster,
+    'placements', v_placements,
     'sessions', v_sessions,
     'gedus',    v_gedus,
     'substitutions',   v_substitutions,
@@ -471,7 +479,7 @@ $$;
 -- Name: FUNCTION get_gedu_group_feed(p_group_id uuid); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.get_gedu_group_feed(p_group_id uuid) IS 'One round trip for a group workspace: product shell (with the gedu-only material link, read from product_staff_details), group notes, site notes on in-person and hybrid products, the current roster, and every stored session row with its sparse attendance map and its photos — except a row on a holiday date, which carries its break and nothing else. Carries the product''s planned sessions beside its schedule parameters: `planned_sessions`, the plan from start_date to this group''s session_plan_horizon (planned_sessions_document), so the group''s next running session is inside however many dates ahead of it the group cancelled, as plain {session_date, starts_at, ends_at} rows with no cancellation folded in; `holiday_breaks`, holiday_breaks_document over the same span — each break of a calendar the product follows, with its name in every locale and the plan rows it withdrew; and `final_session_date`, this group''s group_final_session_date — NULL on an open-ended product. `cancellations` lists the cancellations in effect, none on a holiday date. Open to an ADMIN as well as to the assigned gedu, guard-first on assert_role with the ownership question as a second 42501 — the same shape set_group_notes uses. The admin caller is the product page''s per-group GROUP DETAILS page, which renders the gedu workspace''s page body unchanged: one body fed by one document is what keeps the two surfaces one surface, where a second admin-shaped RPC would have started drifting field by field. An admin passes the ownership half outright; a gedu is shown only their OWN group''s feed, and a customer or a gamer is refused on the first statement, which is what keeps the material link and the three staff notes off every family surface. Each roster row is keyed by participant_id (whoever holds the seat, child or adult), carries both game identities (minecraft_username/minecraft_uuid and roblox_username/roblox_user_id, independent of each other and drawn according to the product''s topic, which this document does not carry), and carries two contact fields and never both: parent_email for a child (their linked parent), participant_email for an adult seat (their own address, NULL on child rows because a gamer profile''s email is a synthetic non-mailbox). Each roster row also carries the staff-only flair — group_joined_at (when the seat entered THIS group, as against signed_up_at, which is when it was taken on the product), note and note_updated_by_first_name — in deliberate parity with get_gedu_assigned_product''s roster, which is the parity the page depends on because it renders this copy. Each roster row additionally carries `creations` (always an array, [] when there is no row) — the one roster field that is NOT staff-only, since the member''s own family reads the same list — and the product shell carries requires_gamer_creations, because the final session''s fourth completeness condition is derived on the CLIENT from that flag, the schedule and this roster''s creations; no document carries an "owed" field. Each session row carries report_emailed_at — when its report was mailed to the families, NULL until it was — and never report_emailed_by, which is audit and renders nowhere. Each session row also carries `images`: {id, width, height} per photo, ordered by (created_at, id), with the uploader deliberately off the wire for the same reason the sender is. The key sits directly on the session rather than under a versioned name, because the gedu contracts schema is tolerant of unknown keys. The document carries two more members, both of them inputs to the client-side staffing derivation rather than answers from it: `gedus`, every assignment period the group has had, ended ones included, as {id, first_name, role, started_at, ended_at}, so the client places each session in the period containing its start and a past session keeps the gedu who held the group then; and `substitutions`, every NON-WITHDRAWN substitution request on the group, unbounded, in the one shape substitution_request_document defines and every substitution write returns. Withdrawn is the one status that does not travel, because it changes nothing about who is expected. The client merges substitutions onto its entries by date, and a projected date with no session row carries its requests like any other. `reason` and `reason_note` ride for an ADMIN caller only — this document is served to an admin too, so the flag is the CALLER''s role rather than a property of the RPC, which is what keeps a `sick` category off a colleague''s screen while the one document stays one document. `offer_count` rides for an admin and for the requester themselves. The GATE is gedu_teaches_group, which admits a live substitution on the group, so a sub opens the workspace they are substituting. It is the ONE caller that asks substitution_request_document to reveal the requester explicitly. The workspace is reached only by staff on the group and its session card''s staffing line names who is away; the REASON rides on the admin flag alone, so a colleague learns that somebody is absent and never that it was `sick`. `trainees` names the group''s trainee seats as {id, first_name} in placement order, drawn as Trainee-marked chips after the group''s gedus on every workspace shell; a trainee is not in `gedus`, and a trainee cannot read this document — gedu_teaches_group has no trainee arm, and their own read is get_trainee_group_feed. `viewer_temporary_seat` is NULL for an admin and for a gedu holding a current period on the group, who write and mail every session; for anyone else — a substitute, or a gedu taken off the group and still in its window — it is {writes_every_session, session_dates, voice_dates, teaches_product}: whether a live substitution lets them write every session (gedu_writes_group_session); the dates they hold the group for — the dates they substitute and the dates their ended assignment still holds — which are the only sessions they may mail; the dates whose voice room admits them, which are the substitution dates alone, because is_voice_group_member admits an ended assignment to no room; and whether they hold a current period on any group of the product, which admits them to every room of it, this one included. The page reads the window from here and never derives one.';
+COMMENT ON FUNCTION public.get_gedu_group_feed(p_group_id uuid) IS 'One round trip for a group workspace: product shell (with the gedu-only material link, read from product_staff_details), group notes, site notes on in-person and hybrid products, the roster of the group now (group_members_now), every placement period the group has had (`placements`), and every stored session row with its sparse attendance map and its photos — except a row on a holiday date, which carries its break and nothing else. Carries the product''s planned sessions beside its schedule parameters: `planned_sessions`, the plan from start_date to this group''s session_plan_horizon (planned_sessions_document), so the group''s next running session is inside however many dates ahead of it the group cancelled, as plain {session_date, starts_at, ends_at} rows with no cancellation folded in; `holiday_breaks`, holiday_breaks_document over the same span — each break of a calendar the product follows, with its name in every locale and the plan rows it withdrew; and `final_session_date`, this group''s group_final_session_date — NULL on an open-ended product. `cancellations` lists the cancellations in effect, none on a holiday date. Open to an ADMIN as well as to the assigned gedu, guard-first on assert_role with the ownership question as a second 42501 — the same shape set_group_notes uses. The admin caller is the product page''s per-group GROUP DETAILS page, which renders the gedu workspace''s page body unchanged: one body fed by one document is what keeps the two surfaces one surface, where a second admin-shaped RPC would have started drifting field by field. An admin passes the ownership half outright; a gedu is shown only their OWN group''s feed, and a customer or a gamer is refused on the first statement, which is what keeps the material link and the three staff notes off every family surface. Each roster row is keyed by participant_id (whoever holds the seat, child or adult), carries both game identities (minecraft_username/minecraft_uuid and roblox_username/roblox_user_id, independent of each other and drawn according to the product''s topic, which this document does not carry), and carries two contact fields and never both: parent_email for a child (their linked parent), participant_email for an adult seat (their own address, NULL on child rows because a gamer profile''s email is a synthetic non-mailbox). Each roster row carries seat_started_at (when the member''s seat on the product began) and the staff-only flair — placed_at (when the member''s open placement in THIS group began, as against seat_started_at), note and note_updated_by_first_name — in deliberate parity with get_gedu_assigned_product''s roster, which is the parity the page depends on because it renders this copy. Each roster row additionally carries `creations` (always an array, [] when there is no row) — the one roster field that is NOT staff-only, since the member''s own family reads the same list — and the product shell carries requires_gamer_creations, because the final session''s fourth completeness condition is derived on the CLIENT from that flag, the schedule and this roster''s creations; no document carries an "owed" field. `placements` (group_placements_document) lists every placement period of the group, ended ones included, as {participant_id, first_name, started_at, ended_at}: the client places each session''s register from it by the overlap rule group_placements_during states, so a member who has since left or moved is still on the sessions they were placed for and one placed after a session is not on it; the same register gedu_assignment_summaries and record_attendance use. Each session row carries report_emailed_at — when its report was mailed to the families, NULL until it was — and never report_emailed_by, which is audit and renders nowhere. Each session row also carries `images`: {id, width, height} per photo, ordered by (created_at, id), with the uploader deliberately off the wire for the same reason the sender is. The key sits directly on the session rather than under a versioned name, because the gedu contracts schema is tolerant of unknown keys. The document carries two more members, both of them inputs to the client-side staffing derivation rather than answers from it: `gedus`, every assignment period the group has had, ended ones included, as {id, first_name, role, started_at, ended_at}, so the client places each session in the period containing its start and a past session keeps the gedu who held the group then; and `substitutions`, every NON-WITHDRAWN substitution request on the group, unbounded, in the one shape substitution_request_document defines and every substitution write returns. Withdrawn is the one status that does not travel, because it changes nothing about who is expected. The client merges substitutions onto its entries by date, and a projected date with no session row carries its requests like any other. `reason` and `reason_note` ride for an ADMIN caller only — this document is served to an admin too, so the flag is the CALLER''s role rather than a property of the RPC, which is what keeps a `sick` category off a colleague''s screen while the one document stays one document. `offer_count` rides for an admin and for the requester themselves. The GATE is gedu_teaches_group, which admits a live substitution on the group, so a sub opens the workspace they are substituting. It is the ONE caller that asks substitution_request_document to reveal the requester explicitly. The workspace is reached only by staff on the group and its session card''s staffing line names who is away; the REASON rides on the admin flag alone, so a colleague learns that somebody is absent and never that it was `sick`. `trainees` names the group''s trainee seats as {id, first_name} in placement order, drawn as Trainee-marked chips after the group''s gedus on every workspace shell; a trainee is not in `gedus`, and a trainee cannot read this document — gedu_teaches_group has no trainee arm, and their own read is get_trainee_group_feed. `viewer_temporary_seat` is NULL for an admin and for a gedu holding a current period on the group, who write and mail every session; for anyone else — a substitute, or a gedu taken off the group and still in its window — it is {writes_every_session, session_dates, voice_dates, teaches_product}: whether a live substitution lets them write every session (gedu_writes_group_session); the dates they hold the group for — the dates they substitute and the dates their ended assignment still holds — which are the only sessions they may mail; the dates whose voice room admits them, which are the substitution dates alone, because is_voice_group_member admits an ended assignment to no room; and whether they hold a current period on any group of the product, which admits them to every room of it, this one included. The page reads the window from here and never derives one.';
 
 
 --

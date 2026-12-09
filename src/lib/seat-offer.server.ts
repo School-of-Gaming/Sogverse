@@ -8,7 +8,7 @@ import {
   type SeatOfferTokenClaims,
 } from "@/lib/seat-offer-token";
 import { createAdminClient } from "@/lib/supabase/admin";
-import type { AppSupabaseClient, ParticipationStatus } from "@/types";
+import type { AppSupabaseClient } from "@/types";
 
 /**
  * Where a link whose SIGNATURE is good has ended up, when it is not a live
@@ -16,8 +16,8 @@ import type { AppSupabaseClient, ParticipationStatus } from "@/types";
  *
  * Three answers rather than one, and the split is the point:
  *
- * - `expired` — the offer was real, the five days ran out, and the row is still
- *   sitting in the queue holding this exact stamp. Not a full stop: the family
+ * - `expired` — the offer was real, the five days ran out, and the entry is
+ *   still sitting in the queue holding this exact stamp. Not a full stop: the family
  *   can still decline from here, so the page it names asks a question.
  * - `used` — the offer has been consumed. Accepted, promoted by an admin,
  *   declined, withdrawn, or replaced by a newer invitation. **Which one is
@@ -29,9 +29,9 @@ import type { AppSupabaseClient, ParticipationStatus } from "@/types";
  *
  * **The `used`/`invalid` line is where the security argument sits.** A valid
  * HMAC proves we minted this link for this offer, so telling its holder the
- * offer is over is telling them about their own row. A bad signature is told
+ * offer is over is telling them about their own entry. A bad signature is told
  * nothing, which is what keeps the endpoint from confirming that any given
- * participation id exists.
+ * waitlist entry id exists.
  */
 export type SeatOfferDeadEnd = "expired" | "used" | "invalid";
 
@@ -65,43 +65,42 @@ export type SeatOfferLinkState =
   | { kind: "used" }
   | { kind: "invalid" };
 
-/** The row facts the classification reads, and the only ones it needs. */
-interface SeatOfferRowFacts {
-  status: ParticipationStatus;
+/** The entry facts the classification reads, and the only ones it needs. */
+interface SeatOfferEntryFacts {
   seat_offer_sent_at: string | null;
 }
 
 /**
- * What a correctly-signed token means, given the row it names.
+ * What a correctly-signed token means, given the waitlist entry it names.
  *
  * Pure, and shared by the two callers below so the page a family lands on and
  * the page their button leaves them on cannot disagree about the same link.
  *
  * A valid signature is what makes `used` the default rather than `invalid`: we
- * only ever minted this token against a real offer on a real row, so every
+ * only ever minted this token against a real offer on a real entry, so every
  * shape that is not "still holding this exact offer" is that offer having been
  * consumed. There is no shape left here that means "no such thing".
  */
 function classifySeatOffer(
-  row: SeatOfferRowFacts | null,
+  entry: SeatOfferEntryFacts | null,
   claims: SeatOfferTokenClaims,
   nowMs: number,
 ): SeatOfferDeadEnd | "live" {
-  // The row is gone — declined, left, or cascaded away with its product.
-  if (!row) return "used";
+  // The entry is gone — accepted, promoted by an admin, declined, left, or
+  // cascaded away with its product. A seat taken from the line deletes the
+  // entry, so the family who accepted and the family an admin drag-promoted
+  // both land here, which is right: the child has the seat either way.
+  if (!entry) return "used";
 
-  // The seat is theirs. `chk_participations_offer_only_when_waitlisted` makes
-  // the status the whole test: an active row cannot still be carrying an offer
-  // stamp, so there is nothing left to compare. This covers the family who
-  // accepted and the family an admin drag-promoted alike, which is right — the
-  // child has the seat either way.
-  if (row.status !== "waitlisted" || !row.seat_offer_sent_at) return "used";
+  // Still queued, with no offer standing: never offered, or offered again and
+  // since cleared. Either way not the offer this link was minted for.
+  if (!entry.seat_offer_sent_at) return "used";
 
   // Still queued, but carrying a different offer than this link was minted for.
   // Stored can only ever be NEWER — every token is signed over a stored stamp
   // and a re-offer replaces it — so a disagreement means a second invitation
   // went out and this link is the older of the two.
-  if (new Date(row.seat_offer_sent_at).getTime() !== claims.sentAtMs) {
+  if (new Date(entry.seat_offer_sent_at).getTime() !== claims.sentAtMs) {
     return "used";
   }
 
@@ -131,22 +130,21 @@ export async function resolveSeatOfferLink(
   if (!claims) return { kind: "invalid" };
 
   const { data } = await createAdminClient()
-    .from("participations")
+    .from("waitlist_entries")
     .select(
       `
         id,
-        status,
         customer_id,
         participant_id,
         seat_offer_sent_at,
         product:products!inner(timezone, product_translations(locale, name)),
-        participant:profiles!participations_participant_id_fkey!inner(first_name)
+        participant:profiles!waitlist_entries_participant_id_fkey!inner(first_name)
       `,
     )
-    .eq("id", claims.participationId)
+    .eq("id", claims.waitlistEntryId)
     .maybeSingle();
 
-  // Restates the first line of `classifySeatOffer` — a missing row is a used
+  // Restates the first line of `classifySeatOffer` — a missing entry is a used
   // offer — for the compiler's benefit rather than the reader's: the fields
   // below are only reachable once `data` is known to be there.
   if (!data) return { kind: "used" };
@@ -173,8 +171,8 @@ export async function resolveSeatOfferLink(
  * What a token the compare-and-swap refused now means.
  *
  * The other half of {@link resolveSeatOfferLink}, for the respond route: a
- * family answering from a tab opened while the offer was live can find the row
- * has moved under them, and the panel they land on should say exactly what
+ * family answering from a tab opened while the offer was live can find the
+ * entry has moved under them, and the panel they land on should say exactly what
  * re-opening the mail would have said.
  */
 export async function resolveSeatOfferDeadEnd(
@@ -182,14 +180,14 @@ export async function resolveSeatOfferDeadEnd(
   client: AppSupabaseClient,
 ): Promise<SeatOfferDeadEnd> {
   const { data } = await client
-    .from("participations")
-    .select("status, seat_offer_sent_at")
-    .eq("id", claims.participationId)
+    .from("waitlist_entries")
+    .select("seat_offer_sent_at")
+    .eq("id", claims.waitlistEntryId)
     .maybeSingle();
 
   const state = classifySeatOffer(data, claims, Date.now());
 
-  // `live` here is a row that still holds this exact offer inside its window,
+  // `live` here is an entry that still holds this exact offer inside its window,
   // which the compare-and-swap refused for the one reason it will not name: the
   // product was cancelled or deleted under the answer. Generic on purpose — a
   // distinguishable answer would let an unauthenticated caller ask which

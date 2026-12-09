@@ -6,11 +6,10 @@ CREATE FUNCTION public.chat_channel_roster_ids(p_channel_id uuid) RETURNS SETOF 
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
-  SELECT part.participant_id
+  SELECT m.participant_id
     FROM public.chat_channels c
-    JOIN public.participations part ON part.group_id = c.group_id
+   CROSS JOIN LATERAL public.group_members_now(c.group_id) m
    WHERE c.id = p_channel_id
-     AND part.status = 'active'::public.participation_status
   UNION
   SELECT ga.gedu_id
     FROM public.chat_channels c
@@ -35,7 +34,7 @@ $$;
 -- Name: FUNCTION chat_channel_roster_ids(p_channel_id uuid); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.chat_channel_roster_ids(p_channel_id uuid) IS 'Internal: the account ids a channel''s roster names — the group''s active seat-holders, the product''s currently assigned gedus (a gedu whose period ended stays only through a message of theirs), and everyone who has a message in the channel. The single definition behind both get_chat_channel_roster and the send/edit mention validation, so the picker can never offer a name the send would refuse. Not exposed to `authenticated`: it is called from inside the SECURITY DEFINER chat RPCs. The channel''s own group''s trainees are on it too, being members of its room.';
+COMMENT ON FUNCTION public.chat_channel_roster_ids(p_channel_id uuid) IS 'Internal: the account ids a channel''s roster names — the seat-holders in the group now (group_members_now), the product''s currently assigned gedus (a gedu whose period ended stays only through a message of theirs), and everyone who has a message in the channel. The single definition behind both get_chat_channel_roster and the send/edit mention validation, so the picker can never offer a name the send would refuse. Not exposed to `authenticated`: it is called from inside the SECURITY DEFINER chat RPCs. The channel''s own group''s trainees are on it too, being members of its room.';
 
 
 --

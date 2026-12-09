@@ -7,9 +7,13 @@ CREATE FUNCTION public.enqueue_klaviyo_parents_of_product(p_product_id uuid) RET
     SET search_path TO ''
     AS $$
   SELECT public.enqueue_klaviyo_profiles(ARRAY(
-    SELECT DISTINCT part.customer_id
-      FROM public.participations part
-     WHERE part.product_id = p_product_id
+    SELECT s.customer_id
+      FROM public.seats s
+     WHERE s.product_id = p_product_id
+    UNION
+    SELECT w.customer_id
+      FROM public.waitlist_entries w
+     WHERE w.product_id = p_product_id
   ));
 $$;
 
@@ -18,7 +22,7 @@ $$;
 -- Name: FUNCTION enqueue_klaviyo_parents_of_product(p_product_id uuid); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.enqueue_klaviyo_parents_of_product(p_product_id uuid) IS 'Files every parent holding any participation in a product in the Klaviyo profile outbox, because a parent''s Klaviyo profile lists their products by name, topic, type and dates. A fan-out over one product''s participations. Granted to nobody.';
+COMMENT ON FUNCTION public.enqueue_klaviyo_parents_of_product(p_product_id uuid) IS 'Files in the Klaviyo profile outbox every parent paying for a seat on a product — live or ended — or holding a waitlist entry on it, because a parent''s Klaviyo profile lists their products by name, topic, type and dates. A fan-out over one product''s seats and waitlist entries. Granted to nobody.';
 
 
 --

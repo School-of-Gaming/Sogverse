@@ -188,7 +188,8 @@ const ChipContent = memo(function ChipContent({
 });
 
 interface ParticipantChipProps extends ContentProps {
-  participationId: string;
+  /** The seat's id, or the waitlist entry's on the waitlist. */
+  chipId: string;
   /** A move for this seat is saving — greyed out and undraggable until it settles. */
   isPending?: boolean;
 }
@@ -213,7 +214,7 @@ interface ParticipantChipProps extends ContentProps {
  * mid-write, is a plain handle.
  */
 export function ParticipantChip({
-  participationId,
+  chipId,
   participantId,
   firstName,
   birthYear,
@@ -229,13 +230,13 @@ export function ParticipantChip({
   isPending,
 }: ParticipantChipProps) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
-    id: `participation-${participationId}`,
-    data: { participationId, participantId, firstName },
+    id: `chip-${chipId}`,
+    data: { chipId, participantId, firstName },
     disabled: isPending,
   });
 
   const seatMenu = useContext(SeatMenuContext);
-  const items = isPending ? null : (seatMenu?.itemsFor(participationId) ?? null);
+  const items = isPending ? null : (seatMenu?.itemsFor(chipId) ?? null);
   const hasMenu = items !== null && items.length > 0;
 
   const [open, setOpen] = useState(false);
@@ -404,7 +405,7 @@ export function ParticipantChip({
             // dialog or sheet it opens hands focus back here when it closes,
             // rather than to a row that has already unmounted.
             chipRef.current?.focus();
-            seatMenu.onSelect(participationId, firstName, action);
+            seatMenu.onSelect(chipId, firstName, action);
           }}
         />
       )}

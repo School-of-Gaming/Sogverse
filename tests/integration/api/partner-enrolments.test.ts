@@ -8,8 +8,10 @@ import {
   emptyTables,
   filteringTable,
   partnerRequest,
+  placeTables,
   postgrestTables,
   readsOf,
+  type PlaceFixture,
   type TableHandler,
 } from "../../mocks/partner-api";
 
@@ -65,9 +67,9 @@ function seat(
     participant_id: string;
     customer_id: string;
     group_id: string | null;
-    status: string;
+    status: PlaceFixture["status"];
   },
-) {
+): PlaceFixture {
   return {
     id,
     ...fields,
@@ -76,8 +78,11 @@ function seat(
   };
 }
 
-/** In seat id order, as the database would page them. */
-const SEATS = [
+/**
+ * In id order across both tables, as the route pages them: the seats and the
+ * waitlist entry (E3) share one id space.
+ */
+const SEATS: PlaceFixture[] = [
   seat(E1, {
     product_id: P_RUNNING,
     participant_id: GAMER_A,
@@ -145,7 +150,7 @@ function session(id: string, group_id: string, report: string | null) {
 }
 
 const TABLES = {
-  participations: filteringTable(SEATS),
+  ...placeTables(SEATS),
   products: filteringTable([
     product(P_RUNNING, "2026-09-01", "2026-12-31"),
     product(P_DONE, "2026-06-01", "2026-08-31"),
@@ -210,8 +215,12 @@ async function get(query = "") {
   return { response, body: await response.json() };
 }
 
-function participationsUrls(): URL[] {
-  return readsOf(db.fetch, "participations");
+function seatsUrls(): URL[] {
+  return readsOf(db.fetch, "seats");
+}
+
+function waitlistUrls(): URL[] {
+  return readsOf(db.fetch, "waitlist_entries");
 }
 
 // --- Tests ---
@@ -294,15 +303,26 @@ describe("GET /api/partner/v1/enrolments", () => {
       status: "completed",
     });
 
-    const [url] = participationsUrls();
-    expect(url.searchParams.get("select")).toContain(
-      "programme:products!inner(programme_terms:product_required_consents!inner(document_slug))",
+    // Live seats reach the scope through their enrollment; a seat that has
+    // ended is left out by the read itself.
+    const [seatRead] = seatsUrls();
+    expect(seatRead.searchParams.get("select")).toContain(
+      "scope:enrollments!inner(programme:products!inner(programme_terms:product_required_consents!inner(document_slug)))",
     );
-    expect(url.searchParams.get("programme.programme_terms.document_slug")).toBe(
+    expect(seatRead.searchParams.get("scope.programme.programme_terms.document_slug")).toBe(
       "eq.roblox-programme-terms",
     );
-    expect(url.searchParams.get("status")).toBe("in.(active,waitlisted)");
-    expect(url.searchParams.get("order")).toBe("id.asc");
+    expect(seatRead.searchParams.get("is_live")).toBe("eq.true");
+    expect(seatRead.searchParams.get("order")).toBe("id.asc");
+    // Waitlist entries reach it through their own product.
+    const [waitlistRead] = waitlistUrls();
+    expect(waitlistRead.searchParams.get("select")).toContain(
+      "programme:products!inner(programme_terms:product_required_consents!inner(document_slug))",
+    );
+    expect(waitlistRead.searchParams.get("programme.programme_terms.document_slug")).toBe(
+      "eq.roblox-programme-terms",
+    );
+    expect(waitlistRead.searchParams.get("order")).toBe("id.asc");
   });
 
   it("answers an empty page when nothing is in scope", async () => {
@@ -318,21 +338,22 @@ describe("GET /api/partner/v1/enrolments", () => {
     it("narrows by product in the database", async () => {
       const { body } = await get(`?product_id=${P_DONE}`);
       expect(body.data.map((record: { id: string }) => record.id)).toEqual([E2, E4]);
-      expect(participationsUrls()[0].searchParams.get("product_id")).toBe(`eq.${P_DONE}`);
+      expect(seatsUrls()[0].searchParams.get("product_id")).toBe(`eq.${P_DONE}`);
+      expect(waitlistUrls()[0].searchParams.get("product_id")).toBe(`eq.${P_DONE}`);
     });
 
     it("narrows by participant in the database", async () => {
       const { body } = await get(`?participant_id=${PARENT_B}`);
       expect(body.data.map((record: { id: string }) => record.id)).toEqual([E4]);
-      expect(participationsUrls()[0].searchParams.get("participant_id")).toBe(
-        `eq.${PARENT_B}`,
-      );
+      expect(seatsUrls()[0].searchParams.get("participant_id")).toBe(`eq.${PARENT_B}`);
+      expect(waitlistUrls()[0].searchParams.get("participant_id")).toBe(`eq.${PARENT_B}`);
     });
 
     it("narrows by the parent holding the seat, the parent's own seats included", async () => {
       const { body } = await get(`?parent_id=${PARENT_B}`);
       expect(body.data.map((record: { id: string }) => record.id)).toEqual([E3, E4]);
-      expect(participationsUrls()[0].searchParams.get("customer_id")).toBe(`eq.${PARENT_B}`);
+      expect(seatsUrls()[0].searchParams.get("customer_id")).toBe(`eq.${PARENT_B}`);
+      expect(waitlistUrls()[0].searchParams.get("customer_id")).toBe(`eq.${PARENT_B}`);
     });
 
     it("matches an unknown product as nothing, not as an error", async () => {
@@ -344,19 +365,23 @@ describe("GET /api/partner/v1/enrolments", () => {
     it("status=active drops a held seat on a completed product", async () => {
       const { body } = await get("?status=active");
       expect(body.data.map((record: { id: string }) => record.id)).toEqual([E1]);
-      expect(participationsUrls()[0].searchParams.get("status")).toBe("in.(active)");
+      // Only a seat can report active: the waitlist is not read.
+      expect(seatsUrls()).toHaveLength(1);
+      expect(waitlistUrls()).toEqual([]);
     });
 
     it("status=completed includes a held seat on a completed product", async () => {
       const { body } = await get("?status=completed");
       expect(body.data.map((record: { id: string }) => record.id)).toEqual([E2, E4]);
-      expect(participationsUrls()[0].searchParams.get("status")).toBe("in.(active)");
+      expect(seatsUrls()).toHaveLength(1);
+      expect(waitlistUrls()).toEqual([]);
     });
 
-    it("status=waitlisted reads only waitlisted seats", async () => {
+    it("status=waitlisted reads only the waitlist", async () => {
       const { body } = await get("?status=waitlisted");
       expect(body.data.map((record: { id: string }) => record.id)).toEqual([E3]);
-      expect(participationsUrls()[0].searchParams.get("status")).toBe("in.(waitlisted)");
+      expect(seatsUrls()).toEqual([]);
+      expect(waitlistUrls()).toHaveLength(1);
     });
   });
 
@@ -369,7 +394,10 @@ describe("GET /api/partner/v1/enrolments", () => {
       const second = await get(`?limit=2&cursor=${first.body.next_cursor}`);
       expect(second.body.data.map((record: { id: string }) => record.id)).toEqual([E3, E4]);
       expect(second.body.next_cursor).toBeNull();
-      expect(participationsUrls().at(-1)?.searchParams.get("id")).toBe(`gt.${E2}`);
+      // Both tables are asked after the cursor, so the waitlist entry between
+      // two seats lands on the page it sorts into.
+      expect(seatsUrls().at(-1)?.searchParams.get("id")).toBe(`gt.${E2}`);
+      expect(waitlistUrls().at(-1)?.searchParams.get("id")).toBe(`gt.${E2}`);
     });
 
     it("keeps walking past seats the status filter drops", async () => {

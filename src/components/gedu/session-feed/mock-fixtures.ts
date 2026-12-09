@@ -2,13 +2,15 @@ import { formatInTimeZone, fromZonedTime, toZonedTime } from "date-fns-tz";
 import { fixtureNextSlotStart } from "@/components/preview/fixture-clock";
 import { NO_SESSION_STAFFING } from "@/lib/session-staffing";
 import type { AttendanceMark, SessionPhoto } from "@/components/session-feed";
-import { isExpectedOnEntry } from "./entry-state";
+import { sessionRegister } from "./entry-state";
 import type { GamerPhotoConsent } from "@/types";
 import type {
   AttendanceMarks,
   SessionEditor,
   SessionFeedEntry,
   SessionFeedGamer,
+  SessionFeedMembers,
+  SessionFeedPlacement,
 } from "./types";
 
 /**
@@ -78,8 +80,8 @@ export const SESSION_FEED_GAMER_IDS = {
 } as const;
 
 /**
- * When a founding member of the fixture group joined it: long before any
- * session a scene can date, so every session expects every one of them.
+ * When a founding member of the fixture group was placed in it: long before any
+ * session a scene can date, so every session's register holds every one of them.
  *
  * A fixed literal rather than something derived from `now`, for the same reason
  * the ids are literals — two renders of one scene have to be identical — and
@@ -100,15 +102,15 @@ const FOUNDING = new Date("2020-01-01T00:00:00.000Z");
  * split the product does not have.
  */
 export const SESSION_FEED_ROSTER: readonly SessionFeedGamer[] = [
-  { id: SESSION_FEED_GAMER_IDS.aino, firstName: "Aino", inGroupSince: FOUNDING },
-  { id: SESSION_FEED_GAMER_IDS.vaino, firstName: "Väinö", inGroupSince: FOUNDING },
-  { id: SESSION_FEED_GAMER_IDS.elias, firstName: "Elias", inGroupSince: FOUNDING },
-  { id: SESSION_FEED_GAMER_IDS.linnea, firstName: "Linnéa", inGroupSince: FOUNDING },
-  { id: SESSION_FEED_GAMER_IDS.oskar, firstName: "Oskar", inGroupSince: FOUNDING },
-  { id: SESSION_FEED_GAMER_IDS.siiri, firstName: "Siiri", inGroupSince: FOUNDING },
-  { id: SESSION_FEED_GAMER_IDS.emil, firstName: "Emil", inGroupSince: FOUNDING },
-  { id: SESSION_FEED_GAMER_IDS.hilda, firstName: "Hilda", inGroupSince: FOUNDING },
-  { id: SESSION_FEED_ADULT_ID, firstName: "Marja", inGroupSince: FOUNDING },
+  { id: SESSION_FEED_GAMER_IDS.aino, firstName: "Aino" },
+  { id: SESSION_FEED_GAMER_IDS.vaino, firstName: "Väinö" },
+  { id: SESSION_FEED_GAMER_IDS.elias, firstName: "Elias" },
+  { id: SESSION_FEED_GAMER_IDS.linnea, firstName: "Linnéa" },
+  { id: SESSION_FEED_GAMER_IDS.oskar, firstName: "Oskar" },
+  { id: SESSION_FEED_GAMER_IDS.siiri, firstName: "Siiri" },
+  { id: SESSION_FEED_GAMER_IDS.emil, firstName: "Emil" },
+  { id: SESSION_FEED_GAMER_IDS.hilda, firstName: "Hilda" },
+  { id: SESSION_FEED_ADULT_ID, firstName: "Marja" },
 ];
 
 /**
@@ -655,7 +657,8 @@ export interface SessionFeedFixture {
   clubName: string;
   /** The zone the club is scheduled in — the feed's `sourceTimeZone`. */
   timeZone: string;
-  roster: readonly SessionFeedGamer[];
+  /** The group's members now and its placement periods. */
+  members: SessionFeedMembers;
   entries: SessionFeedEntry[];
   /**
    * What a send should do, per past entry id — the spec's `sendOutcome`
@@ -715,7 +718,10 @@ export function buildSessionFeedFixture(
     futureCount: countLeadingFutureSpecs(specs),
   });
 
-  const roster = rosterWithLateJoiner(specs, starts, durationMs);
+  const members: SessionFeedMembers = {
+    roster: SESSION_FEED_ROSTER,
+    placements: placementsWithLateJoiner(specs, starts, durationMs),
+  };
 
   const sendOutcomes = new Map<string, SessionSendOutcome>();
   const entries = specs.map((spec, sessionsBack) => {
@@ -745,50 +751,63 @@ export function buildSessionFeedFixture(
     if (spec.kind === "past") {
       sendOutcomes.set(id, spec.sendOutcome ?? "sent");
     }
-    return toEntry(spec, { id, startsAt, endsAt }, roster);
+    return toEntry(
+      spec,
+      { id, startsAt, endsAt },
+      sessionRegister({ startsAt, endsAt }, members.placements),
+    );
   });
 
   return {
     clubName,
     timeZone: TIMEZONE,
-    roster,
+    members,
     entries,
     sendOutcomes,
   };
 }
 
 /**
- * The fixture roster with the late joiner's arrival dated against this run.
+ * The fixture group's placement periods — one open placement per member, every
+ * one founding but the late joiner's, which is dated against this run.
  *
  * Her instant has to come from the sessions rather than from a literal, because
  * a spec list decides where the past starts and a cadence decides how far apart
  * its sessions fall — so "two past sessions ago" is only knowable here. One
  * second after that session ended puts her unambiguously on the far side of its
- * boundary, which is what the register's inclusive end-instant comparison is
- * being shown against.
+ * end, which is what the register's overlap rule is being shown against.
  *
  * A run with no past sessions at all leaves her a founding member: there is no
  * finished session for her to have arrived after, and inventing an arrival in
- * the middle of the future block would date her join after sessions she is
+ * the middle of the future block would date her placement after sessions she is
  * plainly on the roster for.
  */
-function rosterWithLateJoiner(
+function placementsWithLateJoiner(
   specs: readonly EntrySpec[],
   starts: readonly Date[],
   durationMs: number,
-): readonly SessionFeedGamer[] {
+): readonly SessionFeedPlacement[] {
   const pastIndexes = specs.flatMap((spec, i) =>
     spec.kind === "future" || spec.kind === "holiday" ? [] : [i],
   );
-  if (pastIndexes.length === 0) return SESSION_FEED_ROSTER;
-  const index =
-    pastIndexes[Math.min(LATE_JOINER_PAST_SESSIONS_BACK, pastIndexes.length - 1)];
-  const joined = new Date(starts[index].getTime() + durationMs + 1000);
-  return SESSION_FEED_ROSTER.map((gamer) =>
-    gamer.id === SESSION_FEED_LATE_JOINER_ID
-      ? { ...gamer, inGroupSince: joined }
-      : gamer,
-  );
+  const joined =
+    pastIndexes.length === 0
+      ? FOUNDING
+      : new Date(
+          starts[
+            pastIndexes[
+              Math.min(LATE_JOINER_PAST_SESSIONS_BACK, pastIndexes.length - 1)
+            ]
+          ].getTime() +
+            durationMs +
+            1000,
+        );
+  return SESSION_FEED_ROSTER.map((gamer) => ({
+    participantId: gamer.id,
+    firstName: gamer.firstName,
+    startedAt: gamer.id === SESSION_FEED_LATE_JOINER_ID ? joined : FOUNDING,
+    endedAt: null,
+  }));
 }
 
 /**
@@ -970,7 +989,7 @@ function resolveReportDate(report: string | undefined, startsAt: Date): string |
 function toEntry(
   spec: Exclude<EntrySpec, { kind: "holiday" }>,
   base: { id: string; startsAt: Date; endsAt: Date },
-  roster: readonly SessionFeedGamer[],
+  register: readonly SessionFeedGamer[],
 ): SessionFeedEntry {
   const { id, startsAt, endsAt } = base;
   if (spec.kind !== "no_record" && spec.cancelled === true) {
@@ -1022,7 +1041,7 @@ function toEntry(
         report: resolveReportDate(spec.report, startsAt),
         staffNote: spec.staffNote ?? null,
         reportEmailedAt: emailedAtForSpec(spec, endsAt),
-        attendance: marksForSpec(spec, roster, endsAt),
+        attendance: marksForSpec(spec, register),
         images: spec.photos ?? [],
         lastEditedBy: spec.lastEditedBy ?? null,
       };
@@ -1063,19 +1082,17 @@ function emailedAtForSpec(
  * cover the whole roster, and a spec with none of them is a session nobody has
  * touched — an empty map, not a roster of invented absences.
  *
- * **The whole-roster shorthands cover the members this session EXPECTED**, off
- * the same predicate the register reads, so a fully-marked old session carries
- * no mark for somebody who had not joined yet. A fixture that marked her would
- * be asserting she was in a room she was not in — and it would leave a stored
- * mark on a session that does not draw her, which is a real state but not the
- * one these scenes are for.
+ * **The whole-roster shorthands cover the session's register**, so a
+ * fully-marked old session carries no mark for somebody who had not been placed
+ * yet. A fixture that marked her would be asserting she was in a room she was
+ * not in — and it would leave a stored mark on a session that does not draw
+ * her, which is a real state but not the one these scenes are for.
  * A `partial` still names ids outright and is left alone, which is what lets a
- * spec deliberately stage a mark for a member outside the expected set.
+ * spec deliberately stage a mark for somebody off the register.
  */
 function marksForSpec(
   spec: Extract<EntrySpec, { kind: "past" }>,
-  roster: readonly SessionFeedGamer[],
-  endsAt: Date,
+  register: readonly SessionFeedGamer[],
 ): AttendanceMarks {
   if (spec.partial !== undefined) {
     const marks: Record<string, AttendanceMark> = {};
@@ -1086,8 +1103,8 @@ function marksForSpec(
   if (spec.absent === undefined && spec.allPresent !== true) return {};
   const absent = new Set(spec.absent ?? []);
   return Object.fromEntries(
-    roster
-      .filter((g) => isExpectedOnEntry({ endsAt }, g))
-      .map((g) => [g.id, absent.has(g.id) ? "absent" : "present"] as const),
+    register.map(
+      (g) => [g.id, absent.has(g.id) ? "absent" : "present"] as const,
+    ),
   );
 }

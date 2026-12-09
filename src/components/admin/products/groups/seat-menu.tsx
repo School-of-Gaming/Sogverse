@@ -9,7 +9,7 @@ import type { SeatMenuAction, SeatMenuItem } from "./panel-rules";
 
 /**
  * What the panel tells every chip about its seat's menu: the rows for one
- * participation, and where a pressed row goes.
+ * chip — a seat or a waitlist entry — and where a pressed row goes.
  *
  * A context rather than props, because the chips are drawn by three cards —
  * the groups, the inbox and the waitlist — none of which has any business with
@@ -19,9 +19,9 @@ import type { SeatMenuAction, SeatMenuItem } from "./panel-rules";
  */
 export interface SeatMenuContextValue {
   /** The seat's rows, or null for a chip the panel offers no menu on. */
-  itemsFor: (participationId: string) => readonly SeatMenuItem[] | null;
+  itemsFor: (chipId: string) => readonly SeatMenuItem[] | null;
   onSelect: (
-    participationId: string,
+    chipId: string,
     firstName: string,
     action: SeatMenuAction,
   ) => void;

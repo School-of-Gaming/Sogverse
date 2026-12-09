@@ -3,27 +3,33 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/database.types";
 import { createAdminTestClient, createAuthenticatedClient } from "./helpers";
 import { TEST_IDS, TEST_CREDENTIALS } from "./constants";
-import { createTestProduct, deleteTestProducts, insertPaidBooking, eraseParticipations } from "./product-helpers";
 import {
-  createBookingRpcResult,
-  demoteToWaitlistRpcResult,
-  joinWaitlistRpcResult,
-  promoteFromWaitlistRpcResult,
-  waitlistPositionResult,
-} from "@/services/participations/participations.contracts";
+  createTestProduct,
+  deleteTestProducts,
+  eraseEnrollments,
+  insertPaidBooking,
+  seatFixture,
+} from "./product-helpers";
+import { waitlistPositionResult } from "@/services/enrollments/enrollments.contracts";
 import { productGroupsSnapshot } from "@/services/groups/groups.contracts";
+import {
+  bookedSeat,
+  demoted as demotedAnswer,
+  joinedLine,
+  promoted as promotedAnswer,
+} from "./seat-rpc-results";
 
 /**
  * Admin waitlist read + promote/demote, and the self-position RPC. Covers:
  *  - get_product_groups_with_details surfaces the waitlist in derived order
  *    (waitlisted_at, id), parsed through the productGroupsSnapshot contract,
- *    carrying both per-participation money flags the admin panel decides a
- *    drag from: has_live_subscription (a real read on the waitlist branch,
- *    status-filtered) and has_payment_marker.
- *  - promote_from_waitlist seats a waitlisted gamer (capacity override, group
- *    placement, noop on a non-waitlisted row).
- *  - demote_to_waitlist sends an active gamer to the back of the waitlist, and
- *    refuses a participation carrying a live Stripe subscription — on any
+ *    carrying the money flags the admin panel decides a drag from:
+ *    has_live_subscription on a seat, status-filtered, and has_payment_marker.
+ *  - promote_from_waitlist deletes the entry and starts a seat in the
+ *    participant's enrollment (capacity override, group placement, the
+ *    entry's booking carried, noop once the entry has gone).
+ *  - demote_to_waitlist ends a seat and files an entry at the back of the
+ *    waitlist, and refuses a seat carrying a live Stripe subscription — on any
  *    product type (the refusal keys on the subscription itself, not on the
  *    product type standing in for it). "Live" means status is anything
  *    but `cancelled`: past_due still refuses, a dunning-dead row does
@@ -88,10 +94,13 @@ describe("waitlist — admin read + promote/demote + self position", () => {
   });
 
   afterEach(async () => {
-    // Deleting the participations takes any family_subscriptions rows with them
-    // (participation_id is ON DELETE CASCADE), which is what the subscribed-
-    // demote test below relies on for cleanup.
-    await eraseParticipations(admin, (q) =>
+    // Erasing the enrollments takes their seats' family_subscriptions rows
+    // with them, which is what the subscribed-demote tests below rely on.
+    await admin
+      .from("waitlist_entries")
+      .delete()
+      .in("product_id", [PRODUCT_MUNI, PRODUCT_FREE_CLUB]);
+    await eraseEnrollments(admin, (q) =>
       q.in("product_id", [PRODUCT_MUNI, PRODUCT_FREE_CLUB]),
     );
     await admin.from("product_groups").delete().eq("product_id", PRODUCT_MUNI);
@@ -102,7 +111,7 @@ describe("waitlist — admin read + promote/demote + self position", () => {
   });
 
   /**
-   * Adds a gamer to the waitlist; returns the participation id.
+   * Adds a gamer to the waitlist; returns the entry's id.
    *
    * Goes through the guarded wrapper rather than the engine: service_role holds
    * no EXECUTE on join_waitlist, so the admin client cannot
@@ -115,10 +124,10 @@ describe("waitlist — admin read + promote/demote + self position", () => {
       p_participant_id: gamerId,
     });
     expect(res.error).toBeNull();
-    return joinWaitlistRpcResult.parse(res.data).participation_id;
+    return joinedLine.parse(res.data).waitlist_entry_id;
   }
 
-  /** Registers a gamer as an active (external) participation; returns its id. */
+  /** Registers a gamer on an (external) seat; returns the seat id. */
   async function registerActive(gamerId: string): Promise<string> {
     const res = await admin.rpc("create_booking", {
       p_product_id: PRODUCT_MUNI,
@@ -128,9 +137,40 @@ describe("waitlist — admin read + promote/demote + self position", () => {
       p_currency: "eur",
     });
     expect(res.error).toBeNull();
-    const parsed = createBookingRpcResult.parse(res.data);
+    const parsed = bookedSeat.parse(res.data);
     if (parsed.kind !== "external_active") throw new Error(parsed.kind);
-    return parsed.participation_id;
+    return parsed.seat_id;
+  }
+
+  async function subscribe(seatId: string, subId: string, status: string) {
+    const { error } = await admin.from("family_subscriptions").insert({
+      seat_id: seatId,
+      customer_id: TEST_IDS.CUSTOMER,
+      stripe_subscription_id: subId,
+      stripe_customer_id: `cus_${subId}`,
+      currency: "eur",
+      status,
+    });
+    expect(error).toBeNull();
+  }
+
+  async function seatRow(seatId: string) {
+    const { data } = await admin
+      .from("seats")
+      .select("enrollment_id, booking_id, ended_at, end_cause, ended_by, start_cause, started_by")
+      .eq("id", seatId)
+      .single();
+    return data!;
+  }
+
+  async function entryOf(gamerId: string, productId = PRODUCT_MUNI) {
+    const { data } = await admin
+      .from("waitlist_entries")
+      .select("id, booking_id, waitlisted_at")
+      .eq("product_id", productId)
+      .eq("participant_id", gamerId)
+      .maybeSingle();
+    return data;
   }
 
   it("get_product_groups_with_details returns the waitlist in derived order", async () => {
@@ -149,54 +189,31 @@ describe("waitlist — admin read + promote/demote + self position", () => {
       TEST_IDS.GAMER,
       TEST_IDS.GAMER_2,
     ]);
-    // Waitlisted rows never carry a seat, so none leak into the active lists.
+    // Waitlist entries never carry a seat, so none leak into the active lists.
     expect(snapshot.unassigned).toHaveLength(0);
-    expect(snapshot.waitlist.every((p) => p.status === "waitlisted")).toBe(true);
-    // False because neither row has a subscription behind it — not because the
-    // branch says so. The waitlist branch is a real read like the
-    // other two; the test below is the one that proves it can answer true.
-    expect(snapshot.waitlist.every((p) => !p.has_live_subscription)).toBe(true);
   });
 
-  it("get_product_groups_with_details flags which active participations carry a live subscription", async () => {
+  it("get_product_groups_with_details flags which seats carry a live subscription", async () => {
     // The field exists so the panel's demote dialog can fire from the drag
-    // handler without asking the database once per chip. Two active members on
-    // one product, one of them subscribed: the flag has to separate them.
-    const { data: seeded } = await admin
-      .from("participations")
-      .insert([
-        {
-          product_id: PRODUCT_FREE_CLUB,
-          participant_id: TEST_IDS.GAMER,
-          customer_id: TEST_IDS.CUSTOMER,
-          status: "active",
-        },
-        {
-          product_id: PRODUCT_FREE_CLUB,
-          participant_id: TEST_IDS.GAMER_2,
-          customer_id: TEST_IDS.CUSTOMER,
-          status: "active",
-        },
-      ])
-      .select("id, participant_id");
-
-    const subscribed = seeded!.find((r) => r.participant_id === TEST_IDS.GAMER)!;
-    await admin.from("family_subscriptions").insert({
-      participation_id: subscribed.id,
-      customer_id: TEST_IDS.CUSTOMER,
-      stripe_subscription_id: "sub_snapshot_flag_test",
-      stripe_customer_id: "cus_snapshot_flag_test",
-      currency: "eur",
-      status: "active",
+    // handler without asking the database once per chip. Two members on one
+    // product, one of them subscribed: the flag has to separate them.
+    const subscribed = await seatFixture(admin, {
+      productId: PRODUCT_FREE_CLUB,
+      participantId: TEST_IDS.GAMER,
+      customerId: TEST_IDS.CUSTOMER,
     });
+    await seatFixture(admin, {
+      productId: PRODUCT_FREE_CLUB,
+      participantId: TEST_IDS.GAMER_2,
+      customerId: TEST_IDS.CUSTOMER,
+    });
+    await subscribe(subscribed.seatId, "sub_snapshot_flag_test", "active");
 
     const res = await adminUser.rpc("get_product_groups_with_details", {
       p_product_id: PRODUCT_FREE_CLUB,
     });
     expect(res.error).toBeNull();
 
-    // Parsed through the production contract, so the added field is verified
-    // against real Postgres output rather than assumed.
     const snapshot = productGroupsSnapshot.parse(res.data);
     const flags = Object.fromEntries(
       snapshot.unassigned.map((p) => [p.participant_id, p.has_live_subscription]),
@@ -205,20 +222,17 @@ describe("waitlist — admin read + promote/demote + self position", () => {
       [TEST_IDS.GAMER]: true,
       [TEST_IDS.GAMER_2]: false,
     });
-    // Neither seat went through Checkout — they were written straight into the
-    // table, the shape a free club's enrollment produces — so no money ever
-    // arrived for either and the payment marker is false on both.
+    // Neither seat went through Checkout, so no money ever arrived for either
+    // and the payment marker is false on both.
     expect(snapshot.unassigned.every((p) => !p.has_payment_marker)).toBe(true);
   });
 
-  it("get_product_groups_with_details flags which waitlisted rows money once arrived for", async () => {
-    // The promote dialog's condition, and the branch where it decides
-    // something. Both rows are waitlisted and otherwise identical; the marker
-    // is a booking in a paid shape, which demotion does NOT clear. So
-    // it is what separates a camper who genuinely paid and was later moved to
-    // the waitlist — who promotes back with a plain drag — from a family that
-    // only ever joined the queue, who gets the dialog. Keying the refusal on
-    // the product's billing alone would trap the former there forever.
+  it("get_product_groups_with_details flags which waitlist entries money once arrived for", async () => {
+    // The promote dialog's condition. Both entries are otherwise identical; the
+    // marker is a booking in a paid shape, which a demotion carries onto the
+    // entry it files. So it is what separates a camper who genuinely paid and
+    // was later moved to the waitlist — who promotes back with a plain drag —
+    // from a family that only ever joined the queue, who gets the dialog.
     const paid = await joinWaitlist(TEST_IDS.GAMER);
     await joinWaitlist(TEST_IDS.GAMER_2);
     const paidBooking = await insertPaidBooking(admin, {
@@ -228,7 +242,7 @@ describe("waitlist — admin read + promote/demote + self position", () => {
       checkoutSessionId: "cs_test_waitlist_marker",
     });
     await admin
-      .from("participations")
+      .from("waitlist_entries")
       .update({ booking_id: paidBooking })
       .eq("id", paid);
 
@@ -237,8 +251,6 @@ describe("waitlist — admin read + promote/demote + self position", () => {
     });
     expect(res.error).toBeNull();
 
-    // Parsed through the production contract, so the added field is verified
-    // against real Postgres output rather than assumed.
     const snapshot = productGroupsSnapshot.parse(res.data);
     const markers = Object.fromEntries(
       snapshot.waitlist.map((p) => [p.participant_id, p.has_payment_marker]),
@@ -249,61 +261,17 @@ describe("waitlist — admin read + promote/demote + self position", () => {
     });
   });
 
-  it("get_product_groups_with_details reads has_live_subscription on the WAITLIST branch too", async () => {
-    // A constant false here would rest on the reasoning that
-    // demote_to_waitlist refuses a subscribed row so the state cannot exist.
-    // It can: the products webhook inserts family_subscriptions after a Stripe
-    // round trip WITHOUT holding the product gate lock, so a demote landing in
-    // that window produces exactly this row — and the manual sub-adoption
-    // process writes one directly. The row is staged the same way here, and the
-    // snapshot has to report it rather than assert it away: a panel told the
-    // seat is free of money would happily let an admin act on it.
-    const queued = await joinWaitlist(TEST_IDS.GAMER);
-    const plain = await joinWaitlist(TEST_IDS.GAMER_2);
-    await admin.from("family_subscriptions").insert({
-      participation_id: queued,
-      customer_id: TEST_IDS.CUSTOMER,
-      stripe_subscription_id: "sub_waitlisted_live",
-      stripe_customer_id: "cus_waitlisted_live",
-      currency: "eur",
-      status: "active",
-    });
-
-    const res = await adminUser.rpc("get_product_groups_with_details", {
-      p_product_id: PRODUCT_MUNI,
-    });
-    expect(res.error).toBeNull();
-
-    const snapshot = productGroupsSnapshot.parse(res.data);
-    const flags = Object.fromEntries(
-      snapshot.waitlist.map((p) => [p.id, p.has_live_subscription]),
-    );
-    expect(flags).toEqual({ [queued]: true, [plain]: false });
-  });
-
   it("get_product_groups_with_details treats a cancelled subscription as not live", async () => {
-    // The other half of the status filter. A dunning-exhausted subscription
-    // (Stripe `unpaid`) is stored as `cancelled` and never fires
-    // subscription.deleted, so the row outlives anything Stripe will ever bill.
-    // Reporting it as live would make the seat unmovable and unremovable.
-    const { data: seeded } = await admin
-      .from("participations")
-      .insert({
-        product_id: PRODUCT_FREE_CLUB,
-        participant_id: TEST_IDS.GAMER,
-        customer_id: TEST_IDS.CUSTOMER,
-        status: "active",
-      })
-      .select("id")
-      .single();
-    await admin.from("family_subscriptions").insert({
-      participation_id: seeded!.id,
-      customer_id: TEST_IDS.CUSTOMER,
-      stripe_subscription_id: "sub_snapshot_dead",
-      stripe_customer_id: "cus_snapshot_dead",
-      currency: "eur",
-      status: "cancelled",
+    // A dunning-exhausted subscription (Stripe `unpaid`) is stored as
+    // `cancelled` and never fires subscription.deleted, so the row outlives
+    // anything Stripe will ever bill. Reporting it as live would make the seat
+    // unmovable and unremovable.
+    const { seatId } = await seatFixture(admin, {
+      productId: PRODUCT_FREE_CLUB,
+      participantId: TEST_IDS.GAMER,
+      customerId: TEST_IDS.CUSTOMER,
     });
+    await subscribe(seatId, "sub_snapshot_dead", "cancelled");
 
     const res = await adminUser.rpc("get_product_groups_with_details", {
       p_product_id: PRODUCT_FREE_CLUB,
@@ -319,22 +287,36 @@ describe("waitlist — admin read + promote/demote + self position", () => {
     // 1 seat, taken by GAMER. GAMER_2 waits.
     await registerActive(TEST_IDS.GAMER);
     const waiting = await joinWaitlist(TEST_IDS.GAMER_2);
+    const entry = await entryOf(TEST_IDS.GAMER_2);
 
     const res = await adminUser.rpc("promote_from_waitlist", {
-      p_participation_id: waiting,
+      p_waitlist_entry_id: waiting,
     });
     expect(res.error).toBeNull();
-    const parsed = promoteFromWaitlistRpcResult.parse(res.data);
-    expect(parsed.kind).toBe("promoted");
+    const promoted = promotedAnswer.parse(res.data);
+    expect(promoted).toMatchObject({
+      kind: "promoted",
+      product_id: PRODUCT_MUNI,
+      group_id: null,
+    });
 
-    const { data: row } = await admin
-      .from("participations")
-      .select("status, group_id, waitlisted_at")
-      .eq("id", waiting)
-      .single();
-    expect(row?.status).toBe("active");
-    expect(row?.group_id).toBeNull();
-    expect(row?.waitlisted_at).toBeNull();
+    // The entry left the line; the seat carries its booking and says who
+    // started it and why.
+    expect(await entryOf(TEST_IDS.GAMER_2)).toBeNull();
+    expect(await seatRow(promoted.seat_id)).toEqual({
+      enrollment_id: promoted.enrollment_id,
+      booking_id: entry!.booking_id,
+      ended_at: null,
+      end_cause: null,
+      ended_by: null,
+      start_cause: "promoted_from_waitlist",
+      started_by: TEST_IDS.ADMIN,
+    });
+    const { data: placements } = await admin
+      .from("seat_placements")
+      .select("id")
+      .eq("seat_id", promoted.seat_id);
+    expect(placements).toEqual([]);
 
     // Override is real: active_count now exceeds the 1-seat cap.
     const { data: counts } = await admin
@@ -346,7 +328,7 @@ describe("waitlist — admin read + promote/demote + self position", () => {
     expect(counts?.waitlist_count).toBe(0);
   });
 
-  it("promote_from_waitlist places the gamer into the given group", async () => {
+  it("promote_from_waitlist places the gamer into the given group from the seat's first instant", async () => {
     const { data: group } = await admin
       .from("product_groups")
       .insert({ product_id: PRODUCT_MUNI, name: "Group A" })
@@ -355,22 +337,36 @@ describe("waitlist — admin read + promote/demote + self position", () => {
     const waiting = await joinWaitlist(TEST_IDS.GAMER);
 
     const res = await adminUser.rpc("promote_from_waitlist", {
-      p_participation_id: waiting,
+      p_waitlist_entry_id: waiting,
       p_group_id: group!.id,
     });
-    expect(promoteFromWaitlistRpcResult.parse(res.data).kind).toBe("promoted");
+    expect(res.error).toBeNull();
+    const promoted = promotedAnswer.parse(res.data);
+    expect(promoted.group_id).toBe(group!.id);
 
-    const { data: row } = await admin
-      .from("participations")
-      .select("status, group_id")
-      .eq("id", waiting)
+    const { data: seat } = await admin
+      .from("seats")
+      .select("started_at")
+      .eq("id", promoted.seat_id)
       .single();
-    expect(row?.status).toBe("active");
-    expect(row?.group_id).toBe(group!.id);
+    const { data: placement } = await admin
+      .from("seat_placements")
+      .select("group_id, started_at, start_cause, started_by, ended_at")
+      .eq("seat_id", promoted.seat_id)
+      .single();
+    expect(placement).toMatchObject({
+      group_id: group!.id,
+      start_cause: "with_seat",
+      started_by: TEST_IDS.ADMIN,
+      ended_at: null,
+    });
+    expect(new Date(placement!.started_at).getTime()).toBe(
+      new Date(seat!.started_at).getTime(),
+    );
   });
 
   it("promote_from_waitlist cannot seat the gamer in another product's group", async () => {
-    // Refused by trg_validate_participations_group on the promotion's own
+    // Refused by the placement's composite foreign key on the promotion's own
     // write, which rolls the whole promotion back.
     const { data: foreign } = await admin
       .from("product_groups")
@@ -381,162 +377,149 @@ describe("waitlist — admin read + promote/demote + self position", () => {
 
     try {
       const res = await adminUser.rpc("promote_from_waitlist", {
-        p_participation_id: waiting,
+        p_waitlist_entry_id: waiting,
         p_group_id: foreign!.id,
       });
-      expect(res.error?.code).toBe("23514");
-      expect(res.error?.message).toMatch(/belongs to a different product/);
+      expect(res.error?.code).toBe("23503");
 
-      const { data: row } = await admin
-        .from("participations")
-        .select("status, group_id")
-        .eq("id", waiting)
-        .single();
-      expect(row?.status).toBe("waitlisted");
-      expect(row?.group_id).toBeNull();
+      // Nothing moved: the entry is still in line and no seat started.
+      expect((await entryOf(TEST_IDS.GAMER))?.id).toBe(waiting);
+      const { data: seats } = await admin
+        .from("seats")
+        .select("id")
+        .eq("product_id", PRODUCT_MUNI)
+        .eq("participant_id", TEST_IDS.GAMER);
+      expect(seats).toEqual([]);
     } finally {
       await admin.from("product_groups").delete().eq("id", foreign!.id);
     }
   });
 
-  it("promote_from_waitlist is a noop on a row that isn't waitlisted", async () => {
-    const active = await registerActive(TEST_IDS.GAMER);
+  it("promote_from_waitlist refuses an id that is no waitlist entry, a seat's included", async () => {
+    const seatId = await registerActive(TEST_IDS.GAMER);
 
     const res = await adminUser.rpc("promote_from_waitlist", {
-      p_participation_id: active,
+      p_waitlist_entry_id: seatId,
     });
-    const parsed = promoteFromWaitlistRpcResult.parse(res.data);
-    expect(parsed.kind).toBe("noop");
+    expect(res.error?.code).toBe("P0002");
   });
 
-  it("demote_to_waitlist sends an active gamer to the back of the waitlist", async () => {
-    // GAMER already waiting (front of the line); GAMER_2 active.
-    const front = await joinWaitlist(TEST_IDS.GAMER);
-    const active = await registerActive(TEST_IDS.GAMER_2);
+  it("demote_to_waitlist ends the seat and files an entry at the back of the waitlist", async () => {
+    // GAMER already waiting (front of the line); GAMER_2 seated, in a group.
+    await joinWaitlist(TEST_IDS.GAMER);
+    const { data: group } = await admin
+      .from("product_groups")
+      .insert({ product_id: PRODUCT_MUNI, name: "Group D" })
+      .select("id")
+      .single();
+    const seatId = await registerActive(TEST_IDS.GAMER_2);
+    // A single group on a no-charge product: the booking placed the seat.
+    // The group was added before the booking, so it is the only one.
+    const { data: placedBefore } = await admin
+      .from("seat_placements")
+      .select("group_id")
+      .eq("seat_id", seatId)
+      .single();
+    expect(placedBefore?.group_id).toBe(group!.id);
 
-    const res = await adminUser.rpc("demote_to_waitlist", {
-      p_participation_id: active,
-    });
+    const res = await adminUser.rpc("demote_to_waitlist", { p_seat_id: seatId });
     expect(res.error).toBeNull();
-    expect(demoteToWaitlistRpcResult.parse(res.data).kind).toBe("demoted");
+    const demoted = demotedAnswer.parse(res.data);
+    expect(demoted).toMatchObject({
+      kind: "demoted",
+      seat_id: seatId,
+      product_id: PRODUCT_MUNI,
+    });
 
-    const { data: rows } = await admin
-      .from("participations")
-      .select("id, status, group_id, waitlisted_at")
-      .eq("product_id", PRODUCT_MUNI);
-    const demoted = rows?.find((r) => r.id === active);
-    const frontRow = rows?.find((r) => r.id === front);
-    expect(demoted?.status).toBe("waitlisted");
-    expect(demoted?.group_id).toBeNull();
-    // Back of the line: stamped after the gamer already waiting.
-    expect(
-      new Date(demoted!.waitlisted_at!).getTime(),
-    ).toBeGreaterThan(new Date(frontRow!.waitlisted_at!).getTime());
+    const seat = await seatRow(seatId);
+    expect(seat).toMatchObject({ end_cause: "demoted_to_waitlist", ended_by: TEST_IDS.ADMIN });
+    expect(seat.ended_at).not.toBeNull();
+    const { data: placement } = await admin
+      .from("seat_placements")
+      .select("ended_at, end_cause, ended_by")
+      .eq("seat_id", seatId)
+      .single();
+    expect(placement).toMatchObject({ end_cause: "seat_ended", ended_by: TEST_IDS.ADMIN });
+    expect(new Date(placement!.ended_at!).getTime()).toBe(new Date(seat.ended_at!).getTime());
+
+    // The entry carries the seat's booking and stands behind the gamer already
+    // waiting.
+    const front = await entryOf(TEST_IDS.GAMER);
+    const back = await entryOf(TEST_IDS.GAMER_2);
+    expect(back?.id).toBe(demoted.waitlist_entry_id);
+    expect(back?.booking_id).toBe(seat.booking_id);
+    expect(new Date(back!.waitlisted_at).getTime()).toBeGreaterThan(
+      new Date(front!.waitlisted_at).getTime(),
+    );
+
+    // A second press on the same chip is answered without an error.
+    const again = await adminUser.rpc("demote_to_waitlist", { p_seat_id: seatId });
+    expect(again.error).toBeNull();
+    expect(again.data).toEqual({ kind: "noop" });
   });
 
-  it("demote_to_waitlist refuses a participation with a live Stripe subscription, whatever the product type", async () => {
-    // Joining a waitlist never creates a subscription, so demoting an
-    // already-active member is the only way to produce a waitlisted row with a
-    // live Stripe subscription behind it. A parent could then delete that row
-    // via leave_my_waitlist_spot, cascading family_subscriptions and leaving
-    // the subscription billing with nothing in the database to cancel it.
+  it("demote_to_waitlist refuses a seat that ended some other way", async () => {
+    const seatId = await registerActive(TEST_IDS.GAMER);
+    await admin.rpc("end_seat", { p_seat_id: seatId, p_cause: "admin_removed" });
+
+    const res = await adminUser.rpc("demote_to_waitlist", { p_seat_id: seatId });
+    expect(res.error?.code).toBe("23514");
+    expect(await entryOf(TEST_IDS.GAMER)).toBeNull();
+  });
+
+  it("demote_to_waitlist refuses a seat with a live Stripe subscription, whatever the product type", async () => {
+    // Ending the seat ends its subscription row while Stripe would go on
+    // billing a family who is only waiting.
     //
     // Deliberately staged on the MUNI product: a refusal keyed on product
     // type would let a subscription attached to anything else walk
     // straight through. The refusal keys on the subscription itself, so
     // the type here is exactly the one a type rule would wave past.
-    const active = await registerActive(TEST_IDS.GAMER);
-    await admin.from("family_subscriptions").insert({
-      participation_id: active,
-      customer_id: TEST_IDS.CUSTOMER,
-      stripe_subscription_id: "sub_demote_refusal_test",
-      stripe_customer_id: "cus_demote_refusal_test",
-      currency: "eur",
-      status: "active",
-    });
+    const seatId = await registerActive(TEST_IDS.GAMER);
+    await subscribe(seatId, "sub_demote_refusal_test", "active");
 
-    const res = await adminUser.rpc("demote_to_waitlist", {
-      p_participation_id: active,
-    });
+    const res = await adminUser.rpc("demote_to_waitlist", { p_seat_id: seatId });
 
-    // The same errcode admin_remove_participation raises for the same
-    // condition, so one refusal maps to one message wherever it is reached.
+    // The same errcode admin_remove_seat raises for the same condition, so one
+    // refusal maps to one message wherever it is reached.
     expect(res.error?.code).toBe("55000");
     // Refused, not partially applied — the member keeps the seat they pay for.
-    const { data: row } = await admin
-      .from("participations")
-      .select("status, waitlisted_at")
-      .eq("id", active)
-      .single();
-    expect(row?.status).toBe("active");
-    expect(row?.waitlisted_at).toBeNull();
+    expect((await seatRow(seatId)).ended_at).toBeNull();
+    expect(await entryOf(TEST_IDS.GAMER)).toBeNull();
   });
 
   it("demote_to_waitlist still refuses a past_due subscription — dunning is not death", async () => {
-    // The refusal is "not cancelled", and past_due is the value
-    // most likely to be mistaken for dead. It is not: Stripe is still retrying,
-    // the subscription can recover on the next attempt, and demoting it would
-    // put a billable subscription on a row the parent can delete outright.
-    const active = await registerActive(TEST_IDS.GAMER);
-    await admin.from("family_subscriptions").insert({
-      participation_id: active,
-      customer_id: TEST_IDS.CUSTOMER,
-      stripe_subscription_id: "sub_demote_past_due",
-      stripe_customer_id: "cus_demote_past_due",
-      currency: "eur",
-      status: "past_due",
-    });
+    // The refusal is "not cancelled", and past_due is the value most likely
+    // to be mistaken for dead. It is not: Stripe is still retrying, and the
+    // subscription can recover on the next attempt.
+    const seatId = await registerActive(TEST_IDS.GAMER);
+    await subscribe(seatId, "sub_demote_past_due", "past_due");
 
-    const res = await adminUser.rpc("demote_to_waitlist", {
-      p_participation_id: active,
-    });
+    const res = await adminUser.rpc("demote_to_waitlist", { p_seat_id: seatId });
 
     expect(res.error?.code).toBe("55000");
-    const { data: row } = await admin
-      .from("participations")
-      .select("status")
-      .eq("id", active)
-      .single();
-    expect(row?.status).toBe("active");
+    expect((await seatRow(seatId)).ended_at).toBeNull();
   });
 
-  it("demote_to_waitlist allows a participation whose subscription is cancelled", async () => {
-    // The bug the status test avoids. The webhook UPDATES status in place rather
-    // than deleting the row, and a subscription Stripe gave up dunning
-    // (`unpaid`) lands as `cancelled` without ever firing subscription.deleted.
-    // A plain row-existence test would let that dead row refuse the demote
-    // forever, so the seat could never be freed for anybody else.
-    const active = await registerActive(TEST_IDS.GAMER);
-    await admin.from("family_subscriptions").insert({
-      participation_id: active,
-      customer_id: TEST_IDS.CUSTOMER,
-      stripe_subscription_id: "sub_demote_dead",
-      stripe_customer_id: "cus_demote_dead",
-      currency: "eur",
-      status: "cancelled",
-    });
+  it("demote_to_waitlist allows a seat whose subscription is cancelled", async () => {
+    // The webhook UPDATES status in place rather than deleting the row, and a
+    // subscription Stripe gave up dunning (`unpaid`) lands as `cancelled`
+    // without ever firing subscription.deleted. A plain row-existence test
+    // would let that dead row refuse the demote forever.
+    const seatId = await registerActive(TEST_IDS.GAMER);
+    await subscribe(seatId, "sub_demote_dead", "cancelled");
 
-    const res = await adminUser.rpc("demote_to_waitlist", {
-      p_participation_id: active,
-    });
+    const res = await adminUser.rpc("demote_to_waitlist", { p_seat_id: seatId });
     expect(res.error).toBeNull();
-    expect(demoteToWaitlistRpcResult.parse(res.data).kind).toBe("demoted");
+    expect(demotedAnswer.parse(res.data).kind).toBe("demoted");
 
-    const { data: row } = await admin
-      .from("participations")
-      .select("status, group_id, waitlisted_at")
-      .eq("id", active)
-      .single();
-    expect(row?.status).toBe("waitlisted");
-    expect(row?.group_id).toBeNull();
-    expect(row?.waitlisted_at).not.toBeNull();
+    expect((await seatRow(seatId)).end_cause).toBe("demoted_to_waitlist");
+    expect(await entryOf(TEST_IDS.GAMER)).not.toBeNull();
   });
 
-  it("demote_to_waitlist demotes a free-club member, which the old type rule refused", async () => {
+  it("demote_to_waitlist demotes a free-club member, which a product-type rule would refuse", async () => {
     // A free club enrolls through create_booking's free branch, exactly
-    // as a free event does — instant active row, no Stripe, so no subscription
-    // to orphan. A product-type rule would refuse this purely for being a
-    // consumer club; there is nothing here to protect and the drag goes through.
+    // as a free event does — no Stripe, so no subscription to leave billing.
     const enrolled = await admin.rpc("create_booking", {
       p_product_id: PRODUCT_FREE_CLUB,
       p_participant_id: TEST_IDS.GAMER,
@@ -545,39 +528,88 @@ describe("waitlist — admin read + promote/demote + self position", () => {
       p_currency: "eur",
     });
     expect(enrolled.error).toBeNull();
-    const parsed = createBookingRpcResult.parse(enrolled.data);
+    const parsed = bookedSeat.parse(enrolled.data);
     if (parsed.kind !== "free_active") throw new Error(parsed.kind);
 
-    const res = await adminUser.rpc("demote_to_waitlist", {
-      p_participation_id: parsed.participation_id,
-    });
+    const res = await adminUser.rpc("demote_to_waitlist", { p_seat_id: parsed.seat_id });
     expect(res.error).toBeNull();
-    expect(demoteToWaitlistRpcResult.parse(res.data).kind).toBe("demoted");
+    expect(demotedAnswer.parse(res.data).kind).toBe("demoted");
 
-    const { data: row } = await admin
-      .from("participations")
-      .select("status, group_id, waitlisted_at")
-      .eq("id", parsed.participation_id)
-      .single();
-    expect(row?.status).toBe("waitlisted");
-    expect(row?.group_id).toBeNull();
-    expect(row?.waitlisted_at).not.toBeNull();
+    expect((await seatRow(parsed.seat_id)).end_cause).toBe("demoted_to_waitlist");
+    expect(await entryOf(TEST_IDS.GAMER, PRODUCT_FREE_CLUB)).not.toBeNull();
+  });
+
+  it("a demote and a promote back leave one enrollment with two seats, the booking carried throughout", async () => {
+    const firstSeat = await registerActive(TEST_IDS.GAMER);
+    const first = await seatRow(firstSeat);
+
+    const demoted = demotedAnswer.parse(
+      (await adminUser.rpc("demote_to_waitlist", { p_seat_id: firstSeat })).data,
+    );
+    const promoted = promotedAnswer.parse(
+      (
+        await adminUser.rpc("promote_from_waitlist", {
+          p_waitlist_entry_id: demoted.waitlist_entry_id,
+        })
+      ).data,
+    );
+
+    expect(promoted.kind).toBe("promoted");
+    expect(promoted.seat_id).not.toBe(firstSeat);
+    expect(promoted.enrollment_id).toBe(first.enrollment_id);
+    expect(await entryOf(TEST_IDS.GAMER)).toBeNull();
+
+    const { data: seats } = await admin
+      .from("seats")
+      .select("id, booking_id, start_cause, end_cause, started_at, ended_at")
+      .eq("enrollment_id", first.enrollment_id)
+      .order("started_at");
+    expect(seats).toHaveLength(2);
+    expect(seats![0]).toMatchObject({
+      id: firstSeat,
+      start_cause: "booked",
+      end_cause: "demoted_to_waitlist",
+    });
+    expect(seats![1]).toMatchObject({
+      id: promoted.seat_id,
+      start_cause: "promoted_from_waitlist",
+      end_cause: null,
+      ended_at: null,
+    });
+    // The booking that confirmed the first seat rode on the entry and back.
+    expect(seats![1].booking_id).toBe(first.booking_id);
+    expect(new Date(seats![1].started_at).getTime()).toBeGreaterThanOrEqual(
+      new Date(seats![0].ended_at!).getTime(),
+    );
+
+    const { data: enrollments } = await admin
+      .from("enrollments")
+      .select("id")
+      .eq("product_id", PRODUCT_MUNI)
+      .eq("participant_id", TEST_IDS.GAMER);
+    expect(enrollments).toHaveLength(1);
+
+    // The booking still confirmed only the first seat, which has ended, so a
+    // redelivered confirmation finds nothing to put back.
+    const replay = await admin.rpc("confirm_booking", { p_booking_id: first.booking_id! });
+    expect(replay.error).toBeNull();
+    expect(replay.data).toMatchObject({ kind: "settled", seat_id: null, idempotent: true });
   });
 
   it("get_waitlist_position returns the owner's 1-based position, NULL for a non-owner", async () => {
     await joinWaitlist(TEST_IDS.GAMER);
     const second = await joinWaitlist(TEST_IDS.GAMER_2);
 
-    // The purchasing parent (CUSTOMER) owns both rows → sees position 2.
+    // The purchasing parent (CUSTOMER) owns both entries → sees position 2.
     const owned = await customer.rpc("get_waitlist_position", {
-      p_participation_id: second,
+      p_waitlist_entry_id: second,
     });
     expect(owned.error).toBeNull();
     expect(waitlistPositionResult.parse(owned.data)).toBe(2);
 
     // A different parent gets NULL — no leak of another family's queue.
     const foreign = await customer2.rpc("get_waitlist_position", {
-      p_participation_id: second,
+      p_waitlist_entry_id: second,
     });
     expect(foreign.error).toBeNull();
     expect(waitlistPositionResult.parse(foreign.data)).toBeNull();
@@ -587,23 +619,21 @@ describe("waitlist — admin read + promote/demote + self position", () => {
     const waiting = await joinWaitlist(TEST_IDS.GAMER);
 
     const promote = await customer.rpc("promote_from_waitlist", {
-      p_participation_id: waiting,
+      p_waitlist_entry_id: waiting,
     });
     expect(promote.error?.code).toBe("42501");
 
-    const active = await registerActive(TEST_IDS.GAMER_2);
-    const demote = await customer.rpc("demote_to_waitlist", {
-      p_participation_id: active,
-    });
+    const seatId = await registerActive(TEST_IDS.GAMER_2);
+    const demote = await customer.rpc("demote_to_waitlist", { p_seat_id: seatId });
     expect(demote.error?.code).toBe("42501");
   });
 
   /**
-   * The engine's grant posture. join_waitlist takes the
-   * customer id as a parameter, so any role that can execute it can enqueue a
-   * gamer on someone else's behalf; since Phase 3 no role can. The wrapper
-   * (join_product_waitlist) is SECURITY DEFINER and reaches the engine through
-   * ownership, so it keeps working — every joinWaitlist() call above proves it.
+   * The engine's grant posture. join_waitlist takes the customer id as a
+   * parameter, so any role that can execute it could enqueue a gamer on
+   * someone else's behalf; no role can. The wrapper (join_product_waitlist)
+   * is SECURITY DEFINER and reaches the engine through ownership, so it keeps
+   * working — every joinWaitlist() call above proves it.
    */
   describe("join_waitlist engine grants", () => {
     it("authenticated users cannot call join_waitlist directly", async () => {

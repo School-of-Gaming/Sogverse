@@ -6,17 +6,16 @@
 // signed out, or signed in as somebody else on a shared family device — so it
 // must be unforgeable (HMAC).
 //
-// BOUND TO THE OFFER, NOT JUST THE PARTICIPATION
+// BOUND TO THE OFFER, NOT JUST THE WAITLIST ENTRY
 //
-// The signed payload carries the participation id AND the exact
-// `participations.seat_offer_sent_at` the offer was stamped with, and the
-// responding RPC compares that instant against the one the row holds now. That
-// binding is what makes the token single-use, with no revocation table and no
-// cleanup job — every way an offer can end also moves or removes the stamp:
+// The signed payload carries the waitlist entry id AND the exact
+// `waitlist_entries.seat_offer_sent_at` the offer was stamped with, and the
+// responding RPC compares that instant against the one the entry holds now.
+// That binding is what makes the token single-use, with no revocation table and
+// no cleanup job — every way an offer can end also moves or removes the stamp:
 //
-//   - accept  → the row goes active and the offer columns are cleared, so
-//               `seat_offer_sent_at` is NULL and nothing matches
-//   - decline → the row is deleted outright
+//   - accept  → a seat starts and the entry is deleted, so nothing matches
+//   - decline → the entry is deleted outright
 //   - re-offer after expiry → a fresh stamp, so yesterday's link is stale
 //
 // A stale link is answered as "no longer valid" rather than as an error: it is
@@ -32,8 +31,8 @@
 // without a round trip. The RPC still checks for itself, because the in-app
 // path (a parent pressing Accept in My SOG) carries no token at all.
 //
-// Format: `${participationId}.${sentAtMs}.${hexHmac}`. The participation id is
-// a UUID (no dots) and `sentAtMs` is a base-10 integer, so splitting on "." is
+// Format: `${waitlistEntryId}.${sentAtMs}.${hexHmac}`. The entry id is a UUID
+// (no dots) and `sentAtMs` is a base-10 integer, so splitting on "." is
 // unambiguous. Nothing about the family or the product is in the token.
 //
 // SECRET: this reuses PIN_COOKIE_SECRET, the third flow to do so, for the
@@ -75,7 +74,7 @@ function constantTimeEqual(a: string, b: string): boolean {
 }
 
 async function offerSignature(
-  participationId: string,
+  waitlistEntryId: string,
   sentAtMs: number,
 ): Promise<string> {
   const encoder = new TextEncoder();
@@ -89,14 +88,14 @@ async function offerSignature(
   const signature = await crypto.subtle.sign(
     "HMAC",
     key,
-    encoder.encode(`seat-offer:${participationId}:${sentAtMs}`),
+    encoder.encode(`seat-offer:${waitlistEntryId}:${sentAtMs}`),
   );
   return toHex(signature);
 }
 
 /** What a token says, once its signature has been checked. */
 export interface SeatOfferTokenClaims {
-  participationId: string;
+  waitlistEntryId: string;
   /** The `seat_offer_sent_at` the offer was stamped with, as epoch ms. */
   sentAtMs: number;
 }
@@ -109,12 +108,12 @@ export interface SeatOfferTokenClaims {
  * a token signed over a value the row does not hold cannot ever be redeemed.
  */
 export async function createSeatOfferToken(
-  participationId: string,
+  waitlistEntryId: string,
   sentAt: Date,
 ): Promise<string> {
   const sentAtMs = sentAt.getTime();
-  const signature = await offerSignature(participationId, sentAtMs);
-  return `${participationId}.${sentAtMs}.${signature}`;
+  const signature = await offerSignature(waitlistEntryId, sentAtMs);
+  return `${waitlistEntryId}.${sentAtMs}.${signature}`;
 }
 
 /**
@@ -134,8 +133,8 @@ export async function readSeatOfferToken(
 
   const parts = token.split(".");
   if (parts.length !== 3) return null;
-  const [participationId, sentAtRaw, signature] = parts;
-  if (!participationId) return null;
+  const [waitlistEntryId, sentAtRaw, signature] = parts;
+  if (!waitlistEntryId) return null;
 
   const sentAtMs = Number(sentAtRaw);
   // `Number("")` is 0 and `Number(" 1 ")` is 1, so the round-trip back to a
@@ -145,10 +144,10 @@ export async function readSeatOfferToken(
     return null;
   }
 
-  const expected = await offerSignature(participationId, sentAtMs);
+  const expected = await offerSignature(waitlistEntryId, sentAtMs);
   if (!constantTimeEqual(signature, expected)) return null;
 
-  return { participationId, sentAtMs };
+  return { waitlistEntryId, sentAtMs };
 }
 
 /**

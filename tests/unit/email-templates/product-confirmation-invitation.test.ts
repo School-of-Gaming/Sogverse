@@ -28,7 +28,7 @@ import { VOICE_CONFIG } from "@/lib/constants/voice";
 /** Monday 4 January 2027, 10:00 in Helsinki (winter, so UTC+02:00). */
 const NOW = new Date("2027-01-04T08:00:00Z");
 
-const PARTICIPATION_ID = "3f9c2b7e-5d14-4a8e-9c61-0b2f7e8d4a15";
+const SEAT_ID = "3f9c2b7e-5d14-4a8e-9c61-0b2f7e8d4a15";
 /** The mail's own button, and the entry's `URL`: one link, because a seat's own
  *  page needs a group most seats do not have when this mail is composed. */
 const DASHBOARD_URL = `${SITE_ORIGIN}/parent`;
@@ -65,7 +65,7 @@ function withPlan({
 }
 
 const base: ProductFixture = {
-  participationId: PARTICIPATION_ID,
+  seatId: SEAT_ID,
   participantName: "Aino",
   isSelfSeat: false,
   productName: "Minecraft 101",
@@ -589,12 +589,12 @@ describe("the products that carry no invitation at all", () => {
 });
 
 describe("what the document says about itself", () => {
-  it("derives its identifier from the participation, so an update can land later", () => {
+  it("derives its identifier from the seat, so an update can land later", () => {
     const invitation = compose();
 
-    expect(invitation!.uid).toBe(`${PARTICIPATION_ID}@sogverse`);
+    expect(invitation!.uid).toBe(`${SEAT_ID}@sogverse`);
     expect(lineStartingWith(invitation!.ics, "UID")).toBe(
-      `UID:${PARTICIPATION_ID}@sogverse`,
+      `UID:${SEAT_ID}@sogverse`,
     );
     expect(invitation!.ics).toContain("SEQUENCE:0");
     expect(invitation!.ics).toContain("METHOD:REQUEST");

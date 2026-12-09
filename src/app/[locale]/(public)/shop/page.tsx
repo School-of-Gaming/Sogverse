@@ -4,9 +4,9 @@ import { localizedPageMetadata } from "@/lib/metadata/localized-page";
 import { createClient } from "@/lib/supabase/server";
 import { ProductsService } from "@/services/products/products.service";
 import {
-  ParticipationsService,
-  type ParticipationCounts,
-} from "@/services/participations/participations.service";
+  EnrollmentsService,
+  type SeatCounts,
+} from "@/services/enrollments/enrollments.service";
 import { ShopBrowse } from "@/components/public/products/shop-browse";
 import { ShopItemListJsonLd } from "@/components/public/products/shop-item-list-json-ld";
 import { SHOP_PRODUCT_TYPES } from "@/components/public/products/shop-categories";
@@ -43,16 +43,16 @@ export async function generateMetadata(): Promise<Metadata> {
  */
 async function getInitialShopData(): Promise<{
   products: ProductBrowseRow[];
-  counts: ParticipationCounts[];
+  counts: SeatCounts[];
 }> {
   try {
     const supabase = await createClient();
     const products = await new ProductsService(supabase).listVisibleByTypes(
       SHOP_PRODUCT_TYPES,
     );
-    const counts = await new ParticipationsService(
+    const counts = await new EnrollmentsService(
       supabase,
-    ).getParticipationCounts(products.map((p) => p.id));
+    ).getSeatCounts(products.map((p) => p.id));
     return { products, counts };
   } catch {
     return { products: [], counts: [] };

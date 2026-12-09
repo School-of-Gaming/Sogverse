@@ -3,8 +3,7 @@
 import { AlertTriangle, Check, Eye, Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { cn } from "@/lib/cn";
-import { isOwedCreationOnEntry } from "./entry-state";
-import type { ScheduledSessionFeedEntry, SessionFeedGamer } from "./types";
+import type { SessionFeedGamer } from "./types";
 
 /**
  * What the run's **final session** still owes in creations, itemized per member,
@@ -26,11 +25,15 @@ import type { ScheduledSessionFeedEntry, SessionFeedGamer } from "./types";
  * title-and-URL pair inline on the card.
  *
  * **It lists owed work only: the members the final session owes a creation
- * from**, on the one rule the completeness derivation uses — expected on the
- * session and marked present on its register (owner ruling, 2026-12-08). A
- * member marked absent, or not yet marked, is not on it: they made nothing at
- * this session. Creations for anybody else are still added through the
- * roster's button, which reaches the same dialog.
+ * from**, on the one rule the completeness derivation uses — on the session's
+ * register, marked present on it (owner ruling, 2026-12-08), and still in the
+ * group. A member marked absent, or not yet marked, is not on it: they made
+ * nothing at this session. A member placed into the group after the final
+ * session ended is on neither the register nor this block, so the same name is
+ * never absent from the register directly above and itemized as owing directly
+ * below it; one who has left since owes nothing, because a creation can be
+ * filed only for a member. Creations for anybody else are still added through
+ * the roster's button, which reaches the same dialog.
  *
  * **Every owed member gets a chip, not only the ones still missing**, for the
  * same reason the roster's button is on every row: an added creation is the
@@ -48,28 +51,23 @@ import type { ScheduledSessionFeedEntry, SessionFeedGamer } from "./types";
  * conditions, so a card owing nothing but its report is warning-toned over a
  * perfectly calm block.
  *
- * **An empty owed set renders nothing at all** — before anybody is marked
- * present, and on a final session nobody attended: there is nobody to owe, so
- * there is nothing to say and no space to hold for it.
+ * **An empty owed list renders nothing at all** — before anybody is marked
+ * present, on a final session nobody attended, and in a group formed entirely
+ * after its final session ran: there is nobody to owe, so there is nothing to
+ * say and no space to hold for it.
  */
 export function SessionCreationsBlock({
-  entry,
-  roster,
+  members,
   withCreations,
   owed,
   disabled = false,
   onOpenMember,
 }: {
   /**
-   * The session this block belongs to — the run's final one, read for its end
-   * instant and its stored marks, which decide who it owes a creation from.
+   * Who the final session owes a creation from — `creationsMembers`' list. The
+   * tally runs over this, never over the creations map.
    */
-  entry: ScheduledSessionFeedEntry;
-  /**
-   * The group's current roster — the tally runs over the members of it this
-   * session owes a creation from, never over the creations map.
-   */
-  roster: readonly SessionFeedGamer[];
+  members: readonly SessionFeedGamer[];
   /** Who already has at least one creation in this group. */
   withCreations: ReadonlySet<string>;
   /**
@@ -93,13 +91,9 @@ export function SessionCreationsBlock({
 }) {
   const t = useTranslations("gedu.sessionFeed");
 
-  // The members this final session owes a creation from — see the note above.
-  // Everything below counts and lists over this, never over the whole roster.
-  const owing = roster.filter((gamer) => isOwedCreationOnEntry(entry, gamer));
+  if (members.length === 0) return null;
 
-  if (owing.length === 0) return null;
-
-  const added = owing.filter((gamer) => withCreations.has(gamer.id)).length;
+  const added = members.filter((gamer) => withCreations.has(gamer.id)).length;
 
   return (
     <div
@@ -135,14 +129,14 @@ export function SessionCreationsBlock({
             owed ? "text-warning" : "text-muted-foreground",
           )}
         >
-          {t("creationsAddedCount", { added, total: owing.length })}
+          {t("creationsAddedCount", { added, total: members.length })}
         </span>
       </div>
 
       <p className="text-xs text-muted-foreground">{t("creationsHint")}</p>
 
       <ul className="flex flex-wrap gap-1.5">
-        {owing.map((gamer) => {
+        {members.map((gamer) => {
           const has = withCreations.has(gamer.id);
           return (
             <li key={gamer.id}>
@@ -191,6 +185,8 @@ export function SessionCreationsBlock({
  * other could only render a signal nobody can act on.
  */
 export interface SessionCreationsState {
+  /** Who the creations are owed for — see the block's own prop. */
+  members: readonly SessionFeedGamer[];
   /** Who already has at least one creation in this group. */
   withCreations: ReadonlySet<string>;
   /** Whether the missing ones are owed *now* — see the block's own prop. */

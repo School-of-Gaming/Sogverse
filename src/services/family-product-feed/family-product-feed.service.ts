@@ -9,7 +9,7 @@ import {
  *
  * One method, one RPC, no writes: nothing on a family product page is editable.
  * The function is SECURITY DEFINER and self-scoping — it resolves the
- * participation itself and answers only if the caller is that participation's
+ * enrollment itself and answers only if the caller is that enrollment's
  * participant (their own seat, on a for-parents product) or a parent linked to
  * them — so the authorization lives in one place rather than being re-derived
  * at every call site, and the underlying tables grant `authenticated` nothing
@@ -27,11 +27,11 @@ import {
  * day want to word differently (an unplaced seat is a *state of theirs*, not a
  * refusal, and the dashboard's card for it renders no link).
  *
- * - `not_yours` — the participation is neither this caller's own seat nor one
- *   of their children's, **or does not exist**.
+ * - `not_yours` — the enrollment is neither this caller's own nor one of their
+ *   children's, **or does not exist**.
  *   The two are deliberately indistinguishable: an error that separated them
  *   would answer "does this id exist" for any id anyone cared to try.
- * - `unplaced` — it is genuinely theirs, and it has no group yet. There is no
+ * - `unplaced` — it is genuinely theirs, and it was never placed in a group. There is no
  *   feed to build and no page behind it, which is why the dashboard's card
  *   renders no link for an unplaced seat.
  */
@@ -76,20 +76,20 @@ export class FamilyProductFeedService {
    * thrown; anything else is a genuine fault and propagates.
    */
   async getProductFeed(
-    participationId: string,
+    enrollmentId: string,
   ): Promise<FamilyProductFeedResult> {
     const { data, error } = await this.supabase.rpc(
       "get_my_family_product_feed",
-      { p_participation_id: participationId },
+      { p_enrollment_id: enrollmentId },
     );
 
     if (error) {
-      // `insufficient_privilege` — not the caller's participation, or no such
+      // `insufficient_privilege` — not the caller's enrollment, or no such
       // row. PostgREST answers 403.
       if (error.code === "42501") {
         return { status: "unavailable", reason: "not_yours" };
       }
-      // `no_data_found` — theirs, but not placed in a group yet. PostgREST
+      // `no_data_found` — theirs, but never placed in a group. PostgREST
       // answers 404.
       if (error.code === "P0002") {
         return { status: "unavailable", reason: "unplaced" };
@@ -98,5 +98,28 @@ export class FamilyProductFeedService {
     }
 
     return { status: "ok", feed: familyProductFeed.parse(data) };
+  }
+
+  /**
+   * The enrollment an id in a family page's URL means, or `null` when the
+   * caller may not read it.
+   *
+   * An enrollment id names itself; a seat id — what an older emailed link
+   * carries — names the enrollment it is a period of, which is what lets the
+   * route redirect such a link to the page. The refusal is the feed's own:
+   * an unknown id and another family's answer identically, so it is mapped to
+   * `null` rather than thrown, and anything else is a fault that propagates.
+   */
+  async resolveEnrollmentId(id: string): Promise<string | null> {
+    const { data, error } = await this.supabase.rpc("resolve_my_enrollment", {
+      p_id: id,
+    });
+
+    if (error) {
+      if (error.code === "42501") return null;
+      throw error;
+    }
+
+    return data;
   }
 }

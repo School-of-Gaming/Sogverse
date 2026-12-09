@@ -17,7 +17,7 @@ This is **not** a billing bug. The Stripe webhook finds subscription rows by
 subscription id, never by customer, so renewals, dunning, cancellation and seat
 teardown all work on the unbound customers. Money arrives and seats free up.
 What breaks without deliberate routing is **self-service management** — and the
-sharp edge is the payment-problem badge, which is rendered per participation:
+sharp edge is the payment-problem badge, which is rendered per seat:
 routed by parent it announces a failure on one child's club and then opens a
 page where that subscription isn't listed, so the parent updates a card that
 wasn't failing and the real one runs to involuntary cancellation.
@@ -38,9 +38,8 @@ subscriptions.
 
 The portal route takes an optional target and authorizes it:
 
-- **A participation** — "the subscription behind this club, for this child".
-  Sent by the payment-problem badge, which knows the enrolment but nothing about
-  Stripe. Resolves to that subscription's customer, and lands the parent
+- **A seat** — "the subscription behind this club, for this child". Sent by
+  the payment-problem badge, which knows the seat but nothing about Stripe. Resolves to that subscription's customer, and lands the parent
   directly on the payment-method-update flow (the badge only renders for a
   failing card, so the intent is already known).
 - **A Stripe customer** — sent by the billing card when it renders one button

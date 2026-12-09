@@ -12,7 +12,13 @@ import {
   uniqueSuffix,
 } from "./helpers";
 import { TEST_IDS, TEST_CREDENTIALS } from "./constants";
-import { createTestProduct, everyWeekday, deleteTestProducts } from "./product-helpers";
+import {
+  createTestProduct,
+  everyWeekday,
+  deleteTestProducts,
+  seatFixture,
+  waitlistEntryFixture,
+} from "./product-helpers";
 import { addCalendarDays, addCalendarMonths } from "@/lib/calendar-date";
 import {
   adminDashboardSnapshot,
@@ -442,35 +448,39 @@ describe("get_admin_dashboard", () => {
       endedAt: "2001-01-01T00:00:00Z",
     });
 
-    // --- participations -----------------------------------------------------
-    const participations = await admin.from("participations").insert([
-      // An active seat in no group at all.
-      {
-        product_id: P_UNASSIGNED,
-        group_id: null,
-        participant_id: TEST_IDS.GAMER,
-        customer_id: TEST_IDS.CUSTOMER,
-        status: "active",
-      },
-      // A group with a member and no educator assigned to it.
-      {
-        product_id: P_VOLUNTEER,
-        group_id: GROUP_NO_GEDU,
-        participant_id: TEST_IDS.GAMER_2,
-        customer_id: TEST_IDS.CUSTOMER,
-        status: "active",
-      },
-      // Somebody queueing on a product with both its seats free.
-      {
-        product_id: P_WAITLIST,
-        group_id: null,
-        participant_id: TEST_IDS.GAMER,
-        customer_id: TEST_IDS.CUSTOMER,
-        status: "waitlisted",
-        waitlisted_at: "2020-01-01T00:00:00Z",
-      },
-    ]);
-    expect(participations.error).toBeNull();
+    // --- seats and the waitlist ---------------------------------------------
+    // A live seat in no group at all.
+    await seatFixture(admin, {
+      productId: P_UNASSIGNED,
+      participantId: TEST_IDS.GAMER,
+      customerId: TEST_IDS.CUSTOMER,
+    });
+    // A group with a member and no educator assigned to it.
+    await seatFixture(admin, {
+      productId: P_VOLUNTEER,
+      groupId: GROUP_NO_GEDU,
+      participantId: TEST_IDS.GAMER_2,
+      customerId: TEST_IDS.CUSTOMER,
+    });
+    // A seat that ended in no group: history, which counts for nothing now.
+    const ended = await seatFixture(admin, {
+      productId: P_UNASSIGNED,
+      participantId: TEST_IDS.GAMER_2,
+      customerId: TEST_IDS.CUSTOMER,
+      startedAt: "2020-01-01T00:00:00Z",
+    });
+    const endedSeat = await admin
+      .from("seats")
+      .update({ ended_at: "2020-02-01T00:00:00Z", end_cause: "admin_removed" })
+      .eq("id", ended.seatId);
+    expect(endedSeat.error).toBeNull();
+    // Somebody queueing on a product with both its seats free.
+    await waitlistEntryFixture(admin, {
+      productId: P_WAITLIST,
+      participantId: TEST_IDS.GAMER,
+      customerId: TEST_IDS.CUSTOMER,
+      waitlistedAt: "2020-01-01T00:00:00Z",
+    });
 
     // --- the plan -----------------------------------------------------------
     const plannedGroups = await admin.from("product_groups").insert([

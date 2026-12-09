@@ -15,7 +15,11 @@ import {
   type SessionFeedCadence,
   type SessionSendOutcome,
 } from "@/components/gedu/session-feed/mock-fixtures";
-import type { SessionFeedEntry, SessionFeedGamer } from "@/components/gedu/session-feed";
+import type {
+  SessionFeedEntry,
+  SessionFeedMembers,
+  SessionFeedPlacement,
+} from "@/components/gedu/session-feed";
 import { platformForTopic } from "@/lib/products/topics";
 import { holidayEntryId, sessionEntryId } from "@/lib/session-occurrence";
 import {
@@ -143,8 +147,8 @@ export interface MemberFlairFixture {
 export interface GroupWorkspaceFixture {
   data: GeduAssignedProduct;
   entries: SessionFeedEntry[];
-  /** The attendance roster, keyed to the same ids as the group roster. */
-  feedRoster: readonly SessionFeedGamer[];
+  /** The feed's members and placement periods, keyed to the group roster's ids. */
+  feedMembers: SessionFeedMembers;
   /**
    * What a send does per entry id, for the scene whose send is inert — carried
    * straight off the feed fixture so the scene looks an outcome up by the id it
@@ -1722,7 +1726,11 @@ export function buildGroupWorkspaceFixture(
     // Read off the topic rather than passed beside it, so the shell and the rows
     // cannot disagree about which identity this product is about — the same
     // function the page itself resolves the question with.
-    roster: buildRoster(now, platformForTopic(config.topic)),
+    roster: buildRoster(
+      now,
+      platformForTopic(config.topic),
+      feed.members.placements,
+    ),
   };
 
   const peerGroups: GeduAssignedProductGroup[] = config.peers.map((peer) => ({
@@ -1797,7 +1805,7 @@ export function buildGroupWorkspaceFixture(
               )?.date ?? null),
     },
     entries,
-    feedRoster: feed.roster,
+    feedMembers: feed.members,
     sendOutcomes,
     sourceTimeZone: feed.timeZone,
     groupNotes: config.groupNotes,
@@ -1971,7 +1979,21 @@ function calendarDate(now: Date, dayOffset: number): string {
 function buildRoster(
   now: Date,
   platform: GamePlatform | null,
+  placements: readonly SessionFeedPlacement[],
 ): GeduAssignedProductRosterEntry[] {
+  // Each member's open placement — the feed fixture's, the one source for when
+  // they were placed — is what their row's `placed_at` reads.
+  const placedAt = (participantId: string): string => {
+    const open = placements.find(
+      (placement) =>
+        placement.participantId === participantId &&
+        placement.endedAt === null,
+    );
+    if (open === undefined) {
+      throw new Error(`fixture member ${participantId} has no open placement`);
+    }
+    return open.startedAt.toISOString();
+  };
   /**
    * Keyed by participant id rather than positioned against the roster array:
    * the adult sits in that array too, so an index-aligned list of eight child
@@ -2025,11 +2047,11 @@ function buildRoster(
         // mutually exclusive and this is the other side of that.
         parent_email: null,
         participant_email: "marja.korhonen@example.com",
-        // The join stamp is the session-feed roster's own, the one source for
+        // The placement stamp is the feed fixture's own, the one source for
         // it. The note fields are null-shaped on purpose: the scene feeds the
         // marks through the page body's own `RosterMemberFlair` prop, and rows
         // do not read flair off a roster entry.
-        group_joined_at: person.inGroupSince.toISOString(),
+        placed_at: placedAt(person.id),
         note: null,
         note_updated_by_first_name: null,
         creations: [],
@@ -2067,10 +2089,9 @@ function buildRoster(
       // A child's contact is their linked parent's address; their own profile
       // email is the synthetic handle and is never emitted.
       participant_email: null,
-      // As on the adult row above: the stamp is the session-feed roster's, and
-      // the scene's flair travels through the page body's `RosterMemberFlair`
-      // prop.
-      group_joined_at: person.inGroupSince.toISOString(),
+      // As on the adult row above: the stamp is the feed fixture's, and the
+      // scene's flair travels through the page body's `RosterMemberFlair` prop.
+      placed_at: placedAt(person.id),
       note: null,
       note_updated_by_first_name: null,
       creations: [],

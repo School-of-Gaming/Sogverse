@@ -20,19 +20,15 @@ import type { SessionStaffing } from "@/lib/session-staffing";
 import type { Withheld } from "@/lib/withheld";
 
 /**
- * One person on the group's roster, as the workspace's session surfaces need
- * them: an id, a first name, and the instant from which they count as being in
- * this group.
+ * One person as the workspace's session surfaces need them: an id and a first
+ * name. It is both a member of the group now and a person on one session's
+ * register — the two lists are told apart by where they come from, not by
+ * their shape.
  *
- * The narrowness is still the decision, and the third field does not weaken it.
- * What stays on the far side of this map is **family contact data** — a roster
- * of parents' mailboxes is not something an attendance checklist needs to be
- * carrying, and who the send reaches is settled server-side by the route that
- * mails them. What crosses is what taking a register needs, and taking a
- * register needs to know who the register is *for*: a child placed into the
- * group in week six was never expected on week two, and a sheet that cannot
- * tell the difference asks the gedu to answer for an afternoon that child had
- * no part in.
+ * The narrowness is the decision. What stays on the far side of this map is
+ * **family contact data** — a roster of parents' mailboxes is not something an
+ * attendance checklist needs to be carrying, and who the send reaches is settled
+ * server-side by the route that mails them.
  *
  * The rail row beside this list still knows a great deal more about each seat —
  * whether it is an adult holding their own place or a child with a linked
@@ -41,17 +37,38 @@ import type { Withheld } from "@/lib/withheld";
 export interface SessionFeedGamer {
   id: string;
   firstName: string;
-  /**
-   * The instant from which this member counts as being in this group — the
-   * floor the register's expectations are measured from.
-   *
-   * It is `participations.group_joined_at` and nothing else. Every seat
-   * that holds a group carries one — a CHECK holds the stamp to the group —
-   * and any seat that predates the column was backfilled from its own product
-   * signup as a *data* fix, rather than by a fallback smuggled into every
-   * reader.
-   */
-  inGroupSince: Date;
+}
+
+/**
+ * One placement period of the group: a member placed in it from `startedAt`
+ * until `endedAt`, or still placed when that is `null`. A member placed in the
+ * group twice has two.
+ *
+ * Every period the group has had is kept, ended ones included, because a
+ * session's register is whoever was placed in the group at some point during
+ * it — see `sessionRegister` — and a member who has since left or moved is
+ * still on the sessions they were placed for.
+ */
+export interface SessionFeedPlacement {
+  participantId: string;
+  firstName: string;
+  startedAt: Date;
+  endedAt: Date | null;
+}
+
+/**
+ * Who a group's session feed is about: its members now and every placement
+ * period it has had.
+ *
+ * The two answer different questions and neither stands in for the other. A
+ * session's register is placed from `placements`; `roster` is who a creation
+ * can still be filed for, which is a member of the group now.
+ */
+export interface SessionFeedMembers {
+  /** The members of the group now. */
+  roster: readonly SessionFeedGamer[];
+  /** Every placement period of the group, ended ones included. */
+  placements: readonly SessionFeedPlacement[];
 }
 
 interface SessionFeedEntryBase {

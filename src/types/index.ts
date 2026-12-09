@@ -35,11 +35,10 @@ export type GamerSignIn = Database["public"]["Enums"]["gamer_sign_in"];
 export type LocationType = Database["public"]["Enums"]["location_type"];
 
 /**
- * The two roles whose dashboards consume the upcoming-sessions list. Derived
- * from `UserRole` so it stays in sync if the enum ever moves; used by
- * `getMyUpcomingSessions` and the wrapper components to pick the audience
- * filter (`customer_id = auth.uid()` vs. `participant_id = auth.uid()`) and the
- * empty-state copy.
+ * The two roles whose dashboards list a family's enrollments. Derived from
+ * `UserRole` so it stays in sync if the enum ever moves; the family reads and
+ * the wrapper components use it to pick the audience filter (the seats the
+ * caller pays for vs. `participant_id = auth.uid()`) and the empty-state copy.
  */
 export type SessionAudience = Extract<UserRole, "customer" | "gamer">;
 
@@ -501,22 +500,28 @@ export type BrowseRowLocation = {
 export type { ProductBrowseRow } from "@/services/products/products.service";
 
 // ---------------------------------------------------------------------------
-// products — participations, payments, family subs
+// products — enrollments, seats, placements, waitlist, payments, family subs
 // See docs/architecture/products.md §§ 5.5, 5.7, 5.7a, 5.1a, 6.1.
 // ---------------------------------------------------------------------------
 
 // Enums
-export type ParticipationStatus = Database["public"]["Enums"]["participation_status"];
+export type SeatStartCause = Database["public"]["Enums"]["seat_start_cause"];
+export type SeatEndCause = Database["public"]["Enums"]["seat_end_cause"];
+export type PlacementStartCause = Database["public"]["Enums"]["placement_start_cause"];
+export type PlacementEndCause = Database["public"]["Enums"]["placement_end_cause"];
 export type LeavingReason = Database["public"]["Enums"]["leaving_reason"];
 export type PaymentPurpose = Database["public"]["Enums"]["payment_purpose"];
 export type EffectiveProductStatusDB = Database["public"]["Enums"]["effective_product_status"];
 
-// participations
-export type Participation = Database["public"]["Tables"]["participations"]["Row"];
-export type ParticipationInsert = Database["public"]["Tables"]["participations"]["Insert"];
+// One participant on one product, ever; its seats are the periods it held a
+// seat in, and a seat's placements the periods it sat in a group.
+export type Enrollment = Database["public"]["Tables"]["enrollments"]["Row"];
+export type Seat = Database["public"]["Tables"]["seats"]["Row"];
+export type SeatPlacement = Database["public"]["Tables"]["seat_placements"]["Row"];
+export type WaitlistEntry = Database["public"]["Tables"]["waitlist_entries"]["Row"];
 
 /**
- * Purchase shape selectors the client sends to the create-participation route.
+ * Purchase shape selectors the client sends to the checkout route.
  * Server recomputes prices from the product's stored base price + the
  * pricing constants — clients never send amounts.
  */
@@ -536,7 +541,7 @@ export type BookingStatus = Database["public"]["Enums"]["booking_status"];
 export type Payment = Database["public"]["Tables"]["payments"]["Row"];
 export type PaymentInsert = Database["public"]["Tables"]["payments"]["Insert"];
 
-// family_subscriptions — one Stripe subscription per (gamer, club) participation.
+// family_subscriptions — one Stripe subscription per subscribed seat.
 // "Family" is historical: a row is one gamer in one club, not a family's whole bill.
 export type FamilySubscription = Database["public"]["Tables"]["family_subscriptions"]["Row"];
 export type FamilySubscriptionInsert = Database["public"]["Tables"]["family_subscriptions"]["Insert"];
@@ -779,8 +784,11 @@ export type ChatChannelLockRow = Database["public"]["Tables"]["chat_channel_lock
 // importing these from `@/types`.
 export type {
   GroupGeduDetail,
-  GroupParticipationDetail,
+  GroupMemberDetail,
+  GroupPanelPerson,
+  GroupSeatDetail,
   GroupTraineeDetail,
+  GroupWaitlistEntryDetail,
   ProductGroupWithDetails,
   ProductGroupsSnapshot,
 } from "@/services/groups/groups.contracts";
@@ -840,17 +848,17 @@ export interface GeduAssignedProductRosterEntry {
    */
   participant_email: string | null;
   /**
-   * When this seat entered **this group** — not when it was taken on the
-   * product. A move between two groups of one product resets it, which is the
-   * whole claim the newcomer badge makes. Never null: a roster row is a seat
-   * in this group, and the schema holds a seat in a group to its stamp.
+   * When this seat's live placement in **this group** began — not when the
+   * seat was taken on the product. A move between two groups of one product
+   * starts a new placement, which is the whole claim the newcomer badge makes.
+   * Never null: a roster row is a member placed in this group now.
    *
    * Emitted unconditionally, on camps and events too. The timestamp is a
    * **fact**; whether to draw a badge from it is a **presentation** rule, and
    * that rule lives in one place (`showsNewcomerBadge`) rather than in four
    * RPCs.
    */
-  group_joined_at: string;
+  placed_at: string;
   /**
    * The staff-only note about this member **in this group**, and null when
    * nobody has written one — the absence of a row is what "no note" means
@@ -985,7 +993,7 @@ export type SessionFeedbackRow = Database["public"]["Tables"]["session_feedback"
 export type SessionFeedbackRowInsert =
   Database["public"]["Tables"]["session_feedback"]["Insert"];
 
-// get_my_participation_subscription_states RPC — money-free read of the
+// get_my_enrollment_subscription_states RPC — money-free read of the
 // caller's past_due/canceling subs feeding the dashboard payment-problem and
 // access-until badges. The generator types `current_period_end` non-nullable
 // from the RETURNS TABLE column alone, but family_subscriptions.current_period_end
@@ -993,10 +1001,10 @@ export type SessionFeedbackRowInsert =
 // false. Loosen it to `string | null` so call sites are forced to handle the
 // (rare, Stripe-always-provides-it-in-practice) null. Keep adjacent to its
 // source in
-// supabase/schema/functions/get_my_participation_subscription_states.sql.
+// supabase/schema/functions/get_my_enrollment_subscription_states.sql.
 type _SubscriptionStateGenerated =
-  Database["public"]["Functions"]["get_my_participation_subscription_states"]["Returns"][number];
-export type ParticipationSubscriptionState = Omit<
+  Database["public"]["Functions"]["get_my_enrollment_subscription_states"]["Returns"][number];
+export type EnrollmentSubscriptionState = Omit<
   _SubscriptionStateGenerated,
   "current_period_end"
 > & {

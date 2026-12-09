@@ -79,10 +79,11 @@ export const CAMPAIGN_MINIMUM_COUNT = 5;
 export const ATTENDANCE_MARK = ["present", "absent"] as const;
 
 /**
- * The enrolment states the API reports: a live seat's stored status
- * (`OCCUPYING_STATUSES`, which is held to the generated enum), and
- * `completed`, which no seat stores — it is an active seat on a product whose
- * dates have passed, derived by `reportedEnrolmentStatus`.
+ * The enrolment states the API reports: `active` for a live seat, `waitlisted`
+ * for a waitlist entry, and `completed`, which nothing stores — it is a live
+ * seat on a product whose dates have passed, derived by
+ * `reportedEnrolmentStatus`. The API's own vocabulary: no database enum names
+ * these states.
  */
 export const ENROLMENT_STATUS = ["active", "waitlisted", "completed"] as const;
 

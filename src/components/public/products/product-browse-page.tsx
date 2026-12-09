@@ -6,11 +6,11 @@ import {
   useVisibleProductsByTypes,
 } from "@/services/products/products.queries";
 import {
-  useParticipationCounts,
-} from "@/services/participations/participations.queries";
+  useSeatCounts,
+} from "@/services/enrollments/enrollments.queries";
 import {
-  type ParticipationCounts,
-} from "@/services/participations/participations.service";
+  type SeatCounts,
+} from "@/services/enrollments/enrollments.service";
 import type { ProductBrowseRow } from "@/types";
 import {
   CATEGORY_TYPE,
@@ -28,7 +28,7 @@ interface ProductBrowsePageProps {
   /** Server-prefetched product list (all shop types) — see `shop/page.tsx`. */
   initialProducts: ProductBrowseRow[];
   /** Server-prefetched seat counts keyed on the prefetched products' ids. */
-  initialCounts: ParticipationCounts[];
+  initialCounts: SeatCounts[];
 }
 
 // Section heading copy lives under productBrowse.sections, keyed on the shop
@@ -97,14 +97,14 @@ export function ProductBrowsePage({
   });
   // The filter chips are a fixed list (PRODUCT_TOPICS) — no query to await.
 
-  // Pre-fetch participation counts for every product in one query so each
+  // Pre-fetch seat counts for every product in one query so each
   // card doesn't issue its own request. Cards read counts via the shared
   // map below — the counts query is the single source of truth.
   const productIds = useMemo(
     () => (products ?? []).map((p) => p.id),
     [products],
   );
-  const { data: counts } = useParticipationCounts(productIds, {
+  const { data: counts } = useSeatCounts(productIds, {
     initialData: initialCounts,
   });
 

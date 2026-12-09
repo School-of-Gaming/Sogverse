@@ -25,6 +25,7 @@ import {
   createTestProduct,
   everyWeekday,
   deleteTestProducts,
+  seatFixture,
 } from "./product-helpers";
 import { seedAssignment } from "./assignment-helpers";
 
@@ -117,7 +118,8 @@ describe("the session documents carry the plan", () => {
   let adminAuth: SupabaseClient<Database>;
   let customerAuth: SupabaseClient<Database>;
   let geduAuth: SupabaseClient<Database>;
-  let participationId = "";
+  let seatId = "";
+  let enrollmentId = "";
 
   beforeAll(async () => {
     admin = createAdminTestClient();
@@ -171,22 +173,15 @@ describe("the session documents carry the plan", () => {
     ]);
     expect(cancellations.error).toBeNull();
 
-    const seat = await admin
-      .from("participations")
-      .insert({
-        product_id: OPEN,
-        group_id: OPEN_GROUP,
-        participant_id: TEST_IDS.GAMER,
-        customer_id: TEST_IDS.CUSTOMER,
-        status: "active",
-      })
-      .select("id")
-      .single();
-    expect(seat.error).toBeNull();
-    participationId = seat.data?.id ?? "";
+    ({ seatId, enrollmentId } = await seatFixture(admin, {
+      productId: OPEN,
+      groupId: OPEN_GROUP,
+      participantId: TEST_IDS.GAMER,
+      customerId: TEST_IDS.CUSTOMER,
+    }));
 
     const subscription = await admin.from("family_subscriptions").insert({
-      participation_id: participationId,
+      seat_id: seatId,
       customer_id: TEST_IDS.CUSTOMER,
       stripe_subscription_id: "sub_session_documents_plan",
       stripe_customer_id: "cus_session_documents_plan",
@@ -310,7 +305,7 @@ describe("the session documents carry the plan", () => {
         result: { data, error },
         reads,
       } = await dbInterval(async () =>
-        customerAuth.rpc("get_my_family_product_feed", { p_participation_id: participationId }),
+        customerAuth.rpc("get_my_family_product_feed", { p_enrollment_id: enrollmentId }),
       );
       expect(error).toBeNull();
       return { plan: familyProductFeed.parse(data).planned_sessions, reads };
@@ -320,7 +315,7 @@ describe("the session documents carry the plan", () => {
       const { error } = await admin
         .from("family_subscriptions")
         .update({ status })
-        .eq("participation_id", participationId);
+        .eq("seat_id", seatId);
       expect(error).toBeNull();
     }
 

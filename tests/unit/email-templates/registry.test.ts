@@ -41,7 +41,7 @@ const PRODUCT_CONFIRMATION_SCHEDULE = {
   audience: "gamers",
   spokenLanguageCode: "fi",
   holidayBreaks: "Autumn break 2026-10-19 2026-10-23; Christmas break 2026-12-21 2027-01-06",
-  participationId: "3f9c2b7e-5d14-4a8e-9c61-0b2f7e8d4a15",
+  seatId: "3f9c2b7e-5d14-4a8e-9c61-0b2f7e8d4a15",
   attendeeName: "Marja Virtanen",
   attendeeEmail: "marja@example.com",
   shortDescription: "Build, explore and survive together.",
@@ -436,14 +436,14 @@ describe("templateRegistry render()", () => {
         expect(attachments?.[0].name).toBe("invite.ics");
         expect(attachments?.[0].text).toContain("BEGIN:VCALENDAR");
         expect(attachments?.[0].text).toContain(
-          `UID:${PRODUCT_CONFIRMATION_SCHEDULE.participationId}@sogverse`,
+          `UID:${PRODUCT_CONFIRMATION_SCHEDULE.seatId}@sogverse`,
         );
         expect(text).toContain("Monday · 16:00–17:00");
       });
 
       it("mints an identifier when the form names none", () => {
         const { attachments } = templateRegistry.productConfirmation.render(
-          { ...signup, isSelfSeat: false, participationId: "" },
+          { ...signup, isSelfSeat: false, seatId: "" },
           t,
           "en",
         );

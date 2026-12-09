@@ -4,12 +4,12 @@
  * down, and to name the last evening the paid window covers *when it is
  * entitled to*.
  *
- * Built by the roll-up that turns participation rows into enrollment cards, and
+ * Built by the roll-up that turns enrollment rows into enrollment cards, and
  * consumed by the card those become. Declared apart from the roll-up so the
  * type does not have to travel through it to reach the card.
  *
  * **The club page's notice does not share this type**, and that is a decision
- * rather than an oversight: it carries the participation-level half only,
+ * rather than an oversight: it carries the enrollment-level half only,
  * because a page about a whole enrollment has no "is this the session I am
  * pointing at" question to answer, which is what `isLastSession` exists for.
  * Two shapes, because the two surfaces genuinely hold different material: this
@@ -47,7 +47,7 @@ export interface SessionCancellation {
   /** Instant paid access ends (`current_period_end`). */
   accessUntil: Date;
   /**
-   * Start of the participation's final covered session — or **`null` when the
+   * Start of the enrollment's final covered session — or **`null` when the
    * card is not entitled to name one**, which is the case once the paid window
    * has no session left in it.
    *

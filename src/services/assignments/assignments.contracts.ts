@@ -170,13 +170,13 @@ export const geduAssignedProduct = z.object({
              * The staff-only flair, emitted for every roster row — note
              * or no note, stamp or no stamp.
              *
-             * `group_joined_at` is when this seat entered **this group**, as
-             * against the product-wide signup date: a move between two groups of
-             * one product resets it. It is emitted unconditionally because a
-             * timestamp is a *fact* and the clubs-only newcomer rule is a
-             * *presentation* rule the client applies through
-             * `showsNewcomerBadge`. Never null: a roster row is a seat in this
-             * group, and the schema holds a seat in a group to its stamp.
+             * `placed_at` is when the member's open placement in **this
+             * group** began, as against when their seat on the product began:
+             * a move between two groups of one product resets it. It is emitted
+             * unconditionally because a timestamp is a *fact* and the clubs-only
+             * newcomer rule is a *presentation* rule the client applies through
+             * `showsNewcomerBadge`. Never null: a roster row is a member of the
+             * group now, which is an open placement.
              *
              * `note` is the (group, member) staff note, null when no row exists
              * — the absence of a row is what "no note" means everywhere.
@@ -187,7 +187,7 @@ export const geduAssignedProduct = z.object({
              * Kept in parity with the gedu feed's roster entry, which is the
              * copy every rendered roster actually comes from.
              */
-            group_joined_at: z.string(),
+            placed_at: z.string(),
             note: z.string().nullable(),
             note_updated_by_first_name: z.string().nullable(),
             /**

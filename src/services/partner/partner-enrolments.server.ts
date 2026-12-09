@@ -1,6 +1,5 @@
 import "server-only";
 
-import { OCCUPYING_STATUSES, isOccupyingStatus } from "@/lib/constants/participations";
 import { z } from "zod";
 
 import { readPartnerPage } from "@/lib/api/partner-cursor.server";
@@ -11,9 +10,13 @@ import type {
   PartnerEnrolmentsQuery,
 } from "./partner.contracts";
 import {
-  IN_SCOPE_SEAT_COLUMNS,
-  IN_SCOPE_SEAT_FILTER,
+  inScopeSeatFromSeat,
+  inScopeSeatFromWaitlist,
+  inScopeSeatsQuery,
+  inScopeWaitlistQuery,
+  mergedKeysetBatch,
   readEffectiveStatuses,
+  type InScopeSeat,
 } from "./partner-scope.server";
 import type { PartnerDb } from "./partner-shared-db.server";
 import {
@@ -22,42 +25,40 @@ import {
   readRecordedSessionsByGroup,
   readSeatConsents,
 } from "./partner-shared-lookups.server";
-import {
-  PROGRAMME_TERMS_SLUG,
-  reportedEnrolmentStatus,
-  toUtcIso,
-} from "./partner-shared-values";
+import { reportedEnrolmentStatus, toUtcIso } from "./partner-shared-values";
 
 /**
- * `/enrolments`: one record per in-scope seat — a live seat on a Programme
- * product — paged by seat id.
+ * `/enrolments`: one record per in-scope place — a live seat or a waitlist
+ * entry on a Programme product — paged by id across the two.
  *
- * Every filter but one is a column of the seat and goes to the database as it
+ * Every filter but one is a column of the place and goes to the database as it
  * stands. The exception is `status`, which filters on the REPORTED value,
  * and that value depends on the product's effective status, which the database
- * does not store. So the query narrows to the stored statuses that can report
- * the asked-for value, and `build` drops the seats whose product decided
- * otherwise: `status=active` fetches active seats and drops those on completed
- * products; `status=completed` fetches active seats and drops those on products
- * that have not completed.
+ * does not store. So the query narrows to the kinds of place that can report
+ * the asked-for value — seats report `active` or `completed`, waitlist entries
+ * `waitlisted` — and `build` drops the seats whose product decided otherwise:
+ * `status=active` fetches seats and drops those on completed products;
+ * `status=completed` fetches seats and drops those on products that have not
+ * completed.
  */
 
 const EFFECTIVE_PRODUCT_STATUSES = Constants.public.Enums.effective_product_status;
 
 /**
- * The stored seat statuses that can report `reported` under some product
+ * Whether a place of this stored kind can report `reported` under some product
  * status — derived from `reportedEnrolmentStatus` itself rather than written
  * out, so the query's narrowing cannot drift from the derivation `build`
- * applies after it. No filter asks for every live status.
+ * applies after it. No filter asks for every kind.
  */
-function storedStatusesReporting(
+function canReport(
+  stored: InScopeSeat["status"],
   reported: PartnerEnrolmentStatus | undefined,
-): (typeof OCCUPYING_STATUSES)[number][] {
-  if (reported === undefined) return [...OCCUPYING_STATUSES];
-  return OCCUPYING_STATUSES.filter((stored) =>
+): boolean {
+  return (
+    reported === undefined ||
     EFFECTIVE_PRODUCT_STATUSES.some(
       (product) => reportedEnrolmentStatus(stored, product) === reported,
-    ),
+    )
   );
 }
 
@@ -68,22 +69,49 @@ export async function readEnrolments(
   query: PartnerEnrolmentsQuery,
   now: Date,
 ): Promise<{ data: PartnerEnrolment[]; next_cursor: string | null }> {
-  const fetchSeats = (after: string | null, take: number) => {
-    let seats = db
-      .from("participations")
-      .select(IN_SCOPE_SEAT_COLUMNS, { count: "exact" })
-      .in("status", storedStatusesReporting(query.status))
-      .eq(IN_SCOPE_SEAT_FILTER, PROGRAMME_TERMS_SLUG);
-    if (query.product_id !== undefined) seats = seats.eq("product_id", query.product_id);
-    if (query.participant_id !== undefined) {
-      seats = seats.eq("participant_id", query.participant_id);
+  const fetchPlaces = (after: string | null, take: number) => {
+    const sides: PromiseLike<{
+      data: InScopeSeat[] | null;
+      error: unknown;
+      count: number | null;
+    }>[] = [];
+    if (canReport("active", query.status)) {
+      let seats = inScopeSeatsQuery(db);
+      if (query.product_id !== undefined) seats = seats.eq("product_id", query.product_id);
+      if (query.participant_id !== undefined) {
+        seats = seats.eq("participant_id", query.participant_id);
+      }
+      if (query.parent_id !== undefined) seats = seats.eq("customer_id", query.parent_id);
+      if (after !== null) seats = seats.gt("id", after);
+      sides.push(
+        seats
+          .order("id")
+          .limit(take)
+          .then((batch) => ({ ...batch, data: batch.data?.map(inScopeSeatFromSeat) ?? null })),
+      );
     }
-    if (query.parent_id !== undefined) seats = seats.eq("customer_id", query.parent_id);
-    if (after !== null) seats = seats.gt("id", after);
-    return seats.order("id").limit(take);
+    if (canReport("waitlisted", query.status)) {
+      let entries = inScopeWaitlistQuery(db);
+      if (query.product_id !== undefined) entries = entries.eq("product_id", query.product_id);
+      if (query.participant_id !== undefined) {
+        entries = entries.eq("participant_id", query.participant_id);
+      }
+      if (query.parent_id !== undefined) entries = entries.eq("customer_id", query.parent_id);
+      if (after !== null) entries = entries.gt("id", after);
+      sides.push(
+        entries
+          .order("id")
+          .limit(take)
+          .then((batch) => ({
+            ...batch,
+            data: batch.data?.map(inScopeSeatFromWaitlist) ?? null,
+          })),
+      );
+    }
+    return mergedKeysetBatch("partner /enrolments page", take, sides);
   };
 
-  type Row = NonNullable<Awaited<ReturnType<typeof fetchSeats>>["data"]>[number];
+  type Row = InScopeSeat;
   const keyOf = (row: Row) => row.id;
 
   const build = async (rows: Row[]): Promise<(PartnerEnrolment | null)[]> => {
@@ -94,11 +122,6 @@ export async function readEnrolments(
     );
 
     const reported = rows.map((row) => {
-      // The query filters on occupying statuses, so this narrows a type and refuses
-      // nothing the database did not already refuse.
-      if (!isOccupyingStatus(row.status)) {
-        throw new Error(`partner /enrolments: seat ${row.id} came back ${row.status}`);
-      }
       const productStatus = productStatuses.get(row.product_id);
       if (productStatus === undefined) {
         throw new Error(
@@ -171,7 +194,7 @@ export async function readEnrolments(
     resource: "enrolments",
     query,
     key: seatId,
-    fetch: fetchSeats,
+    fetch: fetchPlaces,
     keyOf,
     build,
   });

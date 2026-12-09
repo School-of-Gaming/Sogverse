@@ -8,11 +8,12 @@ import {
   PARTNER_TEST_KEY,
   columnFilters,
   emptyTables,
-  filteringTable,
   inList,
   partnerRequest,
+  placeTables,
   postgrestTables,
   readsOf,
+  type PlaceFixture,
 } from "../../mocks/partner-api";
 
 // --- Mocks ---
@@ -103,9 +104,9 @@ const FEEDBACK: FeedbackRow[] = [
   feedback({ participant_id: MOVED_GAMER }),
 ];
 
-type SeatRow = { participant_id: string; product_id: string; status: string };
+type SeatRow = Pick<PlaceFixture, "participant_id" | "product_id" | "status">;
 
-function seatRow(n: number, seat: SeatRow) {
+function seatRow(n: number, seat: SeatRow): PlaceFixture {
   return {
     id: `40000000-0000-4000-8000-${String(n).padStart(12, "0")}`,
     group_id: null,
@@ -176,7 +177,7 @@ function keysetKey(url: URL): string[] | null {
  */
 function tables(rows: FeedbackRow[] = FEEDBACK, seats: SeatRow[] = SEATS) {
   return postgrestTables({
-    participations: filteringTable(seats.map((seat, i) => seatRow(i + 1, seat))),
+    ...placeTables(seats.map((seat, i) => seatRow(i + 1, seat))),
     session_feedback: (url) => {
       const after = keysetKey(url);
       const matches = (row: FeedbackRow) => {
@@ -346,15 +347,22 @@ describe("GET /api/partner/v1/feedback", () => {
       next_cursor: null,
     });
 
-    // One batched seat read per fetch, scoped to live Programme seats.
-    const seatRead = readsOf(db.fetch, "participations")[0];
-    expect(seatRead.searchParams.get("status")).toBe("in.(active,waitlisted)");
-    expect(seatRead.searchParams.get("programme.programme_terms.document_slug")).toBe(
+    // One batched read of each table per fetch, scoped to live Programme
+    // places: seats not ended, and waitlist entries.
+    const seatRead = readsOf(db.fetch, "seats")[0];
+    expect(seatRead.searchParams.get("is_live")).toBe("eq.true");
+    expect(seatRead.searchParams.get("scope.programme.programme_terms.document_slug")).toBe(
       "eq.roblox-programme-terms",
     );
-    expect(inList(seatRead, "participant_id").sort()).toEqual(
-      [GAMER, GAMER_2, CANCELLED_GAMER, MOVED_GAMER].sort(),
+    const waitlistRead = readsOf(db.fetch, "waitlist_entries")[0];
+    expect(waitlistRead.searchParams.get("programme.programme_terms.document_slug")).toBe(
+      "eq.roblox-programme-terms",
     );
+    for (const read of [seatRead, waitlistRead]) {
+      expect(inList(read, "participant_id").sort()).toEqual(
+        [GAMER, GAMER_2, CANCELLED_GAMER, MOVED_GAMER].sort(),
+      );
+    }
   });
 
   it("pages exactly past rows dropped for a seat that is gone", async () => {
@@ -369,7 +377,7 @@ describe("GET /api/partner/v1/feedback", () => {
       children.map((participant_id) => ({
         participant_id,
         product_id: PRODUCT,
-        status: live.has(participant_id) ? "active" : "cancelled",
+        status: live.has(participant_id) ? "active" : "ended",
       })),
     );
 

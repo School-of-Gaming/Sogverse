@@ -19,15 +19,15 @@ import { formatDate } from "@/lib/date-format";
 import { useNow, useTimezone } from "@/providers";
 import { seatOfferRemaining, seatOfferState } from "@/lib/seat-offer-state";
 import type { GamePlatform } from "@/lib/constants/game-platforms";
-import type { GroupParticipationDetail } from "@/types";
+import type { GroupWaitlistEntryDetail } from "@/services/groups/groups.contracts";
 import { ParticipantChip } from "./participant-chip";
 import type { RobloxRenderMap } from "@/services/roblox/roblox.contracts";
 import { chipGameIdentity, type SeatOfferAvailability } from "./panel-rules";
 
 interface WaitlistCardProps {
-  /** Waitlisted gamers in derived order (waitlisted_at, id) — already ordered. */
-  participations: GroupParticipationDetail[];
-  /** participation ids with an in-flight transition (greyed/undraggable). */
+  /** Waitlist entries in the line's order (waitlisted_at, id) — already ordered. */
+  entries: GroupWaitlistEntryDetail[];
+  /** waitlist entry ids with an in-flight transition (greyed/undraggable). */
   pendingChipIds: Set<string>;
   /** Which identity this product's chips draw, or null for a topic with none. */
   gamePlatform: GamePlatform | null;
@@ -50,7 +50,7 @@ interface WaitlistCardProps {
    * press again — it rejects on failure and resolves once the snapshot carrying
    * the new stamp has landed.
    */
-  onSendSeatOffer?: (participationId: string) => Promise<void>;
+  onSendSeatOffer?: (waitlistEntryId: string) => Promise<void>;
 }
 
 /**
@@ -70,7 +70,7 @@ interface WaitlistCardProps {
  * never paid onto a paid product is refused with an explanation.
  */
 export function WaitlistCard({
-  participations,
+  entries,
   pendingChipIds,
   gamePlatform,
   robloxRenders,
@@ -97,21 +97,21 @@ export function WaitlistCard({
         <div className="flex items-center gap-2">
           <Hourglass className="h-5 w-5 text-muted-foreground" />
           <Heading level={3} step="label">{t("waitlist.title")}</Heading>
-          {participations.length > 0 && (
+          {entries.length > 0 && (
             <Badge variant="outline" className="ml-1">
-              {participations.length}
+              {entries.length}
             </Badge>
           )}
         </div>
         <p className="text-xs text-muted-foreground">{t("waitlist.subtitle")}</p>
       </CardHeader>
       <CardContent>
-        {participations.length === 0 ? (
+        {entries.length === 0 ? (
           <p className="text-sm text-muted-foreground">{t("waitlist.empty")}</p>
         ) : (
           <ol className="space-y-2">
-            {participations.map((p, index) => (
-              <li key={p.id} className="flex items-center gap-2.5">
+            {entries.map((p, index) => (
+              <li key={p.waitlist_entry_id} className="flex items-center gap-2.5">
                 {/* tabular-nums keeps the rank column from reflowing as the
                     list grows past single digits. */}
                 <span className="w-5 shrink-0 text-right text-xs font-semibold tabular-nums text-muted-foreground">
@@ -121,7 +121,7 @@ export function WaitlistCard({
                     size it is in a group or the unassigned inbox, so it doesn't
                     visibly resize when dragged between sections. */}
                 <ParticipantChip
-                  participationId={p.id}
+                  chipId={p.waitlist_entry_id}
                   participantId={p.participant_id}
                   participantEmail={p.participant_email}
                   firstName={p.participant_first_name}
@@ -131,7 +131,7 @@ export function WaitlistCard({
                   parentFirstName={p.parent_first_name}
                   parentLastName={p.parent_last_name}
                   {...chipGameIdentity(p, gamePlatform, robloxRenders)}
-                  isPending={pendingChipIds.has(p.id)}
+                  isPending={pendingChipIds.has(p.waitlist_entry_id)}
                 />
                 {/* **The seat-offer group is LAST in this row, and the order is
                     load-bearing — do not tidy it earlier.** An offer's standing
@@ -146,7 +146,9 @@ export function WaitlistCard({
                   <SeatOfferControl
                     sentAt={p.seat_offer_sent_at}
                     onInvite={
-                      canInvite ? () => onSendSeatOffer(p.id) : undefined
+                      canInvite
+                        ? () => onSendSeatOffer(p.waitlist_entry_id)
+                        : undefined
                     }
                   />
                 )}
@@ -162,7 +164,7 @@ export function WaitlistCard({
             actionable: the groups it is asking for are the columns directly
             above this card. A product that charges for its seat says nothing at
             all, because nothing an admin does here would change the answer. */}
-        {seatOffers.kind === "needsOneGroup" && participations.length > 0 && (
+        {seatOffers.kind === "needsOneGroup" && entries.length > 0 && (
           // Ink, with the mark in the info tone: this line explains why the
           // Invite control the admin may be looking for is absent, and the fix
           // it names is on this very page — the owner wants that legible as

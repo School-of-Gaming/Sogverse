@@ -47,7 +47,7 @@ import { Heading } from "@sog/ui";
 // schedule, holiday breaks, billing detail, the "Before the first session"
 // guide, the calendar invite) is the email's job, which is the full record.
 //
-// The page server-fetches the participation + product and hands them here, so
+// The page server-fetches the seat or waitlist entry + product and hands them here, so
 // it paints complete on first load: no client loading state, no layout shift.
 
 // "Keep browsing" under the one primary button: a quiet escape hatch in the

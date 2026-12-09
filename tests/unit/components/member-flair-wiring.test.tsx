@@ -234,7 +234,7 @@ function feedMember(
   participantId: string,
   firstName: string,
   flair: {
-    group_joined_at?: string;
+    placed_at?: string;
     note?: string | null;
     note_updated_by_first_name?: string | null;
     creations?: GeduGroupFeed["roster"][number]["creations"];
@@ -243,7 +243,7 @@ function feedMember(
   return {
     participant_id: participantId,
     first_name: firstName,
-    signed_up_at: "2025-09-01T00:00:00.000Z",
+    seat_started_at: "2025-09-01T00:00:00.000Z",
     birth_year: 2015,
     birth_month: 5,
     gender: "girl",
@@ -253,7 +253,7 @@ function feedMember(
     roblox_user_id: null,
     parent_email: `${firstName.toLowerCase()}.parent@example.com`,
     participant_email: null,
-    group_joined_at: flair.group_joined_at ?? "2025-09-01T00:00:00.000Z",
+    placed_at: flair.placed_at ?? "2025-09-01T00:00:00.000Z",
     note: flair.note ?? null,
     note_updated_by_first_name: flair.note_updated_by_first_name ?? null,
     // `[]` is what the RPC emits for a member with none — a list has a real
@@ -305,6 +305,15 @@ function assignedProduct(productType: ProductType): GeduAssignedProduct {
 }
 
 function groupFeed(productType: ProductType): GeduGroupFeed {
+  const roster = [
+    feedMember(IDS.siiri, "Siiri", {
+      placed_at: JOINED_RECENTLY,
+      note: STORED_NOTE,
+      note_updated_by_first_name: "Sanna",
+    }),
+    feedMember(IDS.oskar, "Oskar", { creations: [STORED_CREATION] }),
+    feedMember(IDS.emil, "Emil", { placed_at: JOINED_RECENTLY }),
+  ];
   return {
     product: {
       id: IDS.product,
@@ -327,15 +336,15 @@ function groupFeed(productType: ProductType): GeduGroupFeed {
       gedu_note: null,
     },
     site: null,
-    roster: [
-      feedMember(IDS.siiri, "Siiri", {
-        group_joined_at: JOINED_RECENTLY,
-        note: STORED_NOTE,
-        note_updated_by_first_name: "Sanna",
-      }),
-      feedMember(IDS.oskar, "Oskar", { creations: [STORED_CREATION] }),
-      feedMember(IDS.emil, "Emil", { group_joined_at: JOINED_RECENTLY }),
-    ],
+    roster,
+    // Each member's one placement, still open, from when the roster says they
+    // were placed — the periods every session's register is placed from.
+    placements: roster.map((member) => ({
+      participant_id: member.participant_id,
+      first_name: member.first_name,
+      started_at: member.placed_at,
+      ended_at: null,
+    })),
     sessions: [],
     // The staffing derivation's two inputs. Empty: nothing in this suite is
     // about who runs the sessions, and an empty pair is a true answer rather

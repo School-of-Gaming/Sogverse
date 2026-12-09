@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import { createClient, getUserWithProfile } from "@/lib/supabase/server";
 import {
-  ParticipationsService,
+  EnrollmentsService,
   type CheckoutConfirmation,
-} from "@/services/participations/participations.service";
+} from "@/services/enrollments/enrollments.service";
 import { ProductsService } from "@/services/products/products.service";
 import {
   PurchaseConfirmationView,
@@ -15,17 +15,17 @@ import { PurchaseConfirmationFinalizing } from "@/components/public/products/pur
 import { PurchaseAdReport } from "@/components/public/products/purchase-ad-report";
 import type { SupportedCurrency } from "@/lib/constants/currency";
 import type {
-  ParticipationConfirmation,
-} from "@/services/participations/participations.service";
+  SignupConfirmation,
+} from "@/services/enrollments/enrollments.service";
 import type { AppSupabaseClient, ProductBrowseRow } from "@/types";
 import { confirmationRecipientEmail } from "./confirmation-recipient";
 
 // Post-signup summary page, reached two ways.
 //
-//   ?p=<participationId>      — the row already existed when the link was built:
-//                               a free event, a municipality registration, a
-//                               waitlist join.
-//   ?session_id=<checkoutId>  — a paid signup. The participation is created by
+//   ?p=<seat or waitlist entry id> — the place already existed when the link
+//                               was built: a free event, a municipality
+//                               registration, a waitlist join.
+//   ?session_id=<checkoutId>  — a paid signup. The seat is started by
 //                               the Stripe webhook at payment confirmation, so
 //                               when `success_url` was built there was no seat to
 //                               name. The booking records the Checkout Session,
@@ -49,25 +49,20 @@ export default async function ShopConfirmationPage({
 }: {
   searchParams: Promise<{ p?: string; session_id?: string }>;
 }) {
-  const { p: participationId, session_id: checkoutSessionId } =
-    await searchParams;
+  const { p: placeId, session_id: checkoutSessionId } = await searchParams;
 
   const supabase = await createClient();
-  const participations = new ParticipationsService(supabase);
+  const enrollments = new EnrollmentsService(supabase);
 
   if (checkoutSessionId) {
-    return renderPaidConfirmation(
-      supabase,
-      participations,
-      checkoutSessionId,
-    );
+    return renderPaidConfirmation(supabase, enrollments, checkoutSessionId);
   }
 
-  if (!participationId) return <PurchaseConfirmationFallback />;
+  if (!placeId) return <PurchaseConfirmationFallback />;
 
-  let confirmation: ParticipationConfirmation | null = null;
+  let confirmation: SignupConfirmation | null = null;
   try {
-    confirmation = await participations.getConfirmation(participationId);
+    confirmation = await enrollments.getConfirmation(placeId);
   } catch {
     // RLS miss / stale id / transient error → render the friendly fallback
     // rather than a 500. A real purchaser effectively never lands here.
@@ -80,7 +75,7 @@ export default async function ShopConfirmationPage({
     // genuine misses today.
   }
 
-  return renderConfirmation(supabase, participations, confirmation);
+  return renderConfirmation(supabase, enrollments, confirmation);
 }
 
 /**
@@ -89,28 +84,29 @@ export default async function ShopConfirmationPage({
  * says what happened without a round trip to Stripe.
  *
  * No booking means someone else's session id or a stale link. A transient read
- * failure lands there too: the same accepted edge case as the participation path,
+ * failure lands there too: the same accepted edge case as the `?p=` path,
  * cured by a reload.
  */
 async function renderPaidConfirmation(
   supabase: AppSupabaseClient,
-  participations: ParticipationsService,
+  enrollments: EnrollmentsService,
   checkoutSessionId: string,
 ) {
   let booking: CheckoutConfirmation | null = null;
   try {
     booking =
-      await participations.getConfirmationByCheckoutSession(checkoutSessionId);
+      await enrollments.getConfirmationByCheckoutSession(checkoutSessionId);
   } catch {
     // Falls through to the fallback below rather than to a 500.
   }
 
   switch (booking?.state) {
     case "settled":
-      return renderConfirmation(supabase, participations, booking.confirmation, {
+      return renderConfirmation(supabase, enrollments, booking.confirmation, {
         checkoutSessionId,
         bookingId: booking.bookingId,
         currency: booking.currency,
+        seatId: booking.confirmation.seatId,
       });
     case "duplicate":
       return <PurchaseConfirmationNotice kind="duplicatePayment" />;
@@ -135,19 +131,21 @@ async function renderPaidConfirmation(
  */
 async function renderConfirmation(
   supabase: AppSupabaseClient,
-  participations: ParticipationsService,
-  confirmation: ParticipationConfirmation | null,
+  enrollments: EnrollmentsService,
+  confirmation: SignupConfirmation | null,
   purchase?: {
     checkoutSessionId: string;
     bookingId: string;
     currency: SupportedCurrency;
+    /** The seat the booking started — the enrolment's id in every report. */
+    seatId: string;
   },
 ) {
   if (!confirmation) return <PurchaseConfirmationFallback />;
 
   let product: ProductBrowseRow | null = null;
   let waitlistPosition: number | null = null;
-  // A waitlisted participation lands on the waitlist summary variant.
+  // A waitlist entry lands on the waitlist summary variant.
   const outcome: SignupOutcome =
     confirmation.status === "waitlisted" ? "waitlisted" : "enrolled";
 
@@ -158,9 +156,9 @@ async function renderConfirmation(
     // "You're #N" — fetched live (not the stale join-time value) so a parent
     // who revisits sees their position shrink as people ahead leave. Null is
     // tolerated: the view just omits the line.
-    if (outcome === "waitlisted" && confirmation.participationId) {
-      waitlistPosition = await participations.getWaitlistPosition(
-        confirmation.participationId,
+    if (confirmation.status === "waitlisted") {
+      waitlistPosition = await enrollments.getWaitlistPosition(
+        confirmation.waitlistEntryId,
       );
     }
   } catch {
@@ -196,7 +194,8 @@ async function renderConfirmation(
         <PurchaseAdReport
           checkoutSessionId={purchase.checkoutSessionId}
           bookingId={purchase.bookingId}
-          participationId={confirmation.participationId}
+          // A paid booking starts a seat, never a place in line.
+          seatId={purchase.seatId}
           currency={purchase.currency}
           product={product}
         />
