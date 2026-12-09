@@ -1535,7 +1535,8 @@
       "cancelled": "Peruttu",
       "none": "Ei tulevia kertoja",
       "pickerLabel": "Kerta",
-      "pickerPlaceholder": "Valitse kerta"
+      "pickerPlaceholder": "Valitse kerta",
+      "showLaterDates": "Näytä myöhemmät päivät"
     }
   },
   "users": {

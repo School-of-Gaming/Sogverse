@@ -72,6 +72,15 @@
   },
   "signupPanel": {
     "checkoutAlreadyPaid": "This booking's payment is already going through. It will appear in My SOG shortly.",
+    "trialRefusal": {
+      "sessionRequired": "Choose a session to book.",
+      "noSession": "There’s no session on that day. Please choose another.",
+      "sessionStarted": "That session has already started. Please choose another.",
+      "beyondHorizon": "That session is too far ahead to book yet. Please choose an earlier one.",
+      "sessionCancelled": "That session is cancelled. Please choose another.",
+      "alreadyAttended": "The free session can be tried once, and it already has been.",
+      "alreadyBooked": "A session is already booked. You can book another once it’s over."
+    },
     "verb": {
       "consumer_club": "Enrol",
       "municipality_club": "Register",

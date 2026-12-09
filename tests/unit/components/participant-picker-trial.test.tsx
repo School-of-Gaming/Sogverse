@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import enAdmin from "@/../messages/en/admin.json";
@@ -15,7 +15,8 @@ import type {
  * On a trial the admin books a gamer onto one session, so the picker asks which
  * before any Add can go, and every Add carries the session chosen. A full
  * session is offered all the same, named full: admins are trusted, and the
- * count is the fact they weigh. A cancelled one is not offered at all.
+ * count is the fact they weigh. A cancelled one is not offered at all. An
+ * admin has no booking horizon, so the picker reads later sessions on request.
  */
 
 // Real UUIDs, hardcoded: rows draw identicons from the id's hex bytes.
@@ -73,6 +74,19 @@ vi.mock("@/services/users/users.queries", () => ({
   }),
 }));
 
+/** Every read of the admin's longer list: the product, whether it runs, and how far. */
+const laterReads = vi.fn();
+let laterSessions: TrialSessionSeatCount[] | undefined;
+
+vi.mock("@/services/groups/groups.queries", () => ({
+  useTrialSessionSeatCounts: (productId: string, enabled: boolean, weeks: number) => {
+    laterReads(productId, enabled, weeks);
+    return { data: enabled ? laterSessions : undefined };
+  },
+}));
+
+const TRIAL_ID = "e3c1a7b2-9d4f-4b6e-8a15-3f2c7d9e0b41";
+
 function session(
   date: string,
   startsAt: string,
@@ -100,6 +114,7 @@ function openPicker(onAddParticipant: (id: string, date: string | null) => Promi
           audience="gamers"
           enrolledParticipantIds={new Set()}
           trial={{
+            productId: TRIAL_ID,
             sessions: [
               session("2026-12-15", "2026-12-15T15:00:00.000Z", 2),
               session("2026-12-22", "2026-12-22T15:00:00.000Z", 6),
@@ -119,6 +134,10 @@ function openPicker(onAddParticipant: (id: string, date: string | null) => Promi
 // runtime's zone, so the runtime is pinned to Helsinki for this file.
 beforeAll(() => {
   vi.stubEnv("TZ", "Europe/Helsinki");
+});
+beforeEach(() => {
+  laterReads.mockClear();
+  laterSessions = undefined;
 });
 afterAll(() => {
   vi.unstubAllEnvs();
@@ -152,5 +171,29 @@ describe("the participant picker on a trial", () => {
 
     fireEvent.click(add);
     await waitFor(() => expect(onAdd).toHaveBeenCalledWith(CHILD_ID, "2026-12-22"));
+  });
+
+  it("reads four weeks further on each press of Show later dates, adding the later sessions", () => {
+    openPicker(async () => {});
+    expect(laterReads).toHaveBeenLastCalledWith(TRIAL_ID, false, 0);
+
+    laterSessions = [
+      session("2026-12-15", "2026-12-15T15:00:00.000Z", 2),
+      session("2026-12-22", "2026-12-22T15:00:00.000Z", 6),
+      session("2027-01-12", "2027-01-12T15:00:00.000Z", 1),
+    ];
+    fireEvent.click(screen.getByRole("button", { name: "Show later dates" }));
+    expect(laterReads).toHaveBeenLastCalledWith(TRIAL_ID, true, 4);
+    expect(
+      screen.getAllByRole("option").map((option) => option.textContent),
+    ).toEqual([
+      "Choose a session",
+      "Tue 15 Dec, 17:00 · 2 of 6 booked",
+      "Tue 22 Dec, 17:00 · 6 of 6 booked, full",
+      "Tue 12 Jan, 17:00 · 1 of 6 booked",
+    ]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Show later dates" }));
+    expect(laterReads).toHaveBeenLastCalledWith(TRIAL_ID, true, 8);
   });
 });

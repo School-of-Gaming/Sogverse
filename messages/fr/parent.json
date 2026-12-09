@@ -56,6 +56,14 @@
       "confirm": "Aller à la facturation",
       "dismiss": "Garder la place"
     },
+    "trialBooking": {
+      "title": "Annuler la séance d’essai de {child} ?",
+      "titleSelf": "Annuler votre séance d’essai ?",
+      "body": "La réservation de {child} pour {product} sera annulée.",
+      "bodySelf": "Votre réservation pour {product} sera annulée.",
+      "confirm": "Annuler la réservation",
+      "dismiss": "Garder la réservation"
+    },
     "reason": {
       "label": "Pourquoi partez-vous ?",
       "labelSelf": "Pourquoi partez-vous ?",

@@ -12,7 +12,7 @@
     "municipality_club": "Kommunklubb",
     "camp": "Läger",
     "event": "Evenemang",
-    "trial": "Provpass"
+    "trial": "Gratis provpass"
   },
   "sections": {
     "overview": "Bra att veta"
@@ -72,6 +72,15 @@
   },
   "signupPanel": {
     "checkoutAlreadyPaid": "Betalningen för den här bokningen behandlas redan. Bokningen visas snart i Min SOG.",
+    "trialRefusal": {
+      "sessionRequired": "Välj ett pass att boka.",
+      "noSession": "Det finns inget pass den dagen. Välj ett annat.",
+      "sessionStarted": "Passet har redan börjat. Välj ett annat.",
+      "beyondHorizon": "Passet ligger för långt fram för att bokas än. Välj ett tidigare.",
+      "sessionCancelled": "Passet är inställt. Välj ett annat.",
+      "alreadyAttended": "Ett gratis provpass kan bara användas en gång, och det här har redan använts.",
+      "alreadyBooked": "Ett pass är redan bokat. Du kan boka ett nytt när det är över."
+    },
     "verb": {
       "consumer_club": "Anmäl dig",
       "municipality_club": "Registrera dig",

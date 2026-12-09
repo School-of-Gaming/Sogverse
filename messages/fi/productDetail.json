@@ -72,6 +72,15 @@
   },
   "signupPanel": {
     "checkoutAlreadyPaid": "Tämän ilmoittautumisen maksu on jo käsittelyssä. Ilmoittautuminen näkyy pian Oma SOG -sivullasi.",
+    "trialRefusal": {
+      "sessionRequired": "Valitse varattava kerta.",
+      "noSession": "Sinä päivänä ei ole kertaa. Valitse toinen.",
+      "sessionStarted": "Kerta on jo alkanut. Valitse toinen.",
+      "beyondHorizon": "Kertaa ei voi vielä varata, koska se on niin kaukana. Valitse aiempi.",
+      "sessionCancelled": "Kerta on peruttu. Valitse toinen.",
+      "alreadyAttended": "Kokeilukerran voi käyttää vain kerran, ja se on jo käytetty.",
+      "alreadyBooked": "Yksi kerta on jo varattu. Voit varata uuden, kun se on ohi."
+    },
     "verb": {
       "consumer_club": "Ilmoittaudu",
       "municipality_club": "Ilmoittaudu",

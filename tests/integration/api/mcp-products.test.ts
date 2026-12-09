@@ -56,13 +56,22 @@ vi.mock("@/services/gamer-photo-consents/product-gamer-photo-consents.service", 
   ProductGamerPhotoConsentsService: vi.fn(() => productPhotoConsents),
 }));
 
-/** The counts read's answer: every id asked about, none taken unless given. */
-function countsFor(taken: Partial<Record<string, { active: number; waitlist?: number }>> = {}) {
+/**
+ * The counts read's answer: every id asked about, none taken unless given. The
+ * count against the cap is the seats held unless given apart, as a trial's is.
+ */
+function countsFor(
+  taken: Partial<
+    Record<string, { active: number; againstCap?: number; waitlist?: number }>
+  > = {},
+) {
   return (ids: string[]) =>
     Promise.resolve(
       ids.map((productId) => ({
         productId,
         activeCount: taken[productId]?.active ?? 0,
+        heldAgainstCap:
+          taken[productId]?.againstCap ?? taken[productId]?.active ?? 0,
         waitlistCount: taken[productId]?.waitlist ?? 0,
         myGamerStates: {},
       })),
@@ -523,6 +532,46 @@ describe("list_products", () => {
       expect.objectContaining({
         productId: CLUB,
         seats: expect.objectContaining({ sessions: null }),
+      }),
+    ]);
+  });
+
+  // A trial's cap is per session, so its sign-up state is the shop's: open
+  // while any session it may be booked on has room, full when none has —
+  // never every booking ahead measured against one session's cap.
+  it("reads a trial's sign-up state from its roomiest session", async () => {
+    const open = "c3000000-0000-4000-8000-000000000024";
+    const full = "c3000000-0000-4000-8000-000000000025";
+    const trial = { product_type: "trial", seat_count: 6, waitlist_enabled: false };
+    products.getAdminListPage.mockResolvedValue({
+      total: 2,
+      rows: [adminRow(open, trial), adminRow(full, trial)],
+    });
+    products.listVisibleListingAmong.mockResolvedValue([]);
+    groups.getTrialSessionSeatCounts.mockResolvedValue([]);
+    enrollments.getSeatCounts.mockImplementation(
+      countsFor({
+        [open]: { active: 9, againstCap: 3 },
+        [full]: { active: 12, againstCap: 6 },
+      }),
+    );
+
+    const result = await tool();
+
+    expect(result.structuredContent?.products).toEqual([
+      expect.objectContaining({
+        productId: open,
+        seats: expect.objectContaining({ capacity: 6, taken: 9 }),
+        registration: {
+          kind: "open",
+          seatCount: 6,
+          seatsLeft: 3,
+          waitlistEnabled: false,
+        },
+      }),
+      expect.objectContaining({
+        productId: full,
+        registration: { kind: "full_closed", seatCount: 6 },
       }),
     ]);
   });

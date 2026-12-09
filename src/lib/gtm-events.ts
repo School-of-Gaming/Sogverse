@@ -6,7 +6,7 @@
  * events are the whole funnel, each one complete enough for a tag to be made
  * from it without asking the app for anything: the page, the product view, the
  * click into the sign-up flow, the account, an address left on a landing
- * page, a child added, the enrolment and the Stripe handoff, each with its own id and, where there is one, the product.
+ * page, a child added, the enrolment or the trial booked and the Stripe handoff, each with its own id and, where there is one, the product.
  *
  * **The `event` field holds Google's names**, because Google reads its own
  * dictionary: a tag built on `sign_up` or `begin_checkout` is recognised by
@@ -73,6 +73,10 @@ import {
  *   - `enrolment` — a seat or a queue place was taken. Custom rather than
  *     recommended: GA4's list has no word for registering for a thing, and
  *     `purchase` would be a lie about the free ones.
+ *   - `start_trial` — a free trial session was booked, pushed *instead of*
+ *     `enrolment`: a trial is not a registration for the thing itself. Custom,
+ *     as GA4's list has no trial event; Meta's `StartTrial`, and Reddit's
+ *     custom `StartTrial`, Reddit having no trial event of its own.
  *   - `begin_checkout` — the parent has been handed to Stripe and has paid
  *     nothing yet. Reporting this as an enrolment would teach an ad platform to
  *     find people who *start* paying.
@@ -89,6 +93,7 @@ export const GTM_EVENTS = {
   lead: "generate_lead",
   childAdded: "child_added",
   enrolment: "enrolment",
+  startTrial: "start_trial",
   checkout: "begin_checkout",
   purchase: "purchase",
 } as const;
@@ -104,8 +109,8 @@ interface GtmEventBase {
    * **It is what lets one moment be reported twice and counted once.** A
    * platform deduplicates a browser event against a server report of the same
    * name by this id. For the moments our servers commit — `sign_up`,
-   * `generate_lead`, `child_added` and a free seat or queue place's
-   * `enrolment` — the browser mints it, sends it to
+   * `generate_lead`, `child_added`, a free seat or queue place's
+   * `enrolment` and a trial's `start_trial` — the browser mints it, sends it to
    * the route that commits the action, and pushes under the same id once the
    * route has answered. For the browser's own three — `page_view`, `view_item`
    * and `add_to_cart` — it pushes and posts the same moment, id and all, to
@@ -232,6 +237,16 @@ export interface GtmEnrolmentEvent extends GtmEventBase, GtmProductFields {
 }
 
 /**
+ * A free trial session booked, pushed in place of the `enrolment` the same
+ * seat would otherwise be, under the id the route's `StartTrial` report went
+ * out under. The product as an enrolment names it, valued at nothing, and no
+ * `outcome`: a trial keeps no queue and is never handed to Stripe.
+ */
+export interface GtmStartTrialEvent extends GtmEventBase, GtmProductFields {
+  event: typeof GTM_EVENTS.startTrial;
+}
+
+/**
  * A paid seat, pushed once — only when `/api/purchase-events` answers that
  * this visit claimed the booking's report, so a reload or a later visit pushes
  * nothing. `event_id` and `transaction_id` are both the booking's id, which the
@@ -255,6 +270,7 @@ export type GtmEvent =
   | GtmLeadEvent
   | GtmChildAddedEvent
   | GtmEnrolmentEvent
+  | GtmStartTrialEvent
   | GtmPurchaseEvent;
 
 /**
@@ -325,6 +341,11 @@ const VENDOR_EVENT_NAMES: Record<GtmEventName, VendorEventNames | null> = {
   [GTM_EVENTS.enrolment]: {
     meta_event: META_CONVERSION_EVENTS.enrolment,
     reddit_event: redditPixelName(REDDIT_CONVERSION_EVENTS.enrolment),
+  },
+  [GTM_EVENTS.startTrial]: {
+    meta_event: META_CONVERSION_EVENTS.startTrial,
+    reddit_event: redditPixelName(REDDIT_CUSTOM_TRACKING_TYPE),
+    reddit_custom_event_name: REDDIT_CUSTOM_CONVERSION_EVENTS.startTrial,
   },
   // The handoff to Stripe: every platform's checkout start is the earlier
   // click, so a vendor name here would count every paid attempt twice.

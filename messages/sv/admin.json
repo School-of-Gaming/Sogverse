@@ -1535,7 +1535,8 @@
       "cancelled": "Inställt",
       "none": "Inga kommande tillfällen",
       "pickerLabel": "Tillfälle",
-      "pickerPlaceholder": "Välj ett tillfälle"
+      "pickerPlaceholder": "Välj ett tillfälle",
+      "showLaterDates": "Visa senare datum"
     }
   },
   "users": {

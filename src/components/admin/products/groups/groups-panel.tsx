@@ -357,6 +357,7 @@ export function GroupsPanel({
             trial={
               isTrial
                 ? {
+                    productId,
                     sessions: trialSessions ?? [],
                     seatCount,
                     timeZone: productTimeZone,

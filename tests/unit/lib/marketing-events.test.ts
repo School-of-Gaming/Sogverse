@@ -536,6 +536,16 @@ describe("the Reddit vocabulary", () => {
       META_CONVERSION_EVENTS.childAdded,
     );
   });
+
+  // Meta has a standard event for a trial and Reddit does not, so Reddit
+  // takes Meta's word as a custom one, and neither is the enrolment's.
+  it("names a trial booked StartTrial on both platforms, never the enrolment's word", () => {
+    expect(META_CONVERSION_EVENTS.startTrial).toBe("StartTrial");
+    expect(REDDIT_CUSTOM_CONVERSION_EVENTS.startTrial).toBe("StartTrial");
+    expect(META_CONVERSION_EVENTS.startTrial).not.toBe(
+      META_CONVERSION_EVENTS.enrolment,
+    );
+  });
 });
 
 describe("isValidRedditPixelId", () => {

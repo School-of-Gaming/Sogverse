@@ -16,7 +16,10 @@ import {
   seatFixture,
   type TestSlot,
 } from "./product-helpers";
+import { seedAssignment } from "./assignment-helpers";
 import { EnrollmentsService } from "@/services/enrollments/enrollments.service";
+import { trialSessionSeatCounts } from "@/services/groups/groups.contracts";
+import { klaviyoParentSnapshot } from "@/lib/klaviyo-sync/snapshot.contracts";
 import {
   cancelEnrollmentRpcResult,
   endSeatRpcResult,
@@ -446,6 +449,108 @@ describe("trials", () => {
       });
       expect(second.error?.code).toBe(UNIQUE_VIOLATION);
     });
+
+    it("books the session it enrols, settled, with none of a family's answers", async () => {
+      const { data, error } = await adminAuth.rpc("admin_enroll_participant", {
+        p_product_id: TRIAL,
+        p_participant_id: TEST_IDS.GAMER,
+        p_session_date: dateA,
+      });
+      expect(error).toBeNull();
+      const seatId = seatResult.parse(data).seat_id;
+      const { data: seat } = await admin
+        .from("seats")
+        .select("booking_id, started_at, start_cause")
+        .eq("id", seatId)
+        .single();
+      expect(seat!.start_cause).toBe("admin_enrolled");
+      expect(seat!.booking_id).not.toBeNull();
+      const { data: booking } = await admin
+        .from("bookings")
+        .select("*")
+        .eq("id", seat!.booking_id!)
+        .single();
+      expect(booking).toMatchObject({
+        product_id: TRIAL,
+        participant_id: TEST_IDS.GAMER,
+        customer_id: TEST_IDS.CUSTOMER,
+        status: "settled",
+        session_date: dateA,
+        purchase_shape: null,
+        currency: null,
+        stripe_checkout_session_id: null,
+        utm_source: null,
+        utm_medium: null,
+        utm_campaign: null,
+        utm_content: null,
+        utm_term: null,
+        school_of_gaming_marketing_opt_in: null,
+        cancelled_at: null,
+      });
+      expect(booking!.settled_at).not.toBeNull();
+
+      // Klaviyo hears the enrolment with the booked session's start, and no tag.
+      const { data: event } = await admin
+        .from("klaviyo_event_outbox")
+        .select("facts")
+        .eq("unique_id", `enrolled:${seatId}`)
+        .single();
+      const facts = z
+        .object({
+          utm_source: z.null(),
+          marketing_opt_in: z.null(),
+          session_starts_at: z.string(),
+        })
+        .parse(event!.facts);
+      expect(new Date(facts.session_starts_at)).toEqual(new Date(seat!.started_at));
+      await admin.from("klaviyo_event_outbox").delete().eq("source_id", seatId);
+    });
+
+    it("writes no booking for a club, whose enrolment carries no session start", async () => {
+      const { data, error } = await adminAuth.rpc("admin_enroll_participant", {
+        p_product_id: CLUB,
+        p_participant_id: TEST_IDS.GAMER,
+      });
+      expect(error).toBeNull();
+      const seatId = seatResult.parse(data).seat_id;
+      const { data: seat } = await admin
+        .from("seats")
+        .select("booking_id")
+        .eq("id", seatId)
+        .single();
+      expect(seat!.booking_id).toBeNull();
+      const { data: event } = await admin
+        .from("klaviyo_event_outbox")
+        .select("facts")
+        .eq("unique_id", `enrolled:${seatId}`)
+        .single();
+      expect(event!.facts).toMatchObject({ session_starts_at: null });
+      await admin.from("klaviyo_event_outbox").delete().eq("source_id", seatId);
+    });
+
+    it("refuses a session booking with no purchase that carries a family's answers", async () => {
+      const unbought = {
+        product_id: TRIAL,
+        participant_id: TEST_IDS.GAMER,
+        customer_id: TEST_IDS.CUSTOMER,
+        status: "settled" as const,
+        session_date: dateA,
+      };
+      const tagged = await admin.from("bookings").insert({
+        ...unbought,
+        utm_source: "meta",
+        utm_medium: "paid",
+        utm_campaign: "autumn",
+        utm_content: "",
+        utm_term: "",
+      });
+      expect(tagged.error?.code).toBe(CHECK_VIOLATION);
+      const answered = await admin.from("bookings").insert({
+        ...unbought,
+        school_of_gaming_marketing_opt_in: true,
+      });
+      expect(answered.error?.code).toBe(CHECK_VIOLATION);
+    });
   });
 
   describe("public reads", () => {
@@ -471,6 +576,148 @@ describe("trials", () => {
 
       const club = await anon.rpc("get_trial_session_seat_counts", { p_product_id: CLUB });
       expect(club.data).toEqual([]);
+    });
+
+    it("lists the sessions past the horizon an admin asks for, as the picker reads them", async () => {
+      const enrolled = await adminAuth.rpc("admin_enroll_participant", {
+        p_product_id: TRIAL,
+        p_participant_id: TEST_IDS.GAMER,
+        p_session_date: beyondHorizon,
+      });
+      expect(enrolled.error).toBeNull();
+
+      const family = await adminAuth.rpc("get_trial_session_seat_counts", {
+        p_product_id: TRIAL,
+      });
+      const later = await adminAuth.rpc("get_trial_session_seat_counts", {
+        p_product_id: TRIAL,
+        p_weeks_past_horizon: 4,
+      });
+      expect(family.error).toBeNull();
+      expect(later.error).toBeNull();
+      const familyRows = trialSessionSeatCounts.parse(family.data);
+      const laterRows = trialSessionSeatCounts.parse(later.data);
+
+      expect(familyRows.some((row) => row.session.date === beyondHorizon)).toBe(false);
+      expect(laterRows.find((row) => row.session.date === beyondHorizon)?.bookedCount).toBe(1);
+      // The longer list begins with the family's window, unchanged.
+      expect(laterRows.slice(0, familyRows.length)).toEqual(familyRows);
+      expect(laterRows.length).toBeGreaterThan(familyRows.length);
+
+      const anonLater = await createAnonTestClient().rpc("get_trial_session_seat_counts", {
+        p_product_id: TRIAL,
+        p_weeks_past_horizon: 4,
+      });
+      expect(anonLater.data).toEqual(later.data);
+    });
+  });
+
+  describe("holding a seat on the product", () => {
+    async function assignmentCard(groupId: string) {
+      const gedu = await createAuthenticatedClient(
+        TEST_CREDENTIALS.GEDU.email,
+        TEST_CREDENTIALS.GEDU.password,
+      );
+      const { data, error } = await gedu.rpc("get_my_assigned_products");
+      expect(error).toBeNull();
+      return data!.find((card) => card.group_id === groupId && card.kind === "assignment");
+    }
+
+    it("lets a family booked weeks ahead read who staffs the trial, and counts them on its gedu's card", async () => {
+      await seedAssignment(admin, {
+        groupId: TRIAL_GROUP_A,
+        geduId: TEST_IDS.GEDU,
+        productId: TWO_GROUP_TRIAL,
+      });
+      expect((await book(TWO_GROUP_TRIAL, addDays(today, 21))).error).toBeNull();
+
+      for (const credentials of [TEST_CREDENTIALS.CUSTOMER, TEST_CREDENTIALS.GAMER]) {
+        const client = await createAuthenticatedClient(credentials.email, credentials.password);
+        const { data: holds } = await client.rpc("holds_place_on_product", {
+          p_product_id: TWO_GROUP_TRIAL,
+        });
+        expect(holds).toBe(true);
+      }
+      const customer = await createAuthenticatedClient(
+        TEST_CREDENTIALS.CUSTOMER.email,
+        TEST_CREDENTIALS.CUSTOMER.password,
+      );
+      const { data: staff } = await customer
+        .from("gedu_group_assignments")
+        .select("gedu_id")
+        .eq("product_id", TWO_GROUP_TRIAL);
+      expect(staff).toEqual([{ gedu_id: TEST_IDS.GEDU }]);
+
+      expect((await assignmentCard(TRIAL_GROUP_A))?.participant_count).toBe(1);
+    });
+
+    it("is on a club the seats live now and not an ended one, as it always was", async () => {
+      await seedAssignment(admin, {
+        groupId: CLUB_GROUP,
+        geduId: TEST_IDS.GEDU,
+        productId: CLUB,
+      });
+      await seatFixture(admin, {
+        productId: CLUB,
+        groupId: CLUB_GROUP,
+        participantId: TEST_IDS.GAMER,
+        customerId: TEST_IDS.CUSTOMER,
+      });
+      const ended = await seatFixture(admin, {
+        productId: CLUB,
+        groupId: CLUB_GROUP,
+        participantId: TEST_IDS.CUSTOMER_2,
+        customerId: TEST_IDS.CUSTOMER_2,
+      });
+      expect(
+        (await admin.rpc("end_seat", { p_seat_id: ended.seatId, p_cause: "admin_removed" }))
+          .error,
+      ).toBeNull();
+
+      for (const [credentials, holds] of [
+        [TEST_CREDENTIALS.CUSTOMER, true],
+        [TEST_CREDENTIALS.CUSTOMER_2, false],
+      ] as const) {
+        const client = await createAuthenticatedClient(credentials.email, credentials.password);
+        const { data } = await client.rpc("holds_place_on_product", { p_product_id: CLUB });
+        expect(data).toBe(holds);
+      }
+      // The count is the live seats, read as it was before.
+      const { data: live } = await admin
+        .from("seats")
+        .select("id, is_live")
+        .eq("product_id", CLUB);
+      const liveCount = live!.filter((seat) => seat.is_live === true).length;
+      expect(liveCount).toBe(1);
+      expect((await assignmentCard(CLUB_GROUP))?.participant_count).toBe(liveCount);
+    });
+
+    it("puts a trial booked weeks ahead on the parent's Klaviyo profile from booking", async () => {
+      const booked = await book(TRIAL, addDays(today, 21));
+      expect(booked.error).toBeNull();
+      const ended = await seatFixture(admin, {
+        productId: CLUB,
+        participantId: TEST_IDS.GAMER_2,
+        customerId: TEST_IDS.CUSTOMER,
+      });
+      expect(
+        (await admin.rpc("end_seat", { p_seat_id: ended.seatId, p_cause: "admin_removed" }))
+          .error,
+      ).toBeNull();
+
+      const { data, error } = await admin.rpc("get_klaviyo_parent_snapshots", {
+        p_customer_ids: [TEST_IDS.CUSTOMER],
+      });
+      expect(error).toBeNull();
+      const snapshot = klaviyoParentSnapshot.parse(data![0].snapshot);
+      const products = snapshot.seats.map((seat) => seat.product.id);
+      expect(products).toContain(TRIAL);
+      expect(products).not.toContain(CLUB);
+
+      await admin
+        .from("klaviyo_event_outbox")
+        .delete()
+        .in("source_id", [seatResult.parse(booked.data).seat_id, ended.seatId]);
     });
   });
 
@@ -967,6 +1214,36 @@ describe("trials", () => {
         reason: "admin_removed",
       });
       await expectCancelledBefore(booked, TEST_IDS.ADMIN, "admin_removed");
+    });
+
+    it("records the cancellation of a session an admin enrolled on its booking", async () => {
+      const { data, error } = await adminAuth.rpc("admin_enroll_participant", {
+        p_product_id: TRIAL,
+        p_participant_id: TEST_IDS.GAMER,
+        p_session_date: dateA,
+      });
+      expect(error).toBeNull();
+      const seatId = seatResult.parse(data).seat_id;
+      const { data: seat } = await admin
+        .from("seats")
+        .select("enrollment_id, booking_id")
+        .eq("id", seatId)
+        .single();
+      const enrolled = {
+        seatId,
+        enrollmentId: seat!.enrollment_id,
+        bookingId: seat!.booking_id!,
+      };
+
+      const removed = await adminAuth.rpc("admin_remove_seat", {
+        p_product_id: TRIAL,
+        p_seat_id: seatId,
+      });
+      expect(removed.error).toBeNull();
+      expect(endSeatRpcResult.parse(removed.data)).toMatchObject({
+        kind: "cancelled_before_start",
+      });
+      await expectCancelledBefore(enrolled, TEST_IDS.ADMIN, "admin_removed");
     });
 
     it("refuses the parent once the session has started", async () => {

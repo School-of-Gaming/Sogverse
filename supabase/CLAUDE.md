@@ -584,10 +584,14 @@ gamer from a trial session under way; no two seats of one enrollment, nor two pl
 one seat, overlap, and a placement lies within its seat.
 
 **Two seat predicates, because a writer under the product lock cannot ask about now.**
-`is_live_seat()` — started and not yet ended, both at `now()` — is what a reader asks:
-rosters, access, who is in the club now. `is_held_seat()` — not ended by the clock when
-asked, started or not — is what capacity and every gate a writer checks under the product
-lock ask. `now()` is the transaction's start, which predates the lock, and writers date a
+`is_live_seat()` — started and not yet ended, both at `now()` — is what a reader asks
+when it means a seat under way this instant: who may join a game server now, the places a
+partner sees. `is_held_seat()` — not ended by the clock when asked, started or not — is
+what capacity and every gate a writer checks under the product lock ask, and what a reader
+asks when it means holding a seat on the product: who staffs it, a gedu's head count, the
+parent's Klaviyo profile. A trial's seat is written at booking with its session ahead, so
+only the held reading counts it from then; a club's starts when it is written, so for a
+club the two are one set. `now()` is the transaction's start, which predates the lock, and writers date a
 seat's start and end with their own `now()`, so to a writer that queued, a seat another
 writer started meanwhile is not yet live and yet holds its place, and a seat another writer
 ended meanwhile ends after its `now()`. So the held predicate asks nothing of the start and

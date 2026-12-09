@@ -180,6 +180,15 @@ const EXTERNAL_PRODUCT = {
   billing_mode: "external_contract" as const,
 };
 
+/**
+ * A free trial: the same free product as the club above but for its type,
+ * which is what decides that a booking on it is a trial started.
+ */
+const TRIAL_PRODUCT = {
+  ...PRODUCT,
+  product_type: "trial" as const,
+};
+
 const AUTH: AuthState = {
   kind: "ready",
   participants: [{ id: CHILD_ID, name: "Aino", age: 11 }],
@@ -445,6 +454,29 @@ describe("a seat taken without paying is an enrolment", () => {
 
     // Nobody enrolled. The panel swaps to the waitlist door instead.
     expect(pushed).not.toHaveBeenCalled();
+  });
+});
+
+describe("a trial booked is a trial started, not an enrolment", () => {
+  it("pushes start_trial under the route's id, with the product and no outcome", () => {
+    const { container } = render(panel({ product: TRIAL_PRODUCT }));
+    submit(container);
+
+    answerCreate({
+      status: "free_confirmed",
+      seatId: PLACE_ID,
+    });
+
+    // Exactly what the container's start_trial trigger and its tags read,
+    // under the id the route's StartTrial report went out under.
+    expect(pushed).toHaveBeenCalledTimes(1);
+    expect(onlyEvent()).toEqual({
+      event: "start_trial",
+      event_id: sentEventId(createMutate),
+      ecommerce: PRICED,
+      advertised: true,
+      page_path: PRODUCT_PATH,
+    });
   });
 });
 

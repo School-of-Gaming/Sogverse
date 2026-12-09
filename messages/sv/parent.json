@@ -56,6 +56,14 @@
       "confirm": "Gå till fakturering",
       "dismiss": "Behåll platsen"
     },
+    "trialBooking": {
+      "title": "Vill du avboka passet för {child}?",
+      "titleSelf": "Vill du avboka ditt pass?",
+      "body": "{child} är inte längre bokad på {product}.",
+      "bodySelf": "Du är inte längre bokad på {product}.",
+      "confirm": "Avboka",
+      "dismiss": "Behåll bokningen"
+    },
     "reason": {
       "label": "Varför slutar ni?",
       "labelSelf": "Varför slutar du?",

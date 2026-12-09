@@ -90,6 +90,14 @@ export const createCheckoutBody = z.object({
   purchaseShape,
   currency: z.enum(SUPPORTED_CURRENCIES),
   consentedDocuments,
+  /**
+   * The session a trial is booked for, by its product-local date — the key a
+   * session has everywhere. Required for a trial, which the route decides
+   * from the product row; any other product names none, and the RPC refuses
+   * one that does. A real calendar date, so a malformed one is a 400 here
+   * rather than a cast failure in Postgres.
+   */
+  sessionDate: z.string().date("sessionDate must be a YYYY-MM-DD date").optional(),
   ...seatAnswersBody,
 });
 

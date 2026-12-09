@@ -56,6 +56,14 @@
       "confirm": "Siirry laskutukseen",
       "dismiss": "Pidä paikka"
     },
+    "trialBooking": {
+      "title": "{child}: perutaanko kokeilukerta?",
+      "titleSelf": "Perutko kokeilukertasi?",
+      "body": "{child} menettää varauksensa ({product}).",
+      "bodySelf": "Menetät varauksesi ({product}).",
+      "confirm": "Peru varaus",
+      "dismiss": "Pidä varaus"
+    },
     "reason": {
       "label": "Miksi lopetatte?",
       "labelSelf": "Miksi lopetat?",

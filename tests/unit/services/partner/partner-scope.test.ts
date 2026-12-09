@@ -135,7 +135,7 @@ describe("readInScopeSeats", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it("throws on a seat with two open placements, which a live seat never has", async () => {
+  it("throws on a seat with two held placements, which a held seat never has", async () => {
     const fetch = postgrestTables({
       seats: () => [
         {
@@ -153,7 +153,7 @@ describe("readInScopeSeats", () => {
       waitlist_entries: () => [],
     });
     await expect(readInScopeSeats(createFetchStubbedClient(fetch))).rejects.toThrow(
-      /2 open placements/,
+      /2 held placements/,
     );
   });
 });

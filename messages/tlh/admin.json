@@ -1535,7 +1535,8 @@
       "cancelled": "qIl",
       "none": "ghom pIj tu’lu’be’",
       "pickerLabel": "ghom",
-      "pickerPlaceholder": "ghom yIwIv"
+      "pickerPlaceholder": "ghom yIwIv",
+      "showLaterDates": "pIq jajmey tu'moH"
     }
   },
   "users": {

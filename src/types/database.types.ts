@@ -5836,7 +5836,7 @@ export type Database = {
       get_trainee_group_feed: { Args: { p_group_id: string }; Returns: Json }
       get_trainee_group_overlay: { Args: { p_group_id: string }; Returns: Json }
       get_trial_session_seat_counts: {
-        Args: { p_product_id: string }
+        Args: { p_product_id: string; p_weeks_past_horizon?: number }
         Returns: {
           cancelled: boolean
           ends_at: string
@@ -5929,12 +5929,12 @@ export type Database = {
         Args: { p_group_id: string }
         Returns: Json
       }
-      has_live_seat_on_product: {
+      hide_chat_message: { Args: { p_id: string }; Returns: string }
+      holds_place_in_group: { Args: { p_group_id: string }; Returns: boolean }
+      holds_place_on_product: {
         Args: { p_product_id: string }
         Returns: boolean
       }
-      hide_chat_message: { Args: { p_id: string }; Returns: string }
-      holds_place_in_group: { Args: { p_group_id: string }; Returns: boolean }
       holiday_breaks_document: {
         Args: { p_from: string; p_product_id: string; p_to: string }
         Returns: Json

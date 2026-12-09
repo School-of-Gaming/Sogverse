@@ -101,7 +101,8 @@ export const addSeatResponse = z.object({
 
 /**
  * `get_trial_session_seat_counts` rows: a trial's planned sessions from now to
- * the booking horizon, each with the seats booked on it and whether every
+ * the booking horizon, or weeks past it for an admin, each with the seats
+ * booked on it and whether every
  * group has it cancelled. The session is parsed by the shared plan row schema,
  * so it reads as the same `PlannedSession` every other reader of the plan does.
  */

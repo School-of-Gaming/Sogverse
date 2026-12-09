@@ -1397,4 +1397,26 @@ describe("toFamilyEnrollments — the cancel case a seat carries", () => {
     ).toBeNull();
     expect(mapOne({ waitlistRows: [waitlistRow()] }).cancelCase).toBeNull();
   });
+
+  // A trial seat starts when its booked session does, so the seat's start is
+  // the session's: a booking still to come is given up with nothing asked, and
+  // a session under way is no longer the family's to cancel.
+  it("is a trial booking until the session starts, and none from then", () => {
+    const trialRow = (seatStartedAt: Date) =>
+      sessionRow({
+        seatPayment: "none",
+        seatStartedAt,
+        product: { type: "trial" },
+      });
+
+    expect(
+      mapOne({ sessionRows: [trialRow(new Date(NOW.getTime() + 60_000))] })
+        .cancelCase,
+    ).toEqual({ kind: "trialBooking" });
+    expect(mapOne({ sessionRows: [trialRow(NOW)] }).cancelCase).toBeNull();
+    expect(
+      mapOne({ sessionRows: [trialRow(new Date(NOW.getTime() - 60_000))] })
+        .cancelCase,
+    ).toBeNull();
+  });
 });

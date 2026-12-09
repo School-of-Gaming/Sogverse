@@ -53,7 +53,7 @@ const gamer = z.object({
   roblox: z.boolean(),
 });
 
-/** A seat the parent pays for that is live now. */
+/** A seat the parent pays for that holds its place now, started or still to start. */
 const seat = z.object({
   id: z.string(),
   enrollment_id: z.string(),
@@ -207,6 +207,8 @@ export const klaviyoEventRow = z.discriminatedUnion("kind", [
       ...bookingUtmFacts,
       /** The answer to the product's School of Gaming mailing ask; null when it did not ask. */
       marketing_opt_in: z.boolean().nullable(),
+      /** On a trial, the booked session's start, an ISO instant; null on every other product. */
+      session_starts_at: z.string().nullable(),
     }),
   }),
   z.object({

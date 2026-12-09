@@ -63,8 +63,10 @@ CREATE FUNCTION public.get_klaviyo_parent_snapshots(p_customer_ids uuid[]) RETUR
                JOIN public.gamer_profiles gp ON gp.user_id = pg.gamer_id
               WHERE pg.parent_id = p.id
            ), '[]'::jsonb),
-           -- The seats the parent pays for that are live now. An ended seat is
-           -- history, which the lists and the events keep.
+           -- The seats the parent pays for that hold their place now, started
+           -- or still to start, so a trial booked weeks ahead is on the profile
+           -- from booking. An ended seat is history, which the lists and the
+           -- events keep.
            'seats', COALESCE((
              SELECT jsonb_agg(
                       jsonb_build_object(
@@ -76,7 +78,7 @@ CREATE FUNCTION public.get_klaviyo_parent_snapshots(p_customer_ids uuid[]) RETUR
                     )
                FROM public.seats s
               WHERE s.customer_id = p.id
-                AND public.is_live_seat(s.started_at, s.ended_at)
+                AND public.is_held_seat(s.ended_at)
            ), '[]'::jsonb),
            'waitlist_entries', COALESCE((
              SELECT jsonb_agg(
@@ -131,7 +133,7 @@ $$;
 -- Name: FUNCTION get_klaviyo_parent_snapshots(p_customer_ids uuid[]); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.get_klaviyo_parent_snapshots(p_customer_ids uuid[]) IS 'The single definition of what Klaviyo is told about a parent: one row per named id that is a parent (role customer), and none for any other — a parent deleted, an account promoted to gedu, or one that was never a parent — which tells the sync to delete that Klaviyo profile, or never create it. `profile`: id, email, names, phone, locale, spoken_languages, currency, created_at, email_verified_at and home_location ({id, name, country_code}, null when unset; the canonical name only). `attribution`: the five utm_* values, signup_intent_kind and signup_intent_id, and registration_marketing_consent — all write-once. `gamers`: every linked gamer as {birth_year, gender, minecraft, roblox}, the last two whether a username is linked — no name and no birth month. `seats`: every seat the parent pays for that is live now (is_live_seat) as {id, enrollment_id, product}, product being klaviyo_product_document; an ended seat is left out. `waitlist_entries`: every place in line the parent holds as {id, product}, in line order. `subscriptions`: every subscription that has not ended with its seat as {seat_id, current_period_end}. `payments`: {first_at, last_at, lifetime_cents}, lifetime_cents an object of summed amount_cents per currency, refunded duplicates (reservation_duplicate) left out of all three. Gamer facts and the parent''s phone are in it, so it is for the service role alone.';
+COMMENT ON FUNCTION public.get_klaviyo_parent_snapshots(p_customer_ids uuid[]) IS 'The single definition of what Klaviyo is told about a parent: one row per named id that is a parent (role customer), and none for any other — a parent deleted, an account promoted to gedu, or one that was never a parent — which tells the sync to delete that Klaviyo profile, or never create it. `profile`: id, email, names, phone, locale, spoken_languages, currency, created_at, email_verified_at and home_location ({id, name, country_code}, null when unset; the canonical name only). `attribution`: the five utm_* values, signup_intent_kind and signup_intent_id, and registration_marketing_consent — all write-once. `gamers`: every linked gamer as {birth_year, gender, minecraft, roblox}, the last two whether a username is linked — no name and no birth month. `seats`: every seat the parent pays for that holds its place now (is_held_seat), started or still to start, so a trial booked ahead is on the profile from booking, as {id, enrollment_id, product}, product being klaviyo_product_document; an ended seat is left out. `waitlist_entries`: every place in line the parent holds as {id, product}, in line order. `subscriptions`: every subscription that has not ended with its seat as {seat_id, current_period_end}. `payments`: {first_at, last_at, lifetime_cents}, lifetime_cents an object of summed amount_cents per currency, refunded duplicates (reservation_duplicate) left out of all three. Gamer facts and the parent''s phone are in it, so it is for the service role alone.';
 
 
 --

@@ -1535,7 +1535,8 @@
       "cancelled": "Annulée",
       "none": "Aucune séance à venir",
       "pickerLabel": "Séance",
-      "pickerPlaceholder": "Choisir une séance"
+      "pickerPlaceholder": "Choisir une séance",
+      "showLaterDates": "Afficher les dates suivantes"
     }
   },
   "users": {

@@ -4,6 +4,10 @@ import { defineRoute } from "@/lib/api/define-route";
 import { ApiError } from "@/lib/api/api-error";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { consentRefusalError } from "@/services/enrollments/consent-refusal";
+import {
+  trialBookingRefusalError,
+  trialSessionRequiredError,
+} from "@/services/enrollments/trial-booking-refusal";
 import type { SupportedCurrency } from "@/lib/constants/currency";
 import {
   DEFAULT_LOCALE,
@@ -49,9 +53,10 @@ import { seatAnswerArgs } from "@/services/enrollments/seat-answers";
  *                        card — for the trust/safety moment. Each subscription
  *                        is its own Stripe sub (one per gamer x club), so there
  *                        is no inline add.
- *   free_confirmed     — any product billed free (event, club, camp); no
- *                        Stripe involvement. Keyed on billing_mode, never on
- *                        product_type.
+ *   free_confirmed     — any product billed free (event, club, camp, trial);
+ *                        no Stripe involvement. Keyed on billing_mode, never
+ *                        on product_type. A trial names the session it books
+ *                        by `sessionDate`.
  *   external_confirmed — municipality club; invoiced off-platform, no Stripe.
  *   full               — seat gone; UI flips to the waitlist CTA.
  */
@@ -166,6 +171,16 @@ export const POST = defineRoute({
       );
     }
 
+    // A trial is booked one session at a time, so a booking that names none is
+    // answered here with a code the panel has words for, rather than with the
+    // RPC's sentence about the product's id. The RPC refuses it too; this is
+    // the same fact said in the reader's terms, from the type the row already
+    // carries.
+    const isTrial = product.product_type === "trial";
+    if (isTrial && body.sessionDate === undefined) {
+      throw trialSessionRequiredError();
+    }
+
     const isSubscription = purchaseShape.startsWith("subscription_");
     const isSinglePayment = purchaseShape === "single_payment";
 
@@ -223,14 +238,27 @@ export const POST = defineRoute({
         // would put a second copy of the rule outside the lock, where it could
         // read a requirement set that changed a moment later.
         p_consented_documents: body.consentedDocuments,
+        // The session a trial is booked for. Any other product names none, and
+        // the argument is left off rather than sent as null.
+        ...(body.sessionDate !== undefined && {
+          p_session_date: body.sessionDate,
+        }),
         ...seatAnswers,
       },
     );
 
-    // Every refusal but one travels on to be disclosed verbatim. The consent
+    // Every refusal but these travels on to be disclosed verbatim. The consent
     // refusal is swapped for a generic message and a code the panel can act on
-    // — see `consent-refusal.ts` for why this one is not the parent's to read.
-    if (rpcErr) throw consentRefusalError(rpcErr) ?? rpcErr;
+    // — see `consent-refusal.ts` for why this one is not the parent's to read —
+    // and so are a trial's refusals about its session, which the panel puts in
+    // its own words (`trial-booking-refusal.ts`).
+    if (rpcErr) {
+      throw (
+        consentRefusalError(rpcErr) ??
+        (isTrial ? trialBookingRefusalError(rpcErr) : null) ??
+        rpcErr
+      );
+    }
 
     const rpcParsed = createBookingRpcResult.safeParse(rpcResult);
     if (!rpcParsed.success) {
@@ -294,19 +322,34 @@ export const POST = defineRoute({
       // The helper decides for itself whether to send: it refuses unless this
       // request carried marketing consent. No role check is needed on this side
       // — the route is customer-only, so a gamer cannot reach it at all.
+      //
+      // **A trial booked is `start_trial`, never an enrolment** (owner and CEO
+      // ruling, Dec 2026): a free trial is not a registration for the thing
+      // itself, so it is reported to each platform under its trial name, under
+      // the same id, and the panel pushes `start_trial` in place of
+      // `enrolment` to match.
       if (rpcJson.kind === "free_active" && isAdvertisedProduct(product)) {
+        const advertisedProduct = advertisedProductDetails(product, currency);
+        const sourcePath = ROUTES.shopProductPath(productId);
         after(async () =>
           reportAdConversion(
             request,
-            {
-              event: "enrolment",
-              outcome: "enrolled",
-              product: advertisedProductDetails(product, currency),
-              sourcePath: ROUTES.shopProductPath(productId),
-              // The id the panel pushes its own `enrolment` under once this
-              // answers, so the two are one conversion to each platform.
-              eventId: body.eventId,
-            },
+            // Either way under the id the panel pushes its own event under once
+            // this answers, so the two are one conversion to each platform.
+            isTrial
+              ? {
+                  event: "start_trial",
+                  product: advertisedProduct,
+                  sourcePath,
+                  eventId: body.eventId,
+                }
+              : {
+                  event: "enrolment",
+                  outcome: "enrolled",
+                  product: advertisedProduct,
+                  sourcePath,
+                  eventId: body.eventId,
+                },
             // The signed-in customer's own account, read on their own
             // session — never the participant's.
             (await readAdProfile(supabase, user.id)).account,

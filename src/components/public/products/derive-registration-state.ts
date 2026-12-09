@@ -150,7 +150,12 @@ export type RegistrationStateInputs = Pick<
 export interface DeriveRegistrationStateArgs {
   product: RegistrationStateInputs;
   now: Date;
-  /** The seats that hold their place on the product. */
+  /**
+   * The seats the cap is measured against (`SeatCounts.heldAgainstCap`): those
+   * that hold their place on the product, or on a trial, whose cap is per
+   * session, those on its roomiest session a family may book now — so a trial
+   * is open while any session has room and full when none has.
+   */
   participationsCount: number;
 }
 

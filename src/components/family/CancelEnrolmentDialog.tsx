@@ -96,8 +96,9 @@ const REASON_LABEL = {
 type CancellableCase = Exclude<EnrollmentCancelCase, { kind: "alreadyCancelled" }>;
 
 /**
- * "Cancel enrolment", behind the card's `⋯`: one dialog, three forms of it,
- * decided by how money touches the seat (`EnrollmentCancelCase`).
+ * "Cancel enrolment", behind the card's `⋯`: one dialog, four forms of it,
+ * decided by how money touches the seat, or on a trial by its session
+ * (`EnrollmentCancelCase`).
  *
  * - **`free` and `oneOff` end the seat on the press.** The paid-once form adds
  *   that a refund is asked for by email, because cancelling refunds nothing on
@@ -107,10 +108,14 @@ type CancellableCase = Exclude<EnrollmentCancelCase, { kind: "alreadyCancelled" 
  *   left open while the parent cancelled elsewhere gets the portal's front page
  *   back instead, and goes there the same way.
  *
- * Every form carries the reason picker and the comment box: single choice,
- * both optional, and nothing is sent for a half left untouched. The `free`
- * form leaves out the reason about cost, and a place met only in person the
- * one about technical problems.
+ * - **`trialBooking` gives up a free session still to come**, on the press.
+ *
+ * Every form but the trial's carries the reason picker and the comment box:
+ * single choice, both optional, and nothing is sent for a half left untouched.
+ * The `free` form leaves out the reason about cost, and a place met only in
+ * person the one about technical problems. A trial booking is a plain
+ * confirm: a session not yet had leaves no reason for leaving to give, and
+ * none is kept.
  *
  * **Not the shared confirm dialog**, because it carries form content: the
  * fields are disabled by the same committing flag as the buttons, so the flag
@@ -221,6 +226,7 @@ function CancelEnrolmentBody({
 
   const self = gamerFirstName === null;
   const kind = cancelCase.kind;
+  const asksWhy = kind !== "trialBooking";
   const reasons = reasonsFor({ paid: kind !== "free", hasOnlinePart });
   const values = {
     child: gamerFirstName ?? "",
@@ -288,62 +294,64 @@ function CancelEnrolmentBody({
         </DialogDescription>
       </DialogHeader>
 
-      <div className="mt-6 space-y-6">
-        {/* The hint is a description of the question, so it sits under the
-            label rather than in the field's own hint slot below the options,
-            where a reader meets it only after choosing. */}
-        <Field
-          label={t(self ? "reason.labelSelf" : "reason.label")}
-          htmlFor={`${reasonName}-reason`}
-        >
-          <p
-            id={`${reasonName}-hint`}
-            className="-mt-1.5 text-xs text-muted-foreground"
+      {asksWhy && (
+        <div className="mt-6 space-y-6">
+          {/* The hint is a description of the question, so it sits under the
+              label rather than in the field's own hint slot below the options,
+              where a reader meets it only after choosing. */}
+          <Field
+            label={t(self ? "reason.labelSelf" : "reason.label")}
+            htmlFor={`${reasonName}-reason`}
           >
-            {t("reason.hint")}
-          </p>
-          {/* A native select, so a phone opens its own picker rather than
-              the dialog growing by a row per reason. The empty first option
-              is the invitation, and leaving it there sends no reason. */}
-          <select
-            id={`${reasonName}-reason`}
-            aria-describedby={`${reasonName}-hint`}
-            value={reason ?? ""}
-            disabled={committing}
-            // The empty first option is no reason.
-            onChange={(event) =>
-              setReason(findOption(LEAVING_REASONS, event.target.value) ?? null)
-            }
-            className={cn(
-              // text-base for the same reason `Input` has it: under 16px,
-              // iOS Safari zooms the page when the control takes focus.
-              // pr-9 keeps a picked reason's text clear of the native arrow,
-              // and truncate ends a long one with an ellipsis rather than a cut.
-              "flex h-10 w-full truncate rounded-md border border-border bg-background py-2 pl-3 pr-9 text-base ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-act focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 [&>option]:text-foreground",
-              reason === null && "text-muted-foreground",
-            )}
-          >
-            <option value="">{t("reason.placeholder")}</option>
-            {reasons.map((value) => (
-              <option key={value} value={value}>
-                {t(REASON_LABEL[value][self ? "self" : "child"], values)}
-              </option>
-            ))}
-          </select>
-        </Field>
+            <p
+              id={`${reasonName}-hint`}
+              className="-mt-1.5 text-xs text-muted-foreground"
+            >
+              {t("reason.hint")}
+            </p>
+            {/* A native select, so a phone opens its own picker rather than
+                the dialog growing by a row per reason. The empty first option
+                is the invitation, and leaving it there sends no reason. */}
+            <select
+              id={`${reasonName}-reason`}
+              aria-describedby={`${reasonName}-hint`}
+              value={reason ?? ""}
+              disabled={committing}
+              // The empty first option is no reason.
+              onChange={(event) =>
+                setReason(findOption(LEAVING_REASONS, event.target.value) ?? null)
+              }
+              className={cn(
+                // text-base for the same reason `Input` has it: under 16px,
+                // iOS Safari zooms the page when the control takes focus.
+                // pr-9 keeps a picked reason's text clear of the native arrow,
+                // and truncate ends a long one with an ellipsis rather than a cut.
+                "flex h-10 w-full truncate rounded-md border border-border bg-background py-2 pl-3 pr-9 text-base ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-act focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 [&>option]:text-foreground",
+                reason === null && "text-muted-foreground",
+              )}
+            >
+              <option value="">{t("reason.placeholder")}</option>
+              {reasons.map((value) => (
+                <option key={value} value={value}>
+                  {t(REASON_LABEL[value][self ? "self" : "child"], values)}
+                </option>
+              ))}
+            </select>
+          </Field>
 
-        <Field label={t("reason.detailLabel")} htmlFor={`${reasonName}-comment`}>
-          <Textarea
-            id={`${reasonName}-comment`}
-            rows={2}
-            maxLength={LEAVING_COMMENT_MAX_LENGTH}
-            placeholder={t("reason.detailPlaceholder")}
-            value={comment}
-            disabled={committing}
-            onChange={(event) => setComment(event.target.value)}
-          />
-        </Field>
-      </div>
+          <Field label={t("reason.detailLabel")} htmlFor={`${reasonName}-comment`}>
+            <Textarea
+              id={`${reasonName}-comment`}
+              rows={2}
+              maxLength={LEAVING_COMMENT_MAX_LENGTH}
+              placeholder={t("reason.detailPlaceholder")}
+              value={comment}
+              disabled={committing}
+              onChange={(event) => setComment(event.target.value)}
+            />
+          </Field>
+        </div>
+      )}
 
       {/* Above the footer, so the footer is settled the moment the dialog
           opens and a notice can never reorder it. It reserves nothing: the
@@ -372,7 +380,7 @@ function CancelEnrolmentBody({
           type="button"
           // Red where the press ends the place; plain where it only goes to
           // billing, which ends nothing by itself.
-          variant={kind === "free" || kind === "oneOff" ? "destructive" : "default"}
+          variant={kind === "monthly" ? "default" : "destructive"}
           disabled={committing}
           onClick={() => void confirm()}
           className="gap-1.5"

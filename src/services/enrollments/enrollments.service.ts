@@ -51,6 +51,8 @@ import {
   productVoiceRoom,
   type ProductVoiceRoom,
 } from "@/lib/products/voice-room";
+import { GroupsService } from "@/services/groups/groups.service";
+import type { TrialSessionSeatCount } from "@/services/groups/groups.contracts";
 
 /**
  * A site's name as it comes off the row — the canonical `name` plus the
@@ -400,6 +402,13 @@ export interface SeatCounts {
   productId: string;
   /** Seats that hold their place on the product. */
   activeCount: number;
+  /**
+   * The seats the product's cap is measured against, and so what its sign-up
+   * state is read from: `activeCount` itself, except on a trial, whose cap is
+   * per session — there it is the seats held on the roomiest session a family
+   * may book now (`trialHeldAgainstCap`).
+   */
+  heldAgainstCap: number;
   waitlistCount: number;
   /**
    * Per-gamer signup state for the logged-in customer's children on this
@@ -413,6 +422,22 @@ export interface SeatCounts {
    * leave the child free to try again.
    */
   myGamerStates: Record<string, "active" | "waitlisted">;
+}
+
+/**
+ * The seats a trial's cap is measured against: a trial has room while any
+ * session a family may book now has room, so it is the count on the roomiest
+ * of them — the fewest held on a session that is not cancelled. With no such
+ * session there is nothing to book, which reads as the cap reached: the cap
+ * itself, or nothing on a trial with no cap, which never fills.
+ */
+export function trialHeldAgainstCap(
+  seatCount: number | null,
+  sessions: readonly Pick<TrialSessionSeatCount, "session" | "bookedCount">[],
+): number {
+  const bookable = sessions.filter(({ session }) => !session.cancelled);
+  if (bookable.length === 0) return seatCount ?? 0;
+  return Math.min(...bookable.map(({ bookedCount }) => bookedCount));
 }
 
 export type CreateBookingInput = {
@@ -442,6 +467,13 @@ export type CreateBookingInput = {
    * same seat shares it, so each platform counts the two as one.
    */
   eventId: string;
+  /**
+   * The session a trial is booked for, by its product-local `YYYY-MM-DD`
+   * date, or `null` for any other product. Required for the same reason the
+   * documents are: a caller has to state it, and the route refuses a trial
+   * booked without one.
+   */
+  sessionDate: string | null;
 };
 
 /**
@@ -813,18 +845,23 @@ export class EnrollmentsService {
   async getSeatCounts(productIds: string[]): Promise<SeatCounts[]> {
     if (productIds.length === 0) return [];
 
-    const { data: countsData, error: countsErr } = await this.supabase.rpc(
-      "get_product_seat_counts",
-      { p_product_ids: productIds },
-    );
+    const [{ data: countsData, error: countsErr }, trialCaps] =
+      await Promise.all([
+        this.supabase.rpc("get_product_seat_counts", {
+          p_product_ids: productIds,
+        }),
+        this.trialHeldAgainstCaps(productIds),
+      ]);
     if (countsErr) throw countsErr;
 
     const countsByProduct = new Map<string, SeatCounts>();
     for (const id of productIds) {
       const row = countsData.find((r) => r.product_id === id);
+      const activeCount = row?.held_count ?? 0;
       countsByProduct.set(id, {
         productId: id,
-        activeCount: row?.held_count ?? 0,
+        activeCount,
+        heldAgainstCap: trialCaps.get(id) ?? activeCount,
         waitlistCount: row?.waitlist_count ?? 0,
         myGamerStates: {},
       });
@@ -862,6 +899,33 @@ export class EnrollmentsService {
     }
 
     return [...countsByProduct.values()];
+  }
+
+  /**
+   * `heldAgainstCap` for each trial among the products, by id; the others are
+   * absent. A trial's bookings are counted per session, one read per trial —
+   * the shop lists few — after one read finding which of the ids are trials.
+   */
+  private async trialHeldAgainstCaps(
+    productIds: string[],
+  ): Promise<Map<string, number>> {
+    const { data: trials, error } = await this.supabase
+      .from("products")
+      .select("id, seat_count")
+      .in("id", productIds)
+      .eq("product_type", "trial");
+    if (error) throw error;
+    const groups = new GroupsService(this.supabase);
+    const entries = await Promise.all(
+      trials.map(async (trial): Promise<[string, number]> => [
+        trial.id,
+        trialHeldAgainstCap(
+          trial.seat_count,
+          await groups.getTrialSessionSeatCounts(trial.id),
+        ),
+      ]),
+    );
+    return new Map(entries);
   }
 
   /**
@@ -1025,10 +1089,13 @@ export class EnrollmentsService {
   async createBooking(
     input: CreateBookingInput,
   ): Promise<CreateBookingResponse> {
+    // No session is left off the wire rather than sent as null: absent is
+    // what the route reads as "not a trial booking".
+    const { sessionDate, ...rest } = input;
     const response = await fetch("/api/checkout/products/create", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: bookingBody(input),
+      body: bookingBody(sessionDate === null ? rest : { ...rest, sessionDate }),
     });
     if (!response.ok) {
       // An `ApiError` rather than a bare `Error`: the panel branches on the

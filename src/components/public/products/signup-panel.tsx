@@ -31,6 +31,10 @@ import {
   type CreateBookingInput,
 } from "@/services/enrollments/enrollments.service";
 import { isConsentRefusal } from "@/services/enrollments/consent-refusal";
+import {
+  trialBookingRefusalCode,
+  type TrialBookingRefusalCode,
+} from "@/services/enrollments/trial-booking-refusal";
 import { CHECKOUT_ALREADY_PAID_CODE } from "@/services/enrollments/enrollments.contracts";
 import { useUpdateProfile } from "@/services/users/users.queries";
 import { purchaseShapeFor } from "./pricing-options";
@@ -137,14 +141,34 @@ function failureMessage(error: unknown, fallback: string): string {
 }
 
 /**
- * The one checkout refusal with a sentence of its own: an earlier Session for
- * this seat has completed, so there is nothing to retry and the parent is told to
- * wait for it.
+ * The panel's own words for each way a trial booking is refused — the
+ * database says them about a product id and a date, the reader is told about
+ * the session they chose.
  */
-function signupErrorMessage(error: unknown, alreadyPaid: string): string {
+const TRIAL_REFUSAL_KEY = {
+  trial_session_required: "trialRefusal.sessionRequired",
+  trial_no_session: "trialRefusal.noSession",
+  trial_session_started: "trialRefusal.sessionStarted",
+  trial_session_beyond_horizon: "trialRefusal.beyondHorizon",
+  trial_session_cancelled: "trialRefusal.sessionCancelled",
+  trial_already_attended: "trialRefusal.alreadyAttended",
+  trial_already_booked: "trialRefusal.alreadyBooked",
+} as const satisfies Record<TrialBookingRefusalCode, `trialRefusal.${string}`>;
+
+/**
+ * The checkout refusals with sentences of their own: an earlier Session for
+ * this seat has completed, so there is nothing to retry and the parent is told
+ * to wait for it; and a trial's, each about the session chosen.
+ */
+function signupErrorMessage(
+  error: unknown,
+  t: (key: "checkoutAlreadyPaid" | (typeof TRIAL_REFUSAL_KEY)[TrialBookingRefusalCode]) => string,
+): string {
   if (error instanceof ApiError && error.code === CHECKOUT_ALREADY_PAID_CODE) {
-    return alreadyPaid;
+    return t("checkoutAlreadyPaid");
   }
+  const trialRefusal = trialBookingRefusalCode(error);
+  if (trialRefusal !== null) return t(TRIAL_REFUSAL_KEY[trialRefusal]);
   return failureMessage(error, "Could not sign up");
 }
 
@@ -384,6 +408,9 @@ export function SignupPanel({
       // writes: its answer is stored on the row this request creates.
       schoolOfGamingMarketingOptIn: fields.schoolOfGamingMarketingOptIn,
       eventId,
+      // The panel offers no session to choose, so a trial booked from here
+      // names none and is answered with the sentence asking for one.
+      sessionDate: null,
     };
     createMutation.mutate(input, {
       onSuccess: (response) => {
@@ -439,16 +466,31 @@ export function SignupPanel({
           //
           // This path is a soft navigation, so the document survives the push
           // and a tag has as long as it likes.
-          pushAdEvent({
-            event: GTM_EVENTS.enrolment,
-            // The id the route's report of this seat went out under, when it
-            // made one — a free seat on an advertised product.
-            event_id: eventId,
-            outcome: "enrolled",
-            ecommerce: ecommerceFor(true),
-            advertised,
-            page_path: productPagePath,
-          });
+          //
+          // **A trial booked pushes `start_trial` in place of the enrolment**,
+          // matching the route's report of it: a free trial is not a
+          // registration for the thing itself. Same product, same id, no
+          // outcome.
+          pushAdEvent(
+            product.product_type === "trial"
+              ? {
+                  event: GTM_EVENTS.startTrial,
+                  event_id: eventId,
+                  ecommerce: ecommerceFor(true),
+                  advertised,
+                  page_path: productPagePath,
+                }
+              : {
+                  event: GTM_EVENTS.enrolment,
+                  // The id the route's report of this seat went out under,
+                  // when it made one — a free seat on an advertised product.
+                  event_id: eventId,
+                  outcome: "enrolled",
+                  ecommerce: ecommerceFor(true),
+                  advertised,
+                  page_path: productPagePath,
+                },
+          );
           router.push(ROUTES.shopConfirmation(response.seatId));
           return;
         }
@@ -462,7 +504,7 @@ export function SignupPanel({
         // Released on every error outcome, which is what makes the retry the
         // refetch below sets up actually clickable.
         setCommitting(false);
-        setSubmitError(signupErrorMessage(err, t("checkoutAlreadyPaid")));
+        setSubmitError(signupErrorMessage(err, t));
       },
     });
   };

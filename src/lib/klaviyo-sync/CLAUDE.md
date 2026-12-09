@@ -118,8 +118,11 @@ always deliberate.
   that wants paying families asks for it. Only `sog_paid_until` reads paid seats alone:
   the latest date any of them runs to, a club's subscription paid period end as a date in
   the club's zone, and a camp's or event's last day. The profile describes the seats held
-  now: an ended seat, and the subscription that ended with it, are kept in the database
-  but left out of the snapshot, so the lists and the events are what keep history.
+  now, from booking: a seat counts while it holds its place, started or still to start, so
+  a trial booked weeks ahead is on the profile at once. An ended seat, and the subscription
+  that ended with it, are kept in the database but left out of the snapshot, so the lists
+  and the events are what keep history. A trial whose session ran its course ended by the
+  clock with nobody writing, so it leaves the profile at the parent's next profile sync.
 - `SV Enrolled` is one event per seat that starts, with no money value: renewals reach Klaviyo
   through Stripe's own integration, and payments are profile totals
   (`sog_first_payment_at`, `sog_last_payment_at`, `sog_total_paid_eur`), never events.
@@ -128,12 +131,15 @@ always deliberate.
   carries the UTM tag the browser's attribution cookie held at booking — stored on the
   booking, read through the seat's link to it, and only under marketing cookie consent, the
   same gate as the account's own tag. A seat with no booking (an admin's, a partner's) files
-  it with no tag.
+  it with no tag, and so does an admin's trial enrolment, whose booking is the admin's
+  request and carries none. On a trial it also carries `session_starts_at`, the booked
+  session's start, which a reminder before the session is built on; it is null on every
+  other product.
   `SV Waitlisted` carries the waitlist join's tag under the same five names.
 - `SV Cancelled` is `SV Enrolled`'s counterpart: one event per seat that ends, whatever
   its product's type or billing mode, at the moment it ended, except a trial seat whose
   session ran its course, which is nobody leaving. A trial booking cancelled before its
-  session sends it too, at the cancel: its seat is deleted rather than ended, so the
+  session sends it too, at the cancel, whether the family or an admin booked it: its seat is deleted rather than ended, so the
   function deleting it files the event, since the row is not there to announce it. It carries the same seat
   facts — product, `billing_mode`, who holds it — and `reason`, the seat's end cause
   (`subscription_cancelled`, `admin_removed`, `parent_left` or `demoted_to_waitlist`, or

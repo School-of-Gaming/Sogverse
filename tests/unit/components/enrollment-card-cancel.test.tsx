@@ -11,7 +11,7 @@ import { hasVoiceRoom } from "@/lib/products/delivery-mode";
 import type { DeliveryMode } from "@/types";
 
 /**
- * Cancelling from the enrolment card: who meets the `⋯`, which of the three
+ * Cancelling from the enrolment card: who meets the `⋯`, which of the four
  * forms its dialog opens in, what reaches the shell, and — on the same card —
  * which cards carry the "opens a page" chevron.
  *
@@ -20,10 +20,11 @@ import type { DeliveryMode } from "@/types";
  *     the surface passed a cancel. A gamer's card, a finished run, a place in
  *     line and a summary with no case (a read that is not the seat's adult)
  *     draw none.
- *  2. **The form follows the seat's cancel case**, every form asks why, from
- *     the reasons that fit a place that cost nothing or something and that
- *     can be joined online or not, and a subscription already set to stop gets a
- *     disabled "Already cancelled" row that opens nothing.
+ *  2. **The form follows the seat's cancel case**, every form but a trial
+ *     booking's asks why, from the reasons that fit a place that cost nothing
+ *     or something and that can be joined online or not, and a subscription
+ *     already set to stop gets a disabled "Already cancelled" row that opens
+ *     nothing. A trial booked for a session still to come is a plain confirm.
  *  3. **Nothing is sent for a half left untouched**, and a purchase still
  *     being set up is answered in the dialog, which hands its buttons back.
  *  4. **The chevron is on exactly the cards that open a page.**
@@ -334,6 +335,32 @@ describe("the form the dialog opens in", () => {
     ]);
   });
 
+  it("asks nothing on a trial booking, and sends nothing but the cancel", async () => {
+    const onCancel = vi.fn<Cancel>(() =>
+      Promise.resolve({ kind: "booking_cancelled" }),
+    );
+    renderChildCard(
+      { productType: "trial", cancelCase: { kind: "trialBooking" } },
+      onCancel,
+    );
+    openCancelDialog();
+
+    expect(
+      screen.getByRole("heading", {
+        name: (name) => name.startsWith(`${NS}.trialBooking.title(`),
+      }),
+    ).toBeTruthy();
+    expect(reasonPicker()).toBeNull();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.getByText(`${NS}.trialBooking.dismiss`)).toBeTruthy();
+
+    await act(async () => {
+      screen.getByText(`${NS}.trialBooking.confirm`).click();
+    });
+
+    expect(onCancel).toHaveBeenCalledWith({});
+  });
+
   it("offers a disabled row and no dialog where the place is already cancelled", () => {
     renderChildCard({ cancelCase: { kind: "alreadyCancelled" } });
     act(() => {
@@ -490,25 +517,31 @@ describe("pressing the affirmative", () => {
     const onCancel = vi.fn<Cancel>(() =>
       Promise.resolve({ kind: "booking_cancelled" }),
     );
-    renderChildCard({ cancelCase: { kind: "free" } }, onCancel);
+    renderChildCard(
+      { productType: "trial", cancelCase: { kind: "trialBooking" } },
+      onCancel,
+    );
     openCancelDialog();
 
     await act(async () => {
-      screen.getByText(`${NS}.free.confirm`).click();
+      screen.getByText(`${NS}.trialBooking.confirm`).click();
     });
 
-    expect(screen.queryByText(`${NS}.free.confirm`)).toBeNull();
+    expect(screen.queryByText(`${NS}.trialBooking.confirm`)).toBeNull();
   });
 
   it("says a trial session already under way can no longer be cancelled", async () => {
     const onCancel = vi.fn<Cancel>(() =>
       Promise.resolve({ kind: "session_started" }),
     );
-    renderChildCard({ cancelCase: { kind: "free" } }, onCancel);
+    renderChildCard(
+      { productType: "trial", cancelCase: { kind: "trialBooking" } },
+      onCancel,
+    );
     openCancelDialog();
 
     await act(async () => {
-      screen.getByText(`${NS}.free.confirm`).click();
+      screen.getByText(`${NS}.trialBooking.confirm`).click();
     });
 
     expect(screen.getByRole("alert").textContent).toContain(

@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  keepPreviousData,
   useMutation,
   useMutationState,
   useQuery,
@@ -35,8 +36,8 @@ export const groupsKeys = {
    * that key, and a prefix match carries the refetch here, so a seat added,
    * moved or removed is counted on its session without a list of its own.
    */
-  trialSessions: (productId: string) =>
-    [...groupsKeys.byProduct(productId), "trialSessions"] as const,
+  trialSessions: (productId: string, weeksPastHorizon = 0) =>
+    [...groupsKeys.byProduct(productId), "trialSessions", weeksPastHorizon] as const,
 };
 
 export function useProductGroups(productId: string) {
@@ -52,15 +53,23 @@ export function useProductGroups(productId: string) {
 
 /**
  * A trial's sessions from now to the booking horizon with the seats booked on
- * each. Read only for a trial: `enabled` is the caller's knowledge of the type.
+ * each, or `weeksPastHorizon` weeks further for an admin looking past it. Read
+ * only for a trial: `enabled` is the caller's knowledge of the type. A longer
+ * list keeps the shorter one on screen while it loads, so the sessions already
+ * offered stay where they are.
  */
-export function useTrialSessionSeatCounts(productId: string, enabled: boolean) {
+export function useTrialSessionSeatCounts(
+  productId: string,
+  enabled: boolean,
+  weeksPastHorizon = 0,
+) {
   const service = new GroupsService(getClient());
 
   return useQuery({
-    queryKey: groupsKeys.trialSessions(productId),
-    queryFn: () => service.getTrialSessionSeatCounts(productId),
+    queryKey: groupsKeys.trialSessions(productId, weeksPastHorizon),
+    queryFn: () => service.getTrialSessionSeatCounts(productId, weeksPastHorizon),
     enabled: enabled && !!productId,
+    placeholderData: keepPreviousData,
   });
 }
 

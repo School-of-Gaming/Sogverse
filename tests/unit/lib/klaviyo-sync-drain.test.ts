@@ -694,6 +694,7 @@ describe("drainKlaviyoSync: events", () => {
         utm_content: null,
         utm_term: null,
         marketing_opt_in: optIn,
+        session_starts_at: null,
       },
     });
     holds("kl-kept", { email: emailOf(KEPT) }, KEPT);

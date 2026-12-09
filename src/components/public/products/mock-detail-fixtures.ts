@@ -1034,9 +1034,11 @@ export function buildBrowseCounts(
   const config = SCENARIOS[slug];
   const isFullWaitlist =
     !("opensInMs" in config) && config.state.kind === "full_waitlist";
+  const filled = scenarioFilledSeats(slug);
   return {
     productId,
-    activeCount: scenarioFilledSeats(slug),
+    activeCount: filled,
+    heldAgainstCap: filled,
     // A short queue, not zero: a full-waitlist card whose queue is empty is a
     // state the shop can produce but not an interesting one to preview.
     waitlistCount: isFullWaitlist ? 3 : 0,

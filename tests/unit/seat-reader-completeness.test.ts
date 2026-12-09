@@ -35,7 +35,7 @@ const TABLES = ["seats", "enrollments", "family_subscriptions"];
  * The seat helpers whose call is a read of seats under a rule. The placement
  * helpers are the placement registry's.
  */
-const SEAT_HELPERS = ["count_held_seats", "has_live_seat_on_product"];
+const SEAT_HELPERS = ["count_held_seats", "holds_place_on_product"];
 
 /** The calls that are an at-session read: the rule, and the periods it is applied to. */
 const AT_SESSION_RULES = ["group_placements_during", "group_placements_document"];

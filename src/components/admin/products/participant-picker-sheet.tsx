@@ -31,6 +31,7 @@ import {
 import type { UserRole } from "@/types";
 import { Field } from "@/components/ui/field";
 import type { TrialSessionSeatCount } from "@/services/groups/groups.contracts";
+import { useTrialSessionSeatCounts } from "@/services/groups/groups.queries";
 import { useTrialSessionWords } from "./trial-sessions";
 
 /**
@@ -39,6 +40,9 @@ import { useTrialSessionWords } from "./trial-sessions";
  * smaller scroll distance here than on the users page.
  */
 const SENTINEL_ROOT_MARGIN = "400px 0px";
+
+/** How many weeks further each press of "Show later dates" runs a trial's sessions. */
+const LATER_DATES_STEP_WEEKS = 4;
 
 interface ParticipantPickerSheetProps {
   open: boolean;
@@ -51,10 +55,13 @@ interface ParticipantPickerSheetProps {
   /** Profile ids already enrolled on the product — their Add button is disabled. */
   enrolledParticipantIds: Set<string>;
   /**
-   * On a trial, the sessions a gamer can be booked onto and what the product
-   * caps each at; `null` on every other product, which books no session.
+   * On a trial, the sessions a gamer can be booked onto within the family's
+   * booking horizon and what the product caps each at; `null` on every other
+   * product, which books no session. The product's id is what the sheet reads
+   * later sessions by, when the admin asks for them.
    */
   trial: {
+    productId: string;
     sessions: readonly TrialSessionSeatCount[];
     seatCount: number | null;
     timeZone: string;
@@ -491,6 +498,10 @@ function GamerPickerRow({
  *
  * The sessions come from the read the product page already made before it
  * painted, so they are in hand when the sheet opens and nothing here waits.
+ * They run to the family's booking horizon; an admin has none, so each press of
+ * "Show later dates" reads the list further on. The sessions already offered
+ * stay while the longer list loads, and the new ones join at the end of the
+ * dropdown, so nothing the admin is looking at moves.
  */
 function TrialSessionSelect({
   trial,
@@ -504,7 +515,15 @@ function TrialSessionSelect({
   const t = useTranslations("admin.products.trialSessions");
   const words = useTrialSessionWords(trial.timeZone, trial.seatCount);
   const id = useId();
-  const sessions = trial.sessions.filter(({ session }) => !session.cancelled);
+  const [weeksPastHorizon, setWeeksPastHorizon] = useState(0);
+  const later = useTrialSessionSeatCounts(
+    trial.productId,
+    weeksPastHorizon > 0,
+    weeksPastHorizon,
+  );
+  const sessions = (later.data ?? trial.sessions).filter(
+    ({ session }) => !session.cancelled,
+  );
 
   return (
     <Field label={t("pickerLabel")} htmlFor={id}>
@@ -527,6 +546,17 @@ function TrialSessionSelect({
           </option>
         ))}
       </select>
+      <Button
+        type="button"
+        variant="link"
+        size="sm"
+        className="h-auto px-0"
+        onClick={() =>
+          setWeeksPastHorizon((weeks) => weeks + LATER_DATES_STEP_WEEKS)
+        }
+      >
+        {t("showLaterDates")}
+      </Button>
     </Field>
   );
 }

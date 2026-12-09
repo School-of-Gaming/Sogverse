@@ -1535,7 +1535,8 @@
       "cancelled": "Cancelled",
       "none": "No upcoming sessions",
       "pickerLabel": "Session",
-      "pickerPlaceholder": "Choose a session"
+      "pickerPlaceholder": "Choose a session",
+      "showLaterDates": "Show later dates"
     }
   },
   "users": {
