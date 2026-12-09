@@ -78,6 +78,7 @@ export const DB_SEAT_READERS: Record<string, SeatRead> = {
   "function:is_live": { kind: "now", why: "the seat's computed field for whether it is live (is_live_seat), so a TypeScript read takes the database's answer rather than its own clock's" },
   "function:get_product_seat_counts": { kind: "now", why: "the parent-facing counter is the seats holding their place now, the number a club's cap is measured against" },
   "function:holds_place_on_product": { kind: "now", why: "whether the caller holds or pays for a seat holding its place on the product, a trial booked ahead included: the policy's gate, which an ended seat must not pass" },
+  "function:get_admin_dashboard": { kind: "now", why: "a trial's session chip counts the seats holding their place that overlap the session (count_held_seats), the number its per-session cap is measured against" },
   "function:get_trial_session_seat_counts": { kind: "now", why: "each bookable trial session's count is the seats holding their place that overlap it, the number its cap is measured against" },
   "function:set_group_member_minecraft": { kind: "now", why: "a gedu edits a gamer's account through a seat placed in their group now: an ended seat would let them edit a gamer who left" },
   "function:set_group_member_roblox": { kind: "now", why: "a gedu edits a gamer's account through a seat placed in their group now: an ended seat would let them edit a gamer who left" },

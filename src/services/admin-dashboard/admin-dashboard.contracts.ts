@@ -182,6 +182,12 @@ export const adminDashboardPlannedSession = z.object({
   starts_at: z.string(),
   ends_at: z.string(),
   cancelled_group_ids: z.array(z.string()),
+  /**
+   * What this session counts against the product's `seat_count`. A trial's cap
+   * is per session, so on a trial it is the seats booked on this session; on
+   * every other type it is the product's `active_count`.
+   */
+  held_count: z.number(),
 });
 
 /**

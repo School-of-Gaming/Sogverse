@@ -87,7 +87,7 @@ export async function readEnrolments(
         seats
           .order("id")
           .limit(take)
-          .then((batch) => ({ ...batch, data: batch.data?.map((row) => inScopeSeatFromSeat(row, now)) ?? null })),
+          .then((batch) => ({ ...batch, data: batch.data?.map(inScopeSeatFromSeat) ?? null })),
       );
     }
     if (canReport("waitlisted", query.status)) {

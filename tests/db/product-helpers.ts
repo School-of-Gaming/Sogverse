@@ -368,10 +368,11 @@ import { callServiceRoleRpcRaw, dbNow, dbTime } from "./helpers";
  *                  open-ended weekly club 873 with group 874, the seeded
  *                  family's cancelled-membership seat 875 and the second
  *                  family's unplaced seat 876)
- *   880-883        admin-dashboard.test.ts's plan fixtures (the daily club 880
+ *   880-884        admin-dashboard.test.ts's plan fixtures (the daily club 880
  *                  whose term the window clips at both ends, with groups 881
  *                  and 882 so a date can be cancelled by one or by both; the
- *                  open-ended daily club 883). Apart from that file's 620-629
+ *                  open-ended daily club 883; the daily trial 884 booked on two
+ *                  sessions). Apart from that file's 620-629
  *                  block because the block was full when they arrived
  *   890-895        holiday-calendars.test.ts (the dated Monday club 890 with
  *                  its group 891, which follows the file's two overlapping

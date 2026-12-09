@@ -254,6 +254,7 @@ export interface ScheduleChip {
   startTime: string;
   /** How long the session runs — carried in the chip's `title`. */
   durationMinutes: number;
+  /** What this session counts against `seatCount`: on a trial, its own bookings. */
   activeCount: number;
   /**
    * `null` is an uncapped product, not a product with no seats.

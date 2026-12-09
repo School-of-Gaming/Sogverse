@@ -61,7 +61,7 @@ const ACTIVITY_COLUMNS = "product_type, delivery_mode, start_date, spoken_langua
  * that one inner embed. The child's embed is inner so filtering on its role
  * narrows the seats; the activity's is inner so `from`/`to` on its start date do.
  */
-const RESEARCH_SEAT_COLUMNS = `id, product_id, participant_id, ${SEAT_PLACEMENTS_EMBED}, scope:enrollments!inner(programme:products!inner(${PROGRAMME_PRODUCT_EMBED}), child:profiles!enrollments_participant_id_fkey!inner(${CHILD_COLUMNS}), activity:products!inner(${ACTIVITY_COLUMNS})), holder:profiles!seats_customer_id_fkey(home_location_id)`;
+const RESEARCH_SEAT_COLUMNS = `id, product_id, participant_id, ended_at, ${SEAT_PLACEMENTS_EMBED}, scope:enrollments!inner(programme:products!inner(${PROGRAMME_PRODUCT_EMBED}), child:profiles!enrollments_participant_id_fkey!inner(${CHILD_COLUMNS}), activity:products!inner(${ACTIVITY_COLUMNS})), holder:profiles!seats_customer_id_fkey(home_location_id)`;
 
 /**
  * A waitlist entry with the same embeds, each straight off the entry, which
@@ -116,7 +116,6 @@ export async function readRobloxResearch(
   db: PartnerDb,
   query: PartnerRobloxResearchQuery,
 ): Promise<{ data: PartnerResearchRow[]; next_cursor: string | null }> {
-  const now = new Date();
   const fetchPlaces = (after: string | null, take: number) => {
     let seats = db
       .from("seats")
@@ -149,7 +148,7 @@ export async function readRobloxResearch(
             batch.data?.map((row) => ({
               id: row.id,
               product_id: row.product_id,
-              group_id: placedGroupOf(row, now),
+              group_id: placedGroupOf(row),
               participant_id: row.participant_id,
               child: row.scope.child,
               holder: row.holder,

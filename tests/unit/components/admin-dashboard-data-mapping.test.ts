@@ -50,10 +50,12 @@ function scheduleProduct(
   overrides: Partial<Omit<AdminDashboardScheduleProduct, "planned_sessions">> & {
     id: string;
     cancellations?: readonly Cancellation[];
+    /** A session's own count, by its date; any other reads `active_count`. */
+    sessionCounts?: Readonly<Record<string, number>>;
   },
   now: Date = NOW,
 ): AdminDashboardScheduleProduct {
-  const { cancellations = [], ...fields } = overrides;
+  const { cancellations = [], sessionCounts = {}, ...fields } = overrides;
   const product = {
     product_type: "consumer_club" as const,
     translations: [{ locale: "en", name: `Product ${overrides.id}` }],
@@ -99,6 +101,7 @@ function scheduleProduct(
         .filter((one) => one.session_date === session.date)
         .map((one) => one.group_id)
         .sort(),
+      held_count: sessionCounts[session.date] ?? product.active_count,
     })),
   };
 }
@@ -269,6 +272,30 @@ describe("resolving a week's sessions", () => {
 
     expect(week(data, "2026-08-17").chips).toHaveLength(0);
     expect(week(data, "2026-09-07").chips).toHaveLength(1);
+  });
+
+  it("counts each session's own seats on its chip, which on a trial are its bookings", () => {
+    const data = build(
+      snapshot({
+        schedule_products: [
+          scheduleProduct({
+            id: "trial",
+            product_type: "trial",
+            start_date: "2026-08-10",
+            seat_count: 6,
+            active_count: 8,
+            sessionCounts: { "2026-08-17": 3, "2026-08-24": 5 },
+          }),
+        ],
+      }),
+    );
+
+    expect(week(data, "2026-08-17").chips).toMatchObject([
+      { activeCount: 3, seatCount: 6 },
+    ]);
+    expect(week(data, "2026-08-24").chips).toMatchObject([
+      { activeCount: 5, seatCount: 6 },
+    ]);
   });
 
   it("marks a chip when its product is in the attention queue, and only then", () => {
@@ -474,6 +501,7 @@ describe("cancelled sessions", () => {
           starts_at: "2026-08-19T14:00:00.000Z",
           ends_at: "2026-08-19T15:30:00.000Z",
           cancelled_group_ids: [GROUP_B],
+          held_count: 0,
         },
       ],
     });
@@ -850,6 +878,29 @@ describe("the coming-up feed", () => {
     expect(day?.cohorts.map((cohort) => cohort.productType)).toEqual([
       "consumer_club",
       "camp",
+    ]);
+  });
+
+  it("counts a trial's start against the session it starts with", () => {
+    const data = build(
+      snapshot({
+        schedule_products: [
+          // A Wednesday start for a Monday slot: the first session is the 24th.
+          scheduleProduct({
+            id: "trial",
+            product_type: "trial",
+            start_date: "2026-08-19",
+            seat_count: 6,
+            active_count: 7,
+            sessionCounts: { "2026-08-24": 2, "2026-08-31": 5 },
+          }),
+        ],
+      }),
+    );
+
+    const day = data.comingUp.find((entry) => entry.date === "2026-08-19");
+    expect(day?.cohorts[0].items).toMatchObject([
+      { id: "trial", activeCount: 2, seatCount: 6 },
     ]);
   });
 

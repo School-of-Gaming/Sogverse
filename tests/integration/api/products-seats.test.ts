@@ -183,6 +183,16 @@ describe("POST /api/admin/products/[id]/seats", () => {
     expect(mockRpc).not.toHaveBeenCalled();
   });
 
+  it("returns 400 for a date-shaped session date no calendar has", async () => {
+    mockAuthenticatedAdmin();
+    const response = await POST(
+      createRequest({ participantId: GAMER_ID, sessionDate: "2026-02-30" }),
+      { params },
+    );
+    expect(response.status).toBe(400);
+    expect(mockRpc).not.toHaveBeenCalled();
+  });
+
   it("says why a trial session was refused", async () => {
     mockAuthenticatedAdmin();
     rpcFails("23514", "the session of trial x on 2027-01-12 is cancelled");

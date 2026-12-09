@@ -51,29 +51,28 @@ export function seatAnswer(answer: boolean | null): boolean {
 
 /**
  * The placement holding a seat's place in its group — the group it is in now —
- * or null when it is unplaced. The TypeScript twin of `is_held_placement`, the
- * question `group_members_now()` asks: a placement holds its place while it has
- * not ended, whether it has started or is still to start. So an open placement
- * holds, and so does one ending at an instant still to come — a trial's,
- * written at booking with its session's start and end. A seat holds at most one
- * such placement, so a second is a broken invariant and throws.
- *
- * `now` is the reading process's clock where the database asks its own. The
- * two can disagree only in the moments around a placement's end, which on a
- * read already narrowed to live seats is a trial session's last instant.
+ * or null when it is unplaced, for a seat the database has already answered
+ * holds its place (`is_live` or `is_held`). The TypeScript twin of
+ * `is_held_placement`, the question `group_members_now()` asks, decided from
+ * the database's instants alone and never this process's clock: on a held
+ * seat, a placement holds its place while it is open or runs to the seat's own
+ * end — a trial's, written at booking with its session's start and end, or a
+ * club seat's whose end is already set. One that ends before the seat does was
+ * a regroup's, out of that group. A seat holds at most one such placement, so
+ * a second is a broken invariant and throws.
  */
 export function openPlacementOf<T extends { ended_at: string | null }>(
-  seatId: string,
+  seat: { id: string; ended_at: string | null },
   placements: readonly T[],
-  now: Date,
 ): T | null {
+  const seatEnd = seat.ended_at === null ? null : Date.parse(seat.ended_at);
   const held = placements.filter(
     (placement) =>
       placement.ended_at === null ||
-      Date.parse(placement.ended_at) > now.getTime(),
+      (seatEnd !== null && Date.parse(placement.ended_at) === seatEnd),
   );
   if (held.length > 1) {
-    throw new Error(`seat ${seatId} has ${held.length} held placements`);
+    throw new Error(`seat ${seat.id} has ${held.length} held placements`);
   }
   return held.at(0) ?? null;
 }

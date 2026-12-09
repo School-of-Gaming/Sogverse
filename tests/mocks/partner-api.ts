@@ -296,6 +296,7 @@ export function placeTables(
       return {
         ...row,
         started_at: place.signed_up_at,
+        ended_at: null,
         // The database's answer, which the fixture's status states.
         is_live: place.status === "active",
         placements:

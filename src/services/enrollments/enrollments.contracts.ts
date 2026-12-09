@@ -335,10 +335,7 @@ export const joinWaitlistRpcResult = z.discriminatedUnion("status", [
  */
 export const adminEnrollParticipantBody = z.object({
   participantId: z.string().min(1, "participantId is required"),
-  sessionDate: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/, "sessionDate must be YYYY-MM-DD")
-    .optional(),
+  sessionDate: z.string().date("sessionDate must be a YYYY-MM-DD date").optional(),
 });
 
 export type AdminEnrollParticipantBody = z.infer<typeof adminEnrollParticipantBody>;
