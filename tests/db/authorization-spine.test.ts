@@ -939,6 +939,18 @@ const SELF_SCOPING: Record<string, { scopeTest: string; why: string }> = {
     scopeTest: "tests/db/location-lineage.test.ts",
     why: "SECURITY INVOKER climb of `locations`, a table of public reference data whose policies grant every row to anon and authenticated alike, so it can answer with nothing a plain read of the table would not already return — a place's id and those of the places above it. It names no user and reads no uid; its one argument picks the place to climb from. Reachable because search_locations runs as its caller and climbs with it, and because the loop trigger an admin's write to locations fires climbs with it as that admin. The scope test proves an anonymous caller and the service role get the identical answer",
   },
+  get_product_seat_counts: {
+    scopeTest: "tests/db/product-seat-counts.test.ts",
+    why: "the parent-facing seat counter: an aggregate over other families' seats and waitlist entries, which no caller may read, so it is SECURITY DEFINER and hands back two numbers per product and nothing about whose they are. It names no user and reads no uid; its argument only picks products. Public as the rollup it replaced was, and the scope test proves anon, a signed-in admin and the service role get identical answers",
+  },
+  get_trial_session_seat_counts: {
+    scopeTest: "tests/db/trial-bookings.test.ts",
+    why: "the sessions of a trial a family may book, each with the seats booked on it and whether it is cancelled: the plan anon already reads through planned_session_dates, plus an aggregate over other families' seats and a flag from the staff-only cancellations, which is why it is SECURITY DEFINER. It hands back the dates, instants, a count and a boolean per session, nothing about whose the seats are. It names no user and reads no uid; its argument only picks a product. The scope test proves anon and an admin get identical rows",
+  },
+  trial_booking_horizon: {
+    scopeTest: "tests/db/trial-bookings.test.ts",
+    why: "a constant — how far ahead a family may book a trial session — stated once in the database so the family UI reads the same number create_booking refuses by. It reads no table, names no user and takes no argument, so it answers every caller identically, which the scope test proves for anon and an admin",
+  },
   planned_session_dates: {
     scopeTest: "tests/db/planned-sessions.test.ts",
     why: "public catalogue facts over two anon-readable tables, identical for every caller. SECURITY INVOKER over `products` and `schedule_slots`, whose read policies admit every row to anon and authenticated alike, so it can answer with nothing a plain read of the two would not already return — it only expands a product's term and weekly slots into dated sessions. It names no user and reads no uid; its arguments only pick a product and narrow a date span, clamped to 3660 days. The scope test proves an anonymous caller and the service role get identical rows",
@@ -1082,6 +1094,11 @@ const SELF_SCOPING_VIEWS: Record<string, { scopeTest: string; why: string }> = {
  * each withdrew, the shape every session document carries beside its plan,
  * built as its caller from the same anon-readable rows.
  *
+ * `get_product_seat_counts` is the seat counter a public product page shows,
+ * and `get_trial_session_seat_counts` with `trial_booking_horizon` are the
+ * bookable sessions of a public trial page: counts and a cancelled flag per
+ * session, never whose seats they are.
+ *
  * `list_landing_page_testimonials` is a live landing page's quotes: the
  * testimonials its published copy places, their words alone, and never the
  * rest of the admin-only store. `list_landing_page_guides` is the same for a
@@ -1094,6 +1111,9 @@ const ANON_ALLOWLIST = new Set([
   "location_lineage",
   "planned_session_dates",
   "product_holiday_breaks",
+  "get_product_seat_counts",
+  "get_trial_session_seat_counts",
+  "trial_booking_horizon",
   "holiday_breaks_document",
   "immutable_unaccent",
   "location_search_separator",
@@ -1160,9 +1180,6 @@ const PRIVILEGE_COLUMN_DENYLIST: readonly (readonly [string, string])[] = [
   // Stripe session with saved cards and invoice history, so a writable column
   // would let a parent repoint their own row at another family's customer.
   ["family_subscriptions", "stripe_customer_id"],
-  // Seat accounting — the rollup the capacity gate reads.
-  ["product_seat_counts", "active_count"],
-  ["product_seat_counts", "waitlist_count"],
   // The parent PIN hash.
   ["customer_profiles", "pin_hash"],
   // How a child reaches their own account. Writable, a gamer could hand

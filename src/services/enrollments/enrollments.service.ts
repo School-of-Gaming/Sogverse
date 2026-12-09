@@ -802,17 +802,18 @@ export class EnrollmentsService {
    * Aggregate counts feeding the seat-left pill and the "already signed up"
    * detection for the listed products.
    *
-   * Reads `product_seat_counts` (public-readable, RLS-permissive) for the
-   * counts; `myGamerStates` is derived per customer from the seats they pay
-   * for and the waitlist entries they hold on each product.
+   * The counts are derived by the database when read
+   * (`get_product_seat_counts`, the same for every caller); `myGamerStates` is
+   * derived per customer from the seats they pay for and the waitlist entries
+   * they hold on each product.
    */
   async getSeatCounts(productIds: string[]): Promise<SeatCounts[]> {
     if (productIds.length === 0) return [];
 
-    const { data: countsData, error: countsErr } = await this.supabase
-      .from("product_seat_counts")
-      .select("product_id, active_count, waitlist_count")
-      .in("product_id", productIds);
+    const { data: countsData, error: countsErr } = await this.supabase.rpc(
+      "get_product_seat_counts",
+      { p_product_ids: productIds },
+    );
     if (countsErr) throw countsErr;
 
     const countsByProduct = new Map<string, SeatCounts>();
@@ -820,7 +821,7 @@ export class EnrollmentsService {
       const row = countsData.find((r) => r.product_id === id);
       countsByProduct.set(id, {
         productId: id,
-        activeCount: row?.active_count ?? 0,
+        activeCount: row?.held_count ?? 0,
         waitlistCount: row?.waitlist_count ?? 0,
         myGamerStates: {},
       });

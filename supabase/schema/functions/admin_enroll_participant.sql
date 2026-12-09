@@ -1,8 +1,8 @@
 --
--- Name: admin_enroll_participant(uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
+-- Name: admin_enroll_participant(uuid, uuid, date); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.admin_enroll_participant(p_product_id uuid, p_participant_id uuid) RETURNS jsonb
+CREATE FUNCTION public.admin_enroll_participant(p_product_id uuid, p_participant_id uuid, p_session_date date DEFAULT NULL::date) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
@@ -17,9 +17,10 @@ DECLARE
   v_enrollment_id    uuid;
   v_auto_group_id    uuid;
   v_required_slugs   text[];
+  v_starts_at        timestamptz;
+  v_ends_at          timestamptz;
 BEGIN
   PERFORM public.assert_admin();
-
   -- FOR UPDATE: the automatic placement below counts this product's groups, and
   -- the lock is what stops that count from being taken against a group list
   -- another admin is in the middle of changing. Same lock, same order (product,
@@ -31,7 +32,6 @@ BEGIN
     RAISE EXCEPTION 'product % does not exist', p_product_id
       USING ERRCODE = 'no_data_found';
   END IF;
-
   -- The one shape whose seat cannot exist without a Stripe subscription, which
   -- comp-enrollment has no way to create. Every other combination — free clubs
   -- included — is the free camp and free event this function writes.
@@ -39,7 +39,6 @@ BEGIN
     RAISE EXCEPTION 'admin enrollment is not supported for subscription-billed consumer clubs'
       USING ERRCODE = 'check_violation';
   END IF;
-
   -- This function derives the customer rather than being told one, so "is this
   -- a self seat" is decided from the participant's ROLE. A `customer` profile
   -- is an adult taking a seat on their own account; every other role (and a
@@ -48,7 +47,6 @@ BEGIN
   -- parent link.
   SELECT role INTO v_participant_role
     FROM public.profiles WHERE id = p_participant_id;
-
   IF v_participant_role = 'customer' THEN
     IF NOT v_for_parents THEN
       RAISE EXCEPTION 'product % is not open to parents', p_product_id
@@ -70,13 +68,17 @@ BEGIN
       RAISE EXCEPTION 'gamer % has no linked parent', p_participant_id
         USING ERRCODE = 'check_violation';
     END IF;
-
     IF NOT v_for_gamers THEN
       RAISE EXCEPTION 'product % is not open to gamers', p_product_id
         USING ERRCODE = 'check_violation';
     END IF;
   END IF;
-
+  -- THE PERIOD: now and open-ended, or on a trial the session the admin chose,
+  -- with no horizon — the same refusals as the family path otherwise.
+  SELECT bp.starts_at, bp.ends_at INTO v_starts_at, v_ends_at
+    FROM public.bookable_seat_period(
+      p_product_id, p_participant_id, p_session_date, NULL
+    ) bp;
   -- AUTOMATIC PLACEMENT. A no-charge product with exactly one group has no
   -- placement decision left in it. A paid camp or event still lands in the
   -- unassigned inbox — money on the seat is what separates the two, and this
@@ -90,17 +92,16 @@ BEGIN
          LIMIT 2
       ) g;
   END IF;
-
   -- "Already enrolled" is the tables' to refuse, with unique_violation, which
   -- the route maps to 409: a second open seat in the enrollment, or a seat
-  -- beside the participant's waitlist entry. Re-checking it here would be a
-  -- race, not a safeguard.
+  -- beside the participant's waitlist entry. A trial's seats are never open, so
+  -- its one upcoming session at a time is refused above.
   SELECT st.seat_id, st.enrollment_id INTO v_seat_id, v_enrollment_id
     FROM public.start_seat(
       p_product_id, p_participant_id, v_customer_id, NULL,
-      'admin_enrolled', (SELECT auth.uid()), v_auto_group_id
+      'admin_enrolled', (SELECT auth.uid()), v_auto_group_id,
+      v_starts_at, v_ends_at
     ) st;
-
   -- THE ENROLMENT CONDITIONS. The seat exists, so the product's
   -- required consents bind to it exactly as they would on a family signup —
   -- but the admin is not prompted and is never refused. Every required slug is
@@ -113,12 +114,10 @@ BEGIN
     INTO v_required_slugs
     FROM public.product_required_consents prc
    WHERE prc.product_id = p_product_id;
-
   PERFORM public.record_required_consents(
     p_product_id, v_customer_id, p_participant_id, (SELECT auth.uid()),
     v_required_slugs
   );
-
   RETURN jsonb_build_object(
     'seat_id', v_seat_id,
     'enrollment_id', v_enrollment_id,
@@ -129,18 +128,18 @@ $$;
 
 
 --
--- Name: FUNCTION admin_enroll_participant(p_product_id uuid, p_participant_id uuid); Type: COMMENT; Schema: public; Owner: -
+-- Name: FUNCTION admin_enroll_participant(p_product_id uuid, p_participant_id uuid, p_session_date date); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.admin_enroll_participant(p_product_id uuid, p_participant_id uuid) IS 'Admin-gated comp-enrollment: starts a seat for a participant on a product (start_seat, cause admin_enrolled, started_by the acting admin), in their enrollment there, created if it is their first, bypassing payment, seat caps and registration windows by design. Returns seat_id, enrollment_id and customer_id. Refuses only a paid consumer club — the one shape whose seat requires a Stripe subscription this function cannot create; free clubs enroll like any free camp or event. It enforces the audience: a customer profile takes a seat as their own customer and needs for_parents, anyone else is resolved through the parent link and needs for_gamers. It places the seat automatically when the product charges nothing (billing_mode free or external_contract) AND has exactly one group, matching the family self-enrollment path; a PAID camp or event lands in the unassigned inbox, as does any product with zero or several groups, and whether the single group has a gedu assigned is not consulted. That placement is why the product read takes FOR UPDATE — the group count has to be taken under the same lock the group editor holds. A participant who already holds a seat on the product, or waits on its waitlist, is refused by the tables with unique_violation. It is the THIRD door into record_required_consents, and the only one that neither prompts nor refuses: admins are trusted, a comp-enrollment is arranged with the family off-platform, so every slug in the product''s requirement set is supplied automatically and the acceptance rows are written on the family''s behalf — customer_id the family''s, accepted_by the acting admin''s auth.uid(). It runs AFTER the seat starts, so an acceptance exists only where a seat does. There is no consent argument on this function or on the route above it: nothing about the Add button''s behaviour differs on a consent-requiring product.';
+COMMENT ON FUNCTION public.admin_enroll_participant(p_product_id uuid, p_participant_id uuid, p_session_date date) IS 'Admin-gated comp-enrollment: starts a seat for a participant on a product (start_seat, cause admin_enrolled, started_by the acting admin), in their enrollment there, created if it is their first, bypassing payment, seat caps and registration windows by design. Returns seat_id, enrollment_id and customer_id. Refuses only a paid consumer club — the one shape whose seat requires a Stripe subscription this function cannot create; free clubs enroll like any free camp or event. A trial is enrolled for one session: p_session_date is required for a trial and refused for any other product, and bookable_seat_period refuses what the family path refuses except the booking horizon, which an admin does not have — a date with no planned session, one already started or cancelled by every group, a gamer already holding an upcoming session of the trial, and one marked present at a session of it before. It enforces the audience: a customer profile takes a seat as their own customer and needs for_parents, anyone else is resolved through the parent link and needs for_gamers. It places the seat automatically, for the seat''s period, when the product charges nothing (billing_mode free or external_contract) AND has exactly one group, matching the family self-enrollment path; a PAID camp or event lands in the unassigned inbox, as does any product with zero or several groups, and whether the single group has a gedu assigned is not consulted. That placement is why the product read takes FOR UPDATE — the group count has to be taken under the same lock the group editor holds. A participant who already holds a seat on the product, or waits on its waitlist, is refused by the tables with unique_violation. It is the THIRD door into record_required_consents, and the only one that neither prompts nor refuses: admins are trusted, a comp-enrollment is arranged with the family off-platform, so every slug in the product''s requirement set is supplied automatically and the acceptance rows are written on the family''s behalf — customer_id the family''s, accepted_by the acting admin''s auth.uid(). It runs AFTER the seat starts, so an acceptance exists only where a seat does. There is no consent argument on this function or on the route above it: nothing about the Add button''s behaviour differs on a consent-requiring product.';
 
 
 --
--- Name: FUNCTION admin_enroll_participant(p_product_id uuid, p_participant_id uuid); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION admin_enroll_participant(p_product_id uuid, p_participant_id uuid, p_session_date date); Type: ACL; Schema: public; Owner: -
 --
 
-REVOKE ALL ON FUNCTION public.admin_enroll_participant(p_product_id uuid, p_participant_id uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.admin_enroll_participant(p_product_id uuid, p_participant_id uuid) TO authenticated;
-GRANT ALL ON FUNCTION public.admin_enroll_participant(p_product_id uuid, p_participant_id uuid) TO service_role;
+REVOKE ALL ON FUNCTION public.admin_enroll_participant(p_product_id uuid, p_participant_id uuid, p_session_date date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.admin_enroll_participant(p_product_id uuid, p_participant_id uuid, p_session_date date) TO authenticated;
+GRANT ALL ON FUNCTION public.admin_enroll_participant(p_product_id uuid, p_participant_id uuid, p_session_date date) TO service_role;
 
 

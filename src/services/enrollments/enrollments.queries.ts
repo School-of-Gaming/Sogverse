@@ -439,7 +439,7 @@ export function useProductSeatCountsRealtime(productId: string | undefined) {
         {
           event: "*",
           schema: "public",
-          table: "product_seat_counts",
+          table: "product_seat_changes",
           filter: `product_id=eq.${productId}`,
         },
         () => {

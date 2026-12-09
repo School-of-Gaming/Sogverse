@@ -232,9 +232,9 @@ BEGIN
         -- from the stamp rather than stored anywhere.
         LEFT JOIN LATERAL (
           SELECT psc.waitlist_count,
-                 c.seat_count - psc.active_count AS open_seats,
+                 c.seat_count - psc.held_count AS open_seats,
                  lo.n                            AS live_offer_count
-            FROM public.product_seat_counts psc
+            FROM public.get_product_seat_counts(ARRAY[c.id]) psc
             CROSS JOIN LATERAL (
               SELECT count(*)::integer AS n
                 FROM public.waitlist_entries po
@@ -246,8 +246,8 @@ BEGIN
              AND c.waitlist_enabled
              AND psc.waitlist_count > 0
              AND c.seat_count IS NOT NULL
-             AND psc.active_count < c.seat_count
-             AND (c.seat_count - psc.active_count) > lo.n
+             AND psc.held_count < c.seat_count
+             AND (c.seat_count - psc.held_count) > lo.n
         ) wl ON true
        WHERE ua.n > 0
           OR jsonb_array_length(gw.items) > 0
@@ -305,8 +305,8 @@ BEGIN
                'start_date',     c.start_date,
                'end_date',       c.end_date,
                'seat_count',     c.seat_count,
-               'active_count',   COALESCE(psc.active_count, 0),
-               'waitlist_count', COALESCE(psc.waitlist_count, 0),
+               'active_count',   psc.held_count,
+               'waitlist_count', psc.waitlist_count,
                'schedule_slots', sl.items,
                'group_ids',      gr.items,
                'planned_sessions', pl.items,
@@ -315,7 +315,7 @@ BEGIN
                                  )
              ) AS doc
         FROM candidate c
-        LEFT JOIN public.product_seat_counts psc ON psc.product_id = c.id
+        CROSS JOIN LATERAL public.get_product_seat_counts(ARRAY[c.id]) psc
         CROSS JOIN LATERAL (
           SELECT COALESCE((
                    SELECT jsonb_agg(

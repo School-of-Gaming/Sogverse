@@ -457,7 +457,8 @@ CREATE TYPE public.product_type AS ENUM (
     'consumer_club',
     'municipality_club',
     'camp',
-    'event'
+    'event',
+    'trial'
 );
 
 
@@ -471,7 +472,8 @@ CREATE TYPE public.seat_end_cause AS ENUM (
     'parent_left',
     'demoted_to_waitlist',
     'club_switched',
-    'moved'
+    'moved',
+    'session_over'
 );
 
 
@@ -479,7 +481,7 @@ CREATE TYPE public.seat_end_cause AS ENUM (
 -- Name: TYPE seat_end_cause; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON TYPE public.seat_end_cause IS 'Why a seat ended. subscription_cancelled: its Stripe subscription was deleted, whether the family cancelled in the portal or Stripe gave up on the payments. admin_removed: an admin took the seat away. parent_left: the parent cancelled it from My SOG, on a seat with no live subscription to cancel. demoted_to_waitlist: an admin moved it back onto the waitlist, which files a waitlist entry in its place. club_switched: an admin switched the participant to another club, which starts a seat there. moved: an admin moved an unsubscribed participant to another product, which starts a seat there.';
+COMMENT ON TYPE public.seat_end_cause IS 'Why a seat ended. subscription_cancelled: its Stripe subscription was deleted, whether the family cancelled in the portal or Stripe gave up on the payments. admin_removed: an admin took the seat away. parent_left: the parent cancelled it from My SOG, on a seat with no live subscription to cancel. demoted_to_waitlist: an admin moved it back onto the waitlist, which files a waitlist entry in its place. club_switched: an admin switched the participant to another club, which starts a seat there. moved: an admin moved an unsubscribed participant to another product, which starts a seat there. session_over: a trial seat, which is one session and is written with that session''s end as its own.';
 
 
 --

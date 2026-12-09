@@ -562,7 +562,9 @@ means now, a session, or the history.**
   first session leaves no card.
 - A **seat** is a period within an enrollment, and who pays for it is on the seat. A seat
   never changes product: a club switch or a move ends it and starts one on the target
-  product's enrollment. Its subscription, payments and leaving feedback name the seat.
+  product's enrollment. Its subscription, payments and leaving feedback name the seat. A
+  trial's seat is the one session it was booked for, written with that session's start
+  and end both still ahead, so it is the one seat whose end is set when it starts.
 - A **placement** is a period of one seat in one group of its product. A regroup ends one
   placement and starts the next at one instant; a seat's end ends its placement at the same
   instant. A live seat with no open placement is in the unassigned inbox.
@@ -585,7 +587,12 @@ ended meanwhile ends after its `now()`. So the held predicate asks nothing of th
 reads the end against `clock_timestamp()`, which is past every end a committed writer or
 this transaction stamped; read against `now()`, that ended seat would still hold its place,
 and a paid booking would be confirmed as a duplicate. Never `ended_at IS NULL` alone, since
-a period may start or end at an instant still to come. **A TypeScript read never decides either against its own clock**: a seat's
+a period may start or end at an instant still to come. **Capacity is held seats
+overlapping the new seat's period**, through `count_held_seats()`: every held seat overlaps
+a club's open-ended one, and only one session's seats overlap a trial's. **No count of
+seats is stored**: one would be right only until an end passed by the clock with nobody
+writing, so a count is derived when read, and what a live view subscribes to is a per-product
+change stamp the seat and waitlist triggers write. **A TypeScript read never decides either against its own clock**: a seat's
 instants are the database's `now()`, and the app's clock runs apart from it, so a seat
 ended a moment ago would still read as held. It selects or filters on the seat's computed
 fields `is_live` and `is_held`, which ask the two predicates on the database's clock.

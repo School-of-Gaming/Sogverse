@@ -46,8 +46,11 @@ BEGIN
   -- A seat ending: one cancelled event per seat, at its end, with why. A
   -- switch and a move end the seat as a move off the product, which the event
   -- calls moved whichever admin action it was. The booking's tag and answer
-  -- belong to the moment of booking, so they are not repeated here.
+  -- belong to the moment of booking, so they are not repeated here. A trial
+  -- seat is written with its session's end, and a session running its course
+  -- is nobody leaving, so it files no cancelled event.
   IF NEW.ended_at IS NOT NULL
+     AND NEW.end_cause <> 'session_over'::public.seat_end_cause
      AND (TG_OP = 'INSERT' OR OLD.ended_at IS NULL) THEN
     PERFORM public.enqueue_klaviyo_event(
       'cancelled'::public.klaviyo_event_kind,
@@ -74,7 +77,7 @@ $$;
 -- Name: FUNCTION klaviyo_seat_changed(); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.klaviyo_seat_changed() IS 'Trigger on seats, after an insert, a delete, or an update that ends one: files the seat''s parent in the Klaviyo profile outbox, and files the events it shows, each under the unique id `<kind>:<seat id>`. enrolled when a seat starts, on a product of any billing mode, at its started_at, with klaviyo_seat_holder_facts, the UTM tag of the seat''s booking and — on a seat started as booked only — its School of Gaming marketing answer (null on every other start, so a promotion, an accepted offer, a switch or a move never re-subscribes). cancelled when a seat ends, at its ended_at, with klaviyo_seat_holder_facts and its end_cause as reason, except that club_switched and moved are both sent as moved: the seat moved off the product, and the seat started on the other product sends its own enrolled. Granted to nobody.';
+COMMENT ON FUNCTION public.klaviyo_seat_changed() IS 'Trigger on seats, after an insert, a delete, or an update that ends one: files the seat''s parent in the Klaviyo profile outbox, and files the events it shows, each under the unique id `<kind>:<seat id>`. enrolled when a seat starts, on a product of any billing mode, at its started_at, with klaviyo_seat_holder_facts, the UTM tag of the seat''s booking and — on a seat started as booked only — its School of Gaming marketing answer (null on every other start, so a promotion, an accepted offer, a switch or a move never re-subscribes). cancelled when a seat ends, at its ended_at, with klaviyo_seat_holder_facts and its end_cause as reason, except that club_switched and moved are both sent as moved: the seat moved off the product, and the seat started on the other product sends its own enrolled. A trial seat, written with its session''s end (session_over), files no cancelled event: its session running its course is nobody leaving. Granted to nobody.';
 
 
 --

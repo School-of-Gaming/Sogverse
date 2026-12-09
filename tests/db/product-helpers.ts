@@ -722,14 +722,11 @@ export async function eraseEnrollments(
 
 /**
  * Hard-deletes v2 products by id, their waitlist entries and enrollments
- * first. Every FK from products cascades, but the AFTER DELETE triggers on
- * seats and waitlist_entries re-insert a product_seat_counts row for the
- * product mid-cascade — which violates its FK once the product row is gone
- * and aborts the whole delete — and a seat refuses any delete outside an
- * erasure. Deleting them as their own statements lets the triggers run while
- * the product still exists. Errors throw: a cleanup that silently fails leaves
- * the id occupied, and the next createTestProduct in the same CI run dies on a
- * duplicate key with no hint of why.
+ * first. Every FK from products cascades, but a seat refuses any delete
+ * outside an erasure, so the enrollments go through one first. Errors throw:
+ * a cleanup that silently fails leaves the id occupied, and the next
+ * createTestProduct in the same CI run dies on a duplicate key with no hint of
+ * why.
  */
 export async function deleteTestProducts(
   admin: SupabaseClient<Database>,

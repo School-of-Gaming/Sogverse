@@ -245,14 +245,12 @@ describe("waitlist — self-service positions + leave", () => {
       });
       expect(await entryExists(mine)).toBe(false);
 
-      // The seat-count rollup follows the delete, so the queue behind them
-      // really does get shorter.
-      const { data: counts } = await admin
-        .from("product_seat_counts")
-        .select("waitlist_count")
-        .eq("product_id", PRODUCT_A)
-        .single();
-      expect(counts?.waitlist_count).toBe(0);
+      // The seat counts follow the delete, so the queue behind them really
+      // does get shorter.
+      const { data: counts } = await admin.rpc("get_product_seat_counts", {
+        p_product_ids: [PRODUCT_A],
+      });
+      expect(counts?.[0]?.waitlist_count).toBe(0);
     });
 
     it("refuses another family's entry, and says so the same way it says 'no such entry'", async () => {

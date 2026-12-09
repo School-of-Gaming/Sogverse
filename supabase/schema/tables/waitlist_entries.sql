@@ -118,17 +118,10 @@ CREATE TRIGGER trg_validate_waitlist_entry_has_no_seat BEFORE INSERT OR UPDATE O
 
 
 --
--- Name: waitlist_entries trg_waitlist_entries_refresh_counts_del; Type: TRIGGER; Schema: public; Owner: -
+-- Name: waitlist_entries trg_waitlist_entries_note_seat_change; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE TRIGGER trg_waitlist_entries_refresh_counts_del AFTER DELETE ON public.waitlist_entries FOR EACH ROW EXECUTE FUNCTION public.trg_refresh_product_seat_counts();
-
-
---
--- Name: waitlist_entries trg_waitlist_entries_refresh_counts_ins; Type: TRIGGER; Schema: public; Owner: -
---
-
-CREATE TRIGGER trg_waitlist_entries_refresh_counts_ins AFTER INSERT ON public.waitlist_entries FOR EACH ROW EXECUTE FUNCTION public.trg_refresh_product_seat_counts();
+CREATE TRIGGER trg_waitlist_entries_note_seat_change AFTER INSERT OR DELETE ON public.waitlist_entries FOR EACH ROW EXECUTE FUNCTION public.note_product_seat_change();
 
 
 --

@@ -503,14 +503,12 @@ describe("seat race + idempotency", () => {
         .single();
       expect(row?.ended_at).toBeNull();
 
-      // The overfill is real and visible in the rollup the admin panel reads —
+      // The overfill is real and visible in the counts the admin panel reads —
       // 2 seats taken against a cap of 1.
-      const { data: counts } = await admin
-        .from("product_seat_counts")
-        .select("active_count")
-        .eq("product_id", PRODUCT_PAID_CAP)
-        .single();
-      expect(counts?.active_count).toBe(2);
+      const { data: counts } = await admin.rpc("get_product_seat_counts", {
+        p_product_ids: [PRODUCT_PAID_CAP],
+      });
+      expect(counts?.[0]?.held_count).toBe(2);
     });
   });
 });

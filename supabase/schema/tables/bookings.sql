@@ -21,6 +21,7 @@ CREATE TABLE public.bookings (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     settled_at timestamp with time zone,
     ad_purchase_reported_at timestamp with time zone,
+    session_date date,
     CONSTRAINT chk_bookings_currency CHECK ((currency = ANY (ARRAY['eur'::text, 'gbp'::text, 'usd'::text]))),
     CONSTRAINT chk_bookings_no_shape_is_settled_without_session CHECK (((purchase_shape IS NOT NULL) OR ((status = 'settled'::public.booking_status) AND (stripe_checkout_session_id IS NULL)))),
     CONSTRAINT chk_bookings_purchase_shape CHECK ((purchase_shape = ANY (ARRAY['subscription_monthly'::text, 'single_payment'::text, 'free'::text, 'external'::text]))),
@@ -33,7 +34,7 @@ CREATE TABLE public.bookings (
 -- Name: TABLE bookings; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON TABLE public.bookings IS 'One row per request a family made for a place on a product: who, what, the purchase shape, the currency and the answers they gave. Written by create_booking and join_waitlist; confirm_booking turns one into a seat. A pending booking holds no seat, because count_live_seats reads seats alone, so this is not a pre-payment hold: it blocks nothing and no job cleans one up. Abandoned is derived when read: pending AND (stripe_checkout_session_id IS NULL OR checkout_closes_at < now()). That label is for display only for the first 3 days after checkout_closes_at, because a Session that completed while the webhook was failing stays pending until Stripe redelivers it. Abandoned bookings are kept as booking history for support, and a booking goes only when its account or product does (ON DELETE CASCADE). Its status records whether the request has finished processing and says nothing about a seat: seat state lives only on seats, and nothing counts seats from this table. Read by the parent who booked; a gamer has no policy.';
+COMMENT ON TABLE public.bookings IS 'One row per request a family made for a place on a product: who, what, the purchase shape, the currency and the answers they gave. Written by create_booking and join_waitlist; confirm_booking turns one into a seat. A pending booking holds no seat, because count_held_seats reads seats alone, so this is not a pre-payment hold: it blocks nothing and no job cleans one up. Abandoned is derived when read: pending AND (stripe_checkout_session_id IS NULL OR checkout_closes_at < now()). That label is for display only for the first 3 days after checkout_closes_at, because a Session that completed while the webhook was failing stays pending until Stripe redelivers it. Abandoned bookings are kept as booking history for support, and a booking goes only when its account or product does (ON DELETE CASCADE). Its status records whether the request has finished processing and says nothing about a seat: seat state lives only on seats, and nothing counts seats from this table. Read by the parent who booked; a gamer has no policy.';
 
 
 --
@@ -146,6 +147,13 @@ COMMENT ON COLUMN public.bookings.settled_at IS 'When the booking left pending.'
 --
 
 COMMENT ON COLUMN public.bookings.ad_purchase_reported_at IS 'When the purchase in this booking was claimed for reporting to the advertising platforms, or NULL while it has not been. Set once, by the purchase-events route on the service role, with an UPDATE that matches only a NULL value, so of any number of requests for one booking exactly one reports. Set to settled_at for every booking that had left pending before reporting existed, so no earlier purchase can be reported as new. A booking with no Checkout Session is never claimed: the route reads the booking by its session.';
+
+
+--
+-- Name: COLUMN bookings.session_date; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.bookings.session_date IS 'The session a trial booking is for, as the product-local calendar date that keys a session everywhere else; the seat it settles into runs from that session''s start to its end. Set on every booking of a trial and on no other booking — create_booking refuses a date for any other product and requires one for a trial.';
 
 
 --

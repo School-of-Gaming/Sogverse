@@ -165,24 +165,10 @@ CREATE TRIGGER trg_guard_seat_delete BEFORE DELETE ON public.seats FOR EACH ROW 
 
 
 --
--- Name: seats trg_seats_refresh_counts_del; Type: TRIGGER; Schema: public; Owner: -
+-- Name: seats trg_seats_note_seat_change; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE TRIGGER trg_seats_refresh_counts_del AFTER DELETE ON public.seats FOR EACH ROW EXECUTE FUNCTION public.trg_refresh_product_seat_counts();
-
-
---
--- Name: seats trg_seats_refresh_counts_ins; Type: TRIGGER; Schema: public; Owner: -
---
-
-CREATE TRIGGER trg_seats_refresh_counts_ins AFTER INSERT ON public.seats FOR EACH ROW EXECUTE FUNCTION public.trg_refresh_product_seat_counts();
-
-
---
--- Name: seats trg_seats_refresh_counts_upd; Type: TRIGGER; Schema: public; Owner: -
---
-
-CREATE TRIGGER trg_seats_refresh_counts_upd AFTER UPDATE OF ended_at ON public.seats FOR EACH ROW EXECUTE FUNCTION public.trg_refresh_product_seat_counts();
+CREATE TRIGGER trg_seats_note_seat_change AFTER INSERT OR DELETE OR UPDATE OF ended_at ON public.seats FOR EACH ROW EXECUTE FUNCTION public.note_product_seat_change();
 
 
 --

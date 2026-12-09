@@ -473,7 +473,7 @@ BEGIN
     'transaction_began_at', now(),
     'ended_at',             v_ended_at,
     'held',                 public.is_held_seat(v_ended_at),
-    'held_seats',           public.count_held_seats(v_product_id)
+    'held_seats',           public.count_held_seats(v_product_id, now())
   );
 END;
 $$;
