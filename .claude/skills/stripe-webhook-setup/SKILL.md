@@ -29,10 +29,11 @@ customer.subscription.deleted
 
 **This list is closed — say no to the reflex to extend it.** One-off checkouts create invoices so that a refund can be issued as a credit note, but nothing in Sogverse reads an invoice or credit-note lifecycle, so no invoice-creation or `credit_note.*` event belongs on any of the endpoints below. The route answers an unhandled event 200, so a speculative subscription only produces noise — which is why `charge.refunded` was removed when the write-only refunds ledger was dropped. `invoice.paid` stays for subscriptions; its handler returns early on an invoice with no subscription, so a one-off invoice writes no second payment row.
 
-## Two traps in the commands below
+## Three traps in the commands below
 
 - **Live-mode writes (create/delete) need `--confirm`.** Without it the CLI aborts silently in a non-interactive shell — no error, no endpoint, exit 0.
 - `webhook_endpoints create` returns the `whsec_…` **only in the creation response**. It cannot be retrieved afterwards; if it's lost, delete the endpoint and recreate it.
+- **An endpoint's API version is fixed when it is created, and one created without `api_version` takes the account default** (`2019-12-03` when last checked, 2026-12-09), a far earlier version than the app is written against. Every create below pins it to the value of `STRIPE_API_VERSION` in `src/lib/stripe/client.ts`. Moving an existing endpoint to another version means creating a new one and deleting the old, with a new signing secret.
 
 Local CLI auth (device key provisioning, live-mode grants) is per-machine setup, not repo procedure — it isn't covered here.
 
@@ -45,6 +46,7 @@ Repeat this if a future feature branch needs its own webhook. A feature branch h
 stripe webhook_endpoints create \
   --url "https://sogverse-git-<branch>-kyle-sogs-projects.vercel.app/api/webhooks/stripe/products" \
   --description "products webhook (preview)" \
+  -d "api_version=<STRIPE_API_VERSION>" \
   -d "enabled_events[]=checkout.session.completed" \
   -d "enabled_events[]=checkout.session.expired" \
   -d "enabled_events[]=invoice.paid" \
@@ -80,6 +82,7 @@ Brand new live-mode endpoint, brand new signing secret in Vercel's `production` 
 stripe webhook_endpoints create --live --confirm \
   --url "https://<prod-domain>/api/webhooks/stripe/products" \
   --description "products webhook (production)" \
+  -d "api_version=<STRIPE_API_VERSION>" \
   -d "enabled_events[]=checkout.session.completed" \
   -d "enabled_events[]=checkout.session.expired" \
   -d "enabled_events[]=invoice.paid" \

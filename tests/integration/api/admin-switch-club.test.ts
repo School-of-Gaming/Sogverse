@@ -264,13 +264,18 @@ function stripeSubscription(
     currency: overrides.currency ?? "eur",
     cancel_at: overrides.cancelAt ?? null,
     cancel_at_period_end: overrides.cancelAtPeriodEnd ?? false,
-    ...(overrides.currentPeriodEnd !== undefined
-      ? { current_period_end: overrides.currentPeriodEnd }
-      : {}),
+    // A retrieve answers at the pinned outbound version, which carries the
+    // period on each item and none on the subscription.
     items: {
-      data: overrides.items ?? [
-        { id: ITEM_ID, price: { id: SOURCE_PRICE_ID, unit_amount: 4900 } },
-      ],
+      data: (
+        overrides.items ?? [
+          { id: ITEM_ID, price: { id: SOURCE_PRICE_ID, unit_amount: 4900 } },
+        ]
+      ).map((item) =>
+        overrides.currentPeriodEnd !== undefined
+          ? { ...item, current_period_end: overrides.currentPeriodEnd }
+          : item,
+      ),
     },
     latest_invoice: {
       id: "in_test_1",

@@ -20,7 +20,7 @@ import Stripe from "stripe";
  * changes what Stripe posts to us. Handlers therefore have to read both the old
  * and new shapes of anything Stripe has moved.
  */
-export const STRIPE_API_VERSION = "2025-02-24.acacia";
+export const STRIPE_API_VERSION = "2026-11-18.endive";
 
 /**
  * The single Stripe client. One instance per server process, shared by every
