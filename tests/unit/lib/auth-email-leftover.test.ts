@@ -4,10 +4,16 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 // became an account. The create and the address change both free it by
 // deleting that row and retrying once — and never by adopting it, because the
 // row may carry a stranger's provider identity on that address. An address
-// held by an account still refuses with GoTrue's own error.
+// held by an account refuses as already registered.
+//
+// GoTrue's error is not trusted to say which: its duplicate check can miss a
+// holder that the unique index on the address still catches, and the write
+// then fails with a generic server error. So any failure is followed by asking
+// the database who holds the address.
 
 import {
   createAuthUserReplacingLeftover,
+  isEmailAlreadyRegistered,
   updateAuthUserReplacingLeftover,
 } from "@/lib/auth-email.server";
 
@@ -36,16 +42,38 @@ const admin: Parameters<typeof createAuthUserReplacingLeftover>[0] = {
 
 const created = { data: { user: { id: NEW_USER_ID } }, error: null };
 const refused = { data: { user: null }, error: EMAIL_EXISTS };
+/**
+ * What GoTrue answers when its duplicate check misses the holder and the
+ * unique index on the address refuses the write instead.
+ */
+const generic = {
+  data: { user: null },
+  error: { code: "unexpected_failure", status: 500, message: "Error updating user" },
+};
 
 /**
- * Every write the helper made, in order. The leftover's delete is one RPC,
- * which checks for a profile and deletes under one lock.
+ * The database's two answers: the leftover delete (the id it deleted, or null
+ * when the holder is an account or there is none) and the holder lookup.
+ */
+let deletedId: string | null = null;
+let holderId: string | null = null;
+
+const RPC_NAMES: Record<string, string> = {
+  delete_leftover_auth_user: "delete",
+  auth_user_for_email: "lookup",
+};
+
+/**
+ * Every write and database call the helper made, in order. The leftover's
+ * delete is one RPC, which checks for a profile and deletes under one lock.
  */
 function authWrites(): string[] {
   return [
     ...mockCreateUser.mock.invocationCallOrder.map((n) => [n, "create"] as const),
     ...mockUpdateUserById.mock.invocationCallOrder.map((n) => [n, "update"] as const),
-    ...mockRpc.mock.invocationCallOrder.map((n) => [n, "delete"] as const),
+    ...mockRpc.mock.invocationCallOrder.map(
+      (n, i) => [n, RPC_NAMES[String(mockRpc.mock.calls[i][0])]] as const,
+    ),
   ]
     .sort(([a], [b]) => a - b)
     .map(([, name]) => name);
@@ -53,7 +81,17 @@ function authWrites(): string[] {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mockRpc.mockResolvedValue({ data: null, error: null });
+  deletedId = null;
+  holderId = null;
+  mockRpc.mockImplementation((fn: string) => {
+    if (fn === "delete_leftover_auth_user") {
+      return Promise.resolve({ data: deletedId, error: null });
+    }
+    if (fn === "auth_user_for_email") {
+      return Promise.resolve({ data: holderId, error: null });
+    }
+    throw new Error(`Unexpected rpc: ${fn}`);
+  });
 });
 
 describe("createAuthUserReplacingLeftover", () => {
@@ -76,7 +114,7 @@ describe("createAuthUserReplacingLeftover", () => {
 
   it("deletes a leftover holding the address and creates a fresh row", async () => {
     mockCreateUser.mockResolvedValueOnce(refused).mockResolvedValueOnce(created);
-    mockRpc.mockResolvedValue({ data: LEFTOVER_ID, error: null });
+    deletedId = LEFTOVER_ID;
 
     const result = await createAuthUserReplacingLeftover(admin, attributes);
 
@@ -92,7 +130,7 @@ describe("createAuthUserReplacingLeftover", () => {
 
   it("never adopts the leftover — no password set on it, no update to it", async () => {
     mockCreateUser.mockResolvedValueOnce(refused).mockResolvedValueOnce(created);
-    mockRpc.mockResolvedValue({ data: LEFTOVER_ID, error: null });
+    deletedId = LEFTOVER_ID;
 
     await createAuthUserReplacingLeftover(admin, attributes);
 
@@ -101,17 +139,19 @@ describe("createAuthUserReplacingLeftover", () => {
 
   it("returns GoTrue's refusal unchanged when an account holds the address", async () => {
     mockCreateUser.mockResolvedValue(refused);
-    mockRpc.mockResolvedValue({ data: null, error: null });
+    holderId = ACCOUNT_ID;
 
     const result = await createAuthUserReplacingLeftover(admin, attributes);
 
     expect(result).toBe(refused);
     expect(mockCreateUser).toHaveBeenCalledTimes(1);
+    // GoTrue already said so: nothing to look up.
+    expect(authWrites()).toEqual(["create", "delete"]);
   });
 
   it("retries only once, returning the second refusal as it is", async () => {
     mockCreateUser.mockResolvedValue(refused);
-    mockRpc.mockResolvedValue({ data: LEFTOVER_ID, error: null });
+    deletedId = LEFTOVER_ID;
 
     const result = await createAuthUserReplacingLeftover(admin, attributes);
 
@@ -120,14 +160,56 @@ describe("createAuthUserReplacingLeftover", () => {
     expect(mockRpc).toHaveBeenCalledTimes(1);
   });
 
-  it("looks nothing up for a refusal that is not about the address", async () => {
+  it("deletes a leftover that GoTrue's generic failure hid, and creates a fresh row", async () => {
+    mockCreateUser.mockResolvedValueOnce(generic).mockResolvedValueOnce(created);
+    deletedId = LEFTOVER_ID;
+
+    const result = await createAuthUserReplacingLeftover(admin, attributes);
+
+    expect(result).toBe(created);
+    expect(authWrites()).toEqual(["create", "delete", "create"]);
+  });
+
+  it("reports the address as taken when a generic failure hid an account holding it", async () => {
+    mockCreateUser.mockResolvedValue(generic);
+    holderId = ACCOUNT_ID;
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+
+    const result = await createAuthUserReplacingLeftover(admin, attributes);
+
+    expect(result.data.user).toBeNull();
+    expect(isEmailAlreadyRegistered(result.error)).toBe(true);
+    expect(result.error).toMatchObject({ code: "email_exists", status: 422 });
+    expect(mockRpc).toHaveBeenCalledWith("auth_user_for_email", {
+      p_email: "parent@example.test",
+    });
+    expect(authWrites()).toEqual(["create", "delete", "lookup"]);
+    warn.mockRestore();
+  });
+
+  it("returns a failure unchanged when nobody holds the address", async () => {
     const weak = { data: { user: null }, error: { code: "weak_password" } };
     mockCreateUser.mockResolvedValue(weak);
 
     const result = await createAuthUserReplacingLeftover(admin, attributes);
 
     expect(result).toBe(weak);
-    expect(mockRpc).not.toHaveBeenCalled();
+    expect(authWrites()).toEqual(["create", "delete", "lookup"]);
+  });
+
+  it("throws rather than guess when the holder lookup fails", async () => {
+    mockCreateUser.mockResolvedValue(generic);
+    mockRpc.mockImplementation((fn: string) =>
+      Promise.resolve(
+        fn === "auth_user_for_email"
+          ? { data: null, error: { message: "nope" } }
+          : { data: null, error: null },
+      ),
+    );
+
+    await expect(createAuthUserReplacingLeftover(admin, attributes)).rejects.toEqual({
+      message: "nope",
+    });
   });
 
   it("throws, and does not retry, rather than report a duplicate when the delete fails", async () => {
@@ -157,7 +239,7 @@ describe("updateAuthUserReplacingLeftover", () => {
 
   it("deletes a leftover holding the new address and moves the account onto it", async () => {
     mockUpdateUserById.mockResolvedValueOnce(refused).mockResolvedValueOnce(updated);
-    mockRpc.mockResolvedValue({ data: LEFTOVER_ID, error: null });
+    deletedId = LEFTOVER_ID;
 
     const result = await updateAuthUserReplacingLeftover(admin, ACCOUNT_ID, attributes);
 
@@ -180,6 +262,27 @@ describe("updateAuthUserReplacingLeftover", () => {
 
     expect(result).toBe(refused);
     expect(mockUpdateUserById).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports the new address as taken when a generic failure hid another account holding it", async () => {
+    mockUpdateUserById.mockResolvedValue(generic);
+    holderId = NEW_USER_ID;
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+
+    const result = await updateAuthUserReplacingLeftover(admin, ACCOUNT_ID, attributes);
+
+    expect(isEmailAlreadyRegistered(result.error)).toBe(true);
+    expect(mockUpdateUserById).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
+  });
+
+  it("does not count the account being moved as somebody else holding the address", async () => {
+    mockUpdateUserById.mockResolvedValue(generic);
+    holderId = ACCOUNT_ID;
+
+    const result = await updateAuthUserReplacingLeftover(admin, ACCOUNT_ID, attributes);
+
+    expect(result).toBe(generic);
   });
 
   it("looks nothing up for a write that moves no address", async () => {

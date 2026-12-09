@@ -31,6 +31,14 @@ const mockCreateUser = vi.fn();
 const mockDeleteUser = vi.fn();
 const mockCreateParent = vi.fn();
 const mockLeftoverDelete = vi.fn();
+// Who holds the address, profile or not, asked after a failed create or
+// address change that freed nothing: NULL, nobody, unless a test says so.
+const mockHolderLookup = vi.fn(
+  async (_args: unknown): Promise<{ data: string | null; error: null }> => ({
+    data: null,
+    error: null,
+  }),
+);
 
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
@@ -48,8 +56,10 @@ vi.mock("@/lib/supabase/admin", () => ({
     rpc: (fn: string, args: Record<string, unknown>) => {
       if (fn === "create_parent") return mockCreateParent(args);
       // Deletes a profile-less row holding the address, in one locked step;
-      // asked only after GoTrue refuses the address as taken.
+      // asked after any failed create.
       if (fn === "delete_leftover_auth_user") return mockLeftoverDelete(args);
+      // Who holds the address, asked when the delete freed nothing.
+      if (fn === "auth_user_for_email") return mockHolderLookup(args);
       throw new Error(`Unexpected rpc in admin mock: ${fn}`);
     },
   }),

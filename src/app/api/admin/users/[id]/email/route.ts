@@ -62,12 +62,15 @@ import type { GamerSignIn, UserRole } from "@/types";
  * **A target already holding the address is refused, not resolved.** It is the
  * duplicate-account case: the other account has data of its own, and freeing
  * the address means deciding what becomes of it — a judgement no button makes.
- * GoTrue's own uniqueness refusal is the detector. It is the authority the
- * address is unique *in*, it costs no extra read, and it cannot race; a lookup
- * on `profiles.email` would be a second opinion from the one half that is
- * allowed to lag. An address held by an auth user with **no** profile is not
- * another account but a leftover sign-in that never became one: that row is
- * deleted and the move retried, never adopted.
+ * The detector is `auth.users`, the table the address is unique *in*: the
+ * write itself refuses it, and when it fails for any reason the database is
+ * asked who holds the address, because GoTrue's own duplicate check can miss a
+ * holder that the table's unique index still catches, and the refusal then
+ * arrives as a generic server error. A lookup on `profiles.email` would be a
+ * second opinion from the one half that is allowed to lag. An address held by
+ * an auth user with **no** profile is not another account but a leftover
+ * sign-in that never became one: that row is deleted and the move retried,
+ * never adopted.
  *
  * **What an account admits depends on how it signs in** — the owner's ruling,
  * and read here from `gamer_profiles.sign_in` on the service-role client
@@ -163,7 +166,7 @@ export const PATCH = defineRoute({
           );
         }
         throw new ApiError(
-          `user ${userId}: auth write failed, profiles untouched: ${authError.message}`,
+          `user ${userId}: auth write failed, profiles untouched: ${authError.message} (code ${authError.code ?? "none"}, status ${authError.status ?? "none"})`,
           500,
         );
       }

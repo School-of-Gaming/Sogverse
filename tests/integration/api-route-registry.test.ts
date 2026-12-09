@@ -1845,7 +1845,7 @@ const NON_ROUTE_ADMIN_CLIENT_SITES: Record<string, string> = {
   "src/lib/pending-sign-up.server.ts":
     "reads the auth row a pending sign-up cookie names, for the sign-up page and its submit route alike: auth_user_sign_up_state and the auth user itself, neither readable by any API role, and no session exists to read with since the callback signed it out. It deletes that row when it is not clean, through delete_leftover_auth_user_by_id, which keeps one that has gained a profile",
   "src/lib/auth-email.server.ts":
-    "names the service-role client's type only: the helpers that create or move an auth user, deleting a profile-less leftover holding the address, take the caller's service-role client as an argument and construct none of their own",
+    "names the service-role client's type only: the helpers that create or move an auth user, deleting a profile-less leftover holding the address and asking auth_user_for_email who holds it when GoTrue's error does not say, take the caller's service-role client as an argument and construct none of their own",
   "src/lib/password-reset.server.ts":
     "mints the recovery link and mails it, for a caller who by definition cannot sign in — and for the verify page, acting on a token it just validated rather than on a session. The route that used to hold this import now delegates to it",
   "src/lib/gamer-welcome.server.ts":

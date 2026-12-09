@@ -4764,6 +4764,7 @@ export type Database = {
         Args: { p_email: string; p_user_id: string }
         Returns: boolean
       }
+      auth_user_for_email: { Args: { p_email: string }; Returns: string }
       auth_user_provider_verified_email: {
         Args: { p_email: string; p_user_id: string }
         Returns: boolean
