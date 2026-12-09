@@ -395,7 +395,8 @@ export function formatProductSchedule({
 
   switch (product.product_type) {
     case "consumer_club":
-    case "municipality_club": {
+    case "municipality_club":
+    case "trial": {
       // Recurring: anchor each slot to its next occurrence from `now` (no
       // concrete date exists for an open-ended weekly schedule).
       const entries = mapScheduleSlots(slots, (s) => ({

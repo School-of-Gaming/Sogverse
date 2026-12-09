@@ -268,7 +268,7 @@ export interface FamilyProductCancellation {
  * product type, so the live page's query shape and a fixture satisfy it alike.
  */
 export interface FamilyProductSchedule {
-  product_type: "consumer_club" | "municipality_club" | "camp" | "event";
+  product_type: "consumer_club" | "municipality_club" | "camp" | "event" | "trial";
   /** IANA zone the slots were authored in. */
   timezone: string;
   start_date: string;

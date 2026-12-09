@@ -165,10 +165,11 @@ const bookingUtmFacts = {
  * switch and a move both go out as `moved` — the seat moved off the product,
  * and the seat started on the other product files its own enrolment at the
  * same moment. A demotion goes out as `demoted_to_waitlist`, beside the
- * `waitlisted` event its waitlist entry files.
+ * `waitlisted` event its waitlist entry files. A trial seat whose session ran
+ * its course files no cancellation, so `session_over` is never a reason.
  */
 const cancellationReason = z.union([
-  z.enum(enums.seat_end_cause).exclude(["club_switched", "moved"]),
+  z.enum(enums.seat_end_cause).exclude(["club_switched", "moved", "session_over"]),
   z.literal("moved"),
 ]);
 

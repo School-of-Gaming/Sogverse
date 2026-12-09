@@ -2,8 +2,8 @@
 
 One enrollment, as the family in it reads it: the product and its schedule, the group's
 standing notes and its gedus, the site or the Join, and the read-only feed of everything
-that has happened. Six URLs render it — `/parent/{clubs,camps,events}/[id]` and the gamer
-triplet — over one page. The type segment is vocabulary families use, not a routing
+that has happened. Eight URLs render it — `/parent/{clubs,camps,events,trials}/[id]` and
+their gamer four — over one page. The type segment is vocabulary families use, not a routing
 decision; the role root fixes the audience, which is the only thing that varies.
 
 **The page is participant-scoped and keyed by enrollment id, not product id.** One page

@@ -4,13 +4,15 @@
     "consumer_club": "Tillbaka till klubbarna",
     "municipality_club": "Tillbaka till kommunklubbarna",
     "camp": "Tillbaka till lägren",
-    "event": "Tillbaka till evenemangen"
+    "event": "Tillbaka till evenemangen",
+    "trial": "Tillbaka till butiken"
   },
   "typeLabel": {
     "consumer_club": "Klubb",
     "municipality_club": "Kommunklubb",
     "camp": "Läger",
-    "event": "Evenemang"
+    "event": "Evenemang",
+    "trial": "Provpass"
   },
   "sections": {
     "overview": "Bra att veta"
@@ -74,13 +76,15 @@
       "consumer_club": "Anmäl dig",
       "municipality_club": "Registrera dig",
       "camp": "Anmäl dig",
-      "event": "Gå med"
+      "event": "Gå med",
+      "trial": "Boka"
     },
     "noun": {
       "consumer_club": "Anmälan",
       "municipality_club": "Registrering",
       "camp": "Anmälan",
-      "event": "Deltagande"
+      "event": "Deltagande",
+      "trial": "Bokning"
     },
     "ctaReadyWaiting": "Redo och väntar",
     "ctaActive": "{verb} nu",
@@ -98,7 +102,8 @@
       "consumer_club": "Redan anmäld",
       "municipality_club": "Redan registrerad",
       "camp": "Redan anmäld",
-      "event": "Redan med"
+      "event": "Redan med",
+      "trial": "Redan bokad"
     },
     "gamerAlreadyWaitlisted": "På väntelistan",
     "gamerTooYoung": "För ung",
@@ -115,7 +120,8 @@
       "municipality_club": "Jag förstår att School of Gaming har nolltolerans mot mobbning och toxiskt beteende, vilket beskrivs närmare i <policy>policyn mot mobbning och disciplin</policy>, samt att upprepad oanmäld frånvaro kan göra att mitt barns plats erbjuds nästa familj på väntelistan.",
       "municipality_club_self": "Jag förstår att School of Gaming har nolltolerans mot mobbning och toxiskt beteende, vilket beskrivs närmare i <policy>policyn mot mobbning och disciplin</policy>, samt att upprepad oanmäld frånvaro kan göra att min plats erbjuds nästa familj på väntelistan.",
       "camp": "Jag förstår att School of Gaming har nolltolerans mot mobbning och toxiskt beteende, vilket beskrivs närmare i <policy>policyn mot mobbning och disciplin</policy>.",
-      "event": "Jag förstår att School of Gaming har nolltolerans mot mobbning och toxiskt beteende, vilket beskrivs närmare i <policy>policyn mot mobbning och disciplin</policy>."
+      "event": "Jag förstår att School of Gaming har nolltolerans mot mobbning och toxiskt beteende, vilket beskrivs närmare i <policy>policyn mot mobbning och disciplin</policy>.",
+      "trial": "Jag förstår att School of Gaming har nolltolerans mot mobbning och toxiskt beteende, vilket beskrivs närmare i <policy>policyn mot mobbning och disciplin</policy>."
     },
     "consents": {
       "heading": "Samtycke",
@@ -141,7 +147,8 @@
       "consumer_club": "Vem anmäler du?",
       "municipality_club": "Vem registrerar du?",
       "camp": "Vem anmäler du?",
-      "event": "Vem går med?"
+      "event": "Vem går med?",
+      "trial": "Vem bokar du för?"
     },
     "seatIsFor": "Vem platsen är för",
     "selected": "Vald",

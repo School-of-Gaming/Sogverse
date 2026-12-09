@@ -47,7 +47,9 @@ export function newcomerDaysIn(
 /**
  * Whether the newcomer badge is drawn at all on a product of this type — true
  * for the two club types, false for camps and events, where everyone starts at
- * once and "new" distinguishes nobody.
+ * once and "new" distinguishes nobody. A trial is a club with the same
+ * answer as a camp: its seat is the one session booked, so everyone in the room
+ * joined today.
  *
  * **This is the whole of the clubs-only gate, and it lives here rather than in
  * the RPCs that emit `placed_at`.** The stamp is a *fact*; whether to
@@ -57,13 +59,13 @@ export function newcomerDaysIn(
  * with no stamp at all.
  *
  * It is stated in terms of {@link activityTypeOf} rather than by listing the two
- * club types, because that module already owns the four-types-to-three-nouns
- * mapping and already documents why `consumer_club` and `municipality_club` are
- * one noun. A fifth product type is therefore a decision made once, there.
+ * club types, because that module already owns the types-to-nouns mapping and
+ * already documents why `consumer_club` and `municipality_club` are one noun.
+ * The trial is the one club type excluded by name.
  *
  * The **note** has no such gate: a note is just as useful on a camp, and nobody
  * asked for one.
  */
 export function showsNewcomerBadge(productType: ProductType): boolean {
-  return activityTypeOf(productType) === "club";
+  return productType !== "trial" && activityTypeOf(productType) === "club";
 }

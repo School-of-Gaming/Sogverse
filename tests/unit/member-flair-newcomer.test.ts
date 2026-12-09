@@ -66,6 +66,8 @@ const EXPECTED_BY_PRODUCT_TYPE: Record<ProductType, boolean> = {
   // Everyone starts at once on these, so "new" distinguishes nobody.
   camp: false,
   event: false,
+  // A trial seat is one session, so everyone in the room joined that day.
+  trial: false,
 };
 
 describe("showsNewcomerBadge", () => {

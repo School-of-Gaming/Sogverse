@@ -4,13 +4,15 @@
     "consumer_club": "Takaisin kerhoihin",
     "municipality_club": "Takaisin kuntakerhoihin",
     "camp": "Takaisin leireihin",
-    "event": "Takaisin tapahtumiin"
+    "event": "Takaisin tapahtumiin",
+    "trial": "Takaisin kauppaan"
   },
   "typeLabel": {
     "consumer_club": "Kerho",
     "municipality_club": "Kuntakerho",
     "camp": "Leiri",
-    "event": "Tapahtuma"
+    "event": "Tapahtuma",
+    "trial": "Kokeilukerta"
   },
   "sections": {
     "overview": "Hyvä tietää"
@@ -74,13 +76,15 @@
       "consumer_club": "Ilmoittaudu",
       "municipality_club": "Ilmoittaudu",
       "camp": "Ilmoittaudu",
-      "event": "Liity"
+      "event": "Liity",
+      "trial": "Varaa"
     },
     "noun": {
       "consumer_club": "Ilmoittautuminen",
       "municipality_club": "Ilmoittautuminen",
       "camp": "Ilmoittautuminen",
-      "event": "Liittyminen"
+      "event": "Liittyminen",
+      "trial": "Varaus"
     },
     "ctaReadyWaiting": "Valmiina odottamassa",
     "ctaActive": "{verb} nyt",
@@ -98,7 +102,8 @@
       "consumer_club": "Jo ilmoitettu",
       "municipality_club": "Jo ilmoitettu",
       "camp": "Jo ilmoitettu",
-      "event": "Jo liittynyt"
+      "event": "Jo liittynyt",
+      "trial": "Jo varattu"
     },
     "gamerAlreadyWaitlisted": "Jonossa",
     "gamerTooYoung": "Liian nuori",
@@ -115,7 +120,8 @@
       "municipality_club": "Ymmärrän, että School of Gaming ei suvaitse minkäänlaista kiusaamista tai myrkyllistä käyttäytymistä, kuten <policy>kiusaamisen ehkäisyn ja kurinpidon ohjeessa</policy> kerrotaan, ja että toistuvat ilmoittamattomat poissaolot voivat vapauttaa lapseni paikan seuraavalle jonossa olevalle perheelle.",
       "municipality_club_self": "Ymmärrän, että School of Gaming ei suvaitse minkäänlaista kiusaamista tai myrkyllistä käyttäytymistä, kuten <policy>kiusaamisen ehkäisyn ja kurinpidon ohjeessa</policy> kerrotaan, ja että toistuvat ilmoittamattomat poissaolot voivat vapauttaa paikkani seuraavalle jonossa olevalle perheelle.",
       "camp": "Ymmärrän, että School of Gaming ei suvaitse minkäänlaista kiusaamista tai myrkyllistä käyttäytymistä, kuten <policy>kiusaamisen ehkäisyn ja kurinpidon ohjeessa</policy> kerrotaan.",
-      "event": "Ymmärrän, että School of Gaming ei suvaitse minkäänlaista kiusaamista tai myrkyllistä käyttäytymistä, kuten <policy>kiusaamisen ehkäisyn ja kurinpidon ohjeessa</policy> kerrotaan."
+      "event": "Ymmärrän, että School of Gaming ei suvaitse minkäänlaista kiusaamista tai myrkyllistä käyttäytymistä, kuten <policy>kiusaamisen ehkäisyn ja kurinpidon ohjeessa</policy> kerrotaan.",
+      "trial": "Ymmärrän, että School of Gaming ei suvaitse minkäänlaista kiusaamista tai myrkyllistä käyttäytymistä, kuten <policy>kiusaamisen ehkäisyn ja kurinpidon ohjeessa</policy> kerrotaan."
     },
     "consents": {
       "heading": "Suostumus",
@@ -141,7 +147,8 @@
       "consumer_club": "Kenet ilmoitat?",
       "municipality_club": "Kenet ilmoitat?",
       "camp": "Kenet ilmoitat?",
-      "event": "Kuka liittyy?"
+      "event": "Kuka liittyy?",
+      "trial": "Kenelle varaat?"
     },
     "seatIsFor": "Kenelle paikka on",
     "selected": "Valittu",

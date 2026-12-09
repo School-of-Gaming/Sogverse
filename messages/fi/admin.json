@@ -63,19 +63,22 @@
           "consumerClub": "{count, plural, one {# kuluttajakerho alkaa} other {# kuluttajakerhoa alkaa}}",
           "municipalityClub": "{count, plural, one {# kuntakerho alkaa} other {# kuntakerhoa alkaa}}",
           "camp": "{count, plural, one {# leiri alkaa} other {# leiriä alkaa}}",
-          "event": "{count, plural, one {# tapahtuma alkaa} other {# tapahtumaa alkaa}}"
+          "event": "{count, plural, one {# tapahtuma alkaa} other {# tapahtumaa alkaa}}",
+          "trial": "{count, plural, one {# kokeilu alkaa} other {# kokeilua alkaa}}"
         },
         "runs": {
           "consumerClub": "{count, plural, one {# kuluttajakerho järjestetään} other {# kuluttajakerhoa järjestetään}}",
           "municipalityClub": "{count, plural, one {# kuntakerho järjestetään} other {# kuntakerhoa järjestetään}}",
           "camp": "{count, plural, one {# leiri järjestetään} other {# leiriä järjestetään}}",
-          "event": "{count, plural, one {# tapahtuma järjestetään} other {# tapahtumaa järjestetään}}"
+          "event": "{count, plural, one {# tapahtuma järjestetään} other {# tapahtumaa järjestetään}}",
+          "trial": "{count, plural, one {# kokeilu järjestetään} other {# kokeilua järjestetään}}"
         },
         "ends": {
           "consumerClub": "{count, plural, one {# kuluttajakerho päättyy} other {# kuluttajakerhoa päättyy}}",
           "municipalityClub": "{count, plural, one {# kuntakerho päättyy} other {# kuntakerhoa päättyy}}",
           "camp": "{count, plural, one {# leiri päättyy} other {# leiriä päättyy}}",
-          "event": "{count, plural, one {# tapahtuma päättyy} other {# tapahtumaa päättyy}}"
+          "event": "{count, plural, one {# tapahtuma päättyy} other {# tapahtumaa päättyy}}",
+          "trial": "{count, plural, one {# kokeilu päättyy} other {# kokeilua päättyy}}"
         }
       },
       "itemVerb": {
@@ -644,12 +647,16 @@
       "event": {
         "label": "Tapahtuma",
         "plural": "Tapahtumat"
+      },
+      "trial": {
+        "label": "Kokeilu",
+        "plural": "Kokeilut"
       }
     },
     "list": {
       "subtitle": "Hallinnoi ylläpitäjien luomia kerhoja, leirejä ja tapahtumia.",
-      "new": "Uusi {type, select, consumerClub {kuluttajakerho} municipalityClub {kuntakerho} camp {leiri} other {tapahtuma}}",
-      "empty": "{type, select, consumerClub {Ei vielä kuluttajakerhoja. Luo uusi painamalla Uusi kuluttajakerho.} municipalityClub {Ei vielä kuntakerhoja. Luo uusi painamalla Uusi kuntakerho.} camp {Ei vielä leirejä. Luo uusi painamalla Uusi leiri.} other {Ei vielä tapahtumia. Luo uusi painamalla Uusi tapahtuma.}}",
+      "new": "Uusi {type, select, consumerClub {kuluttajakerho} municipalityClub {kuntakerho} camp {leiri} trial {kokeilu} other {tapahtuma}}",
+      "empty": "{type, select, consumerClub {Ei vielä kuluttajakerhoja. Luo uusi painamalla Uusi kuluttajakerho.} municipalityClub {Ei vielä kuntakerhoja. Luo uusi painamalla Uusi kuntakerho.} camp {Ei vielä leirejä. Luo uusi painamalla Uusi leiri.} trial {Ei vielä kokeiluja. Luo uusi painamalla Uusi kokeilu.} other {Ei vielä tapahtumia. Luo uusi painamalla Uusi tapahtuma.}}",
       "emptyAll": "Kerhoja, leirejä tai tapahtumia ei ole vielä.",
       "ageRange": "{min}–{max} v",
       "seats": "{count} paikkaa",
@@ -671,8 +678,8 @@
       "hint": "Lisää kielet, joilla haluat vanhempien voivan lukea tämän. Vähintään yksi vaaditaan. Vanhemmat näkevät tämän tuotteen omalla kielellään, jos saatavilla — muuten englanniksi tai sillä kielellä, joka on täytetty."
     },
     "newPage": {
-      "back": "Takaisin {type, select, consumerClub {kuluttajakerhoihin} municipalityClub {kuntakerhoihin} camp {leireihin} other {tapahtumiin}}",
-      "title": "Uusi {type, select, consumerClub {kuluttajakerho} municipalityClub {kuntakerho} camp {leiri} other {tapahtuma}}"
+      "back": "Takaisin {type, select, consumerClub {kuluttajakerhoihin} municipalityClub {kuntakerhoihin} camp {leireihin} trial {kokeiluihin} other {tapahtumiin}}",
+      "title": "Uusi {type, select, consumerClub {kuluttajakerho} municipalityClub {kuntakerho} camp {leiri} trial {kokeilu} other {tapahtuma}}"
     },
     "detailsPage": {
       "title": "Tuotteen tiedot",
@@ -747,12 +754,12 @@
     },
     "editPage": {
       "back": "Takaisin tuotteeseen",
-      "kicker": "Muokkaa {type, select, consumerClub {kuluttajakerhoa} municipalityClub {kuntakerhoa} camp {leiriä} other {tapahtumaa}}",
+      "kicker": "Muokkaa {type, select, consumerClub {kuluttajakerhoa} municipalityClub {kuntakerhoa} camp {leiriä} trial {kokeilua} other {tapahtumaa}}",
       "title": "Muokkaa: {name}"
     },
     "clonePage": {
       "back": "Takaisin tuotteeseen",
-      "kicker": "Kloonaa {type, select, consumerClub {kuluttajakerho} municipalityClub {kuntakerho} camp {leiri} other {tapahtuma}}",
+      "kicker": "Kloonaa {type, select, consumerClub {kuluttajakerho} municipalityClub {kuntakerho} camp {leiri} trial {kokeilu} other {tapahtuma}}",
       "title": "Kloonataan: {name}",
       "copySuffix": " (kopio)"
     },
@@ -766,21 +773,24 @@
         "consumerClub": "Verkossa tai paikan päällä. Lähikerhot pidetään tietyssä toimipisteessä.",
         "municipalityClub": "Tietty kunta maksaa. Verkkokerhoissa valitaan kunta suoraan; lähikerhoissa toimipiste sen sisältä.",
         "camp": "Verkossa tai paikan päällä. Lähileirit pidetään tietyssä toimipisteessä.",
-        "event": "Verkossa tai paikan päällä. Lähitapahtumat pidetään tietyssä toimipisteessä."
+        "event": "Verkossa tai paikan päällä. Lähitapahtumat pidetään tietyssä toimipisteessä.",
+        "trial": "Verkossa tai paikan päällä. Paikan päällä kokeilukerrat pidetään tietyssä toimipisteessä."
       },
       "when": "Ajankohta",
       "whenDescription": {
         "consumerClub": "Yksi päivä viikossa, yksi aika. Jätä loppupäivä tyhjäksi jatkuvalle kerholle.",
         "municipalityClub": "Yksi päivä viikossa, yksi aika. Käynnissä alku- ja loppupäivän välillä.",
         "camp": "Useita päiviä viikossa, jokaisella oma alkamisaika ja kesto.",
-        "event": "Yksi päivä ja alkamisaika."
+        "event": "Yksi päivä ja alkamisaika.",
+        "trial": "Yksi päivä viikossa, yksi aika. Perhe varaa yhden kerran. Jätä loppupäivä tyhjäksi jatkuvalle kokeilulle."
       },
       "billing": "Paikat ja hinnoittelu",
       "billingDescription": {
         "consumerClub": "Vanhemmat maksavat jokaisesta lapsen osallistumiskerrasta. Laskutus tapahtuu automaattisesti viikoittain.",
         "municipalityClub": "School of Gaming laskuttaa kuntaa suoraan. Vanhemmat ilmoittavat lapsensa maksutta paikkarajaan saakka.",
         "camp": "Leirit voivat olla ilmaisia (paikkarajalla tai ilman) tai etukäteen maksettuja. Maksullisesta leiristä maksetaan koko hinta ilmoittautuessa, ja se on palautettavissa tiettyyn hetkeen asti.",
-        "event": "Tapahtumat voivat olla ilmaisia (paikkarajalla tai ilman) tai etukäteen maksettuja."
+        "event": "Tapahtumat voivat olla ilmaisia (paikkarajalla tai ilman) tai etukäteen maksettuja.",
+        "trial": "Kokeilut ovat maksuttomia. Paikkaraja koskee jokaista kertaa erikseen, eikä jonoa ole."
       },
       "registration": "Ilmoittautumisaika",
       "registrationDescription": "Valitse, milloin vanhemmat voivat alkaa ilmoittautua.",
@@ -869,13 +879,15 @@
         "consumerClub": "esim. Minecraft Redstone -kerho",
         "municipalityClub": "esim. Tapiolan Minecraft-kerho · Kevät 2026",
         "camp": "esim. Pelisuunnitteluleiri · Syysloma",
-        "event": "esim. Pokémon GO -yhteisökävely · Helsinki"
+        "event": "esim. Pokémon GO -yhteisökävely · Helsinki",
+        "trial": "esim. Minecraft Redstone -kerho, maksuton kokeilukerta"
       },
       "description": {
         "consumerClub": "Mitä joka viikko tapahtuu, kenelle, mitä opitaan.",
         "municipalityClub": "Missä koulussa, minkä lukukauden aikana, millä kielellä.",
         "camp": "Päivät, kokonaistunnit, viikon teema.",
-        "event": "Yksirivinen kuvaus tapahtumasta — mitä, missä, kenelle."
+        "event": "Yksirivinen kuvaus tapahtumasta — mitä, missä, kenelle.",
+        "trial": "Mitä kerralla tapahtuu, kenelle, mitä pääsee kokeilemaan."
       }
     },
     "longDescription": {
@@ -1036,7 +1048,7 @@
     },
     "actions": {
       "cancel": "Peruuta",
-      "createLabel": "Luo {type, select, consumerClub {kuluttajakerho} municipalityClub {kuntakerho} camp {leiri} other {tapahtuma}}"
+      "createLabel": "Luo {type, select, consumerClub {kuluttajakerho} municipalityClub {kuntakerho} camp {leiri} trial {kokeilu} other {tapahtuma}}"
     },
     "status": {
       "pending": "Odottaa alkua",
@@ -1211,7 +1223,7 @@
       "searchPlaceholder": "Hae nimellä tai tunnisteella…",
       "showing": "Näytetään {count} / {total}",
       "clear": "Tyhjennä",
-      "noMatches": "Yksikään {type, select, consumerClub {kuluttajakerho} municipalityClub {kuntakerho} camp {leiri} other {tapahtuma}} ei vastaa hakua ja valittuja suodattimia.",
+      "noMatches": "Yksikään {type, select, consumerClub {kuluttajakerho} municipalityClub {kuntakerho} camp {leiri} trial {kokeilu} other {tapahtuma}} ei vastaa hakua ja valittuja suodattimia.",
       "noMatchesAll": "Mikään ei vastaa hakua ja valittuja suodattimia."
     },
     "geduPicker": {

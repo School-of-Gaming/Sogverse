@@ -28,7 +28,7 @@ import type { AppHrefObject } from "@/lib/constants/routes";
 import { getPathname } from "@/i18n/navigation";
 
 /**
- * The data shell behind `/parent/{clubs,camps,events}/[id]` and its gamer
+ * The data shell behind `/parent/{clubs,camps,events,trials}/[id]` and its gamer
  * twin — one enrollment's page, keyed by **enrollment id**.
  *
  * **Two reads, and they answer different halves of the page.**

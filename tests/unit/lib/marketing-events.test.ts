@@ -94,6 +94,8 @@ describe("isAdvertisedProduct", () => {
       { type: "camp", mode: "free" },
       { type: "event", mode: "paid" },
       { type: "event", mode: "free" },
+      { type: "trial", mode: "paid" },
+      { type: "trial", mode: "free" },
     ]);
   });
 
@@ -105,7 +107,9 @@ describe("isAdvertisedProduct", () => {
     const advertisedTypes = PRODUCT_TYPES.filter((type) =>
       isAdvertisedProduct(product(type, "paid")),
     );
-    expect(advertisedTypes).toEqual(["consumer_club", "camp", "event"]);
+    // A trial is the free session the ads offer, so its booking is the lead
+    // they are optimised for.
+    expect(advertisedTypes).toEqual(["consumer_club", "camp", "event", "trial"]);
   });
 
   it("names every billing mode it advertises", () => {

@@ -159,6 +159,8 @@ const LATE_JOIN_LOCKED: Record<ProductType, boolean> = {
   municipality_club: false,
   camp: true,
   event: true,
+  // Each booking is its own session, so a trial running already locks nobody.
+  trial: false,
 };
 
 /**

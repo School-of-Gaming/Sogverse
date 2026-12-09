@@ -4,13 +4,15 @@
     "consumer_club": "Retour aux clubs",
     "municipality_club": "Retour aux clubs municipaux",
     "camp": "Retour aux stages",
-    "event": "Retour aux événements"
+    "event": "Retour aux événements",
+    "trial": "Retour à la boutique"
   },
   "typeLabel": {
     "consumer_club": "Club",
     "municipality_club": "Club municipal",
     "camp": "Stage",
-    "event": "Événement"
+    "event": "Événement",
+    "trial": "Séance d’essai"
   },
   "sections": {
     "overview": "Bon à savoir"
@@ -74,13 +76,15 @@
       "consumer_club": "S’inscrire",
       "municipality_club": "S’inscrire",
       "camp": "S’inscrire",
-      "event": "Participer"
+      "event": "Participer",
+      "trial": "Réserver"
     },
     "noun": {
       "consumer_club": "Inscription",
       "municipality_club": "Inscription",
       "camp": "Inscription",
-      "event": "Participation"
+      "event": "Participation",
+      "trial": "Réservation"
     },
     "ctaReadyWaiting": "Prêt et en attente",
     "ctaActive": "{verb} maintenant",
@@ -98,7 +102,8 @@
       "consumer_club": "Déjà inscrit",
       "municipality_club": "Déjà inscrit",
       "camp": "Déjà inscrit",
-      "event": "Participe déjà"
+      "event": "Participe déjà",
+      "trial": "Déjà réservé"
     },
     "gamerAlreadyWaitlisted": "En liste d’attente",
     "gamerTooYoung": "Trop jeune",
@@ -115,7 +120,8 @@
       "municipality_club": "Je comprends que School of Gaming applique une tolérance zéro face au harcèlement et aux comportements toxiques, comme le précise sa <policy>politique de lutte contre le harcèlement et de discipline</policy>, et que des absences répétées et non justifiées peuvent libérer la place de mon enfant au profit de la famille suivante sur la liste d’attente.",
       "municipality_club_self": "Je comprends que School of Gaming applique une tolérance zéro face au harcèlement et aux comportements toxiques, comme le précise sa <policy>politique de lutte contre le harcèlement et de discipline</policy>, et que des absences répétées et non justifiées peuvent libérer ma place au profit de la famille suivante sur la liste d’attente.",
       "camp": "Je comprends que School of Gaming applique une tolérance zéro face au harcèlement et aux comportements toxiques, comme le précise sa <policy>politique de lutte contre le harcèlement et de discipline</policy>.",
-      "event": "Je comprends que School of Gaming applique une tolérance zéro face au harcèlement et aux comportements toxiques, comme le précise sa <policy>politique de lutte contre le harcèlement et de discipline</policy>."
+      "event": "Je comprends que School of Gaming applique une tolérance zéro face au harcèlement et aux comportements toxiques, comme le précise sa <policy>politique de lutte contre le harcèlement et de discipline</policy>.",
+      "trial": "Je comprends que School of Gaming applique une tolérance zéro face au harcèlement et aux comportements toxiques, comme le précise sa <policy>politique de lutte contre le harcèlement et de discipline</policy>."
     },
     "consents": {
       "heading": "Consentement",
@@ -141,7 +147,8 @@
       "consumer_club": "Qui inscrivez-vous ?",
       "municipality_club": "Qui inscrivez-vous ?",
       "camp": "Qui inscrivez-vous ?",
-      "event": "Qui participe ?"
+      "event": "Qui participe ?",
+      "trial": "Pour qui réservez-vous ?"
     },
     "seatIsFor": "À qui revient cette place",
     "selected": "Sélectionné",

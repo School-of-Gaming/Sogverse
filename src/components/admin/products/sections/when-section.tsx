@@ -87,6 +87,9 @@ export function WhenSection({
   // anchor on subscriptions that already exist (that correction is manual in
   // Stripe; see the checkout route and GitHub issue #154).
   const startDateMovesBilling = productType === "consumer_club";
+  // Open-ended unless the admin sets an end: a consumer club, and a trial run
+  // as one.
+  const ongoing = config.scheduleShape === "weekly_ongoing";
 
   // Today in the *product's* zone, not the reader's: these fields are about the
   // product's own calendar, so the day the picker rings has to be the product's
@@ -227,7 +230,7 @@ export function WhenSection({
               </>
             )}
           </Field>
-          {productType === "event" || productType === "consumer_club" ? null : (
+          {productType === "event" || ongoing ? null : (
             // Municipality clubs and camps always have a fixed end date.
             <Field
               label={
@@ -265,17 +268,17 @@ export function WhenSection({
         </div>
 
         {/* The term summary belongs under the pair of dates that produce it,
-            so it rides with the grid — except on a consumer club, whose end
+            so it rides with the grid — except on an ongoing product, whose end
             date is not in the grid at all and carries the line itself. */}
-        {productType === "event" || productType === "consumer_club"
+        {productType === "event" || ongoing
           ? null
           : termLine}
 
-        {/* Consumer clubs are ongoing by default. The admin picks "no end
+        {/* Consumer clubs and trials are ongoing by default. The admin picks "no end
             date" or "set an end date"; the date input only shows for the
             latter — avoids Safari's native date field, which can't be left
             blank to mean "ongoing". */}
-        {productType === "consumer_club" && (
+        {ongoing && (
           <Field label={t("labels.endDate")}>
             <div className="space-y-2">
               {END_DATE_MODE_VALUES.map((option) => {

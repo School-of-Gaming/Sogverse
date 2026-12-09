@@ -63,19 +63,22 @@
           "consumerClub": "{count, plural, one {# konsumentklubb startar} other {# konsumentklubbar startar}}",
           "municipalityClub": "{count, plural, one {# kommunklubb startar} other {# kommunklubbar startar}}",
           "camp": "{count, plural, one {# läger startar} other {# läger startar}}",
-          "event": "{count, plural, one {# evenemang startar} other {# evenemang startar}}"
+          "event": "{count, plural, one {# evenemang startar} other {# evenemang startar}}",
+          "trial": "{count, plural, one {# provpass startar} other {# provpass startar}}"
         },
         "runs": {
           "consumerClub": "{count, plural, one {# konsumentklubb hålls} other {# konsumentklubbar hålls}}",
           "municipalityClub": "{count, plural, one {# kommunklubb hålls} other {# kommunklubbar hålls}}",
           "camp": "{count, plural, one {# läger hålls} other {# läger hålls}}",
-          "event": "{count, plural, one {# evenemang hålls} other {# evenemang hålls}}"
+          "event": "{count, plural, one {# evenemang hålls} other {# evenemang hålls}}",
+          "trial": "{count, plural, one {# provpass hålls} other {# provpass hålls}}"
         },
         "ends": {
           "consumerClub": "{count, plural, one {# konsumentklubb slutar} other {# konsumentklubbar slutar}}",
           "municipalityClub": "{count, plural, one {# kommunklubb slutar} other {# kommunklubbar slutar}}",
           "camp": "{count, plural, one {# läger slutar} other {# läger slutar}}",
-          "event": "{count, plural, one {# evenemang slutar} other {# evenemang slutar}}"
+          "event": "{count, plural, one {# evenemang slutar} other {# evenemang slutar}}",
+          "trial": "{count, plural, one {# provpass slutar} other {# provpass slutar}}"
         }
       },
       "itemVerb": {
@@ -644,12 +647,16 @@
       "event": {
         "label": "Evenemang",
         "plural": "Evenemang"
+      },
+      "trial": {
+        "label": "Provpass",
+        "plural": "Provpass"
       }
     },
     "list": {
       "subtitle": "Hantera de klubbar, läger och evenemang som administratörer har skapat.",
-      "new": "{type, select, consumerClub {Ny konsumentklubb} municipalityClub {Ny kommunklubb} camp {Nytt läger} other {Nytt evenemang}}",
-      "empty": "{type, select, consumerClub {Inga konsumentklubbar än. Klicka på Ny konsumentklubb för att skapa en.} municipalityClub {Inga kommunklubbar än. Klicka på Ny kommunklubb för att skapa en.} camp {Inga läger än. Klicka på Nytt läger för att skapa ett.} other {Inga evenemang än. Klicka på Nytt evenemang för att skapa ett.}}",
+      "new": "{type, select, consumerClub {Ny konsumentklubb} municipalityClub {Ny kommunklubb} camp {Nytt läger} trial {Nytt provpass} other {Nytt evenemang}}",
+      "empty": "{type, select, consumerClub {Inga konsumentklubbar än. Klicka på Ny konsumentklubb för att skapa en.} municipalityClub {Inga kommunklubbar än. Klicka på Ny kommunklubb för att skapa en.} camp {Inga läger än. Klicka på Nytt läger för att skapa ett.} trial {Inga provpass än. Klicka på Nytt provpass för att skapa ett.} other {Inga evenemang än. Klicka på Nytt evenemang för att skapa ett.}}",
       "emptyAll": "Inga klubbar, läger eller evenemang än.",
       "ageRange": "{min}–{max} år",
       "seats": "{count} platser",
@@ -671,8 +678,8 @@
       "hint": "Lägg till de språk du vill att föräldrar ska kunna läsa detta på. Minst ett krävs. Föräldrar ser produkten på sitt eget språk om det finns; annars på engelska, eller på det språk som är ifyllt."
     },
     "newPage": {
-      "back": "Tillbaka till {type, select, consumerClub {konsumentklubbarna} municipalityClub {kommunklubbarna} camp {lägren} other {evenemangen}}",
-      "title": "{type, select, consumerClub {Ny konsumentklubb} municipalityClub {Ny kommunklubb} camp {Nytt läger} other {Nytt evenemang}}"
+      "back": "Tillbaka till {type, select, consumerClub {konsumentklubbarna} municipalityClub {kommunklubbarna} camp {lägren} trial {provpassen} other {evenemangen}}",
+      "title": "{type, select, consumerClub {Ny konsumentklubb} municipalityClub {Ny kommunklubb} camp {Nytt läger} trial {Nytt provpass} other {Nytt evenemang}}"
     },
     "detailsPage": {
       "title": "Produktuppgifter",
@@ -747,12 +754,12 @@
     },
     "editPage": {
       "back": "Tillbaka till produkten",
-      "kicker": "Redigera {type, select, consumerClub {konsumentklubb} municipalityClub {kommunklubb} camp {läger} other {evenemang}}",
+      "kicker": "Redigera {type, select, consumerClub {konsumentklubb} municipalityClub {kommunklubb} camp {läger} trial {provpass} other {evenemang}}",
       "title": "Redigera {name}"
     },
     "clonePage": {
       "back": "Tillbaka till produkten",
-      "kicker": "Klona {type, select, consumerClub {konsumentklubb} municipalityClub {kommunklubb} camp {läger} other {evenemang}}",
+      "kicker": "Klona {type, select, consumerClub {konsumentklubb} municipalityClub {kommunklubb} camp {läger} trial {provpass} other {evenemang}}",
       "title": "Klonar {name}",
       "copySuffix": " (kopia)"
     },
@@ -766,21 +773,24 @@
         "consumerClub": "Online eller på plats. Klubbar på plats körs i en specifik lokal.",
         "municipalityClub": "Bekostas av en specifik kommun. Onlineklubbar väljer kommunen direkt; klubbar på plats väljer en lokal inom den.",
         "camp": "Online eller på plats. Läger på plats körs i en specifik lokal.",
-        "event": "Online eller på plats. Evenemang på plats körs i en specifik lokal."
+        "event": "Online eller på plats. Evenemang på plats körs i en specifik lokal.",
+        "trial": "Online eller på plats. Provpass på plats körs i en specifik lokal."
       },
       "when": "När",
       "whenDescription": {
         "consumerClub": "En dag i veckan, en tid. Lämna slutdatumet tomt för en pågående klubb.",
         "municipalityClub": "En dag i veckan, en tid. Pågår mellan start- och slutdatum.",
         "camp": "Flera dagar i veckan, var och en med egen starttid och längd.",
-        "event": "Ett enda datum och en starttid."
+        "event": "Ett enda datum och en starttid.",
+        "trial": "En dag i veckan, en tid. Familjer bokar ett pass. Lämna slutdatumet tomt för ett pågående provpass."
       },
       "billing": "Kapacitet och fakturering",
       "billingDescription": {
         "consumerClub": "Föräldrar betalar för varje tillfälle barnet deltar. Faktureringen sker automatiskt varje vecka.",
         "municipalityClub": "School of Gaming fakturerar kommunen direkt. Föräldrar anmäler sitt barn gratis upp till platsgränsen.",
         "camp": "Läger kan vara gratis (med eller utan platsgräns) eller förbetalda. Ett betalt läger betalas i sin helhet vid anmälan och återbetalas fram till en gräns.",
-        "event": "Evenemang kan vara gratis (med eller utan platsgräns) eller förbetalda."
+        "event": "Evenemang kan vara gratis (med eller utan platsgräns) eller förbetalda.",
+        "trial": "Provpass är gratis. Platsgränsen gäller varje pass för sig, och det finns ingen kö."
       },
       "registration": "Registreringstid",
       "registrationDescription": "Välj när föräldrar kan börja anmäla sig.",
@@ -869,13 +879,15 @@
         "consumerClub": "t.ex. Minecraft Redstone-klubb",
         "municipalityClub": "t.ex. Tapiola Minecraft-klubb · Vår 2026",
         "camp": "t.ex. Speldesignläger · Höstlovet",
-        "event": "t.ex. Pokémon GO-promenad · Helsingfors"
+        "event": "t.ex. Pokémon GO-promenad · Helsingfors",
+        "trial": "t.ex. Minecraft Redstone-klubb, gratis provpass"
       },
       "description": {
         "consumerClub": "Vad som händer varje vecka, vem det är för, vad de lär sig.",
         "municipalityClub": "På vilken skola, under vilken termin, på vilket språk.",
         "camp": "Dagar, totalt antal timmar, veckans tema.",
-        "event": "En kort sammanfattning av evenemanget — vad, var, för vem."
+        "event": "En kort sammanfattning av evenemanget — vad, var, för vem.",
+        "trial": "Vad som händer under passet, vem det är för, vad de får prova."
       }
     },
     "longDescription": {
@@ -1036,7 +1048,7 @@
     },
     "actions": {
       "cancel": "Avbryt",
-      "createLabel": "Skapa {type, select, consumerClub {konsumentklubb} municipalityClub {kommunklubb} camp {läger} other {evenemang}}"
+      "createLabel": "Skapa {type, select, consumerClub {konsumentklubb} municipalityClub {kommunklubb} camp {läger} trial {provpass} other {evenemang}}"
     },
     "status": {
       "pending": "Väntar på start",
@@ -1211,7 +1223,7 @@
       "searchPlaceholder": "Sök på namn eller id…",
       "showing": "Visar {count} av {total}",
       "clear": "Rensa",
-      "noMatches": "Inga {type, select, consumerClub {konsumentklubbar} municipalityClub {kommunklubbar} camp {läger} other {evenemang}} matchar sökningen och de valda filtren.",
+      "noMatches": "Inga {type, select, consumerClub {konsumentklubbar} municipalityClub {kommunklubbar} camp {läger} trial {provpass} other {evenemang}} matchar sökningen och de valda filtren.",
       "noMatchesAll": "Inget matchar sökningen och de valda filtren."
     },
     "geduPicker": {

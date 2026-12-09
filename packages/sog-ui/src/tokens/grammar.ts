@@ -56,13 +56,14 @@ import {
   PartyPopper,
   School,
   Tent,
+  Ticket,
   type LucideIcon,
 } from "lucide-react";
 
 import type { YtyFamilyId } from "./brand";
 
 /**
- * The four kinds of thing School of Gaming sells.
+ * The five kinds of thing School of Gaming sells.
  *
  * Spelled here as a string-literal union rather than imported from a consumer's
  * schema: the library depends on nothing in Sogverse, so the names travel as
@@ -72,7 +73,8 @@ export type ProductKindId =
   | "consumer_club"
   | "municipality_club"
   | "camp"
-  | "event";
+  | "event"
+  | "trial";
 
 /** One fact's tone: the family that carries its meaning, and the mark that carries it too. */
 export interface GrammarRow {
@@ -99,8 +101,13 @@ export interface GrammarRow {
  * names, and not on any looser colour-coding of content. The two clubs are what
  * an admin meets all day, so those two rows are the ones that have to be right
  * and to be told apart at a glance; camps and events are rare by comparison,
- * and the last row falls to the family that remains once the others are placed,
+ * and the event row falls to the family that remains once the others are placed,
  * which is stated rather than dressed up as a fit.
+ *
+ * **There are five kinds and four families, so one family carries two kinds**,
+ * and it is the pair that are one relationship: a trial is a consumer club
+ * tried once. The two share the club's family and are told apart by the mark,
+ * which is why the glyph, not the family, is what no two kinds may share.
  */
 export const PRODUCT_KIND_GRAMMAR = {
   /**
@@ -127,6 +134,11 @@ export const PRODUCT_KIND_GRAMMAR = {
    * rarest kind, and the one family left.
    */
   event: { family: "harmony", glyph: PartyPopper },
+  /**
+   * Glow, as the consumer club it is a first taste of: the same community, met
+   * once. Its mark is the ticket — one session, booked.
+   */
+  trial: { family: "glow", glyph: Ticket },
 } as const satisfies Record<ProductKindId, GrammarRow>;
 
 /**

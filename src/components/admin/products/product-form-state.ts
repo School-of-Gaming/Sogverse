@@ -466,8 +466,9 @@ export function initialState(
     holidayCalendarIds: [],
     // Capacity defaults — see `capacityDefaultsToCapped` for who caps and why.
     uncapped: !startsCapped,
-    // The waitlist only exists behind a cap, so it follows the same answer.
-    waitlistEnabled: startsCapped,
+    // The waitlist only exists behind a cap, so it follows the same answer —
+    // on a type that offers one at all.
+    waitlistEnabled: startsCapped && config.offersWaitlist,
     registrationOpensMode: "immediately",
     registrationOpensDate: "",
     registrationOpensHour: "10",

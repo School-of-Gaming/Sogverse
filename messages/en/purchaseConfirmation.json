@@ -4,14 +4,16 @@
     "consumer_club": "{gamer} is enrolled in {product}.",
     "municipality_club": "{gamer} is registered for {product}.",
     "camp": "{gamer} is signed up for {product}.",
-    "event": "{gamer} is joining {product}."
+    "event": "{gamer} is joining {product}.",
+    "trial": "{gamer} is booked in for {product}."
   },
   "self": {
     "subheading": {
       "consumer_club": "You’re enrolled in {product}.",
       "municipality_club": "You’re registered for {product}.",
       "camp": "You’re signed up for {product}.",
-      "event": "You’re joining {product}."
+      "event": "You’re joining {product}.",
+      "trial": "You’re booked in for {product}."
     },
     "nextSessions": "Your sessions will show up in My SOG.",
     "waitlist": {

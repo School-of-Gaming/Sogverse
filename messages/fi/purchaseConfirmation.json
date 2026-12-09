@@ -4,14 +4,16 @@
     "consumer_club": "{gamer} on ilmoitettu toimintaan {product}.",
     "municipality_club": "{gamer} on ilmoitettu toimintaan {product}.",
     "camp": "{gamer} on ilmoitettu toimintaan {product}.",
-    "event": "{gamer} on liittynyt toimintaan {product}."
+    "event": "{gamer} on liittynyt toimintaan {product}.",
+    "trial": "{gamer} on ilmoitettu kokeilukerralle {product}."
   },
   "self": {
     "subheading": {
       "consumer_club": "Sinut on ilmoitettu toimintaan {product}.",
       "municipality_club": "Sinut on ilmoitettu toimintaan {product}.",
       "camp": "Sinut on ilmoitettu toimintaan {product}.",
-      "event": "Olet liittynyt toimintaan {product}."
+      "event": "Olet liittynyt toimintaan {product}.",
+      "trial": "Sinut on ilmoitettu kokeilukerralle {product}."
     },
     "nextSessions": "Tapaamisesi näkyvät Oma SOG -sivulla.",
     "waitlist": {

@@ -63,19 +63,22 @@
           "consumerClub": "{count, plural, one {# club grand public commence} other {# clubs grand public commencent}}",
           "municipalityClub": "{count, plural, one {# club municipal commence} other {# clubs municipaux commencent}}",
           "camp": "{count, plural, one {# stage commence} other {# stages commencent}}",
-          "event": "{count, plural, one {# événement commence} other {# événements commencent}}"
+          "event": "{count, plural, one {# événement commence} other {# événements commencent}}",
+          "trial": "{count, plural, one {# essai commence} other {# essais commencent}}"
         },
         "runs": {
           "consumerClub": "{count, plural, one {# club grand public a lieu} other {# clubs grand public ont lieu}}",
           "municipalityClub": "{count, plural, one {# club municipal a lieu} other {# clubs municipaux ont lieu}}",
           "camp": "{count, plural, one {# stage a lieu} other {# stages ont lieu}}",
-          "event": "{count, plural, one {# événement a lieu} other {# événements ont lieu}}"
+          "event": "{count, plural, one {# événement a lieu} other {# événements ont lieu}}",
+          "trial": "{count, plural, one {# essai a lieu} other {# essais ont lieu}}"
         },
         "ends": {
           "consumerClub": "{count, plural, one {# club grand public se termine} other {# clubs grand public se terminent}}",
           "municipalityClub": "{count, plural, one {# club municipal se termine} other {# clubs municipaux se terminent}}",
           "camp": "{count, plural, one {# stage se termine} other {# stages se terminent}}",
-          "event": "{count, plural, one {# événement se termine} other {# événements se terminent}}"
+          "event": "{count, plural, one {# événement se termine} other {# événements se terminent}}",
+          "trial": "{count, plural, one {# essai se termine} other {# essais se terminent}}"
         }
       },
       "itemVerb": {
@@ -644,12 +647,16 @@
       "event": {
         "label": "Événement",
         "plural": "Événements"
+      },
+      "trial": {
+        "label": "Essai",
+        "plural": "Essais"
       }
     },
     "list": {
       "subtitle": "Gérez les clubs, stages et événements créés par les administrateurs.",
-      "new": "Ajouter un {type, select, consumerClub {club grand public} municipalityClub {club municipal} camp {stage} other {événement}}",
-      "empty": "{type, select, consumerClub {Pas encore de clubs grand public. Cliquez sur « Ajouter un club grand public » pour en créer un.} municipalityClub {Pas encore de clubs municipaux. Cliquez sur « Ajouter un club municipal » pour en créer un.} camp {Pas encore de stages. Cliquez sur « Ajouter un stage » pour en créer un.} other {Pas encore d’événements. Cliquez sur « Ajouter un événement » pour en créer un.}}",
+      "new": "Ajouter un {type, select, consumerClub {club grand public} municipalityClub {club municipal} camp {stage} trial {essai} other {événement}}",
+      "empty": "{type, select, consumerClub {Pas encore de clubs grand public. Cliquez sur « Ajouter un club grand public » pour en créer un.} municipalityClub {Pas encore de clubs municipaux. Cliquez sur « Ajouter un club municipal » pour en créer un.} camp {Pas encore de stages. Cliquez sur « Ajouter un stage » pour en créer un.} trial {Pas encore d’essais. Cliquez sur « Ajouter un essai » pour en créer un.} other {Pas encore d’événements. Cliquez sur « Ajouter un événement » pour en créer un.}}",
       "emptyAll": "Pas encore de clubs, de stages ni d’événements.",
       "ageRange": "{min}–{max} ans",
       "seats": "{count} places",
@@ -671,8 +678,8 @@
       "hint": "Ajoutez les langues dans lesquelles vous voulez que les parents puissent lire ce contenu. Au moins une est requise. Les parents voient ce produit dans la langue de leur interface si elle est disponible, sinon en anglais, puis dans la langue qui est renseignée."
     },
     "newPage": {
-      "back": "Retour aux {type, select, consumerClub {clubs grand public} municipalityClub {clubs municipaux} camp {stages} other {événements}}",
-      "title": "Ajouter un {type, select, consumerClub {club grand public} municipalityClub {club municipal} camp {stage} other {événement}}"
+      "back": "Retour aux {type, select, consumerClub {clubs grand public} municipalityClub {clubs municipaux} camp {stages} trial {essais} other {événements}}",
+      "title": "Ajouter un {type, select, consumerClub {club grand public} municipalityClub {club municipal} camp {stage} trial {essai} other {événement}}"
     },
     "detailsPage": {
       "title": "Détails du produit",
@@ -747,12 +754,12 @@
     },
     "editPage": {
       "back": "Retour au produit",
-      "kicker": "Modifier {type, select, consumerClub {le club grand public} municipalityClub {le club municipal} camp {le stage} other {l’événement}}",
+      "kicker": "Modifier {type, select, consumerClub {le club grand public} municipalityClub {le club municipal} camp {le stage} trial {l’essai} other {l’événement}}",
       "title": "Modifier {name}"
     },
     "clonePage": {
       "back": "Retour au produit",
-      "kicker": "Dupliquer {type, select, consumerClub {le club grand public} municipalityClub {le club municipal} camp {le stage} other {l’événement}}",
+      "kicker": "Dupliquer {type, select, consumerClub {le club grand public} municipalityClub {le club municipal} camp {le stage} trial {l’essai} other {l’événement}}",
       "title": "Duplication de {name}",
       "copySuffix": " (copie)"
     },
@@ -766,21 +773,24 @@
         "consumerClub": "En ligne ou en présentiel. Les clubs en présentiel se déroulent sur un site précis.",
         "municipalityClub": "Financé par une commune précise. Les clubs en ligne choisissent directement la commune ; les clubs en présentiel choisissent un site situé sur son territoire.",
         "camp": "En ligne ou en présentiel. Les stages en présentiel se déroulent sur un site précis.",
-        "event": "En ligne ou en présentiel. Les événements en présentiel se déroulent sur un site précis."
+        "event": "En ligne ou en présentiel. Les événements en présentiel se déroulent sur un site précis.",
+        "trial": "En ligne ou en présentiel. Les essais en présentiel se déroulent sur un site précis."
       },
       "when": "Quand",
       "whenDescription": {
         "consumerClub": "Un jour par semaine, à une heure fixe. Laissez la date de fin vide pour un club sans terme.",
         "municipalityClub": "Un jour par semaine, à une heure fixe. Se déroule entre la date de début et la date de fin.",
         "camp": "Plusieurs jours par semaine, chacun avec son heure de début et sa durée.",
-        "event": "Une seule date et une heure de début."
+        "event": "Une seule date et une heure de début.",
+        "trial": "Un jour par semaine, à une heure fixe. Les familles réservent une séance. Laissez la date de fin vide pour un essai sans terme."
       },
       "billing": "Capacité et facturation",
       "billingDescription": {
         "consumerClub": "Les parents paient pour chaque session à laquelle leur enfant participe. La facturation est automatique chaque semaine.",
         "municipalityClub": "School of Gaming facture directement la commune. Les parents inscrivent leur enfant gratuitement, dans la limite des places disponibles.",
         "camp": "Les stages peuvent être gratuits (avec ou sans limite de places) ou payés à l’avance. Un stage payant est réglé en totalité à l’inscription, remboursable jusqu’à une date limite.",
-        "event": "Les événements peuvent être gratuits (avec ou sans limite de places) ou payés à l’avance."
+        "event": "Les événements peuvent être gratuits (avec ou sans limite de places) ou payés à l’avance.",
+        "trial": "Les essais sont gratuits. La limite de places s’applique à chaque séance, sans liste d’attente."
       },
       "registration": "Ouverture des inscriptions",
       "registrationDescription": "Choisissez à partir de quand les parents peuvent s’inscrire.",
@@ -869,13 +879,15 @@
         "consumerClub": "ex. Club Minecraft Redstone",
         "municipalityClub": "ex. Club Minecraft de Montreuil · Printemps 2026",
         "camp": "ex. Stage de game design · Vacances d’automne",
-        "event": "ex. Balade communautaire Pokémon GO · Paris"
+        "event": "ex. Balade communautaire Pokémon GO · Paris",
+        "trial": "ex. Club Minecraft Redstone, séance d’essai gratuite"
       },
       "description": {
         "consumerClub": "Ce qui se passe chaque semaine, à qui cela s’adresse, ce qu’ils vont apprendre.",
         "municipalityClub": "Dans quelle école, pendant quelle période, dans quelle langue.",
         "camp": "Jours, nombre total d’heures, thème de la semaine.",
-        "event": "Une phrase d’accroche pour l’événement — quoi, où, pour qui."
+        "event": "Une phrase d’accroche pour l’événement — quoi, où, pour qui.",
+        "trial": "Ce qui se passe pendant la séance, à qui elle s’adresse, ce qu’ils vont découvrir."
       }
     },
     "longDescription": {
@@ -1036,7 +1048,7 @@
     },
     "actions": {
       "cancel": "Annuler",
-      "createLabel": "Créer un {type, select, consumerClub {club grand public} municipalityClub {club municipal} camp {stage} other {événement}}"
+      "createLabel": "Créer un {type, select, consumerClub {club grand public} municipalityClub {club municipal} camp {stage} trial {essai} other {événement}}"
     },
     "status": {
       "pending": "En attente de démarrage",
@@ -1211,7 +1223,7 @@
       "searchPlaceholder": "Rechercher par nom ou identifiant…",
       "showing": "Affichage de {count} sur {total}",
       "clear": "Effacer",
-      "noMatches": "Aucun {type, select, consumerClub {club grand public} municipalityClub {club municipal} camp {stage} other {événement}} ne correspond à la recherche et aux filtres sélectionnés.",
+      "noMatches": "Aucun {type, select, consumerClub {club grand public} municipalityClub {club municipal} camp {stage} trial {essai} other {événement}} ne correspond à la recherche et aux filtres sélectionnés.",
       "noMatchesAll": "Rien ne correspond à la recherche et aux filtres sélectionnés."
     },
     "geduPicker": {

@@ -202,7 +202,7 @@ export function BillingSection({
           label={t("labels.seatCount")}
           htmlFor="p-seat"
           hint={t(
-            state.waitlistEnabled
+            config.offersWaitlist && state.waitlistEnabled
               ? "hints.seatHintWaitlist"
               : "hints.seatHintNoWaitlist",
           )}
@@ -226,7 +226,7 @@ export function BillingSection({
           rather than clearing it, so toggling back restores the admin's tick.
           What stops that hidden `true` reaching the database is the build, which
           derives `waitlist_enabled` from the cap instead of copying this flag. */}
-      {!state.uncapped && (
+      {!state.uncapped && config.offersWaitlist && (
         <label className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">
           <Checkbox
             checked={state.waitlistEnabled}
