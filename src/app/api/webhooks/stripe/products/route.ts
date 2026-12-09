@@ -464,37 +464,36 @@ async function confirmBooking(
 }
 
 /**
+ * An invoice as either webhook endpoint pin delivers it. An endpoint pinned to
+ * `2025-02-24.acacia` or earlier carries the subscription at the top level as
+ * `subscription`, with no `parent`; one pinned to `2025-03-31.basil` or later —
+ * `2026-11-18.endive` included — carries it under
+ * `parent.subscription_details.subscription`, with no top-level field. The SDK
+ * types describe only the later shape, so both fields are optional here: the
+ * SDK's `Stripe.Invoice` is assignable to this type, and an earlier-shaped
+ * payload is described by it truthfully.
+ */
+type InvoiceInEitherShape = Omit<Stripe.Invoice, "parent"> & {
+  parent?: Stripe.Invoice["parent"];
+  subscription?: string | Stripe.Subscription | null;
+};
+
+/**
  * The subscription an invoice was raised for, read from both places Stripe has
  * kept it.
  *
- * Up to and including API `2025-02-24.acacia` the id sits at the top level as
- * `subscription`. In `2025-03-31.basil` it moved under
- * `parent.subscription_details.subscription` and the top-level field is gone.
  * Which one a delivery carries is decided by the webhook endpoint's own API
- * version, so neither can be assumed — read the newer location first and fall
- * back to the older, and a renewal is recorded under either. Reading only one is
- * a silent failure: the handler returns early, the route answers 200, and
- * renewals simply stop being recorded.
+ * version, so neither can be assumed — read the `parent` location first and
+ * fall back to the top-level one, and a renewal is recorded under either.
+ * Reading only one is a silent failure: the handler returns early, the route
+ * answers 200, and renewals simply stop being recorded.
  *
  * Both fields are expandable, so each can arrive as an id string or as the
  * object; webhook payloads never expand, but the object form costs one line.
  */
-function invoiceSubscriptionId(invoice: Stripe.Invoice): string | null {
-  // A widening assertion, not a reinterpretation: the installed SDK types
-  // describe exactly one API version — the one this codebase pins outbound calls
-  // to — and at that version `Stripe.Invoice` still has top-level `subscription`
-  // and no `parent` at all. The intersection adds the newer field as optional
-  // without contradicting anything the SDK says, so the runtime check below is
-  // what decides which shape arrived.
-  const { parent } = invoice as Stripe.Invoice & {
-    parent?: {
-      subscription_details?: {
-        subscription?: string | Stripe.Subscription | null;
-      } | null;
-    } | null;
-  };
+function invoiceSubscriptionId(invoice: InvoiceInEitherShape): string | null {
   return (
-    expandableId(parent?.subscription_details?.subscription) ??
+    expandableId(invoice.parent?.subscription_details?.subscription) ??
     expandableId(invoice.subscription)
   );
 }
