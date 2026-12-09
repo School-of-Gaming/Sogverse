@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   entryCompleteness,
   entryOwesCreations,
+  creationsMembers,
   type CreationsObligation,
+  type PastSessionFeedEntry,
 } from "@/components/gedu/session-feed";
 import {
   buildGroupWorkspaceFixture,
@@ -123,53 +125,34 @@ describe("every workspace scenario", () => {
     });
   }
 
-  it("flags exactly the two products the block has tones for", () => {
-    // The session card's creations block has two states and each needs a run
-    // of its own: one still going (the camp, informational) and one finished
-    // (`owed`, amber). A third flagged scenario would be a signal turned on
-    // somewhere that shows nothing the other two do not.
+  it("flags only the product the creations signal has a state for", () => {
+    // A flagged run shows something only once its final session has members
+    // marked present, so the one state worth a page is a finished run
+    // (`owed`, amber). A flagged run still going draws nothing, and a second
+    // flagged scenario would be a signal turned on somewhere that shows
+    // nothing `owed` does not.
     const flagged = GROUP_WORKSPACE_SCENARIOS.filter(
       (s) =>
         buildGroupWorkspaceFixture(NOW, s).data.product
           .requires_gamer_creations,
     );
-    expect(flagged).toEqual(["camp", "owed"]);
-  });
-});
-
-describe("the camp scenario", () => {
-  const fixture = buildGroupWorkspaceFixture(NOW, "camp");
-
-  it("has a final session, and it is still ahead of now", () => {
-    // The pre-end half of the block, and the same alignment the owed scenario
-    // needs: the end date, the schedule's weekdays and the furthest-away entry
-    // all naming one day. Without it the block has no card to render on and the
-    // scenario silently shows nothing.
-    const obligation = obligationFor(fixture);
-    expect(obligation).not.toBeNull();
-    const final = fixture.entries.find(
-      (entry) => entry.id === obligation!.finalEntryId,
-    );
-    expect(final).toBeDefined();
-    expect(final!.kind).toBe("future");
-    expect(final!.endsAt.getTime()).toBeGreaterThan(NOW.getTime());
-  });
-
-  it("owes nothing yet, which is what makes the block informational", () => {
-    // Nobody has published anything and nothing is owed, because a session that
-    // has not happened cannot be behind on anything. Both halves matter: an
-    // empty roster of creations *and* a card that stays calm about it.
-    const obligation = obligationFor(fixture);
-    expect(obligation!.withCreations.size).toBe(0);
-    const final = fixture.entries.find(
-      (entry) => entry.id === obligation!.finalEntryId,
-    )!;
-    expect(entryCompleteness(final, fixture.feedMembers, obligation)).toBeNull();
+    expect(flagged).toEqual(["owed"]);
   });
 });
 
 describe("the owed scenario", () => {
   const fixture = buildGroupWorkspaceFixture(NOW, "owed");
+
+  /** The run's final session, which in this scenario has been and gone. */
+  function finalPastEntry(
+    obligation: CreationsObligation | null,
+  ): PastSessionFeedEntry {
+    const final = fixture.entries.find(
+      (e) => e.id === obligation!.finalEntryId,
+    );
+    if (final?.kind !== "past") throw new Error("No past final session.");
+    return final;
+  }
 
   it("has a final session, and it is an entry the feed actually holds", () => {
     // The whole alignment in one assertion: the end date, the schedule's
@@ -196,7 +179,10 @@ describe("the owed scenario", () => {
 
   it("leaves at least two members owing, and most of the roster done", () => {
     const obligation = obligationFor(fixture);
-    const owing = fixture.feedMembers.roster.filter(
+    const final = finalPastEntry(obligation);
+    // Owing is the final session's own question: on its register, present at
+    // it, still in the group, and no creation in yet.
+    const owing = creationsMembers(final, fixture.feedMembers).filter(
       (member) => !obligation!.withCreations.has(member.id),
     );
     // Two, so the marker is seen more than once and never reads as a quirk of
@@ -210,9 +196,7 @@ describe("the owed scenario", () => {
     // The point of the scenario: one cause for the amber, so a reviewer is not
     // left guessing which of four obligations the card is complaining about.
     const obligation = obligationFor(fixture);
-    const final = fixture.entries.find(
-      (e) => e.id === obligation!.finalEntryId,
-    )!;
+    const final = finalPastEntry(obligation);
 
     expect(entryOwesCreations(final, fixture.feedMembers, obligation)).toBe(true);
     expect(entryCompleteness(final, fixture.feedMembers, obligation)).toBe(

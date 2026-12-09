@@ -550,10 +550,11 @@ export type CreateProductInput = {
    */
   region_lock_country: string | null;
   /**
-   * Does every member of this product owe a creation — a link to the thing they
-   * made — by the time it ends? An admin decision, deliberately not derived
-   * from `topic`: not every Roblox-Studio product is sponsored, so a contract
-   * obligation is stated rather than inferred.
+   * Does this product's final session owe a creation — a link to the thing a
+   * gamer made — from every member its register marks present? An admin
+   * decision, deliberately not derived from `topic`: not every Roblox-Studio
+   * product is sponsored, so a contract obligation is stated rather than
+   * inferred.
    *
    * Staff-facing only: a family sees nothing different on a flagged product,
    * and what the flag changes is signals (the final session's completeness

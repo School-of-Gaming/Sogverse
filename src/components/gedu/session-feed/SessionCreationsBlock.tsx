@@ -24,37 +24,37 @@ import type { SessionFeedGamer } from "./types";
  * The one-authoring-surface rule is what forbids the obvious alternative of a
  * title-and-URL pair inline on the card.
  *
- * **Every member gets a chip, not only the ones still owing**, for the same
- * reason the roster's button is on every row: an added creation is the state a
- * gedu most often wants to *correct* (a link typed wrong is invisible from
- * here), and a list showing only the gaps would say nothing about whether the
- * rest is right. The check and the plus say which is which, and the accessible
- * name says it in words rather than leaving it to a glyph.
+ * **It lists owed work only: the members the final session owes a creation
+ * from**, on the one rule the completeness derivation uses — on the session's
+ * register, marked present on it (owner ruling, 2026-12-08), and still in the
+ * group. A member marked absent, or not yet marked, is not on it: they made
+ * nothing at this session. A member placed into the group after the final
+ * session ended is on neither the register nor this block, so the same name is
+ * never absent from the register directly above and itemized as owing directly
+ * below it; one who has left since owes nothing, because a creation can be
+ * filed only for a member. Creations for anybody else are still added through
+ * the roster's button, which reaches the same dialog.
  *
- * **Two tones, and the neutral one is the point of the change.** Before the
- * session ends nothing is owed yet, so the block is informational: this is the
- * last session, here is what it will want. Once the session has ended and the
- * condition is unmet it takes the warning tone, which is exactly when the card's
- * own needs-attention line fires — the two are read off one derivation, so a
- * warning-toned block always sits under a warning-toned header. Not the
- * converse: a header takes the tone for any of four unmet conditions, so a card
- * owing nothing but its report is warning-toned over a perfectly calm block. What the neutral half
- * buys is the whole of the owner's complaint: the work is discoverable while
- * there is still time to do it, rather than only after the run is over.
+ * **Every owed member gets a chip, not only the ones still missing**, for the
+ * same reason the roster's button is on every row: an added creation is the
+ * state a gedu most often wants to *correct* (a link typed wrong is invisible
+ * from here), and a list showing only the gaps would say nothing about whether
+ * the rest is right. The check and the plus say which is which, and the
+ * accessible name says it in words rather than leaving it to a glyph.
  *
- * **Every member is the session's register, narrowed to the members still in
- * the group** — `creationsMembers` derives it, the same list the completeness
- * derivation measures. A member placed into the group after the final session
- * ended is on neither the register nor this block; one who has left since owes
- * nothing, because a creation can be filed only for a member. Without the
- * register this block would be the one part of the card contradicting the
- * rest: the same name absent from the register directly above and itemized as
- * owing directly below it, on one session.
+ * **Two tones.** While the session is still running nothing is owed yet, so
+ * the block is neutral for the members already marked present. Once the session
+ * has ended and the condition is unmet it takes the warning tone, which is
+ * exactly when the card's own needs-attention line fires — the two are read off
+ * one derivation, so a warning-toned block always sits under a warning-toned
+ * header. Not the converse: a header takes the tone for any of four unmet
+ * conditions, so a card owing nothing but its report is warning-toned over a
+ * perfectly calm block.
  *
- * **An empty list renders nothing at all**, which is the same exemption the
- * completeness derivation makes: there is nobody to owe, so there is nothing to
- * say and no space to hold for it — including a group formed entirely after its
- * final session ran.
+ * **An empty owed list renders nothing at all** — before anybody is marked
+ * present, on a final session nobody attended, and in a group formed entirely
+ * after its final session ran: there is nobody to owe, so there is nothing to
+ * say and no space to hold for it.
  */
 export function SessionCreationsBlock({
   members,
@@ -64,9 +64,8 @@ export function SessionCreationsBlock({
   onOpenMember,
 }: {
   /**
-   * Who the final session's creations are owed for — its register, narrowed to
-   * the members still in the group. The tally runs over this, never over the
-   * creations map.
+   * Who the final session owes a creation from — `creationsMembers`' list. The
+   * tally runs over this, never over the creations map.
    */
   members: readonly SessionFeedGamer[];
   /** Who already has at least one creation in this group. */
@@ -74,7 +73,7 @@ export function SessionCreationsBlock({
   /**
    * Whether this session is *owed* the missing creations right now — the
    * session has ended, it is owed at all, and somebody is still missing. False
-   * before the session ends, which is the informational half.
+   * while the session is still running, which is the neutral half.
    */
   owed: boolean;
   /**

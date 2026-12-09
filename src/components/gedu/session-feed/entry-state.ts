@@ -156,21 +156,8 @@ export interface CreationsObligation {
 }
 
 /**
- * Whether this entry is that final session **and** somebody on its register who
- * is still in the group owes a creation for it.
- *
- * **Scoped by the session's register** — see {@link sessionRegister}. The
- * owner's principle: *if a gamer was in the group at the time of the last
- * session then that gedu owes that gamer a creation.* So a member placed into
- * the group after the final session had already ended owes nothing and cannot
- * reopen a finished run, for the reason an old register does not reopen either
- * — there was no session left for them to make anything at. One card cannot
- * omit somebody from its register and bill them for a creation in the next
- * block down, because both ask the same list.
- *
- * **And narrowed to the members still in the group**, because a creation can be
- * filed only for one: a member who was on the final session and has since left
- * owes nothing. The dashboard's SQL twin narrows the same way.
+ * Whether this entry is that final session **and** a member it owes a creation
+ * from (see {@link creationsMembers}) has none yet.
  *
  * **It says nothing about the clock or the epoch**, deliberately — the caller
  * pairs it with `owed` in the same breath as the emailed test, which is what
@@ -190,17 +177,40 @@ export function entryOwesCreations(
 }
 
 /**
- * The people a session's creations obligation is measured over: its register,
- * narrowed to the members of the group now — see {@link entryOwesCreations}.
- * In register order, so a block listing them reads like the register above it.
+ * The members the final session **owes a creation from** — the one place the
+ * rule lives, asked of the final session's entry. In register order, so a
+ * block listing them reads like the register above it. Whether a creation is
+ * already in is not part of this question: the callers ask it separately,
+ * because the block on the card lists the owed members with and without one.
+ *
+ * A member is owed from when all three hold:
+ *
+ * - **On the session's register** — see {@link sessionRegister}. The owner's
+ *   principle: *if a gamer was in the group at the time of the last session
+ *   then that gedu owes that gamer a creation.* So a member placed into the
+ *   group after the final session had already ended owes nothing and cannot
+ *   reopen a finished run, and one card cannot omit somebody from its register
+ *   and bill them for a creation in the next block down.
+ * - **Marked present on it** (owner ruling, 2026-12-08). A gamer marked absent
+ *   made nothing at the session the creation is the work of; an unmarked one
+ *   owes nothing either, and leaves no hole, because the register keeps the
+ *   session unfinished until everybody on it has a mark. It reads the entry's
+ *   **stored** marks, so an entry carrying none — a `no_record` gap — owes
+ *   nothing, the same answer the SQL twin gives for a date with no attendance
+ *   rows.
+ * - **Still in the group**, because a creation can be filed only for a member:
+ *   one who was at the final session and has since left owes nothing. The
+ *   dashboard's SQL twin narrows the same way.
  */
 export function creationsMembers(
-  entry: Pick<SessionFeedEntry, "startsAt" | "endsAt">,
+  entry: SessionFeedEntry,
   members: SessionFeedMembers,
 ): SessionFeedGamer[] {
+  if (entry.kind !== "past" && entry.kind !== "future") return [];
   const current = new Set(members.roster.map((gamer) => gamer.id));
-  return sessionRegister(entry, members.placements).filter((gamer) =>
-    current.has(gamer.id),
+  return sessionRegister(entry, members.placements).filter(
+    (gamer) =>
+      current.has(gamer.id) && entry.attendance[gamer.id] === "present",
   );
 }
 
@@ -301,9 +311,11 @@ export type SessionCompleteness = "needs_attention" | "complete";
  * flagged run, and rides beside the email test for the same reason.** The
  * owner's framing is that creations are the *final session's* work: on a product
  * that contractually requires one per member, that session is not finished until
- * member on **that session's register** still in the group has at least one —
- * the same register, on the same entry, so a card cannot omit somebody from its
- * own register and bill them for a creation on it in the next block down. It sits inside the `owed` branch because the SQL's own fourth condition
+ * every member on **that session's register** who is marked present on it and
+ * still in the group has at least one (see {@link creationsMembers}) — the same
+ * register, on the same entry, so a card cannot omit somebody from its own
+ * register, or record them absent, and bill them for a creation on it in the
+ * next block down. It sits inside the `owed` branch because the SQL's own fourth condition
  * sits inside an occurrence set that is floored at the epoch — so a pre-epoch
  * final session ignores it here exactly as the badge ignores it there, and
  * history keeps its check.

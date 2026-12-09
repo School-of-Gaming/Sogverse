@@ -120,10 +120,10 @@ interface ParticipantRosterRowProps {
    *
    * The gate is the caller's, because it is a fact about the *product* (does it
    * require creations), its *schedule* (has the final session happened) and the
-   * member's *tenure* (were they in the group when that session ended) — none
-   * of which a roster row knows, and the last of which is the same test the
-   * session's own register uses, so a row cannot claim a debt the card denies.
-   * Absent on every ordinary product.
+   * member's *place on that session* (in the group before it ended, and marked
+   * present on its register) — none of which a roster row knows, and the last
+   * of which is the same test the session's own creations block uses, so a row
+   * cannot claim a debt the card denies. Absent on every ordinary product.
    */
   owesCreation?: boolean;
   /**
@@ -226,8 +226,8 @@ interface ParticipantRosterRowProps {
  *
  * **The owed-creation marker is the button's third tone, not a fourth thing on
  * the row.** On a product that contractually requires a creation from every
- * member, the run's final session is not finished until they are all in, and the
- * roster is what itemizes who is missing. Toning the control that already opens
+ * member, the run's final session is not finished until one is in from every
+ * member present at it, and the roster is what itemizes who is missing. Toning the control that already opens
  * that member's dialog is what keeps the plan's one-authoring-surface rule true
  * — a badge beside it would be either a second way in or a mark you cannot act
  * on — and it costs no layout at all, where a new element in the trailing group

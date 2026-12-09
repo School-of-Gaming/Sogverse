@@ -787,11 +787,11 @@ export function GroupWorkspace({
    * per-member creations marker.
    *
    * Derived here rather than row by row inside the card, because the itemization
-   * has to be measured over the same list the obligation itself is — the FINAL
-   * session's register, narrowed to the members still in the group. A member
-   * placed into the group after that session ended owes nothing, so a marker on
-   * their row would be the rail asserting a debt the card beside it has already
-   * said does not exist, on a session that does not even draw them.
+   * has to be measured over the same list the obligation itself is — the
+   * members the FINAL session owes a creation from: on its register, marked
+   * present on it, and still in the group. A member placed after it, or marked
+   * absent at it, owes nothing, so a marker on their row would be the rail
+   * asserting a debt the card beside it has already said does not exist.
    *
    * An empty set is every case where nothing is owed at all, which is what lets
    * the row read one membership test rather than three conditions.
@@ -1462,9 +1462,9 @@ function GroupRailCard({
                 }
                 // The itemization of the session-level obligation: while the
                 // final session is owed creations, every member that session
-                // EXPECTED who has none wears the marker, and it routes to the
-                // same dialog every other row's button does. The set is built
-                // once by the page above — see its note for why the expectation
+                // owes one from who has none wears the marker, and it routes to
+                // the same dialog every other row's button does. The set is built
+                // once by the page above — see its note for why the register
                 // test belongs in the derivation rather than here.
                 owesCreation={membersOwingCreation.has(member.participant_id)}
                 // Handed to every row, not only the ones already written

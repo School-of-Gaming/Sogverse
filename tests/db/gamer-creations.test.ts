@@ -750,9 +750,9 @@ describe("gamer creations", () => {
       // from every member and this member has none.
       //
       // The member is only asked for one because their seat is backdated into
-      // the run (JOINED_AT_BACKDATE). That is a property of the fixture rather
-      // than of this assertion, and the two tests at the foot of this block are
-      // where the join date itself is the subject.
+      // the run (JOINED_AT_BACKDATE) and the register above marks them present.
+      // Those are properties of the fixture rather than of this assertion; the
+      // two blocks at the foot of this one are where each is the subject.
       expect(await owedCount()).toBe(1);
     });
 
@@ -900,6 +900,68 @@ describe("gamer creations", () => {
         // the comparison.
         await setPlacedAt(`${TODAY}T12:00:00.000Z`);
         expect(await owedCount()).toBe(0);
+      });
+    });
+
+    /**
+     * The other half of who the final session owes a creation FROM: the member
+     * has to be marked PRESENT on its register (owner ruling, 2026-12-08). A
+     * gamer marked absent made nothing at the session the creation is the work
+     * of.
+     *
+     * The base state here is the one the block above leaves: GROUP_OWED's one
+     * member, joined in time, marked present, no creations — which owes
+     * exactly one through this condition alone, the other three being
+     * discharged. Each case puts the mark back as it found it.
+     */
+    describe("the present mark", () => {
+      /** Set, or with an empty status clear, the one member's mark. */
+      async function mark(status: "present" | "absent" | ""): Promise<void> {
+        const { error } = await geduAuth.rpc("record_attendance", {
+          p_group_id: GROUP_OWED,
+          p_session_date: YESTERDAY,
+          p_participant_id: TEST_IDS.GAMER,
+          p_status: status,
+        });
+        expect(error).toBeNull();
+      }
+
+      afterEach(async () => {
+        await mark("present");
+        await admin
+          .from("products")
+          .update({ requires_gamer_creations: true })
+          .eq("id", PRODUCT_OWED);
+      });
+
+      it("owes a creation from a member marked present", async () => {
+        expect(await owedCount()).toBe(1);
+      });
+
+      it("owes nothing from a member marked absent", async () => {
+        // The register is complete with the absence — one member, one mark —
+        // and the report is written and mailed, so the creations condition is
+        // the only one that could hold the session. It does not: nothing is
+        // owed from somebody who was not there.
+        await mark("absent");
+        expect(await owedCount()).toBe(0);
+      });
+
+      it("leaves an unmarked member to the register, which holds the session", async () => {
+        // Whenever an expected member is unmarked, the register condition
+        // holds the session owed on its own — so requiring the present mark
+        // opens no hole, and the count and the card cannot visibly disagree
+        // here whatever the creations condition answers. The count is per
+        // session and capped at 1, so it cannot say which condition fired;
+        // the flag-off half only shows that the register alone suffices.
+        await mark("");
+        expect(await owedCount()).toBe(1);
+
+        await admin
+          .from("products")
+          .update({ requires_gamer_creations: false })
+          .eq("id", PRODUCT_OWED);
+        expect(await owedCount()).toBe(1);
       });
     });
   });
