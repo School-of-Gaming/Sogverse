@@ -6,6 +6,7 @@ import {
   callServiceRoleRpcRaw,
   createAdminTestClient,
   createAuthenticatedClient,
+  dbNow,
   dbTime,
 } from "./helpers";
 import { TEST_IDS, TEST_CREDENTIALS } from "./constants";
@@ -25,12 +26,12 @@ import { claimedOffers, kindOnly, respondResult, sendResult } from "./seat-rpc-r
  * The seat offer: the three service-role RPCs, the CHECK constraint behind
  * them, and the two readers that carry it.
  *
- * Product UUIDs 670-678 (see the product-helpers allocation registry). Five
+ * Product UUIDs 670-67e (see the product-helpers allocation registry). Nine
  * differently-shaped products rather than one that gets reconfigured, because
  * every refusal here is about a shape — a paid product, a product with two
- * groups, a product with none — and a case proving a refusal must not be
- * reachable only while some earlier case has left the fixture in the right
- * state.
+ * groups, a product with none, an event that is over — and a case proving a
+ * refusal must not be reachable only while some earlier case has left the
+ * fixture in the right state.
  *
  * The three RPCs are granted to `service_role` alone, so every call in this
  * file goes through the admin client. That is not the spine's business — it
@@ -47,6 +48,22 @@ const GROUP_TWO_A = "00000000-0000-0000-0000-000000000675";
 const GROUP_TWO_B = "00000000-0000-0000-0000-000000000676";
 const P_NO_GROUPS = "00000000-0000-0000-0000-000000000677";
 const P_DASHBOARD = "00000000-0000-0000-0000-000000000678";
+/**
+ * An event whose one two-hour session began an hour before the suite did, so
+ * it is running and booking is open until it ends.
+ */
+const P_EVENT_RUNNING = "00000000-0000-0000-0000-000000000679";
+/** An event whose one two-hour session ended a second before the suite started. */
+const P_EVENT_ENDED = "00000000-0000-0000-0000-00000000067a";
+const GROUP_EVENT_RUNNING = "00000000-0000-0000-0000-00000000067b";
+/** An event that was over a week before the suite started. */
+const P_EVENT_OVER = "00000000-0000-0000-0000-00000000067c";
+const GROUP_EVENT_OVER = "00000000-0000-0000-0000-00000000067d";
+/**
+ * A four-day camp whose first session starts half an hour after the suite
+ * does, so its last ends three days and an hour and a half after it.
+ */
+const P_CAMP = "00000000-0000-0000-0000-00000000067e";
 
 const ALL_PRODUCTS = [
   P_CLUB,
@@ -54,6 +71,10 @@ const ALL_PRODUCTS = [
   P_TWO_GROUPS,
   P_NO_GROUPS,
   P_DASHBOARD,
+  P_EVENT_RUNNING,
+  P_EVENT_ENDED,
+  P_EVENT_OVER,
+  P_CAMP,
 ];
 
 /**
@@ -77,9 +98,37 @@ const ALMOST_LAPSED_AT = () => dbTime(-SEAT_OFFER_WINDOW_MS + 60_000);
 /** A past instant that is only data: no window or ordering reads it. */
 const SOME_PAST = "2020-01-01T00:00:00Z";
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** How long before a dated product's session its offer is stamped: inside five days. */
+const SENT_BEFORE_SESSION_MS = 2 * DAY_MS;
+
+/** The length of each event session, in minutes. */
+const EVENT_SESSION_MINUTES = 120;
+
+/** An instant with its milliseconds dropped, so a slot's wall clock can name it. */
+function wholeSecond(instant: Date): Date {
+  return new Date(Math.floor(instant.getTime() / 1000) * 1000);
+}
+
+/** Two instants as the same moment, whatever spelling each timestamp came in. */
+function sameInstant(a: string | null, b: Date): void {
+  expect(a).not.toBeNull();
+  expect(new Date(a!).getTime()).toBe(b.getTime());
+}
+
 describe("seat offers", () => {
   let admin: SupabaseClient<Database>;
   let adminUser: SupabaseClient<Database>;
+
+  /** When the running event's session started, and when it ends. */
+  let runningStart: Date;
+  let runningEnd: Date;
+  /** When the ended event's session started, and when it ended. */
+  let endedStart: Date;
+  let endedEnd: Date;
+  /** When the camp's last session ends: booking on it closes then. */
+  let campLastEnd: Date;
 
   beforeAll(async () => {
     admin = createAdminTestClient();
@@ -89,6 +138,72 @@ describe("seat offers", () => {
     );
 
     await deleteTestProducts(admin, ALL_PRODUCTS);
+
+    // The dated products sit in a zone where it is about midday on the
+    // database's clock, so a session within a few hours of now is on today's
+    // local date whatever hour the suite runs at, and both of today's events
+    // are running products rather than over or not yet started. `Etc/GMT` names invert
+    // their sign (`Etc/GMT-3` is UTC+3).
+    const now = await dbNow();
+    const offsetHours = 12 - now.getUTCHours();
+    const timezone =
+      offsetHours === 0
+        ? "UTC"
+        : offsetHours > 0
+          ? `Etc/GMT-${offsetHours}`
+          : `Etc/GMT+${-offsetHours}`;
+    /** An instant's product-local date, weekday (0 = Monday) and wall clock. */
+    const local = (instant: Date, durationMinutes: number) => {
+      const wall = new Date(instant.getTime() + offsetHours * 3_600_000);
+      return {
+        date: wall.toISOString().slice(0, 10),
+        slot: {
+          weekday: (wall.getUTCDay() + 6) % 7,
+          startTime: wall.toISOString().slice(11, 19),
+          durationMinutes,
+        },
+      };
+    };
+    const sessionMs = EVENT_SESSION_MINUTES * 60_000;
+
+    runningStart = wholeSecond(new Date(now.getTime() - 60 * 60_000));
+    runningEnd = new Date(runningStart.getTime() + sessionMs);
+    endedEnd = wholeSecond(new Date(now.getTime() - 1_000));
+    endedStart = new Date(endedEnd.getTime() - sessionMs);
+    const campStart = wholeSecond(new Date(now.getTime() + 30 * 60_000));
+    const campDays = [0, 1, 2, 3].map((day) =>
+      local(new Date(campStart.getTime() + day * DAY_MS), 60),
+    );
+    campLastEnd = new Date(campStart.getTime() + 3 * DAY_MS + 60 * 60_000);
+
+    for (const [id, at] of [
+      [P_EVENT_RUNNING, local(runningStart, EVENT_SESSION_MINUTES)],
+      [P_EVENT_ENDED, local(endedStart, EVENT_SESSION_MINUTES)],
+      [P_EVENT_OVER, local(new Date(now.getTime() - 7 * DAY_MS), EVENT_SESSION_MINUTES)],
+    ] as const) {
+      await createTestProduct({
+        id,
+        productType: "event",
+        billingMode: "free",
+        seatCount: 2,
+        waitlistEnabled: true,
+        timezone,
+        startDate: at.date,
+        endDate: at.date,
+        slots: [at.slot],
+      });
+    }
+    await createTestProduct({
+      id: P_CAMP,
+      productType: "camp",
+      billingMode: "free",
+      seatCount: 2,
+      waitlistEnabled: true,
+      timezone,
+      startDate: campDays[0].date,
+      endDate: campDays[3].date,
+      slots: campDays.map((day) => day.slot),
+    });
 
     // The offerable shape: no charge, capped, waitlist on, exactly one group.
     await createTestProduct({
@@ -134,6 +249,8 @@ describe("seat offers", () => {
       { id: GROUP_PAID, product_id: P_PAID, name: "Paid group" },
       { id: GROUP_TWO_A, product_id: P_TWO_GROUPS, name: "Two A" },
       { id: GROUP_TWO_B, product_id: P_TWO_GROUPS, name: "Two B" },
+      { id: GROUP_EVENT_RUNNING, product_id: P_EVENT_RUNNING, name: "Event running group" },
+      { id: GROUP_EVENT_OVER, product_id: P_EVENT_OVER, name: "Event over group" },
     ]);
     expect(groups.error).toBeNull();
   });
@@ -252,6 +369,18 @@ describe("seat offers", () => {
     return respondResult.parse(res.data);
   }
 
+  /** The entry's seat_offer_deadline, read as the computed field beside its row. */
+  async function deadlineOf(entryId: string): Promise<string | null> {
+    const res = await admin
+      .from("waitlist_entries")
+      .select("seat_offer_deadline")
+      .eq("id", entryId)
+      .single();
+    expect(res.error).toBeNull();
+    return z.object({ seat_offer_deadline: z.string().nullable() }).parse(res.data)
+      .seat_offer_deadline;
+  }
+
   // -------------------------------------------------------------------------
   // send_seat_offer
   // -------------------------------------------------------------------------
@@ -267,6 +396,8 @@ describe("seat offers", () => {
 
     const row = await readRow(entry);
     expect(row!.seat_offer_sent_at).toBe(parsed.sent_at);
+    // A club's offer runs its five days, and the answer says until when.
+    sameInstant(parsed.deadline, new Date(new Date(parsed.sent_at).getTime() + SEAT_OFFER_WINDOW_MS));
   });
 
   /**
@@ -293,6 +424,31 @@ describe("seat offers", () => {
     // A family reading a date in their inbox must not have it moved by an
     // admin pressing the button twice.
     expect(second.sent_at).toBe(first.sent_at);
+    expect(second.deadline).toBe(first.deadline);
+  });
+
+  /**
+   * A running event can still be booked until its session ends, so it can
+   * still be offered, and the offer lives until then rather than five days.
+   */
+  it("offers a seat on a running event until its session ends", async () => {
+    const entry = await queue(P_EVENT_RUNNING);
+    const parsed = await offer(entry);
+    expect(parsed.idempotent).toBe(false);
+    sameInstant(parsed.deadline, runningEnd);
+  });
+
+  /**
+   * An event whose last session has ended has nothing to invite a family to.
+   * The refusal rolls back the stamp it was about to write, so no offer is ever
+   * born lapsed and no mail goes out for one.
+   */
+  it("refuses an event that is already over, and leaves no stamp", async () => {
+    const entry = await queue(P_EVENT_OVER);
+    const res = await send(entry);
+    expect(res.error?.code).toBe("23514");
+    expect(res.error?.message).toContain("no session left");
+    expect((await readRow(entry))!.seat_offer_sent_at).toBeNull();
   });
 
   it("refuses a product that charges the family", async () => {
@@ -623,6 +779,112 @@ describe("seat offers", () => {
     expect(await seatsHeld(P_CLUB)).toHaveLength(1);
   });
 
+  // -------------------------------------------------------------------------
+  // seat_offer_deadline — booking closing cuts the five days short
+  // -------------------------------------------------------------------------
+
+  it("gives a club offer exactly five days, whatever its sessions", async () => {
+    const entry = await queue(P_CLUB);
+    const sentAt = await stamp(entry, await LIVE_AT());
+    sameInstant(await deadlineOf(entry), new Date(new Date(sentAt).getTime() + SEAT_OFFER_WINDOW_MS));
+  });
+
+  it("gives an entry never offered a seat no deadline", async () => {
+    expect(await deadlineOf(await queue(P_EVENT_RUNNING))).toBeNull();
+  });
+
+  /**
+   * Sent two days before the event: five days would run three days past it.
+   * The deadline is the end of its session, when booking on it closes, and an
+   * accept after the session has started but before it ends is honoured.
+   */
+  it("ends an event offer when its session ends, and honours an accept while it runs", async () => {
+    const entry = await queue(P_EVENT_RUNNING);
+    const sentAt = await stamp(entry, new Date(runningStart.getTime() - SENT_BEFORE_SESSION_MS));
+
+    sameInstant(await deadlineOf(entry), runningEnd);
+    expect((await respond(entry, sentAt, true)).kind).toBe("accepted");
+    expect(await seatsHeld(P_EVENT_RUNNING)).toHaveLength(1);
+  });
+
+  /**
+   * The same offer on an event whose session ended a second ago: five days
+   * from the stamp are three days off, but booking has closed, so the accept
+   * is refused and the offer is lapsed for the expiry claim too.
+   */
+  it("refuses an accept once the event's session has ended, and counts the offer lapsed", async () => {
+    const entry = await queue(P_EVENT_ENDED);
+    const sentAt = await stamp(entry, new Date(endedStart.getTime() - SENT_BEFORE_SESSION_MS));
+
+    sameInstant(await deadlineOf(entry), endedEnd);
+    expect(await respond(entry, sentAt, true)).toEqual({
+      kind: "expired",
+      waitlist_entry_id: entry,
+      product_id: P_EVENT_ENDED,
+    });
+    expect(await seatsHeld(P_EVENT_ENDED)).toEqual([]);
+    expect((await claim(entry)).map((row) => row.waitlist_entry_id)).toEqual([entry]);
+  });
+
+  /**
+   * A camp's booking closes when its LAST session ends, not its first: an
+   * offer sent now runs until then, inside its five days, and is honoured.
+   */
+  it("ends a camp offer when the camp's last session ends", async () => {
+    const entry = await queue(P_CAMP);
+    const sentAt = await stamp(entry, await LIVE_AT());
+
+    sameInstant(await deadlineOf(entry), campLastEnd);
+    expect((await respond(entry, sentAt, true)).kind).toBe("accepted");
+  });
+
+  /** Five days still bind a camp offer whose camp closes later than they do. */
+  it("ends a camp offer after five days when they run out before the camp closes", async () => {
+    const entry = await queue(P_CAMP);
+    const sentAt = await stamp(entry, new Date(campLastEnd.getTime() - SEAT_OFFER_WINDOW_MS - 60 * 60_000));
+
+    sameInstant(await deadlineOf(entry), new Date(new Date(sentAt).getTime() + SEAT_OFFER_WINDOW_MS));
+  });
+
+  /**
+   * The scope test for seat_offer_deadline's self-scoping classification in the
+   * authorization spine: read as a computed field by each parent, it comes back
+   * only beside the entries their own RLS shows them.
+   */
+  it("answers a parent only about the entries their own RLS shows them", async () => {
+    // A dated product, so the field reads the catalogue as the parent does.
+    const own = await queue(P_EVENT_RUNNING, TEST_IDS.GAMER);
+    await stamp(own, new Date(runningStart.getTime() - SENT_BEFORE_SESSION_MS));
+    const others = await waitlistEntryFixture(admin, {
+      productId: P_DASHBOARD,
+      participantId: TEST_IDS.CUSTOMER_2,
+      customerId: TEST_IDS.CUSTOMER_2,
+    });
+    const othersSentAt = await stamp(others, await LAPSED_AT());
+
+    const [customer, customer2] = await Promise.all([
+      createAuthenticatedClient(TEST_CREDENTIALS.CUSTOMER.email, TEST_CREDENTIALS.CUSTOMER.password),
+      createAuthenticatedClient(TEST_CREDENTIALS.CUSTOMER_2.email, TEST_CREDENTIALS.CUSTOMER_2.password),
+    ]);
+    const answers = z.array(z.object({ id: z.string(), seat_offer_deadline: z.string().nullable() }));
+    async function readBy(client: typeof customer) {
+      const { data, error } = await client
+        .from("waitlist_entries")
+        .select("id, seat_offer_deadline")
+        .in("product_id", ALL_PRODUCTS);
+      expect(error).toBeNull();
+      return answers.parse(data);
+    }
+
+    const mine = await readBy(customer);
+    expect(mine.map((row) => row.id)).toEqual([own]);
+    sameInstant(mine[0].seat_offer_deadline, runningEnd);
+
+    const theirs = await readBy(customer2);
+    expect(theirs.map((row) => row.id)).toEqual([others]);
+    sameInstant(theirs[0].seat_offer_deadline, new Date(new Date(othersSentAt).getTime() + SEAT_OFFER_WINDOW_MS));
+  });
+
   it("answers not_found for an entry that does not exist", async () => {
     expect(
       await respond("ffffffff-ffff-4fff-8fff-ffffffffffff", SOME_PAST, true),
@@ -804,8 +1066,10 @@ describe("seat offers", () => {
     const without = snapshot.waitlist.find((p) => p.waitlist_entry_id === unoffered)!;
     expect(withOffer.seat_offer_sent_at).toBe(sentAt);
     expect(withOffer.seat_offer_expiry_notified_at).toBeNull();
+    sameInstant(withOffer.seat_offer_deadline, new Date(new Date(sentAt).getTime() + SEAT_OFFER_WINDOW_MS));
     // Null rather than absent on an entry never offered a seat.
     expect(without.seat_offer_sent_at).toBeNull();
+    expect(without.seat_offer_deadline).toBeNull();
   });
 
   it("a seated chip carries no offer keys: an offer is made to a waitlist entry, never to a seat", async () => {
@@ -875,5 +1139,26 @@ describe("seat offers", () => {
       open_seats: 2,
       live_offer_count: 1,
     });
+  });
+
+  /**
+   * Two events, each offer sent two days before its session: five days from
+   * either stamp are still ahead. The offer on the event still running is live
+   * and counted; the one on the event whose session has ended is lapsed and is
+   * not.
+   */
+  it("the dashboard stops counting an event offer once the event's session has ended", async () => {
+    const running = await queue(P_EVENT_RUNNING);
+    await stamp(running, new Date(runningStart.getTime() - SENT_BEFORE_SESSION_MS));
+    const ended = await queue(P_EVENT_ENDED);
+    await stamp(ended, new Date(endedStart.getTime() - SENT_BEFORE_SESSION_MS));
+
+    const res = await adminUser.rpc("get_admin_dashboard");
+    expect(res.error).toBeNull();
+    const snapshot = adminDashboardSnapshot.parse(res.data);
+    const item = (id: string) => snapshot.attention_products.find((p) => p.id === id);
+
+    expect(item(P_EVENT_RUNNING)?.waitlist).toMatchObject({ open_seats: 2, live_offer_count: 1 });
+    expect(item(P_EVENT_ENDED)?.waitlist).toMatchObject({ open_seats: 2, live_offer_count: 0 });
   });
 });

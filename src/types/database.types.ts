@@ -4587,6 +4587,7 @@ export type Database = {
           seat_offer_expiry_notified_at: string | null
           seat_offer_sent_at: string | null
           waitlisted_at: string
+          seat_offer_deadline: string | null
         }
         Insert: {
           booking_id?: string | null
@@ -6348,6 +6349,12 @@ export type Database = {
           p_types?: Database["public"]["Enums"]["location_type"][]
         }
         Returns: Json
+      }
+      seat_offer_deadline: {
+        Args: { "": Database["public"]["Tables"]["waitlist_entries"]["Row"] }
+        Returns: {
+          error: true
+        } & "the function public.seat_offer_deadline with parameter or with a single unnamed json/jsonb parameter, but no matches were found in the schema cache"
       }
       send_chat_image_message: {
         Args: {
