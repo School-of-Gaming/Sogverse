@@ -19,11 +19,14 @@ BEGIN
     WHEN 'product_holiday_calendars' THEN
       v_product_ids := ARRAY[NEW.product_id];
     WHEN 'holiday_breaks' THEN
-      -- Lock the calendar before reading who follows it. A club starting to
-      -- follow it meanwhile takes a key-share lock on this row through its
-      -- foreign key, so either that follow committed first and is read below,
-      -- or it waits for this transaction and its own check sees this break.
-      -- A no-op under update_holiday_calendar, which already holds the lock.
+      -- Lock the calendar before reading who follows it, for a break written
+      -- by anything but update_holiday_calendar, which holds the lock from
+      -- its first statement, or create_holiday_calendar, whose calendar
+      -- nobody can follow before it commits. A club starting to follow it
+      -- meanwhile takes a key-share lock on this row through its foreign key,
+      -- so either that follow committed first and is read below, or it waits
+      -- for this transaction and its own check sees this break. The locks
+      -- here are always taken calendar first, then products in id order.
       PERFORM 1 FROM public.holiday_calendars WHERE id = NEW.calendar_id FOR UPDATE;
       SELECT array_agg(phc.product_id)
         INTO v_product_ids
@@ -103,7 +106,7 @@ $$;
 -- Name: FUNCTION ensure_product_plans_a_session(); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.ensure_product_plans_a_session() IS 'The body of the four deferred constraint triggers that keep every product planning a session: one with an end date plans at least one in its term (planned_session_dates over start_date to end_date is not empty, holiday breaks left out), and an open-ended club has at least one schedule slot. It runs at commit, once for each row event its triggers queued, and refuses the commit with check_violation naming the product by its English name (else its name in the first of its locales), and for a holiday break the break, when a product still existing breaks the rule. Triggered from products (insert, or start_date or end_date written), schedule_slots (delete, or product_id or weekday written: the product the slot left), product_holiday_calendars (insert or update: the following product) and holiday_breaks (insert, or calendar_id, start_date or end_date written: every product following the calendar whose term the break reaches, so a save in a calendar many clubs follow checks each of those once per break row written). Before reading a plan it locks the product row FOR UPDATE, in id order, and for a break it first locks the calendar row, so two transactions emptying one product by different writes run their checks one after the other and the second is refused; the price is that an admin saving a calendar and another saving a club that follows it at the same instant can deadlock, and Postgres aborts one of them. No DB test covers the races, because the suite reaches the database through REST, which cannot hold two transactions open at once. Rows already in the table are not judged until they are next written. SECURITY DEFINER because the committing role may have no UPDATE right on products or holiday_calendars to take those locks with, and so that the plan read sees every slot, follow and break rather than the ones that role''s read policies admit.';
+COMMENT ON FUNCTION public.ensure_product_plans_a_session() IS 'The body of the four deferred constraint triggers that keep every product planning a session: one with an end date plans at least one in its term (planned_session_dates over start_date to end_date is not empty, holiday breaks left out), and an open-ended club has at least one schedule slot. It runs at commit, once for each row event its triggers queued, and refuses the commit with check_violation naming the product by its English name (else its name in the first of its locales), and for a holiday break the break, when a product still existing breaks the rule. Triggered from products (insert, or start_date or end_date written), schedule_slots (delete, or product_id or weekday written: the product the slot left), product_holiday_calendars (insert or update: the following product) and holiday_breaks (insert, or calendar_id, start_date or end_date written: every product following the calendar whose term the break reaches, so a save in a calendar many clubs follow checks each of those once per break row written). Before reading a plan it locks the product row FOR UPDATE, in id order, and for a break it first locks the calendar row, so two transactions emptying one product by different writes run their checks one after the other and the second is refused. Its locks are always taken calendar first, then products in id order. The calendar lock orders a break against a club starting to follow that calendar, whose foreign-key check takes a key-share lock on the calendar row; it matters only for a break written outside update_holiday_calendar, which holds the calendar from its first statement, and create_holiday_calendar, whose calendar nobody can follow before it commits. No DB test covers the races, because the suite reaches the database through REST, which cannot hold two transactions open at once. SECURITY DEFINER because the committing role may have no UPDATE right on products or holiday_calendars to take those locks with, and so that the plan read sees every slot, follow and break rather than the ones that role''s read policies admit.';
 
 
 --
