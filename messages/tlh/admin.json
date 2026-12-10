@@ -1250,14 +1250,6 @@
       "subtitle": "QujmeH ghomvaD Hoch ghom yIngeH. ghom DevmeH Gedupu’ yIchu’.",
       "addGroup": "ghom yIchu’",
       "loading": "tIjwI’…",
-      "genderBoy": "loDHom",
-      "genderGirl": "be’Hom",
-      "genderNonBinary": "loDHomHey",
-      "chip": {
-        "age": "{age} DIS",
-        "parent": "vavnI’: {name}",
-        "participantEmail": "QInHom: {email}"
-      },
       "unassigned": {
         "title": "ngu’be’pu’",
         "subtitle": "ghomDaq pagh chaH. ghomvaD yIngeH ngu’meH.",
@@ -1324,7 +1316,6 @@
           "needsOneGroup": "wa’ ghom neH ghajnIS ngoq, vaj Daq ghaj laj qorDu’. DaH {count, plural, =0 {pagh} one {#} other {#}} ghom tu’lu’."
         }
       },
-      "seatsOverfilled": "{count} / {total} pa’ – {over} tlhoy law’",
       "blockedMove": {
         "acknowledge": "jIyaj",
         "promoteUnpaid": {
@@ -1417,8 +1408,6 @@
         "action": "yIchu’ ’e’ yIruch"
       },
       "seatMenu": {
-        "label": "{name} ta’mey",
-        "goToUser": "{name} ghot De’ yIjaH!",
         "switchClub": "ghom’a’ yIchIj…",
         "move": "latlh ngoptlhInDaq yIvIH…",
         "remove": "ngoptlhInvamvo’ yIteq…",
@@ -1426,6 +1415,23 @@
           "subscriptionLive": "jIH SOGDaq Huch nge’ghach chIl qorDu’; rInDI’, pa’ rIn je."
         }
       }
+    },
+    "board": {
+      "menu": {
+        "label": "{name} ta’mey",
+        "goToUser": "{name} ghot De’ yIjaH!"
+      },
+      "card": {
+        "age": "{age} DIS",
+        "parent": "vavnI’: {name}",
+        "participantEmail": "QInHom: {email}",
+        "genderBoy": "loDHom",
+        "genderGirl": "be’Hom",
+        "genderNonBinary": "loDHomHey"
+      }
+    },
+    "seatCapacity": {
+      "overfilled": "{count} / {total} pa’ – {over} tlhoy law’"
     },
     "seatLimitModes": {
       "limited": "pa’ mI’ poHlu’bogh",

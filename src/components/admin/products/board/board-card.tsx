@@ -22,8 +22,8 @@ import { cn } from "@/lib/cn";
 import { gamerBirthOf } from "@/lib/gamer-birth";
 import { useTimezone } from "@/providers";
 import type { GenderType } from "@/types";
-import type { ChipGameIdentity } from "./panel-rules";
-import { SeatMenuContext, SeatMenuPanel, seatMenuRows } from "./seat-menu";
+import type { BoardCardData } from "./board-data";
+import { BoardMenuContext, BoardMenuPanel, boardMenuRows } from "./board-menu";
 
 // `satisfies` keeps the record exhaustive over GenderType while the values
 // keep their literal types, so t(GENDER_KEY[gender]) typechecks unasserted.
@@ -33,34 +33,14 @@ const GENDER_KEY = {
   non_binary: "genderNonBinary",
 } as const satisfies Record<GenderType, string>;
 
-/**
- * The chip is dumb about game identities: which platform a product is about,
- * which columns feed the row and where a Roblox render came from are all the
- * panel's business (see `chipGameIdentity` in ./panel-rules). What arrives here
- * is one platform's worth of identity, or `gamePlatform: null` for a product
- * about no game account at all — and then the chip simply has no identity row.
- */
-interface ContentProps extends ChipGameIdentity {
-  participantId: string;
-  firstName: string;
-  /** The child's birth year and month; null together on an adult seat. */
-  birthYear: number | null;
-  birthMonth: number | null;
-  gender: GenderType | null;
-  parentFirstName: string | null;
-  parentLastName: string | null;
-  /**
-   * The seat-holder's own address, on an adult seat only — and the chip's whole
-   * discriminator. The RPC emits it where participant = customer and nowhere
-   * else, so non-null means "this is a parent's own seat".
-   */
-  participantEmail: string | null;
-}
+type ContentProps = Omit<BoardCardData, "id">;
 
 // Memoized purely-visual content: dnd-kit re-renders the wrapper on every
-// pointer move, but the inner identicon/text don't need to reconcile.
-const ChipContent = memo(function ChipContent({
-  participantId,
+// pointer move, but the inner identicon/text don't need to reconcile. Its props
+// are the card's fields spread flat, so the comparison holds however the
+// adapter built the card object.
+const CardFace = memo(function CardFace({
+  personId,
   firstName,
   birthYear,
   birthMonth,
@@ -71,18 +51,18 @@ const ChipContent = memo(function ChipContent({
   gameUsername,
   gameExternalId,
   gameAvatarUrl,
-  participantEmail,
+  email,
 }: ContentProps) {
-  const t = useTranslations("admin.products.groupsPanel");
+  const t = useTranslations("admin.products.board.card");
   const c = useTranslations("common");
   const timeZone = useTimezone();
 
-  const isAdult = participantEmail !== null;
+  const isAdult = email !== null;
 
   const detailParts: string[] = [];
   const birth = gamerBirthOf(birthYear, birthMonth);
   if (birth) {
-    detailParts.push(t("chip.age", { age: computeAge(birth, timeZone) }));
+    detailParts.push(t("age", { age: computeAge(birth, timeZone) }));
   }
   if (gender) {
     detailParts.push(t(GENDER_KEY[gender]));
@@ -94,7 +74,7 @@ const ChipContent = memo(function ChipContent({
   return (
     <>
       <Avatar className="h-7 w-7">
-        <Identicon id={participantId} size={28} />
+        <Identicon id={personId} size={28} />
       </Avatar>
       <div className="min-w-0 flex-1">
         {/* A div, not a p: Badge renders a div, and a block element inside a
@@ -105,8 +85,8 @@ const ChipContent = memo(function ChipContent({
           {isAdult && (
             /* Read off the shared role constants, the same badge the picker
                and the admin user list draw for a customer profile. An admin
-               dragging chips between three columns needs "this one is a
-               grown-up" to be the same shape everywhere they meet it. */
+               dragging cards between lanes needs "this one is a grown-up" to
+               be the same shape everywhere they meet it. */
             <Badge
               variant="outline"
               className={cn(
@@ -118,20 +98,20 @@ const ChipContent = memo(function ChipContent({
             </Badge>
           )}
         </div>
-        {/* An adult seat carries none of the three child-shaped facts — no
-            gamer profile, no linked game account — so the chip simply does not
-            draw those lines. Three empty rows would read as a chip that failed
-            to load, and reserving their height would leave a hole beside
-            content that can never sit next to it. What takes their place is the
-            one thing the child variant has no room for and no need of: the
+        {/* An adult carries none of the three child-shaped facts — no gamer
+            profile, no linked game account — so the card simply does not draw
+            those lines. Three empty rows would read as a card that failed to
+            load, and reserving their height would leave a hole beside content
+            that can never sit next to it. What takes their place is the one
+            thing the child variant has no room for and no need of: the
             address, because there is no parent to name. */}
         {isAdult ? (
           <p
             className="flex items-center gap-1 text-[10px] leading-tight text-muted-foreground"
-            aria-label={t("chip.participantEmail", { email: participantEmail })}
+            aria-label={t("participantEmail", { email })}
           >
             <Mail className="h-3 w-3 shrink-0" aria-hidden />
-            <span className="truncate">{participantEmail}</span>
+            <span className="truncate">{email}</span>
           </p>
         ) : (
           <>
@@ -143,7 +123,7 @@ const ChipContent = memo(function ChipContent({
             {parentName && (
               <p
                 className="flex items-center gap-1 text-[10px] leading-tight text-muted-foreground"
-                aria-label={t("chip.parent", { name: parentName })}
+                aria-label={t("parent", { name: parentName })}
               >
                 <User className="h-3 w-3 shrink-0" aria-hidden />
                 <span className="truncate">{parentName}</span>
@@ -154,26 +134,26 @@ const ChipContent = memo(function ChipContent({
                 account a child holds, so there is nothing to draw and nothing
                 that could later appear in that slot; a reserved empty line
                 beside content that can never sit next to it would read as a
-                chip that failed to load. The chip is simply shorter. */}
+                card that failed to load. The card is simply shorter. */}
             {gamePlatform !== null && (
               <GameUsernameRow
                 platform={gamePlatform}
                 username={gameUsername}
                 externalId={gameExternalId}
-                // Three meanings, and the panel picked one: omitted lets a
+                // Three meanings, and the adapter picked one: omitted lets a
                 // Minecraft row derive the face from the name, a string is the
-                // Roblox render the panel's one batched lookup resolved, and
+                // Roblox render the adapter's one batched lookup resolved, and
                 // null is the placeholder — what an unverified handle, an
                 // in-flight batch and a fixture all pass.
                 avatarUrl={gameAvatarUrl}
-                // The compact figure. The chip is a stack of four short lines in a
+                // The compact figure. The card is a stack of four short lines in a
                 // 16rem rail, and the whole body was taller than the other three put
                 // together — the face carries the same identity at roughly the height
-                // of the text beside it. Square on both platforms, so the chip's
+                // of the text beside it. Square on both platforms, so the card's
                 // geometry is identical whichever one the product is about.
                 figure="head"
                 // A picture butting straight against the parent's name reads as
-                // cramped. The gap is the call site's, not the row's: only this chip
+                // cramped. The gap is the call site's, not the row's: only this card
                 // and the admin user page want it, so the component stays unpadded and
                 // every other surface keeps its tight rhythm.
                 className="mt-2"
@@ -187,62 +167,48 @@ const ChipContent = memo(function ChipContent({
   );
 });
 
-interface ParticipantChipProps extends ContentProps {
-  /** The seat's id, or the waitlist entry's on the waitlist. */
-  chipId: string;
-  /** A move for this seat is saving — greyed out and undraggable until it settles. */
-  isPending?: boolean;
-}
-
 /**
- * One seat on the board: a drag handle end to end, and — pressed without
- * dragging — the trigger of that seat's menu.
+ * One person on the board: a drag handle end to end, and — pressed without
+ * dragging — the trigger of that card's menu.
  *
- * **The chip carries no button of its own.** A control sitting on a handle
- * competes with the gesture the handle exists for, so the menu is the chip's
- * own press: a click (or Enter, Space or ArrowDown on the focused chip) opens
+ * **The card carries no button of its own.** A control sitting on a handle
+ * competes with the gesture the handle exists for, so the menu is the card's
+ * own press: a click (or Enter, Space or ArrowDown on the focused card) opens
  * it, and a drag never does. The two cannot be confused because dnd-kit
- * decides between them: the panel's pointer sensor only activates a drag after
+ * decides between them: the board's pointer sensor only activates a drag after
  * five pixels of travel, and once it has, it swallows the click that ends the
- * gesture, so the press that ends a drag never reaches the chip. The other
+ * gesture, so the press that ends a drag never reaches the card. The other
  * direction holds too — the open panel is a sibling of the draggable element,
  * not inside it, so pressing a row starts no drag, and a drag that does start
- * from the chip closes the menu.
+ * from the card closes the menu.
  *
- * Which action rows the menu holds is the panel's decision (`seatMenuItems`), handed
- * down through `SeatMenuContext`; a chip with no context, or one whose seat is
- * mid-write, is a plain handle.
+ * Which action rows the menu holds is the adapter's decision, handed down
+ * through `BoardMenuContext`; a card with no context, or one that is busy, is a
+ * plain handle.
  */
-export function ParticipantChip({
-  chipId,
-  participantId,
-  firstName,
-  birthYear,
-  birthMonth,
-  gender,
-  parentFirstName,
-  parentLastName,
-  gamePlatform,
-  gameUsername,
-  gameExternalId,
-  gameAvatarUrl,
-  participantEmail,
-  isPending,
-}: ParticipantChipProps) {
+export function BoardCard({
+  card,
+  busy,
+}: {
+  card: BoardCardData;
+  /** A write for this card is saving — greyed out and undraggable until it settles. */
+  busy: boolean;
+}) {
+  const { id, ...content } = card;
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
-    id: `chip-${chipId}`,
-    data: { chipId, participantId, firstName },
-    disabled: isPending,
+    id: `card-${id}`,
+    data: { cardId: id, firstName: card.firstName },
+    disabled: busy,
   });
 
-  const seatMenu = useContext(SeatMenuContext);
-  const items = isPending ? null : (seatMenu?.itemsFor(chipId) ?? null);
+  const menu = useContext(BoardMenuContext);
+  const items = busy ? null : (menu?.itemsFor(id) ?? null);
   const hasMenu = items !== null && items.length > 0;
 
   const [open, setOpen] = useState(false);
   const menuOpen = open && hasMenu;
   const wrapperRef = useRef<HTMLDivElement>(null);
-  const chipRef = useRef<HTMLDivElement | null>(null);
+  const cardRef = useRef<HTMLDivElement | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   // Which end to land focus on when the menu is opened from the keyboard — the
   // panel is not in the DOM until that open renders, so the intent waits here
@@ -250,13 +216,13 @@ export function ParticipantChip({
   // a filled ground, and a menu opened by a click would show a row selected.
   const focusOnOpenRef = useRef<"first" | "last" | null>(null);
 
-  // A drag starting from this chip closes its menu: the panel would otherwise
-  // hang under a chip that is being carried somewhere else.
+  // A drag starting from this card closes its menu: the panel would otherwise
+  // hang under a card that is being carried somewhere else.
   const monitor = useMemo(() => ({ onDragStart: () => setOpen(false) }), []);
   useDndMonitor(monitor);
 
   // Listeners only while the panel is open, as the session card menu does:
-  // a board holds fifty chips, and at most one menu is ever open.
+  // a board holds fifty cards, and at most one menu is ever open.
   useEffect(() => {
     if (!menuOpen) return;
     function onPointerDown(event: MouseEvent) {
@@ -273,7 +239,7 @@ export function ParticipantChip({
     function onKey(event: globalThis.KeyboardEvent) {
       if (event.key !== "Escape") return;
       setOpen(false);
-      chipRef.current?.focus();
+      cardRef.current?.focus();
     }
     document.addEventListener("mousedown", onPointerDown);
     document.addEventListener("keydown", onKey);
@@ -288,17 +254,17 @@ export function ParticipantChip({
     const want = focusOnOpenRef.current;
     focusOnOpenRef.current = null;
     if (want === null) return;
-    const rows = seatMenuRows(panelRef.current);
+    const rows = boardMenuRows(panelRef.current);
     if (rows.length === 0) return;
     (want === "first" ? rows[0] : rows[rows.length - 1]).focus();
   }, [menuOpen]);
 
-  const setChipRef = (node: HTMLDivElement | null) => {
-    chipRef.current = node;
+  const setCardRef = (node: HTMLDivElement | null) => {
+    cardRef.current = node;
     setNodeRef(node);
   };
 
-  const handleChipKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+  const handleCardKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (!hasMenu) return;
     const { key } = event;
     if (key === "Enter" || key === " " || key === "ArrowDown") {
@@ -329,7 +295,7 @@ export function ParticipantChip({
       return;
     }
     event.preventDefault();
-    const rows = seatMenuRows(panelRef.current);
+    const rows = boardMenuRows(panelRef.current);
     if (rows.length === 0) return;
     if (key === "Home") return rows[0].focus();
     if (key === "End") return rows[rows.length - 1].focus();
@@ -340,9 +306,9 @@ export function ParticipantChip({
     rows[next].focus();
   };
 
-  const chip = (
+  const handle = (
     <div
-      ref={setChipRef}
+      ref={setCardRef}
       {...listeners}
       {...attributes}
       {...(hasMenu
@@ -350,15 +316,15 @@ export function ParticipantChip({
             "aria-haspopup": "menu" as const,
             "aria-expanded": menuOpen,
             onClick: () => setOpen((was) => !was),
-            onKeyDown: handleChipKeyDown,
+            onKeyDown: handleCardKeyDown,
           }
         : {})}
-      aria-disabled={isPending || undefined}
+      aria-disabled={busy || undefined}
       className={cn(
         "flex items-center gap-2 rounded-lg border border-border px-2.5 py-2 text-xs font-medium transition-colors",
-        // `py-2` rather than `py-1.5`: the chip carries a picture now, and the
+        // `py-2` rather than `py-1.5`: the card carries a picture, and the
         // extra 2px a side is what keeps the stack from touching its own border.
-        isPending
+        busy
           ? "cursor-progress border-border bg-lifted text-foreground opacity-50"
           // Shared drag-cursor class (globals.css): grab on hover. The grabbing
           // cursor while dragging comes from the DragOverlay's `drag-ghost`.
@@ -366,46 +332,33 @@ export function ParticipantChip({
         isDragging && "opacity-50",
       )}
     >
-      <ChipContent
-        participantId={participantId}
-        firstName={firstName}
-        birthYear={birthYear}
-        birthMonth={birthMonth}
-        gender={gender}
-        parentFirstName={parentFirstName}
-        parentLastName={parentLastName}
-        gamePlatform={gamePlatform}
-        gameUsername={gameUsername}
-        gameExternalId={gameExternalId}
-        gameAvatarUrl={gameAvatarUrl}
-        participantEmail={participantEmail}
-      />
+      <CardFace {...content} />
     </div>
   );
 
   // The wrapper is what the panel is positioned against, and it takes the
-  // chip's own place in whatever row holds it — a block around the chip, sized
-  // by it. It is there whether or not the seat has a menu right now, so a chip
+  // card's own place in whatever row holds it — a block around the card, sized
+  // by it. It is there whether or not the card has a menu right now, so a card
   // going busy mid-write keeps its element (and its focus) rather than being
   // remounted one level up.
   return (
     <div ref={wrapperRef} className="relative">
-      {chip}
-      {menuOpen && seatMenu !== null && (
-        <SeatMenuPanel
+      {handle}
+      {menuOpen && menu !== null && (
+        <BoardMenuPanel
           ref={panelRef}
-          participantId={participantId}
-          firstName={firstName}
+          personId={card.personId}
+          firstName={card.firstName}
           items={items}
           onKeyDown={handlePanelKeyDown}
           onNavigate={() => setOpen(false)}
-          onSelect={(action) => {
+          onSelect={(itemId) => {
             setOpen(false);
-            // Focus goes back to the chip before the row's flow opens, so the
+            // Focus goes back to the card before the row's flow opens, so the
             // dialog or sheet it opens hands focus back here when it closes,
             // rather than to a row that has already unmounted.
-            chipRef.current?.focus();
-            seatMenu.onSelect(chipId, firstName, action);
+            cardRef.current?.focus();
+            menu.onSelect(id, itemId, card.firstName);
           }}
         />
       )}

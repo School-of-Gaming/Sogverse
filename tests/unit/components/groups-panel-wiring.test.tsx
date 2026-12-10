@@ -344,10 +344,10 @@ function renderPanel(
 }
 
 /** Delivers the drop dnd-kit would have delivered. */
-function drop(chipId: string, over: Record<string, unknown>) {
+function drop(cardId: string, over: Record<string, unknown>) {
   act(() => {
     dnd.onDragEnd?.({
-      active: { data: { current: { chipId, firstName: "Aino" } } },
+      active: { data: { current: { cardId, firstName: "Aino" } } },
       over: { data: { current: over } },
     });
   });
@@ -482,6 +482,8 @@ describe("GroupsPanel — the seat menu", () => {
   // what gets pressed.
   const INBOX_SEAT = "9d1e7b40-3c5a-4f2e-8a61-0b7c4d2e9f15";
   const MENU = "admin.products.groupsPanel.seatMenu";
+  // The user page link is the board's own row, in the board's words.
+  const BOARD_MENU = "admin.products.board.menu";
 
   function seatInInbox(overrides: Parameters<typeof seat>[1] = {}) {
     snapshotOverride = {
@@ -499,7 +501,7 @@ describe("GroupsPanel — the seat menu", () => {
   function expectUserLinkFirst() {
     const [first] = screen.getAllByRole("menuitem");
     expect(first.tagName).toBe("A");
-    expect(first.textContent).toBe(`${MENU}.goToUser`);
+    expect(first.textContent).toBe(`${BOARD_MENU}.goToUser`);
     // The seat holder's page — the participant, not the parent.
     expect(first.getAttribute("href")).toBe(`/admin/users/${IDS.gamer}`);
   }
@@ -620,7 +622,7 @@ describe("GroupsPanel — the seat menu", () => {
     // The user page link is the first row the keyboard lands on, and the arrow
     // keys carry on from it into the actions.
     expect(document.activeElement).toBe(
-      screen.getByRole("menuitem", { name: `${MENU}.goToUser` }),
+      screen.getByRole("menuitem", { name: `${BOARD_MENU}.goToUser` }),
     );
     fireEvent.keyDown(menu, { key: "ArrowDown" });
     expect(document.activeElement).toBe(
