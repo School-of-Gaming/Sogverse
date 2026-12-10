@@ -10,6 +10,8 @@ DECLARE
   v_product_id              uuid;
   v_seat                    public.seats;
   v_stripe_subscription_id  text;
+  v_session_starts_at       timestamptz;
+  v_session_ends_at         timestamptz;
 BEGIN
   SELECT product_id INTO v_product_id
     FROM public.seats
@@ -29,19 +31,33 @@ BEGIN
    WHERE id = p_seat_id;
 
   -- A seat ends once: one gone, or ended by the clock, answers noop, so a
-  -- redelivered Stripe deletion writes nothing, and nor does removing a gamer
-  -- whose trial session is over.
+  -- redelivered Stripe deletion writes nothing.
   IF NOT FOUND OR NOT public.is_held_seat(v_seat.ended_at) THEN
     RETURN jsonb_build_object('kind', 'noop');
   END IF;
 
-  -- Not started yet: a trial booking cancelled before its session. The seat
-  -- never held a place, so it is deleted with its placement, and its booking
-  -- records the cancellation — the family's, or the one an admin's enrolment
-  -- wrote, since every trial seat is booked. Klaviyo heard enrolled when the
-  -- seat was written, so it hears cancelled now; filed here because the row
-  -- that would otherwise announce it is the one being deleted.
-  IF v_seat.started_at > now() THEN
+  -- A dated seat is the day of one session, and that session decides: one
+  -- that has run its course is left as it ran, its seat ending with the day as
+  -- it was written to, since the gamer was booked and the session happened.
+  -- The plan holds a held seat's date, which refuse_trial_bookings_off_plan
+  -- keeps so.
+  IF v_seat.session_date IS NOT NULL THEN
+    SELECT sp.starts_at, sp.ends_at INTO v_session_starts_at, v_session_ends_at
+      FROM public.planned_session_period(v_seat.product_id, v_seat.session_date) sp;
+    IF v_session_ends_at <= now() THEN
+      RETURN jsonb_build_object('kind', 'noop');
+    END IF;
+  END IF;
+
+  -- Not started yet: a dated booking cancelled before its session. The seat
+  -- held no place anybody was taught in, so it is deleted with its placement,
+  -- and its booking records the cancellation — the family's, or the one an
+  -- admin's enrolment wrote, since every dated seat is booked. Klaviyo heard
+  -- enrolled when the seat was written, so it hears cancelled now; filed here
+  -- because the row that would otherwise announce it is the one being deleted.
+  -- A seat on any other product starts when it is written, so none is ever
+  -- before its start.
+  IF v_session_starts_at > now() THEN
     UPDATE public.bookings
        SET cancelled_at = now(),
            cancelled_by = p_actor_id
@@ -104,7 +120,7 @@ $$;
 -- Name: FUNCTION end_seat(p_seat_id uuid, p_cause public.seat_end_cause, p_actor_id uuid); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.end_seat(p_seat_id uuid, p_cause public.seat_end_cause, p_actor_id uuid) IS 'The one way a seat ends. Under the product lock, it reads the seat again and: a seat not there, or ended by the clock (not is_held_seat), answers kind=noop and writes nothing, so a redelivered Stripe deletion is harmless and a trial whose session is over is left as it ended. A seat that has not started by now() — a trial booking before its session — is cancelled: its booking — every trial seat has one, the family''s or the one an admin''s enrolment wrote — gets cancelled_at now() and cancelled_by p_actor_id, a Klaviyo cancelled event is filed with p_cause as reason, and the seat is deleted with its placement (guard_seat_delete allows it), answering kind=cancelled_before_start with product_id and reason. Any other seat ends at one instant, now(): its placement holding a place ends with cause seat_ended, the seat ends with p_cause and p_actor_id as ended_by (NULL, the default, when the system ends it, as the Stripe webhook does) — an open seat, or a trial seat whose session is under way, whose end is brought forward — and its family_subscriptions row becomes cancelled with that ended_at, after which that row is terminal; it answers kind=cancelled with product_id, the stripe_subscription_id the seat carried (NULL when none) and reason. An ended seat and its placements are kept, so the family reads the feed up to that day. Touches only the database: whoever calls it has already dealt with Stripe, or Stripe is the one telling us. service_role only; the admin and parent writers call it with their actor.';
+COMMENT ON FUNCTION public.end_seat(p_seat_id uuid, p_cause public.seat_end_cause, p_actor_id uuid) IS 'The one way a seat ends. Under the product lock, it reads the seat again and: a seat not there, or ended by the clock (not is_held_seat), answers kind=noop and writes nothing, so a redelivered Stripe deletion is harmless; so does a dated seat (seats.session_date) whose session has ended by now(), which is left to end with its day as it was written to. A dated seat whose session has not started by now() — a booking cancelled before its session — is cancelled: its booking — every dated seat has one, the family''s or the one an admin''s enrolment wrote — gets cancelled_at now() and cancelled_by p_actor_id, a Klaviyo cancelled event is filed with p_cause as reason, and the seat is deleted with its placement (guard_seat_delete allows it), answering kind=cancelled_before_start with product_id and reason. Any other seat ends at one instant, now(): its placement holding a place ends with cause seat_ended, the seat ends with p_cause and p_actor_id as ended_by (NULL, the default, when the system ends it, as the Stripe webhook does) — an open seat, or a dated seat whose session is under way, whose end is brought forward — and its family_subscriptions row becomes cancelled with that ended_at, after which that row is terminal; it answers kind=cancelled with product_id, the stripe_subscription_id the seat carried (NULL when none) and reason. An ended seat and its placements are kept, so the family reads the feed up to that day. Touches only the database: whoever calls it has already dealt with Stripe, or Stripe is the one telling us. service_role only; the admin and parent writers call it with their actor.';
 
 
 --

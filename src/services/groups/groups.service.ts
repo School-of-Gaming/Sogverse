@@ -11,10 +11,10 @@ import {
   addSeatResponse,
   applyGroupChangesResult,
   productGroupsSnapshot,
-  trialSessionSeatCounts,
+  sessionSeatCounts,
   type ApplyGroupChangesResult,
   type GroupChangeSet,
-  type TrialSessionSeatCount,
+  type SessionSeatCount,
 } from "./groups.contracts";
 import type { AdminEnrollParticipantBody } from "@/services/enrollments/enrollments.contracts";
 
@@ -68,22 +68,23 @@ export class GroupsService {
   }
 
   /**
-   * A trial's sessions from now to the booking horizon, soonest first, each
-   * with the seats booked on it — what the admin enrols a gamer onto and what
-   * the product page counts bookings by. `weeksPastHorizon` runs the list that
-   * many weeks further, for the admin, who has no horizon. Empty for a product
-   * that is not a trial.
+   * The dates a product selling seats by session can be booked for, soonest
+   * first — its sessions not yet ended, a running one included, to the booking
+   * horizon — each with the seats held on that date: what the admin enrols a
+   * gamer onto and what the product page counts bookings by. `weeksPastHorizon`
+   * runs the list that many weeks further, for the admin, who has no horizon.
+   * Empty for a product that sells open-ended seats.
    */
-  async getTrialSessionSeatCounts(
+  async getSessionSeatCounts(
     productId: string,
     weeksPastHorizon = 0,
-  ): Promise<TrialSessionSeatCount[]> {
+  ): Promise<SessionSeatCount[]> {
     const { data, error } = await this.supabase.rpc(
-      "get_trial_session_seat_counts",
+      "get_session_seat_counts",
       { p_product_id: productId, p_weeks_past_horizon: weeksPastHorizon },
     );
     if (error) throw error;
-    return trialSessionSeatCounts.parse(data);
+    return sessionSeatCounts.parse(data);
   }
 
   /**

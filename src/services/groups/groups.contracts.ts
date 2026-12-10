@@ -100,13 +100,13 @@ export const addSeatResponse = z.object({
 });
 
 /**
- * `get_trial_session_seat_counts` rows: a trial's planned sessions from now to
- * the booking horizon, or weeks past it for an admin, each with the seats
- * booked on it and whether every
- * group has it cancelled. The session is parsed by the shared plan row schema,
+ * `get_session_seat_counts` rows: the dates a product selling seats by session
+ * can be booked for — its planned sessions not yet ended, to the booking
+ * horizon or weeks past it for an admin — each with the seats held on that date
+ * and whether every group has it cancelled. The session is parsed by the shared plan row schema,
  * so it reads as the same `PlannedSession` every other reader of the plan does.
  */
-export const trialSessionSeatCounts = z.array(
+export const sessionSeatCounts = z.array(
   z
     .object({
       session_date: z.string(),
@@ -122,7 +122,7 @@ export const trialSessionSeatCounts = z.array(
     })),
 );
 
-export type TrialSessionSeatCount = z.output<typeof trialSessionSeatCounts>[number];
+export type SessionSeatCount = z.output<typeof sessionSeatCounts>[number];
 
 /**
  * The person a panel item is about — whoever holds the place, and the contact

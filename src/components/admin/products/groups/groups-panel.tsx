@@ -19,7 +19,7 @@ import {
   useRemoveTrainee,
   useRenameGroup,
   useSendSeatOffer,
-  useTrialSessionSeatCounts,
+  useSessionSeatCounts,
 } from "@/services/groups/groups.queries";
 import {
   useSeatOfferSweepOnMount,
@@ -181,7 +181,7 @@ export function GroupsPanel({
   // A trial books one session, so its picker asks which. The product page has
   // already read these before painting, so this is the cached answer.
   const isTrial = productType === "trial";
-  const { data: trialSessions } = useTrialSessionSeatCounts(productId, isTrial);
+  const { data: trialSessions } = useSessionSeatCounts(productId, isTrial);
 
   const move = useMoveSeat(productId);
   const rename = useRenameGroup(productId);

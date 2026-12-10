@@ -4547,7 +4547,7 @@ $$;
 -- =============================================================================
 -- The Minecraft Free Session: a free online trial with one weekly slot, four
 -- places a session, one group taught by gedu@example.com. Families book one
--- session of it, and its seat is that session. It comes last of the products
+-- date of it, and its seat is that date's whole day. It comes last of the products
 -- so that nothing above, the clock-turning of sections 8 and 16 above all,
 -- moves its seats: each is exactly the session it was booked for.
 --
@@ -4670,15 +4670,18 @@ BEGIN
    CROSS JOIN LATERAL public.planned_session_dates(p.id, p.start_date, p.start_date) pl
    WHERE p.id = v_trial;
 
-  -- Booked three days before the session, the period the session's own.
-  UPDATE public.seats
-     SET started_at = v_past.starts_at, ended_at = v_past.ends_at,
+  -- Booked three days before the session, the seat that session's whole day.
+  UPDATE public.seats s
+     SET session_date = v_past.session_date,
+         started_at = d.starts_at, ended_at = d.ends_at,
          created_at = v_past.starts_at - interval '3 days'
-   WHERE product_id = v_trial;
-  UPDATE public.seat_placements
-     SET started_at = v_past.starts_at, ended_at = v_past.ends_at,
+    FROM public.dated_seat_period(v_trial, v_past.session_date) d
+   WHERE s.product_id = v_trial;
+  UPDATE public.seat_placements pl
+     SET started_at = d.starts_at, ended_at = d.ends_at,
          created_at = v_past.starts_at - interval '3 days'
-   WHERE product_id = v_trial;
+    FROM public.dated_seat_period(v_trial, v_past.session_date) d
+   WHERE pl.product_id = v_trial;
   UPDATE public.bookings
      SET session_date = v_past.session_date,
          created_at = v_past.starts_at - interval '3 days',

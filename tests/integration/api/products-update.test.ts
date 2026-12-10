@@ -4,7 +4,7 @@ import { POST } from "@/app/api/admin/products/[id]/update/route";
 import { readApiError } from "@/lib/api/json-response";
 import {
   TRIAL_BOOKINGS_OFF_PLAN_SQLSTATE,
-  trialBookingsOffPlanCount,
+  trialBookingsOffPlanDates,
 } from "@/services/products/trial-bookings-off-plan";
 
 // The update route is the create route's mirror, and it no longer has a hazard
@@ -252,7 +252,9 @@ describe("POST /api/admin/products/[id]/update", () => {
     // its DEFAULT NULL turns into a cleared column.
     mockAuthenticatedAdmin();
     await POST(
-      updateRequest({ data: { ...validBody, soft_min_age: 6, soft_max_age: null } }),
+      updateRequest({
+        data: { ...validBody, soft_min_age: 6, soft_max_age: null },
+      }),
       { params },
     );
     const args = mockUserRpc.mock.calls[0][1];
@@ -271,13 +273,11 @@ describe("POST /api/admin/products/[id]/update", () => {
 
   it("returns 400 when the audience flags are missing", async () => {
     mockAuthenticatedAdmin();
-    const {
-      for_gamers: _g,
-      for_parents: _p,
-      ...noAudience
-    } = validBody;
+    const { for_gamers: _g, for_parents: _p, ...noAudience } = validBody;
 
-    const response = await POST(updateRequest({ data: noAudience }), { params });
+    const response = await POST(updateRequest({ data: noAudience }), {
+      params,
+    });
 
     expect(response.status).toBe(400);
     expect(mockUserRpc).not.toHaveBeenCalled();
@@ -353,7 +353,9 @@ describe("POST /api/admin/products/[id]/update", () => {
     // an edit made for some other reason.
     mockAuthenticatedAdmin();
     const { holiday_calendar_ids: _ids, ...noCalendars } = validBody;
-    const response = await POST(updateRequest({ data: noCalendars }), { params });
+    const response = await POST(updateRequest({ data: noCalendars }), {
+      params,
+    });
     expect(response.status).toBe(400);
     expect(mockUserRpc).not.toHaveBeenCalled();
   });
@@ -365,7 +367,9 @@ describe("POST /api/admin/products/[id]/update", () => {
     mockAuthenticatedAdmin();
     const { invoice_customer_id: _id, ...noCustomer } = validBody;
 
-    const response = await POST(updateRequest({ data: noCustomer }), { params });
+    const response = await POST(updateRequest({ data: noCustomer }), {
+      params,
+    });
 
     expect(response.status).toBe(400);
     expect(mockUserRpc).not.toHaveBeenCalled();
@@ -749,10 +753,10 @@ describe("POST /api/admin/products/[id]/update", () => {
     spy.mockRestore();
   });
 
-  it("keeps the code and the count of an edit that would strand trial bookings", async () => {
+  it("keeps the code and the dates of an edit that would strand trial bookings", async () => {
     mockAuthenticatedAdmin();
     const message =
-      "This change would move or remove the session of 2 trial bookings; cancel them first";
+      "This change would take away booked trial dates: 2026-12-14, 2026-12-21; cancel those bookings first";
     mockUserRpc.mockResolvedValue({
       data: null,
       error: { code: TRIAL_BOOKINGS_OFF_PLAN_SQLSTATE, message },
@@ -763,7 +767,9 @@ describe("POST /api/admin/products/[id]/update", () => {
 
     expect(response.status).toBe(409);
     // What the form reads off the error the service rebuilds from the body.
-    expect(trialBookingsOffPlanCount(await readApiError(response, "failed"))).toBe(2);
+    expect(
+      trialBookingsOffPlanDates(await readApiError(response, "failed")),
+    ).toEqual(["2026-12-14", "2026-12-21"]);
     expect(mockUserUpdate).not.toHaveBeenCalled();
     spy.mockRestore();
   });

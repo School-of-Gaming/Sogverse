@@ -24,7 +24,7 @@ $$;
 -- Name: FUNCTION planned_session_period(p_product_id uuid, p_session_date date, OUT starts_at timestamp with time zone, OUT ends_at timestamp with time zone); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.planned_session_period(p_product_id uuid, p_session_date date, OUT starts_at timestamp with time zone, OUT ends_at timestamp with time zone) IS 'Internal: the start and end instants of the session a product plans on a date (planned_session_dates: the schedule inside the term, less the holiday breaks). A date the plan holds no session on is refused with check_violation. The period a trial seat for that session holds. Granted to nobody: the SECURITY DEFINER seat writers call it.';
+COMMENT ON FUNCTION public.planned_session_period(p_product_id uuid, p_session_date date, OUT starts_at timestamp with time zone, OUT ends_at timestamp with time zone) IS 'Internal: the start and end instants of the session a product plans on a date (planned_session_dates: the schedule inside the term, less the holiday breaks). A date the plan holds no session on is refused with check_violation. The session a dated seat on that date was booked for: when it starts and ends decides whether it can still be booked, cancelled or removed. Granted to service_role alone: the SECURITY DEFINER seat writers call it, and the delete guard asks it as whoever deletes a seat.';
 
 
 --
@@ -32,5 +32,6 @@ COMMENT ON FUNCTION public.planned_session_period(p_product_id uuid, p_session_d
 --
 
 REVOKE ALL ON FUNCTION public.planned_session_period(p_product_id uuid, p_session_date date, OUT starts_at timestamp with time zone, OUT ends_at timestamp with time zone) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.planned_session_period(p_product_id uuid, p_session_date date, OUT starts_at timestamp with time zone, OUT ends_at timestamp with time zone) TO service_role;
 
 

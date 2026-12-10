@@ -10,8 +10,8 @@ DECLARE
   v_uid          uuid;
   v_product_id   uuid;
   v_seat_id      uuid;
-  v_started_at   timestamptz;
-  v_ended_at     timestamptz;
+  v_session_date date;
+  v_session      record;
   v_comment      text;
   v_sub_id       text;
   v_customer_id  text;
@@ -44,12 +44,12 @@ BEGIN
 
   -- The seat of the enrollment this parent holds a place with, read under the
   -- lock: an admin removal or a subscription ending can land between the read
-  -- above and the lock. Holding its place, started or not, so a trial booked
+  -- above and the lock. Holding its place, started or not, so a date booked
   -- for a session still to come is found too. A place in line has its own
   -- leave, and an enrollment whose seats have all ended has nothing left to
   -- cancel.
-  SELECT s.id, s.started_at, s.ended_at
-    INTO v_seat_id, v_started_at, v_ended_at
+  SELECT s.id, s.session_date
+    INTO v_seat_id, v_session_date
     FROM public.seats s
    WHERE s.enrollment_id = p_enrollment_id
      AND s.customer_id = v_uid
@@ -59,19 +59,19 @@ BEGIN
     RETURN jsonb_build_object('kind', 'not_active');
   END IF;
 
-  -- A trial booked for a session still to come: the booking is cancelled and
-  -- the seat goes, through end_seat. No leaving feedback is kept, since it
-  -- would name a seat that no longer exists, and no try is used: only a
-  -- present mark at a session uses it.
-  IF v_started_at > now() THEN
-    PERFORM public.end_seat(v_seat_id, 'parent_left', v_uid);
-    RETURN jsonb_build_object('kind', 'booking_cancelled', 'product_id', v_product_id);
-  END IF;
-
-  -- A trial whose session is under way — the one held seat that has started
-  -- with its end already set: it runs its course, and only an admin can take
-  -- the gamer out of it now.
-  IF v_ended_at IS NOT NULL THEN
+  -- A dated seat is the day of one session. Booked for a session still to
+  -- come, the booking is cancelled and the seat goes, through end_seat. No
+  -- leaving feedback is kept, since it would name a seat that no longer
+  -- exists, and no try is used: only a present mark at a session uses it.
+  -- Once the session has started it runs its course, and only an admin can
+  -- take the gamer out of it.
+  IF v_session_date IS NOT NULL THEN
+    SELECT sp.starts_at INTO v_session
+      FROM public.planned_session_period(v_product_id, v_session_date) sp;
+    IF v_session.starts_at > now() THEN
+      PERFORM public.end_seat(v_seat_id, 'parent_left', v_uid);
+      RETURN jsonb_build_object('kind', 'booking_cancelled', 'product_id', v_product_id);
+    END IF;
     RETURN jsonb_build_object('kind', 'session_started');
   END IF;
 

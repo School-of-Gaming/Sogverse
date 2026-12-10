@@ -951,9 +951,13 @@ const SELF_SCOPING: Record<string, { scopeTest: string; why: string }> = {
     scopeTest: "tests/db/product-seat-counts.test.ts",
     why: "the parent-facing seat counter: an aggregate over other families' seats and waitlist entries, which no caller may read, so it is SECURITY DEFINER and hands back two numbers per product and nothing about whose they are. It names no user and reads no uid; its argument only picks products. Public as the rollup it replaced was, and the scope test proves anon, a signed-in admin and the service role get identical answers",
   },
-  get_trial_session_seat_counts: {
+  get_session_seat_counts: {
     scopeTest: "tests/db/trial-bookings.test.ts",
-    why: "the sessions of a trial a family may book, each with the seats booked on it and whether it is cancelled: the plan anon already reads through planned_session_dates, plus an aggregate over other families' seats and a flag from the staff-only cancellations, which is why it is SECURITY DEFINER. It hands back the dates, instants, a count and a boolean per session, nothing about whose the seats are. It names no user and reads no uid; its arguments only pick a product and how many weeks past the booking horizon the list runs, a span planned_session_dates clamps. The scope test proves anon and an admin get identical rows",
+    why: "the dates of a product selling seats by session a family may book, each with the seats held on it and whether it is cancelled: the plan anon already reads through planned_session_dates, plus an aggregate over other families' seats and a flag from the staff-only cancellations, which is why it is SECURITY DEFINER. It hands back the dates, instants, a count and a boolean per session, nothing about whose the seats are. It names no user and reads no uid; its arguments only pick a product and how many weeks past the booking horizon the list runs, a span planned_session_dates clamps. The scope test proves anon and an admin get identical rows",
+  },
+  sells_seats_by_session: {
+    scopeTest: "tests/db/seat-shape.test.ts",
+    why: "a pure function of its argument — whether a product type sells its seats by session — stated once in the database so every rule about the shape asks it and the app's mirror of the map can be held equal to it. It reads no table, names no user and reads no uid, so it answers every caller identically, which the scope test proves for anon and an admin",
   },
   trial_booking_horizon: {
     scopeTest: "tests/db/trial-bookings.test.ts",
@@ -1110,9 +1114,10 @@ const SELF_SCOPING_VIEWS: Record<string, { scopeTest: string; why: string }> = {
  * `planned_session_dates` as its caller for the product's last session.
  *
  * `get_product_seat_counts` is the seat counter a public product page shows,
- * and `get_trial_session_seat_counts` with `trial_booking_horizon` are the
- * bookable sessions of a public trial page: counts and a cancelled flag per
- * session, never whose seats they are.
+ * and `get_session_seat_counts` with `trial_booking_horizon` are the
+ * bookable dates of a public trial page: counts and a cancelled flag per
+ * date, never whose seats they are. `sells_seats_by_session` is the shape a
+ * product type sells its seats in, a pure function of the type.
  *
  * `list_landing_page_testimonials` is a live landing page's quotes: the
  * testimonials its published copy places, their words alone, and never the
@@ -1127,8 +1132,9 @@ const ANON_ALLOWLIST = new Set([
   "planned_session_dates",
   "product_holiday_breaks",
   "get_product_seat_counts",
-  "get_trial_session_seat_counts",
+  "get_session_seat_counts",
   "trial_booking_horizon",
+  "sells_seats_by_session",
   "holiday_breaks_document",
   "booking_closes_at",
   "immutable_unaccent",

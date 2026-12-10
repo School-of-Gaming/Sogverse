@@ -21,7 +21,7 @@ import {
 const CLUB = "c3000000-0000-4000-8000-000000000001";
 const TRIAL = "c3000000-0000-4000-8000-000000000002";
 
-/** A session as `get_trial_session_seat_counts` answers it. */
+/** A session as `get_session_seat_counts` answers it. */
 function sessionRow(date: string, held: number, cancelled = false) {
   return {
     session_date: date,
@@ -83,7 +83,7 @@ describe("EnrollmentsService.getSeatCounts", () => {
           ]);
         case "/rest/v1/products":
           return postgrestJson([{ id: TRIAL, seat_count: 6 }]);
-        case "/rest/v1/rpc/get_trial_session_seat_counts":
+        case "/rest/v1/rpc/get_session_seat_counts":
           trialReads.push(String(init?.body));
           return postgrestJson([
             sessionRow("2026-12-16", 6),

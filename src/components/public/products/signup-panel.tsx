@@ -148,7 +148,7 @@ function failureMessage(error: unknown, fallback: string): string {
 const TRIAL_REFUSAL_KEY = {
   trial_session_required: "trialRefusal.sessionRequired",
   trial_no_session: "trialRefusal.noSession",
-  trial_session_started: "trialRefusal.sessionStarted",
+  trial_session_ended: "trialRefusal.sessionStarted",
   trial_session_beyond_horizon: "trialRefusal.beyondHorizon",
   trial_session_cancelled: "trialRefusal.sessionCancelled",
   trial_already_attended: "trialRefusal.alreadyAttended",

@@ -41,7 +41,7 @@ vi.mock("@/services/enrollments/enrollments.service", () => ({
   EnrollmentsService: vi.fn(() => enrollments),
 }));
 
-const groups = { getProductGroups: vi.fn(), getTrialSessionSeatCounts: vi.fn() };
+const groups = { getProductGroups: vi.fn(), getSessionSeatCounts: vi.fn() };
 vi.mock("@/services/groups/groups.service", () => ({
   GroupsService: vi.fn(() => groups),
 }));
@@ -168,7 +168,7 @@ beforeEach(() => {
   mockRpc.mockReset();
   mockRpc.mockResolvedValue({ data: [], error: null });
   groups.getProductGroups.mockReset();
-  groups.getTrialSessionSeatCounts.mockReset();
+  groups.getSessionSeatCounts.mockReset();
   photoConsents.getForGamers.mockReset();
   productPhotoConsents.getForProduct.mockReset();
 });
@@ -494,7 +494,7 @@ describe("list_products", () => {
       ],
     });
     products.listVisibleListingAmong.mockResolvedValue([]);
-    groups.getTrialSessionSeatCounts.mockResolvedValue([
+    groups.getSessionSeatCounts.mockResolvedValue([
       {
         session: {
           date: "2026-11-02",
@@ -508,8 +508,8 @@ describe("list_products", () => {
 
     const result = await tool();
 
-    expect(groups.getTrialSessionSeatCounts).toHaveBeenCalledTimes(1);
-    expect(groups.getTrialSessionSeatCounts).toHaveBeenCalledWith(trial);
+    expect(groups.getSessionSeatCounts).toHaveBeenCalledTimes(1);
+    expect(groups.getSessionSeatCounts).toHaveBeenCalledWith(trial);
     expect(result.structuredContent?.products).toEqual([
       expect.objectContaining({
         productId: trial,
@@ -548,7 +548,7 @@ describe("list_products", () => {
       rows: [adminRow(open, trial), adminRow(full, trial)],
     });
     products.listVisibleListingAmong.mockResolvedValue([]);
-    groups.getTrialSessionSeatCounts.mockResolvedValue([]);
+    groups.getSessionSeatCounts.mockResolvedValue([]);
     enrollments.getSeatCounts.mockImplementation(
       countsFor({
         [open]: { active: 9, againstCap: 3 },

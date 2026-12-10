@@ -83,7 +83,7 @@ vi.mock("@/services/groups/groups.queries", () => {
   return {
     groupsKeys: { all: ["groups"] },
     invalidateGroupChange: vi.fn(),
-    useTrialSessionSeatCounts: () => ({ data: undefined }),
+    useSessionSeatCounts: () => ({ data: undefined }),
     useProductGroups: (productId: string) => ({
       data: productId === PRODUCT_ID ? groups.snapshot : undefined,
       isLoading: false,

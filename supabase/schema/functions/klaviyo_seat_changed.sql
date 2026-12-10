@@ -23,9 +23,9 @@ BEGIN
   -- only the seat the booking itself confirmed carries it: a promoted seat, an
   -- accepted offer, a switch or a move records null, or the drain would
   -- subscribe a parent who may have unsubscribed since. The UTM tag is the
-  -- visit that made the seat's booking, read on every seat written. A trial
-  -- seat is its booked session, so its start is that session's, which a
-  -- reminder before the session is built on; every other seat has none.
+  -- visit that made the seat's booking, read on every seat written. A dated
+  -- seat is booked for one session, whose start a reminder before the session
+  -- is built on; every other seat has none.
   IF TG_OP = 'INSERT' THEN
     -- No row for a seat with no booking, which leaves every answer null.
     SELECT * INTO v_booking FROM public.bookings WHERE id = NEW.booking_id;
@@ -43,12 +43,11 @@ BEGIN
              'marketing_opt_in', CASE WHEN NEW.start_cause = 'booked'::public.seat_start_cause
                                       THEN v_booking.school_of_gaming_marketing_opt_in
                                  END,
-             'session_starts_at', CASE WHEN EXISTS (
-                                        SELECT 1 FROM public.products p
-                                         WHERE p.id = NEW.product_id
-                                           AND p.product_type = 'trial'::public.product_type
-                                      )
-                                      THEN NEW.started_at
+             'session_starts_at', CASE WHEN NEW.session_date IS NOT NULL
+                                      THEN (SELECT sp.starts_at
+                                              FROM public.planned_session_period(
+                                                     NEW.product_id, NEW.session_date
+                                                   ) sp)
                                  END
            )
     );
@@ -90,7 +89,7 @@ $$;
 -- Name: FUNCTION klaviyo_seat_changed(); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.klaviyo_seat_changed() IS 'Trigger on seats, after an insert, a delete, or an update that ends one: files the seat''s parent in the Klaviyo profile outbox, and files the events it shows, each under the unique id `<kind>:<seat id>`. enrolled when a seat is written, on a product of any billing mode, at its created_at — the instant the family booked or the admin acted, which is the seat''s start on every product but a trial, whose seat is written at booking with its session still ahead — with klaviyo_seat_holder_facts, the UTM tag of the seat''s booking and — on a seat started as booked only — its School of Gaming marketing answer (null on every other start, so a promotion, an accepted offer, a switch or a move never re-subscribes), and session_starts_at, the seat''s start on a trial, which is its booked session''s start, and null on every other product. cancelled when a seat ends with a cause other than the one it had, at its ended_at, with klaviyo_seat_holder_facts and its end_cause as reason, except that club_switched and moved are both sent as moved: the seat moved off the product, and the seat started on the other product sends its own enrolled. A trial seat, written with its session''s end (session_over), files no cancelled event: its session running its course is nobody leaving; an admin removing the gamer during it brings the end forward as admin_removed, which does. A deleted seat files only its parent: a trial seat deleted before its session has its cancelled event filed by end_seat, and an erased one is leaving Klaviyo altogether. Granted to nobody.';
+COMMENT ON FUNCTION public.klaviyo_seat_changed() IS 'Trigger on seats, after an insert, a delete, or an update that ends one: files the seat''s parent in the Klaviyo profile outbox, and files the events it shows, each under the unique id `<kind>:<seat id>`. enrolled when a seat is written, on a product of any billing mode, at its created_at — the instant the family booked or the admin acted, which is the seat''s start on every product but a trial, whose seat is written at booking with its session still ahead — with klaviyo_seat_holder_facts, the UTM tag of the seat''s booking and — on a seat started as booked only — its School of Gaming marketing answer (null on every other start, so a promotion, an accepted offer, a switch or a move never re-subscribes), and session_starts_at, the start of the session a dated seat was booked for (planned_session_period on seats.session_date), and null on every other seat. cancelled when a seat ends with a cause other than the one it had, at its ended_at, with klaviyo_seat_holder_facts and its end_cause as reason, except that club_switched and moved are both sent as moved: the seat moved off the product, and the seat started on the other product sends its own enrolled. A trial seat, written with its session''s end (session_over), files no cancelled event: its session running its course is nobody leaving; an admin removing the gamer during it brings the end forward as admin_removed, which does. A deleted seat files only its parent: a trial seat deleted before its session has its cancelled event filed by end_seat, and an erased one is leaving Klaviyo altogether. Granted to nobody.';
 
 
 --

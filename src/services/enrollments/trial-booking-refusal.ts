@@ -17,7 +17,7 @@ import { findOption } from "@/lib/type-guards";
 export const TRIAL_BOOKING_REFUSAL_CODES = {
   sessionRequired: "trial_session_required",
   noSession: "trial_no_session",
-  sessionStarted: "trial_session_started",
+  sessionEnded: "trial_session_ended",
   beyondHorizon: "trial_session_beyond_horizon",
   sessionCancelled: "trial_session_cancelled",
   alreadyAttended: "trial_already_attended",
@@ -46,14 +46,14 @@ export function trialSessionRequiredError(): ApiError {
  * message, because every one of them shares its SQLSTATE with refusals that
  * are disclosed as they stand (the same reason `consent-refusal.ts` matches on
  * text). The messages are owned by the functions that raise them —
- * `planned_session_period`, `bookable_seat_period` and `create_booking`'s
+ * `planned_session_period`, `bookable_dated_seat` and `create_booking`'s
  * already-enrolled gate — and a revision rewording one must reword its pattern
  * here in the same change. The failure mode if it does not is the raw sentence
  * reaching the parent, never a booking that goes through.
  *
  * The already-booked match is `create_booking`'s gate for every product, and
  * it means "booked already" only because the caller asks this of a trial
- * alone: a trial seat holds its place until its session ends.
+ * alone: a trial's date holds a booking up until its session ends.
  */
 const REFUSALS: readonly {
   pattern: RegExp;
@@ -68,10 +68,10 @@ const REFUSALS: readonly {
     message: "There is no session on that date",
   },
   {
-    pattern: /^the session of trial .+ has already started$/,
-    code: TRIAL_BOOKING_REFUSAL_CODES.sessionStarted,
+    pattern: /^the session of trial .+ has already ended$/,
+    code: TRIAL_BOOKING_REFUSAL_CODES.sessionEnded,
     status: 400,
-    message: "That session has already started",
+    message: "That session has already ended",
   },
   {
     pattern: /^the session of trial .+ is beyond the booking horizon$/,

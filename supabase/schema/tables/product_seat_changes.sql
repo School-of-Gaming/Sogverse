@@ -12,7 +12,7 @@ CREATE TABLE public.product_seat_changes (
 -- Name: TABLE product_seat_changes; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON TABLE public.product_seat_changes IS 'Per product, when a seat on it last started or ended or a waitlist entry was last filed or left — word that the product''s seat counts may have changed, for the parent-facing counter to subscribe to live (it is in the supabase_realtime publication) and then read the counts again. It carries no count: the counts are derived when read, by get_product_seat_counts and get_trial_session_seat_counts. Written only by the triggers on seats and waitlist_entries; a product nobody has booked has no row. Public like the counts it announces.';
+COMMENT ON TABLE public.product_seat_changes IS 'Per product, when a seat on it last started or ended or a waitlist entry was last filed or left — word that the product''s seat counts may have changed, for the parent-facing counter to subscribe to live (it is in the supabase_realtime publication) and then read the counts again. It carries no count: the counts are derived when read, by get_product_seat_counts and get_session_seat_counts. Written only by the triggers on seats and waitlist_entries; a product nobody has booked has no row. Public like the counts it announces.';
 
 
 --

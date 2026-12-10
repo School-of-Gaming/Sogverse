@@ -21,7 +21,7 @@ $$;
 -- Name: FUNCTION get_product_seat_counts(p_product_ids uuid[]); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.get_product_seat_counts(p_product_ids uuid[]) IS 'Per product asked for that exists: held_count, the seats holding their place now (count_held_seats from now, open-ended — every seat that holds its place), the number a club''s seat cap is measured against and the parent-facing counter shows; and waitlist_count, its waitlist entries. On a trial held_count is every session still booked ahead, which no cap is measured against; its per-session counts are get_trial_session_seat_counts. SECURITY DEFINER because it is an aggregate over other families'' seats and entries, which no caller may read: it hands back the two numbers alone, identical for every caller, anon included, as the public rollup it replaces did. A live view subscribes to product_seat_changes and reads this again.';
+COMMENT ON FUNCTION public.get_product_seat_counts(p_product_ids uuid[]) IS 'Per product asked for that exists: held_count, the seats holding their place now (count_held_seats from now, open-ended — every seat that holds its place), the number a club''s seat cap is measured against and the parent-facing counter shows; and waitlist_count, its waitlist entries. On a product that sells seats by session held_count is every date still held, which no cap is measured against; its per-date counts are get_session_seat_counts. SECURITY DEFINER because it is an aggregate over other families'' seats and entries, which no caller may read: it hands back the two numbers alone, identical for every caller, anon included, as the public rollup it replaces did. A live view subscribes to product_seat_changes and reads this again.';
 
 
 --

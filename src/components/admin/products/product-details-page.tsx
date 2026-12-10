@@ -80,8 +80,8 @@ import { PRODUCT_TYPE_CONFIG } from "./product-type-config";
 import type { ProductType } from "@/types";
 import type { AppHref } from "@/lib/constants/routes";
 import { sessionRequirements } from "@/lib/products/session-requirements";
-import { useTrialSessionSeatCounts } from "@/services/groups/groups.queries";
-import type { TrialSessionSeatCount } from "@/services/groups/groups.contracts";
+import { useSessionSeatCounts } from "@/services/groups/groups.queries";
+import type { SessionSeatCount } from "@/services/groups/groups.contracts";
 import { useTrialSessionWords } from "./trial-sessions";
 
 interface ProductDetailsPageProps {
@@ -162,7 +162,7 @@ export function ProductDetailsPage({
   // starts beside the product's rather than behind it.
   const isTrial = productType === "trial";
   const { data: trialSessions, isPending: trialSessionsPending } =
-    useTrialSessionSeatCounts(productId, isTrial);
+    useSessionSeatCounts(productId, isTrial);
   const isLoading =
     productLoading ||
     (product != null && (planPending || (isTrial && trialSessionsPending)));
@@ -418,7 +418,7 @@ function ProductDetailsCard({
    * On a trial, its sessions ahead with the bookings on each (empty when the
    * read failed); `null` on every other product.
    */
-  trialSessions: readonly TrialSessionSeatCount[] | null;
+  trialSessions: readonly SessionSeatCount[] | null;
   topicName: string | null;
   voiceRoom: ProductVoiceRoom;
   uiLocale: SupportedLocale;
@@ -1066,7 +1066,7 @@ function TrialSessionBookings({
   seatCount,
   productTimeZone,
 }: {
-  sessions: readonly TrialSessionSeatCount[];
+  sessions: readonly SessionSeatCount[];
   seatCount: number | null;
   productTimeZone: string;
 }) {

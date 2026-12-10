@@ -562,10 +562,15 @@ whether it means now, a session, or the history.**
   first session leaves no card.
 - A **seat** is a period within an enrollment, and who pays for it is on the seat. A seat
   never changes product: a club switch or a move ends it and starts one on the target
-  product's enrollment. Its subscription, payments and leaving feedback name the seat. A
-  trial's seat is the one session it was booked for, written with that session's start
-  and end both still ahead, so it is the one seat whose end is set when it starts, and the
-  one that can be cancelled before it starts. A trial seat is never demoted, moved or
+  product's enrollment. Its subscription, payments and leaving feedback name the seat. On
+  a product that sells seats by session — a trial; the shape is `sells_seats_by_session()`,
+  twinned by the app's seat-shape map — a seat is one date: it carries `session_date` and
+  holds that date's product-local day, from its start, or from the moment it is written
+  when that is on the day itself, to its end. It is the one seat whose end is set when it
+  starts. Whether it can still be booked, cancelled or removed asks its session — the
+  plan's row for the date — never the seat's own instants: it is cancelled (deleted)
+  until the session starts, holds a gamer's next booking up until the session ends, and
+  is left to end with its day after that. A dated seat is never demoted, moved or
   switched.
 - A **placement** is a period of one seat in one group of its product. A regroup ends one
   placement and starts the next at one instant, the next running to the seat's end; one that
@@ -580,7 +585,7 @@ Every period records who started and ended it (NULL when the system acted) and w
 enum per end with one value per writer; a writer names its `started_at`, since there is no
 default. A period's start never moves and its end is set once, except that an end still to
 come may be brought forward to the writer's `now()` — a regroup, or an admin removing a
-gamer from a trial session under way; no two seats of one enrollment, nor two placements of
+gamer from a dated session under way; no two seats of one enrollment, nor two placements of
 one seat, overlap, and a placement lies within its seat.
 
 **Two seat predicates, because a writer under the product lock cannot ask about now.**
@@ -589,8 +594,8 @@ when it means a seat under way this instant: who may join a game server now, the
 partner sees. `is_held_seat()` — not ended by the clock when asked, started or not — is
 what capacity and every gate a writer checks under the product lock ask, and what a reader
 asks when it means holding a seat on the product: who staffs it, a gedu's head count, the
-parent's Klaviyo profile. A trial's seat is written at booking with its session ahead, so
-only the held reading counts it from then; a club's starts when it is written, so for a
+parent's Klaviyo profile. A dated seat is written at booking with its day ahead, so only
+the held reading counts it from then; a club's starts when it is written, so for a
 club the two are one set. `now()` is the transaction's start, which predates the lock, and writers date a
 seat's start and end with their own `now()`, so to a writer that queued, a seat another
 writer started meanwhile is not yet live and yet holds its place, and a seat another writer
@@ -600,7 +605,7 @@ this transaction stamped; read against `now()`, that ended seat would still hold
 and a paid booking would be confirmed as a duplicate. Never `ended_at IS NULL` alone, since
 a period may start or end at an instant still to come. **Capacity is held seats
 overlapping the new seat's period**, through `count_held_seats()`: every held seat overlaps
-a club's open-ended one, and only one session's seats overlap a trial's. **No count of
+a club's open-ended one, and only one date's seats overlap a dated seat's day. **No count of
 seats is stored**: one would be right only until an end passed by the clock with nobody
 writing, so a count is derived when read, and what a live view subscribes to is a per-product
 change stamp the seat and waitlist triggers write. **A TypeScript read never decides either against its own clock**: a seat's
@@ -611,9 +616,9 @@ fields `is_live` and `is_held`, which ask the two predicates on the database's c
 **Now and at a session are different questions, each with one helper.** In the group now is
 `group_members_now()` (and the inbox `unplaced_seats_now()`): a placement holding its place,
 `is_held_placement()` — not ended by the clock, **whether it has started or is still to
-start** — of a seat holding its place. A trial's seat and placement are its booked session,
+start** — of a seat holding its place. A dated seat and its placement are its booked day,
 written at booking with both ends ahead, so asking for a started placement would leave a
-gamer out of their group, their card and their gedu's reach until the session began; a club's
+gamer out of their group, their card and their gedu's reach until the day began; a club's
 start at booking, so for a club the two readings are one set. A gamer is on a session's
 register when a placement of theirs in the group **overlaps** the session —
 `group_placements_during()` asked with `group_session_starts_at()` and
@@ -625,8 +630,9 @@ left on a session asks the register's rule of the session's voice window, five m
 either side, so a child keeps the feedback of a session they were on after their seat has
 ended. A session's voice room and its chat ask `session_room_placements()` of that window:
 the register less any placement someone ended before now, so an admin removing a gamer
-cuts them off at once, while a trial seat whose session ran its course keeps the room to
-the window's close and a booked one is in from the lead-in.
+cuts them off at once, while a dated seat whose day ended inside the window — a session
+running past midnight — keeps the room to the window's close, and a booked one is in from
+the lead-in.
 
 Each reader of seats or subscriptions, and each reader of placements — a function, view or
 policy in `schema/`, or a read under `src/` — is classified in
@@ -639,12 +645,11 @@ computed field selected or filtered on — `is_held_placement()` for a placement
 `was_seated_at_a_session` for at a session.
 
 **Who deletes what.** A seat is deleted by erasure, `erase_enrollments()`, which takes
-the enrollment and everything under it, and otherwise only while it has not started by the
-deleting writer's `now()`: a trial booking cancelled before its session, which never held a
-place, so `end_seat` deletes the seat and its placement and the booking records the
-cancellation (`cancelled_at`, `cancelled_by`). A trigger refuses every other deletion, the
-cascade from a product or a profile included; no club seat is ever unstarted, since a club
-seat starts at its writer's `now()`. A placement goes with its seat or its group, which
+the enrollment and everything under it, and otherwise only a dated seat whose session has
+not started by the deleting writer's `now()`: a booking cancelled before its session, which
+held no place anybody was taught in, so `end_seat` deletes the seat and its placement and
+the booking records the cancellation (`cancelled_at`, `cancelled_by`). A trigger refuses
+every other deletion, the cascade from a product or a profile included. A placement goes with its seat or its group, which
 leaves a deleted group's live members unassigned. A waitlist entry is deleted when it
 leaves the line — left, declined, promoted, accepted, removed, or the waitlist turned off —
 and its history goes with it. A payment that named a seat keeps its product.

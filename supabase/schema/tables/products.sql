@@ -44,6 +44,7 @@ CASE
     ELSE ((min_age IS NULL) AND (max_age IS NULL))
 END),
     CONSTRAINT chk_products_date_range CHECK (((end_date IS NULL) OR (end_date >= start_date))),
+    CONSTRAINT chk_products_dated_seats_have_no_waitlist CHECK (((NOT public.sells_seats_by_session(product_type)) OR (NOT waitlist_enabled))),
     CONSTRAINT chk_products_event_single_date CHECK (((product_type <> 'event'::public.product_type) OR (NOT (end_date IS DISTINCT FROM start_date)))),
     CONSTRAINT chk_products_external_contract_muni CHECK (((billing_mode <> 'external_contract'::public.billing_mode) OR (product_type = 'municipality_club'::public.product_type))),
     CONSTRAINT chk_products_external_voice_url_iff_external CHECK (
@@ -62,7 +63,6 @@ END),
     CONSTRAINT chk_products_soft_max_above_range CHECK (((soft_max_age IS NULL) OR ((max_age IS NOT NULL) AND (soft_max_age > max_age)))),
     CONSTRAINT chk_products_soft_min_below_range CHECK (((soft_min_age IS NULL) OR ((min_age IS NOT NULL) AND (soft_min_age < min_age)))),
     CONSTRAINT chk_products_sogverse_room_unless_online CHECK (((delivery_mode = 'online'::public.delivery_mode) OR (voice_room_mode = 'sogverse'::public.voice_room_mode))),
-    CONSTRAINT chk_products_trial_has_no_waitlist CHECK (((product_type <> 'trial'::public.product_type) OR (NOT waitlist_enabled))),
     CONSTRAINT chk_products_trial_is_free CHECK (((product_type <> 'trial'::public.product_type) OR (billing_mode = 'free'::public.billing_mode))),
     CONSTRAINT products_assistant_gedu_fee_cents_check CHECK (((assistant_gedu_fee_cents IS NULL) OR (assistant_gedu_fee_cents >= 0))),
     CONSTRAINT products_max_age_check CHECK (((max_age IS NULL) OR (max_age >= 0))),
@@ -166,6 +166,13 @@ COMMENT ON COLUMN public.products.soft_max_age IS 'The oldest age a little above
 
 
 --
+-- Name: CONSTRAINT chk_products_dated_seats_have_no_waitlist ON products; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON CONSTRAINT chk_products_dated_seats_have_no_waitlist ON public.products IS 'A product selling seats by session keeps no waitlist: the waitlist is one line per product, and a dated seat''s line would be per date, so join_waitlist refuses such a product as it refuses any product whose waitlist is off.';
+
+
+--
 -- Name: CONSTRAINT chk_products_in_person_has_location ON products; Type: COMMENT; Schema: public; Owner: -
 --
 
@@ -184,13 +191,6 @@ COMMENT ON CONSTRAINT chk_products_non_consumer_has_end_date ON public.products 
 --
 
 COMMENT ON CONSTRAINT chk_products_sogverse_room_unless_online ON public.products IS 'Only an online product may hold a voice_room_mode other than sogverse. An in-person product has no room to join, and a hybrid product''s room is the Sogverse room its gedu joins.';
-
-
---
--- Name: CONSTRAINT chk_products_trial_has_no_waitlist ON products; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON CONSTRAINT chk_products_trial_has_no_waitlist ON public.products IS 'A trial keeps no waitlist: a gamer books one session of it, and a full session is answered by choosing another date, so join_waitlist refuses a trial as it refuses any product whose waitlist is off.';
 
 
 --

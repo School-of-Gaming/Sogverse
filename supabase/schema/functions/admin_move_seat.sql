@@ -33,12 +33,12 @@ BEGIN
   END IF;
 
   -- A trial seat is the one session it was booked for: it is cancelled
-  -- (admin_remove_seat), never moved. Keyed on the product type, as every
-  -- trial session check is.
+  -- (admin_remove_seat), never moved. Asked of the product's seat shape, as
+  -- every rule about a dated seat is.
   IF EXISTS (
     SELECT 1 FROM public.products p
      WHERE p.id = v_source_product_id
-       AND p.product_type = 'trial'
+       AND public.sells_seats_by_session(p.product_type)
   ) THEN
     RAISE EXCEPTION 'seat % is a trial''s booked session, which is cancelled, never moved', p_seat_id
       USING ERRCODE = 'P0036';

@@ -51,7 +51,7 @@ vi.mock("@/services/products/products.queries", () => ({
 }));
 
 vi.mock("@/services/groups/groups.queries", () => ({
-  useTrialSessionSeatCounts: (_productId: string, enabled: boolean) => ({
+  useSessionSeatCounts: (_productId: string, enabled: boolean) => ({
     data: enabled ? reads.trialSessions : undefined,
     isPending: !enabled,
   }),

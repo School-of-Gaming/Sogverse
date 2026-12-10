@@ -30,8 +30,8 @@ import {
 } from "@/services/users/users.contracts";
 import type { UserRole } from "@/types";
 import { Field } from "@/components/ui/field";
-import type { TrialSessionSeatCount } from "@/services/groups/groups.contracts";
-import { useTrialSessionSeatCounts } from "@/services/groups/groups.queries";
+import type { SessionSeatCount } from "@/services/groups/groups.contracts";
+import { useSessionSeatCounts } from "@/services/groups/groups.queries";
 import { useTrialSessionWords } from "./trial-sessions";
 
 /**
@@ -62,7 +62,7 @@ interface ParticipantPickerSheetProps {
    */
   trial: {
     productId: string;
-    sessions: readonly TrialSessionSeatCount[];
+    sessions: readonly SessionSeatCount[];
     seatCount: number | null;
     timeZone: string;
   } | null;
@@ -516,7 +516,7 @@ function TrialSessionSelect({
   const words = useTrialSessionWords(trial.timeZone, trial.seatCount);
   const id = useId();
   const [weeksPastHorizon, setWeeksPastHorizon] = useState(0);
-  const later = useTrialSessionSeatCounts(
+  const later = useSessionSeatCounts(
     trial.productId,
     weeksPastHorizon > 0,
     weeksPastHorizon,

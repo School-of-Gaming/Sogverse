@@ -233,7 +233,7 @@ vi.mock("@/services/groups/groups.queries", () => {
       data: snapshotOverride ?? snapshot,
       isLoading: false,
     }),
-    useTrialSessionSeatCounts: () => ({ data: undefined }),
+    useSessionSeatCounts: () => ({ data: undefined }),
     useGroupPending: () => ({
       moves: new Set<string>(),
       removes: new Set<string>(),

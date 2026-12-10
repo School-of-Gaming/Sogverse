@@ -233,9 +233,9 @@ BEGIN
         -- anywhere.
         LEFT JOIN LATERAL (
           SELECT psc.waitlist_count,
-                 c.seat_count - psc.active_count AS open_seats,
+                 c.seat_count - psc.held_count AS open_seats,
                  lo.n                            AS live_offer_count
-            FROM public.product_seat_counts psc
+            FROM public.get_product_seat_counts(ARRAY[c.id]) psc
             CROSS JOIN LATERAL (
               SELECT count(*)::integer AS n
                 FROM public.waitlist_entries po
@@ -247,8 +247,8 @@ BEGIN
              AND c.waitlist_enabled
              AND psc.waitlist_count > 0
              AND c.seat_count IS NOT NULL
-             AND psc.active_count < c.seat_count
-             AND (c.seat_count - psc.active_count) > lo.n
+             AND psc.held_count < c.seat_count
+             AND (c.seat_count - psc.held_count) > lo.n
         ) wl ON true
        WHERE ua.n > 0
           OR jsonb_array_length(gw.items) > 0
@@ -270,7 +270,11 @@ BEGIN
   --
   -- The sessions themselves are `planned_sessions`: planned_group_sessions over
   -- the product's window, [window_start, window_end), as rows of
-  -- {session_date, starts_at, ends_at, cancelled_group_ids}. Cancellation is per
+  -- {session_date, starts_at, ends_at, cancelled_group_ids, held_count}.
+  -- `held_count` is what the session's chip counts against the product's cap:
+  -- on a product selling seats by session, whose cap is per date, the seats
+  -- held on that date (count_held_seats over its day); on every other product
+  -- its held seats, the same number on each session. Cancellation is per
   -- (group, date) and the schedule is per product, so each product also carries
   -- `group_ids`, every group the product has (not only groups some other fact
   -- mentions), and the page decides each date from the two: a date every group
@@ -306,8 +310,8 @@ BEGIN
                'start_date',     c.start_date,
                'end_date',       c.end_date,
                'seat_count',     c.seat_count,
-               'active_count',   COALESCE(psc.active_count, 0),
-               'waitlist_count', COALESCE(psc.waitlist_count, 0),
+               'active_count',   psc.held_count,
+               'waitlist_count', psc.waitlist_count,
                'schedule_slots', sl.items,
                'group_ids',      gr.items,
                'planned_sessions', pl.items,
@@ -316,7 +320,7 @@ BEGIN
                                  )
              ) AS doc
         FROM candidate c
-        LEFT JOIN public.product_seat_counts psc ON psc.product_id = c.id
+        CROSS JOIN LATERAL public.get_product_seat_counts(ARRAY[c.id]) psc
         CROSS JOIN LATERAL (
           SELECT COALESCE((
                    SELECT jsonb_agg(
@@ -356,7 +360,17 @@ BEGIN
                               'session_date',        planned.session_date,
                               'starts_at',           planned.starts_at,
                               'ends_at',             planned.ends_at,
-                              'cancelled_group_ids', to_jsonb(planned.cancelled_group_ids)
+                              'cancelled_group_ids', to_jsonb(planned.cancelled_group_ids),
+                              -- A dated seat is one date, so the cap is per
+                              -- date and a session counts the seats held on
+                              -- its day; every other product's seats are all
+                              -- of its sessions'.
+                              'held_count',
+                                CASE WHEN public.sells_seats_by_session(c.product_type)
+                                     THEN (SELECT public.count_held_seats(c.id, d.starts_at, d.ends_at)
+                                             FROM public.dated_seat_period(c.id, planned.session_date) d)
+                                     ELSE psc.held_count
+                                END
                             )
                             ORDER BY planned.session_date, planned.starts_at
                           )
@@ -380,7 +394,7 @@ $$;
 -- Name: FUNCTION get_admin_dashboard(); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.get_admin_dashboard() IS 'The whole admin dashboard in one document: the Gedu tasks (one entry per Gedu who is uncertified or whose team profile is marked ready and not yet public, never two entries for one Gedu), live products carrying at least one ops issue, and the calendar facts the schedule and coming-up feed resolve weeks from. Admin-only, guard-first on assert_admin. Each Gedu task carries certification, NULL once the Gedu is certified and otherwise the standings the decision is made against, and team_profile_awaiting_review, true while the Gedu''s team profile is marked ready (opted_in) and not yet public (approved); an admin''s own team profile is never listed. The certification standings are contract_accepted_at — when they accepted the current gedu contract, or NULL — which informs the certification decision without gating it; that standing is judged on the version''s BASE, so either equally binding language of the current version counts, and a candidate holding both carries the earlier of the two signatures. Beside it is criminal_record_check_at — when an admin recorded seeing their criminal record extract, or NULL — which informs the same decision on the same terms and gates nothing either; the flag beside it is not shipped because the stamp is non-NULL exactly when the flag is true. The waitlist attention item asks whether there is something for an admin to DO rather than what state the product is in: an open seat that already carries a live seat offer is subtracted, so a product whose every open seat has been offered drops out of the queue, and a decline or an expiry raises it again on its own. The count rides in the emitted object as live_offer_count so the page can explain the absence. An unstaffed group with NO member now is named too, in its own empty_groups_without_gedu array beside groups_without_gedu, and can put a product in the queue by itself: an admin pre-building next term has not made a mistake, and that reasoning decides the item''s RANK on the page rather than hiding it. The two arrays are disjoint by construction and neither holds a group somebody is currently assigned to — a group whose every assignment period has ended is unstaffed. Both product sections ask effective_status() and nothing else: there is no stored status to pre-filter on, so the derived answer is the only lifecycle test either candidate set makes, and every date window is computed in the product''s own timezone. Each attention candidate also carries missing_invoice_customer — municipality clubs only, true when the club names no Fennoa invoice customer, and false everywhere else by construction because the CHECK forbids the column on any other product type. It puts a club in the queue on its own, exactly as the municipality fee beside it does: the link is nullable because a club is created before anybody has agreed who pays for it, and by the time it starts both the fee and the buyer are meant to be set, so a club still missing one is an admin omission rather than an ordinary state. The two are the bottom of the page''s ranking and sit together there, because both are a blank field on one form with one consequence — a month of invoices that cannot be written for that buyer. Each schedule product also carries group_ids, every group it has, and planned_sessions, planned_group_sessions over its window [product-local today - 30 days, + 4 months) as {session_date, starts_at, ends_at, cancelled_group_ids, held_count} rows, soonest first, so the page places each session at its start instant and can tell a date every group cancelled from one only some did; held_count is what that session counts against seat_count — on a trial, whose cap is per session, the seats booked on it (count_held_seats over its period), and on any other type active_count, the product''s held seats, and holiday_breaks, holiday_breaks_document over the same window (each break of a calendar the product follows, with its name in every locale and the sessions it withdrew). Product names are shipped as the whole product_translations array because which one to read is a property of the reader, exactly as every other admin surface treats them.';
+COMMENT ON FUNCTION public.get_admin_dashboard() IS 'The whole admin dashboard in one document: the Gedu tasks (one entry per Gedu who is uncertified or whose team profile is marked ready and not yet public, never two entries for one Gedu), live products carrying at least one ops issue, and the calendar facts the schedule and coming-up feed resolve weeks from. Admin-only, guard-first on assert_admin. Each Gedu task carries certification, NULL once the Gedu is certified and otherwise the standings the decision is made against, and team_profile_awaiting_review, true while the Gedu''s team profile is marked ready (opted_in) and not yet public (approved); an admin''s own team profile is never listed. The certification standings are contract_accepted_at — when they accepted the current gedu contract, or NULL — which informs the certification decision without gating it; that standing is judged on the version''s BASE, so either equally binding language of the current version counts, and a candidate holding both carries the earlier of the two signatures. Beside it is criminal_record_check_at — when an admin recorded seeing their criminal record extract, or NULL — which informs the same decision on the same terms and gates nothing either; the flag beside it is not shipped because the stamp is non-NULL exactly when the flag is true. The waitlist attention item asks whether there is something for an admin to DO rather than what state the product is in: an open seat that already carries a live seat offer is subtracted, so a product whose every open seat has been offered drops out of the queue, and a decline or an expiry raises it again on its own. The count rides in the emitted object as live_offer_count so the page can explain the absence. An unstaffed group with NO member now is named too, in its own empty_groups_without_gedu array beside groups_without_gedu, and can put a product in the queue by itself: an admin pre-building next term has not made a mistake, and that reasoning decides the item''s RANK on the page rather than hiding it. The two arrays are disjoint by construction and neither holds a group somebody is currently assigned to — a group whose every assignment period has ended is unstaffed. Both product sections ask effective_status() and nothing else: there is no stored status to pre-filter on, so the derived answer is the only lifecycle test either candidate set makes, and every date window is computed in the product''s own timezone. Each attention candidate also carries missing_invoice_customer — municipality clubs only, true when the club names no Fennoa invoice customer, and false everywhere else by construction because the CHECK forbids the column on any other product type. It puts a club in the queue on its own, exactly as the municipality fee beside it does: the link is nullable because a club is created before anybody has agreed who pays for it, and by the time it starts both the fee and the buyer are meant to be set, so a club still missing one is an admin omission rather than an ordinary state. The two are the bottom of the page''s ranking and sit together there, because both are a blank field on one form with one consequence — a month of invoices that cannot be written for that buyer. Each schedule product also carries group_ids, every group it has, and planned_sessions, planned_group_sessions over its window [product-local today - 30 days, + 4 months) as {session_date, starts_at, ends_at, cancelled_group_ids, held_count} rows, soonest first — held_count being the seats the session''s chip counts against the cap: on a product selling seats by session those held on its date (count_held_seats over dated_seat_period), on any other the product''s held seats — so the page places each session at its start instant and can tell a date every group cancelled from one only some did, and holiday_breaks, holiday_breaks_document over the same window (each break of a calendar the product follows, with its name in every locale and the sessions it withdrew). Product names are shipped as the whole product_translations array because which one to read is a property of the reader, exactly as every other admin surface treats them.';
 
 
 --

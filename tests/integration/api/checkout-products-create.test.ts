@@ -2575,11 +2575,11 @@ describe("POST /api/checkout/products/create", () => {
         "trial_no_session",
       ],
       [
-        "a session already started",
+        "a session already over",
         "23514",
-        `the session of trial ${PRODUCT_ID} on ${SESSION_DATE} has already started`,
+        `the session of trial ${PRODUCT_ID} on ${SESSION_DATE} has already ended`,
         400,
-        "trial_session_started",
+        "trial_session_ended",
       ],
       [
         "a session beyond the horizon",

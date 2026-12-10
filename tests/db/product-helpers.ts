@@ -195,7 +195,11 @@ import { callServiceRoleRpcRaw, dbNow, dbTime } from "./helpers";
  *                  the one thing it must never do
  *   71a1-71af      trial-bookings.test.ts (71a1 the trial with its one group
  *                  71a2, 71a3 a club; 71a4 a trial with two groups 71a5 and
- *                  71a6, for the inbox and the regroup)
+ *                  71a6, for the inbox and the regroup; 71a9 with group 71aa
+ *                  and 71ab with group 71ac, two trials in a zone where it is
+ *                  midday, whose session today is under way and over; 71ad
+ *                  with group 71ae, a Helsinki trial meeting early on its
+ *                  local Monday, for a viewer far to the west)
  *   7e1-7e2        chat-rpcs.test.ts (7e1 is the club whose schedule slot is
  *                  placed so its session window is OPEN while the file runs —
  *                  which is what lets ensure_chat_channel find one — and 7e2 is

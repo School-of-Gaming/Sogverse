@@ -5,7 +5,7 @@ import enAdmin from "@/../messages/en/admin.json";
 import enCommon from "@/../messages/en/common.json";
 import { ParticipantPickerSheet } from "@/components/admin/products/participant-picker-sheet";
 import { TimezoneProvider } from "@/providers/timezone-provider";
-import type { TrialSessionSeatCount } from "@/services/groups/groups.contracts";
+import type { SessionSeatCount } from "@/services/groups/groups.contracts";
 import type {
   UserListEntry,
   UserListGamer,
@@ -76,10 +76,10 @@ vi.mock("@/services/users/users.queries", () => ({
 
 /** Every read of the admin's longer list: the product, whether it runs, and how far. */
 const laterReads = vi.fn();
-let laterSessions: TrialSessionSeatCount[] | undefined;
+let laterSessions: SessionSeatCount[] | undefined;
 
 vi.mock("@/services/groups/groups.queries", () => ({
-  useTrialSessionSeatCounts: (productId: string, enabled: boolean, weeks: number) => {
+  useSessionSeatCounts: (productId: string, enabled: boolean, weeks: number) => {
     laterReads(productId, enabled, weeks);
     return { data: enabled ? laterSessions : undefined };
   },
@@ -92,7 +92,7 @@ function session(
   startsAt: string,
   bookedCount: number,
   cancelled = false,
-): TrialSessionSeatCount {
+): SessionSeatCount {
   return {
     session: {
       date,

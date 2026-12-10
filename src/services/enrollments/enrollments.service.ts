@@ -52,7 +52,7 @@ import {
   type ProductVoiceRoom,
 } from "@/lib/products/voice-room";
 import { GroupsService } from "@/services/groups/groups.service";
-import type { TrialSessionSeatCount } from "@/services/groups/groups.contracts";
+import type { SessionSeatCount } from "@/services/groups/groups.contracts";
 
 /**
  * A site's name as it comes off the row — the canonical `name` plus the
@@ -181,6 +181,13 @@ export interface MyEnrollmentRow {
    * ahead of them.
    */
   seatStartedAt: Date;
+  /**
+   * The date the current seat is for, product-local `YYYY-MM-DD`, on a product
+   * that sells seats by session; `null` on every other product. The seat holds
+   * that whole day, so the session's own instants are the plan's row for this
+   * date (`plan`), which is the one session a dated seat's plan holds.
+   */
+  sessionDate: string | null;
   /**
    * When the current seat entered the group in `groupId`, `null` while nobody
    * has placed it.
@@ -440,7 +447,7 @@ export interface SeatCounts {
  */
 export function trialHeldAgainstCap(
   seatCount: number | null,
-  sessions: readonly Pick<TrialSessionSeatCount, "session" | "bookedCount">[],
+  sessions: readonly Pick<SessionSeatCount, "session" | "bookedCount">[],
 ): number {
   const bookable = sessions.filter(({ session }) => !session.cancelled);
   if (bookable.length === 0) return seatCount ?? 0;
@@ -563,9 +570,9 @@ export type JoinWaitlistInput = {
  * rather than sent as null: absent is the one spelling the routes read as "not
  * asked".
  */
-function bookingBody<T extends { schoolOfGamingMarketingOptIn: boolean | null }>(
-  input: T,
-): string {
+function bookingBody<
+  T extends { schoolOfGamingMarketingOptIn: boolean | null },
+>(input: T): string {
   const { schoolOfGamingMarketingOptIn, ...rest } = input;
   return JSON.stringify(
     schoolOfGamingMarketingOptIn === null
@@ -636,16 +643,14 @@ export class EnrollmentsService {
           },
         ];
       }),
-      ...entries.map(
-        (entry): AdminGamerPlace => ({
-          id: entry.id,
-          participantId: entry.participant_id,
-          state: "waitlisted",
-          product: entry.product,
-          groupName: null,
-          since: entry.waitlisted_at,
-        }),
-      ),
+      ...entries.map((entry): AdminGamerPlace => ({
+        id: entry.id,
+        participantId: entry.participant_id,
+        state: "waitlisted",
+        product: entry.product,
+        groupName: null,
+        since: entry.waitlisted_at,
+      })),
     ];
 
     return places.sort(
@@ -910,8 +915,9 @@ export class EnrollmentsService {
 
   /**
    * `heldAgainstCap` for each trial among the products, by id; the others are
-   * absent. A trial's bookings are counted per session, one read per trial —
-   * the shop lists few — after one read finding which of the ids are trials.
+   * absent. A trial sells its seats by session, so its seats are counted per
+   * date, one read per trial — the shop lists few — after one read finding
+   * which of the ids are trials.
    */
   private async trialHeldAgainstCaps(
     productIds: string[],
@@ -928,7 +934,7 @@ export class EnrollmentsService {
         trial.id,
         trialHeldAgainstCap(
           trial.seat_count,
-          await groups.getTrialSessionSeatCounts(trial.id),
+          await groups.getSessionSeatCounts(trial.id),
         ),
       ]),
     );
@@ -953,33 +959,31 @@ export class EnrollmentsService {
    * seat that is gone, never as "enrolled".
    */
   async getConfirmation(id: string): Promise<SignupConfirmation | null> {
-    const [
-      { data: seat, error },
-      { data: entry, error: entryError },
-    ] = await Promise.all([
-      this.supabase
-        .from("seats")
-        .select(
-          `
+    const [{ data: seat, error }, { data: entry, error: entryError }] =
+      await Promise.all([
+        this.supabase
+          .from("seats")
+          .select(
+            `
             id, product_id, participant_id, customer_id, is_held,
             enrollment:enrollments!seats_enrollment_fkey!inner(
               participant:profiles!enrollments_participant_id_fkey!inner(first_name)
             )
           `,
-        )
-        .eq("id", id)
-        .maybeSingle(),
-      this.supabase
-        .from("waitlist_entries")
-        .select(
-          `
+          )
+          .eq("id", id)
+          .maybeSingle(),
+        this.supabase
+          .from("waitlist_entries")
+          .select(
+            `
             id, product_id, participant_id, customer_id,
             participant:profiles!waitlist_entries_participant_id_fkey!inner(first_name)
           `,
-        )
-        .eq("id", id)
-        .maybeSingle(),
-    ]);
+          )
+          .eq("id", id)
+          .maybeSingle(),
+      ]);
 
     if (error) throw error;
     if (entryError) throw entryError;
@@ -1252,10 +1256,13 @@ interface SeatPeriodColumns {
  * an empty list: an enrollment can hold no seat once the parent who paid for
  * its seats is erased, since their seats go with them and the enrollment stays.
  */
-function currentSeatOf<T extends SeatPeriodColumns>(seats: readonly T[]): T | null {
+function currentSeatOf<T extends SeatPeriodColumns>(
+  seats: readonly T[],
+): T | null {
   let current: T | null = null;
   for (const seat of seats) {
-    if (current === null || seat.started_at > current.started_at) current = seat;
+    if (current === null || seat.started_at > current.started_at)
+      current = seat;
   }
   return current;
 }
@@ -1336,7 +1343,7 @@ function buildMyEnrollmentsQuery(supabase: AppSupabaseClient) {
       ),
       participant:profiles!enrollments_participant_id_fkey!inner(first_name),
       seats!seats_enrollment_fkey!inner(
-        id, customer_id, started_at, ended_at, is_held,
+        id, customer_id, session_date, started_at, ended_at, is_held,
         booking:bookings(purchase_shape),
         subscription:family_subscriptions(status),
         seat_placements!seat_placements_seat_fkey(group_id, started_at, ended_at)
@@ -1401,7 +1408,9 @@ function buildMyWaitlistQuery(
     .order("id", { ascending: true });
 }
 
-type RawMyWaitlistRow = QueryData<ReturnType<typeof buildMyWaitlistQuery>>[number];
+type RawMyWaitlistRow = QueryData<
+  ReturnType<typeof buildMyWaitlistQuery>
+>[number];
 
 /**
  * Whether an enrollment has a card on My SOG: while its current seat holds its
@@ -1427,7 +1436,7 @@ function toMyEnrollmentRow(
   const held = seatAnswer(seat.is_held);
   const placement = lastPlacementOf(seat.seat_placements);
   // On a held seat its last placement places it now while that placement is
-  // open or runs to the seat's own end, as a trial's booked session does; one
+  // open or runs to the seat's own end, as a dated seat's day does; one
   // that ends before the seat does was a regroup's out of every group. Both
   // ends are the database's instants, so no clock here decides it.
   const placedNow =
@@ -1461,14 +1470,17 @@ function toMyEnrollmentRow(
     // Parsed here rather than carried as text, so every consumer works in
     // instants and none of them re-parses the same string per render tick.
     seatStartedAt: new Date(seat.started_at),
+    sessionDate: seat.session_date,
     placedAt: placedNow === null ? null : new Date(placedNow.started_at),
-    endedAt:
-      !held && seat.ended_at !== null ? new Date(seat.ended_at) : null,
-    slots: mapScheduleSlots(requireScheduleSlots(product.schedule_slots), (s) => ({
-      weekday: s.weekday,
-      startTime: s.start_time,
-      durationMinutes: s.duration_minutes,
-    })),
+    endedAt: !held && seat.ended_at !== null ? new Date(seat.ended_at) : null,
+    slots: mapScheduleSlots(
+      requireScheduleSlots(product.schedule_slots),
+      (s) => ({
+        weekday: s.weekday,
+        startTime: s.start_time,
+        durationMinutes: s.duration_minutes,
+      }),
+    ),
     ...signals,
   };
 }
@@ -1511,11 +1523,14 @@ function toMyWaitlistRow(
       voiceRoom: productVoiceRoom(product, product.product_translations),
       translations: product.product_translations,
     },
-    slots: mapScheduleSlots(requireScheduleSlots(product.schedule_slots), (s) => ({
-      weekday: s.weekday,
-      startTime: s.start_time,
-      durationMinutes: s.duration_minutes,
-    })),
+    slots: mapScheduleSlots(
+      requireScheduleSlots(product.schedule_slots),
+      (s) => ({
+        weekday: s.weekday,
+        startTime: s.start_time,
+        durationMinutes: s.duration_minutes,
+      }),
+    ),
     position,
     seatOfferSentAt: row.seat_offer_sent_at,
     seatOfferDeadline: row.seat_offer_deadline,

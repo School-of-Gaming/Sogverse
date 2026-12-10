@@ -59,7 +59,7 @@ vi.mock("@/services/products/products.queries", () => ({
 
 // Not a trial: the per-session bookings are never read here.
 vi.mock("@/services/groups/groups.queries", () => ({
-  useTrialSessionSeatCounts: () => ({ data: undefined, isPending: true }),
+  useSessionSeatCounts: () => ({ data: undefined, isPending: true }),
 }));
 
 vi.mock("@/components/admin/products/groups/groups-panel", () => ({
