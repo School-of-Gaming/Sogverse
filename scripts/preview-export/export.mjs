@@ -5,28 +5,31 @@
  * viewport at the device's size, scrolled so the section that matters is in
  * view, with the menu or sheet open when that is the point.
  *
- * The owner's words for why the tool exists: *"It works well if I need to see a
- * lot of versions of a page with a given account and it would be too many steps
- * to do it manually. It's not only for checking copy but also a UI layout."*
- * And for what to look at: one screenshot per image, sent one at a time; never
- * a sheet that tiles captures, never a full-page capture. The Slack sheet the
- * tool used to make by default is still here, but only on request
- * (`--composite`).
+ * **A primitive for Claude, not an end-to-end suite.** In the owner's words:
+ * *"It's a tool for Claude to use as a reasoning agent. It was not meant to be
+ * fully automated, it's not an e2e tool. The tool does what it's told. Claude
+ * runs the tool and uses its judgement on what's safe."* So it carries no
+ * knowledge of the app's UI beyond the sign-in and the consent banner: the
+ * *list of pages is the input*, written per request as a `.json` pages file
+ * from today's code, and the tool walks it and shoots each entry. A step clicks
+ * or presses what it names; whether that is safe is the caller's call.
  *
- * So the tool is generic and the *list of pages is the input*: a *preset* names
- * the surfaces, and the tool walks them and shoots each one. A review is a
- * preset under `presets/`, not a script.
+ * The default capture is what the device shows; `capture: "page"` is there for
+ * when the whole page is wanted. One screenshot per image, sent one at a time;
+ * the Slack sheet that tiles captures is only built on request (`--composite`).
  *
- *   node scripts/preview-export/export.mjs --preset product-pages
- *   node scripts/preview-export/export.mjs --preset product-pages --locales en,fi --viewports mobile
+ *   node scripts/preview-export/export.mjs --pages <scratchpad>/pages.json --base http://localhost:3031
+ *   node scripts/preview-export/export.mjs --pages pages.json --locales en,fi --viewports mobile
+ *   node scripts/preview-export/export.mjs --pages pages.json --before-after http://localhost:3005 http://localhost:3021
  *   node scripts/preview-export/export.mjs --preset public-pages --base https://sog.gg --composite
- *   node scripts/preview-export/export.mjs --preset product-pages --before-after http://localhost:3005 http://localhost:3021
- *   node scripts/preview-export/export.mjs --pages ./my-pages.mjs --only family--sessions
  *   node scripts/preview-export/export.mjs --selftest       # no app, no login
+ *
+ * A run names its pages with `--pages <file>` (`.json`, or a module) or
+ * `--preset <name>` (a module under `presets/`); one with neither is refused.
  *
  * ## What a run writes
  *
- * Everything lands in `scripts/output/preview-export/<preset>-<date>/`:
+ * Everything lands in `scripts/output/preview-export/<pages file>-<date>/`:
  *
  *   - `NN-<slug>--<locale>--<viewport>.png` per capture: the screen under a
  *     caption strip that carries its one-line caption — "Upcoming sessions · fi
@@ -47,18 +50,18 @@
  *     the caption and labelling the halves "Before" (a) and "After" (b); the
  *     bare halves are kept in `raw/`.
  *
- * ## What a preset looks like
+ * ## What a pages file looks like
  *
- * A module whose default export is
+ * A `.json` file holding, or a module whose default export is,
  *
- *   { title, description, signedOut?, viewer?, locales?, groups: [ { label, entries: [entry, …] } ] }
+ *   { title?, description?, signedOut?, viewer?, locales?, groups: [ { label, entries: [entry, …] } ] }
  *
- * and an entry is
+ * (`title` defaults to the file's base name) and an entry is
  *
  *   {
  *     slug,                      // unique; names the PNG
  *     label?,                    // the caption's first part (default: slug)
- *     route,                     // "/parent" or (locale) => "/…";
+ *     route,                     // "/parent", or in a module (locale) => "/…";
  *                                //   the /{locale}/ prefix is added for you
  *     capture?,                  // "viewport" (default) | "page" (the whole document)
  *     waitFor?,                  // a CSS selector to wait for, leniently, before anything else
@@ -71,7 +74,7 @@
  *     focus?,                    // a target scrolled to just under the pinned header
  *   }
  *
- * A preset may set `viewer` and `locales` once for every entry naming none.
+ * The file may set `viewer` and `locales` once for every entry naming none.
  * `viewports` and `locales` narrow the run's own lists and never widen them:
  * an entry is shot in the run's locales that it also names, in the run's
  * order, so `--locales fi` with an entry naming `["en"]` shoots that entry not
@@ -82,9 +85,10 @@
  *
  * A **target** is one of `{ selector: "css" }`, `{ text: T }` (exact text) or
  * `{ role: "button", name?: T }` (role and exact accessible name), where `T`
- * is a string, a function `(locale) => string`, or `{ message: "ns.key.path" }`
- * read from `messages/<locale>/<ns>.json` — so a target written once finds the
- * same control in every locale. Every target is checked for shape and every
+ * is a string, `{ message: "ns.key.path" }` read from
+ * `messages/<locale>/<ns>.json` — so a target written once finds the same
+ * control in every locale — or, in a module, a function `(locale) => string`.
+ * Every target is checked for shape and every
  * message read before a browser starts; at run time a target must match
  * exactly one visible element, and none or several fails the shot by name.
  * Content inside an `inert` subtree is not visible: a closed sheet stays
@@ -92,33 +96,15 @@
  *
  * **Steps** run in order once the page is ready (after `waitFor` and the
  * banner): `{ click: target }`, `{ press: "Escape", on?: target }` (`on` is
- * focused first) and `{ waitFor: target, state?: "visible" | "hidden" }`. After
- * the last one the tool waits for the document's animations to finish, so a
- * sheet is photographed fully in. **`focus`** then scrolls its target into
- * view with its top just below whatever is pinned to the top of the viewport —
- * the header stays in the picture, as it does on the device.
+ * focused first; the key is any Playwright accepts) and
+ * `{ waitFor: target, state?: "visible" | "hidden" }`. A step does what it
+ * says, unjudged: which clicks are safe on which server is the caller's call.
+ * After the last one the tool waits for the document's animations to finish,
+ * so a sheet is photographed fully in. **`focus`** then scrolls its target
+ * into view with its top just below whatever is pinned to the top of the
+ * viewport — the header stays in the picture, as it does on the device.
  *
- * ## The write guard — steps never change data
- *
- * **A screenshot run runs signed in as real accounts against a real database,
- * so it must never change data.** Every click is judged on the element it
- * actually lands on — whatever is under the middle of the target's box, where
- * the click then goes, and a label's control for a label: one whose semantics
- * submit a form (a submit button, a button with no type inside a form, an image
- * input, a `formaction`), that sets a state (a checkbox, radio, switch or
- * option), or whose name carries a committing or destructive verb in any
- * review language (save, delete, pay, cancel, …; `lib.mjs` holds the list), is
- * refused. Enter or Space is judged the same way on the focused element, and
- * refused anywhere inside a form; an arrow, Home, End or Page key is refused
- * on a control whose value it steps; Escape and Tab pass; any other key is
- * refused when the plan is read. The refusal names the entry, the step, the
- * element and the rule that matched. A step may carry `allowWrite: true`,
- * which licenses exactly that one click or key — for the rare shot of a
- * post-submit state — and the run refuses it before a browser starts unless
- * the write is disposable: signed in on a local stack, or signed out against
- * a loopback server.
- *
- * ## Signed in or signed out — the preset decides
+ * ## Signed in or signed out — the pages file decides
  *
  * **Signed in** is the default. `/preview/*` and every dashboard are gated, so
  * each entry is shot as its viewer — the admin unless it names another. Which
@@ -138,10 +124,10 @@
  * each server is asked, signed in to and kept apart on its own, because each
  * checkout's server can run against a database of its own.
  *
- * **Signed out** is a property of the preset, `signedOut: true`, never a flag:
- * the public pages are only worth photographing as a visitor sees them — a
- * signed-in reader of `/` is sent to their dashboard, and the consent banner a
- * newcomer meets never appears for anyone who has answered it — so a preset
+ * **Signed out** is a property of the pages file, `signedOut: true`, never a
+ * flag: the public pages are only worth photographing as a visitor sees them —
+ * a signed-in reader of `/` is sent to their dashboard, and the consent banner
+ * a newcomer meets never appears for anyone who has answered it — so a list
  * about them is signed out by what it is, not by what its caller remembers. A
  * signed-out run never loads `.env.local`, never reads the credentials and
  * never visits the login form. **Every shot gets a fresh browser context**, the
@@ -162,7 +148,7 @@
  *
  * **A signed-in run only ever points a browser at loopback, and there is no
  * override flag — because it types a real password into whatever `--base`
- * names.** A signed-out run types nothing, so it accepts any `http` or `https`
+ * names.** It guards the password, not the data: steps are not judged. A signed-out run types nothing, so it accepts any `http` or `https`
  * origin: production, a Vercel preview deployment, a local server. Both
  * servers of `--before-after` answer to exactly the same guard. The guard runs
  * before the browser starts and before the credentials are read, and the
@@ -199,17 +185,14 @@ import { outputDir } from "../lib/output.mjs";
 import {
   assertPinVerified,
   assertProbeLanding,
-  assertWritesDisposable,
   captionOf,
   captureOf,
-  classifyWrite,
   credentialsFor,
   describeTarget,
   focusOf,
   isLoopbackHost,
   localesOf,
   pickGamer,
-  pressKind,
   resolveBase,
   resolveStack,
   resolveTarget,
@@ -390,32 +373,60 @@ function bannerStringsFor(locale) {
 // The preset
 // ---------------------------------------------------------------------------
 
-// A `--pages` file names the run by its own file name, so its output folder is
-// not filed under the default preset's.
-const PRESET_NAME = arg("pages")
-  ? path.basename(arg("pages"), path.extname(arg("pages")))
-  : arg("preset", SELFTEST ? "selftest" : "topic-copy");
+/**
+ * The file the run's pages come from: `--pages <path>` (a `.json` file, or a
+ * module), or `--preset <name>` for a module committed under `presets/`. There
+ * is no default list — a run says what it photographs.
+ */
+function pagesFile() {
+  const pages = arg("pages");
+  const preset = arg("preset");
+  if (pages && preset) fail("Pass --pages <file> or --preset <name>, not both.");
+  if (pages) return path.resolve(process.cwd(), pages);
+  if (preset) return path.join(TOOL_DIR, "presets", `${preset}.mjs`);
+  if (SELFTEST) return null;
+  return fail(
+    "Name what to photograph: --pages <file> (a .json or .mjs list of pages,\n" +
+      "  anywhere on disk) or --preset <name> (a module under scripts/preview-export/presets/).",
+  );
+}
 
-async function loadPreset() {
-  // `--pages` is the escape hatch for a one-off list nobody wants to commit;
-  // `--preset` is the committed, named form. Both land on the same shape.
-  const pagesFlag = arg("pages");
-  const file = pagesFlag
-    ? path.resolve(process.cwd(), pagesFlag)
-    : path.join(TOOL_DIR, "presets", `${PRESET_NAME}.mjs`);
+const PAGES_FILE = pagesFile();
+
+// The run is named by its file, so its output folder says which list it shot.
+const PRESET_NAME = PAGES_FILE
+  ? path.basename(PAGES_FILE, path.extname(PAGES_FILE))
+  : "selftest";
+
+/**
+ * A pages file as a preset. A `.json` file is read as data, so it needs no
+ * module resolution and can live anywhere — a session's scratchpad included;
+ * anything else is imported as a module whose default export is the preset.
+ * Both land on the same shape. `title` is optional and defaults to the file's
+ * base name.
+ */
+async function loadPreset(file) {
   if (!existsSync(file)) {
     fail(
-      `No preset at ${file}.\n` +
-        `  Pass --preset <name> for a module under scripts/preview-export/presets/,\n` +
-        `  or --pages <path> for one of your own.`,
+      `No pages file at ${file}.\n` +
+        `  Pass --pages <path> for a .json or .mjs list of your own,\n` +
+        `  or --preset <name> for a module under scripts/preview-export/presets/.`,
     );
   }
-  const mod = await import(pathToFileURL(file).href);
-  const preset = mod.default;
-  if (!preset?.groups) {
-    fail(`${file} has no default export with a \`groups\` array.`);
+  let preset;
+  if (path.extname(file).toLowerCase() === ".json") {
+    try {
+      preset = JSON.parse(readFileSync(file, "utf8"));
+    } catch (error) {
+      fail(`${file} is not valid JSON: ${error.message}`);
+    }
+  } else {
+    preset = (await import(pathToFileURL(file).href)).default;
   }
-  return preset;
+  if (!Array.isArray(preset?.groups)) {
+    fail(`${file} has no \`groups\` array: expected { title?, groups: [{ label, entries }] }.`);
+  }
+  return { ...preset, title: preset.title ?? path.basename(file, path.extname(file)) };
 }
 
 /**
@@ -864,63 +875,7 @@ async function whenHydrated(locator, what) {
     });
 }
 
-/**
- * What the write guard is shown of an element: the control a click on it
- * actually activates (a span's button or link, a label's checkbox), described
- * plainly. Runs in the page, so it is self-contained.
- */
-function describeActivated(node) {
-  const closest =
-    node.closest(
-      'button, a[href], input, select, option, textarea, summary, label, [role="button"], [role="link"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="tab"], [role="option"], [role="checkbox"], [role="radio"], [role="switch"], [role="combobox"]',
-    ) ?? node;
-  // A click on a label is a click on its control.
-  const el = closest.tagName === "LABEL" && closest.control ? closest.control : closest;
-  const labelledBy = el.getAttribute("aria-labelledby");
-  const fromLabelledBy = labelledBy
-    ? labelledBy
-        .split(/\s+/)
-        .map((id) => document.getElementById(id)?.textContent ?? "")
-        .join(" ")
-    : "";
-  const tag = el.tagName.toLowerCase();
-  // A button-like input is named by its value; a field by its labels, never by
-  // what has been typed into it.
-  const buttonLike =
-    tag === "input" && ["submit", "button", "reset", "image"].includes(el.type);
-  const fromLabels = Array.from(el.labels ?? [])
-    .map((label) => label.textContent ?? "")
-    .join(" ");
-  const name =
-    el.getAttribute("aria-label") ||
-    fromLabelledBy ||
-    (buttonLike ? el.value : fromLabels) ||
-    el.getAttribute("title") ||
-    "";
-  return {
-    tag,
-    type: el.getAttribute("type") ?? "",
-    role: el.getAttribute("role") ?? "",
-    hasTypeAttr: el.hasAttribute("type"),
-    inForm: Boolean(el.form ?? el.closest("form")),
-    hasFormAction: el.hasAttribute("formaction"),
-    name: name.trim(),
-    text: (el.innerText ?? el.textContent ?? "").trim().slice(0, 120),
-  };
-}
-
-function refusal(shot, index, element, write) {
-  const name = element.name || element.text || `<${element.tag}>`;
-  return new Error(
-    `"${shot.slug}" step ${index + 1}: refused "${name}" — ${write.reason} ` +
-      `(rule: ${write.rule}). A screenshot run never changes data; a step that ` +
-      `really needs the post-submit state says allowWrite: true, which runs only ` +
-      `where the write is disposable — signed in on a local stack, or signed out ` +
-      `against loopback.`,
-  );
-}
-
-/** An entry's steps, in order, each judged by the write guard before it acts. */
+/** An entry's steps, in order, each doing what it says. */
 async function runSteps(page, shot) {
   for (const [i, step] of shot.steps.entries()) {
     const what = `step ${i + 1}`;
@@ -932,42 +887,13 @@ async function runSteps(page, shot) {
     if (step.kind === "click") {
       const target = await resolveOne(page, step.target, what);
       await whenHydrated(target, what);
-      // A click lands on the middle of the target's box, and on a container
-      // that point may be a submit button inside it — so the guard judges the
-      // element at that point, and the click goes to that same point. The trial
-      // scrolls the target into view and waits for it to hold still first.
-      await target.click({ trial: true });
-      const box = await target.boundingBox();
-      if (!box) throw new Error(`${what}: ${describeTarget(step.target)} has no box to click`);
-      const position = { x: box.width / 2, y: box.height / 2 };
-      const hit = await page.evaluateHandle(
-        ([x, y]) => document.elementFromPoint(x, y),
-        [box.x + position.x, box.y + position.y],
-      );
-      const landed = hit.asElement();
-      if (!landed) {
-        throw new Error(`${what}: nothing is under the middle of ${describeTarget(step.target)}`);
-      }
-      const element = await landed.evaluate(describeActivated);
-      const write = classifyWrite(element, "click");
-      if (write && !step.allowWrite) throw refusal(shot, i, element, write);
-      await target.click({ position });
+      await target.click();
       continue;
     }
     if (step.on) {
       const target = await resolveOne(page, step.on, what);
       await whenHydrated(target, what);
       await target.focus();
-    }
-    // Which keys may be pressed at all was settled when the plan was read; an
-    // activating key is judged like a click on the focused element, and an
-    // arrow on whether it steps that element's value.
-    const kind = pressKind(step.key);
-    if (kind === "activating" || kind === "arrow") {
-      const focused = await page.evaluateHandle(() => document.activeElement ?? document.body);
-      const element = await focused.evaluate(describeActivated);
-      const write = classifyWrite(element, kind === "activating" ? "key" : "arrow");
-      if (write && !step.allowWrite) throw refusal(shot, i, element, write);
     }
     await page.keyboard.press(step.key);
   }
@@ -1970,20 +1896,6 @@ async function run({ preset, presetName, origins, locales, viewports, only, comp
     }
   }
 
-  // An `allowWrite` step writes for real, so it runs only where the write is
-  // disposable — on each server of a before/after, judged on its own.
-  for (const side of sides) {
-    guarded(() => {
-      try {
-        assertWritesDisposable(planned, { signedOut, origin: side.origin, stack: side.stack });
-      } catch (error) {
-        throw side.label
-          ? new Error(`--before-after's ${side.label.toLowerCase()} server: ${error.message}`)
-          : error;
-      }
-    });
-  }
-
   mkdirSync(path.join(out, "raw"), { recursive: true });
 
   const signedAs = (side) =>
@@ -2156,9 +2068,9 @@ async function run({ preset, presetName, origins, locales, viewports, only, comp
 /**
  * A stand-in for the app, served from 127.0.0.1: a sticky header, a section
  * far down the page whose heading comes from the real message catalogue, a
- * button that opens a sheet sliding in from below, a form, a delete button, and
- * the consent banner a signed-out run must answer. `variant` is the only
- * difference between the before and the after server.
+ * button that opens a sheet sliding in from below, a form, and the consent
+ * banner a signed-out run must answer. `variant` is the only difference
+ * between the before and the after server.
  */
 function standInPage(locale, variant) {
   const { heading, rejectAll } = bannerStringsFor(locale);
@@ -2181,15 +2093,8 @@ function standInPage(locale, variant) {
 <main>
   <h1>${locale} placeholder page</h1>
   <button type="button" id="open">Open sheet</button>
-  <button type="button" id="delete">Delete thing</button>
   <form id="form"><input name="q" value="x"> <button>Go</button></form>
   <p id="sent" hidden>Form sent</p>
-  <p><input type="checkbox" id="photos" aria-label="Show photos"></p>
-  <p id="photos-shown" hidden>Photos shown</p>
-  <p><label id="wrap">Newsletter <input type="checkbox" id="newsletter"></label></p>
-  <div id="panel" style="display: inline-block; padding: 20px 40px; border: 1px solid">
-    <form id="panel-form"><button>Next</button></form>
-  </div>
   ${filler(40)}
   <section id="target"><h2>${esc(sessions)}</h2>${filler(4)}</section>
   ${filler(40)}
@@ -2216,14 +2121,9 @@ function standInPage(locale, variant) {
     // settle after the last step has to wait out.
     sheet.animate([{ transform: "translateY(120vh)" }, { transform: "none" }], { duration: 700, easing: "ease-out" });
   }, 400);
-  document.getElementById("delete").onclick = () => { document.title = "deleted"; };
   document.getElementById("form").onsubmit = (event) => {
     event.preventDefault();
     document.getElementById("sent").hidden = false;
-  };
-  document.getElementById("panel-form").onsubmit = (event) => event.preventDefault();
-  document.getElementById("photos").onchange = (event) => {
-    document.getElementById("photos-shown").hidden = !event.target.checked;
   };
 </script></body></html>`;
 }
@@ -2241,8 +2141,12 @@ function serveStandIn(variant) {
   });
 }
 
-const SELFTEST_PRESET = {
-  title: "Preview export — self-test",
+/**
+ * The self-test's pages, written to disk as a `.json` pages file and loaded
+ * back through the same loader `--pages` uses, so it holds only what JSON can:
+ * no function, and no `title`, which the loader takes from the file's name.
+ */
+const SELFTEST_PAGES = {
   signedOut: true,
   groups: [
     {
@@ -2257,7 +2161,7 @@ const SELFTEST_PRESET = {
       ],
     },
     {
-      label: "Steps and the write guard",
+      label: "Steps",
       entries: [
         {
           slug: "sheet",
@@ -2270,105 +2174,57 @@ const SELFTEST_PRESET = {
           ],
         },
         {
-          slug: "submit-allowed",
-          label: "Form sent",
+          // A step does what it is told: a click on a submit button submits.
+          slug: "submit-click",
+          label: "Form sent by a click",
           route: "/form",
           locales: ["en"],
           viewports: ["desktop"],
           steps: [
-            { click: { role: "button", name: "Go" }, allowWrite: true },
-            // A function, so the self-test resolves that form of text too.
-            { waitFor: { text: () => "Form sent" } },
+            { click: { role: "button", name: "Go" } },
+            { waitFor: { text: "Form sent" } },
           ],
         },
         {
-          slug: "submit-refused",
-          route: "/form",
-          locales: ["en"],
-          viewports: ["desktop"],
-          steps: [{ click: { role: "button", name: "Go" } }],
-        },
-        {
-          slug: "delete-refused",
-          route: "/form",
-          locales: ["en"],
-          viewports: ["desktop"],
-          steps: [{ click: { text: "Delete thing" } }],
-        },
-        {
-          slug: "enter-refused",
-          route: "/form",
-          locales: ["en"],
-          viewports: ["desktop"],
-          steps: [{ press: "Enter", on: { selector: "#form input" } }],
-        },
-        {
-          slug: "numpad-enter-refused",
-          route: "/form",
-          locales: ["en"],
-          viewports: ["desktop"],
-          steps: [{ press: "NumpadEnter", on: { selector: "#form input" } }],
-        },
-        {
-          slug: "checkbox-refused",
-          route: "/form",
-          locales: ["en"],
-          viewports: ["desktop"],
-          steps: [{ click: { role: "checkbox", name: "Show photos" } }],
-        },
-        {
-          slug: "label-refused",
-          route: "/form",
-          locales: ["en"],
-          viewports: ["desktop"],
-          steps: [{ click: { selector: "#wrap" } }],
-        },
-        {
-          // The container is judged by what is under its middle: the form's
-          // submit button.
-          slug: "container-refused",
-          route: "/form",
-          locales: ["en"],
-          viewports: ["desktop"],
-          steps: [{ click: { selector: "#panel" } }],
-        },
-        {
-          slug: "checkbox-allowed",
-          label: "Photos shown",
+          slug: "submit-key",
+          label: "Form sent by Enter",
           route: "/form",
           locales: ["en"],
           viewports: ["desktop"],
           steps: [
-            { click: { role: "checkbox", name: "Show photos" }, allowWrite: true },
-            { waitFor: { text: "Photos shown" } },
+            { press: "Enter", on: { selector: "#form input" } },
+            { waitFor: { text: "Form sent" } },
           ],
+        },
+        {
+          // Every button on the page: a target matching several fails the
+          // shot at once, and leaves the page as it stood.
+          slug: "ambiguous",
+          route: "/form",
+          locales: ["en"],
+          viewports: ["desktop"],
+          steps: [{ click: { role: "button" } }],
         },
       ],
     },
   ],
 };
 
-/** The shots the self-test expects the write guard to refuse, and by which rule. */
-const EXPECTED_REFUSALS = {
-  "submit-refused": /rule: submit/,
-  "delete-refused": /rule: word/,
-  "enter-refused": /rule: form-key/,
-  "numpad-enter-refused": /rule: form-key/,
-  "checkbox-refused": /rule: toggle/,
-  "label-refused": /rule: toggle/,
-  "container-refused": /rule: submit/,
+/** The shots the self-test expects to fail, and why. */
+const EXPECTED_FAILURES = {
+  ambiguous: /step 1: role button matched \d+ visible elements, not one/,
 };
 
 /**
  * The real run, end to end, on stand-in pages — no app and no login.
  *
- * It exercises what a run does that a unit test cannot: focus landing under a
- * measured sticky header, a sheet photographed after its animation, per-entry
- * locales narrowing the run, the write guard refusing at run time and letting
- * an `allowWrite` step through, the output layout with and without
- * `--composite`, and a before/after join. It drives the same `run()` a preset
- * does, signed out, so it needs no credentials; the signed-in path is the one
- * part it cannot reach.
+ * It exercises what a run does that a unit test cannot: a `.json` pages file
+ * loaded from disk, focus landing under a measured sticky header, a sheet
+ * photographed after its animation, per-entry locales narrowing the run, steps
+ * that click and press what they are told, a failed step leaving its picture,
+ * the output layout with and without `--composite`, and a before/after join.
+ * It drives the same `run()` a real run does, signed out, so it needs no
+ * credentials; the signed-in path is the one part it cannot reach.
  */
 async function selftest(dir) {
   // Only what the self-test itself writes: `--out` may name a folder holding
@@ -2381,20 +2237,23 @@ async function selftest(dir) {
     if (!ok) problems.push(message);
   };
 
-  // A key that types or fires a shortcut is refused when the plan is read, so
-  // it never reaches a run: asked of the parser directly.
-  try {
-    stepsOf({ slug: "key-refused", steps: [{ press: "a", on: { selector: "#form input" } }] });
-    check(false, 'press "a" was not refused when the plan was read');
-  } catch (error) {
-    check(/needs allowWrite: true/.test(error.message), `press "a" was refused for the wrong reason: ${error.message}`);
-  }
+  // The pages go through the `--pages` loader as a `.json` file.
+  mkdirSync(dir, { recursive: true });
+  const pagesJson = path.join(dir, "selftest-pages.json");
+  writeFileSync(pagesJson, JSON.stringify(SELFTEST_PAGES, null, 2));
+  const preset = await loadPreset(pagesJson);
+  check(preset.title === "selftest-pages", `the JSON pages file's title is "${preset.title}", expected its base name`);
+  check(
+    JSON.stringify(preset.groups) === JSON.stringify(SELFTEST_PAGES.groups),
+    "the JSON pages file's groups did not load as written",
+  );
+
   const before = await serveStandIn("before");
   const after = await serveStandIn("after");
   const locales = ["en", "fi"];
   try {
     const main = await run({
-      preset: SELFTEST_PRESET,
+      preset,
       presetName: "selftest",
       origins: [before.origin],
       locales,
@@ -2440,18 +2299,17 @@ async function selftest(dir) {
       );
     }
 
-    // The write guard: each refusal by its rule, and the allowed writes run —
-    // signed out against loopback, where a write is disposable.
-    for (const slug of ["submit-allowed", "checkbox-allowed"]) {
-      const [allowed] = bySlug(slug);
-      check(allowed?.state === "ok", `the allowWrite step of ${slug} failed: ${allowed?.error}`);
-    }
-    for (const [slug, rule] of Object.entries(EXPECTED_REFUSALS)) {
+    // Steps do what they are told: the submit button and Enter both submit.
+    for (const slug of ["submit-click", "submit-key"]) {
       const [r] = bySlug(slug);
-      check(r?.state === "failed" && rule.test(r.error), `${slug} was not refused by ${rule}: ${r?.state} ${r?.error ?? ""}`);
+      check(r?.state === "ok", `${slug} failed: ${r?.error}`);
+    }
+    for (const [slug, reason] of Object.entries(EXPECTED_FAILURES)) {
+      const [r] = bySlug(slug);
+      check(r?.state === "failed" && reason.test(r.error), `${slug} did not fail by ${reason}: ${r?.state} ${r?.error ?? ""}`);
     }
     const unexpected = main.results.filter(
-      (r) => r.state === "failed" && !Object.hasOwn(EXPECTED_REFUSALS, r.slug),
+      (r) => r.state === "failed" && !Object.hasOwn(EXPECTED_FAILURES, r.slug),
     );
     check(unexpected.length === 0, `unexpected failures: ${unexpected.map((r) => `${r.file} ${r.error}`).join("; ")}`);
 
@@ -2528,7 +2386,7 @@ async function selftest(dir) {
 
     // Before/after: every capture on both servers, joined under one strip.
     const ba = await run({
-      preset: SELFTEST_PRESET,
+      preset,
       presetName: "selftest",
       origins: [before.origin, after.origin],
       locales: ["en"],
@@ -2605,7 +2463,7 @@ const mode = guarded(() =>
 
 // The preset first, because it decides whether the run signs in — and so
 // which guard each server answers to, and whether the credentials are read.
-const preset = await loadPreset();
+const preset = await loadPreset(PAGES_FILE);
 const outcome = await run({
   preset,
   presetName: PRESET_NAME,

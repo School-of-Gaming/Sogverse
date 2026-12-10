@@ -1,41 +1,39 @@
 # scripts/preview-export
 
-> "It works well if I need to see a lot of versions of a page with a given
-> account and it would be too many steps to do it manually. It's not only for
-> checking copy but also a UI layout."
+> "It's a tool for Claude to use as a reasoning agent. It was not meant to be
+> fully automated, it's not an e2e tool. The tool does what it's told. Claude
+> runs the tool and uses its judgement on what's safe."
 
-Walk a list of pages across locales and widths — each signed in as the viewer it
-names (admin, parent, gamer or gedu), or signed out as a first-time visitor — and
-photograph each one **the way the device shows it**: the viewport at that
-device's size, scrolled so the section that matters is in view, with the menu or
-sheet open when that is the point. **One PNG per capture.** The list of pages is
-the input — a *preset* — so a second review is a second preset, not a second
-script.
+Photograph a list of pages across locales and widths — each signed in as the
+viewer it names (admin, parent, gamer or gedu), or signed out as a first-time
+visitor — **the way the device shows it**: the viewport at that device's size,
+scrolled so the section that matters is in view, with the menu or sheet open
+when that is the point. **One PNG per capture.**
 
-What the owner looks at is one screenshot per image, sent one at a time: never a
-sheet that tiles captures, never a full-page capture. The Slack sheet the tool
-used to build by default (one tall JPEG per group) is still here, behind
-`--composite`, for when a review is posted to Slack.
+It is a primitive. The list of pages is the input, written per request as a
+`.json` pages file against today's code, so the tool knows nothing of the app's
+UI beyond signing in and closing the cookie banner: a tool that encoded more
+would break whenever the UI changed. How Claude uses it is the
+`page-screenshots` skill.
 
 ## Running it
 
 ```bash
-node scripts/preview-export/export.mjs --preset product-pages --base http://localhost:3021
-node scripts/preview-export/export.mjs --preset product-pages --locales en,fi --viewports mobile
-node scripts/preview-export/export.mjs --preset product-pages --before-after http://localhost:3005 http://localhost:3021
+node scripts/preview-export/export.mjs --pages <scratchpad>/pages.json --base http://localhost:3031
+node scripts/preview-export/export.mjs --pages pages.json --locales en,fi --viewports mobile
+node scripts/preview-export/export.mjs --pages pages.json --before-after http://localhost:3005 http://localhost:3021
 node scripts/preview-export/export.mjs --preset public-pages --base https://sog.gg --composite
-node scripts/preview-export/export.mjs --pages ./my-pages.mjs --only family--sessions
 node scripts/preview-export/export.mjs --selftest   # no app, no login
 ```
 
 | Flag | |
 |---|---|
-| `--preset <name>` | A module under `presets/`. Default `topic-copy`. |
-| `--pages <path>` | A module of the same shape, for a list nobody wants to commit. |
-| `--base <url>` | Default `http://localhost:3005`. Loopback only when the preset signs in — see the guard. |
+| `--pages <path>` | A pages file: `.json`, or a module whose default export has the same shape. Any path — a relative one resolves from the working directory, and a `.json` file needs no module resolution, so it can live outside the repo. |
+| `--preset <name>` | A module under `presets/`. A run names `--pages` or `--preset`, never both; one with neither is refused. |
+| `--base <url>` | Default `http://localhost:3005`. Loopback only when the run signs in — see the guard. |
 | `--before-after <a> <b>` | Shoot every capture on server `a` (before) and server `b` (after) and join each pair. Not with `--base` or `--composite`. |
 | `--composite` | Also build the Slack sheets, one JPEG per group. |
-| `--out <dir>` | Default `scripts/output/preview-export/<preset>-<date>/`. |
+| `--out <dir>` | Default `scripts/output/preview-export/<pages file>-<date>/`. |
 | `--locales` | Default `en,fi,sv,fr`; a code with no catalogue under `messages/` is refused. (Klingon, `tlh`, is our easter-egg locale, not one a review covers.) |
 | `--viewports` | `desktop` (1440×900), `mobile` (360×800, captioned "phone"), or both (the default). |
 | `--only <slug,…>` | Just these entries. |
@@ -60,6 +58,11 @@ rerun never overwrites pictures someone is reviewing:
   `Family product page — sessions · fi · phone`. It is the text in the strip.
 - `index.html` — the same captures in a column, for reading the run back. Its
   header says which server and whether the run was signed in or out.
+- `NN-…--failed.png` beside a capture whose step or `focus` failed: the viewport
+  as it stood at the failure, its strip carrying the caption and, on a second
+  line, the error's first sentence (capped at 160 characters). Its path is
+  printed under the ✗. The page at that moment — the wrong page, a sheet that
+  never opened, a filter hiding the row — is usually the whole diagnosis.
 - With `--composite` only: `NN-<group>.jpg`, one sheet per group, built from the
   bare screens in `raw/` — the sheet labels its pictures itself.
 - With `--before-after` only: each PNG is the pair joined side by side, its
@@ -77,144 +80,89 @@ lays the text out through sharp, so the wrap is measured rather than guessed.
 The summary printed at the end lists the files in order with their captions,
 then any capture that failed and why. The run exits non-zero if any failed.
 
-## Presets
+## The pages file
 
-| Preset | Signed | What it shoots |
-|---|---|---|
-| `product-pages` | in, local stack | A parent's family product page scrolled to its sessions feed (en, fi, both widths), and the admin product page with the participant picker open (en, desktop). |
-| `topic-copy` | in | Every topic's About card and "Before the first session" guide, on the admin preview scenes, as whole pages for a Slack sheet. |
-| `public-pages` | out | Home, About and the shop: per page, the first screen with the cookie banner up, the first screen after "Reject all", and the whole page for a Slack sheet. |
-
-## Writing a preset
-
-```js
-export default {
-  title, description,
-  signedOut,              // optional; true = a first-time visitor, never signed in
-  viewer,                 // optional; the viewer of every entry naming none
-  locales,                // optional; the locales of every entry naming none
-  groups: [{ label, entries: [{
-    slug,                 // unique; names the PNG
-    label,                // the caption's first part (default: the slug)
-    route,                // "/parent" or (locale) => "/…"
-                          //   the /{locale}/ prefix is added for you
-    capture,              // "viewport" (default) | "page" (the whole document)
-    waitFor,              // optional CSS selector, waited for leniently first
-    banner,               // signed out only: "rejected" (default) | "up"
-    viewer,               // signed in only: "admin" (default) | "parent" | "gedu"
-                          //   | "gamer" (the parent's first) | "gamer:<first name>"
-    viewports,            // optional, e.g. ["desktop"]; narrows --viewports
-    locales,              // optional, e.g. ["en"]; narrows --locales
-    steps,                // optional; see below
-    focus,                // optional target; see below
-  }] }],
-};
+```jsonc
+{
+  "title": "…",             // optional; defaults to the file's base name
+  "signedOut": true,        // optional; a first-time visitor, never signed in
+  "viewer": "parent",       // optional; the viewer of every entry naming none
+  "locales": ["en"],        // optional; the locales of every entry naming none
+  "groups": [{ "label": "…", "entries": [{
+    "slug": "…",            // unique; names the PNG
+    "label": "…",           // the caption's first part (default: the slug)
+    "route": "/parent",     // the internal path; the /{locale}/ prefix is added
+    "capture": "viewport",  // "viewport" (default: what the device shows) | "page" (the whole document)
+    "waitFor": "css",       // optional CSS selector, waited for leniently first
+    "banner": "rejected",   // signed out only: "rejected" (default) | "up"
+    "viewer": "admin",      // signed in only: "admin" (default) | "parent" | "gedu"
+                            //   | "gamer" (the parent's first) | "gamer:<first name>"
+    "viewports": ["desktop"], // optional; narrows --viewports
+    "locales": ["en"],      // optional; narrows --locales
+    "steps": [],            // optional; see below
+    "focus": {}             // optional target; see below
+  }] }]
+}
 ```
 
+A module (`--preset`, or `--pages` with a `.mjs`) exports the same object, and
+may also give a `route` or a target's text as a function `(locale) => string`.
+
 A route is the internal path. A public page's translated slug (`/fi/kauppa`) is
-reached by the proxy's own redirect from `/fi/shop`, so a preset never keeps a
-copy of the pathnames map. A page whose path needs a generated id (the rich
-seed's ids are all generated) is reached by starting on a page with a fixed path
-and clicking through to it — `product-pages` does this for both of its entries.
+reached by the proxy's own redirect from `/fi/shop`. A page whose path needs a
+generated id (the rich seed's ids are all generated) is reached by starting on a
+page with a fixed path and clicking through to it.
 
 **`viewports` and `locales` narrow the run's own lists; they never widen them.**
 An entry is shot in each of the run's locales (or widths) that it also names, in
-the run's order; one that names none takes the preset's `locales`, and failing
+the run's order; one that names none takes the file's `locales`, and failing
 that every locale of the run. So `--locales en,fi,sv,fr` with an entry naming
 `["en"]` shoots that entry in English only, and `--locales fi` shoots it not at
-all. This is how one run shoots family pages in four locales and both widths
-while the admin pages beside them stay in English at desktop width. An unknown
-code or width is refused before anything starts.
+all. An unknown code or width is refused before anything starts.
 
 ### Targets
 
 Steps and `focus` name elements with one grammar. A target is exactly one of:
 
-- `{ selector: "css" }`
-- `{ text: T }` — the element whose text is exactly `T`
-- `{ role: "button", name?: T }` — by ARIA role and exact accessible name
+- `{ "selector": "css" }` — handed to Playwright's `page.locator`
+- `{ "text": T }` — the element whose text is exactly `T`
+- `{ "role": "button", "name"?: T }` — by ARIA role and exact accessible name
 
-`T` is a string, a function `(locale) => string`, or
-`{ message: "namespace.key.path" }`, read from
+`T` is a string, or `{ "message": "namespace.key.path" }`, read from
 `messages/<locale>/<namespace>.json` — so a target written once finds the same
-control in every locale. A message that takes arguments has no one text and is
-refused; use a function. Every target is checked and every message read **before
-a browser starts**, and a malformed target or a missing key is refused naming the
-entry. At run time **a target must match exactly one visible element**: none, or
-several, fails the shot by name. The first of several would be a guess that
-photographs or clicks the wrong thing the day a page gains a second match.
-Anything inside an `inert` subtree does not count as visible: the app keeps a
-closed sheet mounted, inert and off-screen, and Playwright alone would call its
-title visible before the sheet had opened. A sheet has no `dialog` role, so wait
-for one by its title heading.
+control in every locale. A message that takes arguments or carries markup has
+no one text and is refused. Every target is checked and every message read
+**before a browser starts**, and a malformed target or a missing key is refused
+naming the entry. At run time **a target must match exactly one visible
+element**: none, or several, fails the shot by name, because the first of
+several is a guess that photographs or clicks the wrong thing the day a page
+gains a second match. Anything inside an `inert` subtree does not count as
+visible: the app keeps a closed sheet mounted, inert and off-screen, and
+Playwright alone would call its title visible before the sheet had opened. A
+sheet has no `dialog` role, so wait for one by its title heading.
 
 ### Steps
 
 Run in order once the page is ready — after `waitFor` and the cookie banner —
 and before `focus` and the capture:
 
-- `{ click: target, allowWrite?: true }`
-- `{ press: "Escape", on?: target, allowWrite?: true }` — a keyboard key; `on`
-  focuses that element first
-- `{ waitFor: target, state?: "visible" | "hidden" }` — `visible` by default
+- `{ "click": target }`
+- `{ "press": "Escape", "on"?: target }` — any key Playwright's
+  `keyboard.press` accepts; `on` focuses that element first
+- `{ "waitFor": target, "state"?: "visible" | "hidden" }` — `visible` by default
+
+**A step does what it says.** A click clicks and a key is pressed; nothing is
+judged on the way. Which clicks are safe on which server is the judgement of
+whoever writes the entry. A field a step's kind does not take is refused by
+name.
 
 A target is given 30 seconds to appear, because a click that navigates may be
-waiting on a cold dev-server compile. After the last step the tool waits for the
-document's animations to finish (`document.getAnimations()`, capped at five
-seconds), so a sheet is photographed fully slid in rather than halfway. CSS
-transitions are already suppressed in every shot; this catches motion driven
-from script.
-
-When a step or the `focus` fails, the viewport as it stood is saved beside the
-shot as `NN-…--failed.png` and its path printed under the ✗. Its strip carries
-the caption and, on a second line, why it failed: the error's first sentence,
-which names the step or the focus, capped at 160 characters. The page at the
-moment of failure (the wrong page, a sheet that never opened, a filter hiding
-the row) is usually the whole diagnosis.
-
-### The write guard: steps never change data
-
-**A screenshot run runs signed in as real accounts — the admin, a parent —
-against a real database, so it must never change data.** A step exists to open
-something so it can be seen, never to save it. So every click is judged on the
-element it actually lands on, at run time — whatever is under the middle of the
-target's box, which is where the click then goes, so a container whose middle is
-a submit button is judged as that button; a label is judged as its control — and
-refused when:
-
-- **its semantics submit** — a `<button type="submit">`, a `<button>` with no
-  `type` inside a form (which is a submit button), an `<input type="submit">` or
-  `type="image"`, or a button with a `formaction`;
-- **it sets a state** — a checkbox, a radio, a switch or an option (native or by
-  `role`, `menuitemcheckbox` and `menuitemradio` included), because the app
-  saves some of them the moment they change. Opening a combobox or a menu
-  trigger is not a state, and passes; or
-- **its name or text carries a committing or destructive verb** in English,
-  Finnish, Swedish or French — save, submit, confirm, send, pay, buy, order,
-  delete, remove, cancel, archive, publish, approve, accept, decline, reject,
-  refund, enrol, register, sign up, subscribe, switch, move, invite, reset,
-  sign out and their kin. The list is in `lib.mjs`, and it leans wide: a false
-  hit costs one `allowWrite`, a miss costs a write.
-
-A `press` key is one of three kinds:
-
-- **Enter or Space** (`NumpadEnter`, `\r` and `\n` are Enter too, under any
-  modifier) is refused inside a form, and elsewhere judged like a click on the
-  focused element;
-- **Escape, Tab, Shift+Tab, the arrows, Home, End, PageUp and PageDown** move
-  around and pass — except an arrow, Home, End or Page key on a select, a radio,
-  a slider or a number or date field, whose value it steps;
-- **any other key** can type into a field or fire a shortcut, and is refused
-  when the plan is read, before a browser starts.
-
-The refusal names the entry, the step, the element and the rule that matched.
-
-`allowWrite: true` on a step licenses exactly that one click or key and nothing
-else. It exists for the rare shot of a post-submit state, and the run enforces
-where: before a browser starts it is refused unless the write is disposable —
-signed in on a local stack (never staging), or signed out against a loopback
-server (never production or a preview deployment). Both servers of a
-`--before-after` are held to it, and the refusal names the entry and the step.
+waiting on a cold dev-server compile. A click waits for React to own its
+element, since a click before hydration lands on no handler. After the last step
+the tool waits for the document's animations to finish
+(`document.getAnimations()`, capped at five seconds), so a sheet is photographed
+fully slid in rather than halfway. CSS transitions are already suppressed in
+every shot; this catches motion driven from script.
 
 ### Focus
 
@@ -228,6 +176,15 @@ Lazy images now in view are waited for. `focus` is refused on a `"page"`
 capture, which has no viewport to scroll, and on a banner-up shot, which is the
 first screen.
 
+## Presets
+
+A committed module under `presets/` is for a set of pages someone keeps coming
+back to; a one-off request is a pages file.
+
+| Preset | Signed | What it shoots |
+|---|---|---|
+| `public-pages` | out | Home, About and the shop: per page, the first screen with the cookie banner up, the first screen after "Reject all", and the whole page for a Slack sheet. |
+
 ## Before and after
 
 `--before-after <a> <b>` shoots every planned capture on both servers — typically
@@ -235,22 +192,21 @@ first screen.
 under one strip: the caption across the top, then "Before" (`a`) and "After"
 (`b`) over their halves, each with its origin. The joined image is the two
 captures' widths together, and the strip plus the taller of the two high; the
-bare halves are kept in `raw/`. If either side fails, the
-pair fails, naming which side. It is the one case where two captures share an
-image.
+bare halves are kept in `raw/`. If either side fails, the pair fails, naming
+which side. It is the one case where two captures share an image.
 
 **Both servers answer to exactly the guard `--base` does**, and each is treated
 as its own server: its own stack detection, its own credentials, its own
 sign-ins. Two checkouts each run against their own local stack, so the before
 and the after can be different databases with different generated ids — which
-is another reason a preset reaches id-bearing pages by clicking rather than by
+is another reason an entry reaches id-bearing pages by clicking rather than by
 URL.
 
 ## Signed in and signed out
 
-**The preset decides, never a flag.** A page is only worth photographing the way
-its reader sees it, so a preset about the public pages is signed out by what it
-is rather than by what its caller remembers.
+**The pages file decides, never a flag.** A page is only worth photographing the
+way its reader sees it, so a list of public pages is signed out by what it is
+rather than by what its caller remembers.
 
 - **Signed in** (the default) — each entry is shot as its `viewer`. Each viewer
   signs in through the real login form once per server, and its session is
@@ -265,7 +221,7 @@ is rather than by what its caller remembers.
   fresh browser context speaking the shot's locale, and a shot whose context
   ends up holding a Supabase session cookie fails by name. Needed because a
   signed-in reader of `/` is redirected to their dashboard, and the cookie banner
-  never appears to anyone who has answered it. A signed-out preset names no
+  never appears to anyone who has answered it. A signed-out file names no
   viewer.
 
 ## Which accounts — a local stack or staging
@@ -326,7 +282,7 @@ lazily as a reader approaches them are painted rather than blank.
 
 ## The Slack sheet (`--composite`)
 
-One JPEG per group, in preset order: the group's name, then per entry a label
+One JPEG per group, in file order: the group's name, then per entry a label
 line, the phone captures four across, and beneath them the desktop captures two
 across the same span, on the app's own `--color-background`. It is the format
 for posting a review to Slack — and only that; to look at a screen, read the
@@ -336,7 +292,7 @@ PNGs.
 takes ten files per message. With `--composite`, more than ten groups is a
 refusal before anything starts, and a sheet over 10 MB drops through quality 85
 → 75 → 65 before failing by name rather than writing a file Slack rejects. That
-is what makes grouping a preset-level decision — one group is one sheet. A very
+is what makes grouping a pages-file decision — one group is one sheet. A very
 long whole-page capture stays one strip at its true proportions: measured on
 production (2026-09-25), the shop's sheet in four locales is 35,213 px tall and
 9.98 MB at quality 85. Without `--composite`, groups only order the run.
@@ -354,30 +310,31 @@ as a flag, an environment variable, or a suffix pattern. The function that hands
 out a credential checks the host again itself, and hands the seed's password only
 to a server on a local stack and staging's only to one on staging. Both servers
 of a `--before-after` run pass the same guard. These guards are pure functions
-in `lib.mjs`, unit-tested in `tests/unit/`.
+in `lib.mjs`, unit-tested in `tests/unit/`. They protect the password, not the
+data: what a step clicks is not judged.
 
 A signed-out run types nothing, so it takes any `http` or `https` origin:
 production, a Vercel preview deployment, a local server.
 
 ## The self-test
 
-`--selftest` serves a stand-in page from two servers on 127.0.0.1 (a sticky
-header, a section far down whose heading comes from the real catalogue, a sheet
-that slides in from script, two forms, a delete button, checkboxes, the cookie
-banner) and drives the real `run()` against them, signed out. It checks that
-focus lands just under the measured header in every locale and width, that the
-sheet is fully open in the capture, that per-entry `locales` narrowed one entry
-and not another, that the guard refused a submit button, a delete button, Enter
-and NumpadEnter in a form, a checkbox, a label wrapping one and a container whose
-middle is a submit button by their rules, and a stray key when the plan is read,
-while `allowWrite` steps went through, that every delivered PNG is its bare
-screen's exact pixels under a strip of the strip colour at least a line tall,
-that a failure picture's strip has its second line, that `index.json` is in
+`--selftest` writes its pages to a `.json` file and loads it through the
+`--pages` loader (checking that the title defaults to the file's name), then
+serves a stand-in page from two servers on 127.0.0.1 (a sticky header, a section
+far down whose heading comes from the real catalogue, a sheet that slides in
+from script, a form, the cookie banner) and drives the real `run()` against
+them, signed out. It checks that focus lands just under the measured header in
+every locale and width, that the sheet is fully open in the capture, that
+per-entry `locales` narrowed one entry and not another, that a click on the
+submit button and Enter in the form both submit it, that a target matching
+several elements fails its shot and leaves a failure picture whose strip has its
+second line, that every delivered PNG is its bare screen's exact pixels under a
+strip of the strip colour at least a line tall, that `index.json` is in
 directory order and `raw/` holds one bare screen per PNG, that composites exist
 only with `--composite`, and that a before/after pair is the two widths plus a
-two-row strip. It exits non-zero on any failed check. The
-signed-in path is the one part it cannot reach. With `--out` it clears only the
-`run/` and `before-after/` folders it writes there.
+two-row strip. It exits non-zero on any failed check. The signed-in path is the
+one part it cannot reach. With `--out` it clears only the `run/` and
+`before-after/` folders it writes there.
 
 ## The sibling
 

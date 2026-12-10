@@ -3,7 +3,7 @@
  * signed-in run may point at, what backend the server at `--base` runs
  * against, who views each entry, and which account that viewer signs in as —
  * plus the shape of what each entry asks the browser to do (its capture,
- * targets, steps and locales) and the write guard every click passes.
+ * targets, steps and locales).
  *
  * Kept apart from the runner, and pure, so the guards that stand between a
  * password and the wrong server are proven by unit tests rather than by a run
@@ -589,7 +589,8 @@ export function messageText(key, locale, readNamespace, where) {
   if (/[{<]/.test(text)) {
     throw new Error(
       `${where}: message ${key} in ${locale} takes arguments or markup ` +
-        `(${JSON.stringify(text)}), so no one text matches it. Use a function instead.`,
+        `(${JSON.stringify(text)}), so no one text matches it. Name the text as it ` +
+        `renders, per locale.`,
     );
   }
   return text;
@@ -655,51 +656,19 @@ export function focusOf(entry, capture, banner) {
 export const STEP_KINDS = ["click", "press", "waitFor"];
 export const WAIT_STATES = ["visible", "hidden"];
 
-/**
- * Keys that only move focus, scroll or close something. Matched as the whole
- * key string, modifiers included: `Control+Home` is not on the list. The
- * arrows and Home, End and the Page keys also step the value of a select, a
- * radio group or a slider, so on one of those they are judged as a write.
- */
-const LEAVING_KEYS = ["Escape", "Tab", "Shift+Tab"];
-const ARROW_KEYS = [
-  "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "PageUp", "PageDown",
-];
-export const NAVIGATION_KEYS = [...LEAVING_KEYS, ...ARROW_KEYS];
-
-/**
- * Keys that activate the focused element the way a click does, under any
- * modifiers. Playwright sends Enter for `NumpadEnter`, `\r` and `\n` too.
- */
-const ACTIVATING_KEYS = ["Enter", "NumpadEnter", "\r", "\n", "Space", " "];
-
-/**
- * What a `press` step's key does: `"activating"` (judged at run time like a
- * click on the focused element), `"arrow"` (judged at run time on whether the
- * focused control's value would step), `"leaving"` (Escape and Tab, never
- * judged), or `null` — a key that types or fires a shortcut, which only
- * `allowWrite` lets through.
- */
-export function pressKind(key) {
-  if (ACTIVATING_KEYS.includes(key.split("+").at(-1))) return "activating";
-  if (ARROW_KEYS.includes(key)) return "arrow";
-  return LEAVING_KEYS.includes(key) ? "leaving" : null;
-}
-
-function stepKeys(kind) {
-  switch (kind) {
-    case "click":
-      return ["click", "allowWrite"];
-    case "press":
-      return ["press", "on", "allowWrite"];
-    default:
-      return ["waitFor", "state"];
-  }
-}
+/** The fields each kind of step takes; any other is refused by name. */
+const STEP_FIELDS = {
+  click: ["click"],
+  press: ["press", "on"],
+  waitFor: ["waitFor", "state"],
+};
 
 /**
  * An entry's `steps`, checked for shape before any browser starts. Steps are
  * numbered from 1 in every message, as a reader counts them in the preset.
+ *
+ * A step does what it says — a click clicks, a key is pressed. What is safe to
+ * click is the judgement of whoever writes the entry, not of the tool.
  */
 export function stepsOf(entry) {
   if (entry.steps === undefined) return [];
@@ -719,34 +688,21 @@ export function stepsOf(entry) {
       );
     }
     const kind = kinds[0];
-    const stray = Object.keys(raw).filter((k) => !stepKeys(kind).includes(k));
+    const stray = Object.keys(raw).filter((k) => !STEP_FIELDS[kind].includes(k));
     if (stray.length > 0) {
       throw new Error(`${where} has ${stray.join(", ")}, which a ${kind} step does not take.`);
     }
-    if (raw.allowWrite !== undefined && raw.allowWrite !== true) {
-      throw new Error(`${where}: allowWrite is true or absent, never ${show(raw.allowWrite)}.`);
-    }
-    const allowWrite = raw.allowWrite === true;
     if (kind === "click") {
-      return { kind, target: parseTarget(raw.click, `${where}'s click`), allowWrite };
+      return { kind, target: parseTarget(raw.click, `${where}'s click`) };
     }
     if (kind === "press") {
       if (typeof raw.press !== "string" || raw.press === "") {
         throw new Error(`${where}: press ${show(raw.press)} is not a key name.`);
       }
-      if (pressKind(raw.press) === null && !allowWrite) {
-        throw new Error(
-          `${where}: press ${show(raw.press)} is neither a key that moves around ` +
-            `(${NAVIGATION_KEYS.join(", ")}) nor Enter or Space, which are judged on ` +
-            `the element they activate. Any other key can type into a field or fire a ` +
-            `shortcut, so it needs allowWrite: true.`,
-        );
-      }
       return {
         kind,
         key: raw.press,
         on: raw.on === undefined ? null : parseTarget(raw.on, `${where}'s on`),
-        allowWrite,
       };
     }
     const state = raw.state ?? "visible";
@@ -755,189 +711,6 @@ export function stepsOf(entry) {
     }
     return { kind, target: parseTarget(raw.waitFor, `${where}'s waitFor`), state };
   });
-}
-
-// ---------------------------------------------------------------------------
-// The write guard
-// ---------------------------------------------------------------------------
-
-/**
- * Words on a control that commit or destroy something, in the four review
- * languages. **A screenshot run never changes data**: it runs signed in as real
- * accounts against a real database, so a step that pressed Save, Delete or
- * Pay would be a write nobody reviewed, made by a tool whose job is to look.
- *
- * English, Swedish and French are matched as whole words or phrases; Finnish
- * is matched by stem at a word's start, because a Finnish verb carries its
- * endings on the stem (`Poista`, `Poistetaanko`). A false hit costs an
- * `allowWrite` on a step that did not need one; a miss costs a write, so the
- * list leans wide.
- */
-const COMMITTING_WORDS = [
-  // English
-  "save", "submit", "confirm", "send", "pay", "buy", "purchase", "order",
-  "checkout", "check out", "delete", "remove", "cancel", "archive",
-  "unarchive", "publish", "unpublish", "approve", "accept", "decline",
-  "reject", "refund", "enrol", "enroll", "register", "sign up", "subscribe",
-  "unsubscribe", "switch", "move", "invite", "reset", "sign out", "log out",
-  "logout", "leave", "end", "join", "book", "apply", "update", "transfer",
-  "promote", "demote", "assign", "unassign", "withdraw", "restore", "upload",
-  "mark",
-  // Swedish
-  "spara", "skicka", "bekräfta", "betala", "köp", "köpa", "beställ",
-  "beställa", "ta bort", "radera", "avbryt", "arkivera", "publicera",
-  "avpublicera", "godkänn", "acceptera", "avböj", "avvisa", "återbetala",
-  "anmäl", "anmäla", "registrera", "prenumerera", "byt", "byta", "flytta",
-  "bjud in", "återställ", "logga ut", "lämna", "avsluta", "gå med", "boka",
-  "skicka in", "uppdatera", "ladda upp",
-  // French
-  "enregistrer", "soumettre", "valider", "confirmer", "envoyer", "payer",
-  "acheter", "commander", "supprimer", "retirer", "annuler", "archiver",
-  "désarchiver", "publier", "dépublier", "approuver", "accepter", "refuser",
-  "rejeter", "rembourser", "inscrire", "s'inscrire", "abonner", "s'abonner",
-  "désabonner", "changer", "déplacer", "inviter", "réinitialiser",
-  "déconnecter", "se déconnecter", "déconnexion", "quitter", "terminer",
-  "rejoindre", "réserver", "mettre à jour", "téléverser",
-  // Finnish words too short to match as a stem ("peru" would catch "perus")
-  "peru", "osta",
-];
-
-/**
- * Stems, never shorter than the word that would collide with them: `siirrä`
- * (move) and not `siirr`, which is also `siirry` (go to); no `lataa`, which is
- * download as often as upload.
- */
-const FINNISH_STEMS = [
-  "tallenn", "lähet", "poist", "peruut", "peruta", "vahvist", "maksa",
-  "ostet", "tilaa", "julkai", "hyväksy", "hylkää", "hylätä", "ilmoittau",
-  "rekisteröi", "kirjaudu ulos", "vaihda", "siirrä", "siirret", "kutsu",
-  "nollaa", "arkistoi", "hyvit", "lopeta", "irtisano", "liity", "varaa",
-  "päivitä",
-];
-
-const escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-// A space in a phrase matches any run of spaces or hyphens ("sign-up").
-const phrase = (s) => escapeRegExp(s).replace(/ /g, "[\\s-]+");
-
-// eslint-disable-next-line security/detect-non-literal-regexp -- built once from the fixed word list above, escaped, never from input
-const WHOLE_WORD = new RegExp(
-  `(?<![\\p{L}\\p{N}])(${COMMITTING_WORDS.map(phrase).join("|")})(?![\\p{L}\\p{N}])`,
-  "iu",
-);
-// eslint-disable-next-line security/detect-non-literal-regexp -- built once from the fixed stem list above, escaped, never from input
-const STEM = new RegExp(`(?<![\\p{L}\\p{N}])(${FINNISH_STEMS.map(phrase).join("|")})`, "iu");
-
-/** The committing word a label carries, or `null`. */
-export function committingWord(label) {
-  const text = String(label ?? "").normalize("NFC").replace(/[’ʼ]/g, "'");
-  const match = WHOLE_WORD.exec(text) ?? STEM.exec(text);
-  return match ? match[1].toLowerCase() : null;
-}
-
-/**
- * Roles whose activation sets a state rather than opening something — a
- * checkbox, a switch, a chosen option. The app saves some of them the moment
- * they change (a parent's photo consent is a checkbox), so they are judged as
- * writes. A combobox or a menu trigger only opens its list, and is not here.
- */
-const STATEFUL_ROLES = ["checkbox", "radio", "switch", "option", "menuitemcheckbox", "menuitemradio"];
-
-/** Controls whose value an arrow, Home, End or Page key steps. */
-const STEPPED_ROLES = ["radio", "slider", "spinbutton"];
-const STEPPED_INPUTS = ["radio", "range", "number", "date", "time", "month", "week", "datetime-local"];
-
-/**
- * Whether activating an element would submit or commit something, judged on
- * the element itself — `{ tag, type, role, hasTypeAttr, inForm,
- * hasFormAction, name, text }`, read from the page at run time — and on how it
- * is activated: `"click"`, `"key"` for Enter or Space pressed on it, or
- * `"arrow"` for an arrow, Home, End or Page key.
- *
- * Returns `null`, or `{ rule, reason }` where `rule` is `"submit"` (its
- * semantics submit a form), `"form-key"` (a key pressed in a form submits it),
- * `"toggle"` (it sets a checked or selected state), `"value-key"` (the key
- * steps its value) or `"word"` (its name says it commits). A `<button>` with
- * no `type` inside a form *is* a submit button, so that is judged as one; the
- * same button outside a form submits nothing, which is how most of the app's
- * buttons are written.
- */
-export function classifyWrite(el, activation = "click") {
-  const tag = String(el.tag ?? "").toLowerCase();
-  const type = String(el.type ?? "").toLowerCase();
-  const role = String(el.role ?? "").toLowerCase();
-  if (activation === "arrow") {
-    const stepped =
-      tag === "select" ||
-      (tag === "input" && STEPPED_INPUTS.includes(type)) ||
-      STEPPED_ROLES.includes(role);
-    return stepped
-      ? { rule: "value-key", reason: "the key steps this control's value, which can save on change" }
-      : null;
-  }
-  if (activation === "key" && el.inForm) {
-    return { rule: "form-key", reason: "a key pressed inside a form submits it" };
-  }
-  if (tag === "input" && (type === "submit" || type === "image")) {
-    return { rule: "submit", reason: `an input of type "${type}" submits its form` };
-  }
-  if (tag === "button") {
-    if (el.hasFormAction) {
-      return { rule: "submit", reason: "a button with a formaction submits a form" };
-    }
-    // An absent or unknown type is "submit" by HTML's own default.
-    const effective = el.hasTypeAttr && ["button", "reset"].includes(type) ? type : "submit";
-    if (effective === "submit" && (el.inForm || type === "submit")) {
-      return {
-        rule: "submit",
-        reason: el.hasTypeAttr
-          ? 'a button of type "submit"'
-          : "a button with no type inside a form, which makes it a submit button",
-      };
-    }
-  }
-  if (tag === "option" || (tag === "input" && ["checkbox", "radio"].includes(type))) {
-    const what = tag === "option" ? "an option" : `a ${type}`;
-    return { rule: "toggle", reason: `${what} sets a state, which can save on change` };
-  }
-  if (STATEFUL_ROLES.includes(role)) {
-    const article = /^[aeiou]/.test(role) ? "an" : "a";
-    return { rule: "toggle", reason: `${article} ${role} sets a state, which can save on change` };
-  }
-  for (const label of [el.name, el.text]) {
-    const word = committingWord(label);
-    if (word) {
-      return {
-        rule: "word",
-        reason: `its name reads "${String(label).trim()}", and "${word}" commits or destroys`,
-      };
-    }
-  }
-  return null;
-}
-
-/**
- * Refuse a run whose `allowWrite` steps would write somewhere the write is not
- * disposable, before any browser starts. Signed in, a write lands in the
- * database the server runs against, so only a local stack takes one — never
- * staging. Signed out, nothing says which database is behind the server, so
- * only a loopback server takes one: never production or a preview deployment.
- * `shots` are the planned shots (`{ slug, steps }`); `side` is one server's
- * `{ origin, stack }`, as the run detected it.
- */
-export function assertWritesDisposable(shots, { signedOut, origin, stack }) {
-  const disposable = signedOut ? isLoopbackHost(new URL(origin).hostname) : stack === "local";
-  if (disposable) return;
-  for (const shot of shots) {
-    const i = shot.steps.findIndex((step) => step.allowWrite);
-    if (i === -1) continue;
-    throw new Error(
-      `Entry "${shot.slug}" step ${i + 1} sets allowWrite, and a write is licensed ` +
-        `only where it is disposable: ` +
-        (signedOut
-          ? `a signed-out run against a loopback server, and ${origin} is not one.`
-          : `a local stack, and ${origin} runs against ${stack}.`),
-    );
-  }
 }
 
 // ---------------------------------------------------------------------------
