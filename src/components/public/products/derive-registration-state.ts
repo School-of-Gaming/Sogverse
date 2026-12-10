@@ -51,17 +51,16 @@ import type { Product } from "@/types";
 // rather than working the instant out again. It is asked first, because a
 // product the server still books must not read as over: an event whose session
 // runs past local midnight is `completed` from that midnight but bookable until
-// the session ends. A camp or an event closes when its last session ends, so
-// one under way is as open as its seats allow; a club closes when its term
-// ends, the same moment it becomes `ended`, and one with no end date (a NULL
-// close) never closes and never completes. Once the window has passed, a
-// product is `ended` if its end date is over locally and `closed_post` until
-// then — so `closed_post` is a camp or an event between its last session's end
-// and the local midnight after it.
+// the session ends. Every type closes when its last session ends, so one under
+// way is as open as its seats allow; a club with no end date (a NULL close)
+// never closes and never completes. Once the window has passed, a product is
+// `ended` if its end date is over locally and `closed_post` until then — so
+// `closed_post` is any product between its last session's end and the local
+// midnight after its end date.
 //
 // The same tick moves other states under a reader mid-visit: closed_pre → open
-// when registration opens, open → closed_post when a camp's or an event's last
-// session ends, closed_post → ended at the local midnight after (open → ended
+// when registration opens, open → closed_post when the last session ends,
+// closed_post → ended at the local midnight after the end date (open → ended
 // directly, for a session that ends after it). None of those
 // is something the reader asked for, which makes them changes on data's own
 // schedule — free to repaint a card, but not to resize one (see the layout
@@ -200,8 +199,8 @@ export function deriveRegistrationState({
 //   "primary"  → the card opens: a worded "View" hint with a chevron, and the
 //                whole card surface links to the detail page, where there is
 //                something to do (sign up, join a waitlist).
-//   "disabled" → a dead end — full with no waitlist, or a camp or an event
-//                whose last session is over. The label still appears, in the
+//   "disabled" → a dead end — full with no waitlist, or a product whose last
+//                session is over. The label still appears, in the
 //                same place at the same size but muted and without a chevron,
 //                because it is the only thing saying *why* the card is inert.
 //                The detail page has nothing actionable, so the parent is not

@@ -56,8 +56,8 @@ BEGIN
     END IF;
   END IF;
 
-  -- The booking window, booking_closes_at: a camp or an event until its last
-  -- session ends, a club until its end date is over.
+  -- The booking window, booking_closes_at: open until the product's last
+  -- session ends, and for ever on an open-ended club.
   v_closes_at := public.booking_closes_at(v_product);
   IF v_closes_at IS NOT NULL AND now() >= v_closes_at THEN
     RAISE EXCEPTION 'product is not accepting signups: booking has closed'

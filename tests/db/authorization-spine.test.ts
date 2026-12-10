@@ -949,7 +949,7 @@ const SELF_SCOPING: Record<string, { scopeTest: string; why: string }> = {
   },
   booking_closes_at: {
     scopeTest: "tests/db/booking-close.test.ts",
-    why: "public catalogue facts, identical for every caller: the instant a product stops taking bookings, as a computed field on `products` read beside the row's own columns. SECURITY INVOKER: it decides from the row the caller's own RLS handed it, and for a camp or an event asks planned_session_dates as its caller, over `products`, `schedule_slots` and the product's holiday breaks, which every caller reads alike. It names no user and reads no uid. The scope test proves an anonymous caller and the service role read identical values",
+    why: "public catalogue facts, identical for every caller: the instant a product stops taking bookings, as a computed field on `products` read beside the row's own columns. SECURITY INVOKER: it decides from the row the caller's own RLS handed it, and asks planned_session_dates as its caller for the last session, over `products`, `schedule_slots` and the product's holiday breaks, which every caller reads alike. It names no user and reads no uid. The scope test proves an anonymous caller and the service role read identical values",
   },
   product_holiday_breaks: {
     scopeTest: "tests/db/holiday-calendars.test.ts",
@@ -1091,7 +1091,7 @@ const SELF_SCOPING_VIEWS: Record<string, { scopeTest: string; why: string }> = {
  * built as its caller from the same anon-readable rows. `booking_closes_at` is
  * the shop's booking window, a computed field on `products` that a public
  * product page selects: it decides from the row anon already read, and asks
- * `planned_session_dates` as its caller for a camp's or an event's last session.
+ * `planned_session_dates` as its caller for the product's last session.
  *
  * `list_landing_page_testimonials` is a live landing page's quotes: the
  * testimonials its published copy places, their words alone, and never the

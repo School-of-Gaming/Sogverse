@@ -8,14 +8,12 @@ import {
 // Test fixtures only need the columns the deriver reads. Default to a consumer
 // club whose term is under way, with registration already open and no caps, so
 // each test only has to override the columns it cares about. Its booking window
-// closes, as a club's does, at the local midnight after its end date
-// (Helsinki is UTC+2 on 1 January), so a test moving the end date moves the
-// close with it.
+// closes when its last session, on its end date, ends at 17:30 Helsinki (UTC+2
+// in winter), so a test moving the end date moves the close with it.
 //
 // The deriver reads neither the product type nor the schedule — the database
-// has already folded both into `booking_closes_at` — so a camp and an event
-// take the same branch at the same point of their window, and one case stands
-// for both.
+// has already folded both into `booking_closes_at` — so every type takes the
+// same branch at the same point of its window, and one case stands for all.
 function product(
   over: Partial<RegistrationStateInputs>,
 ): RegistrationStateInputs {
@@ -26,7 +24,7 @@ function product(
     registration_opens_at: "2026-01-01T00:00:00Z",
     seat_count: null,
     waitlist_enabled: false,
-    booking_closes_at: "2026-12-31T22:00:00Z",
+    booking_closes_at: "2026-12-31T15:30:00Z",
     ...over,
   };
 }
@@ -65,7 +63,7 @@ describe("deriveRegistrationState", () => {
       product: product({
         start_date: "2026-01-01",
         end_date: "2026-02-01",
-        booking_closes_at: "2026-02-01T22:00:00Z",
+        booking_closes_at: "2026-02-01T15:30:00Z",
       }),
       now: NOW,
       participationsCount: 0,
@@ -200,7 +198,6 @@ describe("deriveRegistrationState", () => {
 
   it("closed_post → an event at exactly its booking_closes_at", () => {
     // The boundary is inclusive: the server refuses at the instant itself.
-    // Stands for a camp at its close too.
     const state = deriveRegistrationState({
       product: event(),
       now: new Date(EVENT_CLOSES_AT),
@@ -211,11 +208,21 @@ describe("deriveRegistrationState", () => {
 
   it("closed_post → an event after it ends, still on its own day", () => {
     // 20:00Z = 23:00 Helsinki — the event is over but end_date hasn't passed
-    // locally, so effectiveStatus is still `running` (not `completed`). Stands
-    // for a camp after its last session too.
+    // locally, so effectiveStatus is still `running` (not `completed`).
     const state = deriveRegistrationState({
       product: event(),
       now: new Date("2026-04-29T20:00:00Z"),
+      participationsCount: 0,
+    });
+    expect(state).toEqual({ kind: "closed_post" });
+  });
+
+  it("closed_post → a club after its last session, before the local midnight after its end date", () => {
+    // 18:00Z = 20:00 Helsinki on 12-31: the club's last session ended at
+    // 17:30, and its end date is still running locally.
+    const state = deriveRegistrationState({
+      product: product({}),
+      now: new Date("2026-12-31T18:00:00Z"),
       participationsCount: 0,
     });
     expect(state).toEqual({ kind: "closed_post" });
@@ -275,7 +282,7 @@ describe("deriveRegistrationState", () => {
       product: product({
         start_date: "2026-06-01",
         end_date: "2026-08-30",
-        booking_closes_at: "2026-08-30T21:00:00Z",
+        booking_closes_at: "2026-08-30T14:30:00Z",
       }),
       now: NOW,
       participationsCount: 2,
@@ -391,7 +398,7 @@ describe("deriveRegistrationState", () => {
 
 
 describe("registrationCtaKind", () => {
-  it("closed_post → disabled (a camp or an event whose last session is over)", () => {
+  it("closed_post → disabled (a product whose last session is over)", () => {
     expect(registrationCtaKind({ kind: "closed_post" })).toBe("disabled");
   });
 

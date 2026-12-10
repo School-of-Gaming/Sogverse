@@ -446,13 +446,18 @@ import { callServiceRoleRpcRaw, dbNow, dbTime } from "./helpers";
  *                  municipality club on an external contract, 962 a paid club,
  *                  963 a paid camp; 9ff is not a product but a seat id that
  *                  must NEVER exist)
- *   970-97a        booking-close.test.ts (one product per answer to when booking
+ *   970-97d        booking-close.test.ts (one product per answer to when booking
  *                  closes: events 970/971 with their session under way and
  *                  over, camps 972/973 likewise for their last session, clubs
- *                  974-976 on their last day, ended and open-ended, the
- *                  waitlist's open and closed events 977/978, and 979, whose
- *                  session is moved to close it while its Checkout is open;
- *                  97a is the event whose slot misses its date)
+ *                  974-976 with their last session over today, ended and
+ *                  open-ended, the waitlist's open and closed events 977/978,
+ *                  and 979, whose session is moved to close it while its
+ *                  Checkout is open; 97a is the event whose slot misses its
+ *                  date, 97b the club whose last session is under way, and
+ *                  97c/97d the clubs following the file's holiday calendar,
+ *                  whose break takes the whole term of 97c and the final week
+ *                  of 97d. The calendar is minted by the RPC and found by a
+ *                  name prefix only that file uses)
  *   ae0-ae2        gedu-assignment-periods.test.ts (the every-day club ae0 with
  *                  its two groups ae1 and ae2)
  *   af0-af3        ended-assignment-window.test.ts (the every-day club af0 with

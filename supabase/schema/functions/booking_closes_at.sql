@@ -6,20 +6,23 @@ CREATE FUNCTION public.booking_closes_at(public.products) RETURNS timestamp with
     LANGUAGE sql STABLE
     SET search_path TO ''
     AS $_$
-  SELECT COALESCE(
-           -- A camp or an event closes when its last planned session ends,
-           -- so one under way can still be booked.
-           CASE WHEN ($1).product_type IN ('camp'::public.product_type, 'event'::public.product_type) THEN
+  SELECT CASE
+           -- An open-ended club never closes: a decision, not a NULL bound
+           -- happening to plan nothing.
+           WHEN ($1).end_date IS NULL THEN NULL
+           ELSE COALESCE(
+             -- When its last planned session ends, so one under way can still
+             -- be booked.
              (SELECT max(planned.ends_at)
-                FROM public.planned_session_dates(($1).id, ($1).start_date, ($1).end_date) AS planned)
-           END,
-           -- Every other type closes when its end date is over in its own
-           -- zone, and never when it has none. So does a camp or an event
-           -- with no planned session: nothing refuses slots on weekdays its
-           -- term never reaches, such as an event whose one slot is not on
-           -- its date's weekday.
-           ((($1).end_date + 1)::timestamp AT TIME ZONE ($1).timezone)
-         );
+                FROM public.planned_session_dates(($1).id, ($1).start_date, ($1).end_date) AS planned),
+             -- A term that plans no session closes when its end date is over
+             -- in its own zone. Nothing refuses one: slots on weekdays the
+             -- term never reaches, such as an event whose one slot is not on
+             -- its date's weekday, or a club whose holiday breaks cover every
+             -- date it would meet.
+             ((($1).end_date + 1)::timestamp AT TIME ZONE ($1).timezone)
+           )
+         END;
 $_$;
 
 
@@ -27,7 +30,7 @@ $_$;
 -- Name: FUNCTION booking_closes_at(public.products); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.booking_closes_at(public.products) IS 'The instant this product stops taking bookings, as a computed field: the shop selects booking_closes_at beside the product''s columns, and create_booking and join_waitlist refuse a family''s signup once it has passed. A product is bookable while this is NULL or now() is before it. A camp or an event closes when its last planned session ends (the latest ends_at of planned_session_dates over its term), so one can be booked while its last session is under way. A club, consumer or municipality, closes at local midnight after its end_date in products.timezone, the moment effective_status turns completed, and an open-ended club never closes (NULL). A camp or an event with no planned session at all, which slots on weekdays its term never reaches leave it with, falls back to the club rule: nothing refuses such a schedule. Derived on every read, never stored, so a changed slot or term moves it at once. SECURITY INVOKER over products, schedule_slots and product_holiday_breaks through planned_session_dates, which every caller, anon included, reads alike, and otherwise decides from the row it is handed — so it answers every caller identically.';
+COMMENT ON FUNCTION public.booking_closes_at(public.products) IS 'The instant this product stops taking bookings, as a computed field: the shop selects booking_closes_at beside the product''s columns, and create_booking and join_waitlist refuse a family''s signup once it has passed. A product is bookable while this is NULL or now() is before it. Every type alike closes when its last planned session ends (the latest ends_at of planned_session_dates over its term, holidays left out), so one can be booked while its last session is under way, and one whose last session is over is closed though effective_status says running until its end date is over in its own zone. An open-ended club never closes (NULL). A term with no planned session at all, which slots on weekdays it never reaches or holiday breaks covering every date it would meet leave it with, closes at local midnight after its end_date in products.timezone: nothing refuses such a schedule. Derived on every read, never stored, so a changed slot or term moves it at once. SECURITY INVOKER over products, schedule_slots and product_holiday_breaks through planned_session_dates, which every caller, anon included, reads alike, and otherwise decides from the row it is handed — so it answers every caller identically.';
 
 
 --

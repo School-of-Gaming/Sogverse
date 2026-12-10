@@ -629,9 +629,9 @@ const SCENARIOS: Record<PreviewScenario, ScenarioConfig> = {
     },
   },
   "event-over": {
-    // The same evening event after it finished. A camp or an event takes
-    // signups until its last session ends, so this is the one closed booking
-    // window a card shows: a muted "Already over", no chevron, no detail page
+    // The same evening event after it finished. A product takes signups until
+    // its last session ends, so this is the closed booking window a card
+    // shows: a muted "Already over", no chevron, no detail page
     // behind it. It stays on the browse grid until its end_date rolls over,
     // which is the window this card represents — after that it becomes
     // `camp-ended`'s state, which looks quite different.
@@ -978,11 +978,7 @@ export function buildBrowseFixture(
     ...product,
     start_date: addDaysToDateOnly(product.start_date, dayShift),
     end_date: endDate,
-    booking_closes_at: fixtureBookingClosesAt(
-      product.product_type,
-      endDate,
-      product.schedule_slots,
-    ),
+    booking_closes_at: fixtureBookingClosesAt(endDate, product.schedule_slots),
     registration_opens_at:
       "opensInMs" in config
         ? product.registration_opens_at
@@ -1011,29 +1007,18 @@ function shiftDateOnly(date: string | null, days: number): string | null {
 
 /**
  * The row's `booking_closes_at`, as the database answers it for these
- * fixtures: a camp or an event closes when its last session ends, which is on
- * its end date in its last slot, because `pickSchedule` brackets every run
- * with sessions; a club closes at the local midnight after its end date, and
- * never when it has none.
+ * fixtures: a product closes when its last session ends, which is on its end
+ * date in its last slot, because `pickSchedule` brackets every run with
+ * sessions; an open-ended club never closes.
  */
 function fixtureBookingClosesAt(
-  productType: ProductType,
   endDate: string | null,
   slots: ScheduleSlots<{ start_time: string; duration_minutes: number }>,
 ): string | null {
   if (endDate === null) return null;
-  if (productType === "camp" || productType === "event") {
-    const last = slots[slots.length - 1];
-    const start = dateTimeInstant(endDate, last.start_time, FIXTURE_TIMEZONE);
-    return new Date(
-      start.getTime() + last.duration_minutes * 60_000,
-    ).toISOString();
-  }
-  return dateTimeInstant(
-    addDaysToDateOnly(endDate, 1),
-    "00:00:00",
-    FIXTURE_TIMEZONE,
-  ).toISOString();
+  const last = slots[slots.length - 1];
+  const start = dateTimeInstant(endDate, last.start_time, FIXTURE_TIMEZONE);
+  return new Date(start.getTime() + last.duration_minutes * 60_000).toISOString();
 }
 
 /**
@@ -1463,7 +1448,7 @@ function buildBaseProduct(
     seat_count: config.seatCount,
     waitlist_enabled: config.waitlistEnabled,
     registration_opens_at: registrationOpensAt,
-    booking_closes_at: fixtureBookingClosesAt(productType, endDate, scheduleSlots),
+    booking_closes_at: fixtureBookingClosesAt(endDate, scheduleSlots),
     // Demo art under `public/preview-art/`, reached through ordinary image
     // resolution: `catalogueImageUrl` passes a root-relative path through
     // untouched, so a fixture needs no image seam anywhere. Null renders the
@@ -1664,7 +1649,8 @@ function pickSchedule(productType: ProductType): {
     case "municipality_club":
       return {
         startDate: "2026-01-13",
-        endDate: "2026-05-30",
+        // A Tuesday, so the term ends on its last session like every run here.
+        endDate: "2026-05-26",
         // Tuesday afternoons (weekday 1 = Tue under 0=Mon convention).
         scheduleSlots: [
           { weekday: 1, start_time: "15:30:00", duration_minutes: 90 },
