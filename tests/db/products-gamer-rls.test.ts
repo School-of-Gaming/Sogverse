@@ -84,7 +84,8 @@ describe("gamer dashboard: product join shapes on an ended term", () => {
       id: CLOSED_ACTIVE_PRODUCT,
       endDate: CLOSED_END,
       seatCount: 10,
-      slots: [{ weekday: 1, startTime: "10:00" }],
+      // Its one day, CLOSED_END, is a Friday.
+      slots: [{ weekday: 4, startTime: "10:00" }],
     });
     await createTestProduct({
       id: CLOSED_WAITLISTED_PRODUCT,

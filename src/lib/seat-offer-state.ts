@@ -5,12 +5,12 @@
  * **Nothing about an offer's standing is stored, and this is the whole reason
  * that works.** The database keeps `seat_offer_sent_at`, and its
  * `seat_offer_deadline` computed field is the one definition of when that
- * offer lapses: five days after it was sent, or for a camp or an event the end
- * of its last planned session when that comes sooner. Every reader selects the
- * deadline rather than working it out, and this compares it with a clock. A
- * stored "live" flag would need somebody to come along and turn it off when the
- * deadline passed — which is a clock, which is a cron job, which is the thing
- * the feature was designed not to need.
+ * offer lapses: five days after it was sent, or when the product's booking
+ * closes, the end of its last planned session, if that comes sooner. Every
+ * reader selects the deadline rather than working it out, and this compares it
+ * with a clock. A stored "live" flag would need somebody to come along and turn
+ * it off when the deadline passed — which is a clock, which is a cron job,
+ * which is the thing the feature was designed not to need.
  *
  * Both surfaces that draw an offer read it through here: the admin waitlist
  * card, which needs to know whether a family has been asked and how long they

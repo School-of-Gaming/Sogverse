@@ -25,8 +25,8 @@
 //
 // Whether an offer is still live is the database's to say, through its
 // `seat_offer_deadline` computed field on the entry: five days after the stamp,
-// or on a camp or an event the end of its last planned session when that is
-// sooner. The token says which offer it answers for and nothing about when
+// or the moment the product's booking closes, the end of its last planned
+// session, when that is sooner. The token says which offer it answers for and nothing about when
 // that offer lapses, so there is no second deadline here to disagree with the
 // database's. The landing page reads the entry's deadline, and the respond RPC
 // decides accept-versus-expired from the same function, exactly as it does for

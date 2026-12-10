@@ -3098,6 +3098,7 @@ export type Database = {
           updated_at: string
           voice_room_mode: Database["public"]["Enums"]["voice_room_mode"]
           waitlist_enabled: boolean
+          booking_closes_at: string | null
         }
         Insert: {
           assistant_gedu_fee_cents?: number | null
@@ -5027,6 +5028,12 @@ export type Database = {
       bind_klaviyo_profile: {
         Args: { p_customer_id: string; p_klaviyo_profile_id: string }
         Returns: string
+      }
+      booking_closes_at: {
+        Args: { "": Database["public"]["Tables"]["products"]["Row"] }
+        Returns: {
+          error: true
+        } & "the function public.booking_closes_at with parameter or with a single unnamed json/jsonb parameter, but no matches were found in the schema cache"
       }
       can_edit_team_profile: { Args: { p_user_id: string }; Returns: boolean }
       can_read_product: { Args: { p_product_id: string }; Returns: boolean }

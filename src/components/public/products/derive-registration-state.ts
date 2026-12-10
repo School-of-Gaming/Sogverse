@@ -1,7 +1,5 @@
 import { effectiveStatus } from "@/lib/products/effective-status";
-import { dateTimeInstant } from "@/lib/schedule-occurrence";
-import type { ProductType, Product } from "@/types";
-import type { ScheduleSlots } from "@/lib/products/format-product-schedule";
+import type { Product } from "@/types";
 
 // Registration state for the parent-facing browse + purchased cards.
 //
@@ -15,15 +13,9 @@ import type { ScheduleSlots } from "@/lib/products/format-product-schedule";
 // and registration goes through the city's own flow).
 //
 // Decision tree (top-down, first match wins):
-//   ended         ← effectiveStatus = completed
+//   ended         ← now >= booking_closes_at AND effectiveStatus = completed
+//   closed_post   ← now >= booking_closes_at
 //   closed_pre    ← registration_opens_at > now
-//   running_late  ← effectiveStatus = running AND either
-//                     product_type = camp (locks at local midnight on
-//                     start_date — a cohort starts together), or
-//                     product_type = event AND now >= the event's end
-//                     instant (start_date + its slot's start_time +
-//                     duration_minutes, read in product.timezone). An event
-//                     with no slot falls back to the camp rule.
 //   full_waitlist ← seat_count IS NOT NULL
 //                   AND held_seats >= seat_count
 //                   AND waitlist_enabled
@@ -54,12 +46,25 @@ import type { ScheduleSlots } from "@/lib/products/format-product-schedule";
 // anything derived from `useNow()`. The filter runs once, at fetch. This
 // function runs every tick, for as long as the tab is open.
 //
+// The booking window is the server's: `booking_closes_at` is the instant the
+// database stops taking signups, and this function compares the clock with it
+// rather than working the instant out again. It is asked first, because a
+// product the server still books must not read as over: an event whose session
+// runs past local midnight is `completed` from that midnight but bookable until
+// the session ends. Every type closes when its last session ends, so one under
+// way is as open as its seats allow; a club with no end date (a NULL close)
+// never closes and never completes. Once the window has passed, a product is
+// `ended` if its end date is over locally and `closed_post` until then — so
+// `closed_post` is any product between its last session's end and the local
+// midnight after its end date.
+//
 // The same tick moves other states under a reader mid-visit: closed_pre → open
-// when registration opens, open → running_late when a camp reaches its start
-// date or an event's session ends, running_late → ended at the local midnight
-// after. None of those is something the reader asked for, which makes them
-// changes on data's own schedule — free to repaint a card, but not to resize
-// one (see the layout rules in `src/CLAUDE.md`).
+// when registration opens, open → closed_post when the last session ends,
+// closed_post → ended at the local midnight after the end date (open → ended
+// directly, for a session that ends after it). None of those
+// is something the reader asked for, which makes them changes on data's own
+// schedule — free to repaint a card, but not to resize one (see the layout
+// rules in `src/CLAUDE.md`).
 //
 // One known exception, left deliberately: the ended branch swaps the footer's
 // whole row for a single line, so a card does shrink at midnight and the grid
@@ -102,15 +107,7 @@ export interface SeatAvailability {
 export type RegistrationState =
   | { kind: "ended" }
   | ({ kind: "closed_pre"; opensAt: string } & SeatAvailability)
-  | {
-      kind: "running_late";
-      /**
-       * Which flavour of "too late" this is, so the CTA label can say it.
-       * `underway` — a camp mid-term (or an event we can't time, see the
-       * zero-slot fallback). `over` — an event whose session has finished.
-       */
-      phase: "underway" | "over";
-    }
+  | { kind: "closed_post" }
   // The two full kinds carry the cap alone, with no `seatsLeft` for a negative
   // to hide in: a soft cap can be exceeded, and "full" is the whole fact. The
   // panel hands the bar a flat 0.
@@ -127,10 +124,8 @@ export type RegistrationState =
 // Lifecycle-relevant columns. Keeping the input narrow lets callers
 // project a smaller select without losing type-safety.
 //
-// `schedule_slots` is the one joined field: an event's registration closes at
-// the moment its session ends, which needs the slot's clock time. Structural,
-// not the full row type, so any select carrying at least these two columns
-// (the browse and detail queries both do) satisfies it.
+// `booking_closes_at` is a computed field, which a `*` select does not return,
+// so a query feeding this function names it, even beside `*`.
 export type RegistrationStateInputs = Pick<
   Product,
   | "start_date"
@@ -139,45 +134,14 @@ export type RegistrationStateInputs = Pick<
   | "registration_opens_at"
   | "seat_count"
   | "waitlist_enabled"
-  | "product_type"
-> & {
-  schedule_slots: ScheduleSlots<{
-    start_time: string;
-    duration_minutes: number;
-  }>;
-};
+  | "booking_closes_at"
+>;
 
 export interface DeriveRegistrationStateArgs {
   product: RegistrationStateInputs;
   now: Date;
   /** The seats that hold their place on the product. */
   participationsCount: number;
-}
-
-const LATE_JOIN_LOCKED: Record<ProductType, boolean> = {
-  consumer_club: false,
-  municipality_club: false,
-  camp: true,
-  event: true,
-};
-
-/**
- * The absolute instant an event finishes: its single schedule slot's
- * wall-clock start on `start_date`, read in the product's own timezone, plus
- * the slot duration.
- *
- * An event is single-date with exactly one slot, so `schedule_slots[0]` is
- * the whole schedule; the weekday on it is derived from `start_date` and adds
- * nothing here.
- */
-function eventEndInstant(product: RegistrationStateInputs): Date {
-  const slot = product.schedule_slots[0];
-  const start = dateTimeInstant(
-    product.start_date,
-    slot.start_time,
-    product.timezone,
-  );
-  return new Date(start.getTime() + slot.duration_minutes * 60_000);
 }
 
 /**
@@ -205,9 +169,14 @@ export function deriveRegistrationState({
   now,
   participationsCount,
 }: DeriveRegistrationStateArgs): RegistrationState {
-  const status = effectiveStatus(product, now);
-
-  if (status === "completed") return { kind: "ended" };
+  if (
+    product.booking_closes_at !== null &&
+    now.getTime() >= new Date(product.booking_closes_at).getTime()
+  ) {
+    return effectiveStatus(product, now) === "completed"
+      ? { kind: "ended" }
+      : { kind: "closed_post" };
+  }
 
   if (new Date(product.registration_opens_at).getTime() > now.getTime()) {
     return {
@@ -215,26 +184,6 @@ export function deriveRegistrationState({
       opensAt: product.registration_opens_at,
       ...seatAvailability(product, participationsCount),
     };
-  }
-
-  // Camps and events lock late joins; clubs allow drop-in late joins (the
-  // "running_late" state never fires for them). The two locked types differ
-  // in *when*: a camp is a cohort that starts together, so it locks at local
-  // midnight on start_date the moment effectiveStatus flips to running. An
-  // event is one session — someone can still usefully sign up an hour before
-  // the doors open, so it stays joinable (normal seat/waitlist rules apply)
-  // right up to the instant the session ends. The server-side
-  // `create_booking` gate accepts pending OR running, so it already
-  // permits everything this window allows.
-  if (status === "running" && LATE_JOIN_LOCKED[product.product_type]) {
-    if (product.product_type !== "event") {
-      return { kind: "running_late", phase: "underway" };
-    }
-    if (now.getTime() >= eventEndInstant(product).getTime()) {
-      return { kind: "running_late", phase: "over" };
-    }
-    // Event still to finish — fall through to the seat-cap / open logic so a
-    // full event shows full_waitlist / full_closed rather than "open".
   }
 
   if (product.seat_count !== null && participationsCount >= product.seat_count) {
@@ -250,9 +199,9 @@ export function deriveRegistrationState({
 //   "primary"  → the card opens: a worded "View" hint with a chevron, and the
 //                whole card surface links to the detail page, where there is
 //                something to do (sign up, join a waitlist).
-//   "disabled" → a dead end — full with no waitlist, a camp already underway,
-//                or an event already over. The label still appears, in the same
-//                place at the same size but muted and without a chevron,
+//   "disabled" → a dead end — full with no waitlist, or a product whose last
+//                session is over. The label still appears, in the
+//                same place at the same size but muted and without a chevron,
 //                because it is the only thing saying *why* the card is inert.
 //                The detail page has nothing actionable, so the parent is not
 //                sent on a round-trip.
@@ -275,7 +224,7 @@ export function registrationCtaKind(
     case "full_waitlist":
       return "primary";
     case "full_closed":
-    case "running_late":
+    case "closed_post":
       return "disabled";
     case "ended":
       return null;

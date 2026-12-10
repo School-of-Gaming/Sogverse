@@ -40,6 +40,10 @@ $$;
 COMMENT ON FUNCTION public.bind_klaviyo_profile(p_customer_id uuid, p_klaviyo_profile_id text) IS 'Binds a parent to a Klaviyo profile if they are not bound yet, and answers the Klaviyo id they are bound to now: p_klaviyo_profile_id when this call bound them, the existing id when they were already bound, which is never overwritten. Raises unique_violation when another parent already holds that Klaviyo id. The profile sync calls it for a parent get_klaviyo_parent_snapshots answers for. Service role only.';
 
 
+SET default_tablespace = '';
+
+SET default_table_access_method = heap;
+
 --
 -- Name: FUNCTION bind_klaviyo_profile(p_customer_id uuid, p_klaviyo_profile_id text); Type: ACL; Schema: public; Owner: -
 --

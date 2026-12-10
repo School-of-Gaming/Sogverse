@@ -395,7 +395,7 @@ export interface SignupPanelViewProps {
 export function SignupPanelView(props: SignupPanelViewProps) {
   switch (props.state.kind) {
     case "ended":
-    case "running_late":
+    case "closed_post":
     case "full_closed":
       return <ClosedPanel productType={props.productType} />;
     // One component for every state with something to sign up on, so a state
@@ -434,10 +434,10 @@ function PanelShell({
   );
 }
 
-// ---------- Variant: Closed (ended / running late / full + no waitlist) ----------
+// ---------- Variant: Closed (ended / booking closed / full + no waitlist) ----------
 
 // One shared panel for every "you can't sign up right now" dead end (ended,
-// already started, or full with no waitlist). A parent never reaches these
+// last session over, or full with no waitlist). A parent never reaches these
 // through a browse card — registrationCtaKind marks them inert, so the card
 // they came from is not a link — the only way in is a stale link or bookmark.
 // That makes three bespoke layouts not worth maintaining, and the exact reason
@@ -490,7 +490,7 @@ function seatBarFor(state: RegistrationState): SeatAvailabilityBarProps | null {
     case "full_waitlist":
       return { seatCount: state.seatCount, seatsLeft: 0, waitlistEnabled: true };
     case "ended":
-    case "running_late":
+    case "closed_post":
     case "full_closed":
       return null;
   }

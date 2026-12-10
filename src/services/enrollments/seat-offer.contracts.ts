@@ -39,8 +39,8 @@ export const sendSeatOfferRpcResult = z.discriminatedUnion("kind", [
     sent_at: z.string(),
     /**
      * When the offer lapses, from the database's `seat_offer_deadline`: five
-     * days after `sent_at`, or on a camp or an event the end of its last
-     * planned session when that is sooner. The family's mail states this
+     * days after `sent_at`, or the moment the product's booking closes, the
+     * end of its last planned session, when that is sooner. The family's mail states this
      * instant; nothing on this side works it out.
      */
     deadline: z.string(),

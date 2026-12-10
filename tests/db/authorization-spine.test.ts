@@ -947,6 +947,10 @@ const SELF_SCOPING: Record<string, { scopeTest: string; why: string }> = {
     scopeTest: "tests/db/planned-sessions.test.ts",
     why: "public catalogue facts over two anon-readable tables, identical for every caller. SECURITY INVOKER over `products` and `schedule_slots`, whose read policies admit every row to anon and authenticated alike, so it can answer with nothing a plain read of the two would not already return — it only expands a product's term and weekly slots into dated sessions. It names no user and reads no uid; its arguments only pick a product and narrow a date span, clamped to 3660 days. The scope test proves an anonymous caller and the service role get identical rows",
   },
+  booking_closes_at: {
+    scopeTest: "tests/db/booking-close.test.ts",
+    why: "public catalogue facts, identical for every caller: the instant a product stops taking bookings, as a computed field on `products` read beside the row's own columns. SECURITY INVOKER: it decides from the row the caller's own RLS handed it, and asks planned_session_dates as its caller for the last session, over `products`, `schedule_slots` and the product's holiday breaks, which every caller reads alike. It names no user and reads no uid. The scope test proves an anonymous caller and the service role read identical values",
+  },
   product_holiday_breaks: {
     scopeTest: "tests/db/holiday-calendars.test.ts",
     why: "public catalogue facts, identical for every caller: the breaks of the holiday calendars a product follows, which planned_session_dates subtracts from the plan. SECURITY INVOKER over `product_holiday_calendars` and `holiday_breaks`, whose read policies admit every followed calendar's breaks to anon and authenticated alike, so it can answer with nothing a plain read of the two would not already return — and it never reads a calendar's admin-only name or an unattached calendar's breaks, since it reaches breaks only through a product's link. It names no user and reads no uid; its arguments only pick a product and narrow a date span. The scope test proves an anonymous caller and an admin get identical rows",
@@ -1084,7 +1088,10 @@ const SELF_SCOPING_VIEWS: Record<string, { scopeTest: string; why: string }> = {
  * returns only breaks anon may already select from the breaks table.
  * `holiday_breaks_document` is those breaks with their names and the plan rows
  * each withdrew, the shape every session document carries beside its plan,
- * built as its caller from the same anon-readable rows.
+ * built as its caller from the same anon-readable rows. `booking_closes_at` is
+ * the shop's booking window, a computed field on `products` that a public
+ * product page selects: it decides from the row anon already read, and asks
+ * `planned_session_dates` as its caller for the product's last session.
  *
  * `list_landing_page_testimonials` is a live landing page's quotes: the
  * testimonials its published copy places, their words alone, and never the
@@ -1099,6 +1106,7 @@ const ANON_ALLOWLIST = new Set([
   "planned_session_dates",
   "product_holiday_breaks",
   "holiday_breaks_document",
+  "booking_closes_at",
   "immutable_unaccent",
   "location_search_separator",
   "list_public_team_profiles",

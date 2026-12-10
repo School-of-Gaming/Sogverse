@@ -20,6 +20,7 @@ import {
   createAuthenticatedClient,
   createTestAccount,
   dbNow,
+  middayZone,
   utcDayOffset,
   utcDatesThrough,
   dbInterval,
@@ -85,7 +86,7 @@ import { productRequiredQualifications } from "@/lib/products/session-requiremen
  *   - OFF_PRODUCT carries GROUP_OFF, which nobody here teaches or substitutes on.
  *   - LATE_PRODUCT (GROUP_LATE) and ORPHAN_PRODUCT (GROUP_ORPHAN) are the pair
  *     the window's NEAR edge is measured against: an evening slot in a zone
- *     where it is currently midday (see MIDDAY_ZONE), identical but for the one
+ *     where it is currently midday (see MIDDAY), identical but for the one
  *     weekday ORPHAN_PRODUCT's schedule skips.
  *   - MUNI_PRODUCT (GROUP_MUNI) is an untagged municipality club: the one
  *     kind of product that requires no gedu qualification at all.
@@ -104,7 +105,7 @@ const SITE = "00000000-0000-0000-0000-000000000814";
 const GROUP_SITE = "00000000-0000-0000-0000-000000000815";
 const OFF_PRODUCT = "00000000-0000-0000-0000-000000000816";
 const GROUP_OFF = "00000000-0000-0000-0000-000000000817";
-/** The evening club the 48-hour start is measured against — see MIDDAY_ZONE. */
+/** The evening club the 48-hour start is measured against — see MIDDAY. */
 const LATE_PRODUCT = "00000000-0000-0000-0000-000000000818";
 const GROUP_LATE = "00000000-0000-0000-0000-000000000819";
 /** Its twin, minus the one weekday, so the same date is an orphan on it. */
@@ -152,8 +153,7 @@ beforeEach(async () => {
 });
 
 /**
- * **A zone in which it is currently about midday, picked from the clock rather
- * than fixed.**
+ * **A zone in which it is about midday when the file loads.**
  *
  * The 48-hour start is counted back from the session's own START, and the thing
  * it must not be counted back from is product-local midnight of the session
@@ -163,28 +163,11 @@ beforeEach(async () => {
  * it is midday, a session at 20:00 two local days out opens in about eight
  * hours while that date's local midnight passed about twelve hours ago, and the
  * two rules disagree by the width of the day whatever hour CI started at.
- *
- * A FIXED zone would put the boundary under the assertion for two hours out of
- * every twenty-four, which is a test that fails on its own schedule.
- *
- * `Etc/GMT` names invert their sign (`Etc/GMT-14` is UTC+14), which is why the
- * two branches read backwards.
  */
-const MIDDAY_OFFSET_HOURS = 12 - DB_NOW.getUTCHours();
-const MIDDAY_ZONE =
-  MIDDAY_OFFSET_HOURS === 0
-    ? "UTC"
-    : MIDDAY_OFFSET_HOURS > 0
-      ? `Etc/GMT-${MIDDAY_OFFSET_HOURS}`
-      : `Etc/GMT+${-MIDDAY_OFFSET_HOURS}`;
+const MIDDAY = middayZone(DB_NOW);
 
 /** The evening slot those two products carry, product-local. */
 const LATE_SLOT = "20:00";
-
-/** A calendar date `offset` days from today **as MIDDAY_ZONE is living it**. */
-function middayDate(offset: number): string {
-  return utcDayOffset(new Date(DB_NOW.getTime() + MIDDAY_OFFSET_HOURS * 3_600_000), offset);
-}
 
 /** `schedule_slots.weekday` (0 = Monday) for a bare date, read UTC-pinned. */
 function weekdayOf(date: string): number {
@@ -374,12 +357,12 @@ describe("session substitutions", () => {
         spoken_language_code: "en" as const,
         delivery_mode: "online" as const,
         location_id: null,
-        timezone: MIDDAY_ZONE,
+        timezone: MIDDAY.zone,
         registration_opens_at: "2020-01-01T00:00:00Z",
         is_visible: true,
         created_by: TEST_IDS.ADMIN,
-        start_date: middayDate(-60),
-        end_date: middayDate(60),
+        start_date: MIDDAY.date(-60),
+        end_date: MIDDAY.date(60),
         min_age: 8,
         max_age: 18,
         seat_count: null,
@@ -411,7 +394,7 @@ describe("session substitutions", () => {
     // one used below runs on every weekday, its twin on every weekday BUT
     // the one that date falls on — so on that twin the same date names a day
     // the schedule does not project, which is the orphan case.
-    const orphanedWeekday = weekdayOf(middayDate(2));
+    const orphanedWeekday = weekdayOf(MIDDAY.date(2));
     const slotsOf = (id: string) => {
       if (id === LATE_PRODUCT) return everyWeekday(LATE_SLOT);
       if (id === ORPHAN_PRODUCT) {
@@ -1183,7 +1166,7 @@ describe("session substitutions", () => {
       // would already be open; the real one is not.
       await seedRequest({
         groupId: GROUP_LATE,
-        date: middayDate(2),
+        date: MIDDAY.date(2),
         absent: thirdId,
         substituteId: subId,
       });
@@ -1200,7 +1183,7 @@ describe("session substitutions", () => {
       // from them.
       await seedRequest({
         groupId: GROUP_ORPHAN,
-        date: middayDate(2),
+        date: MIDDAY.date(2),
         absent: thirdId,
         substituteId: subId,
       });
@@ -1213,10 +1196,10 @@ describe("session substitutions", () => {
       // exactly as on a weekday the schedule dropped, so the same midnight
       // fallback applies. A term cut short after the substitution was arranged
       // must not lock the sub out of a session they ran.
-      const date = middayDate(2);
+      const date = MIDDAY.date(2);
       await admin
         .from("products")
-        .update({ end_date: middayDate(1) })
+        .update({ end_date: MIDDAY.date(1) })
         .eq("id", LATE_PRODUCT);
       try {
         await seedRequest({
@@ -1229,7 +1212,7 @@ describe("session substitutions", () => {
       } finally {
         await admin
           .from("products")
-          .update({ end_date: middayDate(60) })
+          .update({ end_date: MIDDAY.date(60) })
           .eq("id", LATE_PRODUCT);
       }
     });
@@ -3705,7 +3688,7 @@ describe("session substitutions", () => {
     it("gives the admin queue the planned window, and none for an orphan or a date past the term", async () => {
       const inTerm = utcDayOffset(DB_NOW, 3);
       const pastTerm = utcDayOffset(DB_NOW, 61);
-      const orphan = middayDate(2);
+      const orphan = MIDDAY.date(2);
       await seedRequest({ date: inTerm });
       await seedRequest({ date: pastTerm });
       await seedRequest({ groupId: GROUP_ORPHAN, date: orphan, absent: thirdId });
@@ -3765,7 +3748,7 @@ describe("session substitutions", () => {
       const plannedId = await seedRequest({ date });
       const orphanedId = await seedRequest({
         groupId: GROUP_ORPHAN,
-        date: middayDate(2),
+        date: MIDDAY.date(2),
         absent: thirdId,
       });
       const read = async (id: string) => {
@@ -3784,7 +3767,7 @@ describe("session substitutions", () => {
       await seedRequest({ date, substituteId: subId });
       await seedRequest({
         groupId: GROUP_ORPHAN,
-        date: middayDate(2),
+        date: MIDDAY.date(2),
         absent: thirdId,
         substituteId: subId,
       });

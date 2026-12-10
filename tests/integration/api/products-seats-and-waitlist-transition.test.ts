@@ -601,7 +601,7 @@ describe("PATCH /api/admin/products/[id]/waitlist/[waitlistEntryId] and …/seat
 
   /**
    * The refusals the RPC raises — a paid product, a product without exactly
-   * one group, and a camp or an event whose last session has ended — are check
+   * one group, and a product whose last session has ended — are check
    * violations, which the shared table already answers 400 for. The admin UI
    * does not offer the button on the first two; on the third the press comes
    * back as a failed invite and the row stays as it was.

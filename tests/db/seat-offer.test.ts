@@ -29,7 +29,7 @@ const SEAT_OFFER_WINDOW_MS = 5 * 24 * 60 * 60 * 1000;
  * The seat offer: the three service-role RPCs, the CHECK constraint behind
  * them, and the two readers that carry it.
  *
- * Product UUIDs 670-67e (see the product-helpers allocation registry). Nine
+ * Product UUIDs 670-67f (see the product-helpers allocation registry). Ten
  * differently-shaped products rather than one that gets reconfigured, because
  * every refusal here is about a shape — a paid product, a product with two
  * groups, a product with none, an event that is over — and a case proving a
@@ -67,6 +67,12 @@ const GROUP_EVENT_OVER = "00000000-0000-0000-0000-00000000067d";
  * does, so its last ends three days and an hour and a half after it.
  */
 const P_CAMP = "00000000-0000-0000-0000-00000000067e";
+/**
+ * A free club with an end date, meeting on the camp's four days, so its
+ * booking closes when the camp's does: a club's offer follows its booking
+ * window as a camp's does.
+ */
+const P_DATED_CLUB = "00000000-0000-0000-0000-00000000067f";
 
 const ALL_PRODUCTS = [
   P_CLUB,
@@ -78,6 +84,7 @@ const ALL_PRODUCTS = [
   P_EVENT_ENDED,
   P_EVENT_OVER,
   P_CAMP,
+  P_DATED_CLUB,
 ];
 
 /**
@@ -199,6 +206,16 @@ describe("seat offers", () => {
     await createTestProduct({
       id: P_CAMP,
       productType: "camp",
+      billingMode: "free",
+      seatCount: 2,
+      waitlistEnabled: true,
+      timezone,
+      startDate: campDays[0].date,
+      endDate: campDays[3].date,
+      slots: campDays.map((day) => day.slot),
+    });
+    await createTestProduct({
+      id: P_DATED_CLUB,
       billingMode: "free",
       seatCount: 2,
       waitlistEnabled: true,
@@ -786,7 +803,7 @@ describe("seat offers", () => {
   // seat_offer_deadline — booking closing cuts the five days short
   // -------------------------------------------------------------------------
 
-  it("gives a club offer exactly five days, whatever its sessions", async () => {
+  it("gives an open-ended club's offer exactly five days, whatever its sessions", async () => {
     const entry = await queue(P_CLUB);
     const sentAt = await stamp(entry, await LIVE_AT());
     sameInstant(await deadlineOf(entry), new Date(new Date(sentAt).getTime() + SEAT_OFFER_WINDOW_MS));
@@ -839,6 +856,17 @@ describe("seat offers", () => {
 
     sameInstant(await deadlineOf(entry), campLastEnd);
     expect((await respond(entry, sentAt, true)).kind).toBe("accepted");
+  });
+
+  /**
+   * A club with an end date closes for booking when its last session ends, as
+   * a camp does, and its offer with it.
+   */
+  it("ends a dated club's offer when the club's last session ends", async () => {
+    const entry = await queue(P_DATED_CLUB);
+    await stamp(entry, await LIVE_AT());
+
+    sameInstant(await deadlineOf(entry), campLastEnd);
   });
 
   /** Five days still bind a camp offer whose camp closes later than they do. */

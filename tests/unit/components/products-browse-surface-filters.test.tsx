@@ -118,6 +118,7 @@ const SCHOOL_CLUB: ProductBrowseRow = {
   tag: null,
   product_type: "municipality_club",
   registration_opens_at: "2026-01-01T00:00:00.000Z",
+  booking_closes_at: null,
   seat_count: null,
   spoken_language_code: "fi",
   timezone: "Europe/Helsinki",

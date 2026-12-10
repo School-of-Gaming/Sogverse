@@ -350,8 +350,8 @@ export interface MyWaitlistRow {
    * When that offer lapses, or null if none was sent — the database's
    * `seat_offer_deadline` computed field, selected off the same entry for the
    * same reason. It is the one definition of the deadline: five days after the
-   * offer, or on a camp or an event the end of its last planned session when
-   * that is sooner. An offer whose deadline has passed reads as an ordinary
+   * offer, or the moment the product's booking closes, the end of its last
+   * planned session, when that is sooner. An offer whose deadline has passed reads as an ordinary
    * queue place again: the entry is still in line, and an admin may offer it
    * afresh.
    */

@@ -31,6 +31,20 @@ CREATE INDEX idx_product_holiday_calendars_calendar ON public.product_holiday_ca
 
 
 --
+-- Name: product_holiday_calendars trg_product_holiday_calendars_keep_a_session_planned; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE CONSTRAINT TRIGGER trg_product_holiday_calendars_keep_a_session_planned AFTER INSERT OR UPDATE ON public.product_holiday_calendars DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ensure_product_plans_a_session();
+
+
+--
+-- Name: TRIGGER trg_product_holiday_calendars_keep_a_session_planned ON product_holiday_calendars; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TRIGGER trg_product_holiday_calendars_keep_a_session_planned ON public.product_holiday_calendars IS 'Refuses, at commit, a transaction in which a club with an end date starts following a holiday calendar whose breaks leave it planning no session.';
+
+
+--
 -- Name: product_holiday_calendars product_holiday_calendars_calendar_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 

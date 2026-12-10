@@ -48,7 +48,7 @@ COMMENT ON COLUMN public.waitlist_entries.waitlisted_at IS 'The place in the lin
 -- Name: COLUMN waitlist_entries.seat_offer_sent_at; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.waitlist_entries.seat_offer_sent_at IS 'When a seat offer was last sent to this entry, truncated to milliseconds. NULL on an entry never offered a seat. The offer is LIVE while seat_offer_deadline(entry) > now(), the one definition of when it lapses: five days after this stamp, or sooner on a camp or an event whose booking closes first. The millisecond truncation is load-bearing rather than cosmetic — the emailed token is signed over this exact instant and compared back through JavaScript, whose Date cannot represent microseconds.';
+COMMENT ON COLUMN public.waitlist_entries.seat_offer_sent_at IS 'When a seat offer was last sent to this entry, truncated to milliseconds. NULL on an entry never offered a seat. The offer is LIVE while seat_offer_deadline(entry) > now(), the one definition of when it lapses: five days after this stamp, or sooner when the product''s booking closes first. The millisecond truncation is load-bearing rather than cosmetic — the emailed token is signed over this exact instant and compared back through JavaScript, whose Date cannot represent microseconds.';
 
 
 --
