@@ -220,9 +220,7 @@
     "substitutionWithdrawBody": "You go back to running the session, and any offers to substitute are dropped.",
     "substitutionWithdrawConfirm": "Take it back",
     "substitutionWithdrawFailed": "That didn’t save. Try again.",
-    "cancelledByOn": "Cancelled by {name}, {when}",
-    "coming": "Coming ({count}): {names}",
-    "comingNobody": "Nobody coming yet"
+    "cancelledByOn": "Cancelled by {name}, {when}"
   },
   "groupNotes": {
     "heading": "About this group",

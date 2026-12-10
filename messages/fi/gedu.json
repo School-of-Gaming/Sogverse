@@ -220,9 +220,7 @@
     "substitutionWithdrawBody": "Ohjaat kerran taas itse, ja kaikki tuuraustarjoukset raukeavat.",
     "substitutionWithdrawConfirm": "Peru ilmoitus",
     "substitutionWithdrawFailed": "Tallennus epäonnistui. Yritä uudelleen.",
-    "cancelledByOn": "Perui {name}, {when}",
-    "coming": "Tulossa ({count}): {names}",
-    "comingNobody": "Ketään ei ole vielä tulossa"
+    "cancelledByOn": "Perui {name}, {when}"
   },
   "groupNotes": {
     "heading": "Tästä ryhmästä",

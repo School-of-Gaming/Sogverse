@@ -220,9 +220,7 @@
     "substitutionWithdrawBody": "Du leder tillfället igen, och alla erbjudanden om att vikariera stryks.",
     "substitutionWithdrawConfirm": "Ta tillbaka",
     "substitutionWithdrawFailed": "Det sparades inte. Försök igen.",
-    "cancelledByOn": "Inställt av {name}, {when}",
-    "coming": "Kommer ({count}): {names}",
-    "comingNobody": "Ingen anmäld än"
+    "cancelledByOn": "Inställt av {name}, {when}"
   },
   "groupNotes": {
     "heading": "Om gruppen",
