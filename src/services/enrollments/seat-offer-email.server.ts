@@ -2,7 +2,6 @@ import "server-only";
 import { sendTransactionalEmail } from "@/lib/brevo";
 import { SENDER_EMAIL, SENDER_NAME, SUPPORT_EMAIL } from "@/lib/constants/brand";
 import { ROUTES } from "@/lib/constants/routes";
-import { SEAT_OFFER_WINDOW_MS } from "@/lib/constants/seat-offer";
 import { DEFAULT_LOCALE, type SupportedLocale } from "@/lib/constants/locales";
 import {
   buildSeatOfferEmail,
@@ -81,9 +80,14 @@ export interface SeatOfferEmailInput extends SeatOfferMailBase {
   /**
    * The stamp the RPC stored, verbatim. It is the other half, and it is
    * compared back on the click, so a value invented here would mint a mail
-   * whose buttons cannot work — and it is what the deadline is derived from.
+   * whose buttons cannot work.
    */
   sentAt: string;
+  /**
+   * When the offer lapses, as `send_seat_offer` returned it from the
+   * database's `seat_offer_deadline` — the instant the mail states.
+   */
+  deadline: string;
 }
 
 export interface SeatOfferStaffEmailInput extends SeatOfferMailBase {
@@ -297,6 +301,7 @@ async function sendOffer({
   productId,
   waitlistEntryId,
   sentAt,
+  deadline: deadlineAt,
 }: SeatOfferEmailInput): Promise<void> {
   const { product, customer, participant } = await readContext(client, {
     customerId,
@@ -353,7 +358,7 @@ async function sendOffer({
   for (const recipient of recipients) {
     const locale = recipient.locale;
     const productName = resolveRequiredTranslation(product.product_translations, locale).name;
-    const deadline = formatDeadline(sentAt, locale, product.timezone);
+    const deadline = formatDeadline(deadlineAt, locale, product.timezone);
     const t = await getEmailTranslator(locale);
 
     if (recipient.kind === "gamer") {
@@ -498,11 +503,11 @@ async function sendStaff({
  * refuses to combine either of those with `timeZoneName`.
  */
 function formatDeadline(
-  sentAt: string,
+  deadline: string,
   locale: SupportedLocale,
   timeZone: string,
 ): string {
-  return formatDate(new Date(new Date(sentAt).getTime() + SEAT_OFFER_WINDOW_MS), locale, {
+  return formatDate(deadline, locale, {
     weekday: "long",
     day: "numeric",
     month: "long",

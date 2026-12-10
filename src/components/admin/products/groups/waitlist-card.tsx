@@ -136,7 +136,7 @@ export function WaitlistCard({
                 {/* **The seat-offer group is LAST in this row, and the order is
                     load-bearing — do not tidy it earlier.** An offer's standing
                     arrives with the snapshot and changes on refetch (a press of
-                    Invite adds it; the window closing swaps it), so anything
+                    Invite adds it; the deadline passing swaps it), so anything
                     rendered after it would be shoved sideways every time. Kept
                     right-packed at the end of the run, each state grows leftward
                     into the row's own slack and the rank and the chip — the two
@@ -144,7 +144,7 @@ export function WaitlistCard({
                     positions to the pixel. */}
                 {seatOffers.kind === "available" && (
                   <SeatOfferControl
-                    sentAt={p.seat_offer_sent_at}
+                    deadline={p.seat_offer_deadline}
                     onInvite={
                       canInvite
                         ? () => onSendSeatOffer(p.waitlist_entry_id)
@@ -198,10 +198,11 @@ export function WaitlistCard({
  * deliberately reports the original stamp.
  */
 function SeatOfferControl({
-  sentAt,
+  deadline,
   onInvite,
 }: {
-  sentAt: string | null;
+  /** The entry's `seat_offer_deadline`, null when no offer was sent. */
+  deadline: string | null;
   onInvite?: () => Promise<void>;
 }) {
   const t = useTranslations("admin.products.groupsPanel.waitlist.seatOffer");
@@ -215,7 +216,7 @@ function SeatOfferControl({
   // swap and a fast admin cannot fire a second invite into the gap.
   const [committing, setCommitting] = useState(false);
 
-  const offer = seatOfferState(sentAt, now);
+  const offer = seatOfferState(deadline, now);
 
   // The deadline in the admin's own zone, with the zone named. The family's
   // mail states the same instant in the product's zone, so an admin comparing

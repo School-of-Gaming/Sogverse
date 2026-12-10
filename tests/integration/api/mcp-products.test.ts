@@ -590,6 +590,7 @@ describe("get_product_registrations", () => {
       has_payment_marker: false,
       seat_offer_sent_at: null,
       seat_offer_expiry_notified_at: null,
+      seat_offer_deadline: null,
       ...overrides,
     };
   }

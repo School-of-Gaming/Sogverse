@@ -1,62 +1,68 @@
 import { describe, expect, it } from "vitest";
-import { SEAT_OFFER_WINDOW_MS } from "@/lib/constants/seat-offer";
 import {
   seatOfferRemaining,
   seatOfferState,
 } from "@/lib/seat-offer-state";
 
 /**
- * The one piece of arithmetic two surfaces share.
+ * The one comparison two surfaces share.
  *
  * The admin's waitlist card and the family's own card both derive an offer's
- * standing from a single stored stamp, and a millisecond of disagreement
- * between them is a family reading "three days left" on a seat the panel beside
- * it already calls expired. Nothing here touches a clock of its own: `now` is
- * an argument, which is what makes the two ends reproducible and what keeps the
- * server render and the first client render from disagreeing.
+ * standing from the deadline the database hands back with the row, and a
+ * millisecond of disagreement between them is a family reading "three days
+ * left" on a seat the panel beside it already calls expired. Nothing here
+ * touches a clock of its own: `now` is an argument, which is what makes the two
+ * ends reproducible and what keeps the server render and the first client
+ * render from disagreeing.
  */
 
-const SENT = "2026-08-20T09:00:00.000Z";
-const SENT_MS = Date.parse(SENT);
-const DEADLINE_MS = SENT_MS + SEAT_OFFER_WINDOW_MS;
+const DEADLINE = "2026-08-25T09:00:00.000Z";
+const DEADLINE_MS = Date.parse(DEADLINE);
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
 
 describe("seatOfferState", () => {
-  it("reads no stamp as no offer", () => {
-    expect(seatOfferState(null, new Date(SENT_MS))).toEqual({ kind: "none" });
-  });
-
-  it("reads an unparseable stamp as no offer rather than an invalid date", () => {
-    // A `timestamptz` column cannot realistically produce this, and the point
-    // is what happens if it somehow does: the alternative to answering `none`
-    // is a NaN deadline formatted into a parent's card.
-    expect(seatOfferState("not a date", new Date(SENT_MS))).toEqual({
+  it("reads no deadline as no offer", () => {
+    expect(seatOfferState(null, new Date(DEADLINE_MS))).toEqual({
       kind: "none",
     });
   });
 
-  it("puts the deadline exactly one window past the stamp", () => {
-    const state = seatOfferState(SENT, new Date(SENT_MS));
+  it("reads an unparseable deadline as no offer rather than an invalid date", () => {
+    // A `timestamptz` cannot realistically produce this, and the point is what
+    // happens if it somehow does: the alternative to answering `none` is a NaN
+    // deadline formatted into a parent's card.
+    expect(seatOfferState("not a date", new Date(DEADLINE_MS))).toEqual({
+      kind: "none",
+    });
+  });
+
+  it("states the deadline it was handed and the time left until it", () => {
+    const state = seatOfferState(DEADLINE, new Date(DEADLINE_MS - 2 * DAY));
     expect(state.kind).toBe("live");
     if (state.kind !== "live") return;
     expect(state.deadline.getTime()).toBe(DEADLINE_MS);
-    expect(state.sentAt.getTime()).toBe(SENT_MS);
-    expect(state.remainingMs).toBe(SEAT_OFFER_WINDOW_MS);
+    expect(state.remainingMs).toBe(2 * DAY);
   });
 
   it("is live a millisecond before the deadline and expired on it", () => {
     // The boundary instant belongs to the expired side, matching the database's
-    // `sent_at + interval '5 days' > now()`. If the two ever disagreed here, a
+    // `seat_offer_deadline(entry) > now()`. If the two ever disagreed here, a
     // family would meet Accept buttons the RPC was about to refuse.
-    expect(seatOfferState(SENT, new Date(DEADLINE_MS - 1)).kind).toBe("live");
-    expect(seatOfferState(SENT, new Date(DEADLINE_MS)).kind).toBe("expired");
-    expect(seatOfferState(SENT, new Date(DEADLINE_MS + 1)).kind).toBe("expired");
+    expect(seatOfferState(DEADLINE, new Date(DEADLINE_MS - 1)).kind).toBe(
+      "live",
+    );
+    expect(seatOfferState(DEADLINE, new Date(DEADLINE_MS)).kind).toBe(
+      "expired",
+    );
+    expect(seatOfferState(DEADLINE, new Date(DEADLINE_MS + 1)).kind).toBe(
+      "expired",
+    );
   });
 
   it("keeps the deadline on an expired offer, so it can still be stated", () => {
-    const state = seatOfferState(SENT, new Date(DEADLINE_MS + DAY));
+    const state = seatOfferState(DEADLINE, new Date(DEADLINE_MS + DAY));
     expect(state.kind).toBe("expired");
     if (state.kind !== "expired") return;
     expect(state.deadline.getTime()).toBe(DEADLINE_MS);

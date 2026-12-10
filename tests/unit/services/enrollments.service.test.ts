@@ -634,6 +634,7 @@ describe("EnrollmentsService.getMyWaitlistEntries", () => {
       id,
       participant_id: `gamer-${id}`,
       seat_offer_sent_at: null,
+      seat_offer_deadline: null,
       product: {
         product_type: "consumer_club",
         topic: "minecraft_java",
@@ -695,6 +696,7 @@ describe("EnrollmentsService.getMyWaitlistEntries", () => {
         slots: [{ weekday: 1, startTime: "17:00:00", durationMinutes: 90 }],
         position: 3,
         seatOfferSentAt: null,
+        seatOfferDeadline: null,
       },
       { waitlistEntryId: "w2", position: 1 },
     ]);

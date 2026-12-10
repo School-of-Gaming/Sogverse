@@ -1,5 +1,3 @@
-import { SEAT_OFFER_WINDOW_MS } from "@/lib/constants/seat-offer";
-
 /**
  * Fixtures for the seat-offer landing page's preview scene.
  *
@@ -78,16 +76,14 @@ export const SEAT_OFFER_FIXTURE = {
 } as const;
 
 /**
- * When the offer runs out, derived from the render clock the way the real one
- * is derived from the stored stamp.
+ * When the offer runs out, anchored to the render clock.
  *
- * The offer is a day and a half old, so the deadline lands three and a half days
- * out: far enough to read as a real window rather than a countdown, and near
- * enough that the sentence names a weekday somebody can picture. Anchoring it to
+ * Three and a half days out — a five-day offer a day and a half old: far
+ * enough to read as a real deadline rather than a countdown, and near enough
+ * that the sentence names a weekday somebody can picture. Anchoring it to
  * `now` is what keeps the scene from rotting — a hardcoded date would be in the
  * past by the time anyone next opened the page.
  */
 export function seatOfferFixtureDeadline(now: Date): Date {
-  const sentAt = now.getTime() - 36 * 60 * 60 * 1000;
-  return new Date(sentAt + SEAT_OFFER_WINDOW_MS);
+  return new Date(now.getTime() + 84 * 60 * 60 * 1000);
 }

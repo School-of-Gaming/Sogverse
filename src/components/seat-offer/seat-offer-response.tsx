@@ -10,7 +10,6 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { SUPPORT_EMAIL } from "@/lib/constants/brand";
 import { ROUTES } from "@/lib/constants/routes";
-import { SEAT_OFFER_WINDOW_DAYS } from "@/lib/constants/seat-offer";
 import { parseJsonResponse } from "@/lib/api/json-response";
 import {
   emailedSeatOfferRespondResponse,
@@ -98,7 +97,7 @@ interface SeatOfferResponseProps {
  * declining deletes a place in a queue that took months to reach. A stray tap
  * on a phone should not be able to spend that.
  *
- * **A lapsed offer still has one answer in it.** The five-day window stops a
+ * **A lapsed offer still has one answer in it.** The deadline stops a
  * seat being *claimed* after we have offered it elsewhere; none of that
  * reasoning reaches a family telling us they cannot come, and that is the one
  * piece of news we most want. So the expired panel is a step of this component
@@ -238,7 +237,7 @@ export function SeatOfferResponse({
         <div className="space-y-2">
           <Heading level={1} step="section" align="center">{t("expired.title")}</Heading>
           <p className="text-muted-foreground">
-            {t("expired.body", { days: SEAT_OFFER_WINDOW_DAYS })}
+            {t("expired.body")}
           </p>
           <p className="text-sm text-muted-foreground">
             {t("expired.declinePrompt")}

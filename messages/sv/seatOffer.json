@@ -23,7 +23,7 @@
   },
   "expired": {
     "title": "Erbjudandet har gått ut",
-    "body": "Ett platserbjudande är öppet i {days} dagar, och det här hann gå ut innan vi hörde från dig.",
+    "body": "Platserbjudandet hann gå ut innan vi hörde från dig.",
     "declinePrompt": "Du står kvar på väntelistan. Om familjen inte längre behöver någon plats kan du säga till nu, så frigörs den för någon annan.",
     "declineAction": "Lämna platsen",
     "confirmTitle": "Vill du lämna din plats?",

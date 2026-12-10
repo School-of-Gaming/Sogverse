@@ -17,10 +17,13 @@ import {
   seatFixture,
   waitlistEntryFixture,
 } from "./product-helpers";
-import { SEAT_OFFER_WINDOW_MS } from "@/lib/constants/seat-offer";
 import { productGroupsSnapshot } from "@/services/groups/groups.contracts";
 import { adminDashboardSnapshot } from "@/services/admin-dashboard/admin-dashboard.contracts";
 import { claimedOffers, kindOnly, respondResult, sendResult } from "./seat-rpc-results";
+
+// A club offer's length: five days from the send, the plain case of
+// seat_offer_deadline, which these tests pin from both sides.
+const SEAT_OFFER_WINDOW_MS = 5 * 24 * 60 * 60 * 1000;
 
 /**
  * The seat offer: the three service-role RPCs, the CHECK constraint behind
