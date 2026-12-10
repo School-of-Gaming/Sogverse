@@ -240,6 +240,7 @@ BEGIN
               SELECT count(*)::integer AS n
                 FROM public.waitlist_entries po
                WHERE po.product_id = c.id
+                 AND po.seat_offer_sent_at IS NOT NULL
                  AND public.seat_offer_deadline(po) > now()
             ) lo
            WHERE psc.product_id = c.id

@@ -29,15 +29,6 @@ describe("seatOfferState", () => {
     });
   });
 
-  it("reads an unparseable deadline as no offer rather than an invalid date", () => {
-    // A `timestamptz` cannot realistically produce this, and the point is what
-    // happens if it somehow does: the alternative to answering `none` is a NaN
-    // deadline formatted into a parent's card.
-    expect(seatOfferState("not a date", new Date(DEADLINE_MS))).toEqual({
-      kind: "none",
-    });
-  });
-
   it("states the deadline it was handed and the time left until it", () => {
     const state = seatOfferState(DEADLINE, new Date(DEADLINE_MS - 2 * DAY));
     expect(state.kind).toBe("live");

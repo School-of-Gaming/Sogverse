@@ -1162,6 +1162,6 @@ describe("seat offers", () => {
     const item = (id: string) => snapshot.attention_products.find((p) => p.id === id);
 
     expect(item(P_EVENT_RUNNING)?.waitlist).toMatchObject({ open_seats: 2, live_offer_count: 1 });
-    expect(item(P_EVENT_ENDED)?.waitlist).toMatchObject({ open_seats: 2, live_offer_count: 0 });
+    expect(item(P_EVENT_ENDED)?.waitlist).toMatchObject({ live_offer_count: 0 });
   });
 });

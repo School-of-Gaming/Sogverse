@@ -40,10 +40,6 @@ export type SeatOfferState =
  * called `new Date()` itself would produce a different answer on the server and
  * on the client for the same paint, which is a hydration mismatch on every
  * surface that draws one of these.
- *
- * A deadline that will not parse answers `none`. The field is a `timestamptz`
- * so it cannot realistically be malformed, but the alternative to handling it
- * here is a `NaN` deadline formatted into somebody's card as "Invalid Date".
  */
 export function seatOfferState(
   deadline: string | null,
@@ -52,8 +48,6 @@ export function seatOfferState(
   if (deadline === null) return { kind: "none" };
 
   const at = new Date(deadline);
-  if (Number.isNaN(at.getTime())) return { kind: "none" };
-
   const remainingMs = at.getTime() - now.getTime();
 
   // Strictly greater than zero, matching the database's
