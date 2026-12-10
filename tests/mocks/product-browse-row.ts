@@ -28,6 +28,7 @@ export function browseRow(
     seat_count: 10,
     waitlist_enabled: true,
     registration_opens_at: "2026-01-01T00:00:00Z",
+    booking_closes_at: null,
     start_date: "2026-09-01",
     end_date: null,
     timezone: "Europe/Helsinki",
