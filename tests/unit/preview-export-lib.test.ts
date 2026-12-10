@@ -6,6 +6,9 @@ import {
   assertProbeLanding,
   captionOf,
   captureOf,
+  checkEntryShape,
+  checkListed,
+  checkPagesShape,
   credentialsFor,
   describeTarget,
   focusOf,
@@ -463,11 +466,11 @@ describe("stepsOf", () => {
     expect(() => stepsOf({ slug: "a", steps: { click: { text: "x" } } })).toThrow(/expected a list/);
   });
 
-  it("refuses a field its kind does not take, a leftover allowWrite included", () => {
-    expect(() => stepsOf({ slug: "a", steps: [{ click: { text: "x" }, allowWrite: true }] })).toThrow(
-      /Entry "a" step 1 has allowWrite, which a click step does not take/,
+  it("refuses a field its kind does not take", () => {
+    expect(() => stepsOf({ slug: "a", steps: [{ click: { text: "x" }, extra: true }] })).toThrow(
+      /Entry "a" step 1 has extra, which a click step does not take/,
     );
-    expect(() => stepsOf({ slug: "a", steps: [{ press: "Enter", allowWrite: true }] })).toThrow(/allowWrite/);
+    expect(() => stepsOf({ slug: "a", steps: [{ press: "Enter", state: "visible" }] })).toThrow(/state/);
     expect(() => stepsOf({ slug: "a", steps: [{ waitFor: { text: "x" }, on: { text: "y" } }] })).toThrow(/on/);
   });
 
@@ -515,6 +518,101 @@ describe("the run's file names and captions", () => {
     );
     expect(captionOf({ label: "Sessions", locale: "en", device: "desktop" }, true)).toBe(
       "Sessions · en · desktop (before / after)",
+    );
+  });
+});
+
+describe("checkPagesShape", () => {
+  const entry = { slug: "a", route: "/parent" };
+
+  it("takes the documented shape, every field included", () => {
+    expect(() =>
+      checkPagesShape({
+        title: "T",
+        signedOut: true,
+        viewer: "parent",
+        locales: ["en"],
+        groups: [
+          {
+            label: "G",
+            entries: [
+              {
+                slug: "home--first-visit",
+                label: "L",
+                route: (locale: string) => `/${locale}`,
+                capture: "page",
+                banner: "up",
+                viewer: "admin",
+                viewports: ["desktop"],
+                locales: ["en"],
+                steps: [],
+                focus: { text: "x" },
+              },
+            ],
+          },
+        ],
+      }),
+    ).not.toThrow();
+  });
+
+  it("refuses a key the file, a group or an entry does not take, naming it", () => {
+    expect(() => checkPagesShape({ description: "d", groups: [{ label: "G", entries: [entry] }] })).toThrow(
+      /pages file has description/,
+    );
+    expect(() => checkPagesShape({ groups: [{ label: "G", entries: [entry], extra: 1 }] })).toThrow(
+      /Group 1 has extra/,
+    );
+    expect(() => checkPagesShape({ groups: [{ label: "G", entries: [{ ...entry, colour: "red" }] }] })).toThrow(
+      /Entry "a" has colour, which an entry does not take/,
+    );
+  });
+
+  it("refuses groups or entries that are not lists, and a group with no label", () => {
+    expect(() => checkPagesShape({ groups: {} })).toThrow(/no `groups` array/);
+    expect(() => checkPagesShape({ groups: [{ label: "G", entries: entry }] })).toThrow(
+      /Group "G" has entries .*expected a list/,
+    );
+    expect(() => checkPagesShape({ groups: [{ entries: [] }] })).toThrow(/Group 1's label/);
+  });
+});
+
+describe("checkEntryShape", () => {
+  it("points an entry-level waitFor at a first step", () => {
+    expect(() => checkEntryShape({ slug: "a", route: "/", waitFor: "main" }, "w")).toThrow(
+      /Entry "a" has waitFor.*first step/,
+    );
+  });
+
+  it("refuses a slug that cannot name a file", () => {
+    for (const slug of [undefined, "", "-a", "a/b", "a b", "a.png", 3]) {
+      expect(() => checkEntryShape({ slug, route: "/" }, 'Group "G" entry 2'), String(slug)).toThrow(
+        /Group "G" entry 2's slug/,
+      );
+    }
+    expect(() => checkEntryShape({ slug: "Home--First-visit2", route: "/" }, "w")).not.toThrow();
+  });
+
+  it("takes a route starting with a slash, or a function, and nothing else", () => {
+    expect(() => checkEntryShape({ slug: "a", route: "/admin/products?type=x" }, "w")).not.toThrow();
+    expect(() => checkEntryShape({ slug: "a", route: () => "/x" }, "w")).not.toThrow();
+    for (const route of [undefined, "parent", "https://example.com/", ["/"]]) {
+      expect(() => checkEntryShape({ slug: "a", route }, "w"), String(route)).toThrow(/Entry "a"'s route/);
+    }
+  });
+});
+
+describe("checkListed", () => {
+  it("passes known names and an empty list", () => {
+    expect(() => checkListed("--only", ["a"], ["a", "b"], "a slug")).not.toThrow();
+    expect(() => checkListed("--only", [], ["a"], "a slug")).not.toThrow();
+  });
+
+  it("refuses every unknown name, by flag", () => {
+    expect(() => checkListed("--only", ["a", "nope", "zz"], ["a"], "a slug in this pages file")).toThrow(
+      /--only names nope, zz, which are not a slug in this pages file \(known: a\)/,
+    );
+    expect(() => checkListed("--viewports", ["tablet"], ["desktop", "mobile"], "a known width")).toThrow(
+      /--viewports names tablet/,
     );
   });
 });

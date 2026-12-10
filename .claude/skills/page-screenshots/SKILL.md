@@ -35,8 +35,13 @@ first screen with it showing.
 
 1. **Write the few entries the request needs into a `.json` pages file in the session's
    scratchpad** — not in the repo, because it is one request's list. Any absolute path
-   works with `--pages`; `title` may be left out (it defaults to the file's name).
+   works with `--pages`; `title` may be left out (it defaults to the file's name). Set
+   the locales and widths the request is about, in the file (top-level `locales`, or per
+   entry) or with `--locales` / `--viewports`: the defaults, four locales at two widths,
+   are eight PNGs per entry — a full review, not a quick look at one screen.
 2. **Run it**: `node scripts/preview-export/export.mjs --pages <file> --base <origin>`.
+   A key the tool does not take is refused before anything starts; to wait for something
+   before the other steps, make it the first step.
 3. **Read every PNG** with the Read tool and check it shows what its caption says (see
    Verifying).
 4. **Send each PNG on its own, one file per message, in `index.json` order.** The owner
@@ -98,8 +103,9 @@ from, so a worktree's is deleted with it — copy anything worth keeping out fir
 - The start line says `signed out` or `signed in on a local stack|staging as <viewers>`,
   per server — the viewers you meant.
 - The summary ends `N captured · 0 failed`. A failed capture is listed with its reason (a
-  target matching none or several, a bounce to the login or PIN gate) and the run exits
-  non-zero. A step or focus failure also saves the page as it stood, `…--failed.png`,
+  target matching none or several, a bounce to the login or PIN gate, an HTTP error
+  status) and the run exits non-zero. A failure after the page loaded also saves the page
+  as it stood, `…--failed.png`,
   printed under the ✗: open it first, because it usually shows the cause (the wrong page,
   a sheet that never opened, data that differs from what the seed file says).
 - In each PNG: the caption in the strip is whole and legible, and the screen shows what it

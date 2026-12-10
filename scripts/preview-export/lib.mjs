@@ -2,8 +2,8 @@
  * The decisions `export.mjs` makes before a browser starts — which origins a
  * signed-in run may point at, what backend the server at `--base` runs
  * against, who views each entry, and which account that viewer signs in as —
- * plus the shape of what each entry asks the browser to do (its capture,
- * targets, steps and locales).
+ * plus the shape of the pages file and of what each entry asks the browser to
+ * do (its capture, targets, steps and locales).
  *
  * Kept apart from the runner, and pure, so the guards that stand between a
  * password and the wrong server are proven by unit tests rather than by a run
@@ -397,6 +397,122 @@ export function shotLandingError(requested, landed) {
   const gate = gateOf(landed);
   if (!gate || gateOf(requested) === gate) return null;
   return `landed on ${GATES[gate]} (${landed}) instead of ${requested}`;
+}
+
+// ---------------------------------------------------------------------------
+// The pages file's shape
+// ---------------------------------------------------------------------------
+
+/** The keys a pages file, a group and an entry may carry; any other is refused. */
+export const FILE_KEYS = ["title", "signedOut", "viewer", "locales", "groups"];
+export const GROUP_KEYS = ["label", "entries"];
+export const ENTRY_KEYS = [
+  "slug",
+  "label",
+  "route",
+  "capture",
+  "banner",
+  "viewer",
+  "viewports",
+  "locales",
+  "steps",
+  "focus",
+];
+
+/** A slug names the PNG, so it is safe as a file name. */
+const SLUG = /^[a-z0-9][a-z0-9-]*$/i;
+
+const isRecord = (value) =>
+  value !== null && typeof value === "object" && !Array.isArray(value);
+
+/**
+ * Refuses a pages file whose shape is not the documented one, naming where and
+ * which key — checked before any browser starts. A key the tool does not read
+ * is refused rather than ignored: a misspelt `focus` or a field from an older
+ * shape would otherwise shoot a picture other than the one its writer meant,
+ * under a caption claiming it is that one.
+ *
+ * The values of the per-entry fields (`capture`, `steps`, `focus`, …) are
+ * checked by their own parsers; this is the frame they sit in, plus `slug` and
+ * `route`, which nothing else checks.
+ */
+export function checkPagesShape(preset) {
+  if (!isRecord(preset)) {
+    throw new Error(`The pages file is ${show(preset)}; expected { groups: [{ label, entries }] }.`);
+  }
+  const strayFile = Object.keys(preset).filter((k) => !FILE_KEYS.includes(k));
+  if (strayFile.length > 0) {
+    throw new Error(
+      `The pages file has ${strayFile.join(", ")}, which it does not take ` +
+        `(it takes ${FILE_KEYS.join(", ")}).`,
+    );
+  }
+  if (!Array.isArray(preset.groups)) {
+    throw new Error("The pages file has no `groups` array: expected { groups: [{ label, entries }] }.");
+  }
+  for (const [g, group] of preset.groups.entries()) {
+    const where = `Group ${g + 1}`;
+    if (!isRecord(group)) throw new Error(`${where} is ${show(group)}; expected { label, entries }.`);
+    const stray = Object.keys(group).filter((k) => !GROUP_KEYS.includes(k));
+    if (stray.length > 0) {
+      throw new Error(`${where} has ${stray.join(", ")}, which a group does not take (it takes label, entries).`);
+    }
+    if (typeof group.label !== "string" || group.label.trim() === "") {
+      throw new Error(`${where}'s label is ${show(group.label)}; expected a non-empty string.`);
+    }
+    if (!Array.isArray(group.entries)) {
+      throw new Error(`Group "${group.label}" has entries ${show(group.entries)}; expected a list.`);
+    }
+    for (const [e, entry] of group.entries.entries()) {
+      checkEntryShape(entry, `Group "${group.label}" entry ${e + 1}`);
+    }
+  }
+}
+
+/** One entry's keys, slug and route. `where` names it until its slug is known good. */
+export function checkEntryShape(entry, where) {
+  if (!isRecord(entry)) throw new Error(`${where} is ${show(entry)}; expected an entry object.`);
+  if (typeof entry.slug !== "string" || !SLUG.test(entry.slug)) {
+    throw new Error(
+      `${where}'s slug is ${show(entry.slug)}; expected letters, digits and hyphens, ` +
+        `starting with a letter or digit — it names the PNG.`,
+    );
+  }
+  const name = `Entry "${entry.slug}"`;
+  const stray = Object.keys(entry).filter((k) => !ENTRY_KEYS.includes(k));
+  if (stray.includes("waitFor")) {
+    throw new Error(
+      `${name} has waitFor, which an entry does not take: make it the first step, ` +
+        `{ "waitFor": target }, which waits strictly for exactly one visible match.`,
+    );
+  }
+  if (stray.length > 0) {
+    throw new Error(
+      `${name} has ${stray.join(", ")}, which an entry does not take ` +
+        `(it takes ${ENTRY_KEYS.join(", ")}).`,
+    );
+  }
+  const route = entry.route;
+  if (typeof route !== "function" && (typeof route !== "string" || !route.startsWith("/"))) {
+    throw new Error(
+      `${name}'s route is ${show(route)}; expected an internal path starting with "/", ` +
+        `or in a module a function (locale) => "/…".`,
+    );
+  }
+}
+
+/**
+ * Refuses a command-line list naming anything outside `known`: a misspelt name
+ * matches nothing, and the run would quietly shoot less than was asked for.
+ */
+export function checkListed(flag, names, known, what) {
+  const unknown = names.filter((n) => !known.includes(n));
+  if (unknown.length > 0) {
+    throw new Error(
+      `${flag} names ${unknown.join(", ")}, which ${unknown.length === 1 ? "is" : "are"} ` +
+        `not ${what} (known: ${known.join(", ")}).`,
+    );
+  }
 }
 
 /**

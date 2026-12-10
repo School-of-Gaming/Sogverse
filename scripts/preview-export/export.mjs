@@ -1,171 +1,18 @@
 /**
- * Photograph app pages the way a device shows them — as a signed-in viewer or
- * a signed-out visitor, in several locales, at phone and desktop width — **one
- * PNG per capture**, each the screen as it renders on that device: the
- * viewport at the device's size, scrolled so the section that matters is in
- * view, with the menu or sheet open when that is the point.
+ * Photograph app pages the way a device shows them, one captioned PNG per
+ * capture, from a pages file Claude writes per request. A primitive: it does
+ * what the file says and knows nothing of the app's UI beyond signing in and
+ * the consent banner.
  *
- * **A primitive for Claude, not an end-to-end suite.** In the owner's words:
- * *"It's a tool for Claude to use as a reasoning agent. It was not meant to be
- * fully automated, it's not an e2e tool. The tool does what it's told. Claude
- * runs the tool and uses its judgement on what's safe."* So it carries no
- * knowledge of the app's UI beyond the sign-in and the consent banner: the
- * *list of pages is the input*, written per request as a `.json` pages file
- * from today's code, and the tool walks it and shoots each entry. A step clicks
- * or presses what it names; whether that is safe is the caller's call.
- *
- * The default capture is what the device shows; `capture: "page"` is there for
- * when the whole page is wanted. One screenshot per image, sent one at a time;
- * the Slack sheet that tiles captures is only built on request (`--composite`).
- *
- *   node scripts/preview-export/export.mjs --pages <scratchpad>/pages.json --base http://localhost:3031
- *   node scripts/preview-export/export.mjs --pages pages.json --locales en,fi --viewports mobile
- *   node scripts/preview-export/export.mjs --pages pages.json --before-after http://localhost:3005 http://localhost:3021
+ *   node scripts/preview-export/export.mjs --pages <file> --base http://localhost:3031
+ *   node scripts/preview-export/export.mjs --pages <file> --before-after <a> <b>
  *   node scripts/preview-export/export.mjs --preset public-pages --base https://sog.gg --composite
- *   node scripts/preview-export/export.mjs --selftest       # no app, no login
+ *   node scripts/preview-export/export.mjs --selftest
  *
- * A run names its pages with `--pages <file>` (`.json`, or a module) or
- * `--preset <name>` (a module under `presets/`); one with neither is refused.
- *
- * ## What a run writes
- *
- * Everything lands in `scripts/output/preview-export/<pages file>-<date>/`:
- *
- *   - `NN-<slug>--<locale>--<viewport>.png` per capture: the screen under a
- *     caption strip that carries its one-line caption — "Upcoming sessions · fi
- *     · phone" — because the owner reads them in a viewer that shows one image
- *     at a time, where a caption kept anywhere else is lost. `NN` is the
- *     capture's place in run order — group, then entry, then locale, then
- *     viewport — so a directory listing *is* run order.
- *   - `raw/NN-….png`: the bare screen, uncaptioned, for whoever wants it.
- *   - `index.json`: `[{ file, caption }]` in run order.
- *   - `index.html`: the same captures in a column, for reading back.
- *   - `NN-…--failed.png` beside a capture whose step or focus failed: the
- *     viewport as it stood at the failure, its strip carrying the caption and
- *     why it failed, its path printed under the ✗.
- *   - With `--composite` only: `NN-<group>.jpg`, one sheet per group for Slack,
- *     built from the bare screens (the sheet labels them itself).
- *   - With `--before-after <a> <b>`: each capture is shot on both servers and
- *     the pair is joined side by side into the one PNG, under a strip carrying
- *     the caption and labelling the halves "Before" (a) and "After" (b); the
- *     bare halves are kept in `raw/`.
- *
- * ## What a pages file looks like
- *
- * A `.json` file holding, or a module whose default export is,
- *
- *   { title?, description?, signedOut?, viewer?, locales?, groups: [ { label, entries: [entry, …] } ] }
- *
- * (`title` defaults to the file's base name) and an entry is
- *
- *   {
- *     slug,                      // unique; names the PNG
- *     label?,                    // the caption's first part (default: slug)
- *     route,                     // "/parent", or in a module (locale) => "/…";
- *                                //   the /{locale}/ prefix is added for you
- *     capture?,                  // "viewport" (default) | "page" (the whole document)
- *     waitFor?,                  // a CSS selector to wait for, leniently, before anything else
- *     banner?,                   // signed-out only: "rejected" (default) | "up"
- *     viewer?,                   // signed-in only: "admin" (default) | "parent"
- *                                //   | "gedu" | "gamer" | "gamer:<first name>"
- *     viewports?,                // e.g. ["desktop"]; narrows --viewports
- *     locales?,                  // e.g. ["en"]; narrows --locales
- *     steps?,                    // [{ click }, { press }, { waitFor }], in order
- *     focus?,                    // a target scrolled to just under the pinned header
- *   }
- *
- * The file may set `viewer` and `locales` once for every entry naming none.
- * `viewports` and `locales` narrow the run's own lists and never widen them:
- * an entry is shot in the run's locales that it also names, in the run's
- * order, so `--locales fi` with an entry naming `["en"]` shoots that entry not
- * at all. One run can then shoot family pages in four locales while the admin
- * pages beside them stay in English at desktop width.
- *
- * ## Targets, steps and focus
- *
- * A **target** is one of `{ selector: "css" }`, `{ text: T }` (exact text) or
- * `{ role: "button", name?: T }` (role and exact accessible name), where `T`
- * is a string, `{ message: "ns.key.path" }` read from
- * `messages/<locale>/<ns>.json` — so a target written once finds the same
- * control in every locale — or, in a module, a function `(locale) => string`.
- * Every target is checked for shape and every
- * message read before a browser starts; at run time a target must match
- * exactly one visible element, and none or several fails the shot by name.
- * Content inside an `inert` subtree is not visible: a closed sheet stays
- * mounted, inert, so wait for a sheet by its title heading.
- *
- * **Steps** run in order once the page is ready (after `waitFor` and the
- * banner): `{ click: target }`, `{ press: "Escape", on?: target }` (`on` is
- * focused first; the key is any Playwright accepts) and
- * `{ waitFor: target, state?: "visible" | "hidden" }`. A step does what it
- * says, unjudged: which clicks are safe on which server is the caller's call.
- * After the last one the tool waits for the document's animations to finish,
- * so a sheet is photographed fully in. **`focus`** then scrolls its target
- * into view with its top just below whatever is pinned to the top of the
- * viewport — the header stays in the picture, as it does on the device.
- *
- * ## Signed in or signed out — the pages file decides
- *
- * **Signed in** is the default. `/preview/*` and every dashboard are gated, so
- * each entry is shot as its viewer — the admin unless it names another. Which
- * accounts exist depends on the database the server at `--base` runs against,
- * and the tool asks the server rather than assuming: its CSP names the
- * configured Supabase origin (`lib.mjs` says how), and a hosted one counts as
- * staging only when it is `SUPABASE_PROJECT_REF`'s project — any other is
- * refused. Against a **local stack** every viewer is the rich seed's account;
- * against **staging** the admin is
- * `STAGING_ADMIN_EMAIL` / `STAGING_ADMIN_PASSWORD` and the parent (and through
- * them a gamer) `STAGING_PARENT_EMAIL` / `_PASSWORD` / `_PIN`, from `.env.local`
- * (the shell wins if it exports them), and there is no staging gedu. Each
- * viewer drives the real login form once and that session is reused for every
- * shot it views; a parent is PIN-unlocked, and a gamer is the parent switched
- * into a child's session. No value is ever printed. The consent banner is
- * answered with a stored refusal, so it never mounts. In a before/after run
- * each server is asked, signed in to and kept apart on its own, because each
- * checkout's server can run against a database of its own.
- *
- * **Signed out** is a property of the pages file, `signedOut: true`, never a
- * flag: the public pages are only worth photographing as a visitor sees them —
- * a signed-in reader of `/` is sent to their dashboard, and the consent banner
- * a newcomer meets never appears for anyone who has answered it — so a list
- * about them is signed out by what it is, not by what its caller remembers. A
- * signed-out run never loads `.env.local`, never reads the credentials and
- * never visits the login form. **Every shot gets a fresh browser context**, the
- * way a first-time visitor arrives, speaking the shot's locale; and after each
- * shot the context is checked for a Supabase session cookie, so a run that
- * somehow was signed in fails that shot rather than labelling it signed out.
- *
- * In a signed-out run the consent banner is answered **through its own
- * buttons**, never by writing the cookie: an entry's `banner` is `"rejected"`
- * by default (wait for the banner, press its "Reject all" — named from the
- * locale's own message catalogue — wait for it to go, then shoot) or `"up"`
- * (shoot the first screen with the banner still showing, which is what a first
- * visit looks like; only a `"viewport"` capture may ask for it). A page on which
- * no banner appears fails the shot: a first visit without the question is a
- * finding, not a picture.
- *
- * ## The one guard, and its reason
- *
- * **A signed-in run only ever points a browser at loopback, and there is no
- * override flag — because it types a real password into whatever `--base`
- * names.** It guards the password, not the data: steps are not judged. A signed-out run types nothing, so it accepts any `http` or `https`
- * origin: production, a Vercel preview deployment, a local server. Both
- * servers of `--before-after` answer to exactly the same guard. The guard runs
- * before the browser starts and before the credentials are read, and the
- * seed's password goes only to a server on a local stack, staging's only to a
- * server on staging.
- *
- * ## The sibling
- *
- * `scripts/page-capture/` (on `feat/brand-palette-design-pass`, not on `dev` as
- * of 2026-09-25) photographs the whole app per role against a seeded staging
- * fleet. Different job — whole pages, one language, a directory of PNGs — but
- * the same machinery underneath, so this tool copies its **viewports
- * verbatim**, its **loopback guard**, and its **locale-cookie pinning**. When
- * that branch lands, the sign-in and the guard belong in its `lib.mjs` and this
- * file should import them rather than keep a second copy.
+ * README.md beside this file is the reference: flags, the pages file, what a
+ * run writes, the guard and the self-test.
  */
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import {
   existsSync,
   readFileSync,
@@ -187,6 +34,8 @@ import {
   assertProbeLanding,
   captionOf,
   captureOf,
+  checkListed,
+  checkPagesShape,
   credentialsFor,
   describeTarget,
   focusOf,
@@ -209,15 +58,6 @@ import {
 
 const TOOL_DIR = import.meta.dirname;
 const REPO_ROOT = path.resolve(TOOL_DIR, "..", "..");
-
-// A preset may import the app's TypeScript registries directly (Node strips the
-// types), which makes Node warn that the `.ts` file has no `"type": "module"`
-// beside it. It loads as ESM anyway, and four lines of that above every run
-// buries the summary. Filtered rather than silenced: anything else still prints.
-process.removeAllListeners("warning");
-process.on("warning", (warning) => {
-  if (warning.code !== "MODULE_TYPELESS_PACKAGE_JSON") console.warn(warning);
-});
 
 // ---------------------------------------------------------------------------
 // Environment and flags
@@ -278,13 +118,7 @@ const KNOWN_LOCALES = readdirSync(path.join(REPO_ROOT, "messages"), {
 
 /** `tlh` is the Klingon easter egg — a real locale, but never a review locale. */
 const LOCALES = list(arg("locales", "en,fi,sv,fr"));
-const unknownLocales = LOCALES.filter((l) => !KNOWN_LOCALES.includes(l));
-if (unknownLocales.length > 0) {
-  fail(
-    `--locales names ${unknownLocales.join(", ")}, which the app has no catalogue ` +
-      `for (known: ${KNOWN_LOCALES.join(", ")}).`,
-  );
-}
+guarded(() => checkListed("--locales", LOCALES, KNOWN_LOCALES, "a locale the app has a catalogue for"));
 const ONLY = list(arg("only"));
 
 /**
@@ -308,16 +142,13 @@ const ALL_VIEWPORTS = [
 ];
 
 const wanted = list(arg("viewports"));
+guarded(() =>
+  checkListed("--viewports", wanted, ALL_VIEWPORTS.map((v) => v.name), "a known width"),
+);
 const VIEWPORTS =
   wanted.length > 0
     ? ALL_VIEWPORTS.filter((v) => wanted.includes(v.name))
     : ALL_VIEWPORTS;
-if (VIEWPORTS.length === 0) {
-  fail(
-    `--viewports names none of the known widths ` +
-      `(${ALL_VIEWPORTS.map((v) => v.name).join(", ")}).`,
-  );
-}
 
 const viewportNamed = (name) => ALL_VIEWPORTS.find((v) => v.name === name);
 
@@ -423,9 +254,13 @@ async function loadPreset(file) {
   } else {
     preset = (await import(pathToFileURL(file).href)).default;
   }
-  if (!Array.isArray(preset?.groups)) {
-    fail(`${file} has no \`groups\` array: expected { title?, groups: [{ label, entries }] }.`);
-  }
+  guarded(() => {
+    try {
+      checkPagesShape(preset);
+    } catch (error) {
+      throw new Error(`${file}: ${error.message}`);
+    }
+  });
   return { ...preset, title: preset.title ?? path.basename(file, path.extname(file)) };
 }
 
@@ -489,6 +324,12 @@ function planShots(preset, { signedOut, locales, viewports, only, pair }) {
         fail(`Two entries are named "${entry.slug}"; a slug names the PNG, so it is unique.`);
       }
       slugs.add(entry.slug);
+    }
+  }
+  guarded(() => checkListed("--only", only, [...slugs], "a slug in this pages file"));
+
+  for (const group of preset.groups) {
+    for (const entry of group.entries) {
       if (only.length > 0 && !only.includes(entry.slug)) continue;
       const capture = guarded(() => captureOf(entry));
       const banner = bannerFor(entry, signedOut, capture);
@@ -513,6 +354,18 @@ function planShots(preset, { signedOut, locales, viewports, only, pair }) {
       const entryLocales = narrowedLocales
         ? locales.filter((l) => narrowedLocales.includes(l))
         : locales;
+      // Narrowing is the entry's own choice, but an entry it leaves with
+      // nothing to shoot is said out loud rather than dropped without a word.
+      const outside = [
+        entryLocales.length === 0 &&
+          `its locales (${narrowedLocales.join(", ")}) are outside the run's (${locales.join(", ")})`,
+        widths.length === 0 &&
+          `its viewports (${narrowedWidths.join(", ")}) are outside the run's (${viewports.map((v) => v.name).join(", ")})`,
+      ].filter(Boolean);
+      if (outside.length > 0) {
+        console.error(`[preview-export] "${entry.slug}" is not shot: ${outside.join("; ")}.`);
+        continue;
+      }
       for (const locale of entryLocales) {
         const resolve = (target, what) =>
           target &&
@@ -532,7 +385,6 @@ function planShots(preset, { signedOut, locales, viewports, only, pair }) {
             slug: entry.slug,
             label: entry.label ?? entry.slug,
             capture,
-            waitFor: entry.waitFor ?? null,
             banner,
             viewer,
             focus: resolve(focus, "focus"),
@@ -1028,41 +880,46 @@ async function shoot(page, shot, base) {
   await page
     .context()
     .addCookies([{ name: "locale", value: shot.locale, url: base }]);
-  await page.goto(base + shot.path, { waitUntil: "domcontentloaded" });
-  // A page the viewer is not let into is bounced to a gate, and a picture of
-  // the gate labelled as the page is worse than no picture.
-  assertLanded(page, shot, base);
-  // Network idle plus fonts: a shot taken mid-webfont-swap measures and reads
-  // differently from the page the reviewer is being asked about.
-  await page.waitForLoadState("networkidle").catch(() => {});
-  await page.evaluate(() => document.fonts.ready).catch(() => {});
-
-  if (shot.waitFor) {
-    await page
-      .locator(shot.waitFor)
-      .first()
-      .waitFor({ state: "visible", timeout: 10_000 })
-      .catch(() => {});
-  }
-
-  if (shot.banner) await answerBanner(page, shot);
+  const response = await page.goto(base + shot.path, { waitUntil: "domcontentloaded" });
 
   let focus = null;
   try {
+    // An error page is not the page the caption names. There is no opt-in: a
+    // picture of a 404 or a 500 is a finding, reported as one.
+    const status = response?.status() ?? 0;
+    if (status >= 400) throw new Error(`${shot.path} answered HTTP ${status}`);
+    // A page the viewer is not let into is bounced to a gate, and a picture of
+    // the gate labelled as the page is worse than no picture.
+    assertLanded(page, shot, base);
+    // Network idle plus fonts: a shot taken mid-webfont-swap measures and reads
+    // differently from the page the reviewer is being asked about.
+    await page.waitForLoadState("networkidle").catch(() => {});
+    await page.evaluate(() => document.fonts.ready).catch(() => {});
+
+    if (shot.banner) await answerBanner(page, shot);
+
     if (shot.steps.length > 0) {
       await runSteps(page, shot);
-      // A step that followed a link can be bounced to a gate just as a goto can.
-      assertLanded(page, shot, base);
       await page.waitForLoadState("networkidle").catch(() => {});
       await settle(page);
+      // A step that followed a link can be bounced to a gate just as a goto
+      // can. Checked here, before focus, so a bounce is named as one rather
+      // than as a focus target missing from the gate.
+      assertLanded(page, shot, base);
     }
     if (shot.focus) focus = await focusOn(page, shot);
+
+    if (shot.capture === "page") await revealLazyContent(page);
+    else await imagesLoaded(page);
+
+    // And once more against the URL the picture is actually of: a click that
+    // navigates client-side, with no step waiting after it, returns before the
+    // navigation (or the proxy's bounce) has happened, and every check above
+    // can still have seen the page it started on.
+    assertLanded(page, shot, base);
   } catch (error) {
     throw await withFailureShot(page, error);
   }
-
-  if (shot.capture === "page") await revealLazyContent(page);
-  else await imagesLoaded(page);
 
   const png = await page.screenshot({ fullPage: shot.capture === "page" });
   // Measured off the image rather than off the viewport: a full-page shot is
@@ -1107,15 +964,7 @@ async function answerBanner(page, shot) {
 
   const button = region.getByRole("button", { name: rejectAll, exact: true });
   await button.waitFor({ state: "visible", timeout: 10_000 });
-  await button
-    .elementHandle()
-    .then((handle) =>
-      page.waitForFunction(
-        (el) => Object.keys(el).some((k) => k.startsWith("__react")),
-        handle,
-        { timeout: 30_000 },
-      ),
-    );
+  await whenHydrated(button, "the cookie banner's reject button");
   await button.click();
   try {
     await region.waitFor({ state: "hidden", timeout: 10_000 });
@@ -1829,10 +1678,11 @@ async function shootSignedOut(browser, shot, base) {
 /**
  * Run one preset against one server, or against two for a before/after.
  *
- * Everything that can refuse happens before the browser starts and before the
- * output folder exists: the plan (every entry's shape, every target's text),
- * each server's guard, each server's stack and each viewer's credentials. A
- * refused run leaves no empty folder behind.
+ * Everything that can refuse happens before the browser starts: the plan
+ * (every entry's shape, every target's text), each server's guard, each
+ * server's stack and each viewer's credentials. The output folder is created
+ * only once every viewer has signed in, so a refused run leaves no empty
+ * folder behind.
  */
 async function run({ preset, presetName, origins, locales, viewports, only, composite, out }) {
   const signedOut = preset.signedOut === true;
@@ -1859,13 +1709,7 @@ async function run({ preset, presetName, origins, locales, viewports, only, comp
 
   const planned = planShots(preset, { signedOut, locales, viewports, only, pair });
   if (planned.length === 0) {
-    fail(
-      `Nothing to shoot. ${
-        only.length > 0
-          ? `--only ${only.join(",")} matched no slug in this preset.`
-          : "The preset declares no entries in this run's locales and widths."
-      }`,
-    );
+    fail("Nothing to shoot: no entry plans a shot in this run's locales and widths.");
   }
   if (composite && groupsOf(planned).length > SLACK_FILES_PER_MESSAGE) {
     fail(
@@ -1895,8 +1739,6 @@ async function run({ preset, presetName, origins, locales, viewports, only, comp
       });
     }
   }
-
-  mkdirSync(path.join(out, "raw"), { recursive: true });
 
   const signedAs = (side) =>
     signedOut
@@ -1938,6 +1780,10 @@ async function run({ preset, presetName, origins, locales, viewports, only, comp
       }
     }
   }
+
+  // Only now, with every viewer signed in: a run refused before this point,
+  // a failed sign-in included, leaves no empty dated folder behind.
+  mkdirSync(path.join(out, "raw"), { recursive: true });
 
   const shootOn = (side, shot) =>
     signedOut
@@ -2105,9 +1951,6 @@ function standInPage(locale, variant) {
   <button type="button" id="reject">${esc(rejectAll)}</button>
 </section>
 <script>
-  // The mark answerBanner waits for before pressing the button: here, there is
-  // no React to put it there.
-  document.getElementById("reject")["__reactFiber$selftest"] = true;
   document.getElementById("reject").onclick = () => document.getElementById("consent").remove();
   // Like the app's sheets: mounted while closed, inert and off-screen, so its
   // title is in the page all along, and opened a beat after the click, as a
@@ -2130,7 +1973,14 @@ function standInPage(locale, variant) {
 
 function serveStandIn(variant) {
   const server = http.createServer((request, response) => {
-    const locale = new URL(request.url, "http://x").pathname.split("/")[1] || "en";
+    const { pathname } = new URL(request.url, "http://x");
+    // One path that does not exist, answered as an app answers a missing page.
+    if (pathname.endsWith("/missing")) {
+      response.writeHead(404, { "content-type": "text/html; charset=utf-8" });
+      response.end("<!doctype html><title>Not found</title><h1>404</h1>");
+      return;
+    }
+    const locale = pathname.split("/")[1] || "en";
     response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
     response.end(standInPage(KNOWN_LOCALES.includes(locale) ? locale : "en", variant));
   });
@@ -2205,6 +2055,13 @@ const SELFTEST_PAGES = {
           viewports: ["desktop"],
           steps: [{ click: { role: "button" } }],
         },
+        {
+          // A page that answers 404 is not the page the caption names.
+          slug: "missing",
+          route: "/missing",
+          locales: ["en"],
+          viewports: ["desktop"],
+        },
       ],
     },
   ],
@@ -2213,7 +2070,38 @@ const SELFTEST_PAGES = {
 /** The shots the self-test expects to fail, and why. */
 const EXPECTED_FAILURES = {
   ambiguous: /step 1: role button matched \d+ visible elements, not one/,
+  missing: /\/en\/missing answered HTTP 404/,
 };
+
+/**
+ * Pages files and flags the tool must refuse before anything starts, each run
+ * as a process of its own because a refusal exits: what is wrong, and the
+ * words the refusal must use.
+ */
+const EXPECTED_REFUSALS = [
+  {
+    what: "an entry with a key no entry takes",
+    pages: { signedOut: true, groups: [{ label: "x", entries: [{ slug: "stray", route: "/long", colour: "red" }] }] },
+    refusal: /Entry "stray" has colour, which an entry does not take/,
+  },
+  {
+    what: "an entry-level waitFor",
+    pages: { signedOut: true, groups: [{ label: "x", entries: [{ slug: "old", route: "/long", waitFor: "main" }] }] },
+    refusal: /Entry "old" has waitFor.*first step/,
+  },
+  {
+    what: "--only naming a slug the file does not have",
+    pages: SELFTEST_PAGES,
+    args: ["--only", "focus,nope"],
+    refusal: /--only names nope, which is not a slug in this pages file/,
+  },
+  {
+    what: "--viewports naming an unknown width",
+    pages: SELFTEST_PAGES,
+    args: ["--viewports", "tablet"],
+    refusal: /--viewports names tablet, which is not a known width/,
+  },
+];
 
 /**
  * The real run, end to end, on stand-in pages — no app and no login.
@@ -2222,14 +2110,16 @@ const EXPECTED_FAILURES = {
  * loaded from disk, focus landing under a measured sticky header, a sheet
  * photographed after its animation, per-entry locales narrowing the run, steps
  * that click and press what they are told, a failed step leaving its picture,
- * the output layout with and without `--composite`, and a before/after join.
+ * a page answering 404 failing its shot, the output layout with and without
+ * `--composite`, a before/after join, and the refusals a bad pages file or
+ * flag meets before anything starts.
  * It drives the same `run()` a real run does, signed out, so it needs no
  * credentials; the signed-in path is the one part it cannot reach.
  */
 async function selftest(dir) {
   // Only what the self-test itself writes: `--out` may name a folder holding
   // anything else.
-  for (const sub of ["run", "before-after"]) {
+  for (const sub of ["run", "before-after", "refused"]) {
     rmSync(path.join(dir, sub), { recursive: true, force: true });
   }
   const problems = [];
@@ -2411,6 +2301,24 @@ async function selftest(dir) {
           `${a.width + b.width}×${strip + Math.max(a.height, b.height)}`,
       );
       check(r.caption.endsWith("(before / after)"), `before/after caption is "${r.caption}"`);
+    }
+
+    // Refusals: each a process of its own, refused in the words that name the
+    // problem, and leaving no output folder behind.
+    for (const [i, { what, pages, args = [], refusal }] of EXPECTED_REFUSALS.entries()) {
+      const file = path.join(dir, `selftest-refusal-${i + 1}.json`);
+      writeFileSync(file, JSON.stringify(pages, null, 2));
+      const out = path.join(dir, "refused");
+      const child = spawnSync(
+        process.execPath,
+        [import.meta.filename, "--pages", file, "--base", before.origin, "--out", out, ...args],
+        { encoding: "utf8" },
+      );
+      check(
+        child.status === 1 && refusal.test(child.stderr),
+        `${what} was not refused by ${refusal}: exit ${child.status}, ${child.stderr.trim().split("\n")[0]}`,
+      );
+      check(!existsSync(out), `${what}: the refused run left ${out} behind`);
     }
   } finally {
     before.server.close();

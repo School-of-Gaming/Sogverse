@@ -63,8 +63,6 @@ const groups = PAGES.map(({ key, label, route }) => ({
 
 const preset = {
   title: "Public pages",
-  description:
-    "Home, About and the shop as a signed-out first-time visitor sees them, banner up and dismissed, in each locale at two widths.",
   signedOut: true,
   groups,
 };

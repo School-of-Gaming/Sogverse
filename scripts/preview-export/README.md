@@ -35,15 +35,17 @@ node scripts/preview-export/export.mjs --selftest   # no app, no login
 | `--composite` | Also build the Slack sheets, one JPEG per group. |
 | `--out <dir>` | Default `scripts/output/preview-export/<pages file>-<date>/`. |
 | `--locales` | Default `en,fi,sv,fr`; a code with no catalogue under `messages/` is refused. (Klingon, `tlh`, is our easter-egg locale, not one a review covers.) |
-| `--viewports` | `desktop` (1440×900), `mobile` (360×800, captioned "phone"), or both (the default). |
-| `--only <slug,…>` | Just these entries. |
+| `--viewports` | `desktop` (1440×900), `mobile` (360×800, captioned "phone"), or both (the default); any other name is refused. |
+| `--only <slug,…>` | Just these entries; a slug the file does not have is refused. |
 | `--stack local` | Only when the server cannot say what it runs against — see "Which accounts". |
 | `--selftest` | Runs the whole tool against stand-in pages on 127.0.0.1 and checks what it made. |
 
 ## What a run writes
 
 One folder — dated, and suffixed `-2`, `-3` if that folder already exists, so a
-rerun never overwrites pictures someone is reviewing:
+rerun never overwrites pictures someone is reviewing. It is created only once
+everything that can refuse has passed and every viewer has signed in, so a
+refused run leaves no empty folder behind:
 
 - `NN-<slug>--<locale>--<viewport>.png` — **the deliverable**, one per capture:
   the screen under a caption strip that carries its caption, because the owner
@@ -58,7 +60,8 @@ rerun never overwrites pictures someone is reviewing:
   `Family product page — sessions · fi · phone`. It is the text in the strip.
 - `index.html` — the same captures in a column, for reading the run back. Its
   header says which server and whether the run was signed in or out.
-- `NN-…--failed.png` beside a capture whose step or `focus` failed: the viewport
+- `NN-…--failed.png` beside a capture that failed once its page had loaded (an
+  error status, a bounce to a gate, the banner, a step or `focus`): the viewport
   as it stood at the failure, its strip carrying the caption and, on a second
   line, the error's first sentence (capped at 160 characters). Its path is
   printed under the ✗. The page at that moment — the wrong page, a sheet that
@@ -89,11 +92,10 @@ then any capture that failed and why. The run exits non-zero if any failed.
   "viewer": "parent",       // optional; the viewer of every entry naming none
   "locales": ["en"],        // optional; the locales of every entry naming none
   "groups": [{ "label": "…", "entries": [{
-    "slug": "…",            // unique; names the PNG
+    "slug": "…",            // unique; letters, digits and hyphens; names the PNG
     "label": "…",           // the caption's first part (default: the slug)
-    "route": "/parent",     // the internal path; the /{locale}/ prefix is added
+    "route": "/parent",     // the internal path, starting with "/"; the /{locale}/ prefix is added
     "capture": "viewport",  // "viewport" (default: what the device shows) | "page" (the whole document)
-    "waitFor": "css",       // optional CSS selector, waited for leniently first
     "banner": "rejected",   // signed out only: "rejected" (default) | "up"
     "viewer": "admin",      // signed in only: "admin" (default) | "parent" | "gedu"
                             //   | "gamer" (the parent's first) | "gamer:<first name>"
@@ -108,6 +110,16 @@ then any capture that failed and why. The run exits non-zero if any failed.
 A module (`--preset`, or `--pages` with a `.mjs`) exports the same object, and
 may also give a `route` or a target's text as a function `(locale) => string`.
 
+**Those are the only keys.** A key the file, a group or an entry does not take
+is refused before anything starts, naming the entry and the key: a misspelt
+field would otherwise be ignored, and the picture taken without it would still
+carry the caption of the one that was meant. To wait for something before the
+steps, make it the first step, `{ "waitFor": target }`.
+
+**A page that answers an HTTP error (400 or above) fails its shot**, naming the
+status. There is no opt-in: a picture of an error page is not the page its
+caption names.
+
 A route is the internal path. A public page's translated slug (`/fi/kauppa`) is
 reached by the proxy's own redirect from `/fi/shop`. A page whose path needs a
 generated id (the rich seed's ids are all generated) is reached by starting on a
@@ -118,7 +130,8 @@ An entry is shot in each of the run's locales (or widths) that it also names, in
 the run's order; one that names none takes the file's `locales`, and failing
 that every locale of the run. So `--locales en,fi,sv,fr` with an entry naming
 `["en"]` shoots that entry in English only, and `--locales fi` shoots it not at
-all. An unknown code or width is refused before anything starts.
+all. An unknown code or width is refused before anything starts, and an entry
+that narrowing leaves with nothing to shoot is named in one line saying why.
 
 ### Targets
 
@@ -143,8 +156,8 @@ sheet has no `dialog` role, so wait for one by its title heading.
 
 ### Steps
 
-Run in order once the page is ready — after `waitFor` and the cookie banner —
-and before `focus` and the capture:
+Run in order once the page is ready — after the network goes idle and the
+cookie banner is answered — and before `focus` and the capture:
 
 - `{ "click": target }`
 - `{ "press": "Escape", "on"?: target }` — any key Playwright's
@@ -214,7 +227,9 @@ rather than by what its caller remembers.
   parent switched into a child's session, as the profile switcher does it. Each
   viewer's sign-in is proven on a page only that role is let into before the
   first shot, and a shot bounced to the login page or the PIN unlock gate —
-  on arrival, or after a step that followed a link — fails by name. The consent
+  on arrival, after its steps, or by the moment the picture is taken (a click
+  that navigates client-side returns before the navigation lands) — fails by
+  name. The consent
   banner is answered with a stored refusal, so it never mounts.
 - **Signed out** (`signedOut: true`) — never loads `.env.local`, never reads the
   credentials, never visits the login form. Every shot is a first visit in a
@@ -328,13 +343,17 @@ every locale and width, that the sheet is fully open in the capture, that
 per-entry `locales` narrowed one entry and not another, that a click on the
 submit button and Enter in the form both submit it, that a target matching
 several elements fails its shot and leaves a failure picture whose strip has its
-second line, that every delivered PNG is its bare screen's exact pixels under a
+second line, that a page answering 404 fails its shot by its status, that every
+delivered PNG is its bare screen's exact pixels under a
 strip of the strip colour at least a line tall, that `index.json` is in
 directory order and `raw/` holds one bare screen per PNG, that composites exist
 only with `--composite`, and that a before/after pair is the two widths plus a
-two-row strip. It exits non-zero on any failed check. The signed-in path is the
-one part it cannot reach. With `--out` it clears only the `run/` and
-`before-after/` folders it writes there.
+two-row strip. Then, each in a process of its own, it checks that an entry with
+an unknown key, an entry-level `waitFor`, `--only` with an unknown slug and
+`--viewports` with an unknown width are refused in words naming the problem,
+leaving no output folder. It exits non-zero on any failed check. The signed-in
+path is the one part it cannot reach. With `--out` it clears only the `run/`,
+`before-after/` and `refused/` folders it writes there.
 
 ## The sibling
 
