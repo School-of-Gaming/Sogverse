@@ -196,8 +196,8 @@ export function BoardCard({
 }) {
   const { id, ...content } = card;
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
-    id: `chip-${id}`,
-    data: { chipId: id, firstName: card.firstName },
+    id: `card-${id}`,
+    data: { cardId: id, firstName: card.firstName },
     disabled: busy,
   });
 

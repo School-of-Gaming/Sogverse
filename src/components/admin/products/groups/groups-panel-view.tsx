@@ -293,7 +293,13 @@ export function GroupsPanelView({
       onSelect: (chipId, itemId, firstName) => {
         const subject = dragSubjects.get(chipId);
         if (!subject) return;
-        switch (itemId) {
+        // The board hands back the id of a row this menu drew; narrow it to the
+        // action it came from by looking it up among the subject's own items.
+        const action = seatMenuItems(subject).find(
+          (item) => item.action === itemId,
+        )?.action;
+        if (!action) return;
+        switch (action) {
           case "switchClub":
           case "move":
             // Only a seat's menu carries these rows.
@@ -305,6 +311,8 @@ export function GroupsPanelView({
             // dialog copy.
             setRemoving({ subject, name: firstName });
             return;
+          default:
+            action satisfies never;
         }
       },
     }),

@@ -344,10 +344,10 @@ function renderPanel(
 }
 
 /** Delivers the drop dnd-kit would have delivered. */
-function drop(chipId: string, over: Record<string, unknown>) {
+function drop(cardId: string, over: Record<string, unknown>) {
   act(() => {
     dnd.onDragEnd?.({
-      active: { data: { current: { chipId, firstName: "Aino" } } },
+      active: { data: { current: { cardId, firstName: "Aino" } } },
       over: { data: { current: over } },
     });
   });

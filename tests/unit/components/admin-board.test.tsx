@@ -132,7 +132,7 @@ beforeEach(() => {
 
 describe("readCardDragData", () => {
   it("reads a well-formed card payload", () => {
-    expect(readCardDragData({ chipId: "p1", firstName: "Aino" })).toEqual({
+    expect(readCardDragData({ cardId: "p1", firstName: "Aino" })).toEqual({
       id: "p1",
       name: "Aino",
     });
@@ -142,16 +142,16 @@ describe("readCardDragData", () => {
     expect(readCardDragData(null)).toBeNull();
     expect(readCardDragData(undefined)).toBeNull();
     expect(readCardDragData("p1")).toBeNull();
-    expect(readCardDragData({ chipId: "p1" })).toBeNull();
+    expect(readCardDragData({ cardId: "p1" })).toBeNull();
     expect(readCardDragData({ firstName: "Aino" })).toBeNull();
-    expect(readCardDragData({ chipId: 7, firstName: "Aino" })).toBeNull();
+    expect(readCardDragData({ cardId: 7, firstName: "Aino" })).toBeNull();
   });
 });
 
 describe("Board — a drop", () => {
   it("routes a card dropped on a lane to the adapter, in its terms", () => {
     renderBoard();
-    drag({ chipId: "card-1", firstName: "Aino" }, { lane: "b" });
+    drag({ cardId: "card-1", firstName: "Aino" }, { lane: "b" });
     expect(onDrop).toHaveBeenCalledTimes(1);
     expect(onDrop).toHaveBeenCalledWith(
       { id: "card-1", name: "Aino" },
@@ -167,13 +167,13 @@ describe("Board — a drop", () => {
 
   it("does nothing with a drop the adapter's reader refuses", () => {
     renderBoard();
-    drag({ chipId: "card-1", firstName: "Aino" }, { notALane: true });
+    drag({ cardId: "card-1", firstName: "Aino" }, { notALane: true });
     expect(onDrop).not.toHaveBeenCalled();
   });
 
   it("does nothing with a card let go over no lane", () => {
     renderBoard();
-    drag({ chipId: "card-1", firstName: "Aino" }, null);
+    drag({ cardId: "card-1", firstName: "Aino" }, null);
     expect(onDrop).not.toHaveBeenCalled();
   });
 });
@@ -181,8 +181,8 @@ describe("Board — a drop", () => {
 describe("Board — the lifted card", () => {
   it("draws the adapter's card for the one being dragged", () => {
     dnd.active = {
-      id: "chip-card-1",
-      data: { current: { chipId: "card-1", firstName: "Aino" } },
+      id: "card-card-1",
+      data: { current: { cardId: "card-1", firstName: "Aino" } },
     };
     renderBoard();
     expect(overlayCard).toHaveBeenCalledWith("card-1");

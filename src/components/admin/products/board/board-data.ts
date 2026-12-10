@@ -67,13 +67,13 @@ export interface BoardDroppedCard {
  */
 export function readCardDragData(value: unknown): BoardDroppedCard | null {
   if (typeof value !== "object" || value === null) return null;
-  if (!("chipId" in value) || typeof value.chipId !== "string") {
+  if (!("cardId" in value) || typeof value.cardId !== "string") {
     return null;
   }
   if (!("firstName" in value) || typeof value.firstName !== "string") {
     return null;
   }
-  return { id: value.chipId, name: value.firstName };
+  return { id: value.cardId, name: value.firstName };
 }
 
 /** One action row of a card's menu, already in the reader's words. */

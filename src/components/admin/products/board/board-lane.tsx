@@ -24,8 +24,6 @@ interface BoardDropZoneProps {
    * Either way it takes no drop until the write settles.
    */
   state?: "idle" | "saving" | "deleting";
-  /** Refuses drops while idle — a zone a card cannot go to right now. */
-  dropDisabled?: boolean;
   children: ReactNode;
 }
 
@@ -35,9 +33,8 @@ function useDropZone({
   drop,
   edge,
   state = "idle",
-  dropDisabled = false,
 }: Omit<BoardDropZoneProps, "children">) {
-  const refuses = dropDisabled || state !== "idle";
+  const refuses = state !== "idle";
   const { setNodeRef, isOver } = useDroppable({
     id,
     data: drop,
