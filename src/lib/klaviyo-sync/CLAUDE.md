@@ -140,7 +140,8 @@ always deliberate.
   its product's type or billing mode, at the moment it ended, except a trial seat whose
   session ran its course, which is nobody leaving. A trial booking cancelled before its
   session sends it too, at the cancel, whether the family or an admin booked it: its seat is deleted rather than ended, so the
-  function deleting it files the event, since the row is not there to announce it. It carries the same seat
+  function deleting it files the event, since the row is not there to announce it; a move
+  to another date that deletes it files it with `reason` `moved`. It carries the same seat
   facts — product, `billing_mode`, who holds it — and `reason`, the seat's end cause
   (`subscription_cancelled`, `admin_removed`, `parent_left` or `demoted_to_waitlist`, or
   `moved` for a club switch or a move), but not the booking's UTM tag, which belongs to
@@ -148,9 +149,11 @@ always deliberate.
   nothing until the seat actually ends. A demotion sends `SV Cancelled` and the
   `SV Waitlisted` of the entry it files, and a later promotion a fresh `SV Enrolled`.
 - **A seat an admin switches or moves to another product ends, and a new seat starts on the
-  other product at the same instant**, so the pair is the ordinary pair: `SV Cancelled`
+  other product at the same instant**, and a trial booking an admin moves to another date
+  goes and a seat on that date starts, so the pair is the ordinary pair: `SV Cancelled`
   for the seat on the product it left, with `reason` `moved`, and `SV Enrolled` for the
-  seat on the product it joined, carrying the booking's UTM tag (the new seat carries the
+  seat on the product it joined — on a trial, with the new date's `session_starts_at` —
+  carrying the booking's UTM tag (the new seat carries the
   old one's booking) and never its marketing answer, so a move subscribes nobody. Nothing
   on that `SV Enrolled` marks a move: `SV Cancelled`'s `reason` is what tells a move
   apart. Each event's unique id is `<kind>:<seat id>`, and every move starts a new seat,

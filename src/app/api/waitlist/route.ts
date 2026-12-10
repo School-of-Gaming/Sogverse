@@ -9,6 +9,7 @@ import {
   leaveWaitlistRpcResult,
 } from "@/services/enrollments/enrollments.contracts";
 import { consentRefusalError } from "@/services/enrollments/consent-refusal";
+import { trialWaitlistRefusalError } from "@/services/enrollments/trial-booking-refusal";
 import { seatAnswerArgs } from "@/services/enrollments/seat-answers";
 import { parseConsentCookieHeader } from "@/lib/consent";
 import { utmFromCookieHeader } from "@/lib/utm";
@@ -57,6 +58,9 @@ export const POST = defineRoute({
     const { data, error } = await supabase.rpc("join_product_waitlist", {
       p_product_id: body.productId,
       p_participant_id: body.participantId,
+      // A trial's date, echoed as the server listed it; the RPC refuses one on
+      // any other product and requires one on a trial.
+      p_session_date: body.sessionDate,
       // Same enrolment conditions as the signup door, enforced in the same
       // shared function the RPC calls — a queue place unconsented would first
       // meet the conditions at promotion, which is the moment a family is least
@@ -77,7 +81,9 @@ export const POST = defineRoute({
     // Same one exception the signup door makes, for the same reason: the
     // consent refusal names raw slugs and describes a page the reader is no
     // longer looking at, so it becomes a code the panel refetches on.
-    if (error) throw consentRefusalError(error) ?? error;
+    // A date's line is refused by the gates of booking that date, which are
+    // swapped for the codes the trial booking route answers with.
+    if (error) throw consentRefusalError(error) ?? trialWaitlistRefusalError(error) ?? error;
 
     const parsed = joinWaitlistRpcResult.safeParse(data);
     if (!parsed.success) {

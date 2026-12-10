@@ -108,6 +108,16 @@ export const adminDashboardWaitlistPressure = z.object({
 });
 
 /**
+ * The same pressure on one date of a product selling seats by session, whose
+ * cap and waitlist are per date: a free seat on one date is nothing to the
+ * line of another.
+ */
+export const adminDashboardDatedWaitlistPressure = adminDashboardWaitlistPressure.extend({
+  session_date: z.string(),
+  starts_at: z.string(),
+});
+
+/**
  * A live product with at least one thing wrong with it. A product with nothing
  * wrong is absent from the list entirely, so every entry here has at least one
  * of the seven issues populated.
@@ -137,7 +147,13 @@ export const adminDashboardAttentionProduct = z.object({
    * sits rather than whether it is shown at all.
    */
   empty_groups_without_gedu: z.array(adminDashboardGroupWithoutGedu),
+  /** Null on a product selling seats by session, whose pressure is per date. */
   waitlist: adminDashboardWaitlistPressure.nullable(),
+  /**
+   * Each bookable date of a product selling seats by session with the same
+   * pressure, soonest first. Empty on every other product.
+   */
+  dated_waitlist: z.array(adminDashboardDatedWaitlistPressure),
   /**
    * The primary gedu fee is unset. A fee of *zero* is a volunteer session —
    * a decision somebody made — and never flagged; the assistant fee is never
@@ -253,6 +269,9 @@ export type AdminDashboardGroupWithoutGedu = z.infer<
 >;
 export type AdminDashboardWaitlistPressure = z.infer<
   typeof adminDashboardWaitlistPressure
+>;
+export type AdminDashboardDatedWaitlistPressure = z.infer<
+  typeof adminDashboardDatedWaitlistPressure
 >;
 export type AdminDashboardAttentionProduct = z.infer<
   typeof adminDashboardAttentionProduct

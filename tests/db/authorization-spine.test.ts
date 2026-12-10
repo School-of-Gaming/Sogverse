@@ -275,6 +275,12 @@ const ROLE_GATED_RPCS: Record<string, RoleGatedRpc> = {
   // Its sibling for a seat with nothing to bill, the same shape: past the
   // admin guard an all-NULL call hits "no such seat".
   admin_move_seat: { permittedRoles: ["admin"] },
+  // A booked date moved to another date of its product. Past the admin guard
+  // an all-NULL call hits "no such seat".
+  admin_move_dated_seat: { permittedRoles: ["admin"] },
+  // The sessions board of a product selling seats by session. Past the admin
+  // guard a NULL product is an unknown one, refused with P0002.
+  get_product_sessions_board: { permittedRoles: ["admin"] },
 
   // --- the admin half of session substitutions -----------------------------
   //
@@ -767,6 +773,16 @@ const SELF_SCOPING: Record<string, { scopeTest: string; why: string }> = {
   seat_offer_deadline: {
     scopeTest: "tests/db/seat-offer.test.ts",
     why: "SECURITY INVOKER computed field on `waitlist_entries`, read as a column beside the row's own: it decides from the row the caller's RLS already handed it and from catalogue facts every caller, anon included, reads alike (products, schedule_slots and holiday breaks, through planned_session_dates), so it can say nothing about an entry the caller could not already see. The scope test reads it as one parent and shows another family's entry never comes back",
+  },
+  // A waitlist entry's computed field and the predicate it delegates to, the
+  // twins of a seat's is_held and is_held_seat.
+  is_open: {
+    scopeTest: "tests/db/trial-waitlist.test.ts",
+    why: "SECURITY INVOKER computed field on `waitlist_entries`, read as a column beside the row's own: it decides from the row the caller's RLS already handed it and from the plan every caller, anon included, reads alike (planned_session_dates), so it can say nothing about an entry the caller could not already see. The scope test reads it as one parent and shows another family's entry never comes back",
+  },
+  waitlist_entry_is_open: {
+    scopeTest: "tests/db/trial-waitlist.test.ts",
+    why: "pure predicate over the product and date it is handed, the plan every caller reads alike and the clock; it reads no entry, names no user and reads no uid. Reachable because the is_open computed field runs as its caller and asks it",
   },
   was_seated_at_a_session: {
     scopeTest: "tests/db/enrollment-seated-at-a-session.test.ts",

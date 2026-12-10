@@ -11,9 +11,11 @@ import {
   addSeatResponse,
   applyGroupChangesResult,
   productGroupsSnapshot,
+  productSessionsBoard,
   sessionSeatCounts,
   type ApplyGroupChangesResult,
   type GroupChangeSet,
+  type ProductSessionsBoard,
   type SessionSeatCount,
 } from "./groups.contracts";
 import type { AdminEnrollParticipantBody } from "@/services/enrollments/enrollments.contracts";
@@ -85,6 +87,26 @@ export class GroupsService {
     );
     if (error) throw error;
     return sessionSeatCounts.parse(data);
+  }
+
+  /**
+   * The admin's sessions board of a product selling seats by session: each
+   * date an admin can book, soonest first, with who is booked on it and its
+   * open waitlist in line order. `weeksPastHorizon` runs it past the booking
+   * horizon, as for `getSessionSeatCounts`. Empty for a product that sells
+   * open-ended seats.
+   */
+  async getProductSessionsBoard(
+    productId: string,
+    weeksPastHorizon = 0,
+  ): Promise<ProductSessionsBoard> {
+    const { data, error } = await this.supabase.rpc(
+      "get_product_sessions_board",
+      { p_product_id: productId, p_weeks_past_horizon: weeksPastHorizon },
+    );
+    if (error) throw error;
+    // The RPC returns `Json`; the contract schema is the structure.
+    return productSessionsBoard.parse(data);
   }
 
   /**

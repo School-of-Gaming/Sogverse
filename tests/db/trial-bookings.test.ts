@@ -32,8 +32,9 @@ import {
  * A trial: a free product that sells its seats by session. A gamer is booked
  * for one date of it, and the seat holds that date's product-local day — from
  * its start, or from the moment it is written on the day itself, to its end.
- * Capacity is counted per date, a gamer holds one date whose session has not
- * ended at a time and tries a trial once, and there is no waitlist.
+ * Capacity is counted per date, and a gamer holds one date whose session has
+ * not ended at a time and tries a trial once. The per-date waitlist is
+ * trial-waitlist.test.ts's.
  */
 
 const TRIAL = "00000000-0000-0000-0000-0000000071a1";
@@ -365,20 +366,13 @@ describe("trials", () => {
       expect(row).toEqual({ product_type: "trial", end_date: null, billing_mode: "free" });
     });
 
-    it("refuses a paid trial and a trial with a waitlist at the schema", async () => {
+    it("refuses a paid trial at the schema", async () => {
       const paid = await admin
         .from("products")
         .update({ billing_mode: "paid" })
         .eq("id", TRIAL);
       expect(paid.error?.code).toBe(CHECK_VIOLATION);
       expect(paid.error?.message).toContain("chk_products_trial_is_free");
-
-      const waitlist = await admin
-        .from("products")
-        .update({ waitlist_enabled: true })
-        .eq("id", TRIAL);
-      expect(waitlist.error?.code).toBe(CHECK_VIOLATION);
-      expect(waitlist.error?.message).toContain("chk_products_dated_seats_have_no_waitlist");
     });
 
     it("requires the qualifications a consumer club requires", async () => {
@@ -736,30 +730,6 @@ describe("trials", () => {
         .single();
       expect(event!.facts).toMatchObject({ session_starts_at: null });
       await admin.from("klaviyo_event_outbox").delete().eq("source_id", seatId);
-    });
-
-    it("refuses a session booking with no purchase that carries a family's answers", async () => {
-      const unbought = {
-        product_id: TRIAL,
-        participant_id: TEST_IDS.GAMER,
-        customer_id: TEST_IDS.CUSTOMER,
-        status: "settled" as const,
-        session_date: dateA,
-      };
-      const tagged = await admin.from("bookings").insert({
-        ...unbought,
-        utm_source: "meta",
-        utm_medium: "paid",
-        utm_campaign: "autumn",
-        utm_content: "",
-        utm_term: "",
-      });
-      expect(tagged.error?.code).toBe(CHECK_VIOLATION);
-      const answered = await admin.from("bookings").insert({
-        ...unbought,
-        school_of_gaming_marketing_opt_in: true,
-      });
-      expect(answered.error?.code).toBe(CHECK_VIOLATION);
     });
   });
 

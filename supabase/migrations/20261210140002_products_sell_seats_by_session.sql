@@ -14,8 +14,7 @@
 -- A trial is run like a consumer club: open-ended, following holiday
 -- calendars, and needing the gedu qualifications a consumer club needs. It is
 -- free, which the schema holds rather than the form, so a state the admin UI
--- cannot produce fails loudly here. It keeps no waitlist yet: the waitlist is
--- per product, and a dated seat's place in line would be per date.
+-- cannot produce fails loudly here.
 
 -- ---------------------------------------------------------------------------
 -- The shape map.
@@ -58,14 +57,6 @@ ALTER TABLE public.products
 
 COMMENT ON CONSTRAINT chk_products_trial_is_free ON public.products IS
   'A trial charges nothing: only free trials are supported, so their booking settles in the transaction that makes it. billing_mode stays a column of its own on a trial because paid trials may come; this constraint is dropped when they do.';
-
-ALTER TABLE public.products
-  ADD CONSTRAINT chk_products_dated_seats_have_no_waitlist CHECK (
-    NOT public.sells_seats_by_session(product_type) OR NOT waitlist_enabled
-  );
-
-COMMENT ON CONSTRAINT chk_products_dated_seats_have_no_waitlist ON public.products IS
-  'A product selling seats by session keeps no waitlist: the waitlist is one line per product, and a dated seat''s line would be per date, so join_waitlist refuses such a product as it refuses any product whose waitlist is off.';
 
 -- The qualifications: a trial is run by the gedus who run consumer products.
 CREATE OR REPLACE FUNCTION public.product_required_qualifications(p_product_type public.product_type, p_tag public.product_tag DEFAULT NULL::public.product_tag) RETURNS public.gedu_qualification[]
@@ -231,23 +222,16 @@ ALTER TABLE public.bookings
   ADD CONSTRAINT chk_bookings_cancelled_only_settled_trial CHECK (
     cancelled_at IS NULL
     OR (status = 'settled'::public.booking_status AND session_date IS NOT NULL)
-  ),
-  ADD CONSTRAINT chk_bookings_admin_session_booking_has_no_answers CHECK (
-    purchase_shape IS NOT NULL
-    OR session_date IS NULL
-    OR (utm_source IS NULL AND school_of_gaming_marketing_opt_in IS NULL)
   );
 
 COMMENT ON TABLE public.bookings IS 'One row per request a family made for a place on a product: who, what, the purchase shape, the currency and the answers they gave. Written by create_booking and join_waitlist, and by admin_enroll_participant on a product that sells seats by session, whose every seat is booked; confirm_booking turns one into a seat. A pending booking holds no seat, because count_held_seats reads seats alone, so this is not a pre-payment hold: it blocks nothing and no job cleans one up. Abandoned is derived when read: pending AND (stripe_checkout_session_id IS NULL OR checkout_closes_at < now()). That label is for display only for the first 3 days after checkout_closes_at, because a Session that completed while the webhook was failing stays pending until Stripe redelivers it. Abandoned bookings are kept as booking history for support, and a booking goes only when its account or product does (ON DELETE CASCADE). Its status records whether the request has finished processing and says nothing about a seat: seat state lives only on seats, and nothing counts seats from this table. Read by the parent who booked; a gamer has no policy.';
 
 COMMENT ON COLUMN public.bookings.customer_id IS 'The parent the booking is for: the one who booked, or on an admin''s enrolment on a dated product the family the admin booked for. The only reader of the row.';
 
-COMMENT ON COLUMN public.bookings.purchase_shape IS 'subscription_monthly, single_payment, free or external. NULL exactly on a booking with no purchase in it: a waitlist join, or an admin''s enrolment on a product that sells seats by session (which alone carries a session_date with no shape, and so no UTM tag and no marketing answer, by chk_bookings_admin_session_booking_has_no_answers), and then currency is NULL too (chk_bookings_shape_iff_currency) and the booking is settled with no Checkout Session (chk_bookings_no_shape_is_settled_without_session). A paid shape is what a seat''s payment marker reads.';
+COMMENT ON COLUMN public.bookings.purchase_shape IS 'subscription_monthly, single_payment, free or external. NULL exactly on a booking with no purchase in it: a waitlist join, or an admin''s enrolment on a product that sells seats by session, and then currency is NULL too (chk_bookings_shape_iff_currency) and the booking is settled with no Checkout Session (chk_bookings_no_shape_is_settled_without_session). A paid shape is what a seat''s payment marker reads.';
 
-COMMENT ON COLUMN public.bookings.session_date IS 'The date the booking asks for, on a product that sells seats by session: the product-local calendar date that keys a session everywhere else. Set on every booking of such a product and on no other booking — create_booking and admin_enroll_participant refuse a date for any other product and require one for these. The date requested, never moved: the date a seat holds is seats.session_date.';
+COMMENT ON COLUMN public.bookings.session_date IS 'The date the booking asks for, on a product that sells seats by session: the product-local calendar date that keys a session everywhere else. Set on every booking of such a product and on no other booking — create_booking, join_waitlist and admin_enroll_participant refuse a date for any other product and require one for these; a waitlist join''s is the date its entry waits for. The date requested, never moved: the date a seat holds is seats.session_date.';
 
 COMMENT ON COLUMN public.bookings.cancelled_at IS 'When the booking of a date was cancelled, before that date''s session started; NULL on every booking that was not. Set once, by end_seat, in the transaction that deletes the seat the booking settled into: a seat whose session never started held no place anybody was taught in, so the booking is the record that it was booked and given up. Only a settled dated booking is ever cancelled (chk_bookings_cancelled_only_settled_trial). Every dated seat is booked, an admin''s enrolment included, so every cancellation is recorded.';
 
 COMMENT ON COLUMN public.bookings.cancelled_by IS 'Who cancelled the booking: the parent, or an admin. NULL while it is not cancelled (chk_bookings_cancelled_by_needs_cancel), and once the canceller''s profile is gone (ON DELETE SET NULL).';
-
-COMMENT ON CONSTRAINT chk_bookings_admin_session_booking_has_no_answers ON public.bookings IS 'A booking with a session_date and no purchase_shape is an admin''s enrolment on a product that sells seats by session, and carries no UTM tag (whole or absent, so utm_source stands for all five) and no School of Gaming marketing answer: those are a family''s, given on its own visit.';

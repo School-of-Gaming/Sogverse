@@ -114,6 +114,7 @@ function attentionProduct(
     translations: [{ locale: "en", name: `Product ${overrides.id}` }],
     unassigned_count: 0,
     groups_without_gedu: [],
+    dated_waitlist: [],
     empty_groups_without_gedu: [],
     waitlist: null,
     missing_gedu_fee: false,

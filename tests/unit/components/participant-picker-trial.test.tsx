@@ -101,6 +101,7 @@ function session(
       cancelled,
     },
     bookedCount,
+    waitlistCount: 0,
   };
 }
 

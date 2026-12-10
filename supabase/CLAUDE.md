@@ -570,8 +570,8 @@ whether it means now, a session, or the history.**
   starts. Whether it can still be booked, cancelled or removed asks its session — the
   plan's row for the date — never the seat's own instants: it is cancelled (deleted)
   until the session starts, holds a gamer's next booking up until the session ends, and
-  is left to end with its day after that. A dated seat is never demoted, moved or
-  switched.
+  is left to end with its day after that. A dated seat is never demoted, switched or
+  moved to another product; an admin moves it only to another date of its product.
 - A **placement** is a period of one seat in one group of its product. A regroup ends one
   placement and starts the next at one instant, the next running to the seat's end; one that
   has not started yet is replaced instead, having no history, and one written to run to its
@@ -579,7 +579,13 @@ whether it means now, a session, or the history.**
   placement at the same instant. A held seat with no placement holding a place is in the
   unassigned inbox.
 - A **waitlist entry** is a place in line and holds no seat. A demote ends the seat and
-  files an entry; a promotion or an accepted offer deletes the entry and starts a seat.
+  files an entry; a promotion or an accepted offer deletes the entry and starts a seat. On
+  a product selling seats by session an entry waits for one date (`session_date`) and is
+  ranked in that date's line; once the date's session has ended it is **dead**, read so by
+  `waitlist_entry_is_open()` (in TypeScript the computed field `is_open`), and the
+  participant's next join, booking or enrolment deletes it. Each reader of
+  `waitlist_entries` is classified in `tests/helpers/waitlist-reader-registry.ts`, and an
+  `open` reader carries that mark.
 
 Every period records who started and ended it (NULL when the system acted) and why, as one
 enum per end with one value per writer; a writer names its `started_at`, since there is no
@@ -648,11 +654,13 @@ computed field selected or filtered on — `is_held_placement()` for a placement
 the enrollment and everything under it, and otherwise only a dated seat whose session has
 not started by the deleting writer's `now()`: a booking cancelled before its session, which
 held no place anybody was taught in, so `end_seat` deletes the seat and its placement and
-the booking records the cancellation (`cancelled_at`, `cancelled_by`). A trigger refuses
+the booking records the cancellation (`cancelled_at`, `cancelled_by`); a move of a dated
+seat to another date (`admin_move_dated_seat`) deletes it the same way but leaves its
+booking uncancelled, since the seat on the new date carries it. A trigger refuses
 every other deletion, the cascade from a product or a profile included. A placement goes with its seat or its group, which
 leaves a deleted group's live members unassigned. A waitlist entry is deleted when it
-leaves the line — left, declined, promoted, accepted, removed, or the waitlist turned off —
-and its history goes with it. A payment that named a seat keeps its product.
+leaves the line — left, declined, promoted, accepted, removed, the waitlist turned off, or,
+dead, given way to its participant's next join or seat — and its history goes with it. A payment that named a seat keeps its product.
 
 ## An assignment ends; it is not deleted
 

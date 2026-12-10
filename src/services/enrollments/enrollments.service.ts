@@ -894,11 +894,14 @@ export class EnrollmentsService {
           .eq("customer_id", userId)
           .in("product_id", productIds)
           .eq("is_held", true),
+        // A place whose date's session has ended waits for nothing, and the
+        // child is free to sign up again (`is_open`, the database's answer).
         this.supabase
           .from("waitlist_entries")
           .select("product_id, participant_id")
           .eq("customer_id", userId)
-          .in("product_id", productIds),
+          .in("product_id", productIds)
+          .eq("is_open", true),
       ]);
       for (const entry of entries ?? []) {
         const counts = countsByProduct.get(entry.product_id);
@@ -1315,11 +1318,13 @@ function buildGamerWaitlistQuery(
     .from("waitlist_entries")
     .select(
       `
-        id, participant_id, waitlisted_at,
+        id, participant_id, waitlisted_at, session_date,
         product:products!inner(id, product_type, product_translations(*))
       `,
     )
-    .in("participant_id", gamerIds);
+    .in("participant_id", gamerIds)
+    // A place whose date's session has ended waits for nothing.
+    .eq("is_open", true);
 }
 
 /**
@@ -1391,6 +1396,7 @@ function buildMyWaitlistQuery(
       `
         id,
         participant_id,
+        session_date,
         seat_offer_sent_at,
         seat_offer_deadline,
         product:products!inner(
@@ -1405,6 +1411,8 @@ function buildMyWaitlistQuery(
       `,
     )
     .eq(audienceColumn, userId)
+    // A place whose date's session has ended waits for nothing: no card.
+    .eq("is_open", true)
     .order("waitlisted_at", { ascending: true })
     .order("id", { ascending: true });
 }

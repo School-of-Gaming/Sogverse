@@ -147,12 +147,16 @@ export class AdminBusinessService {
     );
   }
 
-  /** Every waitlist place held now: an entry that leaves the line is deleted. */
+  /**
+   * Every waitlist place held now: an entry that leaves the line is deleted,
+   * and one whose date's session has ended waits for nothing (`is_open`).
+   */
   private readWaitlistPlaces() {
     return walkPages("businessWaitlistPlaces", (from, to) =>
       this.supabase
         .from("waitlist_entries")
         .select("customer_id, waitlisted_at", { count: "exact" })
+        .eq("is_open", true)
         .order("id")
         .range(from, to),
     );

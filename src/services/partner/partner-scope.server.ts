@@ -72,8 +72,8 @@ export async function readProgrammeProductIds(db: PartnerDb): Promise<string[]> 
 /*
  * A Programme enrolment is one of two kinds of place, held in two tables: a
  * **seat** live now (`seats` filtered on its computed field `is_live`), and a
- * **waitlist entry** (`waitlist_entries`, every row of which is a place in line
- * now). The two tables' ids never collide, so every read below pages them
+ * **waitlist entry** (`waitlist_entries` filtered on its computed field
+ * `is_open`, a place in line now). The two tables' ids never collide, so every read below pages them
  * together in id order. A place does not keep one id for its life: one copied
  * in from before seats were periods kept the id it had then, but a promotion,
  * an accepted seat offer, a demotion, a rejoin, a club switch or a move writes
@@ -149,12 +149,16 @@ export function inScopeSeatsQuery(db: PartnerDb) {
     .eq(IN_SCOPE_SEAT_FILTER, PROGRAMME_TERMS_SLUG);
 }
 
-/** The waitlist entries on Programme products. */
+/**
+ * The open waitlist entries on Programme products: a place whose date's session
+ * has ended waits for nothing (`is_open`, the database's answer).
+ */
 export function inScopeWaitlistQuery(db: PartnerDb) {
   return db
     .from("waitlist_entries")
     .select(WAITLIST_COLUMNS, { count: "exact" })
-    .eq(IN_SCOPE_WAITLIST_FILTER, PROGRAMME_TERMS_SLUG);
+    .eq(IN_SCOPE_WAITLIST_FILTER, PROGRAMME_TERMS_SLUG)
+    .eq("is_open", true);
 }
 
 type SeatRow = NonNullable<

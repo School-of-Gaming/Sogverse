@@ -38,6 +38,9 @@ export const groupsKeys = {
    */
   sessions: (productId: string, weeksPastHorizon = 0) =>
     [...groupsKeys.byProduct(productId), "sessions", weeksPastHorizon] as const,
+  /** Under the product's snapshot, for the same reason as `sessions`. */
+  sessionsBoard: (productId: string, weeksPastHorizon = 0) =>
+    [...groupsKeys.byProduct(productId), "sessions-board", weeksPastHorizon] as const,
 };
 
 export function useProductGroups(productId: string) {
@@ -68,6 +71,26 @@ export function useSessionSeatCounts(
   return useQuery({
     queryKey: groupsKeys.sessions(productId, weeksPastHorizon),
     queryFn: () => service.getSessionSeatCounts(productId, weeksPastHorizon),
+    enabled: enabled && !!productId,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/**
+ * The admin's sessions board of a product selling seats by session: each
+ * bookable date with its register and its open waitlist. Read only for such a
+ * product: `enabled` is the caller's knowledge of its shape.
+ */
+export function useProductSessionsBoard(
+  productId: string,
+  enabled: boolean,
+  weeksPastHorizon = 0,
+) {
+  const service = new GroupsService(getClient());
+
+  return useQuery({
+    queryKey: groupsKeys.sessionsBoard(productId, weeksPastHorizon),
+    queryFn: () => service.getProductSessionsBoard(productId, weeksPastHorizon),
     enabled: enabled && !!productId,
     placeholderData: keepPreviousData,
   });
@@ -280,6 +303,8 @@ function withSeatDemoted(
   const entry: WaitlistItem = {
     ...personOf(seat),
     waitlist_entry_id: seat.seat_id,
+    // A dated seat is never demoted, so the entry waits for no date.
+    session_date: null,
     waitlisted_at: new Date().toISOString(),
     has_payment_marker: seat.has_payment_marker,
     seat_offer_sent_at: null,

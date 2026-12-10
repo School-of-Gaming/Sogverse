@@ -24,7 +24,6 @@ CREATE TABLE public.bookings (
     session_date date,
     cancelled_at timestamp with time zone,
     cancelled_by uuid,
-    CONSTRAINT chk_bookings_admin_session_booking_has_no_answers CHECK (((purchase_shape IS NOT NULL) OR (session_date IS NULL) OR ((utm_source IS NULL) AND (school_of_gaming_marketing_opt_in IS NULL)))),
     CONSTRAINT chk_bookings_cancelled_by_needs_cancel CHECK (((cancelled_at IS NOT NULL) OR (cancelled_by IS NULL))),
     CONSTRAINT chk_bookings_cancelled_only_settled_trial CHECK (((cancelled_at IS NULL) OR ((status = 'settled'::public.booking_status) AND (session_date IS NOT NULL)))),
     CONSTRAINT chk_bookings_currency CHECK ((currency = ANY (ARRAY['eur'::text, 'gbp'::text, 'usd'::text]))),
@@ -67,7 +66,7 @@ COMMENT ON COLUMN public.bookings.customer_id IS 'The parent the booking is for:
 -- Name: COLUMN bookings.purchase_shape; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.bookings.purchase_shape IS 'subscription_monthly, single_payment, free or external. NULL exactly on a booking with no purchase in it: a waitlist join, or an admin''s enrolment on a product that sells seats by session (which alone carries a session_date with no shape, and so no UTM tag and no marketing answer, by chk_bookings_admin_session_booking_has_no_answers), and then currency is NULL too (chk_bookings_shape_iff_currency) and the booking is settled with no Checkout Session (chk_bookings_no_shape_is_settled_without_session). A paid shape is what a seat''s payment marker reads.';
+COMMENT ON COLUMN public.bookings.purchase_shape IS 'subscription_monthly, single_payment, free or external. NULL exactly on a booking with no purchase in it: a waitlist join, or an admin''s enrolment on a product that sells seats by session, and then currency is NULL too (chk_bookings_shape_iff_currency) and the booking is settled with no Checkout Session (chk_bookings_no_shape_is_settled_without_session). A paid shape is what a seat''s payment marker reads.';
 
 
 --
@@ -158,7 +157,7 @@ COMMENT ON COLUMN public.bookings.ad_purchase_reported_at IS 'When the purchase 
 -- Name: COLUMN bookings.session_date; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.bookings.session_date IS 'The date the booking asks for, on a product that sells seats by session: the product-local calendar date that keys a session everywhere else. Set on every booking of such a product and on no other booking — create_booking and admin_enroll_participant refuse a date for any other product and require one for these. The date requested, never moved: the date a seat holds is seats.session_date.';
+COMMENT ON COLUMN public.bookings.session_date IS 'The date the booking asks for, on a product that sells seats by session: the product-local calendar date that keys a session everywhere else. Set on every booking of such a product and on no other booking — create_booking, join_waitlist and admin_enroll_participant refuse a date for any other product and require one for these; a waitlist join''s is the date its entry waits for. The date requested, never moved: the date a seat holds is seats.session_date.';
 
 
 --
@@ -173,13 +172,6 @@ COMMENT ON COLUMN public.bookings.cancelled_at IS 'When the booking of a date wa
 --
 
 COMMENT ON COLUMN public.bookings.cancelled_by IS 'Who cancelled the booking: the parent, or an admin. NULL while it is not cancelled (chk_bookings_cancelled_by_needs_cancel), and once the canceller''s profile is gone (ON DELETE SET NULL).';
-
-
---
--- Name: CONSTRAINT chk_bookings_admin_session_booking_has_no_answers ON bookings; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON CONSTRAINT chk_bookings_admin_session_booking_has_no_answers ON public.bookings IS 'A booking with a session_date and no purchase_shape is an admin''s enrolment on a product that sells seats by session, and carries no UTM tag (whole or absent, so utm_source stands for all five) and no School of Gaming marketing answer: those are a family''s, given on its own visit.';
 
 
 --

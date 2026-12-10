@@ -13,6 +13,10 @@ import { findOption } from "@/lib/type-guards";
  *
  * `session_required` is the one the route raises itself, before the database
  * is asked: a trial booked with no session named.
+ *
+ * Joining a date's waitlist is refused by the same gates as booking it, so the
+ * waitlist route answers with the same codes, and with two of its own
+ * (`TRIAL_WAITLIST_REFUSAL_CODES`).
  */
 export const TRIAL_BOOKING_REFUSAL_CODES = {
   sessionRequired: "trial_session_required",
@@ -32,6 +36,26 @@ const CODES: readonly TrialBookingRefusalCode[] = Object.values(
   TRIAL_BOOKING_REFUSAL_CODES,
 );
 
+/**
+ * The two refusals of joining a date's waitlist that booking it never meets:
+ * the date has room, so it is booked instead, and the gamer already waits for
+ * another date of the trial, a gamer waiting in one line of a product at a
+ * time.
+ */
+export const TRIAL_WAITLIST_REFUSAL_CODES = {
+  sessionHasRoom: "trial_session_has_room",
+  waitingForAnotherSession: "trial_waiting_for_another_session",
+} as const;
+
+export type TrialWaitlistRefusalCode =
+  | TrialBookingRefusalCode
+  | (typeof TRIAL_WAITLIST_REFUSAL_CODES)[keyof typeof TRIAL_WAITLIST_REFUSAL_CODES];
+
+const WAITLIST_CODES: readonly TrialWaitlistRefusalCode[] = [
+  ...CODES,
+  ...Object.values(TRIAL_WAITLIST_REFUSAL_CODES),
+];
+
 /** The refusal the route answers a trial booking that names no session with. */
 export function trialSessionRequiredError(): ApiError {
   return new ApiError(
@@ -46,8 +70,8 @@ export function trialSessionRequiredError(): ApiError {
  * message, because every one of them shares its SQLSTATE with refusals that
  * are disclosed as they stand (the same reason `consent-refusal.ts` matches on
  * text). The messages are owned by the functions that raise them —
- * `planned_session_period`, `bookable_dated_seat` and `create_booking`'s
- * already-enrolled gate — and a revision rewording one must reword its pattern
+ * `planned_session_period`, `bookable_dated_seat`, `create_booking`'s
+ * already-enrolled gate and `join_waitlist`'s two of its own — and a revision rewording one must reword its pattern
  * here in the same change. The failure mode if it does not is the raw sentence
  * reaching the parent, never a booking that goes through.
  *
@@ -105,6 +129,27 @@ const REFUSALS: readonly {
   },
 ];
 
+/** The waitlist's own, matched after the booking refusals, by `join_waitlist`'s words. */
+const WAITLIST_REFUSALS: readonly {
+  pattern: RegExp;
+  code: TrialWaitlistRefusalCode;
+  status: number;
+  message: string;
+}[] = [
+  {
+    pattern: /^the session of trial .+ has room, so it is booked rather than waited for$/,
+    code: TRIAL_WAITLIST_REFUSAL_CODES.sessionHasRoom,
+    status: 409,
+    message: "That session has room, so it can be booked",
+  },
+  {
+    pattern: /is already waiting for the session of product .+ on /,
+    code: TRIAL_WAITLIST_REFUSAL_CODES.waitingForAnotherSession,
+    status: 409,
+    message: "Already on the waitlist of another session of this trial",
+  },
+];
+
 /** Read a string `message` off an unknown thrown value. */
 function messageOf(value: unknown): string | null {
   if (value instanceof Error) return value.message;
@@ -126,6 +171,29 @@ export function trialBookingRefusalError(error: unknown): ApiError | null {
   const refusal = REFUSALS.find(({ pattern }) => pattern.test(message));
   if (refusal === undefined) return null;
   return new ApiError(refusal.message, refusal.status, refusal.code);
+}
+
+/**
+ * The error the waitlist route should throw in place of the database's when
+ * joining a date's line is refused, or `null` when the failure is something
+ * else: a booking refusal of the date, or one of the waitlist's own.
+ */
+export function trialWaitlistRefusalError(error: unknown): ApiError | null {
+  const message = messageOf(error);
+  if (message === null) return null;
+  const refusal = [...REFUSALS, ...WAITLIST_REFUSALS].find(({ pattern }) =>
+    pattern.test(message),
+  );
+  if (refusal === undefined) return null;
+  return new ApiError(refusal.message, refusal.status, refusal.code);
+}
+
+/** A waitlist refusal's code when the error is one, as the client receives it. */
+export function trialWaitlistRefusalCode(
+  error: unknown,
+): TrialWaitlistRefusalCode | null {
+  if (!(error instanceof ApiError) || error.code === undefined) return null;
+  return findOption(WAITLIST_CODES, error.code) ?? null;
 }
 
 /** The refusal's code when the error is one, as the client receives it. */

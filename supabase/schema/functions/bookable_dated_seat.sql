@@ -104,6 +104,10 @@ $$;
 COMMENT ON FUNCTION public.bookable_dated_seat(p_product_id uuid, p_participant_id uuid, p_session_date date, p_admin boolean) IS 'Internal: refuses a booking of a date on a product that sells seats by session, for create_booking (p_admin false) and admin_enroll_participant (p_admin true). For everyone: a missing date and a date the plan holds no session on (planned_session_period; the date as the product lists it, never one derived from a viewer''s zone), a session that has ended by the clock — booking closes when the date''s own session ends, so one under way can be booked — and one every group cancelled (product_session_is_cancelled) are refused with check_violation; a participant holding a date whose session has not ended (upcoming_seat_id) with unique_violation, one upcoming booking at a time; and a participant with an earlier dated seat whose session ran its course, placed in a group that did not cancel it, with no attendance mark for them on its date yet, with check_violation, so they book again once it is marked. For a family alone, overridden by an admin: a session starting beyond trial_booking_horizon() from the clock, and a participant marked present at a session of the product before (tried once), with check_violation. The seat cap, also the family''s alone, is create_booking''s, per date. The messages are matched by the booking route (trial-booking-refusal.ts), so a rewording rewords the patterns there. The caller holds the product lock. Granted to nobody: the SECURITY DEFINER seat writers call it.';
 
 
+SET default_tablespace = '';
+
+SET default_table_access_method = heap;
+
 --
 -- Name: FUNCTION bookable_dated_seat(p_product_id uuid, p_participant_id uuid, p_session_date date, p_admin boolean); Type: ACL; Schema: public; Owner: -
 --

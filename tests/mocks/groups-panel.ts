@@ -68,6 +68,7 @@ export function groupWaitlistEntry(
   return {
     ...person(waitlistEntryId),
     waitlist_entry_id: waitlistEntryId,
+    session_date: null,
     waitlisted_at: "2026-01-01T00:00:00Z",
     has_payment_marker: false,
     seat_offer_sent_at: null,

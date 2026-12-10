@@ -18,8 +18,8 @@
  * `tests/helpers/placement-reader-registry.ts`, where that helper is.
  *
  * Waitlist entries are in neither registry: an entry is a place in line, not a
- * period, and it is deleted when it leaves the line, so every row a read sees is
- * a place held now and there is no choice for a reader to state.
+ * period, and its readers say whether they mean the open entries in
+ * `tests/helpers/waitlist-reader-registry.ts`.
  *
  * - `now`: the seats live now (`is_live_seat`), or holding their place
  *   (`is_held_seat`) where a writer's gate or capacity asks, and where a seat
@@ -77,6 +77,7 @@ export const DB_SEAT_READERS: Record<string, SeatRead> = {
   "function:get_product_seat_counts": { kind: "now", why: "the parent-facing counter is the seats holding their place now, the number a club's cap is measured against" },
   "function:holds_place_on_product": { kind: "now", why: "whether the caller holds or pays for a seat holding its place on the product, a trial booked ahead included: the policy's gate, which an ended seat must not pass" },
   "function:get_admin_dashboard": { kind: "now", why: "a trial's session chip counts the seats holding their place that overlap the session (count_held_seats), the number its per-session cap is measured against" },
+  "function:get_product_sessions_board": { kind: "now", why: "a date's register on the sessions board is the seats holding their place on it, booked ahead included, the seats its held count counts" },
   "function:get_session_seat_counts": { kind: "now", why: "each bookable trial session's count is the seats holding their place that overlap it, the number its cap is measured against" },
   "function:set_group_member_minecraft": { kind: "now", why: "a gedu edits a gamer's account through a seat placed in their group now: an ended seat would let them edit a gamer who left" },
   "function:set_group_member_roblox": { kind: "now", why: "a gedu edits a gamer's account through a seat placed in their group now: an ended seat would let them edit a gamer who left" },
@@ -104,6 +105,7 @@ export const DB_SEAT_READERS: Record<string, SeatRead> = {
   "policy:seats.gamer_select_own_seats": { kind: "history", why: "a gamer reads every seat of their own, ended ones included: their history is theirs, and each read on top says which periods it means" },
 
   // --- writer --------------------------------------------------------------
+  "function:admin_move_dated_seat": { kind: "writer", why: "ends or cancels the dated seat it was handed through end_seat and starts one on the target date in the same enrollment; it refuses a seat that has ended or whose session has" },
   "function:admin_move_seat": { kind: "writer", why: "ends the seat it was handed and starts one on the target; it refuses a seat that has ended, and any seat on a trial" },
   "function:admin_remove_seat": { kind: "writer", why: "hands the seat it was given to end_seat once no live subscription stands behind it, which ends it or, not started yet, cancels it" },
   "function:apply_group_changes": { kind: "writer", why: "regroups the seats the panel named, skipping one that no longer holds its place, so an ended seat keeps the group it ended in" },

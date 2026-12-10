@@ -44,7 +44,6 @@ CASE
     ELSE ((min_age IS NULL) AND (max_age IS NULL))
 END),
     CONSTRAINT chk_products_date_range CHECK (((end_date IS NULL) OR (end_date >= start_date))),
-    CONSTRAINT chk_products_dated_seats_have_no_waitlist CHECK (((NOT public.sells_seats_by_session(product_type)) OR (NOT waitlist_enabled))),
     CONSTRAINT chk_products_event_single_date CHECK (((product_type <> 'event'::public.product_type) OR (NOT (end_date IS DISTINCT FROM start_date)))),
     CONSTRAINT chk_products_external_contract_muni CHECK (((billing_mode <> 'external_contract'::public.billing_mode) OR (product_type = 'municipality_club'::public.product_type))),
     CONSTRAINT chk_products_external_voice_url_iff_external CHECK (
@@ -163,13 +162,6 @@ COMMENT ON COLUMN public.products.soft_min_age IS 'The youngest age a little bel
 --
 
 COMMENT ON COLUMN public.products.soft_max_age IS 'The oldest age a little above the range that is still welcome, or NULL for a hard upper end. Strictly above max_age, and only with max_age set (chk_products_soft_max_above_range), so a product with no gamer audience has none. A NOTE, NOT A RULE: a parent signing up a child of this age is shown a note beside the child''s name, and nothing in this database refuses the seat — nor one for a child outside the soft limit, since the age range is not enforced on the server either. The shop advertises the range alone.';
-
-
---
--- Name: CONSTRAINT chk_products_dated_seats_have_no_waitlist ON products; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON CONSTRAINT chk_products_dated_seats_have_no_waitlist ON public.products IS 'A product selling seats by session keeps no waitlist: the waitlist is one line per product, and a dated seat''s line would be per date, so join_waitlist refuses such a product as it refuses any product whose waitlist is off.';
 
 
 --

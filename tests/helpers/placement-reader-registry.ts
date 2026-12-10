@@ -64,6 +64,7 @@ export const DB_PLACEMENT_READERS: Record<string, PlacementRead> = {
   "function:get_gedu_assigned_product": { kind: "now", why: "the roster is the seats placed in the group now; each group's count beside it is its next session's register (group_session_register_size)" },
   "function:get_group_staff_overlay": { kind: "now", why: "the staff overlay covers the group's members now" },
   "function:get_my_planned_sessions": { kind: "now", why: "sessions are planned in the group of the placement holding the seat's place, from booking on a trial: an ended placement would plan a group the gamer left" },
+  "function:get_product_sessions_board": { kind: "now", why: "each booked seat on the sessions board names the group its placement holding a place is in now, the group an admin moves it within" },
   "function:get_product_groups_with_details": { kind: "now", why: "the groups panel edits who is in each group now and the unassigned inbox" },
   "function:get_trainee_assigned_product": { kind: "now", why: "the roster is the seats placed in the group now; the count beside it is its next session's register (group_session_register_size)" },
   "function:get_trainee_group_feed": { kind: "now", why: "the trainee's roster is the group's members now" },
@@ -107,6 +108,7 @@ export const DB_PLACEMENT_READERS: Record<string, PlacementRead> = {
 
   // --- writer --------------------------------------------------------------
   "function:bookable_dated_seat": { kind: "writer", why: "a seat writer's gate: a trial booking waits while the participant's last session is unmarked, which is only owed where an ended seat had a placement in a group that ran it" },
+  "function:admin_move_dated_seat": { kind: "writer", why: "places the moved booking's new seat in the group the old seat's placement holding a place was in, which end_seat then ends or deletes with it" },
   "function:apply_group_changes": { kind: "writer", why: "a move ends the placement holding the seat's place and starts the next at one instant, replacing one not yet started, and a move to the group it is already in writes nothing" },
   "function:end_seat": { kind: "writer", why: "ends the seat's placement holding a place at the instant the seat ends, bringing a trial's end forward; one of a seat not started yet goes with the seat" },
   "function:start_seat": { kind: "writer", why: "starts the new seat's placement when a group is chosen" },

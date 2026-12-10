@@ -132,6 +132,7 @@ export async function readRobloxResearch(
       .from("waitlist_entries")
       .select(RESEARCH_WAITLIST_COLUMNS, { count: "exact" })
       .eq(IN_SCOPE_WAITLIST_FILTER, PROGRAMME_TERMS_SLUG)
+      .eq("is_open", true)
       .eq("child.role", "gamer");
     if (query.product_id !== undefined) entries = entries.eq("product_id", query.product_id);
     if (query.from !== undefined) entries = entries.gte("activity.start_date", query.from);

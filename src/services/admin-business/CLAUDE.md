@@ -56,8 +56,8 @@ nothing; what it cannot see is a change that leaves no timestamp (below).
 - **Engaged in first week**: of the parent accounts created 37 to 7 days ago, so each has
   had its whole week, how many booked any seat (held now or ended, any product, any
   participant) or joined a waitlist within 7 days of creation. A seat counts from its
-  start, a place from when it joined the line; a place since left is deleted, so it is
-  not seen. Last month's figure is the
+  start, a place from when it joined the line; a place since left is deleted, and one
+  whose date's session has ended waits for nothing, so neither is seen. Last month's figure is the
   same window measured at its end. Every parent account counts, one still owing its
   registration too.
 - **Families by engagement**: every parent account in exactly one slice, the first it

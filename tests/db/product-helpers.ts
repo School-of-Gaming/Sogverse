@@ -200,6 +200,11 @@ import { callServiceRoleRpcRaw, dbNow, dbTime } from "./helpers";
  *                  midday, whose session today is under way and over; 71ad
  *                  with group 71ae, a Helsinki trial meeting early on its
  *                  local Monday, for a viewer far to the west)
+ *   71b1-71b6      trial-waitlist.test.ts (71b1 a one-seat trial with a
+ *                  waitlist and its one group 71b2; 71b3 with group 71b4 a
+ *                  trial in a zone where it is midday, whose session today is
+ *                  under way; 71b5 a two-seat trial for the dashboard's
+ *                  per-date flag; 71b6 a club, which takes no date)
  *   7e1-7e2        chat-rpcs.test.ts (7e1 is the club whose schedule slot is
  *                  placed so its session window is OPEN while the file runs —
  *                  which is what lets ensure_chat_channel find one — and 7e2 is

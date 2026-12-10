@@ -28,6 +28,7 @@ function sessionRow(date: string, held: number, cancelled = false) {
     starts_at: `${date}T14:00:00+00:00`,
     ends_at: `${date}T15:30:00+00:00`,
     held_count: held,
+    waitlist_count: 0,
     cancelled,
   };
 }

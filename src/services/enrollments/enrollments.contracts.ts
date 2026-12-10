@@ -113,6 +113,12 @@ export const createCheckoutBody = z.object({
 export const joinWaitlistBody = z.object({
   productId: z.string().uuid("productId must be a UUID"),
   participantId: z.string().uuid("participantId must be a UUID"),
+  /**
+   * The date whose line to join, on a product selling seats by session, where
+   * each date keeps its own waitlist: the product's own date key, as the server
+   * listed it, echoed untouched. Absent on every other product.
+   */
+  sessionDate: z.string().date("sessionDate must be a YYYY-MM-DD date").optional(),
   consentedDocuments,
   ...seatAnswersBody,
 });
