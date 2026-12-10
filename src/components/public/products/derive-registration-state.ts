@@ -13,8 +13,8 @@ import type { Product } from "@/types";
 // and registration goes through the city's own flow).
 //
 // Decision tree (top-down, first match wins):
-//   ended         ← effectiveStatus = completed
-//   closed_post   ← booking_closes_at IS NOT NULL AND now >= booking_closes_at
+//   ended         ← now >= booking_closes_at AND effectiveStatus = completed
+//   closed_post   ← now >= booking_closes_at
 //   closed_pre    ← registration_opens_at > now
 //   full_waitlist ← seat_count IS NOT NULL
 //                   AND held_seats >= seat_count
@@ -48,15 +48,21 @@ import type { Product } from "@/types";
 //
 // The booking window is the server's: `booking_closes_at` is the instant the
 // database stops taking signups, and this function compares the clock with it
-// rather than working the instant out again. A camp or an event closes when
-// its last session ends, so one under way is as open as its seats allow; a
-// club closes when its term ends, the same moment it becomes `ended`, and one
-// with no end date never closes. `closed_post` is therefore a camp or an event
-// between its last session's end and the local midnight after it.
+// rather than working the instant out again. It is asked first, because a
+// product the server still books must not read as over: an event whose session
+// runs past local midnight is `completed` from that midnight but bookable until
+// the session ends. A camp or an event closes when its last session ends, so
+// one under way is as open as its seats allow; a club closes when its term
+// ends, the same moment it becomes `ended`, and one with no end date (a NULL
+// close) never closes and never completes. Once the window has passed, a
+// product is `ended` if its end date is over locally and `closed_post` until
+// then — so `closed_post` is a camp or an event between its last session's end
+// and the local midnight after it.
 //
 // The same tick moves other states under a reader mid-visit: closed_pre → open
 // when registration opens, open → closed_post when a camp's or an event's last
-// session ends, closed_post → ended at the local midnight after. None of those
+// session ends, closed_post → ended at the local midnight after (open → ended
+// directly, for a session that ends after it). None of those
 // is something the reader asked for, which makes them changes on data's own
 // schedule — free to repaint a card, but not to resize one (see the layout
 // rules in `src/CLAUDE.md`).
@@ -164,15 +170,13 @@ export function deriveRegistrationState({
   now,
   participationsCount,
 }: DeriveRegistrationStateArgs): RegistrationState {
-  const status = effectiveStatus(product, now);
-
-  if (status === "completed") return { kind: "ended" };
-
   if (
     product.booking_closes_at !== null &&
     now.getTime() >= new Date(product.booking_closes_at).getTime()
   ) {
-    return { kind: "closed_post" };
+    return effectiveStatus(product, now) === "completed"
+      ? { kind: "ended" }
+      : { kind: "closed_post" };
   }
 
   if (new Date(product.registration_opens_at).getTime() > now.getTime()) {

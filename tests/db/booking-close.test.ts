@@ -8,7 +8,7 @@ import {
   createAuthenticatedClient,
   dbNow,
   dbTime,
-  utcDayOffset,
+  middayZone,
 } from "./helpers";
 import { TEST_CREDENTIALS, TEST_IDS } from "./constants";
 import {
@@ -51,47 +51,21 @@ const ALL_PRODUCTS = [
   EVENT_UNPLANNED,
 ];
 
-/** The database's clock when the file loads, which places every fixture. */
-const DB_NOW = await dbNow();
-
 /**
- * **A zone in which it is currently about midday, picked from the clock rather
- * than fixed.** Every case here sits between a session's end and the local
- * midnight after it, or inside a session, so "now" has to be hours away from
- * both whatever hour the suite runs at. A fixed zone would put a boundary under
- * an assertion for some hours of every day. Local time is 12:00 to 12:59 when
- * the file loads, so a 10:00–14:00 session is under way and an 08:00–09:00
- * one is over, with hours to spare either side.
- *
- * `Etc/GMT` names invert their sign (`Etc/GMT-14` is UTC+14), which is why the
- * two branches read backwards.
+ * Every fixture runs in a zone where it is about midday when the file loads.
+ * Every case here sits between a session's end and the local midnight after
+ * it, or inside a session, so "now" has to be hours away from both: a
+ * 10:00–14:00 session is under way and an 08:00–09:00 one is over, with hours
+ * to spare either side.
  */
-const MIDDAY_OFFSET_HOURS = 12 - DB_NOW.getUTCHours();
-const MIDDAY_ZONE =
-  MIDDAY_OFFSET_HOURS === 0
-    ? "UTC"
-    : MIDDAY_OFFSET_HOURS > 0
-      ? `Etc/GMT-${MIDDAY_OFFSET_HOURS}`
-      : `Etc/GMT+${-MIDDAY_OFFSET_HOURS}`;
-
-/** A calendar date `offset` days from today as MIDDAY_ZONE is living it. */
-function localDate(offset: number): string {
-  return utcDayOffset(new Date(DB_NOW.getTime() + MIDDAY_OFFSET_HOURS * 3_600_000), offset);
-}
-
-/** The instant a MIDDAY_ZONE wall clock reads `time` on `date`, as ISO. */
-function localInstant(date: string, time: string): string {
-  return new Date(
-    Date.parse(`${date}T${time}:00.000Z`) - MIDDAY_OFFSET_HOURS * 3_600_000,
-  ).toISOString();
-}
+const MIDDAY = middayZone(await dbNow());
 
 /** `schedule_slots.weekday` (0 = Monday) of a bare date. */
 function weekdayOf(date: string): number {
   return (new Date(`${date}T00:00:00.000Z`).getUTCDay() + 6) % 7;
 }
 
-const TODAY = localDate(0);
+const TODAY = MIDDAY.date(0);
 
 /** Today's session, under way while the file runs. */
 const UNDER_WAY: TestSlot = { weekday: weekdayOf(TODAY), startTime: "10:00", durationMinutes: 240 };
@@ -110,22 +84,22 @@ describe("booking closes", () => {
     );
     await deleteTestProducts(admin, ALL_PRODUCTS);
 
-    const event = { productType: "event" as const, timezone: MIDDAY_ZONE, startDate: TODAY, endDate: TODAY };
+    const event = { productType: "event" as const, timezone: MIDDAY.zone, startDate: TODAY, endDate: TODAY };
     // A camp whose last day is today, with a session every day of it.
     const camp = {
       productType: "camp" as const,
-      timezone: MIDDAY_ZONE,
-      startDate: localDate(-2),
+      timezone: MIDDAY.zone,
+      startDate: MIDDAY.date(-2),
       endDate: TODAY,
     };
-    const club = { productType: "consumer_club" as const, timezone: MIDDAY_ZONE, startDate: localDate(-30) };
+    const club = { productType: "consumer_club" as const, timezone: MIDDAY.zone, startDate: MIDDAY.date(-30) };
 
     await createTestProduct({ id: EVENT_UNDER_WAY, ...event, slots: [UNDER_WAY] });
     await createTestProduct({ id: EVENT_OVER, ...event, slots: [OVER] });
     await createTestProduct({ id: CAMP_UNDER_WAY, ...camp, slots: everyWeekday("10:00", 240) });
     await createTestProduct({ id: CAMP_OVER, ...camp, slots: everyWeekday("08:00", 60) });
     await createTestProduct({ id: CLUB_LAST_DAY, ...club, endDate: TODAY, slots: [OVER] });
-    await createTestProduct({ id: CLUB_ENDED, ...club, endDate: localDate(-1), slots: [OVER] });
+    await createTestProduct({ id: CLUB_ENDED, ...club, endDate: MIDDAY.date(-1), slots: [OVER] });
     await createTestProduct({ id: CLUB_OPEN_ENDED, ...club, endDate: null, slots: [OVER] });
     await createTestProduct({ id: QUEUE_OPEN, ...event, slots: [UNDER_WAY] });
     await createTestProduct({ id: QUEUE_CLOSED, ...event, slots: [OVER] });
@@ -134,7 +108,7 @@ describe("booking closes", () => {
     await createTestProduct({
       id: EVENT_UNPLANNED,
       ...event,
-      slots: [{ ...OVER, weekday: weekdayOf(localDate(1)) }],
+      slots: [{ ...OVER, weekday: weekdayOf(MIDDAY.date(1)) }],
     });
   });
 
@@ -180,12 +154,12 @@ describe("booking closes", () => {
 
   describe("an event", () => {
     it("takes a booking while its session is under way", async () => {
-      expect(await closesAt(EVENT_UNDER_WAY)).toBe(localInstant(TODAY, "14:00"));
+      expect(await closesAt(EVENT_UNDER_WAY)).toBe(MIDDAY.instant(TODAY, "14:00"));
       await expectBookable(EVENT_UNDER_WAY);
     });
 
     it("refuses one once its session has ended, though its day is still running", async () => {
-      expect(await closesAt(EVENT_OVER)).toBe(localInstant(TODAY, "09:00"));
+      expect(await closesAt(EVENT_OVER)).toBe(MIDDAY.instant(TODAY, "09:00"));
       // The lifecycle still says running, which is what the old gate accepted.
       const status = await admin.rpc("effective_status", { p_product_id: EVENT_OVER });
       expect(status.error).toBeNull();
@@ -195,30 +169,30 @@ describe("booking closes", () => {
   });
 
   it("closes an event with no planned session as a club, at the end of its date", async () => {
-    expect(await closesAt(EVENT_UNPLANNED)).toBe(localInstant(localDate(1), "00:00"));
+    expect(await closesAt(EVENT_UNPLANNED)).toBe(MIDDAY.instant(MIDDAY.date(1), "00:00"));
     await expectBookable(EVENT_UNPLANNED);
   });
 
   describe("a camp", () => {
     it("takes a booking while its last session is under way", async () => {
-      expect(await closesAt(CAMP_UNDER_WAY)).toBe(localInstant(TODAY, "14:00"));
+      expect(await closesAt(CAMP_UNDER_WAY)).toBe(MIDDAY.instant(TODAY, "14:00"));
       await expectBookable(CAMP_UNDER_WAY);
     });
 
     it("refuses one once its last session has ended", async () => {
-      expect(await closesAt(CAMP_OVER)).toBe(localInstant(TODAY, "09:00"));
+      expect(await closesAt(CAMP_OVER)).toBe(MIDDAY.instant(TODAY, "09:00"));
       await expectClosed(CAMP_OVER);
     });
   });
 
   describe("a club", () => {
     it("takes a booking through the whole of its last day, its session there over", async () => {
-      expect(await closesAt(CLUB_LAST_DAY)).toBe(localInstant(localDate(1), "00:00"));
+      expect(await closesAt(CLUB_LAST_DAY)).toBe(MIDDAY.instant(MIDDAY.date(1), "00:00"));
       await expectBookable(CLUB_LAST_DAY);
     });
 
     it("refuses one once its end date is over", async () => {
-      expect(await closesAt(CLUB_ENDED)).toBe(localInstant(TODAY, "00:00"));
+      expect(await closesAt(CLUB_ENDED)).toBe(MIDDAY.instant(TODAY, "00:00"));
       await expectClosed(CLUB_ENDED);
     });
 
