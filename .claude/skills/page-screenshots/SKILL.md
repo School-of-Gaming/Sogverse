@@ -46,13 +46,14 @@ first screen with it showing.
    before the other steps, make it the first step.
 3. **Read every PNG** with the Read tool and check it shows what its caption says (see
    Verifying).
-4. **Send the PNGs back to back, one file per send, in `index.json` order — with no
-   caption on the send and no text between them.** The owner steps through them with
-   the keyboard in the desktop app's image viewer, and any text between two images
-   breaks that stepping. So the whole caption lives in the image: write everything
-   worth saying about a shot — what it shows, what to look at — into the entry's
-   `label` before the run (the strip wraps a long one), and keep any comment that
-   spans several shots for the message after the last image.
+4. **Send every PNG in one `SendUserFile` call — all the files in its `files` list, in
+   `index.json` order, with no `caption`.** Each is still its own image, but one call
+   is one message, and the owner steps through a message's images with the keyboard in
+   the desktop app's viewer; a send per image, or any text between images, breaks that
+   stepping. So the whole caption lives in the image: write everything worth saying
+   about a shot — what it shows, what to look at — into the entry's `label` before the
+   run (the strip wraps a long one), and keep any comment that spans several shots for
+   the reply after the send.
 
 ## Building the entries from today's code
 
@@ -89,7 +90,7 @@ first screen with it showing.
 
 - **`--before-after <before-origin> <after-origin>`** is the one case where two screens
   share an image: each capture on both servers, joined side by side under one strip. Send
-  the pairs the same way, back to back with the caption in the image.
+  the pairs the same way: all in one call, with the caption in the image.
 - **`--composite`** builds a Slack sheet per group; use it only when the owner asks for
   one.
 - **A committed preset** (`presets/<name>.mjs`, run with `--preset <name>`) is for a set
