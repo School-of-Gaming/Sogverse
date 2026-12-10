@@ -1,46 +1,39 @@
 "use client";
 
-import { useMemo, useState, type ReactNode } from "react";
-import { Heading } from "@sog/ui";
-import {
-  DndContext,
-  DragOverlay,
-  PointerSensor,
-  useDndContext,
-  useSensor,
-  useSensors,
-  type DragEndEvent,
-} from "@dnd-kit/core";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { Plus, UserPlus, Users } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { SeatAvailabilityBar } from "@/components/public/products/seat-availability-bar";
+import { Board } from "@/components/admin/products/board/board";
+import type {
+  BoardCardData,
+  BoardDroppedCard,
+  BoardMenu,
+} from "@/components/admin/products/board/board-data";
+import { SeatCapacitySummary } from "@/components/admin/products/seat-capacity-summary";
 import { BlockedMoveDialog } from "./blocked-move-dialog";
-import { ParticipantChip } from "./participant-chip";
 import { GroupColumn } from "./group-column";
 import {
+  boardCardOf,
   canCompEnroll,
-  chipGameIdentity,
   dragSubjectsFrom,
   isSubscriptionShaped,
   readDropData,
-  readChipDragData,
   resolveDrop,
   seatMenuItems,
   seatOfferAvailability,
   showUnassignedSection,
   type BlockedDropReason,
   type DragSubject,
+  type DropData,
 } from "./panel-rules";
-import { SeatMenuContext, type SeatMenuContextValue } from "./seat-menu";
 import { UnassignedCard } from "./unassigned-card";
 import { WaitlistCard } from "./waitlist-card";
 import type { RobloxRenderMap } from "@/services/roblox/roblox.contracts";
 import { platformForTopic } from "@/lib/products/topics";
-import type { GamePlatform } from "@/lib/constants/game-platforms";
 import type { GroupPending } from "@/services/groups/groups.queries";
 import type {
   BillingMode,
@@ -174,78 +167,22 @@ interface GroupsPanelViewProps {
   overlays?: ReactNode;
 }
 
-// The drag/drop payload readers and the rule deciding what a drop does live in
+// The drop payload reader and the rule deciding what a drop does live in
 // ./panel-rules — pure, and tested there.
 
-// Renders the chip in the floating overlay during a drag. Reads `active` from
-// dnd-kit context so we don't propagate it through props (which would re-render
-// the entire panel on every pointer move).
-function DragOverlayContent({
-  snapshot,
-  gamePlatform,
-  robloxRenders,
-}: {
-  snapshot: ProductGroupsSnapshot | undefined;
-  gamePlatform: GamePlatform | null;
-  robloxRenders: RobloxRenderMap | undefined;
-}) {
-  const { active } = useDndContext();
-
-  const found = useMemo(() => {
-    if (!active || !snapshot) return null;
-    const data = readChipDragData(active.data.current);
-    if (!data) return null;
-
-    const items = [
-      ...snapshot.unassigned.map((seat) => ({ chipId: seat.seat_id, item: seat })),
-      ...snapshot.groups.flatMap((g) =>
-        g.members.map((member) => ({ chipId: member.seat_id, item: member })),
-      ),
-      ...snapshot.waitlist.map((entry) => ({
-        chipId: entry.waitlist_entry_id,
-        item: entry,
-      })),
-    ];
-    return items.find(({ chipId }) => chipId === data.chipId) ?? null;
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- intentionally keyed on active?.id rather than the ref-changing `active` object
-  }, [active?.id, snapshot]);
-
-  if (!found) return null;
-  const overlay = found.item;
-
-  // `drag-ghost` (globals.css) makes the lifted chip read as grabbing — it's the
-  // element under the pointer mid-drag, and overrides the chip's own grab.
-  return (
-    <div className="drag-ghost">
-      <ParticipantChip
-        chipId={found.chipId}
-        participantId={overlay.participant_id}
-        participantEmail={overlay.participant_email}
-        firstName={overlay.participant_first_name}
-        birthYear={overlay.participant_birth_year}
-        birthMonth={overlay.participant_birth_month}
-        gender={overlay.participant_gender}
-        parentFirstName={overlay.parent_first_name}
-        parentLastName={overlay.parent_last_name}
-        // The lifted chip is the same chip: same identity, resolved from the
-        // same batch, so nothing about it changes as it leaves the column.
-        {...chipGameIdentity(overlay, gamePlatform, robloxRenders)}
-      />
-    </div>
-  );
-}
 
 /**
  * The groups panel, **presentational**: a snapshot in, intents out.
  *
- * It owns everything about how seating looks and how a drag resolves — the
- * columns, the inbox, the waitlist, the drag overlay, the refusal dialog and the
- * removal confirm — and nothing about where the data came from or what a
- * confirmed action writes. That is what makes it renderable from plain data: a
- * snapshot and a set of callbacks are the whole of its input, so any state it
- * can be in can be constructed rather than driven to. Today one shell mounts it
- * — the live panel beside it, which binds every action to its mutation hook —
- * and a fixture-fed one is left for whenever the design next needs iterating on.
+ * It is the groups adapter of the board: it decides which lanes the board
+ * holds — the inbox, the columns, the waitlist — what a drop on each means,
+ * what a seat's menu offers, and the refusal dialog and the removal confirm,
+ * and nothing about where the data came from or what a confirmed action
+ * writes. That is what makes it renderable from plain data: a snapshot and a
+ * set of callbacks are the whole of its input, so any state it can be in can be
+ * constructed rather than driven to. Today one shell mounts it — the live panel
+ * beside it, which binds every action to its mutation hook — and a fixture-fed
+ * one is left for whenever the design next needs iterating on.
  */
 export function GroupsPanelView({
   snapshot,
@@ -268,6 +205,7 @@ export function GroupsPanelView({
   overlays,
 }: GroupsPanelViewProps) {
   const t = useTranslations("admin.products.groupsPanel");
+  const tMenu = useTranslations("admin.products.groupsPanel.seatMenu");
 
   // The chip pending removal-confirmation (its subject + name for the dialog
   // copy), or null when the confirm dialog is closed. The action only fires on
@@ -308,23 +246,54 @@ export function GroupsPanelView({
     );
   }, [snapshot]);
 
+  // The lifted copy of a chip is the same chip: same identity, resolved from
+  // the same batch, so nothing about it changes as it leaves its lane.
+  const overlayCard = useCallback(
+    (chipId: string): BoardCardData | null => {
+      if (!snapshot) return null;
+      const seat =
+        snapshot.unassigned.find((s) => s.seat_id === chipId) ??
+        snapshot.groups
+          .flatMap((g) => g.members)
+          .find((m) => m.seat_id === chipId);
+      if (seat) return boardCardOf(seat, chipId, gamePlatform, robloxRenders);
+      const entry = snapshot.waitlist.find(
+        (e) => e.waitlist_entry_id === chipId,
+      );
+      return entry
+        ? boardCardOf(entry, chipId, gamePlatform, robloxRenders)
+        : null;
+    },
+    [snapshot, gamePlatform, robloxRenders],
+  );
+
   // Every chip's menu, decided off the same subjects a drop is resolved from,
   // so the menu and the drag cannot disagree about a seat. A row whose action
   // this shell has no flow behind is left out rather than drawn inert.
   const onRequestSwitchClub = actions.onRequestSwitchClub;
-  const seatMenu = useMemo<SeatMenuContextValue>(
+  const seatMenu = useMemo<BoardMenu>(
     () => ({
       itemsFor: (chipId) => {
         const subject = dragSubjects.get(chipId);
         if (!subject) return null;
-        return seatMenuItems(subject).filter(
-          (item) => item.action === "remove" || onRequestSwitchClub !== undefined,
-        );
+        return seatMenuItems(subject)
+          .filter(
+            (item) =>
+              item.action === "remove" || onRequestSwitchClub !== undefined,
+          )
+          .map((item) => ({
+            id: item.action,
+            label: tMenu(item.action),
+            disabledNote:
+              item.disabledReason === null
+                ? null
+                : tMenu(`disabled.${item.disabledReason}`),
+          }));
       },
-      onSelect: (chipId, firstName, action) => {
+      onSelect: (chipId, itemId, firstName) => {
         const subject = dragSubjects.get(chipId);
         if (!subject) return;
-        switch (action) {
+        switch (itemId) {
           case "switchClub":
           case "move":
             // Only a seat's menu carries these rows.
@@ -339,25 +308,13 @@ export function GroupsPanelView({
         }
       },
     }),
-    [dragSubjects, onRequestSwitchClub],
+    [dragSubjects, onRequestSwitchClub, tMenu],
   );
 
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
-  );
-
-  const handleDragEnd = (event: DragEndEvent) => {
-    const { over, active } = event;
-    if (!over) return;
-
-    const dragData = readChipDragData(active.data.current);
-    const dropData = readDropData(over.data.current);
-    if (!dragData || !dropData) return;
-
-    const { chipId, firstName } = dragData;
+  const handleDrop = (card: BoardDroppedCard, dropData: DropData) => {
     // Every chip on screen came out of this snapshot, so a miss here means the
     // drag outlived the item it started on — write nothing.
-    const subject = dragSubjects.get(chipId);
+    const subject = dragSubjects.get(card.id);
     if (!subject) return;
 
     const outcome = resolveDrop(dropData, subject, subscriptionShaped);
@@ -368,7 +325,7 @@ export function GroupsPanelView({
       case "blocked":
         // The money says no. Nothing is written; the dialog explains the manual
         // path and the chip snaps back to where it was.
-        setBlocked({ reason: outcome.reason, name: firstName });
+        setBlocked({ reason: outcome.reason, name: card.name });
         return;
       case "demote":
         actions.onDemote(outcome.seatId);
@@ -393,41 +350,10 @@ export function GroupsPanelView({
     actions.onCreateGroup(t("group.defaultName", { letter }));
   };
 
-  if (isLoading) {
-    return (
-      <Card>
-        <CardHeader>
-          <div className="flex items-center gap-2">
-            <Users className="h-5 w-5 text-muted-foreground" />
-            <Heading level={2} step="card-title">{t("title")}</Heading>
-          </div>
-        </CardHeader>
-        <CardContent>
-          <div className="space-y-3">
-            <div className="h-20 animate-pulse rounded-lg bg-lifted" />
-            <div className="h-20 animate-pulse rounded-lg bg-lifted" />
-          </div>
-        </CardContent>
-      </Card>
-    );
-  }
-
   const groups = snapshot?.groups ?? [];
   const unassigned = snapshot?.unassigned ?? [];
   const waitlist = snapshot?.waitlist ?? [];
   const hasGroups = groups.length > 0;
-
-  // Capacity context. The bar renders nothing when uncapped (seatCount null).
-  const seatsLeft = seatCount !== null ? Math.max(0, seatCount - activeCount) : 0;
-
-  // Over-capacity is a legitimate state: a paid product's cap is soft (anyone
-  // who passed the gate and completed Checkout keeps their seat), and an admin
-  // may promote past it deliberately. The shared bar clamps at zero because it
-  // serves families, so the panel states the honest numbers itself instead.
-  const overfill =
-    seatCount !== null && activeCount > seatCount
-      ? { total: seatCount, over: activeCount - seatCount }
-      : null;
 
   // Greyed/undraggable chips: an in-flight move/promote/demote OR removal.
   // An in-flight seat offer is deliberately NOT here: it moves nobody, and
@@ -475,231 +401,185 @@ export function GroupsPanelView({
   const seatOffers = seatOfferAvailability(billingMode, groups.length);
 
   return (
-    <div className="@container space-y-3">
-      {/* The shell's picker sheets are deliberately kept OUTSIDE the
-          DndContext — see the `overlays` slot below. */}
-      <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
-      <SeatMenuContext.Provider value={seatMenu}>
-        {/* One arrangement at every width: the title on a row of its own, and
-            under it a row holding the seat summary on the left and the actions
-            right-packed at the end. The summary grows into the free width up to
-            a cap (a bar the length of the board says nothing more) and never
-            below a floor; when the panel cannot fit that floor and the actions
-            side by side, the actions wrap onto a line of their own beneath the
-            summary, still right-packed, rather than squeezing the bar or its
-            text. Sized by the panel's own width (`@container` above), since the
-            panel shares the page with a reference column on wide screens.
+    <Board
+      icon={Users}
+      title={t("title")}
+      subtitle={t("subtitle")}
+      isLoading={isLoading}
+      // Capacity context, fed from the live snapshot's active count. Nothing
+      // here arrives after first paint: the cap is a prop off the product row
+      // and the count comes from the same snapshot the board is drawn from. An
+      // uncapped product draws no summary at all, for good.
+      summary={
+        seatCount === null ? null : (
+          <SeatCapacitySummary
+            taken={activeCount}
+            limit={seatCount}
+            waitlistEnabled={waitlistEnabled}
+          />
+        )
+      }
+      actions={
+        // Neither action is affirmative — they are two independent additions,
+        // not the two answers to one question — so the Button Order rule does
+        // not reorder them. Add participant is absent on a product an admin
+        // cannot comp a seat onto (one only a Stripe subscription can create).
+        <>
+          {canAddGamer && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={actions.onRequestAddParticipant}
+            >
+              <UserPlus className="mr-1 h-4 w-4" />
+              {t("unassigned.addParticipant")}
+            </Button>
+          )}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleAddGroup}
+            disabled={pending.creating}
+          >
+            <Plus className="mr-1 h-4 w-4" />
+            {t("addGroup")}
+          </Button>
+        </>
+      }
+      readDrop={readDropData}
+      onDrop={handleDrop}
+      overlayCard={overlayCard}
+      menu={seatMenu}
+      overlays={
+        <>
+          {/* The shell's pickers. */}
+          {overlays}
 
-            Nothing in the row arrives after first paint: the seat numbers come
-            from the product row (a prop) and the same snapshot the board is
-            drawn from, and while that snapshot loads the whole panel is the
-            skeleton card instead. An uncapped product draws no summary at all,
-            for good, so its slot is simply empty and the actions keep their
-            place at the end of the row. */}
-        <div className="space-y-3">
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <Users className="h-5 w-5 text-muted-foreground" />
-              <Heading level={2} step="card-title">{t("title")}</Heading>
-            </div>
-            <p className="text-sm text-muted-foreground">{t("subtitle")}</p>
-          </div>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            {/* Capacity context — the same bar the shop shows, fed from the live
-                snapshot's active count. Past the cap the bar has nothing left to
-                say ("0 remaining" is true of 20/20 and 22/20 alike), so the
-                overfill line takes the same slot — same sizing, and held to the
-                bar's height (its text line, gap and track), so crossing the cap
-                in either direction moves nothing on the row or below it. */}
-            {overfill ? (
-              <p className="flex min-h-7.5 max-w-sm min-w-56 flex-1 items-center gap-1.5 text-xs font-medium text-warning">
-                <Users className="h-3 w-3 shrink-0" aria-hidden />
-                <span className="truncate tabular-nums">
-                  {t("seatsOverfilled", {
-                    count: activeCount,
-                    total: overfill.total,
-                    over: overfill.over,
-                  })}
-                </span>
-              </p>
-            ) : (
-              <SeatAvailabilityBar
-                seatCount={seatCount}
-                seatsLeft={seatsLeft}
-                waitlistEnabled={waitlistEnabled}
-                className="max-w-sm min-w-56 flex-1"
-              />
-            )}
-            {/* The actions are one right-packed group (`ml-auto`). Neither is
-                affirmative — they are two independent additions, not the two
-                answers to one question — so the Button Order rule does not
-                reorder them. Add participant is absent on a product an admin
-                cannot comp a seat onto (one only a Stripe subscription can
-                create). */}
-            <div className="ml-auto flex shrink-0 items-center gap-2">
-              {canAddGamer && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={actions.onRequestAddParticipant}
-                >
-                  <UserPlus className="mr-1 h-4 w-4" />
-                  {t("unassigned.addParticipant")}
-                </Button>
-              )}
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={handleAddGroup}
-                disabled={pending.creating}
-              >
-                <Plus className="mr-1 h-4 w-4" />
-                {t("addGroup")}
-              </Button>
-            </div>
-          </div>
-        </div>
-
-        <div className="space-y-3">
-          {/* Hidden only on a product that auto-places into its single group
-              with nobody waiting — which also removes the inbox drop target
-              there, deliberately: a member dragged off a column has the other
-              columns (and the waitlist, where one is open) and nowhere else,
-              and resolveDrop is never asked about a target that isn't mounted. To
-              park a gamer on such a product an admin adds a second group (the
-              card reappears), drags them into the card, and deletes the extra
-              group — the card then stays, because it is no longer empty.
-
-              The card sits ABOVE the group columns, so mounting or unmounting
-              it moves the whole board, and it does so at two moments: at drop
-              time, when the optimistic move of the last inbox chip unmounts the
-              card in the same commit; and at settle time, when a group delete
-              or a participant removal refetches and pulls the board up. Both
-              are the direct result of the admin's own action, which the layout
-              rules permit, and the jump is deliberately left unanimated. The
-              honest edge: with refetch-on-focus, another admin seating the last
-              inbox row makes the card vanish on this admin's next window focus.
-              That is the same class as the chip reordering this panel already
-              does on refocus, and is accepted on the same terms. */}
-          {showUnassigned && (
-            <UnassignedCard
-              seats={unassigned}
-              pendingChipIds={busyChipIds}
-              gamePlatform={gamePlatform}
-              robloxRenders={robloxRenders}
-            />
+          {removing && (
+            <ConfirmDialog
+              open
+              onOpenChange={(open) => {
+                if (!open) setRemoving(null);
+              }}
+              title={t("removeParticipant.confirmTitle", { name: removing.name })}
+              description={t("removeParticipant.confirmDescription", {
+                name: removing.name,
+              })}
+              confirmLabel={t("removeParticipant.confirmCta")}
+              onConfirm={() =>
+                removing.subject.kind === "seat"
+                  ? actions.onRemoveSeat(removing.subject.seatId)
+                  : actions.onRemoveWaitlistEntry(
+                      removing.subject.waitlistEntryId,
+                    )
+              }
+            >
+              <Alert variant="destructive">
+                <AlertDescription>
+                  {t("removeParticipant.noRefundWarning")}
+                </AlertDescription>
+              </Alert>
+            </ConfirmDialog>
           )}
 
-          {hasGroups ? (
-            groups.map((g) => (
-              <GroupColumn
-                key={g.id}
-                group={g}
-                pending={pending}
-                busyChipIds={busyChipIds}
-                gamePlatform={gamePlatform}
-                robloxRenders={robloxRenders}
-                voiceAvailable={voiceAvailable}
-                voiceRoom={voiceRoom}
-                voiceIsOpen={voiceIsOpen}
-                opensDate={opensDate}
-                opensTime={opensTime}
-                groupHref={groupHref}
-                onRename={actions.onRenameGroup}
-                onDelete={actions.onDeleteGroup}
-                onAddGedu={actions.onRequestAddGedu}
-                onRemoveGedu={actions.onRemoveGedu}
-                onSetGeduRole={actions.onSetGeduRole}
-                onAddTrainee={actions.onRequestAddTrainee}
-                onRemoveTrainee={actions.onRemoveTrainee}
-              />
-            ))
-          ) : (
-            <Card className="border-dashed">
-              <CardContent className="py-8 text-center">
-                <p className="text-sm font-medium">{t("empty.title")}</p>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  {t("empty.description")}
-                </p>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="mt-4"
-                  onClick={handleAddGroup}
-                  disabled={pending.creating}
-                >
-                  <Plus className="mr-1 h-4 w-4" />
-                  {t("empty.addFirst")}
-                </Button>
-              </CardContent>
-            </Card>
-          )}
-
-          {/* Waitlist — rendered for any product that opens one, whatever its
-              type or billing. Gating on the capability rather than the type
-              keeps a product with the waitlist toggle off from exposing a drop
-              target that would demote actives onto a waitlist it doesn't offer. */}
-          {waitlistEnabled && (
-            <WaitlistCard
-              entries={waitlist}
-              pendingChipIds={busyChipIds}
-              gamePlatform={gamePlatform}
-              robloxRenders={robloxRenders}
-              seatOffers={seatOffers}
-              onSendSeatOffer={actions.onSendSeatOffer}
+          {blocked && (
+            <BlockedMoveDialog
+              reason={blocked.reason}
+              gamerName={blocked.name}
+              onClose={() => setBlocked(null)}
             />
           )}
-        </div>
+        </>
+      }
+    >
+      {/* Hidden only on a product that auto-places into its single group with
+          nobody waiting — which also removes the inbox drop target there,
+          deliberately: a member dragged off a column has the other columns
+          (and the waitlist, where one is open) and nowhere else, and
+          resolveDrop is never asked about a target that isn't mounted. To park
+          a gamer on such a product an admin adds a second group (the card
+          reappears), drags them into the card, and deletes the extra group —
+          the card then stays, because it is no longer empty.
 
-        <DragOverlay>
-          {/* The lifted copy of a chip is never a menu trigger. */}
-          <SeatMenuContext.Provider value={null}>
-            <DragOverlayContent
-              snapshot={snapshot}
-              gamePlatform={gamePlatform}
-              robloxRenders={robloxRenders}
-            />
-          </SeatMenuContext.Provider>
-        </DragOverlay>
-      </SeatMenuContext.Provider>
-      </DndContext>
-
-      {/* The shell's pickers, as siblings of the DndContext rather than children
-          of it — dnd-kit re-renders subscribed children on every pointer move. */}
-      {overlays}
-
-      {removing && (
-        <ConfirmDialog
-          open
-          onOpenChange={(open) => {
-            if (!open) setRemoving(null);
-          }}
-          title={t("removeParticipant.confirmTitle", { name: removing.name })}
-          description={t("removeParticipant.confirmDescription", {
-            name: removing.name,
-          })}
-          confirmLabel={t("removeParticipant.confirmCta")}
-          onConfirm={() =>
-            removing.subject.kind === "seat"
-              ? actions.onRemoveSeat(removing.subject.seatId)
-              : actions.onRemoveWaitlistEntry(removing.subject.waitlistEntryId)
-          }
-        >
-          <Alert variant="destructive">
-            <AlertDescription>
-              {t("removeParticipant.noRefundWarning")}
-            </AlertDescription>
-          </Alert>
-        </ConfirmDialog>
-      )}
-
-      {blocked && (
-        <BlockedMoveDialog
-          reason={blocked.reason}
-          gamerName={blocked.name}
-          onClose={() => setBlocked(null)}
+          The card sits ABOVE the group columns, so mounting or unmounting it
+          moves the whole board, and it does so at two moments: at drop time,
+          when the optimistic move of the last inbox chip unmounts the card in
+          the same commit; and at settle time, when a group delete or a
+          participant removal refetches and pulls the board up. Both are the
+          direct result of the admin's own action, which the layout rules
+          permit, and the jump is deliberately left unanimated. The honest
+          edge: with refetch-on-focus, another admin seating the last inbox row
+          makes the card vanish on this admin's next window focus. That is the
+          same class as the chip reordering this panel already does on
+          refocus, and is accepted on the same terms. */}
+      {showUnassigned && (
+        <UnassignedCard
+          seats={unassigned}
+          pendingChipIds={busyChipIds}
+          gamePlatform={gamePlatform}
+          robloxRenders={robloxRenders}
         />
       )}
-    </div>
+
+      {hasGroups ? (
+        groups.map((g) => (
+          <GroupColumn
+            key={g.id}
+            group={g}
+            pending={pending}
+            busyChipIds={busyChipIds}
+            gamePlatform={gamePlatform}
+            robloxRenders={robloxRenders}
+            voiceAvailable={voiceAvailable}
+            voiceRoom={voiceRoom}
+            voiceIsOpen={voiceIsOpen}
+            opensDate={opensDate}
+            opensTime={opensTime}
+            groupHref={groupHref}
+            onRename={actions.onRenameGroup}
+            onDelete={actions.onDeleteGroup}
+            onAddGedu={actions.onRequestAddGedu}
+            onRemoveGedu={actions.onRemoveGedu}
+            onSetGeduRole={actions.onSetGeduRole}
+            onAddTrainee={actions.onRequestAddTrainee}
+            onRemoveTrainee={actions.onRemoveTrainee}
+          />
+        ))
+      ) : (
+        <Card className="border-dashed">
+          <CardContent className="py-8 text-center">
+            <p className="text-sm font-medium">{t("empty.title")}</p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {t("empty.description")}
+            </p>
+            <Button
+              variant="outline"
+              size="sm"
+              className="mt-4"
+              onClick={handleAddGroup}
+              disabled={pending.creating}
+            >
+              <Plus className="mr-1 h-4 w-4" />
+              {t("empty.addFirst")}
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Waitlist — rendered for any product that opens one, whatever its
+          type or billing. Gating on the capability rather than the type keeps
+          a product with the waitlist toggle off from exposing a drop target
+          that would demote actives onto a waitlist it doesn't offer. */}
+      {waitlistEnabled && (
+        <WaitlistCard
+          entries={waitlist}
+          pendingChipIds={busyChipIds}
+          gamePlatform={gamePlatform}
+          robloxRenders={robloxRenders}
+          seatOffers={seatOffers}
+          onSendSeatOffer={actions.onSendSeatOffer}
+        />
+      )}
+    </Board>
   );
 }

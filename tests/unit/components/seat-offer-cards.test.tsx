@@ -62,9 +62,9 @@ vi.mock("@/providers", () => ({
 vi.mock("@dnd-kit/core", () => ({
   useDroppable: () => ({ setNodeRef: () => {}, isOver: false }),
 }));
-vi.mock("@/components/admin/products/groups/participant-chip", () => ({
-  ParticipantChip: ({ firstName }: { firstName: string }) => (
-    <div>{firstName}</div>
+vi.mock("@/components/admin/products/board/board-card", () => ({
+  BoardCard: ({ card }: { card: { firstName: string } }) => (
+    <div>{card.firstName}</div>
   ),
 }));
 

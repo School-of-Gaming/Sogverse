@@ -1250,14 +1250,6 @@
       "subtitle": "Vedä jokainen osallistuja siihen ryhmään, jossa hän pelaa. Lisää Geduja vetämään ryhmiä.",
       "addGroup": "Lisää ryhmä",
       "loading": "Ladataan…",
-      "genderBoy": "poika",
-      "genderGirl": "tyttö",
-      "genderNonBinary": "muu",
-      "chip": {
-        "age": "{age}v",
-        "parent": "Vanhempi: {name}",
-        "participantEmail": "Yhteystieto: {email}"
-      },
       "unassigned": {
         "title": "Nimeämättömät",
         "subtitle": "Osallistujat, jotka eivät ole vielä missään ryhmässä. Vedä heidät ryhmään sijoittaaksesi.",
@@ -1324,7 +1316,6 @@
           "needsOneGroup": "Kutsuminen edellyttää, että tuotteessa on täsmälleen yksi ryhmä, jotta paikan ottava perhe voidaan sijoittaa. Nyt ryhmiä on {count, plural, =0 {nolla} one {#} other {#}}."
         }
       },
-      "seatsOverfilled": "{count} / {total} paikkaa – {over} yli",
       "blockedMove": {
         "acknowledge": "Selvä",
         "promoteUnpaid": {
@@ -1417,8 +1408,6 @@
         "action": "Lisää silti"
       },
       "seatMenu": {
-        "label": "Toiminnot: {name}",
-        "goToUser": "Siirry käyttäjän {name} sivulle",
         "switchClub": "Vaihda kerhoa…",
         "move": "Siirrä toiseen tuotteeseen…",
         "remove": "Poista tästä tuotteesta…",
@@ -1426,6 +1415,23 @@
           "subscriptionLive": "Perhe peruu tilauksen Oma SOG -sivulla, ja paikka päättyy sen mukana."
         }
       }
+    },
+    "board": {
+      "menu": {
+        "label": "Toiminnot: {name}",
+        "goToUser": "Siirry käyttäjän {name} sivulle"
+      },
+      "card": {
+        "age": "{age}v",
+        "parent": "Vanhempi: {name}",
+        "participantEmail": "Yhteystieto: {email}",
+        "genderBoy": "poika",
+        "genderGirl": "tyttö",
+        "genderNonBinary": "muu"
+      }
+    },
+    "seatCapacity": {
+      "overfilled": "{count} / {total} paikkaa – {over} yli"
     },
     "seatLimitModes": {
       "limited": "Rajattu määrä paikkoja",

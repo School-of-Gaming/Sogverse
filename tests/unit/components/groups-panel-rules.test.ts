@@ -10,7 +10,6 @@ import {
   noSubscriptionMoveTarget,
   orderSwitchTargets,
   readDropData,
-  readChipDragData,
   resolveDrop,
   robloxIdsFrom,
   seatMenuItems,
@@ -55,24 +54,6 @@ const waitlisted: DragSubject = {
 const toGroup2 = { kind: "move", toGroupId: "group-2" } as const;
 const toUnassigned = { kind: "move", toGroupId: null } as const;
 const toWaitlist = { kind: "waitlist" } as const;
-
-describe("readChipDragData", () => {
-  it("reads a well-formed chip payload", () => {
-    expect(readChipDragData({ chipId: "p1", firstName: "Aino" })).toEqual({
-      chipId: "p1",
-      firstName: "Aino",
-    });
-  });
-
-  it("rejects anything that isn't one", () => {
-    expect(readChipDragData(null)).toBeNull();
-    expect(readChipDragData(undefined)).toBeNull();
-    expect(readChipDragData("p1")).toBeNull();
-    expect(readChipDragData({ chipId: "p1" })).toBeNull();
-    expect(readChipDragData({ firstName: "Aino" })).toBeNull();
-    expect(readChipDragData({ chipId: 7, firstName: "Aino" })).toBeNull();
-  });
-});
 
 describe("readDropData", () => {
   it("reads each droppable's payload", () => {
