@@ -6,17 +6,13 @@ CREATE FUNCTION public.seat_offer_deadline(public.waitlist_entries) RETURNS time
     LANGUAGE sql STABLE
     SET search_path TO ''
     AS $_$
-  -- LEAST skips a NULL argument, so a club, and a dated product with no
-  -- planned session at all, keep the plain five days.
+  -- LEAST skips a NULL argument, so an open-ended club, whose booking never
+  -- closes, keeps the plain five days.
   SELECT LEAST(
            ($1).seat_offer_sent_at + interval '5 days',
-           (SELECT max(planned.ends_at)
+           (SELECT public.booking_closes_at(p)
               FROM public.products p
-             CROSS JOIN LATERAL public.planned_session_dates(
-                     p.id, p.start_date, p.end_date
-                   ) AS planned
-             WHERE p.id = ($1).product_id
-               AND p.product_type IN ('camp', 'event'))
+             WHERE p.id = ($1).product_id)
          )
    WHERE ($1).seat_offer_sent_at IS NOT NULL;
 $_$;
@@ -26,7 +22,7 @@ $_$;
 -- Name: FUNCTION seat_offer_deadline(public.waitlist_entries); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.seat_offer_deadline(public.waitlist_entries) IS 'The instant this entry''s seat offer lapses, and the only definition of it: an offer is live while seat_offer_deadline(entry) > now(), and every reader of an offer''s standing — the send, the answer, the expiry claim, the admin dashboard, the groups panel and the family''s own My SOG read — asks this function. NULL when no offer was sent. Otherwise five days after seat_offer_sent_at, cut short on a camp or an event to the moment booking closes: the end of its last planned session (planned_session_dates over the product''s term, holidays excluded). A camp or an event can be booked until its last planned session ends, while it is running included, and an offer is never stricter than the shop. An offer on a camp or an event that is already over therefore lapses the moment it is sent, since its last session ended before the stamp. A dated product with no planned session at all has no such instant, and its offer keeps the five days. Clubs (consumer and municipality) keep the five days too: they run on, and a place on an ongoing club is still worth taking. Group cancellations are not consulted: the plan alone decides. A computed field on waitlist_entries, SECURITY INVOKER: it decides from the row the caller''s own RLS handed it and from catalogue facts (products, schedule_slots, holiday breaks) every caller, anon included, reads alike, so it says nothing about an entry the caller could not already see.';
+COMMENT ON FUNCTION public.seat_offer_deadline(public.waitlist_entries) IS 'The instant this entry''s seat offer lapses, and the only definition of it: an offer is live while seat_offer_deadline(entry) > now(), and every reader of an offer''s standing — the send, the answer, the expiry claim, the admin dashboard, the groups panel and the family''s own My SOG read — asks this function. NULL when no offer was sent. Otherwise five days after seat_offer_sent_at, cut short to the moment the product stops taking bookings, booking_closes_at: a product with an end date, whatever its type, can be booked until its last planned session ends, while it is running included, and an offer is never stricter than the shop nor outlasts it. An offer on a product whose last session is already over therefore lapses the moment it is sent, since its last session ended before the stamp. An open-ended club never closes, so its offers keep the five days: it runs on, and a place on it is still worth taking. Group cancellations are not consulted: the plan alone decides. A computed field on waitlist_entries, SECURITY INVOKER: it decides from the row the caller''s own RLS handed it and from catalogue facts (products, schedule_slots, holiday breaks) every caller, anon included, reads alike, so it says nothing about an entry the caller could not already see.';
 
 
 --

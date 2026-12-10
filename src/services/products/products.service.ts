@@ -116,7 +116,7 @@ function buildVisibleProductsQuery<Select extends string>(
  * (`buildProductDetailQuery`) and keeps `product_translations(*)`.
  */
 const BROWSE_SELECT =
-  "id, product_type, billing_mode, topic, tag, min_age, max_age, for_gamers, for_parents, spoken_language_code, image_path, delivery_mode, seat_count, waitlist_enabled, registration_opens_at, start_date, end_date, timezone, product_translations(locale, name, short_description), product_prices(currency, price_cents), schedule_slots(weekday, start_time, duration_minutes), locations(id, name, name_i18n, type, parent:parent_id(id, name, name_i18n, type))";
+  "id, product_type, billing_mode, topic, tag, min_age, max_age, for_gamers, for_parents, spoken_language_code, image_path, delivery_mode, seat_count, waitlist_enabled, registration_opens_at, booking_closes_at, start_date, end_date, timezone, product_translations(locale, name, short_description), product_prices(currency, price_cents), schedule_slots(weekday, start_time, duration_minutes), locations(id, name, name_i18n, type, parent:parent_id(id, name, name_i18n, type))";
 
 /**
  * The same listing read by a caller that wants only *where* each product is:
@@ -255,7 +255,7 @@ function buildProductDetailQuery(supabase: AppSupabaseClient, id: string) {
   return supabase
     .from("products")
     .select(
-      "*, product_translations(*), product_prices(*), schedule_slots(weekday, start_time, duration_minutes), locations(id, name, name_i18n, type, parent:parent_id(id, name, name_i18n, type)), product_required_consents(document_slug), product_marketing_consents(consent_type), product_gamer_photo_consents(consent_type)",
+      "*, booking_closes_at, product_translations(*), product_prices(*), schedule_slots(weekday, start_time, duration_minutes), locations(id, name, name_i18n, type, parent:parent_id(id, name, name_i18n, type)), product_required_consents(document_slug), product_marketing_consents(consent_type), product_gamer_photo_consents(consent_type)",
     )
     .eq("id", id)
     .maybeSingle();
@@ -337,9 +337,10 @@ function buildProductsByTypeQuery(
 }
 
 /**
- * The admin product list's read: the same row with its prices — which the MCP
- * product list hands an AI app picking products — plus three empty embeds that
- * exist only to be filtered on.
+ * The admin product list's read: the same row with its prices and its booking
+ * window — which the MCP product list hands an AI app picking products, the
+ * window as the shop's sign-up state — plus three empty embeds that exist only
+ * to be filtered on.
  *
  * An empty embed (`alias:table()`) puts nothing in the response; paired with a
  * `not.is.null` filter on its alias it keeps only the products that have a
@@ -365,7 +366,7 @@ function buildAdminProductListQuery(
   return supabase
     .from("products")
     .select(
-      "*, product_translations(locale, name, short_description), product_prices(currency, price_cents), schedule_slots(weekday, start_time, duration_minutes), locations(id, name, name_i18n, type, parent:parent_id(id, name, name_i18n, type)), name_match:product_translations(), day_match:schedule_slots(), municipality_match:locations()",
+      "*, booking_closes_at, product_translations(locale, name, short_description), product_prices(currency, price_cents), schedule_slots(weekday, start_time, duration_minutes), locations(id, name, name_i18n, type, parent:parent_id(id, name, name_i18n, type)), name_match:product_translations(), day_match:schedule_slots(), municipality_match:locations()",
       withCount ? { count: "exact" } : undefined,
     );
 }

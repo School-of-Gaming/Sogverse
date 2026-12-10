@@ -3115,6 +3115,7 @@ export type Database = {
           updated_at: string
           voice_room_mode: Database["public"]["Enums"]["voice_room_mode"]
           waitlist_enabled: boolean
+          booking_closes_at: string | null
         }
         Insert: {
           assistant_gedu_fee_cents?: number | null
@@ -5058,6 +5059,12 @@ export type Database = {
         }
         Returns: Record<string, unknown>
       }
+      booking_closes_at: {
+        Args: { "": Database["public"]["Tables"]["products"]["Row"] }
+        Returns: {
+          error: true
+        } & "the function public.booking_closes_at with parameter or with a single unnamed json/jsonb parameter, but no matches were found in the schema cache"
+      }
       can_edit_team_profile: { Args: { p_user_id: string }; Returns: boolean }
       can_read_product: { Args: { p_product_id: string }; Returns: boolean }
       cancel_my_enrollment: {
@@ -5161,24 +5168,42 @@ export type Database = {
         Args: { p_ends_at?: string; p_product_id: string; p_starts_at: string }
         Returns: number
       }
-      create_booking: {
-        Args: {
-          p_consented_documents?: string[]
-          p_currency: string
-          p_customer_id: string
-          p_participant_id: string
-          p_product_id: string
-          p_purchase_shape: string
-          p_school_of_gaming_marketing_opt_in?: boolean
-          p_session_date?: string
-          p_utm_campaign?: string
-          p_utm_content?: string
-          p_utm_medium?: string
-          p_utm_source?: string
-          p_utm_term?: string
-        }
-        Returns: Json
-      }
+      create_booking:
+        | {
+            Args: {
+              p_consented_documents?: string[]
+              p_currency: string
+              p_customer_id: string
+              p_participant_id: string
+              p_product_id: string
+              p_purchase_shape: string
+              p_school_of_gaming_marketing_opt_in?: boolean
+              p_utm_campaign?: string
+              p_utm_content?: string
+              p_utm_medium?: string
+              p_utm_source?: string
+              p_utm_term?: string
+            }
+            Returns: Json
+          }
+        | {
+            Args: {
+              p_consented_documents?: string[]
+              p_currency: string
+              p_customer_id: string
+              p_participant_id: string
+              p_product_id: string
+              p_purchase_shape: string
+              p_school_of_gaming_marketing_opt_in?: boolean
+              p_session_date?: string
+              p_utm_campaign?: string
+              p_utm_content?: string
+              p_utm_medium?: string
+              p_utm_source?: string
+              p_utm_term?: string
+            }
+            Returns: Json
+          }
       create_gamer: {
         Args: {
           p_birth_month: number

@@ -116,6 +116,10 @@ $$;
 COMMENT ON FUNCTION public.bookable_seat_period(p_product_id uuid, p_participant_id uuid, p_session_date date, p_until timestamp with time zone, OUT starts_at timestamp with time zone, OUT ends_at timestamp with time zone) IS 'Internal: the period a new seat for this participant on this product would hold, after refusing what a booking may not ask for. Any product but a trial: now() and open-ended, and a session date is refused. A trial: the session the date names, required, from planned_session_period, refused (check_violation) when the plan holds none, when it has started by the clock, when it starts after p_until (the family''s booking horizon; NULL for an admin, who has none), when every group of the product cancelled it, when the participant was marked present at a session of the trial — a trial is tried once, and a cancellation or an absence costs nothing — or when the participant has an earlier session of the trial behind them, placed in a group that did not cancel it, with no attendance mark for them on its date yet: they book again once it is marked. A participant whose trial seat still holds its place is refused with unique_violation: one upcoming session at a time. The caller holds the product lock. Granted to nobody: the SECURITY DEFINER seat writers call it.';
 
 
+SET default_tablespace = '';
+
+SET default_table_access_method = heap;
+
 --
 -- Name: FUNCTION bookable_seat_period(p_product_id uuid, p_participant_id uuid, p_session_date date, p_until timestamp with time zone, OUT starts_at timestamp with time zone, OUT ends_at timestamp with time zone); Type: ACL; Schema: public; Owner: -
 --

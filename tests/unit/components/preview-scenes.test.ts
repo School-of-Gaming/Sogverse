@@ -295,7 +295,7 @@ describe("registry scenarios match their fixtures", () => {
    * and is why the confirmation surface needs no lock states.
    */
   it("gives every committable scenario a confirmation page to land on", () => {
-    const closed = ["ended", "running_late", "full_closed"];
+    const closed = ["ended", "closed_post", "full_closed"];
     const confirmation = findPreviewScene("confirmation");
     expect(confirmation).not.toBeNull();
     for (const { slug } of PREVIEW_SCENARIOS) {

@@ -83,6 +83,7 @@ vi.mock("@/services/groups/groups.queries", () => {
   return {
     groupsKeys: { all: ["groups"] },
     invalidateGroupChange: vi.fn(),
+    useTrialSessionSeatCounts: () => ({ data: undefined }),
     useProductGroups: (productId: string) => ({
       data: productId === PRODUCT_ID ? groups.snapshot : undefined,
       isLoading: false,
@@ -201,6 +202,7 @@ function panel(queryClient: QueryClient): ReactNode {
           <GroupsPanel
             productId={PRODUCT_ID}
             productType="consumer_club"
+            productTimeZone="Europe/Helsinki"
             requirements={{ qualifications: [], language: "fi", site: null }}
             billingMode="free"
             topic="minecraft_java"

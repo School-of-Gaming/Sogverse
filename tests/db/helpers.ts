@@ -149,6 +149,39 @@ export function utcDayOffset(from: Date, offsetDays: number): string {
     .slice(0, 10);
 }
 
+/**
+ * **A zone in which it is about midday at `read`, picked from the clock rather
+ * than fixed**, for a fixture whose cases must sit hours away from the product's
+ * local midnight whatever hour the suite runs at. A fixed zone would put that
+ * boundary under an assertion for some hours of every day, a test failing on
+ * its own schedule. Local time at `read` is 12:00 to 12:59.
+ *
+ * `Etc/GMT` names invert their sign (`Etc/GMT-14` is UTC+14), which is why the
+ * two branches read backwards.
+ */
+export function middayZone(read: Date): {
+  /** The IANA name, for a product's `timezone`. */
+  zone: string;
+  /** `YYYY-MM-DD`, the calendar day `offsetDays` days from the zone's day at `read`. */
+  date(offsetDays: number): string;
+  /** The instant, as ISO, at which the zone's wall clock reads `time` (`HH:MM`) on `date`. */
+  instant(date: string, time: string): string;
+} {
+  const offsetHours = 12 - read.getUTCHours();
+  const offsetMs = offsetHours * 3_600_000;
+  return {
+    zone:
+      offsetHours === 0
+        ? "UTC"
+        : offsetHours > 0
+          ? `Etc/GMT-${offsetHours}`
+          : `Etc/GMT+${-offsetHours}`,
+    date: (offsetDays) => utcDayOffset(new Date(read.getTime() + offsetMs), offsetDays),
+    instant: (date, time) =>
+      new Date(Date.parse(`${date}T${time}:00.000Z`) - offsetMs).toISOString(),
+  };
+}
+
 /** The UTC midnights from the start of `day` to `read`: 0 when `read` falls on `day`. */
 export function utcMidnightsSince(day: string, read: Date): number {
   return (Date.parse(`${utcDayOffset(read, 0)}T00:00:00Z`) - Date.parse(`${day}T00:00:00Z`)) / 86_400_000;

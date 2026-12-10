@@ -56,7 +56,10 @@ save takes; the database validates both through one loader, so a payload the sav
 refuse is refused at the preview with the same sentence, and that sentence is shown as
 the form's error, verbatim. An empty answer saves straight on; otherwise the confirm
 dialog lists each affected club and what its families will see, only the counts that are
-not zero. A new calendar, or one nobody follows, never previews.
+not zero. One refusal comes only at the save: a break leaving a club with an end date no
+session at all, which the database checks as the breaks are written. The preview shows
+that club losing every session, and the dialog then shows the save's sentence, naming the
+break and the club. A new calendar, or one nobody follows, never previews.
 
 **An edit that would take away a booked trial session is refused at the save, not the
 preview**, with the number of bookings it would strand (`docs/architecture/products.md`,
