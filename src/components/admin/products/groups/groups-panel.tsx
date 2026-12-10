@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import {
   useAddGedu,
@@ -32,7 +32,11 @@ import {
   type GeduPickerUnavailability,
 } from "../gedu-picker-sheet";
 import { GroupsPanelView, type GroupsPanelActions } from "./groups-panel-view";
-import { SwitchClubSheet } from "./switch-club-sheet";
+import {
+  SwitchClubSheet,
+  type SwitchClubRequest,
+  type SwitchClubSeat,
+} from "./switch-club-sheet";
 import { robloxIdsFrom } from "./panel-rules";
 import { useRobloxRenders } from "@/services/roblox/roblox.queries";
 import { platformForTopic } from "@/lib/products/topics";
@@ -40,7 +44,12 @@ import type { ProductVoiceRoom } from "@/lib/products/voice-room";
 import { computeAge } from "@/lib/gamer-age-eligibility";
 import { gamerBirthOf } from "@/lib/gamer-birth";
 import { useTimezone } from "@/providers";
-import type { BillingMode, ProductTopic, ProductType } from "@/types";
+import type {
+  BillingMode,
+  GroupSeatDetail,
+  ProductTopic,
+  ProductType,
+} from "@/types";
 import { ROUTES } from "@/lib/constants/routes";
 import type {
   MissingRequirement,
@@ -96,6 +105,35 @@ interface GroupsPanelProps {
   opensDate: string;
   /** Pre-formatted "next open" time label for the locked Join button. */
   opensTime: string;
+}
+
+/**
+ * What the switch sheet needs to know about a seat, read off the snapshot row
+ * that drew its chip — so the sheet's age line and the chip are one fact.
+ */
+function switchClubSeatOf(
+  row: GroupSeatDetail,
+  timeZone: string,
+): SwitchClubSeat {
+  // Null on an adult seat, which carries no birth month — the sheet then
+  // states the club's age range alone rather than beside a guessed age.
+  const birth = gamerBirthOf(
+    row.participant_birth_year,
+    row.participant_birth_month,
+  );
+  return {
+    seatId: row.seat_id,
+    participantId: row.participant_id,
+    name: row.participant_first_name,
+    age: birth === null ? null : computeAge(birth, timeZone),
+    // The chip's own discriminator: the holder's address is emitted on a
+    // parent's own seat and nowhere else.
+    isAdult: row.participant_email !== null,
+    // Which of the sheet's two actions this seat gets: a live subscription
+    // behind it is the paid club switch, and none behind it is the
+    // no-subscription move, whatever the product charges.
+    mode: row.has_live_subscription ? "subscription" : "no_subscription",
+  };
 }
 
 /**
@@ -179,55 +217,30 @@ export function GroupsPanel({
     missing: readonly MissingRequirement[];
   } | null>(null);
   const [participantPickerOpen, setParticipantPickerOpen] = useState(false);
-  // The seat whose club switch is open, and — separately — whether that switch
-  // is currently moving money. The sheet reports the second back rather than
-  // the panel inferring it: React Query's pending flag clears before the sheet
-  // closes, and a chip that un-greys a frame early is one an admin can start
-  // dragging mid-switch.
+  // The seat whose club switch or move sheet is open, and — separately —
+  // whether that switch is currently moving money. The sheet reports the
+  // second back rather than the panel inferring it: React Query's pending flag
+  // clears before the sheet closes, and a chip that un-greys a frame early is
+  // one an admin can start dragging mid-switch.
   //
-  // The seat and the open flag are two pieces of state rather than one nullable
-  // id, because the sheet is always mounted and closes by animating out: the
-  // seat it was about has to stay readable for as long as the exit runs, so
-  // closing clears the flag and leaves the id where it is.
-  const [switchingId, setSwitchingId] = useState<string | null>(null);
+  // The seat is a value captured when the admin asks for the sheet, not an id
+  // looked up in the snapshot on every render: it is the seat the admin acted
+  // on, for the life of that sheet. A successful switch or move refetches the
+  // snapshot without it, while the sheet — always mounted, closing by
+  // animating out — still names it and asks about it until the exit ends, so
+  // no later snapshot touches it. The open flag is separate state because
+  // closing leaves the seat held until the slide has finished; only then is it
+  // let go, and the sheet's body with it. Beside the seat sits the id of this
+  // open, minted fresh on every request: the sheet keys its body on it, so a
+  // request landing while the last exit is still running starts as fresh as
+  // one after it, and every commit press in the open carries it as its request
+  // id.
+  const [switchRequest, setSwitchRequest] = useState<SwitchClubRequest | null>(
+    null,
+  );
   const [switchOpen, setSwitchOpen] = useState(false);
   const [switchCommitting, setSwitchCommitting] = useState(false);
-
-  // The seat the switch sheet is about, read off the same snapshot that drew
-  // its chip — so the sheet's age line and the chip are one fact. It outlives
-  // the close on purpose (see above), which is what keeps the gamer's name in
-  // the description from blanking mid-animation. Only seats are searched:
-  // neither the switch nor the move is ever offered on a waitlist entry.
-  const switching = useMemo(() => {
-    if (!snapshot || switchingId === null) return null;
-    const seats = [
-      ...snapshot.groups.flatMap((g) => g.members),
-      ...snapshot.unassigned,
-    ];
-    const row = seats.find((p) => p.seat_id === switchingId);
-    if (!row) return null;
-    // Null on an adult seat, which carries no birth month — the sheet then
-    // states the club's age range alone rather than beside a guessed age.
-    const birth = gamerBirthOf(
-      row.participant_birth_year,
-      row.participant_birth_month,
-    );
-    return {
-      seatId: row.seat_id,
-      participantId: row.participant_id,
-      name: row.participant_first_name,
-      age: birth === null ? null : computeAge(birth, timeZone),
-      // The chip's own discriminator: the holder's address is emitted on a
-      // parent's own seat and nowhere else.
-      isAdult: row.participant_email !== null,
-      // Which of the sheet's two actions this seat gets: a live subscription
-      // behind it is the paid club switch, and none behind it is the
-      // no-subscription move, whatever the product charges.
-      mode: row.has_live_subscription
-        ? ("subscription" as const)
-        : ("no_subscription" as const),
-    };
-  }, [snapshot, switchingId, timeZone]);
+  const releaseSwitchRequest = useCallback(() => setSwitchRequest(null), []);
 
   // Anyone already holding a seat blocks a re-add via the picker.
   const enrolledParticipantIds = useMemo(() => {
@@ -314,8 +327,14 @@ export function GroupsPanel({
     // looking exactly as it did and the admin has to be able to press again.
     onSendSeatOffer: (waitlistEntryId) =>
       sendSeatOffer.mutateAsync({ waitlistEntryId }),
-    onRequestSwitchClub: (seatId) => {
-      setSwitchingId(seatId);
+    // The view hands over the snapshot row its seat menu was decided from —
+    // a seat's, since neither the switch nor the move is ever offered on a
+    // waitlist entry.
+    onRequestSwitchClub: (row) => {
+      setSwitchRequest({
+        seat: switchClubSeatOf(row, timeZone),
+        requestId: crypto.randomUUID(),
+      });
       setSwitchOpen(true);
     },
   };
@@ -329,7 +348,11 @@ export function GroupsPanel({
       snapshot={snapshot}
       isLoading={isLoading}
       pending={pending}
-      switchingSeatId={switchCommitting ? switchingId : null}
+      switchingSeatId={
+        switchCommitting && switchRequest !== null
+          ? switchRequest.seat.seatId
+          : null
+      }
       productType={productType}
       billingMode={billingMode}
       topic={topic}
@@ -455,24 +478,18 @@ export function GroupsPanel({
               (the platform's catalogue of switch and move targets) and talks
               to Stripe, neither
               of which the presentational panel knows anything about. Mounted
-              from the start and driven by `open`, exactly as they are — a sheet
-              mounted already open plays no enter animation and, unmounted on
-              close, no exit one either. */}
+              from the start and driven by `open`, exactly as they are, so it
+              slides in and out. It is handed the captured seat and its open's
+              id, never a stand-in: while no request is held it has none, and
+              asks nothing.
+              Whether it may close is the sheet's own decision — it refuses
+              while money moves — so the panel only hears that it did. */}
           <SwitchClubSheet
             open={switchOpen}
-            onOpenChange={(next) => {
-              if (!next) {
-                setSwitchOpen(false);
-                setSwitchCommitting(false);
-              }
-            }}
+            onClose={() => setSwitchOpen(false)}
+            onExitComplete={releaseSwitchRequest}
             productId={productId}
-            seatId={switching?.seatId ?? ""}
-            participantId={switching?.participantId ?? ""}
-            gamerName={switching?.name ?? ""}
-            gamerAge={switching?.age ?? null}
-            holderIsAdult={switching?.isAdult ?? false}
-            mode={switching?.mode ?? "subscription"}
+            request={switchRequest}
             onCommittingChange={setSwitchCommitting}
           />
         </>

@@ -1,9 +1,7 @@
 import "server-only";
-import { SEAT_OFFER_WINDOW_MS } from "@/lib/constants/seat-offer";
 import type { SupportedLocale } from "@/lib/constants/locales";
 import { resolveRequiredTranslation } from "@/lib/i18n/resolve-translation";
 import {
-  isSeatOfferTokenExpired,
   readSeatOfferToken,
   type SeatOfferTokenClaims,
 } from "@/lib/seat-offer-token";
@@ -16,7 +14,7 @@ import type { AppSupabaseClient } from "@/types";
  *
  * Three answers rather than one, and the split is the point:
  *
- * - `expired` — the offer was real, the five days ran out, and the entry is
+ * - `expired` — the offer was real, its deadline passed, and the entry is
  *   still sitting in the queue holding this exact stamp. Not a full stop: the family
  *   can still decline from here, so the page it names asks a question.
  * - `used` — the offer has been consumed. Accepted, promoted by an admin,
@@ -47,7 +45,10 @@ export type SeatOfferLinkState =
       /** True when the queued place is the reader's own seat. */
       isSelfSeat: boolean;
       productName: string;
-      /** The instant the window closes. Formatted by the page, in the zone below. */
+      /**
+       * The instant the offer lapses, the entry's `seat_offer_deadline`.
+       * Formatted by the page, in the zone below.
+       */
       deadline: Date;
       /**
        * The product's zone, and the same one the mail used. A landing page
@@ -68,6 +69,8 @@ export type SeatOfferLinkState =
 /** The entry facts the classification reads, and the only ones it needs. */
 interface SeatOfferEntryFacts {
   seat_offer_sent_at: string | null;
+  /** The database's own answer to when this entry's offer lapses. */
+  seat_offer_deadline: string | null;
 }
 
 /**
@@ -105,8 +108,21 @@ function classifySeatOffer(
   }
 
   // Checked last, so an expired link whose offer has since been answered says
-  // what happened to it rather than what it missed.
-  return isSeatOfferTokenExpired(claims, nowMs) ? "expired" : "live";
+  // what happened to it rather than what it missed. The deadline is the
+  // database's, and an offer is live while it is still ahead, as in the RPCs.
+  return seatOfferDeadlineOf(entry).getTime() > nowMs ? "live" : "expired";
+}
+
+/**
+ * The deadline of an entry that holds an offer. `seat_offer_deadline` is null
+ * exactly when `seat_offer_sent_at` is, so one that holds a stamp and no
+ * deadline is a broken invariant, not an offer to classify.
+ */
+function seatOfferDeadlineOf(entry: SeatOfferEntryFacts): Date {
+  if (entry.seat_offer_deadline === null) {
+    throw new Error("seat offer entry holds a stamp but no deadline");
+  }
+  return new Date(entry.seat_offer_deadline);
 }
 
 /**
@@ -137,6 +153,7 @@ export async function resolveSeatOfferLink(
         customer_id,
         participant_id,
         seat_offer_sent_at,
+        seat_offer_deadline,
         product:products!inner(timezone, product_translations(locale, name)),
         participant:profiles!waitlist_entries_participant_id_fkey!inner(first_name)
       `,
@@ -162,7 +179,7 @@ export async function resolveSeatOfferLink(
     participantName: data.participant.first_name,
     isSelfSeat: data.participant_id === data.customer_id,
     productName,
-    deadline: new Date(claims.sentAtMs + SEAT_OFFER_WINDOW_MS),
+    deadline: seatOfferDeadlineOf(data),
     timeZone: data.product.timezone,
   };
 }
@@ -181,13 +198,13 @@ export async function resolveSeatOfferDeadEnd(
 ): Promise<SeatOfferDeadEnd> {
   const { data } = await client
     .from("waitlist_entries")
-    .select("seat_offer_sent_at")
+    .select("seat_offer_sent_at, seat_offer_deadline")
     .eq("id", claims.waitlistEntryId)
     .maybeSingle();
 
   const state = classifySeatOffer(data, claims, Date.now());
 
-  // `live` here is an entry that still holds this exact offer inside its window,
+  // `live` here is an entry that still holds this exact offer before its deadline,
   // which the compare-and-swap refused for the one reason it will not name: the
   // product was cancelled or deleted under the answer. Generic on purpose — a
   // distinguishable answer would let an unauthenticated caller ask which

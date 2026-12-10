@@ -3,10 +3,8 @@ import { describe, it, expect } from "vitest";
 // Helpers read PIN_COOKIE_SECRET lazily; set it before importing the module.
 process.env.PIN_COOKIE_SECRET = "unit-test-pin-secret";
 
-import { SEAT_OFFER_WINDOW_MS } from "@/lib/constants/seat-offer";
 import {
   createSeatOfferToken,
-  isSeatOfferTokenExpired,
   readSeatOfferToken,
 } from "@/lib/seat-offer-token";
 import { createPinResetToken } from "@/lib/pin-session";
@@ -99,31 +97,5 @@ describe("createSeatOfferToken / readSeatOfferToken", () => {
       "someone@example.com",
     );
     expect(await readSeatOfferToken(verification)).toBeNull();
-  });
-});
-
-describe("isSeatOfferTokenExpired", () => {
-  const claims = { waitlistEntryId: ENTRY, sentAtMs: SENT_AT.getTime() };
-
-  it("is live inside the window", () => {
-    expect(isSeatOfferTokenExpired(claims, claims.sentAtMs)).toBe(false);
-    expect(
-      isSeatOfferTokenExpired(claims, claims.sentAtMs + SEAT_OFFER_WINDOW_MS - 1),
-    ).toBe(false);
-  });
-
-  /**
-   * The far end is exclusive: live while `sentAt + window > now`, which is how
-   * the SQL predicates behind the offer are written too. The boundary is
-   * asserted rather than assumed because the two ends of this rule are in two
-   * languages and only agree by hand.
-   */
-  it("is expired at the boundary and after it", () => {
-    expect(
-      isSeatOfferTokenExpired(claims, claims.sentAtMs + SEAT_OFFER_WINDOW_MS),
-    ).toBe(true);
-    expect(
-      isSeatOfferTokenExpired(claims, claims.sentAtMs + SEAT_OFFER_WINDOW_MS + 1),
-    ).toBe(true);
   });
 });

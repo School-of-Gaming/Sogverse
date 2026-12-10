@@ -1264,14 +1264,6 @@
       "subtitle": "Drag each participant into the group they’ll play with. Add Gedus to lead each group.",
       "addGroup": "Add group",
       "loading": "Loading…",
-      "genderBoy": "boy",
-      "genderGirl": "girl",
-      "genderNonBinary": "non-binary",
-      "chip": {
-        "age": "{age}y",
-        "parent": "Parent: {name}",
-        "participantEmail": "Contact: {email}"
-      },
       "unassigned": {
         "title": "Unassigned",
         "subtitle": "People who aren’t in a group yet. Drag them into one to place them.",
@@ -1338,7 +1330,6 @@
           "needsOneGroup": "Inviting needs the product to have exactly one group, so a family who says yes has somewhere to go. This one has {count, plural, =0 {no groups} one {# group} other {# groups}}."
         }
       },
-      "seatsOverfilled": "{count} of {total} seats — {over} over",
       "blockedMove": {
         "acknowledge": "Got it",
         "promoteUnpaid": {
@@ -1431,8 +1422,6 @@
         "action": "Assign anyway"
       },
       "seatMenu": {
-        "label": "Actions for {name}",
-        "goToUser": "Go to {name}’s user page",
         "switchClub": "Switch club…",
         "move": "Move to another product…",
         "remove": "Remove from this product…",
@@ -1440,6 +1429,23 @@
           "subscriptionLive": "The family cancels the subscription in My SOG, and the seat ends with it."
         }
       }
+    },
+    "board": {
+      "menu": {
+        "label": "Actions for {name}",
+        "goToUser": "Go to {name}’s user page"
+      },
+      "card": {
+        "age": "{age}y",
+        "parent": "Parent: {name}",
+        "participantEmail": "Contact: {email}",
+        "genderBoy": "boy",
+        "genderGirl": "girl",
+        "genderNonBinary": "non-binary"
+      }
+    },
+    "seatCapacity": {
+      "overfilled": "{count} of {total} seats — {over} over"
     },
     "seatLimitModes": {
       "limited": "Limited seats",

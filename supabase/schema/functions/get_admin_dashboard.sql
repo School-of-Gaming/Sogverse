@@ -227,27 +227,28 @@ BEGIN
         -- that has already been offered to a family is being dealt with, so it
         -- is subtracted before the comparison; a product whose every open seat
         -- carries a live offer drops out of the queue entirely. When that family
-        -- declines, or the five days run out, the live count falls and the flag
-        -- comes back on its own — which is exactly why the count is derived
-        -- from the stamp rather than stored anywhere.
+        -- declines, or the offer's deadline passes (seat_offer_deadline), the
+        -- live count falls and the flag comes back on its own — which is
+        -- exactly why the count is derived from the stamp rather than stored
+        -- anywhere.
         LEFT JOIN LATERAL (
           SELECT psc.waitlist_count,
-                 c.seat_count - psc.held_count AS open_seats,
+                 c.seat_count - psc.active_count AS open_seats,
                  lo.n                            AS live_offer_count
-            FROM public.get_product_seat_counts(ARRAY[c.id]) psc
+            FROM public.product_seat_counts psc
             CROSS JOIN LATERAL (
               SELECT count(*)::integer AS n
                 FROM public.waitlist_entries po
                WHERE po.product_id = c.id
                  AND po.seat_offer_sent_at IS NOT NULL
-                 AND po.seat_offer_sent_at + interval '5 days' > now()
+                 AND public.seat_offer_deadline(po) > now()
             ) lo
            WHERE psc.product_id = c.id
              AND c.waitlist_enabled
              AND psc.waitlist_count > 0
              AND c.seat_count IS NOT NULL
-             AND psc.held_count < c.seat_count
-             AND (c.seat_count - psc.held_count) > lo.n
+             AND psc.active_count < c.seat_count
+             AND (c.seat_count - psc.active_count) > lo.n
         ) wl ON true
        WHERE ua.n > 0
           OR jsonb_array_length(gw.items) > 0
@@ -269,11 +270,7 @@ BEGIN
   --
   -- The sessions themselves are `planned_sessions`: planned_group_sessions over
   -- the product's window, [window_start, window_end), as rows of
-  -- {session_date, starts_at, ends_at, cancelled_group_ids, held_count}.
-  -- `held_count` is what the session's chip counts against the product's cap:
-  -- on a trial, whose cap is per session, the seats booked on that session
-  -- (count_held_seats over its period); on every other type the product's held
-  -- seats, the same number on each session. Cancellation is per
+  -- {session_date, starts_at, ends_at, cancelled_group_ids}. Cancellation is per
   -- (group, date) and the schedule is per product, so each product also carries
   -- `group_ids`, every group the product has (not only groups some other fact
   -- mentions), and the page decides each date from the two: a date every group
@@ -309,8 +306,8 @@ BEGIN
                'start_date',     c.start_date,
                'end_date',       c.end_date,
                'seat_count',     c.seat_count,
-               'active_count',   psc.held_count,
-               'waitlist_count', psc.waitlist_count,
+               'active_count',   COALESCE(psc.active_count, 0),
+               'waitlist_count', COALESCE(psc.waitlist_count, 0),
                'schedule_slots', sl.items,
                'group_ids',      gr.items,
                'planned_sessions', pl.items,
@@ -319,7 +316,7 @@ BEGIN
                                  )
              ) AS doc
         FROM candidate c
-        CROSS JOIN LATERAL public.get_product_seat_counts(ARRAY[c.id]) psc
+        LEFT JOIN public.product_seat_counts psc ON psc.product_id = c.id
         CROSS JOIN LATERAL (
           SELECT COALESCE((
                    SELECT jsonb_agg(
@@ -359,17 +356,7 @@ BEGIN
                               'session_date',        planned.session_date,
                               'starts_at',           planned.starts_at,
                               'ends_at',             planned.ends_at,
-                              'cancelled_group_ids', to_jsonb(planned.cancelled_group_ids),
-                              -- A trial seat is one session, so its cap is
-                              -- per session and a session counts its own
-                              -- bookings (the products doc, Trials).
-                              'held_count',
-                                CASE WHEN c.product_type = 'trial'
-                                     THEN public.count_held_seats(
-                                            c.id, planned.starts_at, planned.ends_at
-                                          )
-                                     ELSE psc.held_count
-                                END
+                              'cancelled_group_ids', to_jsonb(planned.cancelled_group_ids)
                             )
                             ORDER BY planned.session_date, planned.starts_at
                           )

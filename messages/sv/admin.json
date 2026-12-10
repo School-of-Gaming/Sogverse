@@ -1264,14 +1264,6 @@
       "subtitle": "Dra varje deltagare till gruppen de ska spela med. Lägg till Geduer som leder varje grupp.",
       "addGroup": "Lägg till grupp",
       "loading": "Laddar…",
-      "genderBoy": "pojke",
-      "genderGirl": "flicka",
-      "genderNonBinary": "ickebinär",
-      "chip": {
-        "age": "{age}å",
-        "parent": "Förälder: {name}",
-        "participantEmail": "Kontakt: {email}"
-      },
       "unassigned": {
         "title": "Otilldelade",
         "subtitle": "Personer som ännu inte är i en grupp. Dra dem in i en för att placera dem.",
@@ -1338,7 +1330,6 @@
           "needsOneGroup": "För att bjuda in måste produkten ha exakt en grupp, så att familjen som tackar ja har någonstans att placeras. Nu finns det {count, plural, =0 {inga grupper} one {# grupp} other {# grupper}}."
         }
       },
-      "seatsOverfilled": "{count} av {total} platser – {over} över",
       "blockedMove": {
         "acknowledge": "Okej",
         "promoteUnpaid": {
@@ -1431,8 +1422,6 @@
         "action": "Tilldela ändå"
       },
       "seatMenu": {
-        "label": "Åtgärder för {name}",
-        "goToUser": "Gå till användarsidan för {name}",
         "switchClub": "Byt klubb…",
         "move": "Flytta till en annan produkt…",
         "remove": "Ta bort från den här produkten…",
@@ -1440,6 +1429,23 @@
           "subscriptionLive": "Familjen säger upp prenumerationen på Min SOG, och platsen upphör med den."
         }
       }
+    },
+    "board": {
+      "menu": {
+        "label": "Åtgärder för {name}",
+        "goToUser": "Gå till användarsidan för {name}"
+      },
+      "card": {
+        "age": "{age}å",
+        "parent": "Förälder: {name}",
+        "participantEmail": "Kontakt: {email}",
+        "genderBoy": "pojke",
+        "genderGirl": "flicka",
+        "genderNonBinary": "ickebinär"
+      }
+    },
+    "seatCapacity": {
+      "overfilled": "{count} av {total} platser – {over} över"
     },
     "seatLimitModes": {
       "limited": "Begränsat antal platser",

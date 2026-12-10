@@ -133,9 +133,10 @@ BEGIN
   -- seat, so it carries no subscription. has_payment_marker decides something
   -- here: a demote files the ended seat's booking on the entry, so a family
   -- that paid and was later demoted has a paid shape, where one that only ever
-  -- queued has none. The two seat-offer stamps are read by the waitlist card;
-  -- whether an offer is LIVE is derived on the reader's side from sent_at plus
-  -- the five-day window.
+  -- queued has none. The two seat-offer stamps are read by the waitlist card,
+  -- and beside them seat_offer_deadline, the instant the offer lapses, from
+  -- seat_offer_deadline(): the card compares it with the clock and never
+  -- derives a deadline of its own.
   SELECT COALESCE(jsonb_agg(
            public.group_panel_person_document(w.participant_id, w.customer_id)
            || jsonb_build_object(
@@ -147,7 +148,8 @@ BEGIN
                      AND paid.purchase_shape IN ('subscription_monthly', 'single_payment')
                 ),
                 'seat_offer_sent_at',            w.seat_offer_sent_at,
-                'seat_offer_expiry_notified_at', w.seat_offer_expiry_notified_at
+                'seat_offer_expiry_notified_at', w.seat_offer_expiry_notified_at,
+                'seat_offer_deadline',           public.seat_offer_deadline(w)
               )
            ORDER BY w.waitlisted_at, w.id
          ), '[]'::jsonb)
@@ -169,7 +171,7 @@ $$;
 -- Name: FUNCTION get_product_groups_with_details(p_product_id uuid); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.get_product_groups_with_details(p_product_id uuid) IS 'Admin-gated snapshot behind the product Groups panel: each group with its current gedus (one per current assignment period, each with its role, which the panel''s per-pill role select reads and writes back through apply_group_changes), its trainees ({id, first_name, email}, in placement order) and its `members`, the seats placed in it now (group_members_now) in placement order; `unassigned`, the live seats with no open placement (unplaced_seats_now), oldest first; and `waitlist`, the product''s waitlist entries in the line''s (waitlisted_at, id) order. Every item carries the person it is about (group_panel_person_document): participant_* (whoever holds the place, Minecraft and Roblox identities included, so the panel can show whichever the product''s topic is about — the topic itself is not emitted, since the page holds the product row), the first-linked parent''s parent_first_name/parent_last_name/parent_email on a child, and participant_email on an adult. A member and an inbox item are a SEAT: seat_id, enrollment_id, seat_started_at, has_live_subscription (its subscription, a cancelled one left out, so live rather than ever-existed) and has_payment_marker (its booking is a paid shape — money once arrived for it); a member adds placed_at (when it entered this group) and the staff-only note with note_updated_by_first_name. A waitlist item is an ENTRY: waitlist_entry_id, waitlisted_at, has_payment_marker (the booking it joined with, or the one of the seat a demote ended) and the two seat-offer stamps, seat_offer_sent_at and seat_offer_expiry_notified_at; an entry holds no seat, so it carries no subscription. Whether an offer is LIVE is derived on the reader''s side from sent_at plus the five-day window. This panel is the PERMANENT assignment editor; the session card''s staffing editor is a different tool, and nothing links the two, deliberately.';
+COMMENT ON FUNCTION public.get_product_groups_with_details(p_product_id uuid) IS 'Admin-gated snapshot behind the product Groups panel: each group with its current gedus (one per current assignment period, each with its role, which the panel''s per-pill role select reads and writes back through apply_group_changes), its trainees ({id, first_name, email}, in placement order) and its `members`, the seats placed in it now (group_members_now) in placement order; `unassigned`, the live seats with no open placement (unplaced_seats_now), oldest first; and `waitlist`, the product''s waitlist entries in the line''s (waitlisted_at, id) order. Every item carries the person it is about (group_panel_person_document): participant_* (whoever holds the place, Minecraft and Roblox identities included, so the panel can show whichever the product''s topic is about — the topic itself is not emitted, since the page holds the product row), the first-linked parent''s parent_first_name/parent_last_name/parent_email on a child, and participant_email on an adult. A member and an inbox item are a SEAT: seat_id, enrollment_id, seat_started_at, has_live_subscription (its subscription, a cancelled one left out, so live rather than ever-existed) and has_payment_marker (its booking is a paid shape — money once arrived for it); a member adds placed_at (when it entered this group) and the staff-only note with note_updated_by_first_name. A waitlist item is an ENTRY: waitlist_entry_id, waitlisted_at, has_payment_marker (the booking it joined with, or the one of the seat a demote ended) and the two seat-offer stamps, seat_offer_sent_at and seat_offer_expiry_notified_at; an entry holds no seat, so it carries no subscription. Beside them the item carries seat_offer_deadline, the instant the offer lapses, from seat_offer_deadline(); NULL on an entry never offered a seat. This panel is the PERMANENT assignment editor; the session card''s staffing editor is a different tool, and nothing links the two, deliberately.';
 
 
 --

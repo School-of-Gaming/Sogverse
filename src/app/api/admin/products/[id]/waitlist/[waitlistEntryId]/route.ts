@@ -143,7 +143,7 @@ export const PATCH = defineRoute({
       // than inside it, exactly as the waitlist-join confirmation does. The
       // helper swallows its own failures, so a Brevo outage leaves an offer
       // standing with no mail behind it — which the admin can fix by pressing
-      // Invite again once the window lapses, and which is strictly better than
+      // Invite again once the offer lapses, and which is strictly better than
       // handing them a 500 for an entry that was successfully stamped.
       //
       // `!idempotent` is the whole of the double-click protection, and it comes
@@ -164,6 +164,7 @@ export const PATCH = defineRoute({
             participantId: offer.data.participant_id,
             productId,
             sentAt: offer.data.sent_at,
+            deadline: offer.data.deadline,
           }),
         );
       }

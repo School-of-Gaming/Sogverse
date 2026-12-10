@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { Heading } from "@sog/ui";
-import { useDroppable } from "@dnd-kit/core";
 import {
   CalendarClock,
   Hourglass,
@@ -11,18 +10,18 @@ import {
   MailQuestion,
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { CardContent, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/cn";
 import { formatDate } from "@/lib/date-format";
 import { useNow, useTimezone } from "@/providers";
 import { seatOfferRemaining, seatOfferState } from "@/lib/seat-offer-state";
 import type { GamePlatform } from "@/lib/constants/game-platforms";
 import type { GroupWaitlistEntryDetail } from "@/services/groups/groups.contracts";
-import { ParticipantChip } from "./participant-chip";
+import { BoardCard } from "@/components/admin/products/board/board-card";
+import { BoardLane } from "@/components/admin/products/board/board-lane";
 import type { RobloxRenderMap } from "@/services/roblox/roblox.contracts";
-import { chipGameIdentity, type SeatOfferAvailability } from "./panel-rules";
+import { boardCardOf, type SeatOfferAvailability } from "./panel-rules";
 
 interface WaitlistCardProps {
   /** Waitlist entries in the line's order (waitlisted_at, id) — already ordered. */
@@ -56,8 +55,8 @@ interface WaitlistCardProps {
 /**
  * The admin waitlist section. Renders the product's waitlisted gamers as a
  * numbered 1..N list (position = derived order, computed here as the array
- * index + 1 — never stored), reusing the same draggable ParticipantChip as the groups
- * and unassigned inbox. Three things an admin can do from here, two via drag:
+ * index + 1 — never stored), reusing the same draggable board card as the groups and
+ * unassigned inbox. Three things an admin can do from here, two via drag:
  *  - drag a chip OUT to a group / the unassigned inbox → promote (seat them);
  *    removing them off the product entirely is the chip's own seat menu;
  *  - drop an active gamer ONTO this card → demote them to the back of the line;
@@ -78,21 +77,11 @@ export function WaitlistCard({
   onSendSeatOffer,
 }: WaitlistCardProps) {
   const t = useTranslations("admin.products.groupsPanel");
-  const { setNodeRef, isOver } = useDroppable({
-    id: "waitlist-target",
-    data: { waitlist: true },
-  });
 
   const canInvite = seatOffers.kind === "available" && onSendSeatOffer;
 
   return (
-    <Card
-      ref={setNodeRef}
-      className={cn(
-        "border-dashed transition-colors",
-        isOver && "ring-2 ring-act",
-      )}
-    >
+    <BoardLane id="waitlist-target" drop={{ waitlist: true }} edge="dashed">
       <CardHeader className="pb-3">
         <div className="flex items-center gap-2">
           <Hourglass className="h-5 w-5 text-muted-foreground" />
@@ -120,23 +109,19 @@ export function WaitlistCard({
                 {/* The chip keeps its natural, content-driven width — the same
                     size it is in a group or the unassigned inbox, so it doesn't
                     visibly resize when dragged between sections. */}
-                <ParticipantChip
-                  chipId={p.waitlist_entry_id}
-                  participantId={p.participant_id}
-                  participantEmail={p.participant_email}
-                  firstName={p.participant_first_name}
-                  birthYear={p.participant_birth_year}
-                  birthMonth={p.participant_birth_month}
-                  gender={p.participant_gender}
-                  parentFirstName={p.parent_first_name}
-                  parentLastName={p.parent_last_name}
-                  {...chipGameIdentity(p, gamePlatform, robloxRenders)}
-                  isPending={pendingChipIds.has(p.waitlist_entry_id)}
+                <BoardCard
+                  card={boardCardOf(
+                    p,
+                    p.waitlist_entry_id,
+                    gamePlatform,
+                    robloxRenders,
+                  )}
+                  busy={pendingChipIds.has(p.waitlist_entry_id)}
                 />
                 {/* **The seat-offer group is LAST in this row, and the order is
                     load-bearing — do not tidy it earlier.** An offer's standing
                     arrives with the snapshot and changes on refetch (a press of
-                    Invite adds it; the window closing swaps it), so anything
+                    Invite adds it; the deadline passing swaps it), so anything
                     rendered after it would be shoved sideways every time. Kept
                     right-packed at the end of the run, each state grows leftward
                     into the row's own slack and the rank and the chip — the two
@@ -144,7 +129,7 @@ export function WaitlistCard({
                     positions to the pixel. */}
                 {seatOffers.kind === "available" && (
                   <SeatOfferControl
-                    sentAt={p.seat_offer_sent_at}
+                    deadline={p.seat_offer_deadline}
                     onInvite={
                       canInvite
                         ? () => onSendSeatOffer(p.waitlist_entry_id)
@@ -183,7 +168,7 @@ export function WaitlistCard({
           </p>
         )}
       </CardContent>
-    </Card>
+    </BoardLane>
   );
 }
 
@@ -198,10 +183,11 @@ export function WaitlistCard({
  * deliberately reports the original stamp.
  */
 function SeatOfferControl({
-  sentAt,
+  deadline,
   onInvite,
 }: {
-  sentAt: string | null;
+  /** The entry's `seat_offer_deadline`, null when no offer was sent. */
+  deadline: string | null;
   onInvite?: () => Promise<void>;
 }) {
   const t = useTranslations("admin.products.groupsPanel.waitlist.seatOffer");
@@ -215,7 +201,7 @@ function SeatOfferControl({
   // swap and a fast admin cannot fire a second invite into the gap.
   const [committing, setCommitting] = useState(false);
 
-  const offer = seatOfferState(sentAt, now);
+  const offer = seatOfferState(deadline, now);
 
   // The deadline in the admin's own zone, with the zone named. The family's
   // mail states the same instant in the product's zone, so an admin comparing

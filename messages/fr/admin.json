@@ -1264,14 +1264,6 @@
       "subtitle": "Faites glisser chaque participant dans le groupe avec lequel il jouera. Ajoutez des Gedus pour animer chaque groupe.",
       "addGroup": "Ajouter un groupe",
       "loading": "Chargement…",
-      "genderBoy": "garçon",
-      "genderGirl": "fille",
-      "genderNonBinary": "non binaire",
-      "chip": {
-        "age": "{age} ans",
-        "parent": "Parent : {name}",
-        "participantEmail": "Contact : {email}"
-      },
       "unassigned": {
         "title": "Sans groupe",
         "subtitle": "Personnes qui ne sont pas encore dans un groupe. Faites-les glisser dans un groupe pour les placer.",
@@ -1338,7 +1330,6 @@
           "needsOneGroup": "Pour inviter, le produit doit compter exactement un groupe, afin que la famille qui accepte ait une place où aller. Il en compte actuellement {count, plural, =0 {aucun} one {#} other {#}}."
         }
       },
-      "seatsOverfilled": "{count} places sur {total} – {over} en trop",
       "blockedMove": {
         "acknowledge": "Compris",
         "promoteUnpaid": {
@@ -1431,8 +1422,6 @@
         "action": "Affecter quand même"
       },
       "seatMenu": {
-        "label": "Actions pour {name}",
-        "goToUser": "Aller à la page utilisateur de {name}",
         "switchClub": "Changer de club…",
         "move": "Déplacer vers un autre produit…",
         "remove": "Retirer de ce produit…",
@@ -1440,6 +1429,23 @@
           "subscriptionLive": "La famille résilie l’abonnement depuis Mon SOG, et la place prend fin avec lui."
         }
       }
+    },
+    "board": {
+      "menu": {
+        "label": "Actions pour {name}",
+        "goToUser": "Aller à la page utilisateur de {name}"
+      },
+      "card": {
+        "age": "{age} ans",
+        "parent": "Parent : {name}",
+        "participantEmail": "Contact : {email}",
+        "genderBoy": "garçon",
+        "genderGirl": "fille",
+        "genderNonBinary": "non binaire"
+      }
+    },
+    "seatCapacity": {
+      "overfilled": "{count} places sur {total} – {over} en trop"
     },
     "seatLimitModes": {
       "limited": "Places limitées",

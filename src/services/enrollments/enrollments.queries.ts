@@ -310,21 +310,14 @@ export function useSeatCounts(
  * read the admin user-detail page makes on the server. A small, indexed read of
  * a bounded set (one child's places), so a caller renders nothing while it is
  * in flight rather than a skeleton.
- *
- * `enabled` is how a caller keeps it unfired until it is actually wanted: an
- * overlay that is mounted from its parent's first render must not read on
- * behalf of a sheet nobody has opened.
  */
-export function usePlacesForGamers(
-  gamerIds: string[],
-  options?: { enabled?: boolean },
-) {
+export function usePlacesForGamers(gamerIds: string[]) {
   const supabase = getClient();
   const service = new EnrollmentsService(supabase);
   return useQuery({
     queryKey: enrollmentKeys.forGamers(gamerIds),
     queryFn: () => service.getPlacesForGamers(gamerIds),
-    enabled: (options?.enabled ?? true) && gamerIds.length > 0,
+    enabled: gamerIds.length > 0,
   });
 }
 

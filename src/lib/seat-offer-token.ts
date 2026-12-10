@@ -21,15 +21,16 @@
 // A stale link is answered as "no longer valid" rather than as an error: it is
 // the ordinary outcome of a family clicking the same mail twice.
 //
-// EXPIRY IS DERIVED, NOT CARRIED
+// THE TOKEN CARRIES NO EXPIRY
 //
-// The window is `SEAT_OFFER_WINDOW_DAYS` from the stamp, so the deadline is a
-// function of a value already in the payload — there is no separate `expiresAt`
-// to disagree with the database's own `interval '5 days'`. The token expiring
-// and the RPC refusing an out-of-window offer are two statements of one rule,
-// and this file's copy is the one that lets the landing page say "expired"
-// without a round trip. The RPC still checks for itself, because the in-app
-// path (a parent pressing Accept in My SOG) carries no token at all.
+// Whether an offer is still live is the database's to say, through its
+// `seat_offer_deadline` computed field on the entry: five days after the stamp,
+// or on a camp or an event the end of its last planned session when that is
+// sooner. The token says which offer it answers for and nothing about when
+// that offer lapses, so there is no second deadline here to disagree with the
+// database's. The landing page reads the entry's deadline, and the respond RPC
+// decides accept-versus-expired from the same function, exactly as it does for
+// the in-app path, which carries no token at all.
 //
 // Format: `${waitlistEntryId}.${sentAtMs}.${hexHmac}`. The entry id is a UUID
 // (no dots) and `sentAtMs` is a base-10 integer, so splitting on "." is
@@ -43,8 +44,6 @@
 //
 // Web Crypto (not node:crypto), matching the two flows beside it: this has to
 // keep working if the check ever moves to the Edge runtime.
-
-import { SEAT_OFFER_WINDOW_MS } from "@/lib/constants/seat-offer";
 
 function getSecret(): string {
   const secret = process.env.PIN_COOKIE_SECRET;
@@ -123,8 +122,8 @@ export async function createSeatOfferToken(
  * because "expired" and "invalid" are two different answers and the landing
  * page shows different copy for each: an expired offer is a real offer the
  * family missed, and the page says so; a forged or corrupted token is answered
- * generically, naming nothing. Ask {@link isSeatOfferTokenExpired} for the
- * other half.
+ * generically, naming nothing. The other half is the entry's own
+ * `seat_offer_deadline`, read from the database.
  */
 export async function readSeatOfferToken(
   token: string | null | undefined,
@@ -148,20 +147,4 @@ export async function readSeatOfferToken(
   if (!constantTimeEqual(signature, expected)) return null;
 
   return { waitlistEntryId, sentAtMs };
-}
-
-/**
- * Whether the response window has closed on these claims, at `nowMs`.
- *
- * The same arithmetic the three RPCs do with `interval '5 days'` — see
- * `SEAT_OFFER_WINDOW_DAYS` for why the number lives in both places. The
- * boundary is exclusive at the far end: an offer is live while
- * `sentAt + window > now`, so the instant the window elapses it is expired,
- * which is the way the SQL predicates are written too.
- */
-export function isSeatOfferTokenExpired(
-  claims: SeatOfferTokenClaims,
-  nowMs: number,
-): boolean {
-  return claims.sentAtMs + SEAT_OFFER_WINDOW_MS <= nowMs;
 }

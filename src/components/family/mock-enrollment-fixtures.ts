@@ -115,7 +115,8 @@ export interface EnrollmentFixtureSpec {
    * Hours ago a seat was offered to this family. Only meaningful alongside
    * `waitlistPosition`, and given as an offset rather than a stamp so a
    * scenario reads as "asked yesterday, four days left" rather than as a date
-   * somebody has to check against the five-day window.
+   * somebody has to check against the five-day window. The deadline is the
+   * plain five days after it: no fixture product's booking closes that soon.
    */
   seatOfferedHoursAgo?: number;
   /**
@@ -179,10 +180,18 @@ export function buildEnrollmentFixture(
       ? null
       : calendarDate(now, spec.endsInDays, FIXTURE_TIMEZONE);
   const waitlistPosition = spec.waitlistPosition ?? null;
-  const seatOfferSentAt =
+  const seatOfferSentMs =
     spec.seatOfferedHoursAgo === undefined
       ? null
-      : new Date(now.getTime() - spec.seatOfferedHoursAgo * 3_600_000).toISOString();
+      : now.getTime() - spec.seatOfferedHoursAgo * 3_600_000;
+  const seatOfferSentAt =
+    seatOfferSentMs === null ? null : new Date(seatOfferSentMs).toISOString();
+  // What the database's `seat_offer_deadline` hands back for an offer on a
+  // product still running well past it: five days after the stamp.
+  const seatOfferDeadline =
+    seatOfferSentMs === null
+      ? null
+      : new Date(seatOfferSentMs + 5 * 24 * 3_600_000).toISOString();
 
   // A waitlisted family holds no seat, so no occurrence of this product is
   // theirs to turn up to — the schedule still renders (it is a fact about the
@@ -283,6 +292,7 @@ export function buildEnrollmentFixture(
     seatEndedOn,
     waitlistPosition,
     seatOfferSentAt,
+    seatOfferDeadline,
     awaiting: spec.awaiting ?? false,
     paymentProblem: spec.paymentProblem ?? false,
     cancellation:

@@ -184,6 +184,12 @@ export interface FamilyEnrollmentSummary {
    */
   seatOfferSentAt: string | null;
   /**
+   * When that offer lapses, as the database's `seat_offer_deadline` states it,
+   * or `null` exactly when {@link seatOfferSentAt} is. The card compares it
+   * with the clock and never works it out from the stamp.
+   */
+  seatOfferDeadline: string | null;
+  /**
    * The seat is bought and paid for and nobody has been put in a group yet
    * (`group_id IS NULL`) — the time between a purchase landing and an admin
    * placing the seat in a group, which happens before the first session.
@@ -998,6 +1004,7 @@ function sessionSummary(
     // A seat is not a queue place, and an offer is made only to a waitlist
     // entry — so there is nothing here to carry, ever.
     seatOfferSentAt: null,
+    seatOfferDeadline: null,
     awaiting,
     paymentProblem: row.paymentProblem,
     // Emitted for the whole of a winding-down membership's life, including the
@@ -1069,6 +1076,7 @@ function waitlistSummary(
     seatEndedOn: null,
     waitlistPosition: row.position,
     seatOfferSentAt: row.seatOfferSentAt,
+    seatOfferDeadline: row.seatOfferDeadline,
     awaiting: false,
     // Both are facts about a subscription, and a queue position is not one:
     // nothing has been charged for a place in line, so there is nothing to be

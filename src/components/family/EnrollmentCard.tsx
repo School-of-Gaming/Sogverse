@@ -406,6 +406,7 @@ export function EnrollmentCard(props: EnrollmentCardProps) {
     openHref,
     waitlistPosition,
     seatOfferSentAt,
+    seatOfferDeadline,
     awaiting,
     paymentProblem,
     cancellation,
@@ -430,7 +431,7 @@ export function EnrollmentCard(props: EnrollmentCardProps) {
    * arriving after an old one lapsed is recognised as new rather than swallowed
    * by a latch that is already set.
    */
-  const offer = seatOfferState(seatOfferSentAt, now);
+  const offer = seatOfferState(seatOfferDeadline, now);
   const [liveOfferSeen, setLiveOfferSeen] = useState<string | null>(
     offer.kind === "live" ? seatOfferSentAt : null,
   );

@@ -1,4 +1,7 @@
-import type { GameAccountExternalId } from "@/components/game-account";
+import type {
+  BoardCardData,
+  BoardCardIdentity,
+} from "@/components/admin/products/board/board-data";
 import {
   isNoChargeBillingMode,
   isSubscriptionShaped,
@@ -6,7 +9,10 @@ import {
 import type { GamePlatform } from "@/lib/constants/game-platforms";
 import type { EffectiveProductStatus } from "@/lib/products/effective-status";
 import type { AdminPlaceState } from "@/services/enrollments/enrollments.service";
-import type { GroupPanelPerson } from "@/services/groups/groups.contracts";
+import type {
+  GroupPanelPerson,
+  GroupSeatDetail,
+} from "@/services/groups/groups.contracts";
 import type { RobloxRenderMap } from "@/services/roblox/roblox.contracts";
 import { formatInTimeZone } from "date-fns-tz";
 import type {
@@ -16,7 +22,7 @@ import type {
 } from "@/types";
 
 /**
- * The Groups panel's pure rules: how a drag/drop payload is read, what a drop
+ * The Groups panel's pure rules: how a drop payload is read, what a drop
  * resolves to, whether the panel may comp-enroll onto this product, and which
  * game identity — if any — its chips are about.
  *
@@ -33,31 +39,10 @@ import type {
  */
 
 // ---------------------------------------------------------------------------
-// dnd-kit payload readers. Drag/drop `data.current` is an untyped record, so
-// these narrow it by checking the discriminating fields for real. Unknown
-// shapes return null and the handlers no-op — a drag must never throw.
+// The drop payload reader. A droppable's `data.current` is an untyped record,
+// so this narrows it by checking the discriminating fields for real. An unknown
+// shape returns null and the drop does nothing — a drag must never throw.
 // ---------------------------------------------------------------------------
-
-/** Payload attached by ParticipantChip's useDraggable. */
-export interface ChipDragData {
-  /** The seat's id, or the waitlist entry's. */
-  chipId: string;
-  firstName: string;
-}
-
-export function readChipDragData(value: unknown): ChipDragData | null {
-  if (typeof value !== "object" || value === null) return null;
-  if (!("chipId" in value) || typeof value.chipId !== "string") {
-    return null;
-  }
-  if (!("firstName" in value) || typeof value.firstName !== "string") {
-    return null;
-  }
-  return {
-    chipId: value.chipId,
-    firstName: value.firstName,
-  };
-}
 
 /**
  * Payload attached by the droppables: group columns and the unassigned card
@@ -118,6 +103,12 @@ export type DragSubject =
        * dunning-dead subscription bills nothing and must not hold the seat.
        */
       hasLiveSubscription: boolean;
+      /**
+       * The snapshot row that drew the chip — what the seat menu hands the
+       * shell when it asks for the switch sheet, so the sheet is opened on the
+       * very row the menu was decided from.
+       */
+      row: GroupSeatDetail;
     }
   | {
       kind: "waitlistEntry";
@@ -158,6 +149,7 @@ export function dragSubjectsFrom(
       seatId: seat.seat_id,
       currentGroupId,
       hasLiveSubscription: seat.has_live_subscription,
+      row: seat,
     });
   };
 
@@ -454,27 +446,8 @@ export function seatOfferAvailability(
 // The chip's game identity
 // ---------------------------------------------------------------------------
 
-/**
- * A chip's identity props, as the panel resolves them. Flat rather than an
- * object the chip destructures, because the chip's content is memoized against
- * dnd-kit re-rendering the wrapper on every pointer move, and a freshly built
- * object would defeat that comparison on every frame of a drag.
- *
- * `gameAvatarUrl` carries the row's three-meaning `avatarUrl` unchanged:
- * `undefined` lets the platform derive one from the name (which is what a
- * Minecraft row wants and the only platform that can), and an explicit `null`
- * is the drawn placeholder.
- */
-export interface ChipGameIdentity {
-  /** `null` for a topic about no single game account — the chip draws no row. */
-  gamePlatform: GamePlatform | null;
-  gameUsername: string | null;
-  gameExternalId: GameAccountExternalId | null;
-  gameAvatarUrl: string | null | undefined;
-}
-
 /** The topic is about no game account: every chip drops its identity row. */
-const NO_GAME_IDENTITY: ChipGameIdentity = {
+const NO_GAME_IDENTITY: BoardCardIdentity = {
   gamePlatform: null,
   gameUsername: null,
   gameExternalId: null,
@@ -498,7 +471,7 @@ export function chipGameIdentity(
   person: GroupPanelPerson,
   platform: GamePlatform | null,
   renders: RobloxRenderMap | undefined,
-): ChipGameIdentity {
+): BoardCardIdentity {
   if (platform === null) return NO_GAME_IDENTITY;
 
   if (platform === "minecraft") {
@@ -518,6 +491,31 @@ export function chipGameIdentity(
     gameExternalId: robloxUserId,
     gameAvatarUrl:
       robloxUserId === null ? null : (renders?.[String(robloxUserId)] ?? null),
+  };
+}
+
+/**
+ * One seat or waitlist entry as a card on the board: the person in the place,
+ * and the identity the product's topic decides. `cardId` is the seat's id or
+ * the entry's — the id a drop and the seat menu are decided from.
+ */
+export function boardCardOf(
+  person: GroupPanelPerson,
+  cardId: string,
+  platform: GamePlatform | null,
+  renders: RobloxRenderMap | undefined,
+): BoardCardData {
+  return {
+    id: cardId,
+    personId: person.participant_id,
+    firstName: person.participant_first_name,
+    birthYear: person.participant_birth_year,
+    birthMonth: person.participant_birth_month,
+    gender: person.participant_gender,
+    parentFirstName: person.parent_first_name,
+    parentLastName: person.parent_last_name,
+    email: person.participant_email,
+    ...chipGameIdentity(person, platform, renders),
   };
 }
 

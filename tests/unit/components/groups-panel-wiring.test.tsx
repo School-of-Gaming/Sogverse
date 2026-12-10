@@ -127,26 +127,25 @@ vi.mock("@/components/admin/products/groups/waitlist-card", () => ({
 // the platform's whole club catalogue and talks to Stripe through the check
 // route, none of which the panel knows anything about. The stub renders
 // whatever it is handed, open or not — the sheet is always mounted, so "opened"
-// is a prop here rather than a mount.
+// is a prop here rather than a mount. What the sheet does with the seat once it
+// has one is `switch-club-sheet-seat.test.tsx`'s.
 vi.mock("@/components/admin/products/groups/switch-club-sheet", () => ({
   SwitchClubSheet: ({
     open,
-    seatId,
-    mode,
-    holderIsAdult,
+    request,
   }: {
     open: boolean;
-    seatId: string;
-    mode: string;
-    holderIsAdult: boolean;
+    request: {
+      seat: { seatId: string; mode: string; isAdult: boolean };
+    } | null;
   }) => (
     <div
       data-testid="switch-club-sheet"
       data-open={String(open)}
-      data-mode={mode}
-      data-adult={String(holderIsAdult)}
+      data-mode={request?.seat.mode}
+      data-adult={request === null ? undefined : String(request.seat.isAdult)}
     >
-      {seatId}
+      {request?.seat.seatId}
     </div>
   ),
 }));
@@ -347,10 +346,10 @@ function renderPanel(
 }
 
 /** Delivers the drop dnd-kit would have delivered. */
-function drop(chipId: string, over: Record<string, unknown>) {
+function drop(cardId: string, over: Record<string, unknown>) {
   act(() => {
     dnd.onDragEnd?.({
-      active: { data: { current: { chipId, firstName: "Aino" } } },
+      active: { data: { current: { cardId, firstName: "Aino" } } },
       over: { data: { current: over } },
     });
   });
@@ -431,9 +430,11 @@ describe("GroupsPanel — a subscribed member, and the switch sheet at rest", ()
     // enter nor its exit animation.
     renderPanel("consumer_club", "paid");
 
-    expect(
-      screen.getByTestId("switch-club-sheet").dataset.open,
-    ).toBe("false");
+    const sheet = screen.getByTestId("switch-club-sheet");
+    expect(sheet.dataset.open).toBe("false");
+    // And about no seat at all — never a stand-in for one.
+    expect(sheet.dataset.mode).toBeUndefined();
+    expect(sheet.textContent).toBe("");
   });
 });
 
@@ -483,6 +484,8 @@ describe("GroupsPanel — the seat menu", () => {
   // what gets pressed.
   const INBOX_SEAT = "9d1e7b40-3c5a-4f2e-8a61-0b7c4d2e9f15";
   const MENU = "admin.products.groupsPanel.seatMenu";
+  // The user page link is the board's own row, in the board's words.
+  const BOARD_MENU = "admin.products.board.menu";
 
   function seatInInbox(overrides: Parameters<typeof seat>[1] = {}) {
     snapshotOverride = {
@@ -500,7 +503,7 @@ describe("GroupsPanel — the seat menu", () => {
   function expectUserLinkFirst() {
     const [first] = screen.getAllByRole("menuitem");
     expect(first.tagName).toBe("A");
-    expect(first.textContent).toBe(`${MENU}.goToUser`);
+    expect(first.textContent).toBe(`${BOARD_MENU}.goToUser`);
     // The seat holder's page — the participant, not the parent.
     expect(first.getAttribute("href")).toBe(`/admin/users/${IDS.gamer}`);
   }
@@ -621,7 +624,7 @@ describe("GroupsPanel — the seat menu", () => {
     // The user page link is the first row the keyboard lands on, and the arrow
     // keys carry on from it into the actions.
     expect(document.activeElement).toBe(
-      screen.getByRole("menuitem", { name: `${MENU}.goToUser` }),
+      screen.getByRole("menuitem", { name: `${BOARD_MENU}.goToUser` }),
     );
     fireEvent.keyDown(menu, { key: "ArrowDown" });
     expect(document.activeElement).toBe(

@@ -151,8 +151,8 @@ import {
   CATALOGUE_DEMO_UNUSED_IMAGE_ID,
   CATALOGUE_DEMO_USAGE,
 } from "@/components/admin/products/image-catalogue-fixtures";
-import { ParticipantChip } from "@/components/admin/products/groups/participant-chip";
-import type { ChipGameIdentity } from "@/components/admin/products/groups/panel-rules";
+import { BoardCard } from "@/components/admin/products/board/board-card";
+import type { BoardCardIdentity } from "@/components/admin/products/board/board-data";
 import { DndContext } from "@dnd-kit/core";
 import { AddGamerFormCard } from "@/components/family";
 import { AdminHub } from "@/components/admin/hubs/admin-hub";
@@ -4728,7 +4728,7 @@ function GameAccountDemo() {
           placeholder, because a fixture surface must not reach a third-party
           image host on load.
         </p>
-        <ParticipantChipDemo />
+        <BoardCardDemo />
       </SubSection>
     </div>
   );
@@ -4756,7 +4756,7 @@ const CHIP_PEOPLE = {
   marja: "37cbff02-0866-4259-9586-20d91010007a",
 } as const;
 
-function ParticipantChipDemo() {
+function BoardCardDemo() {
   // dnd-kit derives its accessibility ids from a module-level counter unless the
   // context is given an explicit `id`, so the server's and the client's differ
   // and React logs a hydration mismatch on `aria-describedby`. `useId()` is
@@ -4767,7 +4767,7 @@ function ParticipantChipDemo() {
     // give it. There are no droppables here — picking one up and letting go puts
     // it back, which is all this demo needs.
     <DndContext id={dndId}>
-      <ParticipantChipRow />
+      <BoardCardRow />
     </DndContext>
   );
 }
@@ -4821,67 +4821,79 @@ const CHIP_IDENTITY = {
     gameExternalId: null,
     gameAvatarUrl: null,
   },
-} as const satisfies Record<string, ChipGameIdentity>;
+} as const satisfies Record<string, BoardCardIdentity>;
 
-function ParticipantChipRow() {
+function BoardCardRow() {
   return (
     <div className="flex flex-wrap items-start gap-6">
       {/* The real rail width in the groups panel, so the chip is judged at the
           size it actually renders at rather than stretched across the page. */}
       <div className="w-64 space-y-2 rounded-lg border border-border p-3">
         <DemoCaption>On a Minecraft product</DemoCaption>
-        <ParticipantChip
-          chipId="demo-1"
-          participantId={CHIP_PEOPLE.aino}
-          firstName="Aino"
-          birthYear={2014}
-          birthMonth={3}
-          gender="girl"
-          parentFirstName="Sanna"
-          parentLastName="Virtanen"
-          {...CHIP_IDENTITY.minecraftVerified}
-          participantEmail={null}
+        <BoardCard
+          card={{
+            id: "demo-1",
+            personId: CHIP_PEOPLE.aino,
+            firstName: "Aino",
+            birthYear: 2014,
+            birthMonth: 3,
+            gender: "girl",
+            parentFirstName: "Sanna",
+            parentLastName: "Virtanen",
+            ...CHIP_IDENTITY.minecraftVerified,
+            email: null,
+          }}
+          busy={false}
         />
-        <ParticipantChip
-          chipId="demo-2"
-          participantId={CHIP_PEOPLE.joonas}
-          firstName="Joonas"
-          birthYear={2012}
-          birthMonth={9}
-          gender="boy"
-          parentFirstName="Petra"
-          parentLastName="Nieminen"
-          {...CHIP_IDENTITY.minecraftUnverified}
-          participantEmail={null}
+        <BoardCard
+          card={{
+            id: "demo-2",
+            personId: CHIP_PEOPLE.joonas,
+            firstName: "Joonas",
+            birthYear: 2012,
+            birthMonth: 9,
+            gender: "boy",
+            parentFirstName: "Petra",
+            parentLastName: "Nieminen",
+            ...CHIP_IDENTITY.minecraftUnverified,
+            email: null,
+          }}
+          busy={false}
         />
-        <ParticipantChip
-          chipId="demo-3"
-          participantId={CHIP_PEOPLE.petra}
-          firstName="Petra"
-          birthYear={null}
-          birthMonth={null}
-          gender={null}
-          parentFirstName={null}
-          parentLastName={null}
-          {...CHIP_IDENTITY.minecraftUnknown}
-          participantEmail={null}
+        <BoardCard
+          card={{
+            id: "demo-3",
+            personId: CHIP_PEOPLE.petra,
+            firstName: "Petra",
+            birthYear: null,
+            birthMonth: null,
+            gender: null,
+            parentFirstName: null,
+            parentLastName: null,
+            ...CHIP_IDENTITY.minecraftUnknown,
+            email: null,
+          }}
+          busy={false}
         />
         {/* The adult variant, deliberately last in the same column: the thing
             worth seeing is how it sits against three child chips at the real
             rail width, not how it looks alone. Three lines become one, the
             badge carries the difference at a glance, and the address takes the
             line the parent's name had. */}
-        <ParticipantChip
-          chipId="demo-5"
-          participantId={CHIP_PEOPLE.marja}
-          firstName="Marja"
-          birthYear={null}
-          birthMonth={null}
-          gender={null}
-          parentFirstName={null}
-          parentLastName={null}
-          {...CHIP_IDENTITY.none}
-          participantEmail="marja.korhonen@example.com"
+        <BoardCard
+          card={{
+            id: "demo-5",
+            personId: CHIP_PEOPLE.marja,
+            firstName: "Marja",
+            birthYear: null,
+            birthMonth: null,
+            gender: null,
+            parentFirstName: null,
+            parentLastName: null,
+            ...CHIP_IDENTITY.none,
+            email: "marja.korhonen@example.com",
+          }}
+          busy={false}
         />
       </div>
 
@@ -4890,29 +4902,35 @@ function ParticipantChipRow() {
           both square — so only the handle and the platform behind it differ. */}
       <div className="w-64 space-y-2 rounded-lg border border-border p-3">
         <DemoCaption>On a Roblox product</DemoCaption>
-        <ParticipantChip
-          chipId="demo-6"
-          participantId={CHIP_PEOPLE.aino}
-          firstName="Aino"
-          birthYear={2014}
-          birthMonth={3}
-          gender="girl"
-          parentFirstName="Sanna"
-          parentLastName="Virtanen"
-          {...CHIP_IDENTITY.robloxVerified}
-          participantEmail={null}
+        <BoardCard
+          card={{
+            id: "demo-6",
+            personId: CHIP_PEOPLE.aino,
+            firstName: "Aino",
+            birthYear: 2014,
+            birthMonth: 3,
+            gender: "girl",
+            parentFirstName: "Sanna",
+            parentLastName: "Virtanen",
+            ...CHIP_IDENTITY.robloxVerified,
+            email: null,
+          }}
+          busy={false}
         />
-        <ParticipantChip
-          chipId="demo-7"
-          participantId={CHIP_PEOPLE.joonas}
-          firstName="Joonas"
-          birthYear={2012}
-          birthMonth={9}
-          gender="boy"
-          parentFirstName="Petra"
-          parentLastName="Nieminen"
-          {...CHIP_IDENTITY.robloxUnverified}
-          participantEmail={null}
+        <BoardCard
+          card={{
+            id: "demo-7",
+            personId: CHIP_PEOPLE.joonas,
+            firstName: "Joonas",
+            birthYear: 2012,
+            birthMonth: 9,
+            gender: "boy",
+            parentFirstName: "Petra",
+            parentLastName: "Nieminen",
+            ...CHIP_IDENTITY.robloxUnverified,
+            email: null,
+          }}
+          busy={false}
         />
       </div>
 
@@ -4921,46 +4939,54 @@ function ParticipantChipRow() {
           exactly the row it does not draw, and holds no gap where one was. */}
       <div className="w-64 space-y-2 rounded-lg border border-border p-3">
         <DemoCaption>On a topic with no game account</DemoCaption>
-        <ParticipantChip
-          chipId="demo-8"
-          participantId={CHIP_PEOPLE.aino}
-          firstName="Aino"
-          birthYear={2014}
-          birthMonth={3}
-          gender="girl"
-          parentFirstName="Sanna"
-          parentLastName="Virtanen"
-          {...CHIP_IDENTITY.none}
-          participantEmail={null}
+        <BoardCard
+          card={{
+            id: "demo-8",
+            personId: CHIP_PEOPLE.aino,
+            firstName: "Aino",
+            birthYear: 2014,
+            birthMonth: 3,
+            gender: "girl",
+            parentFirstName: "Sanna",
+            parentLastName: "Virtanen",
+            ...CHIP_IDENTITY.none,
+            email: null,
+          }}
+          busy={false}
         />
-        <ParticipantChip
-          chipId="demo-9"
-          participantId={CHIP_PEOPLE.petra}
-          firstName="Petra"
-          birthYear={null}
-          birthMonth={null}
-          gender={null}
-          parentFirstName={null}
-          parentLastName={null}
-          {...CHIP_IDENTITY.none}
-          participantEmail={null}
+        <BoardCard
+          card={{
+            id: "demo-9",
+            personId: CHIP_PEOPLE.petra,
+            firstName: "Petra",
+            birthYear: null,
+            birthMonth: null,
+            gender: null,
+            parentFirstName: null,
+            parentLastName: null,
+            ...CHIP_IDENTITY.none,
+            email: null,
+          }}
+          busy={false}
         />
       </div>
 
       <div className="w-64 space-y-2 rounded-lg border border-border p-3">
         <DemoCaption>Mid-save</DemoCaption>
-        <ParticipantChip
-          chipId="demo-4"
-          participantId={CHIP_PEOPLE.aino}
-          firstName="Aino"
-          birthYear={2014}
-          birthMonth={3}
-          gender="girl"
-          parentFirstName="Sanna"
-          parentLastName="Virtanen"
-          {...CHIP_IDENTITY.minecraftVerified}
-          participantEmail={null}
-          isPending
+        <BoardCard
+          card={{
+            id: "demo-4",
+            personId: CHIP_PEOPLE.aino,
+            firstName: "Aino",
+            birthYear: 2014,
+            birthMonth: 3,
+            gender: "girl",
+            parentFirstName: "Sanna",
+            parentLastName: "Virtanen",
+            ...CHIP_IDENTITY.minecraftVerified,
+            email: null,
+          }}
+          busy={true}
         />
       </div>
     </div>

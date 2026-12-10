@@ -98,7 +98,7 @@ import { callServiceRoleRpcRaw, dbNow, dbTime } from "./helpers";
  *                  per row of the matrix, because the thing under test is how
  *                  many groups a product has and no single product can hold
  *                  three answers)
- *   670-678        seat-offer.test.ts (670 is the offerable club — free, capped
+ *   670-67e        seat-offer.test.ts (670 is the offerable club — free, capped
  *                  and with exactly ONE group, 671, because "exactly one" is
  *                  the condition the offer exists to depend on; 672/673 are a
  *                  PAID club and its group, 674 with groups 675/676 is the
@@ -109,9 +109,12 @@ import { callServiceRoleRpcRaw, dbNow, dbTime } from "./helpers";
  *                  attention product: capped, queued, no groups and its gedu
  *                  fee set, so the waitlist flag is the ONLY issue it can
  *                  raise and "the product dropped out of the list" is
- *                  assertable rather than merely likely. 679 and 67a are FREE:
- *                  they held a cancelled club and its group until product
- *                  cancellation was removed from the schema)
+ *                  assertable rather than merely likely. 679 and 67a are two
+ *                  no-charge events, one whose session is running when the
+ *                  suite starts (its group 67b) and one whose session ended a
+ *                  second before, 67c with group 67d an event that is over, and
+ *                  67e a four-day camp starting that day: the dated shapes
+ *                  whose booking closing cuts an offer's five days short)
  *   680-683        required-consents.test.ts (four products, because the thing
  *                  under test is what a product REQUIRES and no single product
  *                  can hold four answers: 680 is a free club requiring both

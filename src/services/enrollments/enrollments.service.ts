@@ -346,13 +346,20 @@ export interface MyWaitlistRow {
    * readable under their own policies, so it belongs in the select beside
    * every other field on this shape.
    *
-   * Whether the offer is still LIVE is derived from it, against
-   * `SEAT_OFFER_WINDOW_DAYS` — the same arithmetic the database does, and the
-   * reason the deadline can be stated without a second round trip. An offer
-   * whose window has closed reads as an ordinary queue place again: the entry
-   * is still in line, and an admin may offer it afresh.
+   * It names WHICH offer this is; whether that offer is still live is
+   * {@link seatOfferDeadline}'s to say.
    */
   seatOfferSentAt: string | null;
+  /**
+   * When that offer lapses, or null if none was sent — the database's
+   * `seat_offer_deadline` computed field, selected off the same entry for the
+   * same reason. It is the one definition of the deadline: five days after the
+   * offer, or on a camp or an event the end of its last planned session when
+   * that is sooner. An offer whose deadline has passed reads as an ordinary
+   * queue place again: the entry is still in line, and an admin may offer it
+   * afresh.
+   */
+  seatOfferDeadline: string | null;
 }
 
 /**
@@ -1199,7 +1206,7 @@ export class EnrollmentsService {
   }
 
   /**
-   * Ask the server to notice any seat offers whose five-day window has closed,
+   * Ask the server to notice any seat offers whose deadline has passed,
    * and tell staff about them.
    *
    * **This is the whole of the feature's clock, and it is an observation rather
@@ -1354,8 +1361,9 @@ type RawMySeat = RawMyEnrollmentRow["seats"][number];
  * it is. No location embed: a waitlisted card's footer is the queue sentence,
  * so there is no site line for one to fill.
  *
- * `seat_offer_sent_at` is the one column here that is not about the product,
- * and it is selected rather than asked of the position RPC on purpose: that RPC
+ * `seat_offer_sent_at` and the `seat_offer_deadline` computed field are the
+ * two columns here that are not about the product, and they are selected
+ * rather than asked of the position RPC on purpose: that RPC
  * is SECURITY DEFINER and counts past the caller's RLS, so its answer is
  * deliberately bounded to an id and an integer. This is the caller's own entry,
  * under their own policies.
@@ -1376,6 +1384,7 @@ function buildMyWaitlistQuery(
         id,
         participant_id,
         seat_offer_sent_at,
+        seat_offer_deadline,
         product:products!inner(
           product_type, topic, timezone, start_date, end_date, delivery_mode,
           voice_room_mode, external_voice_url,
@@ -1509,5 +1518,6 @@ function toMyWaitlistRow(
     })),
     position,
     seatOfferSentAt: row.seat_offer_sent_at,
+    seatOfferDeadline: row.seat_offer_deadline,
   };
 }

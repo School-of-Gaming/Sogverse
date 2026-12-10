@@ -1,17 +1,16 @@
 "use client";
 
-import { useDroppable } from "@dnd-kit/core";
 import { Heading } from "@sog/ui";
 import { Inbox } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { CardContent, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { cn } from "@/lib/cn";
 import type { GamePlatform } from "@/lib/constants/game-platforms";
 import type { GroupSeatDetail } from "@/services/groups/groups.contracts";
-import { ParticipantChip } from "./participant-chip";
+import { BoardCard } from "@/components/admin/products/board/board-card";
+import { BoardLane } from "@/components/admin/products/board/board-lane";
 import type { RobloxRenderMap } from "@/services/roblox/roblox.contracts";
-import { chipGameIdentity } from "./panel-rules";
+import { boardCardOf } from "./panel-rules";
 
 interface UnassignedCardProps {
   seats: GroupSeatDetail[];
@@ -30,19 +29,13 @@ export function UnassignedCard({
   robloxRenders,
 }: UnassignedCardProps) {
   const t = useTranslations("admin.products.groupsPanel");
-  const { setNodeRef, isOver } = useDroppable({
-    id: `group-target-unassigned`,
-    // toGroupId=null is the unassigned-inbox sentinel.
-    data: { toGroupId: null },
-  });
 
   return (
-    <Card
-      ref={setNodeRef}
-      className={cn(
-        "border-dashed transition-colors",
-        isOver && "ring-2 ring-act",
-      )}
+    <BoardLane
+      id="group-target-unassigned"
+      // toGroupId=null is the unassigned-inbox sentinel.
+      drop={{ toGroupId: null }}
+      edge="dashed"
     >
       <CardHeader className="pb-3">
         <div className="flex items-center gap-2">
@@ -64,24 +57,15 @@ export function UnassignedCard({
         ) : (
           <div className="flex flex-wrap gap-2">
             {seats.map((p) => (
-              <ParticipantChip
+              <BoardCard
                 key={p.seat_id}
-                chipId={p.seat_id}
-                participantId={p.participant_id}
-                participantEmail={p.participant_email}
-                firstName={p.participant_first_name}
-                birthYear={p.participant_birth_year}
-                birthMonth={p.participant_birth_month}
-                gender={p.participant_gender}
-                parentFirstName={p.parent_first_name}
-                parentLastName={p.parent_last_name}
-                {...chipGameIdentity(p, gamePlatform, robloxRenders)}
-                isPending={pendingChipIds.has(p.seat_id)}
+                card={boardCardOf(p, p.seat_id, gamePlatform, robloxRenders)}
+                busy={pendingChipIds.has(p.seat_id)}
               />
             ))}
           </div>
         )}
       </CardContent>
-    </Card>
+    </BoardLane>
   );
 }

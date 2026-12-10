@@ -108,7 +108,7 @@ export function settleSeatOfferAnswer({
       // nobody answered, so mailing again would raise a family an admin has
       // finished dealing with — but that sweep is an OBSERVATION, not a
       // schedule, so "late" is no evidence at all that it ever happened. If
-      // nobody opened a page between the fifth day and this answer, nobody was
+      // nobody opened a page between the deadline and this answer, nobody was
       // told; the delete has just removed the row that said so, and this answer
       // would be the quietest thing that ever happened to the offer. So both
       // flags are read: in time, or nobody has heard yet.
@@ -129,7 +129,7 @@ export function settleSeatOfferAnswer({
 
     case "expired":
       // The answer was rendered while the offer was live and ACCEPT was pressed
-      // after it was not — the only answer the window refuses, because a
+      // after it was not — the only answer the deadline refuses, because a
       // decline is honoured for as long as the row exists.
       //
       // Reaching this is itself an observation that the offer lapsed, so it

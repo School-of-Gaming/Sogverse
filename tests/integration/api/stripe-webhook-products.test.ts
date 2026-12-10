@@ -151,24 +151,33 @@ function duplicate(
 }
 
 // Which payload shape a delivery arrives in is decided by the API version pinned
-// on the webhook *endpoint*, not by the version our own client sends outbound. The
-// placement below is named for **where the field sits** rather than for an era: at
-// the version this codebase pins to (`2025-02-24.acacia`) an invoice arrives in the
-// *earlier* of its two shapes, so an "old"/"new" axis would read backwards.
+// on the webhook *endpoint*, not by the version our own client sends outbound.
+// Each placement below is named for **where the field sits**, and both are live:
+// an endpoint pinned to `2025-02-24.acacia` or earlier delivers one, an endpoint
+// pinned to `2025-03-31.basil` or later — the outbound pin, `2026-11-18.endive`,
+// included — delivers the other. Outbound responses are always the later shape,
+// so a retrieved subscription in a fixture carries its period on the item.
 
 /**
  * Where an invoice carries its subscription id.
  *
- *   `top-level` — `subscription`, up to and including `2025-02-24.acacia`. **This
- *                 is what will actually arrive once the endpoint is pinned**, so
- *                 it is the live case, not a legacy one.
- *   `parent`    — `parent.subscription_details.subscription`, from
- *                 `2025-03-31.basil` on, where the top-level field is gone. Not
- *                 delivered at our pin; covered because replayed historical events
- *                 keep their creation-time shape forever and because the pin will
- *                 eventually move.
+ *   `top-level` — `subscription`, delivered by an endpoint pinned to
+ *                 `2025-02-24.acacia` or earlier.
+ *   `parent`    — `parent.subscription_details.subscription`, delivered by an
+ *                 endpoint pinned to `2025-03-31.basil` or later, where the
+ *                 top-level field is gone.
  */
 type InvoiceSubscriptionPlacement = "top-level" | "parent";
+
+/**
+ * Where a subscription carries `current_period_end`.
+ *
+ *   `item`         — on each subscription item, delivered by an endpoint pinned
+ *                    to `2025-03-31.basil` or later.
+ *   `subscription` — on the subscription itself, delivered by an endpoint
+ *                    pinned to `2025-02-24.acacia` or earlier.
+ */
+type PeriodEndPlacement = "item" | "subscription";
 
 /**
  * An `invoice.paid` renewal.
@@ -208,9 +217,9 @@ function createInvoicePaidEvent(overrides: {
  *
  * `status` is deliberately a plain string: the point of several of these tests is
  * a status the route's mapping table does not know, which Stripe's own union type
- * would refuse to express. `current_period_end` sits at the top level (the older
- * placement) while the item carries none, which also exercises the route reading
- * whichever side has it.
+ * would refuse to express. `current_period_end` sits in exactly one of its two
+ * places, on the item unless the test asks otherwise, for the same reason the
+ * invoice fixture carries its subscription in exactly one.
  */
 function createSubscriptionUpdatedEvent(overrides: {
   status: string;
@@ -218,11 +227,14 @@ function createSubscriptionUpdatedEvent(overrides: {
   subscription?: string;
   cancelAtPeriodEnd?: boolean;
   currentPeriodEnd?: number;
+  periodEndPlacement?: PeriodEndPlacement;
   /** An update whose payload carries no subscription item at all. */
   withoutItems?: boolean;
   /** When Stripe built this payload, in unix seconds. */
   created?: number;
 }) {
+  const currentPeriodEnd = overrides.currentPeriodEnd ?? 1900000000;
+  const onSubscription = overrides.periodEndPlacement === "subscription";
   return {
     id: overrides.id ?? "evt_sub_updated_1",
     type: "customer.subscription.updated",
@@ -232,11 +244,19 @@ function createSubscriptionUpdatedEvent(overrides: {
         id: overrides.subscription ?? SUB_ID,
         status: overrides.status,
         cancel_at_period_end: overrides.cancelAtPeriodEnd ?? false,
-        current_period_end: overrides.currentPeriodEnd ?? 1900000000,
+        ...(onSubscription ? { current_period_end: currentPeriodEnd } : {}),
         items: {
           data: overrides.withoutItems
             ? []
-            : [{ id: "si_1", price: { id: "price_test_1" } }],
+            : [
+                {
+                  id: "si_1",
+                  price: { id: "price_test_1" },
+                  ...(onSubscription
+                    ? {}
+                    : { current_period_end: currentPeriodEnd }),
+                },
+              ],
         },
       },
     },
@@ -1543,6 +1563,32 @@ describe("POST /api/webhooks/stripe/products", () => {
     });
   });
 
+  describe("customer.subscription.updated — the period end, from either placement", () => {
+    // The two placements are the same event as delivered by two webhook
+    // endpoint versions. Reading only one does not stop the handler: it writes a
+    // null period end, and the parent's access-until date quietly disappears.
+    const OURS = { id: FAM_SUB_ROW_ID, ended_at: null };
+
+    for (const placement of ["item", "subscription"] as const) {
+      it(`writes the period end when it sits on the ${placement}`, async () => {
+        mockConstructEvent.mockReturnValue(
+          createSubscriptionUpdatedEvent({
+            status: "active",
+            currentPeriodEnd: 1912345678,
+            periodEndPlacement: placement,
+          }),
+        );
+        const inserts = mockAdmin({ famSubRow: OURS });
+
+        const res = await POST(createWebhookRequest());
+        expect(res.status).toBe(200);
+        expect(inserts.familySubscriptionUpdates[0]).toMatchObject({
+          current_period_end: new Date(1912345678 * 1000).toISOString(),
+        });
+      });
+    }
+  });
+
   describe("checkout.session.completed — subscription status is mapped too", () => {
     function subscriptionCheckout(subId: string) {
       mockConstructEvent.mockReturnValue(
@@ -1843,8 +1889,9 @@ describe("POST /api/webhooks/stripe/products — the facts confirm_booking answe
       id: SUB_ID,
       status: "active",
       cancel_at_period_end: false,
-      current_period_end: 1900000000,
-      items: { data: [{ price: { id: "price_test_1" } }] },
+      items: {
+        data: [{ price: { id: "price_test_1" }, current_period_end: 1900000000 }],
+      },
     });
     mockConstructEvent.mockReturnValue(
       createCompletedEvent({ mode: "subscription", subscription: SUB_ID }),

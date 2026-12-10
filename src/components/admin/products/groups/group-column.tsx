@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { Link } from "@/i18n/navigation";
-import { useDroppable } from "@dnd-kit/core";
 import {
   ArrowUpRight,
   Check,
@@ -13,7 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { CardContent, CardHeader } from "@/components/ui/card";
 import { StatusLine } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -25,9 +24,10 @@ import { JoinVoiceButton } from "@/components/voice/JoinVoiceButton";
 import type { GamePlatform } from "@/lib/constants/game-platforms";
 import type { GroupPending } from "@/services/groups/groups.queries";
 import type { GeduAssignmentRole, ProductGroupWithDetails } from "@/types";
-import { ParticipantChip } from "./participant-chip";
+import { BoardCard } from "@/components/admin/products/board/board-card";
+import { BoardLane } from "@/components/admin/products/board/board-lane";
 import type { RobloxRenderMap } from "@/services/roblox/roblox.contracts";
-import { chipGameIdentity } from "./panel-rules";
+import { boardCardOf } from "./panel-rules";
 import { GeduPill } from "./gedu-pill";
 import type { AppHref } from "@/lib/constants/routes";
 import type { ProductVoiceRoom } from "@/lib/products/voice-room";
@@ -128,12 +128,6 @@ export function GroupColumn({
   const isSaving = isTemp || pending.renames.has(group.id);
   const busy = isSaving || isDeleting;
 
-  const { setNodeRef, isOver } = useDroppable({
-    id: `group-target-${group.id}`,
-    data: { toGroupId: group.id },
-    disabled: busy,
-  });
-
   const startEdit = () => {
     setDraft(group.name);
     setEditing(true);
@@ -153,14 +147,11 @@ export function GroupColumn({
 
   return (
     <>
-      <Card
-        ref={setNodeRef}
-        className={cn(
-          "transition-colors",
-          isDeleting && "opacity-40",
-          isSaving && !isDeleting && "opacity-60",
-          isOver && !busy && "ring-2 ring-act",
-        )}
+      <BoardLane
+        id={`group-target-${group.id}`}
+        drop={{ toGroupId: group.id }}
+        edge="solid"
+        state={isDeleting ? "deleting" : isSaving ? "saving" : "idle"}
       >
         <CardHeader className="space-y-3 pb-3">
           <div className="flex items-start gap-2">
@@ -392,26 +383,17 @@ export function GroupColumn({
             ) : (
               <div className="flex flex-wrap gap-2">
                 {group.members.map((p) => (
-                  <ParticipantChip
+                  <BoardCard
                     key={p.seat_id}
-                    chipId={p.seat_id}
-                    participantId={p.participant_id}
-                    participantEmail={p.participant_email}
-                    firstName={p.participant_first_name}
-                    birthYear={p.participant_birth_year}
-                    birthMonth={p.participant_birth_month}
-                    gender={p.participant_gender}
-                    parentFirstName={p.parent_first_name}
-                    parentLastName={p.parent_last_name}
-                    {...chipGameIdentity(p, gamePlatform, robloxRenders)}
-                    isPending={busyChipIds.has(p.seat_id)}
+                    card={boardCardOf(p, p.seat_id, gamePlatform, robloxRenders)}
+                    busy={busyChipIds.has(p.seat_id)}
                   />
                 ))}
               </div>
             )}
           </div>
         </CardContent>
-      </Card>
+      </BoardLane>
 
       <ConfirmDialog
         open={confirmDelete}

@@ -236,8 +236,11 @@ export const groupWaitlistEntryDetail = groupPanelPerson.extend({
    * The seat offer. The waitlist card shows whether a family has been asked and
    * how long they have left. Whether an offer is LIVE is derived here rather
    * than sent — a stored "offered" flag would need sweeping back out when the
-   * window closed, and a derived one is simply true or false whenever anybody
-   * asks. The window is `SEAT_OFFER_WINDOW_DAYS`.
+   * offer lapsed, and a derived one is simply true or false whenever anybody
+   * asks. `seat_offer_deadline` is the database's own answer to when the offer
+   * lapses (five days after it was sent, or for a camp or an event the end of
+   * its last planned session when that is sooner), null when none was sent;
+   * the card compares it with the clock and never works it out itself.
    *
    * `seat_offer_expiry_notified_at` says staff have already been told this
    * offer lapsed. It is orthogonal to live-vs-expired: it records a
@@ -245,6 +248,7 @@ export const groupWaitlistEntryDetail = groupPanelPerson.extend({
    */
   seat_offer_sent_at: z.string().nullable(),
   seat_offer_expiry_notified_at: z.string().nullable(),
+  seat_offer_deadline: z.string().nullable(),
 });
 
 export const groupGeduDetail = z.object({

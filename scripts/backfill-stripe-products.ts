@@ -381,7 +381,7 @@ async function main(): Promise<void> {
     // Restated rather than imported: `src/lib/stripe/client.ts` is `server-only`.
     // The SDK types the option to the one version they describe, so the compiler
     // catches this drifting from the app's pin on an SDK upgrade.
-    apiVersion: "2025-02-24.acacia",
+    apiVersion: "2026-11-18.endive",
   });
   const admin = createClient<Database>(supabaseUrl, supabaseServiceKey, {
     auth: { autoRefreshToken: false, persistSession: false },

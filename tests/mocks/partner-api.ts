@@ -313,7 +313,15 @@ export function placeTables(
           row[key] = value;
         }
       }
-      return { ...row, waitlisted_at: place.signed_up_at };
+      // The entry's ordering key sits later than its creation, as it does after
+      // an unanswered seat offer sends the child to the back of the line: the
+      // reported sign-up must be the creation, so every waitlisted case here
+      // fails if the reader reports the ordering key instead.
+      return {
+        ...row,
+        created_at: place.signed_up_at,
+        waitlisted_at: "2099-01-01T00:00:00.000Z",
+      };
     });
   return {
     seats: filteringTable(seats),

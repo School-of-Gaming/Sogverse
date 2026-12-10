@@ -81,6 +81,7 @@ function enrollment(
     seatEndedOn: null,
     waitlistPosition: null,
     seatOfferSentAt: null,
+    seatOfferDeadline: null,
     awaiting: false,
     paymentProblem: false,
     cancellation: null,
