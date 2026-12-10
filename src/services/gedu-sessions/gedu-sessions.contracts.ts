@@ -622,7 +622,11 @@ export const geduAssignmentSummary = z.object({
    * occurrence rather than a second computation.
    */
   substitution_date: z.string().nullable(),
-  /** The seats in THIS group now, not across the product. */
+  /**
+   * The register of the session the card's Join names — this group's next
+   * session, or the date a substitution or an ended assignment is for — not a
+   * count across the product. 0 when the row names no session.
+   */
   group_participant_count: z.number(),
   /** The site name on in-person products; `null` when there is no building. */
   site_name: z.string().nullable(),

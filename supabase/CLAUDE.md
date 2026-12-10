@@ -593,8 +593,8 @@ one seat, overlap, and a placement lies within its seat.
 when it means a seat under way this instant: who may join a game server now, the places a
 partner sees. `is_held_seat()` — not ended by the clock when asked, started or not — is
 what capacity and every gate a writer checks under the product lock ask, and what a reader
-asks when it means holding a seat on the product: who staffs it, a gedu's head count, the
-parent's Klaviyo profile. A dated seat is written at booking with its day ahead, so only
+asks when it means holding a seat on the product: who staffs it, the parent's Klaviyo
+profile. A dated seat is written at booking with its day ahead, so only
 the held reading counts it from then; a club's starts when it is written, so for a
 club the two are one set. `now()` is the transaction's start, which predates the lock, and writers date a
 seat's start and end with their own `now()`, so to a writer that queued, a seat another

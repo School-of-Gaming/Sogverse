@@ -15,11 +15,13 @@ import {
   isEditableEntry,
   isPlacedDuringSession,
   isPlannableEntry,
+  nextSessionRegisterSize,
   planDraftFromEditorState,
   planEditorStateFromEntry,
   resolveFeedMembers,
   sessionRegister,
 } from "@/components/gedu/session-feed/entry-state";
+import type { PlannedSession } from "@/lib/planned-sessions";
 import type { CreationsObligation } from "@/components/gedu/session-feed/entry-state";
 import {
   deriveSessionStaffing,
@@ -1611,6 +1613,49 @@ describe("sessionRegister", () => {
         },
       ],
     });
+  });
+});
+
+/**
+ * A group's headcount is the register of the session its Join names: the one
+ * in progress or the soonest ahead not cancelled, until five minutes after it
+ * ends — the database's group_next_session_date and its register's size.
+ */
+describe("nextSessionRegisterSize", () => {
+  const WEEK = 7 * 24 * 60;
+  const session = (weeks: number, cancelled = false): PlannedSession => ({
+    date: at(START, weeks * WEEK).toISOString().slice(0, 10),
+    startsAt: at(START, weeks * WEEK),
+    endsAt: at(END, weeks * WEEK),
+    cancelled,
+  });
+  const plan = [session(0), session(1), session(2)];
+  const placements: SessionFeedPlacement[] = [
+    // A club member, placed for good.
+    { participantId: "a", firstName: "Aino", startedAt: FOUNDED, endedAt: null },
+    // A member who leaves after this week's session, before next week's.
+    { participantId: "l", firstName: "Leo", startedAt: FOUNDED, endedAt: at(END, 2 * 24 * 60) },
+    // A trial booked for the week after next: its placement is that session.
+    { participantId: "t", firstName: "Tuuli", startedAt: at(START, 2 * WEEK), endedAt: at(END, 2 * WEEK) },
+  ];
+
+  it("counts the session under way until its voice window closes", () => {
+    expect(nextSessionRegisterSize(plan, placements, at(START, 10))).toBe(2);
+    expect(nextSessionRegisterSize(plan, placements, at(END, 4))).toBe(2);
+  });
+
+  it("then counts the next session, without whoever left before it", () => {
+    expect(nextSessionRegisterSize(plan, placements, at(END, 6))).toBe(1);
+  });
+
+  it("passes over a cancelled session to the one that runs", () => {
+    const cancelled = [session(0), session(1, true), session(2)];
+    expect(nextSessionRegisterSize(cancelled, placements, at(END, 6))).toBe(2);
+  });
+
+  it("is 0 with no session ahead", () => {
+    expect(nextSessionRegisterSize(plan, placements, at(END, 2 * WEEK + 6))).toBe(0);
+    expect(nextSessionRegisterSize([], placements, START)).toBe(0);
   });
 });
 

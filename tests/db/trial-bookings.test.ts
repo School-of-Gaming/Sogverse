@@ -833,7 +833,7 @@ describe("trials", () => {
       return data!.find((card) => card.group_id === groupId && card.kind === "assignment");
     }
 
-    it("lets a family booked weeks ahead read who staffs the trial, and counts them on its gedu's card", async () => {
+    it("lets a family booked weeks ahead read who staffs the trial, and leaves them off its gedu's count until their date is next", async () => {
       await seedAssignment(admin, {
         groupId: TRIAL_GROUP_A,
         geduId: TEST_IDS.GEDU,
@@ -858,7 +858,9 @@ describe("trials", () => {
         .eq("product_id", TWO_GROUP_TRIAL);
       expect(staff).toEqual([{ gedu_id: TEST_IDS.GEDU }]);
 
-      expect((await assignmentCard(TRIAL_GROUP_A))?.participant_count).toBe(1);
+      // The card counts the register of the group's next session, and this
+      // booking is three weeks out.
+      expect((await assignmentCard(TRIAL_GROUP_A))?.participant_count).toBe(0);
     });
 
     it("is on a club the seats live now and not an ended one, as it always was", async () => {

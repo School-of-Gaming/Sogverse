@@ -78,7 +78,10 @@ import { INERT_HREF } from "@/lib/constants/routes";
 export interface GeduAssignmentRow extends MyAssignedProductSessionRow {
   /** Display name of the gedu's own group, or `null` when unnamed. */
   groupName: string | null;
-  /** Active participations in the gedu's own group — not the product total. */
+  /**
+   * The register of the session the card's Join names, in the gedu's own group
+   * — not the product total.
+   */
   groupParticipantCount: number;
 }
 
@@ -114,7 +117,7 @@ export interface GeduAssignmentSummary {
   productName: string;
   productType: ProductType;
   groupName: string | null;
-  /** Gamers in the gedu's own group. */
+  /** How many are on the register of the group's next session. */
   groupParticipantCount: number;
   /**
    * The product's last day as a bare `YYYY-MM-DD` calendar date, or `null` on an

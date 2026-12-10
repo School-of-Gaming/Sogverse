@@ -12,6 +12,8 @@
  * with the family's read-only feed and lives in `@/components/session-feed`.
  */
 
+import { VOICE_CONFIG } from "@/lib/constants/voice";
+import { nextRunning, type PlannedSession } from "@/lib/planned-sessions";
 import { isWithheld, type Withheld } from "@/lib/withheld";
 import { hasReport } from "@/components/session-feed";
 import type {
@@ -497,6 +499,30 @@ export function sessionRegister(
     });
   }
   return register;
+}
+
+/**
+ * A group's **headcount**: how many are on the register of its next session —
+ * the one its Join names, in progress or the soonest ahead that is not
+ * cancelled ({@link nextRunning}, closing with the voice window) — or 0 when no
+ * session is ahead.
+ *
+ * One rule for every product, the twin of the count the database hands a gedu's
+ * card and workspace: on a club it is the group now unless somebody joins or
+ * leaves before that session, and on a product selling seats by session it is
+ * the number booked on that date. `plan` carries the group's own cancellations.
+ */
+export function nextSessionRegisterSize(
+  plan: readonly PlannedSession[],
+  placements: readonly SessionFeedPlacement[],
+  now: Date,
+): number {
+  const { next } = nextRunning(
+    plan,
+    now,
+    VOICE_CONFIG.SESSION_WINDOW_AFTER_MINUTES * 60_000,
+  );
+  return next === null ? 0 : sessionRegister(next, placements).length;
 }
 
 /**

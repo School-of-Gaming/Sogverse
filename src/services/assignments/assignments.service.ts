@@ -133,7 +133,10 @@ export interface MyAssignedProductSessionRow {
   lastSessionDate: string | null;
   /** Total number of groups in the product (every `product_groups` row). */
   groupCount: number;
-  /** The seats in every group of the product now, summed. */
+  /**
+   * The register of the session the row's card names, in the row's group: the
+   * group's next session on a standing seat, the dated one otherwise.
+   */
   participantCount: number;
   slots: ScheduleSlots<{
     weekday: number;

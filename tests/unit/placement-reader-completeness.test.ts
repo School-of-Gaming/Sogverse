@@ -36,6 +36,7 @@ const PLACEMENT_HELPERS = [
   "holds_place_in_group",
   "group_placements_during",
   "group_placements_document",
+  "group_session_register_size",
   "session_room_placements",
   "is_placed_in_session_window",
   "is_placed_in_planned_session_window",

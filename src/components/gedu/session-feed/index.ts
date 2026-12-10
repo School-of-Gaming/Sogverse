@@ -59,6 +59,7 @@ export {
   isLiveEntry,
   isPlacedDuringSession,
   isPlannableEntry,
+  nextSessionRegisterSize,
   planDraftFromEditorState,
   planEditorStateFromEntry,
   resolveFeedMembers,

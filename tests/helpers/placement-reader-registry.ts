@@ -12,9 +12,9 @@
  *
  * A call to a placement helper counts as a read: `group_members_now`,
  * `unplaced_seats_now`, `holds_place_in_group`, `group_placements_during`,
- * `group_placements_document`, `session_room_placements`,
- * `is_placed_in_session_window` and `is_placed_in_planned_session_window` are
- * the table read under a rule, and
+ * `group_placements_document`, `group_session_register_size`,
+ * `session_room_placements`, `is_placed_in_session_window` and
+ * `is_placed_in_planned_session_window` are the table read under a rule, and
  * most readers reach placements through them rather than by name.
  *
  * - `now`: in the group now — a placement holding its seat's place
@@ -61,11 +61,11 @@ export const DB_PLACEMENT_READERS: Record<string, PlacementRead> = {
   // --- now -----------------------------------------------------------------
   "function:gedu_teaches_gamer": { kind: "now", why: "a gedu teaches a gamer placed in their group now: an ended placement would keep a gamer who moved in reach" },
   "function:get_admin_dashboard": { kind: "now", why: "the unassigned and per-group figures are about who is placed now" },
-  "function:get_gedu_assigned_product": { kind: "now", why: "member counts and rosters are the seats placed in each group now" },
+  "function:get_gedu_assigned_product": { kind: "now", why: "the roster is the seats placed in the group now; each group's count beside it is its next session's register (group_session_register_size)" },
   "function:get_group_staff_overlay": { kind: "now", why: "the staff overlay covers the group's members now" },
   "function:get_my_planned_sessions": { kind: "now", why: "sessions are planned in the group of the placement holding the seat's place, from booking on a trial: an ended placement would plan a group the gamer left" },
   "function:get_product_groups_with_details": { kind: "now", why: "the groups panel edits who is in each group now and the unassigned inbox" },
-  "function:get_trainee_assigned_product": { kind: "now", why: "member counts and rosters are the seats placed in each group now" },
+  "function:get_trainee_assigned_product": { kind: "now", why: "the roster is the seats placed in the group now; the count beside it is its next session's register (group_session_register_size)" },
   "function:get_trainee_group_feed": { kind: "now", why: "the trainee's roster is the group's members now" },
   "function:get_trainee_group_overlay": { kind: "now", why: "the overlay covers the group's members now" },
   "function:group_members_now": { kind: "now", why: "the one rule for who is in a group now: a placement holding its place, started or still to start, of a seat holding its place" },
@@ -85,11 +85,13 @@ export const DB_PLACEMENT_READERS: Record<string, PlacementRead> = {
   "function:is_placed_in_planned_session_window": { kind: "at-session", why: "the feedback policies' gate: placed during the planned window that opens at the instant a feedback row names (group_placements_during), so a child keeps the feedback of a session they were on whatever became of their seat since" },
   "function:is_placed_in_session_window": { kind: "at-session", why: "the one seat question of a session's room, for the caller: admitted to the window by session_room_placements" },
   "function:is_voice_group_member": { kind: "at-session", why: "voice admits a seat the room of a window open now admits (is_placed_in_session_window): a trial gamer from the lead-in to the window's close, and a gamer someone removed or moved only until that instant" },
-  "function:gedu_assignment_summaries": { kind: "at-session", why: "expected attendance counts each session's register (group_placements_during); the roster count beside it is the members now (group_members_now)" },
+  "function:gedu_assignment_summaries": { kind: "at-session", why: "expected attendance counts each session's register (group_placements_during), and the card's headcount is the register of the session its Join names (group_session_register_size); a creation is owed only by a member still in the group (group_members_now)" },
+  "function:gedu_assigned_products": { kind: "at-session", why: "a card's headcount is the register of the session it names (group_session_register_size): the group's next one, or the date a substitution or an ended assignment is for" },
   "function:get_admin_product_sessions": { kind: "at-session", why: "hands every placement with its bounds (group_placements_document), so each session shows its own register; the roster now would rewrite past sessions" },
   "function:get_gedu_group_feed": { kind: "at-session", why: "hands every placement with its bounds (group_placements_document) so each session card shows its register; the roster beside it is the members now (group_members_now)" },
   "function:group_placements_document": { kind: "at-session", why: "every placement a group has had with its bounds, for the session document to place each register by the overlap rule" },
   "function:group_placements_during": { kind: "at-session", why: "the one register rule: placed in the group at some point during the session" },
+  "function:group_session_register_size": { kind: "at-session", why: "how many are on a session's register (group_placements_during): the staff headcount, which on a session sold by date is its bookings and on a club the group at that session" },
   "function:session_room_placements": { kind: "at-session", why: "who a session's room admits now: placed in the group during its window (group_placements_during), by a placement nobody ended by now or one that ended with its trial session" },
   "function:klaviyo_attendance_marked": { kind: "at-session", why: "an attendance mark is attributed to the seat on the session's register, whatever became of it since" },
   "function:record_attendance": { kind: "at-session", why: "a mark is accepted for a participant on the session's register: one who has moved since still attended" },

@@ -26,8 +26,7 @@
  *   booked ahead already counts — a trial's, written at booking with its
  *   session still to come, is in its family's card and its group from then
  *   (`group_members_now`, `get_my_planned_sessions`), as it is on the product for
- *   who staffs it, its gedu's head count and its Klaviyo profile
- *   (`holds_place_on_product`, `gedu_assigned_products`,
+ *   who staffs it and its Klaviyo profile (`holds_place_on_product`,
  *   `get_klaviyo_parent_snapshots`). A seat whose
  *   period has ended, or not yet begun, read here keeps a family who left in a
  *   roster or a count. Mark: a call to `is_live_seat(` or `is_held_seat(`, or to
@@ -67,7 +66,6 @@ export interface SeatRead {
 export const DB_SEAT_READERS: Record<string, SeatRead> = {
   // --- now -----------------------------------------------------------------
   "function:count_held_seats": { kind: "now", why: "the seat cap is measured against the seats holding their place, asked under the product lock, where a seat another writer started while this one queued must already count" },
-  "function:gedu_assigned_products": { kind: "now", why: "a gedu's card counts the product's members now, a trial booked ahead from booking (is_held_seat): an ended seat would inflate it with families who left" },
   "function:gedu_teaches_gamer": { kind: "now", why: "a gedu teaches a gamer through a seat placed in their group now (group_members_now): an ended seat would keep a gamer who left in reach" },
   "function:get_klaviyo_parent_snapshots": { kind: "now", why: "a profile lists the seats a family holds now, a trial booked ahead from booking (is_held_seat), and the subscriptions not yet ended: an ended seat would keep a family who left on a club's list" },
   "function:get_my_enrollment_subscription_states": { kind: "now", why: "the payment badge and the access-until clamp are about the subscription behind the seat live now; an ended seat's subscription is cancelled and says nothing" },

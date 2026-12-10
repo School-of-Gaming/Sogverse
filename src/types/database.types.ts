@@ -5889,6 +5889,7 @@ export type Database = {
           seat_started_at: string
         }[]
       }
+      group_next_session_date: { Args: { p_group_id: string }; Returns: string }
       group_open_session_windows: {
         Args: { p_at?: string; p_group_id: string }
         Returns: {
@@ -5935,6 +5936,10 @@ export type Database = {
       group_session_is_cancelled: {
         Args: { p_group_id: string; p_session_date: string }
         Returns: boolean
+      }
+      group_session_register_size: {
+        Args: { p_group_id: string; p_session_date: string }
+        Returns: number
       }
       group_session_starts_at: {
         Args: { p_group_id: string; p_session_date: string }
