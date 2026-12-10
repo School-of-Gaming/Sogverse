@@ -1172,37 +1172,50 @@ async function writeCaptioned(png, scale, lines, dest) {
  * Join a before and an after capture side by side under one strip: the
  * caption across the top, then "Before" and "After" over their halves, each
  * with its server. At the captures' own resolution: the width is the two
- * widths, the height the strip plus the taller of the two. No gutter, so the
- * joined picture is the two screens and nothing else; the divider is drawn in
- * the strip only.
+ * widths with a black bar between them, the height the strip plus the taller
+ * of the two. The bar is the owner's ask: two screens of the same dark app
+ * meet edge to edge without a seam, so without it nobody can see where the
+ * before ends and the after starts.
  */
 async function joinPair(beforeFile, afterFile, dest, scale, caption, origins) {
   const [a, b] = await Promise.all([
     sharp(beforeFile).metadata(),
     sharp(afterFile).metadata(),
   ]);
-  const width = a.width + b.width;
+  const gutter = pairGutter(scale);
+  const width = a.width + gutter + b.width;
   const label = (title, origin) =>
     `${span(title, { weight: 700 })}  ${span(origin, { color: COLORS.muted, size: STRIP.detail })}`;
   const strip = await captionStrip(width, scale, [
     [{ x: 0, width, markup: captionLine(caption) }],
     [
       { x: 0, width: a.width, markup: label("Before", origins[0]) },
-      { x: a.width, width: b.width, markup: label("After", origins[1]), rule: true },
+      { x: a.width + gutter, width: b.width, markup: label("After", origins[1]), rule: true },
     ],
   ]);
-  const height = strip.height + Math.max(a.height, b.height);
+  const screens = Math.max(a.height, b.height);
+  const height = strip.height + screens;
   await sharp({
     create: { width, height, channels: 3, background: COLORS.strip },
   })
     .composite([
       { input: strip.png, left: 0, top: 0 },
       { input: beforeFile, left: 0, top: strip.height },
-      { input: afterFile, left: a.width, top: strip.height },
+      {
+        input: { create: { width: gutter, height: screens, channels: 3, background: "#000000" } },
+        left: a.width,
+        top: strip.height,
+      },
+      { input: afterFile, left: a.width + gutter, top: strip.height },
     ])
     .png()
     .toFile(dest);
-  return { width, height, parts: [a, b], strip: strip.height };
+  return { width, height, gutter, parts: [a, b], strip: strip.height };
+}
+
+/** The black bar between a before and an after, 12 CSS px at the capture's scale. */
+function pairGutter(scale) {
+  return Math.round(12 * scale);
 }
 
 // ---------------------------------------------------------------------------
@@ -2299,10 +2312,24 @@ async function selftest(dir) {
       // Two rows: the caption, then the Before and After labels.
       const minStrip = Math.round((2 * STRIP.pad + STRIP.gap + 2 * STRIP.line) * r.scale);
       check(strip >= minStrip, `before/after ${r.viewport}: a ${strip}px strip, expected two rows (≥ ${minStrip}px)`);
+      const { gutter } = r.joined;
       check(
-        joined.width === a.width + b.width && joined.height === strip + Math.max(a.height, b.height),
+        gutter === pairGutter(r.scale) &&
+          joined.width === a.width + gutter + b.width &&
+          joined.height === strip + Math.max(a.height, b.height),
         `before/after ${r.viewport}: ${joined.width}×${joined.height}, expected ` +
-          `${a.width + b.width}×${strip + Math.max(a.height, b.height)}`,
+          `${a.width + pairGutter(r.scale) + b.width}×${strip + Math.max(a.height, b.height)}`,
+      );
+      // The bar between the halves is black from the strip down.
+      // Read raw pixels: `stats()` reports on the whole input, ignoring `extract`.
+      const bar = await sharp(path.join(ba.out, r.file))
+        .extract({ left: a.width, top: strip, width: gutter, height: joined.height - strip })
+        .removeAlpha()
+        .raw()
+        .toBuffer();
+      check(
+        bar.length > 0 && bar.every((v) => v === 0),
+        `before/after ${r.viewport}: the bar between the halves is not solid black`,
       );
       check(r.caption.endsWith("(before / after)"), `before/after caption is "${r.caption}"`);
     }

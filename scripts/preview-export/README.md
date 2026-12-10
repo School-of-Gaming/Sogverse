@@ -203,9 +203,11 @@ back to; a one-off request is a pages file.
 `--before-after <a> <b>` shoots every planned capture on both servers — typically
 `dev`'s server and the branch's — and joins each pair side by side into one PNG,
 under one strip: the caption across the top, then "Before" (`a`) and "After"
-(`b`) over their halves, each with its origin. The joined image is the two
-captures' widths together, and the strip plus the taller of the two high; the
-bare halves are kept in `raw/`. If either side fails, the pair fails, naming
+(`b`) over their halves, each with its origin, and a black bar 12 CSS px wide
+between the two screens, because two screens of the same dark app otherwise
+meet without a visible seam. The joined image is the two captures' widths plus
+the bar, and the strip plus the taller of the two high; the bare halves are
+kept in `raw/`. If either side fails, the pair fails, naming
 which side. It is the one case where two captures share an image.
 
 **Both servers answer to exactly the guard `--base` does**, and each is treated
@@ -347,8 +349,8 @@ second line, that a page answering 404 fails its shot by its status, that every
 delivered PNG is its bare screen's exact pixels under a
 strip of the strip colour at least a line tall, that `index.json` is in
 directory order and `raw/` holds one bare screen per PNG, that composites exist
-only with `--composite`, and that a before/after pair is the two widths plus a
-two-row strip. Then, each in a process of its own, it checks that an entry with
+only with `--composite`, and that a before/after pair is the two widths and a
+solid black bar under a two-row strip. Then, each in a process of its own, it checks that an entry with
 an unknown key, an entry-level `waitFor`, `--only` with an unknown slug and
 `--viewports` with an unknown width are refused in words naming the problem,
 leaving no output folder. It exits non-zero on any failed check. The signed-in
