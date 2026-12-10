@@ -36,13 +36,12 @@ const messages = {
  * and the creator is named and linked, or unknown when the read could not
  * reach them.
  *
- * The reads are stubbed at their hooks and the groups panel at its component:
- * what is under test is the card, never how the panel draws.
+ * The reads are stubbed at their hooks and the two boards at their components:
+ * what is under test is the card, never how a board draws.
  */
 
 const reads = vi.hoisted(() => ({
   product: undefined as unknown,
-  trialSessions: [] as unknown[],
 }));
 
 vi.mock("@/services/products/products.queries", () => ({
@@ -50,15 +49,12 @@ vi.mock("@/services/products/products.queries", () => ({
   usePlannedSessions: () => ({ data: [], isPending: false }),
 }));
 
-vi.mock("@/services/groups/groups.queries", () => ({
-  useSessionSeatCounts: (_productId: string, enabled: boolean) => ({
-    data: enabled ? reads.trialSessions : undefined,
-    isPending: !enabled,
-  }),
-}));
-
 vi.mock("@/components/admin/products/groups/groups-panel", () => ({
   GroupsPanel: () => <div data-testid="groups-panel" />,
+}));
+
+vi.mock("@/components/admin/products/sessions/sessions-panel", () => ({
+  SessionsPanel: () => <div data-testid="sessions-panel" />,
 }));
 
 const NOW = new Date("2026-03-16T12:00:00.000Z");
@@ -216,41 +212,29 @@ describe("the admin product details card", () => {
   });
 
   /**
-   * A trial's cap is per session, so the card counts each session's bookings
-   * where every other product has one product-wide figure.
+   * A product sold a date at a time is run date by date: its board is the
+   * sessions board, which counts each date against the cap, and the card
+   * states the cap as each session's.
    */
-  it("counts a trial's bookings per session, naming the full and the cancelled", () => {
-    const session = (date: string, startsAt: string, bookedCount: number, cancelled = false) => ({
-      session: {
-        date,
-        startsAt: new Date(startsAt),
-        endsAt: new Date(Date.parse(startsAt) + 90 * 60_000),
-        cancelled,
-      },
-      bookedCount,
-    });
-    reads.trialSessions = [
-      session("2026-03-17", "2026-03-17T15:00:00.000Z", 3),
-      session("2026-03-24", "2026-03-24T15:00:00.000Z", 8),
-      session("2026-03-31", "2026-03-31T14:00:00.000Z", 0, true),
-    ];
+  it("gives a trial the sessions board and states its cap per session", () => {
     renderPage({
       ...syntheticConsumerProduct(),
       product_type: "trial",
       billing_mode: "free",
       seat_count: 8,
-      waitlist_enabled: false,
+      waitlist_enabled: true,
       timezone: "Europe/Helsinki",
     });
 
-    expect(valueOf("Seats").textContent).toBe("8 seats per session");
-    const rows = within(valueOf("Upcoming sessions"))
-      .getAllByRole("listitem")
-      .map((row) => row.textContent);
-    expect(rows).toEqual([
-      "Tue 17 Mar, 17:003 of 8 booked",
-      "Tue 24 Mar, 17:008 of 8 booked, full",
-      "Tue 31 Mar, 17:00Cancelled",
-    ]);
+    expect(screen.getByTestId("sessions-panel")).toBeTruthy();
+    expect(screen.queryByTestId("groups-panel")).toBeNull();
+    expect(valueOf("Seats").textContent).toBe("8 seats per session · waitlist on");
+  });
+
+  it("gives every other product the groups board", () => {
+    renderPage(syntheticConsumerProduct());
+
+    expect(screen.getByTestId("groups-panel")).toBeTruthy();
+    expect(screen.queryByTestId("sessions-panel")).toBeNull();
   });
 });

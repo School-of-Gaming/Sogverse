@@ -182,7 +182,7 @@ export function WaitlistCard({
  * fact — and re-pressing would not move the deadline anyway, because a replay
  * deliberately reports the original stamp.
  */
-function SeatOfferControl({
+export function SeatOfferControl({
   deadline,
   onInvite,
 }: {

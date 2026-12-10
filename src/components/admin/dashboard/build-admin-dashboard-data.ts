@@ -198,6 +198,21 @@ function toProductAttention(
     });
   }
 
+  // A product selling seats by session queues per date, soonest first as the
+  // wire lists them; the product-wide pair above is null on one.
+  for (const date of product.dated_waitlist) {
+    issues.push({
+      id: `${product.id}-dated-waitlist-open-seats-${date.session_date}`,
+      kind: "dated-waitlist-open-seats",
+      values: {
+        startsAt: date.starts_at,
+        waiting: date.waitlist_count,
+        open: date.open_seats,
+        offers: date.live_offer_count,
+      },
+    });
+  }
+
   // Its own loop over its own wire array, not a second pass over the one
   // above: the two are disjoint sets from the RPC, and reading them separately
   // is what keeps "who is in the group" a question the query answered rather

@@ -15,10 +15,12 @@
         "groupWithoutGedu": "Group {group} has no Gedu",
         "emptyGroupWithoutGedu": "Empty group {group} has no Gedu",
         "waitlistOpenSeats": "{waiting} waitlisted · {open, plural, one {# seat} other {# seats}} open",
+        "datedWaitlistOpenSeats": "{when}: {waiting} waitlisted · {open, plural, one {# seat} other {# seats}} open",
         "missingGeduFee": "Gedu fee not set",
         "missingMunicipalityFee": "Municipality fee not set",
         "missingInvoiceCustomer": "Invoice customer not set",
-        "waitlistOpenSeatsWithOffers": "{waiting} waitlisted · {open, plural, one {# seat} other {# seats}} open · {offers} awaiting an answer"
+        "waitlistOpenSeatsWithOffers": "{waiting} waitlisted · {open, plural, one {# seat} other {# seats}} open · {offers} awaiting an answer",
+        "datedWaitlistOpenSeatsWithOffers": "{when}: {waiting} waitlisted · {open, plural, one {# seat} other {# seats}} open · {offers} awaiting an answer"
       }
     },
     "gedus": {
@@ -248,7 +250,7 @@
       "overlap": "{first} and {second} overlap. A day can only be in one break.",
       "saveFailed": "The calendar could not be saved. Try again.",
       "saveFailedWithReason": "The calendar could not be saved — {reason}",
-      "trialBookingsOffPlan": "{count, plural, one {# trial booking is} other {# trial bookings are}} on a session these breaks would remove. Cancel {count, plural, one {it} other {them}} first."
+      "trialBookingsOffPlan": "These breaks would take away booked trial dates: {dates}. Cancel those bookings first."
     },
     "impact": {
       "title": "Save these changes?",
@@ -791,7 +793,7 @@
         "municipalityClub": "School of Gaming invoices the municipality directly. Parents register their child for free, up to the seat limit.",
         "camp": "Camps can be free (with or without a seat limit) or paid upfront. A paid camp is charged in full at signup, refundable up to a cutoff.",
         "event": "Events can be free (with or without a seat limit) or paid upfront.",
-        "trial": "Trials are free. A seat limit caps each session, and there is no waitlist."
+        "trial": "Trials are free. The seat limit and the waitlist apply to each session."
       },
       "registration": "Registration timing",
       "registrationDescription": "Pick when parents can start signing up.",
@@ -1014,6 +1016,8 @@
       "pricingUpfront": "Charged once at signup. Same total no matter the duration.",
       "seatHintWaitlist": "When full, new signups go to the waitlist.",
       "seatHintNoWaitlist": "When full, new signups are refused.",
+      "seatHintWaitlistPerSession": "When a session is full, new bookings go to its waitlist.",
+      "seatHintNoWaitlistPerSession": "When a session is full, new bookings are refused.",
       "visibleHint": "Unchecked, the product appears on no public page — but anyone with the direct link can still open it and buy a place. That is what makes it right for unannounced, invite-only or campaign products. It is not a way to stop sign-ups, and it never affects parents and gamers already taking part.",
       "seatLimitHint": "Cap the number of participants, or run with no limit.",
       "startDateBillingAnchor": "The date the club starts, and the date families are first charged. Changing it later does not move the first charge for anyone who has already signed up — correct those subscriptions in Stripe.",
@@ -1046,7 +1050,7 @@
       "municipalityFeeInvalid": "Enter a municipality fee greater than 0, or choose Unknown",
       "registrationOpensDateRequired": "Pick a date when registration should open",
       "createFailed": "Failed to create product",
-      "trialBookingsOffPlan": "{count, plural, one {# trial booking is} other {# trial bookings are}} on a session this change would move or remove. Cancel {count, plural, one {it} other {them}} first."
+      "trialBookingsOffPlan": "This change would take away booked trial dates: {dates}. Cancel those bookings first."
     },
     "actions": {
       "cancel": "Cancel",
@@ -1430,6 +1434,32 @@
         }
       }
     },
+    "sessionsPanel": {
+      "title": "Sessions",
+      "subtitle": "Bookings and waitlists, date by date.",
+      "addParticipant": "Add participant",
+      "noBookings": "No bookings yet.",
+      "menu": {
+        "cancelBooking": "Cancel booking",
+        "removeEntry": "Remove from waitlist"
+      },
+      "cancelBooking": {
+        "title": "Cancel {name}’s booking?",
+        "description": "{name} will no longer be booked for {when}.",
+        "confirm": "Cancel booking",
+        "keep": "Keep booking"
+      },
+      "removeEntry": {
+        "title": "Remove {name} from the waitlist?",
+        "description": "{name} loses their place in line for {when}.",
+        "confirm": "Remove"
+      },
+      "refused": {
+        "moveTitle": "{name} can’t move to that date",
+        "promoteTitle": "{name} can’t be booked on this date",
+        "acknowledge": "OK"
+      }
+    },
     "board": {
       "menu": {
         "label": "Actions for {name}",
@@ -1527,14 +1557,13 @@
       "recordKept": "The notes, photos and attendance already recorded for this session are kept. Families will not see them while it is cancelled, and they come back if the session is restored.",
       "recordKeptEmailed": "The notes, photos and attendance already recorded for this session are kept. Families will not see them while it is cancelled, and they come back if the session is restored. The report has already been emailed to families, and that email cannot be recalled.",
       "cancelFailed": "That could not be saved. Try again.",
-      "trialBookingsOffPlan": "This trial session has {count, plural, one {# booking} other {# bookings}}. Cancel {count, plural, one {it} other {them}} first.",
+      "trialBookingsOffPlan": "This session has trial bookings. Cancel them first.",
       "restoreTitle": "Restore this session?",
       "restoreBody": "{date}. Families and Gedus will see this session as scheduled again, and it can be recorded as usual. Nobody is notified.",
       "restoreConfirm": "Restore the session",
       "restoreFailed": "The session could not be restored. Try again."
     },
     "trialSessions": {
-      "title": "Upcoming sessions",
       "seatsPerSession": "{count} seats per session",
       "when": "{date}, {time}",
       "booked": "{booked} of {capacity} booked",

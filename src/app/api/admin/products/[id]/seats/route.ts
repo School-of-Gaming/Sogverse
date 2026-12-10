@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { defineRoute } from "@/lib/api/define-route";
 import { ApiError } from "@/lib/api/api-error";
+import { datedSeatRefusal } from "@/lib/products/dated-seat-refusal";
 import {
   adminEnrollParticipantBody,
   adminEnrollParticipantRpcResult,
@@ -139,25 +140,10 @@ function compEnrollRefusal(message: string): string {
   if (message.includes("subscription-billed consumer clubs")) {
     return "A subscription-billed club cannot be comp-enrolled — its seat needs a Stripe subscription this cannot create.";
   }
-  // A trial's session: the picker offers only planned sessions still ahead and
-  // not cancelled, so these are the races between opening it and pressing Add.
-  if (message.includes("names the session it is for")) {
-    return "Choose the session this gamer is coming to.";
-  }
-  if (message.includes("has already started")) {
-    return "That session has already started — choose a later one.";
-  }
-  if (message.includes("is cancelled")) {
-    return "That session is cancelled — choose another.";
-  }
-  if (message.includes("has no session planned")) {
-    return "There is no session on that date — choose another.";
-  }
-  if (message.includes("has already attended")) {
-    return "This gamer has already been to a session of this trial.";
-  }
-  if (message.includes("with no attendance mark yet")) {
-    return "This gamer's last session of this trial isn't marked yet. Mark their attendance first.";
-  }
+  // A date's own gates: the picker offers only planned sessions not yet ended
+  // and not cancelled, so these are the races between opening it and pressing
+  // Add, and the gamer's own trial history.
+  const dated = datedSeatRefusal(message);
+  if (dated !== null) return dated;
   return "This participant cannot be enrolled on this product.";
 }

@@ -321,6 +321,26 @@ describe("PATCH /api/admin/products/[id]/waitlist/[waitlistEntryId] and …/seat
     expect(mockRpc).not.toHaveBeenCalled();
   });
 
+  it("says which of a date's gates refused promoting its entry", async () => {
+    // A date's entry is promoted into its date, through the gates an admin's
+    // booking of it passes; the raw refusal names ids, so it is translated.
+    mockAuthenticatedAdmin();
+    mockRpc.mockResolvedValue({
+      data: null,
+      error: {
+        code: "23514",
+        message: `participant ${GAMER_ID} has already attended trial ${PRODUCT_ID}`,
+      },
+    });
+
+    const response = await PATCH_ENTRY(patchRequest(promote), { params });
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({
+      error: "This gamer has already been to a session of this trial.",
+    });
+  });
+
   // -- IDOR guard --
 
   it("returns 404 when the waitlist entry belongs to a different product", async () => {
@@ -397,7 +417,7 @@ describe("PATCH /api/admin/products/[id]/waitlist/[waitlistEntryId] and …/seat
     spy.mockRestore();
   });
 
-  it("refuses demoting a trial seat, which has no waitlist", async () => {
+  it("refuses demoting a seat booked for one date", async () => {
     mockAuthenticatedAdmin();
     mockRpc.mockResolvedValue({
       data: null,
@@ -407,7 +427,9 @@ describe("PATCH /api/admin/products/[id]/waitlist/[waitlistEntryId] and …/seat
     const response = await PATCH_SEAT(patchRequest(demote), { params: seatParams });
 
     expect(response.status).toBe(400);
-    expect((await response.json()).error).toContain("A trial has no waitlist");
+    expect((await response.json()).error).toBe(
+      "A trial's booked session is cancelled, not demoted — remove the gamer or move them to another date.",
+    );
   });
 
   // -- Happy paths --

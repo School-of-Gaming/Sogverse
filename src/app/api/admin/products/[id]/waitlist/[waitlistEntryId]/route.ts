@@ -2,6 +2,7 @@ import { NextResponse, after } from "next/server";
 import { z } from "zod";
 import { defineRoute } from "@/lib/api/define-route";
 import { ApiError } from "@/lib/api/api-error";
+import { datedSeatRefusal } from "@/lib/products/dated-seat-refusal";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
   adminRemoveWaitlistEntryRpcResult,
@@ -173,7 +174,16 @@ export const PATCH = defineRoute({
         p_waitlist_entry_id: waitlistEntryId,
         p_group_id: body.groupId ?? undefined,
       });
-      if (error) throw error;
+      if (error) {
+        // A date's entry is promoted into its date, through the gates of an
+        // admin's booking of it; their refusals say which one said no.
+        const dated =
+          error.code === "23514" ? datedSeatRefusal(error.message) : null;
+        if (dated !== null) {
+          return NextResponse.json({ error: dated }, { status: 400 });
+        }
+        throw error;
+      }
       promoteFromWaitlistRpcResult.parse(data);
     }
 

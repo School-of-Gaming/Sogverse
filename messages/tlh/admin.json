@@ -15,10 +15,12 @@
         "groupWithoutGedu": "ghom {group} Gedu ghajbe’",
         "emptyGroupWithoutGedu": "ghom chIm {group} Gedu ghajbe’",
         "waitlistOpenSeats": "{waiting} loStaH · {open, plural, one {# quS} other {# quSmey}} poSmoH",
+        "datedWaitlistOpenSeats": "{when}: {waiting} loStaH · {open, plural, one {# quS} other {# quSmey}} poSmoH",
         "missingGeduFee": "Gedu Huch Hutlh",
         "missingMunicipalityFee": "veng Huch Hutlh",
         "missingInvoiceCustomer": "DIlwI’ Hutlh",
-        "waitlistOpenSeatsWithOffers": "{waiting} loStaH · {open, plural, one {# quS} other {# quSmey}} poSmoH · {offers} jang loStaH"
+        "waitlistOpenSeatsWithOffers": "{waiting} loStaH · {open, plural, one {# quS} other {# quSmey}} poSmoH · {offers} jang loStaH",
+        "datedWaitlistOpenSeatsWithOffers": "{when}: {waiting} loStaH · {open, plural, one {# quS} other {# quSmey}} poSmoH · {offers} jang loStaH"
       }
     },
     "gedus": {
@@ -248,7 +250,7 @@
       "overlap": "{first} and {second} clash. One day, one rest.",
       "saveFailed": "Hovtay' pollaHbe'. yInIDqa'!",
       "saveFailedWithReason": "Hovtay' pollaHbe' — {reason}",
-      "trialBookingsOffPlan": "{count, plural, one {# waHghach chaw'} other {# waHghach chaw'mey}} Qaw' leSpoHmeyvam. wa'DIch {count, plural, one {'oH} other {chaH}} yIQIl."
+      "trialBookingsOffPlan": "waHghach jajmey ngaSlu’pu’bogh Qaw’ mInDu’vam: {dates}. wa’DIch ngaSmeyvetlh yIQIl."
     },
     "impact": {
       "title": "choHmeyvam DapolneS'a'?",
@@ -791,7 +793,7 @@
         "municipalityClub": "School of Gaming veng nIDqu’. vavmey puqpu’chaj loSlu’ Huch pagh, pa’ mI’ Sub.",
         "camp": "pa’ Qugh Huch pagh (pa’ mI’ Sub qoj pagh) qoj Huch nob ’oHlaH. Huch nob pa’ QughvaD Hoch Huch nob qaS ghItlh, ’ej cheghlaH Huch poH ngu’lu’ pagh.",
         "event": "Qu’mey Huch pagh (pa’ mI’ Sub qoj pagh) qoj Huch nob ’oHlaH.",
-        "trial": "waHghach Huch pagh. Hoch qaSDaq pa’ mI’ Sub, tetlh pagh."
+        "trial": "waHghach Huch pagh. Hoch qaSDaq pa’ mI’ ’ej loSwI’ tetlh Sub."
       },
       "registration": "ghItlh poH",
       "registrationDescription": "ghItlh tagh poH yIwIv.",
@@ -1014,6 +1016,8 @@
       "pricingUpfront": "ghItlh wa’ Huch lo’. poH nab Sov pagh, Huch rapchu’.",
       "seatHintWaitlist": "tebDI’, ghItlh chu’mey tetlh teb Daq jaH.",
       "seatHintNoWaitlist": "tebDI’, ghItlh chu’mey lajQo’lu’.",
+      "seatHintWaitlistPerSession": "qaS tebDI’, ngaSmey chu’ loSwI’ tetlhDaq jaH.",
+      "seatHintNoWaitlistPerSession": "qaS tebDI’, ngaSmey chu’ lajQo’lu’.",
       "visibleHint": "yIchu’Ha’chugh, pagh tetlhDaq Doch tu’lu’ — ’ach He nIH ghajbogh nuv Doch legh ’ej pa’ je’laH. vaj ’angbe’lu’bogh Doch, ri’bogh Doch, ghap tlhIngan may’ Doch DaSuqmeH QaQ. ghItlh chu’ DamevmeH mIw ghaHbe’, ’ej ghoStaHbogh vavpu’ QujwI’pu’ je luQaHbe’.",
       "seatLimitHint": "pa’ mI’ yIgheS pagh Sub Hutlh yIqaw.",
       "startDateBillingAnchor": "tagh ghom jaj ’ej DIl qorDu’ jaj. jaj Da’choHchugh, DIlpu’bogh qorDu’vaD pagh choH — Stripe Daq yIchoH!",
@@ -1046,7 +1050,7 @@
       "municipalityFeeInvalid": "veng Huch (0 law’) yIqon, pagh «Sovbe’» yIwIv",
       "registrationOpensDateRequired": "ghItlh tagh jaj yIwIv",
       "createFailed": "De’ chu’ Qap pagh",
-      "trialBookingsOffPlan": "{count, plural, one {# waHghach chaw'} other {# waHghach chaw'mey}} Qaw'lu'. wa'DIch {count, plural, one {'oH} other {chaH}} yIQIl."
+      "trialBookingsOffPlan": "waHghach jajmey ngaSlu’pu’bogh Qaw’ choHvam: {dates}. wa’DIch ngaSmeyvetlh yIQIl."
     },
     "actions": {
       "cancel": "pegh",
@@ -1430,6 +1434,32 @@
         }
       }
     },
+    "sessionsPanel": {
+      "title": "qaSmey",
+      "subtitle": "jaj qaSDI’ jaj: ngaSmey ’ej loSwI’pu’.",
+      "addParticipant": "ghom yIchel",
+      "noBookings": "ngaS pagh.",
+      "menu": {
+        "cancelBooking": "ngaS yIQIl",
+        "removeEntry": "loSwI’ tetlhvo’ yIteq"
+      },
+      "cancelBooking": {
+        "title": "{name} ngaS DaQIl’a’?",
+        "description": "{when} ngaSbe’choH {name}.",
+        "confirm": "ngaS yIQIl",
+        "keep": "ngaS yIpol"
+      },
+      "removeEntry": {
+        "title": "loSwI’ tetlhvo’ {name} yIteq’a’?",
+        "description": "{when} loSmeH Daq chaghchoH {name}.",
+        "confirm": "yIteq"
+      },
+      "refused": {
+        "moveTitle": "jajvetlhDaq {name} vIHmoHlaHbe’lu’",
+        "promoteTitle": "jajvamDaq {name} ngaSlaHbe’lu’",
+        "acknowledge": "luq"
+      }
+    },
     "board": {
       "menu": {
         "label": "{name} ta’mey",
@@ -1527,14 +1557,13 @@
       "recordKept": "may’vam qonmey, mIlloghmey, pawlu’ghach je polmoHlu’. qIllu’taHvIS may’, bIH leghbe’ qorDu’pu’. may’ chu’qa’lu’chugh, chegh.",
       "recordKeptEmailed": "may’vam qonmey, mIlloghmey, pawlu’ghach je polmoHlu’. qIllu’taHvIS may’, bIH leghbe’ qorDu’pu’. may’ chu’qa’lu’chugh, chegh. qorDu’pu’vaD ja’ ngeHlu’pu’, ’ej QIn lI’ qa’laHbe’lu’.",
       "cancelFailed": "polmoHlu’laHbe’. yInID je.",
-      "trialBookingsOffPlan": "{count, plural, one {# chaw'} other {# chaw'mey}} ghaj waHghach poHvam. wa'DIch {count, plural, one {'oH} other {chaH}} yIQIl.",
+      "trialBookingsOffPlan": "waHghach ngaSmey ghaj qaSvam. wa’DIch yIQIl.",
       "restoreTitle": "may’vam Dachu’qa’’a’?",
       "restoreBody": "{date}. may’vam nab legh qorDu’pu’ Gedupu’ je, ’ej motlh qonlu’laH. vay’ ghelbe’lu’.",
       "restoreConfirm": "may’ yIchu’qa’",
       "restoreFailed": "may’ chu’qa’lu’laHbe’. yInID je."
     },
     "trialSessions": {
-      "title": "ghom pIjmey",
       "seatsPerSession": "{count} pa’ ghomvaD",
       "when": "{date}, {time}",
       "booked": "{booked}/{capacity} ngaS",

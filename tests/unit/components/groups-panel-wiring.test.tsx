@@ -233,7 +233,6 @@ vi.mock("@/services/groups/groups.queries", () => {
       data: snapshotOverride ?? snapshot,
       isLoading: false,
     }),
-    useSessionSeatCounts: () => ({ data: undefined }),
     useGroupPending: () => ({
       moves: new Set<string>(),
       removes: new Set<string>(),
@@ -333,7 +332,6 @@ function renderPanel(
         // picker alone (stubbed above), never by the drag rules under test.
         audience="gamers"
         seatCount={null}
-        productTimeZone="Europe/Helsinki"
         waitlistEnabled
         voiceAvailable={false}
         voiceRoom={{ mode: "sogverse" }}

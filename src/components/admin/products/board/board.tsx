@@ -14,7 +14,9 @@ import {
 import type { LucideIcon } from "lucide-react";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { BoardCard } from "./board-card";
+import { innermostCollision } from "./board-collision";
 import {
+  dropRefused,
   readCardDragData,
   type BoardCardData,
   type BoardDroppedCard,
@@ -86,6 +88,10 @@ export function Board<TDrop>({
   const handleDragEnd = (event: DragEndEvent) => {
     const { over, active } = event;
     if (!over) return;
+    // A zone that refuses is still the zone the card was let go over, and the
+    // drop ends there: handing it to the lane around it would perform the
+    // lane's action for a card aimed somewhere else.
+    if (dropRefused(over.data.current)) return;
     const card = readCardDragData(active.data.current);
     const drop = readDrop(over.data.current);
     if (!card || drop === null) return;
@@ -113,7 +119,11 @@ export function Board<TDrop>({
 
   return (
     <div className="@container space-y-3">
-      <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
+      <DndContext
+        sensors={sensors}
+        collisionDetection={innermostCollision}
+        onDragEnd={handleDragEnd}
+      >
       <BoardMenuContext.Provider value={menu}>
         {/* One arrangement at every width: the title on a row of its own, and
             under it a row holding the summary on the left and the actions

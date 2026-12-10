@@ -18,7 +18,7 @@ import { StatusLine } from "@/components/ui/alert";
 import { Textarea } from "@/components/ui/textarea";
 import { CardMenu, type CardMenuItem } from "@/components/ui/card-menu";
 import { formatDateOnly } from "@/lib/date-format";
-import { trialBookingsOffPlanCount } from "@/services/products/trial-bookings-off-plan";
+import { trialBookingsOffPlanDates } from "@/services/products/trial-bookings-off-plan";
 import {
   SessionStaffingEditor,
   type SessionStaffingEditorProps,
@@ -206,11 +206,11 @@ function CancelSessionDialog({
       onClose,
       (failure: unknown) => {
         setCommitting(false);
-        const stranded = trialBookingsOffPlanCount(failure);
+        // The one date it can name is the session's own, already on screen.
         setError(
-          stranded === null
+          trialBookingsOffPlanDates(failure) === null
             ? t("cancelFailed")
-            : t("trialBookingsOffPlan", { count: stranded }),
+            : t("trialBookingsOffPlan"),
         );
       },
     );

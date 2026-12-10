@@ -15,6 +15,7 @@ import {
   sessionSeatCounts,
   type ApplyGroupChangesResult,
   type GroupChangeSet,
+  type MoveDatedSeatBody,
   type ProductSessionsBoard,
   type SessionSeatCount,
 } from "./groups.contracts";
@@ -412,6 +413,38 @@ export class GroupsService {
         await readErrorMessage(
           response,
           `Failed to remove gamer (${response.status})`,
+        ),
+      );
+    }
+  }
+
+  /**
+   * Moves a booking on a product selling seats by session to another of its
+   * dates: the seat's date route calls admin_move_dated_seat, which ends the
+   * old date's seat and starts one on the new date in the same enrollment,
+   * placed where the old one was. No seat cap and no booking horizon: an admin
+   * overrides both. On success the caller should invalidate
+   * groupsKeys.byProduct(productId), under which the sessions board sits.
+   */
+  async moveDatedSeat(
+    productId: string,
+    seatId: string,
+    sessionDate: string,
+  ): Promise<void> {
+    const body: MoveDatedSeatBody = { sessionDate };
+    const response = await fetch(
+      `/api/admin/products/${productId}/seats/${seatId}/date`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      },
+    );
+    if (!response.ok) {
+      throw new Error(
+        await readErrorMessage(
+          response,
+          `Failed to move the booking (${response.status})`,
         ),
       );
     }

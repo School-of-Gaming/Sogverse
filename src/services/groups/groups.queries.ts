@@ -722,6 +722,35 @@ export function useAdminRemoveWaitlistEntry(productId: string) {
 }
 
 /**
+ * Move a booking on a product selling seats by session to another of its
+ * dates — the sessions board's drag of a booked card onto another date.
+ *
+ * **No optimistic patch.** The move ends one seat and starts another, so the
+ * card on the new date is a different seat with an id only the server knows;
+ * an invented one would be swapped out under the admin's eye on the refetch.
+ * It takes the destructive shape instead: the card greys where it is (the
+ * pending registry's `moves`, under the same `move` key as a group move) and
+ * the invalidation is awaited inside the mutation, so it stays grey until the
+ * board with the card on its new date has landed. The promise rejects with the
+ * route's sentence on a refusal, for the board to say why nothing moved.
+ */
+export function useMoveDatedSeat(productId: string) {
+  const queryClient = useQueryClient();
+  const service = new GroupsService(getClient());
+  const key = groupsKeys.byProduct(productId);
+
+  return useMutation({
+    mutationKey: [...groupMutationBase(productId), "move"],
+    ...destructiveSettle(
+      queryClient,
+      key,
+      ({ seatId, sessionDate }: { seatId: string; sessionDate: string }) =>
+        service.moveDatedSeat(productId, seatId, sessionDate),
+    ),
+  });
+}
+
+/**
  * Promote a waitlist entry to a seat in a group or the unassigned inbox. Uses
  * the same optimistic-then-settle shape as useMoveSeat — the chip lands in its
  * destination immediately (append-to-end, matching the server's order) so

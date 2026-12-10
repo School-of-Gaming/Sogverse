@@ -478,9 +478,7 @@ function buildSharedFields(
   // this line reach it: unticking the box and choosing Unlimited are one wire
   // shape by the time the RPC sees them.
   const seat = state.uncapped ? null : Number(state.seatCount);
-  // A type with no waitlist (a trial) sends false whatever the flag holds.
-  const waitlist =
-    state.uncapped || !config.offersWaitlist ? false : state.waitlistEnabled;
+  const waitlist = state.uncapped ? false : state.waitlistEnabled;
 
   let finalSlots = state.scheduleSlots;
   if (config.scheduleShape === "single_date" && state.startDate) {

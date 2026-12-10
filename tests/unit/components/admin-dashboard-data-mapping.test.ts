@@ -1104,6 +1104,52 @@ describe("the attention queue", () => {
     ]);
   });
 
+  it("gives each date of a product sold a date at a time its own waitlist line", () => {
+    // A trial's cap and line are per date, so its pressure arrives per date
+    // with the product-wide pair null — and a trial whose only problem it is
+    // must still carry a line, or its card in the queue would say nothing.
+    const data = build(
+      snapshot({
+        attention_products: [
+          attentionProduct({
+            id: "trial",
+            product_type: "trial",
+            waitlist: null,
+            dated_waitlist: [
+              {
+                session_date: "2026-11-02",
+                starts_at: "2026-11-02T14:00:00+00:00",
+                waitlist_count: 3,
+                open_seats: 1,
+                live_offer_count: 0,
+              },
+              {
+                session_date: "2026-11-09",
+                starts_at: "2026-11-09T14:00:00+00:00",
+                waitlist_count: 2,
+                open_seats: 2,
+                live_offer_count: 1,
+              },
+            ],
+          }),
+        ],
+      }),
+    );
+
+    expect(data.products[0].issues).toEqual([
+      {
+        id: "trial-dated-waitlist-open-seats-2026-11-02",
+        kind: "dated-waitlist-open-seats",
+        values: { startsAt: "2026-11-02T14:00:00+00:00", waiting: 3, open: 1, offers: 0 },
+      },
+      {
+        id: "trial-dated-waitlist-open-seats-2026-11-09",
+        kind: "dated-waitlist-open-seats",
+        values: { startsAt: "2026-11-09T14:00:00+00:00", waiting: 2, open: 2, offers: 1 },
+      },
+    ]);
+  });
+
   it("prefers the viewer's locale for a product's name, falling back to English", () => {
     const data = build(
       snapshot({

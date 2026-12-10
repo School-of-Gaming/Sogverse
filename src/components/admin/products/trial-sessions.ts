@@ -1,7 +1,8 @@
 "use client";
 
 import { useLocale, useTranslations } from "next-intl";
-import { formatDate, formatTime } from "@/lib/date-format";
+import { formattingLocale } from "@/lib/constants/locales";
+import { formatDate, formatDateOnly, formatTime } from "@/lib/date-format";
 import { zoneAbbrev } from "@/lib/products/format-product-schedule";
 import type { PlannedSession } from "@/lib/planned-sessions";
 import { useTimezone } from "@/providers";
@@ -22,7 +23,7 @@ function trialSessionIsFull(
  * The words the admin surfaces say a trial session with: when it starts, in
  * the viewer's zone (named when it is not the product's), and how many are
  * booked on it against the product's per-session cap. One source for the
- * product page's list and the enrol picker's options, so the two read alike.
+ * sessions board's lanes and the enrol picker's options, so the two read alike.
  */
 export function useTrialSessionWords(
   productTimeZone: string,
@@ -33,7 +34,7 @@ export function useTrialSessionWords(
   const timeZone = useTimezone();
 
   return {
-    when: (session: PlannedSession) => {
+    when: (session: Pick<PlannedSession, "startsAt">) => {
       const date = formatDate(session.startsAt, locale, {
         weekday: "short",
         day: "numeric",
@@ -56,4 +57,22 @@ export function useTrialSessionWords(
             capacity: seatCount,
           }),
   };
+}
+
+/**
+ * Booked dates as a refusal names them — "12 Jan, 19 Jan and 26 Jan" — in the
+ * reader's locale. Each is a product-local calendar date with no time of day,
+ * so it is formatted as a zoneless date, never moved into the viewer's zone.
+ */
+export function useBookedDatesList(): (dates: readonly string[]) => string {
+  const locale = useLocale();
+  return (dates) =>
+    new Intl.ListFormat(formattingLocale(locale), {
+      type: "conjunction",
+      style: "long",
+    }).format(
+      dates.map((date) =>
+        formatDateOnly(date, locale, { day: "numeric", month: "short" }),
+      ),
+    );
 }

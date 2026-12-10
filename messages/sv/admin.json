@@ -15,10 +15,12 @@
         "groupWithoutGedu": "Gruppen {group} har ingen Gedu",
         "emptyGroupWithoutGedu": "Den tomma gruppen {group} har ingen Gedu",
         "waitlistOpenSeats": "{waiting} i kö · {open, plural, one {# plats} other {# platser}} lediga",
+        "datedWaitlistOpenSeats": "{when}: {waiting} i kö · {open, plural, one {# plats} other {# platser}} lediga",
         "missingGeduFee": "Gedu-arvode saknas",
         "missingMunicipalityFee": "Kommunavgift saknas",
         "missingInvoiceCustomer": "Faktureringskund saknas",
-        "waitlistOpenSeatsWithOffers": "{waiting} i kö · {open, plural, one {# plats} other {# platser}} lediga · {offers} väntar på svar"
+        "waitlistOpenSeatsWithOffers": "{waiting} i kö · {open, plural, one {# plats} other {# platser}} lediga · {offers} väntar på svar",
+        "datedWaitlistOpenSeatsWithOffers": "{when}: {waiting} i kö · {open, plural, one {# plats} other {# platser}} lediga · {offers} väntar på svar"
       }
     },
     "gedus": {
@@ -248,7 +250,7 @@
       "overlap": "{first} och {second} överlappar. En dag kan bara höra till ett uppehåll.",
       "saveFailed": "Kalendern kunde inte sparas. Försök igen.",
       "saveFailedWithReason": "Kalendern kunde inte sparas – {reason}",
-      "trialBookingsOffPlan": "{count, plural, one {# provbokning gäller} other {# provbokningar gäller}} ett pass som de här loven skulle ta bort. Avboka {count, plural, one {den} other {dem}} först."
+      "trialBookingsOffPlan": "Loven skulle ta bort bokade provdatum: {dates}. Avboka de bokningarna först."
     },
     "impact": {
       "title": "Spara ändringarna?",
@@ -791,7 +793,7 @@
         "municipalityClub": "School of Gaming fakturerar kommunen direkt. Föräldrar anmäler sitt barn gratis upp till platsgränsen.",
         "camp": "Läger kan vara gratis (med eller utan platsgräns) eller förbetalda. Ett betalt läger betalas i sin helhet vid anmälan och återbetalas fram till en gräns.",
         "event": "Evenemang kan vara gratis (med eller utan platsgräns) eller förbetalda.",
-        "trial": "Provpass är gratis. Platsgränsen gäller varje pass för sig, och det finns ingen kö."
+        "trial": "Provpass är gratis. Platsgränsen och väntelistan gäller varje pass för sig."
       },
       "registration": "Registreringstid",
       "registrationDescription": "Välj när föräldrar kan börja anmäla sig.",
@@ -1014,6 +1016,8 @@
       "pricingUpfront": "Debiteras en gång vid anmälan. Samma totalbelopp oavsett längd.",
       "seatHintWaitlist": "När fullt går nya anmälningar till väntelistan.",
       "seatHintNoWaitlist": "När fullt nekas nya anmälningar.",
+      "seatHintWaitlistPerSession": "När ett pass är fullt går nya bokningar till dess väntelista.",
+      "seatHintNoWaitlistPerSession": "När ett pass är fullt nekas nya bokningar.",
       "visibleHint": "Utan bocken visas produkten inte på någon publik sida, men den som har direktlänken kan ändå öppna den och köpa en plats. Det är just det som gör den lämplig för oannonserade produkter, inbjudningar och kampanjer. Det är inget sätt att stoppa anmälningar, och det påverkar aldrig föräldrar och gamers som redan deltar.",
       "seatLimitHint": "Begränsa antalet deltagare eller kör utan gräns.",
       "startDateBillingAnchor": "Datumet då klubben börjar, och då familjerna debiteras första gången. Att ändra det i efterhand flyttar inte första betalningen för dem som redan har anmält sig — rätta de prenumerationerna i Stripe.",
@@ -1046,7 +1050,7 @@
       "municipalityFeeInvalid": "Ange en kommunavgift större än 0, eller välj Okänt",
       "registrationOpensDateRequired": "Välj ett datum då anmälan ska öppnas",
       "createFailed": "Det gick inte att skapa produkten",
-      "trialBookingsOffPlan": "{count, plural, one {# provbokning gäller} other {# provbokningar gäller}} ett pass som ändringen skulle flytta eller ta bort. Avboka {count, plural, one {den} other {dem}} först."
+      "trialBookingsOffPlan": "Ändringen skulle ta bort bokade provdatum: {dates}. Avboka de bokningarna först."
     },
     "actions": {
       "cancel": "Avbryt",
@@ -1430,6 +1434,32 @@
         }
       }
     },
+    "sessionsPanel": {
+      "title": "Tillfällen",
+      "subtitle": "Bokningar och väntelistor, datum för datum.",
+      "addParticipant": "Lägg till deltagare",
+      "noBookings": "Inga bokningar än.",
+      "menu": {
+        "cancelBooking": "Avboka",
+        "removeEntry": "Ta bort från väntelistan"
+      },
+      "cancelBooking": {
+        "title": "Avboka {name}?",
+        "description": "{name} är inte längre bokad till {when}.",
+        "confirm": "Avboka",
+        "keep": "Behåll bokningen"
+      },
+      "removeEntry": {
+        "title": "Ta bort {name} från väntelistan?",
+        "description": "{name} förlorar sin plats i kön till {when}.",
+        "confirm": "Ta bort"
+      },
+      "refused": {
+        "moveTitle": "{name} kan inte flyttas till det datumet",
+        "promoteTitle": "{name} kan inte bokas det här datumet",
+        "acknowledge": "OK"
+      }
+    },
     "board": {
       "menu": {
         "label": "Åtgärder för {name}",
@@ -1527,14 +1557,13 @@
       "recordKept": "Anteckningar, foton och närvaro som redan registrerats för tillfället sparas. Familjerna ser dem inte medan tillfället är inställt, och de kommer tillbaka om tillfället återställs.",
       "recordKeptEmailed": "Anteckningar, foton och närvaro som redan registrerats för tillfället sparas. Familjerna ser dem inte medan tillfället är inställt, och de kommer tillbaka om tillfället återställs. Rapporten har redan mejlats till familjerna, och det mejlet kan inte återkallas.",
       "cancelFailed": "Det gick inte att spara. Försök igen.",
-      "trialBookingsOffPlan": "Det här provpasset har {count, plural, one {# bokning} other {# bokningar}}. Avboka {count, plural, one {den} other {dem}} först.",
+      "trialBookingsOffPlan": "Det här passet har provbokningar. Avboka dem först.",
       "restoreTitle": "Återställa det här tillfället?",
       "restoreBody": "{date}. Familjer och Geduer ser tillfället som schemalagt igen, och det kan registreras som vanligt. Ingen meddelas.",
       "restoreConfirm": "Återställ tillfället",
       "restoreFailed": "Tillfället kunde inte återställas. Försök igen."
     },
     "trialSessions": {
-      "title": "Kommande tillfällen",
       "seatsPerSession": "{count} platser per tillfälle",
       "when": "{date} kl. {time}",
       "booked": "{booked} av {capacity} bokade",

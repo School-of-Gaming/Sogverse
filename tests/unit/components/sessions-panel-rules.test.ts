@@ -1,0 +1,183 @@
+import { describe, it, expect } from "vitest";
+import {
+  bookedDrop,
+  bookedParticipantIds,
+  readSessionDrop,
+  resolveSessionDrop,
+  sessionCardSubjects,
+  sessionSeatCountsOf,
+  waitlistDrop,
+  type SessionCardSubject,
+} from "@/components/admin/products/sessions/sessions-rules";
+import type { ProductSessionsBoard } from "@/services/groups/groups.contracts";
+
+/**
+ * The sessions board's rules: what a card let go over a date's bookings or its
+ * waitlist does. A booking moves between dates; a place in line is booked onto
+ * its own date only; a waitlist takes nothing.
+ */
+
+const MON = "2027-01-11";
+const NEXT_MON = "2027-01-18";
+
+const seat: SessionCardSubject = { kind: "seat", seatId: "s1", sessionDate: MON };
+const entry: SessionCardSubject = {
+  kind: "entry",
+  waitlistEntryId: "w1",
+  sessionDate: MON,
+};
+
+describe("readSessionDrop", () => {
+  it("reads back what a date's zones register", () => {
+    expect(readSessionDrop(bookedDrop(MON))).toEqual({ sessionDate: MON, area: "booked" });
+    expect(readSessionDrop({ ...waitlistDrop(MON), refuses: true })).toEqual({
+      sessionDate: MON,
+      area: "waitlist",
+    });
+  });
+
+  it("rejects anything else", () => {
+    expect(readSessionDrop(null)).toBeNull();
+    expect(readSessionDrop({ toGroupId: null })).toBeNull();
+    expect(readSessionDrop({ sessionDate: MON, area: "inbox" })).toBeNull();
+    expect(readSessionDrop({ sessionDate: 7, area: "booked" })).toBeNull();
+  });
+});
+
+describe("resolveSessionDrop", () => {
+  it("moves a booking dropped on another date's bookings", () => {
+    expect(resolveSessionDrop(bookedDrop(NEXT_MON), seat)).toEqual({
+      kind: "move",
+      seatId: "s1",
+      toSessionDate: NEXT_MON,
+    });
+  });
+
+  it("does nothing with a booking let go on its own date", () => {
+    expect(resolveSessionDrop(bookedDrop(MON), seat)).toEqual({ kind: "none" });
+  });
+
+  it("never sends a booking back to wait", () => {
+    expect(resolveSessionDrop(waitlistDrop(MON), seat)).toEqual({ kind: "none" });
+    expect(resolveSessionDrop(waitlistDrop(NEXT_MON), seat)).toEqual({ kind: "none" });
+  });
+
+  it("books a place in line onto its own date", () => {
+    expect(resolveSessionDrop(bookedDrop(MON), entry)).toEqual({
+      kind: "promote",
+      waitlistEntryId: "w1",
+    });
+  });
+
+  it("books a place in line onto no other date, and moves it to no other line", () => {
+    expect(resolveSessionDrop(bookedDrop(NEXT_MON), entry)).toEqual({ kind: "none" });
+    expect(resolveSessionDrop(waitlistDrop(NEXT_MON), entry)).toEqual({ kind: "none" });
+  });
+});
+
+/** A person as the board carries them; only the ids matter here. */
+function person(participantId: string) {
+  return {
+    participant_id: participantId,
+    participant_first_name: "Aino",
+    participant_birth_year: 2016,
+    participant_birth_month: 4,
+    participant_gender: null,
+    participant_minecraft_username: null,
+    participant_minecraft_uuid: null,
+    participant_roblox_username: null,
+    participant_roblox_user_id: null,
+    parent_first_name: "Maija",
+    parent_last_name: "Virtanen",
+    parent_email: "maija@example.com",
+    participant_email: null,
+  };
+}
+
+const BOARD: ProductSessionsBoard = {
+  product_id: "p",
+  sessions: [
+    {
+      session_date: MON,
+      starts_at: "2027-01-11T14:00:00+00:00",
+      ends_at: "2027-01-11T15:30:00+00:00",
+      seat_count: 6,
+      cancelled: false,
+      held_count: 1,
+      waitlist_count: 1,
+      live_offer_count: 0,
+      register: [
+        {
+          ...person("gamer-a"),
+          seat_id: "s1",
+          enrollment_id: "e1",
+          seat_started_at: "2027-01-11T00:00:00+00:00",
+          start_cause: "booked",
+          group_id: null,
+        },
+      ],
+      waitlist: [
+        {
+          ...person("gamer-b"),
+          waitlist_entry_id: "w1",
+          session_date: MON,
+          waitlisted_at: "2027-01-01T10:00:00+00:00",
+          waitlist_position: 1,
+          seat_offer_sent_at: null,
+          seat_offer_expiry_notified_at: null,
+          seat_offer_deadline: null,
+        },
+      ],
+    },
+    {
+      session_date: NEXT_MON,
+      starts_at: "2027-01-18T14:00:00+00:00",
+      ends_at: "2027-01-18T15:30:00+00:00",
+      seat_count: 6,
+      cancelled: true,
+      held_count: 0,
+      waitlist_count: 0,
+      live_offer_count: 0,
+      register: [],
+      waitlist: [],
+    },
+  ],
+};
+
+describe("the board's reads", () => {
+  it("knows every card by its id, with the date it is on", () => {
+    const subjects = sessionCardSubjects(BOARD);
+    expect(subjects.get("s1")).toEqual(seat);
+    expect(subjects.get("w1")).toEqual(entry);
+    expect(subjects.size).toBe(2);
+  });
+
+  it("counts the dates for the picker as the lanes count them", () => {
+    expect(sessionSeatCountsOf(BOARD)).toEqual([
+      {
+        session: {
+          date: MON,
+          startsAt: new Date("2027-01-11T14:00:00Z"),
+          endsAt: new Date("2027-01-11T15:30:00Z"),
+          cancelled: false,
+        },
+        bookedCount: 1,
+        waitlistCount: 1,
+      },
+      {
+        session: {
+          date: NEXT_MON,
+          startsAt: new Date("2027-01-18T14:00:00Z"),
+          endsAt: new Date("2027-01-18T15:30:00Z"),
+          cancelled: true,
+        },
+        bookedCount: 0,
+        waitlistCount: 0,
+      },
+    ]);
+  });
+
+  it("names the people already booked, and not those waiting", () => {
+    expect([...bookedParticipantIds(BOARD)]).toEqual(["gamer-a"]);
+  });
+});

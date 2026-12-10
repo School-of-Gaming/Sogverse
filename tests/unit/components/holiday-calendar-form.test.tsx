@@ -158,6 +158,22 @@ describe("the holiday calendar form", () => {
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
+  it("names the booked trial dates a refused save would take away", async () => {
+    const onSubmit = vi.fn();
+    const preview = vi.fn().mockRejectedValue({
+      code: "P0037",
+      message:
+        "This change would take away booked trial dates: 2030-10-15, 2030-10-22; cancel those bookings first",
+    });
+    const { submit } = renderForm({ onSubmit, preview });
+    submit();
+
+    expect(
+      await screen.findByText("errors.trialBookingsOffPlan dates=15 Oct and 22 Oct"),
+    ).toBeTruthy();
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
   it("refuses a draft before asking anything, naming the break by its name and dates", async () => {
     const onSubmit = vi.fn();
     const preview = vi.fn();

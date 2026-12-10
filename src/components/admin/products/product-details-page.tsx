@@ -80,9 +80,8 @@ import { PRODUCT_TYPE_CONFIG } from "./product-type-config";
 import type { ProductType } from "@/types";
 import type { AppHref } from "@/lib/constants/routes";
 import { sessionRequirements } from "@/lib/products/session-requirements";
-import { useSessionSeatCounts } from "@/services/groups/groups.queries";
-import type { SessionSeatCount } from "@/services/groups/groups.contracts";
-import { useTrialSessionWords } from "./trial-sessions";
+import { sellsSeatsBySession } from "@/lib/products/seat-shape";
+import { SessionsPanel } from "./sessions/sessions-panel";
 
 interface ProductDetailsPageProps {
   productType: ProductType;
@@ -155,17 +154,7 @@ export function ProductDetailsPage({
   // (it is a table select, not a document), so the wait is a second round trip
   // behind the first; the plan read is one bounded RPC. A failed plan read
   // ends the wait like a landed one, and the page renders with no plan.
-  //
-  // A trial waits for its sessions' bookings on the same terms: they are rows
-  // in the details card, and rows arriving after it painted would push every
-  // section under them down. The read is keyed on the route's type, so it
-  // starts beside the product's rather than behind it.
-  const isTrial = productType === "trial";
-  const { data: trialSessions, isPending: trialSessionsPending } =
-    useSessionSeatCounts(productId, isTrial);
-  const isLoading =
-    productLoading ||
-    (product != null && (planPending || (isTrial && trialSessionsPending)));
+  const isLoading = productLoading || (product != null && planPending);
 
   const listHref = ROUTES.admin.productList(productType);
   const editHref = ROUTES.admin.productEdit(productType, productId);
@@ -256,28 +245,42 @@ export function ProductDetailsPage({
           beside it, nor the other way round. */}
       <div className={PAGE_COLUMNS}>
         <div className={MAIN_COLUMN}>
-          <GroupsPanel
-            productId={productId}
-            productType={productType}
-            requirements={sessionRequirements(product, product.locations?.name ?? null)}
-            billingMode={product.billing_mode}
-            topic={product.topic}
-            audience={productAudience(product)}
-            seatCount={product.seat_count}
-            productTimeZone={product.timezone}
-            waitlistEnabled={product.waitlist_enabled}
-            voiceAvailable={voiceAvailable}
-            voiceRoom={voiceRoom}
-            voiceIsOpen={voice.voiceIsOpen}
-            opensDate={voice.opensDate}
-            opensTime={voice.opensTime}
-          />
+          {/* A product selling its seats one date at a time is run date by
+              date, so its board is its sessions; every other product's is its
+              groups. */}
+          {sellsSeatsBySession(product.product_type) ? (
+            <SessionsPanel
+              productId={productId}
+              productType={productType}
+              billingMode={product.billing_mode}
+              topic={product.topic}
+              audience={productAudience(product)}
+              seatCount={product.seat_count}
+              productTimeZone={product.timezone}
+              waitlistEnabled={product.waitlist_enabled}
+            />
+          ) : (
+            <GroupsPanel
+              productId={productId}
+              productType={productType}
+              requirements={sessionRequirements(product, product.locations?.name ?? null)}
+              billingMode={product.billing_mode}
+              topic={product.topic}
+              audience={productAudience(product)}
+              seatCount={product.seat_count}
+              waitlistEnabled={product.waitlist_enabled}
+              voiceAvailable={voiceAvailable}
+              voiceRoom={voiceRoom}
+              voiceIsOpen={voice.voiceIsOpen}
+              opensDate={voice.opensDate}
+              opensTime={voice.opensTime}
+            />
+          )}
         </div>
 
         <ProductDetailsCard
           product={product}
           plannedSessions={plannedSessions}
-          trialSessions={isTrial ? (trialSessions ?? []) : null}
           topicName={topicName}
           voiceRoom={voiceRoom}
           uiLocale={uiLocale}
@@ -403,7 +406,6 @@ const SESSION_DATE_FORMAT: Intl.DateTimeFormatOptions = {
 function ProductDetailsCard({
   product,
   plannedSessions,
-  trialSessions,
   topicName,
   voiceRoom,
   uiLocale,
@@ -414,11 +416,6 @@ function ProductDetailsCard({
   product: ProductAdminDetailRow;
   /** The product's plan; `undefined` only when the read failed. */
   plannedSessions: readonly PlannedSession[] | undefined;
-  /**
-   * On a trial, its sessions ahead with the bookings on each (empty when the
-   * read failed); `null` on every other product.
-   */
-  trialSessions: readonly SessionSeatCount[] | null;
   topicName: string | null;
   voiceRoom: ProductVoiceRoom;
   uiLocale: SupportedLocale;
@@ -565,11 +562,11 @@ function ProductDetailsCard({
       : t("ageGate.above.soft", { age: end.age }),
   );
 
-  // A trial's cap is per session, so its line says so.
+  // A cap on a product selling seats by date is per date, so its line says so.
   const seatsLine =
     product.seat_count === null
       ? t("detailsPage.uncapped")
-      : trialSessions !== null
+      : sellsSeatsBySession(product.product_type)
         ? t("trialSessions.seatsPerSession", { count: product.seat_count })
         : t("list.seats", { count: product.seat_count });
 
@@ -813,16 +810,6 @@ function ProductDetailsCard({
                 {waitlistSuffix}
               </DetailRow>
 
-              {trialSessions !== null && (
-                <DetailRow label={t("trialSessions.title")}>
-                  <TrialSessionBookings
-                    sessions={trialSessions}
-                    seatCount={product.seat_count}
-                    productTimeZone={product.timezone}
-                  />
-                </DetailRow>
-              )}
-
               <DetailRow label={t("detailsPage.fields.registrationOpensAt")}>
                 {formatDate(product.registration_opens_at, uiLocale, {
                   dateStyle: "medium",
@@ -1055,42 +1042,6 @@ function ProductDetailsCard({
  * width of the column they are in: when the card pairs its sections up, a row
  * answers to its half, not to the whole card.
  */
-/**
- * A trial's sessions ahead, each with its bookings against the per-session cap —
- * the count a trial has in place of a product-wide one. A full session is named
- * full; a session every group has cancelled stays in its dated place, named
- * cancelled, so the admin answering a family sees why it was not bookable.
- */
-function TrialSessionBookings({
-  sessions,
-  seatCount,
-  productTimeZone,
-}: {
-  sessions: readonly SessionSeatCount[];
-  seatCount: number | null;
-  productTimeZone: string;
-}) {
-  const t = useTranslations("admin.products.trialSessions");
-  const words = useTrialSessionWords(productTimeZone, seatCount);
-  if (sessions.length === 0) {
-    return <span className="text-muted-foreground">{t("none")}</span>;
-  }
-  return (
-    <ul className="space-y-0.5">
-      {sessions.map(({ session, bookedCount }) => (
-        <li key={session.date} className="flex flex-wrap items-baseline gap-x-2">
-          <span className={session.cancelled ? "text-muted-foreground line-through" : undefined}>
-            {words.when(session)}
-          </span>
-          <span className="tabular-nums text-muted-foreground">
-            {session.cancelled ? t("cancelled") : words.booked(bookedCount)}
-          </span>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 function DetailsSection({
   title,
   children,

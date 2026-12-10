@@ -15,10 +15,12 @@
         "groupWithoutGedu": "Ryhmällä {group} ei ole Gedua",
         "emptyGroupWithoutGedu": "Tyhjällä ryhmällä {group} ei ole Gedua",
         "waitlistOpenSeats": "{waiting} jonossa · {open, plural, one {# paikka} other {# paikkaa}} vapaana",
+        "datedWaitlistOpenSeats": "{when}: {waiting} jonossa · {open, plural, one {# paikka} other {# paikkaa}} vapaana",
         "missingGeduFee": "Gedun palkkio puuttuu",
         "missingMunicipalityFee": "Kunnan maksu puuttuu",
         "missingInvoiceCustomer": "Laskutusasiakas puuttuu",
-        "waitlistOpenSeatsWithOffers": "{waiting} jonossa · {open, plural, one {# paikka} other {# paikkaa}} vapaana · {offers} odottaa vastausta"
+        "waitlistOpenSeatsWithOffers": "{waiting} jonossa · {open, plural, one {# paikka} other {# paikkaa}} vapaana · {offers} odottaa vastausta",
+        "datedWaitlistOpenSeatsWithOffers": "{when}: {waiting} jonossa · {open, plural, one {# paikka} other {# paikkaa}} vapaana · {offers} odottaa vastausta"
       }
     },
     "gedus": {
@@ -248,7 +250,7 @@
       "overlap": "{first} ja {second} menevät päällekkäin. Päivä voi kuulua vain yhteen taukoon.",
       "saveFailed": "Kalenteria ei voitu tallentaa. Yritä uudelleen.",
       "saveFailedWithReason": "Kalenteria ei voitu tallentaa – {reason}",
-      "trialBookingsOffPlan": "{count, plural, one {# varaus on} other {# varausta on}} kokeilukerralla, jonka nämä lomat poistaisivat. Peru {count, plural, one {se} other {ne}} ensin."
+      "trialBookingsOffPlan": "Nämä tauot poistaisivat varattuja kokeilupäiviä: {dates}. Peru nämä varaukset ensin."
     },
     "impact": {
       "title": "Tallennetaanko muutokset?",
@@ -791,7 +793,7 @@
         "municipalityClub": "School of Gaming laskuttaa kuntaa suoraan. Vanhemmat ilmoittavat lapsensa maksutta paikkarajaan saakka.",
         "camp": "Leirit voivat olla ilmaisia (paikkarajalla tai ilman) tai etukäteen maksettuja. Maksullisesta leiristä maksetaan koko hinta ilmoittautuessa, ja se on palautettavissa tiettyyn hetkeen asti.",
         "event": "Tapahtumat voivat olla ilmaisia (paikkarajalla tai ilman) tai etukäteen maksettuja.",
-        "trial": "Kokeilut ovat maksuttomia. Paikkaraja koskee jokaista kertaa erikseen, eikä jonoa ole."
+        "trial": "Kokeilut ovat maksuttomia. Paikkaraja ja jonotuslista koskevat jokaista kertaa erikseen."
       },
       "registration": "Ilmoittautumisaika",
       "registrationDescription": "Valitse, milloin vanhemmat voivat alkaa ilmoittautua.",
@@ -1014,6 +1016,8 @@
       "pricingUpfront": "Veloitetaan kerran ilmoittautuessa. Sama kokonaishinta riippumatta kestosta.",
       "seatHintWaitlist": "Kun täynnä, uudet ilmoittautujat menevät jonotuslistalle.",
       "seatHintNoWaitlist": "Kun täynnä, uudet ilmoittautumiset hylätään.",
+      "seatHintWaitlistPerSession": "Kun kerta on täynnä, uudet varaukset menevät sen jonotuslistalle.",
+      "seatHintNoWaitlistPerSession": "Kun kerta on täynnä, uudet varaukset hylätään.",
       "visibleHint": "Ilman valintaa tuote ei näy millään julkisella sivulla, mutta jokainen, jolla on suora linkki, voi silti avata sen ja ostaa paikan. Juuri siksi tämä sopii julkistamattomiin, kutsuvieraille tarkoitettuihin ja kampanjatuotteisiin. Tämä ei ole keino lopettaa ilmoittautumisia, eikä se vaikuta jo mukana oleviin vanhempiin ja pelaajiin.",
       "seatLimitHint": "Rajaa osallistujamäärä tai pidä se rajattomana.",
       "startDateBillingAnchor": "Kerhon aloituspäivä ja samalla perheiden ensimmäisen maksun päivä. Päivän muuttaminen jälkikäteen ei siirrä jo ilmoittautuneiden ensimmäistä maksua — korjaa nuo tilaukset Stripessä.",
@@ -1046,7 +1050,7 @@
       "municipalityFeeInvalid": "Anna kunnan maksu, joka on suurempi kuin 0, tai valitse Ei tiedossa",
       "registrationOpensDateRequired": "Valitse päivämäärä, jolloin ilmoittautuminen avautuu",
       "createFailed": "Tuotteen luonti epäonnistui",
-      "trialBookingsOffPlan": "{count, plural, one {# varaus on} other {# varausta on}} kokeilukerralla, jonka tämä muutos siirtäisi tai poistaisi. Peru {count, plural, one {se} other {ne}} ensin."
+      "trialBookingsOffPlan": "Tämä muutos poistaisi varattuja kokeilupäiviä: {dates}. Peru nämä varaukset ensin."
     },
     "actions": {
       "cancel": "Peruuta",
@@ -1430,6 +1434,32 @@
         }
       }
     },
+    "sessionsPanel": {
+      "title": "Kerrat",
+      "subtitle": "Varaukset ja jonotuslistat päivä kerrallaan.",
+      "addParticipant": "Lisää osallistuja",
+      "noBookings": "Ei vielä varauksia.",
+      "menu": {
+        "cancelBooking": "Peru varaus",
+        "removeEntry": "Poista jonotuslistalta"
+      },
+      "cancelBooking": {
+        "title": "Perutaanko varaus: {name}?",
+        "description": "{name} ei ole enää varattuna kerralle {when}.",
+        "confirm": "Peru varaus",
+        "keep": "Pidä varaus"
+      },
+      "removeEntry": {
+        "title": "Poistetaanko jonotuslistalta: {name}?",
+        "description": "{name} menettää paikkansa jonossa kerralle {when}.",
+        "confirm": "Poista"
+      },
+      "refused": {
+        "moveTitle": "Siirto ei onnistu: {name}",
+        "promoteTitle": "Varaus ei onnistu: {name}",
+        "acknowledge": "OK"
+      }
+    },
     "board": {
       "menu": {
         "label": "Toiminnot: {name}",
@@ -1527,14 +1557,13 @@
       "recordKept": "Kerralle jo kirjatut muistiinpanot, kuvat ja läsnäolot säilyvät. Perheet eivät näe niitä, kun kerta on peruttu, ja ne palaavat, jos kerta palautetaan.",
       "recordKeptEmailed": "Kerralle jo kirjatut muistiinpanot, kuvat ja läsnäolot säilyvät. Perheet eivät näe niitä, kun kerta on peruttu, ja ne palaavat, jos kerta palautetaan. Raportti on jo lähetetty perheille sähköpostilla, eikä viestiä voi perua.",
       "cancelFailed": "Tallentaminen ei onnistunut. Yritä uudelleen.",
-      "trialBookingsOffPlan": "Tälle kokeilukerralle on {count, plural, one {# varaus} other {# varausta}}. Peru {count, plural, one {se} other {ne}} ensin.",
+      "trialBookingsOffPlan": "Tällä kerralla on kokeiluvarauksia. Peru ne ensin.",
       "restoreTitle": "Palautetaanko kerta?",
       "restoreBody": "{date}. Perheet ja Gedut näkevät kerran taas aikataulussa, ja sille voi kirjata tavalliseen tapaan. Kenellekään ei ilmoiteta.",
       "restoreConfirm": "Palauta kerta",
       "restoreFailed": "Kerran palauttaminen ei onnistunut. Yritä uudelleen."
     },
     "trialSessions": {
-      "title": "Tulevat kerrat",
       "seatsPerSession": "{count} paikkaa kerralle",
       "when": "{date} klo {time}",
       "booked": "{booked}/{capacity} varattu",

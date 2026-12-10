@@ -76,6 +76,33 @@ export function readCardDragData(value: unknown): BoardDroppedCard | null {
   return { id: value.cardId, name: value.firstName };
 }
 
+/**
+ * What a drop zone registers with dnd-kit: the adapter's payload, and — on a
+ * zone that takes no drop right now — `refuses: true` beside it.
+ *
+ * **A zone that refuses stays registered rather than being `disabled`.** A
+ * disabled droppable leaves dnd-kit's list, and a drop over it then lands on
+ * whatever zone surrounds it: a card dropped on a lane's refusing waitlist
+ * would be read as a drop on the lane. Registered and marked, the refusing
+ * zone is still what the pointer is over, and the board drops nothing there.
+ */
+export function boardDropData(
+  drop: Record<string, unknown>,
+  refuses: boolean,
+): Record<string, unknown> {
+  return refuses ? { ...drop, refuses: true } : drop;
+}
+
+/** Whether a zone's registered data says it takes no drop right now. */
+export function dropRefused(value: unknown): boolean {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "refuses" in value &&
+    value.refuses === true
+  );
+}
+
 /** One action row of a card's menu, already in the reader's words. */
 export interface BoardMenuItem {
   /** The adapter's name for the action, handed back when the row is pressed. */

@@ -3,6 +3,7 @@ import { act, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { Users } from "lucide-react";
 import { Board } from "@/components/admin/products/board/board";
+import { BoardLane, BoardZone } from "@/components/admin/products/board/board-lane";
 import {
   readCardDragData,
   type BoardCardData,
@@ -24,9 +25,13 @@ type DragEnd = (event: unknown) => void;
 const dnd = vi.hoisted(() => ({
   onDragEnd: null as DragEnd | null,
   active: null as { id: string; data: { current: unknown } } | null,
+  /** Every drop zone as it registered, by id: its data and whether it was disabled. */
+  zones: new Map<string, { data: unknown; disabled: boolean }>(),
 }));
 
-vi.mock("@dnd-kit/core", () => ({
+vi.mock("@dnd-kit/core", async (importOriginal) => ({
+  // The collision helpers stay real; the board hands them to the context.
+  ...(await importOriginal<typeof import("@dnd-kit/core")>()),
   DndContext: ({
     children,
     onDragEnd,
@@ -49,6 +54,18 @@ vi.mock("@dnd-kit/core", () => ({
     listeners: {},
     isDragging: false,
   }),
+  useDroppable: ({
+    id,
+    data,
+    disabled,
+  }: {
+    id: string;
+    data: unknown;
+    disabled?: boolean;
+  }) => {
+    dnd.zones.set(id, { data, disabled: disabled === true });
+    return { setNodeRef: () => {}, isOver: false };
+  },
   useDndContext: () => ({ active: dnd.active }),
   useDndMonitor: () => {},
 }));
@@ -93,7 +110,7 @@ const overlayCard = vi.fn((cardId: string) =>
   cardId === AINO.id ? AINO : null,
 );
 
-function renderBoard() {
+function renderBoard(lanes: ReactNode = <div />) {
   render(
     <TimezoneProvider initialTimezone="Europe/Helsinki">
       <Board<LaneDrop>
@@ -108,7 +125,7 @@ function renderBoard() {
         overlayCard={overlayCard}
         menu={null}
       >
-        <div />
+        {lanes}
       </Board>
     </TimezoneProvider>,
   );
@@ -126,6 +143,7 @@ function drag(active: unknown, over: unknown) {
 beforeEach(() => {
   dnd.onDragEnd = null;
   dnd.active = null;
+  dnd.zones.clear();
   onDrop.mockClear();
   overlayCard.mockClear();
 });
@@ -175,6 +193,75 @@ describe("Board — a drop", () => {
     renderBoard();
     drag({ cardId: "card-1", firstName: "Aino" }, null);
     expect(onDrop).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * A lane may hold a zone of its own — a date's waitlist inside the date. The
+ * board's collision detection hands a drop over the zone to the zone (its own
+ * suite runs it on real rects); these hold the other half: a zone that refuses
+ * stays registered, says so in its data, and the board drops nothing there —
+ * so the drop never falls through to the lane around it.
+ */
+describe("Board — a zone nested in a lane", () => {
+  function nestedLane(laneState: "idle" | "saving" = "idle", zoneRefuses = true) {
+    return (
+      <BoardLane id="lane-b" drop={{ lane: "b" }} edge="solid" state={laneState}>
+        <BoardZone id="zone-b" drop={{ lane: "b-waitlist" }} refuses={zoneRefuses}>
+          <div />
+        </BoardZone>
+      </BoardLane>
+    );
+  }
+
+  it("keeps a refusing zone registered, marked as refusing, rather than disabled", () => {
+    renderBoard(nestedLane());
+    expect(dnd.zones.get("zone-b")).toEqual({
+      data: { lane: "b-waitlist", refuses: true },
+      disabled: false,
+    });
+    expect(dnd.zones.get("lane-b")).toEqual({
+      data: { lane: "b" },
+      disabled: false,
+    });
+  });
+
+  it("never hands a drop on a refusing zone to the lane around it", () => {
+    renderBoard(nestedLane());
+    drag(
+      { cardId: "card-1", firstName: "Aino" },
+      dnd.zones.get("zone-b")?.data,
+    );
+    expect(onDrop).not.toHaveBeenCalled();
+
+    // The lane itself still takes the card.
+    drag({ cardId: "card-1", firstName: "Aino" }, dnd.zones.get("lane-b")?.data);
+    expect(onDrop).toHaveBeenCalledWith(
+      { id: "card-1", name: "Aino" },
+      { lane: "b" },
+    );
+  });
+
+  it("makes every zone of a busy lane refuse, the lane with it", () => {
+    renderBoard(nestedLane("saving", false));
+    expect(dnd.zones.get("zone-b")?.data).toEqual({
+      lane: "b-waitlist",
+      refuses: true,
+    });
+    expect(dnd.zones.get("lane-b")?.data).toEqual({ lane: "b", refuses: true });
+
+    drag({ cardId: "card-1", firstName: "Aino" }, dnd.zones.get("zone-b")?.data);
+    drag({ cardId: "card-1", firstName: "Aino" }, dnd.zones.get("lane-b")?.data);
+    expect(onDrop).not.toHaveBeenCalled();
+  });
+
+  it("lets a zone that does not refuse take the card in its own terms", () => {
+    renderBoard(nestedLane("idle", false));
+    drag({ cardId: "card-1", firstName: "Aino" }, dnd.zones.get("zone-b")?.data);
+    expect(onDrop).toHaveBeenCalledWith(
+      { id: "card-1", name: "Aino" },
+      { lane: "b-waitlist" },
+    );
   });
 });
 

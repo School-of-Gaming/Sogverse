@@ -143,6 +143,9 @@ export interface TsSeatRead extends SeatRead {
  * of one in a select string.
  */
 export const TS_SEAT_READERS: Record<string, readonly TsSeatRead[]> = {
+  "src/app/api/admin/products/[id]/seats/[seatId]/date/route.ts": [
+    { in: "handler", kind: "by-id", why: "the IDOR check that the seat is on this product; admin_move_dated_seat checks its period and its session" },
+  ],
   "src/app/api/admin/products/[id]/seats/[seatId]/route.ts": [
     { in: "handler", kind: "by-id", why: "the IDOR check that the seat is on this product; demote_to_waitlist checks its period" },
   ],

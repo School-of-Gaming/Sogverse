@@ -74,12 +74,6 @@ export interface ProductTypeConfig {
    * break, and the database refuses a calendar on any other type.
    */
   followsHolidayCalendars: boolean;
-  /**
-   * Whether the form offers a waitlist behind the seat cap. Off for a trial
-   * alone: a full session is answered by booking another, and the database
-   * refuses a trial with a waitlist.
-   */
-  offersWaitlist: boolean;
   defaultBillingMode: BillingMode;
 }
 
@@ -108,7 +102,6 @@ export const PRODUCT_TYPE_CONFIG: Record<ProductType, ProductTypeConfig> = {
     countryBound: null,
     regionLockable: true,
     followsHolidayCalendars: true,
-    offersWaitlist: true,
     defaultBillingMode: "paid",
   },
   municipality_club: {
@@ -125,7 +118,6 @@ export const PRODUCT_TYPE_CONFIG: Record<ProductType, ProductTypeConfig> = {
     // `countryBound` above, through an entirely separate mechanism.
     regionLockable: false,
     followsHolidayCalendars: true,
-    offersWaitlist: true,
     defaultBillingMode: "external_contract",
   },
   camp: {
@@ -143,7 +135,6 @@ export const PRODUCT_TYPE_CONFIG: Record<ProductType, ProductTypeConfig> = {
     countryBound: null,
     regionLockable: true,
     followsHolidayCalendars: false,
-    offersWaitlist: true,
     defaultBillingMode: "paid",
   },
   event: {
@@ -160,7 +151,6 @@ export const PRODUCT_TYPE_CONFIG: Record<ProductType, ProductTypeConfig> = {
     countryBound: null,
     regionLockable: true,
     followsHolidayCalendars: false,
-    offersWaitlist: true,
     defaultBillingMode: "free",
   },
   trial: {
@@ -178,7 +168,6 @@ export const PRODUCT_TYPE_CONFIG: Record<ProductType, ProductTypeConfig> = {
     countryBound: null,
     regionLockable: true,
     followsHolidayCalendars: true,
-    offersWaitlist: false,
     defaultBillingMode: "free",
   },
 };

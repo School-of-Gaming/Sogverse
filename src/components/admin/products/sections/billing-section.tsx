@@ -5,6 +5,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field } from "@/components/ui/field";
+import { sellsSeatsBySession } from "@/lib/products/seat-shape";
 import { vatForProductType } from "@/lib/stripe/vat";
 import { cn } from "@/lib/cn";
 import { FormSection } from "../form-primitives";
@@ -196,16 +197,25 @@ export function BillingSection({
 
       {/* What happens once the cap is reached is the waitlist tick's decision,
           not the cap's: ticked, the overflow queues; unticked, it is turned
-          away outright. A single hint would be a lie in one of the two. */}
+          away outright. A single hint would be a lie in one of the two. On a
+          product sold a date at a time, the cap and the line are each date's. */}
       {!state.uncapped && (
         <Field
           label={t("labels.seatCount")}
           htmlFor="p-seat"
-          hint={t(
-            config.offersWaitlist && state.waitlistEnabled
-              ? "hints.seatHintWaitlist"
-              : "hints.seatHintNoWaitlist",
-          )}
+          hint={
+            sellsSeatsBySession(config.productType)
+              ? t(
+                  state.waitlistEnabled
+                    ? "hints.seatHintWaitlistPerSession"
+                    : "hints.seatHintNoWaitlistPerSession",
+                )
+              : t(
+                  state.waitlistEnabled
+                    ? "hints.seatHintWaitlist"
+                    : "hints.seatHintNoWaitlist",
+                )
+          }
         >
           <Input
             id="p-seat"
@@ -226,7 +236,7 @@ export function BillingSection({
           rather than clearing it, so toggling back restores the admin's tick.
           What stops that hidden `true` reaching the database is the build, which
           derives `waitlist_enabled` from the cap instead of copying this flag. */}
-      {!state.uncapped && config.offersWaitlist && (
+      {!state.uncapped && (
         <label className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">
           <Checkbox
             checked={state.waitlistEnabled}

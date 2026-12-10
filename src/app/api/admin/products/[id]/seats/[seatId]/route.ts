@@ -164,8 +164,8 @@ export const PATCH = defineRoute({
   // first. The handler returns the admin-facing copy itself; this pins the
   // status.
   //
-  // P0036 is a seat on a trial, which has no waitlist to go to: its one
-  // session is cancelled by removing the seat instead.
+  // P0036 is a seat booked for one date, which is never demoted: the booking
+  // is cancelled by removing the seat, or moved to another date.
   errorStatus: { "55000": 400, [TRIAL_SEAT_IS_ONE_SESSION_SQLSTATE]: 400 },
 
   handler: async ({ supabase, user, params, body }) => {
@@ -216,7 +216,7 @@ export const PATCH = defineRoute({
         return NextResponse.json(
           {
             error:
-              "A trial has no waitlist. To cancel this gamer's session, remove them instead.",
+              "A trial's booked session is cancelled, not demoted — remove the gamer or move them to another date.",
           },
           { status: 400 },
         );

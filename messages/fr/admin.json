@@ -15,10 +15,12 @@
         "groupWithoutGedu": "Le groupe {group} n’a pas de Gedu",
         "emptyGroupWithoutGedu": "Le groupe vide {group} n’a pas de Gedu",
         "waitlistOpenSeats": "{waiting} en liste d’attente · {open, plural, one {# place libre} other {# places libres}}",
+        "datedWaitlistOpenSeats": "{when} : {waiting} en liste d’attente · {open, plural, one {# place libre} other {# places libres}}",
         "missingGeduFee": "Rémunération Gedu manquante",
         "missingMunicipalityFee": "Montant commune manquant",
         "missingInvoiceCustomer": "Client de facturation manquant",
-        "waitlistOpenSeatsWithOffers": "{waiting} en liste d’attente · {open, plural, one {# place libre} other {# places libres}} · {offers} en attente de réponse"
+        "waitlistOpenSeatsWithOffers": "{waiting} en liste d’attente · {open, plural, one {# place libre} other {# places libres}} · {offers} en attente de réponse",
+        "datedWaitlistOpenSeatsWithOffers": "{when} : {waiting} en liste d’attente · {open, plural, one {# place libre} other {# places libres}} · {offers} en attente de réponse"
       }
     },
     "gedus": {
@@ -248,7 +250,7 @@
       "overlap": "{first} et {second} se chevauchent. Un jour ne peut appartenir qu’à une seule pause.",
       "saveFailed": "Le calendrier n’a pas pu être enregistré. Réessayez.",
       "saveFailedWithReason": "Le calendrier n’a pas pu être enregistré — {reason}",
-      "trialBookingsOffPlan": "{count, plural, one {# réservation d’essai porte} other {# réservations d’essai portent}} sur une séance que ces vacances supprimeraient. Annulez-{count, plural, one {la} other {les}} d’abord."
+      "trialBookingsOffPlan": "Ces congés supprimeraient des dates d’essai réservées : {dates}. Annulez d’abord ces réservations."
     },
     "impact": {
       "title": "Enregistrer ces modifications ?",
@@ -791,7 +793,7 @@
         "municipalityClub": "School of Gaming facture directement la commune. Les parents inscrivent leur enfant gratuitement, dans la limite des places disponibles.",
         "camp": "Les stages peuvent être gratuits (avec ou sans limite de places) ou payés à l’avance. Un stage payant est réglé en totalité à l’inscription, remboursable jusqu’à une date limite.",
         "event": "Les événements peuvent être gratuits (avec ou sans limite de places) ou payés à l’avance.",
-        "trial": "Les essais sont gratuits. La limite de places s’applique à chaque séance, sans liste d’attente."
+        "trial": "Les essais sont gratuits. La limite de places et la liste d’attente s’appliquent à chaque séance."
       },
       "registration": "Ouverture des inscriptions",
       "registrationDescription": "Choisissez à partir de quand les parents peuvent s’inscrire.",
@@ -1014,6 +1016,8 @@
       "pricingUpfront": "Prélevé une seule fois à l’inscription. Même montant total quelle que soit la durée.",
       "seatHintWaitlist": "Une fois complet, les nouvelles inscriptions passent en liste d’attente.",
       "seatHintNoWaitlist": "Une fois complet, les nouvelles inscriptions sont refusées.",
+      "seatHintWaitlistPerSession": "Quand une séance est complète, les nouvelles réservations passent sur sa liste d’attente.",
+      "seatHintNoWaitlistPerSession": "Quand une séance est complète, les nouvelles réservations sont refusées.",
       "visibleHint": "Sans la case cochée, le produit n’apparaît sur aucune page publique, mais toute personne disposant du lien direct peut l’ouvrir et acheter une place. C’est précisément ce qui le rend adapté aux produits non annoncés, réservés sur invitation ou liés à une campagne. Ce n’est pas un moyen d’arrêter les inscriptions, et cela n’affecte jamais les parents et les gamers déjà inscrits.",
       "seatLimitHint": "Plafonnez le nombre de participants, ou fonctionnez sans limite.",
       "startDateBillingAnchor": "La date de début du club, et celle du premier prélèvement pour les familles. La modifier ensuite ne déplace pas le premier prélèvement des familles déjà inscrites — corrigez ces abonnements dans Stripe.",
@@ -1046,7 +1050,7 @@
       "municipalityFeeInvalid": "Saisissez un montant commune supérieur à 0, ou choisissez Inconnu",
       "registrationOpensDateRequired": "Choisissez une date d’ouverture des inscriptions",
       "createFailed": "Échec de la création du produit",
-      "trialBookingsOffPlan": "{count, plural, one {# réservation d’essai porte} other {# réservations d’essai portent}} sur une séance que cette modification déplacerait ou supprimerait. Annulez-{count, plural, one {la} other {les}} d’abord."
+      "trialBookingsOffPlan": "Cette modification supprimerait des dates d’essai réservées : {dates}. Annulez d’abord ces réservations."
     },
     "actions": {
       "cancel": "Annuler",
@@ -1430,6 +1434,32 @@
         }
       }
     },
+    "sessionsPanel": {
+      "title": "Séances",
+      "subtitle": "Réservations et listes d’attente, date par date.",
+      "addParticipant": "Ajouter un participant",
+      "noBookings": "Aucune réservation pour l’instant.",
+      "menu": {
+        "cancelBooking": "Annuler la réservation",
+        "removeEntry": "Retirer de la liste d’attente"
+      },
+      "cancelBooking": {
+        "title": "Annuler la réservation de {name} ?",
+        "description": "{name} ne sera plus inscrit pour {when}.",
+        "confirm": "Annuler la réservation",
+        "keep": "Garder la réservation"
+      },
+      "removeEntry": {
+        "title": "Retirer {name} de la liste d’attente ?",
+        "description": "{name} perd sa place dans la file pour {when}.",
+        "confirm": "Retirer"
+      },
+      "refused": {
+        "moveTitle": "Impossible de déplacer {name} à cette date",
+        "promoteTitle": "Impossible de réserver {name} sur cette date",
+        "acknowledge": "OK"
+      }
+    },
     "board": {
       "menu": {
         "label": "Actions pour {name}",
@@ -1527,14 +1557,13 @@
       "recordKept": "Les notes, photos et présences déjà enregistrées pour cette séance sont conservées. Les familles ne les voient pas tant que la séance est annulée, et elles réapparaissent si la séance est rétablie.",
       "recordKeptEmailed": "Les notes, photos et présences déjà enregistrées pour cette séance sont conservées. Les familles ne les voient pas tant que la séance est annulée, et elles réapparaissent si la séance est rétablie. Le compte rendu a déjà été envoyé aux familles par e-mail, et cet e-mail ne peut pas être rappelé.",
       "cancelFailed": "L’enregistrement n’a pas abouti. Réessayez.",
-      "trialBookingsOffPlan": "Cette séance d’essai compte {count, plural, one {# réservation} other {# réservations}}. Annulez-{count, plural, one {la} other {les}} d’abord.",
+      "trialBookingsOffPlan": "Cette séance a des réservations d’essai. Annulez-les d’abord.",
       "restoreTitle": "Rétablir cette séance ?",
       "restoreBody": "{date}. Les familles et les Gedus verront à nouveau cette séance au programme, et elle pourra être enregistrée comme d’habitude. Personne n’est prévenu.",
       "restoreConfirm": "Rétablir la séance",
       "restoreFailed": "La séance n’a pas pu être rétablie. Réessayez."
     },
     "trialSessions": {
-      "title": "Prochaines séances",
       "seatsPerSession": "{count} places par séance",
       "when": "{date} à {time}",
       "booked": "Réservations : {booked}/{capacity}",

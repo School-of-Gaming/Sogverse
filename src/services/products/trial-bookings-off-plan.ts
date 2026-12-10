@@ -30,8 +30,3 @@ export function trialBookingsOffPlanDates(error: unknown): string[] | null {
   if (list === undefined) return null;
   return list.split(", ");
 }
-
-/** How many booked dates the refused edit would take away, or `null`. */
-export function trialBookingsOffPlanCount(error: unknown): number | null {
-  return trialBookingsOffPlanDates(error)?.length ?? null;
-}

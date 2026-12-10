@@ -41,7 +41,11 @@ vi.mock("@/services/enrollments/enrollments.service", () => ({
   EnrollmentsService: vi.fn(() => enrollments),
 }));
 
-const groups = { getProductGroups: vi.fn(), getSessionSeatCounts: vi.fn() };
+const groups = {
+  getProductGroups: vi.fn(),
+  getSessionSeatCounts: vi.fn(),
+  getProductSessionsBoard: vi.fn(),
+};
 vi.mock("@/services/groups/groups.service", () => ({
   GroupsService: vi.fn(() => groups),
 }));
@@ -169,6 +173,8 @@ beforeEach(() => {
   mockRpc.mockResolvedValue({ data: [], error: null });
   groups.getProductGroups.mockReset();
   groups.getSessionSeatCounts.mockReset();
+  groups.getProductSessionsBoard.mockReset();
+  groups.getProductSessionsBoard.mockResolvedValue({ product_id: "", sessions: [] });
   photoConsents.getForGamers.mockReset();
   productPhotoConsents.getForProduct.mockReset();
 });
@@ -484,7 +490,7 @@ describe("list_products", () => {
     ]);
   });
 
-  it("counts a trial's bookings per session, as its admin page reads them, and reads none for any other type", async () => {
+  it("counts a trial's bookings and its line per session, as its admin page reads them, and reads none for any other type", async () => {
     const trial = "c3000000-0000-4000-8000-000000000023";
     products.getAdminListPage.mockResolvedValue({
       total: 2,
@@ -503,6 +509,7 @@ describe("list_products", () => {
           cancelled: false,
         },
         bookedCount: 6,
+        waitlistCount: 2,
       },
     ]);
 
@@ -524,6 +531,7 @@ describe("list_products", () => {
               startsAt: "2026-11-02T14:00:00.000Z",
               endsAt: "2026-11-02T15:30:00.000Z",
               booked: 6,
+              waitlisted: 2,
               cancelled: false,
             },
           ],
@@ -773,6 +781,7 @@ describe("get_product_registrations", () => {
     expect(result.isError).toBeUndefined();
     expect(result.structuredContent).toEqual({
       ...SNAPSHOT,
+      sessions: [],
       photoConsentTypesAsked: ["lynx_educate"],
       photoConsents: rows,
       // The group page's verdict: an answer on file names the gamer, and a
@@ -780,6 +789,50 @@ describe("get_product_registrations", () => {
       photoAllowed: { [GROUPED]: true, [QUEUED]: false },
     });
     expect(JSON.parse(resultText(result))).toEqual(result.structuredContent);
+  });
+
+  it("says which date each seat and place in line of a trial is for", async () => {
+    groups.getProductGroups.mockResolvedValue(SNAPSHOT);
+    productPhotoConsents.getForProduct.mockResolvedValue([]);
+    groups.getProductSessionsBoard.mockResolvedValue({
+      product_id: EVENT,
+      sessions: [
+        {
+          session_date: "2026-11-02",
+          starts_at: "2026-11-02T14:00:00+00:00",
+          ends_at: "2026-11-02T15:30:00+00:00",
+          seat_count: 6,
+          cancelled: false,
+          held_count: 1,
+          waitlist_count: 1,
+          live_offer_count: 0,
+          register: [{ ...seat(UNPLACED), start_cause: "booked", group_id: null }],
+          waitlist: [
+            {
+              ...entry(QUEUED),
+              session_date: "2026-11-02",
+              waitlist_position: 1,
+            },
+          ],
+        },
+      ],
+    });
+
+    const result = await registrations();
+
+    expect(groups.getProductSessionsBoard).toHaveBeenCalledWith(EVENT);
+    expect(result.structuredContent).toMatchObject({
+      sessions: [
+        {
+          date: "2026-11-02",
+          startsAt: "2026-11-02T14:00:00+00:00",
+          endsAt: "2026-11-02T15:30:00+00:00",
+          cancelled: false,
+          seatIds: [seat(UNPLACED).seat_id],
+          waitlistEntryIds: [entry(QUEUED).waitlist_entry_id],
+        },
+      ],
+    });
   });
 
   it("reads no consents on a product that asks for none", async () => {
