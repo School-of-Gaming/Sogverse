@@ -101,10 +101,10 @@ BEGIN
    WHERE id = p_waitlist_entry_id
   RETURNING * INTO v_entry;
 
-  -- An offer is never born lapsed. A camp or an event whose last planned
-  -- session has ended has nothing to invite a family to, and its deadline is
-  -- already past; the raise rolls the stamp back with it, so the entry is left
-  -- exactly as it was.
+  -- An offer is never born lapsed. A product whose last planned session has
+  -- ended has nothing to invite a family to, and its deadline is already past;
+  -- the raise rolls the stamp back with it, so the entry is left exactly as it
+  -- was.
   v_deadline := public.seat_offer_deadline(v_entry);
   IF v_deadline <= now() THEN
     RAISE EXCEPTION 'product % has no session left to offer a seat on', v_product_id
@@ -129,7 +129,7 @@ $$;
 -- Name: FUNCTION send_seat_offer(p_waitlist_entry_id uuid); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.send_seat_offer(p_waitlist_entry_id uuid) IS 'Offer an open seat to one waitlist entry, under the product gate lock. Refuses anything but a no-charge product (free or external_contract) and anything but exactly one group — accepting has to place the child, and the family is never asked to choose. Stamps the entry''s seat_offer_sent_at with now() truncated to MILLISECONDS, which is load-bearing: the emailed token is signed over the entry id and that exact instant and compared back through a JavaScript Date, which cannot hold microseconds. Returns kind=offered with waitlist_entry_id, product_id, customer_id, participant_id, the stored stamp as sent_at (never the caller''s idea of it) deadline — the instant the offer lapses, from seat_offer_deadline: five days after sent_at, or sooner on a camp or an event whose booking closes first — and idempotent — false only on the call that wrote a stamp, true when a LIVE offer (seat_offer_deadline > now()) was already standing. The mail keys on idempotent = false, the same signal join_waitlist returns for the same reason; a replay deliberately does not refresh the deadline, because a family reading a date in their inbox must not have it moved. An EXPIRED offer is re-offerable and clears the old expiry-notification stamp with it. An offer is never born lapsed: on a camp or an event whose last planned session has ended, it raises check_violation, which rolls the stamp back and leaves the entry as it was. An entry that does not exist raises P0002; one that went between the first read and the lock answers kind=noop. No EXECUTE grant to authenticated: the admin route calls it through the service-role client, having established the admin''s identity itself.';
+COMMENT ON FUNCTION public.send_seat_offer(p_waitlist_entry_id uuid) IS 'Offer an open seat to one waitlist entry, under the product gate lock. Refuses anything but a no-charge product (free or external_contract) and anything but exactly one group — accepting has to place the child, and the family is never asked to choose. Stamps the entry''s seat_offer_sent_at with now() truncated to MILLISECONDS, which is load-bearing: the emailed token is signed over the entry id and that exact instant and compared back through a JavaScript Date, which cannot hold microseconds. Returns kind=offered with waitlist_entry_id, product_id, customer_id, participant_id, the stored stamp as sent_at (never the caller''s idea of it) deadline — the instant the offer lapses, from seat_offer_deadline: five days after sent_at, or sooner when the product''s booking closes first — and idempotent — false only on the call that wrote a stamp, true when a LIVE offer (seat_offer_deadline > now()) was already standing. The mail keys on idempotent = false, the same signal join_waitlist returns for the same reason; a replay deliberately does not refresh the deadline, because a family reading a date in their inbox must not have it moved. An EXPIRED offer is re-offerable and clears the old expiry-notification stamp with it. An offer is never born lapsed: on a product whose last planned session has ended, it raises check_violation, which rolls the stamp back and leaves the entry as it was. An entry that does not exist raises P0002; one that went between the first read and the lock answers kind=noop. No EXECUTE grant to authenticated: the admin route calls it through the service-role client, having established the admin''s identity itself.';
 
 
 --

@@ -39,6 +39,27 @@ const WEDNESDAY = { weekday: 2, startTime: "16:00", durationMinutes: 60 };
 // Only booking judges when registration opens, and nothing here books.
 const REGISTRATION_OPENS_AT = "2020-01-01T00:00:00Z";
 
+/**
+ * Gives a fixture product its names, one per locale: the fixture writes none,
+ * and a refusal names the product by its English name, else by the name in
+ * its first locale.
+ */
+async function nameProduct(
+  admin: SupabaseClient<Database>,
+  productId: string,
+  names: Readonly<Record<string, string>>,
+): Promise<void> {
+  const { error } = await admin.from("product_translations").insert(
+    Object.entries(names).map(([locale, name]) => ({
+      product_id: productId,
+      locale,
+      name,
+      short_description: `${name} desc`,
+    })),
+  );
+  expect(error).toBeNull();
+}
+
 describe("an open-ended club needs at least one schedule slot", () => {
   /** Service-role client — bypasses RLS, used to seed, delete and read back. */
   let admin: SupabaseClient<Database>;
@@ -121,8 +142,7 @@ describe("an open-ended club needs at least one schedule slot", () => {
         .insert(await testProductRow({ id: SLOTLESS_PRODUCT_ID }));
 
       expect(error?.code).toBe("23514"); // check_violation
-      expect(error?.message).toContain(SLOTLESS_PRODUCT_ID);
-      expect(error?.message).toMatch(/no schedule slot/i);
+      expect(error?.message).toMatch(/has no schedule slot/i);
       expect(await productExists(SLOTLESS_PRODUCT_ID)).toBe(false);
     });
 
@@ -166,9 +186,10 @@ describe("an open-ended club needs at least one schedule slot", () => {
       expect(await slotWeekdays(PRODUCT_ID)).toEqual([0]);
     });
 
-    it("deleting a product's last slot on its own", async () => {
+    it("deleting a product's last slot on its own, naming the club", async () => {
       await deleteTestProducts(admin, [PRODUCT_ID]);
       await createTestProduct({ id: PRODUCT_ID, slots: [MONDAY] });
+      await nameProduct(admin, PRODUCT_ID, { en: "Monday Club" });
 
       const { error } = await admin
         .from("schedule_slots")
@@ -176,7 +197,7 @@ describe("an open-ended club needs at least one schedule slot", () => {
         .eq("product_id", PRODUCT_ID);
 
       expect(error?.code).toBe("23514");
-      expect(error?.message).toContain(PRODUCT_ID);
+      expect(error?.message).toContain('"Monday Club" has no schedule slot');
       expect(await slotWeekdays(PRODUCT_ID)).toEqual([0]);
     });
 
@@ -184,6 +205,7 @@ describe("an open-ended club needs at least one schedule slot", () => {
       await deleteTestProducts(admin, [PRODUCT_ID, OTHER_PRODUCT_ID]);
       await createTestProduct({ id: PRODUCT_ID, slots: [MONDAY] });
       await createTestProduct({ id: OTHER_PRODUCT_ID, slots: [WEDNESDAY] });
+      await nameProduct(admin, PRODUCT_ID, { en: "Monday Club" });
 
       const { error } = await admin
         .from("schedule_slots")
@@ -191,7 +213,7 @@ describe("an open-ended club needs at least one schedule slot", () => {
         .eq("product_id", PRODUCT_ID);
 
       expect(error?.code).toBe("23514");
-      expect(error?.message).toContain(PRODUCT_ID);
+      expect(error?.message).toContain('"Monday Club" has no schedule slot');
       expect(await slotWeekdays(PRODUCT_ID)).toEqual([0]);
       expect(await slotWeekdays(OTHER_PRODUCT_ID)).toEqual([2]);
     });
@@ -278,6 +300,8 @@ const CAMP_ID = "00000000-0000-0000-0000-000000000954";
 const CLUB_FOLLOWING_ID = "00000000-0000-0000-0000-000000000955";
 const CLUB_BREAK_EDITED_ID = "00000000-0000-0000-0000-000000000956";
 const OPEN_ENDED_CLUB_ID = "00000000-0000-0000-0000-000000000957";
+const CAMP_NAME = "Monday Camp";
+const WEEK_CLUB_NAME = "Viikkokerho";
 const DATED_PRODUCTS = [
   OFF_DAY_EVENT_ID,
   CAMP_ID,
@@ -400,7 +424,10 @@ describe("a product with an end date plans at least one session", () => {
     return data;
   }
 
-  /** A camp Monday to Wednesday, meeting on Monday and, outside its term, Friday. */
+  /**
+   * A camp Monday to Wednesday, meeting on Monday and, outside its term,
+   * Friday. Named in Finnish and English, so a refusal names it in English.
+   */
   async function createCamp() {
     await deleteTestProducts(admin, [CAMP_ID]);
     await createTestProduct({
@@ -410,21 +437,26 @@ describe("a product with an end date plans at least one session", () => {
       endDate: WED,
       slots: [MONDAY, FRIDAY],
     });
+    await nameProduct(admin, CAMP_ID, { fi: "Maanantaileiri", en: CAMP_NAME });
   }
 
-  /** A club for one week, meeting on its Monday. */
+  /**
+   * A club for one week, meeting on its Monday. Named in Swedish and Finnish,
+   * with no English name, so a refusal names it in Finnish, the first of its
+   * locales.
+   */
   async function createWeekClub(id: string) {
     await deleteTestProducts(admin, [id]);
     await createTestProduct({ id, startDate: MON, endDate: SUN, slots: [MONDAY] });
+    await nameProduct(admin, id, { sv: "Veckoklubben", fi: WEEK_CLUB_NAME });
   }
 
   function expectNoSessionRefusal(
     error: { code?: string; message: string } | null,
-    productId: string,
+    productName: string,
   ) {
     expect(error?.code).toBe("23514"); // check_violation
-    expect(error?.message).toContain(productId);
-    expect(error?.message).toMatch(/plans no session/i);
+    expect(error?.message).toContain(`"${productName}" plans no session`);
   }
 
   describe("refused", () => {
@@ -468,7 +500,7 @@ describe("a product with an end date plans at least one session", () => {
 
       expect(data).toBeNull();
       expect(error?.code).toBe("23514");
-      expect(error?.message).toMatch(/plans no session from 2099-01-05 to 2099-01-05/i);
+      expect(error?.message).toContain('"Off day" plans no session from 2099-01-05 to 2099-01-05');
     });
 
     it("deleting the one slot a camp meets on in its term", async () => {
@@ -480,7 +512,7 @@ describe("a product with an end date plans at least one session", () => {
         .eq("product_id", CAMP_ID)
         .eq("weekday", MONDAY.weekday);
 
-      expectNoSessionRefusal(error, CAMP_ID);
+      expectNoSessionRefusal(error, CAMP_NAME);
       expect(await slotWeekdays(CAMP_ID)).toEqual([0, 4]);
     });
 
@@ -493,7 +525,7 @@ describe("a product with an end date plans at least one session", () => {
         .eq("product_id", CAMP_ID)
         .eq("weekday", MONDAY.weekday);
 
-      expectNoSessionRefusal(error, CAMP_ID);
+      expectNoSessionRefusal(error, CAMP_NAME);
       expect(await slotWeekdays(CAMP_ID)).toEqual([0, 4]);
     });
 
@@ -505,7 +537,7 @@ describe("a product with an end date plans at least one session", () => {
         .update({ start_date: TUE, end_date: THU })
         .eq("id", CAMP_ID);
 
-      expectNoSessionRefusal(error, CAMP_ID);
+      expectNoSessionRefusal(error, CAMP_NAME);
       expect(await termOf(CAMP_ID)).toEqual({ start_date: MON, end_date: WED });
     });
 
@@ -515,7 +547,7 @@ describe("a product with an end date plans at least one session", () => {
 
       const { error } = await follow(CLUB_FOLLOWING_ID, calendarId);
 
-      expectNoSessionRefusal(error, CLUB_FOLLOWING_ID);
+      expectNoSessionRefusal(error, WEEK_CLUB_NAME);
       expect(await followedCalendars(CLUB_FOLLOWING_ID)).toEqual([]);
     });
 
@@ -548,7 +580,7 @@ describe("a product with an end date plans at least one session", () => {
       ) {
         expect(error?.code).toBe("23514");
         expect(error?.message).toContain(
-          `holiday break from ${breakStart} to ${breakEnd} would leave product ${CLUB_BREAK_EDITED_ID} with no session`,
+          `holiday break from ${breakStart} to ${breakEnd} would leave "${WEEK_CLUB_NAME}" with no session`,
         );
       }
 

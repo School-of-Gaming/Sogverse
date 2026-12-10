@@ -212,9 +212,10 @@ export const groupWaitlistEntryDetail = groupPanelPerson.extend({
    * than sent — a stored "offered" flag would need sweeping back out when the
    * offer lapsed, and a derived one is simply true or false whenever anybody
    * asks. `seat_offer_deadline` is the database's own answer to when the offer
-   * lapses (five days after it was sent, or for a camp or an event the end of
-   * its last planned session when that is sooner), null when none was sent;
-   * the card compares it with the clock and never works it out itself.
+   * lapses (five days after it was sent, or the moment the product's booking
+   * closes, the end of its last planned session, when that is sooner), null
+   * when none was sent; the card compares it with the clock and never works it
+   * out itself.
    *
    * `seat_offer_expiry_notified_at` says staff have already been told this
    * offer lapsed. It is orthogonal to live-vs-expired: it records a
