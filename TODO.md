@@ -457,3 +457,23 @@ through our Stripe account.
   our account, and the subscriptions were created by our own key. Archiving the Stripe
   gateway inside Chargebee is not a substitute: Chargebee's docs do not say what that does
   to the saved cards, and the same cards pay the migrated families' Stripe subscriptions.
+
+## A promo code with an end date fails on a club that has not started
+
+- [ ] **Stripe Checkout refuses a promo code whose expiry falls before the purchase's first
+  charge, and a club bought before it starts is first charged on its start date.** Checkout
+  measures the coupon's redeem-by date and the code's expiry date against the first charge, not
+  against the purchase, so a dated code reads as already expired on every club that has not
+  started yet. The parent sees only "Something went wrong, please try again"; the API names it
+  `coupon_expired`. It has caught us twice, the second time with NOEL50 on 10 December 2026
+  (reproduced in test mode that day). The workaround is to create the coupon and the code with no
+  end date at all and deactivate the code by hand in Stripe on the day it should end, since
+  neither date can be changed once set. A family who redeemed it keeps the discount for their
+  first charge after the code is deactivated (checked with a test clock the same day). **Make it
+  impossible to repeat:** promo codes are created by admins through their own AI apps and the
+  Stripe dashboard, never through this repo, so the lesson has to live where they work: create,
+  list and end promo codes through tools on the admin MCP server (`src/lib/mcp/`), offering no end
+  date to fill in and limiting a code to Sogverse products by picking them; say in the server's
+  instructions that a club's code carries no end date, for an AI app that goes to Stripe
+  directly; and add the consequence to the deferred first charge in
+  `docs/architecture/products.md`.
