@@ -1061,8 +1061,11 @@ BEGIN
     p_start_date => current_date + 10,
     p_end_date => current_date + 10,
     p_seat_count => 60,
+    -- On its date's weekday, since a product with an end date has to plan a
+    -- session.
     p_schedule_slots => jsonb_build_array(
-      jsonb_build_object('weekday', 3, 'start_time', '18:00', 'duration_minutes', 90)),
+      jsonb_build_object('weekday', EXTRACT(ISODOW FROM current_date + 10)::integer - 1,
+                         'start_time', '18:00', 'duration_minutes', 90)),
     p_prices => jsonb_build_array(jsonb_build_object('currency','eur','price_cents',1500)),
     p_primary_gedu_fee_cents => 12000
   );
@@ -1082,8 +1085,10 @@ BEGIN
     now() - interval '30 days', true, true,
     p_min_age => 7, p_max_age => 15, p_is_visible => true,
     p_location_id => v_helsinki,
-    p_start_date => current_date - 7,
-    p_end_date => current_date - 7,
+    -- The Saturday a week or more before the build: its slot is Saturday's,
+    -- and a product with an end date has to plan a session.
+    p_start_date => current_date - 7 - (EXTRACT(ISODOW FROM current_date - 7)::integer + 1) % 7,
+    p_end_date => current_date - 7 - (EXTRACT(ISODOW FROM current_date - 7)::integer + 1) % 7,
     p_seat_count => 40,
     p_schedule_slots => jsonb_build_array(
       jsonb_build_object('weekday', 5, 'start_time', '11:00', 'duration_minutes', 240)),

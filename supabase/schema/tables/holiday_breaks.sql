@@ -43,6 +43,20 @@ CREATE TRIGGER holiday_breaks_updated_at BEFORE UPDATE ON public.holiday_breaks 
 
 
 --
+-- Name: holiday_breaks trg_holiday_breaks_keep_a_session_planned; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE CONSTRAINT TRIGGER trg_holiday_breaks_keep_a_session_planned AFTER INSERT OR UPDATE OF calendar_id, start_date, end_date ON public.holiday_breaks DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ensure_product_plans_a_session();
+
+
+--
+-- Name: TRIGGER trg_holiday_breaks_keep_a_session_planned ON holiday_breaks; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TRIGGER trg_holiday_breaks_keep_a_session_planned ON public.holiday_breaks IS 'Refuses, at commit, a transaction that adds a holiday break, or moves one, so that a club with an end date following its calendar plans no session; the refusal names the break and the club.';
+
+
+--
 -- Name: holiday_breaks holiday_breaks_calendar_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 

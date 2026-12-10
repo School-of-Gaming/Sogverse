@@ -256,17 +256,17 @@ CREATE TRIGGER trg_products_apply_image_path BEFORE INSERT OR UPDATE ON public.p
 
 
 --
--- Name: products trg_products_require_a_schedule_slot; Type: TRIGGER; Schema: public; Owner: -
+-- Name: products trg_products_keep_a_session_planned; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE CONSTRAINT TRIGGER trg_products_require_a_schedule_slot AFTER INSERT ON public.products DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ensure_product_has_a_schedule_slot();
+CREATE CONSTRAINT TRIGGER trg_products_keep_a_session_planned AFTER INSERT OR UPDATE OF start_date, end_date ON public.products DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ensure_product_plans_a_session();
 
 
 --
--- Name: TRIGGER trg_products_require_a_schedule_slot ON products; Type: COMMENT; Schema: public; Owner: -
+-- Name: TRIGGER trg_products_keep_a_session_planned ON products; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON TRIGGER trg_products_require_a_schedule_slot ON public.products IS 'Refuses, at commit, a transaction that inserts a product and leaves it with no schedule slot. Deferred, because the slots are written after the product they point at; the companion on schedule_slots holds the rule for the product''s life after this.';
+COMMENT ON TRIGGER trg_products_keep_a_session_planned ON public.products IS 'Refuses, at commit, a transaction that inserts a product, or moves its dates, and leaves it planning no session (with an end date) or with no schedule slot (without one). Deferred, because the slots and the holiday calendars it follows are written after the product they point at.';
 
 
 --

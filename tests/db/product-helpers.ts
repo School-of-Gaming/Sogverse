@@ -439,9 +439,16 @@ import { callServiceRoleRpcRaw, dbNow, dbTime } from "./helpers";
  *                  one group: a removal through apply_group_changes, a
  *                  handover after and before a removal-day session, a role
  *                  change, and a removal and re-add with a gap)
- *   950-952        product-schedule-slots-required.test.ts (950 and 952 are
- *                  built by the fixture; 951 is the id a raw insert without
- *                  slots is refused for, so it never exists after that case)
+ *   950-957        products-plan-a-session.test.ts (950 and 952 are built by
+ *                  the fixture; 951 is the id a raw insert without slots is
+ *                  refused for, so it never exists after that case; 953 the
+ *                  event refused for a slot off its date's weekday, so it never
+ *                  exists either; 954 the camp whose slots, dates and update
+ *                  are refused one at a time; 955 and 956 the dated clubs a
+ *                  calendar's break would empty, by a new follow and by a new
+ *                  or extended break; 957 the open-ended club a long break
+ *                  leaves alone. Its calendars are minted by the RPC and found
+ *                  by a name prefix only that file uses)
  *   960-963, 9ff   cancel-my-enrollment.test.ts (960 a free club, 961 a
  *                  municipality club on an external contract, 962 a paid club,
  *                  963 a paid camp; 9ff is not a product but a seat id that
@@ -452,12 +459,13 @@ import { callServiceRoleRpcRaw, dbNow, dbTime } from "./helpers";
  *                  974-976 with their last session over today, ended and
  *                  open-ended, the waitlist's open and closed events 977/978,
  *                  and 979, whose session is moved to close it while its
- *                  Checkout is open; 97a is the event whose slot misses its
- *                  date, 97b the club whose last session is under way, and
- *                  97c/97d the clubs following the file's holiday calendar,
- *                  whose break takes the whole term of 97c and the final week
- *                  of 97d. The calendar is minted by the RPC and found by a
- *                  name prefix only that file uses)
+ *                  Checkout is open; 97b the club whose last session is under
+ *                  way, and 97d the club following the file's holiday
+ *                  calendar, whose break takes its final week. 97a and 97c are
+ *                  FREE: they held an event and a club that planned no
+ *                  session, until the database stopped admitting one. The
+ *                  calendar is minted by the RPC and found by a name prefix
+ *                  only that file uses)
  *   ae0-ae2        gedu-assignment-periods.test.ts (the every-day club ae0 with
  *                  its two groups ae1 and ae2)
  *   af0-af3        ended-assignment-window.test.ts (the every-day club af0 with
@@ -521,7 +529,7 @@ export interface ProductOptions {
   /**
    * The product's weekly schedule slots, written in the same transaction as
    * the product, since the database refuses a product with no slot at commit.
-   * Default: one, `DEFAULT_TEST_SLOT`, and `createScheduleSlot` then refuses
+   * Default: one, `defaultTestSlot`'s, and `createScheduleSlot` then refuses
    * the product, so a test that wants its own slots names them all here.
    */
   slots?: readonly TestSlot[];
@@ -546,14 +554,18 @@ export interface TestSlot {
 }
 
 /**
- * The slot a test product gets when the caller names none: Saturday at 10:00
- * for an hour. Saturday because the suite's own slots use it least.
+ * The slot a test product gets when the caller names none: 10:00 for an hour,
+ * on Saturday for an open-ended club, because the suite's own slots use it
+ * least, and on its first day's weekday for a product with an end date, which
+ * the database refuses unless it plans a session.
  */
-export const DEFAULT_TEST_SLOT: TestSlot = {
-  weekday: 5,
-  startTime: "10:00",
-  durationMinutes: 60,
-};
+function defaultTestSlot(product: { start_date: string; end_date?: string | null }): TestSlot {
+  const weekday =
+    product.end_date == null
+      ? 5
+      : (new Date(`${product.start_date}T00:00:00.000Z`).getUTCDay() + 6) % 7;
+  return { weekday, startTime: "10:00", durationMinutes: 60 };
+}
 
 /**
  * A schedule slot on each of the seven weekdays at one time, for the tests
@@ -586,7 +598,7 @@ async function tomorrow(timeZone: string): Promise<string> {
 }
 
 /**
- * The products this file's `createTestProduct` gave `DEFAULT_TEST_SLOT`, which
+ * The products this file's `createTestProduct` gave `defaultTestSlot`'s, which
  * `createScheduleSlot` refuses. Each test file loads its own copy of this
  * module, so the set covers exactly the products that file created.
  */
@@ -617,7 +629,7 @@ export async function createTestProduct(options: ProductOptions = {}): Promise<s
   } else {
     productsWithDefaultSlot.delete(product.id);
   }
-  const slots = (options.slots ?? [DEFAULT_TEST_SLOT]).map((slot) => ({
+  const slots = (options.slots ?? [defaultTestSlot(product)]).map((slot) => ({
     weekday: slot.weekday,
     start_time: slot.startTime,
     duration_minutes: slot.durationMinutes ?? 60,
@@ -676,7 +688,7 @@ export async function testProductRow(
 
 /**
  * Adds a schedule slot to a product that already has its own. A product
- * `createTestProduct` gave `DEFAULT_TEST_SLOT` is refused on every day of the
+ * `createTestProduct` gave its default slot is refused on every day of the
  * week, since the added slot would collide with the default whenever the two
  * share a weekday: pass that product's slots to `createTestProduct({ slots })`.
  */
@@ -687,7 +699,7 @@ export async function createScheduleSlot(
 ): Promise<void> {
   if (productsWithDefaultSlot.has(productId)) {
     throw new Error(
-      `createScheduleSlot: product ${productId} was created with DEFAULT_TEST_SLOT, ` +
+      `createScheduleSlot: product ${productId} was created with the default slot, ` +
         "so a slot added to it collides with that one whenever the weekdays agree. " +
         "Pass its slots to createTestProduct({ slots }) instead.",
     );

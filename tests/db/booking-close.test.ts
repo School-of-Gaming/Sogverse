@@ -21,10 +21,9 @@ import {
 /**
  * When a product stops taking bookings: `booking_closes_at`, and the two doors
  * a family signs up through that ask it, `create_booking` and `join_waitlist`.
- * Every type closes when its last planned session ends, holidays left out; a
- * term that plans none, when its end date is over in its own zone; an
- * open-ended club never. A Checkout begun before the close and paid after it
- * still settles.
+ * Every type closes when its last planned session ends, holidays left out, and
+ * an open-ended club never. A Checkout begun before the close and paid after
+ * it still settles.
  */
 
 const EVENT_UNDER_WAY = "00000000-0000-0000-0000-000000000970";
@@ -37,9 +36,7 @@ const CLUB_OPEN_ENDED = "00000000-0000-0000-0000-000000000976";
 const QUEUE_OPEN = "00000000-0000-0000-0000-000000000977";
 const QUEUE_CLOSED = "00000000-0000-0000-0000-000000000978";
 const LATE_CHECKOUT = "00000000-0000-0000-0000-000000000979";
-const EVENT_UNPLANNED = "00000000-0000-0000-0000-00000000097a";
 const CLUB_LAST_SESSION_UNDER_WAY = "00000000-0000-0000-0000-00000000097b";
-const CLUB_ALL_HOLIDAY = "00000000-0000-0000-0000-00000000097c";
 const CLUB_HOLIDAY_AT_END = "00000000-0000-0000-0000-00000000097d";
 const ALL_PRODUCTS = [
   EVENT_UNDER_WAY,
@@ -52,9 +49,7 @@ const ALL_PRODUCTS = [
   QUEUE_OPEN,
   QUEUE_CLOSED,
   LATE_CHECKOUT,
-  EVENT_UNPLANNED,
   CLUB_LAST_SESSION_UNDER_WAY,
-  CLUB_ALL_HOLIDAY,
   CLUB_HOLIDAY_AT_END,
 ];
 
@@ -131,23 +126,8 @@ describe("booking closes", () => {
     await createTestProduct({ id: QUEUE_OPEN, ...event, slots: [UNDER_WAY] });
     await createTestProduct({ id: QUEUE_CLOSED, ...event, slots: [OVER] });
     await createTestProduct({ id: LATE_CHECKOUT, ...event, slots: [UNDER_WAY] });
-    // Its one slot is on tomorrow's weekday, so its date plans no session.
-    await createTestProduct({
-      id: EVENT_UNPLANNED,
-      ...event,
-      slots: [{ ...OVER, weekday: weekdayOf(MIDDAY.date(1)) }],
-    });
-
-    // A break over the last week up to today: it takes the whole term of a
-    // club that began inside it, and the final session of one that began a
-    // month ago.
-    await createTestProduct({
-      id: CLUB_ALL_HOLIDAY,
-      ...club,
-      startDate: MIDDAY.date(-6),
-      endDate: TODAY,
-      slots: [OVER],
-    });
+    // A break over the last week up to today: it takes the final session of a
+    // club that began a month ago.
     await createTestProduct({ id: CLUB_HOLIDAY_AT_END, ...club, endDate: TODAY, slots: [OVER] });
     const calendar = await adminAuth.rpc("create_holiday_calendar", {
       p_name: `${CALENDAR_PREFIX} break`,
@@ -160,14 +140,11 @@ describe("booking closes", () => {
       ],
     });
     expect(calendar.error).toBeNull();
-    const calendarId = z.string().parse(calendar.data);
-    for (const productId of [CLUB_ALL_HOLIDAY, CLUB_HOLIDAY_AT_END]) {
-      const followed = await adminAuth.rpc("set_product_holiday_calendars", {
-        p_product_id: productId,
-        p_calendar_ids: [calendarId],
-      });
-      expect(followed.error).toBeNull();
-    }
+    const followed = await adminAuth.rpc("set_product_holiday_calendars", {
+      p_product_id: CLUB_HOLIDAY_AT_END,
+      p_calendar_ids: [z.string().parse(calendar.data)],
+    });
+    expect(followed.error).toBeNull();
   });
 
   afterAll(async () => {
@@ -226,11 +203,6 @@ describe("booking closes", () => {
     });
   });
 
-  it("closes an event with no planned session at the end of its date", async () => {
-    expect(await closesAt(EVENT_UNPLANNED)).toBe(MIDDAY.instant(MIDDAY.date(1), "00:00"));
-    await expectBookable(EVENT_UNPLANNED);
-  });
-
   describe("a camp", () => {
     it("takes a booking while its last session is under way", async () => {
       expect(await closesAt(CAMP_UNDER_WAY)).toBe(MIDDAY.instant(TODAY, "14:00"));
@@ -270,11 +242,6 @@ describe("booking closes", () => {
     it("closes at its last session before a break that runs to its end date", async () => {
       expect(await closesAt(CLUB_HOLIDAY_AT_END)).toBe(MIDDAY.instant(MIDDAY.date(-7), "09:00"));
       await expectClosed(CLUB_HOLIDAY_AT_END);
-    });
-
-    it("closes at the end of its date when a break takes its whole term", async () => {
-      expect(await closesAt(CLUB_ALL_HOLIDAY)).toBe(MIDDAY.instant(MIDDAY.date(1), "00:00"));
-      await expectBookable(CLUB_ALL_HOLIDAY);
     });
   });
 
@@ -344,7 +311,6 @@ describe("booking closes", () => {
       CAMP_UNDER_WAY,
       CLUB_LAST_SESSION_OVER,
       CLUB_OPEN_ENDED,
-      CLUB_ALL_HOLIDAY,
       CLUB_HOLIDAY_AT_END,
     ];
     const read = (client: SupabaseClient<Database>) =>
