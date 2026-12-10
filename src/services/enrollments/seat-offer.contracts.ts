@@ -37,6 +37,13 @@ export const sendSeatOfferRpcResult = z.discriminatedUnion("kind", [
      * but inside the RPC would mint a link that can never be redeemed.
      */
     sent_at: z.string(),
+    /**
+     * When the offer lapses, from the database's `seat_offer_deadline`: five
+     * days after `sent_at`, or on a camp or an event the end of its last
+     * planned session when that is sooner. The family's mail states this
+     * instant; nothing on this side works it out.
+     */
+    deadline: z.string(),
     idempotent: z.boolean(),
   }),
   z.object({ kind: z.literal("noop") }),
@@ -60,11 +67,11 @@ export type SendSeatOfferRpcResult = z.infer<typeof sendSeatOfferRpcResult>;
  *   the answer beat the deadline, `already_notified` says the entry's expiry had
  *   been claimed and reported before this call read it. The caller mails on
  *   `within_window || !already_notified`, because expiry here is observed
- *   rather than scheduled — an offer nobody looked at between its fifth day and
+ *   rather than scheduled — an offer nobody looked at between its deadline and
  *   a late answer was never reported to anyone, and the delete takes the last
  *   evidence of it with it. The family reads the same thank-you either way, so
  *   neither flag crosses the public wire.
- * - `expired` — the five days ran out and the answer was ACCEPT. A decline is
+ * - `expired` — the offer's deadline passed and the answer was ACCEPT. A decline is
  *   honoured however late it is, so this kind never comes back from one.
  * - `stale` — the stamp no longer matches: already answered, superseded by a
  *   re-offer, or an old link. Deliberately one kind rather than three, because

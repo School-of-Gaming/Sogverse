@@ -166,6 +166,12 @@ const GROUP_ID = "55555555-5555-5555-5555-555555555555";
 const CUSTOMER_ID = "66666666-6666-4666-8666-666666666666";
 const GAMER_ID = "77777777-7777-4777-8777-777777777777";
 const SENT_AT = "2026-08-26T10:00:00.123+00:00";
+/**
+ * The deadline `send_seat_offer` reports: an event whose booking closes the
+ * next evening, far sooner than five days after `SENT_AT` (31 August). The mail
+ * states this instant, never one worked out from the stamp.
+ */
+const DEADLINE = "2026-08-27T15:00:00+00:00";
 
 const params = Promise.resolve({ id: PRODUCT_ID, waitlistEntryId: PLACE_ID });
 const seatParams = Promise.resolve({ id: PRODUCT_ID, seatId: PLACE_ID });
@@ -218,6 +224,7 @@ function freshOffer() {
       customer_id: CUSTOMER_ID,
       participant_id: GAMER_ID,
       sent_at: SENT_AT,
+      deadline: DEADLINE,
       idempotent: false,
     },
     error: null,
@@ -488,6 +495,9 @@ describe("PATCH /api/admin/products/[id]/waitlist/[waitlistEntryId] and …/seat
     expect(sent.htmlContent).toContain(
       `${SITE_ORIGIN}/seat-offer?token=`,
     );
+    // The deadline the RPC reported, in the product's zone.
+    expect(sent.htmlContent).toContain("27 August");
+    expect(sent.htmlContent).not.toContain("31 August");
   });
 
   /**
@@ -573,7 +583,7 @@ describe("PATCH /api/admin/products/[id]/waitlist/[waitlistEntryId] and …/seat
   /**
    * The stamp is committed by the time the send runs, so a Brevo outage is
    * never a reason to answer the admin with a failure. The offer stands with no
-   * mail behind it, which the admin can fix by inviting again once the window
+   * mail behind it, which the admin can fix by inviting again once the offer
    * lapses.
    */
   it("answers 200 even when the send throws", async () => {
@@ -590,10 +600,11 @@ describe("PATCH /api/admin/products/[id]/waitlist/[waitlistEntryId] and …/seat
   });
 
   /**
-   * Both refusals the RPC raises — a paid product, and a product without
-   * exactly one group — are check violations, which the shared table already
-   * answers 400 for. The admin UI does not offer the button in either case;
-   * this pins what happens if it is reached anyway.
+   * The refusals the RPC raises — a paid product, a product without exactly
+   * one group, and a camp or an event whose last session has ended — are check
+   * violations, which the shared table already answers 400 for. The admin UI
+   * does not offer the button on the first two; on the third the press comes
+   * back as a failed invite and the row stays as it was.
    */
   it("maps the RPC's refusals to 400 and sends nothing", async () => {
     mockAuthenticatedAdmin();

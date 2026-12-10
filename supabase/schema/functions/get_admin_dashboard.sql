@@ -227,9 +227,10 @@ BEGIN
         -- that has already been offered to a family is being dealt with, so it
         -- is subtracted before the comparison; a product whose every open seat
         -- carries a live offer drops out of the queue entirely. When that family
-        -- declines, or the five days run out, the live count falls and the flag
-        -- comes back on its own — which is exactly why the count is derived
-        -- from the stamp rather than stored anywhere.
+        -- declines, or the offer's deadline passes (seat_offer_deadline), the
+        -- live count falls and the flag comes back on its own — which is
+        -- exactly why the count is derived from the stamp rather than stored
+        -- anywhere.
         LEFT JOIN LATERAL (
           SELECT psc.waitlist_count,
                  c.seat_count - psc.active_count AS open_seats,
@@ -240,7 +241,7 @@ BEGIN
                 FROM public.waitlist_entries po
                WHERE po.product_id = c.id
                  AND po.seat_offer_sent_at IS NOT NULL
-                 AND po.seat_offer_sent_at + interval '5 days' > now()
+                 AND public.seat_offer_deadline(po) > now()
             ) lo
            WHERE psc.product_id = c.id
              AND c.waitlist_enabled

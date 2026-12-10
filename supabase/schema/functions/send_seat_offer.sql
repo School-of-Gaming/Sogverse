@@ -9,9 +9,8 @@ CREATE FUNCTION public.send_seat_offer(p_waitlist_entry_id uuid) RETURNS jsonb
 DECLARE
   v_product        public.products;
   v_product_id     uuid;
-  v_sent_at        timestamptz;
-  v_customer_id    uuid;
-  v_participant_id uuid;
+  v_entry          public.waitlist_entries;
+  v_deadline       timestamptz;
   v_group_count    integer;
 BEGIN
   SELECT product_id INTO v_product_id
@@ -30,8 +29,7 @@ BEGIN
   -- Re-read under the lock: a promotion or a leave can land between the two.
   -- The entry having gone is not an error: the admin is looking at a snapshot,
   -- and the panel refetches rather than arguing.
-  SELECT seat_offer_sent_at, customer_id, participant_id
-    INTO v_sent_at, v_customer_id, v_participant_id
+  SELECT * INTO v_entry
     FROM public.waitlist_entries
    WHERE id = p_waitlist_entry_id;
   IF NOT FOUND THEN
@@ -75,15 +73,17 @@ BEGIN
   -- signal `join_waitlist` returns for the same reason. Note what it does NOT
   -- do: it does not refresh the deadline. A family looking at a mail with a
   -- date on it must not have that date moved under them by an admin pressing a
-  -- button twice.
-  IF v_sent_at IS NOT NULL AND v_sent_at + interval '5 days' > now() THEN
+  -- button twice. Live means seat_offer_deadline, the one definition.
+  v_deadline := public.seat_offer_deadline(v_entry);
+  IF v_deadline > now() THEN
     RETURN jsonb_build_object(
       'kind',              'offered',
       'waitlist_entry_id', p_waitlist_entry_id,
       'product_id',        v_product_id,
-      'customer_id',       v_customer_id,
-      'participant_id',    v_participant_id,
-      'sent_at',           v_sent_at,
+      'customer_id',       v_entry.customer_id,
+      'participant_id',    v_entry.participant_id,
+      'sent_at',           v_entry.seat_offer_sent_at,
+      'deadline',          v_deadline,
       'idempotent',        TRUE
     );
   END IF;
@@ -99,15 +99,26 @@ BEGIN
      SET seat_offer_sent_at             = date_trunc('milliseconds', now()),
          seat_offer_expiry_notified_at  = NULL
    WHERE id = p_waitlist_entry_id
-  RETURNING seat_offer_sent_at INTO v_sent_at;
+  RETURNING * INTO v_entry;
+
+  -- An offer is never born lapsed. A camp or an event whose last planned
+  -- session has ended has nothing to invite a family to, and its deadline is
+  -- already past; the raise rolls the stamp back with it, so the entry is left
+  -- exactly as it was.
+  v_deadline := public.seat_offer_deadline(v_entry);
+  IF v_deadline <= now() THEN
+    RAISE EXCEPTION 'product % has no session left to offer a seat on', v_product_id
+      USING ERRCODE = 'check_violation';
+  END IF;
 
   RETURN jsonb_build_object(
     'kind',              'offered',
     'waitlist_entry_id', p_waitlist_entry_id,
     'product_id',        v_product_id,
-    'customer_id',       v_customer_id,
-    'participant_id',    v_participant_id,
-    'sent_at',           v_sent_at,
+    'customer_id',       v_entry.customer_id,
+    'participant_id',    v_entry.participant_id,
+    'sent_at',           v_entry.seat_offer_sent_at,
+    'deadline',          v_deadline,
     'idempotent',        FALSE
   );
 END;
@@ -118,7 +129,7 @@ $$;
 -- Name: FUNCTION send_seat_offer(p_waitlist_entry_id uuid); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.send_seat_offer(p_waitlist_entry_id uuid) IS 'Offer an open seat to one waitlist entry, under the product gate lock. Refuses anything but a no-charge product (free or external_contract) and anything but exactly one group — accepting has to place the child, and the family is never asked to choose. Stamps the entry''s seat_offer_sent_at with now() truncated to MILLISECONDS, which is load-bearing: the emailed token is signed over the entry id and that exact instant and compared back through a JavaScript Date, which cannot hold microseconds. Returns kind=offered with waitlist_entry_id, product_id, customer_id, participant_id, the stored stamp as sent_at (never the caller''s idea of it) and idempotent — false only on the call that wrote a stamp, true when a LIVE offer was already standing. The mail keys on idempotent = false, the same signal join_waitlist returns for the same reason; a replay deliberately does not refresh the deadline, because a family reading a date in their inbox must not have it moved. An EXPIRED offer is re-offerable and clears the old expiry-notification stamp with it. An entry that does not exist raises P0002; one that went between the first read and the lock answers kind=noop. No EXECUTE grant to authenticated: the admin route calls it through the service-role client, having established the admin''s identity itself.';
+COMMENT ON FUNCTION public.send_seat_offer(p_waitlist_entry_id uuid) IS 'Offer an open seat to one waitlist entry, under the product gate lock. Refuses anything but a no-charge product (free or external_contract) and anything but exactly one group — accepting has to place the child, and the family is never asked to choose. Stamps the entry''s seat_offer_sent_at with now() truncated to MILLISECONDS, which is load-bearing: the emailed token is signed over the entry id and that exact instant and compared back through a JavaScript Date, which cannot hold microseconds. Returns kind=offered with waitlist_entry_id, product_id, customer_id, participant_id, the stored stamp as sent_at (never the caller''s idea of it) deadline — the instant the offer lapses, from seat_offer_deadline: five days after sent_at, or sooner on a camp or an event whose booking closes first — and idempotent — false only on the call that wrote a stamp, true when a LIVE offer (seat_offer_deadline > now()) was already standing. The mail keys on idempotent = false, the same signal join_waitlist returns for the same reason; a replay deliberately does not refresh the deadline, because a family reading a date in their inbox must not have it moved. An EXPIRED offer is re-offerable and clears the old expiry-notification stamp with it. An offer is never born lapsed: on a camp or an event whose last planned session has ended, it raises check_violation, which rolls the stamp back and leaves the entry as it was. An entry that does not exist raises P0002; one that went between the first read and the lock answers kind=noop. No EXECUTE grant to authenticated: the admin route calls it through the service-role client, having established the admin''s identity itself.';
 
 
 --

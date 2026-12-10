@@ -23,7 +23,7 @@
   },
   "expired": {
     "title": "Tarjouksen aika umpeutui",
-    "body": "Paikkatarjous on voimassa {days} päivää, ja tämä ehti umpeutua ennen kuin saimme vastauksesi.",
+    "body": "Paikkatarjous umpeutui, ennen kuin saimme vastauksesi.",
     "declinePrompt": "Olet edelleen jonotuslistalla. Jos perheesi ei enää tarvitse paikkaa, voit kertoa siitä nyt, niin se vapautuu jollekin toiselle.",
     "declineAction": "Luovun paikasta",
     "confirmTitle": "Luovutko paikastasi?",

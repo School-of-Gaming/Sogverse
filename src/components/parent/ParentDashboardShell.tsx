@@ -202,7 +202,7 @@ export function ParentDashboardShell({
    * **The only action on this page that hands an answer back to the card**, and
    * there is no in-flight set beside `leavingIds` for it. Both differences come
    * from the same fact: this action has four outcomes rather than two, and half
-   * of them ("the five days ran out", "this offer was already answered") are
+   * of them ("the offer ran out", "this offer was already answered") are
    * ordinary answers that the offer block has to draw as a lapsed offer — in
    * place, without the card moving. Only the block knows it is showing them, so
    * only the block can decide when to stop looking committed, and it holds that

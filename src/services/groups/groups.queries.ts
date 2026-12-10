@@ -252,6 +252,7 @@ function withSeatDemoted(
     has_payment_marker: seat.has_payment_marker,
     seat_offer_sent_at: null,
     seat_offer_expiry_notified_at: null,
+    seat_offer_deadline: null,
   };
   return { ...rest, waitlist: [...rest.waitlist, entry] };
 }

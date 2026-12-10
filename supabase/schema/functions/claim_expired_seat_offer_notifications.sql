@@ -33,7 +33,7 @@ BEGIN
   --
   -- The split is a security boundary rather than an optimisation. The emailed
   -- link is a signed token that names exactly one entry and never expires as a
-  -- signature — the five-day window is checked against the entry, not against
+  -- signature — the offer's deadline is checked against the entry, not against
   -- the token's age — so an old leaked link is a credential that goes on
   -- working as a trigger forever. Unscoped, that made it a permanent,
   -- unthrottled trigger for a platform-wide write and a fan-out of staff mail
@@ -67,13 +67,17 @@ BEGIN
   -- expired link apart from a used one by exactly that value — and the notified
   -- stamp is what makes this claim exactly-once. A re-offer replaces both, so
   -- the entry is still re-offerable and a second silence notifies again.
+  --
+  -- Lapsed means seat_offer_deadline(w) <= now(), the one definition. The two
+  -- stamp predicates beside it are the partial index's own, so the index
+  -- narrows the rows before the function is asked about each.
   WITH claimed AS (
     UPDATE public.waitlist_entries w
        SET seat_offer_expiry_notified_at = now(),
            waitlisted_at                 = clock_timestamp()
      WHERE w.seat_offer_sent_at IS NOT NULL
-       AND w.seat_offer_sent_at + interval '5 days' <= now()
        AND w.seat_offer_expiry_notified_at IS NULL
+       AND public.seat_offer_deadline(w) <= now()
        AND (p_waitlist_entry_id IS NULL OR w.id = p_waitlist_entry_id)
     RETURNING w.id, w.product_id, w.customer_id, w.participant_id, w.seat_offer_sent_at
   )
@@ -102,7 +106,7 @@ $$;
 -- Name: FUNCTION claim_expired_seat_offer_notifications(p_waitlist_entry_id uuid); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.claim_expired_seat_offer_notifications(p_waitlist_entry_id uuid) IS 'Claim seat offers that have run out unanswered and have not been reported to staff, and return what the mails need: per entry, waitlist_entry_id, product_id, customer_id, participant_id and sent_at. One data-modifying CTE does both halves, which is what makes the notification exactly-once under concurrency: a second sweep re-evaluates seat_offer_expiry_notified_at IS NULL after the first commits and claims nothing, with no advisory lock and nothing held across the send. TWO MODES, and the argument is a security boundary rather than an optimisation. p_waitlist_entry_id NULL sweeps the whole platform and is what the ADMIN surfaces pass — an admin opening the dashboard or a groups panel is entitled to observe every lapsed offer. A non-NULL id claims that entry and nothing else, and is what every FAMILY-triggered observation passes: the emailed link is a signed token naming exactly one entry whose signature never expires, so unscoped it was a permanent unthrottled trigger for a platform-wide write; scoped, the worst a leaked link can do is claim the notification for the entry it already names. The in-app answer passes its own id on the same rule — a credential that names one entry may only claim that entry. There is deliberately no cron job — expiry is OBSERVED rather than scheduled. SILENCE COSTS THE PLACE IN LINE: the same statement re-stamps waitlisted_at with clock_timestamp(), moving each claimed family to the back of the queue, because a turn that came up and was not taken must not be offered first again while everybody behind waits another round. clock_timestamp() rather than now(), the rule for every cross-transaction ordering key — waitlisted_at orders entries against each other, and a sweep claiming several in one frozen transaction time would stamp them all identically. The two offer stamps are left alone: seat_offer_sent_at is what the emailed token still compares against (a late decline keeps working, and the landing page tells an expired link from a used one by that value) and the notified stamp is what makes this claim exactly-once. The claimed entries stay in the line, so the offer is still re-offerable and a second silence notifies again. Service-role only; the route establishes who is calling.';
+COMMENT ON FUNCTION public.claim_expired_seat_offer_notifications(p_waitlist_entry_id uuid) IS 'Claim seat offers that have run out unanswered — past seat_offer_deadline, the one definition of when an offer lapses — and have not been reported to staff, and return what the mails need: per entry, waitlist_entry_id, product_id, customer_id, participant_id and sent_at. One data-modifying CTE does both halves, which is what makes the notification exactly-once under concurrency: a second sweep re-evaluates seat_offer_expiry_notified_at IS NULL after the first commits and claims nothing, with no advisory lock and nothing held across the send. TWO MODES, and the argument is a security boundary rather than an optimisation. p_waitlist_entry_id NULL sweeps the whole platform and is what the ADMIN surfaces pass — an admin opening the dashboard or a groups panel is entitled to observe every lapsed offer. A non-NULL id claims that entry and nothing else, and is what every FAMILY-triggered observation passes: the emailed link is a signed token naming exactly one entry whose signature never expires, so unscoped it was a permanent unthrottled trigger for a platform-wide write; scoped, the worst a leaked link can do is claim the notification for the entry it already names. The in-app answer passes its own id on the same rule — a credential that names one entry may only claim that entry. There is deliberately no cron job — expiry is OBSERVED rather than scheduled. SILENCE COSTS THE PLACE IN LINE: the same statement re-stamps waitlisted_at with clock_timestamp(), moving each claimed family to the back of the queue, because a turn that came up and was not taken must not be offered first again while everybody behind waits another round. clock_timestamp() rather than now(), the rule for every cross-transaction ordering key — waitlisted_at orders entries against each other, and a sweep claiming several in one frozen transaction time would stamp them all identically. The two offer stamps are left alone: seat_offer_sent_at is what the emailed token still compares against (a late decline keeps working, and the landing page tells an expired link from a used one by that value) and the notified stamp is what makes this claim exactly-once. The claimed entries stay in the line, so the offer is still re-offerable and a second silence notifies again. Service-role only; the route establishes who is calling.';
 
 
 --

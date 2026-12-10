@@ -75,6 +75,7 @@ export const sendResult = z.discriminatedUnion("kind", [
     customer_id: uuid,
     participant_id: uuid,
     sent_at: z.string(),
+    deadline: z.string(),
     idempotent: z.boolean(),
   }),
 ]);

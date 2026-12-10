@@ -87,6 +87,7 @@ function enrollment(
     seatEndedOn: null,
     waitlistPosition: null,
     seatOfferSentAt: null,
+    seatOfferDeadline: null,
     awaiting: false,
     paymentProblem: false,
     cancellation: null,
@@ -336,6 +337,7 @@ function waitlistRow(
     // a queue place — the roll-up carries the stamp through untouched, and the
     // card is what decides whether to draw anything from it.
     seatOfferSentAt: null,
+    seatOfferDeadline: null,
     ...rest,
   };
 }

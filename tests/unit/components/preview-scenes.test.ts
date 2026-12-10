@@ -87,7 +87,6 @@ import {
 import { SHOP_BROWSE_SCENARIOS } from "@/components/public/products/mock-detail-fixtures";
 import { PRODUCT_TAG_VALUES } from "@/components/public/products/product-tag";
 import { OPEN_ENDED_OCCURRENCE_CAP } from "@/lib/planned-sessions";
-import { SEAT_OFFER_WINDOW_MS } from "@/lib/constants/seat-offer";
 import { INERT_HREF } from "@/lib/constants/routes";
 
 /**
@@ -323,20 +322,18 @@ describe("registry scenarios match their fixtures", () => {
 /**
  * The seat-offer scene's deadline is derived from the render clock rather than
  * written down, and both ends of that arithmetic matter. A deadline already
- * behind the reader would render the offer panel promising a window that has
- * closed — the exact contradiction the fixture is anchored to `now` to avoid —
- * and one further out than the real window would show a family a promise the
- * product cannot make.
+ * behind the reader would render the offer panel promising a deadline that has
+ * passed — the exact contradiction the fixture is anchored to `now` to avoid —
+ * and one further out than an offer ever stands (five days) would show a
+ * family a promise the product cannot make.
  */
 describe("the seat-offer scene's deadline", () => {
   const now = new Date("2026-02-11T20:00:00Z");
   const deadline = seatOfferFixtureDeadline(now);
 
-  it("lands ahead of the reader and inside the product's own window", () => {
+  it("lands ahead of the reader and inside the longest an offer stands", () => {
     expect(deadline.getTime()).toBeGreaterThan(now.getTime());
-    expect(deadline.getTime() - now.getTime()).toBeLessThan(
-      SEAT_OFFER_WINDOW_MS,
-    );
+    expect(deadline.getTime() - now.getTime()).toBeLessThan(5 * 86_400_000);
   });
 
   it("leaves more than a day on the clock, so the sentence names a real window", () => {

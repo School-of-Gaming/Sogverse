@@ -760,6 +760,10 @@ const SELF_SCOPING: Record<string, { scopeTest: string; why: string }> = {
     scopeTest: "tests/db/seat-answers.test.ts",
     why: "the is_held_seat sibling of is_live, by the same reading: a computed field deciding from the row the caller's own RLS handed it, reading nothing",
   },
+  seat_offer_deadline: {
+    scopeTest: "tests/db/seat-offer.test.ts",
+    why: "SECURITY INVOKER computed field on `waitlist_entries`, read as a column beside the row's own: it decides from the row the caller's RLS already handed it and from catalogue facts every caller, anon included, reads alike (products, schedule_slots and holiday breaks, through planned_session_dates), so it can say nothing about an entry the caller could not already see. The scope test reads it as one parent and shows another family's entry never comes back",
+  },
   was_seated_at_a_session: {
     scopeTest: "tests/db/enrollment-seated-at-a-session.test.ts",
     why: "a computed field on `enrollments`, read only beside rows the caller's own RLS hands it. SECURITY DEFINER because the register rule, the stored sessions and the cancellations it asks are not the caller's to read, so it is keyed to auth.uid() itself: it answers about an enrollment only while the caller holds or pays for a seat of it, and false about any other. It hands back one boolean and nothing of the sessions, the group or anybody else on the register. The scope test reads it as the seat's child, as the paying parent and as another family's parent",
