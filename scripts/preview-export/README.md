@@ -34,7 +34,7 @@ node scripts/preview-export/export.mjs --selftest   # no app, no login
 | `--before-after <a> <b>` | Shoot every capture on server `a` (before) and server `b` (after) and join each pair. Not with `--base` or `--composite`. |
 | `--composite` | Also build the Slack sheets, one JPEG per group. |
 | `--out <dir>` | Default `scripts/output/preview-export/<pages file>-<date>/`. |
-| `--locales` | Default `en,fi,sv,fr`; a code with no catalogue under `messages/` is refused. (Klingon, `tlh`, is our easter-egg locale, not one a review covers.) |
+| `--locales` | Default `en` — another language is shot only when a run names it, e.g. `--locales en,fi,sv,fr`. A code with no catalogue under `messages/` is refused. (Klingon, `tlh`, is our easter-egg locale, not one a review covers.) |
 | `--viewports` | `desktop` (1440×900), `mobile` (360×800, captioned "phone"), or both (the default); any other name is refused. |
 | `--only <slug,…>` | Just these entries; a slug the file does not have is refused. |
 | `--stack local` | Only when the server cannot say what it runs against — see "Which accounts". |

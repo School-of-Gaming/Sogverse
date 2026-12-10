@@ -116,8 +116,12 @@ const KNOWN_LOCALES = readdirSync(path.join(REPO_ROOT, "messages"), {
   .filter((d) => d.isDirectory())
   .map((d) => d.name);
 
-/** `tlh` is the Klingon easter egg — a real locale, but never a review locale. */
-const LOCALES = list(arg("locales", "en,fi,sv,fr"));
+/**
+ * English unless the run asks for more: the owner reads English, and another
+ * language is a request of its own. `tlh` is the Klingon easter egg — a real
+ * locale, but never a review locale.
+ */
+const LOCALES = list(arg("locales", "en"));
 guarded(() => checkListed("--locales", LOCALES, KNOWN_LOCALES, "a locale the app has a catalogue for"));
 const ONLY = list(arg("only"));
 

@@ -35,19 +35,24 @@ first screen with it showing.
 
 1. **Write the few entries the request needs into a `.json` pages file in the session's
    scratchpad** — not in the repo, because it is one request's list. Any absolute path
-   works with `--pages`; `title` may be left out (it defaults to the file's name). Set
-   the locales and widths the request is about, in the file (top-level `locales`, or per
-   entry) or with `--locales` / `--viewports`: the defaults, four locales at two widths,
-   are eight PNGs per entry — a full review, not a quick look at one screen.
+   works with `--pages`; `title` may be left out (it defaults to the file's name).
+   **English only, unless the owner asks for other languages** — the tool's default, so
+   pass `--locales` (e.g. `en,fi`) only for a request that names them; a file's or an
+   entry's `locales` narrows the run's list and never widens it. Pick the widths the
+   request is about the same way (`"viewports"` per entry, or `--viewports`); the default
+   is both, phone and desktop.
 2. **Run it**: `node scripts/preview-export/export.mjs --pages <file> --base <origin>`.
    A key the tool does not take is refused before anything starts; to wait for something
    before the other steps, make it the first step.
 3. **Read every PNG** with the Read tool and check it shows what its caption says (see
    Verifying).
-4. **Send each PNG on its own, one file per message, in `index.json` order.** The owner
-   reads one screen per image, and a picture that tiles several makes them hunt. The
-   caption is already in the image's strip, because the owner cycles through PNGs in an
-   image viewer where a message's text is lost; spend the message on what to look at.
+4. **Send the PNGs back to back, one file per send, in `index.json` order — with no
+   caption on the send and no text between them.** The owner steps through them with
+   the keyboard in the desktop app's image viewer, and any text between two images
+   breaks that stepping. So the whole caption lives in the image: write everything
+   worth saying about a shot — what it shows, what to look at — into the entry's
+   `label` before the run (the strip wraps a long one), and keep any comment that
+   spans several shots for the message after the last image.
 
 ## Building the entries from today's code
 
@@ -73,14 +78,18 @@ first screen with it showing.
 - **Steps do what they're told.** A click clicks, a key is pressed, and nothing is judged
   on the way: what is safe to click is Claude's call. Anything goes on a local stack or
   staging, whose data is disposable or fake; on production, take care.
-- **An admin page is shot at desktop width, in English** (`"viewports": ["desktop"]`,
-  `"locales": ["en"]`): the owner never wants an admin page at phone width.
+- **Never shoot an admin-only surface at phone width** — any page under `/admin`, and
+  an admin-only sheet or dialog wherever it opens: give its entry
+  `"viewports": ["desktop"]`. Admins work at a desk, so a phone-width admin screen is
+  nothing the owner will review, however a run's widths are set. The tool does not
+  enforce this — it cannot tell an admin-only surface from any other — so it is on the
+  entry.
 
 ## Comparing and sharing
 
 - **`--before-after <before-origin> <after-origin>`** is the one case where two screens
   share an image: each capture on both servers, joined side by side under one strip. Send
-  those pairs one per message too.
+  the pairs the same way, back to back with the caption in the image.
 - **`--composite`** builds a Slack sheet per group; use it only when the owner asks for
   one.
 - **A committed preset** (`presets/<name>.mjs`, run with `--preset <name>`) is for a set
