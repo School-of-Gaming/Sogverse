@@ -210,14 +210,8 @@ describe("trials", () => {
   beforeEach(async () => {
     await eraseEnrollments(admin, (q) => q.in("product_id", ALL_PRODUCTS));
     await admin.from("bookings").delete().in("product_id", ALL_PRODUCTS);
-    await admin
-      .from("group_sessions")
-      .delete()
-      .in("group_id", [TRIAL_GROUP, ENDED_GROUP]);
-    await admin
-      .from("session_cancellations")
-      .delete()
-      .eq("group_id", TRIAL_GROUP);
+    await admin.from("group_sessions").delete().in("group_id", [TRIAL_GROUP, ENDED_GROUP]);
+    await admin.from("session_cancellations").delete().eq("group_id", TRIAL_GROUP);
   });
 
   function book(
@@ -253,13 +247,8 @@ describe("trials", () => {
       p_session_date: date,
     });
     expect(error).toBeNull();
-    const day = z
-      .object({ starts_at: z.string(), ends_at: z.string() })
-      .parse(data);
-    return {
-      startsAt: new Date(day.starts_at),
-      endsAt: new Date(day.ends_at),
-    };
+    const day = z.object({ starts_at: z.string(), ends_at: z.string() }).parse(data);
+    return { startsAt: new Date(day.starts_at), endsAt: new Date(day.ends_at) };
   }
 
   /**
@@ -349,9 +338,7 @@ describe("trials", () => {
       const { data: id, error } = await adminAuth.rpc("create_product", {
         p_product_type: "trial",
         p_billing_mode: "free",
-        p_translations: [
-          { locale: "en", name: "Trial", short_description: "" },
-        ],
+        p_translations: [{ locale: "en", name: "Trial", short_description: "" }],
         p_topic: "minecraft_java",
         p_spoken_language_code: "en",
         p_delivery_mode: "online",
@@ -365,9 +352,7 @@ describe("trials", () => {
         p_is_visible: false,
         p_waitlist_enabled: false,
         p_seat_count: 4,
-        p_schedule_slots: [
-          { weekday: 1, start_time: "16:00", duration_minutes: 60 },
-        ],
+        p_schedule_slots: [{ weekday: 1, start_time: "16:00", duration_minutes: 60 }],
         p_prices: [],
       });
       expect(error).toBeNull();
@@ -377,11 +362,7 @@ describe("trials", () => {
         .select("product_type, end_date, billing_mode")
         .eq("id", id!)
         .single();
-      expect(row).toEqual({
-        product_type: "trial",
-        end_date: null,
-        billing_mode: "free",
-      });
+      expect(row).toEqual({ product_type: "trial", end_date: null, billing_mode: "free" });
     });
 
     it("refuses a paid trial and a trial with a waitlist at the schema", async () => {
@@ -397,18 +378,13 @@ describe("trials", () => {
         .update({ waitlist_enabled: true })
         .eq("id", TRIAL);
       expect(waitlist.error?.code).toBe(CHECK_VIOLATION);
-      expect(waitlist.error?.message).toContain(
-        "chk_products_dated_seats_have_no_waitlist",
-      );
+      expect(waitlist.error?.message).toContain("chk_products_dated_seats_have_no_waitlist");
     });
 
     it("requires the qualifications a consumer club requires", async () => {
-      const { data, error } = await admin.rpc(
-        "product_required_qualifications",
-        {
-          p_product_type: "trial",
-        },
-      );
+      const { data, error } = await admin.rpc("product_required_qualifications", {
+        p_product_type: "trial",
+      });
       expect(error).toBeNull();
       expect(data).toEqual(["consumer_products"]);
     });
@@ -577,9 +553,7 @@ describe("trials", () => {
       const { data: counts } = await admin.rpc("get_session_seat_counts", {
         p_product_id: TRIAL,
       });
-      const byDate = new Map(
-        counts!.map((row) => [row.session_date, row.held_count]),
-      );
+      const byDate = new Map(counts!.map((row) => [row.session_date, row.held_count]));
       expect(byDate.get(dateA)).toBe(1);
       expect(byDate.get(dateB)).toBe(1);
       expect(byDate.get(addDays(today, 5))).toBe(0);
@@ -592,9 +566,7 @@ describe("trials", () => {
         productId: CLUB,
         participantId: TEST_IDS.GAMER,
         customerId: TEST_IDS.CUSTOMER,
-        startedAt: new Date(
-          (await dbNow()).getTime() + 86_400_000,
-        ).toISOString(),
+        startedAt: new Date((await dbNow()).getTime() + 86_400_000).toISOString(),
       });
       const now = (await dbNow()).toISOString();
       const { data: held } = await admin.rpc("count_held_seats", {
@@ -650,9 +622,7 @@ describe("trials", () => {
         p_product_id: TRIAL,
         p_weeks_past_horizon: 4,
       });
-      expect(
-        counts!.find((row) => row.session_date === beyondHorizon)?.held_count,
-      ).toBe(2);
+      expect(counts!.find((row) => row.session_date === beyondHorizon)?.held_count).toBe(2);
     });
 
     it("enrols a gamer marked present at the trial before, as the try is the family's limit", async () => {
@@ -742,9 +712,7 @@ describe("trials", () => {
         .parse(event!.facts);
       // The booked session's start, from the plan: the seat holds the whole day.
       const session = await plannedSession(dateA);
-      expect(new Date(facts.session_starts_at)).toEqual(
-        new Date(session.starts_at),
-      );
+      expect(new Date(facts.session_starts_at)).toEqual(new Date(session.starts_at));
       await admin.from("klaviyo_event_outbox").delete().eq("source_id", seatId);
     });
 
@@ -816,9 +784,7 @@ describe("trials", () => {
       expect(anonCounts.data).toEqual(adminCounts.data);
       expect(anonCounts.data?.length).toBeGreaterThan(0);
 
-      const club = await anon.rpc("get_session_seat_counts", {
-        p_product_id: CLUB,
-      });
+      const club = await anon.rpc("get_session_seat_counts", { p_product_id: CLUB });
       expect(club.data).toEqual([]);
     });
 
@@ -842,24 +808,16 @@ describe("trials", () => {
       const familyRows = sessionSeatCounts.parse(family.data);
       const laterRows = sessionSeatCounts.parse(later.data);
 
-      expect(familyRows.some((row) => row.session.date === beyondHorizon)).toBe(
-        false,
-      );
-      expect(
-        laterRows.find((row) => row.session.date === beyondHorizon)
-          ?.bookedCount,
-      ).toBe(1);
+      expect(familyRows.some((row) => row.session.date === beyondHorizon)).toBe(false);
+      expect(laterRows.find((row) => row.session.date === beyondHorizon)?.bookedCount).toBe(1);
       // The longer list begins with the family's window, unchanged.
       expect(laterRows.slice(0, familyRows.length)).toEqual(familyRows);
       expect(laterRows.length).toBeGreaterThan(familyRows.length);
 
-      const anonLater = await createAnonTestClient().rpc(
-        "get_session_seat_counts",
-        {
-          p_product_id: TRIAL,
-          p_weeks_past_horizon: 4,
-        },
-      );
+      const anonLater = await createAnonTestClient().rpc("get_session_seat_counts", {
+        p_product_id: TRIAL,
+        p_weeks_past_horizon: 4,
+      });
       expect(anonLater.data).toEqual(later.data);
     });
   });
@@ -872,9 +830,7 @@ describe("trials", () => {
       );
       const { data, error } = await gedu.rpc("get_my_assigned_products");
       expect(error).toBeNull();
-      return data!.find(
-        (card) => card.group_id === groupId && card.kind === "assignment",
-      );
+      return data!.find((card) => card.group_id === groupId && card.kind === "assignment");
     }
 
     it("lets a family booked weeks ahead read who staffs the trial, and counts them on its gedu's card", async () => {
@@ -883,18 +839,10 @@ describe("trials", () => {
         geduId: TEST_IDS.GEDU,
         productId: TWO_GROUP_TRIAL,
       });
-      expect(
-        (await book(TWO_GROUP_TRIAL, addDays(today, 21))).error,
-      ).toBeNull();
+      expect((await book(TWO_GROUP_TRIAL, addDays(today, 21))).error).toBeNull();
 
-      for (const credentials of [
-        TEST_CREDENTIALS.CUSTOMER,
-        TEST_CREDENTIALS.GAMER,
-      ]) {
-        const client = await createAuthenticatedClient(
-          credentials.email,
-          credentials.password,
-        );
+      for (const credentials of [TEST_CREDENTIALS.CUSTOMER, TEST_CREDENTIALS.GAMER]) {
+        const client = await createAuthenticatedClient(credentials.email, credentials.password);
         const { data: holds } = await client.rpc("holds_place_on_product", {
           p_product_id: TWO_GROUP_TRIAL,
         });
@@ -932,25 +880,16 @@ describe("trials", () => {
         customerId: TEST_IDS.CUSTOMER_2,
       });
       expect(
-        (
-          await admin.rpc("end_seat", {
-            p_seat_id: ended.seatId,
-            p_cause: "admin_removed",
-          })
-        ).error,
+        (await admin.rpc("end_seat", { p_seat_id: ended.seatId, p_cause: "admin_removed" }))
+          .error,
       ).toBeNull();
 
       for (const [credentials, holds] of [
         [TEST_CREDENTIALS.CUSTOMER, true],
         [TEST_CREDENTIALS.CUSTOMER_2, false],
       ] as const) {
-        const client = await createAuthenticatedClient(
-          credentials.email,
-          credentials.password,
-        );
-        const { data } = await client.rpc("holds_place_on_product", {
-          p_product_id: CLUB,
-        });
+        const client = await createAuthenticatedClient(credentials.email, credentials.password);
+        const { data } = await client.rpc("holds_place_on_product", { p_product_id: CLUB });
         expect(data).toBe(holds);
       }
       // The count is the live seats, read as it was before.
@@ -960,9 +899,7 @@ describe("trials", () => {
         .eq("product_id", CLUB);
       const liveCount = live!.filter((seat) => seat.is_live === true).length;
       expect(liveCount).toBe(1);
-      expect((await assignmentCard(CLUB_GROUP))?.participant_count).toBe(
-        liveCount,
-      );
+      expect((await assignmentCard(CLUB_GROUP))?.participant_count).toBe(liveCount);
     });
 
     it("puts a trial booked weeks ahead on the parent's Klaviyo profile from booking", async () => {
@@ -974,12 +911,8 @@ describe("trials", () => {
         customerId: TEST_IDS.CUSTOMER,
       });
       expect(
-        (
-          await admin.rpc("end_seat", {
-            p_seat_id: ended.seatId,
-            p_cause: "admin_removed",
-          })
-        ).error,
+        (await admin.rpc("end_seat", { p_seat_id: ended.seatId, p_cause: "admin_removed" }))
+          .error,
       ).toBeNull();
 
       const { data, error } = await admin.rpc("get_klaviyo_parent_snapshots", {
@@ -1000,18 +933,14 @@ describe("trials", () => {
 
   /** The participants group_members_now names for a group. */
   async function membersNow(groupId: string): Promise<string[]> {
-    const { data, error } = await admin.rpc("group_members_now", {
-      p_group_id: groupId,
-    });
+    const { data, error } = await admin.rpc("group_members_now", { p_group_id: groupId });
     expect(error).toBeNull();
     return data!.map((m) => m.participant_id).sort();
   }
 
   /** The participants unplaced_seats_now names for a product. */
   async function unplacedNow(productId: string): Promise<string[]> {
-    const { data, error } = await admin.rpc("unplaced_seats_now", {
-      p_product_id: productId,
-    });
+    const { data, error } = await admin.rpc("unplaced_seats_now", { p_product_id: productId });
     expect(error).toBeNull();
     return data!.map((m) => m.participant_id).sort();
   }
@@ -1027,11 +956,7 @@ describe("trials", () => {
     return data!;
   }
 
-  function regroup(
-    productId: string,
-    seatId: string,
-    toGroupId: string | null,
-  ) {
+  function regroup(productId: string, seatId: string, toGroupId: string | null) {
     return adminAuth.rpc("apply_group_changes", {
       p_product_id: productId,
       p_seat_moves: [{ seatId, toGroupId }],
@@ -1043,14 +968,8 @@ describe("trials", () => {
       expect((await book(TRIAL, dateA)).error).toBeNull();
 
       expect(await membersNow(TRIAL_GROUP)).toEqual([TEST_IDS.GAMER]);
-      for (const credentials of [
-        TEST_CREDENTIALS.GAMER,
-        TEST_CREDENTIALS.CUSTOMER,
-      ]) {
-        const client = await createAuthenticatedClient(
-          credentials.email,
-          credentials.password,
-        );
+      for (const credentials of [TEST_CREDENTIALS.GAMER, TEST_CREDENTIALS.CUSTOMER]) {
+        const client = await createAuthenticatedClient(credentials.email, credentials.password);
         const { data: holds } = await client.rpc("holds_place_in_group", {
           p_group_id: TRIAL_GROUP,
         });
@@ -1098,9 +1017,7 @@ describe("trials", () => {
         participantId: TEST_IDS.CUSTOMER_2,
         customerId: TEST_IDS.CUSTOMER_2,
       });
-      expect(
-        (await regroup(CLUB, moved.seatId, CLUB_GROUP_2)).error,
-      ).toBeNull();
+      expect((await regroup(CLUB, moved.seatId, CLUB_GROUP_2)).error).toBeNull();
       const endedResult = await admin.rpc("end_seat", {
         p_seat_id: ended.seatId,
         p_cause: "admin_removed",
@@ -1111,17 +1028,13 @@ describe("trials", () => {
       // with no end, of a seat live now.
       const { data: open, error } = await admin
         .from("seat_placements")
-        .select(
-          "group_id, seat:seats!seat_placements_seat_fkey!inner(participant_id, is_live)",
-        )
+        .select("group_id, seat:seats!seat_placements_seat_fkey!inner(participant_id, is_live)")
         .eq("product_id", CLUB)
         .is("ended_at", null);
       expect(error).toBeNull();
       const before = (groupId: string) =>
         open!
-          .filter(
-            (row) => row.group_id === groupId && row.seat.is_live === true,
-          )
+          .filter((row) => row.group_id === groupId && row.seat.is_live === true)
           .map((row) => row.seat.participant_id)
           .sort();
       const { data: liveSeats } = await admin
@@ -1130,11 +1043,7 @@ describe("trials", () => {
         .eq("product_id", CLUB);
       const openSeatIds = new Set(
         (
-          await admin
-            .from("seat_placements")
-            .select("seat_id")
-            .eq("product_id", CLUB)
-            .is("ended_at", null)
+          await admin.from("seat_placements").select("seat_id").eq("product_id", CLUB).is("ended_at", null)
         ).data!.map((row) => row.seat_id),
       );
       const unplacedBefore = liveSeats!
@@ -1163,13 +1072,8 @@ describe("trials", () => {
         [TEST_CREDENTIALS.CUSTOMER, "customer"],
         [TEST_CREDENTIALS.GAMER, "gamer"],
       ] as const) {
-        const client = await createAuthenticatedClient(
-          credentials.email,
-          credentials.password,
-        );
-        const rows = await new EnrollmentsService(client).getMyEnrollments(
-          audience,
-        );
+        const client = await createAuthenticatedClient(credentials.email, credentials.password);
+        const rows = await new EnrollmentsService(client).getMyEnrollments(audience);
         const card = rows.find((row) => row.product.id === TRIAL);
         expect(card, `${audience} sees no card`).toBeDefined();
         expect(card!.liveSeatId).not.toBeNull();
@@ -1187,12 +1091,8 @@ describe("trials", () => {
       const seatId = seatResult.parse(data).seat_id;
       const day = await dayOf(dateA, TWO_GROUP_TRIAL);
 
-      expect(
-        (await regroup(TWO_GROUP_TRIAL, seatId, TRIAL_GROUP_A)).error,
-      ).toBeNull();
-      expect(
-        (await regroup(TWO_GROUP_TRIAL, seatId, TRIAL_GROUP_B)).error,
-      ).toBeNull();
+      expect((await regroup(TWO_GROUP_TRIAL, seatId, TRIAL_GROUP_A)).error).toBeNull();
+      expect((await regroup(TWO_GROUP_TRIAL, seatId, TRIAL_GROUP_B)).error).toBeNull();
       const placements = await placementsOf(seatId);
       expect(placements).toHaveLength(1);
       expect(placements[0]).toMatchObject({
@@ -1222,9 +1122,7 @@ describe("trials", () => {
       };
       const endsAt = (await dayOf(today, TWO_GROUP_TRIAL)).endsAt.toISOString();
 
-      expect(
-        (await regroup(TWO_GROUP_TRIAL, seat.id, TRIAL_GROUP_B)).error,
-      ).toBeNull();
+      expect((await regroup(TWO_GROUP_TRIAL, seat.id, TRIAL_GROUP_B)).error).toBeNull();
       const [first, next] = await placementsOf(seat.id);
       expect(first).toMatchObject({
         group_id: TRIAL_GROUP_A,
@@ -1246,9 +1144,7 @@ describe("trials", () => {
       const day = await dayOf(dateA);
       const later = await admin
         .from("seat_placements")
-        .update({
-          ended_at: new Date(day.endsAt.getTime() + 60_000).toISOString(),
-        })
+        .update({ ended_at: new Date(day.endsAt.getTime() + 60_000).toISOString() })
         .eq("seat_id", seatId);
       expect(later.error?.code).toBe(CHECK_VIOLATION);
       const reopened = await admin
@@ -1267,9 +1163,7 @@ describe("trials", () => {
         TEST_CREDENTIALS.GAMER.password,
       );
       const opensAt = async (date: string) =>
-        new Date(
-          Date.parse((await plannedSession(date)).starts_at) - 5 * 60_000,
-        ).toISOString();
+        new Date(Date.parse((await plannedSession(date)).starts_at) - 5 * 60_000).toISOString();
 
       const booked = await gamer.rpc("is_placed_in_planned_session_window", {
         p_group_id: TRIAL_GROUP,
@@ -1292,9 +1186,7 @@ describe("trials", () => {
         TEST_CREDENTIALS.GAMER.email,
         TEST_CREDENTIALS.GAMER.password,
       );
-      const opensAt = new Date(
-        Date.parse(session.starts_at) - 5 * 60_000,
-      ).toISOString();
+      const opensAt = new Date(Date.parse(session.starts_at) - 5 * 60_000).toISOString();
       try {
         const written = await gamer.from("session_feedback").insert({
           group_id: TRIAL_GROUP,
@@ -1309,17 +1201,13 @@ describe("trials", () => {
           group_id: TRIAL_GROUP,
           participant_id: TEST_IDS.GAMER,
           session_opens_at: new Date(
-            Date.parse((await plannedSession(addDays(past, -2))).starts_at) -
-              5 * 60_000,
+            Date.parse((await plannedSession(addDays(past, -2))).starts_at) - 5 * 60_000,
           ).toISOString(),
           answers: { fun: 5 },
         });
         expect(elsewhere.error).not.toBeNull();
       } finally {
-        await admin
-          .from("session_feedback")
-          .delete()
-          .eq("group_id", TRIAL_GROUP);
+        await admin.from("session_feedback").delete().eq("group_id", TRIAL_GROUP);
       }
     });
   });
@@ -1344,11 +1232,7 @@ describe("trials", () => {
         .select("id, enrollment_id, booking_id")
         .eq("id", seatId)
         .single();
-      return {
-        seatId,
-        enrollmentId: seat!.enrollment_id,
-        bookingId: seat!.booking_id!,
-      };
+      return { seatId, enrollmentId: seat!.enrollment_id, bookingId: seat!.booking_id! };
     }
 
     /**
@@ -1391,16 +1275,10 @@ describe("trials", () => {
         .select("status, cancelled_at, cancelled_by")
         .eq("id", booked.bookingId)
         .single();
-      expect(booking).toMatchObject({
-        status: "settled",
-        cancelled_by: cancelledBy,
-      });
+      expect(booking).toMatchObject({ status: "settled", cancelled_by: cancelledBy });
       expect(booking!.cancelled_at).not.toBeNull();
 
-      const seats = await admin
-        .from("seats")
-        .select("id")
-        .eq("id", booked.seatId);
+      const seats = await admin.from("seats").select("id").eq("id", booked.seatId);
       expect(seats.data).toEqual([]);
       const placements = await admin
         .from("seat_placements")
@@ -1414,9 +1292,7 @@ describe("trials", () => {
         .eq("id", booked.enrollmentId);
       expect(enrollment.data).toHaveLength(1);
 
-      expect(await cancelledEvent(booked.seatId)).toMatchObject({
-        facts: { reason },
-      });
+      expect(await cancelledEvent(booked.seatId)).toMatchObject({ facts: { reason } });
     }
 
     it("lets the parent cancel a booking before its session, freeing the place and the try", async () => {
@@ -1513,9 +1389,7 @@ describe("trials", () => {
         p_enrollment_id: running.enrollmentId,
       });
       expect(error).toBeNull();
-      expect(cancelEnrollmentRpcResult.parse(data)).toEqual({
-        kind: "session_started",
-      });
+      expect(cancelEnrollmentRpcResult.parse(data)).toEqual({ kind: "session_started" });
       const { data: seat } = await admin
         .from("seats")
         .select("end_cause")
@@ -1543,19 +1417,14 @@ describe("trials", () => {
         .select("ended_at, end_cause, ended_by")
         .eq("id", running.seatId)
         .single();
-      expect(seat).toMatchObject({
-        end_cause: "admin_removed",
-        ended_by: TEST_IDS.ADMIN,
-      });
+      expect(seat).toMatchObject({ end_cause: "admin_removed", ended_by: TEST_IDS.ADMIN });
       expect(Date.parse(seat!.ended_at!)).toBeLessThanOrEqual(now.getTime());
       const { data: placements } = await admin
         .from("seat_placements")
         .select("ended_at, ended_by")
         .eq("seat_id", running.seatId);
       expect(placements).toHaveLength(1);
-      expect(new Date(placements![0].ended_at!)).toEqual(
-        new Date(seat!.ended_at!),
-      );
+      expect(new Date(placements![0].ended_at!)).toEqual(new Date(seat!.ended_at!));
       expect(placements![0].ended_by).toBe(TEST_IDS.ADMIN);
       expect(await membersNow(UNDERWAY_GROUP)).toEqual([]);
       expect(await cancelledEvent(running.seatId)).toMatchObject({
@@ -1566,11 +1435,7 @@ describe("trials", () => {
     it("leaves a seat whose session is over to end with its day", async () => {
       // Today's, on ENDED, still holding its day; and one on an earlier date,
       // whose day is over too.
-      const onToday = await datedSeat({
-        productId: ENDED,
-        groupId: ENDED_GROUP,
-        date: middayToday,
-      });
+      const onToday = await datedSeat({ productId: ENDED, groupId: ENDED_GROUP, date: middayToday });
       const earlier = await datedSeat({ date: past });
 
       for (const [productId, seat, cancelKind] of [
@@ -1601,10 +1466,7 @@ describe("trials", () => {
 
     it("refuses deleting a seat that has started, a trial's or a club's", async () => {
       const running = await runningSeat();
-      const trialDelete = await admin
-        .from("seats")
-        .delete()
-        .eq("id", running.seatId);
+      const trialDelete = await admin.from("seats").delete().eq("id", running.seatId);
       expect(trialDelete.error?.code).toBe(RESTRICT_VIOLATION);
 
       const club = await seatFixture(admin, {
@@ -1612,10 +1474,7 @@ describe("trials", () => {
         participantId: TEST_IDS.GAMER,
         customerId: TEST_IDS.CUSTOMER,
       });
-      const clubDelete = await admin
-        .from("seats")
-        .delete()
-        .eq("id", club.seatId);
+      const clubDelete = await admin.from("seats").delete().eq("id", club.seatId);
       expect(clubDelete.error?.code).toBe(RESTRICT_VIOLATION);
     });
 
@@ -1630,9 +1489,7 @@ describe("trials", () => {
       expect(later.error?.code).toBe(CHECK_VIOLATION);
       const before = await admin
         .from("seats")
-        .update({
-          ended_at: new Date(now.getTime() - 5 * 60_000).toISOString(),
-        })
+        .update({ ended_at: new Date(now.getTime() - 5 * 60_000).toISOString() })
         .eq("id", running.seatId);
       expect(before.error?.code).toBe(CHECK_VIOLATION);
     });
@@ -1640,9 +1497,7 @@ describe("trials", () => {
     it("refuses demoting, moving or switching a trial seat with P0036", async () => {
       const booked = await bookedSeat(dateA);
 
-      const demoted = await adminAuth.rpc("demote_to_waitlist", {
-        p_seat_id: booked.seatId,
-      });
+      const demoted = await adminAuth.rpc("demote_to_waitlist", { p_seat_id: booked.seatId });
       expect(demoted.error?.code).toBe(TRIAL_SEAT_IS_ONE_SESSION_SQLSTATE);
 
       const moved = await adminAuth.rpc("admin_move_seat", {
@@ -1678,28 +1533,18 @@ describe("trials", () => {
       .single();
     expect(error).toBeNull();
     expect(new Date(event!.occurred_at)).toEqual(new Date(seat!.created_at));
-    expect(Date.parse(event!.occurred_at)).toBeLessThan(
-      Date.parse(seat!.started_at),
-    );
+    expect(Date.parse(event!.occurred_at)).toBeLessThan(Date.parse(seat!.started_at));
     await admin.from("klaviyo_event_outbox").delete().eq("source_id", seatId);
   });
   describe("a dated seat holds its day, and its session decides", () => {
     it("frees a gamer marked at today's ended session to book again at once, while its day runs on", async () => {
-      await datedSeat({
-        productId: ENDED,
-        groupId: ENDED_GROUP,
-        date: middayToday,
-      });
+      await datedSeat({ productId: ENDED, groupId: ENDED_GROUP, date: middayToday });
 
       const unmarked = await book(ENDED, middayTomorrow);
       expect(unmarked.error?.code).toBe(CHECK_VIOLATION);
       expect(unmarked.error?.message).toContain("no attendance mark yet");
 
-      await markAttendance("absent", {
-        date: middayToday,
-        productId: ENDED,
-        groupId: ENDED_GROUP,
-      });
+      await markAttendance("absent", { date: middayToday, productId: ENDED, groupId: ENDED_GROUP });
       const again = await book(ENDED, middayTomorrow);
       expect(again.error).toBeNull();
       expect(again.data).toMatchObject({ kind: "free_active" });
@@ -1728,12 +1573,8 @@ describe("trials", () => {
         .select("started_at, ended_at")
         .eq("id", seatResult.parse(data).seat_id)
         .single();
-      expect(Date.parse(seat!.started_at)).toBeGreaterThan(
-        day.startsAt.getTime(),
-      );
-      expect(Date.parse(seat!.started_at)).toBeGreaterThanOrEqual(
-        before.getTime(),
-      );
+      expect(Date.parse(seat!.started_at)).toBeGreaterThan(day.startsAt.getTime());
+      expect(Date.parse(seat!.started_at)).toBeGreaterThanOrEqual(before.getTime());
       expect(new Date(seat!.ended_at!)).toEqual(day.endsAt);
     });
 
@@ -1750,9 +1591,7 @@ describe("trials", () => {
         p_product_id: UNDERWAY,
         p_seat_id: seatResult.parse(first.data).seat_id,
       });
-      expect(endSeatRpcResult.parse(removed.data)).toMatchObject({
-        kind: "cancelled",
-      });
+      expect(endSeatRpcResult.parse(removed.data)).toMatchObject({ kind: "cancelled" });
 
       const second = await enrol();
       expect(second.error).toBeNull();
@@ -1765,19 +1604,16 @@ describe("trials", () => {
       const [ended, current] = seats!;
       expect(ended.end_cause).toBe("admin_removed");
       expect(current.end_cause).toBe("session_over");
-      expect(Date.parse(current.started_at)).toBeGreaterThanOrEqual(
-        Date.parse(ended.ended_at!),
-      );
+      expect(Date.parse(current.started_at)).toBeGreaterThanOrEqual(Date.parse(ended.ended_at!));
       expect(await membersNow(UNDERWAY_GROUP)).toEqual([TEST_IDS.GAMER]);
     });
   });
 
   describe("a viewer far from the product's zone", () => {
     it("books the date as the product lists it, and the seat is the product's day", async () => {
-      const { data: listed, error } = await createAnonTestClient().rpc(
-        "get_session_seat_counts",
-        { p_product_id: FAR },
-      );
+      const { data: listed, error } = await createAnonTestClient().rpc("get_session_seat_counts", {
+        p_product_id: FAR,
+      });
       expect(error).toBeNull();
       const session = listed!.find((row) => row.session_date === farMonday);
       expect(session).toBeDefined();
@@ -1844,12 +1680,9 @@ describe("trials", () => {
         TEST_CREDENTIALS.CUSTOMER.email,
         TEST_CREDENTIALS.CUSTOMER.password,
       );
-      const { data: feed, error } = await customer.rpc(
-        "get_my_family_product_feed",
-        {
-          p_enrollment_id: seat!.enrollment_id,
-        },
-      );
+      const { data: feed, error } = await customer.rpc("get_my_family_product_feed", {
+        p_enrollment_id: seat!.enrollment_id,
+      });
       expect(error).toBeNull();
       const page = z
         .object({
@@ -1858,9 +1691,7 @@ describe("trials", () => {
         })
         .parse(feed);
       expect(page.sessions.map((row) => row.session_date)).toEqual([dateA]);
-      expect(page.planned_sessions.map((row) => row.session_date)).toEqual([
-        dateA,
-      ]);
+      expect(page.planned_sessions.map((row) => row.session_date)).toEqual([dateA]);
     });
   });
 });

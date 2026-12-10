@@ -6,10 +6,7 @@ import {
   type ScheduleSlots,
 } from "@/lib/products/format-product-schedule";
 import { INERT_HREF, ROUTES } from "@/lib/constants/routes";
-import {
-  formattingLocale,
-  type SupportedLocale,
-} from "@/lib/constants/locales";
+import { formattingLocale, type SupportedLocale } from "@/lib/constants/locales";
 import { VOICE_CONFIG } from "@/lib/constants/voice";
 import { resolveRequiredTranslation } from "@/lib/i18n/resolve-translation";
 import { localizedLocationName } from "@/lib/locations/localized-name";
@@ -405,10 +402,7 @@ export function topicPrepWindowEnd(
 export function prepWindowEndForRow(row: MyEnrollmentRow): Date | null {
   if (row.groupId === null) return null;
   return topicPrepWindowEnd(
-    row.plan.map((session) => ({
-      start: session.startsAt,
-      end: session.endsAt,
-    })),
+    row.plan.map((session) => ({ start: session.startsAt, end: session.endsAt })),
     laterStamp(row.seatStartedAt, row.placedAt),
   );
 }
@@ -517,11 +511,7 @@ export function sortFamilyEnrollments(
       const bStart = b.enrollment.nextSessionStart;
       // Band 0 is defined by both being non-null; the guards keep that a fact
       // the compiler agrees with rather than one a comment asserts.
-      if (
-        aStart !== null &&
-        bStart !== null &&
-        aStart.getTime() !== bStart.getTime()
-      ) {
+      if (aStart !== null && bStart !== null && aStart.getTime() !== bStart.getTime()) {
         return aStart.getTime() - bStart.getTime();
       }
     }
@@ -762,19 +752,15 @@ export function rollUpFamilyEnrollments(
   const reader = args.family.find((member) => member.role === "customer");
   const readerSection = reader ? sectionFor(reader) : null;
   const self =
-    readerSection && readerSection.enrollments.length > 0
-      ? readerSection
-      : null;
+    readerSection && readerSection.enrollments.length > 0 ? readerSection : null;
 
   return {
     gamers: args.family
       .filter((member) => member.role === "gamer")
       .sort(
         (a, b) =>
-          a.first_name.localeCompare(
-            b.first_name,
-            formattingLocale(args.locale),
-          ) || a.id.localeCompare(b.id),
+          a.first_name.localeCompare(b.first_name, formattingLocale(args.locale)) ||
+          a.id.localeCompare(b.id),
       )
       .map(sectionFor),
     self,
@@ -1129,17 +1115,9 @@ function scheduleLinesFor(
     startDate: string;
     endDate: string | null;
     timezone: string;
-    slots: ScheduleSlots<{
-      weekday: number;
-      startTime: string;
-      durationMinutes: number;
-    }>;
+    slots: ScheduleSlots<{ weekday: number; startTime: string; durationMinutes: number }>;
   },
-  {
-    locale,
-    timeZone,
-    now,
-  }: { locale: SupportedLocale; timeZone: string; now: Date },
+  { locale, timeZone, now }: { locale: SupportedLocale; timeZone: string; now: Date },
 ): string[] {
   return scheduleCardLines(
     formatProductSchedule({

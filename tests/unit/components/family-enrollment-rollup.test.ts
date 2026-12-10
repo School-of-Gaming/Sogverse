@@ -76,8 +76,7 @@ function enrollment(
     // Not read by the sort either; the window rule has its own describe below.
     prepWindowEnd: null,
     nextSessionStart: start,
-    nextSessionEnd:
-      start === null ? null : new Date(start.getTime() + 5_400_000),
+    nextSessionEnd: start === null ? null : new Date(start.getTime() + 5_400_000),
     cancelledAhead: [],
     hasVoiceRoom: true,
     voiceHref: "#",
@@ -101,7 +100,9 @@ function sortedIds(
   enrollments: readonly FamilyEnrollmentSummary[],
   locale: SupportedLocale = "en",
 ): string[] {
-  return sortFamilyEnrollments(enrollments, NOW, locale).map((e) => e.id);
+  return sortFamilyEnrollments(enrollments, NOW, locale).map(
+    (e) => e.id,
+  );
 }
 
 /** One card of each band, deliberately built in the wrong order. */
@@ -174,10 +175,7 @@ describe("sortFamilyEnrollments — inside a band", () => {
   it("falls back to the product name when two sessions start together", () => {
     const input = [
       enrollment("beta", { startsInMinutes: 90, productName: "Roblox Club" }),
-      enrollment("alpha", {
-        startsInMinutes: 90,
-        productName: "Minecraft Club",
-      }),
+      enrollment("alpha", { startsInMinutes: 90, productName: "Minecraft Club" }),
     ];
     expect(sortedIds(input)).toEqual(["alpha", "beta"]);
   });
@@ -419,9 +417,7 @@ describe("toFamilyEnrollments — a seat", () => {
   it("carries the topic and the product's form onto both kinds of card", () => {
     const seat = mapOne({
       sessionRows: [
-        sessionRow({
-          product: { topic: "roblox_studio", deliveryMode: "in_person" },
-        }),
+        sessionRow({ product: { topic: "roblox_studio", deliveryMode: "in_person" } }),
       ],
     });
     expect(seat.topic).toBe("roblox_studio");
@@ -438,18 +434,13 @@ describe("toFamilyEnrollments — a seat", () => {
     const site = { name: "Kirjasto Oodi", name_i18n: null };
     expect(
       mapOne({
-        sessionRows: [
-          sessionRow({ product: { deliveryMode: "in_person", site } }),
-        ],
+        sessionRows: [sessionRow({ product: { deliveryMode: "in_person", site } })],
       }).siteName,
     ).toBe("Kirjasto Oodi");
     // An online product has no building, whatever the row carries.
     expect(
-      mapOne({
-        sessionRows: [
-          sessionRow({ product: { deliveryMode: "online", site } }),
-        ],
-      }).siteName,
+      mapOne({ sessionRows: [sessionRow({ product: { deliveryMode: "online", site } })] })
+        .siteName,
     ).toBeNull();
   });
 
@@ -613,11 +604,7 @@ describe("toFamilyEnrollments — an unplaced seat's next session", () => {
   ) {
     const [entry] = toFamilyEnrollments({
       sessionRows: [
-        sessionRow({
-          groupId,
-          cancelledDates,
-          product: { deliveryMode, site: null },
-        }),
+        sessionRow({ groupId, cancelledDates, product: { deliveryMode, site: null } }),
       ],
       waitlistRows: [],
       now: new Date(at),
@@ -650,12 +637,7 @@ describe("toFamilyEnrollments — an unplaced seat's next session", () => {
 
   it("leaves an unplaced in-person seat on the session in progress, having no Join to lock", () => {
     expect(
-      nextAt(
-        "2026-02-13T17:30:00Z",
-        null,
-        undefined,
-        "in_person",
-      ).nextSessionStart?.toISOString(),
+      nextAt("2026-02-13T17:30:00Z", null, undefined, "in_person").nextSessionStart?.toISOString(),
     ).toBe(FIRST_FRIDAY);
   });
 
@@ -688,9 +670,8 @@ describe("toFamilyEnrollments — a place in line", () => {
 
   it("still says whether the product has a room at all", () => {
     expect(
-      mapOne({
-        waitlistRows: [waitlistRow({ product: { deliveryMode: "in_person" } })],
-      }).hasVoiceRoom,
+      mapOne({ waitlistRows: [waitlistRow({ product: { deliveryMode: "in_person" } })] })
+        .hasVoiceRoom,
     ).toBe(false);
   });
 });
@@ -986,11 +967,7 @@ describe("rollUpFamilyEnrollments — the page's shape", () => {
       }).gamers.map((g) => g.id);
 
     const first: FamilyMember = { id: AINO, role: "gamer", first_name: "Aino" };
-    const second: FamilyMember = {
-      id: OTSO,
-      role: "gamer",
-      first_name: "Aino",
-    };
+    const second: FamilyMember = { id: OTSO, role: "gamer", first_name: "Aino" };
 
     // OTSO's id collates ahead of AINO's, so it leads either way round.
     expect(twins([first, second])).toEqual([OTSO, AINO]);
@@ -1024,8 +1001,12 @@ describe("rollUpFamilyEnrollments — the page's shape", () => {
         }),
       ],
     });
-    expect(gamers[0].enrollments.map((e) => e.id)).toEqual(["enrollment-1"]);
-    expect(gamers[1].enrollments.map((e) => e.id)).toEqual(["enrollment-2"]);
+    expect(gamers[0].enrollments.map((e) => e.id)).toEqual([
+      "enrollment-1",
+    ]);
+    expect(gamers[1].enrollments.map((e) => e.id)).toEqual([
+      "enrollment-2",
+    ]);
   });
 });
 
@@ -1072,13 +1053,17 @@ describe("rollUpFamilyEnrollments — the parent's own seat", () => {
     const { self } = rollUp({ sessionRows: [selfSeat] });
     expect(self?.id).toBe(PARENT);
     expect(self?.firstName).toBe("Sanna");
-    expect(self?.enrollments.map((e) => e.id)).toEqual(["parents-evening"]);
+    expect(self?.enrollments.map((e) => e.id)).toEqual([
+      "parents-evening",
+    ]);
   });
 
   it("keeps it out of every child's section", () => {
     const { gamers } = rollUp({ sessionRows: [selfSeat, sessionRow()] });
     expect(gamers.map((g) => g.id)).toEqual([AINO]);
-    expect(gamers[0].enrollments.map((e) => e.id)).toEqual(["enrollment-1"]);
+    expect(gamers[0].enrollments.map((e) => e.id)).toEqual([
+      "enrollment-1",
+    ]);
   });
 
   it("sorts the parent's own cards by the same rules as a child's", () => {
@@ -1110,7 +1095,9 @@ describe("rollUpFamilyEnrollments — the parent's own seat", () => {
         }),
       ],
     });
-    expect(self?.enrollments.map((e) => e.id)).toEqual(["parents-queue"]);
+    expect(self?.enrollments.map((e) => e.id)).toEqual([
+      "parents-queue",
+    ]);
   });
 
   it("stays null for the parent of a family that only books for children", () => {
@@ -1137,7 +1124,10 @@ describe("rollUpGamerEnrollments — one child's own page", () => {
       locale: "en",
       timeZone: "UTC",
     });
-    expect(mine.map((e) => e.id)).toEqual(["enrollment-1", "waitlist-1"]);
+    expect(mine.map((e) => e.id)).toEqual([
+      "enrollment-1",
+      "waitlist-1",
+    ]);
   });
 });
 
@@ -1423,12 +1413,8 @@ describe("toFamilyEnrollments — the cancel case a seat carries", () => {
         product: { type: "trial" },
       });
     const { plan } = trialRow(null);
-    const ahead = plan.find(
-      ({ startsAt }) => startsAt.getTime() > NOW.getTime(),
-    );
-    const behind = plan.findLast(
-      ({ startsAt }) => startsAt.getTime() <= NOW.getTime(),
-    );
+    const ahead = plan.find(({ startsAt }) => startsAt.getTime() > NOW.getTime());
+    const behind = plan.findLast(({ startsAt }) => startsAt.getTime() <= NOW.getTime());
     if (ahead === undefined || behind === undefined) {
       throw new Error("the fixture's plan has a session on each side of now");
     }
@@ -1436,8 +1422,6 @@ describe("toFamilyEnrollments — the cancel case a seat carries", () => {
     expect(mapOne({ sessionRows: [trialRow(ahead.date)] }).cancelCase).toEqual({
       kind: "trialBooking",
     });
-    expect(
-      mapOne({ sessionRows: [trialRow(behind.date)] }).cancelCase,
-    ).toBeNull();
+    expect(mapOne({ sessionRows: [trialRow(behind.date)] }).cancelCase).toBeNull();
   });
 });

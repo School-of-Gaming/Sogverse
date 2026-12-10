@@ -1,11 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/database.types";
-import {
-  createAdminTestClient,
-  createAuthenticatedClient,
-  dbNow,
-} from "./helpers";
+import { createAdminTestClient, createAuthenticatedClient, dbNow } from "./helpers";
 import { TEST_CREDENTIALS, TEST_IDS } from "./constants";
 import {
   createTestProduct,
@@ -103,26 +99,14 @@ describe("a session's room admits who is placed in it now", () => {
   });
 
   afterAll(async () => {
-    await admin
-      .from("chat_channels")
-      .delete()
-      .in("group_id", [CLUB_GROUP, TRIAL_GROUP]);
-    await admin
-      .from("voice_zones")
-      .delete()
-      .in("group_id", [CLUB_GROUP, TRIAL_GROUP]);
+    await admin.from("chat_channels").delete().in("group_id", [CLUB_GROUP, TRIAL_GROUP]);
+    await admin.from("voice_zones").delete().in("group_id", [CLUB_GROUP, TRIAL_GROUP]);
     await deleteTestProducts(admin, [CLUB, TRIAL]);
   });
 
   beforeEach(async () => {
-    await admin
-      .from("chat_channels")
-      .delete()
-      .in("group_id", [CLUB_GROUP, TRIAL_GROUP]);
-    await admin
-      .from("voice_zones")
-      .delete()
-      .in("group_id", [CLUB_GROUP, TRIAL_GROUP]);
+    await admin.from("chat_channels").delete().in("group_id", [CLUB_GROUP, TRIAL_GROUP]);
+    await admin.from("voice_zones").delete().in("group_id", [CLUB_GROUP, TRIAL_GROUP]);
     await eraseEnrollments(admin, (q) => q.in("product_id", [CLUB, TRIAL]));
   });
 
@@ -204,32 +188,14 @@ describe("a session's room admits who is placed in it now", () => {
         created_by: TEST_IDS.ADMIN,
       });
       expect(zone.error).toBeNull();
-      const channel = await gamer.rpc("ensure_chat_channel", {
-        p_group_id: CLUB_GROUP,
-      });
+      const channel = await gamer.rpc("ensure_chat_channel", { p_group_id: CLUB_GROUP });
       expect(channel.error).toBeNull();
       const channelId = channel.data![0].id;
 
       // Before: both are in.
-      expect(
-        (await gamer2.rpc("is_voice_group_member", { p_group_id: CLUB_GROUP }))
-          .data,
-      ).toBe(true);
-      expect(
-        (
-          await gamer2
-            .from("voice_zones")
-            .select("id")
-            .eq("group_id", CLUB_GROUP)
-        ).data,
-      ).toHaveLength(1);
-      expect(
-        (
-          await gamer2.rpc("is_chat_channel_member", {
-            p_channel_id: channelId,
-          })
-        ).data,
-      ).toBe(true);
+      expect((await gamer2.rpc("is_voice_group_member", { p_group_id: CLUB_GROUP })).data).toBe(true);
+      expect((await gamer2.from("voice_zones").select("id").eq("group_id", CLUB_GROUP)).data).toHaveLength(1);
+      expect((await gamer2.rpc("is_chat_channel_member", { p_channel_id: channelId })).data).toBe(true);
 
       const ended = await adminAuth.rpc("admin_remove_seat", {
         p_product_id: CLUB,
@@ -238,54 +204,23 @@ describe("a session's room admits who is placed in it now", () => {
       expect(ended.error).toBeNull();
 
       // After: the removed gamer is out of every surface, at once.
-      expect(
-        (await gamer2.rpc("is_voice_group_member", { p_group_id: CLUB_GROUP }))
-          .data,
-      ).toBe(false);
-      expect(
-        (
-          await gamer2
-            .from("voice_zones")
-            .select("id")
-            .eq("group_id", CLUB_GROUP)
-        ).data,
-      ).toEqual([]);
-      expect(
-        (
-          await gamer2.rpc("is_chat_channel_member", {
-            p_channel_id: channelId,
-          })
-        ).data,
-      ).toBe(false);
-      expect(
-        (await gamer2.from("chat_channels").select("id").eq("id", channelId))
-          .data,
-      ).toEqual([]);
+      expect((await gamer2.rpc("is_voice_group_member", { p_group_id: CLUB_GROUP })).data).toBe(false);
+      expect((await gamer2.from("voice_zones").select("id").eq("group_id", CLUB_GROUP)).data).toEqual([]);
+      expect((await gamer2.rpc("is_chat_channel_member", { p_channel_id: channelId })).data).toBe(false);
+      expect((await gamer2.from("chat_channels").select("id").eq("id", channelId)).data).toEqual([]);
       const post = await gamer2.rpc("send_chat_message", {
         p_id: crypto.randomUUID(),
         p_channel_id: channelId,
         p_body: "still here?",
       });
       expect(post.error?.code).toBe(FORBIDDEN);
-      const roster = await adminAuth.rpc("get_chat_channel_roster", {
-        p_channel_id: channelId,
-      });
+      const roster = await adminAuth.rpc("get_chat_channel_roster", { p_channel_id: channelId });
       expect(roster.error).toBeNull();
       expect(JSON.stringify(roster.data)).not.toContain(TEST_IDS.GAMER_2);
 
       // The club gamer whose seat is still open is unchanged.
-      expect(
-        (await gamer.rpc("is_voice_group_member", { p_group_id: CLUB_GROUP }))
-          .data,
-      ).toBe(true);
-      expect(
-        (
-          await gamer
-            .from("voice_zones")
-            .select("id")
-            .eq("group_id", CLUB_GROUP)
-        ).data,
-      ).toHaveLength(1);
+      expect((await gamer.rpc("is_voice_group_member", { p_group_id: CLUB_GROUP })).data).toBe(true);
+      expect((await gamer.from("voice_zones").select("id").eq("group_id", CLUB_GROUP)).data).toHaveLength(1);
       const kept = await gamer.rpc("send_chat_message", {
         p_id: crypto.randomUUID(),
         p_channel_id: channelId,
@@ -311,9 +246,7 @@ describe("a session's room admits who is placed in it now", () => {
         p_seat_id: removed.seatId,
       });
       expect(ended.error).toBeNull();
-      const windows = await admin.rpc("group_open_session_windows", {
-        p_group_id: CLUB_GROUP,
-      });
+      const windows = await admin.rpc("group_open_session_windows", { p_group_id: CLUB_GROUP });
       expect(windows.error).toBeNull();
       const feedback = await gamer2.rpc("is_placed_in_planned_session_window", {
         p_group_id: CLUB_GROUP,
@@ -337,9 +270,7 @@ describe("a session's room admits who is placed in it now", () => {
       });
       expect(ended.error).toBeNull();
 
-      expect(await admitted(TRIAL_GROUP, opensAt, closesAt)).toEqual([
-        TEST_IDS.GAMER,
-      ]);
+      expect(await admitted(TRIAL_GROUP, opensAt, closesAt)).toEqual([TEST_IDS.GAMER]);
 
       const channel = await admin
         .from("chat_channels")
@@ -354,10 +285,7 @@ describe("a session's room admits who is placed in it now", () => {
       expect(channel.error).toBeNull();
       const channelId = channel.data!.id;
 
-      expect(
-        (await gamer.rpc("is_chat_channel_member", { p_channel_id: channelId }))
-          .data,
-      ).toBe(true);
+      expect((await gamer.rpc("is_chat_channel_member", { p_channel_id: channelId })).data).toBe(true);
       const posted = await gamer.rpc("send_chat_message", {
         p_id: crypto.randomUUID(),
         p_channel_id: channelId,
@@ -365,13 +293,7 @@ describe("a session's room admits who is placed in it now", () => {
       });
       expect(posted.error).toBeNull();
 
-      expect(
-        (
-          await gamer2.rpc("is_chat_channel_member", {
-            p_channel_id: channelId,
-          })
-        ).data,
-      ).toBe(false);
+      expect((await gamer2.rpc("is_chat_channel_member", { p_channel_id: channelId })).data).toBe(false);
       const refused = await gamer2.rpc("send_chat_message", {
         p_id: crypto.randomUUID(),
         p_channel_id: channelId,
@@ -382,22 +304,16 @@ describe("a session's room admits who is placed in it now", () => {
 
     it("keeps a gamer whose day ended inside a window to its close, as a session past midnight runs", async () => {
       const today = (await dbNow()).toISOString().slice(0, 10);
-      const yesterday = new Date(
-        Date.parse(`${today}T00:00:00Z`) - 1440 * MINUTE,
-      )
+      const yesterday = new Date(Date.parse(`${today}T00:00:00Z`) - 1440 * MINUTE)
         .toISOString()
         .slice(0, 10);
       const seat = await trialSeat(TEST_IDS.GAMER, yesterday);
       const midnight = new Date(seat.endsAt);
 
       // A window straddling the midnight the seat's day ended at.
-      expect(
-        await admitted(TRIAL_GROUP, at(midnight, -30), at(midnight, 30)),
-      ).toEqual([TEST_IDS.GAMER]);
+      expect(await admitted(TRIAL_GROUP, at(midnight, -30), at(midnight, 30))).toEqual([TEST_IDS.GAMER]);
       // A window opening after that midnight is the next day's.
-      expect(
-        await admitted(TRIAL_GROUP, at(midnight, 5), at(midnight, 65)),
-      ).toEqual([]);
+      expect(await admitted(TRIAL_GROUP, at(midnight, 5), at(midnight, 65))).toEqual([]);
     });
   });
 });

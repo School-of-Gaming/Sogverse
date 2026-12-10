@@ -1,11 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/database.types";
-import {
-  createAdminTestClient,
-  createAuthenticatedClient,
-  dbNow,
-} from "./helpers";
+import { createAdminTestClient, createAuthenticatedClient, dbNow } from "./helpers";
 import { TEST_CREDENTIALS, TEST_IDS } from "./constants";
 import {
   createTestProduct,
@@ -57,11 +53,7 @@ function weekdayOf(date: string): number {
 
 /** One break, named in English. */
 function oneBreak(start: string, end: string) {
-  return {
-    start_date: start,
-    end_date: end,
-    names: [{ locale: "en", name: "Break" }],
-  };
+  return { start_date: start, end_date: end, names: [{ locale: "en", name: "Break" }] };
 }
 
 describe("a booked trial session stays put", () => {
@@ -119,10 +111,7 @@ describe("a booked trial session stays put", () => {
 
   beforeEach(async () => {
     await eraseEnrollments(admin, (q) => q.in("product_id", [TRIAL, CLUB]));
-    await admin
-      .from("session_cancellations")
-      .delete()
-      .in("group_id", [TRIAL_GROUP, CLUB_GROUP]);
+    await admin.from("session_cancellations").delete().in("group_id", [TRIAL_GROUP, CLUB_GROUP]);
     // Through its one writer, which no Data API role bypasses; with no
     // booking left there is nothing for it to refuse.
     const detached = await adminAuth.rpc("set_product_holiday_calendars", {
@@ -134,10 +123,7 @@ describe("a booked trial session stays put", () => {
   });
 
   async function removeCalendars() {
-    await admin
-      .from("holiday_calendars")
-      .delete()
-      .like("name", `${NAME_PREFIX}%`);
+    await admin.from("holiday_calendars").delete().like("name", `${NAME_PREFIX}%`);
   }
 
   async function bookA() {
@@ -185,10 +171,7 @@ describe("a booked trial session stays put", () => {
     });
   }
 
-  async function createCalendar(
-    name: string,
-    breaks: ReturnType<typeof oneBreak>[],
-  ) {
+  async function createCalendar(name: string, breaks: ReturnType<typeof oneBreak>[]) {
     const { data, error } = await adminAuth.rpc("create_holiday_calendar", {
       p_name: `${NAME_PREFIX} ${name}`,
       p_breaks: breaks,
@@ -203,35 +186,21 @@ describe("a booked trial session stays put", () => {
       [
         "the booked weekday's slot removed",
         () => ({
-          p_schedule_slots: RPC_SLOTS.filter(
-            (slot) => slot.weekday !== weekdayOf(dateA),
-          ),
+          p_schedule_slots: RPC_SLOTS.filter((slot) => slot.weekday !== weekdayOf(dateA)),
         }),
       ],
-      [
-        "the end date moved before it",
-        () => ({ p_end_date: addDays(dateA, -1) }),
-      ],
-      [
-        "the start date moved after it",
-        () => ({ p_start_date: addDays(dateA, 1) }),
-      ],
+      ["the end date moved before it", () => ({ p_end_date: addDays(dateA, -1) })],
+      ["the start date moved after it", () => ({ p_start_date: addDays(dateA, 1) })],
     ];
 
-    it.each(changes)(
-      "refuses %s while the session is booked",
-      async (_label, change) => {
-        await bookA();
-        const { error } = await saveTrial(change());
-        expectStranded(error, [dateA]);
-        // Refused whole: the plan still holds the booked session.
-        const slots = await admin
-          .from("schedule_slots")
-          .select("id")
-          .eq("product_id", TRIAL);
-        expect(slots.data).toHaveLength(7);
-      },
-    );
+    it.each(changes)("refuses %s while the session is booked", async (_label, change) => {
+      await bookA();
+      const { error } = await saveTrial(change());
+      expectStranded(error, [dateA]);
+      // Refused whole: the plan still holds the booked session.
+      const slots = await admin.from("schedule_slots").select("id").eq("product_id", TRIAL);
+      expect(slots.data).toHaveLength(7);
+    });
 
     it.each(changes)("allows %s with no booking", async (_label, change) => {
       const { error } = await saveTrial(change());
@@ -244,9 +213,7 @@ describe("a booked trial session stays put", () => {
       await bookA();
       const { error } = await saveTrial({
         p_schedule_slots: RPC_SLOTS.map((slot) =>
-          slot.weekday === weekdayOf(dateB)
-            ? { ...slot, start_time: "12:00" }
-            : slot,
+          slot.weekday === weekdayOf(dateB) ? { ...slot, start_time: "12:00" } : slot,
         ),
         p_end_date: addDays(dateA, 0),
       });
@@ -263,9 +230,7 @@ describe("a booked trial session stays put", () => {
         .single();
       const { error } = await saveTrial({
         p_schedule_slots: RPC_SLOTS.map((slot) =>
-          slot.weekday === weekdayOf(dateA)
-            ? { ...slot, start_time: "15:00", duration_minutes: 90 }
-            : slot,
+          slot.weekday === weekdayOf(dateA) ? { ...slot, start_time: "15:00", duration_minutes: 90 } : slot,
         ),
       });
       expect(error).toBeNull();
@@ -281,9 +246,7 @@ describe("a booked trial session stays put", () => {
         p_from: dateA,
         p_to: dateA,
       });
-      expect(new Date(session![0].starts_at)).toEqual(
-        new Date(`${dateA}T15:00:00Z`),
-      );
+      expect(new Date(session![0].starts_at)).toEqual(new Date(`${dateA}T15:00:00Z`));
       expect((await saveTrial()).error).toBeNull();
     });
 
@@ -300,9 +263,7 @@ describe("a booked trial session stays put", () => {
       expect(second.error).toBeNull();
       const { error } = await saveTrial({
         p_schedule_slots: RPC_SLOTS.filter(
-          (slot) =>
-            slot.weekday !== weekdayOf(dateA) &&
-            slot.weekday !== weekdayOf(dateB),
+          (slot) => slot.weekday !== weekdayOf(dateA) && slot.weekday !== weekdayOf(dateB),
         ),
       });
       expectStranded(error, [dateA, dateB]);
@@ -311,10 +272,7 @@ describe("a booked trial session stays put", () => {
 
   describe("cancel_session", () => {
     function cancel(groupId: string, date: string) {
-      return adminAuth.rpc("cancel_session", {
-        p_group_id: groupId,
-        p_session_date: date,
-      });
+      return adminAuth.rpc("cancel_session", { p_group_id: groupId, p_session_date: date });
     }
 
     it("refuses a trial session with a booking", async () => {
@@ -360,10 +318,7 @@ describe("a booked trial session stays put", () => {
       const calendar = await createCalendar("over A", [oneBreak(dateA, dateA)]);
       expectStranded((await attach(calendar)).error, [dateA]);
       // And through the product form's save, which replaces the set too.
-      expectStranded(
-        (await saveTrial({ p_holiday_calendar_ids: [calendar] })).error,
-        [dateA],
-      );
+      expectStranded((await saveTrial({ p_holiday_calendar_ids: [calendar] })).error, [dateA]);
     });
 
     it("allows that calendar with no booking", async () => {
