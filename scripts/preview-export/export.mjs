@@ -97,14 +97,21 @@
  *
  * **A screenshot run runs signed in as real accounts against a real database,
  * so it must never change data.** Every click is judged on the element it
- * actually lands on, after resolving it: one whose semantics submit a form (a
- * submit button, a button with no type inside a form, an image input, a
- * `formaction`), or whose name carries a committing or destructive verb in
- * any review language (save, delete, pay, cancel, …; `lib.mjs` holds the list),
- * is refused, and so is Enter or Space pressed inside a form. The refusal
- * names the entry, the step, the element and the rule that matched. A step may
- * carry `allowWrite: true`, which licenses exactly that one click or key — for
- * the rare shot of a post-submit state on a disposable local stack.
+ * actually lands on — whatever is under the middle of the target's box, where
+ * the click then goes, and a label's control for a label: one whose semantics
+ * submit a form (a submit button, a button with no type inside a form, an image
+ * input, a `formaction`), that sets a state (a checkbox, radio, switch or
+ * option), or whose name carries a committing or destructive verb in any
+ * review language (save, delete, pay, cancel, …; `lib.mjs` holds the list), is
+ * refused. Enter or Space is judged the same way on the focused element, and
+ * refused anywhere inside a form; an arrow, Home, End or Page key is refused
+ * on a control whose value it steps; Escape and Tab pass; any other key is
+ * refused when the plan is read. The refusal names the entry, the step, the
+ * element and the rule that matched. A step may carry `allowWrite: true`,
+ * which licenses exactly that one click or key — for the rare shot of a
+ * post-submit state — and the run refuses it before a browser starts unless
+ * the write is disposable: signed in on a local stack, or signed out against
+ * a loopback server.
  *
  * ## Signed in or signed out — the preset decides
  *
@@ -187,6 +194,7 @@ import { outputDir } from "../lib/output.mjs";
 import {
   assertPinVerified,
   assertProbeLanding,
+  assertWritesDisposable,
   captionOf,
   captureOf,
   classifyWrite,
@@ -196,6 +204,7 @@ import {
   isLoopbackHost,
   localesOf,
   pickGamer,
+  pressKind,
   resolveBase,
   resolveStack,
   resolveTarget,
@@ -852,14 +861,16 @@ async function whenHydrated(locator, what) {
 
 /**
  * What the write guard is shown of an element: the control a click on it
- * actually activates (a span's button or link), described plainly. Runs in the
- * page, so it is self-contained.
+ * actually activates (a span's button or link, a label's checkbox), described
+ * plainly. Runs in the page, so it is self-contained.
  */
 function describeActivated(node) {
-  const el =
+  const closest =
     node.closest(
-      'button, a[href], input, select, textarea, summary, label, [role="button"], [role="link"], [role="menuitem"], [role="tab"], [role="option"]',
+      'button, a[href], input, select, option, textarea, summary, label, [role="button"], [role="link"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="tab"], [role="option"], [role="checkbox"], [role="radio"], [role="switch"], [role="combobox"]',
     ) ?? node;
+  // A click on a label is a click on its control.
+  const el = closest.tagName === "LABEL" && closest.control ? closest.control : closest;
   const labelledBy = el.getAttribute("aria-labelledby");
   const fromLabelledBy = labelledBy
     ? labelledBy
@@ -884,6 +895,7 @@ function describeActivated(node) {
   return {
     tag,
     type: el.getAttribute("type") ?? "",
+    role: el.getAttribute("role") ?? "",
     hasTypeAttr: el.hasAttribute("type"),
     inForm: Boolean(el.form ?? el.closest("form")),
     hasFormAction: el.hasAttribute("formaction"),
@@ -892,16 +904,14 @@ function describeActivated(node) {
   };
 }
 
-/** Keys that activate the focused element the way a click does. */
-const ACTIVATING_KEYS = ["Enter", "Space", " "];
-
 function refusal(shot, index, element, write) {
   const name = element.name || element.text || `<${element.tag}>`;
   return new Error(
     `"${shot.slug}" step ${index + 1}: refused "${name}" — ${write.reason} ` +
       `(rule: ${write.rule}). A screenshot run never changes data; a step that ` +
-      `really needs the post-submit state, on a disposable local stack, says ` +
-      `allowWrite: true.`,
+      `really needs the post-submit state says allowWrite: true, which runs only ` +
+      `where the write is disposable — signed in on a local stack, or signed out ` +
+      `against loopback.`,
   );
 }
 
@@ -917,10 +927,26 @@ async function runSteps(page, shot) {
     if (step.kind === "click") {
       const target = await resolveOne(page, step.target, what);
       await whenHydrated(target, what);
-      const element = await target.evaluate(describeActivated);
+      // A click lands on the middle of the target's box, and on a container
+      // that point may be a submit button inside it — so the guard judges the
+      // element at that point, and the click goes to that same point. The trial
+      // scrolls the target into view and waits for it to hold still first.
+      await target.click({ trial: true });
+      const box = await target.boundingBox();
+      if (!box) throw new Error(`${what}: ${describeTarget(step.target)} has no box to click`);
+      const position = { x: box.width / 2, y: box.height / 2 };
+      const hit = await page.evaluateHandle(
+        ([x, y]) => document.elementFromPoint(x, y),
+        [box.x + position.x, box.y + position.y],
+      );
+      const landed = hit.asElement();
+      if (!landed) {
+        throw new Error(`${what}: nothing is under the middle of ${describeTarget(step.target)}`);
+      }
+      const element = await landed.evaluate(describeActivated);
       const write = classifyWrite(element, "click");
       if (write && !step.allowWrite) throw refusal(shot, i, element, write);
-      await target.click();
+      await target.click({ position });
       continue;
     }
     if (step.on) {
@@ -928,10 +954,14 @@ async function runSteps(page, shot) {
       await whenHydrated(target, what);
       await target.focus();
     }
-    if (ACTIVATING_KEYS.includes(step.key.split("+").at(-1))) {
+    // Which keys may be pressed at all was settled when the plan was read; an
+    // activating key is judged like a click on the focused element, and an
+    // arrow on whether it steps that element's value.
+    const kind = pressKind(step.key);
+    if (kind === "activating" || kind === "arrow") {
       const focused = await page.evaluateHandle(() => document.activeElement ?? document.body);
       const element = await focused.evaluate(describeActivated);
-      const write = classifyWrite(element, "key");
+      const write = classifyWrite(element, kind === "activating" ? "key" : "arrow");
       if (write && !step.allowWrite) throw refusal(shot, i, element, write);
     }
     await page.keyboard.press(step.key);
@@ -1805,6 +1835,20 @@ async function run({ preset, presetName, origins, locales, viewports, only, comp
     }
   }
 
+  // An `allowWrite` step writes for real, so it runs only where the write is
+  // disposable — on each server of a before/after, judged on its own.
+  for (const side of sides) {
+    guarded(() => {
+      try {
+        assertWritesDisposable(planned, { signedOut, origin: side.origin, stack: side.stack });
+      } catch (error) {
+        throw side.label
+          ? new Error(`--before-after's ${side.label.toLowerCase()} server: ${error.message}`)
+          : error;
+      }
+    });
+  }
+
   mkdirSync(out, { recursive: true });
   if (pair) mkdirSync(path.join(out, "parts"), { recursive: true });
 
@@ -1987,6 +2031,12 @@ function standInPage(locale, variant) {
   <button type="button" id="delete">Delete thing</button>
   <form id="form"><input name="q" value="x"> <button>Go</button></form>
   <p id="sent" hidden>Form sent</p>
+  <p><input type="checkbox" id="photos" aria-label="Show photos"></p>
+  <p id="photos-shown" hidden>Photos shown</p>
+  <p><label id="wrap">Newsletter <input type="checkbox" id="newsletter"></label></p>
+  <div id="panel" style="display: inline-block; padding: 20px 40px; border: 1px solid">
+    <form id="panel-form"><button>Next</button></form>
+  </div>
   ${filler(40)}
   <section id="target"><h2>${esc(sessions)}</h2>${filler(4)}</section>
   ${filler(40)}
@@ -2017,6 +2067,10 @@ function standInPage(locale, variant) {
   document.getElementById("form").onsubmit = (event) => {
     event.preventDefault();
     document.getElementById("sent").hidden = false;
+  };
+  document.getElementById("panel-form").onsubmit = (event) => event.preventDefault();
+  document.getElementById("photos").onchange = (event) => {
+    document.getElementById("photos-shown").hidden = !event.target.checked;
   };
 </script></body></html>`;
 }
@@ -2095,6 +2149,47 @@ const SELFTEST_PRESET = {
           viewports: ["desktop"],
           steps: [{ press: "Enter", on: { selector: "#form input" } }],
         },
+        {
+          slug: "numpad-enter-refused",
+          route: "/form",
+          locales: ["en"],
+          viewports: ["desktop"],
+          steps: [{ press: "NumpadEnter", on: { selector: "#form input" } }],
+        },
+        {
+          slug: "checkbox-refused",
+          route: "/form",
+          locales: ["en"],
+          viewports: ["desktop"],
+          steps: [{ click: { role: "checkbox", name: "Show photos" } }],
+        },
+        {
+          slug: "label-refused",
+          route: "/form",
+          locales: ["en"],
+          viewports: ["desktop"],
+          steps: [{ click: { selector: "#wrap" } }],
+        },
+        {
+          // The container is judged by what is under its middle: the form's
+          // submit button.
+          slug: "container-refused",
+          route: "/form",
+          locales: ["en"],
+          viewports: ["desktop"],
+          steps: [{ click: { selector: "#panel" } }],
+        },
+        {
+          slug: "checkbox-allowed",
+          label: "Photos shown",
+          route: "/form",
+          locales: ["en"],
+          viewports: ["desktop"],
+          steps: [
+            { click: { role: "checkbox", name: "Show photos" }, allowWrite: true },
+            { waitFor: { text: "Photos shown" } },
+          ],
+        },
       ],
     },
   ],
@@ -2105,6 +2200,10 @@ const EXPECTED_REFUSALS = {
   "submit-refused": /rule: submit/,
   "delete-refused": /rule: word/,
   "enter-refused": /rule: form-key/,
+  "numpad-enter-refused": /rule: form-key/,
+  "checkbox-refused": /rule: toggle/,
+  "label-refused": /rule: toggle/,
+  "container-refused": /rule: submit/,
 };
 
 /**
@@ -2119,11 +2218,24 @@ const EXPECTED_REFUSALS = {
  * part it cannot reach.
  */
 async function selftest(dir) {
-  rmSync(dir, { recursive: true, force: true });
+  // Only what the self-test itself writes: `--out` may name a folder holding
+  // anything else.
+  for (const sub of ["run", "before-after"]) {
+    rmSync(path.join(dir, sub), { recursive: true, force: true });
+  }
   const problems = [];
   const check = (ok, message) => {
     if (!ok) problems.push(message);
   };
+
+  // A key that types or fires a shortcut is refused when the plan is read, so
+  // it never reaches a run: asked of the parser directly.
+  try {
+    stepsOf({ slug: "key-refused", steps: [{ press: "a", on: { selector: "#form input" } }] });
+    check(false, 'press "a" was not refused when the plan was read');
+  } catch (error) {
+    check(/needs allowWrite: true/.test(error.message), `press "a" was refused for the wrong reason: ${error.message}`);
+  }
   const before = await serveStandIn("before");
   const after = await serveStandIn("after");
   const locales = ["en", "fi"];
@@ -2174,9 +2286,12 @@ async function selftest(dir) {
       );
     }
 
-    // The write guard: three refusals by their rules, one allowed write.
-    const [allowed] = bySlug("submit-allowed");
-    check(allowed?.state === "ok", `the allowWrite click failed: ${allowed?.error}`);
+    // The write guard: each refusal by its rule, and the allowed writes run —
+    // signed out against loopback, where a write is disposable.
+    for (const slug of ["submit-allowed", "checkbox-allowed"]) {
+      const [allowed] = bySlug(slug);
+      check(allowed?.state === "ok", `the allowWrite step of ${slug} failed: ${allowed?.error}`);
+    }
     for (const [slug, rule] of Object.entries(EXPECTED_REFUSALS)) {
       const [r] = bySlug(slug);
       check(r?.state === "failed" && rule.test(r.error), `${slug} was not refused by ${rule}: ${r?.state} ${r?.error ?? ""}`);

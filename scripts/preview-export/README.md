@@ -161,11 +161,18 @@ the row) is usually the whole diagnosis.
 **A screenshot run runs signed in as real accounts — the admin, a parent —
 against a real database, so it must never change data.** A step exists to open
 something so it can be seen, never to save it. So every click is judged on the
-element it actually lands on, at run time, and refused when:
+element it actually lands on, at run time — whatever is under the middle of the
+target's box, which is where the click then goes, so a container whose middle is
+a submit button is judged as that button; a label is judged as its control — and
+refused when:
 
 - **its semantics submit** — a `<button type="submit">`, a `<button>` with no
   `type` inside a form (which is a submit button), an `<input type="submit">` or
-  `type="image"`, or a button with a `formaction`; or
+  `type="image"`, or a button with a `formaction`;
+- **it sets a state** — a checkbox, a radio, a switch or an option (native or by
+  `role`, `menuitemcheckbox` and `menuitemradio` included), because the app
+  saves some of them the moment they change. Opening a combobox or a menu
+  trigger is not a state, and passes; or
 - **its name or text carries a committing or destructive verb** in English,
   Finnish, Swedish or French — save, submit, confirm, send, pay, buy, order,
   delete, remove, cancel, archive, publish, approve, accept, decline, reject,
@@ -173,13 +180,25 @@ element it actually lands on, at run time, and refused when:
   sign out and their kin. The list is in `lib.mjs`, and it leans wide: a false
   hit costs one `allowWrite`, a miss costs a write.
 
-Enter or Space pressed inside a form is refused the same way, and pressed on
-anything else is judged like a click on it. The refusal names the entry, the
-step, the element and the rule that matched.
+A `press` key is one of three kinds:
+
+- **Enter or Space** (`NumpadEnter`, `\r` and `\n` are Enter too, under any
+  modifier) is refused inside a form, and elsewhere judged like a click on the
+  focused element;
+- **Escape, Tab, Shift+Tab, the arrows, Home, End, PageUp and PageDown** move
+  around and pass — except an arrow, Home, End or Page key on a select, a radio,
+  a slider or a number or date field, whose value it steps;
+- **any other key** can type into a field or fire a shortcut, and is refused
+  when the plan is read, before a browser starts.
+
+The refusal names the entry, the step, the element and the rule that matched.
 
 `allowWrite: true` on a step licenses exactly that one click or key and nothing
-else. It exists for the rare shot of a post-submit state, taken on a disposable
-local stack; it never belongs in a preset run against staging.
+else. It exists for the rare shot of a post-submit state, and the run enforces
+where: before a browser starts it is refused unless the write is disposable —
+signed in on a local stack (never staging), or signed out against a loopback
+server (never production or a preview deployment). Both servers of a
+`--before-after` are held to it, and the refusal names the entry and the step.
 
 ### Focus
 
@@ -327,15 +346,18 @@ production, a Vercel preview deployment, a local server.
 
 `--selftest` serves a stand-in page from two servers on 127.0.0.1 (a sticky
 header, a section far down whose heading comes from the real catalogue, a sheet
-that slides in from script, a form, a delete button, the cookie banner) and
-drives the real `run()` against them, signed out. It checks that focus lands
-just under the measured header in every locale and width, that the sheet is
-fully open in the capture, that per-entry `locales` narrowed one entry and not
-another, that the guard refused a submit button, a delete button and Enter in a
-form by their rules while an `allowWrite` click went through, that `index.json`
-is in directory order, that composites exist only with `--composite`, and that a
-before/after pair is the two widths plus the label strip. It exits non-zero on
-any failed check. The signed-in path is the one part it cannot reach.
+that slides in from script, two forms, a delete button, checkboxes, the cookie
+banner) and drives the real `run()` against them, signed out. It checks that
+focus lands just under the measured header in every locale and width, that the
+sheet is fully open in the capture, that per-entry `locales` narrowed one entry
+and not another, that the guard refused a submit button, a delete button, Enter
+and NumpadEnter in a form, a checkbox, a label wrapping one and a container whose
+middle is a submit button by their rules, and a stray key when the plan is read,
+while `allowWrite` steps went through, that `index.json` is in directory order,
+that composites exist only with `--composite`, and that a before/after pair is
+the two widths plus the label strip. It exits non-zero on any failed check. The
+signed-in path is the one part it cannot reach. With `--out` it clears only the
+`run/` and `before-after/` folders it writes there.
 
 ## The sibling
 

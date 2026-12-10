@@ -79,10 +79,12 @@ one-off list goes through `--pages <path>` instead. What is easy to get wrong:
 - **Wait for a sheet by its title heading, not `role: "dialog"`.** The app's sheets have
   no dialog role, and they stay mounted while closed; the tool treats inert content as
   not visible, so the title only matches once the sheet is open.
-- **Steps never change data.** A click on a submit button or a control named Save,
-  Delete, Pay, Cancel and the like is refused, because the run is signed in as real
-  accounts on a real database. `allowWrite: true` on one step licenses that one click,
-  only on a disposable local stack.
+- **Steps never change data.** A click on a submit button, a checkbox, radio, switch or
+  option, or a control named Save, Delete, Pay, Cancel and the like is refused, because
+  the run is signed in as real accounts on a real database; a `press` is Enter, Space,
+  Escape, Tab or an arrow-like key, nothing else. `allowWrite: true` on one step licenses
+  that one click or key, and the run refuses it unless the write is disposable: signed in
+  on a local stack, or signed out against loopback.
 
 ## Verifying a run
 

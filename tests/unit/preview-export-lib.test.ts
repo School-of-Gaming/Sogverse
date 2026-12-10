@@ -4,6 +4,7 @@ import { SITE_HOST, SITE_ORIGIN } from "../mocks/site-origin";
 import {
   assertPinVerified,
   assertProbeLanding,
+  assertWritesDisposable,
   captionOf,
   captureOf,
   classifyWrite,
@@ -14,8 +15,10 @@ import {
   gateOf,
   localesOf,
   messageText,
+  NAVIGATION_KEYS,
   parseTarget,
   pickGamer,
+  pressKind,
   resolveBase,
   resolveStack,
   resolveTarget,
@@ -467,6 +470,64 @@ describe("stepsOf", () => {
     expect(() => stepsOf({ slug: "a", steps: [{ waitFor: { text: "x" }, state: "gone" }] })).toThrow(/state/);
     expect(() => stepsOf({ slug: "a", steps: { click: { text: "x" } } })).toThrow(/expected a list/);
   });
+
+  it("takes a key that moves around or activates, and refuses any other without allowWrite", () => {
+    for (const key of [...NAVIGATION_KEYS, "Enter", "NumpadEnter", "\r", "\n", "Space", " ", "Shift+Enter"]) {
+      expect(() => stepsOf({ slug: "a", steps: [{ press: key }] }), JSON.stringify(key)).not.toThrow();
+    }
+    for (const key of ["a", "Backspace", "Delete", "Control+s", "Control+Home", "Shift+A", "+"]) {
+      expect(() => stepsOf({ slug: "a", steps: [{ press: key }] }), key).toThrow(
+        /Entry "a" step 1: press .* needs allowWrite: true/,
+      );
+    }
+    expect(stepsOf({ slug: "a", steps: [{ press: "a", allowWrite: true }] })).toEqual([
+      { kind: "press", key: "a", on: null, allowWrite: true },
+    ]);
+  });
+});
+
+describe("pressKind", () => {
+  it("sorts a key into activating, arrow, leaving or none", () => {
+    for (const key of ["Enter", "NumpadEnter", "\r", "\n", "Space", " ", "Control+Enter"]) {
+      expect(pressKind(key), JSON.stringify(key)).toBe("activating");
+    }
+    for (const key of ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "PageUp", "PageDown"]) {
+      expect(pressKind(key), key).toBe("arrow");
+    }
+    for (const key of ["Escape", "Tab", "Shift+Tab"]) expect(pressKind(key), key).toBe("leaving");
+    for (const key of ["a", "Control+Tab", "Shift+ArrowDown", "F5"]) expect(pressKind(key), key).toBeNull();
+  });
+});
+
+describe("assertWritesDisposable", () => {
+  const writing = [
+    { slug: "look", steps: [{ kind: "click", allowWrite: false }] },
+    { slug: "post", steps: [{ kind: "waitFor" }, { kind: "click", allowWrite: true }] },
+  ];
+
+  it("lets a write through on a local stack, or signed out on loopback", () => {
+    expect(() =>
+      assertWritesDisposable(writing, { signedOut: false, origin: "http://localhost:3031", stack: "local" }),
+    ).not.toThrow();
+    expect(() =>
+      assertWritesDisposable(writing, { signedOut: true, origin: "http://127.0.0.1:4000", stack: null }),
+    ).not.toThrow();
+  });
+
+  it("refuses a write against staging, or signed out off loopback, by entry and step", () => {
+    expect(() =>
+      assertWritesDisposable(writing, { signedOut: false, origin: "http://localhost:3031", stack: "staging" }),
+    ).toThrow(/Entry "post" step 2 sets allowWrite.*local stack.*staging/);
+    expect(() =>
+      assertWritesDisposable(writing, { signedOut: true, origin: SITE_ORIGIN, stack: null }),
+    ).toThrow(/Entry "post" step 2 sets allowWrite.*loopback/);
+  });
+
+  it("asks nothing of a run with no allowWrite step", () => {
+    expect(() =>
+      assertWritesDisposable([writing[0]], { signedOut: true, origin: SITE_ORIGIN, stack: null }),
+    ).not.toThrow();
+  });
 });
 
 describe("classifyWrite", () => {
@@ -535,6 +596,44 @@ describe("classifyWrite", () => {
     expect(classifyWrite(element({ tag: "input", type: "text", inForm: true }), "key")?.rule).toBe("form-key");
     expect(classifyWrite(element({ text: "Delete" }), "key")?.rule).toBe("word");
     expect(classifyWrite(element({ text: "Open sheet" }), "key")).toBeNull();
+  });
+
+  it("refuses a control that sets a state, by click or key", () => {
+    const stateful = [
+      element({ tag: "input", type: "checkbox", name: "Show photos" }),
+      element({ tag: "input", type: "radio", name: "Weekly" }),
+      element({ tag: "option", type: "", hasTypeAttr: false, text: "Helsinki" }),
+      element({ role: "checkbox", name: "Photo consent" }),
+      element({ role: "switch", name: "Notifications" }),
+      element({ tag: "div", type: "", hasTypeAttr: false, role: "option", text: "Espoo" }),
+      element({ tag: "div", type: "", hasTypeAttr: false, role: "menuitemcheckbox", text: "Show archived" }),
+      element({ tag: "div", type: "", hasTypeAttr: false, role: "menuitemradio", text: "Newest first" }),
+    ];
+    for (const el of stateful) {
+      expect(classifyWrite(el), JSON.stringify(el)).toMatchObject({ rule: "toggle" });
+      expect(classifyWrite(el, "key"), JSON.stringify(el)).toMatchObject({ rule: "toggle" });
+    }
+  });
+
+  it("lets a combobox or menu trigger open", () => {
+    expect(classifyWrite(element({ role: "combobox", name: "Location" }))).toBeNull();
+    expect(classifyWrite(element({ name: "Open menu", text: "" }))).toBeNull();
+    expect(classifyWrite(element({ tag: "select", type: "", hasTypeAttr: false, name: "Location" }))).toBeNull();
+  });
+
+  it("refuses an arrow on a control whose value it steps, and only there", () => {
+    for (const el of [
+      element({ tag: "select", type: "", hasTypeAttr: false }),
+      element({ tag: "input", type: "radio" }),
+      element({ tag: "input", type: "range" }),
+      element({ role: "radio" }),
+      element({ tag: "span", role: "slider" }),
+    ]) {
+      expect(classifyWrite(el, "arrow"), JSON.stringify(el)).toMatchObject({ rule: "value-key" });
+    }
+    expect(classifyWrite(element({ tag: "input", type: "text", inForm: true }), "arrow")).toBeNull();
+    expect(classifyWrite(element({ text: "Delete" }), "arrow")).toBeNull();
+    expect(classifyWrite(element({ role: "menuitem", text: "Profile" }), "arrow")).toBeNull();
   });
 });
 
