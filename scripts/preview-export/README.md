@@ -47,18 +47,32 @@ node scripts/preview-export/export.mjs --selftest   # no app, no login
 One folder — dated, and suffixed `-2`, `-3` if that folder already exists, so a
 rerun never overwrites pictures someone is reviewing:
 
-- `NN-<slug>--<locale>--<viewport>.png` — **the deliverable**, one per capture.
-  `NN` is the capture's place in run order — group, then entry, then locale, then
-  viewport — zero-padded, so a directory listing is run order.
+- `NN-<slug>--<locale>--<viewport>.png` — **the deliverable**, one per capture:
+  the screen under a caption strip that carries its caption, because the owner
+  reads the PNGs in a viewer that shows one image at a time, where a caption kept
+  only in a message or an index is lost. The screen's pixels are untouched, at
+  full size, directly below the strip. `NN` is the capture's place in run order —
+  group, then entry, then locale, then viewport — zero-padded, so a directory
+  listing is run order.
+- `raw/NN-….png` — the same screen bare, with no strip, for whoever wants it.
 - `index.json` — `[{ file, caption }]` in run order. The caption is one line:
   the entry's label (or slug) · locale · device, e.g.
-  `Family product page — sessions · fi · phone`. Send each file on its own, in
-  this order, with its caption.
-- `index.html` — the same captures in a column, captioned, for reading the run
-  back. Its header says which server and whether the run was signed in or out.
-- With `--composite` only: `NN-<group>.jpg`, one sheet per group.
+  `Family product page — sessions · fi · phone`. It is the text in the strip.
+- `index.html` — the same captures in a column, for reading the run back. Its
+  header says which server and whether the run was signed in or out.
+- With `--composite` only: `NN-<group>.jpg`, one sheet per group, built from the
+  bare screens in `raw/` — the sheet labels its pictures itself.
 - With `--before-after` only: each PNG is the pair joined side by side, its
-  caption ending "(before / after)", and the raw halves sit in `parts/`.
+  caption ending "(before / after)", and the bare halves sit in `raw/` as
+  `NN-…--before.png` and `NN-…--after.png`.
+
+**The caption strip** is the app's lifted surface colour, sized in CSS pixels
+times the capture's device scale factor, so it reads the same on a phone capture
+as on a desktop one: one line of caption is 38 CSS px of strip. A caption too
+long for the width **wraps** onto another line, by word (and inside a word too
+long for a line), and the strip grows; it is never ellipsized, because the end
+of a caption — the locale and the device — is the part a reader needs. Pango
+lays the text out through sharp, so the wrap is measured rather than guessed.
 
 The summary printed at the end lists the files in order with their captions,
 then any capture that failed and why. The run exits non-zero if any failed.
@@ -152,7 +166,9 @@ transitions are already suppressed in every shot; this catches motion driven
 from script.
 
 When a step or the `focus` fails, the viewport as it stood is saved beside the
-shot as `NN-…--failed.png` and its path printed under the ✗. The page at the
+shot as `NN-…--failed.png` and its path printed under the ✗. Its strip carries
+the caption and, on a second line, why it failed: the error's first sentence,
+which names the step or the focus, capped at 160 characters. The page at the
 moment of failure (the wrong page, a sheet that never opened, a filter hiding
 the row) is usually the whole diagnosis.
 
@@ -216,9 +232,10 @@ first screen.
 
 `--before-after <a> <b>` shoots every planned capture on both servers — typically
 `dev`'s server and the branch's — and joins each pair side by side into one PNG,
-under a strip labelled "Before" (`a`) and "After" (`b`) with each origin. The
-joined image is the two captures' widths together, and the strip plus the taller
-of the two high; the raw halves are kept in `parts/`. If either side fails, the
+under one strip: the caption across the top, then "Before" (`a`) and "After"
+(`b`) over their halves, each with its origin. The joined image is the two
+captures' widths together, and the strip plus the taller of the two high; the
+bare halves are kept in `raw/`. If either side fails, the
 pair fails, naming which side. It is the one case where two captures share an
 image.
 
@@ -353,9 +370,12 @@ sheet is fully open in the capture, that per-entry `locales` narrowed one entry
 and not another, that the guard refused a submit button, a delete button, Enter
 and NumpadEnter in a form, a checkbox, a label wrapping one and a container whose
 middle is a submit button by their rules, and a stray key when the plan is read,
-while `allowWrite` steps went through, that `index.json` is in directory order,
-that composites exist only with `--composite`, and that a before/after pair is
-the two widths plus the label strip. It exits non-zero on any failed check. The
+while `allowWrite` steps went through, that every delivered PNG is its bare
+screen's exact pixels under a strip of the strip colour at least a line tall,
+that a failure picture's strip has its second line, that `index.json` is in
+directory order and `raw/` holds one bare screen per PNG, that composites exist
+only with `--composite`, and that a before/after pair is the two widths plus a
+two-row strip. It exits non-zero on any failed check. The
 signed-in path is the one part it cannot reach. With `--out` it clears only the
 `run/` and `before-after/` folders it writes there.
 

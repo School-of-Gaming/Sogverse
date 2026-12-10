@@ -21,16 +21,23 @@ node scripts/preview-export/export.mjs --selftest    # proves the tool, no app n
 
 ## Sending the result to the owner
 
-**Send each PNG on its own — one file per message, in run order (`index.json`), with its
-one-line caption** (`Family product page — sessions · fi · phone`). The owner reads one
-screen per image; a picture that tiles several makes them hunt for the one that matters.
-The file names already sort in run order, so `index.json` is the list to walk.
+**Send each PNG on its own — one file per message, in run order (`index.json`).** The owner
+reads one screen per image; a picture that tiles several makes them hunt for the one that
+matters. The file names already sort in run order, so `index.json` is the list to walk.
+
+**The caption is in the image**: every delivered PNG carries its one-line caption
+(`Family product page — sessions · fi · phone`) in a strip above the screen, because the
+owner cycles through the PNGs in an image viewer, where a caption kept only in a message
+is lost. So the message's own text may repeat that caption or leave it out; keep it short,
+and spend it on what to look at, if anything. The bare screen, without the strip, is in
+`raw/` for when one is wanted.
 
 - **Never send a composite.** `--composite` builds one sheet per group, and is only for
   when the owner asks for a Slack sheet.
 - **The one case where two captures share an image is a before/after of the same
   screen** — `--before-after <before-base> <after-base>` joins each pair side by side
-  under "Before"/"After" labels. Send those pairs one per message too.
+  under one strip: the caption, then "Before"/"After" labels. Send those pairs one per
+  message too.
 - **A whole-page capture (`capture: "page"`) is for a Slack sheet**, not for sending:
   to show a section further down, give the entry a `focus` target instead.
 
@@ -93,10 +100,12 @@ one-off list goes through `--pages <path>` instead. What is easy to get wrong:
 - The summary ends `N captured · 0 failed`; a failed capture is listed with its reason
   (a target matching none or several, a refused write, a bounce to the login or PIN gate)
   and the run exits non-zero. A step or focus failure also saves the page as it stood,
-  `…--failed.png`, printed under the ✗: open it first, because it usually shows the cause
-  (a sheet that never opened, the wrong page, a filter hiding the row).
-- Open the PNGs with the Read tool before sending them, and check that each shows what
-  its caption says: the focused section just under the header, the sheet fully open, the
+  `…--failed.png`, printed under the ✗, its strip saying which step failed and why: open
+  it first, because it usually shows the cause (a sheet that never opened, the wrong
+  page, a filter hiding the row).
+- Open the PNGs with the Read tool before sending them, and check that the caption in the
+  strip is whole and legible, and that each shows what that caption says: the focused
+  section just under the header, the sheet fully open, the
   right language, the right viewer (a parent's dashboard has the children's sections, a
   signed-out header shows the sign-in icon). A banner-up shot shows the banner; the
   rejected ones do not.

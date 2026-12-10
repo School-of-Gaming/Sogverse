@@ -28,19 +28,24 @@
  *
  * Everything lands in `scripts/output/preview-export/<preset>-<date>/`:
  *
- *   - `NN-<slug>--<locale>--<viewport>.png` per capture. `NN` is the capture's
- *     place in run order — group, then entry, then locale, then viewport — so a
- *     directory listing *is* run order.
- *   - `index.json`: `[{ file, caption }]` in run order, where the caption is one
- *     line — "Upcoming sessions · fi · phone". This is what a reader is sent:
- *     each file on its own, with its caption.
- *   - `index.html`: the same captures in a column, captioned, for reading back.
+ *   - `NN-<slug>--<locale>--<viewport>.png` per capture: the screen under a
+ *     caption strip that carries its one-line caption — "Upcoming sessions · fi
+ *     · phone" — because the owner reads them in a viewer that shows one image
+ *     at a time, where a caption kept anywhere else is lost. `NN` is the
+ *     capture's place in run order — group, then entry, then locale, then
+ *     viewport — so a directory listing *is* run order.
+ *   - `raw/NN-….png`: the bare screen, uncaptioned, for whoever wants it.
+ *   - `index.json`: `[{ file, caption }]` in run order.
+ *   - `index.html`: the same captures in a column, for reading back.
  *   - `NN-…--failed.png` beside a capture whose step or focus failed: the
- *     viewport as it stood at the failure, its path printed under the ✗.
- *   - With `--composite` only: `NN-<group>.jpg`, one sheet per group for Slack.
+ *     viewport as it stood at the failure, its strip carrying the caption and
+ *     why it failed, its path printed under the ✗.
+ *   - With `--composite` only: `NN-<group>.jpg`, one sheet per group for Slack,
+ *     built from the bare screens (the sheet labels them itself).
  *   - With `--before-after <a> <b>`: each capture is shot on both servers and
- *     the pair is joined side by side into the one PNG, under a strip labelled
- *     "Before" (a) and "After" (b); the raw halves are kept in `parts/`.
+ *     the pair is joined side by side into the one PNG, under a strip carrying
+ *     the caption and labelling the halves "Before" (a) and "After" (b); the
+ *     bare halves are kept in `raw/`.
  *
  * ## What a preset looks like
  *
@@ -1067,17 +1072,15 @@ function assertLanded(page, shot, base) {
 }
 
 /**
- * The viewport as it stood when a step or the focus failed, saved beside where
- * the shot would have gone as `…--failed.png`: what the page showed is usually
- * the whole diagnosis (the wrong page, a sheet that never opened, a filter
- * hiding the row), and it is gone once the next shot navigates. The error
- * carries the path so the run can print it under the ✗.
+ * The viewport as it stood when a step or the focus failed, carried on the
+ * error so the run can save it beside where the shot would have gone, as
+ * `…--failed.png`: what the page showed is usually the whole diagnosis (the
+ * wrong page, a sheet that never opened, a filter hiding the row), and it is
+ * gone once the next shot navigates.
  */
-async function withFailureShot(page, error, dest) {
-  const failedPath = dest.replace(/\.png$/, "--failed.png");
+async function withFailureShot(page, error) {
   try {
-    await page.screenshot({ path: failedPath });
-    error.failureShot = failedPath;
+    error.failurePng = await page.screenshot();
   } catch {
     // The page itself is gone (a crashed tab, a closed context): the error
     // that got here is still the one to report.
@@ -1085,7 +1088,11 @@ async function withFailureShot(page, error, dest) {
   return error;
 }
 
-async function shoot(page, shot, base, dest) {
+/**
+ * Take one shot. Returns the bare screen as `png`, unwritten: the run decides
+ * where it goes and what goes over it.
+ */
+async function shoot(page, shot, base) {
   // Belt and braces on the language. The `/{locale}/` prefix is the authority,
   // but next-intl reads the `locale` cookie ahead of `Accept-Language`, and the
   // sign-in seeds that cookie from the admin's own profile — so one redirect
@@ -1125,23 +1132,24 @@ async function shoot(page, shot, base, dest) {
     }
     if (shot.focus) focus = await focusOn(page, shot);
   } catch (error) {
-    throw await withFailureShot(page, error, dest);
+    throw await withFailureShot(page, error);
   }
 
   if (shot.capture === "page") await revealLazyContent(page);
   else await imagesLoaded(page);
 
-  await page.screenshot({ path: dest, fullPage: shot.capture === "page" });
-  // Measured off the file rather than off the viewport: a full-page shot is
+  const png = await page.screenshot({ fullPage: shot.capture === "page" });
+  // Measured off the image rather than off the viewport: a full-page shot is
   // as tall as the document, which is the number the sheet has to lay out
   // with, and only the PNG knows it.
-  const meta = await sharp(dest).metadata();
+  const meta = await sharp(png).metadata();
   return {
     ...shot,
     state: "ok",
     focus,
     width: Math.round(meta.width / shot.scale),
     height: Math.round(meta.height / shot.scale),
+    png,
   };
 }
 
@@ -1249,52 +1257,173 @@ async function revealLazyContent(page) {
 }
 
 // ---------------------------------------------------------------------------
+// The caption strip
+// ---------------------------------------------------------------------------
+
+/**
+ * The strip's measures in CSS pixels, multiplied by the capture's device scale
+ * factor so it reads the same on a phone capture as on a desktop one: the
+ * padding round the text, the gap between its rows, a row's least height (one
+ * line of the caption), and the two text sizes.
+ */
+const STRIP = { pad: 8, gap: 2, line: 22, title: 16, detail: 13 };
+const STRIP_FONT = "Segoe UI,Helvetica Neue,Arial,sans-serif";
+
+/** Pango markup for one run of strip text; a size is in CSS pixels. */
+const span = (text, { color = COLORS.foreground, size = STRIP.title, weight = 400 } = {}) =>
+  `<span foreground="${color}" size="${size * 1024}" weight="${weight}">${esc(text)}</span>`;
+
+/** The caption itself, as the strip's first line. */
+const captionLine = (caption) => span(caption, { weight: 700 });
+
+/**
+ * Why a shot failed, for its picture's strip: the error's first sentence,
+ * which names the step or the focus and what went wrong, capped so a long
+ * refusal does not bury the screen under its own explanation.
+ */
+function failureLine(message) {
+  const sentence = String(message).split("\n")[0].split(/\.\s+(?=[A-Z])/)[0];
+  const reason = sentence.length > 160 ? `${sentence.slice(0, 159)}…` : sentence;
+  return span(`Failed — ${reason}`, { color: COLORS.destructive, size: STRIP.detail });
+}
+
+/**
+ * Render a caption strip `width` device pixels wide, as a PNG and its height.
+ *
+ * `rows` are drawn top to bottom, each a list of cells `{ x, width, markup }`;
+ * a cell with `rule` gets a divider down its left edge. **Text wraps, by word
+ * and inside a word too long for the line, and is never ellipsized**: the end
+ * of a caption — the locale and the device — is the part a reader needs, so the
+ * strip grows a line rather than lose it. Pango lays the text out (through
+ * sharp), so the wrap is measured, not guessed from a character count.
+ *
+ * sharp crops rendered text to its ink, so a one-line row is held to one
+ * caption line's height and its text centred in it: otherwise the strip would
+ * be a pixel taller under a caption with a descender than under one without.
+ */
+async function captionStrip(width, scale, rows) {
+  const pad = Math.round(STRIP.pad * scale);
+  const gap = Math.round(STRIP.gap * scale);
+  const line = Math.round(STRIP.line * scale);
+  const layers = [];
+  let y = pad;
+  for (const [i, row] of rows.entries()) {
+    if (i > 0) y += gap;
+    const texts = [];
+    for (const cell of row) {
+      texts.push(
+        await sharp({
+          text: {
+            text: cell.markup,
+            font: `${STRIP_FONT} ${STRIP.title}`,
+            width: cell.width - 2 * pad,
+            // A Pango point is a CSS pixel at 72 dpi, so this scales the text.
+            dpi: 72 * scale,
+            rgba: true,
+            wrap: "word-char",
+          },
+        })
+          .png()
+          .toBuffer({ resolveWithObject: true }),
+      );
+    }
+    const rowHeight = Math.max(line, ...texts.map((t) => t.info.height));
+    for (const [j, { data, info }] of texts.entries()) {
+      layers.push({
+        input: data,
+        left: row[j].x + pad,
+        top: y + Math.floor((rowHeight - info.height) / 2),
+      });
+    }
+    for (const cell of row.filter((c) => c.rule)) {
+      layers.push({
+        input: {
+          create: {
+            width: Math.max(1, Math.round(scale)),
+            height: rowHeight,
+            channels: 3,
+            background: COLORS.muted,
+          },
+        },
+        left: cell.x,
+        top: y,
+      });
+    }
+    y += rowHeight;
+  }
+  const height = y + pad;
+  const png = await sharp({
+    create: { width, height, channels: 3, background: COLORS.strip },
+  })
+    .composite(layers)
+    .png()
+    .toBuffer();
+  return { png, height };
+}
+
+/**
+ * Write a capture under a strip of full-width `lines`. The screen's pixels are
+ * untouched: the same size, directly below the strip. Returns the strip's
+ * height in device pixels.
+ */
+async function writeCaptioned(png, scale, lines, dest) {
+  const { width, height } = await sharp(png).metadata();
+  const strip = await captionStrip(
+    width,
+    scale,
+    lines.map((markup) => [{ x: 0, width, markup }]),
+  );
+  await sharp({
+    create: { width, height: strip.height + height, channels: 3, background: COLORS.strip },
+  })
+    .composite([
+      { input: strip.png, left: 0, top: 0 },
+      { input: png, left: 0, top: strip.height },
+    ])
+    .png()
+    .toFile(dest);
+  return strip.height;
+}
+
+// ---------------------------------------------------------------------------
 // Before and after
 // ---------------------------------------------------------------------------
 
-/** The label strip's height above a joined pair, in CSS pixels. */
-const PAIR_STRIP = 44;
-
 /**
- * Join a before and an after capture side by side under a strip naming each,
- * at the captures' own resolution: the width is the two widths, the height the
- * strip plus the taller of the two. No gutter, so the joined picture is the two
- * screens and nothing else; the divider is drawn in the strip only.
+ * Join a before and an after capture side by side under one strip: the
+ * caption across the top, then "Before" and "After" over their halves, each
+ * with its server. At the captures' own resolution: the width is the two
+ * widths, the height the strip plus the taller of the two. No gutter, so the
+ * joined picture is the two screens and nothing else; the divider is drawn in
+ * the strip only.
  */
-async function joinPair(beforeFile, afterFile, dest, scale, origins) {
+async function joinPair(beforeFile, afterFile, dest, scale, caption, origins) {
   const [a, b] = await Promise.all([
     sharp(beforeFile).metadata(),
     sharp(afterFile).metadata(),
   ]);
-  const strip = Math.round(PAIR_STRIP * scale);
   const width = a.width + b.width;
-  const height = strip + Math.max(a.height, b.height);
-  const pad = Math.round(12 * scale);
-  const label = (x, title, origin) =>
-    `<text x="${x + pad}" y="${Math.round(strip * 0.62)}" class="t">${esc(title)}` +
-    `<tspan class="o" dx="${pad}">${esc(origin)}</tspan></text>`;
-  const svg = Buffer.from(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${strip}">
-      <style>
-        .t { fill: ${COLORS.foreground}; font: 600 ${Math.round(17 * scale)}px sans-serif; }
-        .o { fill: ${COLORS.muted}; font: 400 ${Math.round(13 * scale)}px sans-serif; }
-      </style>
-      ${label(0, "Before", origins[0])}
-      ${label(a.width, "After", origins[1])}
-      <rect x="${a.width}" y="0" width="${Math.max(1, Math.round(scale))}" height="${strip}" fill="${COLORS.muted}"/>
-    </svg>`,
-  );
+  const label = (title, origin) =>
+    `${span(title, { weight: 700 })}  ${span(origin, { color: COLORS.muted, size: STRIP.detail })}`;
+  const strip = await captionStrip(width, scale, [
+    [{ x: 0, width, markup: captionLine(caption) }],
+    [
+      { x: 0, width: a.width, markup: label("Before", origins[0]) },
+      { x: a.width, width: b.width, markup: label("After", origins[1]), rule: true },
+    ],
+  ]);
+  const height = strip.height + Math.max(a.height, b.height);
   await sharp({
-    create: { width, height, channels: 3, background: COLORS.background },
+    create: { width, height, channels: 3, background: COLORS.strip },
   })
     .composite([
-      { input: svg, left: 0, top: 0 },
-      { input: beforeFile, left: 0, top: strip },
-      { input: afterFile, left: a.width, top: strip },
+      { input: strip.png, left: 0, top: 0 },
+      { input: beforeFile, left: 0, top: strip.height },
+      { input: afterFile, left: a.width, top: strip.height },
     ])
     .png()
     .toFile(dest);
-  return { width, height, parts: [a, b], strip };
+  return { width, height, parts: [a, b], strip: strip.height };
 }
 
 // ---------------------------------------------------------------------------
@@ -1354,10 +1483,14 @@ const JPEG_MAX_DIMENSION = 65_535;
  * not a thing that should fail over a colour.
  */
 function themeColors() {
+  // The caption strip is the lifted surface, so it reads as apart from a
+  // screen whose own background is the page's.
   const fallback = {
     background: "#121212",
     foreground: "#EDEDED",
     muted: "#A6A6A6",
+    strip: "#262626",
+    destructive: "#FF5C5C",
   };
   try {
     const css = readFileSync(
@@ -1371,6 +1504,8 @@ function themeColors() {
       background: read("background", fallback.background),
       foreground: read("foreground", fallback.foreground),
       muted: read("muted-foreground", fallback.muted),
+      strip: read("lifted", fallback.strip),
+      destructive: read("destructive", fallback.destructive),
     };
   } catch {
     return fallback;
@@ -1503,9 +1638,11 @@ async function renderComposite(plan, subtitle, dir, file) {
   }
 
   const layers = [];
+  // The bare screens: the sheet labels each picture itself, so a caption strip
+  // would say it twice.
   for (const p of plan.placements) {
     layers.push({
-      input: await sharp(path.join(dir, p.shot.file))
+      input: await sharp(path.join(dir, p.shot.raw))
         .resize({ width: p.width })
         .toBuffer(),
       left: p.left,
@@ -1740,21 +1877,19 @@ async function prepareContext(context, base, { storeRefusal }) {
  * session cookie — a signed-out picture that was in fact signed in would be
  * the one mistake this mode exists to rule out, so it fails the shot by name.
  */
-async function shootSignedOut(browser, shot, base, dest) {
+async function shootSignedOut(browser, shot, base) {
   const context = await browser.newContext(
     contextOptions(viewportNamed(shot.viewport), { locale: shot.locale }),
   );
   try {
     await prepareContext(context, base, { storeRefusal: false });
-    const result = await shoot(await context.newPage(), shot, base, dest);
+    const result = await shoot(await context.newPage(), shot, base);
     const session = (await context.cookies()).find((c) =>
       /^sb-.*auth-token/.test(c.name),
     );
     if (session) {
-      // The PNG is already written, and a reader may open the folder — so the
-      // picture this check exists to rule out must not be left behind looking
-      // like a signed-out one.
-      rmSync(dest, { force: true });
+      // Thrown before the picture is written, so the one this check exists to
+      // rule out is never left in the folder looking like a signed-out one.
       throw new Error(
         `a session cookie (${session.name}) was present — this shot was not signed out`,
       );
@@ -1849,8 +1984,7 @@ async function run({ preset, presetName, origins, locales, viewports, only, comp
     });
   }
 
-  mkdirSync(out, { recursive: true });
-  if (pair) mkdirSync(path.join(out, "parts"), { recursive: true });
+  mkdirSync(path.join(out, "raw"), { recursive: true });
 
   const signedAs = (side) =>
     signedOut
@@ -1893,26 +2027,34 @@ async function run({ preset, presetName, origins, locales, viewports, only, comp
     }
   }
 
-  const shootOn = (side, shot, dest) =>
+  const shootOn = (side, shot) =>
     signedOut
-      ? shootSignedOut(browser, shot, side.origin, dest)
-      : shoot(side.pages.get(pageKey(shot.viewer.key, shot.viewport)), shot, side.origin, dest);
+      ? shootSignedOut(browser, shot, side.origin)
+      : shoot(side.pages.get(pageKey(shot.viewer.key, shot.viewport)), shot, side.origin);
 
+  // Every capture is written twice: bare under `raw/`, which a composite is
+  // built from, and under its caption strip as the picture delivered.
   const results = [];
   for (const shot of planned) {
     const dest = path.join(out, shot.file);
     try {
       let result;
       if (!pair) {
-        result = await shootOn(sides[0], shot, dest);
+        const { png, ...taken } = await shootOn(sides[0], shot);
+        const raw = path.posix.join("raw", shot.file);
+        writeFileSync(path.join(out, raw), png);
+        const strip = await writeCaptioned(png, shot.scale, [captionLine(shot.caption)], dest);
+        result = { ...taken, raw, strip };
       } else {
         // Both halves, then the join. A half that fails fails the pair, by
         // which side it was.
         const halves = [];
         for (const side of sides) {
-          const part = path.join(out, "parts", shot.file.replace(/\.png$/, `--${side.label.toLowerCase()}.png`));
+          const part = path.join(out, "raw", shot.file.replace(/\.png$/, `--${side.label.toLowerCase()}.png`));
           try {
-            halves.push({ part, shot: await shootOn(side, shot, part) });
+            const { png, ...taken } = await shootOn(side, shot);
+            writeFileSync(part, png);
+            halves.push({ part, shot: taken });
           } catch (error) {
             throw new Error(`${side.label} (${side.origin}): ${String(error.message ?? error)}`, { cause: error });
           }
@@ -1922,6 +2064,7 @@ async function run({ preset, presetName, origins, locales, viewports, only, comp
           halves[1].part,
           dest,
           shot.scale,
+          shot.caption,
           sides.map((s) => s.origin),
         );
         result = {
@@ -1938,14 +2081,24 @@ async function run({ preset, presetName, origins, locales, viewports, only, comp
       console.error(`  ✓ ${shot.file}`);
     } catch (error) {
       // Per shot, so one bad page costs one picture rather than the whole run.
+      const message = String(error.message ?? error);
       results.push({
         ...shot,
         state: "failed",
-        error: String(error.message ?? error).split("\n")[0].slice(0, 300),
+        error: message.split("\n")[0].slice(0, 300),
       });
-      console.error(`  ✗ ${shot.file} — ${String(error.message ?? error).split("\n")[0]}`);
-      const failureShot = error.failureShot ?? error.cause?.failureShot;
-      if (failureShot) console.error(`    the page as it stood: ${failureShot}`);
+      console.error(`  ✗ ${shot.file} — ${message.split("\n")[0]}`);
+      const failurePng = error.failurePng ?? error.cause?.failurePng;
+      if (failurePng) {
+        const failed = dest.replace(/\.png$/, "--failed.png");
+        await writeCaptioned(
+          failurePng,
+          shot.scale,
+          [captionLine(shot.caption), failureLine(message)],
+          failed,
+        );
+        console.error(`    the page as it stood: ${failed}`);
+      }
     }
   }
 
@@ -2270,11 +2423,12 @@ async function selftest(dir) {
     check(JSON.stringify(localesOfSlug("focus")) === '["en","fi"]', `focus shot in ${localesOfSlug("focus")}, expected en and fi`);
     check(JSON.stringify(localesOfSlug("sheet")) === '["en"]', `sheet shot in ${localesOfSlug("sheet")}, expected en only`);
 
-    // The sheet is open and fully in: its centre is the viewport's centre.
+    // The sheet is open and fully in: its centre is the viewport's centre —
+    // read off the bare screen, which the strip does not shift.
     for (const r of bySlug("sheet")) {
       check(r.state === "ok", `sheet ${r.viewport} failed: ${r.error}`);
       if (r.state !== "ok") continue;
-      const image = sharp(path.join(main.out, r.file));
+      const image = sharp(path.join(main.out, r.raw));
       const { width, height } = await image.metadata();
       const { data } = await image
         .extract({ left: Math.floor(width / 2), top: Math.floor(height / 2), width: 1, height: 1 })
@@ -2301,8 +2455,37 @@ async function selftest(dir) {
     );
     check(unexpected.length === 0, `unexpected failures: ${unexpected.map((r) => `${r.file} ${r.error}`).join("; ")}`);
 
-    // The output: run-ordered PNGs, the index in the same order, composites
-    // only when asked.
+    // The caption strip: the delivered picture is the strip, at least a padded
+    // line tall and in the strip's colour, over the bare screen's exact pixels.
+    const stripRgb = sharp({
+      create: { width: 1, height: 1, channels: 3, background: COLORS.strip },
+    }).raw().toBuffer();
+    for (const r of main.results.filter((x) => x.state === "ok")) {
+      const delivered = sharp(path.join(main.out, r.file));
+      const [d, bare] = await Promise.all([
+        delivered.metadata(),
+        sharp(path.join(main.out, r.raw)).metadata(),
+      ]);
+      const minStrip = Math.round((2 * STRIP.pad + STRIP.line) * r.scale);
+      check(
+        d.width === bare.width && d.height === bare.height + r.strip && r.strip >= minStrip,
+        `${r.file}: ${d.width}×${d.height}, expected ${bare.width}×${bare.height} under a strip ` +
+          `of ${r.strip}px (at least ${minStrip})`,
+      );
+      const corner = await delivered.clone().extract({ left: 1, top: 1, width: 1, height: 1 }).removeAlpha().raw().toBuffer();
+      check(
+        corner.equals(await stripRgb),
+        `${r.file}: the strip's corner is rgb(${[...corner].join(",")}), not the strip colour ${COLORS.strip}`,
+      );
+      const [below, raw] = await Promise.all([
+        delivered.clone().extract({ left: 0, top: r.strip, width: bare.width, height: bare.height }).removeAlpha().raw().toBuffer(),
+        sharp(path.join(main.out, r.raw)).removeAlpha().raw().toBuffer(),
+      ]);
+      check(below.equals(raw), `${r.file}: the screen under the strip is not the bare capture's pixels`);
+    }
+
+    // The output: run-ordered PNGs, the index in the same order, the bare
+    // screens under raw/, composites only when asked.
     const files = readdirSync(main.out);
     const failureShots = files.filter((f) => f.endsWith("--failed.png"));
     const pngs = files.filter((f) => f.endsWith(".png") && !failureShots.includes(f)).sort();
@@ -2315,10 +2498,23 @@ async function selftest(dir) {
       JSON.stringify(failureShots.sort()) === JSON.stringify(failedFiles),
       `failure captures ${failureShots.join(", ") || "none"}, expected ${failedFiles.join(", ")}`,
     );
+    // Each under a two-row strip: the caption, then why it failed.
+    for (const r of main.results.filter((x) => x.state === "failed")) {
+      const file = r.file.replace(/\.png$/, "--failed.png");
+      if (!failureShots.includes(file)) continue;
+      const { height } = await sharp(path.join(main.out, file)).metadata();
+      const strip = height - viewportNamed(r.viewport).height * r.scale;
+      const minStrip = Math.round((2 * STRIP.pad + STRIP.gap + 2 * STRIP.line) * r.scale);
+      check(strip >= minStrip, `${file}: a ${strip}px strip, expected the caption and the failure (≥ ${minStrip}px)`);
+    }
     const index = JSON.parse(readFileSync(path.join(main.out, "index.json"), "utf8"));
     check(
       JSON.stringify(index.map((e) => e.file)) === JSON.stringify(pngs),
       "index.json does not list the PNGs in directory order",
+    );
+    check(
+      JSON.stringify(readdirSync(path.join(main.out, "raw")).sort()) === JSON.stringify(pngs),
+      "raw/ does not hold one bare screen per delivered PNG",
     );
     check(
       index[0]?.caption === "Focused section · en · desktop",
@@ -2330,7 +2526,7 @@ async function selftest(dir) {
       `${jpgs.length} composites with --composite ${COMPOSITE ? "on" : "off"}`,
     );
 
-    // Before/after: every capture on both servers, joined with a label strip.
+    // Before/after: every capture on both servers, joined under one strip.
     const ba = await run({
       preset: SELFTEST_PRESET,
       presetName: "selftest",
@@ -2347,7 +2543,10 @@ async function selftest(dir) {
       if (r.state !== "ok") continue;
       const joined = await sharp(path.join(ba.out, r.file)).metadata();
       const [a, b] = await Promise.all(r.parts.map((p) => sharp(p).metadata()));
-      const strip = Math.round(PAIR_STRIP * r.scale);
+      const { strip } = r.joined;
+      // Two rows: the caption, then the Before and After labels.
+      const minStrip = Math.round((2 * STRIP.pad + STRIP.gap + 2 * STRIP.line) * r.scale);
+      check(strip >= minStrip, `before/after ${r.viewport}: a ${strip}px strip, expected two rows (≥ ${minStrip}px)`);
       check(
         joined.width === a.width + b.width && joined.height === strip + Math.max(a.height, b.height),
         `before/after ${r.viewport}: ${joined.width}×${joined.height}, expected ` +
