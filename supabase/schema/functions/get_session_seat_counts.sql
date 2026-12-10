@@ -33,8 +33,9 @@ CREATE FUNCTION public.get_session_seat_counts(p_product_id uuid, p_weeks_past_h
    WHERE p.id = p_product_id
      AND public.sells_seats_by_session(p.product_type)
          -- A session under way can still be booked: booking a date closes when
-         -- its session ends.
-     AND pl.ends_at > now()
+         -- its session ends, or at the end of its day when it runs past
+         -- midnight (dated_booking_closes_at).
+     AND public.dated_booking_closes_at(p.id, pl.session_date) > now()
      AND pl.starts_at <= span.ends_at
    ORDER BY pl.starts_at;
 $$;
@@ -44,7 +45,7 @@ $$;
 -- Name: FUNCTION get_session_seat_counts(p_product_id uuid, p_weeks_past_horizon integer); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.get_session_seat_counts(p_product_id uuid, p_weeks_past_horizon integer) IS 'The dates a product selling seats by session (sells_seats_by_session) can be booked for now: every planned session (planned_session_dates) from the product-local today that has not ended — one under way included, since booking a date closes when its session ends — and starts no later than trial_booking_horizon() from now, the window create_booking admits; or, for the admin enrolling a gamer, who has no horizon, p_weeks_past_horizon weeks later than that (0, the default, is the family''s window). Each comes with its date, its instants, held_count — the seats held on the date (count_held_seats over its product-local day, dated_seat_period), which is what its seat cap is measured against — waitlist_count, the open entries waiting for the date (waitlist_entry_is_open), and cancelled, whether every group has it off (product_session_is_cancelled), which booking refuses. The date is the product''s own key: a viewer in another zone books it as listed. No rows for any other product. SECURITY DEFINER because the counts are an aggregate over other families'' seats and the cancellations are staff rows: it hands back the plan, the numbers and one flag, identical for every caller, anon included, and the span is the plan''s own, clamped where planned_session_dates clamps it. A live view subscribes to product_seat_changes and reads this again.';
+COMMENT ON FUNCTION public.get_session_seat_counts(p_product_id uuid, p_weeks_past_horizon integer) IS 'The dates a product selling seats by session (sells_seats_by_session) can be booked for now: every planned session (planned_session_dates) from the product-local today whose booking has not closed (dated_booking_closes_at) — one under way included, since booking a date closes when its session ends, or at the end of its product-local day when the session runs past midnight — and starts no later than trial_booking_horizon() from now, the window create_booking admits; or, for the admin enrolling a gamer, who has no horizon, p_weeks_past_horizon weeks later than that (0, the default, is the family''s window). Each comes with its date, its instants, held_count — the seats held on the date (count_held_seats over its product-local day, dated_seat_period), which is what its seat cap is measured against — waitlist_count, the open entries waiting for the date (waitlist_entry_is_open), and cancelled, whether every group has it off (product_session_is_cancelled), which booking refuses. The date is the product''s own key: a viewer in another zone books it as listed. No rows for any other product. SECURITY DEFINER because the counts are an aggregate over other families'' seats and the cancellations are staff rows: it hands back the plan, the numbers and one flag, identical for every caller, anon included, and the span is the plan''s own, clamped where planned_session_dates clamps it. A live view subscribes to product_seat_changes and reads this again.';
 
 
 --

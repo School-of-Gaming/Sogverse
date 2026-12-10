@@ -352,8 +352,11 @@ export const TOPIC_PREP_WINDOW_SESSIONS = 2;
  * mid-session did not attend that one, so it teaches them nothing and must not
  * spend half their window; a family placed fifteen minutes before a session
  * gets that session and the one after it. A session starting at the very
- * moment is theirs whole, and it is a trial's one session: a trial seat and its
- * placement start when the booked session does, so that session is its window.
+ * moment is theirs whole. A trial's one session is always ahead of its
+ * moment: a dated seat and its placement start at its date's product-local
+ * midnight, or when booked on the day itself before the session ends, so that
+ * session is its window; booked while it is under way, none is ahead, the
+ * third answer below.
  *
  * Three answers, and the third is the one worth stating outright:
  *

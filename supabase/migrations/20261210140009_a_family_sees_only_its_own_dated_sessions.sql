@@ -1,10 +1,12 @@
 -- A family sees only its own dated sessions. A product selling seats by
 -- session (a trial) is booked a date at a time, and its group meets different
 -- families on different dates. The family page of such an enrollment reads its
--- own dates — the dates its seats were booked for — and no other: never the
--- report, the photos or the cancellation of an earlier or later session of the
--- same group, which belong to the families who came to it. Every other product
--- reads the group's whole stored history, as before.
+-- own sessions of its group — the dates its seats were booked for on which it
+-- was on that group's register — and no other: never the report, the photos
+-- or the cancellation of an earlier or later session of the same group, nor
+-- of a date it spent in another group, which belong to the families who came
+-- to it. Every other product reads the group's whole stored history, as
+-- before.
 
 CREATE OR REPLACE FUNCTION public.get_my_family_product_feed(p_enrollment_id uuid) RETURNS jsonb
     LANGUAGE plpgsql STABLE SECURITY DEFINER
@@ -92,15 +94,36 @@ BEGIN
 
   -- A product selling seats by session is booked a date at a time, and its
   -- group meets families who each come to their own date. The page is about
-  -- those dates and no others: the reports and cancellations of a session the
-  -- enrollment held no seat for, earlier or later, are other families'.
-  -- NULL on any other product, which leaves every list below as it was.
-  SELECT array_agg(s.session_date ORDER BY s.session_date)
-    INTO v_own_dates
-    FROM public.seats s
-    JOIN public.products p ON p.id = s.product_id
-   WHERE s.enrollment_id = p_enrollment_id
-     AND public.sells_seats_by_session(p.product_type);
+  -- this group's sessions the enrollment was on the register of, and no
+  -- others: a date of its seats counts where a placement of its seats in THIS
+  -- group overlaps the group's session on that date (group_placements_during
+  -- over group_session_starts_at and group_session_ends_at, the register
+  -- rule). A date booked but placed in another group, or in none, is another
+  -- group's session, and the reports and cancellations of a session the
+  -- enrollment held no seat for, earlier or later, are other families'. An
+  -- empty list, never NULL, on such a product, so a page with no date left
+  -- in this group lists nothing; NULL on any other product, which leaves every
+  -- list below as it was.
+  IF EXISTS (
+    SELECT 1 FROM public.products p
+     WHERE p.id = v_product_id
+       AND public.sells_seats_by_session(p.product_type)
+  ) THEN
+    SELECT COALESCE(array_agg(DISTINCT s.session_date ORDER BY s.session_date), '{}')
+      INTO v_own_dates
+      FROM public.seats s
+     WHERE s.enrollment_id = p_enrollment_id
+       AND EXISTS (
+             SELECT 1
+               FROM public.group_placements_during(
+                      v_group_id,
+                      public.group_session_starts_at(v_group_id, s.session_date),
+                      public.group_session_ends_at(v_group_id, s.session_date)
+                    ) r
+               JOIN public.seats rs ON rs.id = r.seat_id
+              WHERE rs.enrollment_id = p_enrollment_id
+           );
+  END IF;
 
   -- A page whose placement has ended keeps its group as far as the placement
   -- went: up to the instant it ended, and no further (owner ruling,
@@ -224,7 +247,7 @@ BEGIN
   -- predate this participant's enrolment, and including rows the schedule no
   -- longer projects. There is deliberately no window here: what is stored is
   -- what travels — except on a product selling seats by session, whose
-  -- enrollment reads only its own dates (above).
+  -- enrollment reads only its own sessions of this group (above).
   --
   -- `report` and nothing else of the two note fields. `attendance` is ONE
   -- answer — this participant's — rather than the gedu feed's map over the
@@ -283,7 +306,7 @@ BEGIN
          AND NOT public.group_session_is_cancelled(s.group_id, s.session_date)
          -- An ended placement: nothing that started after it ended.
          AND (v_access_end IS NULL OR s.starts_at < v_access_end)
-         -- A dated enrollment: its own dates alone.
+         -- A dated enrollment: its own sessions of this group alone.
          AND (v_own_dates IS NULL OR s.session_date = ANY (v_own_dates))
     ) AS session_rows;
 
@@ -353,7 +376,7 @@ BEGIN
       FROM jsonb_array_elements(v_planned) WITH ORDINALITY AS planned(entry, ord)
      WHERE (planned.entry->>'starts_at')::timestamptz < v_access_end;
   END IF;
-  -- A dated enrollment's plan is its own dates.
+  -- A dated enrollment's plan is its own dates in this group.
   IF v_own_dates IS NOT NULL THEN
     SELECT COALESCE(jsonb_agg(planned.entry ORDER BY planned.ord), '[]'::jsonb)
       INTO v_planned
@@ -384,7 +407,7 @@ BEGIN
 END;
 $$;
 
-COMMENT ON FUNCTION public.get_my_family_product_feed(p_enrollment_id uuid) IS 'One round trip for a family club/camp/event page, scoped to ONE enrollment — one participant on one product, across every seat they have held on it: the product shell, the group name and its family-facing note, the venue on in-person and hybrid products, the first names of the gedus teaching the group now (current assignment periods only), the group''s full stored session history with reports and PHOTOS, the participant''s own attendance marks, and that participant''s own creations. The group is the one of the enrollment''s latest placement, of whichever seat; a gamer who left and rejoined reads one page, carrying their marks from every seat, since a mark belongs to the participant. Each session carries updated_by and the last editor''s first name — last editor of the SESSION, not author of the report: an attendance mark or a staff-note edit moves it. The name travels per session because a past session''s editor may no longer teach the group. Each session also carries `images`: {id, width, height} per photo, ordered by (created_at, id), the same shape the gedu and admin documents carry because one shared gallery renders all three, and never the uploader, which is safeguarding audit. `creations` is a TOP-LEVEL array of {title, url} — this participant''s own, in this group, and structurally incapable of holding anybody else''s because it is not a map keyed by participant. It is the one staff-authored family-facing field that carries links, an owner-approved exception to the link-free rule session reports follow, and the render side parses each URL and degrades to the title as plain text when it is not http(s). Empty array when there is nothing, so the card renders on emptiness and never on null. `planned_sessions` is the product''s plan from start_date to session_plan_horizon for this group (planned_sessions_document), raised to the product-local date a `canceling` subscription''s current_period_end falls on — on the seat of the latest placement; the paid-through instant the page clamps the list at — as plain {session_date, starts_at, ends_at} rows; the cancellations stay their own list, and leave out any on a holiday date. `holiday_breaks` is holiday_breaks_document over the same span: each break of a calendar the product follows, with its name in every locale and the plan rows it withdrew. When the latest placement has ENDED — its seat ended, so the enrollment holds no live seat, or the seat left the group — the page stops there: its stored sessions stop at those starting before the placement''s ended_at — never raised to a subscription''s current_period_end — its cancellations stop at that instant''s product-local date, and its plan at the instant itself — a session later on the day it ended is not listed. On a product selling seats by session (sells_seats_by_session) the page is about the enrollment''s own dates alone — the dates its seats were booked for (seats.session_date): its stored sessions, its cancellations and its plan list those dates and no other, so a family never reads the reports of another family''s date of the same group. Self-scoping — the caller must be the enrollment''s participant (a child, or a parent holding a seat of their own) or a parent linked to them; an enrollment never placed in a group has no page and answers P0002; an id that is no enrollment and an enrollment belonging to another family are refused identically (42501), so it cannot be used as an oracle for enrollment ids. An old link''s seat id is turned into its enrollment by resolve_my_enrollment first. Carries no gedu note of any scope, no roster, no other participant''s marks or creations, no parent email, no material link, no requires_gamer_creations flag and no owed/completeness state.';
+COMMENT ON FUNCTION public.get_my_family_product_feed(p_enrollment_id uuid) IS 'One round trip for a family club/camp/event page, scoped to ONE enrollment — one participant on one product, across every seat they have held on it: the product shell, the group name and its family-facing note, the venue on in-person and hybrid products, the first names of the gedus teaching the group now (current assignment periods only), the group''s full stored session history with reports and PHOTOS, the participant''s own attendance marks, and that participant''s own creations. The group is the one of the enrollment''s latest placement, of whichever seat; a gamer who left and rejoined reads one page, carrying their marks from every seat, since a mark belongs to the participant. Each session carries updated_by and the last editor''s first name — last editor of the SESSION, not author of the report: an attendance mark or a staff-note edit moves it. The name travels per session because a past session''s editor may no longer teach the group. Each session also carries `images`: {id, width, height} per photo, ordered by (created_at, id), the same shape the gedu and admin documents carry because one shared gallery renders all three, and never the uploader, which is safeguarding audit. `creations` is a TOP-LEVEL array of {title, url} — this participant''s own, in this group, and structurally incapable of holding anybody else''s because it is not a map keyed by participant. It is the one staff-authored family-facing field that carries links, an owner-approved exception to the link-free rule session reports follow, and the render side parses each URL and degrades to the title as plain text when it is not http(s). Empty array when there is nothing, so the card renders on emptiness and never on null. `planned_sessions` is the product''s plan from start_date to session_plan_horizon for this group (planned_sessions_document), raised to the product-local date a `canceling` subscription''s current_period_end falls on — on the seat of the latest placement; the paid-through instant the page clamps the list at — as plain {session_date, starts_at, ends_at} rows; the cancellations stay their own list, and leave out any on a holiday date. `holiday_breaks` is holiday_breaks_document over the same span: each break of a calendar the product follows, with its name in every locale and the plan rows it withdrew. When the latest placement has ENDED — its seat ended, so the enrollment holds no live seat, or the seat left the group — the page stops there: its stored sessions stop at those starting before the placement''s ended_at — never raised to a subscription''s current_period_end — its cancellations stop at that instant''s product-local date, and its plan at the instant itself — a session later on the day it ended is not listed. On a product selling seats by session (sells_seats_by_session) the page is about the enrollment''s own sessions of its group alone — a date its seats were booked for (seats.session_date) counts only where a placement of the enrollment''s seats in that group overlaps the group''s session on the date, the register rule (group_placements_during over group_session_starts_at and group_session_ends_at): its stored sessions, its cancellations and its plan list those dates and no other, so a family never reads the reports of another family''s date of the same group, nor the group''s session on a date the enrollment spent in another group or in none. Self-scoping — the caller must be the enrollment''s participant (a child, or a parent holding a seat of their own) or a parent linked to them; an enrollment never placed in a group has no page and answers P0002; an id that is no enrollment and an enrollment belonging to another family are refused identically (42501), so it cannot be used as an oracle for enrollment ids. An old link''s seat id is turned into its enrollment by resolve_my_enrollment first. Carries no gedu note of any scope, no roster, no other participant''s marks or creations, no parent email, no material link, no requires_gamer_creations flag and no owed/completeness state.';
 
 REVOKE ALL ON FUNCTION public.get_my_family_product_feed(p_enrollment_id uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.get_my_family_product_feed(p_enrollment_id uuid) TO authenticated;

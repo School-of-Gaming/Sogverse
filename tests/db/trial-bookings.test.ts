@@ -56,7 +56,22 @@ const ENDED_GROUP = "00000000-0000-0000-0000-0000000071ac";
 /** A Helsinki trial meeting at 01:00 on its local Monday. */
 const FAR = "00000000-0000-0000-0000-0000000071ad";
 const FAR_GROUP = "00000000-0000-0000-0000-0000000071ae";
-const ALL_PRODUCTS = [TRIAL, CLUB, TWO_GROUP_TRIAL, UNDERWAY, ENDED, FAR];
+/**
+ * Trials in the midday zone whose session started at 11:00 yesterday and runs
+ * past midnight into today, the second with its term ending yesterday.
+ */
+const PAST_MIDNIGHT = "00000000-0000-0000-0000-0000000071af";
+const PAST_MIDNIGHT_ENDED_TERM = "00000000-0000-0000-0000-0000000071b0";
+const ALL_PRODUCTS = [
+  TRIAL,
+  CLUB,
+  TWO_GROUP_TRIAL,
+  UNDERWAY,
+  ENDED,
+  FAR,
+  PAST_MIDNIGHT,
+  PAST_MIDNIGHT_ENDED_TERM,
+];
 const CREATED_TRIALS: string[] = [];
 
 /** The seat a booking or an enrolment started. */
@@ -94,6 +109,7 @@ describe("trials", () => {
   /** Today in the midday zone of UNDERWAY and ENDED, and the day after. */
   let middayToday: string;
   let middayTomorrow: string;
+  let middayYesterday: string;
   /** The Monday FAR is booked for, and the Sunday before it. */
   let farMonday: string;
   let farSunday: string;
@@ -126,6 +142,7 @@ describe("trials", () => {
     const midday = middayZone(await dbNow());
     middayToday = midday.date(0);
     middayTomorrow = midday.date(1);
+    middayYesterday = midday.date(-1);
     const everyDay = (startTime: string, durationMinutes: number): TestSlot[] =>
       Array.from({ length: 7 }, (_, weekday) => ({
         weekday,
@@ -149,6 +166,31 @@ describe("trials", () => {
       timezone: midday.zone,
       startDate: midday.date(-30),
       slots: everyDay("10:00", 60),
+    });
+
+    // Yesterday's session ran from 11:00 for 27 hours: it is under way until
+    // 14:00 today, though yesterday's day ended at midnight.
+    const pastMidnight = [
+      { weekday: weekdayOf(middayYesterday), startTime: "11:00", durationMinutes: 27 * 60 },
+    ];
+    await createTestProduct({
+      id: PAST_MIDNIGHT,
+      productType: "trial",
+      billingMode: "free",
+      waitlistEnabled: false,
+      timezone: midday.zone,
+      startDate: midday.date(-30),
+      slots: pastMidnight,
+    });
+    await createTestProduct({
+      id: PAST_MIDNIGHT_ENDED_TERM,
+      productType: "trial",
+      billingMode: "free",
+      waitlistEnabled: false,
+      timezone: midday.zone,
+      startDate: midday.date(-30),
+      endDate: middayYesterday,
+      slots: pastMidnight,
     });
 
     // A Monday at least two days and at most three weeks ahead, in Helsinki,
@@ -211,8 +253,14 @@ describe("trials", () => {
   beforeEach(async () => {
     await eraseEnrollments(admin, (q) => q.in("product_id", ALL_PRODUCTS));
     await admin.from("bookings").delete().in("product_id", ALL_PRODUCTS);
-    await admin.from("group_sessions").delete().in("group_id", [TRIAL_GROUP, ENDED_GROUP]);
-    await admin.from("session_cancellations").delete().eq("group_id", TRIAL_GROUP);
+    await admin
+      .from("group_sessions")
+      .delete()
+      .in("group_id", [TRIAL_GROUP, ENDED_GROUP, TRIAL_GROUP_A, TRIAL_GROUP_B]);
+    await admin
+      .from("session_cancellations")
+      .delete()
+      .in("group_id", [TRIAL_GROUP, TRIAL_GROUP_A, TRIAL_GROUP_B]);
   });
 
   function book(
@@ -756,6 +804,24 @@ describe("trials", () => {
 
       const club = await anon.rpc("get_session_seat_counts", { p_product_id: CLUB });
       expect(club.data).toEqual([]);
+    });
+
+    it("answers anon and an admin the same instant a date's booking closes", async () => {
+      const anon = createAnonTestClient();
+      const args = { p_product_id: TRIAL, p_session_date: dateA };
+      const anonCloses = await anon.rpc("dated_booking_closes_at", args);
+      const adminCloses = await adminAuth.rpc("dated_booking_closes_at", args);
+      expect(anonCloses.error).toBeNull();
+      expect(anonCloses.data).toEqual(adminCloses.data);
+      // A session well inside its day closes when it ends.
+      expect(new Date(anonCloses.data!)).toEqual(new Date((await plannedSession(dateA)).ends_at));
+
+      const unplannedCloses = await anon.rpc("dated_booking_closes_at", {
+        p_product_id: TRIAL,
+        p_session_date: unplanned,
+      });
+      expect(unplannedCloses.error).toBeNull();
+      expect(unplannedCloses.data).toBeNull();
     });
 
     it("lists the sessions past the horizon an admin asks for, as the picker reads them", async () => {
@@ -1579,6 +1645,144 @@ describe("trials", () => {
       expect(Date.parse(current.started_at)).toBeGreaterThanOrEqual(Date.parse(ended.ended_at!));
       expect(await membersNow(UNDERWAY_GROUP)).toEqual([TEST_IDS.GAMER]);
     });
+
+    describe("booking again after today's session ended", () => {
+      async function bookAgain() {
+        const today = await datedSeat({ productId: ENDED, groupId: ENDED_GROUP, date: middayToday });
+        await markAttendance("absent", { date: middayToday, productId: ENDED, groupId: ENDED_GROUP });
+        const again = await book(ENDED, middayTomorrow);
+        expect(again.error).toBeNull();
+        return { ...today, nextSeatId: seatResult.parse(again.data).seat_id };
+      }
+
+      it("ends today's seat, so one seat holds its place", async () => {
+        const before = await dbNow();
+        const { seatId, enrollmentId, nextSeatId } = await bookAgain();
+
+        const { data: held } = await admin
+          .from("seats")
+          .select("id")
+          .eq("enrollment_id", enrollmentId)
+          .eq("is_held", true);
+        expect(held!.map((seat) => seat.id)).toEqual([nextSeatId]);
+
+        const { data: ended } = await admin
+          .from("seats")
+          .select("ended_at, end_cause, ended_by")
+          .eq("id", seatId)
+          .single();
+        expect(ended).toMatchObject({ end_cause: "session_over", ended_by: null });
+        expect(Date.parse(ended!.ended_at!)).toBeGreaterThanOrEqual(before.getTime());
+        expect(new Date(ended!.ended_at!).getTime()).toBeLessThan(
+          (await dayOf(middayToday, ENDED)).endsAt.getTime(),
+        );
+        const { data: placements } = await admin
+          .from("seat_placements")
+          .select("ended_at, end_cause")
+          .eq("seat_id", seatId);
+        expect(placements).toEqual([{ ended_at: ended!.ended_at, end_cause: "seat_ended" }]);
+
+        // One row for the gamer in the group: tomorrow's place, not today's too.
+        expect(await membersNow(ENDED_GROUP)).toEqual([TEST_IDS.GAMER]);
+      });
+
+      it("keeps the gamer on today's register", async () => {
+        await bookAgain();
+        const { data: size, error } = await admin.rpc("group_session_register_size", {
+          p_group_id: ENDED_GROUP,
+          p_session_date: middayToday,
+        });
+        expect(error).toBeNull();
+        expect(size).toBe(1);
+      });
+
+      it("lets the parent cancel the new booking", async () => {
+        const { seatId, enrollmentId } = await bookAgain();
+        const customer = await createAuthenticatedClient(
+          TEST_CREDENTIALS.CUSTOMER.email,
+          TEST_CREDENTIALS.CUSTOMER.password,
+        );
+        const { data, error } = await customer.rpc("cancel_my_enrollment", {
+          p_enrollment_id: enrollmentId,
+        });
+        expect(error).toBeNull();
+        expect(cancelEnrollmentRpcResult.parse(data)).toMatchObject({ kind: "booking_cancelled" });
+        const { data: left } = await admin
+          .from("seats")
+          .select("id")
+          .eq("enrollment_id", enrollmentId);
+        expect(left!.map((seat) => seat.id)).toEqual([seatId]);
+      });
+    });
+
+    it("does not hold a gamer regrouped out of every group before today's session", async () => {
+      const { seatId } = await datedSeat({ productId: ENDED, groupId: null, date: middayToday });
+      // Placed from the day's start, and moved to the inbox an hour before the
+      // session: on no register, so no mark can ever come.
+      const day = await dayOf(middayToday, ENDED);
+      const session = await plannedSession(middayToday, ENDED);
+      const placed = await admin.from("seat_placements").insert({
+        seat_id: seatId,
+        group_id: ENDED_GROUP,
+        product_id: ENDED,
+        started_at: day.startsAt.toISOString(),
+        start_cause: "with_seat",
+        ended_at: new Date(Date.parse(session.starts_at) - 3_600_000).toISOString(),
+        end_cause: "regrouped",
+      });
+      expect(placed.error).toBeNull();
+
+      const again = await book(ENDED, middayTomorrow);
+      expect(again.error).toBeNull();
+    });
+  });
+
+  describe("a session running past midnight", () => {
+    it("stops taking bookings when its day ends, with the session-over refusal", async () => {
+      const session = await plannedSession(middayYesterday, PAST_MIDNIGHT);
+      const day = await dayOf(middayYesterday, PAST_MIDNIGHT);
+      // Still under way, though its day is over.
+      expect(Date.parse(session.ends_at)).toBeGreaterThan((await dbNow()).getTime());
+
+      const { data: closes } = await admin.rpc("dated_booking_closes_at", {
+        p_product_id: PAST_MIDNIGHT,
+        p_session_date: middayYesterday,
+      });
+      expect(new Date(closes!)).toEqual(day.endsAt);
+
+      const family = await book(PAST_MIDNIGHT, middayYesterday);
+      expect(family.error?.code).toBe(CHECK_VIOLATION);
+      expect(family.error?.message).toContain("has already ended");
+      const enrolled = await adminAuth.rpc("admin_enroll_participant", {
+        p_product_id: PAST_MIDNIGHT,
+        p_participant_id: TEST_IDS.GAMER,
+        p_session_date: middayYesterday,
+      });
+      expect(enrolled.error?.code).toBe(CHECK_VIOLATION);
+      expect(enrolled.error?.message).toContain("has already ended");
+
+      // Not listed, and a place in its line waits for nothing.
+      const { data: listed } = await adminAuth.rpc("get_session_seat_counts", {
+        p_product_id: PAST_MIDNIGHT,
+      });
+      expect(listed!.map((row) => row.session_date)).not.toContain(middayYesterday);
+      const { data: open } = await admin.rpc("waitlist_entry_is_open", {
+        p_product_id: PAST_MIDNIGHT,
+        p_session_date: middayYesterday,
+      });
+      expect(open).toBe(false);
+    });
+
+    it("closes a term ending on it at the end of that day", async () => {
+      const { data: product } = await admin
+        .from("products")
+        .select("booking_closes_at")
+        .eq("id", PAST_MIDNIGHT_ENDED_TERM)
+        .single();
+      expect(new Date(product!.booking_closes_at!)).toEqual(
+        (await dayOf(middayYesterday, PAST_MIDNIGHT_ENDED_TERM)).endsAt,
+      );
+    });
   });
 
   describe("a viewer far from the product's zone", () => {
@@ -1664,6 +1868,73 @@ describe("trials", () => {
         .parse(feed);
       expect(page.sessions.map((row) => row.session_date)).toEqual([dateA]);
       expect(page.planned_sessions.map((row) => row.session_date)).toEqual([dateA]);
+    });
+
+    it("holds only the dates the gamer was on its group's register, never the group's session on a date spent in another group or in none", async () => {
+      // The earlier date in group A, the one before it in no group, and the
+      // booked date in group B, the group the page is about.
+      const unplacedDate = addDays(past, -2);
+      await datedSeat({ productId: TWO_GROUP_TRIAL, groupId: null, date: unplacedDate });
+      await datedSeat({ productId: TWO_GROUP_TRIAL, groupId: TRIAL_GROUP_A, date: past });
+      const { enrollmentId } = await datedSeat({
+        productId: TWO_GROUP_TRIAL,
+        groupId: TRIAL_GROUP_B,
+        date: dateB,
+      });
+
+      // Group B met other families on the two earlier dates, and wrote them up
+      // or called one off; the gamer's own date in B is written up too.
+      for (const [date, report] of [
+        [unplacedDate, "Group B, another family's"],
+        [past, "Group B, another family's too"],
+        [dateB, "Ours"],
+      ]) {
+        const session = await plannedSession(date, TWO_GROUP_TRIAL);
+        const written = await admin.from("group_sessions").insert({
+          group_id: TRIAL_GROUP_B,
+          session_date: date,
+          starts_at: session.starts_at,
+          ends_at: session.ends_at,
+          report,
+        });
+        expect(written.error).toBeNull();
+      }
+      const offInA = await plannedSession(past, TWO_GROUP_TRIAL);
+      const writtenInA = await admin.from("group_sessions").insert({
+        group_id: TRIAL_GROUP_A,
+        session_date: past,
+        starts_at: offInA.starts_at,
+        ends_at: offInA.ends_at,
+        report: "Group A, the gamer's own",
+      });
+      expect(writtenInA.error).toBeNull();
+      const cancelled = await admin.from("session_cancellations").insert({
+        group_id: TRIAL_GROUP_B,
+        session_date: unplacedDate,
+        cancelled_by: TEST_IDS.ADMIN,
+      });
+      expect(cancelled.error).toBeNull();
+
+      const customer = await createAuthenticatedClient(
+        TEST_CREDENTIALS.CUSTOMER.email,
+        TEST_CREDENTIALS.CUSTOMER.password,
+      );
+      const { data: feed, error } = await customer.rpc("get_my_family_product_feed", {
+        p_enrollment_id: enrollmentId,
+      });
+      expect(error).toBeNull();
+      const page = z
+        .object({
+          group: z.object({ id: z.string() }),
+          sessions: z.array(z.object({ session_date: z.string(), report: z.string().nullable() })),
+          cancellations: z.array(z.object({ session_date: z.string() })),
+          planned_sessions: z.array(z.object({ session_date: z.string() })),
+        })
+        .parse(feed);
+      expect(page.group.id).toBe(TRIAL_GROUP_B);
+      expect(page.sessions.map((row) => [row.session_date, row.report])).toEqual([[dateB, "Ours"]]);
+      expect(page.cancellations).toEqual([]);
+      expect(page.planned_sessions.map((row) => row.session_date)).toEqual([dateB]);
     });
   });
 });

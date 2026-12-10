@@ -7,8 +7,9 @@ CREATE FUNCTION public.validate_seat_has_no_waitlist_entry() RETURNS trigger
     SET search_path TO ''
     AS $$
 BEGIN
-  -- A seat that has already ended takes nobody's place in the line.
-  IF NOT public.is_held_seat(NEW.ended_at) THEN
+  -- A seat that holds no booking up — ended, or dated and its session over —
+  -- takes nobody's place in the line.
+  IF NOT public.holds_booking_up(NEW.product_id, NEW.session_date, NEW.ended_at) THEN
     RETURN NEW;
   END IF;
   PERFORM pg_advisory_xact_lock(
@@ -33,7 +34,7 @@ $$;
 -- Name: FUNCTION validate_seat_has_no_waitlist_entry(); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.validate_seat_has_no_waitlist_entry() IS 'Trigger on seats: no seat that holds its place (is_held_seat) starts while the participant has a waitlist entry on the product, so a promotion or an accepted offer deletes the entry first. Refused with unique_violation. Twin of validate_waitlist_entry_has_no_seat, sharing its advisory lock on the (participant, product) pair. Granted to nobody.';
+COMMENT ON FUNCTION public.validate_seat_has_no_waitlist_entry() IS 'Trigger on seats: no seat that holds a booking up (holds_booking_up) starts while the participant has a waitlist entry on the product, so a promotion or an accepted offer deletes the entry first. Refused with unique_violation. Twin of validate_waitlist_entry_has_no_seat, sharing its advisory lock on the (participant, product) pair. Granted to nobody.';
 
 
 --

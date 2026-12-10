@@ -9,17 +9,22 @@
 -- One gate, bookable_dated_seat, decides whether a date can be booked:
 --
 -- * for everyone: the plan holds a session on the date, as the product lists
---   it, never a date derived from a viewer's zone; the session has not ended
---   and not every group cancelled it; the gamer holds no other date whose
---   session has not ended (one upcoming booking, upcoming_seat_id); and their
---   last session is not one that ran with them placed in a group and that
---   nobody has marked them at, so a gamer never looks booked into two;
+--   it, never a date derived from a viewer's zone; booking the date has not
+--   closed (dated_booking_closes_at) and not every group cancelled it; the
+--   gamer holds no other date whose session has not ended (one upcoming
+--   booking, upcoming_seat_id); and their last session is not one they were
+--   on the register of and that nobody has marked them at, so a gamer never
+--   looks booked into two;
 -- * for a family alone: the session starts within the booking horizon, the
 --   date has room (create_booking, per date), and the gamer was never marked
 --   present at a session of the product — a trial is tried once.
 --
 -- A booking closes when its own date's session ends, so one under way can
--- still be booked. Until its session starts a dated seat is cancelled rather
+-- still be booked — or at the end of the date's day, when the session runs
+-- past midnight, since the seat holds that day alone. A gamer holds at most
+-- one seat that holds its place: a dated seat written while another of the
+-- enrollment still holds its day after its session ended ends that one at
+-- once (start_seat). Until its session starts a dated seat is cancelled rather
 -- than ended — deleted, with its booking recording the cancellation — and that
 -- is the one seat ever deleted outside an erasure; an admin removing the gamer
 -- once it has started brings the seat's end forward to now, and one whose
@@ -46,8 +51,89 @@ GRANT ALL ON FUNCTION public.trial_booking_horizon() TO authenticated;
 GRANT ALL ON FUNCTION public.trial_booking_horizon() TO service_role;
 
 -- ---------------------------------------------------------------------------
+-- When booking a date closes.
+-- ---------------------------------------------------------------------------
+
+CREATE FUNCTION public.dated_booking_closes_at(p_product_id uuid, p_session_date date) RETURNS timestamp with time zone
+    LANGUAGE sql STABLE
+    SET search_path TO ''
+    AS $$
+  -- The session a date names is the plan's first on it, as
+  -- planned_session_period reads it. A seat holds the date's product-local
+  -- day and no more, so a session running past midnight stops taking
+  -- bookings when the day ends: a seat written later would start after the
+  -- day it is for.
+  SELECT LEAST(
+           pl.ends_at,
+           (p_session_date + 1)::timestamp AT TIME ZONE p.timezone
+         )
+    FROM public.products p
+   CROSS JOIN LATERAL public.planned_session_dates(p.id, p_session_date, p_session_date) pl
+   WHERE p.id = p_product_id
+   ORDER BY pl.starts_at
+   LIMIT 1;
+$$;
+
+COMMENT ON FUNCTION public.dated_booking_closes_at(p_product_id uuid, p_session_date date) IS 'The instant booking a date of a product selling seats by session closes: the earlier of the end of the session the plan holds on the date (its first, as planned_session_period reads it) and the end of the date''s product-local day, which is all a dated seat holds (dated_seat_period) — so a session under way can be booked, and one running past midnight stops being bookable at midnight. NULL when the plan holds no session on the date. The one statement of the rule: bookable_dated_seat refuses a date once it has passed by the clock, with the same "has already ended" refusal as a session over, and get_session_seat_counts, waitlist_entry_is_open, seat_offer_deadline and booking_closes_at all read it. SECURITY INVOKER over products and planned_session_dates, catalogue facts every caller, anon included, reads alike, so it answers every caller identically.';
+
+REVOKE ALL ON FUNCTION public.dated_booking_closes_at(p_product_id uuid, p_session_date date) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.dated_booking_closes_at(p_product_id uuid, p_session_date date) TO anon;
+GRANT EXECUTE ON FUNCTION public.dated_booking_closes_at(p_product_id uuid, p_session_date date) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.dated_booking_closes_at(p_product_id uuid, p_session_date date) TO service_role;
+
+-- A product selling seats by session closes, as a whole, when booking its
+-- last date does. Every other product is as it was.
+CREATE OR REPLACE FUNCTION public.booking_closes_at(public.products) RETURNS timestamp with time zone
+    LANGUAGE sql STABLE
+    SET search_path TO ''
+    AS $_$
+  SELECT CASE
+           -- An open-ended product never closes: a decision, not a NULL bound
+           -- happening to plan nothing.
+           WHEN ($1).end_date IS NULL THEN NULL
+           -- A product booked a date at a time closes when booking its last
+           -- date does: each date closes before the next one's day begins.
+           WHEN public.sells_seats_by_session(($1).product_type) THEN
+             public.dated_booking_closes_at(
+               ($1).id,
+               (SELECT max(planned.session_date)
+                  FROM public.planned_session_dates(($1).id, ($1).start_date, ($1).end_date) AS planned)
+             )
+           -- When its last planned session ends, so one under way can still be
+           -- booked.
+           ELSE (SELECT max(planned.ends_at)
+                   FROM public.planned_session_dates(($1).id, ($1).start_date, ($1).end_date) AS planned)
+         END;
+$_$;
+
+COMMENT ON FUNCTION public.booking_closes_at(public.products) IS 'The instant this product stops taking bookings, as a computed field: the shop selects booking_closes_at beside the product''s columns, and create_booking and join_waitlist refuse a family''s signup once it has passed. A product is bookable while this is NULL or now() is before it. A product with an end date closes when its last planned session ends (the latest ends_at of planned_session_dates over its term, holidays left out), so one can be booked while its last session is under way, and one whose last session is over is closed though effective_status says running until its end date is over in its own zone. A product selling seats by session closes when booking its last planned date does (dated_booking_closes_at): that session''s end, or the end of its product-local day when the session runs past midnight. A product with an end date always plans a session, which ensure_product_plans_a_session holds at every write, so this is NULL only for an open-ended product — a club, or a trial, with no end date — which never closes as a whole; a trial''s dates still close one by one. Derived on every read, never stored, so a changed slot, term or holiday break moves it at once. SECURITY INVOKER over products, schedule_slots and product_holiday_breaks through planned_session_dates and dated_booking_closes_at, which every caller, anon included, reads alike, and otherwise decides from the row it is handed — so it answers every caller identically.';
+
+-- ---------------------------------------------------------------------------
 -- The seat that holds a booking up.
 -- ---------------------------------------------------------------------------
+
+CREATE FUNCTION public.holds_booking_up(p_product_id uuid, p_session_date date, p_ended_at timestamp with time zone) RETURNS boolean
+    LANGUAGE sql
+    SET search_path TO ''
+    AS $$
+  SELECT public.is_held_seat(p_ended_at)
+         -- A dated seat holds its day, but only a session still to end holds a
+         -- booking up: a gamer marked absent at the end of today's session
+         -- books again at once.
+     AND (
+           p_session_date IS NULL
+        OR EXISTS (
+             SELECT 1
+               FROM public.planned_session_dates(p_product_id, p_session_date, p_session_date) pl
+              WHERE pl.ends_at > clock_timestamp()
+           )
+         );
+$$;
+
+COMMENT ON FUNCTION public.holds_booking_up(p_product_id uuid, p_session_date date, p_ended_at timestamp with time zone) IS 'Internal: whether a seat on a product — dated p_session_date (NULL on a product that does not sell seats by session), ending at p_ended_at — holds a booking up: it holds its place (is_held_seat), and when dated, its date''s session has not ended by the clock. A dated seat holds its day to the end, but once its session is over it stops holding the gamer back from their next date or their next place in line. The one statement of the rule: upcoming_seat_id finds a participant''s seat by it, and validate_seat_has_no_waitlist_entry asks it of the seat being written. VOLATILE because it reads the clock. Granted to service_role alone, for the triggers that ask it as whoever writes; the SECURITY DEFINER writers call it as its owner.';
+
+REVOKE ALL ON FUNCTION public.holds_booking_up(p_product_id uuid, p_session_date date, p_ended_at timestamp with time zone) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.holds_booking_up(p_product_id uuid, p_session_date date, p_ended_at timestamp with time zone) TO service_role;
 
 CREATE FUNCTION public.upcoming_seat_id(p_product_id uuid, p_participant_id uuid) RETURNS uuid
     LANGUAGE sql
@@ -57,25 +143,15 @@ CREATE FUNCTION public.upcoming_seat_id(p_product_id uuid, p_participant_id uuid
     FROM public.seats s
    WHERE s.product_id = p_product_id
      AND s.participant_id = p_participant_id
-     AND public.is_held_seat(s.ended_at)
-         -- A dated seat holds its day, but only a session still to end holds a
-         -- booking up: a gamer marked absent at the end of today's session
-         -- books again at once.
-     AND (
-           s.session_date IS NULL
-        OR EXISTS (
-             SELECT 1
-               FROM public.planned_session_dates(s.product_id, s.session_date, s.session_date) pl
-              WHERE pl.ends_at > clock_timestamp()
-           )
-         )
+     AND public.holds_booking_up(s.product_id, s.session_date, s.ended_at)
    ORDER BY s.started_at
    LIMIT 1;
 $$;
 
-COMMENT ON FUNCTION public.upcoming_seat_id(p_product_id uuid, p_participant_id uuid) IS 'Internal: the participant''s seat on the product that holds a booking up — one that holds its place (is_held_seat), and on a product selling seats by session one whose date''s session has not ended by the clock — or NULL. The question the already-enrolled gates ask: create_booking''s, confirm_booking''s duplicate check and bookable_dated_seat''s one upcoming booking. A dated seat holds its place until its day ends, but its session ending frees the gamer to book again. Asked of the clock, as is_held_seat is, because the writers asking it hold the product lock and their now() predates it. Granted to nobody: the SECURITY DEFINER seat writers call it.';
+COMMENT ON FUNCTION public.upcoming_seat_id(p_product_id uuid, p_participant_id uuid) IS 'Internal: the participant''s seat on the product that holds a booking up — one that holds its place (is_held_seat), and on a product selling seats by session one whose date''s session has not ended by the clock — or NULL. The question the already-enrolled gates ask (holds_booking_up): create_booking''s, confirm_booking''s duplicate check, bookable_dated_seat''s one upcoming booking, join_waitlist''s, and validate_waitlist_entry_has_no_seat''s, so a seat and a place in line follow one rule. A dated seat holds its place until its day ends, but its session ending frees the gamer to book again or to wait for another date. Asked of the clock, as is_held_seat is, because the writers asking it hold the product lock and their now() predates it. Granted to service_role alone, for the trigger that asks it as whoever writes an entry; the SECURITY DEFINER seat writers call it as its owner.';
 
 REVOKE ALL ON FUNCTION public.upcoming_seat_id(p_product_id uuid, p_participant_id uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.upcoming_seat_id(p_product_id uuid, p_participant_id uuid) TO service_role;
 
 -- ---------------------------------------------------------------------------
 -- What a booking of a date may not ask for.
@@ -87,7 +163,6 @@ CREATE FUNCTION public.bookable_dated_seat(p_product_id uuid, p_participant_id u
     AS $$
 DECLARE
   v_starts_at timestamptz;
-  v_ends_at   timestamptz;
 BEGIN
   IF p_session_date IS NULL THEN
     RAISE EXCEPTION 'a booking of trial % names the session it is for', p_product_id
@@ -95,11 +170,13 @@ BEGIN
   END IF;
   -- The date as the product lists it: the plan holds a session on it, or
   -- planned_session_period refuses it.
-  SELECT sp.starts_at, sp.ends_at INTO v_starts_at, v_ends_at
+  SELECT sp.starts_at INTO v_starts_at
     FROM public.planned_session_period(p_product_id, p_session_date) sp;
   -- The clock, not now(): the caller holds the product lock, and its now()
-  -- predates it. Booking closes when the date's own session ends.
-  IF v_ends_at <= clock_timestamp() THEN
+  -- predates it. Booking closes when the date's own session ends, or when
+  -- its day does if the session runs past midnight: a seat holds the day
+  -- alone, so one written after it would be refused by validate_dated_seat.
+  IF public.dated_booking_closes_at(p_product_id, p_session_date) <= clock_timestamp() THEN
     RAISE EXCEPTION 'the session of trial % on % has already ended', p_product_id, p_session_date
       USING ERRCODE = 'check_violation';
   END IF;
@@ -136,11 +213,13 @@ BEGIN
       USING ERRCODE = 'unique_violation';
   END IF;
   -- The last session settled first, admins included: a dated seat whose
-  -- session ran its course, placed in a group that ran it, with no mark for
-  -- the participant on that date yet. Until a gedu marks them they would look
-  -- booked into two sessions. A seat never placed was on no register, so no
-  -- mark can come for it, and a session its group cancelled takes none; a
-  -- seat an admin removed ended with a cause of its own. Neither holds them.
+  -- session ran its course with the participant on its register — a
+  -- placement of the seat overlapping the session of a group that ran it, the
+  -- rule record_attendance marks by — and no mark for them on that date yet.
+  -- Until a gedu marks them they would look booked into two sessions. A seat
+  -- on no register, never placed or regrouped out before its session, can
+  -- take no mark, and a session its group cancelled takes none; a seat an
+  -- admin removed ended with a cause of its own. None of them holds them.
   IF EXISTS (
     SELECT 1
       FROM public.seats s
@@ -155,9 +234,15 @@ BEGIN
            )
        AND EXISTS (
              SELECT 1
-               FROM public.seat_placements sp
-              WHERE sp.seat_id = s.id
-                AND NOT public.group_session_is_cancelled(sp.group_id, s.session_date)
+               FROM public.product_groups g
+              CROSS JOIN LATERAL public.group_placements_during(
+                      g.id,
+                      public.group_session_starts_at(g.id, s.session_date),
+                      public.group_session_ends_at(g.id, s.session_date)
+                    ) r
+              WHERE g.product_id = p_product_id
+                AND r.seat_id = s.id
+                AND NOT public.group_session_is_cancelled(g.id, s.session_date)
            )
        AND NOT EXISTS (
              SELECT 1
@@ -175,13 +260,58 @@ BEGIN
 END;
 $$;
 
-COMMENT ON FUNCTION public.bookable_dated_seat(p_product_id uuid, p_participant_id uuid, p_session_date date, p_admin boolean) IS 'Internal: refuses a booking of a date on a product that sells seats by session, for create_booking (p_admin false) and admin_enroll_participant (p_admin true). For everyone: a missing date and a date the plan holds no session on (planned_session_period; the date as the product lists it, never one derived from a viewer''s zone), a session that has ended by the clock — booking closes when the date''s own session ends, so one under way can be booked — and one every group cancelled (product_session_is_cancelled) are refused with check_violation; a participant holding a date whose session has not ended (upcoming_seat_id) with unique_violation, one upcoming booking at a time; and a participant with an earlier dated seat whose session ran its course, placed in a group that did not cancel it, with no attendance mark for them on its date yet, with check_violation, so they book again once it is marked. For a family alone, overridden by an admin: a session starting beyond trial_booking_horizon() from the clock, and a participant marked present at a session of the product before (tried once), with check_violation. The seat cap, also the family''s alone, is create_booking''s, per date. The messages are matched by the booking route (trial-booking-refusal.ts), so a rewording rewords the patterns there. The caller holds the product lock. Granted to nobody: the SECURITY DEFINER seat writers call it.';
+COMMENT ON FUNCTION public.bookable_dated_seat(p_product_id uuid, p_participant_id uuid, p_session_date date, p_admin boolean) IS 'Internal: refuses a booking of a date on a product that sells seats by session, for create_booking (p_admin false) and admin_enroll_participant (p_admin true). For everyone: a missing date and a date the plan holds no session on (planned_session_period; the date as the product lists it, never one derived from a viewer''s zone), a date whose booking has closed by the clock (dated_booking_closes_at: the date''s own session''s end, so one under way can be booked, or the end of its product-local day when the session runs past midnight), refused as a session that has already ended, and one every group cancelled (product_session_is_cancelled) are refused with check_violation; a participant holding a date whose session has not ended (upcoming_seat_id) with unique_violation, one upcoming booking at a time; and a participant with an earlier dated seat whose session ran its course with them on its register — a placement of the seat overlapping the session (group_placements_during over group_session_starts_at and group_session_ends_at) of a group that did not cancel it — and no attendance mark for them on its date yet, with check_violation, so they book again once it is marked; a seat regrouped out of every group before its session was on no register and holds nothing. For a family alone, overridden by an admin: a session starting beyond trial_booking_horizon() from the clock, and a participant marked present at a session of the product before (tried once), with check_violation. The seat cap, also the family''s alone, is create_booking''s, per date. The messages are matched by the booking route (trial-booking-refusal.ts), so a rewording rewords the patterns there. The caller holds the product lock. Granted to nobody: the SECURITY DEFINER seat writers call it.';
 
 REVOKE ALL ON FUNCTION public.bookable_dated_seat(p_product_id uuid, p_participant_id uuid, p_session_date date, p_admin boolean) FROM PUBLIC;
 
 -- ---------------------------------------------------------------------------
 -- A seat starts for a date.
 -- ---------------------------------------------------------------------------
+
+CREATE FUNCTION public.end_passed_dated_seat(p_product_id uuid, p_participant_id uuid) RETURNS void
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+DECLARE
+  v_seat_id      uuid;
+  v_session_date date;
+  v_ends_at      timestamptz;
+BEGIN
+  -- A dated seat holds its day to the end, after its session ended too, so a
+  -- gamer booking or waiting for their next date that day would hold two
+  -- places: the earlier seat ends now, with the cause it was written with.
+  -- Never before its session's end, so the period still overlaps the session
+  -- it was for and no register changes, and never after the day it holds — a
+  -- seat still holding its place has not reached that. Its placement holding
+  -- a place ends with it. A participant holds at most one such seat.
+  SELECT s.id, s.session_date
+    INTO v_seat_id, v_session_date
+    FROM public.seats s
+   WHERE s.product_id = p_product_id
+     AND s.participant_id = p_participant_id
+     AND s.session_date IS NOT NULL
+     AND public.is_held_seat(s.ended_at)
+     AND NOT public.holds_booking_up(s.product_id, s.session_date, s.ended_at);
+  IF NOT FOUND THEN
+    RETURN;
+  END IF;
+  -- The plan holds a held seat's date (refuse_trial_bookings_off_plan).
+  SELECT GREATEST(now(), sp.ends_at) INTO v_ends_at
+    FROM public.planned_session_period(p_product_id, v_session_date) sp;
+  UPDATE public.seat_placements
+     SET ended_at  = v_ends_at,
+         end_cause = 'seat_ended'
+   WHERE seat_id = v_seat_id
+     AND ended_at > v_ends_at;
+  UPDATE public.seats
+     SET ended_at = v_ends_at
+   WHERE id = v_seat_id;
+END;
+$$;
+
+COMMENT ON FUNCTION public.end_passed_dated_seat(p_product_id uuid, p_participant_id uuid) IS 'Internal: ends the participant''s dated seat on the product that still holds its place (is_held_seat) after its session ended (not holds_booking_up) — the day a dated seat holds outlasts its session — at the later of now() and that session''s end (planned_session_period), keeping its cause session_over and its ended_by NULL, with its placement holding a place (seat_ended). So the participant holds at most one seat on the product that holds its place, and never a seat beside a place in line, while the ended period still overlaps the session it was for and every register stays as it was. A session_over end files no Klaviyo event. start_seat calls it before writing a dated seat — a booking, an admin''s enrolment, an accepted offer, a promotion, a move to another date — and join_waitlist before filing a date''s place in line; both hold the product lock. A no-op when there is no such seat. Granted to nobody: the SECURITY DEFINER writers call it.';
+
+REVOKE ALL ON FUNCTION public.end_passed_dated_seat(p_product_id uuid, p_participant_id uuid) FROM PUBLIC;
 
 DROP FUNCTION public.start_seat(uuid, uuid, uuid, uuid, public.seat_start_cause, uuid, uuid);
 
@@ -232,6 +362,9 @@ BEGIN
     SELECT d.starts_at, d.ends_at INTO v_starts_at, v_ends_at
       FROM public.dated_seat_period(p_product_id, p_session_date) d;
     v_starts_at := GREATEST(v_starts_at, now());
+    -- At most one seat of the enrollment holds its place: a dated seat whose
+    -- session is over, still holding the rest of its day, ends now.
+    PERFORM public.end_passed_dated_seat(p_product_id, p_participant_id);
   END IF;
   INSERT INTO public.seats (
     enrollment_id, product_id, participant_id, customer_id, booking_id,
@@ -260,7 +393,7 @@ BEGIN
 END;
 $$;
 
-COMMENT ON FUNCTION public.start_seat(p_product_id uuid, p_participant_id uuid, p_customer_id uuid, p_booking_id uuid, p_cause public.seat_start_cause, p_actor_id uuid, p_group_id uuid, p_session_date date, OUT seat_id uuid, OUT enrollment_id uuid) IS 'Internal: the one way a seat starts. Inserts the participant''s enrollment on the product if this is their first seat there, then a seat in it with p_cause, p_actor_id as started_by (NULL when the system acts) and p_booking_id, and — when p_group_id is given — a placement in that group for the same period, cause with_seat. The period is [now(), open) for every seat but a dated one: on a product selling seats by session (sells_seats_by_session) the seat carries p_session_date and holds that date''s product-local day (dated_seat_period), from its start or, written on the day itself, from now(), to its end, ending with cause session_over and its placement with seat_ended. A seat on such a product without a date is refused with check_violation, so no writer can start an open-ended one. Returns the seat''s and the enrollment''s ids. now() rather than clock_timestamp() because is_live_seat reads now(), so a seat is live inside the transaction that started it. The caller holds the product row FOR UPDATE and has made every refusal of its own; a second open seat on the enrollment, an overlapping one, a seat beside a waitlist entry of the participant on the product, a date on another product or off the plan, and a group of another product are refused by the tables. Granted to nobody: the SECURITY DEFINER writers call it.';
+COMMENT ON FUNCTION public.start_seat(p_product_id uuid, p_participant_id uuid, p_customer_id uuid, p_booking_id uuid, p_cause public.seat_start_cause, p_actor_id uuid, p_group_id uuid, p_session_date date, OUT seat_id uuid, OUT enrollment_id uuid) IS 'Internal: the one way a seat starts. Inserts the participant''s enrollment on the product if this is their first seat there, then a seat in it with p_cause, p_actor_id as started_by (NULL when the system acts) and p_booking_id, and — when p_group_id is given — a placement in that group for the same period, cause with_seat. The period is [now(), open) for every seat but a dated one: on a product selling seats by session (sells_seats_by_session) the seat carries p_session_date and holds that date''s product-local day (dated_seat_period), from its start or, written on the day itself, from now(), to its end, ending with cause session_over and its placement with seat_ended. Writing one first ends the participant''s dated seat on the product that still holds its day after its session ended (end_passed_dated_seat), so the enrollment holds at most one seat that holds its place; every path writing a dated seat — a booking, an admin''s enrolment, an accepted offer, a promotion, a move to another date — comes through here. A seat on such a product without a date is refused with check_violation, so no writer can start an open-ended one. Returns the seat''s and the enrollment''s ids. now() rather than clock_timestamp() because is_live_seat reads now(), so a seat is live inside the transaction that started it. The caller holds the product row FOR UPDATE and has made every refusal of its own; a second open seat on the enrollment, an overlapping one, a seat beside a waitlist entry of the participant on the product, a date on another product or off the plan, and a group of another product are refused by the tables. Granted to nobody: the SECURITY DEFINER writers call it.';
 
 REVOKE ALL ON FUNCTION public.start_seat(p_product_id uuid, p_participant_id uuid, p_customer_id uuid, p_booking_id uuid, p_cause public.seat_start_cause, p_actor_id uuid, p_group_id uuid, p_session_date date, OUT seat_id uuid, OUT enrollment_id uuid) FROM PUBLIC;
 
@@ -1006,15 +1139,19 @@ BEGIN
   -- The seat of the enrollment this parent holds a place with, read under the
   -- lock: an admin removal or a subscription ending can land between the read
   -- above and the lock. Holding its place, started or not, so a date booked
-  -- for a session still to come is found too. A place in line has its own
-  -- leave, and an enrollment whose seats have all ended has nothing left to
-  -- cancel.
+  -- for a session still to come is found too. An enrollment holds at most one
+  -- seat that holds its place (start_seat ends a dated one whose session is
+  -- over when the next is written); the latest started is taken all the same,
+  -- so the pick never rests on row order. A place in line has its own leave,
+  -- and an enrollment whose seats have all ended has nothing left to cancel.
   SELECT s.id, s.session_date
     INTO v_seat_id, v_session_date
     FROM public.seats s
    WHERE s.enrollment_id = p_enrollment_id
      AND s.customer_id = v_uid
-     AND public.is_held_seat(s.ended_at);
+     AND public.is_held_seat(s.ended_at)
+   ORDER BY s.started_at DESC, s.id DESC
+   LIMIT 1;
 
   IF NOT FOUND THEN
     RETURN jsonb_build_object('kind', 'not_active');
@@ -1087,7 +1224,7 @@ BEGIN
 END;
 $$;
 
-COMMENT ON FUNCTION public.cancel_my_enrollment(p_enrollment_id uuid, p_reason public.leaving_reason, p_comment text) IS 'A parent cancels an enrollment from My SOG: the seat of it they hold a place with. Crosses the grant lock on seats, bookings and leaving_feedback for the adult who pays for a seat of the enrollment (customer_id = auth.uid()); an enrollment that is not theirs, or not there, answers kind=not_found alike. Under the product lock: an enrollment on which the caller holds no seat holding its place (is_held_seat) answers kind=not_active and changes nothing. A trial seat whose session has not started is cancelled through end_seat with cause parent_left — the booking records the parent as cancelled_by, the seat and its placement are deleted — and answers kind=booking_cancelled with product_id; the reason and comment are not kept, since they would name a seat that is gone. A trial seat whose session has started answers kind=session_started and changes nothing: only an admin can take the gamer out of it. A seat bought through a subscription Checkout whose subscription row has not arrived yet answers kind=subscription_pending and changes nothing. Otherwise the reason and comment (trimmed, empty as none) are written to leaving_feedback against the seat when either is given, and then: a seat with a live subscription (any family_subscriptions status but cancelled) is left as it is and answers kind=subscription with stripe_subscription_id, stripe_customer_id and subscription_status, for the caller to open the portal on, and the Stripe webhook ends it when the subscription goes; any other seat ends through end_seat with cause parent_left and the parent as ended_by, and answers kind=ended with product_id. Calls nothing outside the database.';
+COMMENT ON FUNCTION public.cancel_my_enrollment(p_enrollment_id uuid, p_reason public.leaving_reason, p_comment text) IS 'A parent cancels an enrollment from My SOG: the seat of it they hold a place with — an enrollment holds at most one, and the latest started is taken. Crosses the grant lock on seats, bookings and leaving_feedback for the adult who pays for a seat of the enrollment (customer_id = auth.uid()); an enrollment that is not theirs, or not there, answers kind=not_found alike. Under the product lock: an enrollment on which the caller holds no seat holding its place (is_held_seat) answers kind=not_active and changes nothing. A trial seat whose session has not started is cancelled through end_seat with cause parent_left — the booking records the parent as cancelled_by, the seat and its placement are deleted — and answers kind=booking_cancelled with product_id; the reason and comment are not kept, since they would name a seat that is gone. A trial seat whose session has started answers kind=session_started and changes nothing: only an admin can take the gamer out of it. A seat bought through a subscription Checkout whose subscription row has not arrived yet answers kind=subscription_pending and changes nothing. Otherwise the reason and comment (trimmed, empty as none) are written to leaving_feedback against the seat when either is given, and then: a seat with a live subscription (any family_subscriptions status but cancelled) is left as it is and answers kind=subscription with stripe_subscription_id, stripe_customer_id and subscription_status, for the caller to open the portal on, and the Stripe webhook ends it when the subscription goes; any other seat ends through end_seat with cause parent_left and the parent as ended_by, and answers kind=ended with product_id. Calls nothing outside the database.';
 
 REVOKE ALL ON FUNCTION public.cancel_my_enrollment(p_enrollment_id uuid, p_reason public.leaving_reason, p_comment text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.cancel_my_enrollment(p_enrollment_id uuid, p_reason public.leaving_reason, p_comment text) TO authenticated;
@@ -1097,7 +1234,7 @@ COMMENT ON FUNCTION public.admin_remove_seat(p_product_id uuid, p_seat_id uuid) 
 
 COMMENT ON FUNCTION public.enqueue_klaviyo_event(p_kind public.klaviyo_event_kind, p_source_id uuid, p_customer_id uuid, p_product_id uuid, p_occurred_at timestamp with time zone, p_facts jsonb, p_unique_id text) IS 'Files one event in the Klaviyo event outbox — unless the parent is not a customer, or an event with the same unique id is already waiting — and then, once per transaction, the kick. p_unique_id is Klaviyo''s unique id for it, `<kind>:<source id>` when omitted. Called by the triggers that see an event happen, and by end_seat for the cancelled event of a dated seat it deletes before its session, whose row cannot announce it. Granted to nobody.';
 
-COMMENT ON TABLE public.seats IS 'A seat held on a product, as a PERIOD within its enrollment: [started_at, ended_at), ended_at NULL while it is open. Live now is is_live_seat(started_at, ended_at), never ended_at IS NULL alone, because a period may start or end at an instant still in the future; the seat cap and the writers'' gates ask instead whether a seat holds its place, is_held_seat(ended_at). On a product that sells seats by session a seat is one date (session_date) and holds that date''s product-local day. A seat that ends is kept, so the history of who held a seat in which club survives; leaving and rejoining adds a new seat to the same enrollment. The one seat deleted outside an erasure is a dated seat whose session has not started yet — a booking cancelled before its session, whose booking records the cancellation (guard_seat_delete). No two seats of one enrollment overlap, closed ones included, and at most one is open (validate_seat_periods and uq_seats_open_per_enrollment); its start never moves and its end is set once, except that an end still to come may be brought forward. A club switch or a move ends the seat and starts one on the other product''s enrollment, so a seat never changes product. product_id and participant_id are its enrollment''s, carried because capacity, rosters and policies filter on them, and held equal to it by the composite foreign key. A seat may not end while a placement of it is open or runs past its end (validate_seat_end_after_placements), and no seat that holds its place exists beside a waitlist entry of the same participant on the product (validate_seat_has_no_waitlist_entry). A product or a profile still holding a started seat is not deleted outside an erasure.';
+COMMENT ON TABLE public.seats IS 'A seat held on a product, as a PERIOD within its enrollment: [started_at, ended_at), ended_at NULL while it is open. Live now is is_live_seat(started_at, ended_at), never ended_at IS NULL alone, because a period may start or end at an instant still in the future; the seat cap and the writers'' gates ask instead whether a seat holds its place, is_held_seat(ended_at). On a product that sells seats by session a seat is one date (session_date) and holds that date''s product-local day. A seat that ends is kept, so the history of who held a seat in which club survives; leaving and rejoining adds a new seat to the same enrollment. The one seat deleted outside an erasure is a dated seat whose session has not started yet — a booking cancelled before its session, whose booking records the cancellation (guard_seat_delete). No two seats of one enrollment overlap, closed ones included, and at most one is open (validate_seat_periods and uq_seats_open_per_enrollment); at most one holds its place, since start_seat ends a dated seat whose session is over when the enrollment''s next is written; its start never moves and its end is set once, except that an end still to come may be brought forward. A club switch or a move ends the seat and starts one on the other product''s enrollment, so a seat never changes product. product_id and participant_id are its enrollment''s, carried because capacity, rosters and policies filter on them, and held equal to it by the composite foreign key. A seat may not end while a placement of it is open or runs past its end (validate_seat_end_after_placements), and no seat that holds its place exists beside a waitlist entry of the same participant on the product (validate_seat_has_no_waitlist_entry). A product or a profile still holding a started seat is not deleted outside an erasure.';
 
 COMMENT ON COLUMN public.seats.ended_at IS 'The instant the seat ended, exclusive. NULL while it is open; a dated seat is written with its day''s end. Set once; the one move is an end still to come brought forward to now, when an admin removes a gamer from a dated session under way. Its placement ends at the same instant.';
 
@@ -1817,13 +1954,14 @@ CREATE FUNCTION public.get_session_seat_counts(p_product_id uuid, p_weeks_past_h
    WHERE p.id = p_product_id
      AND public.sells_seats_by_session(p.product_type)
          -- A session under way can still be booked: booking a date closes when
-         -- its session ends.
-     AND pl.ends_at > now()
+         -- its session ends, or at the end of its day when it runs past
+         -- midnight (dated_booking_closes_at).
+     AND public.dated_booking_closes_at(p.id, pl.session_date) > now()
      AND pl.starts_at <= span.ends_at
    ORDER BY pl.starts_at;
 $$;
 
-COMMENT ON FUNCTION public.get_session_seat_counts(p_product_id uuid, p_weeks_past_horizon integer) IS 'The dates a product selling seats by session (sells_seats_by_session) can be booked for now: every planned session (planned_session_dates) from the product-local today that has not ended — one under way included, since booking a date closes when its session ends — and starts no later than trial_booking_horizon() from now, the window create_booking admits; or, for the admin enrolling a gamer, who has no horizon, p_weeks_past_horizon weeks later than that (0, the default, is the family''s window). Each comes with its date, its instants, held_count — the seats held on the date (count_held_seats over its product-local day, dated_seat_period), which is what its seat cap is measured against — and cancelled, whether every group has it off (product_session_is_cancelled), which booking refuses. The date is the product''s own key: a viewer in another zone books it as listed. No rows for any other product. SECURITY DEFINER because the counts are an aggregate over other families'' seats and the cancellations are staff rows: it hands back the plan, the numbers and one flag, identical for every caller, anon included, and the span is the plan''s own, clamped where planned_session_dates clamps it. A live view subscribes to product_seat_changes and reads this again.';
+COMMENT ON FUNCTION public.get_session_seat_counts(p_product_id uuid, p_weeks_past_horizon integer) IS 'The dates a product selling seats by session (sells_seats_by_session) can be booked for now: every planned session (planned_session_dates) from the product-local today whose booking has not closed (dated_booking_closes_at) — one under way included, since booking a date closes when its session ends, or at the end of its product-local day when the session runs past midnight — and starts no later than trial_booking_horizon() from now, the window create_booking admits; or, for the admin enrolling a gamer, who has no horizon, p_weeks_past_horizon weeks later than that (0, the default, is the family''s window). Each comes with its date, its instants, held_count — the seats held on the date (count_held_seats over its product-local day, dated_seat_period), which is what its seat cap is measured against — and cancelled, whether every group has it off (product_session_is_cancelled), which booking refuses. The date is the product''s own key: a viewer in another zone books it as listed. No rows for any other product. SECURITY DEFINER because the counts are an aggregate over other families'' seats and the cancellations are staff rows: it hands back the plan, the numbers and one flag, identical for every caller, anon included, and the span is the plan''s own, clamped where planned_session_dates clamps it. A live view subscribes to product_seat_changes and reads this again.';
 
 REVOKE ALL ON FUNCTION public.get_session_seat_counts(p_product_id uuid, p_weeks_past_horizon integer) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.get_session_seat_counts(p_product_id uuid, p_weeks_past_horizon integer) TO anon;

@@ -195,6 +195,11 @@ export const klaviyoEventRow = z.discriminatedUnion("kind", [
        * the waitlist join; null when it did not ask, and on a demotion.
        */
       marketing_opt_in: z.boolean().nullable(),
+      /**
+       * On a place waiting for a trial's date, that session's start, an ISO
+       * instant; null on every other entry.
+       */
+      session_starts_at: z.string().nullable(),
     }),
   }),
   z.object({

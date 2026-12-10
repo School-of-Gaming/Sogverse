@@ -135,7 +135,9 @@ always deliberate.
   request and carries none. On a trial it also carries `session_starts_at`, the booked
   session's start, which a reminder before the session is built on; it is null on every
   other product.
-  `SV Waitlisted` carries the waitlist join's tag under the same five names.
+  `SV Waitlisted` carries the waitlist join's tag under the same five names, and
+  `session_starts_at` as `SV Enrolled` does: on a place waiting for a trial's date, that
+  date's session's start; null on every other entry.
 - `SV Cancelled` is `SV Enrolled`'s counterpart: one event per seat that ends, whatever
   its product's type or billing mode, at the moment it ended, except a trial seat whose
   session ran its course, which is nobody leaving. A trial booking cancelled before its

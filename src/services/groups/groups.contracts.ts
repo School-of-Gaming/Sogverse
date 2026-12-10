@@ -304,9 +304,10 @@ export const productGroupsSnapshot = z.object({
   /** The live seats with no live placement, oldest first. */
   unassigned: z.array(groupSeatDetail),
   /**
-   * The open waitlist entries, ordered by the date each waits for and then in
-   * the line's order (waitlisted_at, id), so each date's line is one run. A
-   * position is the index within the run + 1, computed in the UI; it is never
+   * The product's one line: its open waitlist entries in line order
+   * (waitlisted_at, id). The groups panel is a dateless product's — a product
+   * selling seats by session shows its per-date lines on the sessions board
+   * instead. A position is the index + 1, computed in the UI; it is never
    * stored.
    */
   waitlist: z.array(groupWaitlistEntryDetail),
@@ -363,6 +364,17 @@ export const productSessionsBoard = z.object({
   product_id: z.string(),
   sessions: z.array(sessionBoardSession),
 });
+
+/**
+ * Body of POST /api/admin/products/[id]/seats/[seatId]/date — the sessions
+ * board's drag of a booked card onto another date: the date it moves to,
+ * product-local `YYYY-MM-DD`.
+ */
+export const moveDatedSeatBody = z.object({
+  sessionDate: z.string().date("sessionDate must be a YYYY-MM-DD date"),
+});
+
+export type MoveDatedSeatBody = z.infer<typeof moveDatedSeatBody>;
 
 /** `admin_move_dated_seat` result. */
 export const moveDatedSeatRpcResult = z.discriminatedUnion("kind", [

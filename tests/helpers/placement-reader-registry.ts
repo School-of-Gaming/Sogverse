@@ -19,10 +19,11 @@
  *
  * - `now`: in the group now — a placement holding its seat's place
  *   (`is_held_placement`: not ended by the clock, whether it has started or is
- *   still to start), the placement twin of a seat's `is_held_seat`. A trial's
- *   placement is its booked session, written at booking with both ends ahead,
- *   so asking for one that has started would leave a gamer who booked out of
- *   their group until the session began. Never `ended_at IS NULL` alone, since
+ *   still to start), the placement twin of a seat's `is_held_seat`. A dated
+ *   seat's placement holds its booked date's product-local day, written at
+ *   booking with both ends ahead when the date is a later one, so asking for
+ *   one that has started would leave a gamer who booked out of their group
+ *   until the day began. Never `ended_at IS NULL` alone, since
  *   a placement may end at an instant still to come. Mark: a call to
  *   `is_held_placement(`, or to a `now` function of this registry or the seat
  *   registry; in TypeScript, `openPlacementOf(` after the read, on seats a
@@ -111,6 +112,7 @@ export const DB_PLACEMENT_READERS: Record<string, PlacementRead> = {
   "function:admin_move_dated_seat": { kind: "writer", why: "places the moved booking's new seat in the group the old seat's placement holding a place was in, which end_seat then ends or deletes with it" },
   "function:apply_group_changes": { kind: "writer", why: "a move ends the placement holding the seat's place and starts the next at one instant, replacing one not yet started, and a move to the group it is already in writes nothing" },
   "function:end_seat": { kind: "writer", why: "ends the seat's placement holding a place at the instant the seat ends, bringing a trial's end forward; one of a seat not started yet goes with the seat" },
+  "function:end_passed_dated_seat": { kind: "writer", why: "ends the placement of the dated seat it ends, at the seat's new end" },
   "function:start_seat": { kind: "writer", why: "starts the new seat's placement when a group is chosen" },
   "function:validate_placement_periods": { kind: "writer", why: "the trigger refusing overlapping placements of one seat: it reads every period, ended ones included, because overlap with history is the defect" },
   "function:validate_seat_end_after_placements": { kind: "writer", why: "the trigger refusing a seat's end while a placement of it is open or ends later: it reads every placement of the seat" },

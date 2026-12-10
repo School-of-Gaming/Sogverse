@@ -15,6 +15,7 @@ import {
 } from "@/lib/constants/currency";
 import { seatAnswer } from "@/lib/constants/enrollments";
 import { gamersAttendSite } from "@/lib/products/delivery-mode";
+import { sellsSeatsBySession } from "@/lib/products/seat-shape";
 import type { QueryData } from "@supabase/supabase-js";
 import {
   parseJsonResponse,
@@ -919,20 +920,22 @@ export class EnrollmentsService {
   }
 
   /**
-   * `heldAgainstCap` for each trial among the products, by id; the others are
-   * absent. A trial sells its seats by session, so its seats are counted per
-   * date, one read per trial — the shop lists few — after one read finding
-   * which of the ids are trials.
+   * `heldAgainstCap` for each product among them that sells its seats by
+   * session — a trial — by id; the others are absent. Such a product's seats
+   * are counted per date, one read per product — the shop lists few — after
+   * one read of the products' types, which the seat-shape map sorts.
    */
   private async trialHeldAgainstCaps(
     productIds: string[],
   ): Promise<Map<string, number>> {
-    const { data: trials, error } = await this.supabase
+    const { data: products, error } = await this.supabase
       .from("products")
-      .select("id, seat_count")
-      .in("id", productIds)
-      .eq("product_type", "trial");
+      .select("id, product_type, seat_count")
+      .in("id", productIds);
     if (error) throw error;
+    const trials = products.filter((product) =>
+      sellsSeatsBySession(product.product_type),
+    );
     const groups = new GroupsService(this.supabase);
     const entries = await Promise.all(
       trials.map(async (trial): Promise<[string, number]> => [

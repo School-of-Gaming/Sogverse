@@ -56,8 +56,8 @@ export function seatAnswer(answer: boolean | null): boolean {
  * `is_held_placement`, the question `group_members_now()` asks, decided from
  * the database's instants alone and never this process's clock: on a held
  * seat, a placement holds its place while it is open or runs to the seat's own
- * end — a trial's, written at booking with its session's start and end, or a
- * club seat's whose end is already set. One that ends before the seat does was
+ * end — a dated seat's, written at booking to run to the end of its date's
+ * product-local day, or a club seat's whose end is already set. One that ends before the seat does was
  * a regroup's, out of that group. A seat holds at most one such placement, so
  * a second is a broken invariant and throws.
  */

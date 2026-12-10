@@ -39,6 +39,7 @@ import {
 import { readAdProfile } from "@/lib/ad-account.server";
 import { reportAdConversion } from "@/lib/ad-conversions.server";
 import { getOrigin } from "@/lib/url";
+import { sellsSeatsBySession } from "@/lib/products/seat-shape";
 import { parseConsentCookieHeader } from "@/lib/consent";
 import { utmFromCookieHeader } from "@/lib/utm";
 import { seatAnswerArgs } from "@/services/enrollments/seat-answers";
@@ -171,13 +172,13 @@ export const POST = defineRoute({
       );
     }
 
-    // A trial is booked one session at a time, so a booking that names none is
-    // answered here with a code the panel has words for, rather than with the
-    // RPC's sentence about the product's id. The RPC refuses it too; this is
-    // the same fact said in the reader's terms, from the type the row already
-    // carries.
-    const isTrial = product.product_type === "trial";
-    if (isTrial && body.sessionDate === undefined) {
+    // A product selling seats by session — a trial — is booked one session at
+    // a time, so a booking that names none is answered here with a code the
+    // panel has words for, rather than with the RPC's sentence about the
+    // product's id. The RPC refuses it too; this is the same fact said in the
+    // reader's terms, from the type the row already carries.
+    const bySession = sellsSeatsBySession(product.product_type);
+    if (bySession && body.sessionDate === undefined) {
       throw trialSessionRequiredError();
     }
 
@@ -255,7 +256,7 @@ export const POST = defineRoute({
     if (rpcErr) {
       throw (
         consentRefusalError(rpcErr) ??
-        (isTrial ? trialBookingRefusalError(rpcErr) : null) ??
+        (bySession ? trialBookingRefusalError(rpcErr) : null) ??
         rpcErr
       );
     }
@@ -336,7 +337,7 @@ export const POST = defineRoute({
             request,
             // Either way under the id the panel pushes its own event under once
             // this answers, so the two are one conversion to each platform.
-            isTrial
+            bySession
               ? {
                   event: "start_trial",
                   product: advertisedProduct,

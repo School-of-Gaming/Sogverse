@@ -1,10 +1,14 @@
 -- A product that sells its seats by session keeps a waitlist per date: an
 -- entry waits for one date's session (waitlist_entries.session_date), and its
 -- place in line is among the entries waiting for that date. A participant
--- holds one entry on a product, and never beside a seat on it, as on every
--- other product.
+-- holds one entry on a product, and never beside a seat on it that holds a
+-- booking up, as on every other product: a dated seat whose session has ended
+-- frees the gamer to wait for another date, and their join ends it at once,
+-- so they never hold a seat and a place in line together.
 --
--- An entry whose date's session has ended waits for nothing. Nothing sweeps it
+-- An entry whose date can no longer be booked waits for nothing: its session
+-- has ended, the plan no longer holds it, or every group has cancelled it.
+-- Nothing sweeps it
 -- away: it is dead when read (waitlist_entry_is_open, and the computed field
 -- is_open beside the row), every reader of the line asks, and it gives way to
 -- the participant's next join, booking or enrolment, which deletes it under
@@ -26,6 +30,54 @@ COMMENT ON TABLE public.waitlist_entries IS 'A place in a product''s waitlist: a
 
 DROP INDEX public.idx_waitlist_entries_line;
 CREATE INDEX idx_waitlist_entries_line ON public.waitlist_entries USING btree (product_id, session_date, waitlisted_at);
+
+CREATE OR REPLACE FUNCTION public.validate_waitlist_entry_has_no_seat() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+BEGIN
+  PERFORM pg_advisory_xact_lock(
+    hashtextextended('seat_or_line:' || NEW.participant_id::text || ':' || NEW.product_id::text, 0)
+  );
+  IF public.upcoming_seat_id(NEW.product_id, NEW.participant_id) IS NOT NULL THEN
+    RAISE EXCEPTION 'participant % holds a seat on product % that has not ended, so cannot wait for one',
+      NEW.participant_id, NEW.product_id
+      USING ERRCODE = 'unique_violation';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+COMMENT ON FUNCTION public.validate_waitlist_entry_has_no_seat() IS 'Trigger on waitlist_entries: no entry for a participant who holds a seat on the product that holds a booking up (upcoming_seat_id) — one started while this write waited, or ended at an instant still to come, included; on a product selling seats by session, a dated seat whose session has not ended. The rule create_booking and join_waitlist ask, so the gate and the table agree. Refused with unique_violation. Twin of validate_seat_has_no_waitlist_entry, sharing its advisory lock on the (participant, product) pair. Granted to nobody.';
+
+CREATE OR REPLACE FUNCTION public.validate_seat_has_no_waitlist_entry() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+BEGIN
+  -- A seat that holds no booking up — ended, or dated and its session over —
+  -- takes nobody's place in the line.
+  IF NOT public.holds_booking_up(NEW.product_id, NEW.session_date, NEW.ended_at) THEN
+    RETURN NEW;
+  END IF;
+  PERFORM pg_advisory_xact_lock(
+    hashtextextended('seat_or_line:' || NEW.participant_id::text || ':' || NEW.product_id::text, 0)
+  );
+  IF EXISTS (
+    SELECT 1
+      FROM public.waitlist_entries w
+     WHERE w.product_id = NEW.product_id
+       AND w.participant_id = NEW.participant_id
+  ) THEN
+    RAISE EXCEPTION 'participant % is on the waitlist of product %: the entry leaves the line before a seat starts',
+      NEW.participant_id, NEW.product_id
+      USING ERRCODE = 'unique_violation';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+COMMENT ON FUNCTION public.validate_seat_has_no_waitlist_entry() IS 'Trigger on seats: no seat that holds a booking up (holds_booking_up) starts while the participant has a waitlist entry on the product, so a promotion or an accepted offer deletes the entry first. Refused with unique_violation. Twin of validate_waitlist_entry_has_no_seat, sharing its advisory lock on the (participant, product) pair. Granted to nobody.';
 
 CREATE FUNCTION public.validate_waitlist_entry_date() RETURNS trigger
     LANGUAGE plpgsql
@@ -82,19 +134,21 @@ CREATE FUNCTION public.waitlist_entry_is_open(p_product_id uuid, p_session_date 
     LANGUAGE sql
     SET search_path TO ''
     AS $$
-  -- The session a date names is the plan's first on it, as
-  -- planned_session_period reads it; a date the plan no longer holds names
-  -- none, and its entry waits for nothing.
+  -- A date's entry waits while the date can still be booked
+  -- (dated_booking_closes_at) and some group still runs its session; a date
+  -- the plan no longer holds names no session, and its entry waits for
+  -- nothing.
   SELECT p_session_date IS NULL
-      OR COALESCE((
-           SELECT pl.ends_at > clock_timestamp()
-             FROM public.planned_session_dates(p_product_id, p_session_date, p_session_date) pl
-            ORDER BY pl.starts_at
-            LIMIT 1
-         ), false);
+      OR (
+           COALESCE(
+             public.dated_booking_closes_at(p_product_id, p_session_date) > clock_timestamp(),
+             false
+           )
+           AND NOT public.product_session_is_cancelled(p_product_id, p_session_date)
+         );
 $$;
 
-COMMENT ON FUNCTION public.waitlist_entry_is_open(p_product_id uuid, p_session_date date) IS 'Whether a waitlist entry on a product, waiting for p_session_date, is still waiting for something: always, for an entry with no date, which waits for any seat of its product; for a date''s entry, while the session the plan holds on that date has not ended by the clock, and never once the plan holds none there. A dead entry holds no place in line: every reader of the line asks this, and the participant''s next join or booking deletes it (drop_dead_waitlist_entry). Asked of the clock, as is_held_seat is, because the writers asking it hold the product lock and their now() predates it; VOLATILE because it reads the clock. SECURITY INVOKER over planned_session_dates, catalogue facts every caller reads alike, and the two values it is handed, so it says nothing about an entry. Reachable by authenticated because the is_open computed field runs as its caller and asks it.';
+COMMENT ON FUNCTION public.waitlist_entry_is_open(p_product_id uuid, p_session_date date) IS 'Whether a waitlist entry on a product, waiting for p_session_date, is still waiting for something: always, for an entry with no date, which waits for any seat of its product; for a date''s entry, while booking the date has not closed by the clock (dated_booking_closes_at: the end of the session the plan holds on that date, or of its product-local day when the session runs past midnight), and not while every group has the date cancelled (product_session_is_cancelled), which booking and accepting or promoting it refuse — an entry on it reads dead, and a restore brings it back to the line —, and never once the plan holds none there. A dead entry holds no place in line: every reader of the line asks this, and the participant''s next join or booking deletes it (drop_dead_waitlist_entry). Asked of the clock, as is_held_seat is, because the writers asking it hold the product lock and their now() predates it; VOLATILE because it reads the clock. SECURITY INVOKER over dated_booking_closes_at, catalogue facts every caller reads alike, and product_session_is_cancelled, one boolean about the date, and the two values it is handed, so it says nothing about an entry. Reachable by authenticated because the is_open computed field runs as its caller and asks it.';
 
 REVOKE ALL ON FUNCTION public.waitlist_entry_is_open(p_product_id uuid, p_session_date date) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.waitlist_entry_is_open(p_product_id uuid, p_session_date date) TO authenticated;
@@ -262,14 +316,16 @@ BEGIN
     );
   END IF;
 
-  -- A seat that holds its place, as the gate in create_booking reads it: a seat
-  -- started while this call queued on the lock counts.
-  SELECT s.id INTO v_seat_id
-    FROM public.seats s
-   WHERE s.product_id = p_product_id
-     AND s.participant_id = p_participant_id
-     AND public.is_held_seat(s.ended_at);
-  IF FOUND THEN
+  -- A seat that holds a booking up, as the gate in create_booking reads it
+  -- (upcoming_seat_id): a seat started while this call queued on the lock
+  -- counts. A dated seat whose session has ended, though its day runs on,
+  -- does not, and ends here, so the gamer never holds it beside the place in
+  -- line this call may file (end_passed_dated_seat).
+  IF public.sells_seats_by_session(v_product.product_type) THEN
+    PERFORM public.end_passed_dated_seat(p_product_id, p_participant_id);
+  END IF;
+  v_seat_id := public.upcoming_seat_id(p_product_id, p_participant_id);
+  IF v_seat_id IS NOT NULL THEN
     -- Already holds a seat — not on the waitlist.
     RETURN jsonb_build_object(
       'waitlist_entry_id', NULL,
@@ -282,7 +338,7 @@ BEGIN
 
   -- A DATE'S LINE IS FOR A DATE THE FAMILY COULD BOOK BUT FOR ITS SEATS: the
   -- gates a family's booking of it passes (bookable_dated_seat — the plan
-  -- holds it, its session has not ended, not every group cancelled it, it is
+  -- holds it, booking it has not closed, not every group cancelled it, it is
   -- within the booking horizon, and the participant may book the trial at
   -- all), and it is full, its seat cap measured over its day as
   -- create_booking measures it. A date with room is booked, not waited for.
@@ -359,7 +415,7 @@ BEGIN
 END;
 $$;
 
-COMMENT ON FUNCTION public.join_waitlist(p_product_id uuid, p_participant_id uuid, p_customer_id uuid, p_consented_documents text[], p_utm_source text, p_utm_medium text, p_utm_campaign text, p_utm_content text, p_utm_term text, p_school_of_gaming_marketing_opt_in boolean, p_session_date date) IS 'Waitlist engine behind join_product_waitlist: gates the audience, refuses a product with the waitlist off or whose booking window has closed (booking_closes_at, the gate create_booking applies, checked before the idempotency return so a closed product answers a replay with the refusal too), and either inserts a waitlist entry stamped with clock_timestamp() or returns what is already there — the participant''s entry, or a seat of theirs that has not ended (an ended seat is history and does not count). On a product selling seats by session the entry waits for p_session_date, and any other product refuses a date (check_violation). Before reading the line it deletes the participant''s dead entry, one whose date''s session has ended (drop_dead_waitlist_entry). A participant waits in one line of a product at a time: an open entry for another date is refused with unique_violation, naming its date. A new place in a date''s line is held to the gates of a family''s booking of that date (bookable_dated_seat: the plan holds it, its session has not ended, not every group cancelled it, it is within the booking horizon, the participant has not tried the trial and holds no other upcoming date of it, and their last session is marked), refused with their messages, and the date must be full — its seat cap reached over its day — or it is refused with check_violation, since a date with room is booked. Returns waitlist_entry_id (NULL when a seat is held), seat_id (set only when a seat is held), waitlist_position (its place in its own line, waitlist_position; 0 when a seat is held), status (waitlisted or active), and idempotent — false only on the call that inserted the entry, true on a call that recognised an existing one. Anything that must happen exactly once per place in line (the confirmation email) keys on idempotent=false; the flag is the only way to tell a replay apart, since both answers are otherwise identical. It takes p_consented_documents and calls record_required_consents just below the idempotency return, so joining a queue is held to the same enrolment conditions as taking a seat — a family that could queue unconsented would first meet the conditions at promotion, which is the moment they are least able to decline — and a replay records nothing, because it is the same enrolment agreed once. It names p_customer_id as the acceptance''s accepted_by as well as its customer, the parent having ticked the boxes themselves. The join''s UTM tag (p_utm_source … p_utm_term), School of Gaming mailing answer (p_school_of_gaming_marketing_opt_in, NULL when not asked) and date are written onto a settled booking it inserts, with no purchase shape and no currency because no money is involved, and the entry links to it through booking_id, where the Klaviyo waitlisted and enrolled events read them; a replay writes neither. No EXECUTE grant to anyone: the guarded wrapper is the only caller.';
+COMMENT ON FUNCTION public.join_waitlist(p_product_id uuid, p_participant_id uuid, p_customer_id uuid, p_consented_documents text[], p_utm_source text, p_utm_medium text, p_utm_campaign text, p_utm_content text, p_utm_term text, p_school_of_gaming_marketing_opt_in boolean, p_session_date date) IS 'Waitlist engine behind join_product_waitlist: gates the audience, refuses a product with the waitlist off or whose booking window has closed (booking_closes_at, the gate create_booking applies, checked before the idempotency return so a closed product answers a replay with the refusal too), and either inserts a waitlist entry stamped with clock_timestamp() or returns what is already there — the participant''s entry, or a seat of theirs that holds a booking up (upcoming_seat_id, the rule create_booking asks; an ended seat is history and does not count, and a dated seat whose session has ended, still holding the rest of its day, is ended here at once by end_passed_dated_seat, so a seat and a place in line are never held together). On a product selling seats by session the entry waits for p_session_date, and any other product refuses a date (check_violation). Before reading the line it deletes the participant''s dead entry, one whose date can no longer be booked (drop_dead_waitlist_entry). A participant waits in one line of a product at a time: an open entry for another date is refused with unique_violation, naming its date. A new place in a date''s line is held to the gates of a family''s booking of that date (bookable_dated_seat: the plan holds it, booking it has not closed, not every group cancelled it, it is within the booking horizon, the participant has not tried the trial and holds no other upcoming date of it, and their last session is marked), refused with their messages, and the date must be full — its seat cap reached over its day — or it is refused with check_violation, since a date with room is booked. Returns waitlist_entry_id (NULL when a seat is held), seat_id (set only when a seat is held), waitlist_position (its place in its own line, waitlist_position; 0 when a seat is held), status (waitlisted or active), and idempotent — false only on the call that inserted the entry, true on a call that recognised an existing one. Anything that must happen exactly once per place in line (the confirmation email) keys on idempotent=false; the flag is the only way to tell a replay apart, since both answers are otherwise identical. It takes p_consented_documents and calls record_required_consents just below the idempotency return, so joining a queue is held to the same enrolment conditions as taking a seat — a family that could queue unconsented would first meet the conditions at promotion, which is the moment they are least able to decline — and a replay records nothing, because it is the same enrolment agreed once. It names p_customer_id as the acceptance''s accepted_by as well as its customer, the parent having ticked the boxes themselves. The join''s UTM tag (p_utm_source … p_utm_term), School of Gaming mailing answer (p_school_of_gaming_marketing_opt_in, NULL when not asked) and date are written onto a settled booking it inserts, with no purchase shape and no currency because no money is involved, and the entry links to it through booking_id, where the Klaviyo waitlisted and enrolled events read them; a replay writes neither. No EXECUTE grant to anyone: the guarded wrapper is the only caller.';
 
 REVOKE ALL ON FUNCTION public.join_waitlist(p_product_id uuid, p_participant_id uuid, p_customer_id uuid, p_consented_documents text[], p_utm_source text, p_utm_medium text, p_utm_campaign text, p_utm_content text, p_utm_term text, p_school_of_gaming_marketing_opt_in boolean, p_session_date date) FROM PUBLIC;
 
@@ -1112,3 +1168,82 @@ END;
 $$;
 
 COMMENT ON FUNCTION public.get_product_groups_with_details(p_product_id uuid) IS 'Admin-gated snapshot behind the product Groups panel: each group with its current gedus (one per current assignment period, each with its role, which the panel''s per-pill role select reads and writes back through apply_group_changes), its trainees ({id, first_name, email}, in placement order) and its `members`, the seats placed in it now (group_members_now) in placement order; `unassigned`, the live seats with no open placement (unplaced_seats_now), oldest first; and `waitlist`, the product''s open waitlist entries (waitlist_entry_is_open), ordered by the date each waits for and then in the line''s (waitlisted_at, id) order, so each date''s line is one run. Every item carries the person it is about (group_panel_person_document): participant_* (whoever holds the place, Minecraft and Roblox identities included, so the panel can show whichever the product''s topic is about — the topic itself is not emitted, since the page holds the product row), the first-linked parent''s parent_first_name/parent_last_name/parent_email on a child, and participant_email on an adult. A member and an inbox item are a SEAT: seat_id, enrollment_id, seat_started_at, has_live_subscription (its subscription, a cancelled one left out, so live rather than ever-existed) and has_payment_marker (its booking is a paid shape — money once arrived for it); a member adds placed_at (when it entered this group) and the staff-only note with note_updated_by_first_name. A waitlist item is an ENTRY: waitlist_entry_id, session_date (the date it waits for, on a product selling seats by session, else NULL), waitlisted_at, has_payment_marker (the booking it joined with, or the one of the seat a demote ended) and the two seat-offer stamps, seat_offer_sent_at and seat_offer_expiry_notified_at; an entry holds no seat, so it carries no subscription. Beside them the item carries seat_offer_deadline, the instant the offer lapses, from seat_offer_deadline(); NULL on an entry never offered a seat. This panel is the PERMANENT assignment editor; the session card''s staffing editor is a different tool, and nothing links the two, deliberately.';
+
+-- ---------------------------------------------------------------------------
+-- Klaviyo hears the session a date's place in line waits for.
+-- ---------------------------------------------------------------------------
+
+CREATE OR REPLACE FUNCTION public.klaviyo_waitlist_entry_changed() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE
+  v_booking public.bookings;
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    PERFORM public.enqueue_klaviyo_profiles(ARRAY[OLD.customer_id]);
+    RETURN NULL;
+  END IF;
+
+  PERFORM public.enqueue_klaviyo_profiles(ARRAY[NEW.customer_id]);
+
+  IF TG_OP = 'INSERT' THEN
+    SELECT * INTO v_booking FROM public.bookings WHERE id = NEW.booking_id;
+    -- A waitlist join is the booking on this path, so its entry carries the
+    -- answer exactly as a seat taken at once does. An entry a demotion filed
+    -- carries the booking of the seat that ended, which that seat names, and
+    -- records null. The UTM tag is the visit that made the booking, read on
+    -- every filing, as enrolled reads it. A date's entry waits for one
+    -- session, whose start it carries as a dated seat's enrolled does; every
+    -- other entry has none. The plan holds the date when the entry is filed
+    -- (validate_waitlist_entry_date).
+    PERFORM public.enqueue_klaviyo_event(
+      'waitlisted'::public.klaviyo_event_kind,
+      NEW.id, NEW.customer_id, NEW.product_id,
+      NEW.waitlisted_at,
+      jsonb_build_object(
+        'utm_source',       v_booking.utm_source,
+        'utm_medium',       v_booking.utm_medium,
+        'utm_campaign',     v_booking.utm_campaign,
+        'utm_content',      v_booking.utm_content,
+        'utm_term',         v_booking.utm_term,
+        'marketing_opt_in', CASE
+                              WHEN NOT EXISTS (
+                                     SELECT 1 FROM public.seats s
+                                      WHERE s.booking_id = NEW.booking_id
+                                   )
+                              THEN v_booking.school_of_gaming_marketing_opt_in
+                            END,
+        'session_starts_at', CASE WHEN NEW.session_date IS NOT NULL
+                                  THEN (SELECT sp.starts_at
+                                          FROM public.planned_session_period(
+                                                 NEW.product_id, NEW.session_date
+                                               ) sp)
+                             END
+      )
+    );
+  END IF;
+
+  IF NEW.seat_offer_sent_at IS NOT NULL
+     AND (TG_OP = 'INSERT' OR OLD.seat_offer_sent_at IS NULL) THEN
+    PERFORM public.enqueue_klaviyo_event(
+      'seat_offered'::public.klaviyo_event_kind,
+      NEW.id, NEW.customer_id, NEW.product_id,
+      NEW.seat_offer_sent_at
+    );
+  END IF;
+
+  RETURN NULL;
+END;
+$$;
+
+COMMENT ON FUNCTION public.klaviyo_waitlist_entry_changed() IS 'Trigger on waitlist_entries, after an insert, a delete, or an update of seat_offer_sent_at that changes it: files the entry''s parent in the Klaviyo profile outbox, and files the events it shows, each under the unique id `<kind>:<entry id>`. waitlisted when an entry is inserted, at its waitlisted_at, with the booking''s UTM tag, its School of Gaming marketing answer when the booking is the waitlist join itself rather than the booking of a seat a demotion ended, and on an entry waiting for a date (session_date) that date''s session''s start (planned_session_period), as a dated seat''s enrolled carries it; null on every other entry. seat_offered when a seat offer is first stamped on the entry. Granted to nobody.';
+
+COMMENT ON COLUMN public.klaviyo_event_outbox.facts IS 'The facts of the moment, as they stood when the event was filed. enrolled: seat_holder (parent or gamer), gamer_birth_year and gamer_gender (null on a parent''s own seat), the utm_source, utm_medium, utm_campaign, utm_content and utm_term of the seat''s booking, and marketing_opt_in (its school_of_gaming_marketing_opt_in on the booking itself, null on every later activation and on a move), and session_starts_at (the seat''s start on a trial, its booked session''s start; null on every other product). session: attended, session_date, session_starts_at, and the same seat_holder, gamer_birth_year and gamer_gender. cancelled: the same seat_holder, gamer_birth_year and gamer_gender, and reason (the seat''s end_reason, or moved when a held seat moved to another product and the event names the product it left). waitlisted: the utm_source, utm_medium, utm_campaign, utm_content and utm_term of the row''s booking, marketing_opt_in (its school_of_gaming_marketing_opt_in on the waitlist join itself, null when a seat is demoted onto the waitlist), and session_starts_at (on an entry waiting for a date, that date''s session''s start; null on every other entry). Empty for account_created and seat_offered.';
+
+-- A waitlist join filed before this migration and not yet sent goes out with the
+-- property too, null: no entry waited for a date before it.
+UPDATE public.klaviyo_event_outbox e
+   SET facts = e.facts || jsonb_build_object('session_starts_at', NULL)
+ WHERE e.kind = 'waitlisted'::public.klaviyo_event_kind
+   AND NOT e.facts ? 'session_starts_at';

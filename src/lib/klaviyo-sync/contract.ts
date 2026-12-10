@@ -437,6 +437,7 @@ export function klaviyoEventFor(
         ...base,
         properties: {
           ...productProperties(row.properties.product, locale),
+          [EVENT_PROPERTIES.sessionStartsAt]: row.properties.session_starts_at,
           ...utmProperties(row.properties),
         },
       };

@@ -778,11 +778,15 @@ const SELF_SCOPING: Record<string, { scopeTest: string; why: string }> = {
   // twins of a seat's is_held and is_held_seat.
   is_open: {
     scopeTest: "tests/db/trial-waitlist.test.ts",
-    why: "SECURITY INVOKER computed field on `waitlist_entries`, read as a column beside the row's own: it decides from the row the caller's RLS already handed it and from the plan every caller, anon included, reads alike (planned_session_dates), so it can say nothing about an entry the caller could not already see. The scope test reads it as one parent and shows another family's entry never comes back",
+    why: "SECURITY INVOKER computed field on `waitlist_entries`, read as a column beside the row's own: it decides from the row the caller's RLS already handed it, from the plan every caller, anon included, reads alike (planned_session_dates), and from whether every group has the date cancelled (product_session_is_cancelled), so it can say nothing about an entry the caller could not already see. The scope test reads it as one parent and shows another family's entry never comes back",
   },
   waitlist_entry_is_open: {
     scopeTest: "tests/db/trial-waitlist.test.ts",
-    why: "pure predicate over the product and date it is handed, the plan every caller reads alike and the clock; it reads no entry, names no user and reads no uid. Reachable because the is_open computed field runs as its caller and asks it",
+    why: "pure predicate over the product and date it is handed, the plan every caller reads alike, whether every group has the date cancelled and the clock; it reads no entry, names no user and reads no uid. Reachable because the is_open computed field runs as its caller and asks it",
+  },
+  product_session_is_cancelled: {
+    scopeTest: "tests/db/trial-waitlist.test.ts",
+    why: "one boolean about a product's date — whether every group has its session cancelled — over the staff-only cancellations, which is why it is SECURITY DEFINER; get_session_seat_counts already hands anon the same flag as `cancelled`. It returns nothing of who cancelled or why, names no user and reads no uid; its arguments only pick a product and a date. Reachable because the is_open computed field runs as its caller and asks it. The scope test proves a parent and an admin read the same answer",
   },
   was_seated_at_a_session: {
     scopeTest: "tests/db/enrollment-seated-at-a-session.test.ts",
@@ -979,6 +983,10 @@ const SELF_SCOPING: Record<string, { scopeTest: string; why: string }> = {
     scopeTest: "tests/db/trial-bookings.test.ts",
     why: "a constant — how far ahead a family may book a trial session — stated once in the database so the family UI reads the same number create_booking refuses by. It reads no table, names no user and takes no argument, so it answers every caller identically, which the scope test proves for anon and an admin",
   },
+  dated_booking_closes_at: {
+    scopeTest: "tests/db/trial-bookings.test.ts",
+    why: "public catalogue facts, identical for every caller: the instant booking a date of a product selling seats by session closes — the earlier of the plan's session on it ending and the date's product-local day ending. SECURITY INVOKER over `products` and planned_session_dates, which every caller, anon included, reads alike, so it can answer with nothing a plain read of them would not already return. It names no user and reads no uid; its arguments only pick a product and a date. The scope test proves anon and an admin read identical instants",
+  },
   planned_session_dates: {
     scopeTest: "tests/db/planned-sessions.test.ts",
     why: "public catalogue facts over two anon-readable tables, identical for every caller. SECURITY INVOKER over `products` and `schedule_slots`, whose read policies admit every row to anon and authenticated alike, so it can answer with nothing a plain read of the two would not already return — it only expands a product's term and weekly slots into dated sessions. It names no user and reads no uid; its arguments only pick a product and narrow a date span, clamped to 3660 days. The scope test proves an anonymous caller and the service role get identical rows",
@@ -1127,7 +1135,10 @@ const SELF_SCOPING_VIEWS: Record<string, { scopeTest: string; why: string }> = {
  * built as its caller from the same anon-readable rows. `booking_closes_at` is
  * the shop's booking window, a computed field on `products` that a public
  * product page selects: it decides from the row anon already read, and asks
- * `planned_session_dates` as its caller for the product's last session.
+ * `planned_session_dates` as its caller for the product's last session, and
+ * on a product selling seats by session `dated_booking_closes_at` for when
+ * booking its last date closes — the same plan, cut at the end of the date's
+ * day.
  *
  * `get_product_seat_counts` is the seat counter a public product page shows,
  * and `get_session_seat_counts` with `trial_booking_horizon` are the
@@ -1153,6 +1164,7 @@ const ANON_ALLOWLIST = new Set([
   "sells_seats_by_session",
   "holiday_breaks_document",
   "booking_closes_at",
+  "dated_booking_closes_at",
   "immutable_unaccent",
   "location_search_separator",
   "list_public_team_profiles",

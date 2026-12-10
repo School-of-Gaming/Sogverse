@@ -89,6 +89,7 @@ const WAITLISTED_UNTAGGED = {
   utm_content: null,
   utm_term: null,
   marketing_opt_in: null,
+  session_starts_at: null,
 };
 
 /**

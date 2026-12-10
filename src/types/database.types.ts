@@ -5339,6 +5339,10 @@ export type Database = {
         Returns: string
       }
       create_testimonial: { Args: { p_versions: Json }; Returns: string }
+      dated_booking_closes_at: {
+        Args: { p_product_id: string; p_session_date: string }
+        Returns: string
+      }
       dated_seat_period: {
         Args: { p_product_id: string; p_session_date: string }
         Returns: Record<string, unknown>
@@ -5382,6 +5386,10 @@ export type Database = {
       effective_status: {
         Args: { p_product_id: string }
         Returns: Database["public"]["Enums"]["effective_product_status"]
+      }
+      end_passed_dated_seat: {
+        Args: { p_participant_id: string; p_product_id: string }
+        Returns: undefined
       }
       end_seat: {
         Args: {
@@ -5967,6 +5975,14 @@ export type Database = {
         Returns: Json
       }
       hide_chat_message: { Args: { p_id: string }; Returns: string }
+      holds_booking_up: {
+        Args: {
+          p_ended_at: string
+          p_product_id: string
+          p_session_date: string
+        }
+        Returns: boolean
+      }
       holds_place_in_group: { Args: { p_group_id: string }; Returns: boolean }
       holds_place_on_product: {
         Args: { p_product_id: string }

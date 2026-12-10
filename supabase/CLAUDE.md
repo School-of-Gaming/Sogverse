@@ -569,8 +569,12 @@ whether it means now, a session, or the history.**
   when that is on the day itself, to its end. It is the one seat whose end is set when it
   starts. Whether it can still be booked, cancelled or removed asks its session — the
   plan's row for the date — never the seat's own instants: it is cancelled (deleted)
-  until the session starts, holds a gamer's next booking up until the session ends, and
-  is left to end with its day after that. A dated seat is never demoted, switched or
+  until the session starts, holds a gamer's next booking or place in line up until the
+  session ends, and is left to end with its day after that — unless the gamer books or
+  waits for another date first, which ends it then, so a gamer holds at most one seat
+  that holds its place and never one beside a place in line. Booking a date closes when
+  its session ends, or when its day does if the session runs past midnight
+  (`dated_booking_closes_at()`). A dated seat is never demoted, switched or
   moved to another product; an admin moves it only to another date of its product.
 - A **placement** is a period of one seat in one group of its product. A regroup ends one
   placement and starts the next at one instant, the next running to the seat's end; one that
@@ -581,7 +585,8 @@ whether it means now, a session, or the history.**
 - A **waitlist entry** is a place in line and holds no seat. A demote ends the seat and
   files an entry; a promotion or an accepted offer deletes the entry and starts a seat. On
   a product selling seats by session an entry waits for one date (`session_date`) and is
-  ranked in that date's line; once the date's session has ended it is **dead**, read so by
+  ranked in that date's line; once the date can no longer be booked — booking it has
+  closed, the plan no longer holds it, or every group has cancelled it — it is **dead**, read so by
   `waitlist_entry_is_open()` (in TypeScript the computed field `is_open`), and the
   participant's next join, booking or enrolment deletes it. Each reader of
   `waitlist_entries` is classified in `tests/helpers/waitlist-reader-registry.ts`, and an

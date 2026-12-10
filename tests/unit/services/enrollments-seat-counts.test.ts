@@ -83,7 +83,10 @@ describe("EnrollmentsService.getSeatCounts", () => {
             { product_id: TRIAL, held_count: 9, waitlist_count: 0 },
           ]);
         case "/rest/v1/products":
-          return postgrestJson([{ id: TRIAL, seat_count: 6 }]);
+          return postgrestJson([
+            { id: CLUB, product_type: "consumer_club", seat_count: 12 },
+            { id: TRIAL, product_type: "trial", seat_count: 6 },
+          ]);
         case "/rest/v1/rpc/get_session_seat_counts":
           trialReads.push(String(init?.body));
           return postgrestJson([
@@ -126,12 +129,15 @@ describe("EnrollmentsService.getSeatCounts", () => {
     expect(JSON.parse(trialReads[0])).toMatchObject({ p_product_id: TRIAL });
   });
 
-  it("asks only for the trials among the ids", async () => {
+  it("sorts the ids by the seat-shape map, not by naming a type in the read", async () => {
     await service.getSeatCounts([CLUB, TRIAL]);
 
     const productsRead = fetchMock.mock.calls
       .map(([input]) => requestedUrl(input))
       .find((url) => url.pathname === "/rest/v1/products");
-    expect(productsRead?.searchParams.get("product_type")).toBe("eq.trial");
+    expect(productsRead?.searchParams.get("select")).toContain("product_type");
+    expect(productsRead?.searchParams.has("product_type")).toBe(false);
+    // The club among them is read whole and never asked per session.
+    expect(trialReads).toHaveLength(1);
   });
 });
