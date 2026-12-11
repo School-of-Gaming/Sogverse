@@ -138,7 +138,7 @@ System architecture lives in **colocated `CLAUDE.md` files** next to the code th
 | Admin analytics — the Web Analytics figures and their consent scope, the hourly cache, how a path is matched | `src/services/admin-analytics/` |
 | Admin business figures — paying families, revenue by Helsinki month, engagement, churn and gedu capacity, and what each counts | `src/services/admin-business/` |
 | WhatsApp | `src/services/whatsapp/` |
-| Klaviyo parent sync — the outboxes' drain, the public property, metric and list contract, the one consent send, deletion and the operator setup | `src/lib/klaviyo-sync/` |
+| Klaviyo parent sync — the outboxes' drain, the public property, metric and list contract, the SV Seat custom object, the one consent send, deletion and the operator setup | `src/lib/klaviyo-sync/` |
 | Session feeds — shared gedu/family machinery | `src/components/session-feed/` |
 | Group workspace — shared gedu/admin group page body | `src/components/group-workspace/` |
 | Municipality invoicing — the CFO's monthly invoice page and its Finvoice export | `src/components/admin/municipality-invoicing/` |
@@ -172,6 +172,8 @@ System architecture lives in **colocated `CLAUDE.md` files** next to the code th
 ## Environment Variables
 
 All env vars are in `.env.local`. Keys for Supabase, Stripe, and Daily.co — including `SUPABASE_DB_PASSWORD` and `SUPABASE_PROJECT_REF`, which the Supabase CLI commands in `supabase/CLAUDE.md` read from there.
+
+**Rule: whenever a variable or key comes up — added, changed, checked or only discussed — say where `.env.local.example` stands for it** (already listed, added on this branch, or not needed and why). That file is the repo's one tracked list of every variable it needs, so the owner reads its silence as a forgotten update.
 
 ## Database
 
