@@ -254,9 +254,11 @@ export interface ConfirmedHomeLocation {
  *
  * A family books one date, so the form asks which, and the date picked decides
  * what the button does: book it, or join its own waitlist when it is full.
- * The list is settled before the panel paints (the page waits for it), so no
- * row arrives under a reader part-way through the form; after that it changes
- * only by a date's room, which re-labels a row in place.
+ * The list is settled before the panel paints (the page waits for its first
+ * answer). A refetch can still change it: a date's room re-labels its row in
+ * place, and rows come and go — a session ends, every group cancels a date, a
+ * date enters the booking horizon. A picked date that leaves the list lapses
+ * to no pick rather than moving to another.
  */
 export interface SignupSessionDates {
   choices: readonly SessionDateChoice[];

@@ -30,10 +30,9 @@ import {
   useSeatCounts,
   useProductSeatCountsRealtime,
 } from "@/services/enrollments/enrollments.queries";
-import { useSessionSeatCounts } from "@/services/groups/groups.queries";
-import type { SessionSeatCount } from "@/services/groups/groups.contracts";
 import { sellsSeatsBySession } from "@/lib/products/seat-shape";
 import { sessionDateChoices } from "./session-date-choices";
+import { useSessionDateRows } from "./use-session-date-rows";
 import {
   deriveRegistrationState,
   registrationCtaKind,
@@ -70,9 +69,6 @@ const NO_BIRTHS: ReadonlyMap<string, GamerBirthMonthYear> = new Map();
 
 /** What a failed holiday-breaks read resolves to, stable for the same reason. */
 const NO_BREAKS: readonly HolidayBreak[] = [];
-
-/** What a failed read of the bookable dates resolves to, stable likewise. */
-const NO_SESSIONS: readonly SessionSeatCount[] = [];
 
 interface ProductDetailPageProps {
   productId: string;
@@ -236,23 +232,21 @@ export function ProductDetailPage({
   // waits for it like the reads around it: the date rows sit above the consent
   // section and the button, so a list landing after paint would push both
   // down, and the default pick is taken from it when the panel mounts. The
-  // read keeps its previous answer across a refetch (a booking anywhere on the
-  // product refreshes it), so the wait is a first resolution, and its
-  // fail-open is latched as theirs is: a failed read shows no dates for this
-  // mount rather than inserting a list later.
+  // wait is a first resolution only: a refetch (a booking anywhere on the
+  // product, window focus) keeps the previous answer on screen until the new
+  // one lands. The new one can still add and remove rows — a session ends,
+  // every group cancels a date, a date enters the booking horizon — and a
+  // picked date that leaves the list lapses rather than moving to another.
+  // Its fail-open is latched as theirs is, but only while nothing has
+  // arrived: a failed first read shows no dates for this mount rather than
+  // inserting a list later, and a failed refetch keeps the dates already shown.
   // ---------------------------------------------------------------------
   const datesApply =
     isCustomer && product != null && sellsSeatsBySession(product.product_type);
-  const {
-    data: sessionRows,
-    isPending: sessionsPending,
-    failureCount: sessionsFailures,
-  } = useSessionSeatCounts(product?.id ?? "", datesApply);
-  const [sessionsEverFailed, setSessionsEverFailed] = useState(false);
-  const sessionsReadFailed = sessionsEverFailed || sessionsFailures > 0;
-  if (sessionsReadFailed && !sessionsEverFailed) {
-    setSessionsEverFailed(true);
-  }
+  const { rows: sessionRows, pending: sessionsPending } = useSessionDateRows(
+    product?.id ?? "",
+    datesApply,
+  );
 
   // ---------------------------------------------------------------------
   // Where the family lives, for the region lock
@@ -395,7 +389,7 @@ export function ProductDetailPage({
     (isCustomer && gamersLoading) ||
     (isCustomer && birthsNeverResolved && !birthsReadFailed) ||
     (isCustomer && countsLoading) ||
-    (datesApply && sessionsPending && !sessionsReadFailed) ||
+    (datesApply && sessionsPending) ||
     (isCustomer &&
       product?.region_lock_country != null &&
       homeLocationId !== null &&
@@ -593,13 +587,10 @@ export function ProductDetailPage({
             onCheckoutStart={reportCheckoutStart}
             sessionDates={
               datesApply
-                ? sessionDateChoices(
-                    sessionsReadFailed ? NO_SESSIONS : (sessionRows ?? NO_SESSIONS),
-                    {
-                      seatCount: product.seat_count,
-                      waitlistEnabled: product.waitlist_enabled,
-                    },
-                  )
+                ? sessionDateChoices(sessionRows, {
+                    seatCount: product.seat_count,
+                    waitlistEnabled: product.waitlist_enabled,
+                  })
                 : null
             }
           />
