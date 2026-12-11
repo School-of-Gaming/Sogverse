@@ -36,6 +36,20 @@ CREATE INDEX idx_holiday_breaks_calendar_start ON public.holiday_breaks USING bt
 
 
 --
+-- Name: holiday_breaks holiday_breaks_klaviyo_changed; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER holiday_breaks_klaviyo_changed AFTER UPDATE OF calendar_id, start_date, end_date ON public.holiday_breaks FOR EACH ROW WHEN (((old.calendar_id IS DISTINCT FROM new.calendar_id) OR (old.start_date IS DISTINCT FROM new.start_date) OR (old.end_date IS DISTINCT FROM new.end_date))) EXECUTE FUNCTION public.klaviyo_holiday_break_changed();
+
+
+--
+-- Name: holiday_breaks holiday_breaks_klaviyo_written; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER holiday_breaks_klaviyo_written AFTER INSERT OR DELETE ON public.holiday_breaks FOR EACH ROW EXECUTE FUNCTION public.klaviyo_holiday_break_changed();
+
+
+--
 -- Name: holiday_breaks holiday_breaks_updated_at; Type: TRIGGER; Schema: public; Owner: -
 --
 

@@ -67,7 +67,7 @@ export const DB_SEAT_READERS: Record<string, SeatRead> = {
   // --- now -----------------------------------------------------------------
   "function:count_held_seats": { kind: "now", why: "the seat cap is measured against the seats holding their place, asked under the product lock, where a seat another writer started while this one queued must already count" },
   "function:gedu_teaches_gamer": { kind: "now", why: "a gedu teaches a gamer through a seat placed in their group now (group_members_now): an ended seat would keep a gamer who left in reach" },
-  "function:get_klaviyo_parent_snapshots": { kind: "now", why: "a profile lists the seats a family holds now, a trial booked ahead from booking (is_held_seat), and the subscriptions not yet ended: an ended seat would keep a family who left on a club's list" },
+  "function:get_klaviyo_parent_snapshots": { kind: "now", why: "a profile lists the seats a family holds now, a trial booked ahead from booking (is_held_seat), and the subscriptions not yet ended: an ended seat would keep a family who left on a club's list. Its seat records read every seat on purpose, ended ones included, since an SV Seat record outlives its seat" },
   "function:get_my_enrollment_subscription_states": { kind: "now", why: "the payment badge and the access-until clamp are about the subscription behind the seat live now; an ended seat's subscription is cancelled and says nothing" },
   "function:get_my_planned_sessions": { kind: "now", why: "sessions are planned for the seats holding their place, from booking on a trial, in the placement holding one: an ended seat would keep planning a club the family left" },
   "function:get_product_groups_with_details": { kind: "now", why: "the groups panel edits who is in each group now and the unassigned inbox (group_members_now, unplaced_seats_now)" },
@@ -129,6 +129,7 @@ export const DB_SEAT_READERS: Record<string, SeatRead> = {
   "policy:seats.admin_full_access_seats": { kind: "writer", why: "admits an admin to every row, any period: which periods a read means is the reader's own filter, each classified here" },
 
   // --- by-id ---------------------------------------------------------------
+  "function:klaviyo_seat_placement_changed": { kind: "by-id", why: "the parent of the seat a placement hangs off, to file them for a profile sync; the seat's period cannot matter, since an ended seat's record changes too" },
   "function:resolve_my_enrollment": { kind: "by-id", why: "resolves an enrollment or seat id in a link to its enrollment, whatever the seat's period: an emailed link to an ended seat keeps working" },
 };
 

@@ -5,12 +5,13 @@ import { SUPPORTED_CURRENCIES } from "@/lib/constants/currency";
 import { resolveLocale, type SupportedLocale } from "@/lib/constants/locales";
 import { ROUTES } from "@/lib/constants/routes";
 import { resolveTranslation } from "@/lib/i18n/resolve-translation";
-import type { KlaviyoEvent, KlaviyoPropertyValue } from "@/lib/klaviyo";
+import type { KlaviyoEvent, KlaviyoProfileId, KlaviyoPropertyValue } from "@/lib/klaviyo";
 import { UTM_FIELDS, utmTagFromColumns, type UtmField, type UtmTag } from "@/lib/utm";
 import type {
   KlaviyoEventRow,
   KlaviyoParentSnapshot,
   KlaviyoProduct,
+  KlaviyoSeatRecord,
 } from "./snapshot.contracts";
 
 /**
@@ -27,7 +28,7 @@ import type {
  * the test is changed with it on purpose.
  *
  * **Sogverse sends facts; Klaviyo derives what its own filters can.** A
- * gamer is a birth year and a gender, never a computed age; a seat is its
+ * gamer is a first name, a birth year and a gender, never a computed age; a seat is its
  * product's type, topic and billing mode and who holds it, never "a purchase"
  * or "a first purchase", which a segment over the enrolment events answers by
  * itself.
@@ -122,12 +123,16 @@ export const EVENT_PROPERTIES = {
   topic: "topic",
   /** On an enrolment, a cancellation and a session: `paid`, `free` or `external_contract`. */
   billingMode: "billing_mode",
-  /** On an enrolment, a cancellation and a session: who holds the seat, `parent` or `gamer`. */
+  /** On an enrolment, a cancellation, a session, a waitlisting and a seat offer: who holds the seat or the place in line, `parent` or `gamer`. */
   seatHolder: "seat_holder",
-  /** On an enrolment, a cancellation and a session: the gamer's birth year; null on a parent's own seat. */
+  /** On the same five: the gamer's first name; null on a parent's own. */
+  gamerFirstName: "gamer_first_name",
+  /** On the same five: the gamer's birth year; null on a parent's own. */
   gamerBirthYear: "gamer_birth_year",
-  /** On an enrolment, a cancellation and a session: the gamer's gender; null on a parent's own seat or a gamer with none. */
+  /** On the same five: the gamer's gender; null on a parent's own or a gamer with none. */
   gamerGender: "gamer_gender",
+  /** On the same five: the id of the seat's SV Seat record; null on a waitlisting and a seat offer, which come before any seat. */
+  seatId: "seat_id",
   /** On an enrolment. */
   deliveryMode: "delivery_mode",
   /** On an enrolment: the location's canonical name; null when the product has none. */
@@ -375,6 +380,22 @@ function productProperties(
   };
 }
 
+/** Who holds the seat or the place in line an event is about, and the seat's record id when there is a seat. */
+function holderProperties(
+  properties: Extract<
+    KlaviyoEventRow,
+    { kind: "enrolled" | "cancelled" | "session" | "waitlisted" | "seat_offered" }
+  >["properties"],
+): KlaviyoProperties {
+  return {
+    [EVENT_PROPERTIES.seatHolder]: properties.seat_holder,
+    [EVENT_PROPERTIES.gamerFirstName]: properties.gamer_first_name,
+    [EVENT_PROPERTIES.gamerBirthYear]: properties.gamer_birth_year,
+    [EVENT_PROPERTIES.gamerGender]: properties.gamer_gender,
+    [EVENT_PROPERTIES.seatId]: properties.seat_id,
+  };
+}
+
 /** What an enrolment, a cancellation and a session say about the seat: its product, its billing mode, and who holds it. */
 function seatProperties(
   properties: Extract<KlaviyoEventRow, { kind: "enrolled" | "cancelled" | "session" }>["properties"],
@@ -383,9 +404,7 @@ function seatProperties(
   return {
     ...productProperties(properties.product, locale),
     [EVENT_PROPERTIES.billingMode]: properties.product?.billing_mode ?? null,
-    [EVENT_PROPERTIES.seatHolder]: properties.seat_holder,
-    [EVENT_PROPERTIES.gamerBirthYear]: properties.gamer_birth_year,
-    [EVENT_PROPERTIES.gamerGender]: properties.gamer_gender,
+    ...holderProperties(properties),
   };
 }
 
@@ -404,12 +423,17 @@ function utmProperties(
  * product document does not carry.
  */
 function productUrl(product: KlaviyoProduct, locale: SupportedLocale): string {
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL;
-  if (siteUrl === undefined || !URL.canParse(siteUrl)) {
+  const path = getPathname({ href: ROUTES.shopProduct(product.id), locale });
+  return new URL(path, siteUrl()).toString();
+}
+
+/** The canonical site origin every address Klaviyo is sent is built on. */
+function siteUrl(): string {
+  const url = process.env.NEXT_PUBLIC_SITE_URL;
+  if (url === undefined || !URL.canParse(url)) {
     throw new Error("NEXT_PUBLIC_SITE_URL is not a URL");
   }
-  const path = getPathname({ href: ROUTES.shopProduct(product.id), locale });
-  return new URL(path, siteUrl).toString();
+  return url;
 }
 
 /**
@@ -431,12 +455,19 @@ export function klaviyoEventFor(
     case "account_created":
       return { ...base, properties: {} };
     case "seat_offered":
-      return { ...base, properties: productProperties(row.properties.product, locale) };
+      return {
+        ...base,
+        properties: {
+          ...productProperties(row.properties.product, locale),
+          ...holderProperties(row.properties),
+        },
+      };
     case "waitlisted":
       return {
         ...base,
         properties: {
           ...productProperties(row.properties.product, locale),
+          ...holderProperties(row.properties),
           [EVENT_PROPERTIES.sessionStartsAt]: row.properties.session_starts_at,
           ...utmProperties(row.properties),
         },
@@ -500,6 +531,122 @@ export function subscriptionSourceOnSend(
     default:
       return null;
   }
+}
+
+// ---------------------------------------------------------------- the SV Seat object
+
+/** A custom object property's value type, as Klaviyo's object schema names it. */
+export type KlaviyoObjectPropertyType = "string" | "int" | "timestamp";
+
+/**
+ * **The SV Seat custom object: one record per seat a parent or their gamer has
+ * ever held**, ended ones kept and deleted ones (a trial booking cancelled
+ * before its session) deleted, related to the parent's profile, so a flow can
+ * be timed against a seat's own dates ("3 days before the first session").
+ *
+ * The record document is flat. The data source's mapping reads the record's id
+ * from `recordIdField`, each property from the field of its own name, and the
+ * profile it belongs to from `profileIdField`, as a Klaviyo id: the parent's
+ * bound one, never an address or an external id. The setup script
+ * (`scripts/klaviyo-seat-object.ts`) creates the object and the mapping from
+ * this constant, so the two cannot disagree.
+ *
+ * The property names are public like every other name here. Klaviyo below its
+ * Advanced plan allows one object type of fifteen properties, which this is.
+ */
+export const SEAT_OBJECT = {
+  title: "SV Seat",
+  /** The name of the relationship to the parent's profile. */
+  profileRelationship: "parent",
+  recordIdField: "id",
+  profileIdField: "parent_klaviyo_id",
+  properties: {
+    /** The first session's date in the product's zone, `YYYY-MM-DD`: the date a flow's delay counts from. */
+    start_date: "timestamp",
+    /** The first session's start, an ISO instant. */
+    starts_at: "timestamp",
+    /** The first session's start on the product's wall clock, `YYYY-MM-DDTHH:MM:SS`, for a template to print. */
+    local_start: "string",
+    /**
+     * When the seat ends, as stored: null on an open seat, and an instant still
+     * to come on a trial whose day has not ended. A flow asks for it empty or
+     * in the future.
+     */
+    ended_at: "timestamp",
+    /** Null on a parent's own seat. */
+    gamer_first_name: "string",
+    gamer_birth_year: "int",
+    gamer_gender: "string",
+    product_id: "string",
+    /** The product's name in the parent's locale. */
+    product_name: "string",
+    product_type: "string",
+    topic: "string",
+    billing_mode: "string",
+    delivery_mode: "string",
+    /** The location's canonical name; null when the product has none. */
+    location: "string",
+    /** The parent's own page for the seat's enrollment; null until the seat is placed (a trial is from booking), and once it has ended. */
+    my_sog_url: "string",
+  },
+} as const satisfies {
+  title: string;
+  profileRelationship: string;
+  recordIdField: string;
+  profileIdField: string;
+  properties: Readonly<Record<string, KlaviyoObjectPropertyType>>;
+};
+
+type SeatObjectProperty = keyof typeof SEAT_OBJECT.properties;
+
+/**
+ * The parent's family page for the seat's enrollment, absolute on the bare
+ * path, where the site picks the reader's stored language as it does for a
+ * mailed link. Only a placed enrollment has a page, so a seat not yet placed
+ * gets none; a trial is placed in its product's one group at booking, so it
+ * has one from then. `placed` is true only of a seat holding its place, so an
+ * ended seat gets none either: its page then shows only the history up to its
+ * end, nothing a flow sends a parent to.
+ */
+function mySogUrl(record: KlaviyoSeatRecord): string | null {
+  if (!record.placed) return null;
+  const path = ROUTES.customer.enrollmentPath(record.product.product_type, record.enrollment_id);
+  return new URL(path, siteUrl()).toString();
+}
+
+/**
+ * **The SV Seat record a seat makes**, the whole document the data source
+ * ingests: its id, the parent's bound Klaviyo id, and every property, an
+ * absent one `null`, which clears it. Product names are in the parent's locale.
+ */
+export function klaviyoSeatRecordDocument(
+  record: KlaviyoSeatRecord,
+  snapshot: KlaviyoParentSnapshot,
+  profileId: KlaviyoProfileId,
+): KlaviyoProperties {
+  const { product, gamer, first_session } = record;
+  const properties: Record<SeatObjectProperty, KlaviyoPropertyValue> = {
+    start_date: first_session?.session_date ?? null,
+    starts_at: first_session?.starts_at ?? null,
+    local_start: first_session?.local_start ?? null,
+    ended_at: record.ended_at,
+    gamer_first_name: gamer?.first_name ?? null,
+    gamer_birth_year: gamer?.birth_year ?? null,
+    gamer_gender: gamer?.gender ?? null,
+    product_id: product.id,
+    product_name: productName(product, nameLocale(snapshot)),
+    product_type: product.product_type,
+    topic: product.topic,
+    billing_mode: product.billing_mode,
+    delivery_mode: product.delivery_mode,
+    location: product.location_name,
+    my_sog_url: mySogUrl(record),
+  };
+  return {
+    [SEAT_OBJECT.recordIdField]: record.id,
+    [SEAT_OBJECT.profileIdField]: profileId,
+    ...properties,
+  };
 }
 
 // ---------------------------------------------------------------- newsletter

@@ -9,7 +9,7 @@ import {
   dbNow,
   middayZone,
 } from "./helpers";
-import { TEST_CREDENTIALS, TEST_IDS } from "./constants";
+import { SEED, TEST_CREDENTIALS, TEST_IDS } from "./constants";
 import {
   createTestProduct,
   deleteTestProducts,
@@ -1067,6 +1067,29 @@ describe("trials", () => {
         .delete()
         .in("source_id", [seatResult.parse(booked.data).seat_id, ended.seatId]);
     });
+
+    it("gives a trial's SV Seat record its booked date's session, placed from booking", async () => {
+      const date = addDays(today, 21);
+      const booked = await book(TRIAL, date);
+      expect(booked.error).toBeNull();
+      const seatId = seatResult.parse(booked.data).seat_id;
+
+      const { data, error } = await admin.rpc("get_klaviyo_parent_snapshots", {
+        p_customer_ids: [TEST_IDS.CUSTOMER],
+      });
+      expect(error).toBeNull();
+      const snapshot = klaviyoParentSnapshot.parse(data![0].snapshot);
+      const record = snapshot.seat_records.find((r) => r.id === seatId);
+      const session = await plannedSession(date);
+      const day = await dayOf(date);
+      // ended_at as stored: the end of the booked day, still to come.
+      expect(new Date(record!.ended_at!)).toEqual(day.endsAt);
+      expect(record!.placed).toBe(true);
+      expect(record!.first_session?.session_date).toBe(date);
+      expect(new Date(record!.first_session!.starts_at)).toEqual(new Date(session.starts_at));
+
+      await admin.from("klaviyo_event_outbox").delete().eq("source_id", seatId);
+    });
   });
 
   /** The participants group_members_now names for a group. */
@@ -1440,6 +1463,40 @@ describe("trials", () => {
 
       expect(await cancelledEvent(booked.seatId)).toMatchObject({ facts: { reason } });
     }
+
+    it("files the parent of a booking cancelled before its session, and names its seat and gamer on the cancellation", async () => {
+      const booked = await bookedSeat(dateA);
+      await admin.from("klaviyo_profile_outbox").delete().eq("customer_id", TEST_IDS.CUSTOMER);
+
+      const { error } = await customer.rpc("cancel_my_enrollment", {
+        p_enrollment_id: booked.enrollmentId,
+        p_reason: "other",
+        p_comment: "not this week",
+      });
+      expect(error).toBeNull();
+
+      // The seat is gone, so the parent's next profile sync finds its SV Seat
+      // record no longer in the snapshot and deletes it.
+      const { data: filed } = await admin
+        .from("klaviyo_profile_outbox")
+        .select("customer_id")
+        .eq("customer_id", TEST_IDS.CUSTOMER);
+      expect(filed).toHaveLength(1);
+      const { data: snapshot } = await admin.rpc("get_klaviyo_parent_snapshots", {
+        p_customer_ids: [TEST_IDS.CUSTOMER],
+      });
+      const records = klaviyoParentSnapshot.parse(snapshot![0].snapshot).seat_records;
+      expect(records.map((r) => r.id)).not.toContain(booked.seatId);
+
+      expect(await cancelledEvent(booked.seatId)).toMatchObject({
+        facts: {
+          seat_id: booked.seatId,
+          seat_holder: "gamer",
+          gamer_first_name: SEED.GAMER_FIRST_NAME,
+          reason: "parent_left",
+        },
+      });
+    });
 
     it("lets the parent cancel a booking before its session, freeing the place and the try", async () => {
       const booked = await bookedSeat(dateA);
