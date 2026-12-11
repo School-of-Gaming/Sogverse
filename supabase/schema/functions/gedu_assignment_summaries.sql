@@ -81,6 +81,7 @@ BEGIN
                'product_id',              a.product_id,
                'group_id',                a.group_id,
                'group_name',              g.name,
+               'group_fallback_ordinal',  public.fallback_ordinal(g),
                -- Which kind of seat this row is, and on which date when it is a
                -- substitution. The dashboard rollup keys on (product, group) and a
                -- substitution card's identity is (group, date) — one card per substituted
@@ -100,7 +101,7 @@ BEGIN
                'site_name',               site.name,
                'attention_count',         COALESCE(owed.owed_count, 0)
              )
-             ORDER BY g.name, a.kind, a.substitution_date
+             ORDER BY g.created_at, g.id, a.kind, a.substitution_date
            )
       FROM seat a
       JOIN public.product_groups g ON g.id = a.group_id

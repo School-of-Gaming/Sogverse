@@ -81,12 +81,14 @@ BEGIN
         jsonb_build_object(
           'id',          pg.id,
           'name',        pg.name,
+          'fallback_ordinal', public.fallback_ordinal(pg),
           'created_at',  pg.created_at,
           'is_my_group', false
         )
       ELSE jsonb_build_object(
         'id',          pg.id,
         'name',        pg.name,
+        'fallback_ordinal', public.fallback_ordinal(pg),
         'created_at',  pg.created_at,
         'is_my_group', true,
         'participant_count', (

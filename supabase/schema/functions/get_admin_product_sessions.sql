@@ -84,6 +84,7 @@ BEGIN
       SELECT jsonb_build_object(
         'id',          g.id,
         'name',        g.name,
+        'fallback_ordinal', public.fallback_ordinal(g),
         'created_at',  g.created_at,
         'public_note', g.public_note,
         'gedu_note',   g.gedu_note,

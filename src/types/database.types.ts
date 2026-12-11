@@ -2783,16 +2783,17 @@ export type Database = {
           created_at: string
           gedu_note: string | null
           id: string
-          name: string
+          name: string | null
           product_id: string
           public_note: string | null
           updated_at: string
+          fallback_ordinal: number | null
         }
         Insert: {
           created_at?: string
           gedu_note?: string | null
           id?: string
-          name: string
+          name?: string | null
           product_id: string
           public_note?: string | null
           updated_at?: string
@@ -2801,7 +2802,7 @@ export type Database = {
           created_at?: string
           gedu_note?: string | null
           id?: string
-          name?: string
+          name?: string | null
           product_id?: string
           public_note?: string | null
           updated_at?: string
@@ -5398,6 +5399,12 @@ export type Database = {
       erase_enrollments: {
         Args: { p_enrollment_ids: string[] }
         Returns: number
+      }
+      fallback_ordinal: {
+        Args: { "": Database["public"]["Tables"]["product_groups"]["Row"] }
+        Returns: {
+          error: true
+        } & "the function public.fallback_ordinal with parameter or with a single unnamed json/jsonb parameter, but no matches were found in the schema cache"
       }
       file_klaviyo_profiles: {
         Args: { p_customer_ids: string[] }

@@ -123,6 +123,7 @@ BEGIN
            jsonb_build_object(
              'groupId',     g.id,
              'groupName',   g.name,
+             'groupFallbackOrdinal', public.fallback_ordinal(g),
              'productId',   p.id,
              'productType', p.product_type,
              'deliveryMode', p.delivery_mode,

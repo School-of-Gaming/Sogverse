@@ -36,6 +36,7 @@ BEGIN
                'request_id',   r.id,
                'group_id',     r.group_id,
                'group_name',   g.name,
+               'group_fallback_ordinal', public.fallback_ordinal(g),
                'session_date', r.session_date,
                -- The session's instants from the plan; NULL on a date the plan
                -- no longer has.
@@ -64,7 +65,7 @@ BEGIN
                -- surface describes it.
                'product', public.session_product_document(p)
              )
-             ORDER BY r.session_date, p.id, g.name, r.id
+             ORDER BY r.session_date, p.id, g.created_at, g.id, r.id
            )
       FROM public.session_substitution_requests r
       JOIN public.product_groups g ON g.id = r.group_id

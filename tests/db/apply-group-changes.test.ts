@@ -122,10 +122,28 @@ describe("apply_group_changes", () => {
       ]);
     });
 
-    it("rejects a blank name", async () => {
+    it("creates an unnamed group from a null name", async () => {
+      const { data, error } = await adminAuth.rpc("apply_group_changes", {
+        p_product_id: PRODUCT_BASIC,
+        p_added_groups: [{ tempId: "t1", name: null, gedus: [] }],
+      });
+      expect(error).toBeNull();
+
+      const { data: row } = await admin
+        .from("product_groups")
+        .select("name")
+        .eq("id", getStringRecord(data, "tempMap").t1)
+        .single();
+      expect(row).toEqual({ name: null });
+    });
+
+    it.each([
+      ["an empty", ""],
+      ["a blank", "   "],
+    ])("rejects %s name", async (_label, name) => {
       const { error } = await adminAuth.rpc("apply_group_changes", {
         p_product_id: PRODUCT_BASIC,
-        p_added_groups: [{ tempId: "t1", name: "   ", gedus: [] }],
+        p_added_groups: [{ tempId: "t1", name, gedus: [] }],
       });
       expect(error).not.toBeNull();
     });
@@ -185,12 +203,30 @@ describe("apply_group_changes", () => {
       expect(row?.name).toBe("Renamed");
     });
 
-    it("rejects a blank rename via the table-level check constraint", async () => {
+    it.each([
+      ["an empty", ""],
+      ["a blank", "   "],
+    ])("rejects %s rename via the table-level check constraint", async (_label, name) => {
       const { error } = await adminAuth.rpc("apply_group_changes", {
         p_product_id: PRODUCT_RENAME,
-        p_renamed_groups: [{ groupId, name: "   " }],
+        p_renamed_groups: [{ groupId, name }],
       });
       expect(error).not.toBeNull();
+    });
+
+    it("clears the name on a rename to null", async () => {
+      const { error } = await adminAuth.rpc("apply_group_changes", {
+        p_product_id: PRODUCT_RENAME,
+        p_renamed_groups: [{ groupId, name: null }],
+      });
+      expect(error).toBeNull();
+
+      const { data: row } = await admin
+        .from("product_groups")
+        .select("name")
+        .eq("id", groupId)
+        .single();
+      expect(row).toEqual({ name: null });
     });
   });
 

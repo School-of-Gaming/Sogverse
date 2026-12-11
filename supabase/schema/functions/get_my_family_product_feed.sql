@@ -149,6 +149,7 @@ BEGIN
   SELECT jsonb_build_object(
     'id',          g.id,
     'name',        g.name,
+    'fallback_ordinal', public.fallback_ordinal(g),
     'public_note', g.public_note
   )
   INTO v_group

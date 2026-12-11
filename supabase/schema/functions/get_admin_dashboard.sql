@@ -185,8 +185,8 @@ BEGIN
         CROSS JOIN LATERAL (
           SELECT COALESCE((
                    SELECT jsonb_agg(
-                            jsonb_build_object('id', g.id, 'name', g.name)
-                            ORDER BY g.name, g.id
+                            jsonb_build_object('id', g.id, 'name', g.name, 'fallback_ordinal', public.fallback_ordinal(g))
+                            ORDER BY g.created_at, g.id
                           )
                      FROM public.product_groups g
                     WHERE g.product_id = c.id
@@ -209,8 +209,8 @@ BEGIN
         CROSS JOIN LATERAL (
           SELECT COALESCE((
                    SELECT jsonb_agg(
-                            jsonb_build_object('id', g.id, 'name', g.name)
-                            ORDER BY g.name, g.id
+                            jsonb_build_object('id', g.id, 'name', g.name, 'fallback_ordinal', public.fallback_ordinal(g))
+                            ORDER BY g.created_at, g.id
                           )
                      FROM public.product_groups g
                     WHERE g.product_id = c.id
