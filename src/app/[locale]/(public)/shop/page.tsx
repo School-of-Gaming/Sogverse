@@ -52,7 +52,7 @@ async function getInitialShopData(): Promise<{
     );
     const counts = await new EnrollmentsService(
       supabase,
-    ).getSeatCounts(products.map((p) => p.id));
+    ).getSeatCounts(products);
     return { products, counts };
   } catch {
     return { products: [], counts: [] };

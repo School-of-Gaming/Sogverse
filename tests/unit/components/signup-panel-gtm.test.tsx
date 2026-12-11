@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterAll } from "vitest";
 import { act, fireEvent, render } from "@testing-library/react";
+import { ApiError } from "@/lib/api/api-error";
 import type {
   CreateBookingResponse,
   JoinWaitlistResponse,
@@ -182,7 +183,8 @@ const EXTERNAL_PRODUCT = {
 
 /**
  * A free trial: the same free product as the club above but for its type,
- * which is what decides that a booking on it is a trial started.
+ * whose seat shape (sold a session at a time) is what decides that a booking
+ * on it is a trial started, as the route decides it.
  */
 const TRIAL_PRODUCT = {
   ...PRODUCT,
@@ -477,6 +479,27 @@ describe("a trial booked is a trial started, not an enrolment", () => {
       advertised: true,
       page_path: PRODUCT_PATH,
     });
+  });
+
+  /**
+   * A refused booking starts nothing, and the family reads why in the panel's
+   * own words. Booking a date closes when its session ends, or when its day
+   * does, so that refusal says the date can no longer be booked, never that
+   * the session has started.
+   */
+  it.each([
+    ["trial_session_ended", "trialRefusal.sessionEnded"],
+    ["trial_already_booked", "trialRefusal.alreadyBooked"],
+    ["trial_previous_session_unmarked", "trialRefusal.previousSessionUnmarked"],
+  ])("pushes nothing for %s, and says %s", (code, key) => {
+    const { container, getByText } = render(panel({ product: TRIAL_PRODUCT }));
+    submit(container);
+
+    const { onError } = createMutate.mock.calls[0][1];
+    act(() => onError(new ApiError("refused", 400, code)));
+
+    expect(pushed).not.toHaveBeenCalled();
+    expect(getByText(key)).toBeTruthy();
   });
 });
 

@@ -69,9 +69,9 @@ function countsFor(
     Record<string, { active: number; againstCap?: number; waitlist?: number }>
   > = {},
 ) {
-  return (ids: string[]) =>
+  return (products: readonly { id: string }[]) =>
     Promise.resolve(
-      ids.map((productId) => ({
+      products.map(({ id: productId }) => ({
         productId,
         activeCount: taken[productId]?.active ?? 0,
         heldAgainstCap:
@@ -234,9 +234,15 @@ describe("list_products", () => {
       "trial",
     ]);
     expect(ids).toEqual([CLUB, CAMP, MUNI, HIDDEN]);
-    // The seat counts are read once, for the whole page.
+    // The seat counts are read once, for the whole page, handed the page's own
+    // rows, whose types and caps they need.
     expect(enrollments.getSeatCounts).toHaveBeenCalledTimes(1);
-    expect(enrollments.getSeatCounts).toHaveBeenCalledWith([CLUB, CAMP, MUNI, HIDDEN]);
+    expect(enrollments.getSeatCounts).toHaveBeenCalledWith([
+      expect.objectContaining({ id: CLUB, product_type: "consumer_club" }),
+      expect.objectContaining({ id: CAMP, product_type: "camp" }),
+      expect.objectContaining({ id: MUNI, product_type: "municipality_club" }),
+      expect.objectContaining({ id: HIDDEN, product_type: "consumer_club" }),
+    ]);
     expect(result.isError).toBeUndefined();
     expect(result.structuredContent).toEqual({
       total: 4,

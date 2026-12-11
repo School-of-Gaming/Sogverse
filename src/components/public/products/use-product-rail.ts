@@ -51,8 +51,7 @@ export function useProductRail(
     [listing, selection],
   );
 
-  const productIds = useMemo(() => products.map((product) => product.id), [products]);
-  const { data: counts } = useSeatCounts(productIds, {
+  const { data: counts } = useSeatCounts(products, {
     initialData: seed.initialCounts,
   });
 

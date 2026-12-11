@@ -75,12 +75,12 @@
     "trialRefusal": {
       "sessionRequired": "waHghach yIwIv.",
       "noSession": "jajvetlh waHghach tu’lu’be’. latlh yIwIv.",
-      "sessionStarted": "waHghach taghta’. latlh yIwIv.",
+      "sessionEnded": "waHghach DaghItlhlaHbe’. latlh yIwIv.",
       "beyondHorizon": "waHghach Hop law’. latlh yIwIv.",
       "sessionCancelled": "waHghach qIllu’ta’. latlh yIwIv.",
       "alreadyAttended": "waHghach wa’logh neH DaQaplaH. Qaptaghpu’.",
-      "alreadyBooked": "waHghach DaghItlhpu’. Rinchugh, latlh DaghItlhlaH.",
-      "previousSessionUnmarked": "waHghach Qav wISuqbe'pu'. Suqlu'DI' latlh DaSeHlaH."
+      "alreadyBooked": "waHghach DaghItlhpu’.",
+      "previousSessionUnmarked": "waHghach Qav wISuqbe'pu'."
     },
     "verb": {
       "consumer_club": "yImuv",

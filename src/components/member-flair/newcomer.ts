@@ -1,4 +1,5 @@
 import { activityTypeOf } from "@/lib/activity-type";
+import { sellsSeatsBySession } from "@/lib/products/seat-shape";
 import type { ProductType } from "@/types";
 
 /**
@@ -61,11 +62,13 @@ export function newcomerDaysIn(
  * It is stated in terms of {@link activityTypeOf} rather than by listing the two
  * club types, because that module already owns the types-to-nouns mapping and
  * already documents why `consumer_club` and `municipality_club` are one noun.
- * The trial is the one club type excluded by name.
+ * A club that sells its seats a session at a time is excluded by that shape.
  *
  * The **note** has no such gate: a note is just as useful on a camp, and nobody
  * asked for one.
  */
 export function showsNewcomerBadge(productType: ProductType): boolean {
-  return productType !== "trial" && activityTypeOf(productType) === "club";
+  return (
+    !sellsSeatsBySession(productType) && activityTypeOf(productType) === "club"
+  );
 }

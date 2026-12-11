@@ -422,7 +422,7 @@ export class GroupsService {
    * Moves a booking on a product selling seats by session to another of its
    * dates: the seat's date route calls admin_move_dated_seat, which ends the
    * old date's seat and starts one on the new date in the same enrollment,
-   * placed where the old one was. No seat cap and no booking horizon: an admin
+   * placed in the product's one group, as every dated seat is. No seat cap and no booking horizon: an admin
    * overrides both. On success the caller should invalidate
    * groupsKeys.byProduct(productId), under which the sessions board sits.
    */

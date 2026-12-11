@@ -3,6 +3,7 @@ import type {
   DeliveryMode,
   EnrollmentSubscriptionState,
   Json,
+  Product,
   ProductTopic,
   ProductType,
   ProductTranslation,
@@ -452,6 +453,13 @@ export interface SeatCounts {
 }
 
 /**
+ * A product as the seat counts take it: its type, which decides whether its
+ * seats are counted per session, and its cap, which a trial with nothing to
+ * book reads as reached. Every surface counting seats already holds its rows.
+ */
+export type SeatCountedProduct = Pick<Product, "id" | "product_type" | "seat_count">;
+
+/**
  * The seats a trial's cap is measured against: a trial has room while any
  * session a family may book now has room, so it is the count on the roomiest
  * of them — the fewest held on a session that is not cancelled. With no such
@@ -888,15 +896,18 @@ export class EnrollmentsService {
    * derived per customer from the seats they pay for and the waitlist entries
    * they hold on each product.
    */
-  async getSeatCounts(productIds: string[]): Promise<SeatCounts[]> {
-    if (productIds.length === 0) return [];
+  async getSeatCounts(
+    products: readonly SeatCountedProduct[],
+  ): Promise<SeatCounts[]> {
+    if (products.length === 0) return [];
+    const productIds = products.map((product) => product.id);
 
     const [{ data: countsData, error: countsErr }, trialCaps] =
       await Promise.all([
         this.supabase.rpc("get_product_seat_counts", {
           p_product_ids: productIds,
         }),
-        this.trialHeldAgainstCaps(productIds),
+        this.trialHeldAgainstCaps(products),
       ]);
     if (countsErr) throw countsErr;
 
@@ -953,31 +964,25 @@ export class EnrollmentsService {
   /**
    * `heldAgainstCap` for each product among them that sells its seats by
    * session — a trial — by id; the others are absent. Such a product's seats
-   * are counted per date, one read per product — the shop lists few — after
-   * one read of the products' types, which the seat-shape map sorts.
+   * are counted per date, one read per product, all at once — the shop lists
+   * few — and a call with none of them reads nothing here.
    */
   private async trialHeldAgainstCaps(
-    productIds: string[],
+    products: readonly SeatCountedProduct[],
   ): Promise<Map<string, number>> {
-    const { data: products, error } = await this.supabase
-      .from("products")
-      .select("id, product_type, seat_count")
-      .in("id", productIds);
-    if (error) throw error;
     const trials = products.filter((product) =>
       sellsSeatsBySession(product.product_type),
     );
     const groups = new GroupsService(this.supabase);
-    const entries = await Promise.all(
-      trials.map(async (trial): Promise<[string, number]> => [
+    const sessions = await Promise.all(
+      trials.map((trial) => groups.getSessionSeatCounts(trial.id)),
+    );
+    return new Map(
+      trials.map((trial, index) => [
         trial.id,
-        trialHeldAgainstCap(
-          trial.seat_count,
-          await groups.getSessionSeatCounts(trial.id),
-        ),
+        trialHeldAgainstCap(trial.seat_count, sessions[index]),
       ]),
     );
-    return new Map(entries);
   }
 
   /**

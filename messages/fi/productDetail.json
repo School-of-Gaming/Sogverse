@@ -75,12 +75,12 @@
     "trialRefusal": {
       "sessionRequired": "Valitse varattava kerta.",
       "noSession": "Sinä päivänä ei ole kertaa. Valitse toinen.",
-      "sessionStarted": "Kerta on jo alkanut. Valitse toinen.",
+      "sessionEnded": "Tätä kertaa ei voi enää varata. Valitse toinen.",
       "beyondHorizon": "Kertaa ei voi vielä varata, koska se on niin kaukana. Valitse aiempi.",
       "sessionCancelled": "Kerta on peruttu. Valitse toinen.",
       "alreadyAttended": "Kokeilukerran voi käyttää vain kerran, ja se on jo käytetty.",
-      "alreadyBooked": "Yksi kerta on jo varattu. Voit varata uuden, kun se on ohi.",
-      "previousSessionUnmarked": "Edellistä kokeilukertaa ei ole vielä kuitattu. Voit varata uuden, kun se on kuitattu."
+      "alreadyBooked": "Yksi kerta on jo varattu.",
+      "previousSessionUnmarked": "Edellistä kokeilukertaa ei ole vielä kuitattu."
     },
     "verb": {
       "consumer_club": "Ilmoittaudu",

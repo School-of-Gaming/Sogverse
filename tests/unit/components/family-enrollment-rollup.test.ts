@@ -1548,7 +1548,8 @@ describe("toFamilyEnrollments — the cancel case a seat carries", () => {
     expect(mapOne({ waitlistRows: [waitlistRow()] }).cancelCase).toBeNull();
   });
 
-  // A trial seat holds its whole date, so what decides is the booked session's
+  // A dated seat holds its whole date, so the case is asked of the row's date
+  // rather than its product's type, and what decides is the booked session's
   // start, the plan's row for the seat's date: a booking still to come is given
   // up with nothing asked, and a session under way or over is no longer the
   // family's to cancel.

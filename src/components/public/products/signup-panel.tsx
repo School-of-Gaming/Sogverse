@@ -16,6 +16,7 @@ import { useAdEventPush } from "@/components/consent/google-tag-manager";
 import { GTM_EVENTS } from "@/lib/gtm-events";
 import { gtmEcommerce, isAdvertisedProduct } from "@/lib/marketing-events";
 import { localizedLocationName } from "@/lib/locations/localized-name";
+import { sellsSeatsBySession } from "@/lib/products/seat-shape";
 import { useAuth } from "@/providers/auth-provider";
 import {
   useSetMarketingConsent,
@@ -148,7 +149,7 @@ function failureMessage(error: unknown, fallback: string): string {
 const TRIAL_REFUSAL_KEY = {
   trial_session_required: "trialRefusal.sessionRequired",
   trial_no_session: "trialRefusal.noSession",
-  trial_session_ended: "trialRefusal.sessionStarted",
+  trial_session_ended: "trialRefusal.sessionEnded",
   trial_session_beyond_horizon: "trialRefusal.beyondHorizon",
   trial_session_cancelled: "trialRefusal.sessionCancelled",
   trial_already_attended: "trialRefusal.alreadyAttended",
@@ -471,9 +472,10 @@ export function SignupPanel({
           // **A trial booked pushes `start_trial` in place of the enrolment**,
           // matching the route's report of it: a free trial is not a
           // registration for the thing itself. Same product, same id, no
-          // outcome.
+          // outcome, and the same question of the seat shape the route asks,
+          // so the two always name one event.
           pushAdEvent(
-            product.product_type === "trial"
+            sellsSeatsBySession(product.product_type)
               ? {
                   event: GTM_EVENTS.startTrial,
                   event_id: eventId,

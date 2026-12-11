@@ -17,6 +17,7 @@ import {
   type LeaveWaitlistInput,
   type MyEnrollmentRow,
   type MyWaitlistRow,
+  type SeatCountedProduct,
   type SeatCounts,
 } from "./enrollments.service";
 import { productKeys } from "../products/products.queries";
@@ -289,17 +290,20 @@ export function useSeatOfferSweepOnMount({
 // `initialData` (optional) is the server-prefetched seat counts from the shop
 // page's Server Component (see `shop/page.tsx`), keyed on the same product ids
 // the grid renders. When present the seat pills paint on the first frame with
-// the products; the hook still refetches on mount.
+// the products; the hook still refetches on mount. The entry is keyed on the
+// ids alone: the rows ride along for their type and cap.
 export function useSeatCounts(
-  productIds: string[],
+  products: readonly SeatCountedProduct[],
   options?: { initialData?: SeatCounts[] },
 ) {
   const supabase = getClient();
   const service = new EnrollmentsService(supabase);
   return useQuery({
-    queryKey: enrollmentKeys.countsByProducts(productIds),
-    queryFn: () => service.getSeatCounts(productIds),
-    enabled: productIds.length > 0,
+    queryKey: enrollmentKeys.countsByProducts(
+      products.map((product) => product.id),
+    ),
+    queryFn: () => service.getSeatCounts(products),
+    enabled: products.length > 0,
     initialData: options?.initialData,
   });
 }

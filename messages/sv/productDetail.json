@@ -75,12 +75,12 @@
     "trialRefusal": {
       "sessionRequired": "Välj ett pass att boka.",
       "noSession": "Det finns inget pass den dagen. Välj ett annat.",
-      "sessionStarted": "Passet har redan börjat. Välj ett annat.",
+      "sessionEnded": "Passet går inte längre att boka. Välj ett annat.",
       "beyondHorizon": "Passet ligger för långt fram för att bokas än. Välj ett tidigare.",
       "sessionCancelled": "Passet är inställt. Välj ett annat.",
       "alreadyAttended": "Ett gratis provpass kan bara användas en gång, och det här har redan använts.",
-      "alreadyBooked": "Ett pass är redan bokat. Du kan boka ett nytt när det är över.",
-      "previousSessionUnmarked": "Det senaste provpasset är inte avbockat än. Du kan boka ett nytt när det är gjort."
+      "alreadyBooked": "Ett pass är redan bokat.",
+      "previousSessionUnmarked": "Det senaste provpasset är inte avbockat än."
     },
     "verb": {
       "consumer_club": "Anmäl dig",

@@ -216,7 +216,7 @@ export function ProductDetailPage({
   const holidayBreaks = breaksReadFailed ? NO_BREAKS : (breakRows ?? NO_BREAKS);
 
   const { data: counts, isLoading: countsLoading } = useSeatCounts(
-    product ? [product.id] : [],
+    product ? [product] : [],
   );
   const myCount = counts?.[0];
 

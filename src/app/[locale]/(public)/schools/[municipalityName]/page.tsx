@@ -88,7 +88,7 @@ const loadMunicipality = cache(
     const muniClubs = selectClubsInMunicipality(allClubs, municipality.id);
     const counts = await new EnrollmentsService(
       supabase,
-    ).getSeatCounts(muniClubs.map((c) => c.id));
+    ).getSeatCounts(muniClubs);
 
     return { municipality, allClubs, counts };
   },

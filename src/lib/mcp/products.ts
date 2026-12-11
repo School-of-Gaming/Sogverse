@@ -174,7 +174,7 @@ export function registerProductTools(server: McpServer): void {
         const groupsService = new GroupsService(client);
         const [listed, counts, breaks, sessions] = await Promise.all([
           service.listVisibleListingAmong(LANDING_PRODUCT_TYPES, ids),
-          new EnrollmentsService(client).getSeatCounts(ids),
+          new EnrollmentsService(client).getSeatCounts(page.rows),
           // The list the product page shows, read as it reads it: one read per
           // club over the page's span, and none for a product it shows none of.
           Promise.all(

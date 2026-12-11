@@ -1033,12 +1033,12 @@ function sessionSummary(
     // `cancellationFor`.
     cancellation: cancellationFor(subEnd, running),
     // An ended seat has nothing left to cancel, and a gamer's read carries no
-    // payment at all — it is not the seat's adult. A trial is free, so its
+    // payment at all — it is not the seat's adult. A dated seat is free, so its
     // case turns on its session rather than on money.
     cancelCase:
       ended || row.seatPayment === null
         ? null
-        : product.type === "trial"
+        : row.sessionDate !== null
           ? trialCancelCase(row.sessionDate, row.plan, now)
           : enrollmentCancelCase(row.seatPayment, subEnd),
     scheduleLines:
