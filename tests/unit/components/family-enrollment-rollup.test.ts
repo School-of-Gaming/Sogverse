@@ -733,6 +733,74 @@ describe("toFamilyEnrollments — an ended seat", () => {
   });
 });
 
+describe("toFamilyEnrollments — a seat booked for one date", () => {
+  // A trial booked for Friday 20 Feb, as the read hands it over: the seat's
+  // date, and a plan holding that one session. The product's cadence is the
+  // weekly Friday slot, which is exactly what the card must not state.
+  const BOOKED = "2026-02-20";
+  function datedRow(overrides: Partial<MyEnrollmentRow> = {}): MyEnrollmentRow {
+    const row = sessionRow({ product: { type: "trial" }, sessionDate: BOOKED });
+    return {
+      ...row,
+      plan: row.plan.filter(({ date }) => date === BOOKED),
+      ...overrides,
+    };
+  }
+
+  it("names its booked session, not the weekly cadence", () => {
+    expect(mapOne({ sessionRows: [datedRow()] }).scheduleLines).toEqual([
+      "20 Feb 2026 · 17:00–18:30",
+    ]);
+  });
+
+  it("states the session in the viewer's zone, naming the zone", () => {
+    const [entry] = toFamilyEnrollments({
+      sessionRows: [datedRow()],
+      waitlistRows: [],
+      now: NOW,
+      locale: "en",
+      timeZone: "Asia/Tokyo",
+    });
+    // 17:00 UTC is 02:00 the next morning in Tokyo, so the date moves too.
+    expect(entry.enrollment.scheduleLines).toEqual([
+      "21 Feb 2026 · 02:00–03:30 (GMT+9)",
+    ]);
+  });
+
+  it("takes the times from the plan's row for its date", () => {
+    // A session the plan states differently from the slot — the plan is what
+    // the family is coming to.
+    const session = {
+      date: BOOKED,
+      startsAt: new Date("2026-02-20T15:30:00Z"),
+      endsAt: new Date("2026-02-20T16:15:00Z"),
+      cancelled: false,
+    };
+    expect(
+      mapOne({ sessionRows: [datedRow({ plan: [session] })] }).scheduleLines,
+    ).toEqual(["20 Feb 2026 · 15:30–16:15"]);
+  });
+
+  it("names the date alone on a finished card, which has no plan", () => {
+    const summary = mapOne({
+      sessionRows: [
+        datedRow({
+          liveSeatId: null,
+          endedAt: new Date("2026-02-21T00:00:00Z"),
+          plan: [],
+        }),
+      ],
+    });
+    expect(summary.scheduleLines).toEqual(["20 Feb 2026"]);
+  });
+
+  it("leaves a club seat on its weekly cadence", () => {
+    expect(mapOne({ sessionRows: [sessionRow()] }).scheduleLines).toEqual([
+      "Friday · 17:00–18:30",
+    ]);
+  });
+});
+
 describe("toFamilyEnrollments — a cancelled membership", () => {
   // The settled decision: nothing renders past the paid window. The walk is
   // bounded by the access instant, so the last covered session is the last

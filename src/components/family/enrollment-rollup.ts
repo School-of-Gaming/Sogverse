@@ -1,10 +1,12 @@
 import { formatInTimeZone } from "date-fns-tz";
 import {
   formatProductSchedule,
+  formatSingleSession,
   mapScheduleSlots,
   scheduleCardLines,
   type ScheduleSlots,
 } from "@/lib/products/format-product-schedule";
+import { formatDateOnly } from "@/lib/date-format";
 import { INERT_HREF, ROUTES } from "@/lib/constants/routes";
 import { formattingLocale, type SupportedLocale } from "@/lib/constants/locales";
 import { VOICE_CONFIG } from "@/lib/constants/voice";
@@ -225,9 +227,10 @@ export interface FamilyEnrollmentSummary {
    */
   cancelCase: EnrollmentCancelCase | null;
   /**
-   * The product's schedule in words ("Mondays 16:30–18:00"), from the shared
+   * The product's schedule in words ("Monday · 16:30–18:00"), from the shared
    * product-schedule formatter, so a family reads the same sentence the public
-   * product page shows them.
+   * product page shows them — or, on a seat booked for one date, that one
+   * session, in the line an event's card states its date in.
    */
   scheduleLines: readonly string[];
 }
@@ -285,10 +288,18 @@ export function trialCancelCase(
   plan: readonly PlannedSession[],
   now: Date,
 ): EnrollmentCancelCase | null {
-  const session = plan.find(({ date }) => date === sessionDate);
+  const session = bookedSession(sessionDate, plan);
   return session !== undefined && session.startsAt.getTime() > now.getTime()
     ? { kind: "trialBooking" }
     : null;
+}
+
+/** A dated seat's session: the plan's row for the seat's date. */
+function bookedSession(
+  sessionDate: string | null,
+  plan: readonly PlannedSession[],
+): PlannedSession | undefined {
+  return plan.find(({ date }) => date === sessionDate);
 }
 
 /**
@@ -1028,17 +1039,53 @@ function sessionSummary(
         : product.type === "trial"
           ? trialCancelCase(row.sessionDate, row.plan, now)
           : enrollmentCancelCase(row.seatPayment, subEnd),
-    scheduleLines: scheduleLinesFor(
-      {
-        type: product.type,
-        startDate: product.startDate,
-        endDate: product.endDate,
-        timezone: product.timezone,
-        slots: row.slots,
-      },
-      { locale, timeZone, now },
-    ),
+    scheduleLines:
+      row.sessionDate === null
+        ? scheduleLinesFor(
+            {
+              type: product.type,
+              startDate: product.startDate,
+              endDate: product.endDate,
+              timezone: product.timezone,
+              slots: row.slots,
+            },
+            { locale, timeZone, now },
+          )
+        : bookedSessionLines(row.sessionDate, row.plan, product.timezone, {
+            locale,
+            timeZone,
+          }),
   };
+}
+
+/**
+ * A seat booked for one date names that session, not the product's cadence:
+ * the family is coming once, and "Saturday · 17:00–18:00" would read as every
+ * Saturday. Stated in the line an event's card uses for its one date, in the
+ * viewer's zone, from the plan's row for the date.
+ *
+ * The plan holds that row only while the seat holds its place. Once the day
+ * has passed the seat has ended and its finished card has no plan, so the line
+ * names the booked date alone — a product-local calendar date, rendered as
+ * itself.
+ */
+function bookedSessionLines(
+  sessionDate: string,
+  plan: readonly PlannedSession[],
+  sourceTimeZone: string,
+  { locale, timeZone }: { locale: SupportedLocale; timeZone: string },
+): string[] {
+  const session = bookedSession(sessionDate, plan);
+  if (session === undefined) return [formatDateOnly(sessionDate, locale)];
+  return scheduleCardLines(
+    formatSingleSession({
+      startsAt: session.startsAt,
+      endsAt: session.endsAt,
+      sourceTimeZone,
+      locale,
+      timeZone,
+    }),
+  );
 }
 
 /**

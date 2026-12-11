@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { EnrollmentCard } from "@/components/family/EnrollmentCard";
-import type {
-  EnrollmentCancelCase,
-  FamilyEnrollmentSummary,
+import {
+  toFamilyEnrollments,
+  type EnrollmentCancelCase,
+  type FamilyEnrollmentSummary,
 } from "@/components/family/enrollment-rollup";
 import type { CancelEnrollmentResponse } from "@/services/enrollments/enrollments.contracts";
+import type { MyEnrollmentRow } from "@/services/enrollments/enrollments.service";
 import { INERT_HREF } from "@/lib/constants/routes";
 import { hasVoiceRoom } from "@/lib/products/delivery-mode";
 import type { DeliveryMode } from "@/types";
@@ -28,6 +30,8 @@ import type { DeliveryMode } from "@/types";
  *  3. **Nothing is sent for a half left untouched**, and a purchase still
  *     being set up is answered in the dialog, which hands its buttons back.
  *  4. **The chevron is on exactly the cards that open a page.**
+ *  5. **A seat booked for one date names that session in its schedule line**,
+ *     where a club's states its weekly cadence.
  */
 
 // Keys echo, so an assertion names the copy the card reached for rather than
@@ -576,5 +580,93 @@ describe("the chevron", () => {
       nextSessionEnd: null,
     });
     expect(chevron(queued.container)).toBeNull();
+  });
+});
+
+describe("the schedule line", () => {
+  // A Saturday 17:00–18:00 product in Helsinki, read by a viewer in Helsinki.
+  // The trial seat is booked for Saturday 14 Feb, and its plan is that one
+  // session, as the read hands it over.
+  const SATURDAY = { weekday: 5, startTime: "17:00", durationMinutes: 60 };
+  const BOOKED = {
+    date: "2026-02-14",
+    startsAt: new Date("2026-02-14T15:00:00.000Z"),
+    endsAt: new Date("2026-02-14T16:00:00.000Z"),
+    cancelled: false,
+  };
+
+  function row(
+    type: MyEnrollmentRow["product"]["type"],
+    sessionDate: string | null,
+  ): MyEnrollmentRow {
+    return {
+      enrollmentId: ENROLLMENT_ID,
+      liveSeatId: SEAT_ID,
+      participant: { id: "4c66fc68-a0e9-42de-8245-563c7edf8314", firstName: "Aino" },
+      product: {
+        id: "product-1",
+        type,
+        topic: "esports",
+        timezone: "Europe/Helsinki",
+        startDate: "2026-01-03",
+        endDate: null,
+        deliveryMode: "online",
+        voiceRoom: { mode: "sogverse" },
+        site: null,
+        translations: [
+          {
+            locale: "en",
+            name: "Minecraft Club",
+            short_description: "",
+            long_description: null,
+            voice_join_instructions: null,
+            product_id: "product-1",
+            created_at: "",
+            updated_at: "",
+          },
+        ],
+      },
+      groupId: "33333333-3333-3333-3333-333333333333",
+      seatStartedAt: new Date("2026-02-01T09:00:00.000Z"),
+      sessionDate,
+      placedAt: new Date("2026-02-01T09:00:00.000Z"),
+      endedAt: null,
+      slots: [SATURDAY],
+      paymentProblem: false,
+      subscriptionEndsAt: null,
+      seatPayment: "none",
+      plan: [BOOKED],
+    };
+  }
+
+  /** The card as My SOG draws it: the row through the roll-up, in the viewer's zone. */
+  function renderFromRow(sessionRow: MyEnrollmentRow) {
+    const [entry] = toFamilyEnrollments({
+      sessionRows: [sessionRow],
+      waitlistRows: [],
+      now: NOW,
+      locale: "en",
+      timeZone: "Europe/Helsinki",
+    });
+    return render(
+      <EnrollmentCard
+        enrollment={entry.enrollment}
+        prepDismissed={PREP_READY}
+        audience="customer"
+        gamerFirstName="Aino"
+        onCancelEnrolment={vi.fn()}
+      />,
+    );
+  }
+
+  it("names a dated seat's booked date and time", () => {
+    renderFromRow(row("trial", BOOKED.date));
+    expect(screen.getByText("14 Feb 2026 · 17:00–18:00")).toBeTruthy();
+    expect(screen.queryByText("Saturday · 17:00–18:00")).toBeNull();
+  });
+
+  it("leaves a club's weekly cadence as it was", () => {
+    renderFromRow(row("consumer_club", null));
+    expect(screen.getByText("Saturday · 17:00–18:00")).toBeTruthy();
   });
 });
