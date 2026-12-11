@@ -7,7 +7,10 @@ import {
   type FamilyEnrollmentSummary,
 } from "@/components/family/enrollment-rollup";
 import type { CancelEnrollmentResponse } from "@/services/enrollments/enrollments.contracts";
-import type { MyEnrollmentRow } from "@/services/enrollments/enrollments.service";
+import type {
+  MyEnrollmentRow,
+  MyWaitlistRow,
+} from "@/services/enrollments/enrollments.service";
 import { INERT_HREF } from "@/lib/constants/routes";
 import { hasVoiceRoom } from "@/lib/products/delivery-mode";
 import type { DeliveryMode } from "@/types";
@@ -31,7 +34,8 @@ import type { DeliveryMode } from "@/types";
  *     being set up is answered in the dialog, which hands its buttons back.
  *  4. **The chevron is on exactly the cards that open a page.**
  *  5. **A seat booked for one date names that session in its schedule line**,
- *     where a club's states its weekly cadence.
+ *     where a club's states its weekly cadence, and so does a place in line
+ *     waiting for one date. Finished, it ended on its date.
  */
 
 // Keys echo, so an assertion names the copy the card reached for rather than
@@ -640,10 +644,13 @@ describe("the schedule line", () => {
   }
 
   /** The card as My SOG draws it: the row through the roll-up, in the viewer's zone. */
-  function renderFromRow(sessionRow: MyEnrollmentRow) {
+  function renderFromRow(
+    sessionRow: MyEnrollmentRow | null,
+    waitlistRow: MyWaitlistRow | null = null,
+  ) {
     const [entry] = toFamilyEnrollments({
-      sessionRows: [sessionRow],
-      waitlistRows: [],
+      sessionRows: sessionRow === null ? [] : [sessionRow],
+      waitlistRows: waitlistRow === null ? [] : [waitlistRow],
       now: NOW,
       locale: "en",
       timeZone: "Europe/Helsinki",
@@ -668,5 +675,45 @@ describe("the schedule line", () => {
   it("leaves a club's weekly cadence as it was", () => {
     renderFromRow(row("consumer_club", null));
     expect(screen.getByText("Saturday · 17:00–18:00")).toBeTruthy();
+  });
+
+  it("dates a finished trial by its day, not by the midnight its seat ran to", () => {
+    // Booked for Friday 19 Dec, so the seat ran to the Helsinki midnight
+    // closing it, which is already 20 Dec there.
+    renderFromRow({
+      ...row("trial", "2025-12-19"),
+      liveSeatId: null,
+      endedAt: new Date("2025-12-19T22:00:00.000Z"),
+      plan: [],
+    });
+    expect(
+      screen.getByText('activityCard.endedOn({"date":"19 Dec 2025"})'),
+    ).toBeTruthy();
+  });
+
+  it("names the date a place in line waits for, not the weekly cadence", () => {
+    const { product, slots } = row("trial", null);
+    renderFromRow(null, {
+      waitlistEntryId: "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
+      participant: { id: "4c66fc68-a0e9-42de-8245-563c7edf8314", firstName: "Aino" },
+      product: {
+        type: product.type,
+        topic: product.topic,
+        timezone: product.timezone,
+        startDate: product.startDate,
+        endDate: product.endDate,
+        deliveryMode: product.deliveryMode,
+        voiceRoom: product.voiceRoom,
+        translations: product.translations,
+      },
+      slots,
+      sessionDate: BOOKED.date,
+      plan: [BOOKED],
+      position: 2,
+      seatOfferSentAt: null,
+      seatOfferDeadline: null,
+    });
+    expect(screen.getByText("14 Feb 2026 · 17:00–18:00")).toBeTruthy();
+    expect(screen.queryByText("Saturday · 17:00–18:00")).toBeNull();
   });
 });

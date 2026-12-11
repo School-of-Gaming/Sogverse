@@ -154,7 +154,9 @@ export interface FamilyEnrollmentSummary {
   endDate: string | null;
   /**
    * The day the enrollment's last seat ended, as a bare `YYYY-MM-DD` in the
-   * product's zone, or `null` while it holds a seat (and on every waitlist place).
+   * product's zone — a seat booked for one date ended on that date, though it
+   * runs to the midnight after it — or `null` while it holds a seat (and on
+   * every waitlist place).
    *
    * A finished enrollment is a finished card whatever the product's own dates
    * say: it
@@ -1016,7 +1018,7 @@ function sessionSummary(
     seatEndedOn:
       row.endedAt === null
         ? null
-        : formatInTimeZone(row.endedAt, product.timezone, "yyyy-MM-dd"),
+        : seatEndedOn(row.endedAt, row.sessionDate, product.timezone),
     waitlistPosition: null,
     // A seat is not a queue place, and an offer is made only to a waitlist
     // entry — so there is nothing here to carry, ever.
@@ -1051,31 +1053,49 @@ function sessionSummary(
             },
             { locale, timeZone, now },
           )
-        : bookedSessionLines(row.sessionDate, row.plan, product.timezone, {
-            locale,
-            timeZone,
-          }),
+        : bookedSessionLines(
+            row.sessionDate,
+            bookedSession(row.sessionDate, row.plan),
+            product.timezone,
+            { locale, timeZone },
+          ),
   };
 }
 
 /**
- * A seat booked for one date names that session, not the product's cadence:
- * the family is coming once, and "Saturday · 17:00–18:00" would read as every
- * Saturday. Stated in the line an event's card uses for its one date, in the
- * viewer's zone, from the plan's row for the date.
+ * The product-local day a seat ended on.
  *
- * The plan holds that row only while the seat holds its place. Once the day
- * has passed the seat has ended and its finished card has no plan, so the line
- * names the booked date alone — a product-local calendar date, rendered as
- * itself.
+ * A seat booked for one date holds that whole day, so it ends at the midnight
+ * closing it — the next day's first instant, whose own date is a day late. It
+ * ended on its date; one removed or given up earlier ended on the day that
+ * happened, which is never after its date.
+ */
+function seatEndedOn(
+  endedAt: Date,
+  sessionDate: string | null,
+  timezone: string,
+): string {
+  const endedOnDay = formatInTimeZone(endedAt, timezone, "yyyy-MM-dd");
+  return sessionDate !== null && endedOnDay > sessionDate ? sessionDate : endedOnDay;
+}
+
+/**
+ * A seat, or a place in line, booked for one date names that session, not the
+ * product's cadence: the family is coming once, and "Saturday · 17:00–18:00"
+ * would read as every Saturday. Stated in the line an event's card uses for
+ * its one date, in the viewer's zone, from the plan's row for the date.
+ *
+ * Without that row the line names the booked date alone — a product-local
+ * calendar date, rendered as itself. A seat's plan holds it only while the
+ * seat holds its place, so a finished card has none; a place in line has none
+ * once the plan stops holding its date.
  */
 function bookedSessionLines(
   sessionDate: string,
-  plan: readonly PlannedSession[],
+  session: PlannedSession | undefined,
   sourceTimeZone: string,
   { locale, timeZone }: { locale: SupportedLocale; timeZone: string },
 ): string[] {
-  const session = bookedSession(sessionDate, plan);
   if (session === undefined) return [formatDateOnly(sessionDate, locale)];
   return scheduleCardLines(
     formatSingleSession({
@@ -1095,8 +1115,10 @@ function bookedSessionLines(
  * It carries **no next session**, because no occurrence of this product is
  * theirs to turn up to; the schedule sentence still renders, because that is a
  * fact about the product and it is exactly what a family weighing up whether to
- * stay in the queue wants to read. And it links nowhere: `openHref` is not even
- * consulted, since there is no page behind a queue position.
+ * stay in the queue wants to read. A place waiting for one date names that
+ * date's session instead, as a seat booked for it would. And it links nowhere:
+ * `openHref` is not even consulted, since there is no page behind a queue
+ * position.
  */
 function waitlistSummary(
   row: MyWaitlistRow,
@@ -1138,16 +1160,24 @@ function waitlistSummary(
     cancellation: null,
     // A place in line has its own leave; nothing here is a seat to cancel.
     cancelCase: null,
-    scheduleLines: scheduleLinesFor(
-      {
-        type: product.type,
-        startDate: product.startDate,
-        endDate: product.endDate,
-        timezone: product.timezone,
-        slots: row.slots,
-      },
-      { locale, timeZone, now },
-    ),
+    scheduleLines:
+      row.sessionDate === null
+        ? scheduleLinesFor(
+            {
+              type: product.type,
+              startDate: product.startDate,
+              endDate: product.endDate,
+              timezone: product.timezone,
+              slots: row.slots,
+            },
+            { locale, timeZone, now },
+          )
+        : bookedSessionLines(
+            row.sessionDate,
+            bookedSession(row.sessionDate, row.plan),
+            product.timezone,
+            { locale, timeZone },
+          ),
   };
 }
 

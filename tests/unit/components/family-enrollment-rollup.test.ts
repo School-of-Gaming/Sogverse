@@ -333,6 +333,8 @@ function waitlistRow(
       ...(product ?? {}),
     },
     slots: [FRIDAY_SLOT],
+    sessionDate: null,
+    plan: [],
     position: 3,
     // No seat has been offered to this family, which is the ordinary case for
     // a queue place — the roll-up carries the stamp through untouched, and the
@@ -674,6 +676,52 @@ describe("toFamilyEnrollments — a place in line", () => {
         .hasVoiceRoom,
     ).toBe(false);
   });
+
+  describe("waiting for one date", () => {
+    // A trial's place in line for Friday 20 Feb, as the read hands it over:
+    // the entry's date, and the plan's session on it.
+    const DATE = "2026-02-20";
+    const SESSION = {
+      date: DATE,
+      startsAt: new Date("2026-02-20T17:00:00Z"),
+      endsAt: new Date("2026-02-20T18:30:00Z"),
+      cancelled: false,
+    };
+
+    it("names its date's session, not the weekly cadence", () => {
+      const summary = mapOne({
+        waitlistRows: [
+          waitlistRow({ product: { type: "trial" }, sessionDate: DATE, plan: [SESSION] }),
+        ],
+      });
+      expect(summary.scheduleLines).toEqual(["20 Feb 2026 · 17:00–18:30"]);
+      expect(summary.waitlistPosition).toBe(3);
+    });
+
+    it("states the session in the viewer's zone", () => {
+      const [entry] = toFamilyEnrollments({
+        sessionRows: [],
+        waitlistRows: [
+          waitlistRow({ product: { type: "trial" }, sessionDate: DATE, plan: [SESSION] }),
+        ],
+        now: NOW,
+        locale: "en",
+        timeZone: "Asia/Tokyo",
+      });
+      expect(entry.enrollment.scheduleLines).toEqual([
+        "21 Feb 2026 · 02:00–03:30 (GMT+9)",
+      ]);
+    });
+
+    it("names the date alone once the plan no longer holds it", () => {
+      const summary = mapOne({
+        waitlistRows: [
+          waitlistRow({ product: { type: "trial" }, sessionDate: DATE, plan: [] }),
+        ],
+      });
+      expect(summary.scheduleLines).toEqual(["20 Feb 2026"]);
+    });
+  });
 });
 
 describe("toFamilyEnrollments — an ended seat", () => {
@@ -798,6 +846,37 @@ describe("toFamilyEnrollments — a seat booked for one date", () => {
     expect(mapOne({ sessionRows: [sessionRow()] }).scheduleLines).toEqual([
       "Friday · 17:00–18:30",
     ]);
+  });
+
+  describe("once it has ended", () => {
+    // A trial booked for Friday 19 Dec in Helsinki: its seat holds the whole
+    // product-local day, so it ends at the midnight closing it, 22:00 UTC.
+    const DECEMBER = "2025-12-19";
+    function endedOn(endedAt: string): string | null {
+      const row = sessionRow({
+        product: { type: "trial", timezone: "Europe/Helsinki" },
+        sessionDate: DECEMBER,
+        liveSeatId: null,
+        endedAt: new Date(endedAt),
+      });
+      const summary = mapOne({ sessionRows: [{ ...row, plan: [] }] });
+      expect(enrollmentEndedOn(summary, NOW)).toBe(summary.seatEndedOn);
+      return summary.seatEndedOn;
+    }
+
+    it("ended on its date, not on the midnight after it", () => {
+      expect(endedOn("2025-12-19T22:00:00Z")).toBe(DECEMBER);
+    });
+
+    it("ended on the day a gamer was removed during it", () => {
+      expect(endedOn("2025-12-19T14:30:00Z")).toBe(DECEMBER);
+      // Half past midnight in Helsinki, still the 18th in UTC.
+      expect(endedOn("2025-12-18T22:30:00Z")).toBe(DECEMBER);
+    });
+
+    it("ended on the earlier day a seat was ended before its date", () => {
+      expect(endedOn("2025-12-17T10:00:00Z")).toBe("2025-12-17");
+    });
   });
 });
 

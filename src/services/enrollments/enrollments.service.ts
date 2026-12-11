@@ -42,7 +42,7 @@ import {
   type SeatOfferRespondResponse,
   type SeatOfferSweepResponse,
 } from "./seat-offer.contracts";
-import type { PlannedSession } from "@/lib/planned-sessions";
+import { plannedSessionRows, type PlannedSession } from "@/lib/planned-sessions";
 import {
   mapScheduleSlots,
   requireScheduleSlots,
@@ -339,6 +339,18 @@ export interface MyWaitlistRow {
     startTime: string;
     durationMinutes: number;
   }>;
+  /**
+   * The date the entry waits for, product-local `YYYY-MM-DD`, on a product
+   * that sells seats by session; `null` on every other product.
+   */
+  sessionDate: string | null;
+  /**
+   * The plan's session on `sessionDate`, as `planned_session_dates` states it:
+   * the one session a dated entry waits for, so its card names it rather than
+   * the weekly slots. Empty on an undated entry, and on a dated one whose date
+   * the plan no longer holds.
+   */
+  plan: readonly PlannedSession[];
   /**
    * 1-based position in line, recomputed live by the RPC rather than read from
    * the stamped-at-join value, so it shrinks as people ahead leave.
@@ -814,6 +826,12 @@ export class EnrollmentsService {
    * refetch-on-window-focus once the cached data has gone stale — runs both
    * reads again. By then both agree it was promoted, so it never comes back:
    * it appears as an enrollment instead.
+   *
+   * An entry waiting for one date then reads that date's session from the
+   * plan (`planned_session_dates`), after the two reads and concurrently with
+   * each other: the instants are the plan's, which the entry does not carry.
+   * Each is a fact about the product, so no instant mismatch arises between
+   * them as it would between positions.
    */
   async getMyWaitlistEntries(
     audience: SessionAudience,
@@ -841,11 +859,24 @@ export class EnrollmentsService {
         .parse(positionRows)
         .map((row) => [row.waitlist_entry_id, row.waitlist_position]),
     );
-
-    return data.flatMap((row) => {
+    const ranked = data.flatMap((row) => {
       const position = positions.get(row.id);
-      return position === undefined ? [] : [toMyWaitlistRow(row, position)];
+      return position === undefined ? [] : [{ row, position }];
     });
+
+    // A dated entry's card names its session, whose instants are the plan's:
+    // one read of the date per dated entry, and none for a family with none.
+    return Promise.all(
+      ranked.map(async ({ row, position }) =>
+        toMyWaitlistRow(
+          row,
+          position,
+          row.session_date === null
+            ? []
+            : await readDatePlan(this.supabase, row.product.id, row.session_date),
+        ),
+      ),
+    );
   }
 
   /**
@@ -1375,7 +1406,8 @@ type RawMySeat = RawMyEnrollmentRow["seats"][number];
  * The product shell it selects mirrors the enrollment builder's minus the
  * parts only a seat produces — see `MyWaitlistRow` for why each half is where
  * it is. No location embed: a waitlisted card's footer is the queue sentence,
- * so there is no site line for one to fill.
+ * so there is no site line for one to fill. The product's id is selected only
+ * to read a dated entry's session from the plan, and goes no further.
  *
  * `seat_offer_sent_at` and the `seat_offer_deadline` computed field are the
  * two columns here that are not about the product, and they are selected
@@ -1399,10 +1431,11 @@ function buildMyWaitlistQuery(
       `
         id,
         participant_id,
+        session_date,
         seat_offer_sent_at,
         seat_offer_deadline,
         product:products!inner(
-          product_type, topic, timezone, start_date, end_date, delivery_mode,
+          id, product_type, topic, timezone, start_date, end_date, delivery_mode,
           voice_room_mode, external_voice_url,
           product_translations(*),
           schedule_slots(weekday, start_time, duration_minutes)
@@ -1511,9 +1544,30 @@ function seatPaymentOf(seat: RawMySeat): SeatPayment {
   return shape === "single_payment" ? "once" : "none";
 }
 
+/**
+ * The plan's session on one date of a product, as `planned_session_dates`
+ * expands it: empty when the plan holds no session that day. It reads the
+ * product and its schedule as every caller does, so it answers a gamer as it
+ * answers their parent.
+ */
+async function readDatePlan(
+  supabase: AppSupabaseClient,
+  productId: string,
+  date: string,
+): Promise<PlannedSession[]> {
+  const { data, error } = await supabase.rpc("planned_session_dates", {
+    p_product_id: productId,
+    p_from: date,
+    p_to: date,
+  });
+  if (error) throw error;
+  return plannedSessionRows.parse(data);
+}
+
 function toMyWaitlistRow(
   row: RawMyWaitlistRow,
   position: number,
+  plan: readonly PlannedSession[],
 ): MyWaitlistRow {
   // Both non-null via the `!inner` joins in buildMyWaitlistQuery.
   const { product, participant } = row;
@@ -1535,6 +1589,8 @@ function toMyWaitlistRow(
       startTime: s.start_time,
       durationMinutes: s.duration_minutes,
     })),
+    sessionDate: row.session_date,
+    plan,
     position,
     seatOfferSentAt: row.seat_offer_sent_at,
     seatOfferDeadline: row.seat_offer_deadline,
