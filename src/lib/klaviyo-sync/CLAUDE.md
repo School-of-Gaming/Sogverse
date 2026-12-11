@@ -286,8 +286,12 @@ property cannot do for a family holding several seats.
   deletes the records by these rows (the `gdpr-erasure` skill).
 - **A parent still there has the records of their vanished seats deleted.** A profile sync
   reads the parent's rows, and a row whose seat the snapshot no longer names is deleted
-  in Klaviyo — by `<object type id>:::<seat id>`, as one bulk delete job — and then the
-  row. A failed delete fails the row and keeps the rows, so the retry deletes them.
+  in Klaviyo — by `<object type id>:::<seat id>`, as one bulk delete job — and the row is
+  kept, stamped `deleted_at`, and never sent or deleted again. Klaviyo runs the job after
+  answering it, so an earlier write of the record landing late can bring the record back,
+  and the row is then the only inventory an erasure can find it by. That rare ghost record
+  is accepted, though its future date can fire one stray reminder. A failed delete fails
+  the row and leaves the rows unstamped, so the retry deletes them.
   Whether the seat is gone is asked of `seats` at the delete, not read off the snapshot,
   which is as old as the batch: a sync running alongside may have stored the row of a
   seat booked since, and only a deleted seat, which never returns, loses its record.

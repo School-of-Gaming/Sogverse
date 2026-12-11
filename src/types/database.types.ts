@@ -1986,18 +1986,21 @@ export type Database = {
       klaviyo_seat_records: {
         Row: {
           customer_id: string
+          deleted_at: string | null
           document_hash: string
           seat_id: string
           sent_at: string
         }
         Insert: {
           customer_id: string
+          deleted_at?: string | null
           document_hash: string
           seat_id: string
           sent_at: string
         }
         Update: {
           customer_id?: string
+          deleted_at?: string | null
           document_hash?: string
           seat_id?: string
           sent_at?: string

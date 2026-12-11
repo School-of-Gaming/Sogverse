@@ -117,16 +117,19 @@ held it. Then read which of them were sent, together with every row the erased p
 records are linked under:
 
 ```sql
-SELECT seat_id, customer_id, sent_at FROM public.klaviyo_seat_records
+SELECT seat_id, customer_id, sent_at, deleted_at FROM public.klaviyo_seat_records
  WHERE seat_id IN (<the seat ids>)
     OR customer_id IN ('<erased parent uuids>');
 ```
 
 The `customer_id` half finds records whose seat is already gone, which `seats` no longer
-lists: a trial booking cancelled shortly before, whose Klaviyo delete had not run yet or
-failed. The sync deletes such a record only for a parent still there, and the erased
-parent's next sync deletes their profile instead, so nothing else will. Its `IN` names the
-erased parents only, never a surviving guardian.
+lists: a trial booking cancelled, moved or demoted before its session. Its row is
+either unstamped — the sync's Klaviyo delete has not run yet or failed, and the erased
+parent's next sync deletes their profile instead, so nothing else will — or stamped
+`deleted_at`, the sync having asked Klaviyo to delete the record. A stamped row stays in
+the inventory all the same: Klaviyo runs that delete after accepting it, so an earlier
+write of the record landing late can have brought it back. Its `IN` names the erased
+parents only, never a surviving guardian.
 
 It has no foreign keys on purpose, so the delete in step 3 leaves these rows standing; and
 nothing in Klaviyo's documentation says deleting the parent's profile takes the records
@@ -259,8 +262,11 @@ records by id through a queued bulk job; the SV Seat object's records are keyed
 `<object type id>:::<seat id>`. With production's private key (Custom Objects read and
 write), take the object type's id from `KLAVIYO_SEAT_OBJECT_TYPE_ID_PRODUCTION` in
 `.env.local` (or `GET https://a.klaviyo.com/api/object-types`, the entry titled
-`SV Seat`), then send every seat id step 2 found in `klaviyo_seat_records` in one job, up
-to 500:
+`SV Seat`), then send every seat id step 2 found in `klaviyo_seat_records` — every row,
+stamped `deleted_at` or not — in one job, up to 500. A stamped row's record is usually
+gone already, and deleting a record that is not there is harmless (verified against
+staging's account on 2026-12-11); sending it anyway is what catches one
+that came back:
 
 ```
 POST https://a.klaviyo.com/api/object-record-bulk-delete-jobs
@@ -285,9 +291,9 @@ DELETE FROM public.klaviyo_seat_records WHERE seat_id IN (<the seat ids from ste
 
 By seat id, never by `customer_id`: a seat a surviving guardian paid for and an erased
 gamer held is a row of theirs, and their other rows must stay (step 2). The surviving
-guardian's next profile sync may have got there first — it deletes the record and the
-row of any seat of theirs that no longer exists — so a record already gone and a row
-already deleted are the expected result, not a fault.
+guardian's next profile sync may have got there first — it deletes the record of any
+seat of theirs that no longer exists and stamps the row — so a record already gone and a
+stamped row are the expected result, not a fault; the row is still deleted here.
 
 A row whose record is still there after the job means the delete failed for it: find out
 why before deleting the row, which is the only record that it exists.

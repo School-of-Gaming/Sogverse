@@ -358,13 +358,16 @@ interface SeatObject {
  * A seat is deleted only before its session — a trial booking cancelled,
  * moved to another date or demoted into a date's line — or by erasure, so a
  * stored row of this parent's whose seat no longer exists is a record Klaviyo
- * should not keep: it is deleted there first, then the row. A row the
- * snapshot does not name is only a candidate, checked against `seats` at the
- * delete, since a sync running alongside may have stored it for a seat booked
- * after this snapshot was read. A parent
- * who is gone never reaches here, so the rows an erasure works from stay.
- * A failed call fails the row; what was done before it is stored, and the
- * retry does only the rest.
+ * should not keep: it is deleted there, and the row is stamped `deleted_at`
+ * and kept. Klaviyo runs the delete later than it accepts it, so an earlier
+ * write of the record landing after it brings the record back, and the row is
+ * then the only inventory an erasure can find it by. A stamped row is done
+ * with: it is neither compared nor deleted again. A row the snapshot does not
+ * name is only a candidate, checked against `seats` at the delete, since a
+ * sync running alongside may have stored it for a seat booked after this
+ * snapshot was read. A parent who is gone never reaches here, so the rows an
+ * erasure works from stay. A failed call fails the row; what was done before
+ * it is stored, and the retry does only the rest.
  */
 async function writeSeatRecords(
   supabase: AdminClient,
@@ -376,7 +379,8 @@ async function writeSeatRecords(
   const read = await supabase
     .from("klaviyo_seat_records")
     .select("seat_id, document_hash")
-    .eq("customer_id", customerId);
+    .eq("customer_id", customerId)
+    .is("deleted_at", null);
   if (read.error) throw read.error;
   const sent = new Map(read.data.map((row) => [row.seat_id, row.document_hash]));
 
@@ -406,8 +410,11 @@ async function writeSeatRecords(
     );
     if (batch.length === 0) continue;
     await deleteKlaviyoObjectRecords(seatObject.objectTypeId, batch);
-    const removed = await supabase.from("klaviyo_seat_records").delete().in("seat_id", batch);
-    if (removed.error) throw removed.error;
+    const stamped = await supabase
+      .from("klaviyo_seat_records")
+      .update({ deleted_at: new Date().toISOString() })
+      .in("seat_id", batch);
+    if (stamped.error) throw stamped.error;
   }
 }
 

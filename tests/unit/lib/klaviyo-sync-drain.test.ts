@@ -99,8 +99,13 @@ interface SeatRecordRow {
   customer_id: string;
   document_hash: string;
   sent_at: string;
+  /** Absent on a row the upsert wrote, as the column's null is. */
+  deleted_at?: string | null;
 }
-/** `klaviyo_seat_records`: which SV Seat records were sent, and the hash of what was. */
+/**
+ * `klaviyo_seat_records`: which SV Seat records were sent, the hash of what
+ * was, and whether the sync asked Klaviyo to delete them.
+ */
 const seatRecordRows = new Map<string, SeatRecordRow>();
 /** `seats`: the ids of the seats that exist now. */
 const seatIds = new Set<string>();
@@ -125,24 +130,35 @@ vi.mock("@/lib/supabase/admin", () => ({
       if (table !== "klaviyo_seat_records") throw new Error(`No fake for ${table}`);
       return {
         select: () => ({
-          eq: async (column: string, customerId: string) => {
+          eq: (column: string, customerId: string) => {
             if (column !== "customer_id") throw new Error(`No fake for a read by ${column}`);
             return {
-              data: [...seatRecordRows.values()]
-                .filter((row) => row.customer_id === customerId)
-                .map(({ seat_id, document_hash }) => ({ seat_id, document_hash })),
-              error: null,
+              is: async (filtered: string, value: string | null) => {
+                if (filtered !== "deleted_at" || value !== null) {
+                  throw new Error(`No fake for a read filtered on ${filtered} is ${value}`);
+                }
+                return {
+                  data: [...seatRecordRows.values()]
+                    .filter((row) => row.customer_id === customerId && !row.deleted_at)
+                    .map(({ seat_id, document_hash }) => ({ seat_id, document_hash })),
+                  error: null,
+                };
+              },
             };
           },
         }),
+        // An upsert writes the columns it names, as PostgREST's does.
         upsert: async (row: SeatRecordRow) => {
-          seatRecordRows.set(row.seat_id, row);
+          seatRecordRows.set(row.seat_id, { ...seatRecordRows.get(row.seat_id), ...row });
           return { error: null };
         },
-        delete: () => ({
+        update: (values: Pick<SeatRecordRow, "deleted_at">) => ({
           in: async (column: string, seatIds: string[]) => {
-            if (column !== "seat_id") throw new Error(`No fake for a delete by ${column}`);
-            for (const seatId of seatIds) seatRecordRows.delete(seatId);
+            if (column !== "seat_id") throw new Error(`No fake for an update by ${column}`);
+            for (const seatId of seatIds) {
+              const row = seatRecordRows.get(seatId);
+              if (row) seatRecordRows.set(seatId, { ...row, ...values });
+            }
             return { error: null };
           },
         }),
@@ -1066,7 +1082,16 @@ describe("drainKlaviyoSync: SV Seat records", () => {
     ]);
   });
 
-  it("deletes the record of a seat that no longer exists, and then its row", async () => {
+  /** The seat ids of the rows the sync has stamped deleted, and of those it has not. */
+  function rowStates() {
+    const rows = [...seatRecordRows.values()];
+    return {
+      stamped: rows.filter((row) => row.deleted_at).map((row) => row.seat_id).sort(),
+      standing: rows.filter((row) => !row.deleted_at).map((row) => row.seat_id).sort(),
+    };
+  }
+
+  it("deletes the record of a seat that no longer exists, and keeps its row stamped", async () => {
     holds("kl-kept", { email: emailOf(KEPT), externalId: KEPT }, KEPT);
     syncs([held, ended]);
     await drainKlaviyoSync();
@@ -1080,12 +1105,26 @@ describe("drainKlaviyoSync: SV Seat records", () => {
     expect(result).toMatchObject({ profilesSynced: 1, failed: 0 });
     expect(klaviyo.deleteKlaviyoObjectRecords.mock.calls).toEqual([["ot-seat", ["seat-ended"]]]);
     expect(klaviyo.createKlaviyoObjectRecord).not.toHaveBeenCalled();
-    expect([...seatRecordRows.keys()]).toEqual(["seat-held"]);
+    // The row outlives the delete: an earlier write landing after it can
+    // bring the record back, and an erasure finds it by this row.
+    expect(rowStates()).toEqual({ stamped: ["seat-ended"], standing: ["seat-held"] });
+  });
+
+  it("neither deletes nor sends a stamped row's record again", async () => {
+    holds("kl-kept", { email: emailOf(KEPT), externalId: KEPT }, KEPT);
+    syncs([held, ended]);
+    await drainKlaviyoSync();
+    syncs([held]);
+    await drainKlaviyoSync();
 
     vi.clearAllMocks();
     syncs([held]);
-    await drainKlaviyoSync();
+    const result = await drainKlaviyoSync();
+
+    expect(result).toMatchObject({ profilesSynced: 1, failed: 0 });
     expect(klaviyo.deleteKlaviyoObjectRecords).not.toHaveBeenCalled();
+    expect(klaviyo.createKlaviyoObjectRecord).not.toHaveBeenCalled();
+    expect(rowStates()).toEqual({ stamped: ["seat-ended"], standing: ["seat-held"] });
   });
 
   it("keeps the record of a seat the snapshot does not name but that still exists", async () => {
@@ -1108,7 +1147,7 @@ describe("drainKlaviyoSync: SV Seat records", () => {
     expect([...seatRecordRows.keys()].sort()).toEqual(["seat-booked-since", "seat-held"]);
   });
 
-  it("fails the row on a failed delete, keeping the rows, and the retry deletes the record", async () => {
+  it("fails the row on a failed delete, leaving its row unstamped, and the retry deletes the record", async () => {
     holds("kl-kept", { email: emailOf(KEPT), externalId: KEPT }, KEPT);
     syncs([held, ended]);
     await drainKlaviyoSync();
@@ -1129,13 +1168,13 @@ describe("drainKlaviyoSync: SV Seat records", () => {
         p_error: "Error: Klaviyo /object-record-bulk-delete-jobs answered 429",
       },
     ]);
-    expect([...seatRecordRows.keys()].sort()).toEqual(["seat-ended", "seat-held"]);
+    expect(rowStates()).toEqual({ stamped: [], standing: ["seat-ended", "seat-held"] });
 
     vi.clearAllMocks();
     syncs([held]);
     await drainKlaviyoSync();
     expect(klaviyo.deleteKlaviyoObjectRecords.mock.calls).toEqual([["ot-seat", ["seat-ended"]]]);
-    expect([...seatRecordRows.keys()]).toEqual(["seat-held"]);
+    expect(rowStates()).toEqual({ stamped: ["seat-ended"], standing: ["seat-held"] });
   });
 
   it("fails the row, writing nothing, when the object type is not configured", async () => {

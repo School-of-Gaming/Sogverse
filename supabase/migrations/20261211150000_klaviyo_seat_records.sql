@@ -1084,12 +1084,13 @@ CREATE TABLE public.klaviyo_seat_records (
     customer_id uuid NOT NULL,
     document_hash text NOT NULL,
     sent_at timestamp with time zone NOT NULL,
+    deleted_at timestamp with time zone,
     CONSTRAINT klaviyo_seat_records_pkey PRIMARY KEY (seat_id)
 );
 
 CREATE INDEX klaviyo_seat_records_customer_id_idx ON public.klaviyo_seat_records USING btree (customer_id);
 
-COMMENT ON TABLE public.klaviyo_seat_records IS 'One row per SV Seat record the Klaviyo sync has written: a Klaviyo custom object record per seat a parent has ever had, its record id the seat''s id, linked to the parent''s Klaviyo profile. Two jobs. The sync compares a seat record''s content with the hash it last sent and writes the record only when it changed, because a rewrite can start a Klaviyo flow again. And it is the inventory of seat data held in Klaviyo, which has no way to list a profile''s object records, so an erasure reads here which records to delete in Klaviyo by hand, and the sync reads here which records of a parent still there name a seat that no longer exists — a trial booking deleted before its session — and deletes those records in Klaviyo, then their rows. NO foreign keys, on purpose: a row must outlive the seat and the parent it names, since after an erasure it is what still says which Klaviyo records hold their data; it is deleted once those records are. Service role only; RLS on with no policy.';
+COMMENT ON TABLE public.klaviyo_seat_records IS 'One row per SV Seat record the Klaviyo sync has written: a Klaviyo custom object record per seat a parent has ever had, its record id the seat''s id, linked to the parent''s Klaviyo profile. Two jobs. The sync compares a seat record''s content with the hash it last sent and writes the record only when it changed, because a rewrite can start a Klaviyo flow again. And it is the inventory of seat data held in Klaviyo, which has no way to list a profile''s object records, so an erasure reads here which records to delete in Klaviyo by hand, and the sync reads here which records of a parent still there name a seat that no longer exists — a trial booking deleted before its session — asks Klaviyo to delete those records, and stamps their rows deleted_at rather than deleting them. NO foreign keys, on purpose: a row must outlive the seat and the parent it names, since it is what says which Klaviyo records may hold their data. A row lives until an erasure deletes the record it names in Klaviyo and then the row. Service role only; RLS on with no policy.';
 
 COMMENT ON COLUMN public.klaviyo_seat_records.seat_id IS 'The seat, which is also the SV Seat record''s id in Klaviyo. Not a foreign key: the row outlives the seat.';
 
@@ -1098,6 +1099,8 @@ COMMENT ON COLUMN public.klaviyo_seat_records.customer_id IS 'The parent whose K
 COMMENT ON COLUMN public.klaviyo_seat_records.document_hash IS 'A hash of the record''s content as it was last written to Klaviyo; the sync writes the record again only when the content it would send hashes differently.';
 
 COMMENT ON COLUMN public.klaviyo_seat_records.sent_at IS 'When the record was last written to Klaviyo.';
+
+COMMENT ON COLUMN public.klaviyo_seat_records.deleted_at IS 'Set when the sync asked Klaviyo to delete the record because its seat no longer exists; null while the record stands for a seat. Klaviyo deletes it later than it accepts the job, so an earlier write of the record landing after the delete can bring it back: the row is kept so that an erasure still deletes the record by its id should it reappear. A stamped row is never sent or deleted again by the sync.';
 
 ALTER TABLE public.klaviyo_seat_records ENABLE ROW LEVEL SECURITY;
 

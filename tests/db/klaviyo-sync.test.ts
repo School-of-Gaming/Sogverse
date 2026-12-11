@@ -368,7 +368,23 @@ describe("the Klaviyo sync", () => {
       ).toBeNull();
       const read = await admin.from("klaviyo_seat_records").select("*").eq("customer_id", customerId);
       expect(read.error).toBeNull();
-      expect(read.data).toEqual([expect.objectContaining({ seat_id: seatId, document_hash: "hash-2" })]);
+      expect(read.data).toEqual([
+        expect.objectContaining({ seat_id: seatId, document_hash: "hash-2", deleted_at: null }),
+      ]);
+
+      // The sync stamps a row whose record it asked Klaviyo to delete, and a
+      // write of the record from a sync running alongside, which names no
+      // deleted_at, leaves the stamp standing.
+      expect(
+        (await admin.from("klaviyo_seat_records").update({ deleted_at: SOME_PAST }).eq("seat_id", seatId)).error,
+      ).toBeNull();
+      expect(
+        (await admin.from("klaviyo_seat_records").upsert({ ...row, document_hash: "hash-3" })).error,
+      ).toBeNull();
+      const stamped = await admin.from("klaviyo_seat_records").select("document_hash, deleted_at").eq("seat_id", seatId);
+      expect(stamped.error).toBeNull();
+      expect(stamped.data).toEqual([{ document_hash: "hash-3", deleted_at: expect.any(String) }]);
+
       expect((await admin.from("klaviyo_seat_records").delete().eq("seat_id", seatId)).error).toBeNull();
     });
 
