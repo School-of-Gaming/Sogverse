@@ -817,8 +817,8 @@ BEGIN
 
   -- 1. Running, listed, paid consumer club. The busiest thing in the catalogue,
   --    and seven months in, like the free club below, so the feedback page's
-  --    timeline has history to draw. It has no seat limit, and so no waitlist:
-  --    the one product in the catalogue without either, so a page drawn for a
+  --    timeline has history to draw. It has no seat limit and no waitlist: the
+  --    one product in the catalogue without either, so a page drawn for a
   --    product that never fills has something to show.
   PERFORM public.create_product(
     'consumer_club', 'paid',
