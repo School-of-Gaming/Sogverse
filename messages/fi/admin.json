@@ -1961,7 +1961,6 @@
       "place": {
         "ended": "Päättyi {date}",
         "endsOn": "Päättyy {date}",
-        "ending": "Päättymässä",
         "waitlisted": "Jonotuslistalla",
         "held": "Yhä mukana"
       }

@@ -123,7 +123,7 @@ function PlaceText({ place }: { place: LeavingPlace }) {
     case "ended":
       return t("ended", { date: date(place.at) });
     case "ending":
-      return place.at === null ? t("ending") : t("endsOn", { date: date(place.at) });
+      return t("endsOn", { date: date(place.at) });
     case "waitlisted":
       return t("waitlisted");
     case "held":

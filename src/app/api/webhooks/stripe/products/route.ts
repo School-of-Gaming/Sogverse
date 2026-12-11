@@ -339,6 +339,7 @@ async function handleCheckoutCompleted(
       status: statusForNewSubscription(sub, event.id),
       current_period_end:
         periodEnd !== null ? new Date(periodEnd * 1000).toISOString() : null,
+      cancel_at: cancelAtOf(sub),
     });
     if (subErr && subErr.code !== "23505") {
       throw subErr;
@@ -594,10 +595,12 @@ async function handleSubscriptionUpdated(
   // a way nothing else notices.
   //
   // `event.created` is the instant Stripe built the payload; `updated_at` is
-  // the instant we last wrote the row. Older payload, no price write. Status and
-  // period are unaffected: those are properties of the subscription's own
-  // lifecycle rather than of which club it bills for, and a late arrival there
-  // is corrected by the next event.
+  // the instant we last wrote the row. Older payload, no price write. Status,
+  // period and scheduled end are unaffected: those are properties of the
+  // subscription's own lifecycle rather than of which club it bills for, and a
+  // late arrival there is corrected by the next event. They are written
+  // together from one payload, so a `canceling` status never lands without
+  // the `cancel_at` the row's CHECK requires beside it.
   const eventIsStale = event.created * 1000 < Date.parse(ours.updated_at);
   const { error } = await admin
     .from("family_subscriptions")
@@ -619,6 +622,7 @@ async function handleSubscriptionUpdated(
         periodEnd !== null
           ? new Date(periodEnd * 1000).toISOString()
           : null,
+      cancel_at: cancelAtOf(sub),
     })
     .eq("id", ours.id);
   // Checked, like every other write in this route. It used to be dropped, which
@@ -716,6 +720,18 @@ function mapSubscriptionStatus(
     return "canceling";
   }
   return FAMILY_SUBSCRIPTION_STATUS[sub.status] ?? null;
+}
+
+/**
+ * The instant Stripe will end the subscription, for `family_subscriptions.cancel_at`:
+ * the access-until date the family sees, whether a portal cancellation set it
+ * to the period end or staff chose another date. Read from the same object as
+ * the status, so every `canceling` row carries one.
+ */
+function cancelAtOf(sub: Stripe.Subscription): string | null {
+  return sub.cancel_at !== null
+    ? new Date(sub.cancel_at * 1000).toISOString()
+    : null;
 }
 
 /**

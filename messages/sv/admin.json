@@ -1961,7 +1961,6 @@
       "place": {
         "ended": "Avslutades {date}",
         "endsOn": "Slutar {date}",
-        "ending": "Avslutas",
         "waitlisted": "På väntelistan",
         "held": "Fortfarande med"
       }

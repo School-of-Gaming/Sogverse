@@ -14,8 +14,8 @@ import { createTestProduct, deleteTestProducts, seatFixture } from "./product-he
  *     enrollment both see it; another family does not.
  *   * Returns only `past_due` and `canceling` subscriptions, and only on a seat
  *     live now: the badge on an enrollment's card is its live seat's.
- *   * Returns enrollment id, seat id, status and current_period_end only (no
- *     money) — the reason it's safe to grant to gamers, who have no SELECT
+ *   * Returns enrollment id, seat id, status, current_period_end and cancel_at
+ *     only (no money) — the reason it's safe to grant to gamers, who have no SELECT
  *     access to family_subscriptions.
  *
  * Own UUID suffixes (5c3–5c6, registered in product-helpers.ts) so rows never
@@ -34,6 +34,8 @@ const ALL_TEST_PRODUCTS = [
 ];
 
 const CANCEL_PERIOD_END = "2026-06-30T20:59:59.999Z";
+// A date staff set in Stripe, past the period end: the access-until date.
+const CANCEL_AT = "2026-08-31T20:59:59.999Z";
 
 const DB_NOW = await dbNow();
 
@@ -49,6 +51,7 @@ describe("get_my_enrollment_subscription_states", () => {
     subStatus: string,
     stripeSuffix: string,
     currentPeriodEnd: string | null = null,
+    cancelAt: string | null = null,
   ) {
     const { error } = await admin.from("family_subscriptions").insert({
       customer_id: customerId,
@@ -59,6 +62,7 @@ describe("get_my_enrollment_subscription_states", () => {
       currency: "eur",
       status: subStatus,
       current_period_end: currentPeriodEnd,
+      cancel_at: cancelAt,
     });
     expect(error).toBeNull();
   }
@@ -70,9 +74,10 @@ describe("get_my_enrollment_subscription_states", () => {
     subStatus: string,
     stripeSuffix: string,
     currentPeriodEnd: string | null = null,
+    cancelAt: string | null = null,
   ) {
     const seat = await seatFixture(admin, { productId, participantId: gamerId, customerId });
-    await subscribe(seat.seatId, customerId, subStatus, stripeSuffix, currentPeriodEnd);
+    await subscribe(seat.seatId, customerId, subStatus, stripeSuffix, currentPeriodEnd, cancelAt);
     return seat;
   }
 
@@ -111,6 +116,7 @@ describe("get_my_enrollment_subscription_states", () => {
       "canceling",
       "canceling",
       CANCEL_PERIOD_END,
+      CANCEL_AT,
     );
     expect(live.enrollmentId).toBe(first.enrollmentId);
     cancelingEnrollmentId = live.enrollmentId;
@@ -154,7 +160,7 @@ describe("get_my_enrollment_subscription_states", () => {
     expect(byId.get(cancelingEnrollmentId)?.seat_id).toBe(cancelingSeatId);
   });
 
-  it("returns current_period_end on the canceling row so the UI can clamp access", async () => {
+  it("returns cancel_at, beside current_period_end, on the canceling row so the UI can clamp access", async () => {
     const customer = await createAuthenticatedClient(
       TEST_CREDENTIALS.CUSTOMER.email,
       TEST_CREDENTIALS.CUSTOMER.password,
@@ -165,6 +171,30 @@ describe("get_my_enrollment_subscription_states", () => {
     expect(error).toBeNull();
     const canceling = (data ?? []).find((r) => r.enrollment_id === cancelingEnrollmentId);
     expect(new Date(canceling!.current_period_end).toISOString()).toBe(CANCEL_PERIOD_END);
+    expect(new Date(canceling!.cancel_at).toISOString()).toBe(CANCEL_AT);
+    // A past_due row is not scheduled to end, and says so.
+    const pastDue = (data ?? []).find((r) => r.enrollment_id === pastDueEnrollmentId);
+    expect(pastDue!.cancel_at).toBeNull();
+  });
+
+  it("refuses a canceling subscription with no cancel_at", async () => {
+    const seat = await seatFixture(admin, {
+      productId: PRODUCT_ACTIVE,
+      participantId: TEST_IDS.GAMER_2,
+      customerId: TEST_IDS.CUSTOMER_2,
+    });
+    const { error } = await admin.from("family_subscriptions").insert({
+      customer_id: TEST_IDS.CUSTOMER_2,
+      seat_id: seat.seatId,
+      stripe_subscription_id: "sub_ss_nocancelat",
+      stripe_customer_id: "cus_ss_nocancelat",
+      currency: "eur",
+      status: "canceling",
+      current_period_end: CANCEL_PERIOD_END,
+      cancel_at: null,
+    });
+    expect(error?.code).toBe("23514");
+    expect(error?.message).toContain("chk_family_subscriptions_canceling_has_cancel_at");
   });
 
   it("returns the same rows for the gamer on those enrollments", async () => {

@@ -601,6 +601,45 @@ describe("POST /api/webhooks/stripe/products", () => {
         stripe_price_id: "price_test_1",
         currency: "eur",
         status: "active",
+        // Not scheduled to end.
+        cancel_at: null,
+      });
+    });
+
+    it("stores the scheduled end of a subscription already set to end, beside canceling", async () => {
+      // A subscription cancelled before its checkout's event arrives: the row is
+      // born canceling, and the instant Stripe ends it travels with the status.
+      mockConstructEvent.mockReturnValue(
+        createCompletedEvent({
+          paymentIntent: null,
+          subscription: "sub_new_1",
+          invoice: "in_first_1",
+          mode: "subscription",
+        }),
+      );
+      const inserts = mockAdmin();
+      mockAdminRpc.mockResolvedValue(settled("subscription_monthly"));
+      mockSubscriptionsRetrieve.mockResolvedValue({
+        id: "sub_new_1",
+        status: "active",
+        cancel_at: 1905000000,
+        items: {
+          data: [
+            {
+              id: "si_1",
+              price: { id: "price_test_1" },
+              current_period_end: 1900000000,
+            },
+          ],
+        },
+      });
+
+      const res = await POST(createWebhookRequest());
+      expect(res.status).toBe(200);
+      expect(inserts.family_subscriptions[0]).toMatchObject({
+        status: "canceling",
+        current_period_end: new Date(1900000000 * 1000).toISOString(),
+        cancel_at: new Date(1905000000 * 1000).toISOString(),
       });
     });
   });
@@ -1392,6 +1431,24 @@ describe("POST /api/webhooks/stripe/products", () => {
       expect(res.status).toBe(200);
       expect(inserts.familySubscriptionUpdates[0]).toMatchObject({
         status: "canceling",
+        cancel_at: new Date(1900000000 * 1000).toISOString(),
+      });
+    });
+
+    it("stores a cancel_at staff set past the period end, not the period end", async () => {
+      // An end date set in Stripe's dashboard: the family's access runs to it,
+      // while the period end moves a month on at every renewal.
+      mockConstructEvent.mockReturnValue(
+        createSubscriptionUpdatedEvent({ status: "active", cancelAt: 1905000000 }),
+      );
+      const inserts = mockAdmin({ famSubRow: OURS });
+
+      const res = await POST(createWebhookRequest());
+      expect(res.status).toBe(200);
+      expect(inserts.familySubscriptionUpdates[0]).toMatchObject({
+        status: "canceling",
+        current_period_end: new Date(1900000000 * 1000).toISOString(),
+        cancel_at: new Date(1905000000 * 1000).toISOString(),
       });
     });
 
@@ -1420,8 +1477,10 @@ describe("POST /api/webhooks/stripe/products", () => {
 
       const res = await POST(createWebhookRequest());
       expect(res.status).toBe(200);
+      // A cancellation taken back clears the stored end with the status.
       expect(inserts.familySubscriptionUpdates[0]).toMatchObject({
         status: "active",
+        cancel_at: null,
       });
     });
 
@@ -1500,11 +1559,12 @@ describe("POST /api/webhooks/stripe/products", () => {
 
       const res = await POST(createWebhookRequest());
       expect(res.status).toBe(200);
-      // Status and period still travel: those are properties of the
-      // subscription's own lifecycle, and a late arrival there is corrected by
-      // the next event rather than pointing the row at the wrong club.
+      // Status, period and scheduled end still travel: those are properties of
+      // the subscription's own lifecycle, and a late arrival there is corrected
+      // by the next event rather than pointing the row at the wrong club.
       expect(inserts.familySubscriptionUpdates[0]).toMatchObject({
         status: "active",
+        cancel_at: null,
       });
       expect(inserts.familySubscriptionUpdates[0]).not.toHaveProperty(
         "stripe_price_id",

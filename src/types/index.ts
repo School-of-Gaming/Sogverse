@@ -992,21 +992,44 @@ export type SessionFeedbackRowInsert =
 
 // get_my_enrollment_subscription_states RPC — money-free read of the
 // caller's past_due/canceling subs feeding the dashboard payment-problem and
-// access-until badges. The generator types `current_period_end` non-nullable
-// from the RETURNS TABLE column alone, but family_subscriptions.current_period_end
-// IS nullable and no CHECK forbids null on these statuses, so the guarantee is
-// false. Loosen it to `string | null` so call sites are forced to handle the
-// (rare, Stripe-always-provides-it-in-practice) null. Keep adjacent to its
-// source in
+// access-until badges. The generator types the RETURNS TABLE columns
+// non-nullable from the declaration alone, but both timestamps can be null in
+// the table, so the type is loosened to what the read really returns.
+// `current_period_end` is returned because the read hands back the whole of
+// the subscription state its caller may see; no column constrains it on these
+// statuses. `cancel_at` may be null on a past_due row, and a canceling one is
+// held to it by chk_family_subscriptions_canceling_has_cancel_at — which
+// `isCancelingSubscriptionState` checks, throwing on a row that breaks it.
+// Keep adjacent to its source in
 // supabase/schema/functions/get_my_enrollment_subscription_states.sql.
 type _SubscriptionStateGenerated =
   Database["public"]["Functions"]["get_my_enrollment_subscription_states"]["Returns"][number];
 export type EnrollmentSubscriptionState = Omit<
   _SubscriptionStateGenerated,
-  "current_period_end"
+  "current_period_end" | "cancel_at"
 > & {
   current_period_end: string | null;
+  cancel_at: string | null;
 };
+
+/**
+ * A canceling subscription state, whose `cancel_at` is set: the CHECK
+ * `chk_family_subscriptions_canceling_has_cancel_at` on family_subscriptions
+ * (`status <> 'canceling' OR cancel_at IS NOT NULL`). A canceling row without
+ * one breaks that CHECK, so it throws rather than answering false.
+ */
+export function isCancelingSubscriptionState(
+  state: EnrollmentSubscriptionState,
+): state is EnrollmentSubscriptionState & {
+  status: "canceling";
+  cancel_at: string;
+} {
+  if (state.status !== "canceling") return false;
+  if (state.cancel_at === null) {
+    throw new Error("A canceling subscription has no cancel_at");
+  }
+  return true;
+}
 
 // ---------------------------------------------------------------------------
 // App-level types (not generated)
