@@ -1,5 +1,6 @@
 import { fromZonedTime } from "date-fns-tz";
 import type { SupportedLocale } from "@/lib/constants/locales";
+import type { GroupNaming } from "@/lib/group-label";
 import {
   buildSessionFacts,
   sessionFactsProduct,
@@ -37,7 +38,8 @@ import type { GeduAssignmentRole, SubstitutionOfferResponse } from "@/types";
 export interface SubstitutionPoolRow {
   requestId: string;
   groupId: string;
-  groupName: string;
+  /** The group's name and place, for its label — `src/lib/group-label.ts`. */
+  group: GroupNaming;
   /**
    * The session — when, where, what and in which language. An orphaned
    * request (a weekday the schedule no longer projects) has no instants, and
@@ -156,7 +158,10 @@ export function buildSubstitutionPoolRows(
     (request): SubstitutionPoolRow => ({
       requestId: request.request_id,
       groupId: request.group_id,
-      groupName: request.group_name,
+      group: {
+        name: request.group_name,
+        fallbackOrdinal: request.group_fallback_ordinal,
+      },
       session: buildSessionFacts({
         product: sessionFactsProduct(request.product),
         sessionDate: request.session_date,

@@ -2,6 +2,7 @@ import { fromZonedTime } from "date-fns-tz";
 import type { SupportedLocale } from "@/lib/constants/locales";
 import { VOICE_CONFIG } from "@/lib/constants/voice";
 import { resolveRequiredTranslation } from "@/lib/i18n/resolve-translation";
+import type { GroupNaming } from "@/lib/group-label";
 import { runEndedOn } from "@/lib/product-run";
 import {
   buildSessionFacts,
@@ -76,8 +77,8 @@ import { INERT_HREF } from "@/lib/constants/routes";
  * *input* rather than invented inside this module.
  */
 export interface GeduAssignmentRow extends MyAssignedProductSessionRow {
-  /** Display name of the gedu's own group, or `null` when unnamed. */
-  groupName: string | null;
+  /** The gedu's own group's name and fallback ordinal, for `groupLabel()`. */
+  groupNaming: GroupNaming;
   /**
    * The register of the session the card's Join names, in the gedu's own group
    * — not the product total.
@@ -116,7 +117,7 @@ export interface GeduAssignmentSummary {
   /** Translated product name. */
   productName: string;
   productType: ProductType;
-  groupName: string | null;
+  groupNaming: GroupNaming;
   /** How many are on the register of the group's next session. */
   groupParticipantCount: number;
   /**
@@ -267,7 +268,7 @@ export function rollUpGeduAssignments({
       productName:
         resolveRequiredTranslation(row.product.translations, locale).name,
       productType: row.product.productType,
-      groupName: row.groupName,
+      groupNaming: row.groupNaming,
       groupParticipantCount: row.groupParticipantCount,
       endDate: row.product.endDate,
       timezone: row.product.timezone,
@@ -378,7 +379,7 @@ export interface GeduSubstitutionSummary {
   seat: "substitution" | "ended_assignment";
   groupId: string;
   productId: string;
-  groupName: string | null;
+  groupNaming: GroupNaming;
   /**
    * The session — when, where, what — described exactly as the pool and the
    * admin page describe it. Its `sessionDate` is the other half of this card's
@@ -645,7 +646,7 @@ function temporarySeatCard({
     seat,
     groupId: row.groupId,
     productId: row.product.id,
-    groupName: row.groupName,
+    groupNaming: row.groupNaming,
     session,
     accessOpensAt: new Date(
       substitutionAccessAnchor(session).getTime() - SUBSTITUTION_ACCESS_LEAD_MS,

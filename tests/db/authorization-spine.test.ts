@@ -796,6 +796,10 @@ const SELF_SCOPING: Record<string, { scopeTest: string; why: string }> = {
     scopeTest: "tests/db/enrollment-seated-at-a-session.test.ts",
     why: "a computed field on `enrollments`, read only beside rows the caller's own RLS hands it. SECURITY DEFINER because the register rule, the stored sessions and the cancellations it asks are not the caller's to read, so it is keyed to auth.uid() itself: it answers about an enrollment only while the caller holds or pays for a seat of it, and false about any other. It hands back one boolean and nothing of the sessions, the group or anybody else on the register. The scope test reads it as the seat's child, as the paying parent and as another family's parent",
   },
+  fallback_ordinal: {
+    scopeTest: "tests/db/group-fallback-ordinal.test.ts",
+    why: "a computed field on `product_groups`, read only beside rows the caller's own RLS hands it. SECURITY DEFINER because it counts the group's sibling groups, which a family cannot read; it hands back one number, the group's place among them, and nothing of the siblings. It reads the stored group by the id of the row it is handed and trusts none of that row's other fields, and it names nobody, so its answer is the same for every caller who holds the group — the widest reading of self-scoping, as can_read_product. The scope test reads it as an admin, as the seated child, as the paying parent, who sees one group of several and still gets its true place, and as another family's parent, who gets no row",
+  },
   is_live_seat: {
     scopeTest: "tests/db/seat-answers.test.ts",
     why: "pure predicate over the two instants it is handed and now(), reading no table; reachable because the is_live computed field runs as its caller and asks it",

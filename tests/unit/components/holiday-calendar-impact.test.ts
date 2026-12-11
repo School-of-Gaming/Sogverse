@@ -35,15 +35,17 @@ const PREVIEW = holidayCalendarChangePreview.parse({
       ],
       restored: [session("2030-09-01")],
       records: [
-        { group_id: "g1", group_name: "A", session_date: "2030-10-08", effect: "hidden" },
-        { group_id: "g2", group_name: "B", session_date: "2030-10-08", effect: "hidden" },
-        { group_id: "g1", group_name: "A", session_date: "2030-09-01", effect: "shown" },
+        { group_id: "g1", group_name: "A", group_fallback_ordinal: null, session_date: "2030-10-08", effect: "hidden" },
+        // Never named, and the second of the club's groups.
+        { group_id: "g2", group_name: null, group_fallback_ordinal: 2, session_date: "2030-10-08", effect: "hidden" },
+        { group_id: "g1", group_name: "A", group_fallback_ordinal: null, session_date: "2030-09-01", effect: "shown" },
       ],
       requests: [
         {
           request_id: "r1",
           group_id: "g1",
           group_name: "A",
+          group_fallback_ordinal: null,
           session_date: "2030-10-22",
           status: "open",
           effect: "no_session",

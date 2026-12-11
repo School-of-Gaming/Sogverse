@@ -120,6 +120,7 @@ BEGIN
       SELECT jsonb_build_object(
         'id',            pg.id,
         'name',          pg.name,
+        'fallback_ordinal', public.fallback_ordinal(pg),
         'created_at',    pg.created_at,
         'is_my_group',   (pg.id = v_my_group_id),
         -- The register of the group's next session, the one its Join names,

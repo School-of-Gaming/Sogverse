@@ -145,7 +145,8 @@ const CLAIM = {
 };
 
 const GROUP_ROW = {
-  name: "Kettukallio",
+  name: "Kettukallio" as string | null,
+  fallback_ordinal: null as number | null,
   product: {
     id: PRODUCT_ID,
     product_type: "consumer_club",
@@ -1307,6 +1308,33 @@ describe("POST /api/gedu/sessions/email-report", () => {
     // The group's name stands in the child's slot, so the copy reads as a record
     // of what the group was sent rather than as one child's mail.
     expect(copy.htmlContent).toContain("Kettukallio");
+  });
+
+  // -- The group's label --
+  //
+  // A named group is named; an unnamed one among several is lettered in each
+  // reader's own language; a product's only, unnamed group is not mentioned.
+
+  it("letters an unnamed group among several in each reader's language", async () => {
+    setupAdminClient({ group: { ...GROUP_ROW, name: null, fallback_ordinal: 2 } });
+    await POST(createRequest());
+
+    expect(mailTo("aino-parent@test.local").htmlContent).toContain(">Ryhmä B</td>");
+    expect(mailTo("vaino-parent@test.local").htmlContent).toContain(">Group B</td>");
+    // The staff copy names it in the child's slot as well as in the facts.
+    expect(staffCopies()[0].htmlContent.split("Group B").length - 1).toBe(2);
+  });
+
+  it("mentions no group for a product's only, unnamed group", async () => {
+    setupAdminClient({ group: { ...GROUP_ROW, name: null, fallback_ordinal: null } });
+    await POST(createRequest());
+
+    expect(mailTo("aino-parent@test.local").htmlContent).not.toContain(">Ryhmä</td>");
+    expect(mailTo("vaino-parent@test.local").htmlContent).not.toContain(">Group</td>");
+    const copy = staffCopies()[0].htmlContent;
+    expect(copy).not.toContain(">Group</td>");
+    // The intro names the product's session alone, with nothing in the slot.
+    expect(copy).toContain("’s report from the ");
   });
 
   /**

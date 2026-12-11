@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { formatDate } from "@/lib/date-format";
+import { groupLabel } from "@/lib/group-label";
 import { useTimezone } from "@/providers";
 import {
   PRODUCT_ISSUE_KINDS,
@@ -193,14 +194,23 @@ function ProductCard({ product }: { product: ProductAttention }) {
  */
 function useIssueText(issue: ProductIssue): string {
   const t = useTranslations("admin.dashboard.attention.issues");
+  const c = useTranslations("common");
+  const formatFallback = (letter: string) =>
+    c("groupFallbackName", { letter });
   const locale = useLocale();
   const timeZone = useTimezone();
 
   switch (issue.kind) {
     case "unassigned-gamers":
       return t("unassignedGamers", { count: issue.values.count });
-    case "group-without-gedu":
-      return t("groupWithoutGedu", { group: issue.values.group });
+    case "group-without-gedu": {
+      // The card's heading is the product, so the line names only the group —
+      // and nothing at all for a product's only, unnamed group.
+      const group = groupLabel(issue.values.group, formatFallback);
+      return group === null
+        ? t("onlyGroupWithoutGedu")
+        : t("groupWithoutGedu", { group });
+    }
     case "waitlist-open-seats":
       // Two sentences rather than one with a zero-arm, because "· 0 awaiting an
       // answer" is a clause about nothing, and every locale would have to spell
@@ -239,8 +249,12 @@ function useIssueText(issue: ProductIssue): string {
             open: issue.values.open,
           });
     }
-    case "empty-group-without-gedu":
-      return t("emptyGroupWithoutGedu", { group: issue.values.group });
+    case "empty-group-without-gedu": {
+      const group = groupLabel(issue.values.group, formatFallback);
+      return group === null
+        ? t("emptyOnlyGroupWithoutGedu")
+        : t("emptyGroupWithoutGedu", { group });
+    }
     case "missing-gedu-fee":
       return t("missingGeduFee");
     case "missing-municipality-fee":

@@ -823,6 +823,37 @@ describe("templateRegistry sessionReport", () => {
   });
 
   /**
+   * The form renders all three ways a group shows: a name, a lettered label
+   * (which reaches the builder as a label, just as a name does), and `none` for
+   * a product's only, unnamed group — which the mail does not mention.
+   */
+  it("renders a named, a lettered and an unmentioned group", () => {
+    const named = templateRegistry.sessionReport.render(params, t, "en");
+    const lettered = templateRegistry.sessionReport.render(
+      { ...params, groupName: "Group B" },
+      t,
+      "en",
+    );
+    const none = templateRegistry.sessionReport.render(
+      { ...params, groupName: "none" },
+      t,
+      "en",
+    );
+    const noneStaff = templateRegistry.sessionReport.render(
+      { ...params, groupName: "None", copy: "staff" },
+      t,
+      "en",
+    );
+
+    expect(named.html).toContain(">Usvalaakso: Kettukallio</td>");
+    expect(lettered.html).toContain(">Group B</td>");
+    expect(none.html).not.toContain(">Group</td>");
+    expect(none.html).toContain(styledName("Aino"));
+    expect(noneStaff.html).not.toContain(">Group</td>");
+    expect(noneStaff.html).toContain("’s report from the ");
+  });
+
+  /**
    * The photo count is the tool's whole answer to a question no unit test can
    * settle: what a grid of pictures looks like in a real inbox, with images on
    * and with images off. So the select has to actually hang photos on the

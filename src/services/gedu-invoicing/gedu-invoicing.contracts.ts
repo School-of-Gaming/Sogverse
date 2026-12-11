@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { groupFallbackOrdinal } from "@/lib/group-label";
 import { holidayBreakRows } from "@/lib/holiday-breaks";
 import { Constants } from "@/types";
 // The same location rows the municipality invoicing read emits, from the same
@@ -126,7 +127,10 @@ export const geduInvoicingGedu = z.object({
 export const geduInvoicingGroup = z.object({
   id: z.string(),
   product_id: z.string(),
-  name: z.string(),
+  name: z.string().nullable(),
+  fallback_ordinal: groupFallbackOrdinal,
+  /** When the group was made, which orders a date's groups. */
+  created_at: z.string(),
   sessions: z.array(z.string()),
   cancelled_sessions: z.array(z.string()),
   session_starts: z.array(geduInvoicingSessionStart),

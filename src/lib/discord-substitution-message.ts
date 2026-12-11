@@ -8,7 +8,10 @@ import {
   isSupportedLocale,
   type SupportedLocale,
 } from "@/lib/constants/locales";
-import { type GeduUpcomingSession } from "@/lib/gedu-upcoming-sessions";
+import {
+  upcomingSessionWhat,
+  type GeduUpcomingSession,
+} from "@/lib/gedu-upcoming-sessions";
 import { sessionWhere, sessionWhereLabel } from "@/lib/substitution-session-facts";
 import { formatDate, formatDateOnly, formatTimeRange } from "@/lib/date-format";
 import type { Messages } from "@/i18n/messages";
@@ -342,10 +345,10 @@ function discordSessionDate(sessionDate: string, locale: SupportedLocale): strin
 }
 
 /** What it is — product and group — as the web picker's row names it. */
-function sessionWhat(session: GeduUpcomingSession): string {
-  return session.groupName === null
-    ? session.productName
-    : `${session.productName} — ${session.groupName}`;
+function sessionWhat(copy: DiscordSubCopy, session: GeduUpcomingSession): string {
+  return upcomingSessionWhat(session, (letter) =>
+    copy.common("groupFallbackName", { letter }),
+  );
 }
 
 /**
@@ -363,7 +366,7 @@ function sessionWhereLine(copy: DiscordSubCopy, session: GeduUpcomingSession): s
 /** The session a step is about, as three short lines. */
 function sessionSummary(copy: DiscordSubCopy, session: GeduUpcomingSession): DiscordComponent {
   return text(
-    `**${discordSessionWhen(session, copy.locale)}**\n${sessionWhat(session)}\n-# ${sessionWhereLine(copy, session)}`,
+    `**${discordSessionWhen(session, copy.locale)}**\n${sessionWhat(copy, session)}\n-# ${sessionWhereLine(copy, session)}`,
   );
 }
 
@@ -406,7 +409,7 @@ export function buildSessionPickerMessage({
           options: sessions.slice(0, SELECT_OPTION_CAP).map((session) => ({
             label: clip(discordSessionWhen(session, copy.locale), OPTION_TEXT_MAX),
             description: clip(
-              `${sessionWhat(session)} · ${sessionWhereLine(copy, session)}`,
+              `${sessionWhat(copy, session)} · ${sessionWhereLine(copy, session)}`,
               OPTION_TEXT_MAX,
             ),
             value: session.key,
@@ -565,7 +568,7 @@ export function buildFiledMessage({
     body: [
       text(
         `✅ ${copy.sub("filed", {
-          product: sessionWhat(session),
+          product: sessionWhat(copy, session),
           when: discordSessionWhen(session, copy.locale),
         })}`,
       ),
@@ -741,10 +744,12 @@ export function buildSubPreviewSessions(now: Date): GeduUpcomingSession[] {
   const timezone = DEFAULT_TIMEZONE;
   const today = formatInTimeZone(now, timezone, "yyyy-MM-dd");
 
+  // One of each way a group is named: by its name, by nothing (the product's
+  // only group), and by its letter (an unnamed group among several).
   const groups = [
-    { groupId: "00000000-0000-4000-8000-000000000001", productName: "Minecraft Club", groupName: "A", deliveryMode: "in_person", siteName: "Sample School" },
-    { groupId: "00000000-0000-4000-8000-000000000002", productName: "Roblox Studio Club", groupName: null, deliveryMode: "online", siteName: null },
-    { groupId: "00000000-0000-4000-8000-000000000003", productName: "Fortnite Creative Club", groupName: "B", deliveryMode: "hybrid", siteName: "Sample Library" },
+    { groupId: "00000000-0000-4000-8000-000000000001", productName: "Minecraft Club", groupNaming: { name: "Mondays", fallbackOrdinal: null }, deliveryMode: "in_person", siteName: "Sample School" },
+    { groupId: "00000000-0000-4000-8000-000000000002", productName: "Roblox Studio Club", groupNaming: { name: null, fallbackOrdinal: null }, deliveryMode: "online", siteName: null },
+    { groupId: "00000000-0000-4000-8000-000000000003", productName: "Fortnite Creative Club", groupNaming: { name: null, fallbackOrdinal: 2 }, deliveryMode: "hybrid", siteName: "Sample Library" },
   ] as const;
 
   const sessions: GeduUpcomingSession[] = [];
@@ -762,7 +767,7 @@ export function buildSubPreviewSessions(now: Date): GeduUpcomingSession[] {
         productId: group.groupId,
         productName: group.productName,
         productType: "consumer_club",
-        groupName: group.groupName,
+        groupNaming: group.groupNaming,
         deliveryMode: group.deliveryMode,
         siteName: group.siteName,
       });

@@ -411,12 +411,12 @@ describe("trials", () => {
         .eq("id", id!)
         .single();
       expect(row).toEqual({ product_type: "trial", end_date: null, billing_mode: "free" });
-      // Born with its one group, named as the groups panel names a first one.
+      // Born with its one group, unnamed: a product's only group shows no name.
       const { data: groups } = await admin
         .from("product_groups")
         .select("name")
         .eq("product_id", id!);
-      expect(groups).toEqual([{ name: "Group A" }]);
+      expect(groups).toEqual([{ name: null }]);
     });
 
     it("refuses a paid trial at the schema", async () => {
@@ -515,7 +515,7 @@ describe("trials", () => {
         expect(periods).toEqual([{ end_cause: "unassigned" }]);
       } finally {
         await admin.from("gedu_group_assignments").delete().eq("group_id", TRIAL_GROUP);
-        await admin.from("product_groups").update({ name: "Group A" }).eq("id", TRIAL_GROUP);
+        await admin.from("product_groups").update({ name: null }).eq("id", TRIAL_GROUP);
       }
     });
 

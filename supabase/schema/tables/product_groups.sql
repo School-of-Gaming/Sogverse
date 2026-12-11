@@ -5,13 +5,20 @@
 CREATE TABLE public.product_groups (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     product_id uuid NOT NULL,
-    name text NOT NULL,
+    name text,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     public_note text,
     gedu_note text,
     CONSTRAINT chk_product_groups_name_not_blank CHECK ((length(btrim(name)) > 0))
 );
+
+
+--
+-- Name: COLUMN product_groups.name; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.product_groups.name IS 'The name an admin gave the group, always shown wherever the group is. NULL when the group was never named, which is a state of its own and not a missing value: the app shows no group name when it is its product''s only group, and among several labels it by its place in creation order, fallback_ordinal, as a letter. Never empty or blank (chk_product_groups_name_not_blank).';
 
 
 --

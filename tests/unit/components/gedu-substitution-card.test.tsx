@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { NextIntlClientProvider } from "next-intl";
+import enCommon from "@/../messages/en/common.json";
 import enGedu from "@/../messages/en/gedu.json";
 import enProductType from "@/../messages/en/productType.json";
 import enSessionBadge from "@/../messages/en/sessionBadge.json";
@@ -12,6 +13,7 @@ import { NowProvider, TimezoneProvider } from "@/providers";
 import type { GeduSubstitutionSummary } from "@/lib/gedu-assignment-rollup";
 
 const messages = {
+  common: enCommon,
   gedu: enGedu,
   productType: enProductType,
   sessionBadge: enSessionBadge,
@@ -87,11 +89,32 @@ const WORKSPACE = {
 
 describe("GeduSubstitutionCard", () => {
   it("names itself a substitution, beside the product and the group", () => {
-    const substitution = fixtureCover();
+    const substitution: GeduSubstitutionSummary = {
+      ...fixtureCover(),
+      groupNaming: { name: "Mondays", fallbackOrdinal: null },
+    };
     const html = cardHtml(substitution);
     expect(html).toContain(copy.cardEyebrow);
     expect(html).toContain(substitution.session.productName);
-    expect(html).toContain(substitution.groupName ?? "");
+    expect(html).toContain(">Mondays<");
+  });
+
+  it("labels an unnamed group among several by its letter", () => {
+    const html = cardHtml({
+      ...fixtureCover(),
+      groupNaming: { name: null, fallbackOrdinal: 2 },
+    });
+    expect(html).toContain(">Group B<");
+  });
+
+  it("names no group for a product's only, unnamed group", () => {
+    const substitution: GeduSubstitutionSummary = {
+      ...fixtureCover(),
+      groupNaming: { name: null, fallbackOrdinal: null },
+    };
+    const html = cardHtml(substitution);
+    expect(html).toContain(substitution.session.productName);
+    expect(html).not.toMatch(/Group [A-Z]|Untitled/);
   });
 
   it("names itself the gedu's former group when it stands for an ended assignment", () => {

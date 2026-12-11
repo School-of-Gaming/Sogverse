@@ -1,4 +1,5 @@
 import { formattingLocale, type SupportedLocale } from "@/lib/constants/locales";
+import type { GroupNaming } from "@/lib/group-label";
 import { breakContaining, breakName } from "@/lib/holiday-breaks";
 import { resolveRequiredTranslation } from "@/lib/i18n/resolve-translation";
 import {
@@ -114,7 +115,10 @@ export interface GeduInvoiceLine {
   kind: GeduInvoiceLineKind;
   /** The group this seat is in — two groups of one club are two seats. */
   groupId: string;
-  groupName: string;
+  /** Its name and fallback ordinal, labelled through `groupLabel()` where shown. */
+  groupNaming: GroupNaming;
+  /** When the group was made: a date's groups are listed in creation order. */
+  groupCreatedAt: string;
   /**
    * On an `absent` line, the sub who covered it, or null while nobody has.
    * Null on every other kind.
@@ -150,7 +154,7 @@ export interface GeduInvoiceClub {
   unrecordedCount: number;
   /** `paidCount × feeCents`, or null where the fee is unset. */
   totalCents: number | null;
-  /** Ascending by date, then group name. */
+  /** Ascending by date, then the groups in creation order. */
   lines: readonly GeduInvoiceLine[];
 }
 
@@ -478,7 +482,8 @@ function groupLines(
         isoWeek: isoWeekOf(date).week,
         kind,
         groupId: group.id,
-        groupName: group.name,
+        groupNaming: { name: group.name, fallbackOrdinal: group.fallback_ordinal },
+        groupCreatedAt: group.created_at,
         substitute,
         coveringFor,
         holidayName,
@@ -535,9 +540,7 @@ function buildClub(
 ): GeduInvoiceClub {
   const sorted = [...lines].sort(
     (a, b) =>
-      compareCalendarDates(a.date, b.date) ||
-      a.groupName.localeCompare(b.groupName, formattingLocale(locale)) ||
-      compareCodeUnits(a.groupId, b.groupId),
+      compareCalendarDates(a.date, b.date) || compareGroupCreation(a, b),
   );
   const feeCents =
     role === "primary"
@@ -593,6 +596,21 @@ export function fullName(
   person: Pick<GeduInvoicePerson, "firstName" | "lastName">,
 ): string {
   return `${person.firstName} ${person.lastName}`;
+}
+
+/**
+ * Two lines' groups in creation order, (created_at, id), as every list of a
+ * product's groups is ordered. Shared with the exports so the files order a
+ * date's groups as the page does.
+ */
+export function compareGroupCreation(
+  a: Pick<GeduInvoiceLine, "groupCreatedAt" | "groupId">,
+  b: Pick<GeduInvoiceLine, "groupCreatedAt" | "groupId">,
+): number {
+  return (
+    Date.parse(a.groupCreatedAt) - Date.parse(b.groupCreatedAt) ||
+    compareCodeUnits(a.groupId, b.groupId)
+  );
 }
 
 /** A stable last tie-break that does not depend on the reader's locale. */

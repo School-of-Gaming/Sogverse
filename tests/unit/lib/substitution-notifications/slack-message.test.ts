@@ -129,6 +129,37 @@ describe("buildSubstitutionSlackMessage", () => {
     expect(text).toMatch(/^Substitute needed: Minecraft Club – A, Wed 14 Oct/);
   });
 
+  it("labels an unnamed group among several by its letter, in English", () => {
+    const { text, blocks } = render(
+      notificationSnapshot({
+        request: { group_name: null, group_fallback_ordinal: 2 },
+        candidates: offers,
+      }),
+    );
+    expect(blocks[2]).toMatchObject({
+      type: "section",
+      text: { text: expect.stringMatching(/^\*Group B\* · Wed 14 Oct/) },
+    });
+    expect(text).toMatch(/^Substitute needed: Minecraft Club – Group B, Wed 14 Oct/);
+    expect(JSON.stringify(buttons(blocks)[0].confirm)).toContain("Minecraft Club – Group B,");
+  });
+
+  it("names no group when the product's only group was never named", () => {
+    const { text, blocks } = render(
+      notificationSnapshot({
+        request: { group_name: null, group_fallback_ordinal: null },
+        candidates: offers,
+      }),
+    );
+    // The when alone, with no separator left behind.
+    expect(blocks[2]).toMatchObject({
+      type: "section",
+      text: { text: expect.stringMatching(/^Wed 14 Oct/) },
+    });
+    expect(text).toMatch(/^Substitute needed: Minecraft Club, Wed 14 Oct/);
+    expect(JSON.stringify(buttons(blocks)[0].confirm)).toContain("for Minecraft Club, Wed 14 Oct");
+  });
+
   it("says a hybrid session is taught remotely, naming the site the gamers are at", () => {
     // A sub on a hybrid session joins through the voice room, so the message
     // must not send them to the building; the gamers' site is still named.

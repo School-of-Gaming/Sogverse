@@ -385,7 +385,7 @@ describe("trainee gedus", () => {
       }
 
       expect(doc.product.material_url).toBe(MATERIAL_URL);
-      expect(Object.keys(doc.group).sort()).toEqual(["id", "name", "public_note"]);
+      expect(Object.keys(doc.group).sort()).toEqual(["fallback_ordinal", "id", "name", "public_note"]);
 
       const roster = doc.roster;
       expect(roster).toHaveLength(1);
@@ -510,7 +510,7 @@ describe("trainee gedus", () => {
 
       const own = doc.groups.find((g) => g.id === GROUP_MINE);
       expect(Object.keys(own ?? {}).sort()).toEqual(
-        ["created_at", "gedus", "id", "is_my_group", "name", "participant_count", "roster"].sort(),
+        ["created_at", "fallback_ordinal", "gedus", "id", "is_my_group", "name", "participant_count", "roster"].sort(),
       );
       expect(own?.is_my_group).toBe(true);
       expect(own?.participant_count).toBe(1);
@@ -520,7 +520,7 @@ describe("trainee gedus", () => {
 
       const sibling = doc.groups.find((g) => g.id === GROUP_SIBLING);
       expect(Object.keys(sibling ?? {}).sort()).toEqual(
-        ["created_at", "id", "is_my_group", "name"].sort(),
+        ["created_at", "fallback_ordinal", "id", "is_my_group", "name"].sort(),
       );
       expect(sibling).toMatchObject({ name: "Cohort Sibling", is_my_group: false });
     });

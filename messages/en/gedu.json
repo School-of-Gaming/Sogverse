@@ -111,7 +111,6 @@
     "participantsLabel": "Participants",
     "participantCount": "{count, plural, one {# participant} other {# participants}}",
     "emptyRoster": "Nobody is enrolled in this group yet.",
-    "untitledGroup": "Untitled group",
     "noAssignedGroup": "You don’t have an assigned group in this session.",
     "notAssignedTitle": "Not your session",
     "notAssignedBody": "You aren’t assigned to a group in this session, so its details aren’t available to you.",

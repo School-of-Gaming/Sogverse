@@ -122,7 +122,9 @@ function sampleSnapshot(
   const base: Omit<SnapshotRequest, "status" | "substitute" | "approver" | "approved_at"> = {
     id: IDS.request,
     group_id: IDS.group,
-    group_name: "A",
+    // An unnamed group among several, as the Discord preview's.
+    group_name: null,
+    group_fallback_ordinal: 1,
     session_date: sessionDate,
     starts_at: startsAt.toISOString(),
     ends_at: new Date(startsAt.getTime() + 90 * 60_000).toISOString(),

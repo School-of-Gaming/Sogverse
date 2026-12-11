@@ -279,7 +279,8 @@ describe("soleGroupOf", () => {
   function group(id: string): ProductGroupWithDetails {
     return {
       id,
-      name: id,
+      name: null,
+      fallback_ordinal: null,
       created_at: "2026-12-01T00:00:00Z",
       gedus: [],
       trainees: [],

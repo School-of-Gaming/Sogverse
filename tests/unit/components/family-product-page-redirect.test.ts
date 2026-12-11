@@ -77,6 +77,7 @@ function shown(productType: ProductType): FamilyProductFeedResult {
       group: {
         id: "1d2e3f4a-5b6c-4d7e-8f90-a1b2c3d4e5f6",
         name: "Group 1",
+        fallback_ordinal: null,
         public_note: null,
       },
       site: null,

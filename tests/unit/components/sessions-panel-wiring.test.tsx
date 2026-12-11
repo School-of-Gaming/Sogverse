@@ -125,7 +125,8 @@ const GROUPS: ProductGroupsSnapshot = {
   groups: [
     {
       id: GROUP,
-      name: "Group A",
+      name: null,
+      fallback_ordinal: null,
       created_at: "2026-12-01T00:00:00Z",
       gedus: [],
       trainees: [],

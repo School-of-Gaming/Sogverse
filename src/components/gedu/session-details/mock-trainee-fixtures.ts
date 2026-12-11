@@ -102,6 +102,7 @@ export function buildTraineeWorkspaceFixture(now: Date): {
         ? {
             id: group.id,
             name: group.name,
+            fallback_ordinal: group.fallback_ordinal,
             created_at: group.created_at,
             is_my_group: true as const,
             participant_count: roster.length,
@@ -111,6 +112,7 @@ export function buildTraineeWorkspaceFixture(now: Date): {
         : {
             id: group.id,
             name: group.name,
+            fallback_ordinal: group.fallback_ordinal,
             created_at: group.created_at,
             is_my_group: false as const,
           },
@@ -140,6 +142,7 @@ export function buildTraineeWorkspaceFixture(now: Date): {
     group: {
       id: own.id,
       name: own.name,
+      fallback_ordinal: own.fallback_ordinal,
       public_note: club.groupNotes.publicNote,
     },
     site:

@@ -961,10 +961,12 @@ describe("the attention queue", () => {
             translations: [{ locale: "en", name: "Minecraft-klubi Espoo" }],
             unassigned_count: 1,
             groups_without_gedu: [
-              { id: "g1", name: "Tiistai A" },
-              { id: "g2", name: "Tiistai B" },
+              { id: "g1", name: "Tiistai A", fallback_ordinal: null },
+              { id: "g2", name: null, fallback_ordinal: 2 },
             ],
-            empty_groups_without_gedu: [{ id: "g3", name: "Tiistai C" }],
+            empty_groups_without_gedu: [
+              { id: "g3", name: "Tiistai C", fallback_ordinal: null },
+            ],
             waitlist: { waitlist_count: 3, open_seats: 1, live_offer_count: 0 },
             missing_gedu_fee: true,
             missing_invoice_customer: true,
@@ -985,13 +987,30 @@ describe("the attention queue", () => {
       data.products[0].issues.map(({ id: _id, ...issue }) => issue),
     ).toEqual([
       { kind: "unassigned-gamers", values: { count: 1 } },
-      { kind: "group-without-gedu", values: { group: "Tiistai A" } },
-      { kind: "group-without-gedu", values: { group: "Tiistai B" } },
+      // Each group line carries its product's name and the group's naming as a
+      // pair, for the card to label in the reader's language.
+      {
+        kind: "group-without-gedu",
+        values: {
+          group: { name: "Tiistai A", fallbackOrdinal: null },
+        },
+      },
+      {
+        kind: "group-without-gedu",
+        values: {
+          group: { name: null, fallbackOrdinal: 2 },
+        },
+      },
       { kind: "waitlist-open-seats", values: { waiting: 3, open: 1, offers: 0 } },
       // Below the waitlist line and above the fee: an empty unstaffed group is
       // a loose end rather than a child nobody is looking after, and this is
       // where the queue says so.
-      { kind: "empty-group-without-gedu", values: { group: "Tiistai C" } },
+      {
+        kind: "empty-group-without-gedu",
+        values: {
+          group: { name: "Tiistai C", fallbackOrdinal: null },
+        },
+      },
       { kind: "missing-gedu-fee" },
       // Last, because it is the bottom of the ranking: a blank field on a form,
       // below every line about a person.
@@ -1067,7 +1086,10 @@ describe("the attention queue", () => {
         attention_products: [
           attentionProduct({
             id: "club",
-            empty_groups_without_gedu: [{ id: "g1", name: "Ryhmä" }],
+            // The product's only group, unnamed.
+            empty_groups_without_gedu: [
+              { id: "g1", name: null, fallback_ordinal: null },
+            ],
           }),
         ],
       }),
@@ -1076,7 +1098,12 @@ describe("the attention queue", () => {
     expect(
       data.products[0].issues.map(({ id: _id, ...issue }) => issue),
     ).toEqual([
-      { kind: "empty-group-without-gedu", values: { group: "Ryhmä" } },
+      {
+        kind: "empty-group-without-gedu",
+        values: {
+          group: { name: null, fallbackOrdinal: null },
+        },
+      },
     ]);
   });
 

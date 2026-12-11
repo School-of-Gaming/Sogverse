@@ -16,6 +16,7 @@ import type {
   FamilySessionEntry,
 } from "./types";
 import type { MaybeInertHrefObject } from "@/lib/constants/routes";
+import type { GroupNaming } from "@/lib/group-label";
 import type { PlannedSession } from "@/lib/planned-sessions";
 import type { ProductVoiceRoom } from "@/lib/products/voice-room";
 import type { DeliveryMode } from "@/types";
@@ -95,7 +96,7 @@ export interface FamilyProductPageFixture {
    * proving the scene's conditional instead of the page's.
    */
   isSelfSeat: boolean;
-  groupName: string;
+  group: GroupNaming;
   /** The parent-only payment-problem notice. Never true beside a cancellation. */
   paymentProblem: boolean;
   /** The parent-only "won't renew" notice, or `null` on a healthy enrollment. */
@@ -703,7 +704,12 @@ interface ScenarioConfig {
   specs: readonly FamilyEntrySpec[];
   durationMinutes: number;
   deliveryMode: DeliveryMode;
-  groupName: string;
+  /**
+   * Named on three scenarios, the second of several unnamed groups on
+   * `locked-join` (labelled "Group B"), and the product's only unnamed group on
+   * `my-own-club` (no group line at all) — the three ways a group shows.
+   */
+  group: GroupNaming;
   gedus: readonly FamilyProductGedu[];
   groupPublicNote: string | null;
   /**
@@ -757,7 +763,7 @@ const SCENARIOS: Record<FamilyProductScenario, ScenarioConfig> = {
     specs: ACTIVE_CLUB_SPECS,
     durationMinutes: 90,
     deliveryMode: "online",
-    groupName: "Builders A",
+    group: { name: "Builders A", fallbackOrdinal: null },
     gedus: [SANNA, PETRA],
     groupPublicNote:
       "Builders A is our redstone-heavy group. The shared world carries across every session, so anything Aino builds stays there for next week — scroll back through the sessions below to see what the group has made since it started.",
@@ -805,7 +811,7 @@ const SCENARIOS: Record<FamilyProductScenario, ScenarioConfig> = {
     specs: IN_PERSON_CLUB_SPECS,
     durationMinutes: 90,
     deliveryMode: "in_person",
-    groupName: "Wednesday green",
+    group: { name: "Wednesday green", fallbackOrdinal: null },
     gedus: [PETRA, JOONAS],
     groupPublicNote:
       "Wednesday green are working through Roblox Studio from the beginning. Nothing needs installing at home — everything happens on the library's machines.",
@@ -842,7 +848,7 @@ const SCENARIOS: Record<FamilyProductScenario, ScenarioConfig> = {
     specs: CAMP_SPECS,
     durationMinutes: 180,
     deliveryMode: "online",
-    groupName: "Builders red",
+    group: { name: "Builders red", fallbackOrdinal: null },
     gedus: [SANNA, JOONAS],
     groupPublicNote:
       "Builders red worked towards one shared obstacle course by Friday. Everything each team built got snapped into it at the end of the week.",
@@ -889,10 +895,12 @@ const SCENARIOS: Record<FamilyProductScenario, ScenarioConfig> = {
     specs: NEW_CLUB_SPECS,
     durationMinutes: 90,
     deliveryMode: "hybrid",
-    groupName: "Starters B",
+    // The second of the club's groups, never named: the page calls it by its
+    // letter.
+    group: { name: null, fallbackOrdinal: 2 },
     gedus: [SANNA],
     groupPublicNote:
-      "Starters B is a brand-new group and everybody in it is starting from the same place. The first couple of sessions are mostly getting set up and getting to know each other.",
+      "This is a brand-new group and everybody in it is starting from the same place. The first couple of sessions are mostly getting set up and getting to know each other.",
     site: {
       name: "Kallio Primary School, Helsinki",
       address: "Porvoonkatu 2, 00510 Helsinki",
@@ -925,7 +933,8 @@ const SCENARIOS: Record<FamilyProductScenario, ScenarioConfig> = {
     specs: PARENTS_CLUB_SPECS,
     durationMinutes: 90,
     deliveryMode: "online",
-    groupName: "Parents’ evening",
+    // The product's only group, never named: there is no group line.
+    group: { name: null, fallbackOrdinal: null },
     gedus: [JOONAS],
     groupPublicNote:
       "An hour a week for the grown-ups: what your children are building, how the games work, and what the settings actually do. No experience assumed, and nothing to install.",
@@ -1002,7 +1011,7 @@ export function buildFamilyProductPageFixture(
     voiceRoom: { mode: "sogverse" },
     participant: config.participant ?? AINO,
     isSelfSeat: config.selfSeat === true,
-    groupName: config.groupName,
+    group: config.group,
     paymentProblem: config.paymentProblem === true,
     cancellation:
       config.cancelledAccessInDays === undefined ||

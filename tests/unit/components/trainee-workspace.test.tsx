@@ -146,8 +146,12 @@ describe("the trainee shell's mapping", () => {
 });
 
 describe("the trainee workspace, rendered", () => {
-  function renderTrainee() {
-    const fixture = buildTraineeWorkspaceFixture(NOW);
+  function renderTrainee(
+    adjust: (
+      fixture: ReturnType<typeof buildTraineeWorkspaceFixture>,
+    ) => ReturnType<typeof buildTraineeWorkspaceFixture> = (fixture) => fixture,
+  ) {
+    const fixture = adjust(buildTraineeWorkspaceFixture(NOW));
     render(
       <NextIntlClientProvider locale="en" messages={messages}>
         <TimezoneProvider initialTimezone="Europe/Helsinki">
@@ -159,6 +163,34 @@ describe("the trainee workspace, rendered", () => {
     );
     return fixture;
   }
+
+  it("heads the page with a named group, and labels an unnamed sister by its letter", () => {
+    renderTrainee();
+    const masthead = document.querySelector("header");
+    expect(masthead?.textContent).toContain("Monday A");
+    // The club's fourth group was never named.
+    expect(screen.getByText("Group D")).toBeTruthy();
+  });
+
+  it("names no group in the masthead for a product's only, unnamed group", () => {
+    renderTrainee(({ product, feed }) => ({
+      product: {
+        ...product,
+        groups: product.groups
+          .filter((group) => group.id === product.my_group_id)
+          .map((group) => ({ ...group, name: null, fallback_ordinal: null })),
+      },
+      feed: { ...feed, group: { ...feed.group, name: null, fallback_ordinal: null } },
+    }));
+    const masthead = document.querySelector("header");
+    if (masthead === null) throw new Error("the workspace drew no masthead");
+    expect(masthead.textContent).not.toContain("Monday A");
+    expect(masthead.textContent).not.toMatch(/Group [A-Z]|Untitled/);
+    // The count stands alone, with no separator before it.
+    const count = within(masthead).getByText(/participants?$/);
+    expect(count.className).not.toContain("before:content");
+    expect(screen.getByText(messages.gedu.sessionDetails.noOtherGroups)).toBeTruthy();
+  });
 
   it("never puts a staff-only string on the page", () => {
     const club = buildGroupWorkspaceFixture(NOW, "club");

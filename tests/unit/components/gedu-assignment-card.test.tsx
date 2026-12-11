@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { NextIntlClientProvider } from "next-intl";
+import enCommon from "@/../messages/en/common.json";
 import enProductType from "@/../messages/en/productType.json";
 import enGedu from "@/../messages/en/gedu.json";
 import enActivityCard from "@/../messages/en/activityCard.json";
@@ -13,6 +14,7 @@ import { NowProvider, TimezoneProvider } from "@/providers";
 import type { GeduAssignmentCardData } from "@/components/gedu/GeduAssignmentsSectionView";
 
 const messages = {
+  common: enCommon,
   productType: enProductType,
   gedu: enGedu,
   activityCard: enActivityCard,
@@ -211,5 +213,34 @@ describe("the eyebrow names a trainee seat", () => {
     for (const card of assignments) {
       expect(cardHtml(card), card.assignment.productName).not.toContain(badge);
     }
+  });
+});
+
+describe("GeduAssignmentCard — the group line", () => {
+  const card = CARDS[0];
+  const withNaming = (
+    groupNaming: GeduAssignmentCardData["assignment"]["groupNaming"],
+  ): GeduAssignmentCardData => ({
+    ...card,
+    assignment: { ...card.assignment, groupNaming },
+  });
+  const separator = "before:content-[&#x27;·&#x27;]";
+
+  it("names a named group, then the count after a separator", () => {
+    const html = cardHtml(withNaming({ name: "Mondays", fallbackOrdinal: null }));
+    expect(html).toContain(">Mondays<");
+    expect(html).toContain(separator);
+  });
+
+  it("labels an unnamed group among several by its letter", () => {
+    const html = cardHtml(withNaming({ name: null, fallbackOrdinal: 2 }));
+    expect(html).toContain(">Group B<");
+    expect(html).toContain(separator);
+  });
+
+  it("names no group, and leaves no separator, for a product's only group", () => {
+    const html = cardHtml(withNaming({ name: null, fallbackOrdinal: null }));
+    expect(html).not.toMatch(/Group [A-Z]|Untitled/);
+    expect(html).not.toContain(separator);
   });
 });

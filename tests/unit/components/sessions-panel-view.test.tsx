@@ -78,7 +78,8 @@ const ONNI = "d5a1c7e3-9f2b-4a6d-8e4c-0b7f3a5d9c21";
 /** The trial's one group: one Gedu, one trainee. */
 const TRIAL_GROUP: ProductGroupWithDetails = {
   id: GROUP,
-  name: "Group A",
+  name: "Ryhmä A",
+  fallback_ordinal: null,
   created_at: "2026-12-01T00:00:00Z",
   gedus: [{ id: EELI, first_name: "Eeli", email: "eeli@example.test", role: "primary" }],
   trainees: [{ id: ONNI, first_name: "Onni", email: "onni@example.test" }],
@@ -527,7 +528,7 @@ describe("the sessions board's staffing card", () => {
     expect(
       screen.getByRole("link", { name: /attendanceAndReports/ }).getAttribute("href"),
     ).toBe(`/admin/trials/p/groups/${GROUP}`);
-    expect(screen.queryByText("Group A")).toBeNull();
+    expect(screen.queryByText("Ryhmä A")).toBeNull();
     expect(screen.queryByRole("button", { name: /addGroup|deleteAria|editAria/ })).toBeNull();
   });
 

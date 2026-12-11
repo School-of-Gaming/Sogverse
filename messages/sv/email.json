@@ -185,6 +185,7 @@
     "title": "Rapport från passet",
     "intro": "Hej! Här är {geduName}s rapport från {gamerName}s pass i {productName}.",
     "gamerIntro": "Hej {gamerName}! Här är {geduName}s rapport från ditt pass i {productName}.",
+    "staffIntroWithoutGroup": "Hej! Här är {geduName}s rapport från passet i {productName}.",
     "groupLabel": "Grupp",
     "dateLabel": "Datum",
     "timeLabel": "Tid",

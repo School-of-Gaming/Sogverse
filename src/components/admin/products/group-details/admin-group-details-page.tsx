@@ -594,6 +594,7 @@ function Workspace({
       groups: sessions.groups.map((candidate) => ({
         id: candidate.id,
         name: candidate.name,
+        fallback_ordinal: candidate.fallback_ordinal,
         created_at: candidate.created_at,
         is_my_group: candidate.id === groupId,
         participant_count: nextSessionRegisterSize(

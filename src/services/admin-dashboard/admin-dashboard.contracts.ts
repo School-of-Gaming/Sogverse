@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { groupFallbackOrdinal } from "@/lib/group-label";
 import { holidayBreakRows } from "@/lib/holiday-breaks";
 import { Constants } from "@/types";
 
@@ -80,7 +81,9 @@ export const adminDashboardGeduTask = z.object({
  */
 export const adminDashboardGroupWithoutGedu = z.object({
   id: z.string(),
-  name: z.string(),
+  /** Null when the group was never named — its label is `groupLabel()`'s. */
+  name: z.string().nullable(),
+  fallback_ordinal: groupFallbackOrdinal,
 });
 
 /**

@@ -4,11 +4,12 @@ import { useState } from "react";
 import { Check, Pencil, Trash2, Users, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { CardContent, CardHeader } from "@/components/ui/card";
-import { StatusLine } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { cn } from "@/lib/cn";
+import { useGroupLabel } from "@/hooks/use-group-label";
 import type { GamePlatform } from "@/lib/constants/game-platforms";
 import type { GroupPending } from "@/services/groups/groups.queries";
 import type { ProductGroupWithDetails } from "@/types";
@@ -45,7 +46,8 @@ interface GroupColumnProps {
    * decides when there is a real group to ask about.
    */
   groupHref?: (groupId: string) => AppHref;
-  onRename: (groupId: string, name: string) => void;
+  /** A null name clears the group's name. */
+  onRename: (groupId: string, name: string | null) => void;
   onDelete: (groupId: string) => void;
   /** The Gedus row's intents: the pickers, the removals and the role select. */
   staffing: GroupStaffingActions;
@@ -72,9 +74,18 @@ export function GroupColumn({
 }: GroupColumnProps) {
   const t = useTranslations("admin.products.groupsPanel");
   const c = useTranslations("common");
+  const labelGroup = useGroupLabel();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(group.name);
+  const [draft, setDraft] = useState(group.name ?? "");
+
+  // What the group is called on this card: its name, else its letter among
+  // the product's several groups, else nothing — a product's only group,
+  // unnamed, is simply the product's.
+  const label = labelGroup({
+    name: group.name,
+    fallbackOrdinal: group.fallback_ordinal,
+  });
 
   // A "temp-" id is an optimistic card whose create hasn't persisted yet; its
   // id isn't real, so no action can target it until the settle refetch — nor
@@ -83,21 +94,27 @@ export function GroupColumn({
   const isDeleting = pending.deletes.has(group.id);
   const isSaving = isTemp || pending.renames.has(group.id);
   const busy = isSaving || isDeleting;
+  const deleteLabel =
+    label === null
+      ? t("group.deleteAriaUnnamed")
+      : t("group.deleteAria", { name: label });
 
   const startEdit = () => {
-    setDraft(group.name);
+    setDraft(group.name ?? "");
     setEditing(true);
   };
 
+  // Saving an empty field clears the name: the group goes back to being
+  // unnamed, which is a state of its own, not a missing value.
   const commitEdit = () => {
     const trimmed = draft.trim();
-    if (!trimmed) return; // Save is disabled; guard the Enter path too.
-    if (trimmed !== group.name) onRename(group.id, trimmed);
+    const name = trimmed === "" ? null : trimmed;
+    if (name !== group.name) onRename(group.id, name);
     setEditing(false);
   };
 
   const cancelEdit = () => {
-    setDraft(group.name);
+    setDraft(group.name ?? "");
     setEditing(false);
   };
 
@@ -132,7 +149,6 @@ export function GroupColumn({
                         }
                       }}
                       placeholder={t("group.namePlaceholder")}
-                      aria-invalid={!draft.trim() || undefined}
                     />
                     {/* Cancel then Save — the app-wide button order
                         (`src/CLAUDE.md`, "Button Order") puts the affirmative
@@ -154,21 +170,26 @@ export function GroupColumn({
                       size="icon"
                       className="h-8 w-8 shrink-0"
                       onClick={commitEdit}
-                      disabled={!draft.trim()}
                       aria-label={t("group.saveNameAria")}
                     >
                       <Check className="h-4 w-4" />
                     </Button>
                   </div>
-                  {!draft.trim() && (
-                    <StatusLine status="destructive" size="xs">
-                      {t("group.nameRequired")}
-                    </StatusLine>
-                  )}
                 </div>
               ) : (
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="font-medium">{group.name}</span>
+                  {/* A name an admin chose reads as a name; a letter the
+                      group was given in its place, and the prompt on a
+                      product's only group, read muted, as what stands in
+                      until somebody names it. */}
+                  <span
+                    className={cn(
+                      "font-medium",
+                      group.name === null && "text-muted-foreground",
+                    )}
+                  >
+                    {label ?? t("group.namePlaceholder")}
+                  </span>
                   <Button
                     type="button"
                     variant="ghost"
@@ -176,7 +197,11 @@ export function GroupColumn({
                     className="h-7 w-7 shrink-0 text-muted-foreground"
                     onClick={startEdit}
                     disabled={busy}
-                    aria-label={t("group.editAria", { name: group.name })}
+                    aria-label={
+                      label === null
+                        ? t("group.namePlaceholder")
+                        : t("group.editAria", { name: label })
+                    }
                   >
                     <Pencil className="h-3.5 w-3.5" />
                   </Button>
@@ -213,8 +238,8 @@ export function GroupColumn({
                 className="h-8 w-8 text-destructive hover:text-destructive"
                 onClick={() => setConfirmDelete(true)}
                 disabled={busy}
-                title={t("group.deleteAria", { name: group.name })}
-                aria-label={t("group.deleteAria", { name: group.name })}
+                title={deleteLabel}
+                aria-label={deleteLabel}
               >
                 <Trash2 className="h-4 w-4" />
               </Button>
@@ -274,7 +299,11 @@ export function GroupColumn({
       <ConfirmDialog
         open={confirmDelete}
         onOpenChange={setConfirmDelete}
-        title={t("group.deleteConfirmTitle", { name: group.name })}
+        title={
+          label === null
+            ? t("group.deleteConfirmTitleUnnamed")
+            : t("group.deleteConfirmTitle", { name: label })
+        }
         description={
           group.members.length === 0
             ? t("group.deleteConfirmEmpty")

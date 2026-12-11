@@ -72,7 +72,7 @@ describe("GroupsService intent methods", () => {
     vi.unstubAllGlobals();
   });
 
-  it("createGroup sends only addedGroups and returns the tempMap-resolved id", async () => {
+  it("createGroup sends only an unnamed addedGroup and returns the tempMap-resolved id", async () => {
     // The service mints its own tempId; echo it back as the tempMap key so we
     // can verify it resolves the real id the RPC would assign.
     fetchMock.mockImplementation((_url, init) => {
@@ -83,7 +83,7 @@ describe("GroupsService intent methods", () => {
       );
     });
 
-    const realId = await service.createGroup(PRODUCT_ID, "Group A", [
+    const realId = await service.createGroup(PRODUCT_ID, [
       { geduId: "ge1", role: "primary" },
     ]);
 
@@ -93,7 +93,8 @@ describe("GroupsService intent methods", () => {
     const sent = sentChangeSet();
     expect(sent.addedGroups).toHaveLength(1);
     expect(sent.addedGroups[0]).toMatchObject({
-      name: "Group A",
+      // A group starts unnamed; what it is called is the label's.
+      name: null,
       // Objects carrying a role, not bare ids: every assignment has a pay class.
       gedus: [{ geduId: "ge1", role: "primary" }],
     });
@@ -106,6 +107,12 @@ describe("GroupsService intent methods", () => {
     const sent = sentChangeSet();
     expect(sent.renamedGroups).toEqual([{ groupId: "G1", name: "New name" }]);
     expect({ ...sent, renamedGroups: [] }).toEqual(EMPTY);
+  });
+
+  it("renameGroup to null clears the name", async () => {
+    mockApplyResponse();
+    await service.renameGroup(PRODUCT_ID, "G1", null);
+    expect(sentChangeSet().renamedGroups).toEqual([{ groupId: "G1", name: null }]);
   });
 
   it("deleteGroup sends only deletedGroupIds", async () => {

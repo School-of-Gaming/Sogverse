@@ -516,10 +516,17 @@ describe("feedbackGroupTarget", () => {
     ["product-b", 1],
   ]);
 
-  it("names a group of a single-group product by the product alone and opens the product", () => {
+  it("names a product's only group, unnamed, by the product alone and opens the product", () => {
     expect(feedbackGroupTarget(CLUB_B, groups)).toEqual({
       scope: { kind: "product", id: "product-b" },
       name: "Club B",
+    });
+  });
+
+  it("names a single-group product's named group 'Product · Name' and still opens the product", () => {
+    expect(feedbackGroupTarget({ ...CLUB_B, groupLabel: "Tiistai" }, groups)).toEqual({
+      scope: { kind: "product", id: "product-b" },
+      name: "Club B · Tiistai",
     });
   });
 
@@ -528,6 +535,12 @@ describe("feedbackGroupTarget", () => {
       scope: { kind: "group", id: "group-a1" },
       name: "Club A · A1",
     });
+  });
+
+  it("names an unnamed group among several by its letter label", () => {
+    expect(feedbackGroupTarget({ ...CLUB_A, groupLabel: "Group B" }, groups).name).toBe(
+      "Club A · Group B",
+    );
   });
 
   it("treats a product the history never saw as single-group", () => {

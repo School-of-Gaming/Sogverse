@@ -66,5 +66,6 @@
     "description": "Dina ändringar har inte sparats. Om du lämnar sidan nu går de förlorade.",
     "stay": "Fortsätt redigera",
     "leave": "Lämna utan att spara"
-  }
+  },
+  "groupFallbackName": "Grupp {letter}"
 }

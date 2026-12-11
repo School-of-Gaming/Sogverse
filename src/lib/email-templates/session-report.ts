@@ -18,7 +18,9 @@ import type { EmailTranslator } from "./translator";
  * The report is the mail. A gedu wrote it for this group after this session,
  * and the family has seen nothing like it yet, so everything around it is
  * kept to what the reader needs to place it: one sentence saying whose report
- * it is and which session, a short block of facts (group, date, time), and the
+ * it is and which session, a short block of facts (group, date, time — the
+ * group only when it has a label: a product's only, unnamed group has none and
+ * is not mentioned), and the
  * way to the product's own page in My SOG, where this report sits with the
  * earlier ones and the upcoming sessions. The report itself is rendered from
  * its markdown by the same rules the app renders it with — same parser, same
@@ -50,7 +52,7 @@ import type { EmailTranslator } from "./translator";
  * Sent by `POST /api/gedu/sessions/email-report`, when a gedu presses **Send to
  * parents** on a past session's card: one mail per participant on the session's register, plus
  * one copy to the gedu with the admins in CC (that copy is the same template
- * with the group's name in the child's slot, opened by the banner below). The
+ * with the group's label in the child's slot, opened by the banner below). The
  * admin testing tool at `/admin/testing` keeps its entry — it is still where
  * the layout and the markdown rendering are iterated, against invented fixture
  * reports.
@@ -113,14 +115,18 @@ export interface SessionReportSpotlight {
   };
 }
 
-export interface SessionReportEmailOptions {
-  /** The child the report concerns, as the family knows them. */
-  gamerName: string;
+/** What every copy of the mail carries, whoever it is for. */
+interface SessionReportMail {
   /** The gedu who wrote the report. */
   geduName: string;
   /** The product's name in the *parent's* locale, not the product's default. */
   productName: string;
-  groupName: string;
+  /**
+   * The group's label in the reader's locale, already resolved
+   * (`src/lib/group-label.ts`) — its name, or its letter among several. `null`
+   * for a product's only, unnamed group: the mail then does not mention a group.
+   */
+  groupName: string | null;
   /** Already formatted for the parent's locale and zone, e.g. "Thursday 20 August 2026". */
   sessionDate: string;
   /** Already formatted, zone named, e.g. "16:30–18:00 EEST" or "16.30–18.00 UTC+3". */
@@ -142,25 +148,44 @@ export interface SessionReportEmailOptions {
    */
   photos?: readonly SessionReportPhoto[];
   /**
-   * Render the copy that goes to the sender and the admins rather than the mail
-   * that goes to a family: the same report, opened by the banner that says so.
-   * Absent means the family mail, which is what every send but one is.
-   */
-  staffCopy?: boolean;
-  /**
-   * Render the copy that goes to the child themselves — the same mail with its
-   * framing sentence addressed to the child rather than to their parent about
-   * them. Only ever set for a child whose own real email is the recipient; a
-   * family mail and a staff copy leave it unset.
-   */
-  gamerCopy?: boolean;
-  /**
    * Every enabled spotlight, newest first, each in this reader's version.
    * Absent or empty is the mail with nothing beneath the closing. The child's
    * copy draws none whatever is passed — see the module comment.
    */
   spotlights?: readonly SessionReportSpotlight[];
 }
+
+/**
+ * The mail, and which of its three copies this is. A family's mail and the
+ * child's copy are about one child, whom the framing sentence names; the staff
+ * copy is about no one child, and names the group in that place instead.
+ */
+export type SessionReportEmailOptions = SessionReportMail &
+  (
+    | {
+        /** The child the report concerns, as the family knows them. */
+        gamerName: string;
+        /** Absent means the family mail, which is what every send but one is. */
+        staffCopy?: false;
+        /**
+         * Render the copy that goes to the child themselves — the same mail
+         * with its framing sentence addressed to the child rather than to their
+         * parent about them. Only ever set for a child whose own real email is
+         * the recipient.
+         */
+        gamerCopy?: boolean;
+      }
+    | {
+        gamerName?: never;
+        /**
+         * Render the copy that goes to the sender and the admins rather than
+         * the mail that goes to a family: the same report, opened by the banner
+         * that says so.
+         */
+        staffCopy: true;
+        gamerCopy?: false;
+      }
+  );
 
 export function sessionReportSubject(
   t: EmailTranslator,
@@ -172,37 +197,31 @@ export function sessionReportSubject(
 export function buildSessionReportEmail(
   t: EmailTranslator,
   locale: string,
-  {
-    gamerName,
-    geduName,
-    productName,
+  options: SessionReportEmailOptions,
+): string {
+  const {
     groupName,
     sessionDate,
     sessionTime,
     reportMarkdown,
     productUrl,
     photos = [],
-    staffCopy = false,
-    gamerCopy = false,
     spotlights = [],
-  }: SessionReportEmailOptions,
-): string {
+  } = options;
+  const staffCopy = options.staffCopy === true;
+  const gamerCopy = options.gamerCopy === true;
   // The banner carries its own leading break, so the family mail's content is
   // byte-for-byte what it was before the variant existed.
   const content = `${staffCopy ? staffCopyBanner(t) : ""}
-    ${paragraph(
-      t(gamerCopy ? "sessionReport.gamerIntro" : "sessionReport.intro", {
-        geduName: styledName(geduName),
-        gamerName: styledName(gamerName),
-        productName: styledProductName(productName),
-      }),
-    )}
+    ${paragraph(sessionReportIntro(t, options))}
     ${factList([
       // The shared block escapes nothing, so a value off a row is escaped here
       // — the directory's usual rule. The labels are not: they are translated
       // copy, which is composed HTML by the block's convention and is what
-      // every other caller hands it.
-      [t("sessionReport.groupLabel"), escapeHtml(groupName)],
+      // every other caller hands it. A group with no label has no row.
+      ...(groupName === null
+        ? []
+        : [[t("sessionReport.groupLabel"), escapeHtml(groupName)] as const]),
       [t("sessionReport.dateLabel"), escapeHtml(sessionDate)],
       [t("sessionReport.timeLabel"), escapeHtml(sessionTime)],
     ])}
@@ -215,6 +234,37 @@ export function buildSessionReportEmail(
     ${gamerCopy ? "" : spotlightsSection(spotlights)}
   `;
   return wrapInLayout({ title: t("sessionReport.title"), content, locale, t });
+}
+
+/**
+ * The framing sentence: whose report it is, and from which session.
+ *
+ * A family's mail names the child, written to the parent about them; the
+ * child's copy is written to the child. The staff copy is a record of what the
+ * group was sent, so it names the group where the others name the child — and
+ * a product's only, unnamed group has no label to name, so that copy names the
+ * product's session alone rather than repeating the product's name in the
+ * group's place.
+ */
+function sessionReportIntro(
+  t: EmailTranslator,
+  options: SessionReportEmailOptions,
+): string {
+  const geduName = styledName(options.geduName);
+  const productName = styledProductName(options.productName);
+  if (options.staffCopy === true) {
+    return options.groupName === null
+      ? t("sessionReport.staffIntroWithoutGroup", { geduName, productName })
+      : t("sessionReport.intro", {
+          geduName,
+          gamerName: styledName(options.groupName),
+          productName,
+        });
+  }
+  return t(
+    options.gamerCopy === true ? "sessionReport.gamerIntro" : "sessionReport.intro",
+    { geduName, gamerName: styledName(options.gamerName), productName },
+  );
 }
 
 /**

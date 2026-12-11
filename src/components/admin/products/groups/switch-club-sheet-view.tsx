@@ -19,6 +19,8 @@ import { isSupportedCurrency } from "@/lib/constants/currency";
 import { countryDisplayName } from "@/components/public/products/region-lock/region-gate";
 import type { EffectiveProductStatus } from "@/lib/products/effective-status";
 import { cn } from "@/lib/cn";
+import type { GroupNaming } from "@/lib/group-label";
+import { useGroupLabel } from "@/hooks/use-group-label";
 import { formatCurrencyFromCents } from "@/lib/money";
 import { formatDate, formatDateOnly } from "@/lib/date-format";
 import type {
@@ -88,7 +90,8 @@ export interface SwitchClubPickerRow extends SwitchClubProductSummary {
 /** One of the target's groups the seat can be placed in. */
 export interface SwitchClubGroupChoice {
   id: string;
-  name: string;
+  /** The group's name and fallback ordinal, labelled here by `groupLabel()`. */
+  naming: GroupNaming;
   /** The group's gedus' first names, joined — empty where it has none. */
   gedus: string;
   memberCount: number;
@@ -338,6 +341,7 @@ export function SwitchClubConfirmStage({
   const tn = useTranslations(
     "admin.products.groupsPanel.switchClub.noSubscription",
   );
+  const labelGroup = useGroupLabel();
   const uiLocale = resolveLocale(useLocale());
   const noSubscription = mode === "no_subscription";
   const refusals = check?.refusals ?? [];
@@ -401,7 +405,7 @@ export function SwitchClubConfirmStage({
                 {groups.map((group) => (
                   <li key={group.id}>
                     <GroupOption
-                      label={group.name}
+                      label={labelGroup(group.naming)}
                       detail={joinFacts([
                         group.gedus,
                         t("group.members", { count: group.memberCount }),
@@ -884,12 +888,18 @@ function GroupOption({
   disabled,
   onSelect,
 }: {
-  label: string;
+  /**
+   * The option's name, or null for the target's only group when it is
+   * unnamed: that row has no name to show, so its facts take the name's line.
+   */
+  label: string | null;
   detail: string | null;
   selected: boolean;
   disabled: boolean;
   onSelect: () => void;
 }) {
+  const primary = label ?? detail;
+  const secondary = label === null ? null : detail;
   return (
     <label
       className={cn(
@@ -907,10 +917,10 @@ function GroupOption({
         onChange={onSelect}
       />
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm font-medium">{label}</span>
-        {detail && (
+        <span className="block truncate text-sm font-medium">{primary}</span>
+        {secondary && (
           <span className="block truncate text-xs text-muted-foreground">
-            {detail}
+            {secondary}
           </span>
         )}
       </span>

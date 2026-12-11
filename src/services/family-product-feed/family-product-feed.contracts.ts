@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { groupFallbackOrdinal } from "@/lib/group-label";
 import { SAVED_PRODUCT_SLOTS } from "@/lib/products/format-product-schedule";
 import { Constants } from "@/types";
 import { holidayBreakRows } from "@/lib/holiday-breaks";
@@ -293,7 +294,9 @@ export const familyProductFeed = z
     group: z
       .object({
         id: z.string(),
-        name: z.string(),
+        /** NULL when the group was never named — `src/lib/group-label.ts`. */
+        name: z.string().nullable(),
+        fallback_ordinal: groupFallbackOrdinal,
         public_note: z.string().nullable(),
       })
       // Likewise: `gedu_note` is a group-level column sitting one key away from

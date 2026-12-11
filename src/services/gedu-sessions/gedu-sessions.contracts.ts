@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { groupFallbackOrdinal } from "@/lib/group-label";
 import { SAVED_PRODUCT_SLOTS } from "@/lib/products/format-product-schedule";
 import { Constants } from "@/types";
 import { MAX_IMAGE_EDGE } from "@/lib/images/image-purposes";
@@ -360,7 +361,8 @@ export const geduGroupFeed = z.object({
   }),
   group: z.object({
     id: z.string(),
-    name: z.string(),
+    name: z.string().nullable(),
+    fallback_ordinal: groupFallbackOrdinal,
     public_note: z.string().nullable(),
     gedu_note: z.string().nullable(),
   }),
@@ -534,7 +536,8 @@ export const traineeGroupFeed = z.object({
   product: geduGroupFeed.shape.product,
   group: z.object({
     id: z.string(),
-    name: z.string(),
+    name: z.string().nullable(),
+    fallback_ordinal: groupFallbackOrdinal,
     public_note: z.string().nullable(),
   }),
   site: z
@@ -597,7 +600,8 @@ export type TraineeGroupFeed = z.infer<typeof traineeGroupFeed>;
 export const geduAssignmentSummary = z.object({
   product_id: z.string(),
   group_id: z.string(),
-  group_name: z.string(),
+  group_name: z.string().nullable(),
+  group_fallback_ordinal: groupFallbackOrdinal,
   /**
    * Which kind of seat this row is. An `assignment` row is one per
    * standing assignment; a `substitution` row is

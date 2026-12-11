@@ -23,6 +23,7 @@ BEGIN
       SELECT jsonb_build_object(
         'id',            pg.id,
         'name',          pg.name,
+        'fallback_ordinal', public.fallback_ordinal(pg),
         'created_at',    pg.created_at,
         -- One pill per CURRENT period: the panel edits who is on the group now,
         -- and an ended period is history it has no control over. The

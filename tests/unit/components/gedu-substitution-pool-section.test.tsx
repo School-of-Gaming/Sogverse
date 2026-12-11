@@ -110,6 +110,7 @@ function request(
     request_id: id,
     group_id: `group-${id}`,
     group_name: `Group ${id}`,
+    group_fallback_ordinal: null,
     session_date: "2026-03-17",
     ...wireSessionWindow(product, "2026-03-17"),
     role: "primary",
@@ -349,6 +350,38 @@ describe("declining", () => {
     for (const button of declineButtons()) {
       expect(isDisabled(button)).toBe(false);
     }
+  });
+});
+
+describe("the group a card names", () => {
+  it("names a named group", () => {
+    renderSection([{ ...request("named", "Minecraft"), group_name: "Dragons" }]);
+    expect(screen.getByText("Dragons")).toBeTruthy();
+  });
+
+  it("labels an unnamed group among several by its letter", () => {
+    renderSection([
+      {
+        ...request("lettered", "Minecraft"),
+        group_name: null,
+        group_fallback_ordinal: 2,
+      },
+    ]);
+    expect(screen.getByText("Group B")).toBeTruthy();
+  });
+
+  it("names no group when the product's only group was never named", () => {
+    const { container } = renderSection([
+      {
+        ...request("only", "Minecraft"),
+        group_name: null,
+        group_fallback_ordinal: null,
+      },
+    ]);
+    // The product names the session alone: no group line, no placeholder.
+    const heading = within(container).getByText("Minecraft").parentElement;
+    expect(heading?.children).toHaveLength(2);
+    expect(within(container).queryByText(/^Group /)).toBeNull();
   });
 });
 

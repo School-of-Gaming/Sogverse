@@ -2,6 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { useGroupLabel } from "@/hooks/use-group-label";
 import type {
   SubstitutionOffer,
   SubstitutionRequest,
@@ -42,9 +43,11 @@ export function ApproveOfferDialog({
   onConfirm: () => Promise<void>;
 }) {
   const t = useTranslations("admin.substitutions");
+  const labelGroup = useGroupLabel();
 
   const name = offer.name;
   const absent = request.requesterName;
+  const group = labelGroup(request.group);
 
   return (
     <ConfirmDialog
@@ -57,7 +60,8 @@ export function ApproveOfferDialog({
         name,
         absent,
         product: request.facts.productName,
-        group: request.groupName,
+        grouped: group === null ? "no" : "yes",
+        group: group ?? "",
         // The card's own words for the session, so the dialog names it exactly
         // as the row the admin pressed named it. The date is the product's
         // calendar date and the clock face is the viewer's, both already

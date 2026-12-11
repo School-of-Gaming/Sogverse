@@ -136,7 +136,7 @@
           "dates": "When it runs. A consumer club may have no end date; every other product has one.",
           "timezone": "The IANA timezone the product’s dates and sessions are scheduled in.",
           "ageRange": "The ages of the children the product admits, inclusive. <code>null</code> exactly when <code>audience.gamers</code> is <code>false</code>: a product only adults attend has no age range.",
-          "groups": "The groups the product is delivered in. Sessions and attendance hang off a group."
+          "groups": "The groups the product is delivered in. Sessions and attendance hang off a group. A group’s <code>name</code> is <code>null</code> when it was never named."
         }
       },
       "families": {

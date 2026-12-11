@@ -838,7 +838,7 @@ describe("get_admin_dashboard", () => {
     it("names a group that has members and no educator now, its ended period aside", () => {
       const product = attention(P_VOLUNTEER);
       expect(product?.groups_without_gedu).toEqual([
-        { id: GROUP_NO_GEDU, name: "Orphaned group" },
+        { id: GROUP_NO_GEDU, name: "Orphaned group", fallback_ordinal: null },
       ]);
       // Somebody is in it, so it is in one array and not the other. The two
       // halves are told apart by membership and nothing else.
@@ -851,7 +851,7 @@ describe("get_admin_dashboard", () => {
       // mistake sets the line's rank on the page instead of hiding the group.
       const product = attention(P_EMPTY_GROUP);
       expect(product?.empty_groups_without_gedu).toEqual([
-        { id: GROUP_EMPTY, name: "Empty group" },
+        { id: GROUP_EMPTY, name: "Empty group", fallback_ordinal: null },
       ]);
       expect(product?.groups_without_gedu).toEqual([]);
     });

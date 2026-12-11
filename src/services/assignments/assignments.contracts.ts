@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { groupFallbackOrdinal } from "@/lib/group-label";
 import { SAVED_PRODUCT_SLOTS } from "@/lib/products/format-product-schedule";
 import { plannedSessionRows } from "@/lib/planned-sessions";
 import {
@@ -132,7 +133,8 @@ export const geduAssignedProduct = z.object({
   groups: z.array(
     z.object({
       id: z.string(),
-      name: z.string(),
+      name: z.string().nullable(),
+      fallback_ordinal: groupFallbackOrdinal,
       created_at: z.string(),
       is_my_group: z.boolean(),
       /**
@@ -240,7 +242,8 @@ export const traineeAssignedProduct = z.object({
     z.discriminatedUnion("is_my_group", [
       z.object({
         id: z.string(),
-        name: z.string(),
+        name: z.string().nullable(),
+        fallback_ordinal: groupFallbackOrdinal,
         created_at: z.string(),
         is_my_group: z.literal(true),
         participant_count: z.number(),
@@ -249,7 +252,8 @@ export const traineeAssignedProduct = z.object({
       }),
       z.object({
         id: z.string(),
-        name: z.string(),
+        name: z.string().nullable(),
+        fallback_ordinal: groupFallbackOrdinal,
         created_at: z.string(),
         is_my_group: z.literal(false),
       }),

@@ -354,7 +354,12 @@ interface ScenarioConfig {
   /** The site, on in-person and hybrid products only. */
   site: SiteFixture | null;
   materialUrl: string | null;
-  groupName: string;
+  /**
+   * The reader's group as the database names it: a name, or null with the
+   * fallback ordinal it would carry — null too when it is the only group.
+   */
+  groupName: string | null;
+  groupFallbackOrdinal: number | null;
   groupNotes: GroupNotesFixture;
   /**
    * Builds the roster's staff-only overlay from the scene's `now`. Every
@@ -369,12 +374,16 @@ interface ScenarioConfig {
   memberFlair: (now: Date) => MemberFlairFixture;
   /**
    * The other groups running on the same product — the reference rail's
-   * peer-cover rows. Both scenarios carry some: the rail's empty state is one
-   * short line, and losing it costs less than losing a scenario to it.
+   * peer-cover rows. Every scenario carries some: the rail's empty state is one
+   * short line, and losing it costs less than losing a scenario to it. A
+   * product's only group, unnamed, is therefore not a scene; the rich seed
+   * shows it.
    */
   peers: readonly {
     id: string;
-    name: string;
+    /** Null on a group never named; its fallback ordinal is then set. */
+    name: string | null;
+    fallbackOrdinal: number | null;
     participantCount: number;
     /** The gedus teaching the peer group — each id renders an identicon. */
     gedus: readonly {
@@ -1277,6 +1286,7 @@ const SCENARIOS: Record<GroupWorkspaceScenario, ScenarioConfig> = {
     site: null,
     materialUrl: "https://drive.sog.gg/minecraft-monday-club/lesson-plans",
     groupName: "Monday A",
+    groupFallbackOrdinal: null,
     groupNotes: {
       publicNote:
         "Monday A is our redstone-heavy group, and we have been going for over a year now. The shared world carries across every session, so anything you build stays there for next week — scroll back through the feed to see what the group has made since it started.",
@@ -1287,16 +1297,30 @@ const SCENARIOS: Record<GroupWorkspaceScenario, ScenarioConfig> = {
     // mean anything, so it is the only scenario with newcomer badges lit.
     memberFlair: clubMemberFlair,
     peers: [
-      { id: "mock-group-b", name: "Monday B", participantCount: 7, gedus: [PETRA] },
+      {
+        id: "mock-group-b",
+        name: "Monday B",
+        fallbackOrdinal: null,
+        participantCount: 7,
+        gedus: [PETRA],
+      },
       {
         id: "mock-group-c",
         name: "Monday C",
+        fallbackOrdinal: null,
         participantCount: 6,
         gedus: [PETRA, JOONAS],
       },
-      // Newly split off and not staffed yet — the peer row's "no Gedus
-      // assigned" line, which is a real state on a growing product.
-      { id: "mock-group-d", name: "Monday D", participantCount: 4, gedus: [] },
+      // Newly split off and neither named nor staffed yet — the fourth group
+      // by creation, so it reads "Group D", and the peer row's "no Gedus
+      // assigned" line, both real states on a growing product.
+      {
+        id: "mock-group-d",
+        name: null,
+        fallbackOrdinal: 4,
+        participantCount: 4,
+        gedus: [],
+      },
     ],
   },
 
@@ -1386,6 +1410,7 @@ const SCENARIOS: Record<GroupWorkspaceScenario, ScenarioConfig> = {
     },
     materialUrl: "https://drive.sog.gg/roblox-builders-camp/day-by-day",
     groupName: "Builders red",
+    groupFallbackOrdinal: null,
     groupNotes: {
       publicNote:
         "Builders red are working towards one shared obstacle course by Friday. Everything each team builds gets snapped into it at the end of the week.",
@@ -1400,12 +1425,14 @@ const SCENARIOS: Record<GroupWorkspaceScenario, ScenarioConfig> = {
       {
         id: "mock-group-blue",
         name: "Builders blue",
+        fallbackOrdinal: null,
         participantCount: 8,
         gedus: [PETRA],
       },
       {
         id: "mock-group-green",
         name: "Builders green",
+        fallbackOrdinal: null,
         participantCount: 7,
         gedus: [JOONAS, MARKUS],
       },
@@ -1456,6 +1483,7 @@ const SCENARIOS: Record<GroupWorkspaceScenario, ScenarioConfig> = {
     site: null,
     materialUrl: "https://drive.sog.gg/roblox-studio-thursday/lesson-plans",
     groupName: "Thursday A",
+    groupFallbackOrdinal: null,
     // The partially-filled notes state: a written family note with the staff
     // ghost below it, inside the padlocked block, so the one-note group is on
     // show somewhere. The empty half is deliberate, not an unfinished fixture.
@@ -1473,6 +1501,7 @@ const SCENARIOS: Record<GroupWorkspaceScenario, ScenarioConfig> = {
       {
         id: "mock-group-thursday-b",
         name: "Thursday B",
+        fallbackOrdinal: null,
         participantCount: 6,
         gedus: [PETRA],
       },
@@ -1506,7 +1535,10 @@ const SCENARIOS: Record<GroupWorkspaceScenario, ScenarioConfig> = {
     deliveryMode: "online",
     site: null,
     materialUrl: null,
-    groupName: "Tuesday A",
+    // Never named, and the first of its product's two groups: the masthead
+    // labels it by its letter, "Group A".
+    groupName: null,
+    groupFallbackOrdinal: 1,
     // The fully-empty notes state: both ghosts showing, which is what a brand-new
     // group's gedu meets — the state the ghost hints exist to teach.
     groupNotes: {
@@ -1522,6 +1554,7 @@ const SCENARIOS: Record<GroupWorkspaceScenario, ScenarioConfig> = {
       {
         id: "mock-group-tuesday-b",
         name: "Tuesday B",
+        fallbackOrdinal: null,
         participantCount: 5,
         gedus: [JOONAS],
       },
@@ -1590,6 +1623,7 @@ const SCENARIOS: Record<GroupWorkspaceScenario, ScenarioConfig> = {
     site: null,
     materialUrl: "https://drive.sog.gg/roblox-programme/autumn",
     groupName: "Autumn A",
+    groupFallbackOrdinal: null,
     groupNotes: {
       publicNote:
         "Autumn A built one obstacle course each over five weeks, and everybody published theirs at the end so the group could play them all.",
@@ -1601,6 +1635,7 @@ const SCENARIOS: Record<GroupWorkspaceScenario, ScenarioConfig> = {
       {
         id: "mock-group-autumn-b",
         name: "Autumn B",
+        fallbackOrdinal: null,
         participantCount: 7,
         gedus: [PETRA],
       },
@@ -1719,6 +1754,7 @@ export function buildGroupWorkspaceFixture(
   const assignedGroup: GeduAssignedProductGroup = {
     id: groupId,
     name: config.groupName,
+    fallback_ordinal: config.groupFallbackOrdinal,
     created_at: startDate,
     is_my_group: true,
     participant_count: SESSION_FEED_ROSTER.length,
@@ -1742,6 +1778,7 @@ export function buildGroupWorkspaceFixture(
   const peerGroups: GeduAssignedProductGroup[] = config.peers.map((peer) => ({
     id: peer.id,
     name: peer.name,
+    fallback_ordinal: peer.fallbackOrdinal,
     created_at: startDate,
     is_my_group: false,
     participant_count: peer.participantCount,

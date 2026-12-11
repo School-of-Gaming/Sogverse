@@ -52,20 +52,20 @@ describe("AssignmentsService.getSeatsForGedu", () => {
         {
           role: "assistant",
           created_at: "2026-02-01T00:00:00+00:00",
-          group: { id: "group-a", name: "Group A" },
+          group: { id: "group-a", name: "Group A", fallback_ordinal: null },
           product: product("prod-a", "Club A"),
         },
         {
           role: "primary",
           created_at: "2026-04-01T00:00:00+00:00",
-          group: { id: "group-c", name: "Group C" },
+          group: { id: "group-c", name: "Group C", fallback_ordinal: null },
           product: product("prod-c", "Club C"),
         },
       ],
       [
         {
           created_at: "2026-03-01T00:00:00+00:00",
-          group: { id: "group-b", name: "Group B" },
+          group: { id: "group-b", name: null, fallback_ordinal: 2 },
           product: product("prod-b", "Club B"),
         },
       ],
@@ -87,6 +87,12 @@ describe("AssignmentsService.getSeatsForGedu", () => {
       urls.find((url) => url.pathname === path)?.searchParams.get("ended_at");
     expect(ended(ASSIGNMENTS_PATH)).toBe("is.null");
     expect(ended(TRAINEES_PATH)).toBeNull();
+    // Both read the group's fallback ordinal beside its name, for its label.
+    for (const url of urls) {
+      expect(url.searchParams.get("select")).toContain(
+        "product_groups!inner(id,name,fallback_ordinal)",
+      );
+    }
 
     expect(seats.map((seat) => [seat.group.id, seat.role])).toEqual([
       ["group-c", "primary"],
@@ -96,7 +102,7 @@ describe("AssignmentsService.getSeatsForGedu", () => {
     expect(seats[1]).toEqual({
       role: "trainee",
       createdAt: "2026-03-01T00:00:00+00:00",
-      group: { id: "group-b", name: "Group B" },
+      group: { id: "group-b", name: null, fallback_ordinal: 2 },
       product: product("prod-b", "Club B"),
     });
   });

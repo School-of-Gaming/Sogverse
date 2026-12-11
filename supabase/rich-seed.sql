@@ -132,6 +132,13 @@
 -- days before the build its first session ran, written up, with Hugo there
 -- and Sanni absent, which is why Sanni could book again (section 17).
 --
+-- TWO GROUPS HAVE NO NAME. The Minecraft Build Club's only group shows no group
+-- name at all, and the Creator Studio Club's first group, beside a named Ryhmä
+-- B, is labelled by its place among the club's groups; the Minecraft Bedrock
+-- Club's one group keeps its name. gedu@example.com teaches all three and
+-- parent@example.com's children sit in each, so the admin, the gedu and the
+-- family see every case (section 18).
+--
 -- TWO CLUBS FOLLOW A HOLIDAY CALENDAR. "Helsinki schools" breaks for a holiday
 -- week that ended a week before the build and for Christmas ahead, and the
 -- Creator Studio Club (gedu@example.com's, with parent@example.com's Otso and
@@ -4955,7 +4962,51 @@ END;
 $$;
 
 -- =============================================================================
--- 18. What landed
+-- 18. Two groups with no name
+-- =============================================================================
+
+-- Through the groups panel's own rename to null. The Minecraft Build Club's
+-- only group, which therefore shows no group name anywhere; and the Creator
+-- Studio Club's Ryhmä A, beside Mikko's named Ryhmä B, which is labelled by
+-- its place among the club's groups instead ("Group A"). gedu@example.com
+-- teaches both, and parent@example.com's Milo and Otso sit in the first, Otso
+-- and Nea in the second. The Minecraft Bedrock Club keeps its one named group
+-- beside them, and the trial keeps the name section 17 gave its group. Done
+-- last, because the sections above find these groups by the names they were
+-- created with.
+BEGIN;
+SELECT set_config('request.jwt.claims',
+  json_build_object('sub', (SELECT id::text FROM public.profiles
+                             WHERE email = 'admin@example.com'),
+                    'role', 'authenticated')::text, true);
+SET LOCAL ROLE authenticated;
+
+DO $$
+DECLARE r record;
+BEGIN
+  FOR r IN SELECT g.product_id, g.id
+             FROM public.product_groups g
+             JOIN public.product_translations t
+               ON t.product_id = g.product_id AND t.locale = 'en'
+            WHERE (t.name, g.name) IN (('Minecraft Build Club', 'Ryhmä A'),
+                                       ('Creator Studio Club', 'Ryhmä A'))
+  LOOP
+    PERFORM public.apply_group_changes(
+      r.product_id,
+      p_renamed_groups => jsonb_build_array(
+        jsonb_build_object('groupId', r.id, 'name', NULL)));
+  END LOOP;
+
+  IF (SELECT count(*) FROM public.product_groups WHERE name IS NULL) <> 2 THEN
+    RAISE EXCEPTION 'rich-seed: expected two unnamed groups';
+  END IF;
+END;
+$$;
+
+COMMIT;
+
+-- =============================================================================
+-- 19. What landed
 -- =============================================================================
 
 DO $$
@@ -4988,7 +5039,7 @@ BEGIN
     (SELECT count(*) FROM public.session_cancellations);
 
   RAISE NOTICE 'rich-seed: coming sessions gedu@example.com covers as the sub';
-  FOR r IN SELECT t.name || ' ' || g.name || ', ' || to_char(sr.session_date, 'Dy DD Mon')
+  FOR r IN SELECT concat_ws(' ', t.name, g.name) || ', ' || to_char(sr.session_date, 'Dy DD Mon')
                   || ' at ' || to_char(s.start_time, 'HH24:MI') AS k,
                   'for ' || ab.email AS n
              FROM public.session_substitution_requests sr
@@ -5007,7 +5058,7 @@ BEGIN
   LOOP RAISE NOTICE '  % : %', r.k, r.n; END LOOP;
 
   RAISE NOTICE 'rich-seed: groups gedu@example.com was taken off, still on their My SOG';
-  FOR r IN SELECT t.name || ' ' || g.name AS k,
+  FOR r IN SELECT concat_ws(' ', t.name, g.name) AS k,
                   'card until the window of ' || to_char(max(d.session_date), 'Dy DD Mon')
                   || ' closes' AS n
              FROM public.gedu_group_assignments a
@@ -5022,7 +5073,7 @@ BEGIN
   LOOP RAISE NOTICE '  % : %', r.k, r.n; END LOOP;
 
   RAISE NOTICE 'rich-seed: requests still open, in gedu@example.com''s pool';
-  FOR r IN SELECT t.name || ' ' || g.name || ', ' || to_char(sr.session_date, 'Dy DD Mon')
+  FOR r IN SELECT concat_ws(' ', t.name, g.name) || ', ' || to_char(sr.session_date, 'Dy DD Mon')
                   || ' at ' || to_char(s.start_time, 'HH24:MI') AS k,
                   'for ' || ab.email AS n
              FROM public.session_substitution_requests sr

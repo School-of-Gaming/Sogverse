@@ -155,7 +155,7 @@ export function buildAdminDashboardData({
 /**
  * One product's card: its name, and every one of its problems as a fact.
  *
- * The wire carries facts (`unassigned_count`, two lists of group names, a
+ * The wire carries facts (`unassigned_count`, two lists of groups, a
  * waitlist pair, two booleans) and this keeps them facts: a `kind` naming the
  * message and the numbers or names that message interpolates. **Nothing here is
  * worded**, because this module is pure — no locale hook, no `t()` — and a count
@@ -168,6 +168,7 @@ function toProductAttention(
   locale: SupportedLocale,
 ): ProductAttention {
   const issues: ProductIssue[] = [];
+  const name = productName(product.translations, locale);
 
   if (product.unassigned_count > 0) {
     issues.push({
@@ -181,7 +182,9 @@ function toProductAttention(
     issues.push({
       id: `${product.id}-group-without-gedu-${group.id}`,
       kind: "group-without-gedu",
-      values: { group: group.name },
+      values: {
+        group: { name: group.name, fallbackOrdinal: group.fallback_ordinal },
+      },
     });
   }
 
@@ -221,7 +224,9 @@ function toProductAttention(
     issues.push({
       id: `${product.id}-empty-group-without-gedu-${group.id}`,
       kind: "empty-group-without-gedu",
-      values: { group: group.name },
+      values: {
+        group: { name: group.name, fallbackOrdinal: group.fallback_ordinal },
+      },
     });
   }
 
@@ -248,7 +253,7 @@ function toProductAttention(
 
   return {
     productId: product.id,
-    name: productName(product.translations, locale),
+    name,
     productType: product.product_type,
     href: ROUTES.admin.product(product.product_type, product.id),
     issues,

@@ -135,7 +135,10 @@ const GROUPS: Omit<GeduInvoicingGroup, "session_starts">[] = [
   {
     id: "preview-group-kivikko",
     product_id: "preview-kivikko",
-    name: "Ryhmä A",
+    // The club's only group, never named: no group cell anywhere.
+    name: null,
+    fallback_ordinal: null,
+    created_at: "2026-01-10T09:00:00+00:00",
     sessions: ["2026-05-04", "2026-05-11", "2026-05-18"],
     cancelled_sessions: [],
   },
@@ -143,6 +146,8 @@ const GROUPS: Omit<GeduInvoicingGroup, "session_starts">[] = [
     id: "preview-group-mantyranta",
     product_id: "preview-mantyranta",
     name: "Ryhmä A",
+    fallback_ordinal: null,
+    created_at: "2026-01-12T09:00:00+00:00",
     sessions: ["2026-05-06", "2026-05-20"],
     cancelled_sessions: ["2026-05-13"],
   },
@@ -150,15 +155,20 @@ const GROUPS: Omit<GeduInvoicingGroup, "session_starts">[] = [
     // The 12th passed with no row: Aino's missed session.
     id: "preview-group-seikkailijat-1",
     product_id: "preview-seikkailijat",
-    name: "Group 1",
+    name: "Builders",
+    fallback_ordinal: null,
+    created_at: "2026-01-14T09:00:00+00:00",
     sessions: ["2026-05-05", "2026-05-19"],
     cancelled_sessions: [],
   },
   {
     // The 26th carries a note written ahead of its date: upcoming, not paid.
+    // Never named, and the second of its club's groups: "Group B".
     id: "preview-group-seikkailijat-2",
     product_id: "preview-seikkailijat",
-    name: "Group 2",
+    name: null,
+    fallback_ordinal: 2,
+    created_at: "2026-01-14T09:05:00+00:00",
     sessions: ["2026-05-05", "2026-05-12", "2026-05-19", "2026-05-26"],
     cancelled_sessions: [],
   },

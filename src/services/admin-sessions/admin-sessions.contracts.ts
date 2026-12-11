@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { groupFallbackOrdinal } from "@/lib/group-label";
 import { SAVED_PRODUCT_SLOTS } from "@/lib/products/format-product-schedule";
 import { Constants } from "@/types";
 import {
@@ -34,7 +35,8 @@ import {
 /** One group on the product: its standing notes, its placements, its history. */
 export const adminSessionGroup = z.object({
   id: z.string(),
-  name: z.string(),
+  name: z.string().nullable(),
+  fallback_ordinal: groupFallbackOrdinal,
   /** Sort key, and the one the groups panel on the same page orders by. */
   created_at: z.string(),
   public_note: z.string().nullable(),

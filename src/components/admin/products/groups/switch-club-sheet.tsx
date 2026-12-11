@@ -556,7 +556,7 @@ function SwitchClubConfirm({
     (): SwitchClubGroupChoice[] =>
       (targetGroups.data?.groups ?? []).map((group) => ({
         id: group.id,
-        name: group.name,
+        naming: { name: group.name, fallbackOrdinal: group.fallback_ordinal },
         gedus: group.gedus.map((g) => g.first_name).join(", "),
         memberCount: group.members.length,
       })),

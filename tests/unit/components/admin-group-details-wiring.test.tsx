@@ -381,6 +381,7 @@ function adminSessions(): AdminProductSessions {
       {
         id: IDS.group,
         name: "Monday A",
+        fallback_ordinal: null,
         created_at: "2025-09-01T00:00:00.000Z",
         public_note: null,
         gedu_note: null,
@@ -396,6 +397,7 @@ function adminSessions(): AdminProductSessions {
       {
         id: IDS.peerGroup,
         name: "Monday B",
+        fallback_ordinal: null,
         created_at: "2025-09-02T00:00:00.000Z",
         public_note: null,
         gedu_note: null,
@@ -434,6 +436,7 @@ function groupFeed(productType: ProductType): GeduGroupFeed {
     group: {
       id: IDS.group,
       name: "Monday A",
+      fallback_ordinal: null,
       public_note: null,
       gedu_note: null,
     },
@@ -529,6 +532,7 @@ function groupsSnapshot(): ProductGroupsSnapshot {
       {
         id: IDS.group,
         name: "Monday A",
+        fallback_ordinal: null,
         created_at: "2025-09-01T00:00:00.000Z",
         gedus: [],
         trainees: [],

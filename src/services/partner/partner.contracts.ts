@@ -364,7 +364,8 @@ const partnerProduct = z.object({
   age_range: z
     .object({ min: z.number().int(), max: z.number().int() })
     .nullable(),
-  groups: z.array(z.object({ id: uuid, name: z.string() })),
+  /** A group's `name` is null when it was never named. */
+  groups: z.array(z.object({ id: uuid, name: z.string().nullable() })),
   created_at: isoTimestampUtc,
 });
 

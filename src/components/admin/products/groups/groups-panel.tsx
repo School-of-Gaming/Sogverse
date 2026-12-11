@@ -42,6 +42,7 @@ import type {
   ProductType,
 } from "@/types";
 import { ROUTES } from "@/lib/constants/routes";
+import { useGroupLabel } from "@/hooks/use-group-label";
 import type { SessionRequirements } from "@/lib/products/session-requirements";
 
 interface GroupsPanelProps {
@@ -157,6 +158,7 @@ export function GroupsPanel({
   opensTime,
 }: GroupsPanelProps) {
   const t = useTranslations("admin.products.groupsPanel");
+  const labelGroup = useGroupLabel();
   const timeZone = useTimezone();
   const { data: snapshot, isLoading } = useProductGroups(productId);
   const pending = useGroupPending(productId);
@@ -183,16 +185,33 @@ export function GroupsPanel({
     productId,
     snapshot,
     requirements,
-    pickerCopy: (seat, group) =>
-      seat === "trainee"
+    pickerCopy: (seat, group) => {
+      // The picker's title names the group it fills, or — on a product's only
+      // group, unnamed — just says what it adds, since there is no other group
+      // it could mean.
+      const label =
+        group === undefined
+          ? null
+          : labelGroup({
+              name: group.name,
+              fallbackOrdinal: group.fallback_ordinal,
+            });
+      return seat === "trainee"
         ? {
-            title: t("picker.addTraineeTitle", { name: group?.name ?? "" }),
+            title:
+              label === null
+                ? t("trainee.add")
+                : t("picker.addTraineeTitle", { name: label }),
             description: t("picker.addTraineeDescription"),
           }
         : {
-            title: t("picker.addTitle", { name: group?.name ?? "" }),
+            title:
+              label === null
+                ? t("group.addGedu")
+                : t("picker.addTitle", { name: label }),
             description: t("picker.addDescription"),
-          },
+          };
+    },
   });
 
   const [participantPickerOpen, setParticipantPickerOpen] = useState(false);
@@ -255,7 +274,7 @@ export function GroupsPanel({
       removeWaitlistEntry.mutate({ waitlistEntryId }),
     onRenameGroup: (groupId, name) => rename.mutate({ groupId, name }),
     onDeleteGroup: (groupId) => deleteGroup.mutate({ groupId }),
-    onCreateGroup: (name) => createGroup.mutate({ name }),
+    onCreateGroup: () => createGroup.mutate(),
     onRequestAddParticipant: () => setParticipantPickerOpen(true),
     // `mutateAsync`, unlike every intent above it: the row's Invite button has
     // to know whether the offer went out, because a failed one leaves the row

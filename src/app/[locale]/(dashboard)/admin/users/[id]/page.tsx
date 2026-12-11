@@ -25,6 +25,7 @@ import { GamerPersonalDetails } from "@/components/admin/gamer-personal-details"
 import { GamerUsernameLine, UserEmailLine } from "@/components/admin/user-email-line";
 import { hasRealEmail } from "@/lib/gamer-sign-in";
 import { cn } from "@/lib/cn";
+import { groupLabel, type GroupNaming } from "@/lib/group-label";
 import { formatDate } from "@/lib/date-format";
 import { createClient, getUserWithProfile } from "@/lib/supabase/server";
 import { getServerTimezone } from "@/lib/timezone.server";
@@ -167,32 +168,35 @@ function AssignedProductRow({
  * in a cohort yet, so the admin needs to assign one. That row gets a warning
  * treatment to flag the action. A waitlist entry has no group by design, and
  * an ended enrollment that was never placed has nothing left to place, so
- * those stay neutral.
+ * those stay neutral. A placed one shows its group's label, and no line at all
+ * when the group is its product's only one and unnamed.
  */
 function PlaceGroupLine({
-  groupName,
+  placed,
+  groupLabel,
   state,
   unassignedLabel,
   needsGroupLabel,
 }: {
-  groupName: string | null;
+  /** Whether the place has a group — named or not. */
+  placed: boolean;
+  groupLabel: string | null;
   state: AdminPlaceState;
   unassignedLabel: string;
   needsGroupLabel: string;
 }) {
-  if (state === "seated" && groupName === null) {
-    return (
+  if (!placed) {
+    return state === "seated" ? (
       <p className="flex items-center gap-1 truncate text-xs font-medium text-warning">
         <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
         {needsGroupLabel}
       </p>
+    ) : (
+      <p className="truncate text-xs text-muted-foreground">{unassignedLabel}</p>
     );
   }
-  return (
-    <p className="truncate text-xs text-muted-foreground">
-      {groupName ?? unassignedLabel}
-    </p>
-  );
+  if (groupLabel === null) return null;
+  return <p className="truncate text-xs text-muted-foreground">{groupLabel}</p>;
 }
 
 export default async function AdminUserDetailPage({
@@ -385,6 +389,11 @@ export default async function AdminUserDetailPage({
     ended: t("participationStatus.ended"),
   };
 
+  // A group's label on this page: its name, its letter among several, or
+  // nothing for a product's only group, unnamed.
+  const labelOf = (group: GroupNaming) =>
+    groupLabel(group, (letter) => c("groupFallbackName", { letter }));
+
   const renderAssignedProducts = (rows: AdminGamerPlace[]) =>
     rows.map((row) => {
       const product = row.product;
@@ -399,7 +408,8 @@ export default async function AdminUserDetailPage({
           name={name}
           detail={
             <PlaceGroupLine
-              groupName={row.groupName}
+              placed={row.group !== null}
+              groupLabel={row.group === null ? null : labelOf(row.group)}
               state={row.state}
               unassignedLabel={t("unassignedGroup")}
               needsGroupLabel={t("needsGroup")}
@@ -420,6 +430,10 @@ export default async function AdminUserDetailPage({
         product.product_translations,
         uiLocale,
       ).name.trim();
+      const label = labelOf({
+        name: row.group.name,
+        fallbackOrdinal: row.group.fallback_ordinal,
+      });
       return (
         <AssignedProductRow
           key={row.group.id}
@@ -430,9 +444,9 @@ export default async function AdminUserDetailPage({
           )}
           name={name}
           detail={
-            <p className="truncate text-xs text-muted-foreground">
-              {row.group.name}
-            </p>
+            label === null ? null : (
+              <p className="truncate text-xs text-muted-foreground">{label}</p>
+            )
           }
           badgeLabel={
             row.role === "trainee" ? tGroups("trainee.role") : tRole(row.role)

@@ -136,7 +136,7 @@
           "dates": "Quand il se déroule. Un club grand public peut n’avoir aucune date de fin ; tous les autres produits en ont une.",
           "timezone": "Le fuseau horaire IANA dans lequel les dates et les sessions du produit sont programmées.",
           "ageRange": "Les âges des enfants admis par le produit, bornes comprises. Vaut <code>null</code> exactement lorsque <code>audience.gamers</code> vaut <code>false</code> : un produit suivi uniquement par des adultes n’a pas de tranche d’âge.",
-          "groups": "Les groupes dans lesquels le produit est dispensé. Les sessions et la présence se rattachent à un groupe."
+          "groups": "Les groupes dans lesquels le produit est dispensé. Les sessions et la présence se rattachent à un groupe. Le <code>name</code> d’un groupe vaut <code>null</code> lorsque le groupe n’a jamais été nommé."
         }
       },
       "families": {

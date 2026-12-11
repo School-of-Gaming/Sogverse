@@ -11,6 +11,7 @@ import { MissingRequirementsWarning } from "@/components/admin/missing-requireme
 import {
   seatSubstituteFailureKey,
 } from "@/services/session-substitution/session-substitution.refusals";
+import { useGroupLabel } from "@/hooks/use-group-label";
 import type { MissingRequirement } from "@/lib/products/session-requirements";
 import type {
   SeatSubstituteDraft,
@@ -182,9 +183,11 @@ function SeatSubstituteDialog({
   onConfirm: () => Promise<void>;
 }) {
   const t = useTranslations("admin.substitutions");
+  const labelGroup = useGroupLabel();
 
   const name = [sub.firstName, sub.lastName].filter(Boolean).join(" ");
   const absent = request.requesterName;
+  const group = labelGroup(request.group);
 
   return (
     <ConfirmDialog
@@ -197,7 +200,8 @@ function SeatSubstituteDialog({
         name,
         absent,
         product: request.facts.productName,
-        group: request.groupName,
+        grouped: group === null ? "no" : "yes",
+        group: group ?? "",
         // The card's own words for the session, as the approve dialog does.
         when:
           request.sessionTime === null

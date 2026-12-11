@@ -10,6 +10,8 @@ import {
 import type { SessionReportPhoto } from "@/lib/email-templates/session-photos";
 import { sessionImageUrl } from "@/lib/images/session-image-url";
 import { getEmailTranslator } from "@/lib/email-templates/translator";
+import { groupLabel, type GroupNaming } from "@/lib/group-label";
+import { getGroupFallbackFormatter } from "@/lib/group-label.server";
 import { SENDER_EMAIL, SENDER_NAME, SUPPORT_EMAIL } from "@/lib/constants/brand";
 import { ROUTES } from "@/lib/constants/routes";
 import { resolveLocale, type SupportedLocale } from "@/lib/constants/locales";
@@ -63,7 +65,12 @@ interface SessionFacts {
   startsAt: string;
   endsAt: string;
   reportMarkdown: string;
-  groupName: string;
+  /**
+   * Resolved to a label per reader, in their locale (`src/lib/group-label.ts`):
+   * its name, its letter among several, or `null` for a product's only,
+   * unnamed group — which the mail then does not mention.
+   */
+  group: GroupNaming;
   /**
    * Whoever pressed the button, by first name — the gedu who taught the
    * session, or the admin who sent on their behalf. It is the *sender*, not the
@@ -327,7 +334,7 @@ export const POST = defineRoute({
       const { data: group, error: groupError } = await adminClient
         .from("product_groups")
         .select(
-          "name, product:products!inner(id, product_type, timezone, product_translations(locale, name))",
+          "name, fallback_ordinal, product:products!inner(id, product_type, timezone, product_translations(locale, name))",
         )
         .eq("id", claim.group_id)
         .single();
@@ -492,7 +499,7 @@ export const POST = defineRoute({
         startsAt: claim.starts_at,
         endsAt: claim.ends_at,
         reportMarkdown: claim.report,
-        groupName: group.name,
+        group: { name: group.name, fallbackOrdinal: group.fallback_ordinal },
         geduName: profile.first_name,
         productId: group.product.id,
         productType: group.product.product_type,
@@ -729,7 +736,11 @@ async function sendFamilyMail(
   { enrollmentId, gamerName, recipient }: SeatMail,
   facts: SessionFacts,
 ): Promise<void> {
-  const t = await getEmailTranslator(recipient.locale);
+  const [t, formatGroupFallback] = await Promise.all([
+    getEmailTranslator(recipient.locale),
+    getGroupFallbackFormatter(recipient.locale),
+  ]);
+  const groupName = groupLabel(facts.group, formatGroupFallback);
   const productName = resolveRequiredTranslation(
     facts.productTranslations,
     recipient.locale,
@@ -740,7 +751,7 @@ async function sendFamilyMail(
     gamerName,
     geduName: facts.geduName,
     productName,
-    groupName: facts.groupName,
+    groupName,
     sessionDate: formatDate(facts.startsAt, recipient.locale, {
       dateStyle: "full",
       timeZone: facts.productTimezone,
@@ -785,9 +796,10 @@ async function sendFamilyMail(
 }
 
 /**
- * The same template once more, for the people who sent it. The group's name
+ * The same template once more, for the people who sent it. The group's label
  * takes the child's slot in the intro ("here's Marianne's report from
- * Kettukallio"), and the link is whichever product surface the sender can open
+ * Kettukallio"), and a group with none leaves the intro naming only the
+ * product's session. The link is whichever product surface the sender can open
  * — the gedu workspace for an educator (keyed by product; the page resolves
  * their own group), the admin product page for an admin. The caller decides
  * that, because the caller is what knows who sent it.
@@ -815,14 +827,19 @@ async function sendStaffCopy({
   /** Path (not URL) to the sender's own view of this product. */
   workspacePath: string;
 }): Promise<void> {
-  const t = await getEmailTranslator(senderLocale);
+  const [t, formatGroupFallback] = await Promise.all([
+    getEmailTranslator(senderLocale),
+    getGroupFallbackFormatter(senderLocale),
+  ]);
+  const groupName = groupLabel(facts.group, formatGroupFallback);
   const productName = resolveRequiredTranslation(facts.productTranslations, senderLocale).name;
 
+  // No child's name: the copy is about the group, and the builder names it
+  // where a family's mail names the child.
   const params = {
-    gamerName: facts.groupName,
     geduName: facts.geduName,
     productName,
-    groupName: facts.groupName,
+    groupName,
     sessionDate: formatDate(facts.startsAt, senderLocale, {
       dateStyle: "full",
       timeZone: facts.productTimezone,
@@ -840,7 +857,7 @@ async function sendStaffCopy({
     // The sender's version of the same spotlights the families were sent.
     spotlights: spotlightsFor(facts.spotlights, senderLocale),
     productUrl: `${facts.origin}${workspacePath}`,
-    staffCopy: true,
+    staffCopy: true as const,
   };
 
   await sendTransactionalEmail({

@@ -86,7 +86,7 @@ describe("EnrollmentsService.getPlacesForGamers", () => {
                 {
                   started_at: "2026-01-01T00:00:00Z",
                   ended_at: "2026-02-01T00:00:00Z",
-                  group: { name: "Old group" },
+                  group: { name: "Old group", fallback_ordinal: null },
                 },
               ],
             },
@@ -98,7 +98,7 @@ describe("EnrollmentsService.getPlacesForGamers", () => {
                 {
                   started_at: "2026-03-01T00:00:00Z",
                   ended_at: null,
-                  group: { name: "Group A" },
+                  group: { name: "Group A", fallback_ordinal: null },
                 },
               ],
             },
@@ -134,10 +134,69 @@ describe("EnrollmentsService.getPlacesForGamers", () => {
     for (const url of urls) {
       expect(url.searchParams.get("participant_id")).toBe("in.(g1,g2)");
     }
-    expect(result.map(({ id, state, groupName }) => ({ id, state, groupName }))).toEqual([
-      { id: "wl-1", state: "waitlisted", groupName: null },
-      { id: "enr-1", state: "seated", groupName: "Group A" },
-      { id: "enr-2", state: "ended", groupName: null },
+    expect(result.map(({ id, state, group }) => ({ id, state, group }))).toEqual([
+      { id: "wl-1", state: "waitlisted", group: null },
+      {
+        id: "enr-1",
+        state: "seated",
+        group: { name: "Group A", fallbackOrdinal: null },
+      },
+      { id: "enr-2", state: "ended", group: null },
+    ]);
+  });
+
+  it("carries an unnamed group's placement as a group, never as no placement", async () => {
+    // A seated place in a product's only group, unnamed, has a null name — and
+    // is placed all the same, so it must not read as waiting for a group.
+    mockBackend(
+      [
+        {
+          id: "enr-1",
+          participant_id: "g1",
+          product: PRODUCT_CHROME,
+          seats: [
+            {
+              started_at: "2026-03-01T00:00:00Z",
+              ended_at: null,
+              is_held: true,
+              seat_placements: [
+                {
+                  started_at: "2026-03-01T00:00:00Z",
+                  ended_at: null,
+                  group: { name: null, fallback_ordinal: null },
+                },
+              ],
+            },
+          ],
+        },
+        {
+          id: "enr-2",
+          participant_id: "g1",
+          product: { ...PRODUCT_CHROME, id: "prod-2" },
+          seats: [
+            {
+              started_at: "2026-02-01T00:00:00Z",
+              ended_at: null,
+              is_held: true,
+              seat_placements: [
+                {
+                  started_at: "2026-02-01T00:00:00Z",
+                  ended_at: null,
+                  group: { name: null, fallback_ordinal: 2 },
+                },
+              ],
+            },
+          ],
+        },
+      ],
+      [],
+    );
+
+    const result = await service.getPlacesForGamers(["g1"]);
+
+    expect(result.map(({ id, group }) => ({ id, group }))).toEqual([
+      { id: "enr-1", group: { name: null, fallbackOrdinal: null } },
+      { id: "enr-2", group: { name: null, fallbackOrdinal: 2 } },
     ]);
   });
 

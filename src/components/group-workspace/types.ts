@@ -75,7 +75,8 @@ export type WorkspaceGroup = Omit<GeduAssignedProductGroup, "roster"> & {
  */
 export interface NamedOnlyGroup {
   id: string;
-  name: string;
+  name: string | null;
+  fallback_ordinal: number | null;
   created_at: string;
   is_my_group: false;
 }

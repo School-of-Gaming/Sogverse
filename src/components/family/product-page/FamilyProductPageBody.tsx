@@ -24,6 +24,8 @@ import {
 import { sellsSeatsBySession } from "@/lib/products/seat-shape";
 import { cn } from "@/lib/cn";
 import { formatDate } from "@/lib/date-format";
+import type { GroupNaming } from "@/lib/group-label";
+import { useGroupLabel } from "@/hooks/use-group-label";
 import type { PlannedSession } from "@/lib/planned-sessions";
 import { computeVoiceState, markCancelled } from "@/lib/voice-window";
 import { useNow, useTimezone } from "@/providers";
@@ -101,7 +103,7 @@ import type { ProductVoiceRoom } from "@/lib/products/voice-room";
  * attendance marks, the "for Alex" attribution and the billing notices, with the
  * empty states in their own voice; the parent's own copy is the parent's copy
  * with the attribution and two of the notices moved into the second person. The
- * group name is on all of them, under the product name that is the page's
+ * group's label, when it has one, is on all of them, under the product name that is the page's
  * primary identity either way. That is a handful of small conditionals against
  * three near-identical forks, and the fork is how they drift.
  */
@@ -152,10 +154,10 @@ export interface FamilyProductPageBodyProps {
   participant: { id: string; firstName: string };
   /**
    * The group they are in — a secondary identity line on both copies of the
-   * page. A default name ("Group A") is expected and fine: it is still the
-   * word a gedu will use on the phone.
+   * page, drawn only when the group has a label: a product's only, unnamed
+   * group has none.
    */
-  groupName: string;
+  group: GroupNaming;
   /**
    * Whether the subscription behind this enrollment is failing (`past_due`).
    *
@@ -291,7 +293,7 @@ export function FamilyProductPageBody({
   plannedSessions,
   deliveryMode,
   participant,
-  groupName,
+  group,
   paymentProblem = false,
   cancellation = null,
   gedus,
@@ -307,6 +309,7 @@ export function FamilyProductPageBody({
   const t = useTranslations("familyProduct");
   const p = useTranslations("productType");
   const g = useTranslations("common");
+  const labelGroup = useGroupLabel();
   const locale = useLocale();
   const timeZone = useTimezone();
   const now = useNow();
@@ -371,6 +374,7 @@ export function FamilyProductPageBody({
   // locked button: locked promises an unlock that will never happen.
   const showJoin = hasVoiceRoom(deliveryMode) && voiceState.hasUpcomingSession;
 
+  const shownGroupLabel = labelGroup(group);
   const groupNote = nonEmpty(groupPublicNote);
   const siteNote = nonEmpty(site?.publicNote ?? null);
 
@@ -406,13 +410,12 @@ export function FamilyProductPageBody({
             stranger who happens to share their name.
             A gamer is on their own page and has only ever one, so there is
             nothing to disambiguate and the line is dropped entirely.
-            **Both then name the group.** It is the other identity this page
-            has, it is what a gedu says on the phone ("Aino is in Builders A"),
-            and a default like "Group A" is an acceptable answer — a line that
-            says little is not the same as a line that misleads, and a parent
-            who has never seen the name is exactly who needs to. It sits under
-            the child rather than beside her: two facts on one line would have
-            made an avatar, a name and a group read as one long sentence. */}
+            **Both then name the group, when it has a label.** It is the other
+            identity this page has, and it is what a gedu says on the phone
+            ("Aino is in Builders A"). A product's only group, never named, has
+            nothing to tell apart and gets no line. It sits under the child
+            rather than beside her: two facts on one line would have made an
+            avatar, a name and a group read as one long sentence. */}
         {isParent && (
           <p className="mt-2 flex items-center gap-2 text-sm text-muted-foreground">
             <Avatar className="h-6 w-6">
@@ -425,14 +428,16 @@ export function FamilyProductPageBody({
             </span>
           </p>
         )}
-        <p
-          className={cn(
-            "text-sm font-medium text-muted-foreground",
-            isParent ? "mt-1" : "mt-2",
-          )}
-        >
-          {groupName}
-        </p>
+        {shownGroupLabel !== null && (
+          <p
+            className={cn(
+              "text-sm font-medium text-muted-foreground",
+              isParent ? "mt-1" : "mt-2",
+            )}
+          >
+            {shownGroupLabel}
+          </p>
+        )}
 
         {/* Icon plus a screen-reader label rather than a visible one: on a
             360px viewport a "When" label above two schedule lines costs a line
