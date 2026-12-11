@@ -4,7 +4,7 @@ import { z } from "zod";
 /*
  * **Klaviyo's API, the one client.** A landing page's email sign-up writes a
  * profile and a list subscription; the parent sync (`src/lib/klaviyo-sync/`)
- * keeps every parent's profile, list memberships and events up to date and
+ * keeps every parent's profile, list memberships, events and SV Seat records up to date and
  * deletes the profile of a parent who is gone; a parent's own settings read and
  * change their email marketing standing.
  *
@@ -12,7 +12,8 @@ import { z } from "zod";
  * write that names a person by address or external id to whichever profile it
  * finds, creating one when it finds none, so two such writes racing each other
  * make two profiles for one person. Every function here that writes about a
- * person Sogverse knows takes a `KlaviyoProfileId`, and only a few things can
+ * person Sogverse knows takes a `KlaviyoProfileId` — or, for a custom object
+ * record, a document the caller relates to a profile by one — and only a few things can
  * produce one: the parent sync's binder, which is the only code that may create
  * a parent's profile, the binding Sogverse stores for each parent, and the
  * landing page's own profile write. The functions that name a person by
@@ -23,7 +24,9 @@ import { z } from "zod";
  * retried.
  *
  * The private key's scopes, all of them needed: Profiles read and write,
- * Lists write, Subscriptions write, Events write, Data Privacy write.
+ * Lists write, Subscriptions write, Events write, Data Privacy write, Custom
+ * Objects read and write (the SV Seat setup script reads the object type with
+ * the same key).
  */
 
 const KLAVIYO_API_BASE = "https://a.klaviyo.com/api";
@@ -441,6 +444,66 @@ export async function createKlaviyoProfileEvent(
         unique_id: event.uniqueId,
         metric: { data: { type: "metric", attributes: { name: event.metric } } },
         profile: { data: { type: "profile", id: profileId } },
+      },
+    },
+  });
+}
+
+/**
+ * Write one custom object record through the data source it is ingested from
+ * (204, no body), creating it or replacing the one with the same id. The
+ * document is flat, and the data source's mapping reads the record's id, its
+ * properties and the profile it relates to out of it; that profile is named by
+ * its Klaviyo id, never an address or an external id, since a relationship by
+ * those creates a profile when it finds none.
+ *
+ * Klaviyo validates the record after answering, so a record its mapping cannot
+ * read fails only in the object type's ingestion log. The single-record
+ * endpoint on purpose: the bulk one refused valid JSON as unparseable.
+ */
+export async function createKlaviyoObjectRecord(
+  dataSourceId: string,
+  document: Readonly<Record<string, KlaviyoPropertyValue>>,
+): Promise<void> {
+  await klaviyoCall("POST", "/data-source-record-create-jobs", {
+    data: {
+      type: "data-source-record-create-job",
+      attributes: {
+        "data-source-record": {
+          data: { type: "data-source-record", attributes: { record: document } },
+        },
+      },
+      relationships: { "data-source": { data: { type: "data-source", id: dataSourceId } } },
+    },
+  });
+}
+
+/** The most object records one bulk delete job takes. */
+export const KLAVIYO_OBJECT_RECORD_DELETE_LIMIT = 500;
+
+/**
+ * Delete custom object records of one object type by their own ids, as one
+ * bulk delete job (202). Klaviyo names an object record
+ * `<object type id>:::<record id>`. Deleting a record it no longer holds is
+ * not refused, so a retry repeats harmlessly. At most
+ * `KLAVIYO_OBJECT_RECORD_DELETE_LIMIT` ids per call.
+ */
+export async function deleteKlaviyoObjectRecords(
+  objectTypeId: string,
+  recordIds: readonly string[],
+): Promise<void> {
+  if (recordIds.length > KLAVIYO_OBJECT_RECORD_DELETE_LIMIT) {
+    throw new Error(
+      `A Klaviyo object record delete takes at most ${KLAVIYO_OBJECT_RECORD_DELETE_LIMIT} ids`,
+    );
+  }
+  await klaviyoCall("POST", "/object-record-bulk-delete-jobs", {
+    data: {
+      type: "object-record-bulk-delete-job",
+      relationships: {
+        "object-records": {
+          data: recordIds.map((id) => ({ type: "object-record", id: `${objectTypeId}:::${id}` })),
+        },
       },
     },
   });

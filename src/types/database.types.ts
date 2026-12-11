@@ -1983,6 +1983,33 @@ export type Database = {
         }
         Relationships: []
       }
+      klaviyo_seat_records: {
+        Row: {
+          customer_id: string
+          deleted_at: string | null
+          document_hash: string
+          participant_id: string
+          seat_id: string
+          sent_at: string
+        }
+        Insert: {
+          customer_id: string
+          deleted_at?: string | null
+          document_hash: string
+          participant_id: string
+          seat_id: string
+          sent_at: string
+        }
+        Update: {
+          customer_id?: string
+          deleted_at?: string | null
+          document_hash?: string
+          participant_id?: string
+          seat_id?: string
+          sent_at?: string
+        }
+        Relationships: []
+      }
       landing_page_publication_translations: {
         Row: {
           locale: string

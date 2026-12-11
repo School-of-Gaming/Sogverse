@@ -627,6 +627,9 @@ export type KlaviyoEventKind = Database["public"]["Enums"]["klaviyo_event_kind"]
 // Which Klaviyo profile is each parent's, service role only and written through
 // its bind and unbind RPCs.
 export type KlaviyoProfileLinkRow = Database["public"]["Tables"]["klaviyo_profile_links"]["Row"];
+// The SV Seat records the sync has written to Klaviyo, service role only: the
+// hash of each record's last content, and the inventory an erasure works from.
+export type KlaviyoSeatRecordRow = Database["public"]["Tables"]["klaviyo_seat_records"]["Row"];
 
 // ---------------------------------------------------------------------------
 // products — session records (the gedu session feed)

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach } from "vitest";
 import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/database.types";
@@ -46,16 +46,27 @@ import {
  * the outbox rows it is about before it acts, and claims only the parents it
  * names.
  *
- * Products 930-933 (see the product-helpers allocation registry): CLUB, a club
- * starting tomorrow, ENDED, one that ended long ago,
- * FREE, a free club, and MUNI, a municipality club on an external contract.
+ * Products 930-933 and 935 (see the product-helpers allocation registry):
+ * CLUB, a club starting tomorrow, ENDED, one that ended long ago,
+ * FREE, a free club, MUNI, a municipality club on an external contract, and
+ * PLANNED, a Helsinki club meeting on Mondays since 2026-01-05, whose seat
+ * records' first session is known to the minute. 936 and 939 are PLANNED's
+ * groups, and 937 and 938 are CLUB's groups for the placement cases.
  */
 
 const CLUB = "00000000-0000-0000-0000-000000000930";
 const ENDED = "00000000-0000-0000-0000-000000000931";
 const FREE = "00000000-0000-0000-0000-000000000932";
 const MUNI = "00000000-0000-0000-0000-000000000933";
-const PRODUCTS = [CLUB, ENDED, FREE, MUNI];
+const PLANNED = "00000000-0000-0000-0000-000000000935";
+const PRODUCTS = [CLUB, ENDED, FREE, MUNI, PLANNED];
+const PLANNED_GROUP = "00000000-0000-0000-0000-000000000936";
+const PLANNED_OTHER_GROUP = "00000000-0000-0000-0000-000000000939";
+const CLUB_GROUP = "00000000-0000-0000-0000-000000000937";
+const CLUB_OTHER_GROUP = "00000000-0000-0000-0000-000000000938";
+
+/** Names the file's holiday calendar, so a run can find and remove its own. */
+const CALENDAR_PREFIX = "Klaviyo-sync test";
 
 const FORBIDDEN = "42501";
 const CHECK_VIOLATION = "23514";
@@ -63,13 +74,30 @@ const CHECK_VIOLATION = "23514";
 /** A past instant that is only data: nothing judges it against the clock. */
 const SOME_PAST = "2020-01-01T00:00:00Z";
 
+/** Who holds the seeded gamer's seat or place in line, as every event about it says. */
+const GAMER_HOLDER = {
+  seat_holder: "gamer",
+  gamer_first_name: SEED.GAMER_FIRST_NAME,
+  gamer_birth_year: SEED.GAMER_BIRTH.birth_year,
+  gamer_gender: "boy",
+};
+
+/** Who holds a parent's own seat or place in line: nothing of a gamer. */
+const PARENT_HOLDER = {
+  seat_holder: "parent",
+  gamer_first_name: null,
+  gamer_birth_year: null,
+  gamer_gender: null,
+};
+
 /**
  * What every enrolled event of the seeded gamer's seat says about who holds it,
  * with no booking tag, on a product that is not a trial and so has no booked
- * session start.
+ * session start. The seat's own id, seat_id, is added where the case knows it.
  */
 const GAMER_SEAT_UNTAGGED = {
   seat_holder: "gamer",
+  gamer_first_name: SEED.GAMER_FIRST_NAME,
   gamer_birth_year: SEED.GAMER_BIRTH.birth_year,
   gamer_gender: "boy",
   utm_source: null,
@@ -81,8 +109,13 @@ const GAMER_SEAT_UNTAGGED = {
   session_starts_at: null,
 };
 
-/** What a waitlisted event with no booking tag and no answer says, and all it says. */
+/**
+ * What a waitlisted event of the seeded gamer with no booking tag and no answer
+ * says, and all it says: a place in line holds no seat.
+ */
 const WAITLISTED_UNTAGGED = {
+  ...GAMER_HOLDER,
+  seat_id: null,
   utm_source: null,
   utm_medium: null,
   utm_campaign: null,
@@ -120,6 +153,8 @@ describe("the Klaviyo sync", () => {
   let admin: SupabaseClient<Database>;
   let anon: SupabaseClient<Database>;
   let customer: SupabaseClient<Database>;
+  let staff: SupabaseClient<Database>;
+  let calendarId = "";
   const paymentIds: string[] = [];
 
   async function profileRow(customerId: string): Promise<ProfileOutbox | null> {
@@ -203,6 +238,26 @@ describe("the Klaviyo sync", () => {
     return seatId;
   }
 
+  /** Ends the seat's open placement at `at` and places it in `groupId` from then: a regroup. */
+  async function regroup(seatId: string, groupId: string, at: string) {
+    const ended = await admin
+      .from("seat_placements")
+      .update({ ended_at: at, end_cause: "regrouped" })
+      .eq("seat_id", seatId)
+      .is("ended_at", null)
+      .select("product_id")
+      .single();
+    expect(ended.error).toBeNull();
+    const started = await admin.from("seat_placements").insert({
+      seat_id: seatId,
+      group_id: groupId,
+      product_id: ended.data?.product_id ?? "",
+      started_at: at,
+      start_cause: "regrouped",
+    });
+    expect(started.error).toBeNull();
+  }
+
   /** The seeded gamer's place in a product's waitlist; answers the entry's id. */
   async function waitlist(productId: string): Promise<string> {
     return waitlistEntryFixture(admin, {
@@ -223,6 +278,12 @@ describe("the Klaviyo sync", () => {
     expect((await admin.from("waitlist_entries").delete().in("id", entryIds)).error).toBeNull();
   }
 
+  // A calendar a product follows cannot be deleted, so the products go first.
+  async function removeFixtures() {
+    await deleteTestProducts(admin, PRODUCTS);
+    await admin.from("holiday_calendars").delete().like("name", `${CALENDAR_PREFIX}%`);
+  }
+
   beforeAll(async () => {
     admin = createAdminTestClient();
     anon = createAnonTestClient();
@@ -230,7 +291,8 @@ describe("the Klaviyo sync", () => {
       TEST_CREDENTIALS.CUSTOMER.email,
       TEST_CREDENTIALS.CUSTOMER.password,
     );
-    await deleteTestProducts(admin, PRODUCTS);
+    staff = await createAuthenticatedClient(TEST_CREDENTIALS.ADMIN.email, TEST_CREDENTIALS.ADMIN.password);
+    await removeFixtures();
     await createTestProduct({ id: CLUB, seatCount: null, topic: "roblox_studio" });
     await createTestProduct({ id: FREE, seatCount: null, billingMode: "free" });
     await createTestProduct({
@@ -249,15 +311,44 @@ describe("the Klaviyo sync", () => {
       startDate: "2020-01-01",
       endDate: "2020-01-05",
     });
+    // Mondays at 16:00 Helsinki time, 14:00 UTC in winter.
+    await createTestProduct({
+      id: PLANNED,
+      seatCount: null,
+      timezone: "Europe/Helsinki",
+      startDate: "2026-01-05",
+      slots: [{ weekday: 0, startTime: "16:00", durationMinutes: 60 }],
+    });
     const { error } = await admin.from("product_translations").insert([
       { product_id: CLUB, locale: "en", name: "Klaviyo Club", short_description: "A club." },
       { product_id: CLUB, locale: "fi", name: "Klaviyo-kerho", short_description: "Kerho." },
     ]);
     expect(error).toBeNull();
+    const groups = await admin.from("product_groups").insert([
+      { id: PLANNED_GROUP, product_id: PLANNED, name: "Klaviyo Mondays" },
+      { id: PLANNED_OTHER_GROUP, product_id: PLANNED, name: "Klaviyo other Mondays" },
+      { id: CLUB_GROUP, product_id: CLUB, name: "Klaviyo placed" },
+      { id: CLUB_OTHER_GROUP, product_id: CLUB, name: "Klaviyo regrouped" },
+    ]);
+    expect(groups.error).toBeNull();
+    // Followed by nobody until a case follows it: PLANNED's first week off.
+    const calendar = await staff.rpc("create_holiday_calendar", {
+      p_name: `${CALENDAR_PREFIX} break`,
+      p_breaks: [
+        {
+          start_date: "2026-01-05",
+          end_date: "2026-01-11",
+          names: [{ locale: "en", name: "Klaviyo-sync break" }],
+        },
+      ],
+    });
+    expect(calendar.error).toBeNull();
+    calendarId = z.string().parse(calendar.data);
   });
 
   afterAll(async () => {
-    await deleteTestProducts(admin, PRODUCTS);
+    await removeFixtures();
+    await admin.from("profiles").update({ first_name: SEED.GAMER_FIRST_NAME, last_name: "Gamer" }).eq("id", TEST_IDS.GAMER);
     if (paymentIds.length > 0) await admin.from("payments").delete().in("id", paymentIds);
     await admin.from("gamer_profiles").update({ gender: "boy" }).eq("user_id", TEST_IDS.GAMER);
     await admin.from("minecraft_accounts").delete().eq("user_id", TEST_IDS.GAMER);
@@ -281,6 +372,54 @@ describe("the Klaviyo sync", () => {
           (await client.from("klaviyo_profile_links").insert({ customer_id: TEST_IDS.CUSTOMER, klaviyo_profile_id: "browser" })).error,
         ).not.toBeNull();
       }
+    });
+
+    it("keeps the SV Seat records to the service role, which reads and writes them with no foreign key", async () => {
+      // Ids nothing else holds: a row names a seat and a parent that may be gone.
+      const seatId = crypto.randomUUID();
+      const customerId = crypto.randomUUID();
+      const participantId = crypto.randomUUID();
+      const row = {
+        seat_id: seatId,
+        customer_id: customerId,
+        participant_id: participantId,
+        document_hash: "hash-1",
+        sent_at: SOME_PAST,
+      };
+      for (const client of [anon, customer]) {
+        expect((await client.from("klaviyo_seat_records").select("seat_id")).error).not.toBeNull();
+        expect((await client.from("klaviyo_seat_records").insert(row)).error).not.toBeNull();
+      }
+
+      expect((await admin.from("klaviyo_seat_records").upsert(row)).error).toBeNull();
+      expect(
+        (await admin.from("klaviyo_seat_records").upsert({ ...row, document_hash: "hash-2" })).error,
+      ).toBeNull();
+      const read = await admin.from("klaviyo_seat_records").select("*").eq("customer_id", customerId);
+      expect(read.error).toBeNull();
+      expect(read.data).toEqual([
+        expect.objectContaining({ seat_id: seatId, document_hash: "hash-2", deleted_at: null }),
+      ]);
+      // An erasure finds the row by the seat's holder too.
+      const held = await admin.from("klaviyo_seat_records").select("seat_id").eq("participant_id", participantId);
+      expect(held.error).toBeNull();
+      expect(held.data).toEqual([{ seat_id: seatId }]);
+
+      // The sync stamps a row whose record it asked Klaviyo to delete, and a
+      // later write of the record — from a sync running alongside on an older
+      // snapshot — clears the stamp, as the sync's upsert does, so the next
+      // sync deletes the record again.
+      expect(
+        (await admin.from("klaviyo_seat_records").update({ deleted_at: SOME_PAST }).eq("seat_id", seatId)).error,
+      ).toBeNull();
+      expect(
+        (await admin.from("klaviyo_seat_records").upsert({ ...row, document_hash: "hash-3", deleted_at: null })).error,
+      ).toBeNull();
+      const rewritten = await admin.from("klaviyo_seat_records").select("document_hash, deleted_at").eq("seat_id", seatId);
+      expect(rewritten.error).toBeNull();
+      expect(rewritten.data).toEqual([{ document_hash: "hash-3", deleted_at: null }]);
+
+      expect((await admin.from("klaviyo_seat_records").delete().eq("seat_id", seatId)).error).toBeNull();
     });
 
     it("keeps the sync's functions to the service role", async () => {
@@ -340,13 +479,20 @@ describe("the Klaviyo sync", () => {
       expect(await profileRow(TEST_IDS.GEDU)).toBeNull();
     });
 
-    it("files each parent of a gamer whose gender or linked games change, and not for a name", async () => {
+    it("files each parent of a gamer whose first name, gender or linked games change, and not for a last name", async () => {
       await clearProfiles([TEST_IDS.CUSTOMER]);
-      // Klaviyo holds no gamer's name, so a rename tells it nothing.
-      const { data: gamer } = await admin.from("profiles").select("first_name").eq("id", TEST_IDS.GAMER).single();
-      await admin.from("profiles").update({ first_name: "Renamed" }).eq("id", TEST_IDS.GAMER);
+      // A seat record carries the gamer's first name and nothing of the rest.
+      await admin.from("profiles").update({ last_name: "Renamed" }).eq("id", TEST_IDS.GAMER);
       expect(await profileRow(TEST_IDS.CUSTOMER)).toBeNull();
-      await admin.from("profiles").update({ first_name: gamer?.first_name ?? "" }).eq("id", TEST_IDS.GAMER);
+      await admin.from("profiles").update({ last_name: "Gamer" }).eq("id", TEST_IDS.GAMER);
+
+      await admin.from("profiles").update({ first_name: "Renamed" }).eq("id", TEST_IDS.GAMER);
+      expect((await profileRow(TEST_IDS.CUSTOMER))?.seq).toBe(1);
+      // The same name again changes nothing.
+      await admin.from("profiles").update({ first_name: "Renamed" }).eq("id", TEST_IDS.GAMER);
+      expect((await profileRow(TEST_IDS.CUSTOMER))?.seq).toBe(1);
+      await admin.from("profiles").update({ first_name: SEED.GAMER_FIRST_NAME }).eq("id", TEST_IDS.GAMER);
+      await clearProfiles([TEST_IDS.CUSTOMER]);
 
       await admin.from("gamer_profiles").update({ gender: "girl" }).eq("user_id", TEST_IDS.GAMER);
       expect((await profileRow(TEST_IDS.CUSTOMER))?.seq).toBe(1);
@@ -396,6 +542,240 @@ describe("the Klaviyo sync", () => {
 
       await eraseSeats([clubSeat, muniSeat]);
       await clearProfiles([TEST_IDS.CUSTOMER]);
+    });
+
+    // A seat record's first session is read from the product's plan and the
+    // cancellations of the seat's group, and it says whether the seat is
+    // placed, so each of those files the parent too.
+    describe("what a seat record reads", () => {
+      async function seq(): Promise<number | undefined> {
+        return (await profileRow(TEST_IDS.CUSTOMER))?.seq;
+      }
+
+      it("files every parent who held a seat in a product, an ended one included, when its schedule changes", async () => {
+        const left = await seat(CLUB);
+        expect((await admin.rpc("end_seat", { p_seat_id: left, p_cause: "admin_removed" })).error).toBeNull();
+        await clearProfiles([TEST_IDS.CUSTOMER]);
+
+        // Wednesdays, beside the default Saturday.
+        const slot = await admin
+          .from("schedule_slots")
+          .insert({ product_id: CLUB, weekday: 2, start_time: "10:00", duration_minutes: 60 })
+          .select("id")
+          .single();
+        expect(slot.error).toBeNull();
+        const slotId = slot.data?.id ?? "";
+        expect(await seq()).toBe(1);
+
+        await admin.from("schedule_slots").update({ start_time: "11:00" }).eq("id", slotId);
+        expect(await seq()).toBe(2);
+        // The same time again moves nothing in the plan.
+        await admin.from("schedule_slots").update({ start_time: "11:00" }).eq("id", slotId);
+        expect(await seq()).toBe(2);
+
+        await admin.from("schedule_slots").delete().eq("id", slotId);
+        expect(await seq()).toBe(3);
+
+        await eraseSeats([left]);
+        await clearProfiles([TEST_IDS.CUSTOMER]);
+      });
+
+      it("files nobody for a product saved with its schedule as it was, and every parent when a slot changes", async () => {
+        const held = await seat(CLUB);
+        const product = await admin.from("products").select("*").eq("id", CLUB).single();
+        expect(product.error).toBeNull();
+        const slots = await admin
+          .from("schedule_slots")
+          .select("weekday, start_time, duration_minutes")
+          .eq("product_id", CLUB);
+        expect(slots.error).toBeNull();
+        const translations = await admin
+          .from("product_translations")
+          .select("locale, name, short_description")
+          .eq("product_id", CLUB);
+        expect(translations.error).toBeNull();
+        const saved = slots.data ?? [];
+
+        /** Saves CLUB through the admin's edit as it stands, with these slots. */
+        async function save(scheduleSlots: typeof saved) {
+          const row = product.data;
+          if (row === null) throw new Error("CLUB is gone");
+          const { error } = await staff.rpc("update_product", {
+            p_id: CLUB,
+            p_billing_mode: row.billing_mode,
+            p_translations: translations.data ?? [],
+            p_topic: row.topic,
+            p_spoken_language_code: row.spoken_language_code,
+            p_delivery_mode: row.delivery_mode,
+            p_timezone: row.timezone,
+            p_registration_opens_at: row.registration_opens_at,
+            p_for_gamers: row.for_gamers,
+            p_for_parents: row.for_parents,
+            p_min_age: row.min_age ?? undefined,
+            p_max_age: row.max_age ?? undefined,
+            p_soft_min_age: row.soft_min_age ?? undefined,
+            p_soft_max_age: row.soft_max_age ?? undefined,
+            p_tag: row.tag ?? undefined,
+            p_region_lock_country: row.region_lock_country ?? undefined,
+            p_requires_gamer_creations: row.requires_gamer_creations,
+            p_voice_room_mode: row.voice_room_mode,
+            p_external_voice_url: row.external_voice_url ?? undefined,
+            p_location_id: row.location_id ?? undefined,
+            p_start_date: row.start_date,
+            p_end_date: row.end_date ?? undefined,
+            p_seat_count: row.seat_count ?? undefined,
+            p_waitlist_enabled: row.waitlist_enabled,
+            p_is_visible: row.is_visible,
+            p_schedule_slots: scheduleSlots,
+          });
+          expect(error).toBeNull();
+        }
+
+        await clearProfiles([TEST_IDS.CUSTOMER]);
+        await save(saved);
+        expect(await seq()).toBeUndefined();
+
+        await save(saved.map((slot) => ({ ...slot, start_time: "09:30:00" })));
+        expect(await seq()).toBeDefined();
+
+        await save(saved);
+        await eraseSeats([held]);
+        await clearProfiles([TEST_IDS.CUSTOMER]);
+      });
+
+      it("files every parent with a seat in a club whose holiday calendars or their breaks change", async () => {
+        const held = await seat(CLUB);
+        await clearProfiles([TEST_IDS.CUSTOMER]);
+
+        const followed = await staff.rpc("set_product_holiday_calendars", {
+          p_product_id: CLUB,
+          p_calendar_ids: [calendarId],
+        });
+        expect(followed.error).toBeNull();
+        expect(await seq()).toBe(1);
+
+        const added = await admin
+          .from("holiday_breaks")
+          .insert({ calendar_id: calendarId, start_date: "2027-03-01", end_date: "2027-03-07" })
+          .select("id")
+          .single();
+        expect(added.error).toBeNull();
+        const breakId = added.data?.id ?? "";
+        expect(await seq()).toBe(2);
+        await admin.from("holiday_breaks").update({ end_date: "2027-03-08" }).eq("id", breakId);
+        expect(await seq()).toBe(3);
+        await admin.from("holiday_breaks").delete().eq("id", breakId);
+        expect(await seq()).toBe(4);
+
+        const unfollowed = await staff.rpc("set_product_holiday_calendars", {
+          p_product_id: CLUB,
+          p_calendar_ids: [],
+        });
+        expect(unfollowed.error).toBeNull();
+        expect(await seq()).toBe(5);
+
+        // A break of a calendar the parent's club no longer follows files nobody.
+        const unread = await admin
+          .from("holiday_breaks")
+          .insert({ calendar_id: calendarId, start_date: "2027-04-01", end_date: "2027-04-02" })
+          .select("id")
+          .single();
+        expect(unread.error).toBeNull();
+        expect(await seq()).toBe(5);
+        await admin.from("holiday_breaks").delete().eq("id", unread.data?.id ?? "");
+
+        await eraseSeats([held]);
+        await clearProfiles([TEST_IDS.CUSTOMER]);
+      });
+
+      it("files the parent of a seat placed, regrouped or unplaced, and of one placed in a group whose session is cancelled or restored", async () => {
+        // In the past throughout, so every period is judged as history by now.
+        const held = await seat(CLUB, { startedAt: "2026-01-01T00:00:00Z" });
+        await clearProfiles([TEST_IDS.CUSTOMER]);
+
+        // A session cancelled for a group the seat is not placed in reads nothing.
+        const elsewhere = { group_id: CLUB_GROUP, session_date: "2027-01-02", cancelled_by: TEST_IDS.ADMIN };
+        expect((await admin.from("session_cancellations").insert(elsewhere)).error).toBeNull();
+        expect(await seq()).toBeUndefined();
+        expect(
+          (await admin.from("session_cancellations").delete().eq("group_id", CLUB_GROUP)).error,
+        ).toBeNull();
+
+        const placed = await admin
+          .from("seat_placements")
+          .insert({
+            seat_id: held,
+            group_id: CLUB_GROUP,
+            product_id: CLUB,
+            started_at: "2026-02-01T00:00:00Z",
+            start_cause: "with_seat",
+          })
+          .select("id")
+          .single();
+        expect(placed.error).toBeNull();
+        expect(await seq()).toBe(1);
+
+        expect((await admin.from("session_cancellations").insert(elsewhere)).error).toBeNull();
+        expect(await seq()).toBe(2);
+        expect(
+          (await admin.from("session_cancellations").delete().eq("group_id", CLUB_GROUP)).error,
+        ).toBeNull();
+        expect(await seq()).toBe(3);
+
+        // A regroup ends one placement and starts the next.
+        const ended = await admin
+          .from("seat_placements")
+          .update({ ended_at: "2026-03-01T00:00:00Z", end_cause: "regrouped" })
+          .eq("id", placed.data?.id ?? "");
+        expect(ended.error).toBeNull();
+        expect(await seq()).toBe(4);
+        const regrouped = await admin.from("seat_placements").insert({
+          seat_id: held,
+          group_id: CLUB_OTHER_GROUP,
+          product_id: CLUB,
+          started_at: "2026-03-01T00:00:00Z",
+          start_cause: "regrouped",
+        });
+        expect(regrouped.error).toBeNull();
+        expect(await seq()).toBe(5);
+
+        // Deleting the group deletes its placement, which leaves the seat unplaced.
+        expect((await admin.from("product_groups").delete().eq("id", CLUB_OTHER_GROUP)).error).toBeNull();
+        expect(await seq()).toBe(6);
+        expect(
+          (await admin.from("product_groups").insert({ id: CLUB_OTHER_GROUP, product_id: CLUB, name: "Klaviyo regrouped" })).error,
+        ).toBeNull();
+
+        await eraseSeats([held]);
+        await clearProfiles([TEST_IDS.CUSTOMER]);
+      });
+
+      it("files the parent of a seat on a cancelled session's register, one that has left the group since included", async () => {
+        // In the first group for January's Mondays, in the other from February.
+        const left = await seat(PLANNED, { groupId: PLANNED_GROUP, startedAt: "2026-01-01T00:00:00Z" });
+        await regroup(left, PLANNED_OTHER_GROUP, "2026-02-01T00:00:00Z");
+        await clearProfiles([TEST_IDS.CUSTOMER]);
+
+        // A January Monday of the group it has left: on that session's register.
+        const january = { group_id: PLANNED_GROUP, session_date: "2026-01-12", cancelled_by: TEST_IDS.ADMIN };
+        expect((await admin.from("session_cancellations").insert(january)).error).toBeNull();
+        expect(await seq()).toBe(1);
+        // A February Monday of that group: on no register of its.
+        const february = { group_id: PLANNED_GROUP, session_date: "2026-02-16", cancelled_by: TEST_IDS.ADMIN };
+        expect((await admin.from("session_cancellations").insert(february)).error).toBeNull();
+        expect(await seq()).toBe(1);
+        // Restoring the January Monday files it again.
+        const restored = await admin
+          .from("session_cancellations")
+          .delete()
+          .match({ group_id: PLANNED_GROUP, session_date: "2026-01-12" });
+        expect(restored.error).toBeNull();
+        expect(await seq()).toBe(2);
+
+        await admin.from("session_cancellations").delete().eq("group_id", PLANNED_GROUP);
+        await eraseSeats([left]);
+        await clearProfiles([TEST_IDS.CUSTOMER]);
+      });
     });
   });
 
@@ -547,7 +927,7 @@ describe("the Klaviyo sync", () => {
       expect(enrolled).toMatchObject({
         product_id: CLUB,
         unique_id: `enrolled:${active}`,
-        facts: GAMER_SEAT_UNTAGGED,
+        facts: { ...GAMER_SEAT_UNTAGGED, seat_id: active },
       });
 
       const waiting = await waitlist(ENDED);
@@ -560,6 +940,8 @@ describe("the Klaviyo sync", () => {
       await admin.from("waitlist_entries").update({ seat_offer_sent_at: offeredAt }).eq("id", waiting);
       const offered = await eventRow("seat_offered", waiting);
       expect(new Date(offered?.occurred_at ?? "").getTime()).toBe(new Date(offeredAt).getTime());
+      // An offer comes before any seat, so it names none.
+      expect(offered?.facts).toEqual({ ...GAMER_HOLDER, seat_id: null });
 
       // Off the waitlist into a seat: that is an enrolment too, of the new seat.
       await deleteEntries([waiting]);
@@ -731,10 +1113,19 @@ describe("the Klaviyo sync", () => {
     it("tells a parent's own seat apart from their gamer's", async () => {
       await clearEvents([TEST_IDS.CUSTOMER]);
       const own = await seat(FREE, { participantId: TEST_IDS.CUSTOMER });
-      expect(await eventRow("enrolled", own)).toMatchObject({
-        facts: { ...GAMER_SEAT_UNTAGGED, seat_holder: "parent", gamer_birth_year: null, gamer_gender: null },
-      });
+      expect((await eventRow("enrolled", own))?.facts).toEqual({ ...GAMER_SEAT_UNTAGGED, ...PARENT_HOLDER, seat_id: own });
       await eraseSeats([own]);
+
+      // A parent's own place in line, and the offer made to it, likewise.
+      const ownPlace = await waitlistEntryFixture(admin, {
+        productId: FREE,
+        participantId: TEST_IDS.CUSTOMER,
+        customerId: TEST_IDS.CUSTOMER,
+      });
+      expect((await eventRow("waitlisted", ownPlace))?.facts).toEqual({ ...WAITLISTED_UNTAGGED, ...PARENT_HOLDER });
+      await admin.from("waitlist_entries").update({ seat_offer_sent_at: SOME_PAST }).eq("id", ownPlace);
+      expect((await eventRow("seat_offered", ownPlace))?.facts).toEqual({ ...PARENT_HOLDER, seat_id: null });
+      await deleteEntries([ownPlace]);
     });
 
     describe("attendance", () => {
@@ -792,9 +1183,8 @@ describe("the Klaviyo sync", () => {
           product_id: CLUB,
           unique_id: `session:${sessionId}:${TEST_IDS.GAMER}:present`,
           facts: {
-            seat_holder: "gamer",
-            gamer_birth_year: SEED.GAMER_BIRTH.birth_year,
-            gamer_gender: "boy",
+            ...GAMER_HOLDER,
+            seat_id: groupSeat,
             attended: true,
             session_date: "2026-10-28",
           },
@@ -932,9 +1322,8 @@ describe("the Klaviyo sync", () => {
         unique_id: `cancelled:${sourceId}`,
       });
       expect(event?.facts).toEqual({
-        seat_holder: "gamer",
-        gamer_birth_year: SEED.GAMER_BIRTH.birth_year,
-        gamer_gender: "boy",
+        ...GAMER_HOLDER,
+        seat_id: sourceId,
         reason: "subscription_cancelled",
       });
       expect(new Date(event?.occurred_at ?? "").getTime()).toBe(new Date(endedSeat?.ended_at ?? "").getTime());
@@ -967,7 +1356,7 @@ describe("the Klaviyo sync", () => {
 
       expect(await eventRow("cancelled", own)).toMatchObject({
         product_id: FREE,
-        facts: { seat_holder: "parent", gamer_birth_year: null, gamer_gender: null, reason: "admin_removed" },
+        facts: { ...PARENT_HOLDER, seat_id: own, reason: "admin_removed" },
       });
 
       await eraseSeats([own]);
@@ -1023,13 +1412,8 @@ describe("the Klaviyo sync", () => {
           ["enrolled", moved, MUNI],
         ]);
         const [cancelled, enrolled] = events;
-        expect(cancelled.facts).toEqual({
-          seat_holder: "gamer",
-          gamer_birth_year: SEED.GAMER_BIRTH.birth_year,
-          gamer_gender: "boy",
-          reason: "moved",
-        });
-        expect(enrolled.facts).toEqual(GAMER_SEAT_UNTAGGED);
+        expect(cancelled.facts).toEqual({ ...GAMER_HOLDER, seat_id: seatId, reason: "moved" });
+        expect(enrolled.facts).toEqual({ ...GAMER_SEAT_UNTAGGED, seat_id: moved });
         expect(cancelled.occurred_at).toBe(enrolled.occurred_at);
         expect(cancelled.unique_id).toBe(`cancelled:${seatId}`);
         expect(enrolled.unique_id).toBe(`enrolled:${moved}`);
@@ -1068,6 +1452,7 @@ describe("the Klaviyo sync", () => {
         expect(enrolled?.facts).toEqual({
           ...GAMER_SEAT_UNTAGGED,
           ...EMPTY_TAG_FACTS,
+          seat_id: moved,
           utm_source: "lynx",
           utm_campaign: "lynx-autumn",
           marketing_opt_in: null,
@@ -1108,12 +1493,7 @@ describe("the Klaviyo sync", () => {
             kind: "cancelled",
             product_id: FREE,
             unique_id: `cancelled:${fifth}`,
-            facts: {
-              seat_holder: "gamer",
-              gamer_birth_year: SEED.GAMER_BIRTH.birth_year,
-              gamer_gender: "boy",
-              reason: "admin_removed",
-            },
+            facts: { ...GAMER_HOLDER, seat_id: fifth, reason: "admin_removed" },
           }),
         ]);
 
@@ -1744,6 +2124,162 @@ describe("the Klaviyo sync", () => {
       expect(snapshot.subscriptions).toEqual([]);
 
       await eraseSeats([held, left]);
+    });
+
+    describe("seat records", () => {
+      /** The parent's seat records as the snapshot returns them, raw and through the contract. */
+      async function seatRecords() {
+        const { data, error } = await admin.rpc("get_klaviyo_parent_snapshots", {
+          p_customer_ids: [TEST_IDS.CUSTOMER],
+        });
+        expect(error).toBeNull();
+        const raw = z
+          .object({ seat_records: z.array(z.record(z.string(), z.unknown())) })
+          .parse(data?.[0]?.snapshot);
+        const snapshot = klaviyoParentSnapshotRow.parse(data?.[0]).snapshot;
+        return { raw: raw.seat_records, snapshot };
+      }
+
+      afterEach(async () => {
+        await admin.from("session_cancellations").delete().eq("group_id", PLANNED_GROUP);
+        expect(
+          (await staff.rpc("set_product_holiday_calendars", { p_product_id: PLANNED, p_calendar_ids: [] })).error,
+        ).toBeNull();
+      });
+
+      it("records every seat the parent has had, an ended one and their own included, with who holds it", async () => {
+        // Placed since before the club's first Monday.
+        const planned = await seat(PLANNED, { groupId: PLANNED_GROUP, startedAt: "2026-01-01T00:00:00Z" });
+        // Ran from before the club's first Monday until now: it keeps that Monday.
+        const ran = await seat(PLANNED, { participantId: TEST_IDS.GAMER_2, startedAt: "2026-01-02T00:00:00Z" });
+        expect((await admin.rpc("end_seat", { p_seat_id: ran, p_cause: "admin_removed" })).error).toBeNull();
+        // Ended before the club, which starts tomorrow, held a session: none.
+        const left = await seat(CLUB);
+        expect((await admin.rpc("end_seat", { p_seat_id: left, p_cause: "admin_removed" })).error).toBeNull();
+        const own = await seat(FREE, { participantId: TEST_IDS.CUSTOMER });
+        // A camp long over: no session after the seat started.
+        const past = await seat(ENDED);
+        const { data: leftRow } = await admin.from("seats").select("ended_at, enrollment_id").eq("id", left).single();
+
+        const { raw, snapshot } = await seatRecords();
+        // Every seat ever, in start order; the profile's seats are the live ones only.
+        expect(snapshot.seat_records.map((r) => r.id)).toEqual([planned, ran, left, own, past]);
+        expect(snapshot.seats.map((s) => s.id)).toEqual([planned, own, past]);
+        for (const record of raw) {
+          expect(Object.keys(record).sort()).toEqual([
+            "ended_at",
+            "enrollment_id",
+            "first_session",
+            "gamer",
+            "id",
+            "participant_id",
+            "placed",
+            "product",
+            "started_at",
+          ]);
+        }
+
+        const byId = new Map(snapshot.seat_records.map((r) => [r.id, r]));
+        // A gamer is their first name, birth year and gender: no last name, no birth month.
+        const gamer = z.record(z.string(), z.unknown()).parse(raw[0].gamer);
+        expect(Object.keys(gamer).sort()).toEqual(["birth_year", "first_name", "gender"]);
+        expect(byId.get(planned)).toMatchObject({
+          gamer: { first_name: SEED.GAMER_FIRST_NAME, birth_year: SEED.GAMER_BIRTH.birth_year, gender: "boy" },
+          placed: true,
+          ended_at: null,
+          product: { id: PLANNED, timezone: "Europe/Helsinki" },
+        });
+        expect(new Date(byId.get(planned)?.started_at ?? "").toISOString()).toBe("2026-01-01T00:00:00.000Z");
+
+        expect(byId.get(left)).toMatchObject({ enrollment_id: leftRow?.enrollment_id, placed: false, first_session: null });
+        expect(byId.get(ran)?.first_session).toMatchObject({
+          session_date: "2026-01-05",
+          local_start: "2026-01-05T16:00:00",
+        });
+        expect(new Date(byId.get(left)?.ended_at ?? "").getTime()).toBe(new Date(leftRow?.ended_at ?? "").getTime());
+        expect(byId.get(own)).toMatchObject({ participant_id: TEST_IDS.CUSTOMER, gamer: null });
+        expect(byId.get(ran)?.participant_id).toBe(TEST_IDS.GAMER_2);
+        expect(byId.get(past)).toMatchObject({ placed: false, first_session: null });
+
+        await eraseSeats([planned, ran, left, own, past]);
+      });
+
+      it("dates a seat's first session from the plan, past its holidays and its group's cancelled sessions", async () => {
+        const planned = await seat(PLANNED, { groupId: PLANNED_GROUP, startedAt: "2026-01-01T00:00:00Z" });
+        const unplaced = await seat(PLANNED, {
+          participantId: TEST_IDS.GAMER_2,
+          startedAt: "2026-01-01T00:00:00Z",
+        });
+
+        async function firstSession(seatId: string) {
+          const { snapshot } = await seatRecords();
+          const first = snapshot.seat_records.find((r) => r.id === seatId)?.first_session;
+          return first && { ...first, starts_at: new Date(first.starts_at).toISOString() };
+        }
+
+        // The club's first Monday, 16:00 in Helsinki.
+        expect(await firstSession(planned)).toEqual({
+          session_date: "2026-01-05",
+          starts_at: "2026-01-05T14:00:00.000Z",
+          local_start: "2026-01-05T16:00:00",
+        });
+
+        // Its first week is a holiday break: the next Monday.
+        const followed = await staff.rpc("set_product_holiday_calendars", {
+          p_product_id: PLANNED,
+          p_calendar_ids: [calendarId],
+        });
+        expect(followed.error).toBeNull();
+        expect(await firstSession(planned)).toMatchObject({ session_date: "2026-01-12" });
+
+        // That Monday is cancelled for the seat's group: the one after. A seat
+        // placed in no group has nothing cancelled for it.
+        const cancelled = await admin
+          .from("session_cancellations")
+          .insert({ group_id: PLANNED_GROUP, session_date: "2026-01-12", cancelled_by: TEST_IDS.ADMIN });
+        expect(cancelled.error).toBeNull();
+        expect(await firstSession(planned)).toEqual({
+          session_date: "2026-01-19",
+          starts_at: "2026-01-19T14:00:00.000Z",
+          local_start: "2026-01-19T16:00:00",
+        });
+        expect(await firstSession(unplaced)).toMatchObject({ session_date: "2026-01-12" });
+
+        await eraseSeats([planned, unplaced]);
+      });
+
+      it("skips a session cancelled for the group the seat was in at that session, whatever became of the seat since", async () => {
+        const stayed = await seat(PLANNED, { groupId: PLANNED_GROUP, startedAt: "2026-01-01T00:00:00Z" });
+        // Moved to the other group before the first Monday, which that group ran.
+        const movedBefore = await seat(PLANNED, {
+          groupId: PLANNED_GROUP,
+          participantId: TEST_IDS.GAMER_2,
+          startedAt: "2026-01-01T00:00:00Z",
+        });
+        await regroup(movedBefore, PLANNED_OTHER_GROUP, "2026-01-03T00:00:00Z");
+
+        async function startDate(seatId: string) {
+          const { snapshot } = await seatRecords();
+          return snapshot.seat_records.find((r) => r.id === seatId)?.first_session?.session_date;
+        }
+
+        // The first Monday is cancelled for the first group.
+        const cancelled = await admin
+          .from("session_cancellations")
+          .insert({ group_id: PLANNED_GROUP, session_date: "2026-01-05", cancelled_by: TEST_IDS.ADMIN });
+        expect(cancelled.error).toBeNull();
+        expect(await startDate(stayed)).toBe("2026-01-12");
+        expect(await startDate(movedBefore)).toBe("2026-01-05");
+
+        // Moved to the other group since, and then ended: the cancelled Monday
+        // was still its group's, so the date stays.
+        await regroup(stayed, PLANNED_OTHER_GROUP, "2026-02-01T00:00:00Z");
+        expect(await startDate(stayed)).toBe("2026-01-12");
+        expect((await admin.rpc("end_seat", { p_seat_id: stayed, p_cause: "admin_removed" })).error).toBeNull();
+        expect(await startDate(stayed)).toBe("2026-01-12");
+
+        await eraseSeats([stayed, movedBefore]);
+      });
     });
 
     it("reads a claimed event through the contract, with its unique id and product", async () => {

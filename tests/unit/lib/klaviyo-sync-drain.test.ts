@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { KlaviyoParentSnapshot } from "@/lib/klaviyo-sync/snapshot.contracts";
+import { SITE_ORIGIN } from "../../mocks/site-origin";
+import type {
+  KlaviyoParentSnapshot,
+  KlaviyoSeatRecord,
+} from "@/lib/klaviyo-sync/snapshot.contracts";
 
 /**
  * The Klaviyo drain against a scripted outbox and binding, and a small fake
@@ -69,6 +73,12 @@ const klaviyo = {
   requestKlaviyoProfileDeletion: vi.fn(async () => undefined),
   createKlaviyoProfileEvent: vi.fn(async () => undefined),
   subscribeKlaviyoProfileById: vi.fn(async () => undefined),
+  createKlaviyoObjectRecord: vi.fn(
+    async (_dataSourceId: string, _document: Record<string, unknown>) => undefined,
+  ),
+  deleteKlaviyoObjectRecords: vi.fn(
+    async (_objectTypeId: string, _recordIds: readonly string[]) => undefined,
+  ),
 };
 vi.mock("@/lib/klaviyo", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/klaviyo")>()),
@@ -83,11 +93,77 @@ interface RpcArgs extends Record<string, unknown> {
 type Rpc = (name: string, args: RpcArgs) => { data: unknown; error: unknown };
 let rpcHandler: Rpc;
 const rpcCalls: [string, RpcArgs][] = [];
+
+interface SeatRecordRow {
+  seat_id: string;
+  customer_id: string;
+  participant_id: string;
+  document_hash: string;
+  sent_at: string;
+  /** Absent on a row a test seeds, as the column's null is. */
+  deleted_at?: string | null;
+}
+/**
+ * `klaviyo_seat_records`: which SV Seat records were sent, the hash of what
+ * was, and whether the sync asked Klaviyo to delete them.
+ */
+const seatRecordRows = new Map<string, SeatRecordRow>();
+/** `seats`: the ids of the seats that exist now. */
+const seatIds = new Set<string>();
+
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
     rpc: async (name: string, args: RpcArgs = {}) => {
       rpcCalls.push([name, args]);
       return rpcHandler(name, args);
+    },
+    from: (table: string) => {
+      if (table === "seats") {
+        return {
+          select: () => ({
+            in: async (column: string, ids: string[]) => {
+              if (column !== "id") throw new Error(`No fake for a seat read by ${column}`);
+              return { data: ids.filter((id) => seatIds.has(id)).map((id) => ({ id })), error: null };
+            },
+          }),
+        };
+      }
+      if (table !== "klaviyo_seat_records") throw new Error(`No fake for ${table}`);
+      return {
+        select: () => ({
+          eq: (column: string, customerId: string) => {
+            if (column !== "customer_id") throw new Error(`No fake for a read by ${column}`);
+            return {
+              is: async (filtered: string, value: string | null) => {
+                if (filtered !== "deleted_at" || value !== null) {
+                  throw new Error(`No fake for a read filtered on ${filtered} is ${value}`);
+                }
+                return {
+                  data: [...seatRecordRows.values()]
+                    .filter((row) => row.customer_id === customerId && !row.deleted_at)
+                    .map(({ seat_id, document_hash }) => ({ seat_id, document_hash })),
+                  error: null,
+                };
+              },
+            };
+          },
+        }),
+        // An upsert writes the columns it names, as PostgREST's does.
+        upsert: async (row: SeatRecordRow) => {
+          seatRecordRows.set(row.seat_id, { ...seatRecordRows.get(row.seat_id), ...row });
+          return { error: null };
+        },
+        update: (values: Pick<SeatRecordRow, "deleted_at">) => ({
+          in: async (column: string, seatIds: string[]) => {
+            if (column !== "seat_id") throw new Error(`No fake for an update by ${column}`);
+            for (const seatId of seatIds) {
+              const row = seatRecordRows.get(seatId);
+              if (row) seatRecordRows.set(seatId, { ...row, ...values });
+            }
+            return { error: null };
+          },
+        }),
+      };
     },
   }),
 }));
@@ -129,6 +205,7 @@ function snapshot(id: string, consent: boolean | null = null): KlaviyoParentSnap
     },
     gamers: [],
     seats: [],
+    seat_records: [],
     waitlist_entries: [],
     subscriptions: [],
     payments: { first_at: null, last_at: null, lifetime_cents: {} },
@@ -233,6 +310,8 @@ beforeEach(() => {
   addressStanding.clear();
   bindings.clear();
   carries.clear();
+  seatRecordRows.clear();
+  seatIds.clear();
   created = 0;
   vi.clearAllMocks();
   klaviyo.isKlaviyoConfigured.mockReturnValue(true);
@@ -240,6 +319,9 @@ beforeEach(() => {
   vi.spyOn(console, "warn").mockImplementation(() => undefined);
   vi.stubEnv("KLAVIYO_MARKETING_CONSENT_LIST_ID", "list-consent");
   vi.stubEnv("KLAVIYO_ACCOUNT_LIST_ID", "list-account");
+  vi.stubEnv("KLAVIYO_SEAT_DATA_SOURCE_ID", "ds-seat");
+  vi.stubEnv("KLAVIYO_SEAT_OBJECT_TYPE_ID", "ot-seat");
+  vi.stubEnv("NEXT_PUBLIC_SITE_URL", SITE_ORIGIN);
 });
 afterEach(() => {
   vi.restoreAllMocks();
@@ -686,8 +768,10 @@ describe("drainKlaviyoSync: events", () => {
         source_id: eventId,
         product: null,
         seat_holder: "gamer",
+        gamer_first_name: "Eetu",
         gamer_birth_year: 2016,
         gamer_gender: null,
+        seat_id: eventId,
         utm_source: null,
         utm_medium: null,
         utm_campaign: null,
@@ -732,6 +816,11 @@ describe("drainKlaviyoSync: events", () => {
       properties: {
         source_id: eventId,
         product: null,
+        seat_holder: "parent",
+        gamer_first_name: null,
+        gamer_birth_year: null,
+        gamer_gender: null,
+        seat_id: null,
         utm_source: "meta",
         utm_medium: "paid",
         utm_campaign: "autumn",
@@ -836,5 +925,332 @@ describe("drainKlaviyoSync: events", () => {
   it("stops the drain when the database itself fails", async () => {
     rpcHandler = () => ({ data: null, error: { message: "down" } });
     await expect(drainKlaviyoSync()).rejects.toEqual({ message: "down" });
+  });
+});
+
+describe("drainKlaviyoSync: SV Seat records", () => {
+  const product = {
+    id: "0c8e5d1a-7b42-4e93-a6f0-3d9b2c7e8f14",
+    names: [{ locale: "en", name: "Minecraft Club" }],
+    topic: "minecraft_java" as const,
+    product_type: "consumer_club" as const,
+    billing_mode: "paid" as const,
+    delivery_mode: "in_person" as const,
+    spoken_language_code: "fi" as const,
+    location_name: null,
+    start_date: "2026-09-01",
+    end_date: null,
+    timezone: "Europe/Helsinki",
+  };
+  const held: KlaviyoSeatRecord = {
+    id: "seat-held",
+    enrollment_id: "enrollment-1",
+    participant_id: "gamer-1",
+    started_at: "2026-08-20T10:00:00+00:00",
+    ended_at: null,
+    product,
+    gamer: { first_name: "Eetu", birth_year: 2016, gender: "boy" },
+    placed: true,
+    first_session: {
+      session_date: "2026-09-02",
+      starts_at: "2026-09-02T14:00:00+00:00",
+      local_start: "2026-09-02T17:00:00",
+    },
+  };
+  const ended: KlaviyoSeatRecord = {
+    ...held,
+    id: "seat-ended",
+    enrollment_id: "enrollment-2",
+    participant_id: KEPT,
+    gamer: null,
+    ended_at: "2026-06-30T21:00:00+00:00",
+    placed: false,
+  };
+
+  /**
+   * A profile row for KEPT, whose snapshot holds these records; the seats the
+   * snapshot names are the ones that exist.
+   */
+  function syncs(records: KlaviyoSeatRecord[]) {
+    seatIds.clear();
+    for (const record of records) seatIds.add(record.id);
+    outbox({
+      profiles: [{ customer_id: KEPT, seq: 1 }],
+      snapshots: [{ ...snapshot(KEPT), seat_records: records }],
+    });
+  }
+
+  function sentIds() {
+    return klaviyo.createKlaviyoObjectRecord.mock.calls.map(([, document]) => document.id);
+  }
+
+  it("writes every record by the parent's bound id once, then only one that changed", async () => {
+    holds("kl-kept", { email: emailOf(KEPT), externalId: KEPT }, KEPT);
+    syncs([held, ended]);
+
+    await drainKlaviyoSync();
+
+    expect(klaviyo.createKlaviyoObjectRecord.mock.calls).toEqual([
+      ["ds-seat", expect.objectContaining({ id: "seat-held", parent_klaviyo_id: "kl-kept" })],
+      ["ds-seat", expect.objectContaining({ id: "seat-ended", parent_klaviyo_id: "kl-kept" })],
+    ]);
+    // After the profile and its lists: the record relates to a profile that is there.
+    const [listAdd] = klaviyo.addKlaviyoProfileToList.mock.invocationCallOrder;
+    const [firstSend] = klaviyo.createKlaviyoObjectRecord.mock.invocationCallOrder;
+    expect(firstSend).toBeGreaterThan(listAdd);
+    expect([...seatRecordRows.values()]).toEqual([
+      expect.objectContaining({ seat_id: "seat-held", customer_id: KEPT }),
+      expect.objectContaining({ seat_id: "seat-ended", customer_id: KEPT }),
+    ]);
+
+    vi.clearAllMocks();
+    syncs([held, ended]);
+    await drainKlaviyoSync();
+    expect(klaviyo.createKlaviyoObjectRecord).not.toHaveBeenCalled();
+
+    syncs([{ ...held, placed: false }, ended]);
+    await drainKlaviyoSync();
+    expect(sentIds()).toEqual(["seat-held"]);
+    expect(klaviyo.createKlaviyoObjectRecord.mock.calls[0][1]).toMatchObject({ my_sog_url: null });
+  });
+
+  it("stores who held each seat beside its record, for an erasure to find it by, and never sends it", async () => {
+    holds("kl-kept", { email: emailOf(KEPT), externalId: KEPT }, KEPT);
+    syncs([held, ended]);
+
+    await drainKlaviyoSync();
+
+    expect([...seatRecordRows.values()]).toEqual([
+      expect.objectContaining({ seat_id: "seat-held", customer_id: KEPT, participant_id: "gamer-1" }),
+      expect.objectContaining({ seat_id: "seat-ended", customer_id: KEPT, participant_id: KEPT }),
+    ]);
+    for (const [, document] of klaviyo.createKlaviyoObjectRecord.mock.calls) {
+      expect(document).not.toHaveProperty("participant_id");
+    }
+  });
+
+  it("rewrites every record onto the profile a parent is bound to afresh", async () => {
+    holds("kl-kept", { email: emailOf(KEPT), externalId: KEPT }, KEPT);
+    syncs([held, ended]);
+    await drainKlaviyoSync();
+
+    holds("kl-rebound", { email: emailOf(KEPT), externalId: KEPT }, KEPT);
+    vi.clearAllMocks();
+    syncs([held, ended]);
+    await drainKlaviyoSync();
+
+    expect(klaviyo.createKlaviyoObjectRecord.mock.calls).toEqual([
+      ["ds-seat", expect.objectContaining({ id: "seat-held", parent_klaviyo_id: "kl-rebound" })],
+      ["ds-seat", expect.objectContaining({ id: "seat-ended", parent_klaviyo_id: "kl-rebound" })],
+    ]);
+  });
+
+  it("writes them all again through a data source of another account", async () => {
+    holds("kl-kept", { email: emailOf(KEPT), externalId: KEPT }, KEPT);
+    syncs([held]);
+    await drainKlaviyoSync();
+
+    vi.stubEnv("KLAVIYO_SEAT_DATA_SOURCE_ID", "ds-other");
+    vi.clearAllMocks();
+    syncs([held]);
+    await drainKlaviyoSync();
+
+    expect(klaviyo.createKlaviyoObjectRecord.mock.calls).toEqual([
+      ["ds-other", expect.objectContaining({ id: "seat-held" })],
+    ]);
+  });
+
+  it("fails the row on a failed send, keeping the records sent before it, and the retry sends the rest", async () => {
+    holds("kl-kept", { email: emailOf(KEPT), externalId: KEPT }, KEPT);
+    klaviyo.createKlaviyoObjectRecord
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error("Klaviyo /data-source-record-create-jobs answered 429"));
+    syncs([held, ended]);
+
+    const result = await drainKlaviyoSync();
+
+    expect(result).toMatchObject({ profilesSynced: 0, failed: 1 });
+    expect(calls("finish_klaviyo_profile_job")).toEqual([
+      {
+        p_customer_id: KEPT,
+        p_seq: 1,
+        p_error: "Error: Klaviyo /data-source-record-create-jobs answered 429",
+      },
+    ]);
+    expect([...seatRecordRows.keys()]).toEqual(["seat-held"]);
+
+    vi.clearAllMocks();
+    syncs([held, ended]);
+    await drainKlaviyoSync();
+    expect(sentIds()).toEqual(["seat-ended"]);
+  });
+
+  it("fails the row, writing nothing, when the data source is not configured", async () => {
+    vi.stubEnv("KLAVIYO_SEAT_DATA_SOURCE_ID", "");
+    holds("kl-kept", { email: emailOf(KEPT), externalId: KEPT }, KEPT);
+    syncs([held]);
+
+    const result = await drainKlaviyoSync();
+
+    expect(result.failed).toBe(1);
+    expect(klaviyo.updateKlaviyoProfile).not.toHaveBeenCalled();
+    expect(klaviyo.addKlaviyoProfileToList).not.toHaveBeenCalled();
+    expect(klaviyo.createKlaviyoObjectRecord).not.toHaveBeenCalled();
+    expect(calls("finish_klaviyo_profile_job")).toEqual([
+      { p_customer_id: KEPT, p_seq: 1, p_error: "Error: KLAVIYO_SEAT_DATA_SOURCE_ID is not set" },
+    ]);
+  });
+
+  /** The seat ids of the rows the sync has stamped deleted, and of those it has not. */
+  function rowStates() {
+    const rows = [...seatRecordRows.values()];
+    return {
+      stamped: rows.filter((row) => row.deleted_at).map((row) => row.seat_id).sort(),
+      standing: rows.filter((row) => !row.deleted_at).map((row) => row.seat_id).sort(),
+    };
+  }
+
+  it("deletes the record of a seat that no longer exists, and keeps its row stamped", async () => {
+    holds("kl-kept", { email: emailOf(KEPT), externalId: KEPT }, KEPT);
+    syncs([held, ended]);
+    await drainKlaviyoSync();
+
+    // A trial booking cancelled before its session: its seat is deleted, and
+    // the snapshot names it no more.
+    vi.clearAllMocks();
+    syncs([held]);
+    const result = await drainKlaviyoSync();
+
+    expect(result).toMatchObject({ profilesSynced: 1, failed: 0 });
+    expect(klaviyo.deleteKlaviyoObjectRecords.mock.calls).toEqual([["ot-seat", ["seat-ended"]]]);
+    expect(klaviyo.createKlaviyoObjectRecord).not.toHaveBeenCalled();
+    // The row outlives the delete: an earlier write landing after it can
+    // bring the record back, and an erasure finds it by this row.
+    expect(rowStates()).toEqual({ stamped: ["seat-ended"], standing: ["seat-held"] });
+  });
+
+  it("neither deletes nor sends a stamped row's record again", async () => {
+    holds("kl-kept", { email: emailOf(KEPT), externalId: KEPT }, KEPT);
+    syncs([held, ended]);
+    await drainKlaviyoSync();
+    syncs([held]);
+    await drainKlaviyoSync();
+
+    vi.clearAllMocks();
+    syncs([held]);
+    const result = await drainKlaviyoSync();
+
+    expect(result).toMatchObject({ profilesSynced: 1, failed: 0 });
+    expect(klaviyo.deleteKlaviyoObjectRecords).not.toHaveBeenCalled();
+    expect(klaviyo.createKlaviyoObjectRecord).not.toHaveBeenCalled();
+    expect(rowStates()).toEqual({ stamped: ["seat-ended"], standing: ["seat-held"] });
+  });
+
+  it("clears a stamp a later write lands on, so the next sync deletes the record again", async () => {
+    holds("kl-kept", { email: emailOf(KEPT), externalId: KEPT }, KEPT);
+    syncs([held, ended]);
+    await drainKlaviyoSync();
+    syncs([held]);
+    await drainKlaviyoSync();
+
+    // A drain whose lease lapsed, sending from a snapshot read before the
+    // seat was deleted.
+    vi.clearAllMocks();
+    syncs([held, ended]);
+    seatIds.delete("seat-ended");
+    await drainKlaviyoSync();
+    expect(sentIds()).toEqual(["seat-ended"]);
+    expect(rowStates()).toEqual({ stamped: [], standing: ["seat-ended", "seat-held"] });
+
+    vi.clearAllMocks();
+    syncs([held]);
+    await drainKlaviyoSync();
+    expect(klaviyo.deleteKlaviyoObjectRecords.mock.calls).toEqual([["ot-seat", ["seat-ended"]]]);
+    expect(rowStates()).toEqual({ stamped: ["seat-ended"], standing: ["seat-held"] });
+  });
+
+  it("keeps the record of a seat the snapshot does not name but that still exists", async () => {
+    holds("kl-kept", { email: emailOf(KEPT), externalId: KEPT }, KEPT);
+    // A seat booked after this sync's snapshot was read, whose row a sync
+    // running alongside has already stored.
+    seatRecordRows.set("seat-booked-since", {
+      seat_id: "seat-booked-since",
+      customer_id: KEPT,
+      participant_id: "gamer-1",
+      document_hash: "hash",
+      sent_at: "2026-10-01T09:00:00.000Z",
+    });
+    syncs([held]);
+    seatIds.add("seat-booked-since");
+
+    const result = await drainKlaviyoSync();
+
+    expect(result).toMatchObject({ profilesSynced: 1, failed: 0 });
+    expect(klaviyo.deleteKlaviyoObjectRecords).not.toHaveBeenCalled();
+    expect([...seatRecordRows.keys()].sort()).toEqual(["seat-booked-since", "seat-held"]);
+  });
+
+  it("fails the row on a failed delete, leaving its row unstamped, and the retry deletes the record", async () => {
+    holds("kl-kept", { email: emailOf(KEPT), externalId: KEPT }, KEPT);
+    syncs([held, ended]);
+    await drainKlaviyoSync();
+
+    vi.clearAllMocks();
+    rpcCalls.length = 0;
+    klaviyo.deleteKlaviyoObjectRecords.mockRejectedValueOnce(
+      new Error("Klaviyo /object-record-bulk-delete-jobs answered 429"),
+    );
+    syncs([held]);
+    const result = await drainKlaviyoSync();
+
+    expect(result).toMatchObject({ profilesSynced: 0, failed: 1 });
+    expect(calls("finish_klaviyo_profile_job")).toEqual([
+      {
+        p_customer_id: KEPT,
+        p_seq: 1,
+        p_error: "Error: Klaviyo /object-record-bulk-delete-jobs answered 429",
+      },
+    ]);
+    expect(rowStates()).toEqual({ stamped: [], standing: ["seat-ended", "seat-held"] });
+
+    vi.clearAllMocks();
+    syncs([held]);
+    await drainKlaviyoSync();
+    expect(klaviyo.deleteKlaviyoObjectRecords.mock.calls).toEqual([["ot-seat", ["seat-ended"]]]);
+    expect(rowStates()).toEqual({ stamped: ["seat-ended"], standing: ["seat-held"] });
+  });
+
+  it("fails the row, writing nothing, when the object type is not configured", async () => {
+    vi.stubEnv("KLAVIYO_SEAT_OBJECT_TYPE_ID", "");
+    holds("kl-kept", { email: emailOf(KEPT), externalId: KEPT }, KEPT);
+    syncs([held]);
+
+    const result = await drainKlaviyoSync();
+
+    expect(result.failed).toBe(1);
+    expect(klaviyo.updateKlaviyoProfile).not.toHaveBeenCalled();
+    expect(klaviyo.createKlaviyoObjectRecord).not.toHaveBeenCalled();
+    expect(calls("finish_klaviyo_profile_job")).toEqual([
+      { p_customer_id: KEPT, p_seq: 1, p_error: "Error: KLAVIYO_SEAT_OBJECT_TYPE_ID is not set" },
+    ]);
+  });
+
+  it("keeps a gone parent's rows, the inventory an erasure deletes their records by", async () => {
+    holds("kl-gone", { email: emailOf(GONE), externalId: GONE }, GONE);
+    seatRecordRows.set("seat-held", {
+      seat_id: "seat-held",
+      customer_id: GONE,
+      participant_id: "gamer-1",
+      document_hash: "hash",
+      sent_at: "2026-10-01T09:00:00.000Z",
+    });
+    outbox({ profiles: [{ customer_id: GONE, seq: 1 }] });
+
+    const result = await drainKlaviyoSync();
+
+    expect(result.profilesDeleted).toBe(1);
+    expect(seatRecordRows.has("seat-held")).toBe(true);
+    expect(klaviyo.createKlaviyoObjectRecord).not.toHaveBeenCalled();
+    expect(klaviyo.deleteKlaviyoObjectRecords).not.toHaveBeenCalled();
   });
 });

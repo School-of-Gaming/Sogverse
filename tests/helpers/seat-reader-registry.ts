@@ -67,7 +67,7 @@ export const DB_SEAT_READERS: Record<string, SeatRead> = {
   // --- now -----------------------------------------------------------------
   "function:count_held_seats": { kind: "now", why: "the seat cap is measured against the seats holding their place, asked under the product lock, where a seat another writer started while this one queued must already count" },
   "function:gedu_teaches_gamer": { kind: "now", why: "a gedu teaches a gamer through a seat placed in their group now (group_members_now): an ended seat would keep a gamer who left in reach" },
-  "function:get_klaviyo_parent_snapshots": { kind: "now", why: "a profile lists the seats a family holds now, a trial booked ahead from booking (is_held_seat), and the subscriptions not yet ended: an ended seat would keep a family who left on a club's list" },
+  "function:get_klaviyo_parent_snapshots": { kind: "now", why: "a profile lists the seats a family holds now, a trial booked ahead from booking (is_held_seat), and the subscriptions not yet ended: an ended seat would keep a family who left on a club's list. Its seat records read every seat on purpose, ended ones included, since an SV Seat record outlives its seat" },
   "function:get_my_enrollment_subscription_states": { kind: "now", why: "the payment badge and the access-until clamp are about the subscription behind the seat live now; an ended seat's subscription is cancelled and says nothing" },
   "function:get_my_planned_sessions": { kind: "now", why: "sessions are planned for the seats holding their place, from booking on a trial, in the placement holding one: an ended seat would keep planning a club the family left" },
   "function:get_product_groups_with_details": { kind: "now", why: "the groups panel edits who is in each group now and the unassigned inbox (group_members_now, unplaced_seats_now)" },
@@ -91,6 +91,7 @@ export const DB_SEAT_READERS: Record<string, SeatRead> = {
   "function:group_placements_during": { kind: "at-session", why: "the one register rule: placed in the group at some point during the session" },
   "function:session_room_placements": { kind: "at-session", why: "who a session's room admits now: the seats on the window's register (group_placements_during) with a placement nobody ended by now, or a trial's whose session ran its course, which it reads off the seat's end cause" },
   "function:klaviyo_attendance_marked": { kind: "at-session", why: "an attendance mark is attributed to the seat on the session's register, so a gamer who has since left or moved is still the one marked" },
+  "function:klaviyo_session_cancellation_changed": { kind: "at-session", why: "files the parents of the seats on the cancelled session's register, so a seat that has since ended or moved still has its first session re-read" },
   "function:was_seated_at_a_session": { kind: "at-session", why: "whether a seat of the enrollment was on the register of a session that has started and ran: a family's card outlives its seats only then" },
 
   // --- history -------------------------------------------------------------
@@ -129,6 +130,7 @@ export const DB_SEAT_READERS: Record<string, SeatRead> = {
   "policy:seats.admin_full_access_seats": { kind: "writer", why: "admits an admin to every row, any period: which periods a read means is the reader's own filter, each classified here" },
 
   // --- by-id ---------------------------------------------------------------
+  "function:klaviyo_seat_placement_changed": { kind: "by-id", why: "the parent of the seat a placement hangs off, to file them for a profile sync; the seat's period cannot matter, since an ended seat's record changes too" },
   "function:resolve_my_enrollment": { kind: "by-id", why: "resolves an enrollment or seat id in a link to its enrollment, whatever the seat's period: an emailed link to an ended seat keeps working" },
 };
 
@@ -160,6 +162,9 @@ export const TS_SEAT_READERS: Record<string, readonly TsSeatRead[]> = {
     { in: "handleSubscriptionUpdated", kind: "by-id", why: "by Stripe id, and an ended subscription returns before any write" },
     { in: "handleSubscriptionUpdated", kind: "writer", why: "updates the row just read" },
     { in: "handleSubscriptionDeleted", kind: "by-id", why: "by Stripe id; ending an already ended seat is a noop" },
+  ],
+  "src/lib/klaviyo-sync/sync.server.ts": [
+    { in: "stillGone", kind: "by-id", why: "whether each seat of a stored SV Seat record still exists, by its id, whatever its period: only a deleted seat's record is deleted, and an ended seat keeps its record" },
   ],
   "src/lib/minecraft/join-check.server.ts": [
     { in: "loadJoinCheck", kind: "now", why: "the gamers' seats that hold their place (is_held), each with whether it is live (is_live), which the join check admits on" },

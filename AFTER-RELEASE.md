@@ -69,3 +69,13 @@ pointer to what that release makes possible.
   a cancellation in Stripe's portal leaves false on a flexible subscription.
 - **Kind:** `operation`
 - **Waits on:** `e5ff5b5e0`
+
+- **What:** file every parent who holds or held a seat for a Klaviyo profile sync on prod
+  (`SELECT public.enqueue_klaviyo_profiles(ARRAY(SELECT DISTINCT customer_id FROM public.seats));`,
+  with the owner's say), so their SV Seat records are written now rather than at their
+  next change.
+- **Why:** a parent's SV Seat records are first written by their next profile sync, and
+  only production's code writes them; left alone they heal as each family next changes,
+  but a family with an upcoming free event may not change before it.
+- **Kind:** `operation`
+- **Waits on:** `b2da211a7`

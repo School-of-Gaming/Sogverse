@@ -85,6 +85,20 @@ CREATE UNIQUE INDEX uq_seat_placements_open_per_seat ON public.seat_placements U
 
 
 --
+-- Name: seat_placements seat_placements_klaviyo_changed; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER seat_placements_klaviyo_changed AFTER UPDATE OF group_id, started_at, ended_at ON public.seat_placements FOR EACH ROW WHEN (((old.group_id IS DISTINCT FROM new.group_id) OR (old.started_at IS DISTINCT FROM new.started_at) OR (old.ended_at IS DISTINCT FROM new.ended_at))) EXECUTE FUNCTION public.klaviyo_seat_placement_changed();
+
+
+--
+-- Name: seat_placements seat_placements_klaviyo_written; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER seat_placements_klaviyo_written AFTER INSERT OR DELETE ON public.seat_placements FOR EACH ROW EXECUTE FUNCTION public.klaviyo_seat_placement_changed();
+
+
+--
 -- Name: seat_placements trg_validate_placement_periods; Type: TRIGGER; Schema: public; Owner: -
 --
 

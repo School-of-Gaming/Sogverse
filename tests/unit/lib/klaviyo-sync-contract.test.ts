@@ -7,7 +7,9 @@ import {
   klaviyoEventFor,
   klaviyoListsFor,
   klaviyoProfileFor,
+  klaviyoSeatRecordDocument,
   newsletterProperties,
+  SEAT_OBJECT,
   subscriptionSourceOnSend,
 } from "@/lib/klaviyo-sync/contract";
 import {
@@ -15,7 +17,9 @@ import {
   type KlaviyoEventRow,
   type KlaviyoParentSnapshot,
   type KlaviyoProduct,
+  type KlaviyoSeatRecord,
 } from "@/lib/klaviyo-sync/snapshot.contracts";
+import { klaviyoProfileId } from "@/lib/klaviyo";
 
 // An enrolment's `product_url` is the locale-prefixed, translated address the
 // real path builder makes, which the setup's stub flattens; `next/navigation`
@@ -115,6 +119,23 @@ const FULL: KlaviyoParentSnapshot = {
     { id: "p2", enrollment_id: "e2", product: CAMP },
     { id: "p4", enrollment_id: "e4", product: MUNICIPAL },
   ],
+  seat_records: [
+    {
+      id: "p1",
+      enrollment_id: "e1",
+      participant_id: "g1",
+      started_at: "2026-08-20T10:00:00+00:00",
+      ended_at: null,
+      product: CLUB,
+      gamer: { first_name: "Eetu", birth_year: 2016, gender: "boy" },
+      placed: true,
+      first_session: {
+        session_date: "2026-09-02",
+        starts_at: "2026-09-02T14:00:00+00:00",
+        local_start: "2026-09-02T17:00:00",
+      },
+    },
+  ],
   waitlist_entries: [{ id: "w3", product: EVENT }],
   subscriptions: [
     // 23:30 UTC is already the next day in Helsinki.
@@ -142,6 +163,7 @@ const EMPTY: KlaviyoParentSnapshot = {
   },
   gamers: [],
   seats: [],
+  seat_records: [],
   waitlist_entries: [],
   subscriptions: [],
   payments: { first_at: null, last_at: null, lifetime_cents: {} },
@@ -324,11 +346,14 @@ describe("the events", () => {
     customer_id: PARENT,
     occurred_at: "2026-10-01T09:00:00+00:00",
   };
-  const gamerSeat = {
+  const gamer = {
     seat_holder: "gamer" as const,
+    gamer_first_name: "Eetu",
     gamer_birth_year: 2016,
     gamer_gender: "boy" as const,
   };
+  const gamerSeat = { ...gamer, seat_id: "p1" };
+  const gamerInLine = { ...gamer, seat_id: null };
   const enrolled = {
     ...base,
     kind: "enrolled",
@@ -374,6 +399,7 @@ describe("the events", () => {
       properties: {
         source_id: "p3",
         product: EVENT,
+        ...gamerInLine,
         utm_source: "meta",
         utm_medium: "paid",
         utm_campaign: "autumn",
@@ -387,7 +413,7 @@ describe("the events", () => {
       ...base,
       kind: "seat_offered",
       unique_id: "seat_offered:p3",
-      properties: { source_id: "p3", product: EVENT },
+      properties: { source_id: "p3", product: EVENT, ...gamerInLine },
     },
     {
       ...base,
@@ -429,18 +455,21 @@ describe("the events", () => {
         "SV Cancelled": {
           "billing_mode": "string",
           "gamer_birth_year": "number",
+          "gamer_first_name": "string",
           "gamer_gender": "string",
           "product_id": "string",
           "product_name": "string",
           "product_type": "string",
           "reason": "string",
           "seat_holder": "string",
+          "seat_id": "string",
           "topic": "string",
         },
         "SV Enrolled": {
           "billing_mode": "string",
           "delivery_mode": "string",
           "gamer_birth_year": "number",
+          "gamer_first_name": "string",
           "gamer_gender": "string",
           "location": "string",
           "product_id": "string",
@@ -448,6 +477,7 @@ describe("the events", () => {
           "product_type": "string",
           "product_url": "string",
           "seat_holder": "string",
+          "seat_id": "string",
           "session_starts_at": "null",
           "spoken_language": "string",
           "topic": "string",
@@ -458,28 +488,40 @@ describe("the events", () => {
           "utm_term": "string",
         },
         "SV Seat Offered": {
+          "gamer_birth_year": "number",
+          "gamer_first_name": "string",
+          "gamer_gender": "string",
           "product_id": "string",
           "product_name": "string",
           "product_type": "string",
+          "seat_holder": "string",
+          "seat_id": "null",
           "topic": "string",
         },
         "SV Session": {
           "attended": "boolean",
           "billing_mode": "string",
           "gamer_birth_year": "number",
+          "gamer_first_name": "string",
           "gamer_gender": "string",
           "product_id": "string",
           "product_name": "string",
           "product_type": "string",
           "seat_holder": "string",
+          "seat_id": "string",
           "session_date": "string",
           "session_starts_at": "string",
           "topic": "string",
         },
         "SV Waitlisted": {
+          "gamer_birth_year": "number",
+          "gamer_first_name": "string",
+          "gamer_gender": "string",
           "product_id": "string",
           "product_name": "string",
           "product_type": "string",
+          "seat_holder": "string",
+          "seat_id": "null",
           "session_starts_at": "null",
           "topic": "string",
           "utm_campaign": "string",
@@ -504,8 +546,10 @@ describe("the events", () => {
         topic: "minecraft_java",
         billing_mode: "paid",
         seat_holder: "gamer",
+        gamer_first_name: "Eetu",
         gamer_birth_year: 2016,
         gamer_gender: "boy",
+        seat_id: "p1",
         delivery_mode: "in_person",
         location: "Espoo",
         spoken_language: "fi",
@@ -618,6 +662,7 @@ describe("the events", () => {
           ...enrolled.properties,
           product: null,
           seat_holder: "parent",
+          gamer_first_name: null,
           gamer_birth_year: null,
           gamer_gender: null,
         },
@@ -629,8 +674,10 @@ describe("the events", () => {
       billing_mode: null,
       product_url: null,
       seat_holder: "parent",
+      gamer_first_name: null,
       gamer_birth_year: null,
       gamer_gender: null,
+      seat_id: "p1",
     });
   });
 
@@ -695,6 +742,113 @@ describe("the events", () => {
     const waitlisted = rows.find((row) => row.kind === "waitlisted");
     if (waitlisted === undefined) throw new Error("fixture has no waitlisted row");
     expect(klaviyoEventFor(waitlisted, FULL).properties).not.toHaveProperty("marketing_opt_in");
+  });
+});
+
+describe("the SV Seat object", () => {
+  const PROFILE_ID = klaviyoProfileId.parse("01KLAVIYOPROFILE");
+  const [seat] = FULL.seat_records;
+  const document = (record: Partial<KlaviyoSeatRecord>, snapshot = FULL) =>
+    klaviyoSeatRecordDocument({ ...seat, ...record }, snapshot, PROFILE_ID);
+
+  it("names the object, its relationship, the document's id fields and every property's type", () => {
+    expect(SEAT_OBJECT).toMatchInlineSnapshot(`
+      {
+        "profileIdField": "parent_klaviyo_id",
+        "profileRelationship": "parent",
+        "properties": {
+          "billing_mode": "string",
+          "delivery_mode": "string",
+          "ended_at": "timestamp",
+          "gamer_birth_year": "int",
+          "gamer_first_name": "string",
+          "gamer_gender": "string",
+          "local_start": "string",
+          "location": "string",
+          "my_sog_url": "string",
+          "product_id": "string",
+          "product_name": "string",
+          "product_type": "string",
+          "start_date": "timestamp",
+          "starts_at": "timestamp",
+          "topic": "string",
+        },
+        "recordIdField": "id",
+        "title": "SV Seat",
+      }
+    `);
+  });
+
+  it("sends every property and nothing else, the id and the parent's Klaviyo id beside them", () => {
+    expect(Object.keys(document({})).sort()).toEqual(
+      ["id", "parent_klaviyo_id", ...Object.keys(SEAT_OBJECT.properties)].sort(),
+    );
+  });
+
+  it("dates a gamer's placed club seat by its first session, and links to the parent's page for its enrollment", () => {
+    expect(document({})).toEqual({
+      id: "p1",
+      parent_klaviyo_id: "01KLAVIYOPROFILE",
+      start_date: "2026-09-02",
+      starts_at: "2026-09-02T14:00:00+00:00",
+      local_start: "2026-09-02T17:00:00",
+      ended_at: null,
+      gamer_first_name: "Eetu",
+      gamer_birth_year: 2016,
+      gamer_gender: "boy",
+      product_id: CLUB.id,
+      product_name: "Minecraft-kerho Espoo",
+      product_type: "consumer_club",
+      topic: "minecraft_java",
+      billing_mode: "paid",
+      delivery_mode: "in_person",
+      location: "Espoo",
+      // The bare path: the site picks the reader's language, as for a mailed link.
+      my_sog_url: `${SITE_ORIGIN}/parent/clubs/e1`,
+    });
+  });
+
+  it("links a camp, an event and a municipality club to the page of their own kind", () => {
+    expect(document({ product: CAMP }).my_sog_url).toBe(`${SITE_ORIGIN}/parent/camps/e1`);
+    expect(document({ product: EVENT }).my_sog_url).toBe(`${SITE_ORIGIN}/parent/events/e1`);
+    expect(document({ product: MUNICIPAL })).toMatchObject({
+      product_type: "municipality_club",
+      billing_mode: "external_contract",
+      my_sog_url: `${SITE_ORIGIN}/parent/clubs/e1`,
+    });
+  });
+
+  it("names the product in the parent's locale", () => {
+    const english = { ...FULL, profile: { ...FULL.profile, locale: "en" } };
+    expect(document({}, english).product_name).toBe("Minecraft Club Espoo");
+  });
+
+  it("says nothing of a gamer on the parent's own seat", () => {
+    expect(document({ gamer: null })).toMatchObject({
+      gamer_first_name: null,
+      gamer_birth_year: null,
+      gamer_gender: null,
+    });
+  });
+
+  it("keeps an ended seat, with its end and no link", () => {
+    expect(document({ ended_at: "2026-11-30T22:00:00+00:00", placed: false })).toMatchObject({
+      ended_at: "2026-11-30T22:00:00+00:00",
+      start_date: "2026-09-02",
+      my_sog_url: null,
+    });
+  });
+
+  it("links nowhere until the seat is placed", () => {
+    expect(document({ placed: false }).my_sog_url).toBeNull();
+  });
+
+  it("clears the dates of a seat whose product plans no session", () => {
+    expect(document({ first_session: null })).toMatchObject({
+      start_date: null,
+      starts_at: null,
+      local_start: null,
+    });
   });
 });
 

@@ -31,6 +31,13 @@ CREATE INDEX idx_product_holiday_calendars_calendar ON public.product_holiday_ca
 
 
 --
+-- Name: product_holiday_calendars product_holiday_calendars_klaviyo_written; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER product_holiday_calendars_klaviyo_written AFTER INSERT OR DELETE ON public.product_holiday_calendars FOR EACH ROW EXECUTE FUNCTION public.klaviyo_product_changed();
+
+
+--
 -- Name: product_holiday_calendars trg_product_holiday_calendars_keep_a_session_planned; Type: TRIGGER; Schema: public; Owner: -
 --
 

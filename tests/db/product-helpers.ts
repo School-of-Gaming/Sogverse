@@ -448,11 +448,16 @@ import { callServiceRoleRpcRaw, dbNow, dbTime } from "./helpers";
  *                  kept live, 922 a draft never published, and 923 a guide id
  *                  that must NEVER exist. Its guides are minted by the RPC and
  *                  found by a label prefix only that file uses
- *   930-934        klaviyo-sync.test.ts (930 a club the seeded parent's gamer
+ *   930-939        klaviyo-sync.test.ts (930 a club the seeded parent's gamer
  *                  holds a seat in, 931 one that ended long ago, 932 a free
- *                  club, 933 a municipality club on an external contract;
- *                  934 is not a product but 930's group, where attendance is
- *                  marked)
+ *                  club, 933 a municipality club on an external contract,
+ *                  935 a Helsinki club meeting on Mondays whose seat records'
+ *                  first session is known; 934 is not a product but 930's
+ *                  group, where attendance is marked, 936 and 939 are 935's
+ *                  groups, and 937 and 938 are 930's groups for the placement
+ *                  cases. Its
+ *                  holiday calendar is minted by the RPC and found by a name
+ *                  prefix only that file uses)
  *   940-949        gedu-invoicing.test.ts's assignment-period cases (the clubs
  *                  940, 942, 944, 946 and 948, each with the next id as its
  *                  one group: a removal through apply_group_changes, a
