@@ -19,7 +19,7 @@ interface SessionLaneProps {
   session: SessionBoardSession;
   /** The date and time, in the viewer's zone, as the lane's heading. */
   when: string;
-  /** Whether the product opens a waitlist once a date is full — the bar's copy. */
+  /** Whether the product opens a waitlist once a date is full: the bar's copy and the line. */
   waitlistEnabled: boolean;
   /** Card ids with a write in flight — greyed and undraggable. */
   busyCardIds: ReadonlySet<string>;
@@ -39,8 +39,8 @@ interface SessionLaneProps {
  * here moves to this date, a place in this date's line dropped here is booked
  * onto it. The waitlist is a zone inside it that takes no card, so a card let
  * go over the line ends there rather than being booked by the lane around it.
- * It is drawn only while somebody waits: an empty line on every date is
- * nothing to read and nothing to drop on.
+ * Every date of a product with a waitlist draws its line, empty or not, so an
+ * admin sees each date has one; a product without one draws none.
  *
  * A date every group has cancelled keeps its place, named cancelled, and
  * takes no drop.
@@ -104,7 +104,7 @@ export function SessionLane({
           </div>
         )}
 
-        {session.waitlist.length > 0 && (
+        {waitlistEnabled && (
           <BoardZone
             id={`session-waitlist-${date}`}
             drop={waitlistDrop(date)}
@@ -118,47 +118,53 @@ export function SessionLane({
               <Heading level={4} step="label">
                 {tWaitlist("title")}
               </Heading>
-              <Badge variant="outline" className="ml-1">
-                {session.waitlist.length}
-              </Badge>
+              {session.waitlist.length > 0 && (
+                <Badge variant="outline" className="ml-1">
+                  {session.waitlist.length}
+                </Badge>
+              )}
             </div>
-            <ol className="space-y-2">
-              {session.waitlist.map((entry) => (
-                <li
-                  key={entry.waitlist_entry_id}
-                  className="flex items-center gap-2.5"
-                >
-                  {/* tabular-nums keeps the rank column from reflowing as the
-                      line grows past single digits. */}
-                  <span className="w-5 shrink-0 text-right text-xs font-semibold tabular-nums text-muted-foreground">
-                    {entry.waitlist_position}
-                  </span>
-                  <BoardCard
-                    card={boardCardOf(
-                      entry,
-                      entry.waitlist_entry_id,
-                      gamePlatform,
-                      robloxRenders,
-                    )}
-                    busy={busyCardIds.has(entry.waitlist_entry_id)}
-                  />
-                  {/* LAST in the row, as on the groups panel's waitlist: the
-                      offer's standing changes on refetch, and right-packed at
-                      the end it grows into the row's slack while the rank and
-                      the card hold their places. */}
-                  {offersSeats && (
-                    <SeatOfferControl
-                      deadline={entry.seat_offer_deadline}
-                      onInvite={
-                        onSendSeatOffer
-                          ? () => onSendSeatOffer(entry.waitlist_entry_id)
-                          : undefined
-                      }
+            {session.waitlist.length === 0 ? (
+              <p className="text-sm text-muted-foreground">{t("noOneWaiting")}</p>
+            ) : (
+              <ol className="space-y-2">
+                {session.waitlist.map((entry) => (
+                  <li
+                    key={entry.waitlist_entry_id}
+                    className="flex items-center gap-2.5"
+                  >
+                    {/* tabular-nums keeps the rank column from reflowing as
+                        the line grows past single digits. */}
+                    <span className="w-5 shrink-0 text-right text-xs font-semibold tabular-nums text-muted-foreground">
+                      {entry.waitlist_position}
+                    </span>
+                    <BoardCard
+                      card={boardCardOf(
+                        entry,
+                        entry.waitlist_entry_id,
+                        gamePlatform,
+                        robloxRenders,
+                      )}
+                      busy={busyCardIds.has(entry.waitlist_entry_id)}
                     />
-                  )}
-                </li>
-              ))}
-            </ol>
+                    {/* LAST in the row, as on the groups panel's waitlist:
+                        the offer's standing changes on refetch, and
+                        right-packed at the end it grows into the row's slack
+                        while the rank and the card hold their places. */}
+                    {offersSeats && (
+                      <SeatOfferControl
+                        deadline={entry.seat_offer_deadline}
+                        onInvite={
+                          onSendSeatOffer
+                            ? () => onSendSeatOffer(entry.waitlist_entry_id)
+                            : undefined
+                        }
+                      />
+                    )}
+                  </li>
+                ))}
+              </ol>
+            )}
           </BoardZone>
         )}
       </CardContent>

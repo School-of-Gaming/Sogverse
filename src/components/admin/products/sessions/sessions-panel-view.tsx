@@ -21,11 +21,9 @@ import type {
   BoardMenu,
 } from "@/components/admin/products/board/board-data";
 import { boardCardOf } from "@/components/admin/products/groups/panel-rules";
-import {
-  GroupPageLink,
-  GroupVoiceButton,
-  type GroupStaffingActions,
-  type GroupVoice,
+import type {
+  GroupStaffingActions,
+  GroupVoice,
 } from "@/components/admin/products/groups/group-staffing";
 import { useTrialSessionWords } from "@/components/admin/products/trial-sessions";
 import type { GamePlatform } from "@/lib/constants/game-platforms";
@@ -119,8 +117,8 @@ type Refused = {
  *
  * One lane per upcoming date, soonest first: a past date ran as it was booked
  * and is nobody's to rearrange. Capacity is per date, so it sits in each
- * lane's header; the board's header carries the group's staff, its page and
- * its voice room instead, since the same people run every date.
+ * lane's header; the group's staff, its page and its voice room sit in a card
+ * above the dates instead, since the same people run every date.
  */
 export function SessionsPanelView({
   board,
@@ -234,33 +232,21 @@ export function SessionsPanelView({
       title={t("title")}
       subtitle={t("subtitle")}
       isLoading={isLoading}
-      summary={
-        group === undefined ? null : (
-          <SessionStaffing group={group} pending={pending} actions={actions} />
-        )
-      }
+      // The header holds only the board's own action, as the groups panel's
+      // does; the group's staff, page and voice room are a card of their own
+      // above the dates.
+      summary={null}
       actions={
-        // All three are settled before the board first paints — the shell
-        // reports loading until the group is in, and the product page waits
-        // for the plan that decides Join — so none of them arrives late.
-        <>
-          {group !== undefined && groupHref !== undefined && (
-            <GroupPageLink href={groupHref(group.id)} />
-          )}
-          {group !== undefined && (
-            <GroupVoiceButton groupId={group.id} voice={voice} />
-          )}
-          {canAddParticipant && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={actions.onRequestAddParticipant}
-            >
-              <UserPlus className="mr-1 h-4 w-4" />
-              {t("addParticipant")}
-            </Button>
-          )}
-        </>
+        canAddParticipant && (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={actions.onRequestAddParticipant}
+          >
+            <UserPlus className="mr-1 h-4 w-4" />
+            {t("addParticipant")}
+          </Button>
+        )
       }
       readDrop={readSessionDrop}
       onDrop={handleDrop}
@@ -334,6 +320,16 @@ export function SessionsPanelView({
         </>
       }
     >
+      {group !== undefined && (
+        <SessionStaffing
+          group={group}
+          pending={pending}
+          voice={voice}
+          groupHref={groupHref}
+          actions={actions}
+        />
+      )}
+
       {sessions.length === 0 ? (
         <Card className="border-dashed">
           <CardContent className="py-8 text-center text-sm text-muted-foreground">

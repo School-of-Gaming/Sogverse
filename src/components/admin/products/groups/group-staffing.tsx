@@ -16,7 +16,7 @@ import { GeduPill } from "./gedu-pill";
  * A group's staffing, its voice room and its own page: the parts of a group
  * that a board shows whether or not the admin manages the group itself. The
  * groups panel draws them inside each group's column; the sessions board draws
- * them for its product's one group in its header.
+ * them for its product's one group in a card above its dates.
  */
 
 /** What staffing a group asks of its shell. */

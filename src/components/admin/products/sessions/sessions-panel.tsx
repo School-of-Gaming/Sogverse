@@ -84,7 +84,7 @@ export function SessionsPanel({
     true,
     weeksPastHorizon,
   );
-  // Read beside the board and waited for with it, so the header's staff are
+  // Read beside the board and waited for with it, so the staffing card is
   // there when the board paints rather than arriving after it.
   const { data: groups } = useProductGroups(productId);
   const group = groups === undefined ? undefined : soleGroupOf(groups);

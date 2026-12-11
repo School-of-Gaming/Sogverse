@@ -123,11 +123,14 @@
 --
 -- ONE TRIAL IS BOOKED ACROSS ITS NEXT SESSIONS. The Minecraft Free Session,
 -- an online trial gedu@example.com runs, meets weekly on the weekday after the
--- build's, four places a session. Its next session is full, the one after
--- holds parent@example.com's Otso and Sanni, and the third holds nobody: Otso
--- was booked into it first, and the parent cancelled that booking. Six days
--- before the build its first session ran, written up, with Hugo there and
--- Sanni absent, which is why Sanni could book again (section 17).
+-- build's, four places a session. Its next session is full, the one after is
+-- full too, holding parent@example.com's Otso and Sanni among its four, with
+-- three waiting in its line, and the third holds nobody: Otso was booked into
+-- it first, and the parent cancelled that booking. First in that line is
+-- parent@example.com's Milo, whom the admin has offered a place over the cap,
+-- so both the sessions board and the family's My SOG show a live offer. Six
+-- days before the build its first session ran, written up, with Hugo there
+-- and Sanni absent, which is why Sanni could book again (section 17).
 --
 -- TWO CLUBS FOLLOW A HOLIDAY CALENDAR. "Helsinki schools" breaks for a holiday
 -- week that ended a week before the build and for Christmas ahead, and the
@@ -4546,7 +4549,8 @@ $$;
 -- 17. A trial
 -- =============================================================================
 -- The Minecraft Free Session: a free online trial with one weekly slot, four
--- places a session, one group taught by gedu@example.com. Families book one
+-- places a session, a waitlist for each full one, and one group taught by
+-- gedu@example.com. Families book one
 -- date of it, and its seat is that date's whole day. It comes last of the products
 -- so that nothing above, the clock-turning of sections 8 and 16 above all,
 -- moves its seats: each is exactly the session it was booked for.
@@ -4560,9 +4564,13 @@ $$;
 --      gedu wrote it up. Nobody can book a session that has started, so the two
 --      booked session 1 and were moved back to it, as the database owner with
 --      the seat tables' triggers off, as section 8 moves seats.
---   1  the day after the build: full, Onni, Aada, Oskari and Sointu.
---   2  Otso (parent@example.com's) and Sanni, whose absence from session 0
---      lets her book again; Hugo, marked present, has had his try.
+--   1  the day after the build: full, Onni, Aada, Oskari and Sointu, and
+--      nobody waiting.
+--   2  full: Otso (parent@example.com's), Elias, Leevi and Sanni, whose absence
+--      from session 0 lets her book again; Hugo, marked present, has had his
+--      try. Three wait in its line, joined by their parents: Milo
+--      (parent@example.com's), Eino and Venla. The admin has offered Milo a
+--      place over the cap, and the offer is live for five days.
 --   3  nobody. Otso was booked into it first, and the parent cancelled that
 --      booking from My SOG, so the session has a cancelled booking and no seat.
 --
@@ -4596,7 +4604,7 @@ BEGIN
     'minecraft_bedrock', 'fi', 'online', v_tz,
     now() - interval '14 days', true, false,
     p_min_age => 7, p_max_age => 12, p_is_visible => true,
-    p_waitlist_enabled => false,
+    p_waitlist_enabled => true,
     p_start_date => v_first,
     p_seat_count => 4,
     p_schedule_slots => jsonb_build_array(
@@ -4754,7 +4762,7 @@ DECLARE
 BEGIN
   FOR r IN SELECT * FROM (VALUES
     ('onni', 1), ('aada', 1), ('oskari', 1), ('sointu', 1),
-    ('sanni', 2),
+    ('sanni', 2), ('elias', 2), ('leevi', 2),
     ('otso', 3)
   ) AS t(gamer, session)
   LOOP
@@ -4834,6 +4842,73 @@ $$;
 
 COMMIT;
 
+-- Session 2 is full now, so three families join its line, each parent for
+-- their own child through the guarded wrapper, as the camp's queue is joined:
+-- Milo (parent@example.com's) first, then Eino, then Venla.
+BEGIN;
+SELECT set_config('request.jwt.claims',
+  json_build_object('sub', (SELECT id::text FROM public.profiles
+                             WHERE email = 'admin@example.com'),
+                    'role', 'authenticated')::text, true);
+SET LOCAL ROLE authenticated;
+
+DO $$
+DECLARE
+  r              record;
+  v_result       jsonb;
+  v_admin_claims text := current_setting('request.jwt.claims');
+  v_trial        uuid := (SELECT id FROM public.products WHERE product_type = 'trial');
+  v_date         date := (SELECT pl.session_date
+                            FROM public.products p
+                           CROSS JOIN LATERAL public.planned_session_dates(
+                                   p.id, p.start_date, p.start_date + 35) pl
+                           WHERE p.id = v_trial
+                           ORDER BY pl.starts_at OFFSET 2 LIMIT 1);
+BEGIN
+  FOR r IN SELECT p.id AS gamer_id, pg.parent_id, t.gamer
+             FROM (VALUES (1, 'milo'), (2, 'eino'), (3, 'venla')) AS t(n, gamer)
+             JOIN public.profiles p ON p.email = t.gamer || '@gamer.example.com'
+             JOIN public.parent_gamer pg ON pg.gamer_id = p.id
+            ORDER BY t.n
+  LOOP
+    PERFORM set_config('request.jwt.claims',
+      json_build_object('sub', r.parent_id::text, 'role', 'authenticated')::text, true);
+    v_result := public.join_product_waitlist(v_trial, r.gamer_id, p_session_date => v_date);
+    IF v_result->>'status' <> 'waitlisted' OR (v_result->>'idempotent')::boolean THEN
+      RAISE EXCEPTION 'rich-seed: % could not join the line for session 2 of the trial: %',
+        r.gamer, v_result;
+    END IF;
+    PERFORM set_config('request.jwt.claims', v_admin_claims, true);
+  END LOOP;
+END;
+$$;
+
+COMMIT;
+
+-- The admin offers Milo, first in line, a place over the cap: the offer route's
+-- write, as the service role, without its mail. It stays live for five days,
+-- inside session 2's booking window, so the family's My SOG has an offer to
+-- answer and the admin's board an offer standing.
+BEGIN;
+SET LOCAL ROLE service_role;
+
+DO $$
+DECLARE
+  v_result jsonb;
+BEGIN
+  v_result := public.send_seat_offer(
+    (SELECT w.id FROM public.waitlist_entries w
+       JOIN public.products p ON p.id = w.product_id
+       JOIN public.profiles g ON g.id = w.participant_id
+      WHERE p.product_type = 'trial' AND g.email = 'milo@gamer.example.com'));
+  IF v_result->>'kind' <> 'offered' OR (v_result->>'idempotent')::boolean THEN
+    RAISE EXCEPTION 'rich-seed: Milo was not offered a place on the trial: %', v_result;
+  END IF;
+END;
+$$;
+
+COMMIT;
+
 -- What the trial holds, a line per session.
 DO $$
 DECLARE r record;
@@ -4841,7 +4916,7 @@ BEGIN
   RAISE NOTICE 'rich-seed: trial Minecraft Free Session, by session';
   FOR r IN
     SELECT to_char(pl.session_date, 'Dy DD Mon') AS k,
-           format('booked %s, cancelled %s, present %s, absent %s',
+           format('booked %s, cancelled %s, present %s, absent %s, waiting %s, offered %s',
              (SELECT count(*) FROM public.seats s
                WHERE s.product_id = p.id AND s.started_at = pl.starts_at),
              (SELECT count(*) FROM public.bookings b
@@ -4856,7 +4931,12 @@ BEGIN
                 JOIN public.group_sessions gs ON gs.id = a.session_id
                 JOIN public.product_groups g ON g.id = gs.group_id
                WHERE g.product_id = p.id AND gs.session_date = pl.session_date
-                 AND a.status = 'absent')) AS n
+                 AND a.status = 'absent'),
+             (SELECT count(*) FROM public.waitlist_entries w
+               WHERE w.product_id = p.id AND w.session_date = pl.session_date),
+             (SELECT count(*) FROM public.waitlist_entries w
+               WHERE w.product_id = p.id AND w.session_date = pl.session_date
+                 AND public.seat_offer_deadline(w) > now())) AS n
       FROM public.products p
      CROSS JOIN LATERAL public.planned_session_dates(
              p.id, p.start_date, p.start_date + 28) pl

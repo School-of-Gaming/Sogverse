@@ -16,10 +16,10 @@ import type {
 import type { ProductGroupWithDetails } from "@/types";
 
 /**
- * The sessions board as an admin meets it: the trial's one group staffed in
- * its header, with the group's page and voice room and no group management; a
- * lane per upcoming date in date order, a cancelled date named, a date's
- * waitlist drawn inside its lane only while somebody waits, and each drag
+ * The sessions board as an admin meets it: the trial's one group staffed in a
+ * card above the dates, with the group's page and voice room and no group
+ * management; a lane per upcoming date in date order, a cancelled date named,
+ * every date's waitlist drawn inside its lane on a product with one, and each drag
  * turned into its intent — or, refused by a date's gate, into a dialog that
  * says why.
  *
@@ -186,7 +186,8 @@ const actions = {
 function renderView({
   voice = NO_VOICE,
   offersSeats = true,
-}: { voice?: GroupVoice; offersSeats?: boolean } = {}) {
+  waitlistEnabled = true,
+}: { voice?: GroupVoice; offersSeats?: boolean; waitlistEnabled?: boolean } = {}) {
   render(
     <TimezoneProvider initialTimezone="Europe/Helsinki">
       <NowProvider initialNow={new Date("2027-01-05T10:00:00Z")}>
@@ -196,7 +197,7 @@ function renderView({
           isLoading={false}
           pending={NO_PENDING}
           canAddParticipant
-          waitlistEnabled
+          waitlistEnabled={waitlistEnabled}
           productTimeZone="Europe/Helsinki"
           offersSeats={offersSeats}
           voice={voice}
@@ -249,14 +250,23 @@ describe("the sessions board", () => {
     expect(screen.getAllByText("admin.products.trialSessions.cancelled")).toHaveLength(1);
   });
 
-  it("draws a date's waitlist only while somebody waits, with Invite on each row", () => {
+  it("draws every date's waitlist, saying so where nobody waits, with Invite on each row", () => {
     renderView();
-    expect(screen.getAllByRole("heading", { level: 4 })).toHaveLength(1);
+    expect(screen.getAllByRole("heading", { level: 4 })).toHaveLength(3);
+    expect(
+      screen.getAllByText("admin.products.sessionsPanel.noOneWaiting"),
+    ).toHaveLength(2);
     const line = screen.getByRole("list");
     expect(within(line).getByText("Veikko")).toBeTruthy();
     expect(screen.getAllByRole("button", { name: /seatOffer\.invite/ })).toHaveLength(1);
     // The one group is always there to place a yes in: no group count is said.
     expect(screen.queryByText(/needsOneGroup/)).toBeNull();
+  });
+
+  it("draws no waitlist on a product without one", () => {
+    renderView({ waitlistEnabled: false });
+    expect(screen.queryAllByRole("heading", { level: 4 })).toHaveLength(0);
+    expect(screen.queryByText("admin.products.sessionsPanel.noOneWaiting")).toBeNull();
   });
 
   it("offers no Invite on a product whose seat costs money", () => {
@@ -297,7 +307,7 @@ describe("the sessions board", () => {
     expect(screen.getByText(/refused\.moveTitle.*Aino/)).toBeTruthy();
   });
 
-  it("staffs the one group in its header, with its page and no group management", () => {
+  it("staffs the one group in a card above the dates, with its page and no group management", () => {
     renderView();
     expect(screen.getByText("Eeli")).toBeTruthy();
     expect(screen.getByText("Onni")).toBeTruthy();

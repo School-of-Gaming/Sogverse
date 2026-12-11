@@ -11,7 +11,7 @@ import type { ProductGroupsSnapshot } from "@/types";
 /**
  * The live sessions board's wiring: a trial has exactly one group, which the
  * database places every booking in, so a booked waiting gamer names no group;
- * the header staffs it through the shared gedu picker (titled without a group
+ * the staffing card staffs it through the shared gedu picker (titled without a group
  * name, which the admin never sees here), and Invite is decided by the billing
  * alone. The picker is told who waits, and for which date.
  */

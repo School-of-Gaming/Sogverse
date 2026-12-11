@@ -1440,6 +1440,7 @@
       "subtitle": "Réservations et listes d’attente, date par date.",
       "addParticipant": "Ajouter un participant",
       "noBookings": "Aucune réservation pour l’instant.",
+      "noOneWaiting": "Personne en attente.",
       "menu": {
         "cancelBooking": "Annuler la réservation",
         "removeEntry": "Retirer de la liste d’attente"

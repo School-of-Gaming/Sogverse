@@ -1440,6 +1440,7 @@
       "subtitle": "Bokningar och väntelistor, datum för datum.",
       "addParticipant": "Lägg till deltagare",
       "noBookings": "Inga bokningar än.",
+      "noOneWaiting": "Ingen väntar.",
       "menu": {
         "cancelBooking": "Avboka",
         "removeEntry": "Ta bort från väntelistan"
