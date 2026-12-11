@@ -142,17 +142,19 @@ export function Board<TDrop>({
             wrap onto a line of their own beneath it, still right-packed,
             rather than squeezing it. With no summary that second row would
             hold the actions alone, so they sit on the title's row instead,
-            right-packed, and wrap beneath the title only when the board is too
-            narrow for both. Sized by the board's own width (`@container`
-            above), since it shares the page with a reference column on wide
-            screens.
+            right-packed, and it is the subtitle that wraps when the row is
+            tight: the actions never drop beneath it. Sized by the board's own
+            width (`@container` above), since it shares the page with a
+            reference column on wide screens.
 
             Nothing in the row arrives after first paint: while the adapter's
             data loads the whole board is the skeleton card instead. */}
         {summary === null ? (
-          <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
-            <BoardTitle Icon={Icon} title={title} subtitle={subtitle} />
-            <div className="ml-auto flex shrink-0 items-center gap-2">
+          <div className="flex items-start gap-4">
+            <div className="min-w-0 flex-1">
+              <BoardTitle Icon={Icon} title={title} subtitle={subtitle} />
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
               {actions}
             </div>
           </div>
