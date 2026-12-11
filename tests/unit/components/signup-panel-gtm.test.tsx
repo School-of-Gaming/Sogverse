@@ -191,6 +191,17 @@ const TRIAL_PRODUCT = {
   product_type: "trial" as const,
 };
 
+/** The one date the trial offers, with room — the panel picks it for the parent. */
+const TRIAL_DATES = [
+  {
+    date: "2026-01-12",
+    startsAt: new Date("2026-01-12T14:00:00Z"),
+    endsAt: new Date("2026-01-12T15:30:00Z"),
+    availability: "room" as const,
+    placesLeft: 4,
+  },
+];
+
 const AUTH: AuthState = {
   kind: "ready",
   participants: [{ id: CHILD_ID, name: "Aino", age: 11 }],
@@ -242,10 +253,12 @@ function panel({
   product = PRODUCT,
   state = OPEN,
   authState = AUTH,
+  sessionDates = null,
 }: {
   product?: React.ComponentProps<typeof SignupPanel>["product"];
   state?: React.ComponentProps<typeof SignupPanel>["state"];
   authState?: AuthState;
+  sessionDates?: React.ComponentProps<typeof SignupPanel>["sessionDates"];
 } = {}) {
   return (
     <SignupPanel
@@ -259,6 +272,7 @@ function panel({
       homeLocationName={null}
       onLocationConfirmed={() => {}}
       onCheckoutStart={checkoutStart}
+      sessionDates={sessionDates}
     />
   );
 }
@@ -461,7 +475,9 @@ describe("a seat taken without paying is an enrolment", () => {
 
 describe("a trial booked is a trial started, not an enrolment", () => {
   it("pushes start_trial under the route's id, with the product and no outcome", () => {
-    const { container } = render(panel({ product: TRIAL_PRODUCT }));
+    const { container } = render(
+      panel({ product: TRIAL_PRODUCT, sessionDates: TRIAL_DATES }),
+    );
     submit(container);
 
     answerCreate({
@@ -492,7 +508,9 @@ describe("a trial booked is a trial started, not an enrolment", () => {
     ["trial_already_booked", "trialRefusal.alreadyBooked"],
     ["trial_previous_session_unmarked", "trialRefusal.previousSessionUnmarked"],
   ])("pushes nothing for %s, and says %s", (code, key) => {
-    const { container, getByText } = render(panel({ product: TRIAL_PRODUCT }));
+    const { container, getByText } = render(
+      panel({ product: TRIAL_PRODUCT, sessionDates: TRIAL_DATES }),
+    );
     submit(container);
 
     const { onError } = createMutate.mock.calls[0][1];

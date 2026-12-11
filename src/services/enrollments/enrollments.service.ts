@@ -622,6 +622,12 @@ export type JoinWaitlistInput = {
   schoolOfGamingMarketingOptIn: boolean | null;
   /** The conversion's shared id — see `CreateBookingInput`. */
   eventId: string;
+  /**
+   * The date whose line to join, on a product selling seats by session, where
+   * each date keeps its own waitlist; `null` on every other product. Required
+   * for the reason `CreateBookingInput`'s is.
+   */
+  sessionDate: string | null;
 };
 
 /**
@@ -1247,10 +1253,12 @@ export class EnrollmentsService {
   }
 
   async joinWaitlist(input: JoinWaitlistInput): Promise<JoinWaitlistResponse> {
+    // Absent for no date, as on the signup door above.
+    const { sessionDate, ...rest } = input;
     const response = await fetch("/api/waitlist", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: bookingBody(input),
+      body: bookingBody(sessionDate === null ? rest : { ...rest, sessionDate }),
     });
     if (!response.ok) {
       // Same shape as the signup door above, and for the same reason: this

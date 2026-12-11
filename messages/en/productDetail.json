@@ -5,7 +5,7 @@
     "municipality_club": "Back to municipality clubs",
     "camp": "Back to camps",
     "event": "Back to events",
-    "trial": "Back to the shop"
+    "trial": "Back to free sessions"
   },
   "typeLabel": {
     "consumer_club": "Club",
@@ -80,7 +80,9 @@
       "sessionCancelled": "That session is cancelled. Please choose another.",
       "alreadyAttended": "The free session can be tried once, and it already has been.",
       "alreadyBooked": "A session is already booked.",
-      "previousSessionUnmarked": "The last free session hasn’t been checked off yet."
+      "previousSessionUnmarked": "The last free session hasn’t been checked off yet.",
+      "sessionHasRoom": "That date has room again, so you can book it.",
+      "waitingForAnotherSession": "Already on the waitlist for another date."
     },
     "verb": {
       "consumer_club": "Enrol",
@@ -106,6 +108,9 @@
     "ctaOutOfBand": "{count, plural, one {Your gamer isn’t {min}–{max}} other {None of your gamers are {min}–{max}}}",
     "ctaAgreeConsent": "Give the required consent",
     "ctaWaitlist": "Join the waitlist",
+    "ctaWaitlistDate": "Join the waitlist for this date",
+    "ctaPickDate": "Pick a date to continue",
+    "ctaNoDates": "No dates open right now",
     "ctaSignIn": "Sign in",
     "ctaCreateAccount": "Create account",
     "gamerAlreadySignedUp": {
@@ -162,6 +167,13 @@
     },
     "seatIsFor": "Who this seat is for",
     "selected": "Selected",
+    "sessionDates": {
+      "heading": "Pick a date",
+      "placesLeft": "{count, plural, one {# place left} other {# places left}}",
+      "fullWaitlist": "Full, waitlist open",
+      "full": "Full",
+      "none": "No dates are open to book right now. Check back soon."
+    },
     "agePill": "Age\u00a0{age}",
     "parentPill": "Parent",
     "regionLock": {

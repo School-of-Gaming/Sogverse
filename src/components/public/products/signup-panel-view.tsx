@@ -43,6 +43,15 @@ import {
   type SeatAvailabilityBarProps,
 } from "./seat-availability-bar";
 import type { AppHref } from "@/lib/constants/routes";
+import { formatDate, formatTime } from "@/lib/date-format";
+import { zoneAbbrev } from "@/lib/products/format-product-schedule";
+import { sellsSeatsBySession } from "@/lib/products/seat-shape";
+import { useTimezone } from "@/providers";
+import {
+  selectedSessionDate,
+  sessionDateAction,
+  type SessionDateChoice,
+} from "./session-date-choices";
 import { Heading } from "@sog/ui";
 
 // Top-level Signup Panel View. Pure presentational: takes resolved
@@ -240,6 +249,26 @@ export interface ConfirmedHomeLocation {
   name: string;
 }
 
+/**
+ * **The dates on offer, on a product that sells its seats by session.**
+ *
+ * A family books one date, so the form asks which, and the date picked decides
+ * what the button does: book it, or join its own waitlist when it is full.
+ * The list is settled before the panel paints (the page waits for it), so no
+ * row arrives under a reader part-way through the form; after that it changes
+ * only by a date's room, which re-labels a row in place.
+ */
+export interface SignupSessionDates {
+  choices: readonly SessionDateChoice[];
+  /** The date the parent picked, or the one picked for them; see the adapter. */
+  selectedDate: string | null;
+  onSelectDate: (date: string) => void;
+  /** The product's zone, so a time moved into the viewer's says which zone. */
+  productTimeZone: string;
+  /** A refusal about the picked date, shown beside the dates. */
+  error: string | null;
+}
+
 export interface SignupPanelViewProps {
   productType: ProductType;
   /**
@@ -367,6 +396,12 @@ export interface SignupPanelViewProps {
   locale: string;
   /** See `SignupRegionGate`. Absent on every unlocked product. */
   regionGate?: SignupRegionGate;
+  /**
+   * See `SignupSessionDates`. Present exactly when the form books a date —
+   * a product selling seats by session, for a reader who can book — and
+   * absent on every other product.
+   */
+  sessionDates?: SignupSessionDates;
 }
 
 // ---------- Why the panel is flat ----------
@@ -525,8 +560,24 @@ function SignupBody(props: SignupPanelViewProps) {
   // this one boolean is both "the button works" and "the clock has finished",
   // which are the same fact read from either end.
   const active = !isPreOpen || countdownDone;
-  const isWaitlist = state.kind === "full_waitlist";
-  const seatBar = seatBarFor(state);
+  // On a product booked a date at a time, the date picked decides whether the
+  // button books or joins that date's line; the product's own state, which
+  // reads its roomiest date, says nothing about the one picked.
+  const dates = props.sessionDates;
+  const isWaitlist =
+    dates !== undefined
+      ? sessionDateAction(
+          selectedSessionDate(dates.choices, dates.selectedDate),
+        ) === "waitlist"
+      : state.kind === "full_waitlist";
+  // A product selling seats by session has a cap per date, and the date list
+  // states each one's room; a bar over the product would count only its
+  // roomiest date, which is not a number anybody books against.
+  const seatBar = sellsSeatsBySession(props.productType)
+    ? null
+    : seatBarFor(state);
+  const waitlistLabel =
+    dates !== undefined ? t("ctaWaitlistDate") : t("ctaWaitlist");
 
   return (
     <PanelShell productType={props.productType}>
@@ -545,7 +596,7 @@ function SignupBody(props: SignupPanelViewProps) {
         // zero a fully-prepped parent sees "Ready & waiting"; at zero it flips
         // in place to the live action label.
         onSubmit={isWaitlist ? props.onJoinWaitlist : props.onSubmit}
-        ctaLabelActive={isWaitlist ? t("ctaWaitlist") : activeLabel}
+        ctaLabelActive={isWaitlist ? waitlistLabel : activeLabel}
         active={active}
         variant={isWaitlist ? "secondary" : "default"}
       />
@@ -590,8 +641,9 @@ interface FormOrAuthProps extends SignupPanelViewProps {
 // navigates anywhere else and never opens a dialog.
 //
 // **A disabled CTA is an instruction.** It names the single next missing step,
-// in the order the sections stand on the page: add a gamer → set your location
-// → give the required consent → wait for the window. The label points at the
+// in the order the sections stand on the page: add a gamer → pick a date (on a
+// product booked a date at a time) → set your location → give the required
+// consent → wait for the window. The label points at the
 // nearest unfinished thing above the button, so following it is a walk down the
 // panel rather than a hunt. Where there is no step to take — nobody on the
 // panel can be signed up — it says why instead, and never names a step the
@@ -998,8 +1050,15 @@ function SignupForm(
   const consentsSatisfied = consentRows.every((row) =>
     props.consentAgreements.has(row.key),
   );
+  // The date step, on a product booked a date at a time: vacuously done on
+  // every other product.
+  const dates = props.sessionDates;
+  const dateReady =
+    dates === undefined ||
+    selectedSessionDate(dates.choices, dates.selectedDate) !== null;
   const formReady =
     props.selectedParticipantId !== null &&
+    dateReady &&
     props.agreed &&
     consentsSatisfied &&
     !needsLocation;
@@ -1007,8 +1066,9 @@ function SignupForm(
 
   // The CTA doubles as the instruction for the parent's next step: while it's
   // disabled it names exactly what's still missing, in the order they can act
-  // on it (pick or add a gamer → set your location → give the required consent
-  // → wait for the window), which is the order the sections stand in on the
+  // on it (pick or add a gamer → pick a date, where one is booked → set your
+  // location → give the required consent → wait for the window), which is the
+  // order the sections stand in on the
   // page. The same checklist runs whether or not registration is open, so a
   // parent can finish every step during the pre-open countdown and land on
   // "Ready & waiting", primed to one-tap the instant it opens. Only the final
@@ -1046,7 +1106,14 @@ function SignupForm(
         : canAddGamer
           ? t("ctaAddGamer")
           : t("ctaAllSet")
-      : needsLocation
+      : // The date comes straight after the person, as its section does. With
+        // no date on offer at all there is no step to name, so the button says
+        // why instead. (Not ready means there is a date list.)
+        !dateReady
+        ? dates.choices.length === 0
+          ? t("ctaNoDates")
+          : t("ctaPickDate")
+        : needsLocation
         ? t("regionLock.setLocation")
         : // One leaf for the whole consent section, whatever is unticked inside
           // it. Two labels would have made the reader's next move ambiguous —
@@ -1298,6 +1365,10 @@ function SignupForm(
         </div>
       </div>
 
+      {dates !== undefined && (
+        <SessionDatePicker {...dates} locale={props.locale} />
+      )}
+
       {/* One slot between the picker and the rules, which is where the CTA's
           checklist names it, and which both locked-and-signed-in states share.
           It is present from the panel's first paint and stays whatever it was:
@@ -1395,6 +1466,143 @@ function SignupForm(
           {props.submitError}
         </StatusLine>
       )}
+    </div>
+  );
+}
+
+/**
+ * **The dates a family can book, one of which the button books.**
+ *
+ * The same control as the person picker above it — a radio group of bordered
+ * rows, a ring on the one picked — because it is the same kind of choice, made
+ * one row at a time. Each row states its day and time in the viewer's zone,
+ * naming the zone when it is not the product's, and on a capped product its
+ * room: the places left, or that it is full. A full date with a waitlist stays
+ * pickable and the button then joins its line; a full date with none is shown
+ * disabled, so the reader sees why it cannot be chosen rather than a gap.
+ *
+ * The day is the session's own instant in the viewer's zone, so a viewer far
+ * from the product can see a different weekday than the product lists. What is
+ * booked is the date the product lists, carried on the row, never this label.
+ *
+ * Its two lines on the left are as tall as the person picker's identicon, so a
+ * row here and a row there are the same height. A refusal about the picked
+ * date is shown under the rows, which is where the reader picks another.
+ */
+function SessionDatePicker({
+  choices,
+  selectedDate,
+  onSelectDate,
+  productTimeZone,
+  error,
+  locale,
+}: SignupSessionDates & { locale: string }) {
+  const t = useTranslations("productDetail.signupPanel");
+  const timeZone = useTimezone();
+  // Each end from its own instant, never a duration added to the start's clock
+  // face, so a DST change inside the session cannot shift the end.
+  const clockFace = ({ startsAt, endsAt }: SessionDateChoice) => {
+    const zone =
+      timeZone === productTimeZone
+        ? ""
+        : ` ${zoneAbbrev(startsAt, locale, timeZone)}`;
+    return `${formatTime(startsAt, locale, timeZone)}–${formatTime(endsAt, locale, timeZone)}${zone}`;
+  };
+
+  return (
+    <div>
+      <Heading level={2} step="label" id="session-date-picker-label">
+        {t("sessionDates.heading")}
+      </Heading>
+      <div className="mt-3 space-y-2">
+        {choices.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            {t("sessionDates.none")}
+          </p>
+        ) : (
+          <div
+            role="radiogroup"
+            aria-labelledby="session-date-picker-label"
+            className="space-y-2"
+          >
+            {choices.map((choice) => {
+              const full = choice.availability === "full";
+              const selected = !full && choice.date === selectedDate;
+              return (
+                <button
+                  key={choice.date}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  disabled={full}
+                  onClick={() => onSelectDate(choice.date)}
+                  className={cn(
+                    "flex w-full items-center justify-between gap-2 rounded-md border border-border px-2.5 py-2.5 text-sm transition-colors",
+                    full
+                      ? "cursor-not-allowed border-border bg-lifted opacity-60"
+                      : selected
+                        ? "ring-1 ring-inset ring-act"
+                        : "hover:bg-hover hover:text-foreground",
+                  )}
+                >
+                  <span className="flex min-w-0 flex-col text-left">
+                    <span
+                      className={cn(
+                        "font-medium",
+                        full && "text-muted-foreground",
+                      )}
+                    >
+                      {formatDate(choice.startsAt, locale, {
+                        weekday: "short",
+                        day: "numeric",
+                        month: "short",
+                        timeZone,
+                      })}
+                    </span>
+                    <span className="text-xs text-muted-foreground">
+                      {clockFace(choice)}
+                    </span>
+                  </span>
+                  {/* The room on a capped product; with no cap there is
+                      always room, and the slot marks the row picked as the
+                      person picker's does. */}
+                  {choice.availability === "full" ? (
+                    <span className="shrink-0 text-xs font-semibold text-muted-foreground">
+                      {t("sessionDates.full")}
+                    </span>
+                  ) : choice.availability === "waitlist" ? (
+                    <span className="shrink-0 text-right text-xs font-semibold text-muted-foreground">
+                      {t("sessionDates.fullWaitlist")}
+                    </span>
+                  ) : choice.placesLeft !== null ? (
+                    <span
+                      className={cn(
+                        "shrink-0 text-xs font-semibold",
+                        selected ? "text-act" : "text-muted-foreground",
+                      )}
+                    >
+                      {t("sessionDates.placesLeft", {
+                        count: choice.placesLeft,
+                      })}
+                    </span>
+                  ) : (
+                    selected && (
+                      <span className="shrink-0 text-xs font-semibold text-act">
+                        {t("selected")}
+                      </span>
+                    )
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        )}
+        {error !== null && (
+          <StatusLine status="destructive" size="xs" role="alert">
+            {error}
+          </StatusLine>
+        )}
+      </div>
     </div>
   );
 }

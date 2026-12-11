@@ -5,7 +5,7 @@
     "municipality_club": "Tillbaka till kommunklubbarna",
     "camp": "Tillbaka till lägren",
     "event": "Tillbaka till evenemangen",
-    "trial": "Tillbaka till butiken"
+    "trial": "Tillbaka till gratis provpass"
   },
   "typeLabel": {
     "consumer_club": "Klubb",
@@ -80,7 +80,9 @@
       "sessionCancelled": "Passet är inställt. Välj ett annat.",
       "alreadyAttended": "Ett gratis provpass kan bara användas en gång, och det här har redan använts.",
       "alreadyBooked": "Ett pass är redan bokat.",
-      "previousSessionUnmarked": "Det senaste provpasset är inte avbockat än."
+      "previousSessionUnmarked": "Det senaste provpasset är inte avbockat än.",
+      "sessionHasRoom": "Det finns plats igen den dagen, så du kan boka den.",
+      "waitingForAnotherSession": "Redan på väntelistan för ett annat datum."
     },
     "verb": {
       "consumer_club": "Anmäl dig",
@@ -106,6 +108,9 @@
     "ctaOutOfBand": "{count, plural, one {Din gamer är inte {min}–{max} år} other {Dina gamers är inte {min}–{max} år}}",
     "ctaAgreeConsent": "Ge det obligatoriska samtycket",
     "ctaWaitlist": "Gå med på väntelistan",
+    "ctaWaitlistDate": "Gå med på väntelistan för det här datumet",
+    "ctaPickDate": "Välj ett datum för att fortsätta",
+    "ctaNoDates": "Inga datum att boka just nu",
     "ctaSignIn": "Logga in",
     "ctaCreateAccount": "Skapa konto",
     "gamerAlreadySignedUp": {
@@ -162,6 +167,13 @@
     },
     "seatIsFor": "Vem platsen är för",
     "selected": "Vald",
+    "sessionDates": {
+      "heading": "Välj ett datum",
+      "placesLeft": "{count, plural, one {# plats kvar} other {# platser kvar}}",
+      "fullWaitlist": "Fullt, väntelistan är öppen",
+      "full": "Fullt",
+      "none": "Det finns inga datum att boka just nu. Titta in snart igen."
+    },
     "agePill": "Ålder\u00a0{age}",
     "parentPill": "Förälder",
     "regionLock": {

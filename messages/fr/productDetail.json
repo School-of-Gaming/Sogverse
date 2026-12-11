@@ -5,7 +5,7 @@
     "municipality_club": "Retour aux clubs municipaux",
     "camp": "Retour aux stages",
     "event": "Retour aux événements",
-    "trial": "Retour à la boutique"
+    "trial": "Retour aux séances d’essai gratuites"
   },
   "typeLabel": {
     "consumer_club": "Club",
@@ -80,7 +80,9 @@
       "sessionCancelled": "Cette séance est annulée. Choisissez-en une autre.",
       "alreadyAttended": "La séance d’essai ne se fait qu’une fois, et c’est déjà fait.",
       "alreadyBooked": "Une séance est déjà réservée.",
-      "previousSessionUnmarked": "La dernière séance d’essai n’a pas encore été validée."
+      "previousSessionUnmarked": "La dernière séance d’essai n’a pas encore été validée.",
+      "sessionHasRoom": "Il y a de nouveau de la place ce jour-là, vous pouvez donc réserver.",
+      "waitingForAnotherSession": "Déjà sur la liste d’attente d’une autre date."
     },
     "verb": {
       "consumer_club": "S’inscrire",
@@ -106,6 +108,9 @@
     "ctaOutOfBand": "{count, plural, one {Âge requis : {min}–{max} ans} other {Aucun gamer n’a {min}–{max} ans}}",
     "ctaAgreeConsent": "Donnez le consentement requis",
     "ctaWaitlist": "Rejoindre la liste d’attente",
+    "ctaWaitlistDate": "Rejoindre la liste d’attente pour cette date",
+    "ctaPickDate": "Choisissez une date pour continuer",
+    "ctaNoDates": "Aucune date à réserver pour le moment",
     "ctaSignIn": "Se connecter",
     "ctaCreateAccount": "Créer un compte",
     "gamerAlreadySignedUp": {
@@ -162,6 +167,13 @@
     },
     "seatIsFor": "À qui revient cette place",
     "selected": "Sélectionné",
+    "sessionDates": {
+      "heading": "Choisissez une date",
+      "placesLeft": "{count, plural, one {# place restante} other {# places restantes}}",
+      "fullWaitlist": "Complet, liste d’attente ouverte",
+      "full": "Complet",
+      "none": "Aucune date n’est ouverte à la réservation pour le moment. Revenez bientôt."
+    },
     "agePill": "{age} ans",
     "parentPill": "Parent",
     "regionLock": {

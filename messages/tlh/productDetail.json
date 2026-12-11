@@ -5,7 +5,7 @@
     "municipality_club": "veng ghom’a’meyDaq yIchegh",
     "camp": "raghmeyDaq yIchegh",
     "event": "wanI’meyDaq yIchegh",
-    "trial": "SuyDaq yIchegh"
+    "trial": "waHghachmeyDaq yIchegh"
   },
   "typeLabel": {
     "consumer_club": "ghom’a’",
@@ -80,7 +80,9 @@
       "sessionCancelled": "waHghach qIllu’ta’. latlh yIwIv.",
       "alreadyAttended": "waHghach wa’logh neH DaQaplaH. Qaptaghpu’.",
       "alreadyBooked": "waHghach DaghItlhpu’.",
-      "previousSessionUnmarked": "waHghach Qav wISuqbe'pu'."
+      "previousSessionUnmarked": "waHghach Qav wISuqbe'pu'.",
+      "sessionHasRoom": "jajvetlh Daq tu’lu’ latlh. yIwaH.",
+      "waitingForAnotherSession": "latlh jaj tetlhDaq SoHtaH."
     },
     "verb": {
       "consumer_club": "yImuv",
@@ -106,6 +108,9 @@
     "ctaOutOfBand": "{count, plural, one {QujwI’lIj {min}–{max} DIS ghajbe’} other {QujwI’pu’lIj {min}–{max} DIS ghajbe’}}",
     "ctaAgreeConsent": "poQlu’bogh chaw’ yInob",
     "ctaWaitlist": "tetlh DaqaD",
+    "ctaWaitlistDate": "jajvam tetlh DaqaD",
+    "ctaPickDate": "jaj yIwIv, vaj yIghoS",
+    "ctaNoDates": "DaH jaj poSbe’",
     "ctaSignIn": "yI’el",
     "ctaCreateAccount": "Account chu’ chenmoH",
     "gamerAlreadySignedUp": {
@@ -162,6 +167,13 @@
     },
     "seatIsFor": "’Iv quSvam ghaj",
     "selected": "wIvlu’",
+    "sessionDates": {
+      "heading": "jaj yIwIv",
+      "placesLeft": "{count, plural, one {# Daq ratlh} other {# Daqmey ratlh}}",
+      "fullWaitlist": "teb, tetlh poS",
+      "full": "teb",
+      "none": "DaH jaj poSbe’. tugh yIghoS."
+    },
     "agePill": "qan\u00a0{age}",
     "parentPill": "vav/SoS",
     "regionLock": {

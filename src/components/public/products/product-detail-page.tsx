@@ -30,6 +30,10 @@ import {
   useSeatCounts,
   useProductSeatCountsRealtime,
 } from "@/services/enrollments/enrollments.queries";
+import { useSessionSeatCounts } from "@/services/groups/groups.queries";
+import type { SessionSeatCount } from "@/services/groups/groups.contracts";
+import { sellsSeatsBySession } from "@/lib/products/seat-shape";
+import { sessionDateChoices } from "./session-date-choices";
 import {
   deriveRegistrationState,
   registrationCtaKind,
@@ -66,6 +70,9 @@ const NO_BIRTHS: ReadonlyMap<string, GamerBirthMonthYear> = new Map();
 
 /** What a failed holiday-breaks read resolves to, stable for the same reason. */
 const NO_BREAKS: readonly HolidayBreak[] = [];
+
+/** What a failed read of the bookable dates resolves to, stable likewise. */
+const NO_SESSIONS: readonly SessionSeatCount[] = [];
 
 interface ProductDetailPageProps {
   productId: string;
@@ -221,6 +228,33 @@ export function ProductDetailPage({
   const myCount = counts?.[0];
 
   // ---------------------------------------------------------------------
+  // The dates a family can book, on a product that sells its seats by session
+  //
+  // The signup form asks which date, so it needs every bookable date with its
+  // room. Read only for a parent, who is the one reader the form is drawn for,
+  // and only once the row has said how the product sells its seats. The page
+  // waits for it like the reads around it: the date rows sit above the consent
+  // section and the button, so a list landing after paint would push both
+  // down, and the default pick is taken from it when the panel mounts. The
+  // read keeps its previous answer across a refetch (a booking anywhere on the
+  // product refreshes it), so the wait is a first resolution, and its
+  // fail-open is latched as theirs is: a failed read shows no dates for this
+  // mount rather than inserting a list later.
+  // ---------------------------------------------------------------------
+  const datesApply =
+    isCustomer && product != null && sellsSeatsBySession(product.product_type);
+  const {
+    data: sessionRows,
+    isPending: sessionsPending,
+    failureCount: sessionsFailures,
+  } = useSessionSeatCounts(product?.id ?? "", datesApply);
+  const [sessionsEverFailed, setSessionsEverFailed] = useState(false);
+  const sessionsReadFailed = sessionsEverFailed || sessionsFailures > 0;
+  if (sessionsReadFailed && !sessionsEverFailed) {
+    setSessionsEverFailed(true);
+  }
+
+  // ---------------------------------------------------------------------
   // Where the family lives, for the region lock
   //
   // A locked product is sold in one country, and the family's is the country of
@@ -361,6 +395,7 @@ export function ProductDetailPage({
     (isCustomer && gamersLoading) ||
     (isCustomer && birthsNeverResolved && !birthsReadFailed) ||
     (isCustomer && countsLoading) ||
+    (datesApply && sessionsPending && !sessionsReadFailed) ||
     (isCustomer &&
       product?.region_lock_country != null &&
       homeLocationId !== null &&
@@ -556,6 +591,17 @@ export function ProductDetailPage({
             }
             onLocationConfirmed={setConfirmedLocation}
             onCheckoutStart={reportCheckoutStart}
+            sessionDates={
+              datesApply
+                ? sessionDateChoices(
+                    sessionsReadFailed ? NO_SESSIONS : (sessionRows ?? NO_SESSIONS),
+                    {
+                      seatCount: product.seat_count,
+                      waitlistEnabled: product.waitlist_enabled,
+                    },
+                  )
+                : null
+            }
           />
         }
         // The panel is where the region block is explained, so the phone-width
