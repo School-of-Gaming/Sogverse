@@ -1004,7 +1004,8 @@ CREATE TRIGGER holiday_breaks_klaviyo_written AFTER INSERT OR DELETE ON public.h
 CREATE TRIGGER holiday_breaks_klaviyo_changed AFTER UPDATE OF calendar_id, start_date, end_date ON public.holiday_breaks FOR EACH ROW WHEN (((old.calendar_id IS DISTINCT FROM new.calendar_id) OR (old.start_date IS DISTINCT FROM new.start_date) OR (old.end_date IS DISTINCT FROM new.end_date))) EXECUTE FUNCTION public.klaviyo_holiday_break_changed();
 
 -- A session cancelled or restored for a group changes the first session of
--- every seat on that session's register, the only seats it is cancelled for.
+-- every seat on that session's register, the only seats it is cancelled for,
+-- and whether a place waiting in that date's line is open.
 CREATE FUNCTION public.klaviyo_session_cancellation_changed() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
@@ -1029,12 +1030,18 @@ BEGIN
              public.group_session_ends_at(v_group_id, v_session_date)
            ) r
       JOIN public.seats s ON s.id = r.seat_id
+    UNION
+    SELECT w.customer_id
+      FROM public.waitlist_entries w
+      JOIN public.product_groups g ON g.product_id = w.product_id
+     WHERE g.id = v_group_id
+       AND w.session_date = v_session_date
   ));
   RETURN NULL;
 END;
 $$;
 
-COMMENT ON FUNCTION public.klaviyo_session_cancellation_changed() IS 'Trigger on session_cancellations, after an insert or a delete: files in the Klaviyo profile outbox the parent of every seat placed in the group during the cancelled session (group_placements_during over group_session_starts_at and group_session_ends_at), whatever became of the seat since, because a seat record''s first session skips a session cancelled for a group the seat was placed in during it. Granted to nobody.';
+COMMENT ON FUNCTION public.klaviyo_session_cancellation_changed() IS 'Trigger on session_cancellations, after an insert or a delete: files in the Klaviyo profile outbox the parent of every seat placed in the group during the cancelled session (group_placements_during over group_session_starts_at and group_session_ends_at), whatever became of the seat since, because a seat record''s first session skips a session cancelled for a group the seat was placed in during it; and the parent of every place waiting in the line for that date on the group''s product, because a cancelled date''s place is no longer open and the profile counts only open places. Granted to nobody.';
 
 REVOKE ALL ON FUNCTION public.klaviyo_session_cancellation_changed() FROM PUBLIC;
 
@@ -1127,7 +1134,7 @@ COMMENT ON COLUMN public.klaviyo_seat_records.document_hash IS 'A hash of the re
 
 COMMENT ON COLUMN public.klaviyo_seat_records.sent_at IS 'When the record was last written to Klaviyo.';
 
-COMMENT ON COLUMN public.klaviyo_seat_records.deleted_at IS 'Set when the sync asked Klaviyo to delete the record because its seat no longer exists; null while the record stands for a seat. Klaviyo deletes it later than it accepts the job, so an earlier write of the record landing after the delete can bring it back: the row is kept so that an erasure still deletes the record by its id should it reappear. A stamped row is never sent or deleted again by the sync.';
+COMMENT ON COLUMN public.klaviyo_seat_records.deleted_at IS 'Set when the sync asked Klaviyo to delete the record because its seat no longer exists; null while the record stands for a seat. Klaviyo deletes it later than it accepts the job, so an earlier write of the record landing after the delete can bring it back: the row is kept so that an erasure still deletes the record by its id should it reappear. The sync neither sends nor deletes a stamped row''s record again; a write of the record after the stamp — a drain sending from a snapshot read before the seat went — sets it back to null, so the parent''s next sync deletes the record again.';
 
 ALTER TABLE public.klaviyo_seat_records ENABLE ROW LEVEL SECURITY;
 

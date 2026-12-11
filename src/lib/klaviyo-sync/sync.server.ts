@@ -361,8 +361,12 @@ interface SeatObject {
  * should not keep: it is deleted there, and the row is stamped `deleted_at`
  * and kept. Klaviyo runs the delete later than it accepts it, so an earlier
  * write of the record landing after it brings the record back, and the row is
- * then the only inventory an erasure can find it by. A stamped row is done
- * with: it is neither compared nor deleted again. A row the snapshot does not
+ * then the only inventory an erasure can find it by. A stamped row is neither
+ * compared nor deleted again, unless a write lands on it: a drain still
+ * running from a stale snapshot after its lease lapsed can send the record of
+ * a seat this one found gone, and that write clears the stamp, so the
+ * parent's next sync finds the seat still gone and deletes the record again.
+ * A row the snapshot does not
  * name is only a candidate, checked against `seats` at the delete, since a
  * sync running alongside may have stored it for a seat booked after this
  * snapshot was read. A parent who is gone never reaches here, so the rows an
@@ -398,6 +402,7 @@ async function writeSeatRecords(
       participant_id: record.participant_id,
       document_hash: digest,
       sent_at: new Date().toISOString(),
+      deleted_at: null,
     });
     if (stored.error) throw stored.error;
   }

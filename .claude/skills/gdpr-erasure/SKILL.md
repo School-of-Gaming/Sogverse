@@ -290,7 +290,8 @@ answers 404 for each once the job has run. Only then delete the rows, over psql 
 read-write transaction, so the inventory outlives every record it names:
 
 ```sql
-DELETE FROM public.klaviyo_seat_records WHERE seat_id IN (<the seat ids from step 2>);
+DELETE FROM public.klaviyo_seat_records
+ WHERE seat_id IN (<the seat ids step 2's klaviyo_seat_records read returned>);
 ```
 
 By seat id, never by `customer_id`: a seat a surviving guardian paid for and an erased
@@ -301,6 +302,22 @@ stamped row are the expected result, not a fault; the row is still deleted here.
 
 A row whose record is still there after the job means the delete failed for it: find out
 why before deleting the row, which is the only record that it exists.
+
+**Then confirm the inventory is empty.** Re-run step 2's `klaviyo_seat_records` read
+with only its `customer_id` and `participant_id` halves — the seats are gone, so the
+`seat_id` half finds nothing new:
+
+```sql
+SELECT seat_id, customer_id, participant_id, sent_at, deleted_at FROM public.klaviyo_seat_records
+ WHERE customer_id IN ('<erased parent uuids>')
+    OR participant_id IN ('<erased gamer uuids>');
+```
+
+Zero rows is the result. A row here is a record step 2 did not know about: a profile
+sync that read its snapshot before the account deletion committed can still have
+written one after step 2's read. Delete its record in Klaviyo with the same bulk job,
+confirm the 404, delete the row by its seat id, and run this read again until it
+returns nothing.
 
 Then search the address in Klaviyo's `School of Gaming` account again. The account's profile must be gone; if it is
 still there once the queue row has cleared, the sync failed for it, so find out why before

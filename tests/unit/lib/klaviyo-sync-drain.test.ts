@@ -100,7 +100,7 @@ interface SeatRecordRow {
   participant_id: string;
   document_hash: string;
   sent_at: string;
-  /** Absent on a row the upsert wrote, as the column's null is. */
+  /** Absent on a row a test seeds, as the column's null is. */
   deleted_at?: string | null;
 }
 /**
@@ -1143,6 +1143,29 @@ describe("drainKlaviyoSync: SV Seat records", () => {
     expect(result).toMatchObject({ profilesSynced: 1, failed: 0 });
     expect(klaviyo.deleteKlaviyoObjectRecords).not.toHaveBeenCalled();
     expect(klaviyo.createKlaviyoObjectRecord).not.toHaveBeenCalled();
+    expect(rowStates()).toEqual({ stamped: ["seat-ended"], standing: ["seat-held"] });
+  });
+
+  it("clears a stamp a later write lands on, so the next sync deletes the record again", async () => {
+    holds("kl-kept", { email: emailOf(KEPT), externalId: KEPT }, KEPT);
+    syncs([held, ended]);
+    await drainKlaviyoSync();
+    syncs([held]);
+    await drainKlaviyoSync();
+
+    // A drain whose lease lapsed, sending from a snapshot read before the
+    // seat was deleted.
+    vi.clearAllMocks();
+    syncs([held, ended]);
+    seatIds.delete("seat-ended");
+    await drainKlaviyoSync();
+    expect(sentIds()).toEqual(["seat-ended"]);
+    expect(rowStates()).toEqual({ stamped: [], standing: ["seat-ended", "seat-held"] });
+
+    vi.clearAllMocks();
+    syncs([held]);
+    await drainKlaviyoSync();
+    expect(klaviyo.deleteKlaviyoObjectRecords.mock.calls).toEqual([["ot-seat", ["seat-ended"]]]);
     expect(rowStates()).toEqual({ stamped: ["seat-ended"], standing: ["seat-held"] });
   });
 

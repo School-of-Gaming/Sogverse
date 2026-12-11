@@ -58,7 +58,7 @@ COMMENT ON COLUMN public.klaviyo_seat_records.sent_at IS 'When the record was la
 -- Name: COLUMN klaviyo_seat_records.deleted_at; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.klaviyo_seat_records.deleted_at IS 'Set when the sync asked Klaviyo to delete the record because its seat no longer exists; null while the record stands for a seat. Klaviyo deletes it later than it accepts the job, so an earlier write of the record landing after the delete can bring it back: the row is kept so that an erasure still deletes the record by its id should it reappear. A stamped row is never sent or deleted again by the sync.';
+COMMENT ON COLUMN public.klaviyo_seat_records.deleted_at IS 'Set when the sync asked Klaviyo to delete the record because its seat no longer exists; null while the record stands for a seat. Klaviyo deletes it later than it accepts the job, so an earlier write of the record landing after the delete can bring it back: the row is kept so that an erasure still deletes the record by its id should it reappear. The sync neither sends nor deletes a stamped row''s record again; a write of the record after the stamp — a drain sending from a snapshot read before the seat went — sets it back to null, so the parent''s next sync deletes the record again.';
 
 
 --

@@ -289,10 +289,13 @@ property cannot do for a family holding several seats.
 - **A parent still there has the records of their vanished seats deleted.** A profile sync
   reads the parent's rows, and a row whose seat the snapshot no longer names is deleted
   in Klaviyo — by `<object type id>:::<seat id>`, as one bulk delete job — and the row is
-  kept, stamped `deleted_at`, and never sent or deleted again. Klaviyo runs the job after
+  kept, stamped `deleted_at`, and neither sent nor deleted again. Klaviyo runs the job after
   answering it, so an earlier write of the record landing late can bring the record back,
   and the row is then the only inventory an erasure can find it by. That rare ghost record
-  is accepted, though its future date can fire one stray reminder. A failed delete fails
+  is accepted, though its future date can fire one stray reminder. A write after the
+  stamp — a drain whose lease lapsed, sending from a snapshot read before the seat went —
+  clears it, so the parent's next sync finds the seat still gone and deletes the record
+  again. A failed delete fails
   the row and leaves the rows unstamped, so the retry deletes them.
   Whether the seat is gone is asked of `seats` at the delete, not read off the snapshot,
   which is as old as the batch: a sync running alongside may have stored the row of a

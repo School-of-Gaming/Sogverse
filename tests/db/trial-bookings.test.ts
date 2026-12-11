@@ -1736,6 +1736,58 @@ describe("trials", () => {
     expect(Date.parse(event!.occurred_at)).toBeLessThan(Date.parse(seat!.started_at));
     await admin.from("klaviyo_event_outbox").delete().eq("source_id", seatId);
   });
+
+  it("files the parent waiting in a date's line when that date is cancelled or restored, and not for another date", async () => {
+    // A cancelled date's place in line is no longer open, and the parent's
+    // Klaviyo profile counts only open places.
+    const entry = await admin
+      .from("waitlist_entries")
+      .insert({
+        product_id: ROOMY_TRIAL,
+        participant_id: TEST_IDS.GAMER,
+        customer_id: TEST_IDS.CUSTOMER,
+        session_date: dateA,
+        waitlisted_at: (await dbNow()).toISOString(),
+      })
+      .select("id")
+      .single();
+    expect(entry.error).toBeNull();
+    const entryId = entry.data!.id;
+    await admin.from("klaviyo_profile_outbox").delete().eq("customer_id", TEST_IDS.CUSTOMER);
+    async function seq() {
+      const { data, error } = await admin
+        .from("klaviyo_profile_outbox")
+        .select("seq")
+        .eq("customer_id", TEST_IDS.CUSTOMER)
+        .maybeSingle();
+      expect(error).toBeNull();
+      return data?.seq;
+    }
+
+    const cancel = (date: string) =>
+      admin.from("session_cancellations").insert({
+        group_id: ROOMY_GROUP,
+        session_date: date,
+        cancelled_by: TEST_IDS.ADMIN,
+      });
+    expect((await cancel(dateB)).error).toBeNull();
+    expect(await seq()).toBeUndefined();
+
+    expect((await cancel(dateA)).error).toBeNull();
+    expect(await seq()).toBe(1);
+
+    const restored = await admin
+      .from("session_cancellations")
+      .delete()
+      .match({ group_id: ROOMY_GROUP, session_date: dateA });
+    expect(restored.error).toBeNull();
+    expect(await seq()).toBe(2);
+
+    expect((await admin.from("waitlist_entries").delete().eq("id", entryId)).error).toBeNull();
+    await admin.from("klaviyo_profile_outbox").delete().eq("customer_id", TEST_IDS.CUSTOMER);
+    await admin.from("klaviyo_event_outbox").delete().eq("source_id", entryId);
+  });
+
   describe("a dated seat holds its day, and its session decides", () => {
     it("frees a gamer marked at today's ended session to book again at once, while its day runs on", async () => {
       await datedSeat({ productId: ENDED, groupId: ENDED_GROUP, date: middayToday });

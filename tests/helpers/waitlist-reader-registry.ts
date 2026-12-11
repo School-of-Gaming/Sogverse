@@ -76,6 +76,7 @@ export const DB_WAITLIST_READERS: Record<string, WaitlistRead> = {
   // --- fan-out -------------------------------------------------------------
   "function:enqueue_klaviyo_parents_of_location": { kind: "fan-out", why: "files every parent holding an entry on a product at the location for a profile refresh" },
   "function:enqueue_klaviyo_parents_of_product": { kind: "fan-out", why: "files every parent holding an entry on the product for a profile refresh" },
+  "function:klaviyo_session_cancellation_changed": { kind: "fan-out", why: "files every parent holding an entry for the cancelled or restored date, whose openness the cancellation decides" },
 
   // --- every ---------------------------------------------------------------
   "policy:waitlist_entries.customer_select_own_waitlist_entries": { kind: "every", why: "a parent reads every entry they hold, dead ones included: whether one still waits is the reader's question, asked through is_open" },

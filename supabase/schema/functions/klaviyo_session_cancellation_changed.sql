@@ -26,6 +26,12 @@ BEGIN
              public.group_session_ends_at(v_group_id, v_session_date)
            ) r
       JOIN public.seats s ON s.id = r.seat_id
+    UNION
+    SELECT w.customer_id
+      FROM public.waitlist_entries w
+      JOIN public.product_groups g ON g.product_id = w.product_id
+     WHERE g.id = v_group_id
+       AND w.session_date = v_session_date
   ));
   RETURN NULL;
 END;
@@ -36,7 +42,7 @@ $$;
 -- Name: FUNCTION klaviyo_session_cancellation_changed(); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.klaviyo_session_cancellation_changed() IS 'Trigger on session_cancellations, after an insert or a delete: files in the Klaviyo profile outbox the parent of every seat placed in the group during the cancelled session (group_placements_during over group_session_starts_at and group_session_ends_at), whatever became of the seat since, because a seat record''s first session skips a session cancelled for a group the seat was placed in during it. Granted to nobody.';
+COMMENT ON FUNCTION public.klaviyo_session_cancellation_changed() IS 'Trigger on session_cancellations, after an insert or a delete: files in the Klaviyo profile outbox the parent of every seat placed in the group during the cancelled session (group_placements_during over group_session_starts_at and group_session_ends_at), whatever became of the seat since, because a seat record''s first session skips a session cancelled for a group the seat was placed in during it; and the parent of every place waiting in the line for that date on the group''s product, because a cancelled date''s place is no longer open and the profile counts only open places. Granted to nobody.';
 
 
 --
