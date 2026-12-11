@@ -699,12 +699,12 @@ const FAMILY_SUBSCRIPTION_STATUS: Record<
  * key on. `cancel_at` is the whole signal — a cancellation made in Stripe's
  * customer portal sets it and leaves `cancel_at_period_end` false, so that
  * boolean is never read. It has to cover `trialing` as well as `active` —
- * Stripe leaves a cancelling
- * subscription at `trialing` for the rest of its trial, and with `trialing`
- * mapping to `active` a parent who cancels mid-trial would otherwise read as
- * plainly active, with no badge and no end date. `past_due` is deliberately not
- * included: the parent-facing badges treat "ending soon" and "payment problem" as
- * mutually exclusive, and a failing card is the more urgent of the two.
+ * Stripe leaves a cancelling subscription at `trialing` for the rest of its
+ * trial, and with `trialing` mapping to `active` a parent who cancels mid-trial
+ * would otherwise read as plainly active, with no badge and no end date.
+ * `past_due` is deliberately not included: the parent-facing badges treat
+ * "ending soon" and "payment problem" as mutually exclusive, and a failing card
+ * is the more urgent of the two.
  */
 function mapSubscriptionStatus(
   sub: Stripe.Subscription,

@@ -80,9 +80,8 @@ export type SwitchClubRefusal = z.infer<typeof switchClubRefusal>;
  * - `nothing_paid` — the family paid nothing for this period (a trial, a
  *   period-opening invoice discounted to zero by a 100%-off coupon, or a club
  *   bought before it starts, whose first charge is still to come), so nothing
- *   is settled: nothing more is charged
- *   before the next billing date, and that charge is at the new price, less
- *   any discount the subscription carries.
+ *   is settled: nothing more is charged before the next billing date, and that
+ *   charge is at the new price, less any discount the subscription carries.
  */
 export const SWITCH_CLUB_SETTLEMENTS = ["prorate", "nothing_paid"] as const;
 

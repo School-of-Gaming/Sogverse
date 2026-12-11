@@ -35,6 +35,8 @@
  * raises no invoice and takes no charge, and it keeps a subscription's
  * scheduled end and its discounts. Stripe accepts it again on a subscription
  * that is already flexible, so a run cut short is finished by running again.
+ * Each migration sends `customer.subscription.updated`, so the app's webhook
+ * rewrites that subscription's stored status as it goes.
  *
  * It exits non-zero when any migration failed or any classic subscription
  * remains after `--apply`. It writes nothing but stdout.
@@ -177,6 +179,23 @@ async function main(): Promise<void> {
   console.log(`  ${classic.length} classic`);
   console.log(`  ${live.length - classic.length} flexible`);
   console.log("");
+
+  // A migration makes Stripe send the subscription's state to the webhook,
+  // which rewrites the stored status. A subscription that is already flexible
+  // sends nothing, so one scheduled to end is listed for a check against its
+  // `family_subscriptions` row.
+  const flexibleEnding = live.filter(
+    (sub) => sub.billing_mode.type === "flexible" && sub.cancel_at !== null,
+  );
+  if (flexibleEnding.length > 0) {
+    console.log(
+      `Already flexible and scheduled to end (${flexibleEnding.length}) — check each is stored as canceling:`,
+    );
+    for (const subscription of flexibleEnding) {
+      console.log(`  ${describe(subscription)}`);
+    }
+    console.log("");
+  }
 
   if (classic.length === 0) {
     console.log("Nothing to migrate.");

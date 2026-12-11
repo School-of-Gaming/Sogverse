@@ -541,10 +541,10 @@ export async function commitSwitchClub({
       // Decided by the check. For a paid period Stripe credits the unused time
       // from what was charged and debits the remainder at the new price on the
       // SAME next invoice, so a price difference is settled by the mechanism
-      // built for it
-      // and no customer balance is created. For a period paid nothing for,
-      // nothing is settled: nothing more is charged in it, and the next charge
-      // is at the new price, less any discount the subscription carries.
+      // built for it and no customer balance is created. For a period paid
+      // nothing for, nothing is settled: nothing more is charged in it, and the
+      // next charge is at the new price, less any discount the subscription
+      // carries.
       proration_behavior: facts.prorationBehavior,
       metadata: rewrittenSubscriptionMetadata(request, facts),
       description: await rewrittenSubscriptionDescription(supabase, facts),
