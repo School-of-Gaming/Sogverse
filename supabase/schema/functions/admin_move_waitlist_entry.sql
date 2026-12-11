@@ -54,7 +54,7 @@ BEGIN
     );
   END IF;
 
-  PERFORM public.refuse_closed_line(v_product_id, p_session_date);
+  PERFORM public.refuse_closed_date(v_product_id, p_session_date);
 
   -- An entry's date never moves (validate_waitlist_entry_date), so the place
   -- leaves its line, an offer on it with it, and a new one is filed at the
@@ -88,7 +88,7 @@ $$;
 -- Name: FUNCTION admin_move_waitlist_entry(p_waitlist_entry_id uuid, p_session_date date); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.admin_move_waitlist_entry(p_waitlist_entry_id uuid, p_session_date date) IS 'Admin-gated move of a place in one date''s line to the back of another date''s, on a product selling seats by session, in one transaction under the product lock and with no mail. An entry''s date never moves, so the entry is deleted — a seat offer on it goes with it — and a new one is filed for p_session_date, stamped with clock_timestamp() and carrying the same participant, customer and booking; Klaviyo hears the new place''s waitlisted event, carrying the new date''s session start and no marketing answer. The date must be one a family could wait for (refuse_closed_line: on the plan, booking it not closed, not cancelled by every group), refused with check_violation, as are an entry waiting for no date and a move naming none; a missing entry raises no_data_found, and a move to the date it already waits for answers kind=noop with waitlist_entry_id and product_id. Answers kind=moved with product_id, from_waitlist_entry_id, from_session_date, waitlist_entry_id (the new place) and session_date.';
+COMMENT ON FUNCTION public.admin_move_waitlist_entry(p_waitlist_entry_id uuid, p_session_date date) IS 'Admin-gated move of a place in one date''s line to the back of another date''s, on a product selling seats by session, in one transaction under the product lock and with no mail. An entry''s date never moves, so the entry is deleted — a seat offer on it goes with it — and a new one is filed for p_session_date, stamped with clock_timestamp() and carrying the same participant, customer and booking; Klaviyo hears the new place''s waitlisted event, carrying the new date''s session start and no marketing answer. The date must be one a family could wait for (refuse_closed_date: on the plan, booking it not closed, not cancelled by every group), refused with check_violation, as are an entry waiting for no date and a move naming none; a missing entry raises no_data_found, and a move to the date it already waits for answers kind=noop with waitlist_entry_id and product_id. Answers kind=moved with product_id, from_waitlist_entry_id, from_session_date, waitlist_entry_id (the new place) and session_date.';
 
 
 --

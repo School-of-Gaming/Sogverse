@@ -55,14 +55,14 @@ BEGIN
 
   -- THE DATE. A product selling seats by session keeps one line per date, and
   -- the place is filed in the line of the date the admin names, one a family
-  -- could wait for (refuse_closed_line). Any other product's line names no
+  -- could wait for (refuse_closed_date). Any other product's line names no
   -- date.
   IF v_dated THEN
     IF p_session_date IS NULL THEN
       RAISE EXCEPTION 'a demotion of seat % names the date whose line it joins', p_seat_id
         USING ERRCODE = 'check_violation';
     END IF;
-    PERFORM public.refuse_closed_line(v_product_id, p_session_date);
+    PERFORM public.refuse_closed_date(v_product_id, p_session_date);
   ELSIF p_session_date IS NOT NULL THEN
     RAISE EXCEPTION 'product % does not sell seats by session, so a place in its line names no date', v_product_id
       USING ERRCODE = 'check_violation';
@@ -128,7 +128,7 @@ $$;
 -- Name: FUNCTION demote_to_waitlist(p_seat_id uuid, p_session_date date); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.demote_to_waitlist(p_seat_id uuid, p_session_date date) IS 'Admin-gated demotion of a seat to the back of its product''s waitlist, under the product gate lock: ends the seat through end_seat (cause demoted_to_waitlist, ended_by the acting admin), which ends its placement at the same instant, then files a waitlist entry stamped with clock_timestamp() carrying the seat''s booking. On a product that sells seats by session the entry waits for p_session_date, the date the admin names — the seat''s own or another — which must be one a family could wait for (refuse_closed_line: on the plan, booking it not closed, not cancelled by every group); a missing date, and any date on another product, is refused with check_violation, as each of those gates is. There a seat whose session has not started is deleted by end_seat rather than ended, its booking left uncancelled for the entry to carry and its Klaviyo cancelled event filed with reason demoted_to_waitlist; a seat whose session is under way ends now; one whose session has ended holds no booking up (holds_booking_up) and is refused with check_violation. Returns kind=demoted with seat_id, waitlist_entry_id and product_id. Refuses any seat carrying a LIVE Stripe subscription — a family_subscriptions row whose status is anything but ''cancelled'' — on any product type, because ending the seat ends its subscription row while Stripe would go on billing; raised with object_not_in_prerequisite_state, the errcode admin_remove_seat uses for the same condition. A ''cancelled'' row is explicitly not live: dunning-exhausted subscriptions are stored that way and never fire subscription.deleted, so counting them would hold the seat hostage forever. A seat already demoted and ended answers kind=noop; one ended any other way raises check_violation; one that does not exist, a deleted one included, raises P0002.';
+COMMENT ON FUNCTION public.demote_to_waitlist(p_seat_id uuid, p_session_date date) IS 'Admin-gated demotion of a seat to the back of its product''s waitlist, under the product gate lock: ends the seat through end_seat (cause demoted_to_waitlist, ended_by the acting admin), which ends its placement at the same instant, then files a waitlist entry stamped with clock_timestamp() carrying the seat''s booking. On a product that sells seats by session the entry waits for p_session_date, the date the admin names — the seat''s own or another — which must be one a family could wait for (refuse_closed_date: on the plan, booking it not closed, not cancelled by every group); a missing date, and any date on another product, is refused with check_violation, as each of those gates is. There a seat whose session has not started is deleted by end_seat rather than ended, its booking left uncancelled for the entry to carry and its Klaviyo cancelled event filed with reason demoted_to_waitlist; a seat whose session is under way ends now; one whose session has ended holds no booking up (holds_booking_up) and is refused with check_violation. Returns kind=demoted with seat_id, waitlist_entry_id and product_id. Refuses any seat carrying a LIVE Stripe subscription — a family_subscriptions row whose status is anything but ''cancelled'' — on any product type, because ending the seat ends its subscription row while Stripe would go on billing; raised with object_not_in_prerequisite_state, the errcode admin_remove_seat uses for the same condition. A ''cancelled'' row is explicitly not live: dunning-exhausted subscriptions are stored that way and never fire subscription.deleted, so counting them would hold the seat hostage forever. A seat already demoted and ended answers kind=noop; one ended any other way raises check_violation; one that does not exist, a deleted one included, raises P0002.';
 
 
 --

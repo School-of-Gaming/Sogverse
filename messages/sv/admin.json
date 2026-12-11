@@ -1460,7 +1460,8 @@
         "promoteTitle": "{name} kan inte bokas det här datumet",
         "demoteTitle": "{name} kan inte sättas på den väntelistan",
         "moveEntryTitle": "{name} kan inte flyttas till den väntelistan",
-        "sessionCancelled": "Det tillfället är inställt."
+        "sessionCancelled": "Det tillfället är inställt.",
+        "notNow": "Det går inte just nu. Försök igen om en stund."
       },
       "staff": {
         "addGeduTitle": "Lägg till Gedu",

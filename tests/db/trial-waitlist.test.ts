@@ -758,6 +758,61 @@ describe("a trial's waitlist, per date", () => {
       expect(booked.error?.message).toMatch(/already holds a session/);
     });
 
+    it("refuses a gamer whose last session ran with them on its register and is not marked yet", async () => {
+      // GAMER_2's seat on `past`, placed in the trial's group for its whole
+      // day, written straight into the tables: no writer dates a seat whose
+      // session is over. Nobody has marked them at it.
+      const { data: day } = await admin.rpc("dated_seat_period", {
+        p_product_id: TRIAL,
+        p_session_date: past,
+      });
+      const period = z.object({ starts_at: z.string(), ends_at: z.string() }).parse(day);
+      const { data: enrollment } = await admin
+        .from("enrollments")
+        .upsert(
+          { product_id: TRIAL, participant_id: TEST_IDS.GAMER_2 },
+          { onConflict: "participant_id,product_id" },
+        )
+        .select("id")
+        .single();
+      const { data: seat, error: seatError } = await admin
+        .from("seats")
+        .insert({
+          enrollment_id: enrollment!.id,
+          product_id: TRIAL,
+          participant_id: TEST_IDS.GAMER_2,
+          customer_id: TEST_IDS.CUSTOMER,
+          session_date: past,
+          started_at: period.starts_at,
+          ended_at: period.ends_at,
+          end_cause: "session_over",
+          start_cause: "booked",
+        })
+        .select("id")
+        .single();
+      expect(seatError).toBeNull();
+      const placed = await admin.from("seat_placements").insert({
+        seat_id: seat!.id,
+        group_id: TRIAL_GROUP,
+        product_id: TRIAL,
+        started_at: period.starts_at,
+        start_cause: "with_seat",
+        ended_at: period.ends_at,
+        end_cause: "seat_ended",
+      });
+      expect(placed.error).toBeNull();
+
+      const { error } = await add(dateA);
+      expect(error?.code).toBe(CHECK_VIOLATION);
+      expect(error?.message).toMatch(/has an earlier session of trial .+ with no attendance mark yet$/);
+      const { data: places } = await admin
+        .from("waitlist_entries")
+        .select("id")
+        .eq("product_id", TRIAL)
+        .eq("participant_id", TEST_IDS.GAMER_2);
+      expect(places).toEqual([]);
+    });
+
     it("is the admin's alone", async () => {
       const { error } = await customer.rpc("admin_add_to_waitlist", {
         p_product_id: TRIAL,

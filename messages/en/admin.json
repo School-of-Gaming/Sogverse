@@ -1460,7 +1460,8 @@
         "promoteTitle": "{name} can’t be booked on this date",
         "demoteTitle": "{name} can’t join that waitlist",
         "moveEntryTitle": "{name} can’t wait for that date",
-        "sessionCancelled": "That session is cancelled."
+        "sessionCancelled": "That session is cancelled.",
+        "notNow": "That can’t be done right now. Try again in a moment."
       },
       "staff": {
         "addGeduTitle": "Add Gedu",

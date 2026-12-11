@@ -74,7 +74,7 @@ BEGIN
   -- cancelled by every group. A family's own limits — the booking horizon,
   -- the once-per-trial rule, and a line only for a full date — an admin
   -- overrides, as their booking of a date overrides them.
-  PERFORM public.refuse_closed_line(p_product_id, p_session_date);
+  PERFORM public.refuse_closed_date(p_product_id, p_session_date);
 
   -- A seat whose session has ended holds no booking up and ends here, and a
   -- place whose date can no longer be had gives way, before the gamer's
@@ -95,6 +95,9 @@ BEGIN
     RAISE EXCEPTION 'participant % already holds a session of trial %', p_participant_id, p_product_id
       USING ERRCODE = 'unique_violation';
   END IF;
+  -- The last session settled first, as an admin's booking of a date is held
+  -- to it: until a gedu marks it, the gamer would look booked into two.
+  PERFORM public.refuse_unmarked_session(p_product_id, p_participant_id);
 
   -- Back of the line: clock_timestamp() under the gate lock, the rule for
   -- every cross-transaction ordering key. The request is the admin's, settled
@@ -144,7 +147,7 @@ $$;
 -- Name: FUNCTION admin_add_to_waitlist(p_product_id uuid, p_participant_id uuid, p_session_date date); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.admin_add_to_waitlist(p_product_id uuid, p_participant_id uuid, p_session_date date) IS 'Admin-gated: puts a participant at the back of one date''s line on a product selling seats by session, under the product gate lock, with no mail. The customer is derived as admin_enroll_participant derives it, refused in its words: a customer profile waits on their own account and needs for_parents, anyone else through the oldest parent link and needs for_gamers, and a gamer with no parent is refused. Refused with check_violation: a product that does not sell seats by session, a waitlist that is off, a missing date, and a date a family could not wait for (refuse_closed_line: on the plan, booking it not closed, not cancelled by every group). A family''s own limits are overridden, as an admin''s booking overrides them: no booking horizon, no once-per-trial rule, and the date need not be full. A passed dated seat of the participant ends (end_passed_dated_seat) and a dead place gives way (drop_dead_waitlist_entry) first; then a participant already waiting on the product, or holding a date whose session has not ended (upcoming_seat_id), is refused with unique_violation. Writes a settled booking for the date, with no purchase shape, UTM tag or marketing answer, and the entry carrying it, both stamped with one clock_timestamp(); Klaviyo hears the entry''s waitlisted event with the session''s start and no marketing answer. The product''s required consents are recorded on the family''s behalf with the admin as accepted_by, as admin_enroll_participant records them. Answers kind=waitlisted with waitlist_entry_id, customer_id and waitlist_position.';
+COMMENT ON FUNCTION public.admin_add_to_waitlist(p_product_id uuid, p_participant_id uuid, p_session_date date) IS 'Admin-gated: puts a participant at the back of one date''s line on a product selling seats by session, under the product gate lock, with no mail. The customer is derived as admin_enroll_participant derives it, refused in its words: a customer profile waits on their own account and needs for_parents, anyone else through the oldest parent link and needs for_gamers, and a gamer with no parent is refused. Refused with check_violation: a product that does not sell seats by session, a waitlist that is off, a missing date, and a date a family could not wait for (refuse_closed_date: on the plan, booking it not closed, not cancelled by every group). A family''s own limits are overridden, as an admin''s booking overrides them: no booking horizon, no once-per-trial rule, and the date need not be full. A passed dated seat of the participant ends (end_passed_dated_seat) and a dead place gives way (drop_dead_waitlist_entry) first; then a participant already waiting on the product, or holding a date whose session has not ended (upcoming_seat_id), is refused with unique_violation, and one whose last session ran with them on its register and is not marked yet (refuse_unmarked_session) with check_violation, as an admin''s booking of a date is. Writes a settled booking for the date, with no purchase shape, UTM tag or marketing answer, and the entry carrying it, both stamped with one clock_timestamp(); Klaviyo hears the entry''s waitlisted event with the session''s start and no marketing answer. The product''s required consents are recorded on the family''s behalf with the admin as accepted_by, as admin_enroll_participant records them. Answers kind=waitlisted with waitlist_entry_id, customer_id and waitlist_position.';
 
 
 --

@@ -27,37 +27,6 @@
 -- admin's booking of that date, and Klaviyo hears what a promotion sends.
 
 -- ---------------------------------------------------------------------------
--- A date a place can be put in line for.
--- ---------------------------------------------------------------------------
-
-CREATE FUNCTION public.refuse_closed_line(p_product_id uuid, p_session_date date) RETURNS void
-    LANGUAGE plpgsql
-    SET search_path TO ''
-    AS $$
-BEGIN
-  -- The gates bookable_dated_seat opens with, the three waitlist_entry_is_open
-  -- reads an entry as open by: the plan holds the date (planned_session_period
-  -- refuses one it does not), booking it has not closed, and not every group
-  -- cancelled it.
-  PERFORM public.planned_session_period(p_product_id, p_session_date);
-  -- The clock, not now(): the caller holds the product lock, and its now()
-  -- predates it.
-  IF public.dated_booking_closes_at(p_product_id, p_session_date) <= clock_timestamp() THEN
-    RAISE EXCEPTION 'the session of trial % on % has already ended', p_product_id, p_session_date
-      USING ERRCODE = 'check_violation';
-  END IF;
-  IF public.product_session_is_cancelled(p_product_id, p_session_date) THEN
-    RAISE EXCEPTION 'the session of trial % on % is cancelled', p_product_id, p_session_date
-      USING ERRCODE = 'check_violation';
-  END IF;
-END;
-$$;
-
-COMMENT ON FUNCTION public.refuse_closed_line(p_product_id uuid, p_session_date date) IS 'Internal: refuses, with check_violation, a date of a product selling seats by session that an admin cannot put a place in line for — one the plan holds no session on (planned_session_period), whose booking has closed by the clock (dated_booking_closes_at), or that every group cancelled (product_session_is_cancelled): a date a family could not wait for, as waitlist_entry_is_open reads an entry dead on it. Its refusals share their wording with bookable_dated_seat''s, which the admin routes translate. Asked under the product lock by demote_to_waitlist and admin_move_waitlist_entry. Granted to nobody.';
-
-REVOKE ALL ON FUNCTION public.refuse_closed_line(p_product_id uuid, p_session_date date) FROM PUBLIC;
-
--- ---------------------------------------------------------------------------
 -- A demotion names the date whose line it joins.
 -- ---------------------------------------------------------------------------
 
@@ -116,14 +85,14 @@ BEGIN
 
   -- THE DATE. A product selling seats by session keeps one line per date, and
   -- the place is filed in the line of the date the admin names, one a family
-  -- could wait for (refuse_closed_line). Any other product's line names no
+  -- could wait for (refuse_closed_date). Any other product's line names no
   -- date.
   IF v_dated THEN
     IF p_session_date IS NULL THEN
       RAISE EXCEPTION 'a demotion of seat % names the date whose line it joins', p_seat_id
         USING ERRCODE = 'check_violation';
     END IF;
-    PERFORM public.refuse_closed_line(v_product_id, p_session_date);
+    PERFORM public.refuse_closed_date(v_product_id, p_session_date);
   ELSIF p_session_date IS NOT NULL THEN
     RAISE EXCEPTION 'product % does not sell seats by session, so a place in its line names no date', v_product_id
       USING ERRCODE = 'check_violation';
@@ -184,7 +153,7 @@ BEGIN
 END;
 $$;
 
-COMMENT ON FUNCTION public.demote_to_waitlist(p_seat_id uuid, p_session_date date) IS 'Admin-gated demotion of a seat to the back of its product''s waitlist, under the product gate lock: ends the seat through end_seat (cause demoted_to_waitlist, ended_by the acting admin), which ends its placement at the same instant, then files a waitlist entry stamped with clock_timestamp() carrying the seat''s booking. On a product that sells seats by session the entry waits for p_session_date, the date the admin names — the seat''s own or another — which must be one a family could wait for (refuse_closed_line: on the plan, booking it not closed, not cancelled by every group); a missing date, and any date on another product, is refused with check_violation, as each of those gates is. There a seat whose session has not started is deleted by end_seat rather than ended, its booking left uncancelled for the entry to carry and its Klaviyo cancelled event filed with reason demoted_to_waitlist; a seat whose session is under way ends now; one whose session has ended holds no booking up (holds_booking_up) and is refused with check_violation. Returns kind=demoted with seat_id, waitlist_entry_id and product_id. Refuses any seat carrying a LIVE Stripe subscription — a family_subscriptions row whose status is anything but ''cancelled'' — on any product type, because ending the seat ends its subscription row while Stripe would go on billing; raised with object_not_in_prerequisite_state, the errcode admin_remove_seat uses for the same condition. A ''cancelled'' row is explicitly not live: dunning-exhausted subscriptions are stored that way and never fire subscription.deleted, so counting them would hold the seat hostage forever. A seat already demoted and ended answers kind=noop; one ended any other way raises check_violation; one that does not exist, a deleted one included, raises P0002.';
+COMMENT ON FUNCTION public.demote_to_waitlist(p_seat_id uuid, p_session_date date) IS 'Admin-gated demotion of a seat to the back of its product''s waitlist, under the product gate lock: ends the seat through end_seat (cause demoted_to_waitlist, ended_by the acting admin), which ends its placement at the same instant, then files a waitlist entry stamped with clock_timestamp() carrying the seat''s booking. On a product that sells seats by session the entry waits for p_session_date, the date the admin names — the seat''s own or another — which must be one a family could wait for (refuse_closed_date: on the plan, booking it not closed, not cancelled by every group); a missing date, and any date on another product, is refused with check_violation, as each of those gates is. There a seat whose session has not started is deleted by end_seat rather than ended, its booking left uncancelled for the entry to carry and its Klaviyo cancelled event filed with reason demoted_to_waitlist; a seat whose session is under way ends now; one whose session has ended holds no booking up (holds_booking_up) and is refused with check_violation. Returns kind=demoted with seat_id, waitlist_entry_id and product_id. Refuses any seat carrying a LIVE Stripe subscription — a family_subscriptions row whose status is anything but ''cancelled'' — on any product type, because ending the seat ends its subscription row while Stripe would go on billing; raised with object_not_in_prerequisite_state, the errcode admin_remove_seat uses for the same condition. A ''cancelled'' row is explicitly not live: dunning-exhausted subscriptions are stored that way and never fire subscription.deleted, so counting them would hold the seat hostage forever. A seat already demoted and ended answers kind=noop; one ended any other way raises check_violation; one that does not exist, a deleted one included, raises P0002.';
 
 REVOKE ALL ON FUNCTION public.demote_to_waitlist(p_seat_id uuid, p_session_date date) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.demote_to_waitlist(p_seat_id uuid, p_session_date date) TO authenticated;
@@ -246,7 +215,7 @@ BEGIN
     );
   END IF;
 
-  PERFORM public.refuse_closed_line(v_product_id, p_session_date);
+  PERFORM public.refuse_closed_date(v_product_id, p_session_date);
 
   -- An entry's date never moves (validate_waitlist_entry_date), so the place
   -- leaves its line, an offer on it with it, and a new one is filed at the
@@ -275,7 +244,7 @@ BEGIN
 END;
 $$;
 
-COMMENT ON FUNCTION public.admin_move_waitlist_entry(p_waitlist_entry_id uuid, p_session_date date) IS 'Admin-gated move of a place in one date''s line to the back of another date''s, on a product selling seats by session, in one transaction under the product lock and with no mail. An entry''s date never moves, so the entry is deleted — a seat offer on it goes with it — and a new one is filed for p_session_date, stamped with clock_timestamp() and carrying the same participant, customer and booking; Klaviyo hears the new place''s waitlisted event, carrying the new date''s session start and no marketing answer. The date must be one a family could wait for (refuse_closed_line: on the plan, booking it not closed, not cancelled by every group), refused with check_violation, as are an entry waiting for no date and a move naming none; a missing entry raises no_data_found, and a move to the date it already waits for answers kind=noop with waitlist_entry_id and product_id. Answers kind=moved with product_id, from_waitlist_entry_id, from_session_date, waitlist_entry_id (the new place) and session_date.';
+COMMENT ON FUNCTION public.admin_move_waitlist_entry(p_waitlist_entry_id uuid, p_session_date date) IS 'Admin-gated move of a place in one date''s line to the back of another date''s, on a product selling seats by session, in one transaction under the product lock and with no mail. An entry''s date never moves, so the entry is deleted — a seat offer on it goes with it — and a new one is filed for p_session_date, stamped with clock_timestamp() and carrying the same participant, customer and booking; Klaviyo hears the new place''s waitlisted event, carrying the new date''s session start and no marketing answer. The date must be one a family could wait for (refuse_closed_date: on the plan, booking it not closed, not cancelled by every group), refused with check_violation, as are an entry waiting for no date and a move naming none; a missing entry raises no_data_found, and a move to the date it already waits for answers kind=noop with waitlist_entry_id and product_id. Answers kind=moved with product_id, from_waitlist_entry_id, from_session_date, waitlist_entry_id (the new place) and session_date.';
 
 REVOKE ALL ON FUNCTION public.admin_move_waitlist_entry(p_waitlist_entry_id uuid, p_session_date date) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.admin_move_waitlist_entry(p_waitlist_entry_id uuid, p_session_date date) TO authenticated;
@@ -648,7 +617,7 @@ BEGIN
   -- cancelled by every group. A family's own limits — the booking horizon,
   -- the once-per-trial rule, and a line only for a full date — an admin
   -- overrides, as their booking of a date overrides them.
-  PERFORM public.refuse_closed_line(p_product_id, p_session_date);
+  PERFORM public.refuse_closed_date(p_product_id, p_session_date);
 
   -- A seat whose session has ended holds no booking up and ends here, and a
   -- place whose date can no longer be had gives way, before the gamer's
@@ -669,6 +638,9 @@ BEGIN
     RAISE EXCEPTION 'participant % already holds a session of trial %', p_participant_id, p_product_id
       USING ERRCODE = 'unique_violation';
   END IF;
+  -- The last session settled first, as an admin's booking of a date is held
+  -- to it: until a gedu marks it, the gamer would look booked into two.
+  PERFORM public.refuse_unmarked_session(p_product_id, p_participant_id);
 
   -- Back of the line: clock_timestamp() under the gate lock, the rule for
   -- every cross-transaction ordering key. The request is the admin's, settled
@@ -713,7 +685,7 @@ BEGIN
 END;
 $$;
 
-COMMENT ON FUNCTION public.admin_add_to_waitlist(p_product_id uuid, p_participant_id uuid, p_session_date date) IS 'Admin-gated: puts a participant at the back of one date''s line on a product selling seats by session, under the product gate lock, with no mail. The customer is derived as admin_enroll_participant derives it, refused in its words: a customer profile waits on their own account and needs for_parents, anyone else through the oldest parent link and needs for_gamers, and a gamer with no parent is refused. Refused with check_violation: a product that does not sell seats by session, a waitlist that is off, a missing date, and a date a family could not wait for (refuse_closed_line: on the plan, booking it not closed, not cancelled by every group). A family''s own limits are overridden, as an admin''s booking overrides them: no booking horizon, no once-per-trial rule, and the date need not be full. A passed dated seat of the participant ends (end_passed_dated_seat) and a dead place gives way (drop_dead_waitlist_entry) first; then a participant already waiting on the product, or holding a date whose session has not ended (upcoming_seat_id), is refused with unique_violation. Writes a settled booking for the date, with no purchase shape, UTM tag or marketing answer, and the entry carrying it, both stamped with one clock_timestamp(); Klaviyo hears the entry''s waitlisted event with the session''s start and no marketing answer. The product''s required consents are recorded on the family''s behalf with the admin as accepted_by, as admin_enroll_participant records them. Answers kind=waitlisted with waitlist_entry_id, customer_id and waitlist_position.';
+COMMENT ON FUNCTION public.admin_add_to_waitlist(p_product_id uuid, p_participant_id uuid, p_session_date date) IS 'Admin-gated: puts a participant at the back of one date''s line on a product selling seats by session, under the product gate lock, with no mail. The customer is derived as admin_enroll_participant derives it, refused in its words: a customer profile waits on their own account and needs for_parents, anyone else through the oldest parent link and needs for_gamers, and a gamer with no parent is refused. Refused with check_violation: a product that does not sell seats by session, a waitlist that is off, a missing date, and a date a family could not wait for (refuse_closed_date: on the plan, booking it not closed, not cancelled by every group). A family''s own limits are overridden, as an admin''s booking overrides them: no booking horizon, no once-per-trial rule, and the date need not be full. A passed dated seat of the participant ends (end_passed_dated_seat) and a dead place gives way (drop_dead_waitlist_entry) first; then a participant already waiting on the product, or holding a date whose session has not ended (upcoming_seat_id), is refused with unique_violation, and one whose last session ran with them on its register and is not marked yet (refuse_unmarked_session) with check_violation, as an admin''s booking of a date is. Writes a settled booking for the date, with no purchase shape, UTM tag or marketing answer, and the entry carrying it, both stamped with one clock_timestamp(); Klaviyo hears the entry''s waitlisted event with the session''s start and no marketing answer. The product''s required consents are recorded on the family''s behalf with the admin as accepted_by, as admin_enroll_participant records them. Answers kind=waitlisted with waitlist_entry_id, customer_id and waitlist_position.';
 
 REVOKE ALL ON FUNCTION public.admin_add_to_waitlist(p_product_id uuid, p_participant_id uuid, p_session_date date) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.admin_add_to_waitlist(p_product_id uuid, p_participant_id uuid, p_session_date date) TO authenticated;

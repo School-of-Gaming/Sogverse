@@ -112,7 +112,7 @@ export const DB_SEAT_READERS: Record<string, SeatRead> = {
   "function:apply_group_changes": { kind: "writer", why: "regroups the seats the panel named, skipping one that no longer holds its place, so an ended seat keeps the group it ended in" },
   "function:admin_switch_club": { kind: "writer", why: "ends the seat it was handed and starts one on the target club; it refuses a seat that has ended, and any seat on a trial" },
   "function:cancel_my_enrollment": { kind: "writer", why: "ends, or before a trial session cancels, the seat of the caller's enrollment that holds its place" },
-  "function:bookable_dated_seat": { kind: "writer", why: "a seat writer's gate under the product lock: refuses a date while the participant holds another whose session has not ended (upcoming_seat_id), and while their last dated seat's session ran unmarked; it reads ended seats for that, because an unmarked session is history" },
+  "function:refuse_unmarked_session": { kind: "writer", why: "a gate of the writers of a seat or a place in a date's line, under the product lock: refuses while the participant's last dated seat's session ran unmarked; it reads ended seats for that, because an unmarked session is history" },
   "function:upcoming_seat_id": { kind: "writer", why: "the seat writers' already-enrolled gate under the product lock: a seat holding its place and, if dated, whose session has not ended by the clock" },
   "function:confirm_booking": { kind: "writer", why: "starts the booking's seat, refusing a second held seat on the product" },
   "function:create_booking": { kind: "writer", why: "books a place, refusing a participant who already holds a seat and measuring the cap with count_held_seats" },

@@ -6305,12 +6305,16 @@ export type Database = {
         }
         Returns: undefined
       }
-      refuse_closed_line: {
+      refuse_closed_date: {
         Args: { p_product_id: string; p_session_date: string }
         Returns: undefined
       }
       refuse_trial_bookings_off_plan: {
         Args: { p_already_run: string[]; p_product_ids: string[] }
+        Returns: undefined
+      }
+      refuse_unmarked_session: {
+        Args: { p_participant_id: string; p_product_id: string }
         Returns: undefined
       }
       remove_guide_file: {

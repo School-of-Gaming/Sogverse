@@ -54,7 +54,7 @@ export function useTrialSessionWords(
      * The seats left under the cap, or Full; with no cap, the bookings, since
      * nothing is left over.
      */
-    seats: (bookedCount: number) =>
+    availability: (bookedCount: number) =>
       seatCount === null
         ? t("bookedUncapped", { booked: bookedCount })
         : trialSessionIsFull(bookedCount, seatCount)

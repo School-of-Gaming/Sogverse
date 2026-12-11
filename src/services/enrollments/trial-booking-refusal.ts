@@ -65,8 +65,9 @@ export function trialSessionRequiredError(): ApiError {
  * message, because every one of them shares its SQLSTATE with refusals that
  * are disclosed as they stand (the same reason `consent-refusal.ts` matches on
  * text). The messages are owned by the functions that raise them —
- * `planned_session_period`, `bookable_dated_seat`, `create_booking`'s
- * already-enrolled gate and `join_waitlist`'s two of its own — and a revision rewording one must reword its pattern
+ * `planned_session_period`, `refuse_closed_date`, `bookable_dated_seat`,
+ * `refuse_unmarked_session`, `create_booking`'s already-enrolled gate and
+ * `join_waitlist`'s two of its own — and a revision rewording one must reword its pattern
  * here in the same change. The failure mode if it does not is the raw sentence
  * reaching the parent, never a booking that goes through.
  *

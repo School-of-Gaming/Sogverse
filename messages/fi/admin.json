@@ -1460,7 +1460,8 @@
         "promoteTitle": "Varaus ei onnistu: {name}",
         "demoteTitle": "Jonoon siirto ei onnistu: {name}",
         "moveEntryTitle": "Jonon vaihto ei onnistu: {name}",
-        "sessionCancelled": "Kerta on peruttu."
+        "sessionCancelled": "Kerta on peruttu.",
+        "notNow": "Sitä ei voi tehdä juuri nyt. Yritä hetken päästä uudelleen."
       },
       "staff": {
         "addGeduTitle": "Lisää Gedu",

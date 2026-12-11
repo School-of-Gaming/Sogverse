@@ -677,7 +677,7 @@ function TrialDateStep({
                       ? tSessions("cancelled")
                       : trial.mode === "waitlist"
                         ? t("lineSize", { count: waitlistCount })
-                        : words.seats(bookedCount)
+                        : words.availability(bookedCount)
                   }
                   disabled={session.cancelled || committing}
                   isPending={committingDate === session.date}

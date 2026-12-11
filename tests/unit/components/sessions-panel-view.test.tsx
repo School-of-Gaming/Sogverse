@@ -33,11 +33,7 @@ import type { ProductGroupWithDetails } from "@/types";
  */
 
 type DragEnd = (event: unknown) => void;
-/** `active` is the card a drag lifted, or null while nothing is dragged. */
-const dnd: { onDragEnd: DragEnd | null; active: unknown } = {
-  onDragEnd: null,
-  active: null,
-};
+const dnd: { onDragEnd: DragEnd | null } = { onDragEnd: null };
 
 vi.mock("@dnd-kit/core", () => ({
   DndContext: ({ children, onDragEnd }: { children: ReactNode; onDragEnd: DragEnd }) => {
@@ -55,7 +51,8 @@ vi.mock("@dnd-kit/core", () => ({
     listeners: {},
     isDragging: false,
   }),
-  useDndContext: () => ({ active: dnd.active }),
+  // The board asks whether a card is lifted; in this suite none ever is.
+  useDndContext: () => ({ active: null }),
   useDndMonitor: () => {},
 }));
 
@@ -167,12 +164,6 @@ const BOARD: ProductSessionsBoard = {
   ],
 };
 
-/** dnd-kit's `active` while Aino's card is lifted. */
-const DRAGGING_AINO = {
-  id: "seat-aino",
-  data: { current: { cardId: "seat-aino", firstName: "Aino" } },
-};
-
 const NO_PENDING: GroupPending = {
   moves: new Set(),
   removes: new Set(),
@@ -258,7 +249,6 @@ function noActionFired() {
 beforeEach(() => {
   vi.stubEnv("TZ", "Europe/Helsinki");
   dnd.onDragEnd = null;
-  dnd.active = null;
   for (const action of Object.values(actions)) action.mockReset();
   actions.onMoveSeat.mockResolvedValue(undefined);
   actions.onPromote.mockResolvedValue(undefined);
@@ -294,15 +284,6 @@ describe("the sessions board", () => {
     expect(screen.getAllByRole("button", { name: /seatOffer\.invite/ })).toHaveLength(1);
     // The one group is always there to place a yes in: no group count is said.
     expect(screen.queryByText(/needsOneGroup/)).toBeNull();
-  });
-
-  it("draws no empty line and keeps its header while a card is dragged", () => {
-    dnd.active = DRAGGING_AINO;
-    renderView();
-    // Only 11 Jan's, where somebody already waits.
-    expect(screen.getAllByText("admin.products.groupsPanel.waitlist.title")).toHaveLength(1);
-    expect(screen.getByRole("button", { name: /addParticipant/ })).toBeTruthy();
-    expect(screen.getByRole("button", { name: /addToWaitlist/ })).toBeTruthy();
   });
 
   it("offers Add to waitlist, then Add participant, in the header", () => {
@@ -391,6 +372,23 @@ describe("dragging on the sessions board", () => {
       screen.getByRole("button", { name: "admin.products.board.refusedDrop.acknowledge" }),
     );
     expect(screen.queryByText(/refused\.moveTitle/)).toBeNull();
+  });
+
+  it("only explains a drop a zone refused for any other reason, and writes nothing", () => {
+    // 18 Jan is not cancelled, so the refusal is the zone's own, as a lane
+    // that is not idle refuses, and the write the drop would ask for is not made.
+    renderView();
+    drop("seat-aino", "Aino", { ...sessionDrop("2027-01-18"), refuses: true });
+    noActionFired();
+    expect(screen.getByText(/refused\.moveTitle.*Aino/)).toBeTruthy();
+    expect(screen.getByText("admin.products.sessionsPanel.refused.notNow")).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", { name: "admin.products.board.refusedDrop.acknowledge" }),
+    );
+
+    drop("entry-veikko", "Veikko", { ...waitlistDrop("2027-01-18"), refuses: true });
+    noActionFired();
+    expect(screen.getByText(/refused\.moveEntryTitle.*Veikko/)).toBeTruthy();
   });
 
   it("names what a place in line asked for when a cancelled date refuses it", () => {

@@ -1460,7 +1460,8 @@
         "promoteTitle": "jajvamDaq {name} ngaSlaHbe’lu’",
         "demoteTitle": "loSwI’ tetlhvetlhDaq {name} lanlaHbe’lu’",
         "moveEntryTitle": "loSwI’ tetlhvetlhDaq {name} vIHmoHlaHbe’lu’",
-        "sessionCancelled": "qaSvetlh qIllu’pu’."
+        "sessionCancelled": "qaSvetlh qIllu’pu’.",
+        "notNow": "DaH Qapbe’. tugh yInIDqa’."
       },
       "staff": {
         "addGeduTitle": "Gedu yIchu’",

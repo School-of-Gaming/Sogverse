@@ -1460,7 +1460,8 @@
         "promoteTitle": "Impossible de réserver {name} sur cette date",
         "demoteTitle": "Impossible de placer {name} sur cette liste d’attente",
         "moveEntryTitle": "Impossible de déplacer {name} vers cette liste d’attente",
-        "sessionCancelled": "Cette séance est annulée."
+        "sessionCancelled": "Cette séance est annulée.",
+        "notNow": "Ce n’est pas possible pour le moment. Réessayez dans un instant."
       },
       "staff": {
         "addGeduTitle": "Ajouter un Gedu",

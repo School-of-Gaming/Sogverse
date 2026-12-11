@@ -258,8 +258,35 @@ export function SessionsPanelView({
     [subjects, waitlistEnabled, tMenu, onDemoteSeat, refuse, whenOf],
   );
 
-  // Every drop, taken or refused by the zone it landed on: the board hands a
-  // refused one over too, and the same rule names why.
+  // A drop the zone it landed on refused only ever explains, and never writes,
+  // whatever the drop would have asked for: the zone has already said no. The
+  // same rule names why where it can — a cancelled date — and any other
+  // refusal is said in general terms.
+  const handleRefusedDrop = (card: BoardDroppedCard, drop: DropData) => {
+    const subject = subjects.get(card.id);
+    if (!subject) return;
+    const outcome = resolveDrop(drop, subject, cancelledDates);
+    switch (outcome.kind) {
+      case "none":
+        // Let go where it started: nothing was asked, so nothing was refused.
+        return;
+      case "blocked":
+        setRefused({
+          kind: outcome.attempted,
+          name: card.name,
+          reason: t(`refused.${outcome.reason}`),
+        });
+        return;
+      default:
+        setRefused({
+          kind: outcome.kind,
+          name: card.name,
+          reason: t("refused.notNow"),
+        });
+    }
+  };
+
+  // Every drop a zone took, each to its write.
   const handleDrop = (card: BoardDroppedCard, drop: DropData) => {
     // Every card came out of this board, so a miss is a drag that outlived the
     // read it started on — write nothing.
@@ -343,7 +370,7 @@ export function SessionsPanelView({
       }
       readDrop={readDropData}
       onDrop={handleDrop}
-      onRefusedDrop={handleDrop}
+      onRefusedDrop={handleRefusedDrop}
       overlayCard={overlayCard}
       menu={menu}
       overlays={

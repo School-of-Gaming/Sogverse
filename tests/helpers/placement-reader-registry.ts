@@ -108,7 +108,7 @@ export const DB_PLACEMENT_READERS: Record<string, PlacementRead> = {
   "policy:seat_placements.gamer_select_own_seat_placements": { kind: "history", why: "a gamer reads every placement of their own seats, ended ones included" },
 
   // --- writer --------------------------------------------------------------
-  "function:bookable_dated_seat": { kind: "writer", why: "a seat writer's gate: a trial booking waits while the participant's last session is unmarked, which is only owed where an ended seat had a placement in a group that ran it" },
+  "function:refuse_unmarked_session": { kind: "writer", why: "a gate of the writers of a seat or a place in a date's line: a trial booking or place waits while the participant's last session is unmarked, which is only owed where an ended seat had a placement in a group that ran it" },
   "function:apply_group_changes": { kind: "writer", why: "a move ends the placement holding the seat's place and starts the next at one instant, replacing one not yet started, and a move to the group it is already in writes nothing" },
   "function:end_seat": { kind: "writer", why: "ends the seat's placement holding a place at the instant the seat ends, bringing a trial's end forward; one of a seat not started yet goes with the seat" },
   "function:end_passed_dated_seat": { kind: "writer", why: "ends the placement of the dated seat it ends, at the seat's new end" },
