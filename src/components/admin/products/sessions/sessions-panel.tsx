@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import {
   useAdminAddParticipantToProduct,
+  useAdminAddToWaitlist,
   useAdminRemoveSeat,
   useAdminRemoveWaitlistEntry,
   useDemoteDatedSeat,
@@ -36,6 +37,12 @@ import {
   waitingParticipantDates,
 } from "./sessions-rules";
 
+/**
+ * What the participant picker does with the gamer an admin picks: books them
+ * onto the chosen date, or puts them in its line.
+ */
+type PickerMode = "book" | "waitlist";
+
 /** How many weeks further each press of "Show later dates" reads the board. */
 const LATER_DATES_STEP_WEEKS = 4;
 
@@ -66,6 +73,9 @@ interface SessionsPanelProps {
  * the admin never manages: this board replaces the groups panel and carries
  * only that group's staffing, voice room and page, by design. It reads the
  * group for those alone: the database places every booking in it.
+ *
+ * One participant picker serves both header buttons: Add participant books
+ * the chosen gamer onto a date, Add to waitlist puts them in its line.
  */
 export function SessionsPanel({
   productId,
@@ -100,6 +110,7 @@ export function SessionsPanel({
   const removeWaitlistEntry = useAdminRemoveWaitlistEntry(productId);
   const sendSeatOffer = useSendSeatOffer(productId);
   const addParticipant = useAdminAddParticipantToProduct(productId);
+  const addToWaitlist = useAdminAddToWaitlist(productId);
 
   const staffing = useGroupStaffing({
     productId,
@@ -119,6 +130,13 @@ export function SessionsPanel({
   useSeatOfferSweepOnMount();
 
   const [pickerOpen, setPickerOpen] = useState(false);
+  // Kept when the sheet closes, so its words do not change while it animates
+  // out; set again by whichever button opens it next.
+  const [pickerMode, setPickerMode] = useState<PickerMode>("book");
+  const openPicker = (mode: PickerMode) => {
+    setPickerMode(mode);
+    setPickerOpen(true);
+  };
 
   const gamePlatform = platformForTopic(topic);
   const robloxIds = useMemo(
@@ -137,8 +155,8 @@ export function SessionsPanel({
       move.mutateAsync({ seatId, sessionDate }),
     // No group named: the database places a dated seat in its product's one
     // group itself.
-    onPromote: (waitlistEntryId) =>
-      promote.mutateAsync({ waitlistEntryId, toGroupId: null }),
+    onPromote: (waitlistEntryId, sessionDate) =>
+      promote.mutateAsync({ waitlistEntryId, toGroupId: null, sessionDate }),
     onDemoteSeat: (seatId, sessionDate) =>
       demote.mutateAsync({ seatId, sessionDate }),
     onMoveWaitlistEntry: (waitlistEntryId, sessionDate) =>
@@ -146,11 +164,29 @@ export function SessionsPanel({
     onRemoveSeat: (seatId) => removeSeat.mutate({ seatId }),
     onRemoveWaitlistEntry: (waitlistEntryId) =>
       removeWaitlistEntry.mutate({ waitlistEntryId }),
-    onRequestAddParticipant: () => setPickerOpen(true),
+    onRequestAddParticipant: () => openPicker("book"),
+    onRequestAddToWaitlist: () => openPicker("waitlist"),
     onSendSeatOffer: (waitlistEntryId) =>
       sendSeatOffer.mutateAsync({ waitlistEntryId }),
     onShowLaterDates: () =>
       setWeeksPastHorizon((weeks) => weeks + LATER_DATES_STEP_WEEKS),
+  };
+
+  const handlePickerAdd = async (
+    participantId: string,
+    sessionDate: string | null,
+  ): Promise<void> => {
+    // On a trial the sheet holds every Add back until a session is chosen, so
+    // a date always arrives here; the sheet's type also serves products that
+    // book none.
+    if (sessionDate === null) {
+      throw new Error("The trial picker added a participant with no session chosen.");
+    }
+    if (pickerMode === "book") {
+      await addParticipant.mutateAsync({ participantId, sessionDate });
+      return;
+    }
+    await addToWaitlist.mutateAsync({ participantId, sessionDate });
   };
 
   return (
@@ -183,13 +219,9 @@ export function SessionsPanel({
               seatCount,
               timeZone: productTimeZone,
               waitingFor,
+              mode: pickerMode,
             }}
-            onAddParticipant={async (participantId, sessionDate) => {
-              await addParticipant.mutateAsync({
-                participantId,
-                sessionDate: sessionDate ?? undefined,
-              });
-            }}
+            onAddParticipant={handlePickerAdd}
           />
           {staffing.overlays}
         </>

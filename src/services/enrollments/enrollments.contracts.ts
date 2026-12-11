@@ -347,11 +347,32 @@ export const adminEnrollParticipantBody = z.object({
 export type AdminEnrollParticipantBody = z.infer<typeof adminEnrollParticipantBody>;
 
 /**
+ * Body of POST /api/admin/products/[id]/waitlist — an admin putting a
+ * participant at the back of one date's line on a product that sells seats by
+ * session. The product comes from the URL path.
+ */
+export const adminAddToWaitlistBody = z.object({
+  participantId: z.string().uuid("participantId must be a UUID"),
+  sessionDate: z.string().date("sessionDate must be a YYYY-MM-DD date"),
+});
+
+export type AdminAddToWaitlistBody = z.infer<typeof adminAddToWaitlistBody>;
+
+/** What POST /api/admin/products/[id]/waitlist answers: the place it filed. */
+export const adminAddToWaitlistResponse = z.object({
+  waitlist_entry_id: z.string().uuid(),
+});
+
+export type AdminAddToWaitlistResponse = z.infer<typeof adminAddToWaitlistResponse>;
+
+/**
  * Body of PATCH /api/admin/products/[id]/waitlist/[waitlistEntryId] — the
  * admin actions on one place in line.
  *
- * `promote` is the groups-panel drag of a waitlisted gamer onto the board: it
- * carries the drop target (`groupId` null = unassigned inbox).
+ * `promote` is the drag of a waitlisted gamer onto the board's seats: it
+ * carries the drop target (`groupId` null = unassigned inbox), and on a
+ * product that sells seats by session the date the seat is booked onto
+ * (`sessionDate`), omitted for the date the place waited for.
  *
  * `invite` is the seat offer and is a different kind of act, which is why it
  * is a second action rather than a flag on `promote`: it grants nothing. It
@@ -364,7 +385,11 @@ export type AdminEnrollParticipantBody = z.infer<typeof adminEnrollParticipantBo
  * date's: the place joins the back of that date's line.
  */
 export const waitlistEntryActionBody = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("promote"), groupId: z.string().nullable() }),
+  z.object({
+    action: z.literal("promote"),
+    groupId: z.string().nullable(),
+    sessionDate: z.string().date("sessionDate must be a YYYY-MM-DD date").optional(),
+  }),
   z.object({ action: z.literal("invite") }),
   z.object({
     action: z.literal("move"),
@@ -493,9 +518,23 @@ export const promoteFromWaitlistRpcResult = z.discriminatedUnion("kind", [
     enrollment_id: z.string(),
     product_id: z.string(),
     group_id: z.string().nullable(),
+    /** The date the seat holds; null on a product that sells no seat by date. */
+    session_date: z.string().nullable(),
   }),
   z.object({ kind: z.literal("noop") }),
 ]);
+
+/**
+ * `admin_add_to_waitlist` RPC result (Json in codegen; structure from
+ * supabase/schema/functions/): the place it filed, the customer it derived
+ * and the place's rank in its date's line.
+ */
+export const adminAddToWaitlistRpcResult = z.object({
+  kind: z.literal("waitlisted"),
+  waitlist_entry_id: z.string(),
+  customer_id: z.string(),
+  waitlist_position: z.number().int().positive(),
+});
 
 /**
  * `demote_to_waitlist` RPC result (Json in codegen; structure from

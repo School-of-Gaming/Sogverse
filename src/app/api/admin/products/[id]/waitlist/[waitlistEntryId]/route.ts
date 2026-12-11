@@ -75,10 +75,11 @@ export const DELETE = defineRoute({
  *
  * Admin actions on one place in line:
  *  - `promote` — a waitlisted gamer dragged into a group or the unassigned
- *    inbox. `promote_from_waitlist` starts a seat in the participant's
- *    enrollment (creating it on their first seat on the product), placed in the
- *    group, and deletes the entry. No seat-count gate — a deliberate admin
- *    capacity override.
+ *    inbox, or on a product that sells seats by session onto a date's
+ *    bookings, its own or another (`sessionDate`). `promote_from_waitlist`
+ *    starts a seat in the participant's enrollment (creating it on their first
+ *    seat on the product), placed in the group, and deletes the entry, in one
+ *    transaction. No seat-count gate — a deliberate admin capacity override.
  *  - `invite` — the seat offer. Grants nothing: it stamps the entry and mails
  *    the family to ask whether they can still come.
  *  - `move` — on a product that sells seats by session, a place in one date's
@@ -194,10 +195,12 @@ export const PATCH = defineRoute({
       const { data, error } = await supabase.rpc("promote_from_waitlist", {
         p_waitlist_entry_id: waitlistEntryId,
         p_group_id: body.groupId ?? undefined,
+        p_session_date: body.sessionDate,
       });
       if (error) {
-        // A date's entry is promoted into its date, through the gates of an
-        // admin's booking of it; their refusals say which one said no.
+        // A date's entry is promoted into a date — its own, or the one the
+        // admin named — through the gates of an admin's booking of it; their
+        // refusals say which one said no.
         const dated =
           error.code === "23514" ? datedSeatRefusal(error.message) : null;
         if (dated !== null) {

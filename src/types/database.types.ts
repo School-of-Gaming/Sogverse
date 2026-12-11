@@ -4950,6 +4950,14 @@ export type Database = {
         }
         Returns: string
       }
+      admin_add_to_waitlist: {
+        Args: {
+          p_participant_id: string
+          p_product_id: string
+          p_session_date: string
+        }
+        Returns: Json
+      }
       admin_enroll_participant: {
         Args: {
           p_participant_id: string
@@ -6261,7 +6269,11 @@ export type Database = {
         Returns: boolean
       }
       promote_from_waitlist: {
-        Args: { p_group_id?: string; p_waitlist_entry_id: string }
+        Args: {
+          p_group_id?: string
+          p_session_date?: string
+          p_waitlist_entry_id: string
+        }
         Returns: Json
       }
       publish_landing_page: { Args: { p_id: string }; Returns: string }

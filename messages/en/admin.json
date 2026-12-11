@@ -1250,6 +1250,8 @@
     "participantPicker": {
       "title": "Add a participant",
       "description": "Drop a child or a parent straight into this product, bypassing payment. A parent can only take a seat on a product that is open to parents.",
+      "waitlistTitle": "Add to waitlist",
+      "waitlistDescription": "Put a child or a parent on a session’s waitlist.",
       "searchPlaceholder": "Search a parent or gamer by name, email, phone or game username…",
       "searchHint": "Type at least 2 characters to search.",
       "noParents": "No parents yet.",
@@ -1334,7 +1336,6 @@
         }
       },
       "blockedMove": {
-        "acknowledge": "Got it",
         "promoteUnpaid": {
           "title": "This seat needs a subscription",
           "description": "{name} is on the waitlist without a subscription, and a seat on this club is billed every month. Seating them now would enrol them for free.",
@@ -1437,29 +1438,26 @@
       "title": "Sessions",
       "subtitle": "Bookings and waitlists, date by date.",
       "addParticipant": "Add participant",
+      "addToWaitlist": "Add to waitlist",
       "noBookings": "No bookings yet.",
-      "removeZone": "Remove",
-      "menu": {
-        "cancelBooking": "Cancel booking",
-        "removeEntry": "Remove from waitlist"
+      "seatMenu": {
+        "demote": "Move to waitlist",
+        "removeSeat": "Remove from this session…",
+        "removeEntry": "Remove from waitlist…"
       },
-      "cancelBooking": {
-        "title": "Cancel {name}’s booking?",
-        "description": "{name} will no longer be booked for {when}.",
-        "confirm": "Cancel booking",
-        "keep": "Keep booking"
-      },
-      "removeEntry": {
-        "title": "Remove {name} from the waitlist?",
-        "description": "{name} loses their place in line for {when}.",
-        "confirm": "Remove"
+      "removeParticipant": {
+        "seatTitle": "Remove {name} from this session?",
+        "seatDescription": "{name} will no longer be booked for {when}.",
+        "entryTitle": "Remove {name} from the waitlist?",
+        "entryDescription": "{name} loses their place in line for {when}.",
+        "confirmCta": "Remove participant"
       },
       "refused": {
         "moveTitle": "{name} can’t move to that date",
         "promoteTitle": "{name} can’t be booked on this date",
         "demoteTitle": "{name} can’t join that waitlist",
         "moveEntryTitle": "{name} can’t wait for that date",
-        "acknowledge": "OK"
+        "sessionCancelled": "That session is cancelled."
       },
       "staff": {
         "addGeduTitle": "Add Gedu",
@@ -1480,6 +1478,9 @@
         "genderBoy": "boy",
         "genderGirl": "girl",
         "genderNonBinary": "non-binary"
+      },
+      "refusedDrop": {
+        "acknowledge": "Got it"
       }
     },
     "seatCapacity": {

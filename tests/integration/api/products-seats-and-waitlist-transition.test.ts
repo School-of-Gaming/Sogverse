@@ -245,6 +245,7 @@ describe("PATCH /api/admin/products/[id]/waitlist/[waitlistEntryId] and …/seat
         enrollment_id: "99999999-9999-4999-8999-999999999990",
         product_id: PRODUCT_ID,
         group_id: GROUP_ID,
+        session_date: null,
       },
       error: null,
     });
@@ -475,6 +476,7 @@ describe("PATCH /api/admin/products/[id]/waitlist/[waitlistEntryId] and …/seat
         enrollment_id: "99999999-9999-4999-8999-999999999990",
         product_id: PRODUCT_ID,
         group_id: null,
+        session_date: null,
       },
       error: null,
     });
@@ -488,6 +490,54 @@ describe("PATCH /api/admin/products/[id]/waitlist/[waitlistEntryId] and …/seat
     expect(mockRpc).toHaveBeenCalledWith("promote_from_waitlist", {
       p_waitlist_entry_id: PLACE_ID,
       p_group_id: undefined,
+    });
+  });
+
+  it("books a date's place onto the date the admin names", async () => {
+    mockAuthenticatedAdmin();
+    mockRpc.mockResolvedValue({
+      data: {
+        kind: "promoted",
+        seat_id: "88888888-8888-4888-8888-888888888888",
+        enrollment_id: "99999999-9999-4999-8999-999999999990",
+        product_id: PRODUCT_ID,
+        group_id: GROUP_ID,
+        session_date: "2027-01-18",
+      },
+      error: null,
+    });
+
+    const response = await PATCH_ENTRY(
+      patchRequest({ action: "promote", groupId: null, sessionDate: "2027-01-18" }),
+      { params },
+    );
+
+    expect(response.status).toBe(200);
+    expect(mockRpc).toHaveBeenCalledWith("promote_from_waitlist", {
+      p_waitlist_entry_id: PLACE_ID,
+      p_group_id: undefined,
+      p_session_date: "2027-01-18",
+    });
+  });
+
+  it("says why the date a place was booked onto refused it", async () => {
+    mockAuthenticatedAdmin();
+    mockRpc.mockResolvedValue({
+      data: null,
+      error: {
+        code: "23514",
+        message: `the session of trial ${PRODUCT_ID} on 2027-01-18 is cancelled`,
+      },
+    });
+
+    const response = await PATCH_ENTRY(
+      patchRequest({ action: "promote", groupId: null, sessionDate: "2027-01-18" }),
+      { params },
+    );
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({
+      error: "That session is cancelled — choose another.",
     });
   });
 

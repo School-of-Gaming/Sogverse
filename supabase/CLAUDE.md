@@ -594,7 +594,8 @@ whether it means now, a session, or the history.**
   files an entry; a promotion or an accepted offer deletes the entry and starts a seat. On
   a product selling seats by session an entry waits for one date (`session_date`), which
   never moves — an admin moving a place to another date's line deletes it and files a
-  new one at the back — and is ranked in that date's line; once the date can no longer be booked — booking it has
+  new one at the back, and an admin's promotion may book it onto another date — and is
+  ranked in that date's line; once the date can no longer be booked — booking it has
   closed, the plan no longer holds it, or its group has cancelled it — it is **dead**, read so by
   `waitlist_entry_is_open()` (in TypeScript the computed field `is_open`), and the
   participant's next join, booking or enrolment deletes it. Each reader of

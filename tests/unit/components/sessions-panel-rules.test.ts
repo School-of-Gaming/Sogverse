@@ -1,58 +1,68 @@
 import { describe, it, expect } from "vitest";
 import {
-  bookedDrop,
   bookedParticipantIds,
-  readSessionDrop,
-  REMOVE_DROP,
-  resolveSessionDrop,
-  sessionCardSubjects,
+  cancelledDatesOf,
+  dragSubjectsFrom,
+  readDropData,
+  resolveDrop,
+  seatMenuItems,
+  sessionDrop,
   sessionSeatCountsOf,
   soleGroupOf,
   waitingParticipantDates,
   waitlistDrop,
-  type SessionCardSubject,
+  type DragSubject,
 } from "@/components/admin/products/sessions/sessions-rules";
 import type { ProductSessionsBoard } from "@/services/groups/groups.contracts";
 import type { ProductGroupWithDetails } from "@/types";
 
 /**
- * The sessions board's rules: what a card let go over a date's bookings, its
- * waitlist or the remove zone does. A booking moves between dates and is sent
- * back to any date's line; a place in line is booked onto its own date only,
- * and moves to another date's line; the remove zone takes either away.
+ * The sessions board's rules: what a card let go over a date's bookings or its
+ * waitlist does, and what a card's menu offers. A booking moves between dates
+ * and is sent back to any date's line; a place in line is booked onto any
+ * date and moves to another date's line; a drop onto a cancelled date is
+ * refused, naming what it asked for.
  */
 
 const MON = "2027-01-11";
 const NEXT_MON = "2027-01-18";
+const CANCELLED = "2027-01-25";
+const NONE_CANCELLED: ReadonlySet<string> = new Set();
 
-const seat: SessionCardSubject = { kind: "seat", seatId: "s1", sessionDate: MON };
-const entry: SessionCardSubject = {
-  kind: "entry",
+const seat: DragSubject = { kind: "seat", seatId: "s1", sessionDate: MON };
+const entry: DragSubject = {
+  kind: "waitlistEntry",
   waitlistEntryId: "w1",
   sessionDate: MON,
 };
 
-describe("readSessionDrop", () => {
-  it("reads back what a date's zones register", () => {
-    expect(readSessionDrop(bookedDrop(MON))).toEqual({ sessionDate: MON, area: "booked" });
-    expect(readSessionDrop({ ...waitlistDrop(MON), refuses: true })).toEqual({
+describe("readDropData", () => {
+  it("reads back what a date's zones register, refusing or not", () => {
+    expect(readDropData(sessionDrop(MON))).toEqual({ kind: "session", sessionDate: MON });
+    expect(readDropData({ ...waitlistDrop(MON), refuses: true })).toEqual({
+      kind: "waitlist",
       sessionDate: MON,
-      area: "waitlist",
     });
-    expect(readSessionDrop({ ...REMOVE_DROP, refuses: true })).toEqual(REMOVE_DROP);
   });
 
   it("rejects anything else", () => {
-    expect(readSessionDrop(null)).toBeNull();
-    expect(readSessionDrop({ toGroupId: null })).toBeNull();
-    expect(readSessionDrop({ sessionDate: MON, area: "inbox" })).toBeNull();
-    expect(readSessionDrop({ sessionDate: 7, area: "booked" })).toBeNull();
+    expect(readDropData(null)).toBeNull();
+    expect(readDropData({ toGroupId: null })).toBeNull();
+    expect(readDropData({ kind: "remove" })).toBeNull();
+    expect(readDropData({ kind: "inbox", sessionDate: MON })).toBeNull();
+    expect(readDropData({ kind: "session", sessionDate: 7 })).toBeNull();
   });
 });
 
-describe("resolveSessionDrop", () => {
+describe("resolveDrop", () => {
+  const resolve = (drop: ReturnType<typeof sessionDrop>, subject: DragSubject) => {
+    const data = readDropData(drop);
+    if (data === null) throw new Error("unreadable drop");
+    return resolveDrop(data, subject, new Set([CANCELLED]));
+  };
+
   it("moves a booking dropped on another date's bookings", () => {
-    expect(resolveSessionDrop(bookedDrop(NEXT_MON), seat)).toEqual({
+    expect(resolve(sessionDrop(NEXT_MON), seat)).toEqual({
       kind: "move",
       seatId: "s1",
       toSessionDate: NEXT_MON,
@@ -60,16 +70,16 @@ describe("resolveSessionDrop", () => {
   });
 
   it("does nothing with a booking let go on its own date", () => {
-    expect(resolveSessionDrop(bookedDrop(MON), seat)).toEqual({ kind: "none" });
+    expect(resolve(sessionDrop(MON), seat)).toEqual({ kind: "none" });
   });
 
   it("sends a booking to the back of the line it is dropped on, its own date's or another's", () => {
-    expect(resolveSessionDrop(waitlistDrop(MON), seat)).toEqual({
+    expect(resolve(waitlistDrop(MON), seat)).toEqual({
       kind: "demote",
       seatId: "s1",
       toSessionDate: MON,
     });
-    expect(resolveSessionDrop(waitlistDrop(NEXT_MON), seat)).toEqual({
+    expect(resolve(waitlistDrop(NEXT_MON), seat)).toEqual({
       kind: "demote",
       seatId: "s1",
       toSessionDate: NEXT_MON,
@@ -77,28 +87,76 @@ describe("resolveSessionDrop", () => {
   });
 
   it("books a place in line onto its own date", () => {
-    expect(resolveSessionDrop(bookedDrop(MON), entry)).toEqual({
+    expect(resolve(sessionDrop(MON), entry)).toEqual({
       kind: "promote",
       waitlistEntryId: "w1",
+      toSessionDate: MON,
     });
   });
 
-  it("books a place in line onto no other date", () => {
-    expect(resolveSessionDrop(bookedDrop(NEXT_MON), entry)).toEqual({ kind: "none" });
+  it("books a place in line onto another date", () => {
+    expect(resolve(sessionDrop(NEXT_MON), entry)).toEqual({
+      kind: "promote",
+      waitlistEntryId: "w1",
+      toSessionDate: NEXT_MON,
+    });
   });
 
   it("moves a place in line to another date's line, and leaves it in its own", () => {
-    expect(resolveSessionDrop(waitlistDrop(NEXT_MON), entry)).toEqual({
+    expect(resolve(waitlistDrop(NEXT_MON), entry)).toEqual({
       kind: "moveEntry",
       waitlistEntryId: "w1",
       toSessionDate: NEXT_MON,
     });
-    expect(resolveSessionDrop(waitlistDrop(MON), entry)).toEqual({ kind: "none" });
+    expect(resolve(waitlistDrop(MON), entry)).toEqual({ kind: "none" });
   });
 
-  it("removes whatever is dropped on the remove zone", () => {
-    expect(resolveSessionDrop(REMOVE_DROP, seat)).toEqual({ kind: "remove", subject: seat });
-    expect(resolveSessionDrop(REMOVE_DROP, entry)).toEqual({ kind: "remove", subject: entry });
+  it("refuses every drop onto a cancelled date, naming what it asked for", () => {
+    expect(resolve(sessionDrop(CANCELLED), seat)).toEqual({
+      kind: "blocked",
+      reason: "sessionCancelled",
+      attempted: "move",
+    });
+    expect(resolve(waitlistDrop(CANCELLED), seat)).toEqual({
+      kind: "blocked",
+      reason: "sessionCancelled",
+      attempted: "demote",
+    });
+    expect(resolve(sessionDrop(CANCELLED), entry)).toEqual({
+      kind: "blocked",
+      reason: "sessionCancelled",
+      attempted: "promote",
+    });
+    expect(resolve(waitlistDrop(CANCELLED), entry)).toEqual({
+      kind: "blocked",
+      reason: "sessionCancelled",
+      attempted: "moveEntry",
+    });
+  });
+
+  it("takes the same drops on a date nobody cancelled", () => {
+    const data = readDropData(sessionDrop(CANCELLED));
+    if (data === null) throw new Error("unreadable drop");
+    expect(resolveDrop(data, seat, NONE_CANCELLED)).toEqual({
+      kind: "move",
+      seatId: "s1",
+      toSessionDate: CANCELLED,
+    });
+  });
+});
+
+describe("seatMenuItems", () => {
+  it("offers a booking Move to waitlist and its removal", () => {
+    expect(seatMenuItems(seat, true)).toEqual(["demote", "removeSeat"]);
+  });
+
+  it("offers no Move to waitlist on a product without one", () => {
+    expect(seatMenuItems(seat, false)).toEqual(["removeSeat"]);
+  });
+
+  it("offers a place in line its removal alone", () => {
+    expect(seatMenuItems(entry, true)).toEqual(["removeEntry"]);
+    expect(seatMenuItems(entry, false)).toEqual(["removeEntry"]);
   });
 });
 
@@ -173,10 +231,14 @@ const BOARD: ProductSessionsBoard = {
 
 describe("the board's reads", () => {
   it("knows every card by its id, with the date it is on", () => {
-    const subjects = sessionCardSubjects(BOARD);
+    const subjects = dragSubjectsFrom(BOARD);
     expect(subjects.get("s1")).toEqual(seat);
     expect(subjects.get("w1")).toEqual(entry);
     expect(subjects.size).toBe(2);
+  });
+
+  it("names the dates every group cancelled", () => {
+    expect([...cancelledDatesOf(BOARD)]).toEqual([NEXT_MON]);
   });
 
   it("counts the dates for the picker as the lanes count them", () => {

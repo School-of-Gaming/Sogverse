@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { defineRoute } from "@/lib/api/define-route";
 import { ApiError } from "@/lib/api/api-error";
-import { datedSeatRefusal } from "@/lib/products/dated-seat-refusal";
+import { adminPlaceRefusal } from "@/lib/products/admin-place-refusal";
 import {
   adminEnrollParticipantBody,
   adminEnrollParticipantRpcResult,
@@ -128,22 +128,13 @@ export const POST = defineRoute({
  * `error.message` verbatim.
  */
 function compEnrollRefusal(message: string): string {
-  if (message.includes("not open to parents")) {
-    return "This product is not open to parents — tick For parents on it first, or pick a child instead.";
-  }
-  if (message.includes("not open to gamers")) {
-    return "This product is not open to gamers — it is for parents only, so pick the parent instead.";
-  }
-  if (message.includes("has no linked parent")) {
-    return "This gamer has no linked parent, so there is nobody to attribute the seat to.";
-  }
   if (message.includes("subscription-billed consumer clubs")) {
     return "A subscription-billed club cannot be comp-enrolled — its seat needs a Stripe subscription this cannot create.";
   }
-  // A date's own gates: the picker offers only planned sessions not yet ended
-  // and not cancelled, so these are the races between opening it and pressing
-  // Add, and the gamer's own trial history.
-  const dated = datedSeatRefusal(message);
-  if (dated !== null) return dated;
-  return "This participant cannot be enrolled on this product.";
+  // The participant's own refusals, and a date's gates, which the admin add to
+  // a date's line shares.
+  return (
+    adminPlaceRefusal(message) ??
+    "This participant cannot be enrolled on this product."
+  );
 }

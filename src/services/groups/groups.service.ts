@@ -19,10 +19,13 @@ import {
   type ProductSessionsBoard,
   type SessionSeatCount,
 } from "./groups.contracts";
-import type {
-  AdminEnrollParticipantBody,
-  SeatActionBody,
-  WaitlistEntryActionBody,
+import {
+  adminAddToWaitlistResponse,
+  type AdminAddToWaitlistBody,
+  type AdminAddToWaitlistResponse,
+  type AdminEnrollParticipantBody,
+  type SeatActionBody,
+  type WaitlistEntryActionBody,
 } from "@/services/enrollments/enrollments.contracts";
 
 /**
@@ -345,24 +348,58 @@ export class GroupsService {
   }
 
   /**
+   * Puts a gamer in one date's line on a product that sells seats by session,
+   * as an admin: the sessions board's Add to waitlist. Calls the product's
+   * waitlist POST route, which runs admin_add_to_waitlist. On success the
+   * caller should invalidate groupsKeys.byProduct(productId).
+   */
+  async addToWaitlist(
+    productId: string,
+    body: AdminAddToWaitlistBody,
+  ): Promise<AdminAddToWaitlistResponse> {
+    const response = await fetch(`/api/admin/products/${productId}/waitlist`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (!response.ok) {
+      throw new Error(
+        await readErrorMessage(
+          response,
+          `Failed to add to the waitlist (${response.status})`,
+        ),
+      );
+    }
+    return parseJsonResponse(response, adminAddToWaitlistResponse);
+  }
+
+  /**
    * Promotes a waitlist entry to a seat, placing it in `toGroupId` (null = the
-   * unassigned inbox). Calls the waitlist entry's PATCH route with `promote`,
-   * which runs promote_from_waitlist — no seat-count gate, a deliberate admin
-   * override (see the route). On success the caller should invalidate
-   * groupsKeys.byProduct(productId) so the chip moves from the waitlist into its
-   * new home and the seat-count bar updates.
+   * unassigned inbox). On a product that sells seats by session `sessionDate`
+   * names the date the seat is booked onto — the entry's own or another — and
+   * the seat goes in the product's one group. Calls the waitlist entry's PATCH
+   * route with `promote`, which runs promote_from_waitlist — no seat-count
+   * gate, a deliberate admin override (see the route). On success the caller
+   * should invalidate groupsKeys.byProduct(productId) so the chip moves from
+   * the waitlist into its new home and the seat-count bar updates.
    */
   async promoteFromWaitlist(
     productId: string,
     waitlistEntryId: string,
     toGroupId: string | null,
+    sessionDate?: string,
   ): Promise<void> {
+    const body: WaitlistEntryActionBody = {
+      action: "promote",
+      groupId: toGroupId,
+      sessionDate,
+    };
     const response = await fetch(
       `/api/admin/products/${productId}/waitlist/${waitlistEntryId}`,
       {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "promote", groupId: toGroupId }),
+        body: JSON.stringify(body),
       },
     );
     if (!response.ok) {

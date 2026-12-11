@@ -6,24 +6,20 @@ import { useTranslations } from "next-intl";
 import { Badge } from "@/components/ui/badge";
 import { CardContent, CardHeader } from "@/components/ui/card";
 import { BoardCard } from "@/components/admin/products/board/board-card";
-import {
-  BoardDragZone,
-  BoardLane,
-  BoardZone,
-} from "@/components/admin/products/board/board-lane";
+import { BoardLane, BoardZone } from "@/components/admin/products/board/board-lane";
 import { SeatCapacitySummary } from "@/components/admin/products/seat-capacity-summary";
 import { boardCardOf } from "@/components/admin/products/groups/panel-rules";
 import { SeatOfferControl } from "@/components/admin/products/groups/waitlist-card";
 import type { GamePlatform } from "@/lib/constants/game-platforms";
 import type { SessionBoardSession } from "@/services/groups/groups.contracts";
 import type { RobloxRenderMap } from "@/services/roblox/roblox.contracts";
-import { bookedDrop, waitlistDrop } from "./sessions-rules";
+import { sessionDrop, waitlistDrop } from "./sessions-rules";
 
 interface SessionLaneProps {
   session: SessionBoardSession;
   /** The date and time, in the viewer's zone, as the lane's heading. */
   when: string;
-  /** Whether the product opens a waitlist once a date is full: the bar's copy, and an empty line to drop on. */
+  /** Whether the product opens a waitlist once a date is full: the bar's copy. */
   waitlistEnabled: boolean;
   /** Card ids with a write in flight — greyed and undraggable. */
   busyCardIds: ReadonlySet<string>;
@@ -40,15 +36,15 @@ interface SessionLaneProps {
  * cap, and who waits for it.
  *
  * The lane itself is the date's bookings as a drop zone — a booking dropped
- * here moves to this date, a place in this date's line dropped here is booked
+ * here moves to this date, a place in any date's line dropped here is booked
  * onto it. The waitlist is a zone inside it, so a card let go over the line
  * ends there rather than being booked by the lane around it: a booking
  * dropped there is sent to the back of this date's line, and a place in
  * another date's line moves to it. The line is drawn while somebody waits, and
- * on a product with a waitlist an empty one appears while a card is dragged.
+ * an empty one draws nothing: a booking reaches it through its menu.
  *
  * A date every group has cancelled keeps its place, named cancelled, and
- * takes no drop.
+ * refuses every drop, which the board then explains.
  */
 export function SessionLane({
   session,
@@ -64,12 +60,11 @@ export function SessionLane({
   const tSessions = useTranslations("admin.products.trialSessions");
   const tWaitlist = useTranslations("admin.products.groupsPanel.waitlist");
   const date = session.session_date;
-  const waitlistZoneId = `session-waitlist-${date}`;
 
   return (
     <BoardLane
       id={`session-${date}`}
-      drop={bookedDrop(date)}
+      drop={sessionDrop(date)}
       edge="solid"
       refuses={session.cancelled}
     >
@@ -110,21 +105,9 @@ export function SessionLane({
           </div>
         )}
 
-        {/* The line is drawn while somebody waits. An empty one is nothing to
-            read, so it appears only while a card is dragged, as a target to
-            drop a gamer into this date's line; the two share one droppable
-            id and payload, so the same drop lands in the same line. */}
-        {waitlistEnabled && session.waitlist.length === 0 && (
-          <BoardDragZone
-            id={waitlistZoneId}
-            drop={waitlistDrop(date)}
-            icon={Hourglass}
-            label={tWaitlist("title")}
-          />
-        )}
         {session.waitlist.length > 0 && (
           <BoardZone
-            id={waitlistZoneId}
+            id={`session-waitlist-${date}`}
             drop={waitlistDrop(date)}
             className="border border-dashed border-border p-3"
           >

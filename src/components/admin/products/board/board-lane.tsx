@@ -1,8 +1,7 @@
 "use client";
 
 import { createContext, useContext, useMemo, type ReactNode } from "react";
-import { useDndContext, useDroppable } from "@dnd-kit/core";
-import type { LucideIcon } from "lucide-react";
+import { useDroppable } from "@dnd-kit/core";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/cn";
 import { boardDropData } from "./board-data";
@@ -93,8 +92,9 @@ interface BoardZoneProps {
  * A drop zone inside a lane — a date's waitlist inside the date. The board's
  * collision detection hands a drop over it to the zone rather than to the lane
  * around it, so a zone that refuses swallows the drop instead of passing it
- * out to the lane. It refuses whenever its lane does, and wears the drop ring
- * only when it would take the card.
+ * out to the lane, and the board reports it to the adapter as refused. It
+ * refuses whenever its lane does, and wears the drop ring only when it would
+ * take the card.
  */
 export function BoardZone({
   id,
@@ -119,64 +119,6 @@ export function BoardZone({
       )}
     >
       {children}
-    </div>
-  );
-}
-
-/** Whether a card is being dragged on the board around the caller. */
-export function useBoardDragging(): boolean {
-  return useDndContext().active !== null;
-}
-
-interface BoardDragZoneProps {
-  /** The droppable's id, unique on the board. */
-  id: string;
-  /** The adapter's payload, read by the board's `readDrop` like a lane's. */
-  drop: Record<string, unknown>;
-  icon: LucideIcon;
-  label: string;
-  /** `destructive` for a zone that takes the card away. */
-  tone?: "default" | "destructive";
-}
-
-/**
- * A drop zone drawn only while a card is dragged — the remove zone in the
- * board's header, an empty date's line inside its lane. Every target a drag
- * reveals is this one shape, a dashed outline with an icon and a label, so
- * they read as one kind of thing. Drawn because the admin picked a card up, it
- * moves what sits after it, which the drag itself asked for.
- *
- * It stays registered when it draws nothing, so dnd-kit already knows it when
- * a drag begins; with no element it has no rectangle and catches no drop.
- * Inside a lane it refuses whenever the lane does, as a `BoardZone` does, and
- * a refusing one is not drawn at all: a target that takes nothing is nothing
- * to reveal.
- */
-export function BoardDragZone({
-  id,
-  drop,
-  icon: Icon,
-  label,
-  tone = "default",
-}: BoardDragZoneProps) {
-  const dragging = useBoardDragging();
-  const lane = useContext(BoardLaneContext);
-  const { setNodeRef, isOver } = useDroppable({
-    id,
-    data: boardDropData(drop, lane.refuses),
-  });
-  if (!dragging || lane.refuses) return null;
-  return (
-    <div
-      ref={setNodeRef}
-      className={cn(
-        "flex items-center gap-1.5 rounded-md border border-dashed border-border px-3 py-1.5 text-sm font-medium transition-colors",
-        tone === "destructive" ? "text-destructive" : "text-muted-foreground",
-        isOver && "ring-2 ring-act",
-      )}
-    >
-      <Icon className="h-4 w-4" aria-hidden />
-      {label}
     </div>
   );
 }

@@ -15,6 +15,16 @@
 -- line and a new one is filed at the back of the other date's, in one
 -- transaction, carrying the same booking. Klaviyo hears the new place's
 -- waitlisted event, with the new date's session start.
+--
+-- An admin adding a gamer to a date's line: the place joins the back of it as
+-- a family's join would, but past a family's own limits as an admin's booking
+-- of a date is — no booking horizon, no once-per-trial rule, and the date
+-- need not be full. The request is the admin's, written as a settled booking
+-- with no visit or marketing answer behind it.
+--
+-- A promotion names the date the seat is for: a place in one date's line is
+-- booked onto another date in one transaction, through the gates of an
+-- admin's booking of that date, and Klaviyo hears what a promotion sends.
 
 -- ---------------------------------------------------------------------------
 -- A date a place can be put in line for.
@@ -464,3 +474,247 @@ END;
 $$;
 
 COMMENT ON FUNCTION public.klaviyo_waitlist_entry_changed() IS 'Trigger on waitlist_entries, after an insert, a delete, or an update of seat_offer_sent_at that changes it: files the entry''s parent in the Klaviyo profile outbox, and files the events it shows, each under the unique id `<kind>:<entry id>`. waitlisted when an entry is inserted, at its waitlisted_at, with the booking''s UTM tag, its School of Gaming marketing answer when the booking is the waitlist join itself — settled at the entry''s own waitlisted_at, as join_waitlist stamps both — rather than the booking of a seat a demotion ended or deleted, and on an entry waiting for a date (session_date) that date''s session''s start (planned_session_period), as a dated seat''s enrolled carries it; null on every other entry. seat_offered when a seat offer is first stamped on the entry. Granted to nobody.';
+
+-- ---------------------------------------------------------------------------
+-- A promotion names the date the seat is for.
+-- ---------------------------------------------------------------------------
+
+DROP FUNCTION public.promote_from_waitlist(uuid, uuid);
+
+CREATE FUNCTION public.promote_from_waitlist(p_waitlist_entry_id uuid, p_group_id uuid DEFAULT NULL::uuid, p_session_date date DEFAULT NULL::date) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE
+  v_product_id    UUID;
+  v_entry         public.waitlist_entries;
+  v_session_date  DATE;
+  v_seat_id       UUID;
+  v_enrollment_id UUID;
+  v_group_id      UUID;
+BEGIN
+  PERFORM public.assert_admin();
+
+  SELECT product_id INTO v_product_id
+    FROM public.waitlist_entries
+   WHERE id = p_waitlist_entry_id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Waitlist entry not found' USING ERRCODE = 'P0002';
+  END IF;
+
+  -- Serialize against concurrent joins/cancels/promotions on this product.
+  PERFORM 1 FROM public.products WHERE id = v_product_id FOR UPDATE;
+
+  -- Re-read under the lock: a leave, a decline or another promotion can land
+  -- between the two, and the admin is looking at a snapshot, so the entry
+  -- having gone is answered without an error and the panel refetches.
+  SELECT * INTO v_entry
+    FROM public.waitlist_entries
+   WHERE id = p_waitlist_entry_id;
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('kind', 'noop');
+  END IF;
+
+  -- A place on any other product waits for any seat of it, so it is booked
+  -- onto no date.
+  IF v_entry.session_date IS NULL AND p_session_date IS NOT NULL THEN
+    RAISE EXCEPTION 'waitlist entry % waits for no date, so it is booked onto none', p_waitlist_entry_id
+      USING ERRCODE = 'check_violation';
+  END IF;
+
+  -- A DATE'S ENTRY IS PROMOTED INTO A DATE: the one it waited for, or the one
+  -- the admin names. Either way the date passes the gates an admin's booking
+  -- of it passes (bookable_dated_seat): on the plan, its session not ended,
+  -- not every group cancelling it, with no booking horizon, once-per-trial
+  -- rule or seat cap.
+  v_session_date := COALESCE(p_session_date, v_entry.session_date);
+  IF v_session_date IS NOT NULL THEN
+    PERFORM public.bookable_dated_seat(
+      v_product_id, v_entry.participant_id, v_session_date, true
+    );
+  END IF;
+
+  -- The entry leaves the line, offer stamps and all: an admin dragging an
+  -- entry that carries a live offer is answering it on the family's behalf —
+  -- granting exactly the seat the offer asked about — so the offer is over, and
+  -- the emailed link stops validating because its entry is gone. It goes
+  -- before the seat starts, since no seat starts beside an entry.
+  DELETE FROM public.waitlist_entries WHERE id = p_waitlist_entry_id;
+
+  -- Give them a seat, carrying the entry's booking, which is the payment
+  -- marker the promote dialog read. No seat-count gate by design: promoting
+  -- from a full waitlist is a deliberate admin capacity override. A
+  -- p_group_id of NULL is the unassigned inbox; one naming a group of another
+  -- product is refused by the placement's foreign key. A dated seat holds the
+  -- date it was promoted into, in its product's one group.
+  SELECT st.seat_id, st.enrollment_id, st.group_id
+    INTO v_seat_id, v_enrollment_id, v_group_id
+    FROM public.start_seat(
+      v_product_id, v_entry.participant_id, v_entry.customer_id,
+      v_entry.booking_id, 'promoted_from_waitlist', (SELECT auth.uid()), p_group_id,
+      v_session_date
+    ) st;
+
+  RETURN jsonb_build_object(
+    'kind', 'promoted',
+    'seat_id', v_seat_id,
+    'enrollment_id', v_enrollment_id,
+    'product_id', v_product_id,
+    'group_id', v_group_id,
+    'session_date', v_session_date
+  );
+END;
+$$;
+
+COMMENT ON FUNCTION public.promote_from_waitlist(p_waitlist_entry_id uuid, p_group_id uuid, p_session_date date) IS 'Admin-gated promotion of a waitlist entry into a seat, under the product gate lock. Deletes the entry, offer stamps and all — an admin dragging an invited entry is honouring that offer by hand, which ends it, and the emailed link stops validating because its entry is gone — then starts the seat through start_seat: cause promoted_from_waitlist, started_by the acting admin, carrying the entry''s booking, in the participant''s enrollment on the product (created if it is their first), placed from its first instant in p_group_id when one is given (a group of another product is refused by the placement''s foreign key), else in the unassigned inbox — except a date''s entry, whose seat start_seat places in its product''s one group, a product selling seats by session having exactly one. A date''s entry is promoted into p_session_date when one is given, else into the date it waited for, held first to the gates of an admin''s booking of that date (bookable_dated_seat, raising their refusals): the date on the plan, its session not ended, not every group cancelling it; no booking horizon, no once-per-trial rule. A p_session_date on an entry that waits for no date is refused with check_violation. Klaviyo hears what every promotion sends: the entry''s deletion files its parent''s profile, and the seat''s enrolled event carries its session''s start. No seat-count gate by design — promoting from a full waitlist is a deliberate capacity override. Returns kind=promoted with seat_id, enrollment_id, product_id, group_id, the group the seat was placed in (NULL for the inbox), and session_date, the date the seat holds (NULL on any other product). An entry that does not exist raises P0002; one that went between the first read and the lock answers kind=noop.';
+
+REVOKE ALL ON FUNCTION public.promote_from_waitlist(p_waitlist_entry_id uuid, p_group_id uuid, p_session_date date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.promote_from_waitlist(p_waitlist_entry_id uuid, p_group_id uuid, p_session_date date) TO authenticated;
+GRANT ALL ON FUNCTION public.promote_from_waitlist(p_waitlist_entry_id uuid, p_group_id uuid, p_session_date date) TO service_role;
+
+-- ---------------------------------------------------------------------------
+-- An admin adds a gamer to a date's line.
+-- ---------------------------------------------------------------------------
+
+CREATE FUNCTION public.admin_add_to_waitlist(p_product_id uuid, p_participant_id uuid, p_session_date date) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE
+  v_product          public.products;
+  v_participant_role public.user_role;
+  v_customer_id      uuid;
+  v_required_slugs   text[];
+  v_entry_ts         timestamptz;
+  v_booking_id       uuid;
+  v_entry_id         uuid;
+BEGIN
+  PERFORM public.assert_admin();
+
+  -- The product gate lock, as every writer of the line takes it.
+  SELECT * INTO v_product
+    FROM public.products
+   WHERE id = p_product_id
+     FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'product % does not exist', p_product_id
+      USING ERRCODE = 'no_data_found';
+  END IF;
+
+  -- The customer, derived as admin_enroll_participant derives it and refused
+  -- in its words: an adult waits on their own account, a child through the
+  -- oldest parent link.
+  SELECT role INTO v_participant_role
+    FROM public.profiles WHERE id = p_participant_id;
+  IF v_participant_role = 'customer' THEN
+    IF NOT v_product.for_parents THEN
+      RAISE EXCEPTION 'product % is not open to parents', p_product_id
+        USING ERRCODE = 'check_violation';
+    END IF;
+    v_customer_id := p_participant_id;
+  ELSE
+    SELECT parent_id INTO v_customer_id
+      FROM public.parent_gamer
+     WHERE gamer_id = p_participant_id
+     ORDER BY created_at ASC
+     LIMIT 1;
+    IF v_customer_id IS NULL THEN
+      RAISE EXCEPTION 'gamer % has no linked parent', p_participant_id
+        USING ERRCODE = 'check_violation';
+    END IF;
+    IF NOT v_product.for_gamers THEN
+      RAISE EXCEPTION 'product % is not open to gamers', p_product_id
+        USING ERRCODE = 'check_violation';
+    END IF;
+  END IF;
+
+  -- One line per date, on the products that keep one.
+  IF NOT public.sells_seats_by_session(v_product.product_type) THEN
+    RAISE EXCEPTION 'product % does not sell seats by session, so an admin adds nobody to a date''s line of it', p_product_id
+      USING ERRCODE = 'check_violation';
+  END IF;
+
+  IF NOT v_product.waitlist_enabled THEN
+    RAISE EXCEPTION 'waitlist is not enabled for this product'
+      USING ERRCODE = 'check_violation';
+  END IF;
+
+  IF p_session_date IS NULL THEN
+    RAISE EXCEPTION 'a place in the line of trial % names the session it waits for', p_product_id
+      USING ERRCODE = 'check_violation';
+  END IF;
+
+  -- A date a family could wait for: on the plan, booking it not closed, not
+  -- cancelled by every group. A family's own limits — the booking horizon,
+  -- the once-per-trial rule, and a line only for a full date — an admin
+  -- overrides, as their booking of a date overrides them.
+  PERFORM public.refuse_closed_line(p_product_id, p_session_date);
+
+  -- A seat whose session has ended holds no booking up and ends here, and a
+  -- place whose date can no longer be had gives way, before the gamer's
+  -- current places are read.
+  PERFORM public.end_passed_dated_seat(p_product_id, p_participant_id);
+  PERFORM public.drop_dead_waitlist_entry(p_product_id, p_participant_id);
+
+  -- A gamer holds a booking or one place in line, never both.
+  IF EXISTS (
+    SELECT 1 FROM public.waitlist_entries
+     WHERE product_id = p_product_id
+       AND participant_id = p_participant_id
+  ) THEN
+    RAISE EXCEPTION 'participant % is already waiting for a session of trial %', p_participant_id, p_product_id
+      USING ERRCODE = 'unique_violation';
+  END IF;
+  IF public.upcoming_seat_id(p_product_id, p_participant_id) IS NOT NULL THEN
+    RAISE EXCEPTION 'participant % already holds a session of trial %', p_participant_id, p_product_id
+      USING ERRCODE = 'unique_violation';
+  END IF;
+
+  -- Back of the line: clock_timestamp() under the gate lock, the rule for
+  -- every cross-transaction ordering key. The request is the admin's, settled
+  -- at the same instant, with no purchase, visit or marketing answer behind
+  -- it, as an admin's booking of a date is.
+  v_entry_ts := clock_timestamp();
+
+  INSERT INTO public.bookings (
+    product_id, participant_id, customer_id, status, settled_at, session_date
+  ) VALUES (
+    p_product_id, p_participant_id, v_customer_id, 'settled', v_entry_ts, p_session_date
+  )
+  RETURNING id INTO v_booking_id;
+
+  INSERT INTO public.waitlist_entries (
+    product_id, participant_id, customer_id, waitlisted_at, booking_id,
+    session_date
+  ) VALUES (
+    p_product_id, p_participant_id, v_customer_id, v_entry_ts, v_booking_id,
+    p_session_date
+  )
+  RETURNING id INTO v_entry_id;
+
+  -- The enrolment conditions bind to the place as they bind to a family's
+  -- join, supplied on the family's behalf with the admin as the actor, as an
+  -- admin's enrolment supplies them.
+  SELECT array_agg(prc.document_slug ORDER BY prc.document_slug)
+    INTO v_required_slugs
+    FROM public.product_required_consents prc
+   WHERE prc.product_id = p_product_id;
+  PERFORM public.record_required_consents(
+    p_product_id, v_customer_id, p_participant_id, (SELECT auth.uid()),
+    v_required_slugs
+  );
+
+  RETURN jsonb_build_object(
+    'kind',              'waitlisted',
+    'waitlist_entry_id', v_entry_id,
+    'customer_id',       v_customer_id,
+    'waitlist_position', public.waitlist_position(v_entry_id)
+  );
+END;
+$$;
+
+COMMENT ON FUNCTION public.admin_add_to_waitlist(p_product_id uuid, p_participant_id uuid, p_session_date date) IS 'Admin-gated: puts a participant at the back of one date''s line on a product selling seats by session, under the product gate lock, with no mail. The customer is derived as admin_enroll_participant derives it, refused in its words: a customer profile waits on their own account and needs for_parents, anyone else through the oldest parent link and needs for_gamers, and a gamer with no parent is refused. Refused with check_violation: a product that does not sell seats by session, a waitlist that is off, a missing date, and a date a family could not wait for (refuse_closed_line: on the plan, booking it not closed, not cancelled by every group). A family''s own limits are overridden, as an admin''s booking overrides them: no booking horizon, no once-per-trial rule, and the date need not be full. A passed dated seat of the participant ends (end_passed_dated_seat) and a dead place gives way (drop_dead_waitlist_entry) first; then a participant already waiting on the product, or holding a date whose session has not ended (upcoming_seat_id), is refused with unique_violation. Writes a settled booking for the date, with no purchase shape, UTM tag or marketing answer, and the entry carrying it, both stamped with one clock_timestamp(); Klaviyo hears the entry''s waitlisted event with the session''s start and no marketing answer. The product''s required consents are recorded on the family''s behalf with the admin as accepted_by, as admin_enroll_participant records them. Answers kind=waitlisted with waitlist_entry_id, customer_id and waitlist_position.';
+
+REVOKE ALL ON FUNCTION public.admin_add_to_waitlist(p_product_id uuid, p_participant_id uuid, p_session_date date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.admin_add_to_waitlist(p_product_id uuid, p_participant_id uuid, p_session_date date) TO authenticated;
+GRANT ALL ON FUNCTION public.admin_add_to_waitlist(p_product_id uuid, p_participant_id uuid, p_session_date date) TO service_role;

@@ -13,7 +13,8 @@ import type { ProductGroupsSnapshot } from "@/types";
  * database places every booking in, so a booked waiting gamer names no group;
  * the staffing card staffs it through the shared gedu picker (titled without a group
  * name, which the admin never sees here), and Invite is decided by the billing
- * alone. The picker is told who waits, and for which date.
+ * alone. The picker is told who waits, and for which date, and the header's
+ * two buttons open it to book a gamer or to put them in a date's line.
  */
 
 vi.mock("next-intl", () => ({
@@ -66,6 +67,8 @@ const demote = vi.hoisted(() => vi.fn());
 const moveEntry = vi.hoisted(() => vi.fn());
 const removeSeat = vi.hoisted(() => vi.fn());
 const removeEntry = vi.hoisted(() => vi.fn());
+const addParticipant = vi.hoisted(() => vi.fn());
+const addToWaitlist = vi.hoisted(() => vi.fn());
 const data = vi.hoisted(() => ({
   groups: undefined as ProductGroupsSnapshot | undefined,
   board: undefined as ProductSessionsBoard | undefined,
@@ -96,7 +99,16 @@ vi.mock("@/services/groups/groups.queries", () => {
       isPending: false,
     }),
     useSendSeatOffer: stub,
-    useAdminAddParticipantToProduct: stub,
+    useAdminAddParticipantToProduct: () => ({
+      mutate: vi.fn(),
+      mutateAsync: addParticipant,
+      isPending: false,
+    }),
+    useAdminAddToWaitlist: () => ({
+      mutate: vi.fn(),
+      mutateAsync: addToWaitlist,
+      isPending: false,
+    }),
     useAddGedu: stub,
     useRemoveGedu: stub,
     useAddTrainee: stub,
@@ -191,10 +203,20 @@ function renderPanel() {
 beforeEach(() => {
   data.groups = GROUPS;
   data.board = BOARD;
-  for (const mutation of [promote, demote, moveEntry, removeSeat, removeEntry]) {
+  for (const mutation of [
+    promote,
+    demote,
+    moveEntry,
+    removeSeat,
+    removeEntry,
+    addParticipant,
+    addToWaitlist,
+  ]) {
     mutation.mockReset();
   }
   promote.mockResolvedValue(undefined);
+  addParticipant.mockResolvedValue(undefined);
+  addToWaitlist.mockResolvedValue(undefined);
   demote.mockResolvedValue(undefined);
   moveEntry.mockResolvedValue(undefined);
   seen.view = null;
@@ -219,12 +241,15 @@ describe("the live sessions board", () => {
     expect(seen.view?.group).toBeUndefined();
   });
 
-  it("books a waiting gamer without placing them: the database does", async () => {
+  it("books a waiting gamer onto the date the drop names, without placing them: the database does", async () => {
     renderPanel();
-    await act(() => seen.view?.actions.onPromote("entry-1") ?? Promise.resolve());
+    await act(
+      () => seen.view?.actions.onPromote("entry-1", "2026-12-24") ?? Promise.resolve(),
+    );
     expect(promote).toHaveBeenCalledWith({
       waitlistEntryId: "entry-1",
       toGroupId: null,
+      sessionDate: "2026-12-24",
     });
   });
 
@@ -275,5 +300,42 @@ describe("the live sessions board", () => {
     expect([...(seen.participantPicker?.trial?.waitingFor ?? [])]).toEqual([
       [WAITING, "2026-12-17"],
     ]);
+  });
+
+  it("opens the picker to book a gamer from Add participant", async () => {
+    renderPanel();
+    expect(seen.participantPicker?.open).toBe(false);
+    act(() => seen.view?.actions.onRequestAddParticipant());
+    expect(seen.participantPicker?.open).toBe(true);
+    expect(seen.participantPicker?.trial?.mode).toBe("book");
+
+    await act(
+      () =>
+        seen.participantPicker?.onAddParticipant(WAITING, "2026-12-17") ??
+        Promise.resolve(),
+    );
+    expect(addParticipant).toHaveBeenCalledWith({
+      participantId: WAITING,
+      sessionDate: "2026-12-17",
+    });
+    expect(addToWaitlist).not.toHaveBeenCalled();
+  });
+
+  it("opens the same picker to put a gamer in a date's line from Add to waitlist", async () => {
+    renderPanel();
+    act(() => seen.view?.actions.onRequestAddToWaitlist());
+    expect(seen.participantPicker?.open).toBe(true);
+    expect(seen.participantPicker?.trial?.mode).toBe("waitlist");
+
+    await act(
+      () =>
+        seen.participantPicker?.onAddParticipant(WAITING, "2026-12-17") ??
+        Promise.resolve(),
+    );
+    expect(addToWaitlist).toHaveBeenCalledWith({
+      participantId: WAITING,
+      sessionDate: "2026-12-17",
+    });
+    expect(addParticipant).not.toHaveBeenCalled();
   });
 });

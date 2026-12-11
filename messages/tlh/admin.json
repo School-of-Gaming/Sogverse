@@ -1250,6 +1250,8 @@
     "participantPicker": {
       "title": "ghom yIchel",
       "description": "DochvamDaq puq qoj vav yIchel; Huch DaH poQbe’. vavpu’vaD poSmoHlu’bogh Dochmey neH lo’laH vav.",
+      "waitlistTitle": "loSwI’ tetlhDaq yIchel",
+      "waitlistDescription": "qaS loSwI’ tetlhDaq puq qoj vav yIchel.",
       "searchPlaceholder": "vav SuvwI’ ghap yInej: pong, QIn, ghogh mI’, qoj Quj pong…",
       "searchHint": "cha’ mu’ pIm yIghItlh, vaj yInej.",
       "noParents": "vav pagh tu’lu’.",
@@ -1334,7 +1336,6 @@
         }
       },
       "blockedMove": {
-        "acknowledge": "jIyaj",
         "promoteUnpaid": {
           "title": "Huch nge’ghach poQ pa’vam",
           "description": "loSwI’pu’ tetlhDaq {name} tu’lu’, ’ach Huch nge’ghach ghajbe’. Hoch jarmey Huch poQ ngoptlhInvam pa’. DaH pa’ Danobchugh, Huch Hutlh ’el — batlh ghajbe’ vay’.",
@@ -1437,29 +1438,26 @@
       "title": "qaSmey",
       "subtitle": "jaj qaSDI’ jaj: ngaSmey ’ej loSwI’pu’.",
       "addParticipant": "ghom yIchel",
+      "addToWaitlist": "loSwI’ tetlhDaq yIchel",
       "noBookings": "ngaS pagh.",
-      "removeZone": "yIteq",
-      "menu": {
-        "cancelBooking": "ngaS yIQIl",
-        "removeEntry": "loSwI’ tetlhvo’ yIteq"
+      "seatMenu": {
+        "demote": "loSwI’ tetlhDaq yIvIH",
+        "removeSeat": "qaSvamvo’ yIteq…",
+        "removeEntry": "loSwI’ tetlhvo’ yIteq…"
       },
-      "cancelBooking": {
-        "title": "{name} ngaS DaQIl’a’?",
-        "description": "{when} ngaSbe’choH {name}.",
-        "confirm": "ngaS yIQIl",
-        "keep": "ngaS yIpol"
-      },
-      "removeEntry": {
-        "title": "loSwI’ tetlhvo’ {name} yIteq’a’?",
-        "description": "{when} loSmeH Daq chaghchoH {name}.",
-        "confirm": "yIteq"
+      "removeParticipant": {
+        "seatTitle": "qaSvamvo’ {name} yIteq’a’?",
+        "seatDescription": "{when} ngaSbe’choH {name}.",
+        "entryTitle": "loSwI’ tetlhvo’ {name} yIteq’a’?",
+        "entryDescription": "{when} loSmeH Daq chaghchoH {name}.",
+        "confirmCta": "ghom yIteq"
       },
       "refused": {
         "moveTitle": "jajvetlhDaq {name} vIHmoHlaHbe’lu’",
         "promoteTitle": "jajvamDaq {name} ngaSlaHbe’lu’",
         "demoteTitle": "loSwI’ tetlhvetlhDaq {name} lanlaHbe’lu’",
         "moveEntryTitle": "loSwI’ tetlhvetlhDaq {name} vIHmoHlaHbe’lu’",
-        "acknowledge": "luq"
+        "sessionCancelled": "qaSvetlh qIllu’pu’."
       },
       "staff": {
         "addGeduTitle": "Gedu yIchu’",
@@ -1480,6 +1478,9 @@
         "genderBoy": "loDHom",
         "genderGirl": "be’Hom",
         "genderNonBinary": "loDHomHey"
+      },
+      "refusedDrop": {
+        "acknowledge": "jIyaj"
       }
     },
     "seatCapacity": {

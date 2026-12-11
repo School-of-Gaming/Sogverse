@@ -18,7 +18,9 @@ import type {
  * count is the fact they weigh. A cancelled one is not offered at all. An
  * admin has no booking horizon, so the picker reads later sessions on request.
  * A gamer waiting in a session's line holds their one place on the trial, so
- * they are refused as a booked gamer is, naming the date they wait for.
+ * they are refused as a booked gamer is, naming the date they wait for. Opened
+ * to put gamers in line, the same picker says so, and every Add carries the
+ * session whose line they join.
  */
 
 // Real UUIDs, hardcoded: rows draw identicons from the id's hex bytes.
@@ -110,6 +112,7 @@ function session(
 function openPicker(
   onAddParticipant: (id: string, date: string | null) => Promise<void>,
   waitingFor: ReadonlyMap<string, string> = new Map(),
+  mode: "book" | "waitlist" = "book",
 ) {
   render(
     <NextIntlClientProvider locale="en" messages={{ admin: enAdmin, common: enCommon }}>
@@ -129,6 +132,7 @@ function openPicker(
             seatCount: 6,
             timeZone: "Europe/Helsinki",
             waitingFor,
+            mode,
           }}
           onAddParticipant={onAddParticipant}
         />
@@ -213,5 +217,19 @@ describe("the participant picker on a trial", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Show later dates" }));
     expect(laterReads).toHaveBeenLastCalledWith(TRIAL_ID, true, 8);
+  });
+
+  it("puts gamers in a session's line when opened for the waitlist", async () => {
+    const onAdd = vi.fn(async () => {});
+    openPicker(onAdd, new Map(), "waitlist");
+
+    expect(screen.getByText("Add to waitlist")).toBeTruthy();
+    expect(screen.queryByText("Add a participant")).toBeNull();
+
+    fireEvent.change(screen.getByLabelText("Session"), {
+      target: { value: "2026-12-22" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    await waitFor(() => expect(onAdd).toHaveBeenCalledWith(CHILD_ID, "2026-12-22"));
   });
 });

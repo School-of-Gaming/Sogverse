@@ -41,6 +41,11 @@ interface BoardProps<TDrop> {
   /** What a lane's drop payload means, or null for one this board ignores. */
   readDrop: (data: unknown) => TDrop | null;
   onDrop: (card: BoardDroppedCard, drop: TDrop) => void;
+  /**
+   * A card let go over a zone that refuses it, handed over so the adapter can
+   * say why. Omitted, such a drop does nothing.
+   */
+  onRefusedDrop?: (card: BoardDroppedCard, drop: TDrop) => void;
   /** The card a drag lifted, for the copy that follows the pointer. */
   overlayCard: (cardId: string) => BoardCardData | null;
   /** Every card's menu; null makes every card a plain handle. */
@@ -76,6 +81,7 @@ export function Board<TDrop>({
   actions,
   readDrop,
   onDrop,
+  onRefusedDrop,
   overlayCard,
   menu,
   overlays,
@@ -88,13 +94,17 @@ export function Board<TDrop>({
   const handleDragEnd = (event: DragEndEvent) => {
     const { over, active } = event;
     if (!over) return;
-    // A zone that refuses is still the zone the card was let go over, and the
-    // drop ends there: handing it to the lane around it would perform the
-    // lane's action for a card aimed somewhere else.
-    if (dropRefused(over.data.current)) return;
     const card = readCardDragData(active.data.current);
     const drop = readDrop(over.data.current);
     if (!card || drop === null) return;
+    // A zone that refuses is still the zone the card was let go over, and the
+    // drop ends there: handing it to the lane around it would perform the
+    // lane's action for a card aimed somewhere else. It goes to the adapter as
+    // refused, for the adapter to say why.
+    if (dropRefused(over.data.current)) {
+      onRefusedDrop?.(card, drop);
+      return;
+    }
     onDrop(card, drop);
   };
 

@@ -56,6 +56,7 @@ export const DB_WAITLIST_READERS: Record<string, WaitlistRead> = {
   "function:seat_offer_deadline": { kind: "by-id", why: "the computed field deciding the offer deadline of the row it is handed, which on a date's entry is its session's end, so a dead entry's offer has lapsed" },
 
   // --- writer --------------------------------------------------------------
+  "function:admin_add_to_waitlist": { kind: "writer", why: "files a place for a date refuse_closed_line holds open, once drop_dead_waitlist_entry has deleted the participant's dead one, so any entry it then finds is open and refuses the add" },
   "function:admin_move_waitlist_entry": { kind: "writer", why: "deletes the entry it was handed, dead or not, and files it again for another date, one refuse_closed_line holds open" },
   "function:admin_remove_waitlist_entry": { kind: "writer", why: "deletes the entry it was handed, dead or not: an admin clearing a dead place is clearing it" },
   "function:claim_expired_seat_offer_notifications": { kind: "writer", why: "claims lapsed offers, a dead entry's included: its offer lapsed with its session unanswered, which staff hear about like any other" },
@@ -64,7 +65,7 @@ export const DB_WAITLIST_READERS: Record<string, WaitlistRead> = {
   "function:demote_to_waitlist": { kind: "writer", why: "files the entry of a seat it ends, for a date refuse_closed_line holds open on a product selling seats by session" },  "function:drop_dead_waitlist_entry": { kind: "writer", why: "deletes the participant's dead entry, the one way a dead entry leaves" },
   "function:join_waitlist": { kind: "writer", why: "files an entry, after deleting the participant's dead one; its idempotency read then sees only an open entry" },
   "function:leave_my_waitlist_spot": { kind: "writer", why: "deletes the family's own entry they named, dead or not" },
-  "function:promote_from_waitlist": { kind: "writer", why: "deletes the entry it was handed and starts its seat; a date's entry is refused by bookable_dated_seat once its session has ended" },
+  "function:promote_from_waitlist": { kind: "writer", why: "deletes the entry it was handed and starts its seat; the date it is booked onto, its own or another, is refused by bookable_dated_seat once its session has ended" },
   "function:respond_seat_offer": { kind: "writer", why: "answers the entry it was handed; a dead entry's offer lapsed with its session, so an accept answers expired" },
   "function:send_seat_offer": { kind: "writer", why: "stamps an offer on the entry it was handed; a dead entry's deadline is already past, which refuses the offer" },
   "function:update_product": { kind: "writer", why: "deletes every entry of a product whose waitlist is turned off, dead ones with them" },

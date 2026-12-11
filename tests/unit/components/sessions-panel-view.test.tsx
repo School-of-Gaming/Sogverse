@@ -6,8 +6,7 @@ import {
   type SessionsPanelActions,
 } from "@/components/admin/products/sessions/sessions-panel-view";
 import {
-  bookedDrop,
-  REMOVE_DROP,
+  sessionDrop,
   waitlistDrop,
 } from "@/components/admin/products/sessions/sessions-rules";
 import { NowProvider, TimezoneProvider } from "@/providers";
@@ -23,14 +22,14 @@ import type { ProductGroupWithDetails } from "@/types";
  * The sessions board as an admin meets it: the trial's one group staffed in a
  * card above the dates, with the group's page and voice room and no group
  * management; a lane per upcoming date in date order, a cancelled date named,
- * a date's waitlist drawn inside its lane while somebody waits, and each drag
- * turned into its intent — or, refused by a date's gate, into a dialog that
- * says why. While a card is dragged, the header's Add gives way to a remove
- * zone and every open date of a product with a waitlist shows a line to drop
- * on.
+ * a date's waitlist drawn inside its lane while somebody waits and nothing for
+ * an empty one, the header's Add to waitlist and Add participant, a card's
+ * menu, and each drag turned into its intent — or, refused by a cancelled date
+ * or a date's gate, into a dialog that says why.
  *
- * The drag is delivered by calling the handler dnd-kit would call; the board's
- * own suite covers how a nested zone that refuses swallows a drop.
+ * The drag is delivered by calling the handler dnd-kit would call, with the
+ * payload of the zone it lands on; the board's own suite covers how a nested
+ * zone that refuses swallows a drop and reports it as refused.
  */
 
 type DragEnd = (event: unknown) => void;
@@ -192,6 +191,7 @@ const actions = {
   onRemoveSeat: vi.fn<SessionsPanelActions["onRemoveSeat"]>(),
   onRemoveWaitlistEntry: vi.fn<SessionsPanelActions["onRemoveWaitlistEntry"]>(),
   onRequestAddParticipant: vi.fn<SessionsPanelActions["onRequestAddParticipant"]>(),
+  onRequestAddToWaitlist: vi.fn<SessionsPanelActions["onRequestAddToWaitlist"]>(),
   onSendSeatOffer: vi.fn<NonNullable<SessionsPanelActions["onSendSeatOffer"]>>(),
   onShowLaterDates: vi.fn<SessionsPanelActions["onShowLaterDates"]>(),
   onRequestAddGedu: vi.fn<SessionsPanelActions["onRequestAddGedu"]>(),
@@ -241,6 +241,20 @@ function drop(cardId: string, firstName: string, over: Record<string, unknown>) 
   });
 }
 
+/** No write was asked for: what a drop let go where it started, or refused, does. */
+function noActionFired() {
+  for (const action of [
+    actions.onMoveSeat,
+    actions.onPromote,
+    actions.onDemoteSeat,
+    actions.onMoveWaitlistEntry,
+    actions.onRemoveSeat,
+    actions.onRemoveWaitlistEntry,
+  ]) {
+    expect(action).not.toHaveBeenCalled();
+  }
+}
+
 beforeEach(() => {
   vi.stubEnv("TZ", "Europe/Helsinki");
   dnd.onDragEnd = null;
@@ -282,45 +296,54 @@ describe("the sessions board", () => {
     expect(screen.queryByText(/needsOneGroup/)).toBeNull();
   });
 
-  it("shows, while a card is dragged, a remove zone in place of Add and a line on every open date", () => {
-    renderView();
-    expect(screen.getByRole("button", { name: /addParticipant/ })).toBeTruthy();
-    expect(screen.queryByText("admin.products.sessionsPanel.removeZone")).toBeNull();
-
-    cleanup();
+  it("draws no empty line and keeps its header while a card is dragged", () => {
     dnd.active = DRAGGING_AINO;
     renderView();
-    expect(screen.queryByRole("button", { name: /addParticipant/ })).toBeNull();
-    expect(screen.getByText("admin.products.sessionsPanel.removeZone")).toBeTruthy();
-    // 11 Jan's line holds Veikko; 18 Jan's empty one appears to be dropped
-    // on; 25 Jan is cancelled and takes nothing, so it draws none.
-    expect(screen.getAllByText("admin.products.groupsPanel.waitlist.title")).toHaveLength(2);
-  });
-
-  it("draws no empty line on a product without a waitlist, even mid-drag", () => {
-    dnd.active = DRAGGING_AINO;
-    renderView({ waitlistEnabled: false });
-    expect(screen.getByText("admin.products.sessionsPanel.removeZone")).toBeTruthy();
     // Only 11 Jan's, where somebody already waits.
     expect(screen.getAllByText("admin.products.groupsPanel.waitlist.title")).toHaveLength(1);
+    expect(screen.getByRole("button", { name: /addParticipant/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /addToWaitlist/ })).toBeTruthy();
+  });
+
+  it("offers Add to waitlist, then Add participant, in the header", () => {
+    renderView();
+    const buttons = screen
+      .getAllByRole("button", { name: /sessionsPanel\.(addToWaitlist|addParticipant)/ })
+      .map((button) => button.textContent);
+    expect(buttons).toEqual([
+      "admin.products.sessionsPanel.addToWaitlist",
+      "admin.products.sessionsPanel.addParticipant",
+    ]);
+
+    fireEvent.click(screen.getByRole("button", { name: /addToWaitlist/ }));
+    expect(actions.onRequestAddToWaitlist).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: /addParticipant/ }));
+    expect(actions.onRequestAddParticipant).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers no Add to waitlist on a product without a waitlist", () => {
+    renderView({ waitlistEnabled: false });
+    expect(screen.queryByRole("button", { name: /addToWaitlist/ })).toBeNull();
+    expect(screen.getByRole("button", { name: /addParticipant/ })).toBeTruthy();
   });
 
   it("offers no Invite on a product whose seat costs money", () => {
     renderView({ offersSeats: false });
     expect(screen.queryByRole("button", { name: /seatOffer\.invite/ })).toBeNull();
   });
+});
 
-  it("moves a booking dropped on another date", () => {
+describe("dragging on the sessions board", () => {
+  it("moves a booking dropped on another date's bookings", () => {
     renderView();
-    drop("seat-aino", "Aino", bookedDrop("2027-01-18"));
+    drop("seat-aino", "Aino", sessionDrop("2027-01-18"));
     expect(actions.onMoveSeat).toHaveBeenCalledWith("seat-aino", "2027-01-18");
   });
 
-  it("books a place in line dropped on its own date", () => {
+  it("does nothing with a booking let go on its own date", () => {
     renderView();
-    drop("entry-veikko", "Veikko", bookedDrop("2027-01-11"));
-    expect(actions.onPromote).toHaveBeenCalledWith("entry-veikko");
-    expect(actions.onMoveSeat).not.toHaveBeenCalled();
+    drop("seat-aino", "Aino", sessionDrop("2027-01-11"));
+    noActionFired();
   });
 
   it("sends a booking dropped on a waitlist to that date's line, its own or another", () => {
@@ -332,41 +355,61 @@ describe("the sessions board", () => {
     expect(actions.onMoveSeat).not.toHaveBeenCalled();
   });
 
+  it("books a place in line dropped on its own date", () => {
+    renderView();
+    drop("entry-veikko", "Veikko", sessionDrop("2027-01-11"));
+    expect(actions.onPromote).toHaveBeenCalledWith("entry-veikko", "2027-01-11");
+    expect(actions.onMoveSeat).not.toHaveBeenCalled();
+  });
+
+  it("books a place in line dropped on another date onto that date", () => {
+    renderView();
+    drop("entry-veikko", "Veikko", sessionDrop("2027-01-18"));
+    expect(actions.onPromote).toHaveBeenCalledWith("entry-veikko", "2027-01-18");
+    expect(actions.onMoveWaitlistEntry).not.toHaveBeenCalled();
+  });
+
   it("moves a place in line dropped on another date's waitlist, and leaves it on its own", () => {
     renderView();
     drop("entry-veikko", "Veikko", waitlistDrop("2027-01-11"));
-    expect(actions.onMoveWaitlistEntry).not.toHaveBeenCalled();
+    noActionFired();
     drop("entry-veikko", "Veikko", waitlistDrop("2027-01-18"));
     expect(actions.onMoveWaitlistEntry).toHaveBeenCalledWith("entry-veikko", "2027-01-18");
     expect(actions.onPromote).not.toHaveBeenCalled();
   });
 
-  it("cancels a booking dropped on the remove zone, over its menu's confirm", () => {
+  it("says why a cancelled date refused a card let go on it, and writes nothing", () => {
     renderView();
-    drop("seat-aino", "Aino", REMOVE_DROP);
-    expect(actions.onRemoveSeat).not.toHaveBeenCalled();
-    expect(screen.getByText(/cancelBooking\.description.*11 Jan/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /cancelBooking\.confirm/ }));
-    expect(actions.onRemoveSeat).toHaveBeenCalledWith("seat-aino");
+    drop("seat-aino", "Aino", { ...sessionDrop("2027-01-25"), refuses: true });
+    noActionFired();
+    expect(screen.getByText(/refused\.moveTitle.*Aino/)).toBeTruthy();
+    expect(
+      screen.getByText("admin.products.sessionsPanel.refused.sessionCancelled"),
+    ).toBeTruthy();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "admin.products.board.refusedDrop.acknowledge" }),
+    );
+    expect(screen.queryByText(/refused\.moveTitle/)).toBeNull();
   });
 
-  it("takes a place out of line dropped on the remove zone, over its menu's confirm", () => {
+  it("names what a place in line asked for when a cancelled date refuses it", () => {
     renderView();
-    drop("entry-veikko", "Veikko", REMOVE_DROP);
-    expect(actions.onRemoveWaitlistEntry).not.toHaveBeenCalled();
-    expect(screen.getByText(/removeEntry\.description.*11 Jan/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /removeEntry\.confirm/ }));
-    expect(actions.onRemoveWaitlistEntry).toHaveBeenCalledWith("entry-veikko");
+    drop("entry-veikko", "Veikko", { ...sessionDrop("2027-01-25"), refuses: true });
+    noActionFired();
+    expect(screen.getByText(/refused\.promoteTitle.*Veikko/)).toBeTruthy();
   });
 
   it("says why a date's line refused a booking sent to it", async () => {
     actions.onDemoteSeat.mockRejectedValue(
-      new Error("That session is cancelled — choose another."),
+      new Error("That session has already ended — choose a later one."),
     );
     renderView();
     drop("seat-aino", "Aino", waitlistDrop("2027-01-18"));
     await act(async () => {});
-    expect(screen.getByText("That session is cancelled — choose another.")).toBeTruthy();
+    expect(
+      screen.getByText("That session has already ended — choose a later one."),
+    ).toBeTruthy();
     expect(screen.getByText(/refused\.demoteTitle.*Aino/)).toBeTruthy();
   });
 
@@ -375,7 +418,7 @@ describe("the sessions board", () => {
       new Error("This gamer has already been to a session of this trial."),
     );
     renderView();
-    drop("seat-aino", "Aino", bookedDrop("2027-01-18"));
+    drop("seat-aino", "Aino", sessionDrop("2027-01-18"));
     await act(async () => {});
     expect(
       screen.getByText("This gamer has already been to a session of this trial."),
@@ -383,6 +426,96 @@ describe("the sessions board", () => {
     expect(screen.getByText(/refused\.moveTitle.*Aino/)).toBeTruthy();
   });
 
+  it("says why a date's gate refused booking a place in line onto another date", async () => {
+    actions.onPromote.mockRejectedValue(
+      new Error("That session has already ended — choose a later one."),
+    );
+    renderView();
+    drop("entry-veikko", "Veikko", sessionDrop("2027-01-18"));
+    await act(async () => {});
+    expect(
+      screen.getByText("That session has already ended — choose a later one."),
+    ).toBeTruthy();
+    expect(screen.getByText(/refused\.promoteTitle.*Veikko/)).toBeTruthy();
+  });
+});
+
+describe("a card's menu on the sessions board", () => {
+  function menuItems(name: string): string[] {
+    fireEvent.click(screen.getByText(name));
+    return screen.getAllByRole("menuitem").map((item) => item.textContent);
+  }
+
+  it("offers a booking its user page, Move to waitlist and its removal", () => {
+    renderView();
+    expect(menuItems("Aino")).toEqual([
+      expect.stringMatching(/board\.menu\.goToUser/),
+      "admin.products.sessionsPanel.seatMenu.demote",
+      "admin.products.sessionsPanel.seatMenu.removeSeat",
+    ]);
+  });
+
+  it("offers a booking no Move to waitlist on a product without a waitlist", () => {
+    renderView({ waitlistEnabled: false });
+    expect(menuItems("Aino")).toEqual([
+      expect.stringMatching(/board\.menu\.goToUser/),
+      "admin.products.sessionsPanel.seatMenu.removeSeat",
+    ]);
+  });
+
+  it("offers a place in line its user page and its removal, and nothing else", () => {
+    renderView();
+    expect(menuItems("Veikko")).toEqual([
+      expect.stringMatching(/board\.menu\.goToUser/),
+      "admin.products.sessionsPanel.seatMenu.removeEntry",
+    ]);
+  });
+
+  it("moves a booking to its own date's line, with no confirm", () => {
+    renderView();
+    fireEvent.click(screen.getByText("Aino"));
+    fireEvent.click(screen.getByRole("menuitem", { name: /seatMenu\.demote/ }));
+    expect(actions.onDemoteSeat).toHaveBeenCalledWith("seat-aino", "2027-01-11");
+  });
+
+  it("says why Move to waitlist was refused", async () => {
+    actions.onDemoteSeat.mockRejectedValue(
+      new Error("This booking's session has already ended, so it stays as it ran."),
+    );
+    renderView();
+    fireEvent.click(screen.getByText("Aino"));
+    fireEvent.click(screen.getByRole("menuitem", { name: /seatMenu\.demote/ }));
+    await act(async () => {});
+    expect(
+      screen.getByText("This booking's session has already ended, so it stays as it ran."),
+    ).toBeTruthy();
+    expect(screen.getByText(/refused\.demoteTitle.*Aino/)).toBeTruthy();
+  });
+
+  it("removes a booking from its session over a confirm naming the date", () => {
+    renderView();
+    fireEvent.click(screen.getByText("Aino"));
+    fireEvent.click(screen.getByRole("menuitem", { name: /seatMenu\.removeSeat/ }));
+    expect(actions.onRemoveSeat).not.toHaveBeenCalled();
+    expect(screen.getByText(/removeParticipant\.seatTitle.*Aino/)).toBeTruthy();
+    expect(screen.getByText(/removeParticipant\.seatDescription.*11 Jan/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /removeParticipant\.confirmCta/ }));
+    expect(actions.onRemoveSeat).toHaveBeenCalledWith("seat-aino");
+  });
+
+  it("takes a place out of line over a confirm naming the date", () => {
+    renderView();
+    fireEvent.click(screen.getByText("Veikko"));
+    fireEvent.click(screen.getByRole("menuitem", { name: /seatMenu\.removeEntry/ }));
+    expect(actions.onRemoveWaitlistEntry).not.toHaveBeenCalled();
+    expect(screen.getByText(/removeParticipant\.entryTitle.*Veikko/)).toBeTruthy();
+    expect(screen.getByText(/removeParticipant\.entryDescription.*11 Jan/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /removeParticipant\.confirmCta/ }));
+    expect(actions.onRemoveWaitlistEntry).toHaveBeenCalledWith("entry-veikko");
+  });
+});
+
+describe("the sessions board's staffing card", () => {
   it("staffs the one group in a card above the dates, with its page and no group management", () => {
     renderView();
     expect(screen.getByText("Eeli")).toBeTruthy();
@@ -417,14 +550,5 @@ describe("the sessions board", () => {
       voice: { ...NO_VOICE, voiceAvailable: true, opensDate: "Mon 11 Jan", opensTime: "16:00" },
     });
     expect(screen.getByRole("button", { name: /voiceButton\.locked/ })).toBeTruthy();
-  });
-
-  it("cancels a booking from its card's menu, over a confirm naming the date", () => {
-    renderView();
-    fireEvent.click(screen.getByText("Aino"));
-    fireEvent.click(screen.getByRole("menuitem", { name: /menu\.cancelBooking/ }));
-    expect(screen.getByText(/cancelBooking\.description.*11 Jan/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /cancelBooking\.confirm/ }));
-    expect(actions.onRemoveSeat).toHaveBeenCalledWith("seat-aino");
   });
 });

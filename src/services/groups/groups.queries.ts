@@ -25,7 +25,10 @@ import type {
   GroupSeatDetail,
   GroupWaitlistEntryDetail,
 } from "./groups.contracts";
-import type { AdminEnrollParticipantBody } from "@/services/enrollments/enrollments.contracts";
+import type {
+  AdminAddToWaitlistBody,
+  AdminEnrollParticipantBody,
+} from "@/services/enrollments/enrollments.contracts";
 
 export const groupsKeys = {
   all: ["groups"] as const,
@@ -682,6 +685,24 @@ export function useAdminAddParticipantToProduct(productId: string) {
 }
 
 /**
+ * Admin waitlist add — a gamer put in one date's line on a product that sells
+ * seats by session. A plain mutation like the comp-enrollment beside it: the
+ * picker has no full entry to insert optimistically, so the board refetches.
+ */
+export function useAdminAddToWaitlist(productId: string) {
+  const queryClient = useQueryClient();
+  const service = new GroupsService(getClient());
+
+  return useMutation({
+    mutationFn: (body: AdminAddToWaitlistBody) =>
+      service.addToWaitlist(productId, body),
+    onSuccess: () => {
+      invalidateGroupChange(queryClient, groupsKeys.byProduct(productId));
+    },
+  });
+}
+
+/**
  * Admin un-enrollment mutation — ends a seat (inverse of
  * useAdminAddParticipantToProduct). Destructive, so no optimistic removal: the
  * chip greys via the pending registry (`removes`) while in flight and
@@ -815,10 +836,19 @@ export function usePromoteFromWaitlist(productId: string) {
     mutationFn: ({
       waitlistEntryId,
       toGroupId,
+      sessionDate,
     }: {
       waitlistEntryId: string;
       toGroupId: string | null;
-    }) => service.promoteFromWaitlist(productId, waitlistEntryId, toGroupId),
+      /** On a product selling seats by session, the date the seat is for. */
+      sessionDate?: string;
+    }) =>
+      service.promoteFromWaitlist(
+        productId,
+        waitlistEntryId,
+        toGroupId,
+        sessionDate,
+      ),
     onMutate: async ({ waitlistEntryId, toGroupId }) => {
       await queryClient.cancelQueries({ queryKey: key });
       const previous = queryClient.getQueryData<ProductGroupsSnapshot>(key);

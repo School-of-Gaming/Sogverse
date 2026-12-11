@@ -137,7 +137,8 @@ always deliberate.
   other product.
   `SV Waitlisted` carries the waitlist join's tag under the same five names, and
   `session_starts_at` as `SV Enrolled` does: on a place waiting for a trial's date, that
-  date's session's start; null on every other entry.
+  date's session's start; null on every other entry. A place an admin adds to a trial
+  date's line carries no tag and no marketing answer, as an admin's enrolment does.
 - `SV Cancelled` is `SV Enrolled`'s counterpart: one event per seat that ends, whatever
   its product's type or billing mode, at the moment it ended, except a trial seat whose
   session ran its course, which is nobody leaving. A trial booking cancelled before its
@@ -150,7 +151,8 @@ always deliberate.
   `moved` for a club switch or a move), but not the booking's UTM tag, which belongs to
   the moment of booking. A subscription set to cancel at the end of its period sends
   nothing until the seat actually ends. A demotion sends `SV Cancelled` and the
-  `SV Waitlisted` of the entry it files, and a later promotion a fresh `SV Enrolled`. A
+  `SV Waitlisted` of the entry it files, and a later promotion a fresh `SV Enrolled` —
+  on a trial, with the start of the date it books, which an admin may name. A
   place an admin moves to another date's line is a new entry, and sends its own
   `SV Waitlisted` with the new date's `session_starts_at`.
 - **A seat an admin switches or moves to another product ends, and a new seat starts on the

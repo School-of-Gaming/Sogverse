@@ -106,11 +106,15 @@ function readLane(data: unknown): LaneDrop | null {
 }
 
 const onDrop = vi.fn();
+const onRefusedDrop = vi.fn();
 const overlayCard = vi.fn((cardId: string) =>
   cardId === AINO.id ? AINO : null,
 );
 
-function renderBoard(lanes: ReactNode = <div />) {
+function renderBoard(
+  lanes: ReactNode = <div />,
+  { reportsRefusals = false }: { reportsRefusals?: boolean } = {},
+) {
   render(
     <TimezoneProvider initialTimezone="Europe/Helsinki">
       <Board<LaneDrop>
@@ -122,6 +126,7 @@ function renderBoard(lanes: ReactNode = <div />) {
         actions={null}
         readDrop={readLane}
         onDrop={onDrop}
+        onRefusedDrop={reportsRefusals ? onRefusedDrop : undefined}
         overlayCard={overlayCard}
         menu={null}
       >
@@ -145,6 +150,7 @@ beforeEach(() => {
   dnd.active = null;
   dnd.zones.clear();
   onDrop.mockClear();
+  onRefusedDrop.mockClear();
   overlayCard.mockClear();
 });
 
@@ -201,7 +207,8 @@ describe("Board — a drop", () => {
  * board's collision detection hands a drop over the zone to the zone (its own
  * suite runs it on real rects); these hold the other half: a zone that refuses
  * stays registered, says so in its data, and the board drops nothing there —
- * so the drop never falls through to the lane around it.
+ * so the drop never falls through to the lane around it. An adapter that asks
+ * is handed the refused drop, to say why; one that does not hears nothing.
  */
 describe("Board — a zone nested in a lane", () => {
   function nestedLane(laneState: "idle" | "saving" = "idle", zoneRefuses = true) {
@@ -240,6 +247,30 @@ describe("Board — a zone nested in a lane", () => {
       { id: "card-1", name: "Aino" },
       { lane: "b" },
     );
+  });
+
+  it("hands a refused drop to an adapter that asks, in its terms, and performs nothing", () => {
+    renderBoard(nestedLane(), { reportsRefusals: true });
+    drag({ cardId: "card-1", firstName: "Aino" }, dnd.zones.get("zone-b")?.data);
+    expect(onDrop).not.toHaveBeenCalled();
+    expect(onRefusedDrop).toHaveBeenCalledTimes(1);
+    expect(onRefusedDrop).toHaveBeenCalledWith(
+      { id: "card-1", name: "Aino" },
+      { lane: "b-waitlist" },
+    );
+
+    // A zone that takes the card is a drop, not a refusal.
+    drag({ cardId: "card-1", firstName: "Aino" }, dnd.zones.get("lane-b")?.data);
+    expect(onDrop).toHaveBeenCalledTimes(1);
+    expect(onRefusedDrop).toHaveBeenCalledTimes(1);
+  });
+
+  it("hands over no refusal it cannot read in the adapter's terms", () => {
+    renderBoard(nestedLane(), { reportsRefusals: true });
+    drag({ cardId: "card-1", firstName: "Aino" }, { notALane: true, refuses: true });
+    drag({ somethingElse: true }, dnd.zones.get("zone-b")?.data);
+    expect(onRefusedDrop).not.toHaveBeenCalled();
+    expect(onDrop).not.toHaveBeenCalled();
   });
 
   it("makes every zone of a busy lane refuse, the lane with it", () => {

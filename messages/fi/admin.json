@@ -1250,6 +1250,8 @@
     "participantPicker": {
       "title": "Lisää osallistuja",
       "description": "Lisää lapsi tai vanhempi suoraan tähän tuotteeseen ohittaen maksun. Vanhempi voi ottaa paikan vain tuotteesta, joka on avoin vanhemmille.",
+      "waitlistTitle": "Lisää jonotuslistalle",
+      "waitlistDescription": "Lisää lapsi tai vanhempi kerran jonotuslistalle.",
       "searchPlaceholder": "Hae vanhempaa tai pelaajaa nimellä, sähköpostilla, puhelinnumerolla tai pelin käyttäjänimellä…",
       "searchHint": "Hae kirjoittamalla vähintään 2 merkkiä.",
       "noParents": "Ei vielä yhtään vanhempaa.",
@@ -1334,7 +1336,6 @@
         }
       },
       "blockedMove": {
-        "acknowledge": "Selvä",
         "promoteUnpaid": {
           "title": "Paikka vaatii tilauksen",
           "description": "{name} on jonotuslistalla ilman tilausta, ja tämän kerhon paikka laskutetaan kuukausittain. Jos annat paikan nyt, hän pääsee mukaan ilmaiseksi.",
@@ -1437,29 +1438,26 @@
       "title": "Kerrat",
       "subtitle": "Varaukset ja jonotuslistat päivä kerrallaan.",
       "addParticipant": "Lisää osallistuja",
+      "addToWaitlist": "Lisää jonotuslistalle",
       "noBookings": "Ei vielä varauksia.",
-      "removeZone": "Poista",
-      "menu": {
-        "cancelBooking": "Peru varaus",
-        "removeEntry": "Poista jonotuslistalta"
+      "seatMenu": {
+        "demote": "Siirrä jonotuslistalle",
+        "removeSeat": "Poista tältä kerralta…",
+        "removeEntry": "Poista jonotuslistalta…"
       },
-      "cancelBooking": {
-        "title": "Perutaanko varaus: {name}?",
-        "description": "{name} ei ole enää varattuna kerralle {when}.",
-        "confirm": "Peru varaus",
-        "keep": "Pidä varaus"
-      },
-      "removeEntry": {
-        "title": "Poistetaanko jonotuslistalta: {name}?",
-        "description": "{name} menettää paikkansa jonossa kerralle {when}.",
-        "confirm": "Poista"
+      "removeParticipant": {
+        "seatTitle": "Poistetaanko {name} tältä kerralta?",
+        "seatDescription": "{name} ei ole enää varattuna kerralle {when}.",
+        "entryTitle": "Poistetaanko {name} jonotuslistalta?",
+        "entryDescription": "{name} menettää paikkansa jonossa kerralle {when}.",
+        "confirmCta": "Poista osallistuja"
       },
       "refused": {
         "moveTitle": "Siirto ei onnistu: {name}",
         "promoteTitle": "Varaus ei onnistu: {name}",
         "demoteTitle": "Jonoon siirto ei onnistu: {name}",
         "moveEntryTitle": "Jonon vaihto ei onnistu: {name}",
-        "acknowledge": "OK"
+        "sessionCancelled": "Kerta on peruttu."
       },
       "staff": {
         "addGeduTitle": "Lisää Gedu",
@@ -1480,6 +1478,9 @@
         "genderBoy": "poika",
         "genderGirl": "tyttö",
         "genderNonBinary": "muu"
+      },
+      "refusedDrop": {
+        "acknowledge": "Selvä"
       }
     },
     "seatCapacity": {

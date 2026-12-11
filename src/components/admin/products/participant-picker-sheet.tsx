@@ -64,6 +64,9 @@ interface ParticipantPickerSheetProps {
    * `waitingFor` maps each participant waiting in a session's line to that
    * session's date. A gamer holds a seat or one place in line, never both, so
    * a waiting row is refused as a booked one is, naming the date it waits for.
+   *
+   * `mode` is what an Add does with the chosen session: `book` books the
+   * gamer onto it, `waitlist` puts them in its line.
    */
   trial: {
     productId: string;
@@ -71,6 +74,7 @@ interface ParticipantPickerSheetProps {
     seatCount: number | null;
     timeZone: string;
     waitingFor: ReadonlyMap<string, string>;
+    mode: "book" | "waitlist";
   } | null;
   /**
    * Async add handler — sheet stays open while the mutation runs. On a trial it
@@ -241,8 +245,17 @@ export function ParticipantPickerSheet({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent>
         <SheetHeader onClose={() => onOpenChange(false)}>
-          <SheetTitle>{t("title")}</SheetTitle>
-          <SheetDescription>{t("description")}</SheetDescription>
+          {trial?.mode === "waitlist" ? (
+            <>
+              <SheetTitle>{t("waitlistTitle")}</SheetTitle>
+              <SheetDescription>{t("waitlistDescription")}</SheetDescription>
+            </>
+          ) : (
+            <>
+              <SheetTitle>{t("title")}</SheetTitle>
+              <SheetDescription>{t("description")}</SheetDescription>
+            </>
+          )}
         </SheetHeader>
 
         <div className="space-y-2 border-b border-border px-6 py-4">

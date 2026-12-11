@@ -245,6 +245,7 @@ const TESTS = {
     "tests/integration/api/products-seats-and-waitlist-transition.test.ts",
   productsSeatsDate: "tests/integration/api/products-seats-date.test.ts",
   productsSeatsSwitch: "tests/integration/api/admin-switch-club.test.ts",
+  productsWaitlistAdd: "tests/integration/api/products-waitlist-add.test.ts",
   productsUpdate: "tests/integration/api/products-update.test.ts",
   register: "tests/integration/auth/register.test.ts",
   adminUserEmail: "tests/integration/api/admin-user-email.test.ts",
@@ -443,6 +444,16 @@ const ROUTE_REGISTRY: Record<string, RouteEntry> = {
         posture: ADMIN_ONLY,
         body: { kind: "none" },
         test: TESTS.seatOfferSweep,
+      },
+    },
+  },
+
+  "src/app/api/admin/products/[id]/waitlist/route.ts": {
+    handlers: {
+      POST: {
+        posture: ADMIN_ONLY,
+        body: { kind: "json", schema: "adminAddToWaitlistBody" },
+        test: TESTS.productsWaitlistAdd,
       },
     },
   },

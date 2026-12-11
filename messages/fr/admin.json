@@ -1250,6 +1250,8 @@
     "participantPicker": {
       "title": "Ajouter un participant",
       "description": "Ajoutez un enfant ou un parent directement à ce produit, sans passer par le paiement. Un parent ne peut prendre une place que sur un produit ouvert aux parents.",
+      "waitlistTitle": "Ajouter à la liste d’attente",
+      "waitlistDescription": "Placez un enfant ou un parent sur la liste d’attente d’une séance.",
       "searchPlaceholder": "Rechercher un parent ou un gamer par nom, e-mail, téléphone ou nom d’utilisateur de jeu…",
       "searchHint": "Saisissez au moins 2 caractères pour lancer la recherche.",
       "noParents": "Aucun parent pour l’instant.",
@@ -1334,7 +1336,6 @@
         }
       },
       "blockedMove": {
-        "acknowledge": "Compris",
         "promoteUnpaid": {
           "title": "Cette place nécessite un abonnement",
           "description": "{name} est sur la liste d’attente sans abonnement, et une place dans ce club est facturée chaque mois. Lui donner une place maintenant l’inscrirait gratuitement.",
@@ -1437,29 +1438,26 @@
       "title": "Séances",
       "subtitle": "Réservations et listes d’attente, date par date.",
       "addParticipant": "Ajouter un participant",
+      "addToWaitlist": "Ajouter à la liste d’attente",
       "noBookings": "Aucune réservation pour l’instant.",
-      "removeZone": "Retirer",
-      "menu": {
-        "cancelBooking": "Annuler la réservation",
-        "removeEntry": "Retirer de la liste d’attente"
+      "seatMenu": {
+        "demote": "Placer sur la liste d’attente",
+        "removeSeat": "Retirer de cette séance…",
+        "removeEntry": "Retirer de la liste d’attente…"
       },
-      "cancelBooking": {
-        "title": "Annuler la réservation de {name} ?",
-        "description": "{name} ne sera plus inscrit pour {when}.",
-        "confirm": "Annuler la réservation",
-        "keep": "Garder la réservation"
-      },
-      "removeEntry": {
-        "title": "Retirer {name} de la liste d’attente ?",
-        "description": "{name} perd sa place dans la file pour {when}.",
-        "confirm": "Retirer"
+      "removeParticipant": {
+        "seatTitle": "Retirer {name} de cette séance ?",
+        "seatDescription": "{name} ne sera plus inscrit pour {when}.",
+        "entryTitle": "Retirer {name} de la liste d’attente ?",
+        "entryDescription": "{name} perd sa place dans la file pour {when}.",
+        "confirmCta": "Retirer le participant"
       },
       "refused": {
         "moveTitle": "Impossible de déplacer {name} à cette date",
         "promoteTitle": "Impossible de réserver {name} sur cette date",
         "demoteTitle": "Impossible de placer {name} sur cette liste d’attente",
         "moveEntryTitle": "Impossible de déplacer {name} vers cette liste d’attente",
-        "acknowledge": "OK"
+        "sessionCancelled": "Cette séance est annulée."
       },
       "staff": {
         "addGeduTitle": "Ajouter un Gedu",
@@ -1480,6 +1478,9 @@
         "genderBoy": "garçon",
         "genderGirl": "fille",
         "genderNonBinary": "non binaire"
+      },
+      "refusedDrop": {
+        "acknowledge": "Compris"
       }
     },
     "seatCapacity": {
