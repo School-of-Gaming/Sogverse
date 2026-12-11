@@ -179,6 +179,7 @@
     "title": "Raportti kerrasta",
     "intro": "Hei! {productName} kokoontui jälleen, ja {geduName} kirjoitti kerrasta raportin. Mukana oli {gamerName}.",
     "gamerIntro": "Hei {gamerName}! {productName} kokoontui jälleen, ja {geduName} kirjoitti kerrasta raportin. Tässä se on.",
+    "staffIntroWithoutGroup": "Hei! {productName} kokoontui jälleen, ja {geduName} kirjoitti kerrasta raportin.",
     "groupLabel": "Ryhmä",
     "dateLabel": "Päivä",
     "timeLabel": "Aika",

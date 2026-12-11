@@ -845,8 +845,9 @@ const VIEWER_TIMEZONE_OPTIONS = [
  * a copy to the child themselves when the child holds a mailbox of their own, and one copy to the sender with the admins in CC — and they
  * differ in places none of which is visible unless the testing UI can ask for
  * the other mail: the staff copy opens with the banner and carries the GROUP's
- * name where a family's mail carries the child's (so the intro reads as a
- * record of what the group was sent), the child's copy addresses its framing
+ * label where a family's mail carries the child's name (so the intro reads as a
+ * record of what the group was sent — or names only the product's session, for
+ * a group with no label), the child's copy addresses its framing
  * sentence to the child, and each button points at its reader's own surface —
  * the family page, the child's page under `/gamer`, or the sender's workspace.
  *
@@ -897,7 +898,11 @@ function resolveSessionReport(
     copy,
     photoCount,
     spotlights,
-    ...rest
+    gamerName,
+    geduName,
+    productName,
+    groupName,
+    productUrl,
   }: SessionReportParams,
   locale: string,
   context: EmailRenderContext | undefined,
@@ -905,14 +910,13 @@ function resolveSessionReport(
   const sample =
     SESSION_REPORT_SAMPLES.find((candidate) => candidate.id === sampleId) ??
     SESSION_REPORT_SAMPLES[0];
-  const staffCopy = copy === "staff";
-  return {
-    ...rest,
-    // The group's name in the child's slot, as the live send does it — the copy
-    // is a record of what the group was mailed, not one child's report.
-    gamerName: staffCopy ? rest.groupName : rest.gamerName,
-    staffCopy,
-    gamerCopy: copy === "gamer",
+  const mail = {
+    geduName,
+    productName,
+    // A label as the route resolves it, or `none` for a product's only,
+    // unnamed group, which the mail does not mention.
+    groupName: noneOrText(groupName),
+    productUrl,
     sessionDate: formatDate(sample.startsAt, locale, {
       timeZone: viewerTimezone,
       dateStyle: "full",
@@ -922,6 +926,11 @@ function resolveSessionReport(
     photos: sessionReportPhotoFixtures(Number(photoCount), context),
     spotlights: sessionReportSpotlightFixtures(spotlights, context),
   };
+  // The staff copy names the group where the others name the child, as the
+  // live send does — the builder does that from the group's label.
+  return copy === "staff"
+    ? { ...mail, staffCopy: true }
+    : { ...mail, gamerName, gamerCopy: copy === "gamer" };
 }
 
 // --- Zod schemas ---
@@ -1100,6 +1109,7 @@ const sessionReportParamsSchema = z.object({
   gamerName: z.string().min(1),
   geduName: z.string().min(1),
   productName: z.string().min(1),
+  /** A group's label, or the "none" token for a group the mail does not mention. */
   groupName: z.string().min(1),
   sample: z
     .string()
@@ -1941,7 +1951,13 @@ export const templateRegistry: Record<string, TemplateDefinition> = {
       { key: "gamerName", label: "Gamer Name", placeholder: "Aino" },
       { key: "geduName", label: "Gedu Name", placeholder: "Marianne" },
       { key: "productName", label: "Product Name", placeholder: "Minecraft: Cozy Adventures" },
-      { key: "groupName", label: "Group Name", placeholder: "Usvalaakso: Kettukallio" },
+      {
+        key: "groupName",
+        // A lettered group arrives at the builder as its label, exactly as a
+        // name does, so typing "Group B" (or "Ryhmä B") renders that state.
+        label: `Group – a name, a letter label such as Group B, or \`${FORM_NONE_TOKEN}\` for a product's only, unnamed group`,
+        placeholder: "Usvalaakso: Kettukallio",
+      },
       { key: "copy", label: "Which copy", type: "select", options: SESSION_REPORT_COPY_OPTIONS },
       { key: "sample", label: "Sample report", type: "select", options: SESSION_REPORT_SAMPLE_OPTIONS },
       { key: "photoCount", label: "Photos", type: "select", options: SESSION_REPORT_PHOTO_OPTIONS },

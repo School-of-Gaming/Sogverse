@@ -1,4 +1,5 @@
 import { formattingLocale, type SupportedLocale } from "@/lib/constants/locales";
+import type { GroupNaming } from "@/lib/group-label";
 import { breakContaining, breakName } from "@/lib/holiday-breaks";
 import { resolveRequiredTranslation } from "@/lib/i18n/resolve-translation";
 import {
@@ -114,7 +115,8 @@ export interface GeduInvoiceLine {
   kind: GeduInvoiceLineKind;
   /** The group this seat is in — two groups of one club are two seats. */
   groupId: string;
-  groupName: string;
+  /** Its name and fallback ordinal, labelled through `groupLabel()` where shown. */
+  groupNaming: GroupNaming;
   /**
    * On an `absent` line, the sub who covered it, or null while nobody has.
    * Null on every other kind.
@@ -478,7 +480,7 @@ function groupLines(
         isoWeek: isoWeekOf(date).week,
         kind,
         groupId: group.id,
-        groupName: group.name,
+        groupNaming: { name: group.name, fallbackOrdinal: group.fallback_ordinal },
         substitute,
         coveringFor,
         holidayName,
@@ -536,7 +538,7 @@ function buildClub(
   const sorted = [...lines].sort(
     (a, b) =>
       compareCalendarDates(a.date, b.date) ||
-      a.groupName.localeCompare(b.groupName, formattingLocale(locale)) ||
+      compareGroupNaming(a.groupNaming, b.groupNaming, locale) ||
       compareCodeUnits(a.groupId, b.groupId),
   );
   const feeCents =
@@ -593,6 +595,22 @@ export function fullName(
   person: Pick<GeduInvoicePerson, "firstName" | "lastName">,
 ): string {
   return `${person.firstName} ${person.lastName}`;
+}
+
+/**
+ * Two groups of one product in the order their labels read: named groups by
+ * name, unnamed ones by their letter, the unnamed first. Shared with the exports
+ * so the files order a date's groups as the page does.
+ */
+export function compareGroupNaming(
+  a: GroupNaming,
+  b: GroupNaming,
+  locale: SupportedLocale,
+): number {
+  return (
+    (a.name ?? "").localeCompare(b.name ?? "", formattingLocale(locale)) ||
+    (a.fallbackOrdinal ?? 0) - (b.fallbackOrdinal ?? 0)
+  );
 }
 
 /** A stable last tie-break that does not depend on the reader's locale. */

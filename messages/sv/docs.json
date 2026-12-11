@@ -136,7 +136,7 @@
           "dates": "När den pågår. En konsumentklubb behöver inte ha något slutdatum; alla andra produkter har ett.",
           "timezone": "Den IANA-tidszon som produktens datum och sessioner är schemalagda i.",
           "ageRange": "Åldrarna på de barn produkten tar emot, gränserna inräknade. <code>null</code> exakt när <code>audience.gamers</code> är <code>false</code>: en produkt som bara vuxna går på har inget åldersspann.",
-          "groups": "De grupper produkten levereras i. Sessioner och närvaro hänger på en grupp."
+          "groups": "De grupper produkten levereras i. Sessioner och närvaro hänger på en grupp. En grupps <code>name</code> är <code>null</code> när gruppen aldrig har fått något namn."
         }
       },
       "families": {

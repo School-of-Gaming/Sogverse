@@ -25,8 +25,7 @@ beforeAll(async () => {
 
 const PRODUCT_URL = `${SITE_ORIGIN}/parent/clubs/3f9c2b7e-5d14-4a8e-9c61-0b2f7e8d4a15`;
 
-const base = {
-  gamerName: "Aino",
+const mail = {
   geduName: "Marianne",
   productName: "Minecraft: Cozy Adventures",
   groupName: "Usvalaakso: Kettukallio",
@@ -35,6 +34,12 @@ const base = {
   reportMarkdown: "# **Lanterns over the Harbour**\n\nToday we welcomed a new member.\n\n## Next week\n\nMore building.",
   productUrl: PRODUCT_URL,
 };
+
+/** A family's mail, about one child. */
+const base = { ...mail, gamerName: "Aino" };
+
+/** The staff copy, which is about the group and names no child. */
+const staff = { ...mail, staffCopy: true as const };
 
 describe("buildSessionReportEmail", () => {
   it("names the gamer, the gedu, the product, the group, the date and the time", () => {
@@ -50,6 +55,49 @@ describe("buildSessionReportEmail", () => {
       expect(html).toContain(value);
     }
     expect(html).toContain("<!DOCTYPE html>");
+  });
+
+  /**
+   * The group's label arrives resolved — a name, or a letter among several —
+   * and a product's only, unnamed group has none: then the mail does not
+   * mention a group at all, neither in its facts nor in the staff copy's intro.
+   */
+  describe("the group", () => {
+    const GROUP_ROW = ">Group</td>";
+
+    it("states a named group in the facts", () => {
+      const html = buildSessionReportEmail(t, "en", base);
+      expect(html).toContain(GROUP_ROW);
+      expect(html).toContain("Usvalaakso: Kettukallio");
+    });
+
+    it("states a lettered group in the facts", () => {
+      const html = buildSessionReportEmail(t, "en", { ...base, groupName: "Group B" });
+      expect(html).toContain(GROUP_ROW);
+      expect(html).toContain(">Group B</td>");
+    });
+
+    it("drops the row, and nothing else, for a group with no label", () => {
+      const html = buildSessionReportEmail(t, "en", { ...base, groupName: null });
+      expect(html).not.toContain(GROUP_ROW);
+      expect(html).toContain("Thursday, 20 August 2026");
+      expect(html).toContain("16:30–18:00 EEST");
+      expect(html).toContain("Aino");
+    });
+
+    it("names the group in the staff copy's intro, where a family's names the child", () => {
+      const html = buildSessionReportEmail(t, "en", staff);
+      expect(html).toContain("’s report from ");
+      expect(html).not.toContain("Aino");
+      expect(html.split("Usvalaakso: Kettukallio").length - 1).toBe(2);
+    });
+
+    it("names only the product's session in the staff copy of a group with no label", () => {
+      const html = buildSessionReportEmail(t, "en", { ...staff, groupName: null });
+      expect(html).toContain("’s report from the ");
+      expect(html).toContain("Minecraft: Cozy Adventures");
+      expect(html).not.toContain(GROUP_ROW);
+    });
   });
 
   it("renders the report's markdown as headings and paragraphs", () => {
@@ -153,7 +201,7 @@ describe("the staff copy's banner", () => {
   const PRIVACY = "Every family received their own separate email";
 
   it("opens the staff copy by saying what it is and what the families got", () => {
-    const html = buildSessionReportEmail(t, "en", { ...base, staffCopy: true });
+    const html = buildSessionReportEmail(t, "en", staff);
 
     expect(html).toContain(LABEL);
     expect(html).toContain(IS_A_COPY);
@@ -161,7 +209,7 @@ describe("the staff copy's banner", () => {
   });
 
   it("says all of it above the intro, where the reader's alarm already is", () => {
-    const html = buildSessionReportEmail(t, "en", { ...base, staffCopy: true });
+    const html = buildSessionReportEmail(t, "en", staff);
 
     // The gedu's name is in the intro sentence and nowhere else in the mail.
     const intro = html.indexOf("Marianne");
@@ -176,7 +224,7 @@ describe("the staff copy's banner", () => {
    * the family mail does not have.
    */
   it("sits flush at the top of the mail", () => {
-    const html = buildSessionReportEmail(t, "en", { ...base, staffCopy: true });
+    const html = buildSessionReportEmail(t, "en", staff);
     // The outer of the panel's two tables: the one painted in the info edge.
     const start = html.lastIndexOf("<table ", html.indexOf(`background-color:${STATUS.info};`));
     expect(html.slice(start, html.indexOf(">", start))).toContain(
@@ -218,7 +266,7 @@ describe("the staff copy's banner", () => {
    * relocated.
    */
   it("takes its prominence from the info border, not from coloured text", () => {
-    const html = buildSessionReportEmail(t, "en", { ...base, staffCopy: true });
+    const html = buildSessionReportEmail(t, "en", staff);
     // The banner's own two tables, from the outer one's opening tag to its
     // close, so nothing the shell around it emits can satisfy or break these.
     const edge = `background-color:${STATUS.info};background-image:linear-gradient(${STATUS.info},${STATUS.info});`;
@@ -285,7 +333,11 @@ describe("the photos under the report", () => {
   const HEADING = "Photos from this session";
 
   function withPhotos(photos: SessionReportPhoto[], staffCopy = false): string {
-    return buildSessionReportEmail(t, "en", { ...base, photos, staffCopy });
+    return buildSessionReportEmail(
+      t,
+      "en",
+      staffCopy ? { ...staff, photos } : { ...base, photos },
+    );
   }
 
   /**
@@ -713,7 +765,9 @@ describe("the spotlights at the foot of the mail", () => {
   it("carries the same spotlights into the staff copy", () => {
     const from = (html: string) => html.slice(html.indexOf("Autumn camps"));
     const family = from(withSpotlights(SPOTLIGHTS));
-    expect(from(withSpotlights(SPOTLIGHTS, { staffCopy: true }))).toBe(family);
+    expect(
+      from(buildSessionReportEmail(t, "en", { ...staff, spotlights: SPOTLIGHTS })),
+    ).toBe(family);
   });
 
   it("draws no spotlight section in the child's copy, even when given some", () => {

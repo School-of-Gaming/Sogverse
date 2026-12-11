@@ -66,7 +66,10 @@ export function joinGeduSeatRows(
     );
     return {
       ...row,
-      groupName: summary?.group_name ?? null,
+      groupNaming: {
+        name: summary?.group_name ?? null,
+        fallbackOrdinal: summary?.group_fallback_ordinal ?? null,
+      },
       groupParticipantCount: summary?.group_participant_count ?? 0,
     };
   });

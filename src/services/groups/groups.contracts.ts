@@ -22,7 +22,8 @@ export const groupChangeSet = z.object({
   addedGroups: z.array(
     z.object({
       tempId: z.string(),
-      name: z.string(),
+      /** Null adds an unnamed group, which is what the panel's Add group does. */
+      name: z.string().nullable(),
       /**
        * The educators to create the group with, each with their role. An object
        * rather than a bare id because there is no longer such a thing as an
@@ -33,7 +34,10 @@ export const groupChangeSet = z.object({
       ),
     })
   ),
-  renamedGroups: z.array(z.object({ groupId: z.string(), name: z.string() })),
+  /** A null name clears the group's name, leaving it unnamed. */
+  renamedGroups: z.array(
+    z.object({ groupId: z.string(), name: z.string().nullable() })
+  ),
   deletedGroupIds: z.array(z.string()),
   /**
    * Assignments to create **or re-state**. Re-stating a current assignment in
@@ -248,7 +252,14 @@ export const groupTraineeDetail = z.object({
 
 export const productGroupWithDetails = z.object({
   id: z.string(),
-  name: z.string(),
+  /** Null when the group was never named — its label is `groupLabel()`'s. */
+  name: z.string().nullable(),
+  /**
+   * The group's place among the product's groups by creation order, set only
+   * on an unnamed group of a product with several; `groupLabel()` turns it
+   * into the group's letter.
+   */
+  fallback_ordinal: z.number().int().positive().nullable(),
   created_at: z.string(),
   gedus: z.array(groupGeduDetail),
   /** The group's trainee seats, in placement order. */

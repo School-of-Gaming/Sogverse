@@ -11,6 +11,7 @@ import {
 } from "@/lib/substitution-session-facts";
 import { formatCurrencyFromCents } from "@/lib/money";
 import { formatDate } from "@/lib/date-format";
+import { groupLabel } from "@/lib/group-label";
 import type { GeduQualification, SubstitutionReason } from "@/types";
 import { substitutionDmWhen } from "./discord-dm-message";
 import type {
@@ -160,8 +161,8 @@ function stateLine(state: NotificationState): string {
 }
 
 /** The fallback text: what, when, and where it stands. */
-function fallbackText(product: string, group: string, when: string, state: NotificationState): string {
-  const what = `${escapeSlack(product)} – ${escapeSlack(group)}, ${escapeSlack(when)}`;
+function fallbackText(session: string, when: string, state: NotificationState): string {
+  const what = `${escapeSlack(session)}, ${escapeSlack(when)}`;
   switch (state.kind) {
     case "open":
       return `Substitute needed: ${what}`;
@@ -225,6 +226,13 @@ export function buildSubstitutionSlackMessage({
   });
   const when = substitutionDmWhen(facts, LOCALE);
   const productName = facts.productName || "Session";
+  // `common.groupFallbackName`'s English, since the message is English.
+  const group = groupLabel(
+    { name: request.group_name, fallbackOrdinal: request.group_fallback_ordinal },
+    (letter) => `Group ${letter}`,
+  );
+  /** The product and, where the session names one, its group. */
+  const sessionName = group === null ? productName : `${productName} – ${group}`;
   const where = sessionWhereLabel(sessionWhere(facts), {
     remote: "Remote",
     hybrid: (site) => `Remote, gamers at ${site}`,
@@ -255,7 +263,11 @@ export function buildSubstitutionSlackMessage({
   const blocks: SlackBlock[] = [
     section(stateLine(state)),
     { type: "header", text: plain(productName, HEADER_TEXT_MAX) },
-    section(`*${escapeSlack(request.group_name)}* · ${escapeSlack(when)}`),
+    section(
+      group === null
+        ? escapeSlack(when)
+        : `*${escapeSlack(group)}* · ${escapeSlack(when)}`,
+    ),
     {
       type: "data_table",
       caption: "About this request",
@@ -322,7 +334,7 @@ export function buildSubstitutionSlackMessage({
               confirm: {
                 title: plain("Accept this offer?", 100),
                 text: plain(
-                  `${fullName(candidate)} will be seated as the substitute for ${productName} – ${request.group_name}, ${when}.`,
+                  `${fullName(candidate)} will be seated as the substitute for ${sessionName}, ${when}.`,
                   300,
                 ),
                 confirm: plain("Accept", 30),
@@ -376,7 +388,7 @@ export function buildSubstitutionSlackMessage({
   }
 
   return {
-    text: fallbackText(productName, request.group_name, when, state),
+    text: fallbackText(sessionName, when, state),
     blocks,
   };
 }

@@ -321,7 +321,7 @@ describe("preview_holiday_calendar_change", () => {
     expect(added.records).toEqual([
       {
         groupId: CLUB_GROUP,
-        groupName: "Holiday impact cohort",
+        group: { name: "Holiday impact cohort", fallbackOrdinal: null },
         date: ORDINARY,
         effect: "hidden",
       },
@@ -331,7 +331,7 @@ describe("preview_holiday_calendar_change", () => {
     expect(removed.records).toEqual([
       {
         groupId: CLUB_GROUP,
-        groupName: "Holiday impact cohort",
+        group: { name: "Holiday impact cohort", fallbackOrdinal: null },
         date: FUTURE_BREAK,
         effect: "shown",
       },
@@ -348,7 +348,7 @@ describe("preview_holiday_calendar_change", () => {
       {
         requestId: ordinaryRequestId,
         groupId: CLUB_GROUP,
-        groupName: "Holiday impact cohort",
+        group: { name: "Holiday impact cohort", fallbackOrdinal: null },
         date: ORDINARY,
         status: "open",
         effect: "no_session",
@@ -360,7 +360,7 @@ describe("preview_holiday_calendar_change", () => {
       {
         requestId: futureRequestId,
         groupId: CLUB_GROUP,
-        groupName: "Holiday impact cohort",
+        group: { name: "Holiday impact cohort", fallbackOrdinal: null },
         date: FUTURE_BREAK,
         status: "open",
         effect: "reopened",

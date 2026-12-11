@@ -80,7 +80,9 @@ export const adminDashboardGeduTask = z.object({
  */
 export const adminDashboardGroupWithoutGedu = z.object({
   id: z.string(),
-  name: z.string(),
+  /** Null when the group was never named — its label is `groupLabel()`'s. */
+  name: z.string().nullable(),
+  fallback_ordinal: z.number().int().positive().nullable(),
 });
 
 /**

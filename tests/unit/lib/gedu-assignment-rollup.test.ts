@@ -92,7 +92,7 @@ function row(over: {
     lastSessionDate: null,
     groupCount: 2,
     participantCount: 14,
-    groupName: `${over.name} A`,
+    groupNaming: { name: `${over.name} A`, fallbackOrdinal: null },
     groupParticipantCount: 7,
     slots,
   };
@@ -132,9 +132,25 @@ describe("rollUpGeduAssignments", () => {
       productId: "p1",
       groupId: "p1-group",
       productName: "Monday Club",
-      groupName: "Monday Club A",
+      groupNaming: { name: "Monday Club A", fallbackOrdinal: null },
       groupParticipantCount: 7,
     });
+  });
+
+  it("carries an unnamed group's naming through untouched, for the card to label", () => {
+    const only = { name: null, fallbackOrdinal: null };
+    const second = { name: null, fallbackOrdinal: 2 };
+    const summaries = rollUp(
+      [
+        { ...row({ id: "p1", name: "Monday Club" }), groupNaming: only },
+        { ...row({ id: "p2", name: "Tuesday Club", weekday: 1 }), groupNaming: second },
+      ],
+      now,
+    );
+    expect(summaries.map((s) => [s.productId, s.groupNaming])).toEqual([
+      ["p1", only],
+      ["p2", second],
+    ]);
   });
 
   it("collapses a five-slot camp week to one card", () => {
@@ -742,6 +758,17 @@ describe("rollUpGeduSubstitutions", () => {
       "2026-02-16",
       "2026-02-23",
     ]);
+  });
+
+  it("carries the substituted group's naming through untouched", () => {
+    const naming = { name: null, fallbackOrdinal: 3 };
+    const [substitution] = rollUpSubstitutions([
+      {
+        ...substitutionRow({ id: "p1", name: "Club", substitutionDate: "2026-02-16" }),
+        groupNaming: naming,
+      },
+    ]);
+    expect(substitution.groupNaming).toEqual(naming);
   });
 
   it("carries the substituted session's instants from the read", () => {

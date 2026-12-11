@@ -10,6 +10,7 @@ import { JoinVoiceButton } from "@/components/voice/JoinVoiceButton";
 import { SubstitutionSessionFacts } from "@/components/session-substitution/SubstitutionSessionFacts";
 import { INERT_HREF } from "@/lib/constants/routes";
 import type { GeduSubstitutionSummary } from "@/lib/gedu-assignment-rollup";
+import { groupLabel } from "@/lib/group-label";
 import { useNow, useTimezone } from "@/providers";
 import { runLiveness } from "@/lib/product-run";
 import { cn } from "@/lib/cn";
@@ -74,7 +75,7 @@ import { formatDate } from "@/lib/date-format";
 export function GeduSubstitutionCard({ substitution }: { substitution: GeduSubstitutionSummary }) {
   const t = useTranslations("gedu.substitution");
   const p = useTranslations("productType");
-  const d = useTranslations("gedu.sessionDetails");
+  const g = useTranslations("common");
   const b = useTranslations("sessionBadge");
   const locale = useLocale();
   const timeZone = useTimezone();
@@ -83,7 +84,7 @@ export function GeduSubstitutionCard({ substitution }: { substitution: GeduSubst
   const {
     seat,
     session,
-    groupName,
+    groupNaming,
     accessOpensAt,
     cancelled,
     hasVoiceRoom,
@@ -93,6 +94,9 @@ export function GeduSubstitutionCard({ substitution }: { substitution: GeduSubst
     attentionCount,
   } = substitution;
   const { productName, productType, startsAt, endsAt } = session;
+  const groupName = groupLabel(groupNaming, (letter) =>
+    g("groupFallbackName", { letter }),
+  );
 
   /**
    * Whether the group is still shut to this sub.
@@ -161,9 +165,11 @@ export function GeduSubstitutionCard({ substitution }: { substitution: GeduSubst
             <p className="text-lg font-semibold leading-tight wrap-anywhere">
               {productName}
             </p>
-            <p className="text-sm font-medium text-muted-foreground">
-              {groupName ?? d("untitledGroup")}
-            </p>
+            {groupName !== null && (
+              <p className="text-sm font-medium text-muted-foreground">
+                {groupName}
+              </p>
+            )}
           </div>
 
           {/* The one date this card is about — not a cadence, because a

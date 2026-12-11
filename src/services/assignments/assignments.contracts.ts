@@ -127,7 +127,8 @@ export const geduAssignedProduct = z.object({
   groups: z.array(
     z.object({
       id: z.string(),
-      name: z.string(),
+      name: z.string().nullable(),
+      fallback_ordinal: z.number().nullable(),
       created_at: z.string(),
       is_my_group: z.boolean(),
       participant_count: z.number(),
@@ -231,7 +232,8 @@ export const traineeAssignedProduct = z.object({
     z.discriminatedUnion("is_my_group", [
       z.object({
         id: z.string(),
-        name: z.string(),
+        name: z.string().nullable(),
+        fallback_ordinal: z.number().nullable(),
         created_at: z.string(),
         is_my_group: z.literal(true),
         participant_count: z.number(),
@@ -240,7 +242,8 @@ export const traineeAssignedProduct = z.object({
       }),
       z.object({
         id: z.string(),
-        name: z.string(),
+        name: z.string().nullable(),
+        fallback_ordinal: z.number().nullable(),
         created_at: z.string(),
         is_my_group: z.literal(false),
       }),

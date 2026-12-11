@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { SupportedLocale } from "@/lib/constants/locales";
 import { resolveRequiredTranslation } from "@/lib/i18n/resolve-translation";
+import { groupLabel, type GroupFallbackFormatter } from "@/lib/group-label";
 import { Constants, type DeliveryMode, type ProductType } from "@/types";
 
 /**
@@ -29,7 +30,12 @@ export interface AdminFeedbackGedu {
 /** The product and group a session belongs to. */
 export interface AdminFeedbackGroupRef {
   groupId: string;
-  groupName: string;
+  /**
+   * What the group is called, in the reader's language: its name, or its
+   * letter among its product's several groups — null for a product's only
+   * group when it is unnamed, which is named by its product alone.
+   */
+  groupLabel: string | null;
   productId: string;
   productName: string;
   productType: ProductType;
@@ -89,10 +95,10 @@ export interface AdminFeedbackDataset {
  * The generated type is `Json`, so this schema is the structure, and the db
  * test parses real Postgres output through it.
  *
- * The wire differs from the interfaces above in one field: a product's name is
+ * The wire differs from the interfaces above in two fields: a product's name is
  * per locale in the database, so every entry carries the product's whole
- * translations array, and {@link adminFeedbackDatasetFromRpc} names it in the
- * reader's locale.
+ * translations array, and a group carries its name and fallback ordinal; and
+ * {@link adminFeedbackDatasetFromRpc} names both in the reader's language.
  */
 const productTranslation = z.object({ locale: z.string(), name: z.string() });
 
@@ -105,7 +111,8 @@ const adminFeedbackGedu = z.object({
 const wireEntry = {
   source: z.enum(FEEDBACK_SOURCES),
   groupId: z.string(),
-  groupName: z.string(),
+  groupName: z.string().nullable(),
+  groupFallbackOrdinal: z.number().int().positive().nullable(),
   productId: z.string(),
   productTranslations: z.array(productTranslation),
   productType: z.enum(Constants.public.Enums.product_type),
@@ -137,28 +144,52 @@ export type AdminFeedbackRpcResult = z.infer<typeof adminFeedbackRpcResult>;
 
 type ProductTranslation = z.infer<typeof productTranslation>;
 
-/** One wire entry with its translations array swapped for the resolved name. */
-function withProductName<T extends { productTranslations: ProductTranslation[] }>(
+/**
+ * One wire entry with its translations array swapped for the resolved product
+ * name, and its group's name and ordinal for the group's label.
+ */
+function withNames<
+  T extends {
+    productTranslations: ProductTranslation[];
+    groupName: string | null;
+    groupFallbackOrdinal: number | null;
+  },
+>(
   entry: T,
   locale: SupportedLocale,
-): Omit<T, "productTranslations"> & { productName: string } {
-  const { productTranslations, ...rest } = entry;
+  formatFallback: GroupFallbackFormatter,
+): Omit<T, "productTranslations" | "groupName" | "groupFallbackOrdinal"> & {
+  productName: string;
+  groupLabel: string | null;
+} {
+  const { productTranslations, groupName, groupFallbackOrdinal, ...rest } = entry;
   const productName = resolveRequiredTranslation(productTranslations, locale).name;
-  return { ...rest, productName };
+  return {
+    ...rest,
+    productName,
+    groupLabel: groupLabel(
+      { name: groupName, fallbackOrdinal: groupFallbackOrdinal },
+      formatFallback,
+    ),
+  };
 }
 
 /**
  * The RPC's document as the page's dataset, every product named in `locale`
  * by the fallback every product name follows (the locale, then English, then
- * the first translation present).
+ * the first translation present), and every group labelled with the reader's
+ * `formatFallback`.
  */
 export function adminFeedbackDatasetFromRpc(
   raw: unknown,
   locale: SupportedLocale,
+  formatFallback: GroupFallbackFormatter,
 ): AdminFeedbackDataset {
   const parsed = adminFeedbackRpcResult.parse(raw);
+  const named = <T extends Parameters<typeof withNames>[0]>(entry: T) =>
+    withNames(entry, locale, formatFallback);
   return {
-    responses: parsed.responses.map((entry) => withProductName(entry, locale)),
-    sessions: parsed.sessions.map((entry) => withProductName(entry, locale)),
+    responses: parsed.responses.map(named),
+    sessions: parsed.sessions.map(named),
   };
 }

@@ -1,6 +1,7 @@
 import type { GeduAssignmentRole, SubstitutionReason } from "@/types";
 import type { SessionRequirements } from "@/lib/products/session-requirements";
 import type { AppHref } from "@/lib/constants/routes";
+import type { GroupNaming } from "@/lib/group-label";
 import type { SessionFacts } from "@/lib/substitution-session-facts";
 
 /**
@@ -73,7 +74,8 @@ export interface SubstitutionDecline {
 export interface SubstitutionSession {
   id: string;
   groupId: string;
-  groupName: string;
+  /** The group's name and place, for its label — `src/lib/group-label.ts`. */
+  group: GroupNaming;
   /**
    * The session itself — product, kind, when, online or where, topic and
    * language — as every substitution surface describes it. Its `sessionDate`

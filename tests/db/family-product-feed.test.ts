@@ -315,6 +315,8 @@ describe("family product feed", () => {
       expect(feed.participant.first_name).toBeTruthy();
       expect(feed.group.id).toBe(GROUP_MINE);
       expect(feed.group.name).toBe("Cohort Family");
+      // A named group needs no fallback letter.
+      expect(feed.group.fallback_ordinal).toBeNull();
       expect(feed.group.public_note).toContain("headphones");
       expect(feed.product.id).toBe(PRODUCT_MINE);
       expect(feed.product.schedule_slots).toHaveLength(7);

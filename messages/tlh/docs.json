@@ -136,7 +136,7 @@
           "dates": "ghorgh qaS. je'wI' ghom'a' Qav jaj ghajbe' net chaw'; Hoch latlh De'wI' ghaj.",
           "timezone": "IANA poH Daq — De'wI' jajmey je poHmey Daq.",
           "ageRange": "De'wI' laj puq ben mI'mey, veHmey je. <code>audience.gamers</code> <code>false</code>DI' <code>null</code> 'oH: qanpu' neH jaHbogh De'wI' ben mI' Hutlh.",
-          "groups": "ghommey De'wI' qaSbogh. ghomDaq juS poHmey je 'elmeymey."
+          "groups": "ghommey De'wI' qaSbogh. ghomDaq juS poHmey je 'elmeymey. pagh ghom pongpu'chugh, <code>null</code> ghom <code>name</code>'e'."
         }
       },
       "families": {

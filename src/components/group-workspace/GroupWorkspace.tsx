@@ -29,6 +29,7 @@ import {
 import { ROUTES } from "@/lib/constants/routes";
 import { resolveLocale } from "@/lib/constants/locales";
 import { resolveRequiredTranslation } from "@/lib/i18n/resolve-translation";
+import { groupLabel } from "@/lib/group-label";
 import { sessionEntryId } from "@/lib/session-occurrence";
 import { cn } from "@/lib/cn";
 import { computeVoiceState, markCancelled } from "@/lib/voice-window";
@@ -85,10 +86,9 @@ import type { AppHref } from "@/lib/constants/routes";
  * - **The title is the product; the group is the line under it.** A gedu holds
  *   at most one group per product, so the two identify the same thing to them —
  *   and only one of the two is worth reading. Products are named by a human
- *   ("Minecraft Monday Club"); groups default to "Group A". Titling the page
- *   with the group meant every workspace a gedu opened was called a letter of
- *   the alphabet, and they had to read the eyebrow to find out which club they
- *   were in. The group's name and size still matter — they are the secondary
+ *   ("Minecraft Monday Club"); a group is often left unnamed, shown as a
+ *   letter or not at all. Titling the page with the group would leave most
+ *   workspaces with no title, or one called a letter of the alphabet. The group's name and size still matter — they are the secondary
  *   identity line — and the type label stays the eyebrow above both.
  * - There is still no "your group" card and no badge announcing which group is
  *   theirs: the gedu arrived by clicking it, and the page *is* it.
@@ -576,6 +576,7 @@ export function GroupWorkspace({
 }: GroupWorkspaceProps) {
   const t = useTranslations("gedu.sessionDetails");
   const p = useTranslations("productType");
+  const g = useTranslations("common");
   const locale = useLocale();
   const uiLocale = resolveLocale(locale);
   const timeZone = useTimezone();
@@ -626,6 +627,16 @@ export function GroupWorkspace({
     const peers = data.groups.filter((g) => g.id !== data.my_group_id);
     return { assignedGroup: assigned, peerGroups: peers };
   }, [data.groups, data.my_group_id]);
+
+  const assignedGroupLabel =
+    assignedGroup &&
+    groupLabel(
+      {
+        name: assignedGroup.name,
+        fallbackOrdinal: assignedGroup.fallback_ordinal,
+      },
+      (letter) => g("groupFallbackName", { letter }),
+    );
 
   /**
    * Whether this group's roster came redacted. Its creations are then not on
@@ -856,13 +867,23 @@ export function GroupWorkspace({
 
           {assignedGroup && (
             <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-muted-foreground">
-              <span className="font-medium text-foreground">
-                {assignedGroup.name || t("untitledGroup")}
-              </span>
+              {/* A product's only, unnamed group has no label: the product
+                  name above stands for it, and the count stands alone. */}
+              {assignedGroupLabel !== null && (
+                <span className="font-medium text-foreground">
+                  {assignedGroupLabel}
+                </span>
+              )}
               {/* Punctuation between two translated strings, so it is a
                   pseudo-element rather than a text node — it does not belong in
                   the message files. */}
-              <span className="inline-flex items-center gap-1 before:mr-1 before:content-['·']">
+              <span
+                className={cn(
+                  "inline-flex items-center gap-1",
+                  assignedGroupLabel !== null &&
+                    "before:mr-1 before:content-['·']",
+                )}
+              >
                 <Users className="h-4 w-4" aria-hidden />
                 {t("participantCount", {
                   count: assignedGroup.participant_count,
@@ -1189,7 +1210,10 @@ function OtherGroupsRailCard({
             >
               <div className="flex items-baseline justify-between gap-2">
                 <p className="min-w-0 flex-1 truncate text-sm font-medium leading-tight">
-                  {group.name || t("untitledGroup")}
+                  {groupLabel(
+                    { name: group.name, fallbackOrdinal: group.fallback_ordinal },
+                    (letter) => g("groupFallbackName", { letter }),
+                  )}
                 </p>
                 {!isNamedOnlyGroup(group) && (
                   <ParticipantCount count={group.participant_count} />

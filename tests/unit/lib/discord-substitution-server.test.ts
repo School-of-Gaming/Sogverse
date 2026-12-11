@@ -79,6 +79,7 @@ const SUMMARY = {
   product_id: PRODUCT_ID,
   group_id: GROUP_ID,
   group_name: "Monday Cohort",
+  group_fallback_ordinal: null,
   kind: "assignment",
   substitution_date: null,
   group_participant_count: 4,
@@ -108,6 +109,7 @@ const REQUEST_DOCUMENT = {
 const LIVE_REQUEST = {
   ...REQUEST_DOCUMENT,
   group_name: "Monday Cohort",
+  group_fallback_ordinal: null,
   product: ASSIGNMENT_ROW.product,
   starts_at: "2026-10-19T10:00:00+00:00",
   ends_at: "2026-10-19T11:00:00+00:00",
@@ -181,12 +183,30 @@ describe("getDiscordGeduUpcomingSessions", () => {
     expect(sessions?.[0]).toMatchObject({
       groupId: GROUP_ID,
       productName: "Builders Club",
-      groupName: "Monday Cohort",
+      groupNaming: { name: "Monday Cohort", fallbackOrdinal: null },
     });
     expect(rpc).toHaveBeenCalledWith("get_gedu_assignment_summaries_for_discord_user", {
       p_discord_user_id: DISCORD_ID,
       p_epoch_date: expect.any(String),
     });
+  });
+
+  it("carries an unnamed group's fallback ordinal from the summary read", async () => {
+    answer({
+      get_assigned_products_for_discord_user: { data: [ASSIGNMENT_ROW] },
+      get_gedu_assignment_summaries_for_discord_user: {
+        data: [{ ...SUMMARY, group_name: null, group_fallback_ordinal: 2 }],
+      },
+      get_live_substitution_requests_for_discord_user: { data: [] },
+    });
+
+    const sessions = await getDiscordGeduUpcomingSessions({
+      discordUserId: DISCORD_ID,
+      locale: "en",
+      now: new Date("2026-10-05T08:00:00Z"),
+    });
+
+    expect(sessions?.[0].groupNaming).toEqual({ name: null, fallbackOrdinal: 2 });
   });
 
   it("leaves out a session the gedu has already asked a substitute for", async () => {

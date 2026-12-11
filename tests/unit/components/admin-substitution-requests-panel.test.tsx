@@ -156,7 +156,7 @@ function offer(id: string, geduId: string, name: string): SubstitutionOffer {
 const WITH_OFFERS: SubstitutionRequest = {
   id: "request-with-offers",
   groupId: "group-a",
-  groupName: "Ryhmä A",
+  group: { name: "Ryhmä A", fallbackOrdinal: null },
   facts: sessionFacts(),
   viewerTimeZone: "Europe/Helsinki",
   sessionDate: "Mon 17 Aug",
@@ -185,7 +185,7 @@ const WITHOUT_OFFERS: SubstitutionRequest = {
   ...WITH_OFFERS,
   id: "request-without-offers",
   groupId: "group-b",
-  groupName: "Ryhmä B",
+  group: { name: "Ryhmä B", fallbackOrdinal: null },
   // The orphan: an admin moved the schedule's weekday after this request was
   // filed, so no slot names its date. It has no time and no claim about when it
   // starts, which is why it can never be urgent.
@@ -250,6 +250,31 @@ describe("the admin Substitutions page's queue panel", () => {
    * it, so a reader scanning a run of deadlines must not have to subtract a
    * clock face from a date to find the next one.
    */
+  it("labels an unnamed group among several by its letter", () => {
+    renderPanel(
+      [{ ...WITH_OFFERS, group: { name: null, fallbackOrdinal: 2 } }],
+      () => Promise.resolve(),
+    );
+
+    // The shared fallback label, in the reader's language.
+    expect(
+      within(requestCards()[0]).getByText("common.groupFallbackName"),
+    ).toBeTruthy();
+  });
+
+  it("names no group when the product's only group was never named", () => {
+    renderPanel(
+      [{ ...WITH_OFFERS, group: { name: null, fallbackOrdinal: null } }],
+      () => Promise.resolve(),
+    );
+
+    const card = within(requestCards()[0]);
+    expect(card.getByText("Minecraft-klubi Espoo")).toBeTruthy();
+    // No label, and no filler standing in for one.
+    expect(card.queryByText("common.groupFallbackName")).toBeNull();
+    expect(card.queryByText("Ryhmä A")).toBeNull();
+  });
+
   it("collapses to an all-clear line when no session needs a substitute", () => {
     renderPanel([], () => Promise.resolve());
 

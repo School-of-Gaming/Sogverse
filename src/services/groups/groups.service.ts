@@ -98,29 +98,29 @@ export class GroupsService {
   }
 
   /**
-   * Creates a group (optionally pre-assigning Gedus) and returns its real id.
-   * The RPC resolves the throwaway tempId to a real UUID and hands it back in
+   * Creates an unnamed group (optionally pre-assigning Gedus) and returns its
+   * real id. A group starts unnamed and is named by a rename, if ever. The RPC
+   * resolves the throwaway tempId to a real UUID and hands it back in
    * `tempMap`; we surface just that id so the caller can swap its optimistic
    * placeholder for the persisted row.
    */
   async createGroup(
     productId: string,
-    name: string,
     gedus: GroupChangeSet["addedGroups"][number]["gedus"] = [],
   ): Promise<string> {
     const tempId = `temp-${crypto.randomUUID()}`;
     const { tempMap } = await this.applyChanges(productId, {
       ...emptyChangeSet(),
-      addedGroups: [{ tempId, name, gedus }],
+      addedGroups: [{ tempId, name: null, gedus }],
     });
     return tempMap[tempId];
   }
 
-  /** Renames an existing group. */
+  /** Renames an existing group; a null name clears it. */
   async renameGroup(
     productId: string,
     groupId: string,
-    name: string,
+    name: string | null,
   ): Promise<void> {
     await this.applyChanges(productId, {
       ...emptyChangeSet(),

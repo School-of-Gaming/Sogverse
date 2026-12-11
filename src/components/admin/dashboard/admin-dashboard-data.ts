@@ -1,5 +1,6 @@
 import type { ProductType } from "@/types";
 import type { AppHref } from "@/lib/constants/routes";
+import type { GroupNaming } from "@/lib/group-label";
 
 /**
  * The presentational shapes the admin dashboard's draft body renders.
@@ -90,9 +91,23 @@ export type ProductIssueKind = (typeof PRODUCT_ISSUE_KINDS)[number];
  * "1 unassigned gamer" and "3 unassigned gamers" only because English is nearly
  * caseless.
  */
+/**
+ * Which group an unstaffed-group line is about: its product's name, and the
+ * group's naming, which the card turns into a label in the reader's language.
+ */
+export interface UnstaffedGroupValues {
+  product: string;
+  group: GroupNaming;
+}
+
 export type ProductIssueFact =
   | { kind: "unassigned-gamers"; values: { count: number } }
-  | { kind: "group-without-gedu"; values: { group: string } }
+  /**
+   * A group with members and no educator, named by its product and, where it
+   * has a label, by that too — a product's only group, unnamed, is the
+   * product's.
+   */
+  | { kind: "group-without-gedu"; values: UnstaffedGroupValues }
   /**
    * People queueing while seats stand open. `offers` is how many of those
    * families are currently holding a live seat offer — always fewer than
@@ -112,7 +127,7 @@ export type ProductIssueFact =
    * populated case does, because it is the same sentence about the same group —
    * only the stakes, and therefore the rank and the tone, differ.
    */
-  | { kind: "empty-group-without-gedu"; values: { group: string } }
+  | { kind: "empty-group-without-gedu"; values: UnstaffedGroupValues }
   | { kind: "missing-gedu-fee" }
   | { kind: "missing-municipality-fee" }
   /**

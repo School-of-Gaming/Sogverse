@@ -63,9 +63,11 @@ export interface GroupsPanelActions {
   onDemote: (seatId: string) => void;
   onRemoveSeat: (seatId: string) => void;
   onRemoveWaitlistEntry: (waitlistEntryId: string) => void;
-  onRenameGroup: (groupId: string, name: string) => void;
+  /** A null name clears the group's name. */
+  onRenameGroup: (groupId: string, name: string | null) => void;
   onDeleteGroup: (groupId: string) => void;
-  onCreateGroup: (name: string) => void;
+  /** Add a group, unnamed: what it is called until named is the label's. */
+  onCreateGroup: () => void;
   onRemoveGedu: (groupId: string, geduId: string) => void;
   /**
    * Change one Gedu's pay class on one group — the pill's role select.
@@ -350,14 +352,6 @@ export function GroupsPanelView({
     }
   };
 
-  const handleAddGroup = () => {
-    // Default name: "Group A", "Group B", … indexed by the current group count
-    // (which includes any optimistic cards already on screen).
-    const liveCount = snapshot?.groups.length ?? 0;
-    const letter = String.fromCharCode(65 + liveCount);
-    actions.onCreateGroup(t("group.defaultName", { letter }));
-  };
-
   const groups = snapshot?.groups ?? [];
   const unassigned = snapshot?.unassigned ?? [];
   const waitlist = snapshot?.waitlist ?? [];
@@ -446,7 +440,7 @@ export function GroupsPanelView({
           <Button
             variant="outline"
             size="sm"
-            onClick={handleAddGroup}
+            onClick={() => actions.onCreateGroup()}
             disabled={pending.creating}
           >
             <Plus className="mr-1 h-4 w-4" />
@@ -564,7 +558,7 @@ export function GroupsPanelView({
               variant="outline"
               size="sm"
               className="mt-4"
-              onClick={handleAddGroup}
+              onClick={() => actions.onCreateGroup()}
               disabled={pending.creating}
             >
               <Plus className="mr-1 h-4 w-4" />

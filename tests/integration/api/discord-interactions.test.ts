@@ -550,7 +550,12 @@ describe("POST /api/discord/interactions — /sub", () => {
       productId: groupId,
       productName: "Minecraft Club",
       productType: "consumer_club",
-      groupName: "A",
+      // Group A is named "A"; group B was never named, and is its product's
+      // second group.
+      groupNaming:
+        groupId === GROUP_B
+          ? { name: null, fallbackOrdinal: 2 }
+          : { name: "A", fallbackOrdinal: null },
       deliveryMode: "in_person",
       siteName: "Kallio School",
     };
@@ -791,6 +796,13 @@ describe("POST /api/discord/interactions — /sub", () => {
     const [select] = walk(patched.components).filter((component) => component.type === 3);
     expect(select.options).toMatchObject(SESSIONS.map((entry) => ({ value: entry.key })));
     expect(select.options).toHaveLength(SESSIONS.length);
+    // A named group by its name; an unnamed one by its letter, in Finnish.
+    expect(select.options).toMatchObject([
+      { description: "Minecraft Club — A · Kallio School" },
+      { description: "Minecraft Club — Ryhmä B · Kallio School" },
+      {},
+      {},
+    ]);
   });
 
   it("heads every step with the favicon from this environment's own site", async () => {

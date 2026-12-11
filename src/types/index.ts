@@ -897,7 +897,9 @@ export interface GeduAssignedProductGroupGedu {
 
 export interface GeduAssignedProductGroup {
   id: string;
-  name: string;
+  /** Null when the group was never named — its label is `groupLabel()`'s. */
+  name: string | null;
+  fallback_ordinal: number | null;
   created_at: string;
   is_my_group: boolean;
   participant_count: number;

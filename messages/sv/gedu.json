@@ -111,7 +111,6 @@
     "participantsLabel": "Deltagare",
     "participantCount": "{count, plural, one {# deltagare} other {# deltagare}}",
     "emptyRoster": "Ingen är anmäld i denna grupp än.",
-    "untitledGroup": "Namnlös grupp",
     "noAssignedGroup": "Du har ingen tilldelad grupp i denna session.",
     "notAssignedTitle": "Inte din session",
     "notAssignedBody": "Du är inte tilldelad någon grupp i denna session, så dess detaljer är inte tillgängliga.",

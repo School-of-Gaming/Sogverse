@@ -74,6 +74,7 @@ const SNAPSHOT: ProductGroupsSnapshot = {
     {
       id: IDS.group,
       name: "Ryhmä A",
+      fallback_ordinal: null,
       created_at: "2026-01-01T00:00:00Z",
       gedus: [
         {

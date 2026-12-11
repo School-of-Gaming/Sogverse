@@ -196,6 +196,7 @@ describe("dragSubjectsFrom", () => {
       {
         id: "group-1",
         name: "Group A",
+        fallback_ordinal: null,
         created_at: "2026-01-01T00:00:00Z",
         gedus: [],
         trainees: [],
@@ -379,6 +380,7 @@ describe("robloxIdsFrom", () => {
       {
         id: "group-1",
         name: "Group A",
+        fallback_ordinal: null,
         created_at: "2026-01-01T00:00:00Z",
         gedus: [],
         trainees: [],
@@ -563,6 +565,7 @@ function snapshotOf(
     groups: grouped.map((count, i) => ({
       id: `group-${i}`,
       name: `Group ${i}`,
+      fallback_ordinal: null,
       created_at: "2026-01-01T00:00:00Z",
       gedus: [],
       trainees: [],

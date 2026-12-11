@@ -134,6 +134,28 @@ describe("POST /api/admin/products/[id]/groups/apply", () => {
     });
   });
 
+  it("passes a null name through, adding an unnamed group and clearing a name", async () => {
+    mockAuthenticatedAdmin();
+    mockRpc.mockResolvedValue({ data: { tempMap: {} }, error: null });
+
+    const response = await POST(
+      createRequest({
+        ...emptyBatch,
+        addedGroups: [{ tempId: "t1", name: null, gedus: [] }],
+        renamedGroups: [{ groupId: "G1", name: null }],
+      }),
+      { params },
+    );
+    expect(response.status).toBe(200);
+    expect(mockRpc).toHaveBeenCalledWith(
+      "apply_group_changes",
+      expect.objectContaining({
+        p_added_groups: [{ tempId: "t1", name: null, gedus: [] }],
+        p_renamed_groups: [{ groupId: "G1", name: null }],
+      }),
+    );
+  });
+
   it("returns the tempMap from the RPC unchanged", async () => {
     mockAuthenticatedAdmin();
     const tempMap = { t1: "real-uuid-1", t2: "real-uuid-2" };

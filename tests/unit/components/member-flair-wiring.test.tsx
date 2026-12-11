@@ -291,6 +291,7 @@ function assignedProduct(productType: ProductType): GeduAssignedProduct {
       {
         id: IDS.group,
         name: "Monday A",
+        fallback_ordinal: null,
         created_at: "2025-09-01T00:00:00.000Z",
         is_my_group: true,
         participant_count: 0,
@@ -332,6 +333,7 @@ function groupFeed(productType: ProductType): GeduGroupFeed {
     group: {
       id: IDS.group,
       name: "Monday A",
+      fallback_ordinal: null,
       public_note: null,
       gedu_note: null,
     },

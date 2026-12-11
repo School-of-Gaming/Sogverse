@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { Constants } from "@/types";
+import type { GroupNaming } from "@/lib/group-label";
 import { plannedSessionRow } from "@/lib/planned-sessions";
 
 /**
@@ -34,6 +35,14 @@ export const holidayBreakInput = z
 
 export type HolidayBreakInput = z.infer<typeof holidayBreakInput>;
 
+/** The group's naming pair, for its label — `src/lib/group-label.ts`. */
+function groupNaming(row: {
+  group_name: string | null;
+  group_fallback_ordinal: number | null;
+}): GroupNaming {
+  return { name: row.group_name, fallbackOrdinal: row.group_fallback_ordinal };
+}
+
 /**
  * A stored record on a date whose holiday standing flips: `hidden` when the
  * date becomes a holiday, `shown` again when it stops being one.
@@ -41,14 +50,15 @@ export type HolidayBreakInput = z.infer<typeof holidayBreakInput>;
 const affectedRecord = z
   .object({
     group_id: z.string(),
-    group_name: z.string(),
+    group_name: z.string().nullable(),
+    group_fallback_ordinal: z.number().int().positive().nullable(),
     session_date: isoDate,
     effect: z.enum(["hidden", "shown"]),
   })
   .strict()
   .transform((row) => ({
     groupId: row.group_id,
-    groupName: row.group_name,
+    group: groupNaming(row),
     date: row.session_date,
     effect: row.effect,
   }));
@@ -62,7 +72,8 @@ const affectedRequest = z
   .object({
     request_id: z.string(),
     group_id: z.string(),
-    group_name: z.string(),
+    group_name: z.string().nullable(),
+    group_fallback_ordinal: z.number().int().positive().nullable(),
     session_date: isoDate,
     status: z.enum(Constants.public.Enums.substitution_request_status),
     effect: z.enum(["no_session", "reopened"]),
@@ -71,7 +82,7 @@ const affectedRequest = z
   .transform((row) => ({
     requestId: row.request_id,
     groupId: row.group_id,
-    groupName: row.group_name,
+    group: groupNaming(row),
     date: row.session_date,
     status: row.status,
     effect: row.effect,

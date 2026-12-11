@@ -257,15 +257,37 @@ function withSeatDemoted(
   return { ...rest, waitlist: [...rest.waitlist, entry] };
 }
 
+/**
+ * The groups with every `fallback_ordinal` predicted as the database's
+ * `fallback_ordinal` will compute it, for the two optimistic patches that can
+ * change one: an add, which can turn a product's lone unnamed group into one of
+ * several, and a rename, which can name or unname a group. Each card then
+ * reads its label off its own row the same way before and after the settle
+ * refetch.
+ *
+ * The snapshot's groups are in creation order — the database sends them so,
+ * and an optimistic add appends the newest last — so a group's place in the
+ * array is its place in that order.
+ */
+function withFallbackOrdinals(
+  groups: ProductGroupWithDetails[],
+): ProductGroupWithDetails[] {
+  const several = groups.length > 1;
+  return groups.map((g, index) => ({
+    ...g,
+    fallback_ordinal: g.name === null && several ? index + 1 : null,
+  }));
+}
+
 function withGroupRenamed(
   snapshot: ProductGroupsSnapshot,
   groupId: string,
-  name: string,
+  name: string | null,
 ): ProductGroupsSnapshot {
   return {
     ...snapshot,
-    groups: snapshot.groups.map((g) =>
-      g.id === groupId ? { ...g, name } : g,
+    groups: withFallbackOrdinals(
+      snapshot.groups.map((g) => (g.id === groupId ? { ...g, name } : g)),
     ),
   };
 }
@@ -320,7 +342,10 @@ function withGroupAdded(
   snapshot: ProductGroupsSnapshot,
   group: ProductGroupWithDetails,
 ): ProductGroupsSnapshot {
-  return { ...snapshot, groups: [...snapshot.groups, group] };
+  return {
+    ...snapshot,
+    groups: withFallbackOrdinals([...snapshot.groups, group]),
+  };
 }
 
 // ─── Mutation hooks ──────────────────────────────────────────────────────────
@@ -361,7 +386,8 @@ export function useMoveSeat(productId: string) {
 
 interface RenameVars {
   groupId: string;
-  name: string;
+  /** Null clears the group's name. */
+  name: string | null;
 }
 
 export function useRenameGroup(productId: string) {
@@ -390,10 +416,6 @@ export function useRenameGroup(productId: string) {
   });
 }
 
-interface CreateVars {
-  name: string;
-}
-
 export function useCreateGroup(productId: string) {
   const queryClient = useQueryClient();
   const service = new GroupsService(getClient());
@@ -401,16 +423,19 @@ export function useCreateGroup(productId: string) {
 
   return useMutation({
     mutationKey: [...groupMutationBase(productId), "create"],
-    mutationFn: ({ name }: CreateVars) => service.createGroup(productId, name),
-    onMutate: async ({ name }) => {
+    mutationFn: () => service.createGroup(productId),
+    onMutate: async () => {
       await queryClient.cancelQueries({ queryKey: key });
       const previous = queryClient.getQueryData<ProductGroupsSnapshot>(key);
       if (previous) {
         // The temp id is throwaway — the settle refetch replaces this card with
-        // the persisted row (real id, server-assigned created_at).
+        // the persisted row (real id, server-assigned created_at). A new group
+        // is unnamed, and last in creation order; its fallback ordinal is set
+        // with every other group's as it is added.
         const optimistic: ProductGroupWithDetails = {
           id: `temp-${crypto.randomUUID()}`,
-          name,
+          name: null,
+          fallback_ordinal: null,
           created_at: new Date().toISOString(),
           gedus: [],
           trainees: [],

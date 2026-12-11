@@ -171,6 +171,32 @@ describe("apply_group_changes", () => {
         "Group C",
       ]);
     });
+
+    it("letters unnamed groups added in one call in the order they were listed", async () => {
+      // The fallback letters follow (created_at, id). Stamped with the
+      // transaction's now(), every group of one call would tie and fall to
+      // its random id, so this lists enough of them that a random order would
+      // almost never match by chance.
+      const tempIds = ["t1", "t2", "t3", "t4", "t5", "t6"];
+      const { data, error } = await adminAuth.rpc("apply_group_changes", {
+        p_product_id: PRODUCT_BASIC,
+        p_added_groups: tempIds.map((tempId) => ({ tempId, name: null, gedus: [] })),
+      });
+      expect(error).toBeNull();
+      const map = getStringRecord(data, "tempMap");
+
+      const { data: rows, error: readError } = await admin
+        .from("product_groups")
+        .select("id, name, fallback_ordinal")
+        .eq("product_id", PRODUCT_BASIC);
+      expect(readError).toBeNull();
+      const ordinalById = new Map(
+        (rows ?? []).map((row) => [row.id, row.fallback_ordinal]),
+      );
+      expect(tempIds.map((tempId) => ordinalById.get(map[tempId]))).toEqual([
+        1, 2, 3, 4, 5, 6,
+      ]);
+    });
   });
 
   // ---------------------------------------------------------------------------

@@ -14,6 +14,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/cn";
+import { groupLabel } from "@/lib/group-label";
 import {
   PRODUCT_ISSUE_KINDS,
   type ProductAttention,
@@ -190,12 +191,21 @@ function ProductCard({ product }: { product: ProductAttention }) {
  */
 function useIssueText(issue: ProductIssue): string {
   const t = useTranslations("admin.dashboard.attention.issues");
+  const c = useTranslations("common");
+  const formatFallback = (letter: string) =>
+    c("groupFallbackName", { letter });
 
   switch (issue.kind) {
     case "unassigned-gamers":
       return t("unassignedGamers", { count: issue.values.count });
-    case "group-without-gedu":
-      return t("groupWithoutGedu", { group: issue.values.group });
+    case "group-without-gedu": {
+      // A product's only group, unnamed, is the product's: the line names the
+      // product alone.
+      const group = groupLabel(issue.values.group, formatFallback);
+      return group === null
+        ? t("onlyGroupWithoutGedu", { product: issue.values.product })
+        : t("groupWithoutGedu", { product: issue.values.product, group });
+    }
     case "waitlist-open-seats":
       // Two sentences rather than one with a zero-arm, because "· 0 awaiting an
       // answer" is a clause about nothing, and every locale would have to spell
@@ -211,8 +221,12 @@ function useIssueText(issue: ProductIssue): string {
             waiting: issue.values.waiting,
             open: issue.values.open,
           });
-    case "empty-group-without-gedu":
-      return t("emptyGroupWithoutGedu", { group: issue.values.group });
+    case "empty-group-without-gedu": {
+      const group = groupLabel(issue.values.group, formatFallback);
+      return group === null
+        ? t("emptyOnlyGroupWithoutGedu", { product: issue.values.product })
+        : t("emptyGroupWithoutGedu", { product: issue.values.product, group });
+    }
     case "missing-gedu-fee":
       return t("missingGeduFee");
     case "missing-municipality-fee":

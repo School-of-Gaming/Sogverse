@@ -50,6 +50,7 @@ import type {
   ProductType,
 } from "@/types";
 import { ROUTES } from "@/lib/constants/routes";
+import { groupLabel } from "@/lib/group-label";
 import type {
   MissingRequirement,
   SessionRequirements,
@@ -168,6 +169,7 @@ export function GroupsPanel({
   opensTime,
 }: GroupsPanelProps) {
   const t = useTranslations("admin.products.groupsPanel");
+  const c = useTranslations("common");
   const timeZone = useTimezone();
   const { data: snapshot, isLoading } = useProductGroups(productId);
   const pending = useGroupPending(productId);
@@ -279,7 +281,7 @@ export function GroupsPanel({
       removeWaitlistEntry.mutate({ waitlistEntryId }),
     onRenameGroup: (groupId, name) => rename.mutate({ groupId, name }),
     onDeleteGroup: (groupId) => deleteGroup.mutate({ groupId }),
-    onCreateGroup: (name) => createGroup.mutate({ name }),
+    onCreateGroup: () => createGroup.mutate(),
     onRemoveGedu: (groupId, geduId) => removeGedu.mutate({ groupId, geduId }),
     // A role change IS an add: the assignment writer upserts on (group, gedu)
     // and updates the role, so the pill's select posts through the same
@@ -331,6 +333,19 @@ export function GroupsPanel({
   const groupBeingStaffed = snapshot?.groups.find(
     (g) => g.id === pickerForGroupId,
   );
+  // The picker's title names the group it fills, or — on a product's only
+  // group, unnamed — just says what it adds, since there is no other group
+  // it could mean.
+  const staffedGroupLabel =
+    groupBeingStaffed === undefined
+      ? null
+      : groupLabel(
+          {
+            name: groupBeingStaffed.name,
+            fallbackOrdinal: groupBeingStaffed.fallback_ordinal,
+          },
+          (letter) => c("groupFallbackName", { letter }),
+        );
 
   return (
     <GroupsPanelView
@@ -378,12 +393,12 @@ export function GroupsPanel({
             }}
             title={
               pickerSeat === "trainee"
-                ? t("picker.addTraineeTitle", {
-                    name: groupBeingStaffed?.name ?? "",
-                  })
-                : t("picker.addTitle", {
-                    name: groupBeingStaffed?.name ?? "",
-                  })
+                ? staffedGroupLabel === null
+                  ? t("trainee.add")
+                  : t("picker.addTraineeTitle", { name: staffedGroupLabel })
+                : staffedGroupLabel === null
+                  ? t("group.addGedu")
+                  : t("picker.addTitle", { name: staffedGroupLabel })
             }
             description={
               pickerSeat === "trainee"

@@ -101,6 +101,7 @@ export function notificationSnapshot(
     status: "open",
     group_id: SNAPSHOT_IDS.group,
     group_name: "A",
+    group_fallback_ordinal: null,
     session_date: "2026-10-14",
     // The Wednesday session the plan has on that date, 16:00–17:30 Helsinki.
     starts_at: "2026-10-14T16:00:00+03:00",

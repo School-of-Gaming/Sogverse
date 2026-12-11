@@ -14,6 +14,7 @@ import {
   type FamilyProductPageAudience,
 } from "@/components/family/product-page/FamilyProductPageBody";
 import type { FamilyCreation } from "@/components/family/product-page/types";
+import type { GroupNaming } from "@/lib/group-label";
 import { NowProvider } from "@/providers/now-provider";
 import { TimezoneProvider } from "@/providers/timezone-provider";
 
@@ -373,6 +374,7 @@ const CREATIONS: readonly FamilyCreation[] = [
 function renderPage(
   audience: FamilyProductPageAudience,
   creations: readonly FamilyCreation[],
+  group: GroupNaming = { name: "Builders A", fallbackOrdinal: null },
 ) {
   return render(
     <NextIntlClientProvider locale="en" messages={messages}>
@@ -394,7 +396,7 @@ function renderPage(
             deliveryMode="in_person"
             voiceRoom={{ mode: "sogverse" }}
             participant={AINO}
-            groupName="Builders A"
+            group={group}
             gedus={[]}
             groupPublicNote={null}
             creations={creations}
@@ -437,6 +439,34 @@ describe("on the family product page", () => {
       expect(queryByText(HEADING_MANY)).toBeNull();
     });
   }
+
+  describe("the group line under the child", () => {
+    it("names a named group", () => {
+      const { queryByText } = renderPage("customer", []);
+      expect(queryByText("Builders A")).not.toBeNull();
+    });
+
+    it("letters an unnamed group among several", () => {
+      const { queryByText } = renderPage("gamer", [], {
+        name: null,
+        fallbackOrdinal: 2,
+      });
+      expect(queryByText("Group B")).not.toBeNull();
+    });
+
+    it("draws no line for a product's only, unnamed group", () => {
+      const { container } = renderPage("customer", [], {
+        name: null,
+        fallbackOrdinal: null,
+      });
+      const header = container.querySelector("header");
+      expect(header).not.toBeNull();
+      // The attribution and the schedule, and nothing between them.
+      const paragraphs = Array.from(header?.querySelectorAll(":scope > p") ?? []);
+      expect(paragraphs).toHaveLength(1);
+      expect(header?.textContent).not.toMatch(/Group/);
+    });
+  });
 
   it("sits between the standing context and the term's history", () => {
     const { container } = renderPage("customer", CREATIONS);

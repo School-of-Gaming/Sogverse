@@ -220,7 +220,10 @@ export function FamilyProductPage({
         deliveryMode={feed.product.delivery_mode}
         voiceRoom={voiceRoom}
         participant={participant}
-        groupName={feed.group.name}
+        group={{
+          name: feed.group.name,
+          fallbackOrdinal: feed.group.fallback_ordinal,
+        }}
         // Handed over on both audiences: the body is what decides that a child
         // never meets a billing notice, and withholding the props here would
         // move that decision somewhere a future caller could get it wrong.

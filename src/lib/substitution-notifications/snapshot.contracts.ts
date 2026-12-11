@@ -44,7 +44,9 @@ export type SnapshotRequester = z.infer<typeof snapshotRequester>;
 const snapshotRequestBase = z.object({
   id: z.string(),
   group_id: z.string(),
-  group_name: z.string(),
+  /** NULL when the group was never named — `src/lib/group-label.ts`. */
+  group_name: z.string().nullable(),
+  group_fallback_ordinal: z.number().nullable(),
   /** Product-local calendar date, `YYYY-MM-DD`. */
   session_date: z.string(),
   ...sessionWindowFields,

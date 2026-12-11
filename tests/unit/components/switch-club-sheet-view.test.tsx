@@ -157,13 +157,14 @@ type ConfirmProps = ComponentProps<typeof SwitchClubConfirmStage>;
 const GROUPS = [
   {
     id: "0e7d5a3b-9c21-4f68-b0a4-7e3c1d2f5b96",
-    name: "Group A",
+    naming: { name: "Group A", fallbackOrdinal: null },
     gedus: "Mikko",
     memberCount: 4,
   },
   {
     id: "6b2f9e1c-3a7d-4e50-8d6c-9f1a2b3c4d5e",
-    name: "Group B",
+    // Unnamed, the second of the target's groups: labelled by its letter.
+    naming: { name: null, fallbackOrdinal: 2 },
     gedus: "",
     memberCount: 0,
   },
@@ -254,8 +255,32 @@ describe("SwitchClubConfirmStage", () => {
       `Group AMikko · ${SWITCH}.group.members ${JSON.stringify({ count: 4 })}`,
     );
 
+    // An unnamed group among several reads as its letter.
+    expect(radios[2].closest("label")!.textContent).toBe(
+      `common.groupFallbackName ${JSON.stringify({ letter: "B" })}${SWITCH}.group.members ${JSON.stringify({ count: 0 })}`,
+    );
+
     fireEvent.click(radios[2]);
     expect(props.onGroupChange).toHaveBeenCalledWith(GROUPS[1].id);
+  });
+
+  it("puts the facts on the name's line of a target's only group, unnamed", () => {
+    renderConfirm({
+      groups: [
+        {
+          id: GROUPS[0].id,
+          naming: { name: null, fallbackOrdinal: null },
+          gedus: "Mikko",
+          memberCount: 4,
+        },
+      ],
+    });
+
+    const option = screen.getAllByRole("radio")[1].closest("label")!;
+    expect(option.textContent).toBe(
+      `Mikko · ${SWITCH}.group.members ${JSON.stringify({ count: 4 })}`,
+    );
+    expect(option.textContent).not.toContain("groupFallbackName");
   });
 
   it("shows the check's refusals in place of the money", () => {

@@ -359,8 +359,8 @@ function AnswerCell({
 /**
  * The gamer, where they answered and the date; then, quietly, the Gedus —
  * each a way into its own page. Where they answered is named and linked by
- * `feedbackGroupTarget`: the product alone, or "Product · Group" where the
- * product ran more than one.
+ * `feedbackGroupTarget`: "Product · Group" by the group's label, or the
+ * product alone where the group has none.
  */
 function ResponseFacts({
   response,

@@ -286,6 +286,7 @@ const snapshot: ProductGroupsSnapshot = {
     {
       id: IDS.group,
       name: "Group A",
+      fallback_ordinal: null,
       created_at: "2026-01-01T00:00:00Z",
       gedus: [],
       trainees: [],
@@ -900,5 +901,62 @@ describe("GroupsPanel — a missing requirement is confirmed, never refused", ()
     expect(
       screen.queryByText("admin.products.groupsPanel.requirementGaps.title"),
     ).toBeNull();
+  });
+});
+
+describe("GroupsPanel — groups are added unnamed and named by their label", () => {
+  const OTHER_GROUP = "5d0c8a71-2e9b-4f36-a1d4-7b3e9c6f2a58";
+
+  /** The snapshot's group with the naming a case is about, and any siblings. */
+  function withNaming(
+    name: string | null,
+    fallbackOrdinal: number | null,
+    siblings = 0,
+  ): ProductGroupsSnapshot {
+    const [group] = snapshot.groups;
+    return {
+      ...snapshot,
+      groups: [
+        { ...group, name, fallback_ordinal: fallbackOrdinal },
+        ...Array.from({ length: siblings }, () => ({
+          ...group,
+          id: OTHER_GROUP,
+          name: "Ryhmä B",
+          fallback_ordinal: null,
+          members: [],
+        })),
+      ],
+    };
+  }
+
+  it("adds a group with no name of its own", () => {
+    renderPanel("consumer_club", "paid");
+    fireEvent.click(
+      screen.getByRole("button", { name: "admin.products.groupsPanel.addGroup" }),
+    );
+    // No name is minted: what the group is called is its label's.
+    expect(mutations.other).toHaveBeenCalledTimes(1);
+    expect(mutations.other).toHaveBeenCalledWith();
+  });
+
+  it("titles the gedu picker with a named group's name", () => {
+    snapshotOverride = withNaming("Ryhmä A", null, 1);
+    renderPanel("consumer_club", "paid");
+    act(() => groupColumn.props?.onAddGedu(IDS.group));
+    expect(geduPicker.props?.title).toBe("admin.products.groupsPanel.picker.addTitle");
+  });
+
+  it("titles the gedu picker with an unnamed group's letter among several", () => {
+    snapshotOverride = withNaming(null, 1, 1);
+    renderPanel("consumer_club", "paid");
+    act(() => groupColumn.props?.onAddGedu(IDS.group));
+    expect(geduPicker.props?.title).toBe("admin.products.groupsPanel.picker.addTitle");
+  });
+
+  it("titles the gedu picker with no group name on a product's only group, unnamed", () => {
+    snapshotOverride = withNaming(null, null);
+    renderPanel("consumer_club", "paid");
+    act(() => groupColumn.props?.onAddGedu(IDS.group));
+    expect(geduPicker.props?.title).toBe("admin.products.groupsPanel.group.addGedu");
   });
 });

@@ -111,7 +111,6 @@
     "participantsLabel": "Osallistujat",
     "participantCount": "{count, plural, one {# osallistuja} other {# osallistujaa}}",
     "emptyRoster": "Ryhmässä ei ole vielä osallistujia.",
-    "untitledGroup": "Nimetön ryhmä",
     "noAssignedGroup": "Sinulle ei ole määritetty ryhmää tässä sessiossa.",
     "notAssignedTitle": "Ei sinun session",
     "notAssignedBody": "Sinua ei ole määritetty mihinkään tämän session ryhmistä, joten sen tietoja ei näytetä.",

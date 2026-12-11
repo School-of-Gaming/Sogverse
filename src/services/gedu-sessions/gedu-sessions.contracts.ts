@@ -355,7 +355,8 @@ export const geduGroupFeed = z.object({
   }),
   group: z.object({
     id: z.string(),
-    name: z.string(),
+    name: z.string().nullable(),
+    fallback_ordinal: z.number().nullable(),
     public_note: z.string().nullable(),
     gedu_note: z.string().nullable(),
   }),
@@ -529,7 +530,8 @@ export const traineeGroupFeed = z.object({
   product: geduGroupFeed.shape.product,
   group: z.object({
     id: z.string(),
-    name: z.string(),
+    name: z.string().nullable(),
+    fallback_ordinal: z.number().nullable(),
     public_note: z.string().nullable(),
   }),
   site: z
@@ -592,7 +594,8 @@ export type TraineeGroupFeed = z.infer<typeof traineeGroupFeed>;
 export const geduAssignmentSummary = z.object({
   product_id: z.string(),
   group_id: z.string(),
-  group_name: z.string(),
+  group_name: z.string().nullable(),
+  group_fallback_ordinal: z.number().nullable(),
   /**
    * Which kind of seat this row is. An `assignment` row is one per
    * standing assignment; a `substitution` row is

@@ -2,6 +2,7 @@ import { describe, it, expect, afterEach } from "vitest";
 import { cleanup, render } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import enAdmin from "@/../messages/en/admin.json";
+import enCommon from "@/../messages/en/common.json";
 import {
   PRODUCT_ISSUE_KINDS,
   type ProductAttention,
@@ -12,7 +13,7 @@ import {
   ProductAttentionGrid,
 } from "@/components/admin/dashboard/product-attention-grid";
 
-const messages = { admin: enAdmin };
+const messages = { admin: enAdmin, common: enCommon };
 
 /**
  * **The ranking, which is the whole design of the attention queue and until now
@@ -147,7 +148,10 @@ describe("the attention grid's sort", () => {
         {
           id: "b",
           kind: "empty-group-without-gedu",
-          values: { group: "Tiistai C" },
+          values: {
+            product: "Minecraft-klubi Espoo",
+            group: { name: null, fallbackOrdinal: 3 },
+          },
         },
         { id: "c", kind: "unassigned-gamers", values: { count: 1 } },
         { id: "d", kind: "missing-gedu-fee" },
@@ -159,7 +163,10 @@ describe("the attention grid's sort", () => {
         {
           id: "f",
           kind: "group-without-gedu",
-          values: { group: "Tiistai A" },
+          values: {
+            product: "Minecraft-klubi Espoo",
+            group: { name: "Tiistai A", fallbackOrdinal: null },
+          },
         },
         { id: "g", kind: "missing-invoice-customer" },
       ]),
@@ -167,12 +174,35 @@ describe("the attention grid's sort", () => {
 
     expect(issueLines(cards(container)[0])).toEqual([
       "1 unassigned gamer",
-      "Group Tiistai A has no Gedu",
+      "Minecraft-klubi Espoo · Tiistai A has no Gedu",
       "3 waitlisted · 2 seats open",
-      "Empty group Tiistai C has no Gedu",
+      "Minecraft-klubi Espoo · Group C is empty and has no Gedu",
       "Gedu fee not set",
       "Municipality fee not set",
       "Invoice customer not set",
+    ]);
+  });
+
+  it("names a product's only group, unnamed, by the product alone", () => {
+    const only = { name: null, fallbackOrdinal: null };
+    const container = renderGrid([
+      product("club", "Minecraft Club", [
+        {
+          id: "a",
+          kind: "group-without-gedu",
+          values: { product: "Minecraft Club", group: only },
+        },
+        {
+          id: "b",
+          kind: "empty-group-without-gedu",
+          values: { product: "Minecraft Club", group: only },
+        },
+      ]),
+    ]);
+
+    expect(issueLines(cards(container)[0])).toEqual([
+      "Minecraft Club has no Gedu",
+      "Minecraft Club’s group is empty and has no Gedu",
     ]);
   });
 
@@ -182,7 +212,10 @@ describe("the attention grid's sort", () => {
         {
           id: "a",
           kind: "empty-group-without-gedu",
-          values: { group: "Ryhmä" },
+          values: {
+            product: "Espoo",
+            group: { name: null, fallbackOrdinal: null },
+          },
         },
       ]),
       product("p-fee", "Vantaa", [{ id: "b", kind: "missing-municipality-fee" }]),
@@ -190,7 +223,14 @@ describe("the attention grid's sort", () => {
         { id: "c", kind: "unassigned-gamers", values: { count: 2 } },
       ]),
       product("p-group", "Turku", [
-        { id: "d", kind: "group-without-gedu", values: { group: "Kerho 1" } },
+        {
+          id: "d",
+          kind: "group-without-gedu",
+          values: {
+            product: "Turku",
+            group: { name: "Kerho 1", fallbackOrdinal: null },
+          },
+        },
       ]),
       // The bottom of the ranking: a club whose only gap is the buyer its
       // invoice would be addressed to.

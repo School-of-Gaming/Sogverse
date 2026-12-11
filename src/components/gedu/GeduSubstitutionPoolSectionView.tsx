@@ -22,6 +22,7 @@ import {
 } from "@/lib/gedu-substitution-pool";
 import { useNow, useTimezone } from "@/providers";
 import { formatCurrencyFromCents } from "@/lib/money";
+import { groupLabel } from "@/lib/group-label";
 
 export interface GeduSubstitutionPoolSectionViewProps {
   /**
@@ -242,8 +243,12 @@ function SubstitutionPoolCard({
 }) {
   const t = useTranslations("gedu.substitution");
   const p = useTranslations("productType");
+  const c = useTranslations("common");
   const locale = useLocale();
   const now = useNow();
+  const group = groupLabel(row.group, (letter) =>
+    c("groupFallbackName", { letter }),
+  );
 
   return (
     <Card className="h-full">
@@ -255,7 +260,9 @@ function SubstitutionPoolCard({
           <p className="text-base font-semibold leading-tight">
             {row.session.productName}
           </p>
-          <p className="text-sm text-muted-foreground">{row.groupName}</p>
+          {group !== null && (
+            <p className="text-sm text-muted-foreground">{group}</p>
+          )}
         </div>
 
         {/* The facts a volunteer weighs: when, how soon, where, the topic and

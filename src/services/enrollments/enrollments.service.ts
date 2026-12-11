@@ -42,6 +42,7 @@ import {
   type SeatOfferSweepResponse,
 } from "./seat-offer.contracts";
 import type { PlannedSession } from "@/lib/planned-sessions";
+import type { GroupNaming } from "@/lib/group-label";
 import {
   mapScheduleSlots,
   requireScheduleSlots,
@@ -388,9 +389,11 @@ export interface AdminGamerPlace {
   /**
    * The group of the current seat's placement — its live one when `seated`,
    * the last one it had when `ended` — or `null` when it was never placed and
-   * always on a waitlist entry.
+   * always on a waitlist entry. A group is here whether or not it has a name:
+   * a seated place with `null` here is one waiting to be placed, never one in
+   * an unnamed group.
    */
-  groupName: string | null;
+  group: GroupNaming | null;
   /**
    * The instant the place is ordered by, newest first within a gamer: the
    * current seat's start, or the moment the entry joined the line.
@@ -597,7 +600,13 @@ export class EnrollmentsService {
             participantId: enrollment.participant_id,
             state: seatAnswer(seat.is_held) ? "seated" : "ended",
             product: enrollment.product,
-            groupName: placement?.group.name ?? null,
+            group:
+              placement === null
+                ? null
+                : {
+                    name: placement.group.name,
+                    fallbackOrdinal: placement.group.fallback_ordinal,
+                  },
             since: seat.started_at,
           },
         ];
@@ -608,7 +617,7 @@ export class EnrollmentsService {
           participantId: entry.participant_id,
           state: "waitlisted",
           product: entry.product,
-          groupName: null,
+          group: null,
           since: entry.waitlisted_at,
         }),
       ),
@@ -1219,7 +1228,7 @@ function buildGamerEnrollmentsQuery(
           started_at, ended_at, is_held,
           seat_placements!seat_placements_seat_fkey(
             started_at, ended_at,
-            group:product_groups!seat_placements_group_fkey!inner(name)
+            group:product_groups!seat_placements_group_fkey!inner(name, fallback_ordinal)
           )
         )
       `,

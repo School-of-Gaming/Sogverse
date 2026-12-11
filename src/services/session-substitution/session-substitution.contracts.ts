@@ -219,7 +219,9 @@ export const sessionWindowFields = {
  * requester is always disclosed to themselves, and the offer count travels.
  */
 export const liveSubstitutionRequest = substitutionRequestDocument.extend({
-  group_name: z.string(),
+  /** NULL when the group was never named — `src/lib/group-label.ts`. */
+  group_name: z.string().nullable(),
+  group_fallback_ordinal: z.number().nullable(),
   product: sessionProductDocument,
   ...sessionWindowFields,
   /**
@@ -252,7 +254,9 @@ export const liveSubstitutionRequests = z.array(liveSubstitutionRequest);
 export const openSubstitutionRequest = z.object({
   request_id: z.string(),
   group_id: z.string(),
-  group_name: z.string(),
+  /** NULL when the group was never named — `src/lib/group-label.ts`. */
+  group_name: z.string().nullable(),
+  group_fallback_ordinal: z.number().nullable(),
   session_date: z.string(),
   ...sessionWindowFields,
   role: geduAssignmentRole,
@@ -333,7 +337,9 @@ export type AdminSubstitutionDecline = z.infer<typeof adminSubstitutionDecline>;
 const adminSubstitutionRequestBase = z.object({
   id: z.string(),
   group_id: z.string(),
-  group_name: z.string(),
+  /** NULL when the group was never named — `src/lib/group-label.ts`. */
+  group_name: z.string().nullable(),
+  group_fallback_ordinal: z.number().nullable(),
   /** Product-local calendar date, `YYYY-MM-DD`. */
   session_date: z.string(),
   ...sessionWindowFields,

@@ -81,6 +81,7 @@ function group(
 ): GeduInvoicingGroup {
   return {
     name: `Group ${overrides.id}`,
+    fallback_ordinal: null,
     sessions: [],
     cancelled_sessions: [],
     session_starts: SEPTEMBER_STARTS,
@@ -260,6 +261,36 @@ describe("buildGeduInvoicing", () => {
       expect(aino.clubs).toHaveLength(1);
       expect(aino.clubs[0].paidCount).toBe(2);
       expect(aino.clubs[0].totalCents).toBe(12_000);
+    });
+
+    it("orders a date's groups as their labels read, unnamed by letter first", () => {
+      const view = build({
+        gedus: [
+          gedu({
+            id: AINO,
+            assignments: [
+              { group_id: "g1", role: "primary" },
+              { group_id: "g2", role: "primary" },
+              { group_id: "g3", role: "primary" },
+            ],
+          }),
+        ],
+        groups: [
+          group({ id: "g1", product_id: "p1", name: "Builders", sessions: ["2026-09-09"] }),
+          group({ id: "g2", product_id: "p1", name: null, fallback_ordinal: 3, sessions: ["2026-09-09"] }),
+          group({ id: "g3", product_id: "p1", name: null, fallback_ordinal: 2, sessions: ["2026-09-09"] }),
+        ],
+        products: [product({ id: "p1" })],
+      });
+
+      const lines = geduOf(view, AINO).clubs[0].lines.filter(
+        (line) => line.date === "2026-09-09",
+      );
+      expect(lines.map((line) => line.groupNaming)).toEqual([
+        { name: null, fallbackOrdinal: 2 },
+        { name: null, fallbackOrdinal: 3 },
+        { name: "Builders", fallbackOrdinal: null },
+      ]);
     });
   });
 

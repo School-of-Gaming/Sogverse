@@ -9,6 +9,11 @@ import {
 } from "@/lib/planned-sessions";
 import { sessionEntryId } from "@/lib/session-occurrence";
 import type { GeduAssignmentRow } from "@/lib/gedu-assignment-rollup";
+import {
+  groupLabel,
+  type GroupFallbackFormatter,
+  type GroupNaming,
+} from "@/lib/group-label";
 import { gamersAttendSite } from "@/lib/products/delivery-mode";
 import type { DeliveryMode, ProductType } from "@/types";
 
@@ -46,8 +51,8 @@ export interface GeduUpcomingSession {
   /** Translated, in the viewer's locale, exactly as a card resolves one. */
   productName: string;
   productType: ProductType;
-  /** The viewer's group on this product, or `null` while it is unknown. */
-  groupName: string | null;
+  /** The viewer's group's name and fallback ordinal, for `groupLabel()`. */
+  groupNaming: GroupNaming;
   deliveryMode: DeliveryMode;
   /** The building, on an in-person or hybrid product; `null` on an online one. */
   siteName: string | null;
@@ -133,7 +138,7 @@ export function buildGeduUpcomingSessions({
         productName:
           resolveRequiredTranslation(row.product.translations, locale).name,
         productType: row.product.productType,
-        groupName: row.groupName,
+        groupNaming: row.groupNaming,
         deliveryMode: row.product.deliveryMode,
         // Never carried by an online product, whatever the row says: an online
         // municipality club's location is the municipality, not a building.
@@ -145,6 +150,20 @@ export function buildGeduUpcomingSessions({
   }
 
   return [...bySession.values()].sort(bySoonest);
+}
+
+/**
+ * What the session is — "Minecraft Club — Monday B" — as the web picker and the
+ * Discord bot both name it: the product alone when its group shows no label.
+ */
+export function upcomingSessionWhat(
+  session: Pick<GeduUpcomingSession, "productName" | "groupNaming">,
+  formatGroupFallback: GroupFallbackFormatter,
+): string {
+  const group = groupLabel(session.groupNaming, formatGroupFallback);
+  return group === null
+    ? session.productName
+    : `${session.productName} — ${group}`;
 }
 
 /**

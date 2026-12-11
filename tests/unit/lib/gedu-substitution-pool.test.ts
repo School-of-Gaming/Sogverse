@@ -33,7 +33,7 @@ function row(
   return {
     requestId,
     groupId: `group-${requestId}`,
-    groupName: `Group ${requestId}`,
+    group: { name: `Group ${requestId}`, fallbackOrdinal: null },
     session: {
       sessionDate,
       startsAt: startsAt === null ? null : new Date(startsAt),
@@ -135,6 +135,20 @@ describe("the substitution pool's order", () => {
     );
     expect(ids(shaped)).toEqual(["sooner", "later"]);
   });
+
+  it("carries the group's name and place as a pair, for the card to label", () => {
+    const [shaped] = buildSubstitutionPoolRows(
+      [
+        {
+          ...wireRequest("unnamed", "2026-03-17", 1),
+          group_name: null,
+          group_fallback_ordinal: 2,
+        },
+      ],
+      "en",
+    );
+    expect(shaped.group).toEqual({ name: null, fallbackOrdinal: 2 });
+  });
 });
 
 describe("which sessions the page marks urgent", () => {
@@ -200,6 +214,7 @@ function wireRequest(
     request_id: id,
     group_id: `group-${id}`,
     group_name: `Group ${id}`,
+    group_fallback_ordinal: null,
     session_date: sessionDate,
     ...wireSessionWindow(product, sessionDate),
     role: "primary",

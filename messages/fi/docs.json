@@ -136,7 +136,7 @@
           "dates": "Milloin tuote toteutetaan. Kuluttajakerholla ei välttämättä ole päättymispäivää; kaikilla muilla tuotteilla on.",
           "timezone": "IANA-aikavyöhyke, jonka mukaan tuotteen päivämäärät ja istunnot on aikataulutettu.",
           "ageRange": "Niiden lasten iät, jotka tuotteeseen hyväksytään, rajat mukaan lukien. <code>null</code> täsmälleen silloin, kun <code>audience.gamers</code> on <code>false</code>: tuotteella, johon osallistuu vain aikuisia, ei ole ikärajausta.",
-          "groups": "Ryhmät, joissa tuote toteutetaan. Istunnot ja läsnäolot kiinnittyvät ryhmään."
+          "groups": "Ryhmät, joissa tuote toteutetaan. Istunnot ja läsnäolot kiinnittyvät ryhmään. Ryhmän <code>name</code> on <code>null</code>, jos ryhmää ei ole koskaan nimetty."
         }
       },
       "families": {

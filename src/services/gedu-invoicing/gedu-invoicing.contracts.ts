@@ -126,7 +126,8 @@ export const geduInvoicingGedu = z.object({
 export const geduInvoicingGroup = z.object({
   id: z.string(),
   product_id: z.string(),
-  name: z.string(),
+  name: z.string().nullable(),
+  fallback_ordinal: z.number().nullable(),
   sessions: z.array(z.string()),
   cancelled_sessions: z.array(z.string()),
   session_starts: z.array(geduInvoicingSessionStart),

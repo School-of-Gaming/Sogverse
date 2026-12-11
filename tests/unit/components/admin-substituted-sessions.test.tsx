@@ -59,7 +59,7 @@ const GROUP_HREF = ROUTES.admin.productGroup(
 const SUBSTITUTED: SubstitutedSession = {
   id: "request-substituted",
   groupId: "group-c",
-  groupName: "Ryhmä C",
+  group: { name: "Ryhmä C", fallbackOrdinal: null },
   facts: sessionFacts({
     productName: "Fortnite-klubi Vantaa",
     sessionDate: "2026-08-18",

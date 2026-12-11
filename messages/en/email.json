@@ -179,6 +179,7 @@
     "title": "Session report",
     "intro": "Hi! Here’s {geduName}’s report from {gamerName}’s {productName} session.",
     "gamerIntro": "Hi {gamerName}! Here’s {geduName}’s report from your {productName} session.",
+    "staffIntroWithoutGroup": "Hi! Here’s {geduName}’s report from the {productName} session.",
     "groupLabel": "Group",
     "dateLabel": "Date",
     "timeLabel": "Time",
