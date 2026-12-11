@@ -1261,7 +1261,10 @@
       "added": "Tillagd",
       "alreadyAdded": "Redan tillagd",
       "addFailed": "Det gick inte att lägga till deltagaren.",
-      "waitingFor": "Väntar på {date}"
+      "waitingFor": "Väntar på {date}",
+      "bookOnto": "Boka {name} på…",
+      "waitlistFor": "Sätt {name} på väntelistan för…",
+      "lineSize": "{count, plural, =0 {Ingen väntar} other {# väntar}}"
     },
     "groupsPanel": {
       "title": "Grupper",
@@ -1576,14 +1579,11 @@
     "trialSessions": {
       "seatsPerSession": "{count} platser per tillfälle",
       "when": "{date} kl. {time}",
-      "booked": "{booked} av {capacity} bokade",
+      "seatsLeft": "{count, plural, one {# plats kvar} other {# platser kvar}}",
+      "full": "Fullt",
       "bookedUncapped": "{booked} bokade",
-      "bookedFull": "{booked} av {capacity} bokade, fullt",
-      "option": "{when} · {booked}",
       "cancelled": "Inställt",
       "none": "Inga kommande tillfällen",
-      "pickerLabel": "Tillfälle",
-      "pickerPlaceholder": "Välj ett tillfälle",
       "showLaterDates": "Visa senare datum",
       "offPlanUpcoming": "Ändringen skulle ta bort bokade provdatum: {dates}. Avboka de bokningarna först.",
       "offPlanAlreadyRun": "Dagens pass ({dates}) har redan hållits, så ändringen kan göras från och med i morgon.",

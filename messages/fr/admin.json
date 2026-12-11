@@ -1261,7 +1261,10 @@
       "added": "Ajouté",
       "alreadyAdded": "Déjà ajouté",
       "addFailed": "Échec de l’ajout du participant.",
-      "waitingFor": "En attente pour le {date}"
+      "waitingFor": "En attente pour le {date}",
+      "bookOnto": "Inscrire {name} à la séance du…",
+      "waitlistFor": "Mettre {name} en liste d’attente pour…",
+      "lineSize": "{count, plural, =0 {Personne en attente} other {# en attente}}"
     },
     "groupsPanel": {
       "title": "Groupes",
@@ -1576,14 +1579,11 @@
     "trialSessions": {
       "seatsPerSession": "{count} places par séance",
       "when": "{date} à {time}",
-      "booked": "Réservations : {booked}/{capacity}",
+      "seatsLeft": "{count, plural, one {# place restante} other {# places restantes}}",
+      "full": "Complète",
       "bookedUncapped": "Réservations : {booked}",
-      "bookedFull": "Réservations : {booked}/{capacity}, complète",
-      "option": "{when} · {booked}",
       "cancelled": "Annulée",
       "none": "Aucune séance à venir",
-      "pickerLabel": "Séance",
-      "pickerPlaceholder": "Choisir une séance",
       "showLaterDates": "Afficher les dates suivantes",
       "offPlanUpcoming": "Cette modification supprimerait des dates d’essai réservées : {dates}. Annulez d’abord ces réservations.",
       "offPlanAlreadyRun": "La séance d’aujourd’hui ({dates}) a déjà eu lieu : cette modification sera possible à partir de demain.",

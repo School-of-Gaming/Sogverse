@@ -176,9 +176,8 @@ export function SessionsPanel({
     participantId: string,
     sessionDate: string | null,
   ): Promise<void> => {
-    // On a trial the sheet holds every Add back until a session is chosen, so
-    // a date always arrives here; the sheet's type also serves products that
-    // book none.
+    // On a trial the sheet adds only from its date step, so a date always
+    // arrives here; the sheet's type also serves products that book none.
     if (sessionDate === null) {
       throw new Error("The trial picker added a participant with no session chosen.");
     }

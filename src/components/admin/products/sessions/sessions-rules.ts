@@ -196,7 +196,7 @@ export function seatMenuItems(
 // ---------------------------------------------------------------------------
 
 /**
- * The board's dates as the participant picker counts them, so its date select
+ * The board's dates as the participant picker counts them, so its date step
  * offers the lanes the admin is looking at, with the same counts.
  */
 export function sessionSeatCountsOf(

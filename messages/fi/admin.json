@@ -1261,7 +1261,10 @@
       "added": "Lisätty",
       "alreadyAdded": "Jo lisätty",
       "addFailed": "Osallistujan lisääminen epäonnistui.",
-      "waitingFor": "Jonossa: {date}"
+      "waitingFor": "Jonossa: {date}",
+      "bookOnto": "Varaa {name} kerralle…",
+      "waitlistFor": "Lisää {name} jonoon kerralle…",
+      "lineSize": "{count, plural, =0 {Jono tyhjä} other {# jonossa}}"
     },
     "groupsPanel": {
       "title": "Ryhmät",
@@ -1576,14 +1579,11 @@
     "trialSessions": {
       "seatsPerSession": "{count} paikkaa kerralle",
       "when": "{date} klo {time}",
-      "booked": "{booked}/{capacity} varattu",
+      "seatsLeft": "{count, plural, one {# paikka vapaana} other {# paikkaa vapaana}}",
+      "full": "Täynnä",
       "bookedUncapped": "{booked} varattu",
-      "bookedFull": "{booked}/{capacity} varattu, täynnä",
-      "option": "{when} · {booked}",
       "cancelled": "Peruttu",
       "none": "Ei tulevia kertoja",
-      "pickerLabel": "Kerta",
-      "pickerPlaceholder": "Valitse kerta",
       "showLaterDates": "Näytä myöhemmät päivät",
       "offPlanUpcoming": "Tämä muutos poistaisi varattuja kokeilupäiviä: {dates}. Peru nämä varaukset ensin.",
       "offPlanAlreadyRun": "Tämän päivän kerta ({dates}) on jo pidetty, joten muutoksen voi tehdä huomisesta alkaen.",

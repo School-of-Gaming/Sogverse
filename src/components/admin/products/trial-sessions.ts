@@ -22,9 +22,10 @@ function trialSessionIsFull(
 
 /**
  * The words the admin surfaces say a trial session with: when it starts, in
- * the viewer's zone (named when it is not the product's), and how many are
- * booked on it against the product's per-session cap. One source for the
- * sessions board's lanes and the enrol picker's options, so the two read alike.
+ * the viewer's zone (named when it is not the product's), and the seats its
+ * bookings leave under the product's per-session cap. One source for the
+ * sessions board's lanes and the participant picker's dates, so the two read
+ * alike.
  */
 export function useTrialSessionWords(
   productTimeZone: string,
@@ -49,14 +50,16 @@ export function useTrialSessionWords(
           : ` ${zoneAbbrev(session.startsAt, locale, timeZone)}`;
       return t("when", { date, time: `${time}${zone}` });
     },
-    /** The bookings against the cap, naming a full session full. */
-    booked: (bookedCount: number) =>
+    /**
+     * The seats left under the cap, or Full; with no cap, the bookings, since
+     * nothing is left over.
+     */
+    seats: (bookedCount: number) =>
       seatCount === null
         ? t("bookedUncapped", { booked: bookedCount })
-        : t(trialSessionIsFull(bookedCount, seatCount) ? "bookedFull" : "booked", {
-            booked: bookedCount,
-            capacity: seatCount,
-          }),
+        : trialSessionIsFull(bookedCount, seatCount)
+          ? t("full")
+          : t("seatsLeft", { count: seatCount - bookedCount }),
   };
 }
 

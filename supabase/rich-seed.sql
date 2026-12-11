@@ -817,7 +817,9 @@ BEGIN
 
   -- 1. Running, listed, paid consumer club. The busiest thing in the catalogue,
   --    and seven months in, like the free club below, so the feedback page's
-  --    timeline has history to draw.
+  --    timeline has history to draw. It has no seat limit, and so no waitlist:
+  --    the one product in the catalogue without either, so a page drawn for a
+  --    product that never fills has something to show.
   PERFORM public.create_product(
     'consumer_club', 'paid',
     jsonb_build_array(
@@ -831,8 +833,8 @@ BEGIN
     'minecraft_java', 'fi', 'online', v_tz,
     now() - interval '230 days', true, false,
     p_min_age => 8, p_max_age => 12, p_is_visible => true,
+    p_waitlist_enabled => false,
     p_start_date => current_date - 210,
-    p_seat_count => 12,
     p_schedule_slots => jsonb_build_array(
       jsonb_build_object('weekday', 1, 'start_time', '16:00', 'duration_minutes', 90)),
     p_prices => jsonb_build_array(jsonb_build_object('currency','eur','price_cents',4900)),

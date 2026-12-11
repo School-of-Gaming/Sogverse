@@ -12,15 +12,16 @@ import type {
 } from "@/services/users/users.contracts";
 
 /**
- * On a trial the admin books a gamer onto one session, so the picker asks which
- * before any Add can go, and every Add carries the session chosen. A full
- * session is offered all the same, named full: admins are trusted, and the
- * count is the fact they weigh. A cancelled one is not offered at all. An
- * admin has no booking horizon, so the picker reads later sessions on request.
- * A gamer waiting in a session's line holds their one place on the trial, so
- * they are refused as a booked gamer is, naming the date they wait for. Opened
- * to put gamers in line, the same picker says so, and every Add carries the
- * session whose line they join.
+ * On a trial the admin picks who first, then which date. Every eligible Add is
+ * live from the start, and pressing one moves the sheet to a step titled with
+ * the person, listing the dates ahead with their state: the seats left or Full
+ * when booking (a full date is still offered: admins are trusted), the line's
+ * size when waiting, and a cancelled date refused with its reason. Choosing a
+ * date is the action, and a booking returns the sheet to the list with the
+ * person marked added; a refusal stays on the date step, said on its row. An
+ * admin has no booking horizon, so the step reads later dates on request. A
+ * gamer waiting in a date's line holds their one place on the trial, so they
+ * are refused as a booked gamer is, naming the date they wait for.
  */
 
 // Real UUIDs, hardcoded: rows draw identicons from the id's hex bytes.
@@ -95,7 +96,7 @@ function session(
   date: string,
   startsAt: string,
   bookedCount: number,
-  cancelled = false,
+  { cancelled = false, waitlistCount = 0 } = {},
 ): SessionSeatCount {
   return {
     session: {
@@ -105,7 +106,7 @@ function session(
       cancelled,
     },
     bookedCount,
-    waitlistCount: 0,
+    waitlistCount,
   };
 }
 
@@ -126,8 +127,12 @@ function openPicker(
             productId: TRIAL_ID,
             sessions: [
               session("2026-12-15", "2026-12-15T15:00:00.000Z", 2),
-              session("2026-12-22", "2026-12-22T15:00:00.000Z", 6),
-              session("2026-12-29", "2026-12-29T15:00:00.000Z", 0, true),
+              session("2026-12-22", "2026-12-22T15:00:00.000Z", 6, {
+                waitlistCount: 3,
+              }),
+              session("2026-12-29", "2026-12-29T15:00:00.000Z", 0, {
+                cancelled: true,
+              }),
             ],
             seatCount: 6,
             timeZone: "Europe/Helsinki",
@@ -155,48 +160,113 @@ afterAll(() => {
 });
 
 describe("the participant picker on a trial", () => {
-  it("offers every session ahead that runs, a full one named full, and no cancelled one", () => {
+  it("opens on the list with every eligible Add live, no date asked for", () => {
     openPicker(async () => {});
 
-    const options = screen
-      .getAllByRole("option")
-      .map((option) => option.textContent);
-    expect(options).toEqual([
-      "Choose a session",
-      "Tue 15 Dec, 17:00 · 2 of 6 booked",
-      "Tue 22 Dec, 17:00 · 6 of 6 booked, full",
+    expect(screen.getByText("Add a participant")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Add" }).hasAttribute("disabled")).toBe(
+      false,
+    );
+    expect(screen.queryByRole("button", { name: /Tue 15 Dec/ })).toBeNull();
+  });
+
+  it("moves to a step titled with the person, listing each date with its seats", () => {
+    openPicker(async () => {});
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+
+    expect(screen.getByText("Book Oona onto…")).toBeTruthy();
+    expect(screen.queryByPlaceholderText(/Search a parent/)).toBeNull();
+    expect(dateChoices()).toEqual([
+      { name: "Tue 15 Dec, 17:00 4 seats left", disabled: false },
+      { name: "Tue 22 Dec, 17:00 Full", disabled: false },
+      { name: "Tue 29 Dec, 17:00 Cancelled", disabled: true },
     ]);
   });
 
-  it("holds every Add until a session is chosen, then books onto it", async () => {
+  it("books onto the date chosen, then returns to the list with the person added", async () => {
     const onAdd = vi.fn(async () => {});
     openPicker(onAdd);
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
 
-    const add = screen.getByRole("button", { name: "Add" });
-    expect(add.hasAttribute("disabled")).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: /Tue 22 Dec/ }));
+    expect(onAdd).toHaveBeenCalledWith(CHILD_ID, "2026-12-22");
 
-    fireEvent.change(screen.getByLabelText("Session"), {
-      target: { value: "2026-12-22" },
-    });
-    expect(add.hasAttribute("disabled")).toBe(false);
+    expect(await screen.findByRole("button", { name: "Added" })).toBeTruthy();
+    expect(screen.queryByText("Book Oona onto…")).toBeNull();
+  });
 
-    fireEvent.click(add);
+  it("holds every date and Back while the choice is written", () => {
+    openPicker(() => new Promise<void>(() => {}));
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+
+    fireEvent.click(screen.getByRole("button", { name: /Tue 15 Dec/ }));
+    expect(dateChoices().every((choice) => choice.disabled)).toBe(true);
+    expect(screen.getByRole("button", { name: "Back" }).hasAttribute("disabled")).toBe(
+      true,
+    );
+  });
+
+  it("puts the person in the line of the date chosen when opened for the waitlist", async () => {
+    const onAdd = vi.fn(async () => {});
+    openPicker(onAdd, new Map(), "waitlist");
+    expect(screen.getByText("Add to waitlist")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+
+    expect(screen.getByText("Add Oona to the waitlist for…")).toBeTruthy();
+    expect(dateChoices()).toEqual([
+      { name: "Tue 15 Dec, 17:00 No one waiting", disabled: false },
+      { name: "Tue 22 Dec, 17:00 3 waiting", disabled: false },
+      { name: "Tue 29 Dec, 17:00 Cancelled", disabled: true },
+    ]);
+
+    fireEvent.click(screen.getByRole("button", { name: /Tue 22 Dec/ }));
     await waitFor(() => expect(onAdd).toHaveBeenCalledWith(CHILD_ID, "2026-12-22"));
+    expect(await screen.findByRole("button", { name: "Added" })).toBeTruthy();
+  });
+
+  it("returns to the list on Back, having added nobody", () => {
+    const onAdd = vi.fn(async () => {});
+    openPicker(onAdd);
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(screen.getByText("Add a participant")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Add" }).hasAttribute("disabled")).toBe(
+      false,
+    );
+    expect(onAdd).not.toHaveBeenCalled();
+  });
+
+  it("says a refusal on the date it was for, and lets the admin choose again", async () => {
+    const onAdd = vi.fn(async () => {
+      throw new Error("Oona is already booked onto another date.");
+    });
+    openPicker(onAdd);
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+
+    fireEvent.click(screen.getByRole("button", { name: /Tue 15 Dec/ }));
+    const refused = await screen.findByRole("button", {
+      name: /Oona is already booked onto another date\./,
+    });
+    expect(refused.textContent).toContain("Tue 15 Dec");
+    expect(screen.getByText("Book Oona onto…")).toBeTruthy();
+    expect(refused.hasAttribute("disabled")).toBe(false);
+    expect(screen.getByRole("button", { name: "Back" }).hasAttribute("disabled")).toBe(
+      false,
+    );
   });
 
   it("refuses a waiting gamer, naming the date they wait for", () => {
     openPicker(async () => {}, new Map([[CHILD_ID, "2026-12-22"]]));
-    fireEvent.change(screen.getByLabelText("Session"), {
-      target: { value: "2026-12-15" },
-    });
 
     const waiting = screen.getByRole("button", { name: "Waiting for Tue 22 Dec" });
     expect(waiting.hasAttribute("disabled")).toBe(true);
     expect(screen.queryByRole("button", { name: "Add" })).toBeNull();
   });
 
-  it("reads four weeks further on each press of Show later dates, adding the later sessions", () => {
+  it("reads four weeks further on each press of Show later dates, adding the later dates", () => {
     openPicker(async () => {});
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
     expect(laterReads).toHaveBeenLastCalledWith(TRIAL_ID, false, 0);
 
     laterSessions = [
@@ -206,30 +276,23 @@ describe("the participant picker on a trial", () => {
     ];
     fireEvent.click(screen.getByRole("button", { name: "Show later dates" }));
     expect(laterReads).toHaveBeenLastCalledWith(TRIAL_ID, true, 4);
-    expect(
-      screen.getAllByRole("option").map((option) => option.textContent),
-    ).toEqual([
-      "Choose a session",
-      "Tue 15 Dec, 17:00 · 2 of 6 booked",
-      "Tue 22 Dec, 17:00 · 6 of 6 booked, full",
-      "Tue 12 Jan, 17:00 · 1 of 6 booked",
+    expect(dateChoices().map((choice) => choice.name)).toEqual([
+      "Tue 15 Dec, 17:00 4 seats left",
+      "Tue 22 Dec, 17:00 Full",
+      "Tue 12 Jan, 17:00 5 seats left",
     ]);
 
     fireEvent.click(screen.getByRole("button", { name: "Show later dates" }));
     expect(laterReads).toHaveBeenLastCalledWith(TRIAL_ID, true, 8);
   });
-
-  it("puts gamers in a session's line when opened for the waitlist", async () => {
-    const onAdd = vi.fn(async () => {});
-    openPicker(onAdd, new Map(), "waitlist");
-
-    expect(screen.getByText("Add to waitlist")).toBeTruthy();
-    expect(screen.queryByText("Add a participant")).toBeNull();
-
-    fireEvent.change(screen.getByLabelText("Session"), {
-      target: { value: "2026-12-22" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Add" }));
-    await waitFor(() => expect(onAdd).toHaveBeenCalledWith(CHILD_ID, "2026-12-22"));
-  });
 });
+
+/** The date step's choices, by the text each reads and whether it can be pressed. */
+function dateChoices(): { name: string; disabled: boolean }[] {
+  return screen
+    .getAllByRole("button", { name: /^\w{3} \d+ \w{3}, / })
+    .map((button) => ({
+      name: button.textContent.replace(/(\d{2}:\d{2})/, "$1 "),
+      disabled: button.hasAttribute("disabled"),
+    }));
+}

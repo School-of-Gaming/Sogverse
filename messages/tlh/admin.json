@@ -1261,7 +1261,10 @@
       "added": "chellu’pu’",
       "alreadyAdded": "wa’logh chellu’pu’",
       "addFailed": "ghom chellu’pu’be’.",
-      "waitingFor": "{date} loS"
+      "waitingFor": "{date} loS",
+      "bookOnto": "{name} yIngaSmoH…",
+      "waitlistFor": "{name} loSwI’ tetlhDaq yIchel…",
+      "lineSize": "{count, plural, =0 {pagh loS} other {# loS}}"
     },
     "groupsPanel": {
       "title": "ghommey",
@@ -1576,14 +1579,11 @@
     "trialSessions": {
       "seatsPerSession": "{count} pa’ ghomvaD",
       "when": "{date}, {time}",
-      "booked": "{booked}/{capacity} ngaS",
+      "seatsLeft": "{count, plural, one {# pa’ chIm} other {# pa’ chIm}}",
+      "full": "teb",
       "bookedUncapped": "{booked} ngaS",
-      "bookedFull": "{booked}/{capacity} ngaS, teb",
-      "option": "{when} · {booked}",
       "cancelled": "qIl",
       "none": "ghom pIj tu’lu’be’",
-      "pickerLabel": "ghom",
-      "pickerPlaceholder": "ghom yIwIv",
       "showLaterDates": "pIq jajmey tu'moH",
       "offPlanUpcoming": "waHghach jajmey ngaSlu’pu’bogh Qaw’ choHvam: {dates}. wa’DIch ngaSmeyvetlh yIQIl.",
       "offPlanAlreadyRun": "DaHjaj qaS ({dates}) rInta’, vaj wa’leS choHvam yIchenmoH.",

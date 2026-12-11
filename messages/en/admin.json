@@ -1261,7 +1261,10 @@
       "added": "Added",
       "alreadyAdded": "Already added",
       "addFailed": "Failed to add participant.",
-      "waitingFor": "Waiting for {date}"
+      "waitingFor": "Waiting for {date}",
+      "bookOnto": "Book {name} onto…",
+      "waitlistFor": "Add {name} to the waitlist for…",
+      "lineSize": "{count, plural, =0 {No one waiting} other {# waiting}}"
     },
     "groupsPanel": {
       "title": "Groups",
@@ -1576,14 +1579,11 @@
     "trialSessions": {
       "seatsPerSession": "{count} seats per session",
       "when": "{date}, {time}",
-      "booked": "{booked} of {capacity} booked",
+      "seatsLeft": "{count, plural, one {# seat left} other {# seats left}}",
+      "full": "Full",
       "bookedUncapped": "{booked} booked",
-      "bookedFull": "{booked} of {capacity} booked, full",
-      "option": "{when} · {booked}",
       "cancelled": "Cancelled",
       "none": "No upcoming sessions",
-      "pickerLabel": "Session",
-      "pickerPlaceholder": "Choose a session",
       "showLaterDates": "Show later dates",
       "offPlanUpcoming": "This change would take away booked trial dates: {dates}. Cancel those bookings first.",
       "offPlanAlreadyRun": "Today’s session ({dates}) has already run, so this change can be made from tomorrow.",
