@@ -69,6 +69,8 @@ const seat = z.object({
 const seatRecord = z.object({
   id: z.string(),
   enrollment_id: z.string(),
+  /** Who holds the seat: a gamer, or the parent on their own. Recorded beside the record for an erasure to find it by; never sent. */
+  participant_id: z.string(),
   started_at: z.string(),
   /** As stored: null on an open seat, an instant still to come on a trial whose day has not ended. */
   ended_at: z.string().nullable(),
@@ -85,8 +87,9 @@ const seatRecord = z.object({
   placed: z.boolean(),
   /**
    * The seat's first session: on a trial, the session of the date it was
-   * booked for; otherwise null when its product plans none, or none before the
-   * seat ended.
+   * booked for; otherwise the first planned session not cancelled for a group
+   * the seat was placed in during it, so a regroup or an end since never moves
+   * it. Null when its product plans none, or none before the seat ended.
    */
   first_session: z
     .object({

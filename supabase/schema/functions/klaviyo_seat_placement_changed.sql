@@ -27,7 +27,7 @@ $$;
 -- Name: FUNCTION klaviyo_seat_placement_changed(); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.klaviyo_seat_placement_changed() IS 'Trigger on seat_placements, after an insert, a delete, or a change of its group or bounds: files the parent paying for the placement''s seat in the Klaviyo profile outbox, because a seat record says whether the seat is placed now and its first session skips what is cancelled for that group. A placement deleted with its seat files nobody here; the seat''s delete files the parent. Granted to nobody.';
+COMMENT ON FUNCTION public.klaviyo_seat_placement_changed() IS 'Trigger on seat_placements, after an insert, a delete, or a change of its group or bounds: files the parent paying for the placement''s seat in the Klaviyo profile outbox, because a seat record says whether the seat is placed now and its first session skips a session cancelled for the group the placement held during it. A placement deleted with its seat files nobody here; the seat''s delete files the parent. Granted to nobody.';
 
 
 --

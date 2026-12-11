@@ -132,9 +132,10 @@ CREATE OR REPLACE FUNCTION public.get_klaviyo_parent_snapshots(p_customer_ids uu
            'seat_records', COALESCE((
              SELECT jsonb_agg(
                       jsonb_build_object(
-                        'id',            s.id,
-                        'enrollment_id', s.enrollment_id,
-                        'started_at',    s.started_at,
+                        'id',             s.id,
+                        'enrollment_id',  s.enrollment_id,
+                        'participant_id', s.participant_id,
+                        'started_at',     s.started_at,
                         'ended_at',      s.ended_at,
                         'product',       public.klaviyo_product_document(s.product_id),
                         'gamer',         CASE
@@ -176,14 +177,17 @@ CREATE OR REPLACE FUNCTION public.get_klaviyo_parent_snapshots(p_customer_ids uu
                     -- The seat's first session. A dated seat's is the session
                     -- of the date it was booked for, whatever became of the
                     -- seat since. Any other seat's is the earliest planned one
-                    -- that ends after the seat started and is not cancelled for
-                    -- the group it is placed in now. An unplaced seat has no
-                    -- group, so nothing is cancelled for it. An ended seat's
-                    -- first session starts before its end: a seat that ran
-                    -- keeps the one it had, and one ended before any session
-                    -- has none. The span runs from the product-local day before
-                    -- the seat's start, so a session running past midnight is
-                    -- in, to 400 days after; none there, none at all.
+                    -- that ends after the seat started and was not cancelled
+                    -- for a group the seat was placed in during it — the
+                    -- register rule, so a regroup or an end since changes
+                    -- nothing about a session already past, and a seat placed
+                    -- nowhere then has nothing cancelled for it. An ended
+                    -- seat's first session starts before its end: a seat that
+                    -- ran keeps the one it had, and one ended before any
+                    -- session has none. The span runs from the product-local
+                    -- day before the seat's start, so a session running past
+                    -- midnight is in, to 400 days after; none there, none at
+                    -- all.
                LEFT JOIN LATERAL (
                       SELECT planned.session_date, planned.starts_at
                         FROM public.planned_group_sessions(
@@ -194,7 +198,16 @@ CREATE OR REPLACE FUNCTION public.get_klaviyo_parent_snapshots(p_customer_ids uu
                        WHERE s.session_date IS NOT NULL
                           OR (    planned.ends_at > s.started_at
                               AND (s.ended_at IS NULL OR planned.starts_at < s.ended_at)
-                              AND NOT COALESCE(pl.group_id = ANY (planned.cancelled_group_ids), false))
+                              AND NOT EXISTS (
+                                    SELECT 1
+                                      FROM unnest(planned.cancelled_group_ids) AS cancelled(group_id)
+                                     CROSS JOIN LATERAL public.group_placements_during(
+                                             cancelled.group_id,
+                                             public.group_session_starts_at(cancelled.group_id, planned.session_date),
+                                             public.group_session_ends_at(cancelled.group_id, planned.session_date)
+                                           ) AS register
+                                     WHERE register.seat_id = s.id
+                                  ))
                        ORDER BY planned.starts_at, planned.session_date
                        LIMIT 1
                     ) AS first_planned ON true
@@ -249,7 +262,7 @@ CREATE OR REPLACE FUNCTION public.get_klaviyo_parent_snapshots(p_customer_ids uu
      AND p.role = 'customer'::public.user_role;
 $$;
 
-COMMENT ON FUNCTION public.get_klaviyo_parent_snapshots(p_customer_ids uuid[]) IS 'The single definition of what Klaviyo is told about a parent: one row per named id that is a parent (role customer), and none for any other — a parent deleted, an account promoted to gedu, or one that was never a parent — which tells the sync to delete that Klaviyo profile, or never create it. `profile`: id, email, names, phone, locale, spoken_languages, currency, created_at, email_verified_at and home_location ({id, name, country_code}, null when unset; the canonical name only). `attribution`: the five utm_* values, signup_intent_kind and signup_intent_id, and registration_marketing_consent — all write-once. `gamers`: every linked gamer as {birth_year, gender, minecraft, roblox}, the last two whether a username is linked. `seats`: every seat the parent pays for that holds its place now (is_held_seat), started or still to start, so a trial booked ahead is on the profile from booking, as {id, enrollment_id, product}, product being klaviyo_product_document; an ended seat is left out. `seat_records`: every seat the parent pays or paid for, held or ended, in start order, as {id, enrollment_id, started_at, ended_at, product, gamer, placed, first_session}: ended_at as stored, an instant still to come on a dated seat whose day has not ended; gamer is null on the parent''s own seat and otherwise {first_name, birth_year, gender} of the participant; placed is whether a placement holding its place (is_held_placement), started or still to start, belongs to a seat holding its place (is_held_seat); first_session is, on a dated seat (seats.session_date), the session the plan holds on its date, and on any other seat the earliest planned session (planned_group_sessions: holidays left out) ending after the seat started, starting before it ended (if it has), and not cancelled for the group it is placed in now, searched from the product-local day before its start to 400 days after — as {session_date, starts_at, local_start}, local_start the product-local wall clock without an offset, or null when there is none. A seat deleted before its session is in neither list. A gamer is never more than their first name, birth year, gender and linked games: no last name and no birth month. `waitlist_entries`: every open place in line the parent holds (waitlist_entry_is_open: an entry whose date''s session has ended is left out) as {id, product}, in line order. `subscriptions`: every subscription that has not ended with its seat as {seat_id, current_period_end}. `payments`: {first_at, last_at, lifetime_cents}, lifetime_cents an object of summed amount_cents per currency, refunded duplicates (reservation_duplicate) left out of all three. Gamer facts and the parent''s phone are in it, so it is for the service role alone.';
+COMMENT ON FUNCTION public.get_klaviyo_parent_snapshots(p_customer_ids uuid[]) IS 'The single definition of what Klaviyo is told about a parent: one row per named id that is a parent (role customer), and none for any other — a parent deleted, an account promoted to gedu, or one that was never a parent — which tells the sync to delete that Klaviyo profile, or never create it. `profile`: id, email, names, phone, locale, spoken_languages, currency, created_at, email_verified_at and home_location ({id, name, country_code}, null when unset; the canonical name only). `attribution`: the five utm_* values, signup_intent_kind and signup_intent_id, and registration_marketing_consent — all write-once. `gamers`: every linked gamer as {birth_year, gender, minecraft, roblox}, the last two whether a username is linked. `seats`: every seat the parent pays for that holds its place now (is_held_seat), started or still to start, so a trial booked ahead is on the profile from booking, as {id, enrollment_id, product}, product being klaviyo_product_document; an ended seat is left out. `seat_records`: every seat the parent pays or paid for, held or ended, in start order, as {id, enrollment_id, participant_id, started_at, ended_at, product, gamer, placed, first_session}: participant_id the seat holder, which the sync records beside the record it writes and never sends; ended_at as stored, an instant still to come on a dated seat whose day has not ended; gamer is null on the parent''s own seat and otherwise {first_name, birth_year, gender} of the participant; placed is whether a placement holding its place (is_held_placement), started or still to start, belongs to a seat holding its place (is_held_seat); first_session is, on a dated seat (seats.session_date), the session the plan holds on its date, and on any other seat the earliest planned session (planned_group_sessions: holidays left out) ending after the seat started, starting before it ended (if it has), and not cancelled for a group the seat was placed in during it (group_placements_during over group_session_starts_at and group_session_ends_at: the session''s register, so a regroup or an end since changes nothing, and a seat placed nowhere then has nothing cancelled for it), searched from the product-local day before its start to 400 days after — as {session_date, starts_at, local_start}, local_start the product-local wall clock without an offset, or null when there is none. A seat deleted before its session is in neither list. A gamer is never more than their first name, birth year, gender and linked games: no last name and no birth month. `waitlist_entries`: every open place in line the parent holds (waitlist_entry_is_open: an entry whose date''s session has ended is left out) as {id, product}, in line order. `subscriptions`: every subscription that has not ended with its seat as {seat_id, current_period_end}. `payments`: {first_at, last_at, lifetime_cents}, lifetime_cents an object of summed amount_cents per currency, refunded duplicates (reservation_duplicate) left out of all three. Gamer facts and the parent''s phone are in it, so it is for the service role alone.';
 
 REVOKE ALL ON FUNCTION public.get_klaviyo_parent_snapshots(p_customer_ids uuid[]) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.get_klaviyo_parent_snapshots(p_customer_ids uuid[]) TO service_role;
@@ -991,35 +1004,44 @@ CREATE TRIGGER holiday_breaks_klaviyo_written AFTER INSERT OR DELETE ON public.h
 CREATE TRIGGER holiday_breaks_klaviyo_changed AFTER UPDATE OF calendar_id, start_date, end_date ON public.holiday_breaks FOR EACH ROW WHEN (((old.calendar_id IS DISTINCT FROM new.calendar_id) OR (old.start_date IS DISTINCT FROM new.start_date) OR (old.end_date IS DISTINCT FROM new.end_date))) EXECUTE FUNCTION public.klaviyo_holiday_break_changed();
 
 -- A session cancelled or restored for a group changes the first session of
--- every seat placed in it now, the only seats a cancellation is read against.
+-- every seat on that session's register, the only seats it is cancelled for.
 CREATE FUNCTION public.klaviyo_session_cancellation_changed() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
 DECLARE
-  v_group_id uuid;
+  v_group_id     uuid;
+  v_session_date date;
 BEGIN
   IF TG_OP = 'DELETE' THEN
-    v_group_id := OLD.group_id;
+    v_group_id     := OLD.group_id;
+    v_session_date := OLD.session_date;
   ELSE
-    v_group_id := NEW.group_id;
+    v_group_id     := NEW.group_id;
+    v_session_date := NEW.session_date;
   END IF;
 
   PERFORM public.enqueue_klaviyo_profiles(ARRAY(
-    SELECT m.customer_id FROM public.group_members_now(v_group_id) m
+    SELECT s.customer_id
+      FROM public.group_placements_during(
+             v_group_id,
+             public.group_session_starts_at(v_group_id, v_session_date),
+             public.group_session_ends_at(v_group_id, v_session_date)
+           ) r
+      JOIN public.seats s ON s.id = r.seat_id
   ));
   RETURN NULL;
 END;
 $$;
 
-COMMENT ON FUNCTION public.klaviyo_session_cancellation_changed() IS 'Trigger on session_cancellations, after an insert or a delete: files in the Klaviyo profile outbox the parent of every seat placed in the group now (group_members_now), because a seat record''s first session skips a session cancelled for the group the seat is placed in now. Granted to nobody.';
+COMMENT ON FUNCTION public.klaviyo_session_cancellation_changed() IS 'Trigger on session_cancellations, after an insert or a delete: files in the Klaviyo profile outbox the parent of every seat placed in the group during the cancelled session (group_placements_during over group_session_starts_at and group_session_ends_at), whatever became of the seat since, because a seat record''s first session skips a session cancelled for a group the seat was placed in during it. Granted to nobody.';
 
 REVOKE ALL ON FUNCTION public.klaviyo_session_cancellation_changed() FROM PUBLIC;
 
 CREATE TRIGGER session_cancellations_klaviyo AFTER INSERT OR DELETE ON public.session_cancellations FOR EACH ROW EXECUTE FUNCTION public.klaviyo_session_cancellation_changed();
 
 -- A placement starting, ending or regrouping changes whether its seat is
--- placed and which group's cancellations its first session skips. A placement
+-- placed and which sessions' cancellations its first session skips. A placement
 -- deleted with its group leaves the seat unplaced; one deleted with its seat
 -- finds no seat, and the seat's own delete files the parent.
 CREATE FUNCTION public.klaviyo_seat_placement_changed() RETURNS trigger
@@ -1042,7 +1064,7 @@ BEGIN
 END;
 $$;
 
-COMMENT ON FUNCTION public.klaviyo_seat_placement_changed() IS 'Trigger on seat_placements, after an insert, a delete, or a change of its group or bounds: files the parent paying for the placement''s seat in the Klaviyo profile outbox, because a seat record says whether the seat is placed now and its first session skips what is cancelled for that group. A placement deleted with its seat files nobody here; the seat''s delete files the parent. Granted to nobody.';
+COMMENT ON FUNCTION public.klaviyo_seat_placement_changed() IS 'Trigger on seat_placements, after an insert, a delete, or a change of its group or bounds: files the parent paying for the placement''s seat in the Klaviyo profile outbox, because a seat record says whether the seat is placed now and its first session skips a session cancelled for the group the placement held during it. A placement deleted with its seat files nobody here; the seat''s delete files the parent. Granted to nobody.';
 
 REVOKE ALL ON FUNCTION public.klaviyo_seat_placement_changed() FROM PUBLIC;
 
@@ -1082,6 +1104,7 @@ CREATE TRIGGER profiles_klaviyo_gamer_renamed AFTER UPDATE OF first_name ON publ
 CREATE TABLE public.klaviyo_seat_records (
     seat_id uuid NOT NULL,
     customer_id uuid NOT NULL,
+    participant_id uuid NOT NULL,
     document_hash text NOT NULL,
     sent_at timestamp with time zone NOT NULL,
     deleted_at timestamp with time zone,
@@ -1090,11 +1113,15 @@ CREATE TABLE public.klaviyo_seat_records (
 
 CREATE INDEX klaviyo_seat_records_customer_id_idx ON public.klaviyo_seat_records USING btree (customer_id);
 
-COMMENT ON TABLE public.klaviyo_seat_records IS 'One row per SV Seat record the Klaviyo sync has written: a Klaviyo custom object record per seat a parent has ever had, its record id the seat''s id, linked to the parent''s Klaviyo profile. Two jobs. The sync compares a seat record''s content with the hash it last sent and writes the record only when it changed, because a rewrite can start a Klaviyo flow again. And it is the inventory of seat data held in Klaviyo, which has no way to list a profile''s object records, so an erasure reads here which records to delete in Klaviyo by hand, and the sync reads here which records of a parent still there name a seat that no longer exists — a trial booking deleted before its session — asks Klaviyo to delete those records, and stamps their rows deleted_at rather than deleting them. NO foreign keys, on purpose: a row must outlive the seat and the parent it names, since it is what says which Klaviyo records may hold their data. A row lives until an erasure deletes the record it names in Klaviyo and then the row. Service role only; RLS on with no policy.';
+CREATE INDEX klaviyo_seat_records_participant_id_idx ON public.klaviyo_seat_records USING btree (participant_id);
+
+COMMENT ON TABLE public.klaviyo_seat_records IS 'One row per SV Seat record the Klaviyo sync has written: a Klaviyo custom object record per seat a parent has ever had, its record id the seat''s id, linked to the parent''s Klaviyo profile. Two jobs. The sync compares a seat record''s content with the hash it last sent and writes the record only when it changed, because a rewrite can start a Klaviyo flow again. And it is the inventory of seat data held in Klaviyo, which has no way to list a profile''s object records, so an erasure reads here which records to delete in Klaviyo by hand — by the parent, or by the gamer who held the seat — and the sync reads here which records of a parent still there name a seat that no longer exists — a trial booking deleted before its session — asks Klaviyo to delete those records, and stamps their rows deleted_at rather than deleting them. NO foreign keys, on purpose: a row must outlive the seat and the parent it names, since it is what says which Klaviyo records may hold their data. A row lives until an erasure deletes the record it names in Klaviyo and then the row. Service role only; RLS on with no policy.';
 
 COMMENT ON COLUMN public.klaviyo_seat_records.seat_id IS 'The seat, which is also the SV Seat record''s id in Klaviyo. Not a foreign key: the row outlives the seat.';
 
 COMMENT ON COLUMN public.klaviyo_seat_records.customer_id IS 'The parent whose Klaviyo profile the record is linked to: the seat''s paying customer. Not a foreign key: the row outlives the parent, and an erasure finds the parent''s records by it.';
+
+COMMENT ON COLUMN public.klaviyo_seat_records.participant_id IS 'Who held the seat: the gamer, or the parent on their own seat. Not a foreign key: the row outlives them. Never sent to Klaviyo; an erasure finds by it the records of an erased gamer whose seat a parent who stays paid for, a seat already deleted included.';
 
 COMMENT ON COLUMN public.klaviyo_seat_records.document_hash IS 'A hash of the record''s content as it was last written to Klaviyo; the sync writes the record again only when the content it would send hashes differently.';
 

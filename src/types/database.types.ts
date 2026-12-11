@@ -1988,6 +1988,7 @@ export type Database = {
           customer_id: string
           deleted_at: string | null
           document_hash: string
+          participant_id: string
           seat_id: string
           sent_at: string
         }
@@ -1995,6 +1996,7 @@ export type Database = {
           customer_id: string
           deleted_at?: string | null
           document_hash: string
+          participant_id: string
           seat_id: string
           sent_at: string
         }
@@ -2002,6 +2004,7 @@ export type Database = {
           customer_id?: string
           deleted_at?: string | null
           document_hash?: string
+          participant_id?: string
           seat_id?: string
           sent_at?: string
         }

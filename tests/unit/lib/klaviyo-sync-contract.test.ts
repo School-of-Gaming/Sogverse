@@ -123,6 +123,7 @@ const FULL: KlaviyoParentSnapshot = {
     {
       id: "p1",
       enrollment_id: "e1",
+      participant_id: "g1",
       started_at: "2026-08-20T10:00:00+00:00",
       ended_at: null,
       product: CLUB,

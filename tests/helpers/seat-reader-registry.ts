@@ -91,6 +91,7 @@ export const DB_SEAT_READERS: Record<string, SeatRead> = {
   "function:group_placements_during": { kind: "at-session", why: "the one register rule: placed in the group at some point during the session" },
   "function:session_room_placements": { kind: "at-session", why: "who a session's room admits now: the seats on the window's register (group_placements_during) with a placement nobody ended by now, or a trial's whose session ran its course, which it reads off the seat's end cause" },
   "function:klaviyo_attendance_marked": { kind: "at-session", why: "an attendance mark is attributed to the seat on the session's register, so a gamer who has since left or moved is still the one marked" },
+  "function:klaviyo_session_cancellation_changed": { kind: "at-session", why: "files the parents of the seats on the cancelled session's register, so a seat that has since ended or moved still has its first session re-read" },
   "function:was_seated_at_a_session": { kind: "at-session", why: "whether a seat of the enrollment was on the register of a session that has started and ran: a family's card outlives its seats only then" },
 
   // --- history -------------------------------------------------------------

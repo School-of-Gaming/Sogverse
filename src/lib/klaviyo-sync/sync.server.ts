@@ -395,6 +395,7 @@ async function writeSeatRecords(
     const stored = await supabase.from("klaviyo_seat_records").upsert({
       seat_id: record.id,
       customer_id: customerId,
+      participant_id: record.participant_id,
       document_hash: digest,
       sent_at: new Date().toISOString(),
     });

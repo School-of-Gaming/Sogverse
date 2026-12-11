@@ -114,30 +114,34 @@ Both halves matter. A seat paid for by another guardian but held by an erased ga
 carries that gamer's first name on a record linked to the other guardian, so
 `customer_id` alone misses it; and a seat the erased parent paid for is theirs whoever
 held it. Then read which of them were sent, together with every row the erased parent's
-records are linked under:
+records are linked under and every row of a seat an erased gamer held:
 
 ```sql
-SELECT seat_id, customer_id, sent_at, deleted_at FROM public.klaviyo_seat_records
+SELECT seat_id, customer_id, participant_id, sent_at, deleted_at FROM public.klaviyo_seat_records
  WHERE seat_id IN (<the seat ids>)
-    OR customer_id IN ('<erased parent uuids>');
+    OR customer_id IN ('<erased parent uuids>')
+    OR participant_id IN ('<erased gamer uuids>');
 ```
 
-The `customer_id` half finds records whose seat is already gone, which `seats` no longer
-lists: a trial booking cancelled, moved or demoted before its session. Its row is
+The `customer_id` and `participant_id` halves find records whose seat is already gone,
+which `seats` no longer lists: a trial booking cancelled, moved or demoted before its
+session. The `participant_id` half is the one that finds such a record of an erased gamer
+whose seat a surviving guardian paid for: it is linked under that guardian, so neither
+the seat nor the erased parent's id leads to it. A gone seat's row is
 either unstamped — the sync's Klaviyo delete has not run yet or failed, and the erased
 parent's next sync deletes their profile instead, so nothing else will — or stamped
 `deleted_at`, the sync having asked Klaviyo to delete the record. A stamped row stays in
 the inventory all the same: Klaviyo runs that delete after accepting it, so an earlier
-write of the record landing late can have brought it back. Its `IN` names the erased
-parents only, never a surviving guardian.
+write of the record landing late can have brought it back. The `customer_id` half's `IN`
+names the erased parents only, never a surviving guardian.
 
 It has no foreign keys on purpose, so the delete in step 3 leaves these rows standing; and
 nothing in Klaviyo's documentation says deleting the parent's profile takes the records
 with it, so they are deleted by id. Note the seat ids this returns: step 4 deletes the
 records by them, then the rows by them. Never delete a surviving parent's rows by `customer_id`: that would
 drop the hash rows of their seats that still exist, and the sync would rewrite those
-records, which can start a flow again. The scan below HITs `klaviyo_seat_records.customer_id` for the erased parent; that
-hit is expected until step 4.
+records, which can start a flow again. The scan below HITs `klaviyo_seat_records.customer_id` for the erased parent and
+`klaviyo_seat_records.participant_id` for an erased gamer; those hits are expected until step 4.
 
 **Then scan every column for the ids and the address**, which catches anything that
 references the account without an FK: ids in jsonb or text, the address copied into a
@@ -252,10 +256,10 @@ COMMIT;
 ## 4. Verify
 
 Re-run the scan from step 2. Zero `HIT` lines is the result. `grep` exits 1 on no match,
-which here means success. Two hits are allowed: the parent's id in the Klaviyo sync's
+which here means success. Two kinds of hit are allowed: the parent's id in the Klaviyo sync's
 queue, until the sync has processed it — that row is the instruction to delete the
-profile, and it goes once the deletion is done — and `klaviyo_seat_records.customer_id`,
-until the SV Seat records below are deleted.
+profile, and it goes once the deletion is done — and `klaviyo_seat_records.customer_id`
+and `participant_id`, until the SV Seat records below are deleted.
 
 **Delete the SV Seat records in Klaviyo, then their rows.** Klaviyo deletes object
 records by id through a queued bulk job; the SV Seat object's records are keyed

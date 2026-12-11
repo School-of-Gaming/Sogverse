@@ -249,8 +249,9 @@ property cannot do for a family holding several seats.
   instant would land on another day in the account's zone, so the instant is
   `starts_at`, and `local_start` is the start on the product's wall clock for a template
   to print as it reads in the club. A trial's first session is the one of the date it was
-  booked for. A seat ended before its first session has no `start_date`; one that ran
-  keeps the date it had.
+  booked for. Any other seat's skips a session cancelled for the group it was placed in
+  at that session, so a regroup or an end later never moves the date back. A seat ended
+  before its first session has no `start_date`; one that ran keeps the date it had.
 - **`ended_at` is sent as stored**, and a trial's is set from booking: the end of its
   booked day, an instant still to come. So a flow filters on `ended_at` being empty or in
   the future, never on it being empty, and still filters at each step, since a seat can
@@ -281,7 +282,8 @@ property cannot do for a family holding several seats.
   ingestion log. To resend: `UPDATE klaviyo_seat_records SET document_hash = '' WHERE …`,
   then file the affected parents. Never delete the rows: they are the erasure inventory.
 - **`klaviyo_seat_records` is the erasure inventory.** It has no foreign keys and outlives
-  the parent. The sync deletes a gone parent's profile but never their records or these
+  the parent. Each row names the parent and the seat's holder, so an erased gamer's
+  records are found under a guardian who stays even once the seat is gone. The sync deletes a gone parent's profile but never their records or these
   rows, and Klaviyo is not documented to take a profile's records with it, so an erasure
   deletes the records by these rows (the `gdpr-erasure` skill).
 - **A parent still there has the records of their vanished seats deleted.** A profile sync

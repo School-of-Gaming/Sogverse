@@ -97,6 +97,7 @@ const rpcCalls: [string, RpcArgs][] = [];
 interface SeatRecordRow {
   seat_id: string;
   customer_id: string;
+  participant_id: string;
   document_hash: string;
   sent_at: string;
   /** Absent on a row the upsert wrote, as the column's null is. */
@@ -944,6 +945,7 @@ describe("drainKlaviyoSync: SV Seat records", () => {
   const held: KlaviyoSeatRecord = {
     id: "seat-held",
     enrollment_id: "enrollment-1",
+    participant_id: "gamer-1",
     started_at: "2026-08-20T10:00:00+00:00",
     ended_at: null,
     product,
@@ -959,6 +961,8 @@ describe("drainKlaviyoSync: SV Seat records", () => {
     ...held,
     id: "seat-ended",
     enrollment_id: "enrollment-2",
+    participant_id: KEPT,
+    gamer: null,
     ended_at: "2026-06-30T21:00:00+00:00",
     placed: false,
   };
@@ -1008,6 +1012,21 @@ describe("drainKlaviyoSync: SV Seat records", () => {
     await drainKlaviyoSync();
     expect(sentIds()).toEqual(["seat-held"]);
     expect(klaviyo.createKlaviyoObjectRecord.mock.calls[0][1]).toMatchObject({ my_sog_url: null });
+  });
+
+  it("stores who held each seat beside its record, for an erasure to find it by, and never sends it", async () => {
+    holds("kl-kept", { email: emailOf(KEPT), externalId: KEPT }, KEPT);
+    syncs([held, ended]);
+
+    await drainKlaviyoSync();
+
+    expect([...seatRecordRows.values()]).toEqual([
+      expect.objectContaining({ seat_id: "seat-held", customer_id: KEPT, participant_id: "gamer-1" }),
+      expect.objectContaining({ seat_id: "seat-ended", customer_id: KEPT, participant_id: KEPT }),
+    ]);
+    for (const [, document] of klaviyo.createKlaviyoObjectRecord.mock.calls) {
+      expect(document).not.toHaveProperty("participant_id");
+    }
   });
 
   it("rewrites every record onto the profile a parent is bound to afresh", async () => {
@@ -1134,6 +1153,7 @@ describe("drainKlaviyoSync: SV Seat records", () => {
     seatRecordRows.set("seat-booked-since", {
       seat_id: "seat-booked-since",
       customer_id: KEPT,
+      participant_id: "gamer-1",
       document_hash: "hash",
       sent_at: "2026-10-01T09:00:00.000Z",
     });
@@ -1197,6 +1217,7 @@ describe("drainKlaviyoSync: SV Seat records", () => {
     seatRecordRows.set("seat-held", {
       seat_id: "seat-held",
       customer_id: GONE,
+      participant_id: "gamer-1",
       document_hash: "hash",
       sent_at: "2026-10-01T09:00:00.000Z",
     });
