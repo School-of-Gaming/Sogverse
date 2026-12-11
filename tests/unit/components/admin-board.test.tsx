@@ -1,12 +1,15 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { Users } from "lucide-react";
 import { Board } from "@/components/admin/products/board/board";
+import { BoardCard } from "@/components/admin/products/board/board-card";
 import { BoardLane, BoardZone } from "@/components/admin/products/board/board-lane";
+import { BoardMenuContext } from "@/components/admin/products/board/board-menu";
 import {
   readCardDragData,
   type BoardCardData,
+  type BoardMenu,
 } from "@/components/admin/products/board/board-data";
 import { TimezoneProvider } from "@/providers";
 
@@ -27,6 +30,8 @@ const dnd = vi.hoisted(() => ({
   active: null as { id: string; data: { current: unknown } } | null,
   /** Every drop zone as it registered, by id: its data and whether it was disabled. */
   zones: new Map<string, { data: unknown; disabled: boolean }>(),
+  /** dnd-kit's drag listener on a card: a press that reaches it may become a drag. */
+  pointerDown: vi.fn(),
 }));
 
 vi.mock("@dnd-kit/core", async (importOriginal) => ({
@@ -51,7 +56,7 @@ vi.mock("@dnd-kit/core", async (importOriginal) => ({
   useDraggable: () => ({
     setNodeRef: () => {},
     attributes: {},
-    listeners: {},
+    listeners: { onPointerDown: dnd.pointerDown },
     isDragging: false,
   }),
   useDroppable: ({
@@ -149,6 +154,7 @@ beforeEach(() => {
   dnd.onDragEnd = null;
   dnd.active = null;
   dnd.zones.clear();
+  dnd.pointerDown.mockClear();
   onDrop.mockClear();
   onRefusedDrop.mockClear();
   overlayCard.mockClear();
@@ -311,5 +317,97 @@ describe("Board — the lifted card", () => {
     renderBoard();
     expect(overlayCard).not.toHaveBeenCalled();
     expect(screen.getByTestId("overlay").textContent).toBe("");
+  });
+});
+
+/**
+ * The card's two targets: the body, which drags and — pressed without moving —
+ * opens the menu, and the `⋯`, which only opens it and is the card's one way
+ * in from the keyboard.
+ */
+describe("BoardCard — the ⋯ and its menu", () => {
+  const MENU = "admin.products.board.menu";
+  const onSelect = vi.fn();
+  const menu: BoardMenu = {
+    itemsFor: () => [{ id: "remove", label: "Remove", disabledNote: null }],
+    onSelect,
+  };
+
+  function renderCard({
+    busy = false,
+    withMenu = true,
+  }: { busy?: boolean; withMenu?: boolean } = {}) {
+    return render(
+      <TimezoneProvider initialTimezone="Europe/Helsinki">
+        <BoardMenuContext.Provider value={withMenu ? menu : null}>
+          <BoardCard card={AINO} busy={busy} />
+        </BoardMenuContext.Provider>
+      </TimezoneProvider>,
+    );
+  }
+
+  const trigger = () => screen.getByRole("button", { name: `${MENU}.label` });
+
+  beforeEach(() => onSelect.mockClear());
+
+  it("starts no drag from the ⋯ or its panel, only from the body", () => {
+    renderCard();
+    fireEvent.pointerDown(trigger());
+    fireEvent.click(trigger());
+    fireEvent.pointerDown(screen.getByRole("menuitem", { name: "Remove" }));
+    expect(dnd.pointerDown).not.toHaveBeenCalled();
+
+    fireEvent.pointerDown(screen.getByText("Aino"));
+    expect(dnd.pointerDown).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens the one menu from the ⋯ and from a click on the body", () => {
+    renderCard();
+    fireEvent.click(trigger());
+    expect(screen.getByRole("menu")).toBeTruthy();
+    expect(trigger().getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(trigger());
+    expect(screen.queryByRole("menu")).toBeNull();
+
+    fireEvent.click(screen.getByText("Aino"));
+    expect(screen.getByRole("menu")).toBeTruthy();
+  });
+
+  it("is the card's one tab stop, and the keyboard's way into the menu", () => {
+    const { container } = renderCard();
+    expect([...container.querySelectorAll("button, a[href], [tabindex]")]).toEqual([
+      trigger(),
+    ]);
+
+    fireEvent.keyDown(trigger(), { key: "ArrowDown" });
+    expect(document.activeElement).toBe(
+      screen.getByRole("menuitem", { name: `${MENU}.goToUser` }),
+    );
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(document.activeElement).toBe(trigger());
+  });
+
+  it("hands a chosen row to the adapter, with focus back on the ⋯", () => {
+    renderCard();
+    fireEvent.keyDown(trigger(), { key: "Enter" });
+    fireEvent.click(screen.getByRole("menuitem", { name: "Remove" }));
+    expect(onSelect).toHaveBeenCalledWith("card-1", "remove", "Aino");
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(document.activeElement).toBe(trigger());
+  });
+
+  it("keeps a busy card's ⋯ in place, disabled with the drag", () => {
+    renderCard({ busy: true });
+    expect(trigger().getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(trigger());
+    fireEvent.keyDown(trigger(), { key: "Enter" });
+    fireEvent.click(screen.getByText("Aino"));
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("draws no ⋯ off a board with a menu, as on the lifted copy", () => {
+    renderCard({ withMenu: false });
+    expect(screen.queryByRole("button")).toBeNull();
   });
 });

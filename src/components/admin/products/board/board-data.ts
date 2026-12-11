@@ -117,7 +117,8 @@ export interface BoardMenuItem {
 }
 
 /**
- * The menu a card opens when it is pressed without being dragged. Every menu
+ * The menu a card's `⋯` opens, as does a press on the card that does not
+ * become a drag. Every menu
  * leads with a link to the person's admin user page, drawn by the board; these
  * are the action rows below it.
  */

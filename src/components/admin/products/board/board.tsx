@@ -167,7 +167,7 @@ export function Board<TDrop>({
         <div className="space-y-3">{children}</div>
 
         <DragOverlay>
-          {/* The lifted copy of a card is never a menu trigger. */}
+          {/* The lifted copy of a card draws no `⋯` and opens no menu. */}
           <BoardMenuContext.Provider value={null}>
             <LiftedCard overlayCard={overlayCard} />
           </BoardMenuContext.Provider>

@@ -14,13 +14,17 @@ import type { BoardMenu, BoardMenuItem } from "./board-data";
  * lanes, none of which has any business with the menu, and threading two
  * callbacks through each of them would make all of them re-render on every
  * change to either. The drag overlay's card is handed `null`, so the lifted
- * copy of a card is never a menu trigger.
+ * copy of a card draws no `⋯` and opens no menu.
  */
 export const BoardMenuContext = createContext<BoardMenu | null>(null);
 
 /**
- * The panel of one card's menu. Positioned under the card it belongs to, and
- * absolutely, so opening it moves nothing on the board.
+ * The panel of one card's menu. It hangs 4px under the card's `⋯` with its
+ * right edge on the `⋯`'s, as the family card menu's panel does, and absolutely,
+ * so opening it moves nothing on the board.
+ *
+ * It is drawn inside the card, beside the `⋯`, so it sets back what the card
+ * sets for its own text — the weight, and the grab cursor the body wears.
  *
  * **The first row is a link to the person's admin user page, drawn here rather
  * than handed in by the adapter.** It is not an action on the card and nothing
@@ -63,7 +67,7 @@ export const BoardMenuPanel = forwardRef<
       role="menu"
       aria-label={t("label", { name: firstName })}
       onKeyDown={onKeyDown}
-      className="absolute left-0 top-full z-50 mt-1 w-64 overflow-hidden rounded-md border border-border bg-card py-1 text-left shadow-lg"
+      className="absolute right-0 top-full z-50 mt-1 w-64 cursor-default overflow-hidden rounded-md border border-border bg-card py-1 text-left font-normal shadow-lg"
     >
       <Link
         href={ROUTES.admin.user(personId)}
