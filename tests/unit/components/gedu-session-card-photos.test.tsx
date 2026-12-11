@@ -202,6 +202,7 @@ function Feed({
             entries={entries}
             now={NOW}
             members={membersPlacedAt(ROSTER, FOUNDED)}
+            billingMode="paid"
             sourceTimeZone="Europe/Helsinki"
             editingEntryId={editingEntryId}
             onEditEntry={setEditingEntryId}

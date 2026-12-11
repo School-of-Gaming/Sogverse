@@ -6,6 +6,7 @@ import { useTimezone } from "@/providers";
 import { lockOf, type Locked } from "@/components/ui/locked-control";
 import { cn } from "@/lib/cn";
 import { formatDate } from "@/lib/date-format";
+import type { BillingMode } from "@/types";
 import {
   SessionFeedShell,
   SessionHolidayLine,
@@ -21,6 +22,7 @@ import {
   creationsMembers,
   entryCompleteness,
   entryOwesCreations,
+  expectedAtSession,
   sessionRegister,
   type CreationsObligation,
   type SessionCompleteness,
@@ -47,8 +49,16 @@ import type {
   DatedSessionFeedEntry,
   SessionEntryDraft,
   SessionFeedEntry,
+  SessionFeedGamer,
   SessionFeedMembers,
 } from "./types";
+
+/**
+ * Who has said they will not come to a session. Nothing records that yet —
+ * RSVP and planned absences will, per session — so every session's list is
+ * this empty one.
+ */
+const NOBODY_SAID_NOT_COMING: readonly SessionFeedGamer[] = [];
 
 interface SessionFeedProps {
   /**
@@ -83,6 +93,12 @@ interface SessionFeedProps {
    * creation can still be owed for.
    */
   members: SessionFeedMembers;
+  /**
+   * How the product is paid for, which decides who a session ahead names: its
+   * whole register on a low-commitment product, otherwise only who has said
+   * they will not come.
+   */
+  billingMode: BillingMode;
   /**
    * What the run's final session owes in creations, on a product that requires
    * them — the fourth thing a session can be incomplete for.
@@ -282,6 +298,7 @@ export function SessionFeed({
   entries,
   now,
   members,
+  billingMode,
   creations = null,
   onOpenMemberFlair,
   sourceTimeZone,
@@ -815,12 +832,20 @@ export function SessionFeed({
           );
         }
         const editing = editingEntryId === entry.id;
+        // The session's register, placed from the group's placement periods —
+        // the list every block on the card draws its people from.
+        const register = sessionRegister(entry, members.placements);
         return (
           <SessionFeedItem
             entry={entry}
-            // The session's register, placed from the group's placement
-            // periods — the list every block on the card draws its people from.
-            register={sessionRegister(entry, members.placements)}
+            register={register}
+            expected={expectedAtSession(
+              entry,
+              register,
+              NOBODY_SAID_NOT_COMING,
+              billingMode,
+              now,
+            )}
             prominent={prominent}
             // The feed's clock, handed to every row so the whole page answers
             // off one instant. It is what puts the record editor on the session

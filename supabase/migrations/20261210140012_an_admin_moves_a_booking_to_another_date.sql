@@ -202,15 +202,6 @@ BEGIN
     );
   END IF;
 
-  -- The group the booking is in, which the new date's seat is placed in too;
-  -- a seat in the unassigned inbox stays there.
-  SELECT sp.group_id INTO v_group_id
-    FROM public.seat_placements sp
-   WHERE sp.seat_id = p_seat_id
-     AND public.is_held_placement(sp.ended_at)
-   ORDER BY sp.started_at DESC
-   LIMIT 1;
-
   -- The old date goes first, so the gates below see the participant holding
   -- no upcoming date: deleted with its placement while its session has not
   -- started, ended now with its placement once it has. Either way Klaviyo
@@ -225,12 +216,14 @@ BEGIN
   PERFORM public.bookable_dated_seat(v_product_id, v_seat.participant_id, p_session_date, true);
 
   -- The same enrollment (start_seat finds it), the same payer, and the same
-  -- booking, which the move carries on rather than cancels. The enrolled
-  -- event it files carries the new session's start.
-  SELECT st.seat_id, st.enrollment_id INTO v_seat_id, v_enrollment_id
+  -- booking, which the move carries on rather than cancels, placed in the
+  -- product's one group as every dated seat starts. The enrolled event it
+  -- files carries the new session's start.
+  SELECT st.seat_id, st.enrollment_id, st.group_id
+    INTO v_seat_id, v_enrollment_id, v_group_id
     FROM public.start_seat(
       v_product_id, v_seat.participant_id, v_seat.customer_id,
-      v_seat.booking_id, 'moved', (SELECT auth.uid()), v_group_id,
+      v_seat.booking_id, 'moved', (SELECT auth.uid()), NULL,
       p_session_date
     ) st;
 
@@ -248,7 +241,7 @@ BEGIN
 END;
 $$;
 
-COMMENT ON FUNCTION public.admin_move_dated_seat(p_seat_id uuid, p_session_date date) IS 'Admin-gated move of a booked date to another date of the same product, on a product selling seats by session, in one transaction under the product lock and with no mail. The seat must still hold its date — not ended with a cause of its own, its session not ended by now() — or it is refused with check_violation, as is a seat with no date and a move naming none; a missing seat raises no_data_found, and a move to the date it already holds answers kind=noop. The seat goes through end_seat with cause moved: deleted with its placement while its session has not started, ended now with its placement once it is under way, and either way Klaviyo hears a cancelled event with reason moved while the booking is not cancelled. The target date is then held to the gates of an admin''s booking of it (bookable_dated_seat: on the plan, its session not ended, not cancelled by every group, the participant''s last session marked; no booking horizon and no seat cap), whose refusals roll the whole move back. A seat for the date starts through start_seat in the participant''s enrollment — cause moved, started_by the admin, the old seat''s customer and booking, placed in the group the old seat held a place in or left unassigned with it — and Klaviyo hears an enrolled event carrying the new session''s start. Answers kind=moved with product_id, from_seat_id, from_session_date, from_deleted (whether the old seat was deleted rather than ended), seat_id, enrollment_id, session_date and group_id.';
+COMMENT ON FUNCTION public.admin_move_dated_seat(p_seat_id uuid, p_session_date date) IS 'Admin-gated move of a booked date to another date of the same product, on a product selling seats by session, in one transaction under the product lock and with no mail. The seat must still hold its date — not ended with a cause of its own, its session not ended by now() — or it is refused with check_violation, as is a seat with no date and a move naming none; a missing seat raises no_data_found, and a move to the date it already holds answers kind=noop. The seat goes through end_seat with cause moved: deleted with its placement while its session has not started, ended now with its placement once it is under way, and either way Klaviyo hears a cancelled event with reason moved while the booking is not cancelled. The target date is then held to the gates of an admin''s booking of it (bookable_dated_seat: on the plan, its session not ended, not cancelled by every group, the participant''s last session marked; no booking horizon and no seat cap), whose refusals roll the whole move back. A seat for the date starts through start_seat in the participant''s enrollment — cause moved, started_by the admin, the old seat''s customer and booking, placed in the product''s one group, as start_seat places every dated seat — and Klaviyo hears an enrolled event carrying the new session''s start. Answers kind=moved with product_id, from_seat_id, from_session_date, from_deleted (whether the old seat was deleted rather than ended), seat_id, enrollment_id, session_date and group_id.';
 
 REVOKE ALL ON FUNCTION public.admin_move_dated_seat(p_seat_id uuid, p_session_date date) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.admin_move_dated_seat(p_seat_id uuid, p_session_date date) TO authenticated;

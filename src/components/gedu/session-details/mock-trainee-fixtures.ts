@@ -125,6 +125,7 @@ export function buildTraineeWorkspaceFixture(now: Date): {
     product: {
       id: data.product.id,
       product_type: data.product.product_type,
+      billing_mode: club.billingMode,
       timezone: data.product.timezone,
       start_date: data.product.start_date,
       end_date: data.product.end_date,

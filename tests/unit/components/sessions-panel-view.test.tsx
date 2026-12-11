@@ -7,17 +7,21 @@ import {
 } from "@/components/admin/products/sessions/sessions-panel-view";
 import { bookedDrop, waitlistDrop } from "@/components/admin/products/sessions/sessions-rules";
 import { NowProvider, TimezoneProvider } from "@/providers";
+import type { GroupVoice } from "@/components/admin/products/groups/group-staffing";
 import type { GroupPending } from "@/services/groups/groups.queries";
 import type {
   ProductSessionsBoard,
   SessionBoardSession,
 } from "@/services/groups/groups.contracts";
+import type { ProductGroupWithDetails } from "@/types";
 
 /**
- * The sessions board as an admin meets it: a lane per upcoming date in date
- * order, a cancelled date named, a date's waitlist drawn inside its lane only
- * while somebody waits, and each drag turned into its intent — or, refused by
- * a date's gate, into a dialog that says why.
+ * The sessions board as an admin meets it: the trial's one group staffed in
+ * its header, with the group's page and voice room and no group management; a
+ * lane per upcoming date in date order, a cancelled date named, a date's
+ * waitlist drawn inside its lane only while somebody waits, and each drag
+ * turned into its intent — or, refused by a date's gate, into a dialog that
+ * says why.
  *
  * The drag is delivered by calling the handler dnd-kit would call; the board's
  * own suite covers how a nested zone that refuses swallows a drop.
@@ -61,6 +65,27 @@ vi.mock("next-intl", () => ({
 // Real generated UUIDs: the cards draw identicons out of their hex bytes.
 const AINO = "3f6b2c1e-8d4a-4b7e-9c2f-1a5d7e9b3c40";
 const VEIKKO = "9a2e4d6c-1b3f-4c5a-8e7d-2f4b6a8c0e12";
+const GROUP = "c2d7a9e4-5b1f-4e3a-9d86-7f0b2c4e6a18";
+const EELI = "61b8e3f2-0a4d-4c9e-b7f5-2d8a6c1e3b90";
+const ONNI = "d5a1c7e3-9f2b-4a6d-8e4c-0b7f3a5d9c21";
+
+/** The trial's one group: one Gedu, one trainee. */
+const TRIAL_GROUP: ProductGroupWithDetails = {
+  id: GROUP,
+  name: "Group A",
+  created_at: "2026-12-01T00:00:00Z",
+  gedus: [{ id: EELI, first_name: "Eeli", email: "eeli@example.test", role: "primary" }],
+  trainees: [{ id: ONNI, first_name: "Onni", email: "onni@example.test" }],
+  members: [],
+};
+
+const NO_VOICE: GroupVoice = {
+  voiceAvailable: false,
+  voiceRoom: { mode: "sogverse" },
+  voiceIsOpen: false,
+  opensDate: "",
+  opensTime: "",
+};
 
 function person(participantId: string, firstName: string) {
   return {
@@ -151,20 +176,34 @@ const actions = {
   onRequestAddParticipant: vi.fn<SessionsPanelActions["onRequestAddParticipant"]>(),
   onSendSeatOffer: vi.fn<NonNullable<SessionsPanelActions["onSendSeatOffer"]>>(),
   onShowLaterDates: vi.fn<SessionsPanelActions["onShowLaterDates"]>(),
+  onRequestAddGedu: vi.fn<SessionsPanelActions["onRequestAddGedu"]>(),
+  onRequestAddTrainee: vi.fn<SessionsPanelActions["onRequestAddTrainee"]>(),
+  onRemoveGedu: vi.fn<SessionsPanelActions["onRemoveGedu"]>(),
+  onRemoveTrainee: vi.fn<SessionsPanelActions["onRemoveTrainee"]>(),
+  onSetGeduRole: vi.fn<NonNullable<SessionsPanelActions["onSetGeduRole"]>>(),
 };
 
-function renderView() {
+function renderView({
+  voice = NO_VOICE,
+  offersSeats = true,
+}: { voice?: GroupVoice; offersSeats?: boolean } = {}) {
   render(
     <TimezoneProvider initialTimezone="Europe/Helsinki">
       <NowProvider initialNow={new Date("2027-01-05T10:00:00Z")}>
         <SessionsPanelView
           board={BOARD}
+          group={TRIAL_GROUP}
           isLoading={false}
           pending={NO_PENDING}
           canAddParticipant
           waitlistEnabled
           productTimeZone="Europe/Helsinki"
-          seatOffers={{ kind: "available" }}
+          offersSeats={offersSeats}
+          voice={voice}
+          groupHref={(id) => ({
+            pathname: "/admin/trials/[id]/groups/[groupId]",
+            params: { id: "p", groupId: id },
+          })}
           gamePlatform={null}
           robloxRenders={undefined}
           actions={actions}
@@ -216,6 +255,13 @@ describe("the sessions board", () => {
     const line = screen.getByRole("list");
     expect(within(line).getByText("Veikko")).toBeTruthy();
     expect(screen.getAllByRole("button", { name: /seatOffer\.invite/ })).toHaveLength(1);
+    // The one group is always there to place a yes in: no group count is said.
+    expect(screen.queryByText(/needsOneGroup/)).toBeNull();
+  });
+
+  it("offers no Invite on a product whose seat costs money", () => {
+    renderView({ offersSeats: false });
+    expect(screen.queryByRole("button", { name: /seatOffer\.invite/ })).toBeNull();
   });
 
   it("moves a booking dropped on another date", () => {
@@ -249,6 +295,42 @@ describe("the sessions board", () => {
       screen.getByText("This gamer has already been to a session of this trial."),
     ).toBeTruthy();
     expect(screen.getByText(/refused\.moveTitle.*Aino/)).toBeTruthy();
+  });
+
+  it("staffs the one group in its header, with its page and no group management", () => {
+    renderView();
+    expect(screen.getByText("Eeli")).toBeTruthy();
+    expect(screen.getByText("Onni")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: /group\.addGedu/ }));
+    expect(actions.onRequestAddGedu).toHaveBeenCalledWith(GROUP);
+    fireEvent.click(screen.getByRole("button", { name: /trainee\.add/ }));
+    expect(actions.onRequestAddTrainee).toHaveBeenCalledWith(GROUP);
+
+    expect(
+      screen.getByRole("link", { name: /attendanceAndReports/ }).getAttribute("href"),
+    ).toBe(`/admin/trials/p/groups/${GROUP}`);
+    expect(screen.queryByText("Group A")).toBeNull();
+    expect(screen.queryByRole("button", { name: /addGroup|deleteAria|editAria/ })).toBeNull();
+  });
+
+  it("removes a Gedu and a trainee from the group through their pills", () => {
+    renderView();
+    fireEvent.click(screen.getByRole("button", { name: /removeAria.*Eeli|Eeli.*remove/i }));
+    expect(actions.onRemoveGedu).toHaveBeenCalledWith(GROUP, EELI);
+    fireEvent.click(screen.getByRole("button", { name: /removeAria.*Onni|Onni.*remove/i }));
+    expect(actions.onRemoveTrainee).toHaveBeenCalledWith(GROUP, ONNI);
+  });
+
+  it("draws the group's Join only on a product with a room to join", () => {
+    renderView();
+    expect(screen.queryByText(/voiceButton\./)).toBeNull();
+
+    cleanup();
+    renderView({
+      voice: { ...NO_VOICE, voiceAvailable: true, opensDate: "Mon 11 Jan", opensTime: "16:00" },
+    });
+    expect(screen.getByRole("button", { name: /voiceButton\.locked/ })).toBeTruthy();
   });
 
   it("cancels a booking from its card's menu, over a confirm naming the date", () => {

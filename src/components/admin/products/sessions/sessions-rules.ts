@@ -4,6 +4,7 @@ import type {
   ProductSessionsBoard,
   SessionSeatCount,
 } from "@/services/groups/groups.contracts";
+import type { ProductGroupsSnapshot, ProductGroupWithDetails } from "@/types";
 
 /**
  * The sessions board's rules, pure: what a drop on it means, which card is
@@ -136,6 +137,39 @@ export function bookedParticipantIds(
     for (const seat of session.register) ids.add(seat.participant_id);
   }
   return ids;
+}
+
+/**
+ * Everyone waiting on the board, with the date they wait for: the picker's
+ * waiting people. A gamer holds a seat or one place in line, never both, so a
+ * participant waits for one date at most.
+ */
+export function waitingParticipantDates(
+  board: ProductSessionsBoard | undefined,
+): Map<string, string> {
+  const dates = new Map<string, string>();
+  for (const session of board?.sessions ?? []) {
+    for (const entry of session.waitlist) {
+      dates.set(entry.participant_id, session.session_date);
+    }
+  }
+  return dates;
+}
+
+/**
+ * The one group of a product that sells its seats by session. The database
+ * creates it with the product and refuses adding or removing one, so any other
+ * count is a broken invariant, said loudly rather than drawn around.
+ */
+export function soleGroupOf(
+  snapshot: ProductGroupsSnapshot,
+): ProductGroupWithDetails {
+  if (snapshot.groups.length !== 1) {
+    throw new Error(
+      `A product selling seats by session has exactly one group; product ${snapshot.product_id} has ${snapshot.groups.length}.`,
+    );
+  }
+  return snapshot.groups[0];
 }
 
 /** Every Roblox account on the board, for the one batched lookup. */

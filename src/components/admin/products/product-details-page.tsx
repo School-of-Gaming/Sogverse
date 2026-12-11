@@ -247,7 +247,10 @@ export function ProductDetailsPage({
         <div className={MAIN_COLUMN}>
           {/* A product selling its seats one date at a time is run date by
               date, so its board is its sessions; every other product's is its
-              groups. */}
+              groups. Such a product has exactly one group, created with it and
+              never managed by an admin: the sessions board replaces the groups
+              panel and carries only that group's staffing, voice room and
+              page. No group management here is by design, not a gap. */}
           {sellsSeatsBySession(product.product_type) ? (
             <SessionsPanel
               productId={productId}
@@ -258,6 +261,14 @@ export function ProductDetailsPage({
               seatCount={product.seat_count}
               productTimeZone={product.timezone}
               waitlistEnabled={product.waitlist_enabled}
+              requirements={sessionRequirements(product, product.locations?.name ?? null)}
+              voice={{
+                voiceAvailable,
+                voiceRoom,
+                voiceIsOpen: voice.voiceIsOpen,
+                opensDate: voice.opensDate,
+                opensTime: voice.opensTime,
+              }}
             />
           ) : (
             <GroupsPanel

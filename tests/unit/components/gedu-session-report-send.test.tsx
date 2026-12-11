@@ -138,6 +138,7 @@ function Harness({
             entries={[entry]}
             now={NOW}
             members={membersPlacedAt(ROSTER, FOUNDED)}
+            billingMode="paid"
             sourceTimeZone="Europe/Helsinki"
             editingEntryId={null}
             onEditEntry={() => {}}

@@ -315,6 +315,18 @@ go; and one line says why there is nothing to mark. The read side falls silent o
 test, so the card and the editor agree. The two written fields are untouched: a session
 nobody was enrolled for is still written up.
 
+**Rule: a staff card for a session that has not started names who is expected, and what that
+means follows the product's commitment, read from its billing mode, never its type.** A free
+product, every trial included, is low-commitment: families book it lightly and no-shows are
+expected, so nobody is assumed to be coming and the card lists the session's whole register,
+unmarked. On a trial that is exactly who booked that date. Every other product (paid,
+subscription, external contract) assumes the whole group is coming, so the card lists only the
+gamers who have said they will not come, marked absent. Nothing records that yet: RSVP and
+planned absences will fill it. An empty list draws nothing, so these cards look as they
+always have. The list takes the slot the register's chips take once the session starts, and
+it arrives with the feed, so nothing shifts. Never on the family feed: it names other
+people's children.
+
 **Rule: the final session's CREATIONS obligation is scoped by the same register, narrowed to
 the members marked present on it and still in the group.** The owner's principle: if a gamer
 was in the group at the time of the last session then that gedu owes that gamer a creation.

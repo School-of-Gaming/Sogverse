@@ -331,6 +331,11 @@ export const geduGroupFeed = z.object({
   product: z.object({
     id: z.string(),
     product_type: z.enum(Constants.public.Enums.product_type),
+    /**
+     * Whether the product is low-commitment, which decides who a session
+     * ahead names on its card — `src/components/session-feed/CLAUDE.md`.
+     */
+    billing_mode: z.enum(Constants.public.Enums.billing_mode),
     timezone: z.string(),
     start_date: z.string(),
     end_date: z.string().nullable(),

@@ -1260,7 +1260,8 @@
       "adding": "Ajout…",
       "added": "Ajouté",
       "alreadyAdded": "Déjà ajouté",
-      "addFailed": "Échec de l’ajout du participant."
+      "addFailed": "Échec de l’ajout du participant.",
+      "waitingFor": "En attente pour le {date}"
     },
     "groupsPanel": {
       "title": "Groupes",
@@ -1458,6 +1459,12 @@
         "moveTitle": "Impossible de déplacer {name} à cette date",
         "promoteTitle": "Impossible de réserver {name} sur cette date",
         "acknowledge": "OK"
+      },
+      "staff": {
+        "addGeduTitle": "Ajouter un Gedu",
+        "addGeduDescription": "Les personnes déjà présentes sur cet essai apparaissent en grisé.",
+        "addTraineeTitle": "Ajouter un stagiaire",
+        "addTraineeDescription": "Un stagiaire n’a pas besoin d’être certifié. Les personnes déjà présentes sur cet essai apparaissent en grisé."
       }
     },
     "board": {

@@ -1260,7 +1260,8 @@
       "adding": "Lisätään…",
       "added": "Lisätty",
       "alreadyAdded": "Jo lisätty",
-      "addFailed": "Osallistujan lisääminen epäonnistui."
+      "addFailed": "Osallistujan lisääminen epäonnistui.",
+      "waitingFor": "Jonossa: {date}"
     },
     "groupsPanel": {
       "title": "Ryhmät",
@@ -1458,6 +1459,12 @@
         "moveTitle": "Siirto ei onnistu: {name}",
         "promoteTitle": "Varaus ei onnistu: {name}",
         "acknowledge": "OK"
+      },
+      "staff": {
+        "addGeduTitle": "Lisää Gedu",
+        "addGeduDescription": "Tämän kokeilun Gedut ja harjoittelijat näkyvät harmaina.",
+        "addTraineeTitle": "Lisää harjoittelija",
+        "addTraineeDescription": "Harjoittelijan ei tarvitse olla hyväksytty. Tämän kokeilun Gedut ja harjoittelijat näkyvät harmaina."
       }
     },
     "board": {

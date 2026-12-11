@@ -194,8 +194,10 @@ import { callServiceRoleRpcRaw, dbNow, dbTime } from "./helpers";
  *                  case quietly starts pointing at a row that exists, which is
  *                  the one thing it must never do
  *   71a1-71af      trial-bookings.test.ts (71a1 the trial with its one group
- *                  71a2, 71a3 a club; 71a4 a trial with two groups 71a5 and
- *                  71a6, for the inbox and the regroup; 71a9 with group 71aa
+ *                  71a2, 71a3 a club with its two groups 71a7 and 71a8; 71a4 a
+ *                  five-seat trial with its one group 71a5, for the regroup
+ *                  out of the group and back (71a6 held a second group once
+ *                  and is unused); 71a9 with group 71aa
  *                  and 71ab with group 71ac, two trials in a zone where it is
  *                  midday, whose session today is under way and over; 71ad
  *                  with group 71ae, a Helsinki trial meeting early on its
@@ -551,6 +553,12 @@ export interface ProductOptions {
    */
   slots?: readonly TestSlot[];
   /**
+   * The id of the one group a product selling seats by session (a trial) is
+   * born with, which the database otherwise mints. Refused for any other
+   * product, which is born with no group: give it groups as rows of their own.
+   */
+  groupId?: string;
+  /**
    * Any other `products` columns, merged over the defaults above and winning
    * over the options that name the same column: the fees, the picture, an
    * in-person location, a `created_at` that fixes the list order. A column
@@ -679,6 +687,7 @@ export async function createTestProduct(options: ProductOptions = {}): Promise<s
   const created = await callServiceRoleRpcRaw("_test_create_product", {
     p_product: product,
     p_slots: slots,
+    ...(options.groupId === undefined ? {} : { p_group_id: options.groupId }),
   });
   if (created !== product.id) {
     throw new Error(
@@ -694,7 +703,7 @@ export async function createTestProduct(options: ProductOptions = {}): Promise<s
  * that inserts a product without slots to prove the database refuses it.
  */
 export async function testProductRow(
-  options: Omit<ProductOptions, "slots"> = {},
+  options: Omit<ProductOptions, "slots" | "groupId"> = {},
 ): Promise<TablesInsert<"products"> & { id: string }> {
   const forGamers = options.forGamers ?? true;
   // Resolved once: the default start date is a calendar date in this zone, so

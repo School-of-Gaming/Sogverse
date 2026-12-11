@@ -235,6 +235,7 @@ export function TraineeWorkspace({
       entries={entries}
       feedNow={now}
       feedMembers={feedMembers}
+      billingMode={feed.product.billing_mode}
       // Not asked: the photo-consent answers are withheld from a trainee (their
       // read policy admits staff only, so the read would come back empty and an
       // empty map would mark every child "not allowed" — a claim made out of

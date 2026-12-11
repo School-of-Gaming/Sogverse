@@ -81,6 +81,7 @@ describe("a booked trial session stays put", () => {
     await createTestProduct({
       id: TRIAL,
       productType: "trial",
+      groupId: TRIAL_GROUP,
       billingMode: "free",
       waitlistEnabled: false,
       seatCount: 5,
@@ -97,7 +98,6 @@ describe("a booked trial session stays put", () => {
       slots: SLOTS,
     });
     const groups = await admin.from("product_groups").insert([
-      { id: TRIAL_GROUP, product_id: TRIAL, name: "Trial group" },
       { id: CLUB_GROUP, product_id: CLUB, name: "Club group" },
     ]);
     expect(groups.error).toBeNull();

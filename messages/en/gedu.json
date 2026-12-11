@@ -147,6 +147,8 @@
     "staffNoteHint": "Only Gedus and admins can see this. Families never do.",
     "staffNotePlaceholder": "Anything another Gedu should know — and anything you need on record privately: an incident, bullying, a worry about a gamer.",
     "attendanceLegend": "Attendance",
+    "bookedLegend": "Booked",
+    "notComingLegend": "Not coming",
     "attendanceRevertHint": "Choose the same answer again to clear a mark. You can save part of a roster and finish later.",
     "attendanceNobodyExpected": "Nobody on the roster had joined this group when this session ran, so there is no register to take.",
     "reportTitle": "Session report — visible to parents and gamers",

@@ -8,7 +8,7 @@ import { CardContent, CardHeader } from "@/components/ui/card";
 import { BoardCard } from "@/components/admin/products/board/board-card";
 import { BoardLane, BoardZone } from "@/components/admin/products/board/board-lane";
 import { SeatCapacitySummary } from "@/components/admin/products/seat-capacity-summary";
-import { boardCardOf, type SeatOfferAvailability } from "@/components/admin/products/groups/panel-rules";
+import { boardCardOf } from "@/components/admin/products/groups/panel-rules";
 import { SeatOfferControl } from "@/components/admin/products/groups/waitlist-card";
 import type { GamePlatform } from "@/lib/constants/game-platforms";
 import type { SessionBoardSession } from "@/services/groups/groups.contracts";
@@ -25,8 +25,8 @@ interface SessionLaneProps {
   busyCardIds: ReadonlySet<string>;
   gamePlatform: GamePlatform | null;
   robloxRenders: RobloxRenderMap | undefined;
-  /** Whether a queued family can be offered a seat that opened, and why not. */
-  seatOffers: SeatOfferAvailability;
+  /** Whether a queued family can be offered a seat that opened. */
+  offersSeats: boolean;
   /** Send the offer; omitted on a shell with no write behind it. */
   onSendSeatOffer?: (waitlistEntryId: string) => Promise<void>;
 }
@@ -52,14 +52,13 @@ export function SessionLane({
   busyCardIds,
   gamePlatform,
   robloxRenders,
-  seatOffers,
+  offersSeats,
   onSendSeatOffer,
 }: SessionLaneProps) {
   const t = useTranslations("admin.products.sessionsPanel");
   const tSessions = useTranslations("admin.products.trialSessions");
   const tWaitlist = useTranslations("admin.products.groupsPanel.waitlist");
   const date = session.session_date;
-  const canInvite = seatOffers.kind === "available" && onSendSeatOffer;
 
   return (
     <BoardLane
@@ -147,11 +146,11 @@ export function SessionLane({
                       offer's standing changes on refetch, and right-packed at
                       the end it grows into the row's slack while the rank and
                       the card hold their places. */}
-                  {seatOffers.kind === "available" && (
+                  {offersSeats && (
                     <SeatOfferControl
                       deadline={entry.seat_offer_deadline}
                       onInvite={
-                        canInvite
+                        onSendSeatOffer
                           ? () => onSendSeatOffer(entry.waitlist_entry_id)
                           : undefined
                       }
@@ -160,13 +159,6 @@ export function SessionLane({
                 </li>
               ))}
             </ol>
-            {seatOffers.kind === "needsOneGroup" && (
-              <p className="mt-3 text-xs text-foreground">
-                {tWaitlist("seatOffer.needsOneGroup", {
-                  count: seatOffers.groupCount,
-                })}
-              </p>
-            )}
           </BoardZone>
         )}
       </CardContent>

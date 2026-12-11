@@ -124,17 +124,14 @@ CREATE FUNCTION public.product_session_is_cancelled(p_product_id uuid, p_session
     SET search_path TO ''
     AS $$
   SELECT EXISTS (
-           SELECT 1 FROM public.product_groups g WHERE g.product_id = p_product_id
-         )
-     AND NOT EXISTS (
            SELECT 1
              FROM public.product_groups g
             WHERE g.product_id = p_product_id
-              AND NOT public.group_session_is_cancelled(g.id, p_session_date)
+              AND public.group_session_is_cancelled(g.id, p_session_date)
          );
 $$;
 
-COMMENT ON FUNCTION public.product_session_is_cancelled(p_product_id uuid, p_session_date date) IS 'Whether a product''s session on a date is not running for anybody — the product has groups and every one of them has it cancelled or on a holiday (group_session_is_cancelled). A date only some groups cancelled still runs for the rest, as the admin dashboard reads it. A date cancelled this way cannot be booked, and a place in its line waits for nothing (waitlist_entry_is_open). SECURITY DEFINER because the cancellations are staff rows: it hands back one boolean about a product''s date, the flag get_session_seat_counts already hands anon as `cancelled`, and nothing of who cancelled or why — identical for every caller. Reachable by authenticated because the is_open computed field on waitlist entries runs as its caller and asks it.';
+COMMENT ON FUNCTION public.product_session_is_cancelled(p_product_id uuid, p_session_date date) IS 'Whether the session a product selling seats by session holds on a date is not running: its group has it cancelled or on a holiday (group_session_is_cancelled). Such a product has exactly one group, so its group''s session is the product''s; it is asked of no other product. A date cancelled this way cannot be booked, and a place in its line waits for nothing (waitlist_entry_is_open). SECURITY DEFINER because the cancellations are staff rows: it hands back one boolean about a product''s date, the flag get_session_seat_counts already hands anon as `cancelled`, and nothing of who cancelled or why — identical for every caller. Reachable by authenticated because the is_open computed field on waitlist entries runs as its caller and asks it.';
 
 REVOKE ALL ON FUNCTION public.product_session_is_cancelled(p_product_id uuid, p_session_date date) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.product_session_is_cancelled(p_product_id uuid, p_session_date date) TO authenticated;

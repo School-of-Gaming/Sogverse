@@ -109,11 +109,10 @@ export const DB_PLACEMENT_READERS: Record<string, PlacementRead> = {
 
   // --- writer --------------------------------------------------------------
   "function:bookable_dated_seat": { kind: "writer", why: "a seat writer's gate: a trial booking waits while the participant's last session is unmarked, which is only owed where an ended seat had a placement in a group that ran it" },
-  "function:admin_move_dated_seat": { kind: "writer", why: "places the moved booking's new seat in the group the old seat's placement holding a place was in, which end_seat then ends or deletes with it" },
   "function:apply_group_changes": { kind: "writer", why: "a move ends the placement holding the seat's place and starts the next at one instant, replacing one not yet started, and a move to the group it is already in writes nothing" },
   "function:end_seat": { kind: "writer", why: "ends the seat's placement holding a place at the instant the seat ends, bringing a trial's end forward; one of a seat not started yet goes with the seat" },
   "function:end_passed_dated_seat": { kind: "writer", why: "ends the placement of the dated seat it ends, at the seat's new end" },
-  "function:start_seat": { kind: "writer", why: "starts the new seat's placement when a group is chosen" },
+  "function:start_seat": { kind: "writer", why: "starts the new seat's placement in the group chosen, and a dated seat's in its product's one group" },
   "function:validate_placement_periods": { kind: "writer", why: "the trigger refusing overlapping placements of one seat: it reads every period, ended ones included, because overlap with history is the defect" },
   "function:validate_seat_end_after_placements": { kind: "writer", why: "the trigger refusing a seat's end while a placement of it is open or ends later: it reads every placement of the seat" },
   "policy:seat_placements.admin_full_access_seat_placements": { kind: "writer", why: "admits an admin to every row, any period: which periods a read means is the reader's own filter, each classified here" },

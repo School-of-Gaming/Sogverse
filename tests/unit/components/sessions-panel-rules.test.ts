@@ -6,10 +6,13 @@ import {
   resolveSessionDrop,
   sessionCardSubjects,
   sessionSeatCountsOf,
+  soleGroupOf,
+  waitingParticipantDates,
   waitlistDrop,
   type SessionCardSubject,
 } from "@/components/admin/products/sessions/sessions-rules";
 import type { ProductSessionsBoard } from "@/services/groups/groups.contracts";
+import type { ProductGroupWithDetails } from "@/types";
 
 /**
  * The sessions board's rules: what a card let go over a date's bookings or its
@@ -179,5 +182,39 @@ describe("the board's reads", () => {
 
   it("names the people already booked, and not those waiting", () => {
     expect([...bookedParticipantIds(BOARD)]).toEqual(["gamer-a"]);
+  });
+
+  it("names the people waiting, with the date each waits for", () => {
+    expect([...waitingParticipantDates(BOARD)]).toEqual([["gamer-b", MON]]);
+  });
+});
+
+describe("soleGroupOf", () => {
+  function group(id: string): ProductGroupWithDetails {
+    return {
+      id,
+      name: id,
+      created_at: "2026-12-01T00:00:00Z",
+      gedus: [],
+      trainees: [],
+      members: [],
+    };
+  }
+  const snapshot = (groups: ProductGroupWithDetails[]) => ({
+    product_id: "p",
+    groups,
+    unassigned: [],
+    waitlist: [],
+  });
+
+  it("reads the product's one group", () => {
+    expect(soleGroupOf(snapshot([group("g1")])).id).toBe("g1");
+  });
+
+  it("refuses any other count rather than picking one", () => {
+    expect(() => soleGroupOf(snapshot([]))).toThrow(/exactly one group/);
+    expect(() => soleGroupOf(snapshot([group("g1"), group("g2")]))).toThrow(
+      /exactly one group/,
+    );
   });
 });

@@ -1260,7 +1260,8 @@
       "adding": "chellu’taH…",
       "added": "chellu’pu’",
       "alreadyAdded": "wa’logh chellu’pu’",
-      "addFailed": "ghom chellu’pu’be’."
+      "addFailed": "ghom chellu’pu’be’.",
+      "waitingFor": "{date} loS"
     },
     "groupsPanel": {
       "title": "ghommey",
@@ -1458,6 +1459,12 @@
         "moveTitle": "jajvetlhDaq {name} vIHmoHlaHbe’lu’",
         "promoteTitle": "jajvamDaq {name} ngaSlaHbe’lu’",
         "acknowledge": "luq"
+      },
+      "staff": {
+        "addGeduTitle": "Gedu yIchu’",
+        "addGeduDescription": "waHghachDaq pawpu’bogh wovbe’.",
+        "addTraineeTitle": "ghojwI’ yIchu’",
+        "addTraineeDescription": "ghojwI’ patlh ghajnISbe’. waHghachDaq pawpu’bogh wovbe’."
       }
     },
     "board": {

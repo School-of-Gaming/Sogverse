@@ -855,6 +855,7 @@ function Workspace({
       // card under somebody typing into it.
       feedNow={now}
       feedMembers={feedMembers}
+      billingMode={product.billing_mode}
       // The same answer the gedu shell hands the same body: `null` on a product
       // that asks no photo consent, and the roster's permissions on one that
       // does.

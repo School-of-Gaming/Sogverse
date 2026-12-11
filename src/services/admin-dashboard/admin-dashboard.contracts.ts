@@ -270,9 +270,6 @@ export type AdminDashboardGroupWithoutGedu = z.infer<
 export type AdminDashboardWaitlistPressure = z.infer<
   typeof adminDashboardWaitlistPressure
 >;
-export type AdminDashboardDatedWaitlistPressure = z.infer<
-  typeof adminDashboardDatedWaitlistPressure
->;
 export type AdminDashboardAttentionProduct = z.infer<
   typeof adminDashboardAttentionProduct
 >;

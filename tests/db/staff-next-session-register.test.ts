@@ -152,6 +152,7 @@ describe("the staff headcount is the next session's register", () => {
     await createTestProduct({
       id: TRIAL,
       productType: "trial",
+      groupId: TRIAL_GROUP,
       billingMode: "free",
       waitlistEnabled: false,
       seatCount: 5,
@@ -171,7 +172,6 @@ describe("the staff headcount is the next session's register", () => {
     const { error } = await admin.from("product_groups").insert([
       { id: CLUB_AHEAD_GROUP, product_id: CLUB_AHEAD, name: "Ahead" },
       { id: CLUB_NOW_GROUP, product_id: CLUB_NOW, name: "Under way" },
-      { id: TRIAL_GROUP, product_id: TRIAL, name: "Trial" },
       { id: ENDED_GROUP, product_id: ENDED, name: "Over" },
     ]);
     if (error) throw new Error(`group fixture failed: ${error.message}`);

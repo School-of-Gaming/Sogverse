@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { AlertCircle, Check, Loader2, Plus, Search } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { AlertCircle, Check, Hourglass, Loader2, Plus, Search } from "lucide-react";
+import { useLocale, useTranslations } from "next-intl";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -22,6 +22,7 @@ import {
 } from "@/lib/products/product-audience";
 import { ROLE_BADGE_STYLES, ROLE_LABEL_KEYS } from "@/lib/constants/roles";
 import { cn } from "@/lib/cn";
+import { formatDateOnly } from "@/lib/date-format";
 import { useKeysetSentinel } from "@/hooks/use-keyset-infinite-query";
 import { useUserList } from "@/services/users/users.queries";
 import {
@@ -59,12 +60,17 @@ interface ParticipantPickerSheetProps {
    * booking horizon and what the product caps each at; `null` on every other
    * product, which books no session. The product's id is what the sheet reads
    * later sessions by, when the admin asks for them.
+   *
+   * `waitingFor` maps each participant waiting in a session's line to that
+   * session's date. A gamer holds a seat or one place in line, never both, so
+   * a waiting row is refused as a booked one is, naming the date it waits for.
    */
   trial: {
     productId: string;
     sessions: readonly SessionSeatCount[];
     seatCount: number | null;
     timeZone: string;
+    waitingFor: ReadonlyMap<string, string>;
   } | null;
   /**
    * Async add handler — sheet stays open while the mutation runs. On a trial it
@@ -274,6 +280,7 @@ export function ParticipantPickerSheet({
                   gamers={family.linked_gamers}
                   audience={audience}
                   enrolledParticipantIds={enrolledParticipantIds}
+                  waitingFor={trial?.waitingFor ?? NO_ONE_WAITING}
                   addedIds={addedIds}
                   pendingIds={pendingIds}
                   needsSession={needsSession}
@@ -298,11 +305,16 @@ export function ParticipantPickerSheet({
   );
 }
 
+/** A product that books no session has no line to wait in. */
+const NO_ONE_WAITING: ReadonlyMap<string, string> = new Map();
+
 interface FamilyBlockRowProps {
   parent: UserListEntry;
   gamers: UserListGamer[];
   audience: ProductAudience;
   enrolledParticipantIds: Set<string>;
+  /** On a trial, the session date each waiting participant's place is for. */
+  waitingFor: ReadonlyMap<string, string>;
   addedIds: Set<string>;
   pendingIds: Set<string>;
   /** A trial with no session chosen yet: every Add waits for one. */
@@ -358,6 +370,7 @@ function FamilyBlockRow({
   gamers,
   audience,
   enrolledParticipantIds,
+  waitingFor,
   addedIds,
   pendingIds,
   needsSession,
@@ -399,6 +412,7 @@ function FamilyBlockRow({
           {showsAddButton(parent, audience, enrolledParticipantIds, addedIds) && (
             <AddButton
               isEnrolled={enrolledParticipantIds.has(parent.id)}
+              waitingFor={waitingFor.get(parent.id) ?? null}
               isAdded={addedIds.has(parent.id)}
               isPending={pendingIds.has(parent.id)}
               needsSession={needsSession}
@@ -421,6 +435,7 @@ function FamilyBlockRow({
                 addedIds,
               )}
               isEnrolled={enrolledParticipantIds.has(gamer.id)}
+              waitingFor={waitingFor.get(gamer.id) ?? null}
               isAdded={addedIds.has(gamer.id)}
               isPending={pendingIds.has(gamer.id)}
               needsSession={needsSession}
@@ -439,6 +454,8 @@ interface GamerPickerRowProps {
   /** See `showsAddButton` — false renders no button at all, not a disabled one. */
   showsButton: boolean;
   isEnrolled: boolean;
+  /** The session date this gamer waits for, or null for none. */
+  waitingFor: string | null;
   isAdded: boolean;
   isPending: boolean;
   needsSession: boolean;
@@ -450,6 +467,7 @@ function GamerPickerRow({
   gamer,
   showsButton,
   isEnrolled,
+  waitingFor,
   isAdded,
   isPending,
   needsSession,
@@ -480,6 +498,7 @@ function GamerPickerRow({
       {showsButton && (
         <AddButton
           isEnrolled={isEnrolled}
+          waitingFor={waitingFor}
           isAdded={isAdded}
           isPending={isPending}
           needsSession={needsSession}
@@ -563,16 +582,22 @@ function TrialSessionSelect({
 
 /**
  * The one Add affordance, shared by the parent header and the child rows so the
- * two cannot drift into two spellings of the same four states.
+ * two cannot drift into two spellings of the same states. Somebody already
+ * booked, or waiting in a session's line, is refused here, the button naming
+ * which — a waiting place names its date, since that is what an admin looks at
+ * next on the board.
  */
 function AddButton({
   isEnrolled,
+  waitingFor,
   isAdded,
   isPending,
   needsSession,
   onAdd,
 }: {
   isEnrolled: boolean;
+  /** The session date this person waits for, or null for none. */
+  waitingFor: string | null;
   isAdded: boolean;
   isPending: boolean;
   /** A trial with no session chosen yet: the button waits for the select above the list. */
@@ -582,6 +607,9 @@ function AddButton({
   const t = useTranslations("admin.products.participantPicker");
 
   const alreadyDone = isEnrolled || isAdded;
+  if (!alreadyDone && !isPending && waitingFor !== null) {
+    return <WaitingButton sessionDate={waitingFor} />;
+  }
   const buttonLabel = isPending
     ? t("adding")
     : isAdded
@@ -607,6 +635,24 @@ function AddButton({
         <Plus className="mr-1 h-4 w-4" />
       )}
       {buttonLabel}
+    </Button>
+  );
+}
+
+/** The refused Add of somebody waiting in a session's line, naming its date. */
+function WaitingButton({ sessionDate }: { sessionDate: string }) {
+  const t = useTranslations("admin.products.participantPicker");
+  const locale = useLocale();
+  // A product-local calendar date, so it is formatted zoneless.
+  const date = formatDateOnly(sessionDate, locale, {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+  });
+  return (
+    <Button type="button" size="sm" variant="outline" disabled className="shrink-0">
+      <Hourglass className="mr-1 h-4 w-4" />
+      {t("waitingFor", { date })}
     </Button>
   );
 }

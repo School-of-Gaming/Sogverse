@@ -643,6 +643,7 @@ function Workspace({
       // and reclassify a card under a gedu who is typing into it.
       feedNow={now}
       feedMembers={feedMembers}
+      billingMode={feed.product.billing_mode}
       // `null` on every product that does not ask the photo consent, which is
       // what leaves the session editors' photo block exactly as it was.
       photoConsents={photoConsents}

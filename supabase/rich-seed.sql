@@ -4606,13 +4606,21 @@ BEGIN
     p_primary_gedu_fee_cents => 6000
   );
 
+  -- A trial is born with its one group, so the group editor names it as a
+  -- Finnish admin would and staffs it; it adds no group to a trial.
   PERFORM public.apply_group_changes(
     v_trial,
-    p_added_groups => jsonb_build_array(jsonb_build_object(
-      'tempId', 'a', 'name', 'Ryhmä A',
-      'gedus', jsonb_build_array(jsonb_build_object(
-        'geduId', (SELECT id FROM public.profiles WHERE email = 'gedu@example.com'),
-        'role', 'primary'))))
+    p_renamed_groups => (
+      SELECT jsonb_agg(jsonb_build_object('groupId', g.id, 'name', 'Ryhmä A'))
+        FROM public.product_groups g
+       WHERE g.product_id = v_trial),
+    p_gedu_assignments_added => (
+      SELECT jsonb_agg(jsonb_build_object(
+               'groupId', g.id,
+               'geduId', (SELECT id FROM public.profiles WHERE email = 'gedu@example.com'),
+               'role', 'primary'))
+        FROM public.product_groups g
+       WHERE g.product_id = v_trial)
   );
 END;
 $$;

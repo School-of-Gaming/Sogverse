@@ -187,6 +187,7 @@ function Feed({ members, onSaveEntry = () => {} }: FeedProps) {
             entries={[pastEntry()]}
             now={NOW}
             members={members}
+            billingMode="paid"
             sourceTimeZone="Europe/Helsinki"
             editingEntryId={editingEntryId}
             onEditEntry={setEditingEntryId}

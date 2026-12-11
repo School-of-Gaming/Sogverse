@@ -20,10 +20,13 @@ import type {
   BoardDroppedCard,
   BoardMenu,
 } from "@/components/admin/products/board/board-data";
+import { boardCardOf } from "@/components/admin/products/groups/panel-rules";
 import {
-  boardCardOf,
-  type SeatOfferAvailability,
-} from "@/components/admin/products/groups/panel-rules";
+  GroupPageLink,
+  GroupVoiceButton,
+  type GroupStaffingActions,
+  type GroupVoice,
+} from "@/components/admin/products/groups/group-staffing";
 import { useTrialSessionWords } from "@/components/admin/products/trial-sessions";
 import type { GamePlatform } from "@/lib/constants/game-platforms";
 import type { GroupPending } from "@/services/groups/groups.queries";
@@ -32,7 +35,10 @@ import type {
   SessionBoardSession,
 } from "@/services/groups/groups.contracts";
 import type { RobloxRenderMap } from "@/services/roblox/roblox.contracts";
+import type { AppHref } from "@/lib/constants/routes";
+import type { ProductGroupWithDetails } from "@/types";
 import { SessionLane } from "./session-lane";
+import { SessionStaffing } from "./session-staffing";
 import {
   readSessionDrop,
   resolveSessionDrop,
@@ -42,11 +48,12 @@ import {
 } from "./sessions-rules";
 
 /**
- * Everything the sessions board does, as callbacks its shell owns. The two
- * drags answer back: a date's gates can refuse either, and the board says why
- * rather than letting the card snap home in silence.
+ * Everything the sessions board does, as callbacks its shell owns: the
+ * bookings, and the staffing of the product's one group. The two drags answer
+ * back: a date's gates can refuse either, and the board says why rather than
+ * letting the card snap home in silence.
  */
-export interface SessionsPanelActions {
+export interface SessionsPanelActions extends GroupStaffingActions {
   onMoveSeat: (seatId: string, toSessionDate: string) => Promise<void>;
   onPromote: (waitlistEntryId: string) => Promise<void>;
   onRemoveSeat: (seatId: string) => void;
@@ -62,6 +69,11 @@ export interface SessionsPanelActions {
 interface SessionsPanelViewProps {
   /** `undefined` is "not here yet"; a board with no sessions is a real state. */
   board: ProductSessionsBoard | undefined;
+  /**
+   * The product's one group, whose staff run every date. `undefined` only
+   * while it is being read, which the shell reports as loading.
+   */
+  group: ProductGroupWithDetails | undefined;
   isLoading: boolean;
   /** Which cards have a write in flight — greys and disables them. */
   pending: GroupPending;
@@ -71,7 +83,15 @@ interface SessionsPanelViewProps {
   waitlistEnabled: boolean;
   /** The product's own zone: a date's time is named when the viewer's differs. */
   productTimeZone: string;
-  seatOffers: SeatOfferAvailability;
+  /** Whether a queued family can be offered a seat that opened. */
+  offersSeats: boolean;
+  /** The product's voice room, for the group's Join button. */
+  voice: GroupVoice;
+  /**
+   * Where the group's own page lives, or `undefined` on a surface with no such
+   * page to point at (a fixture-fed one, say).
+   */
+  groupHref?: (groupId: string) => AppHref;
   gamePlatform: GamePlatform | null;
   robloxRenders: RobloxRenderMap | undefined;
   actions: SessionsPanelActions;
@@ -99,16 +119,20 @@ type Refused = {
  *
  * One lane per upcoming date, soonest first: a past date ran as it was booked
  * and is nobody's to rearrange. Capacity is per date, so it sits in each
- * lane's header and the board's own summary slot stays empty.
+ * lane's header; the board's header carries the group's staff, its page and
+ * its voice room instead, since the same people run every date.
  */
 export function SessionsPanelView({
   board,
+  group,
   isLoading,
   pending,
   canAddParticipant,
   waitlistEnabled,
   productTimeZone,
-  seatOffers,
+  offersSeats,
+  voice,
+  groupHref,
   gamePlatform,
   robloxRenders,
   actions,
@@ -210,18 +234,33 @@ export function SessionsPanelView({
       title={t("title")}
       subtitle={t("subtitle")}
       isLoading={isLoading}
-      summary={null}
-      actions={
-        canAddParticipant && (
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={actions.onRequestAddParticipant}
-          >
-            <UserPlus className="mr-1 h-4 w-4" />
-            {t("addParticipant")}
-          </Button>
+      summary={
+        group === undefined ? null : (
+          <SessionStaffing group={group} pending={pending} actions={actions} />
         )
+      }
+      actions={
+        // All three are settled before the board first paints — the shell
+        // reports loading until the group is in, and the product page waits
+        // for the plan that decides Join — so none of them arrives late.
+        <>
+          {group !== undefined && groupHref !== undefined && (
+            <GroupPageLink href={groupHref(group.id)} />
+          )}
+          {group !== undefined && (
+            <GroupVoiceButton groupId={group.id} voice={voice} />
+          )}
+          {canAddParticipant && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={actions.onRequestAddParticipant}
+            >
+              <UserPlus className="mr-1 h-4 w-4" />
+              {t("addParticipant")}
+            </Button>
+          )}
+        </>
       }
       readDrop={readSessionDrop}
       onDrop={handleDrop}
@@ -311,7 +350,7 @@ export function SessionsPanelView({
             busyCardIds={busyCardIds}
             gamePlatform={gamePlatform}
             robloxRenders={robloxRenders}
-            seatOffers={seatOffers}
+            offersSeats={offersSeats}
             onSendSeatOffer={actions.onSendSeatOffer}
           />
         ))

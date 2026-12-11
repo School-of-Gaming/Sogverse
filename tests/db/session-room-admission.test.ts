@@ -81,6 +81,7 @@ describe("a session's room admits who is placed in it now", () => {
     await createTestProduct({
       id: TRIAL,
       productType: "trial",
+      groupId: TRIAL_GROUP,
       billingMode: "free",
       waitlistEnabled: false,
       seatCount: 5,
@@ -93,7 +94,6 @@ describe("a session's room admits who is placed in it now", () => {
     });
     const groups = await admin.from("product_groups").insert([
       { id: CLUB_GROUP, product_id: CLUB, name: "Club group" },
-      { id: TRIAL_GROUP, product_id: TRIAL, name: "Trial group" },
     ]);
     expect(groups.error).toBeNull();
   });

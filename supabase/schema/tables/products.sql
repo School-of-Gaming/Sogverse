@@ -271,6 +271,20 @@ CREATE TRIGGER trg_products_apply_image_path BEFORE INSERT OR UPDATE ON public.p
 
 
 --
+-- Name: products trg_products_create_session_group; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_products_create_session_group AFTER INSERT ON public.products FOR EACH ROW WHEN (public.sells_seats_by_session(new.product_type)) EXECUTE FUNCTION public.create_session_product_group();
+
+
+--
+-- Name: TRIGGER trg_products_create_session_group ON products; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TRIGGER trg_products_create_session_group ON public.products IS 'Writes the one group a product that sells seats by session is born with (create_session_product_group).';
+
+
+--
 -- Name: products trg_products_keep_a_session_planned; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -282,6 +296,20 @@ CREATE CONSTRAINT TRIGGER trg_products_keep_a_session_planned AFTER INSERT OR UP
 --
 
 COMMENT ON TRIGGER trg_products_keep_a_session_planned ON public.products IS 'Refuses, at commit, a transaction that inserts a product, or moves its dates, and leaves it planning no session (with an end date) or with no schedule slot (without one). Deferred, because the slots and the holiday calendars it follows are written after the product they point at.';
+
+
+--
+-- Name: products trg_products_keep_one_session_group; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE CONSTRAINT TRIGGER trg_products_keep_one_session_group AFTER INSERT OR UPDATE OF product_type ON public.products DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (public.sells_seats_by_session(new.product_type)) EXECUTE FUNCTION public.ensure_session_product_has_one_group();
+
+
+--
+-- Name: TRIGGER trg_products_keep_one_session_group ON products; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TRIGGER trg_products_keep_one_session_group ON public.products IS 'Refuses, at commit, a transaction that inserts a product selling seats by session, or makes one of a product, and leaves it with any number of groups but one. Deferred, because the group is written after the product it points at.';
 
 
 --

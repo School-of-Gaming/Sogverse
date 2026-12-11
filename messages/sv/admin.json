@@ -1260,7 +1260,8 @@
       "adding": "Lägger till…",
       "added": "Tillagd",
       "alreadyAdded": "Redan tillagd",
-      "addFailed": "Det gick inte att lägga till deltagaren."
+      "addFailed": "Det gick inte att lägga till deltagaren.",
+      "waitingFor": "Väntar på {date}"
     },
     "groupsPanel": {
       "title": "Grupper",
@@ -1458,6 +1459,12 @@
         "moveTitle": "{name} kan inte flyttas till det datumet",
         "promoteTitle": "{name} kan inte bokas det här datumet",
         "acknowledge": "OK"
+      },
+      "staff": {
+        "addGeduTitle": "Lägg till Gedu",
+        "addGeduDescription": "De som redan finns på provpasset är gråa.",
+        "addTraineeTitle": "Lägg till praktikant",
+        "addTraineeDescription": "En praktikant behöver inte vara certifierad. De som redan finns på provpasset är gråa."
       }
     },
     "board": {

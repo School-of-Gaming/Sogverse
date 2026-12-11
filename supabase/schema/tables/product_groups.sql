@@ -59,6 +59,20 @@ CREATE TRIGGER product_groups_updated_at BEFORE UPDATE ON public.product_groups 
 
 
 --
+-- Name: product_groups trg_product_groups_keep_one_session_group; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE CONSTRAINT TRIGGER trg_product_groups_keep_one_session_group AFTER INSERT OR DELETE OR UPDATE OF product_id ON public.product_groups DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ensure_session_product_has_one_group();
+
+
+--
+-- Name: TRIGGER trg_product_groups_keep_one_session_group ON product_groups; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TRIGGER trg_product_groups_keep_one_session_group ON public.product_groups IS 'Refuses, at commit, a transaction that adds a group to a product selling seats by session, deletes its group or moves a group to or from one, and leaves it with any number of groups but one. Deferred, so one transaction may replace the group and so a product''s deletion cascades through its groups.';
+
+
+--
 -- Name: product_groups product_groups_product_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 

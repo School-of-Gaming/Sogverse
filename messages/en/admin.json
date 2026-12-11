@@ -1260,7 +1260,8 @@
       "adding": "Adding…",
       "added": "Added",
       "alreadyAdded": "Already added",
-      "addFailed": "Failed to add participant."
+      "addFailed": "Failed to add participant.",
+      "waitingFor": "Waiting for {date}"
     },
     "groupsPanel": {
       "title": "Groups",
@@ -1458,6 +1459,12 @@
         "moveTitle": "{name} can’t move to that date",
         "promoteTitle": "{name} can’t be booked on this date",
         "acknowledge": "OK"
+      },
+      "staff": {
+        "addGeduTitle": "Add Gedu",
+        "addGeduDescription": "Anyone already on this trial is greyed out.",
+        "addTraineeTitle": "Add trainee",
+        "addTraineeDescription": "Trainees don’t need to be certified. Anyone already on this trial is greyed out."
       }
     },
     "board": {

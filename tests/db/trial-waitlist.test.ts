@@ -104,6 +104,7 @@ describe("a trial's waitlist, per date", () => {
     await createTestProduct({
       id: TRIAL,
       productType: "trial",
+      groupId: TRIAL_GROUP,
       billingMode: "free",
       waitlistEnabled: true,
       seatCount: 1,
@@ -125,6 +126,7 @@ describe("a trial's waitlist, per date", () => {
     await createTestProduct({
       id: UNDERWAY,
       productType: "trial",
+      groupId: UNDERWAY_GROUP,
       billingMode: "free",
       waitlistEnabled: true,
       seatCount: 1,
@@ -150,11 +152,6 @@ describe("a trial's waitlist, per date", () => {
       seatCount: 1,
       startDate: addDays(today, -30),
     });
-    const { error } = await admin.from("product_groups").insert([
-      { id: TRIAL_GROUP, product_id: TRIAL, name: "Trial group" },
-      { id: UNDERWAY_GROUP, product_id: UNDERWAY, name: "Under way" },
-    ]);
-    if (error) throw new Error(`group fixture failed: ${error.message}`);
   });
 
   afterAll(async () => {

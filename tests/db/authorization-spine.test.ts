@@ -778,15 +778,15 @@ const SELF_SCOPING: Record<string, { scopeTest: string; why: string }> = {
   // twins of a seat's is_held and is_held_seat.
   is_open: {
     scopeTest: "tests/db/trial-waitlist.test.ts",
-    why: "SECURITY INVOKER computed field on `waitlist_entries`, read as a column beside the row's own: it decides from the row the caller's RLS already handed it, from the plan every caller, anon included, reads alike (planned_session_dates), and from whether every group has the date cancelled (product_session_is_cancelled), so it can say nothing about an entry the caller could not already see. The scope test reads it as one parent and shows another family's entry never comes back",
+    why: "SECURITY INVOKER computed field on `waitlist_entries`, read as a column beside the row's own: it decides from the row the caller's RLS already handed it, from the plan every caller, anon included, reads alike (planned_session_dates), and from whether its group has the date cancelled (product_session_is_cancelled), so it can say nothing about an entry the caller could not already see. The scope test reads it as one parent and shows another family's entry never comes back",
   },
   waitlist_entry_is_open: {
     scopeTest: "tests/db/trial-waitlist.test.ts",
-    why: "pure predicate over the product and date it is handed, the plan every caller reads alike, whether every group has the date cancelled and the clock; it reads no entry, names no user and reads no uid. Reachable because the is_open computed field runs as its caller and asks it",
+    why: "pure predicate over the product and date it is handed, the plan every caller reads alike, whether its group has the date cancelled and the clock; it reads no entry, names no user and reads no uid. Reachable because the is_open computed field runs as its caller and asks it",
   },
   product_session_is_cancelled: {
     scopeTest: "tests/db/trial-waitlist.test.ts",
-    why: "one boolean about a product's date — whether every group has its session cancelled — over the staff-only cancellations, which is why it is SECURITY DEFINER; get_session_seat_counts already hands anon the same flag as `cancelled`. It returns nothing of who cancelled or why, names no user and reads no uid; its arguments only pick a product and a date. Reachable because the is_open computed field runs as its caller and asks it. The scope test proves a parent and an admin read the same answer",
+    why: "one boolean about a product's date — whether its group has its session cancelled — over the staff-only cancellations, which is why it is SECURITY DEFINER; get_session_seat_counts already hands anon the same flag as `cancelled`. It returns nothing of who cancelled or why, names no user and reads no uid; its arguments only pick a product and a date. Reachable because the is_open computed field runs as its caller and asks it. The scope test proves a parent and an admin read the same answer",
   },
   was_seated_at_a_session: {
     scopeTest: "tests/db/enrollment-seated-at-a-session.test.ts",

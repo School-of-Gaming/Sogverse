@@ -51,11 +51,6 @@ export type TrialWaitlistRefusalCode =
   | TrialBookingRefusalCode
   | (typeof TRIAL_WAITLIST_REFUSAL_CODES)[keyof typeof TRIAL_WAITLIST_REFUSAL_CODES];
 
-const WAITLIST_CODES: readonly TrialWaitlistRefusalCode[] = [
-  ...CODES,
-  ...Object.values(TRIAL_WAITLIST_REFUSAL_CODES),
-];
-
 /** The refusal the route answers a trial booking that names no session with. */
 export function trialSessionRequiredError(): ApiError {
   return new ApiError(
@@ -186,14 +181,6 @@ export function trialWaitlistRefusalError(error: unknown): ApiError | null {
   );
   if (refusal === undefined) return null;
   return new ApiError(refusal.message, refusal.status, refusal.code);
-}
-
-/** A waitlist refusal's code when the error is one, as the client receives it. */
-export function trialWaitlistRefusalCode(
-  error: unknown,
-): TrialWaitlistRefusalCode | null {
-  if (!(error instanceof ApiError) || error.code === undefined) return null;
-  return findOption(WAITLIST_CODES, error.code) ?? null;
 }
 
 /** The refusal's code when the error is one, as the client receives it. */

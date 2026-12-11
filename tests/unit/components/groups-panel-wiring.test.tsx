@@ -104,7 +104,9 @@ vi.mock("next-intl", () => ({
 // It records the one intent the gedu-assignment cases press: asking for the
 // picker on its group.
 vi.mock("@/components/admin/products/groups/group-column", () => ({
-  GroupColumn: (props: { onAddGedu: (groupId: string) => void }) => {
+  GroupColumn: (props: {
+    staffing: { onRequestAddGedu: (groupId: string) => void };
+  }) => {
     groupColumn.props = props;
     return <div data-testid="group-column" />;
   },
@@ -182,7 +184,9 @@ type GeduPickerProps = ComponentProps<typeof GeduPickerSheet>;
 
 // What the group column and the gedu picker were last rendered with.
 const groupColumn = vi.hoisted(() => ({
-  props: null as { onAddGedu: (groupId: string) => void } | null,
+  props: null as {
+    staffing: { onRequestAddGedu: (groupId: string) => void };
+  } | null,
 }));
 const geduPicker = vi.hoisted(() => ({
   props: null as GeduPickerProps | null,
@@ -827,7 +831,7 @@ describe("GroupsPanel — a missing requirement is confirmed, never refused", ()
 
   /** Open the staff picker on the group, then make the pick it hands back. */
   function assign(missing: readonly MissingRequirement[]) {
-    act(() => groupColumn.props?.onAddGedu(IDS.group));
+    act(() => groupColumn.props?.staffing.onRequestAddGedu(IDS.group));
     act(() => geduPicker.props?.onSelect(GEDU, missing));
   }
 

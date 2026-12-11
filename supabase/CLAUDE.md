@@ -576,6 +576,13 @@ whether it means now, a session, or the history.**
   its session ends, or when its day does if the session runs past midnight
   (`dated_booking_closes_at()`). A dated seat is never demoted, switched or
   moved to another product; an admin moves it only to another date of its product.
+  **A product that sells seats by session has exactly one group**, created with it and
+  never added to or removed. Its sessions, not groups, are how its gamers are divided,
+  so its admin page shows a sessions board instead of a groups panel; the group still
+  carries the gedu staffing, the voice room and the group page, and every dated seat
+  starts placed in it. No group management on such a product is intentional, not a
+  gap: the database refuses any other count at commit, whoever writes, and the group
+  editor refuses adding or deleting one there by name.
 - A **placement** is a period of one seat in one group of its product. A regroup ends one
   placement and starts the next at one instant, the next running to the seat's end; one that
   has not started yet is replaced instead, having no history, and one written to run to its
@@ -586,7 +593,7 @@ whether it means now, a session, or the history.**
   files an entry; a promotion or an accepted offer deletes the entry and starts a seat. On
   a product selling seats by session an entry waits for one date (`session_date`) and is
   ranked in that date's line; once the date can no longer be booked — booking it has
-  closed, the plan no longer holds it, or every group has cancelled it — it is **dead**, read so by
+  closed, the plan no longer holds it, or its group has cancelled it — it is **dead**, read so by
   `waitlist_entry_is_open()` (in TypeScript the computed field `is_open`), and the
   participant's next join, booking or enrolment deletes it. Each reader of
   `waitlist_entries` is classified in `tests/helpers/waitlist-reader-registry.ts`, and an

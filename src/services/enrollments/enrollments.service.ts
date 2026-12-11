@@ -1321,7 +1321,7 @@ function buildGamerWaitlistQuery(
     .from("waitlist_entries")
     .select(
       `
-        id, participant_id, waitlisted_at, session_date,
+        id, participant_id, waitlisted_at,
         product:products!inner(id, product_type, product_translations(*))
       `,
     )
@@ -1399,7 +1399,6 @@ function buildMyWaitlistQuery(
       `
         id,
         participant_id,
-        session_date,
         seat_offer_sent_at,
         seat_offer_deadline,
         product:products!inner(

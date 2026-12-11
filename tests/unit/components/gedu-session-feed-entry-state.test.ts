@@ -11,6 +11,7 @@ import {
   entryIsComplete as entryIsCompleteOf,
   entryNeedsAttention as entryNeedsAttentionOf,
   entryOwesCreations as entryOwesCreationsOf,
+  expectedAtSession,
   isEditableEntry,
   isPlacedDuringSession,
   isPlannableEntry,
@@ -1655,6 +1656,45 @@ describe("nextSessionRegisterSize", () => {
   it("is 0 with no session ahead", () => {
     expect(nextSessionRegisterSize(plan, placements, at(END, 2 * WEEK + 6))).toBe(0);
     expect(nextSessionRegisterSize([], placements, START)).toBe(0);
+  });
+});
+
+/**
+ * Who a session that has not started names: the whole register on a
+ * low-commitment product, and only the gamers who have said they will not come
+ * on any other — of whom there are none until RSVP records them.
+ */
+describe("expectedAtSession", () => {
+  const register = sessionRegister(WHEN, members(ROSTER).placements);
+  const [aino] = register;
+
+  it("names the whole register on a free product", () => {
+    expect(expectedAtSession(future("u"), register, [], "free", BEFORE_START)).toEqual({
+      kind: "register",
+      gamers: register,
+    });
+  });
+
+  it("names nobody on a paid or contract product when nobody has said no", () => {
+    for (const mode of ["paid", "external_contract"] as const) {
+      expect(expectedAtSession(future("u"), register, [], mode, BEFORE_START)).toEqual({
+        kind: "not_coming",
+        gamers: [],
+      });
+    }
+  });
+
+  it("names only who said they will not come, and only off the register", () => {
+    const stranger = { id: "z", firstName: "Zelda" };
+    expect(
+      expectedAtSession(future("u"), register, [aino, stranger], "paid", BEFORE_START),
+    ).toEqual({ kind: "not_coming", gamers: [aino] });
+  });
+
+  it("is null once the session has started, and on every past one", () => {
+    expect(expectedAtSession(future("live"), register, [], "free", MID_SESSION)).toBeNull();
+    expect(expectedAtSession(past("g"), register, [], "free", AFTER_END)).toBeNull();
+    expect(expectedAtSession(noRecord("n"), register, [], "free", AFTER_END)).toBeNull();
   });
 });
 

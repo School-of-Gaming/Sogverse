@@ -11,6 +11,7 @@ DECLARE
   v_entry         public.waitlist_entries;
   v_seat_id       UUID;
   v_enrollment_id UUID;
+  v_group_id      UUID;
 BEGIN
   PERFORM public.assert_admin();
 
@@ -55,8 +56,9 @@ BEGIN
   -- from a full waitlist is a deliberate admin capacity override. A
   -- p_group_id of NULL is the unassigned inbox; one naming a group of another
   -- product is refused by the placement's foreign key. A dated entry's seat
-  -- holds the date the entry waited for.
-  SELECT st.seat_id, st.enrollment_id INTO v_seat_id, v_enrollment_id
+  -- holds the date the entry waited for, in its product's one group.
+  SELECT st.seat_id, st.enrollment_id, st.group_id
+    INTO v_seat_id, v_enrollment_id, v_group_id
     FROM public.start_seat(
       v_product_id, v_entry.participant_id, v_entry.customer_id,
       v_entry.booking_id, 'promoted_from_waitlist', (SELECT auth.uid()), p_group_id,
@@ -68,7 +70,7 @@ BEGIN
     'seat_id', v_seat_id,
     'enrollment_id', v_enrollment_id,
     'product_id', v_product_id,
-    'group_id', p_group_id
+    'group_id', v_group_id
   );
 END;
 $$;
@@ -78,7 +80,7 @@ $$;
 -- Name: FUNCTION promote_from_waitlist(p_waitlist_entry_id uuid, p_group_id uuid); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.promote_from_waitlist(p_waitlist_entry_id uuid, p_group_id uuid) IS 'Admin-gated promotion of a waitlist entry into a seat, under the product gate lock. Deletes the entry, offer stamps and all — an admin dragging an invited entry is honouring that offer by hand, which ends it, and the emailed link stops validating because its entry is gone — then starts the seat through start_seat: cause promoted_from_waitlist, started_by the acting admin, carrying the entry''s booking, in the participant''s enrollment on the product (created if it is their first), placed from its first instant in p_group_id when one is given (a group of another product is refused by the placement''s foreign key), else in the unassigned inbox. A date''s entry is promoted into its date, held first to the gates of an admin''s booking of it (bookable_dated_seat, raising their refusals): the date on the plan, its session not ended, not every group cancelling it. No seat-count gate by design — promoting from a full waitlist is a deliberate capacity override. Returns kind=promoted with seat_id, enrollment_id, product_id and group_id. An entry that does not exist raises P0002; one that went between the first read and the lock answers kind=noop.';
+COMMENT ON FUNCTION public.promote_from_waitlist(p_waitlist_entry_id uuid, p_group_id uuid) IS 'Admin-gated promotion of a waitlist entry into a seat, under the product gate lock. Deletes the entry, offer stamps and all — an admin dragging an invited entry is honouring that offer by hand, which ends it, and the emailed link stops validating because its entry is gone — then starts the seat through start_seat: cause promoted_from_waitlist, started_by the acting admin, carrying the entry''s booking, in the participant''s enrollment on the product (created if it is their first), placed from its first instant in p_group_id when one is given (a group of another product is refused by the placement''s foreign key), else in the unassigned inbox — except a date''s entry, whose seat start_seat places in its product''s one group, a product selling seats by session having exactly one. A date''s entry is promoted into its date, held first to the gates of an admin''s booking of it (bookable_dated_seat, raising their refusals): the date on the plan, its session not ended, not every group cancelling it. No seat-count gate by design — promoting from a full waitlist is a deliberate capacity override. Returns kind=promoted with seat_id, enrollment_id, product_id and group_id, the group the seat was placed in (NULL for the inbox). An entry that does not exist raises P0002; one that went between the first read and the lock answers kind=noop.';
 
 
 --
