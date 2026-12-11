@@ -149,7 +149,6 @@ describe("the attention grid's sort", () => {
           id: "b",
           kind: "empty-group-without-gedu",
           values: {
-            product: "Minecraft-klubi Espoo",
             group: { name: null, fallbackOrdinal: 3 },
           },
         },
@@ -164,7 +163,6 @@ describe("the attention grid's sort", () => {
           id: "f",
           kind: "group-without-gedu",
           values: {
-            product: "Minecraft-klubi Espoo",
             group: { name: "Tiistai A", fallbackOrdinal: null },
           },
         },
@@ -174,9 +172,9 @@ describe("the attention grid's sort", () => {
 
     expect(issueLines(cards(container)[0])).toEqual([
       "1 unassigned gamer",
-      "Minecraft-klubi Espoo · Tiistai A has no Gedu",
+      "Tiistai A has no Gedu",
       "3 waitlisted · 2 seats open",
-      "Minecraft-klubi Espoo · Group C is empty and has no Gedu",
+      "Group C is empty and has no Gedu",
       "Gedu fee not set",
       "Municipality fee not set",
       "Invoice customer not set",
@@ -190,19 +188,19 @@ describe("the attention grid's sort", () => {
         {
           id: "a",
           kind: "group-without-gedu",
-          values: { product: "Minecraft Club", group: only },
+          values: { group: only },
         },
         {
           id: "b",
           kind: "empty-group-without-gedu",
-          values: { product: "Minecraft Club", group: only },
+          values: { group: only },
         },
       ]),
     ]);
 
     expect(issueLines(cards(container)[0])).toEqual([
-      "Minecraft Club has no Gedu",
-      "Minecraft Club’s group is empty and has no Gedu",
+      "No Gedu yet",
+      "Empty, with no Gedu yet",
     ]);
   });
 
@@ -213,7 +211,6 @@ describe("the attention grid's sort", () => {
           id: "a",
           kind: "empty-group-without-gedu",
           values: {
-            product: "Espoo",
             group: { name: null, fallbackOrdinal: null },
           },
         },
@@ -227,7 +224,6 @@ describe("the attention grid's sort", () => {
           id: "d",
           kind: "group-without-gedu",
           values: {
-            product: "Turku",
             group: { name: "Kerho 1", fallbackOrdinal: null },
           },
         },

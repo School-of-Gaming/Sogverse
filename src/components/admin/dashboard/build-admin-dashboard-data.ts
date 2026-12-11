@@ -183,7 +183,6 @@ function toProductAttention(
       id: `${product.id}-group-without-gedu-${group.id}`,
       kind: "group-without-gedu",
       values: {
-        product: name,
         group: { name: group.name, fallbackOrdinal: group.fallback_ordinal },
       },
     });
@@ -211,7 +210,6 @@ function toProductAttention(
       id: `${product.id}-empty-group-without-gedu-${group.id}`,
       kind: "empty-group-without-gedu",
       values: {
-        product: name,
         group: { name: group.name, fallbackOrdinal: group.fallback_ordinal },
       },
     });

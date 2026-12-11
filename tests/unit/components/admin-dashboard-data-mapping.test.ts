@@ -940,14 +940,12 @@ describe("the attention queue", () => {
       {
         kind: "group-without-gedu",
         values: {
-          product: "Minecraft-klubi Espoo",
           group: { name: "Tiistai A", fallbackOrdinal: null },
         },
       },
       {
         kind: "group-without-gedu",
         values: {
-          product: "Minecraft-klubi Espoo",
           group: { name: null, fallbackOrdinal: 2 },
         },
       },
@@ -958,7 +956,6 @@ describe("the attention queue", () => {
       {
         kind: "empty-group-without-gedu",
         values: {
-          product: "Minecraft-klubi Espoo",
           group: { name: "Tiistai C", fallbackOrdinal: null },
         },
       },
@@ -1052,7 +1049,6 @@ describe("the attention queue", () => {
       {
         kind: "empty-group-without-gedu",
         values: {
-          product: "Product club",
           group: { name: null, fallbackOrdinal: null },
         },
       },

@@ -923,7 +923,7 @@ function buildProductAttention(
           ? {
               id,
               kind: issue.kind,
-              values: { product: spec.name, group: issue.group },
+              values: { group: issue.group },
             }
           : { id, ...issue };
       }),

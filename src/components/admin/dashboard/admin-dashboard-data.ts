@@ -92,20 +92,20 @@ export type ProductIssueKind = (typeof PRODUCT_ISSUE_KINDS)[number];
  * caseless.
  */
 /**
- * Which group an unstaffed-group line is about: its product's name, and the
- * group's naming, which the card turns into a label in the reader's language.
+ * Which group an unstaffed-group line is about: the group's naming, which the
+ * card turns into a label in the reader's language. The product is the card's
+ * own heading, so the line never repeats it.
  */
 export interface UnstaffedGroupValues {
-  product: string;
   group: GroupNaming;
 }
 
 export type ProductIssueFact =
   | { kind: "unassigned-gamers"; values: { count: number } }
   /**
-   * A group with members and no educator, named by its product and, where it
-   * has a label, by that too — a product's only group, unnamed, is the
-   * product's.
+   * A group with members and no educator, named by its label — or by nothing
+   * when it is its product's only group and unnamed, since the card already
+   * names the product.
    */
   | { kind: "group-without-gedu"; values: UnstaffedGroupValues }
   /**

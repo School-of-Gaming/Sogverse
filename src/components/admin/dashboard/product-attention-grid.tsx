@@ -199,12 +199,12 @@ function useIssueText(issue: ProductIssue): string {
     case "unassigned-gamers":
       return t("unassignedGamers", { count: issue.values.count });
     case "group-without-gedu": {
-      // A product's only group, unnamed, is the product's: the line names the
-      // product alone.
+      // The card's heading is the product, so the line names only the group —
+      // and nothing at all for a product's only, unnamed group.
       const group = groupLabel(issue.values.group, formatFallback);
       return group === null
-        ? t("onlyGroupWithoutGedu", { product: issue.values.product })
-        : t("groupWithoutGedu", { product: issue.values.product, group });
+        ? t("onlyGroupWithoutGedu")
+        : t("groupWithoutGedu", { group });
     }
     case "waitlist-open-seats":
       // Two sentences rather than one with a zero-arm, because "· 0 awaiting an
@@ -224,8 +224,8 @@ function useIssueText(issue: ProductIssue): string {
     case "empty-group-without-gedu": {
       const group = groupLabel(issue.values.group, formatFallback);
       return group === null
-        ? t("emptyOnlyGroupWithoutGedu", { product: issue.values.product })
-        : t("emptyGroupWithoutGedu", { product: issue.values.product, group });
+        ? t("emptyOnlyGroupWithoutGedu")
+        : t("emptyGroupWithoutGedu", { group });
     }
     case "missing-gedu-fee":
       return t("missingGeduFee");
