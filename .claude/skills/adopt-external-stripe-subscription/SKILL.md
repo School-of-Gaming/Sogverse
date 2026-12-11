@@ -17,7 +17,11 @@ service-role key from `.env.local` (`SUPABASE_PROD_SERVICE_ROLE_KEY`), called th
 `.ts` one fails on top-level `await`). The key is rotated only if its value leaks into
 the chat, never as a routine end-of-batch step; the Stripe CLI in live mode; the Mojang
 API. The Stripe CLI is pinned to an old API version, so `search` calls take
-`--stripe-version 2020-08-27`.
+`--stripe-version 2020-08-27`. **A subscription created by hand takes `--stripe-version`
+set to `STRIPE_API_VERSION` from `src/lib/stripe/client.ts`.** Every Sogverse subscription
+bills in Stripe's flexible billing mode, the default at that version; at the CLI's own
+version Stripe creates a classic one and refuses the `billing_mode` parameter outright
+(checked 2026-12-11).
 
 ## Step 1 — Identify and dedupe before creating anything
 
@@ -164,9 +168,11 @@ API. The Stripe CLI is pinned to an old API version, so `search` calls take
    waitlist entry never coexist), so remove the entry first.
 3. **Insert `family_subscriptions`** keyed on the existing `stripe_subscription_id`, with
    `stripe_customer_id`, `stripe_price_id` (**honour the price the sub is already on**),
-   currency, status and `current_period_end` from Stripe. Status: `trialing` is recorded
-   `active`, `past_due` as `past_due`, `cancel_at_period_end` on a live sub as `canceling`
-   — the same mapping the webhook applies.
+   currency, status, `current_period_end` and `cancel_at` from Stripe. Status: `trialing` is
+   recorded `active`, `past_due` as `past_due`, a live sub with a `cancel_at` as `canceling`
+   — the same mapping the webhook applies. Copy `cancel_at` whenever Stripe has one: it is
+   the access-until date the family sees, and the table refuses a `canceling` row without
+   it. Never read `cancel_at_period_end`: a cancellation in Stripe's portal leaves it false.
 
 Write idempotent, guarded SQL — the seat as above, then the subscription insert, keyed on
 the new seat's `seat_id`, `ON CONFLICT (stripe_subscription_id) DO NOTHING`. **That conflict clause silently
@@ -304,11 +310,12 @@ the clipboard UTF-8-safely (€, –, ä reach a real person).
   the old address dies with the change.
 - **Comping a free visit to a paid club:** never a bare seat with no subscription row
   (it would run free forever). Create a sub on the parent's customer at the club's listed
-  price with `trial_end` = the end of the visit and **`cancel_at_period_end: true`** (the
-  portal's Renew toggles that flag), with their card as default payment method; seat it
-  with the subscription row's status `canceling`. Re-read immediately and cancel on the spot if the flag did not
-  stick — it is the only thing between the family and a real charge. The seat then ends
-  itself at trial end unless the parent renews.
+  price with `trial_end` = the end of the visit and **`cancel_at_period_end: true`**, which
+  sets the sub's `cancel_at` to the end of the trial (the portal's Reactivate clears it),
+  with their card as default payment method; seat it with the subscription row's status
+  `canceling` and that `cancel_at`. Re-read immediately and cancel on the spot if
+  `cancel_at` is not set — it is the only thing between the family and a real charge. The
+  seat then ends itself at trial end unless the parent reactivates.
 
 ## Reading subscriptions correctly
 

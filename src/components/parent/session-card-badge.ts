@@ -44,7 +44,7 @@
  * count wears the same corner), so it lives in `ui/card-corner-badge`.
  */
 export interface SessionCancellation {
-  /** Instant paid access ends (`current_period_end`). */
+  /** Instant access ends: the subscription's `cancel_at`, when Stripe ends it. */
   accessUntil: Date;
   /**
    * Start of the enrollment's final covered session — or **`null` when the

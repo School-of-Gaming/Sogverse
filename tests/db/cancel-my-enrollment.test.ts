@@ -118,6 +118,8 @@ describe("cancel_my_enrollment", () => {
       stripe_price_id: "price_cancel_mine",
       currency: "eur",
       status,
+      // A canceling row carries the instant Stripe ends it; nothing here reads it.
+      cancel_at: status === "canceling" ? "2099-01-01T00:00:00.000Z" : null,
     });
     expect(error).toBeNull();
     return subId;

@@ -4248,15 +4248,21 @@ BEGIN
 
     INSERT INTO public.family_subscriptions
       (customer_id, seat_id, stripe_subscription_id, stripe_customer_id,
-       currency, status, current_period_end, created_at, updated_at, ended_at)
+       currency, status, current_period_end, cancel_at, created_at, updated_at, ended_at)
     SELECT r.customer_id, r.id, 'sub_seed_' || md5(r.id::text),
            'cus_seed_' || md5(r.customer_id::text), 'eur',
            CASE WHEN r.ended_at IS NOT NULL THEN 'cancelled' ELSE r.sub_status END,
-           CASE WHEN r.ended_at IS NOT NULL THEN NULL
-                ELSE (SELECT min(v_first + make_interval(months => k))
-                        FROM generate_series(0, 24) k
-                       WHERE v_first + make_interval(months => k) > now()) END,
-           r.started_at, COALESCE(r.ended_at, r.started_at), r.ended_at;
+           period.period_end,
+           -- A seeded cancellation is one made in the portal, which ends the
+           -- subscription at the end of its paid period.
+           CASE WHEN r.ended_at IS NULL AND r.sub_status = 'canceling'
+                THEN period.period_end END,
+           r.started_at, COALESCE(r.ended_at, r.started_at), r.ended_at
+      FROM (SELECT CASE WHEN r.ended_at IS NOT NULL THEN NULL
+                        ELSE (SELECT min(v_first + make_interval(months => k))
+                                FROM generate_series(0, 24) k
+                               WHERE v_first + make_interval(months => k) > now()) END
+                     AS period_end) AS period;
 
     v_n := 0;
     WHILE v_first + make_interval(months => v_n) < v_until LOOP

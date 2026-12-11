@@ -17,7 +17,7 @@ import type {
  */
 export type LeavingPlace =
   | { kind: "ended"; at: string }
-  | { kind: "ending"; at: string | null }
+  | { kind: "ending"; at: string }
   | { kind: "waitlisted" }
   | { kind: "held" };
 
@@ -39,7 +39,7 @@ export interface AdminLeavingFeedback {
  */
 export function leavingPlace(
   seat: { ended_at: string | null; is_held: boolean | null; end_cause: SeatEndCause | null },
-  subscription: { status: string; current_period_end: string | null } | null,
+  subscription: { status: string; cancel_at: string | null } | null,
 ): LeavingPlace {
   if (seat.ended_at !== null && !seatAnswer(seat.is_held)) {
     return seat.end_cause === "demoted_to_waitlist"
@@ -47,7 +47,12 @@ export function leavingPlace(
       : { kind: "ended", at: seat.ended_at };
   }
   if (subscription?.status === "canceling") {
-    return { kind: "ending", at: subscription.current_period_end };
+    // The instant Stripe ends it. The table's CHECK holds every canceling row
+    // to having one, which the generated type cannot say.
+    if (subscription.cancel_at === null) {
+      throw new Error("A canceling subscription has no cancel_at");
+    }
+    return { kind: "ending", at: subscription.cancel_at };
   }
   return { kind: "held" };
 }
@@ -58,7 +63,7 @@ const LEAVING_FEEDBACK_COLUMNS = `id, reason, comment, created_at,
       product:products(id, product_type, translations:product_translations(locale, name)),
       participant:profiles!enrollments_participant_id_fkey(id, first_name, last_name)
     ),
-    subscription:family_subscriptions(status, current_period_end))` as const;
+    subscription:family_subscriptions(status, cancel_at))` as const;
 
 /**
  * Parents' leaving feedback, read directly under the admin read policy on

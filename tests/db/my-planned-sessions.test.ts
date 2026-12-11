@@ -30,9 +30,10 @@ import {
  *   group twenty days ago, so the span reaches back past today, to the
  *   placement.
  * - WEEKLY runs one 23:00 hour a week on tomorrow's weekday, open-ended. The
- *   seeded gamer holds a seat placed just now, on a membership the parent has
- *   cancelled with paid access running twelve weeks out — past the plan's
- *   eight-session horizon. The second family holds an unplaced seat on it.
+ *   seeded gamer holds a seat placed just now, on a membership set to end
+ *   twelve weeks out (its cancel_at) — past the plan's eight-session horizon,
+ *   and past its current period's end. The second family holds an unplaced
+ *   seat on it.
  *
  * Own ids 870–877, registered in product-helpers.ts.
  */
@@ -61,8 +62,13 @@ function weekdayOf(date: string): number {
 
 const TODAY = utcDayOffset(DB_NOW, 0);
 const TOMORROW = utcDayOffset(DB_NOW, 1);
-/** Twelve weeks after tomorrow: the WEEKLY membership's paid-through date. */
+/**
+ * Twelve weeks after tomorrow: the WEEKLY membership's paid-through date, the
+ * subscription's cancel_at.
+ */
 const PAID_THROUGH = utcDayOffset(DB_NOW, 85);
+/** Its current period's end, well before that and inside the plain horizon. */
+const PERIOD_END = utcDayOffset(DB_NOW, 20);
 
 describe("get_my_planned_sessions", () => {
   let admin: SupabaseClient<Database>;
@@ -166,7 +172,10 @@ describe("get_my_planned_sessions", () => {
       stripe_price_id: "price_mps_weekly",
       currency: "eur",
       status: "canceling",
-      current_period_end: `${PAID_THROUGH}T12:00:00.000Z`,
+      // Staff set the end in Stripe past the paid period: the plan follows
+      // cancel_at, and the period end inside the plain horizon says nothing.
+      current_period_end: `${PERIOD_END}T12:00:00.000Z`,
+      cancel_at: `${PAID_THROUGH}T12:00:00.000Z`,
     });
     expect(sub.error).toBeNull();
   });
@@ -290,7 +299,7 @@ describe("get_my_planned_sessions", () => {
     expect(unplaced.at(-1)?.date).toBe(await horizon(WEEKLY, null));
   });
 
-  it("reaches a cancelled membership's paid-through date beyond the eighth session", async () => {
+  it("reaches a cancelled membership's cancel_at beyond the eighth session and its period end", async () => {
     const plan = await planFor(customerAuth, weeklyEnrollment);
     const upcoming = plan.filter((session) => session.date >= TODAY);
 

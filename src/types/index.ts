@@ -990,24 +990,6 @@ export type SessionFeedbackRow = Database["public"]["Tables"]["session_feedback"
 export type SessionFeedbackRowInsert =
   Database["public"]["Tables"]["session_feedback"]["Insert"];
 
-// get_my_enrollment_subscription_states RPC — money-free read of the
-// caller's past_due/canceling subs feeding the dashboard payment-problem and
-// access-until badges. The generator types `current_period_end` non-nullable
-// from the RETURNS TABLE column alone, but family_subscriptions.current_period_end
-// IS nullable and no CHECK forbids null on these statuses, so the guarantee is
-// false. Loosen it to `string | null` so call sites are forced to handle the
-// (rare, Stripe-always-provides-it-in-practice) null. Keep adjacent to its
-// source in
-// supabase/schema/functions/get_my_enrollment_subscription_states.sql.
-type _SubscriptionStateGenerated =
-  Database["public"]["Functions"]["get_my_enrollment_subscription_states"]["Returns"][number];
-export type EnrollmentSubscriptionState = Omit<
-  _SubscriptionStateGenerated,
-  "current_period_end"
-> & {
-  current_period_end: string | null;
-};
-
 // ---------------------------------------------------------------------------
 // App-level types (not generated)
 // ---------------------------------------------------------------------------
