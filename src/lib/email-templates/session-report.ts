@@ -200,7 +200,6 @@ export function buildSessionReportEmail(
   options: SessionReportEmailOptions,
 ): string {
   const {
-    productName,
     groupName,
     sessionDate,
     sessionTime,
