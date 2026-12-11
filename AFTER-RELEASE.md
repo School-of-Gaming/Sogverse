@@ -40,3 +40,16 @@ pointer to what that release makes possible.
   is released and a family books one.
 - **Kind:** `check`
 - **Waits on:** `650b67da7`
+
+- **What:** With Claude, go through production's group names and clear back to unnamed
+  (NULL) every one that was never really meant as a name — a placeholder like a bare
+  "Ryhmä" or "Group", or a lettered default like "Ryhmä A" on a product's only group —
+  judging each group rather than matching a pattern, since some placeholders were edited
+  and some default-looking names are deliberate. The owner confirms the list before
+  anything is written, and the clearing goes through the admin rename, never a migration.
+  On 2026-12-11, 131 of the 159 running single-group products had such a name, 118 of
+  them a bare "Ryhmä" on a municipality club.
+- **Why:** Before the release a group cannot be unnamed, so every one of these still
+  shows its placeholder to families and staff until it is cleared.
+- **Kind:** `operation`
+- **Waits on:** `aa58cfade`
