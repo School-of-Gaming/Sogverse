@@ -53,3 +53,19 @@ pointer to what that release makes possible.
   shows its placeholder to families and staff until it is cleared.
 - **Kind:** `operation`
 - **Waits on:** `aa58cfade`
+
+- **What:** Migrate production's Stripe subscriptions to flexible billing mode with
+  `scripts/migrate-subscriptions-to-flexible.ts`: the report first, then `--apply --live`,
+  then check any subscription it lists as already flexible and scheduled to end.
+- **Why:** Each migration makes Stripe send the subscription to the webhook again, and only
+  the released code stores its cancel date. Run before the release, a subscription with an
+  end date staff set in Stripe would stay recorded as active.
+- **Kind:** `operation`
+- **Waits on:** `2181de80d`
+
+- **What:** Set the Stripe dashboard's default billing mode to flexible with classic hidden
+  (Settings, Billing, Subscriptions and emails), in live mode and in the sandbox.
+- **Why:** The code in production before this release reads only the period-end flag, which
+  a cancellation in Stripe's portal leaves false on a flexible subscription.
+- **Kind:** `operation`
+- **Waits on:** `e5ff5b5e0`

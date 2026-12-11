@@ -728,6 +728,7 @@ export type Database = {
       }
       family_subscriptions: {
         Row: {
+          cancel_at: string | null
           created_at: string
           currency: string
           current_period_end: string | null
@@ -742,6 +743,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          cancel_at?: string | null
           created_at?: string
           currency: string
           current_period_end?: string | null
@@ -756,6 +758,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          cancel_at?: string | null
           created_at?: string
           currency?: string
           current_period_end?: string | null
@@ -5738,6 +5741,7 @@ export type Database = {
       get_my_enrollment_subscription_states: {
         Args: never
         Returns: {
+          cancel_at: string
           current_period_end: string
           enrollment_id: string
           seat_id: string

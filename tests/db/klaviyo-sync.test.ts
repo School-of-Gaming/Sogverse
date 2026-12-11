@@ -903,7 +903,11 @@ describe("the Klaviyo sync", () => {
       const subscriptionId = data?.id ?? "";
 
       await clearEvents([TEST_IDS.CUSTOMER]);
-      await admin.from("family_subscriptions").update({ status: "canceling" }).eq("id", subscriptionId);
+      const canceling = await admin
+        .from("family_subscriptions")
+        .update({ status: "canceling", cancel_at: "2099-01-01T00:00:00.000Z" })
+        .eq("id", subscriptionId);
+      expect(canceling.error).toBeNull();
       const asked = await admin.from("klaviyo_event_outbox").select("id").eq("customer_id", TEST_IDS.CUSTOMER);
       expect(asked.data).toEqual([]);
 

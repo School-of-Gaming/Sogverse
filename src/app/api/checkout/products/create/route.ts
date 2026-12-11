@@ -626,13 +626,6 @@ export const POST = defineRoute({
             admin,
             participantId,
           )}`,
-          // Classic, stated rather than left to the default: a subscription
-          // created through Checkout at our pinned API version defaults to
-          // flexible billing mode, which settles a mid-period price change
-          // differently. The club switch decides how to settle a period on
-          // classic's rules (`switch-club.server.ts`), and a family's clubs
-          // should all bill by the same rules whenever each was bought.
-          billing_mode: { type: "classic" },
         };
 
         // A club that has not started yet defers its first charge to its start

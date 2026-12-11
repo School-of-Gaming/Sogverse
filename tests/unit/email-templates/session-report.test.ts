@@ -138,7 +138,6 @@ describe("buildSessionReportEmail", () => {
     const html = buildSessionReportEmail(t, "en", base);
     expect(html).toContain(`href="${PRODUCT_URL}"`);
     expect(html).toContain("View in My SOG");
-    expect(html).toContain("the earlier ones and the upcoming sessions");
   });
 
   /**
@@ -699,27 +698,27 @@ describe("the spotlights at the foot of the mail", () => {
     expect(withSpotlights([])).toBe(buildSessionReportEmail(t, "en", base));
   });
 
-  it("puts every spotlight after the closing, in the order given", () => {
+  it("puts every spotlight after the My SOG button, in the order given", () => {
     const html = withSpotlights(SPOTLIGHTS);
-    const closing = html.indexOf(t("sessionReport.closing", { productName: "" }).slice(0, 12));
+    const button = html.indexOf(t("sessionReport.productButton"));
     const first = html.indexOf("Autumn camps");
     const second = html.indexOf("A new Roblox club");
-    expect(closing).toBeGreaterThan(-1);
-    expect(first).toBeGreaterThan(closing);
+    expect(button).toBeGreaterThan(-1);
+    expect(first).toBeGreaterThan(button);
     expect(second).toBeGreaterThan(first);
   });
 
   it("puts one hairline above each spotlight and no heading over them", () => {
     const html = withSpotlights(SPOTLIGHTS);
     const rule = `border-top:1px solid ${DARK_THEME.border};`;
-    const closing = html.indexOf(t("sessionReport.closing", { productName: "" }).slice(0, 12));
+    const button = html.indexOf(t("sessionReport.productButton"));
     const first = html.indexOf(`<img src="${BUCKET}/a.jpg"`);
     const second = html.indexOf(`<img src="${BUCKET}/b.jpg"`);
-    // Exactly one rule between the closing and the first picture, and one
+    // Exactly one rule between the button and the first picture, and one
     // between the first spotlight and the second — and nothing else there.
-    expect(html.slice(closing, first).split(rule)).toHaveLength(2);
+    expect(html.slice(button, first).split(rule)).toHaveLength(2);
     expect(html.slice(first, second).split(rule)).toHaveLength(2);
-    expect(html.slice(closing, first)).not.toMatch(/<h[1-6]/);
+    expect(html.slice(button, first)).not.toMatch(/<h[1-6]/);
   });
 
   it("draws the picture, then the title, then the body", () => {

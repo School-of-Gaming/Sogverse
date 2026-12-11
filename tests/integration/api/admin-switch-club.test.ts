@@ -252,8 +252,20 @@ function stripeSubscription(
     cancelAt?: number | null;
     cancelAtPeriodEnd?: boolean;
     currentPeriodEnd?: number;
+    /** `null` for a subscription that has never raised an invoice. */
+    latestInvoice?: null;
   } = {},
 ) {
+  const latestInvoice =
+    overrides.latestInvoice !== undefined
+      ? overrides.latestInvoice
+      : {
+          id: "in_test_1",
+          status: overrides.invoiceStatus ?? "paid",
+          amount_paid: overrides.amountPaid ?? 4900,
+          total: overrides.invoiceTotal ?? overrides.amountPaid ?? 4900,
+          billing_reason: overrides.billingReason ?? "subscription_cycle",
+        };
   return {
     id: SUB_ID,
     status: overrides.status ?? "active",
@@ -277,13 +289,7 @@ function stripeSubscription(
           : item,
       ),
     },
-    latest_invoice: {
-      id: "in_test_1",
-      status: overrides.invoiceStatus ?? "paid",
-      amount_paid: overrides.amountPaid ?? 4900,
-      total: overrides.invoiceTotal ?? overrides.amountPaid ?? 4900,
-      billing_reason: overrides.billingReason ?? "subscription_cycle",
-    },
+    latest_invoice: latestInvoice,
   };
 }
 
@@ -591,9 +597,12 @@ describe("GET …/seats/[seatId]/switch — the check", () => {
 
   it("states when a cancelling subscription runs out, and refuses nothing for it", async () => {
     mockAuthenticatedAdmin();
+    // The portal on a flexible subscription: the end is the instant in
+    // `cancel_at`, and the period-end boolean stays false.
     mockSubscriptionRetrieve.mockResolvedValue(
       stripeSubscription({
-        cancelAtPeriodEnd: true,
+        cancelAt: 1_800_000_000,
+        cancelAtPeriodEnd: false,
         currentPeriodEnd: 1_800_000_000,
       }),
     );
@@ -608,6 +617,58 @@ describe("GET …/seats/[seatId]/switch — the check", () => {
       new Date(1_800_000_000 * 1000).toISOString(),
     );
     expect(body.refusals).toEqual([]);
+  });
+
+  it("reads the end from cancel_at alone, not the period-end boolean", async () => {
+    mockAuthenticatedAdmin();
+    mockSubscriptionRetrieve.mockResolvedValue(
+      stripeSubscription({
+        cancelAt: 1_790_000_000,
+        cancelAtPeriodEnd: true,
+        currentPeriodEnd: 1_800_000_000,
+      }),
+    );
+
+    const response = await GET(checkRequest(), { params });
+    const body = await response.json();
+
+    expect(body.subscriptionEndsAt).toBe(
+      new Date(1_790_000_000 * 1000).toISOString(),
+    );
+  });
+
+  it("states no end for a subscription with no cancel_at", async () => {
+    mockAuthenticatedAdmin();
+    mockSubscriptionRetrieve.mockResolvedValue(
+      stripeSubscription({ currentPeriodEnd: 1_800_000_000 }),
+    );
+
+    const response = await GET(checkRequest(), { params });
+    const body = await response.json();
+
+    expect(body.subscriptionEndsAt).toBeNull();
+  });
+
+  it("lets a subscription that has never raised an invoice switch with nothing to settle", async () => {
+    mockAuthenticatedAdmin();
+    // A club bought before it starts: the first charge waits for the billing
+    // date, and until then there may be no invoice at all.
+    mockSubscriptionRetrieve.mockResolvedValue(
+      stripeSubscription({
+        latestInvoice: null,
+        currentPeriodEnd: 1_800_000_000,
+      }),
+    );
+
+    const response = await GET(checkRequest(), { params });
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.refusals).toEqual([]);
+    expect(body.settlement).toBe("nothing_paid");
+    expect(body.nextChargeAt).toBe(
+      new Date(1_800_000_000 * 1000).toISOString(),
+    );
   });
 
   it("reports a currency the two records disagree about", async () => {
@@ -813,6 +874,25 @@ describe("POST …/seats/[seatId]/switch — the commit", () => {
     // body, never the key.
     expect(options).toEqual({
       idempotencyKey: `club-switch:${SEAT_ID}:${TARGET_PRODUCT_ID}:${REQUEST_ID}`,
+    });
+    expect(mockRpc).toHaveBeenCalledTimes(1);
+  });
+
+  it("commits a subscription that has never raised an invoice with no proration", async () => {
+    mockAuthenticatedAdmin();
+    mockSubscriptionRetrieve.mockResolvedValue(
+      stripeSubscription({
+        latestInvoice: null,
+        currentPeriodEnd: 1_800_000_000,
+      }),
+    );
+
+    const response = await POST(commitRequest(commitBody), { params });
+
+    expect(response.status).toBe(200);
+    expect(mockSubscriptionUpdate).toHaveBeenCalledTimes(1);
+    expect(mockSubscriptionUpdate.mock.calls[0][1]).toMatchObject({
+      proration_behavior: "none",
     });
     expect(mockRpc).toHaveBeenCalledTimes(1);
   });

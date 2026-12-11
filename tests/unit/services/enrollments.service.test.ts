@@ -327,6 +327,7 @@ describe("EnrollmentsService.getMyEnrollments", () => {
           seat_id: "seat-e1",
           status: "past_due",
           current_period_end: null,
+          cancel_at: null,
         },
       ],
     });
@@ -506,6 +507,7 @@ describe("EnrollmentsService.getMyEnrollments", () => {
           seat_id: "seat-e1",
           status: "canceling",
           current_period_end: "2026-06-30T20:59:59.999Z",
+          cancel_at: "2026-06-30T20:59:59.999Z",
         },
       ],
     });
@@ -518,21 +520,42 @@ describe("EnrollmentsService.getMyEnrollments", () => {
     );
   });
 
-  it("leaves subscriptionEndsAt null for a canceling row missing current_period_end", async () => {
+  it("takes subscriptionEndsAt from cancel_at when staff set an end past the period end", async () => {
     mockBackend([rawRow("e1", "Alex")], {
       rows: [
         {
           enrollment_id: "e1",
           seat_id: "seat-e1",
           status: "canceling",
-          current_period_end: null,
+          current_period_end: "2026-06-30T20:59:59.999Z",
+          cancel_at: "2026-08-31T20:59:59.999Z",
         },
       ],
     });
 
     const result = await service.getMyEnrollments("customer");
 
-    expect(result[0].subscriptionEndsAt).toBeNull();
+    expect(result[0].subscriptionEndsAt).toEqual(
+      new Date("2026-08-31T20:59:59.999Z"),
+    );
+  });
+
+  it("throws on a canceling row with no cancel_at, which the table's CHECK refuses", async () => {
+    mockBackend([rawRow("e1", "Alex")], {
+      rows: [
+        {
+          enrollment_id: "e1",
+          seat_id: "seat-e1",
+          status: "canceling",
+          current_period_end: "2026-06-30T20:59:59.999Z",
+          cancel_at: null,
+        },
+      ],
+    });
+
+    await expect(service.getMyEnrollments("customer")).rejects.toThrow(
+      "A canceling subscription has no cancel_at",
+    );
   });
 
   it("degrades to no signals (and does not throw) when the RPC errors", async () => {

@@ -311,10 +311,18 @@ describe("the session documents carry the plan", () => {
       return { plan: familyProductFeed.parse(data).planned_sessions, reads };
     }
 
+    /**
+     * A canceling subscription ends at a date staff set in Stripe, ten days
+     * past its current period's end.
+     */
     async function setSubscriptionStatus(status: "active" | "canceling") {
       const { error } = await admin
         .from("family_subscriptions")
-        .update({ status })
+        .update({
+          status,
+          cancel_at:
+            status === "canceling" ? `${utcDayOffset(DB_NOW, 50)}T12:00:00.000Z` : null,
+        })
         .eq("seat_id", seatId);
       expect(error).toBeNull();
     }
@@ -325,13 +333,13 @@ describe("the session documents carry the plan", () => {
       expectDailyPlanTo(plan, openGroupHorizons(reads));
     });
 
-    it("plans a cancelled membership through the date it is paid until", async () => {
+    it("plans a cancelled membership through the date Stripe ends it", async () => {
       await setSubscriptionStatus("canceling");
       try {
-        // The paid-until date is past the group's horizon on either side of a
-        // midnight, so it alone is the end.
+        // The cancel_at date is past the group's horizon on either side of a
+        // midnight, so it alone is the end — not the period's end before it.
         const { plan } = await familyPlan();
-        expectDailyPlanTo(plan, [utcDayOffset(DB_NOW, 40)]);
+        expectDailyPlanTo(plan, [utcDayOffset(DB_NOW, 50)]);
       } finally {
         await setSubscriptionStatus("active");
       }

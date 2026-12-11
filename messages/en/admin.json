@@ -1963,7 +1963,6 @@
       "place": {
         "ended": "Ended {date}",
         "endsOn": "Ends {date}",
-        "ending": "Ending",
         "waitlisted": "On the waitlist",
         "held": "Still enrolled"
       }

@@ -1,7 +1,6 @@
 import type {
   AppSupabaseClient,
   DeliveryMode,
-  EnrollmentSubscriptionState,
   Json,
   Product,
   ProductTopic,
@@ -26,8 +25,10 @@ import {
 import {
   cancelEnrollmentResponse,
   createBookingResponse,
+  isCancelingSubscriptionState,
   joinWaitlistResponse,
   leaveWaitlistResponse,
+  myEnrollmentSubscriptionStates,
   myPlannedSessions,
   myWaitlistPositions,
   waitlistPositionResult,
@@ -227,9 +228,10 @@ export interface MyEnrollmentRow {
    */
   paymentProblem: boolean;
   /**
-   * When the parent has cancelled this club's subscription (Stripe
-   * `cancel_at_period_end` → our `canceling` status), the instant their paid
-   * access ends (`current_period_end`). `null` for healthy/past_due subs and
+   * When this club's subscription is scheduled to end (our `canceling`
+   * status), the instant Stripe ends it and the family's access with it (the
+   * stored `cancel_at`: the period end for a cancellation from the portal, or
+   * whatever date staff set in Stripe). `null` for healthy/past_due subs and
    * non-subscription products. Drives two things: the card reads only the
    * planned sessions starting on or before this instant (both audiences),
    * and the parent dashboard shows an "access until {date}" badge. Sourced
@@ -736,9 +738,10 @@ export class EnrollmentsService {
     // The signals come from `get_my_enrollment_subscription_states` rather than
     // a `family_subscriptions` embed because gamers have no SELECT access to
     // that table — the RPC self-scopes via auth.uid() and returns only the
-    // enrollment and seat ids + status + period end (no money), so it works
-    // identically for both audiences. One RPC carries both the past_due flag
-    // and the canceling access-until date; the client derives each below.
+    // enrollment and seat ids, status, period end and scheduled end (no money),
+    // so it works identically for both audiences. One RPC carries both the
+    // past_due flag and the canceling access-until date; the client derives
+    // each below.
     const [
       { data, error },
       { data: subRows, error: subError },
@@ -777,19 +780,17 @@ export class EnrollmentsService {
         subError,
       );
     }
-    // Past_due → payment-problem badge. Canceling → the instant paid access
-    // ends, used both to clamp the session list and to render the
-    // access-until badge. `current_period_end` is loosened to nullable in the
-    // alias (the generator over-promises non-null); a canceling row missing it
-    // simply yields no clamp + no badge.
-    const states = (subRows ?? []) as EnrollmentSubscriptionState[];
+    // Past_due → payment-problem badge. Canceling → `cancel_at`, the instant
+    // Stripe ends the subscription and access ends, used both to clamp the
+    // session list and to render the access-until badge.
+    const states = myEnrollmentSubscriptionStates.parse(subRows ?? []);
     const problemIds = new Set(
       states.filter((s) => s.status === "past_due").map((s) => s.enrollment_id),
     );
     const cancelEnds = new Map<string, Date>();
     for (const s of states) {
-      if (s.status === "canceling" && s.current_period_end !== null) {
-        cancelEnds.set(s.enrollment_id, new Date(s.current_period_end));
+      if (isCancelingSubscriptionState(s)) {
+        cancelEnds.set(s.enrollment_id, new Date(s.cancel_at));
       }
     }
 

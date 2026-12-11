@@ -1963,7 +1963,6 @@
       "place": {
         "ended": "Fin le {date}",
         "endsOn": "Fin prévue le {date}",
-        "ending": "Fin prévue",
         "waitlisted": "Sur la liste d’attente",
         "held": "Toujours en cours"
       }

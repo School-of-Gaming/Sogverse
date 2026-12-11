@@ -1717,7 +1717,7 @@ BEGIN
   -- 2026-11-03: reports up to the day they left). A seat that ends ends its
   -- placement at the same instant, so an enrollment with no live seat stops
   -- where its last placed seat ended. Not raised to a subscription's
-  -- paid-through date: a seat Stripe cancels ends at its period end anyway, and
+  -- paid-through date: a seat Stripe cancels ends at its cancel_at anyway, and
   -- an admin's removal is immediate, so its page must not go on listing
   -- sessions the child no longer attends. NULL while the placement is open,
   -- which leaves every list below as it was.
@@ -1925,11 +1925,11 @@ BEGIN
              ))::date);
 
   -- The product-local date a cancelled membership is paid through: the
-  -- `canceling` subscription's current_period_end on the seat the page's
-  -- placement belongs to, the instant the family's access ends, which the page
-  -- also reads (as its access-until) to clamp the list. NULL on anything else,
-  -- which leaves the horizon as it is.
-  SELECT (fs.current_period_end AT TIME ZONE p.timezone)::date
+  -- `canceling` subscription's cancel_at on the seat the page's placement
+  -- belongs to, the instant Stripe ends it and the family's access ends, which
+  -- the page also reads (as its access-until) to clamp the list. NULL on
+  -- anything else, which leaves the horizon as it is.
+  SELECT (fs.cancel_at AT TIME ZONE p.timezone)::date
     INTO v_paid_through
     FROM public.family_subscriptions fs
     JOIN public.products p ON p.id = v_product_id

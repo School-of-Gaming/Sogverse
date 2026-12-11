@@ -61,7 +61,7 @@ describe("why parents cancelled", () => {
       answer({ id: "a1", participant: { id: "p1", name: "Aleksi" }, place: { kind: "ending", at: "2026-12-18T09:00:00Z" } }),
       answer({ id: "a2", participant: { id: "p2", name: "Saga" }, reason: "outgrown", place: { kind: "ended", at: "2026-11-08T12:00:00Z" } }),
       answer({ id: "a3", participant: { id: "p3", name: "Hilla" }, reason: null, comment: "Too much with two." }),
-      answer({ id: "a4", participant: { id: "p4", name: "Kerttu" }, reason: "too_expensive", place: { kind: "ending", at: null } }),
+      answer({ id: "a4", participant: { id: "p4", name: "Kerttu" }, reason: "too_expensive", place: { kind: "ending", at: "2027-01-31T12:00:00Z" } }),
       answer({ id: "a5", participant: { id: "p5", name: "Ella" }, place: { kind: "waitlisted" } }),
     ]);
 
@@ -72,7 +72,7 @@ describe("why parents cancelled", () => {
     expect(within(rowOf("Hilla")).getByText("Still enrolled")).toBeTruthy();
     expect(within(rowOf("Hilla")).getByText("No reason picked")).toBeTruthy();
     expect(within(rowOf("Hilla")).getByText("Too much with two.").tagName).toBe("BLOCKQUOTE");
-    expect(within(rowOf("Kerttu")).getByText("Ending")).toBeTruthy();
+    expect(within(rowOf("Kerttu")).getByText("Ends 31 Jan 2027")).toBeTruthy();
     expect(within(rowOf("Kerttu")).getByText("Too expensive")).toBeTruthy();
     expect(within(rowOf("Ella")).getByText("On the waitlist")).toBeTruthy();
   });
@@ -103,19 +103,19 @@ describe("what became of a place", () => {
     expect(
       leavingPlace(
         { ended_at: "2026-11-08T12:00:00Z", is_held: false, end_cause: "parent_left" },
-        { status: "cancelled", current_period_end: null },
+        { status: "cancelled", cancel_at: null },
       ),
     ).toEqual({ kind: "ended", at: "2026-11-08T12:00:00Z" });
   });
 
-  it("is ending while its subscription is cancelling, on the date it runs to", () => {
+  it("is ending while its subscription is cancelling, on the date Stripe ends it", () => {
     expect(
-      leavingPlace(live, { status: "canceling", current_period_end: "2026-12-18T09:00:00Z" }),
+      leavingPlace(live, { status: "canceling", cancel_at: "2026-12-18T09:00:00Z" }),
     ).toEqual({ kind: "ending", at: "2026-12-18T09:00:00Z" });
   });
 
   it("is still held when the parent backed out, or there was no subscription to cancel", () => {
-    expect(leavingPlace(live, { status: "active", current_period_end: null })).toEqual({ kind: "held" });
+    expect(leavingPlace(live, { status: "active", cancel_at: null })).toEqual({ kind: "held" });
     expect(leavingPlace(live, null)).toEqual({ kind: "held" });
   });
 

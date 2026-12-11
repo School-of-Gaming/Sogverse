@@ -110,26 +110,34 @@ export interface SwitchClubCommitFacts {
  * How the rest of the current period would be settled by a price change, or
  * null when the switch must be refused.
  *
- * Classic billing mode credits unused time at the CURRENT price whether or not
- * it was ever paid, so a proration is only right for a period the family
- * actually paid for. A period they paid nothing for is switched with no
- * proration at all — nothing more is charged in it, and the next charge is at
- * the new price, less any discount the subscription carries. Anything in
- * between (an open, past due, void or uncollectible
- * invoice) is refused, because no answer about the money would be true. That
- * is why this is a hard gate rather than a picker warning.
+ * Stripe credits unused time from what the family was actually charged, so for
+ * a period they paid for a proration is always right: the credit and the charge
+ * at the new price land on the next invoice. What Stripe cannot know is
+ * Sogverse's rule that a family charged nothing for the period in progress is
+ * charged nothing more in it — with prorations on, it would charge the rest of
+ * that period at the new price — so such a period is switched with no
+ * proration at all, and the next charge is at the new price on the unchanged
+ * date, less any discount the subscription carries. Anything in between (an
+ * open, past due, void or uncollectible invoice) is refused, because no answer
+ * about the money would be true. That is why this is a hard gate rather than a
+ * picker warning.
  *
  * - A trial is a period paid nothing for, whatever its latest invoice says.
+ * - No invoice at all means nothing has ever been charged: a club bought before
+ *   it starts defers its first charge to the billing date, and until then the
+ *   subscription may carry no invoice.
  * - A paid invoice totalling zero is one only when it OPENED the period — the
  *   first invoice, or a renewal. That covers a 100%-off coupon (one-off or
  *   lasting, when the next charge may be zero too) and a club bought before it
- *   starts, whose first invoice is €0 and whose first charge falls on the
- *   billing date. A zero mid-period invoice (a
- *   plan change, a trial added by hand) says nothing about whether the period
- *   itself was paid, so it is refused. `total` is the amount after discounts
- *   and before any customer balance, so an invoice settled from the family's
- *   balance is never mistaken for a period paid nothing for.
+ *   starts whose first invoice is €0. A zero mid-period invoice (a plan change,
+ *   a trial added by hand) says nothing about whether the period itself was
+ *   paid, so it is refused. `total` is the amount after discounts and before
+ *   any customer balance, so an invoice settled from the family's balance is
+ *   never mistaken for a period paid nothing for.
  * - A paid invoice with money taken is a paid period.
+ *
+ * The subscription must have been retrieved with `latest_invoice` expanded; an
+ * id in its place is a caller's fault, and throws.
  */
 function settlementOf(
   subscription: Stripe.Subscription,
@@ -137,7 +145,12 @@ function settlementOf(
   if (subscription.status === "trialing") return "nothing_paid";
 
   const invoice = subscription.latest_invoice;
-  if (invoice === null || typeof invoice !== "object") return null;
+  if (invoice === null) return "nothing_paid";
+  if (typeof invoice === "string") {
+    throw new Error(
+      `switch-club: latest_invoice of ${subscription.id} was not expanded`,
+    );
+  }
   if (invoice.status !== "paid") return null;
 
   if (
@@ -335,15 +348,10 @@ export async function checkSwitchClub({
     // disagreement would mint in a currency the subscription does not bill.
     currencyMismatch = subscription.currency !== subscriptionRow.currency;
 
-    // Stated for the sheet, never gated on. `cancel_at` wins where it is set —
-    // it is an explicit instant — and `cancel_at_period_end` otherwise means
-    // the current period's end, read through the same helper the webhook uses
-    // so the two cannot disagree across Stripe's API-version straddle.
-    const endsAtUnix =
-      subscription.cancel_at ??
-      (subscription.cancel_at_period_end
-        ? currentPeriodEndOf(subscription)
-        : null);
+    // Stated for the sheet, never gated on. Stripe records every scheduled end
+    // as the instant in `cancel_at` — a portal cancellation sets it and leaves
+    // `cancel_at_period_end` false — so that one field is the answer.
+    const endsAtUnix = subscription.cancel_at;
     subscriptionEndsAt =
       endsAtUnix !== null ? new Date(endsAtUnix * 1000).toISOString() : null;
 
@@ -530,12 +538,13 @@ export async function commitSwitchClub({
       items: [
         { id: facts.subscriptionItemId, price: priceRow.stripe_price_id },
       ],
-      // Decided by the check. For a paid period Stripe credits unused time at
-      // the old price and debits the remainder at the new one on the SAME next
-      // invoice, so a price difference is settled by the mechanism built for it
-      // and no customer balance is created. For a period paid nothing for,
-      // nothing is settled: nothing more is charged in it, and the next charge
-      // is at the new price, less any discount the subscription carries.
+      // Decided by the check. For a paid period Stripe credits the unused time
+      // from what was charged and debits the remainder at the new price on the
+      // SAME next invoice, so a price difference is settled by the mechanism
+      // built for it and no customer balance is created. For a period paid
+      // nothing for, nothing is settled: nothing more is charged in it, and the
+      // next charge is at the new price, less any discount the subscription
+      // carries.
       proration_behavior: facts.prorationBehavior,
       metadata: rewrittenSubscriptionMetadata(request, facts),
       description: await rewrittenSubscriptionDescription(supabase, facts),
