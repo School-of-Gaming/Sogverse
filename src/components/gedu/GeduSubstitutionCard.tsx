@@ -10,7 +10,7 @@ import { JoinVoiceButton } from "@/components/voice/JoinVoiceButton";
 import { SubstitutionSessionFacts } from "@/components/session-substitution/SubstitutionSessionFacts";
 import { INERT_HREF } from "@/lib/constants/routes";
 import type { GeduSubstitutionSummary } from "@/lib/gedu-assignment-rollup";
-import { groupLabel } from "@/lib/group-label";
+import { useGroupLabel } from "@/hooks/use-group-label";
 import { useNow, useTimezone } from "@/providers";
 import { runLiveness } from "@/lib/product-run";
 import { cn } from "@/lib/cn";
@@ -75,7 +75,7 @@ import { formatDate } from "@/lib/date-format";
 export function GeduSubstitutionCard({ substitution }: { substitution: GeduSubstitutionSummary }) {
   const t = useTranslations("gedu.substitution");
   const p = useTranslations("productType");
-  const g = useTranslations("common");
+  const labelGroup = useGroupLabel();
   const b = useTranslations("sessionBadge");
   const locale = useLocale();
   const timeZone = useTimezone();
@@ -94,9 +94,7 @@ export function GeduSubstitutionCard({ substitution }: { substitution: GeduSubst
     attentionCount,
   } = substitution;
   const { productName, productType, startsAt, endsAt } = session;
-  const groupName = groupLabel(groupNaming, (letter) =>
-    g("groupFallbackName", { letter }),
-  );
+  const groupName = labelGroup(groupNaming);
 
   /**
    * Whether the group is still shut to this sub.

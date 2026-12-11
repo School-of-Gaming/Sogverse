@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { groupFallbackOrdinal } from "@/lib/group-label";
 import { Constants } from "@/types";
 import {
   geduAssignmentRole,
@@ -46,7 +47,7 @@ const snapshotRequestBase = z.object({
   group_id: z.string(),
   /** NULL when the group was never named — `src/lib/group-label.ts`. */
   group_name: z.string().nullable(),
-  group_fallback_ordinal: z.number().nullable(),
+  group_fallback_ordinal: groupFallbackOrdinal,
   /** Product-local calendar date, `YYYY-MM-DD`. */
   session_date: z.string(),
   ...sessionWindowFields,

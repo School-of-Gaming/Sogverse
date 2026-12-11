@@ -5,7 +5,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { OwnSubstitutionRequestPanel } from "@/components/session-substitution/OwnSubstitutionRequestPanel";
 import { SubstitutionSessionFacts } from "@/components/session-substitution/SubstitutionSessionFacts";
 import type { OwnSubstitutionRequestRow } from "@/lib/gedu-own-substitution-requests";
-import { groupLabel } from "@/lib/group-label";
+import { useGroupLabel } from "@/hooks/use-group-label";
 import { useNow } from "@/providers";
 
 /**
@@ -42,15 +42,13 @@ export function GeduOwnSubstitutionRequestsSection({
   onWithdraw: (requestId: string) => Promise<void>;
 }) {
   const p = useTranslations("productType");
-  const c = useTranslations("common");
+  const labelGroup = useGroupLabel();
   const now = useNow();
 
   return (
     <div className="grid items-stretch gap-4 sm:grid-cols-2 xl:grid-cols-3">
       {rows.map((row) => {
-        const group = groupLabel(row.group, (letter) =>
-          c("groupFallbackName", { letter }),
-        );
+        const group = labelGroup(row.group);
         return (
           <Card key={row.requestId} className="h-full">
             <CardContent className="flex h-full flex-col gap-3 p-5">

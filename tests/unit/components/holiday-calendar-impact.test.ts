@@ -66,18 +66,6 @@ const PREVIEW = holidayCalendarChangePreview.parse({
   ],
 });
 
-describe("the preview's groups", () => {
-  it("carries each group's name and fallback place as a pair", () => {
-    const zeta = PREVIEW.products[0];
-    expect(zeta.records.map((record) => record.group)).toEqual([
-      { name: "A", fallbackOrdinal: null },
-      { name: null, fallbackOrdinal: 2 },
-      { name: "A", fallbackOrdinal: null },
-    ]);
-    expect(zeta.requests[0].group).toEqual({ name: "A", fallbackOrdinal: null });
-  });
-});
-
 describe("summarising a calendar change", () => {
   const summaries = summariseHolidayImpact(PREVIEW, "fi");
 

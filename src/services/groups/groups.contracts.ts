@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { groupFallbackOrdinal } from "@/lib/group-label";
 import { Constants } from "@/types";
 
 /**
@@ -259,7 +260,7 @@ export const productGroupWithDetails = z.object({
    * on an unnamed group of a product with several; `groupLabel()` turns it
    * into the group's letter.
    */
-  fallback_ordinal: z.number().int().positive().nullable(),
+  fallback_ordinal: groupFallbackOrdinal,
   created_at: z.string(),
   gedus: z.array(groupGeduDetail),
   /** The group's trainee seats, in placement order. */

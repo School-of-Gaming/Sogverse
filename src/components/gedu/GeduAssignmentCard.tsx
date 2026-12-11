@@ -21,7 +21,7 @@ import { cn } from "@/lib/cn";
 import { formatDate, formatDateOnly, formatTime } from "@/lib/date-format";
 import { runEndedOn, runLiveness } from "@/lib/product-run";
 import type { GeduAssignmentSummary } from "@/lib/gedu-assignment-rollup";
-import { groupLabel } from "@/lib/group-label";
+import { useGroupLabel } from "@/hooks/use-group-label";
 import { INERT_HREF } from "@/lib/constants/routes";
 
 interface GeduAssignmentCardProps {
@@ -211,7 +211,7 @@ export function GeduAssignmentCard({
   const c = useTranslations("activityCard");
   const b = useTranslations("sessionBadge");
   const d = useTranslations("gedu.sessionDetails");
-  const g = useTranslations("common");
+  const labelGroup = useGroupLabel();
   const locale = useLocale();
   const timeZone = useTimezone();
   const now = useNow();
@@ -230,11 +230,9 @@ export function GeduAssignmentCard({
     attentionCount,
     siteName,
   } = assignment;
-  const groupName = groupLabel(groupNaming, (letter) =>
-    g("groupFallbackName", { letter }),
-  );
+  const groupName = labelGroup(groupNaming);
 
-  const hasNext =nextSessionStart !== null && nextSessionEnd !== null;
+  const hasNext = nextSessionStart !== null && nextSessionEnd !== null;
   // The day the run finished, or `null` while it is still going. Non-null *is*
   // the ended state — one value, so the footer never has to assert its way past
   // a date it has already tested.

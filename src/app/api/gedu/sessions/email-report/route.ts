@@ -10,10 +10,8 @@ import {
 import type { SessionReportPhoto } from "@/lib/email-templates/session-photos";
 import { sessionImageUrl } from "@/lib/images/session-image-url";
 import { getEmailTranslator } from "@/lib/email-templates/translator";
-import { createTranslator } from "use-intl/core";
-import { loadNamespace } from "@/i18n/namespace-loader";
-import { commonMessages } from "@/i18n/namespaces/common";
 import { groupLabel, type GroupNaming } from "@/lib/group-label";
+import { getGroupFallbackFormatter } from "@/lib/group-label.server";
 import { SENDER_EMAIL, SENDER_NAME, SUPPORT_EMAIL } from "@/lib/constants/brand";
 import { ROUTES } from "@/lib/constants/routes";
 import { resolveLocale, type SupportedLocale } from "@/lib/constants/locales";
@@ -67,7 +65,11 @@ interface SessionFacts {
   startsAt: string;
   endsAt: string;
   reportMarkdown: string;
-  /** Resolved to a label per reader, in their locale — see `groupLabelIn`. */
+  /**
+   * Resolved to a label per reader, in their locale (`src/lib/group-label.ts`):
+   * its name, its letter among several, or `null` for a product's only,
+   * unnamed group — which the mail then does not mention.
+   */
   group: GroupNaming;
   /**
    * Whoever pressed the button, by first name — the gedu who taught the
@@ -734,10 +736,11 @@ async function sendFamilyMail(
   { enrollmentId, gamerName, recipient }: SeatMail,
   facts: SessionFacts,
 ): Promise<void> {
-  const [t, groupName] = await Promise.all([
+  const [t, formatGroupFallback] = await Promise.all([
     getEmailTranslator(recipient.locale),
-    groupLabelIn(facts.group, recipient.locale),
+    getGroupFallbackFormatter(recipient.locale),
   ]);
+  const groupName = groupLabel(facts.group, formatGroupFallback);
   const productName = resolveRequiredTranslation(
     facts.productTranslations,
     recipient.locale,
@@ -793,22 +796,6 @@ async function sendFamilyMail(
 }
 
 /**
- * The group's label for one reader (`src/lib/group-label.ts`): its name, its
- * letter among several in the reader's language, or `null` for a product's only,
- * unnamed group — which the mail then does not mention. Resolved here rather
- * than in the builder because the letter's wording is the shared `common`
- * message, and a mail's translator reaches only the `email` namespace.
- */
-async function groupLabelIn(
-  group: GroupNaming,
-  locale: SupportedLocale,
-): Promise<string | null> {
-  const common = await loadNamespace(commonMessages, locale);
-  const t = createTranslator({ locale, messages: { common }, namespace: "common" });
-  return groupLabel(group, (letter) => t("groupFallbackName", { letter }));
-}
-
-/**
  * The same template once more, for the people who sent it. The group's label
  * takes the child's slot in the intro ("here's Marianne's report from
  * Kettukallio"), and a group with none leaves the intro naming only the
@@ -840,10 +827,11 @@ async function sendStaffCopy({
   /** Path (not URL) to the sender's own view of this product. */
   workspacePath: string;
 }): Promise<void> {
-  const [t, groupName] = await Promise.all([
+  const [t, formatGroupFallback] = await Promise.all([
     getEmailTranslator(senderLocale),
-    groupLabelIn(facts.group, senderLocale),
+    getGroupFallbackFormatter(senderLocale),
   ]);
+  const groupName = groupLabel(facts.group, formatGroupFallback);
   const productName = resolveRequiredTranslation(facts.productTranslations, senderLocale).name;
 
   // No child's name: the copy is about the group, and the builder names it

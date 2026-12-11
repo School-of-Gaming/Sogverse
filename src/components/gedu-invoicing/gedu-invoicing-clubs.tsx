@@ -14,7 +14,7 @@ import {
 import { ROUTES } from "@/lib/constants/routes";
 import { SCHEDULE_PART_SEPARATOR } from "@/lib/products/format-product-schedule";
 import { formatCurrencyFromCents } from "@/lib/money";
-import { groupLabel } from "@/lib/group-label";
+import { useGroupLabel } from "@/hooks/use-group-label";
 import {
   fullName,
   type GeduInvoice,
@@ -313,7 +313,7 @@ function GeduLineRow({
   showsGroup: boolean;
 }) {
   const t = useTranslations("geduInvoicing");
-  const c = useTranslations("common");
+  const labelGroup = useGroupLabel();
   const zero = formatCurrencyFromCents(0, "eur", locale);
 
   return (
@@ -323,11 +323,7 @@ function GeduLineRow({
       locale={locale}
       tone={LINE_TONE[line.kind]}
       context={
-        showsGroup
-          ? groupLabel(line.groupNaming, (letter) =>
-              c("groupFallbackName", { letter }),
-            )
-          : null
+        showsGroup ? labelGroup(line.groupNaming) : null
       }
       outcome={
         line.kind === "absent"

@@ -117,6 +117,8 @@ export interface GeduInvoiceLine {
   groupId: string;
   /** Its name and fallback ordinal, labelled through `groupLabel()` where shown. */
   groupNaming: GroupNaming;
+  /** When the group was made: a date's groups are listed in creation order. */
+  groupCreatedAt: string;
   /**
    * On an `absent` line, the sub who covered it, or null while nobody has.
    * Null on every other kind.
@@ -152,7 +154,7 @@ export interface GeduInvoiceClub {
   unrecordedCount: number;
   /** `paidCount × feeCents`, or null where the fee is unset. */
   totalCents: number | null;
-  /** Ascending by date, then group name. */
+  /** Ascending by date, then the groups in creation order. */
   lines: readonly GeduInvoiceLine[];
 }
 
@@ -481,6 +483,7 @@ function groupLines(
         kind,
         groupId: group.id,
         groupNaming: { name: group.name, fallbackOrdinal: group.fallback_ordinal },
+        groupCreatedAt: group.created_at,
         substitute,
         coveringFor,
         holidayName,
@@ -537,9 +540,7 @@ function buildClub(
 ): GeduInvoiceClub {
   const sorted = [...lines].sort(
     (a, b) =>
-      compareCalendarDates(a.date, b.date) ||
-      compareGroupNaming(a.groupNaming, b.groupNaming, locale) ||
-      compareCodeUnits(a.groupId, b.groupId),
+      compareCalendarDates(a.date, b.date) || compareGroupCreation(a, b),
   );
   const feeCents =
     role === "primary"
@@ -598,18 +599,17 @@ export function fullName(
 }
 
 /**
- * Two groups of one product in the order their labels read: named groups by
- * name, unnamed ones by their letter, the unnamed first. Shared with the exports
- * so the files order a date's groups as the page does.
+ * Two lines' groups in creation order, (created_at, id), as every list of a
+ * product's groups is ordered. Shared with the exports so the files order a
+ * date's groups as the page does.
  */
-export function compareGroupNaming(
-  a: GroupNaming,
-  b: GroupNaming,
-  locale: SupportedLocale,
+export function compareGroupCreation(
+  a: Pick<GeduInvoiceLine, "groupCreatedAt" | "groupId">,
+  b: Pick<GeduInvoiceLine, "groupCreatedAt" | "groupId">,
 ): number {
   return (
-    (a.name ?? "").localeCompare(b.name ?? "", formattingLocale(locale)) ||
-    (a.fallbackOrdinal ?? 0) - (b.fallbackOrdinal ?? 0)
+    Date.parse(a.groupCreatedAt) - Date.parse(b.groupCreatedAt) ||
+    compareCodeUnits(a.groupId, b.groupId)
   );
 }
 

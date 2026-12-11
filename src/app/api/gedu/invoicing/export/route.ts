@@ -7,10 +7,8 @@ import {
   type GeduInvoice,
 } from "@/components/gedu-invoicing/build-gedu-invoicing";
 import { buildGeduInvoiceCsv } from "@/components/gedu-invoicing/gedu-invoice-csv";
-import {
-  getGeduInvoicingTranslator,
-  getGroupFallbackFormatter,
-} from "@/components/gedu-invoicing/gedu-invoice-export";
+import { getGeduInvoicingTranslator } from "@/components/gedu-invoicing/gedu-invoice-export";
+import { getGroupFallbackFormatter } from "@/lib/group-label.server";
 import {
   GEDU_INVOICE_EXPORT_FORMATS,
   geduInvoiceFileName,

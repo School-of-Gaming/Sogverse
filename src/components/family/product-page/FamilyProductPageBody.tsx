@@ -22,7 +22,8 @@ import {
 } from "@/lib/products/format-product-schedule";
 import { cn } from "@/lib/cn";
 import { formatDate } from "@/lib/date-format";
-import { groupLabel, type GroupNaming } from "@/lib/group-label";
+import type { GroupNaming } from "@/lib/group-label";
+import { useGroupLabel } from "@/hooks/use-group-label";
 import type { PlannedSession } from "@/lib/planned-sessions";
 import { computeVoiceState, markCancelled } from "@/lib/voice-window";
 import { useNow, useTimezone } from "@/providers";
@@ -304,6 +305,7 @@ export function FamilyProductPageBody({
   const t = useTranslations("familyProduct");
   const p = useTranslations("productType");
   const g = useTranslations("common");
+  const labelGroup = useGroupLabel();
   const locale = useLocale();
   const timeZone = useTimezone();
   const now = useNow();
@@ -352,9 +354,7 @@ export function FamilyProductPageBody({
   // locked button: locked promises an unlock that will never happen.
   const showJoin = hasVoiceRoom(deliveryMode) && voiceState.hasUpcomingSession;
 
-  const shownGroupLabel = groupLabel(group, (letter) =>
-    g("groupFallbackName", { letter }),
-  );
+  const shownGroupLabel = labelGroup(group);
   const groupNote = nonEmpty(groupPublicNote);
   const siteNote = nonEmpty(site?.publicNote ?? null);
 

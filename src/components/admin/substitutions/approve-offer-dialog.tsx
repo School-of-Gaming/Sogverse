@@ -2,7 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { groupLabel } from "@/lib/group-label";
+import { useGroupLabel } from "@/hooks/use-group-label";
 import type {
   SubstitutionOffer,
   SubstitutionRequest,
@@ -43,13 +43,11 @@ export function ApproveOfferDialog({
   onConfirm: () => Promise<void>;
 }) {
   const t = useTranslations("admin.substitutions");
-  const c = useTranslations("common");
+  const labelGroup = useGroupLabel();
 
   const name = offer.name;
   const absent = request.requesterName;
-  const group = groupLabel(request.group, (letter) =>
-    c("groupFallbackName", { letter }),
-  );
+  const group = labelGroup(request.group);
 
   return (
     <ConfirmDialog

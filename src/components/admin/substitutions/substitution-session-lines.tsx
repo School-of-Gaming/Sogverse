@@ -6,7 +6,7 @@ import { Link } from "@/i18n/navigation";
 import { buttonVariants } from "@/components/ui/button";
 import { PersonChip } from "@/components/ui/person-chip";
 import type { AppHref } from "@/lib/constants/routes";
-import { groupLabel } from "@/lib/group-label";
+import { useGroupLabel } from "@/hooks/use-group-label";
 import { cn } from "@/lib/cn";
 import { PRODUCT_TYPE_PRESENTATION } from "@/components/admin/dashboard/product-type-presentation";
 import { SubstitutionSessionFacts } from "@/components/session-substitution/SubstitutionSessionFacts";
@@ -53,12 +53,10 @@ export function SubstitutionSessionHeading({
   now: Date;
 }) {
   const tType = useTranslations("admin.products.types");
-  const c = useTranslations("common");
+  const labelGroup = useGroupLabel();
 
   const { facts } = session;
-  const group = groupLabel(session.group, (letter) =>
-    c("groupFallbackName", { letter }),
-  );
+  const group = labelGroup(session.group);
   const presentation = PRODUCT_TYPE_PRESENTATION[facts.productType];
   const TypeIcon = presentation.icon;
 

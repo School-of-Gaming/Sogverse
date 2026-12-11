@@ -50,7 +50,7 @@ import type {
   ProductType,
 } from "@/types";
 import { ROUTES } from "@/lib/constants/routes";
-import { groupLabel } from "@/lib/group-label";
+import { useGroupLabel } from "@/hooks/use-group-label";
 import type {
   MissingRequirement,
   SessionRequirements,
@@ -169,7 +169,7 @@ export function GroupsPanel({
   opensTime,
 }: GroupsPanelProps) {
   const t = useTranslations("admin.products.groupsPanel");
-  const c = useTranslations("common");
+  const labelGroup = useGroupLabel();
   const timeZone = useTimezone();
   const { data: snapshot, isLoading } = useProductGroups(productId);
   const pending = useGroupPending(productId);
@@ -339,13 +339,10 @@ export function GroupsPanel({
   const staffedGroupLabel =
     groupBeingStaffed === undefined
       ? null
-      : groupLabel(
-          {
-            name: groupBeingStaffed.name,
-            fallbackOrdinal: groupBeingStaffed.fallback_ordinal,
-          },
-          (letter) => c("groupFallbackName", { letter }),
-        );
+      : labelGroup({
+          name: groupBeingStaffed.name,
+          fallbackOrdinal: groupBeingStaffed.fallback_ordinal,
+        });
 
   return (
     <GroupsPanelView

@@ -1,7 +1,11 @@
 import { z } from "zod";
 import type { SupportedLocale } from "@/lib/constants/locales";
 import { resolveRequiredTranslation } from "@/lib/i18n/resolve-translation";
-import { groupLabel, type GroupFallbackFormatter } from "@/lib/group-label";
+import {
+  groupFallbackOrdinal,
+  groupLabel,
+  type GroupFallbackFormatter,
+} from "@/lib/group-label";
 import { Constants, type DeliveryMode, type ProductType } from "@/types";
 
 /**
@@ -112,7 +116,7 @@ const wireEntry = {
   source: z.enum(FEEDBACK_SOURCES),
   groupId: z.string(),
   groupName: z.string().nullable(),
-  groupFallbackOrdinal: z.number().int().positive().nullable(),
+  groupFallbackOrdinal,
   productId: z.string(),
   productTranslations: z.array(productTranslation),
   productType: z.enum(Constants.public.Enums.product_type),

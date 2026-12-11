@@ -9,6 +9,11 @@
  * `common.groupFallbackName` message ("Group {letter}").
  */
 
+import { z } from "zod";
+
+/** A group's `fallback_ordinal` as every read carries it on the wire. */
+export const groupFallbackOrdinal = z.number().int().positive().nullable();
+
 /** The two fields every group read carries for its label. */
 export interface GroupNaming {
   name: string | null;

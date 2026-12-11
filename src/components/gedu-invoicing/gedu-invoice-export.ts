@@ -2,9 +2,7 @@ import { createTranslator } from "use-intl/core";
 import type { SupportedLocale } from "@/lib/constants/locales";
 import type { Messages } from "@/i18n/messages";
 import { loadNamespace } from "@/i18n/namespace-loader";
-import { commonMessages } from "@/i18n/namespaces/common";
 import { geduInvoicingMessages } from "@/i18n/namespaces/geduInvoicing";
-import type { GroupFallbackFormatter } from "@/lib/group-label";
 import {
   fullName,
   type GeduInvoiceLine,
@@ -41,18 +39,6 @@ export async function getGeduInvoicingTranslator(
     messages: { geduInvoicing },
     namespace: "geduInvoicing",
   });
-}
-
-/**
- * The label an unnamed group among several takes in the files — the shared
- * `common.groupFallbackName`, which the page reads through its own translator.
- */
-export async function getGroupFallbackFormatter(
-  locale: SupportedLocale,
-): Promise<GroupFallbackFormatter> {
-  const common = await loadNamespace(commonMessages, locale);
-  const t = createTranslator({ locale, messages: { common }, namespace: "common" });
-  return (letter) => t("groupFallbackName", { letter });
 }
 
 /**

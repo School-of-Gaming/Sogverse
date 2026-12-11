@@ -1,7 +1,7 @@
 import { formattingLocale, type SupportedLocale } from "@/lib/constants/locales";
 import { groupLabel, type GroupFallbackFormatter } from "@/lib/group-label";
 import {
-  compareGroupNaming,
+  compareGroupCreation,
   type GeduInvoice,
   type GeduInvoiceClub,
   type GeduInvoiceLine,
@@ -98,7 +98,7 @@ export function csvLines(
         // ISO dates order as strings.
         compare(a.line.date, b.line.date) ||
         a.club.name.localeCompare(b.club.name, formattingLocale(locale)) ||
-        compareGroupNaming(a.line.groupNaming, b.line.groupNaming, locale) ||
+        compareGroupCreation(a.line, b.line) ||
         // Primary before assistant, as the page orders a club's two lines.
         ROLE_RANK[a.club.role] - ROLE_RANK[b.club.role] ||
         compare(a.club.productId, b.club.productId),

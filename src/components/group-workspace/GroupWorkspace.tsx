@@ -29,7 +29,7 @@ import {
 import { ROUTES } from "@/lib/constants/routes";
 import { resolveLocale } from "@/lib/constants/locales";
 import { resolveRequiredTranslation } from "@/lib/i18n/resolve-translation";
-import { groupLabel } from "@/lib/group-label";
+import { useGroupLabel } from "@/hooks/use-group-label";
 import { sessionEntryId } from "@/lib/session-occurrence";
 import { cn } from "@/lib/cn";
 import { computeVoiceState, markCancelled } from "@/lib/voice-window";
@@ -576,7 +576,7 @@ export function GroupWorkspace({
 }: GroupWorkspaceProps) {
   const t = useTranslations("gedu.sessionDetails");
   const p = useTranslations("productType");
-  const g = useTranslations("common");
+  const labelGroup = useGroupLabel();
   const locale = useLocale();
   const uiLocale = resolveLocale(locale);
   const timeZone = useTimezone();
@@ -630,13 +630,10 @@ export function GroupWorkspace({
 
   const assignedGroupLabel =
     assignedGroup &&
-    groupLabel(
-      {
-        name: assignedGroup.name,
-        fallbackOrdinal: assignedGroup.fallback_ordinal,
-      },
-      (letter) => g("groupFallbackName", { letter }),
-    );
+    labelGroup({
+      name: assignedGroup.name,
+      fallbackOrdinal: assignedGroup.fallback_ordinal,
+    });
 
   /**
    * Whether this group's roster came redacted. Its creations are then not on
@@ -1195,6 +1192,7 @@ function OtherGroupsRailCard({
 }) {
   const t = useTranslations("gedu.sessionDetails");
   const g = useTranslations("common");
+  const labelGroup = useGroupLabel();
   const v = useTranslations("voiceButton");
 
   return (
@@ -1210,10 +1208,10 @@ function OtherGroupsRailCard({
             >
               <div className="flex items-baseline justify-between gap-2">
                 <p className="min-w-0 flex-1 truncate text-sm font-medium leading-tight">
-                  {groupLabel(
-                    { name: group.name, fallbackOrdinal: group.fallback_ordinal },
-                    (letter) => g("groupFallbackName", { letter }),
-                  )}
+                  {labelGroup({
+                    name: group.name,
+                    fallbackOrdinal: group.fallback_ordinal,
+                  })}
                 </p>
                 {!isNamedOnlyGroup(group) && (
                   <ParticipantCount count={group.participant_count} />

@@ -11,7 +11,7 @@ import { MissingRequirementsWarning } from "@/components/admin/missing-requireme
 import {
   seatSubstituteFailureKey,
 } from "@/services/session-substitution/session-substitution.refusals";
-import { groupLabel } from "@/lib/group-label";
+import { useGroupLabel } from "@/hooks/use-group-label";
 import type { MissingRequirement } from "@/lib/products/session-requirements";
 import type {
   SeatSubstituteDraft,
@@ -183,13 +183,11 @@ function SeatSubstituteDialog({
   onConfirm: () => Promise<void>;
 }) {
   const t = useTranslations("admin.substitutions");
-  const c = useTranslations("common");
+  const labelGroup = useGroupLabel();
 
   const name = [sub.firstName, sub.lastName].filter(Boolean).join(" ");
   const absent = request.requesterName;
-  const group = groupLabel(request.group, (letter) =>
-    c("groupFallbackName", { letter }),
-  );
+  const group = labelGroup(request.group);
 
   return (
     <ConfirmDialog

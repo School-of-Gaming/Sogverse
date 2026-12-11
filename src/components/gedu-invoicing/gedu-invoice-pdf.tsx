@@ -19,7 +19,7 @@ import { formatCurrencyFromCents } from "@/lib/money";
 import { formatDate, formatDateOnly } from "@/lib/date-format";
 import { groupLabel, type GroupFallbackFormatter } from "@/lib/group-label";
 import {
-  compareGroupNaming,
+  compareGroupCreation,
   fullName,
   type GeduInvoice,
   type GeduInvoiceClub,
@@ -259,7 +259,7 @@ export function geduInvoicePdfContent({
       (a, b) =>
         a.line.date.localeCompare(b.line.date) ||
         a.club.name.localeCompare(b.club.name, formattingLocale(locale)) ||
-        compareGroupNaming(a.line.groupNaming, b.line.groupNaming, locale),
+        compareGroupCreation(a.line, b.line),
     );
   const upcomingCount = invoice.clubs.reduce(
     (count, club) =>

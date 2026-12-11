@@ -19,7 +19,7 @@ import { Label } from "@/components/ui/label";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { ROUTES } from "@/lib/constants/routes";
 import { cn } from "@/lib/cn";
-import { groupLabel } from "@/lib/group-label";
+import { useGroupLabel } from "@/hooks/use-group-label";
 import { JoinVoiceButton } from "@/components/voice/JoinVoiceButton";
 import type { GamePlatform } from "@/lib/constants/game-platforms";
 import type { GroupPending } from "@/services/groups/groups.queries";
@@ -110,6 +110,7 @@ export function GroupColumn({
 }: GroupColumnProps) {
   const t = useTranslations("admin.products.groupsPanel");
   const c = useTranslations("common");
+  const labelGroup = useGroupLabel();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(group.name ?? "");
@@ -117,10 +118,10 @@ export function GroupColumn({
   // What the group is called on this card: its name, else its letter among
   // the product's several groups, else nothing — a product's only group,
   // unnamed, is simply the product's.
-  const label = groupLabel(
-    { name: group.name, fallbackOrdinal: group.fallback_ordinal },
-    (letter) => c("groupFallbackName", { letter }),
-  );
+  const label = labelGroup({
+    name: group.name,
+    fallbackOrdinal: group.fallback_ordinal,
+  });
 
   // A "temp-" id is an optimistic card whose create hasn't persisted yet; its
   // id isn't real, so no action can target it until the settle refetch.

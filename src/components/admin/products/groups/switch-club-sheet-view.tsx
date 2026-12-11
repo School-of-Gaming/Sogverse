@@ -19,7 +19,8 @@ import { isSupportedCurrency } from "@/lib/constants/currency";
 import { countryDisplayName } from "@/components/public/products/region-lock/region-gate";
 import type { EffectiveProductStatus } from "@/lib/products/effective-status";
 import { cn } from "@/lib/cn";
-import { groupLabel, type GroupNaming } from "@/lib/group-label";
+import type { GroupNaming } from "@/lib/group-label";
+import { useGroupLabel } from "@/hooks/use-group-label";
 import { formatCurrencyFromCents } from "@/lib/money";
 import { formatDate, formatDateOnly } from "@/lib/date-format";
 import type {
@@ -340,7 +341,7 @@ export function SwitchClubConfirmStage({
   const tn = useTranslations(
     "admin.products.groupsPanel.switchClub.noSubscription",
   );
-  const c = useTranslations("common");
+  const labelGroup = useGroupLabel();
   const uiLocale = resolveLocale(useLocale());
   const noSubscription = mode === "no_subscription";
   const refusals = check?.refusals ?? [];
@@ -404,9 +405,7 @@ export function SwitchClubConfirmStage({
                 {groups.map((group) => (
                   <li key={group.id}>
                     <GroupOption
-                      label={groupLabel(group.naming, (letter) =>
-                        c("groupFallbackName", { letter }),
-                      )}
+                      label={labelGroup(group.naming)}
                       detail={joinFacts([
                         group.gedus,
                         t("group.members", { count: group.memberCount }),

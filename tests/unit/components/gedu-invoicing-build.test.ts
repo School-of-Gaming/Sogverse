@@ -82,6 +82,7 @@ function group(
   return {
     name: `Group ${overrides.id}`,
     fallback_ordinal: null,
+    created_at: "2026-01-01T00:00:00Z",
     sessions: [],
     cancelled_sessions: [],
     session_starts: SEPTEMBER_STARTS,
@@ -263,7 +264,7 @@ describe("buildGeduInvoicing", () => {
       expect(aino.clubs[0].totalCents).toBe(12_000);
     });
 
-    it("orders a date's groups as their labels read, unnamed by letter first", () => {
+    it("orders a date's groups by creation, then id", () => {
       const view = build({
         gedus: [
           gedu({
@@ -275,10 +276,12 @@ describe("buildGeduInvoicing", () => {
             ],
           }),
         ],
+        // g1 was made last; g2 and g3 were made at one instant, which the
+        // id breaks. Neither the names nor the letter decide the order.
         groups: [
-          group({ id: "g1", product_id: "p1", name: "Builders", sessions: ["2026-09-09"] }),
-          group({ id: "g2", product_id: "p1", name: null, fallback_ordinal: 3, sessions: ["2026-09-09"] }),
-          group({ id: "g3", product_id: "p1", name: null, fallback_ordinal: 2, sessions: ["2026-09-09"] }),
+          group({ id: "g1", product_id: "p1", name: "Alpha", created_at: "2026-01-03T00:00:00Z", sessions: ["2026-09-09"] }),
+          group({ id: "g2", product_id: "p1", name: null, fallback_ordinal: 1, created_at: "2026-01-01T00:00:00Z", sessions: ["2026-09-09"] }),
+          group({ id: "g3", product_id: "p1", name: "Zeta", created_at: "2026-01-01T00:00:00Z", sessions: ["2026-09-09"] }),
         ],
         products: [product({ id: "p1" })],
       });
@@ -286,11 +289,7 @@ describe("buildGeduInvoicing", () => {
       const lines = geduOf(view, AINO).clubs[0].lines.filter(
         (line) => line.date === "2026-09-09",
       );
-      expect(lines.map((line) => line.groupNaming)).toEqual([
-        { name: null, fallbackOrdinal: 2 },
-        { name: null, fallbackOrdinal: 3 },
-        { name: "Builders", fallbackOrdinal: null },
-      ]);
+      expect(lines.map((line) => line.groupId)).toEqual(["g2", "g3", "g1"]);
     });
   });
 
