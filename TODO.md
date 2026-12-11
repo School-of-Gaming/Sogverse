@@ -477,3 +477,13 @@ through our Stripe account.
   instructions that a club's code carries no end date, for an AI app that goes to Stripe
   directly; and add the consequence to the deferred first charge in
   `docs/architecture/products.md`.
+
+## Families book a trial from the shop
+
+- [ ] **A trial's public page offers a sign-up that cannot succeed yet.** The shop has no date
+  picker, so `create_booking` gets no date and refuses every trial booking. Until this ships,
+  admins create no live trials. Build it as part of the shop redesign: the dates as the server
+  lists them (never derived from the viewer's zone), each with seats left or a waitlist join,
+  and the refusal copy the page already has (`trialRefusal.*`). **Then, on staging, confirm the
+  ad events a family booking fires:** `StartTrial` arrives in Meta's and Reddit's event
+  managers, and `start_trial` shows in GA4 so it can be starred as a key event.

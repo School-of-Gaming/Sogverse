@@ -212,7 +212,6 @@ export function buildSessionReportEmail(
     ${photosSection(t, photos)}
     ${hairlineRule()}
     ${ctaButton({ href: productUrl, label: t("sessionReport.productButton") })}
-    ${paragraph(t("sessionReport.closing", { productName: styledProductName(productName) }))}
     ${gamerCopy ? "" : spotlightsSection(spotlights)}
   `;
   return wrapInLayout({ title: t("sessionReport.title"), content, locale, t });
