@@ -4,7 +4,12 @@ import { z } from "zod";
 import type { Database } from "@/types/database.types";
 import { createAdminTestClient, createAuthenticatedClient } from "./helpers";
 import { TEST_CREDENTIALS, TEST_IDS } from "./constants";
-import { createTestProduct, deleteTestProducts, seatFixture } from "./product-helpers";
+import {
+  createTestProduct,
+  deleteTestProducts,
+  seatFixture,
+  sessionRunningNow,
+} from "./product-helpers";
 
 /**
  * Check 3 of the verification spine — the write-path IDOR loop
@@ -43,10 +48,11 @@ const SLOT = "00000000-0000-0000-0000-0000000005a9";
 // registered in product-helpers.ts alongside it.
 const IMAGE = "00000000-0000-0000-0000-000000000637";
 const WHATSAPP_PHONE = "358900000005";
-// The session window the seeded session_feedback row is keyed to. A fixed
-// instant rather than `new Date()`, because the attacker's UPDATE has to name
-// the same key the victim row carries.
-const FEEDBACK_WINDOW = "2026-06-16T10:00:00+00:00";
+// The session window the seeded session_feedback row is keyed to: the window
+// of the product's session running while the file runs, read once in
+// `beforeAll`, because the attacker's UPDATE has to name the same key the
+// victim row carries, and both children are placed during it.
+let FEEDBACK_WINDOW = "";
 
 const tableGrantRows = z.array(
   z.object({ table_name: z.string(), privilege_type: z.string() })
@@ -619,12 +625,17 @@ describe("write-path IDOR (§3.4 check 3)", () => {
     await admin.from("whatsapp_contacts").delete().eq("phone", WHATSAPP_PHONE);
     await admin.from("catalogue_images").delete().eq("id", IMAGE);
 
-    // Created with a Monday slot of its own so SLOT, inserted below with the
-    // fixed id the schedule_slots probe reads, is an added Wednesday one.
+    // Created with a slot of its own — a session running while the file runs,
+    // so its window is open and the gamers placed in GROUP are in its room —
+    // so SLOT, inserted below with the fixed id the schedule_slots probe
+    // reads, is an added one, on another weekday since a product holds one
+    // slot per weekday.
+    const running = await sessionRunningNow();
     await createTestProduct({
       id: PRODUCT,
       seatCount: null,
-      slots: [{ weekday: 0, startTime: "16:00" }],
+      startDate: running.startDate,
+      slots: [running.slot],
     });
 
     // The table CHECKs the form of both columns — `sha256` is 64
@@ -647,7 +658,7 @@ describe("write-path IDOR (§3.4 check 3)", () => {
       .insert({
         id: SLOT,
         product_id: PRODUCT,
-        weekday: 2,
+        weekday: (running.slot.weekday + 2) % 7,
         start_time: "16:00",
         duration_minutes: 60,
       });
@@ -685,6 +696,11 @@ describe("write-path IDOR (§3.4 check 3)", () => {
     // sharp attacker for session_feedback: the group clause of that table's
     // policy is satisfied, so only the participant clause is left to fail.
     await seatFixture(admin, { productId: PRODUCT, groupId: GROUP, participantId: TEST_IDS.GAMER_2, customerId: TEST_IDS.CUSTOMER });
+    const windows = await admin.rpc("group_open_session_windows", { p_group_id: GROUP });
+    if (windows.error || windows.data.length === 0) {
+      throw new Error("write-idor: the running session's window is not open");
+    }
+    FEEDBACK_WINDOW = windows.data[0].opens_at;
     await admin.from("session_feedback").insert({
       group_id: GROUP,
       participant_id: TEST_IDS.GAMER,

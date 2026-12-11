@@ -63,7 +63,11 @@ const CHECK_VIOLATION = "23514";
 /** A past instant that is only data: nothing judges it against the clock. */
 const SOME_PAST = "2020-01-01T00:00:00Z";
 
-/** What every enrolled event of the seeded gamer's seat says about who holds it, with no booking tag. */
+/**
+ * What every enrolled event of the seeded gamer's seat says about who holds it,
+ * with no booking tag, on a product that is not a trial and so has no booked
+ * session start.
+ */
 const GAMER_SEAT_UNTAGGED = {
   seat_holder: "gamer",
   gamer_birth_year: SEED.GAMER_BIRTH.birth_year,
@@ -74,6 +78,7 @@ const GAMER_SEAT_UNTAGGED = {
   utm_content: null,
   utm_term: null,
   marketing_opt_in: null,
+  session_starts_at: null,
 };
 
 /** What a waitlisted event with no booking tag and no answer says, and all it says. */
@@ -84,6 +89,7 @@ const WAITLISTED_UNTAGGED = {
   utm_content: null,
   utm_term: null,
   marketing_opt_in: null,
+  session_starts_at: null,
 };
 
 /**

@@ -44,6 +44,8 @@ import { SessionSubstitutionMenu } from "./SessionSubstitutionMenu";
 import type { SessionSubstitutionRequestDraft } from "./SessionSubstitutionRequestDialog";
 import { StaffNoteBlock } from "./StaffNoteBlock";
 import type {
+  AttendanceMarks,
+  ExpectedAtSession,
   SessionEntryDraft,
   ScheduledSessionFeedEntry,
   SessionFeedGamer,
@@ -53,6 +55,8 @@ interface SessionFeedItemProps {
   entry: ScheduledSessionFeedEntry;
   /** This session's register — who it was for, from the group's placements. */
   register: readonly SessionFeedGamer[];
+  /** Who this card names before the session starts, or `null` once it has. */
+  expected: ExpectedAtSession | null;
   labels: SessionLabels;
   /**
    * Whether this is the soonest session still ahead of us. It changes the
@@ -313,6 +317,7 @@ interface SessionFeedItemProps {
 export function SessionFeedItem({
   entry,
   register,
+  expected,
   labels,
   prominent = false,
   now,
@@ -660,6 +665,7 @@ export function SessionFeedItem({
         <SessionEntryBody
           entry={entry}
           register={register}
+          expected={expected}
           live={live}
           clampReport={clampReport}
           reportAction={reportSend}
@@ -743,6 +749,7 @@ function SessionDateLine({
 function SessionEntryBody({
   entry,
   register,
+  expected,
   live,
   clampReport,
   reportAction,
@@ -750,6 +757,7 @@ function SessionEntryBody({
 }: {
   entry: ScheduledSessionFeedEntry;
   register: readonly SessionFeedGamer[];
+  expected: ExpectedAtSession | null;
   /** Whether this is the session in progress — see the attendance note below. */
   live: boolean;
   clampReport: boolean;
@@ -779,9 +787,10 @@ function SessionEntryBody({
         hasText(entry.staffNote) ||
         isWithheld(entry.staffNote);
       /*
-       * **A live session shows its register; a session still ahead has none to
-       * show.** Both are `future` entries — the kind flips at the session's end
-       * — so the difference is the clock, not the shape.
+       * **A live session shows its register; a session still ahead has no
+       * marks to show**, only who is expected, above. Both are `future` entries
+       * — the kind flips at the session's end — so the difference is the
+       * clock, not the shape.
        *
        * The attendance line is conditional here rather than unconditional as it
        * is on a past entry, and each half of that is deliberate. On a session
@@ -810,6 +819,10 @@ function SessionEntryBody({
         live && register.some((gamer) => marks[gamer.id] !== undefined);
       return (
         <div className="space-y-3 pb-1 pt-3">
+          {/* Before the start, who is expected takes the slot the register's
+              chips take once it opens — the two never share a card. An empty
+              list draws nothing, which is every paid card today. */}
+          {expected !== null && <ExpectedChips expected={expected} />}
           {showAttendance && (
             <AttendanceSummary register={register} attendance={marks} />
           )}
@@ -857,6 +870,31 @@ function SessionEntryBody({
       return null;
   }
 }
+
+/**
+ * Who a session ahead names, in the register's own chips: unmarked on a
+ * low-commitment product, where it is everybody booked, and marked absent
+ * where it is the few who have said they will not come.
+ */
+function ExpectedChips({ expected }: { expected: ExpectedAtSession }) {
+  const t = useTranslations("gedu.sessionFeed");
+  const notComing = expected.kind === "not_coming";
+  return (
+    <AttendanceSummary
+      register={expected.gamers}
+      attendance={
+        notComing
+          ? Object.fromEntries(
+              expected.gamers.map((gamer) => [gamer.id, "absent" as const]),
+            )
+          : NO_MARKS
+      }
+      label={notComing ? t("notComingLegend") : t("bookedLegend")}
+    />
+  );
+}
+
+const NO_MARKS: AttendanceMarks = {};
 
 /**
  * What an entry has to show for itself — the family-facing report, the photos

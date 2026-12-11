@@ -55,6 +55,8 @@ export type Database = {
       bookings: {
         Row: {
           ad_purchase_reported_at: string | null
+          cancelled_at: string | null
+          cancelled_by: string | null
           checkout_closes_at: string | null
           created_at: string
           currency: string | null
@@ -64,6 +66,7 @@ export type Database = {
           product_id: string
           purchase_shape: string | null
           school_of_gaming_marketing_opt_in: boolean | null
+          session_date: string | null
           settled_at: string | null
           status: Database["public"]["Enums"]["booking_status"]
           stripe_checkout_session_id: string | null
@@ -75,6 +78,8 @@ export type Database = {
         }
         Insert: {
           ad_purchase_reported_at?: string | null
+          cancelled_at?: string | null
+          cancelled_by?: string | null
           checkout_closes_at?: string | null
           created_at?: string
           currency?: string | null
@@ -84,6 +89,7 @@ export type Database = {
           product_id: string
           purchase_shape?: string | null
           school_of_gaming_marketing_opt_in?: boolean | null
+          session_date?: string | null
           settled_at?: string | null
           status?: Database["public"]["Enums"]["booking_status"]
           stripe_checkout_session_id?: string | null
@@ -95,6 +101,8 @@ export type Database = {
         }
         Update: {
           ad_purchase_reported_at?: string | null
+          cancelled_at?: string | null
+          cancelled_by?: string | null
           checkout_closes_at?: string | null
           created_at?: string
           currency?: string | null
@@ -104,6 +112,7 @@ export type Database = {
           product_id?: string
           purchase_shape?: string | null
           school_of_gaming_marketing_opt_in?: boolean | null
+          session_date?: string | null
           settled_at?: string | null
           status?: Database["public"]["Enums"]["booking_status"]
           stripe_checkout_session_id?: string | null
@@ -114,6 +123,20 @@ export type Database = {
           utm_term?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "bookings_cancelled_by_fkey"
+            columns: ["cancelled_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bookings_cancelled_by_fkey"
+            columns: ["cancelled_by"]
+            isOneToOne: false
+            referencedRelation: "user_list_entries"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "bookings_customer_id_fkey"
             columns: ["customer_id"]
@@ -2932,28 +2955,22 @@ export type Database = {
           },
         ]
       }
-      product_seat_counts: {
+      product_seat_changes: {
         Row: {
-          active_count: number
+          changed_at: string
           product_id: string
-          updated_at: string
-          waitlist_count: number
         }
         Insert: {
-          active_count?: number
+          changed_at: string
           product_id: string
-          updated_at?: string
-          waitlist_count?: number
         }
         Update: {
-          active_count?: number
+          changed_at?: string
           product_id?: string
-          updated_at?: string
-          waitlist_count?: number
         }
         Relationships: [
           {
-            foreignKeyName: "product_seat_counts_product_id_fkey"
+            foreignKeyName: "product_seat_changes_product_id_fkey"
             columns: ["product_id"]
             isOneToOne: true
             referencedRelation: "products"
@@ -3459,6 +3476,7 @@ export type Database = {
           id: string
           participant_id: string
           product_id: string
+          session_date: string | null
           start_cause: Database["public"]["Enums"]["seat_start_cause"]
           started_at: string
           started_by: string | null
@@ -3476,6 +3494,7 @@ export type Database = {
           id?: string
           participant_id: string
           product_id: string
+          session_date?: string | null
           start_cause: Database["public"]["Enums"]["seat_start_cause"]
           started_at: string
           started_by?: string | null
@@ -3491,6 +3510,7 @@ export type Database = {
           id?: string
           participant_id?: string
           product_id?: string
+          session_date?: string | null
           start_cause?: Database["public"]["Enums"]["seat_start_cause"]
           started_at?: string
           started_by?: string | null
@@ -4588,7 +4608,9 @@ export type Database = {
           product_id: string
           seat_offer_expiry_notified_at: string | null
           seat_offer_sent_at: string | null
+          session_date: string | null
           waitlisted_at: string
+          is_open: boolean | null
           seat_offer_deadline: string | null
         }
         Insert: {
@@ -4600,6 +4622,7 @@ export type Database = {
           product_id: string
           seat_offer_expiry_notified_at?: string | null
           seat_offer_sent_at?: string | null
+          session_date?: string | null
           waitlisted_at: string
         }
         Update: {
@@ -4611,6 +4634,7 @@ export type Database = {
           product_id?: string
           seat_offer_expiry_notified_at?: string | null
           seat_offer_sent_at?: string | null
+          session_date?: string | null
           waitlisted_at?: string
         }
         Relationships: [
@@ -4927,8 +4951,24 @@ export type Database = {
         }
         Returns: string
       }
+      admin_add_to_waitlist: {
+        Args: {
+          p_participant_id: string
+          p_product_id: string
+          p_session_date: string
+        }
+        Returns: Json
+      }
       admin_enroll_participant: {
-        Args: { p_participant_id: string; p_product_id: string }
+        Args: {
+          p_participant_id: string
+          p_product_id: string
+          p_session_date?: string
+        }
+        Returns: Json
+      }
+      admin_move_dated_seat: {
+        Args: { p_seat_id: string; p_session_date: string }
         Returns: Json
       }
       admin_move_seat: {
@@ -4938,6 +4978,10 @@ export type Database = {
           p_seat_id: string
           p_target_product_id: string
         }
+        Returns: Json
+      }
+      admin_move_waitlist_entry: {
+        Args: { p_session_date: string; p_waitlist_entry_id: string }
         Returns: Json
       }
       admin_remove_seat: {
@@ -5029,6 +5073,15 @@ export type Database = {
       bind_klaviyo_profile: {
         Args: { p_customer_id: string; p_klaviyo_profile_id: string }
         Returns: string
+      }
+      bookable_dated_seat: {
+        Args: {
+          p_admin: boolean
+          p_participant_id: string
+          p_product_id: string
+          p_session_date: string
+        }
+        Returns: undefined
       }
       booking_closes_at: {
         Args: { "": Database["public"]["Tables"]["products"]["Row"] }
@@ -5135,7 +5188,10 @@ export type Database = {
         }
         Returns: undefined
       }
-      count_held_seats: { Args: { p_product_id: string }; Returns: number }
+      count_held_seats: {
+        Args: { p_ends_at?: string; p_product_id: string; p_starts_at: string }
+        Returns: number
+      }
       create_booking: {
         Args: {
           p_consented_documents?: string[]
@@ -5145,6 +5201,7 @@ export type Database = {
           p_product_id: string
           p_purchase_shape: string
           p_school_of_gaming_marketing_opt_in?: boolean
+          p_session_date?: string
           p_utm_campaign?: string
           p_utm_content?: string
           p_utm_medium?: string
@@ -5295,6 +5352,14 @@ export type Database = {
         Returns: string
       }
       create_testimonial: { Args: { p_versions: Json }; Returns: string }
+      dated_booking_closes_at: {
+        Args: { p_product_id: string; p_session_date: string }
+        Returns: string
+      }
+      dated_seat_period: {
+        Args: { p_product_id: string; p_session_date: string }
+        Returns: Record<string, unknown>
+      }
       db_clock: { Args: never; Returns: string }
       decline_session_substitution: {
         Args: { p_request_id: string }
@@ -5314,7 +5379,10 @@ export type Database = {
         Returns: string
       }
       delete_spotlight: { Args: { p_id: string }; Returns: undefined }
-      demote_to_waitlist: { Args: { p_seat_id: string }; Returns: Json }
+      demote_to_waitlist: {
+        Args: { p_seat_id: string; p_session_date?: string }
+        Returns: Json
+      }
       derive_group_session_window: {
         Args: { p_group_id: string; p_session_date: string }
         Returns: unknown
@@ -5323,6 +5391,10 @@ export type Database = {
         Args: { p_discord_user_id: string }
         Returns: string
       }
+      drop_dead_waitlist_entry: {
+        Args: { p_participant_id: string; p_product_id: string }
+        Returns: undefined
+      }
       edit_chat_message: {
         Args: { p_body: string; p_id: string }
         Returns: string
@@ -5330,6 +5402,10 @@ export type Database = {
       effective_status: {
         Args: { p_product_id: string }
         Returns: Database["public"]["Enums"]["effective_product_status"]
+      }
+      end_passed_dated_seat: {
+        Args: { p_participant_id: string; p_product_id: string }
+        Returns: undefined
       }
       end_seat: {
         Args: {
@@ -5775,6 +5851,18 @@ export type Database = {
         Args: { p_product_id: string }
         Returns: Json
       }
+      get_product_seat_counts: {
+        Args: { p_product_ids: string[] }
+        Returns: {
+          held_count: number
+          product_id: string
+          waitlist_count: number
+        }[]
+      }
+      get_product_sessions_board: {
+        Args: { p_product_id: string; p_weeks_past_horizon?: number }
+        Returns: Json
+      }
       get_public_team_profile: {
         Args: { p_user_id: string }
         Returns: {
@@ -5796,6 +5884,17 @@ export type Database = {
         Returns: {
           group_id: string
           session_date: string
+        }[]
+      }
+      get_session_seat_counts: {
+        Args: { p_product_id: string; p_weeks_past_horizon?: number }
+        Returns: {
+          cancelled: boolean
+          ends_at: string
+          held_count: number
+          session_date: string
+          starts_at: string
+          waitlist_count: number
         }[]
       }
       get_substitution_notification_snapshot: {
@@ -5837,6 +5936,7 @@ export type Database = {
           seat_started_at: string
         }[]
       }
+      group_next_session_date: { Args: { p_group_id: string }; Returns: string }
       group_open_session_windows: {
         Args: { p_at?: string; p_group_id: string }
         Returns: {
@@ -5884,6 +5984,10 @@ export type Database = {
         Args: { p_group_id: string; p_session_date: string }
         Returns: boolean
       }
+      group_session_register_size: {
+        Args: { p_group_id: string; p_session_date: string }
+        Returns: number
+      }
       group_session_starts_at: {
         Args: { p_group_id: string; p_session_date: string }
         Returns: string
@@ -5892,12 +5996,20 @@ export type Database = {
         Args: { p_group_id: string }
         Returns: Json
       }
-      has_live_seat_in_group: { Args: { p_group_id: string }; Returns: boolean }
-      has_live_seat_on_product: {
+      hide_chat_message: { Args: { p_id: string }; Returns: string }
+      holds_booking_up: {
+        Args: {
+          p_ended_at: string
+          p_product_id: string
+          p_session_date: string
+        }
+        Returns: boolean
+      }
+      holds_place_in_group: { Args: { p_group_id: string }; Returns: boolean }
+      holds_place_on_product: {
         Args: { p_product_id: string }
         Returns: boolean
       }
-      hide_chat_message: { Args: { p_id: string }; Returns: string }
       holiday_breaks_document: {
         Args: { p_from: string; p_product_id: string; p_to: string }
         Returns: Json
@@ -5922,6 +6034,7 @@ export type Database = {
           error: true
         } & "the function public.is_held with parameter or with a single unnamed json/jsonb parameter, but no matches were found in the schema cache"
       }
+      is_held_placement: { Args: { p_ended_at: string }; Returns: boolean }
       is_held_seat: { Args: { p_ended_at: string }; Returns: boolean }
       is_live: {
         Args: { "": Database["public"]["Tables"]["seats"]["Row"] }
@@ -5937,7 +6050,21 @@ export type Database = {
         Args: { p_mode: Database["public"]["Enums"]["billing_mode"] }
         Returns: boolean
       }
+      is_open: {
+        Args: { "": Database["public"]["Tables"]["waitlist_entries"]["Row"] }
+        Returns: {
+          error: true
+        } & "the function public.is_open with parameter or with a single unnamed json/jsonb parameter, but no matches were found in the schema cache"
+      }
       is_parent_of: { Args: { gamer_uuid: string }; Returns: boolean }
+      is_placed_in_planned_session_window: {
+        Args: { p_group_id: string; p_opens_at: string }
+        Returns: boolean
+      }
+      is_placed_in_session_window: {
+        Args: { p_closes_at: string; p_group_id: string; p_opens_at: string }
+        Returns: boolean
+      }
       is_public_team_photo: { Args: { p_name: string }; Returns: boolean }
       is_subscription_shaped: {
         Args: {
@@ -5957,6 +6084,7 @@ export type Database = {
           p_participant_id: string
           p_product_id: string
           p_school_of_gaming_marketing_opt_in?: boolean
+          p_session_date?: string
           p_utm_campaign?: string
           p_utm_content?: string
           p_utm_medium?: string
@@ -5972,6 +6100,7 @@ export type Database = {
           p_participant_id: string
           p_product_id: string
           p_school_of_gaming_marketing_opt_in?: boolean
+          p_session_date?: string
           p_utm_campaign?: string
           p_utm_content?: string
           p_utm_medium?: string
@@ -6114,6 +6243,10 @@ export type Database = {
           starts_at: string
         }[]
       }
+      planned_session_period: {
+        Args: { p_product_id: string; p_session_date: string }
+        Returns: Record<string, unknown>
+      }
       planned_sessions_document: {
         Args: { p_product_id: string; p_to: string }
         Returns: Json
@@ -6138,8 +6271,16 @@ export type Database = {
         }
         Returns: Database["public"]["Enums"]["gedu_qualification"][]
       }
+      product_session_is_cancelled: {
+        Args: { p_product_id: string; p_session_date: string }
+        Returns: boolean
+      }
       promote_from_waitlist: {
-        Args: { p_group_id?: string; p_waitlist_entry_id: string }
+        Args: {
+          p_group_id?: string
+          p_session_date?: string
+          p_waitlist_entry_id: string
+        }
         Returns: Json
       }
       publish_landing_page: { Args: { p_id: string }; Returns: string }
@@ -6171,8 +6312,16 @@ export type Database = {
         }
         Returns: undefined
       }
-      refresh_product_seat_counts: {
-        Args: { p_product_id: string }
+      refuse_closed_date: {
+        Args: { p_product_id: string; p_session_date: string }
+        Returns: undefined
+      }
+      refuse_trial_bookings_off_plan: {
+        Args: { p_already_run: string[]; p_product_ids: string[] }
+        Returns: undefined
+      }
+      refuse_unmarked_session: {
+        Args: { p_participant_id: string; p_product_id: string }
         Returns: undefined
       }
       remove_guide_file: {
@@ -6186,6 +6335,10 @@ export type Database = {
       remove_testimonial_version: {
         Args: { p_id: string; p_locale: string }
         Returns: string
+      }
+      replace_product_holiday_calendars: {
+        Args: { p_calendar_ids: string[]; p_product_id: string }
+        Returns: undefined
       }
       replace_spotlight_versions: {
         Args: { p_id: string; p_versions: Json }
@@ -6370,6 +6523,10 @@ export type Database = {
           error: true
         } & "the function public.seat_offer_deadline with parameter or with a single unnamed json/jsonb parameter, but no matches were found in the schema cache"
       }
+      sells_seats_by_session: {
+        Args: { p_product_type: Database["public"]["Enums"]["product_type"] }
+        Returns: boolean
+      }
       send_chat_image_message: {
         Args: {
           p_channel_id: string
@@ -6404,6 +6561,13 @@ export type Database = {
       session_product_document: {
         Args: { p_product: Database["public"]["Tables"]["products"]["Row"] }
         Returns: Json
+      }
+      session_room_placements: {
+        Args: { p_closes_at: string; p_group_id: string; p_opens_at: string }
+        Returns: {
+          participant_id: string
+          seat_id: string
+        }[]
       }
       set_chat_lock: {
         Args: { p_channel_id: string; p_locked: boolean; p_user_id: string }
@@ -6551,6 +6715,7 @@ export type Database = {
           p_group_id: string
           p_participant_id: string
           p_product_id: string
+          p_session_date?: string
         }
         Returns: Record<string, unknown>
       }
@@ -6572,6 +6737,15 @@ export type Database = {
         Args: { p_code: string; p_message_id: string }
         Returns: boolean
       }
+      trial_booking_horizon: { Args: never; Returns: string }
+      trial_bookings_off_plan: {
+        Args: { p_product_id: string }
+        Returns: string[]
+      }
+      trial_dates_already_run: {
+        Args: { p_product_ids: string[] }
+        Returns: string[]
+      }
       unbind_klaviyo_profile: {
         Args: { p_customer_id: string; p_klaviyo_profile_id: string }
         Returns: boolean
@@ -6587,6 +6761,10 @@ export type Database = {
       }
       unpublish_landing_page: { Args: { p_id: string }; Returns: string }
       unpublish_library_article: { Args: { p_id: string }; Returns: string }
+      upcoming_seat_id: {
+        Args: { p_participant_id: string; p_product_id: string }
+        Returns: string
+      }
       update_holiday_calendar: {
         Args: { p_breaks: Json; p_id: string; p_name: string }
         Returns: undefined
@@ -6649,6 +6827,14 @@ export type Database = {
       verify_pin_for_any: {
         Args: { p_pin: string; p_user_ids: string[] }
         Returns: string
+      }
+      waitlist_entry_is_open: {
+        Args: { p_product_id: string; p_session_date: string }
+        Returns: boolean
+      }
+      waitlist_position: {
+        Args: { p_waitlist_entry_id: string }
+        Returns: number
       }
       was_seated_at_a_session: {
         Args: { "": Database["public"]["Tables"]["enrollments"]["Row"] }
@@ -6751,7 +6937,12 @@ export type Database = {
         | "esports"
         | "game_studio"
         | "digital_safety"
-      product_type: "consumer_club" | "municipality_club" | "camp" | "event"
+      product_type:
+        | "consumer_club"
+        | "municipality_club"
+        | "camp"
+        | "event"
+        | "trial"
       seat_end_cause:
         | "subscription_cancelled"
         | "admin_removed"
@@ -6759,6 +6950,7 @@ export type Database = {
         | "demoted_to_waitlist"
         | "club_switched"
         | "moved"
+        | "session_over"
       seat_start_cause:
         | "booked"
         | "admin_enrolled"
@@ -6983,7 +7175,13 @@ export const Constants = {
         "game_studio",
         "digital_safety",
       ],
-      product_type: ["consumer_club", "municipality_club", "camp", "event"],
+      product_type: [
+        "consumer_club",
+        "municipality_club",
+        "camp",
+        "event",
+        "trial",
+      ],
       seat_end_cause: [
         "subscription_cancelled",
         "admin_removed",
@@ -6991,6 +7189,7 @@ export const Constants = {
         "demoted_to_waitlist",
         "club_switched",
         "moved",
+        "session_over",
       ],
       seat_start_cause: [
         "booked",

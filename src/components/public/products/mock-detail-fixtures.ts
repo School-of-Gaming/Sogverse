@@ -685,6 +685,7 @@ const GROUP_LABELS: Record<ProductType, string> = {
   municipality_club: "Municipality club",
   camp: "Camp",
   event: "Event",
+  trial: "Trial",
 };
 
 // The list (with subsection grouping) the UI Components page iterates over.
@@ -1034,9 +1035,11 @@ export function buildBrowseCounts(
   const config = SCENARIOS[slug];
   const isFullWaitlist =
     !("opensInMs" in config) && config.state.kind === "full_waitlist";
+  const filled = scenarioFilledSeats(slug);
   return {
     productId,
-    activeCount: scenarioFilledSeats(slug),
+    activeCount: filled,
+    heldAgainstCap: filled,
     // A short queue, not zero: a full-waitlist card whose queue is empty is a
     // state the shop can produce but not an interesting one to preview.
     waitlistCount: isFullWaitlist ? 3 : 0,
@@ -1582,6 +1585,12 @@ const COPY: Record<ProductType, TypeCopy> = {
       "Bring your A-game for a bracket-style Mario Kart night — fast races, friendly rivalries, and snacks on us. One evening only, so come hang out with the crew and see who takes the crown.",
     deliveryMode: "in_person",
   },
+  trial: {
+    name: "Minecraft Redstone Club: try a session",
+    description:
+      "Come and build with us for one evening, free. Your child joins a real club session with a gedu and a small group, and you both find out whether the club is for them.",
+    deliveryMode: "online",
+  },
 };
 
 /**
@@ -1647,6 +1656,7 @@ function pickSchedule(productType: ProductType): {
   switch (productType) {
     case "consumer_club":
     case "municipality_club":
+    case "trial":
       return {
         startDate: "2026-01-13",
         // A Tuesday, so the term ends on its last session like every run here.
@@ -1730,7 +1740,8 @@ function pickLocationFixture(
 ): BrowseRowLocation | null {
   switch (productType) {
     case "consumer_club":
-      // Online consumer club, no muni — no joined location.
+    case "trial":
+      // Online, no muni — no joined location.
       return null;
     case "municipality_club":
       return MOCK_LOC_TAPIOLA;

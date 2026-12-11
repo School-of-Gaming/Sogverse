@@ -343,6 +343,7 @@ describe("the events", () => {
       utm_content: "",
       utm_term: "",
       marketing_opt_in: true,
+      session_starts_at: null,
     },
   } satisfies KlaviyoEventRow;
   const rows: KlaviyoEventRow[] = [
@@ -379,6 +380,7 @@ describe("the events", () => {
         utm_content: "",
         utm_term: "",
         marketing_opt_in: true,
+        session_starts_at: null,
       },
     },
     {
@@ -446,6 +448,7 @@ describe("the events", () => {
           "product_type": "string",
           "product_url": "string",
           "seat_holder": "string",
+          "session_starts_at": "null",
           "spoken_language": "string",
           "topic": "string",
           "utm_campaign": "string",
@@ -477,6 +480,7 @@ describe("the events", () => {
           "product_id": "string",
           "product_name": "string",
           "product_type": "string",
+          "session_starts_at": "null",
           "topic": "string",
           "utm_campaign": "string",
           "utm_content": "string",
@@ -506,12 +510,55 @@ describe("the events", () => {
         location: "Espoo",
         spoken_language: "fi",
         product_url: `${SITE_ORIGIN}/fi/kauppa/${CLUB.id}`,
+        session_starts_at: null,
         utm_source: "meta",
         utm_medium: "paid",
         utm_campaign: "autumn",
         utm_content: "",
         utm_term: "",
       },
+    });
+  });
+
+  // What a "your free session is tomorrow" flow is built on: the booked
+  // session's start, an ISO instant, and null on every seat but a trial's.
+  it("sends a trial enrolment's booked session start", () => {
+    const trial = klaviyoEventFor(
+      {
+        ...enrolled,
+        properties: {
+          ...enrolled.properties,
+          product: { ...CLUB, product_type: "trial", billing_mode: "free" },
+          session_starts_at: "2026-10-08T14:00:00+00:00",
+        },
+      },
+      FULL,
+    );
+    expect(trial.properties).toMatchObject({
+      product_type: "trial",
+      session_starts_at: "2026-10-08T14:00:00+00:00",
+    });
+  });
+
+  // A place in a trial date's line is a place for that one session, so a
+  // flow can be built on its start as on an enrolment's.
+  it("sends the session a trial date's place in line waits for", () => {
+    const waitlisted = rows.find((row) => row.kind === "waitlisted");
+    if (waitlisted?.kind !== "waitlisted") throw new Error("fixture has no waitlisted row");
+    const trial = klaviyoEventFor(
+      {
+        ...waitlisted,
+        properties: {
+          ...waitlisted.properties,
+          product: { ...EVENT, product_type: "trial", billing_mode: "free" },
+          session_starts_at: "2026-10-08T14:00:00+00:00",
+        },
+      },
+      FULL,
+    );
+    expect(trial.properties).toMatchObject({
+      product_type: "trial",
+      session_starts_at: "2026-10-08T14:00:00+00:00",
     });
   });
 

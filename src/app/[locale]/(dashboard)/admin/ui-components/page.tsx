@@ -152,7 +152,11 @@ import {
   CATALOGUE_DEMO_USAGE,
 } from "@/components/admin/products/image-catalogue-fixtures";
 import { BoardCard } from "@/components/admin/products/board/board-card";
-import type { BoardCardIdentity } from "@/components/admin/products/board/board-data";
+import type {
+  BoardCardIdentity,
+  BoardMenu,
+} from "@/components/admin/products/board/board-data";
+import { BoardMenuContext } from "@/components/admin/products/board/board-menu";
 import { DndContext } from "@dnd-kit/core";
 import { AddGamerFormCard } from "@/components/family";
 import { AdminHub } from "@/components/admin/hubs/admin-hub";
@@ -4714,7 +4718,9 @@ function GameAccountDemo() {
           so the chip drops them rather than drawing blanks, and carries the one
           thing a child&rsquo;s chip has no room for &mdash; the address &mdash;
           where the parent&rsquo;s name would be. Drag is live &mdash; the chips
-          below are real, and there is nowhere to drop them.
+          below are real, and there is nowhere to drop them. The &hellip; opens
+          the chip&rsquo;s menu, and so does a click on the chip; a row does
+          nothing here.
         </p>
         <p className="text-sm text-muted-foreground">
           <strong className="font-medium text-foreground">
@@ -4756,19 +4762,43 @@ const CHIP_PEOPLE = {
   marja: "37cbff02-0866-4259-9586-20d91010007a",
 } as const;
 
+/**
+ * The chips' menu, handed down the way a board hands its adapter's down, so the
+ * `⋯` and its panel are the real ones. The rows are the groups panel's.
+ */
+const CHIP_MENU: BoardMenu = {
+  itemsFor: () => [
+    { id: "move", label: "Move to another product…", disabledNote: null },
+    { id: "remove", label: "Remove from this product…", disabledNote: null },
+  ],
+  onSelect: () => {},
+};
+
 function BoardCardDemo() {
   // dnd-kit derives its accessibility ids from a module-level counter unless the
   // context is given an explicit `id`, so the server's and the client's differ
   // and React logs a hydration mismatch on `aria-describedby`. `useId()` is
   // stable across both, so pin it.
   const dndId = useId();
+  // The menu leads with a real link to the person's admin user page, and the
+  // fixture people have none, so the demo keeps the press to itself.
+  const keepUserPageLink = (event: React.MouseEvent<HTMLDivElement>) => {
+    const target = event.target;
+    if (target instanceof Element && target.closest("a[role='menuitem']")) {
+      event.preventDefault();
+    }
+  };
   return (
     // The chip is a dnd-kit draggable, so it needs the context its real parents
     // give it. There are no droppables here — picking one up and letting go puts
     // it back, which is all this demo needs.
-    <DndContext id={dndId}>
-      <BoardCardRow />
-    </DndContext>
+    <div onClickCapture={keepUserPageLink}>
+      <DndContext id={dndId}>
+        <BoardMenuContext.Provider value={CHIP_MENU}>
+          <BoardCardRow />
+        </BoardMenuContext.Provider>
+      </DndContext>
+    </div>
   );
 }
 

@@ -65,13 +65,14 @@ afterEach(cleanup);
 describe("the trainee shell's mapping", () => {
   const { product, feed } = buildTraineeWorkspaceFixture(NOW);
 
-  it("draws its own group from the feed's roster and headcount, siblings by name only", () => {
+  it("draws its own group from the feed's roster and the product read's headcount, siblings by name only", () => {
     const data = traineeWorkspaceData(product, feed);
     const own = data.groups.find((group) => group.id === data.my_group_id);
+    const read = product.groups.find((group) => group.id === product.my_group_id);
     expect(own).toBeDefined();
     expect(own && !isNamedOnlyGroup(own) && own.roster).toBe(feed.roster);
     expect(own && !isNamedOnlyGroup(own) && own.participant_count).toBe(
-      feed.roster.length,
+      read && !isNamedOnlyGroup(read) && read.participant_count,
     );
     const siblings = data.groups.filter((g) => g.id !== data.my_group_id);
     expect(siblings.length).toBeGreaterThan(0);

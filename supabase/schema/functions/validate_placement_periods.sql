@@ -15,7 +15,17 @@ BEGIN
       RAISE EXCEPTION 'a placement''s start does not move (placement %)', OLD.id
         USING ERRCODE = 'check_violation';
     END IF;
-    IF OLD.ended_at IS NOT NULL AND NEW.ended_at IS DISTINCT FROM OLD.ended_at THEN
+    -- An end is set once, except that an end still to come may be brought
+    -- forward to the writer's instant: a regroup ends a placement written to
+    -- run to its seat's end, as a trial's is. An end already passed, an end
+    -- moved later or taken away, and an end brought back before now are
+    -- refused, so no session that has happened changes its register.
+    IF OLD.ended_at IS NOT NULL
+       AND NEW.ended_at IS DISTINCT FROM OLD.ended_at
+       AND NOT (NEW.ended_at IS NOT NULL
+                AND OLD.ended_at > clock_timestamp()
+                AND NEW.ended_at < OLD.ended_at
+                AND NEW.ended_at >= now()) THEN
       RAISE EXCEPTION 'a placement ends once (placement % ended at %)', OLD.id, OLD.ended_at
         USING ERRCODE = 'check_violation';
     END IF;
@@ -67,7 +77,7 @@ $$;
 -- Name: FUNCTION validate_placement_periods(); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.validate_placement_periods() IS 'Trigger on seat_placements: a placement lies within its seat''s period — it starts no earlier than the seat, and on an ended seat it has ended no later than the seat (check_violation); no two placements of one seat overlap, closed ones included (exclusion_violation; two open ones are left to uq_seat_placements_open_per_seat); its start never moves and its end is set once (check_violation). Takes a transaction-scoped advisory lock on the seat, shared with validate_seat_end_after_placements. Granted to nobody.';
+COMMENT ON FUNCTION public.validate_placement_periods() IS 'Trigger on seat_placements: a placement lies within its seat''s period — it starts no earlier than the seat, and on an ended seat it has ended no later than the seat (check_violation); no two placements of one seat overlap, closed ones included (exclusion_violation; two open ones are left to uq_seat_placements_open_per_seat); its start never moves and its end is set once (check_violation), except that an end still to come by the clock may be brought forward to no earlier than the writer''s now(), which is how a regroup ends a placement written to run to its seat''s end. Takes a transaction-scoped advisory lock on the seat, shared with validate_seat_end_after_placements. Granted to nobody.';
 
 
 --

@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   NO_CHARGE_BILLING_MODES,
+  expectsNoShows,
   isNoChargeBillingMode,
 } from "@/lib/constants/billing";
-import { Constants } from "@/types";
+import { Constants, type BillingMode } from "@/types";
 
 /**
  * The no-charge billing modes — the named set behind the colloquial "free",
@@ -46,5 +47,19 @@ describe("isNoChargeBillingMode", () => {
     // The third and last member of the enum, so these two cases together are
     // the whole truth table rather than a sample of it.
     expect(isNoChargeBillingMode("paid")).toBe(false);
+  });
+});
+
+describe("expectsNoShows", () => {
+  // Every member of the generated enum, so a mode added by a migration has to
+  // be given an answer here before this file passes.
+  const expected: Record<BillingMode, boolean> = {
+    free: true,
+    paid: false,
+    external_contract: false,
+  };
+
+  it.each(Constants.public.Enums.billing_mode)("answers for %s", (mode) => {
+    expect(expectsNoShows(mode)).toBe(expected[mode]);
   });
 });

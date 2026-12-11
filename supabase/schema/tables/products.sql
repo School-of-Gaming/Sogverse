@@ -55,13 +55,14 @@ END),
     CONSTRAINT chk_products_in_person_has_location CHECK (((delivery_mode = 'online'::public.delivery_mode) OR (location_id IS NOT NULL))),
     CONSTRAINT chk_products_invoice_customer_only_for_muni CHECK (((invoice_customer_id IS NULL) OR (product_type = 'municipality_club'::public.product_type))),
     CONSTRAINT chk_products_municipality_fee_only_for_muni CHECK (((municipality_fee_cents IS NULL) OR (product_type = 'municipality_club'::public.product_type))),
-    CONSTRAINT chk_products_non_consumer_has_end_date CHECK (((product_type = 'consumer_club'::public.product_type) OR (end_date IS NOT NULL))),
+    CONSTRAINT chk_products_non_consumer_has_end_date CHECK (((product_type = ANY (ARRAY['consumer_club'::public.product_type, 'trial'::public.product_type])) OR (end_date IS NOT NULL))),
     CONSTRAINT chk_products_online_muni_has_location CHECK (((NOT ((delivery_mode = 'online'::public.delivery_mode) AND (product_type = 'municipality_club'::public.product_type))) OR (location_id IS NOT NULL))),
     CONSTRAINT chk_products_online_non_muni_no_location CHECK (((NOT ((delivery_mode = 'online'::public.delivery_mode) AND (product_type <> 'municipality_club'::public.product_type))) OR (location_id IS NULL))),
     CONSTRAINT chk_products_region_lock_country_shape CHECK (((region_lock_country IS NULL) OR (region_lock_country ~ '^[A-Z]{2}$'::text))),
     CONSTRAINT chk_products_soft_max_above_range CHECK (((soft_max_age IS NULL) OR ((max_age IS NOT NULL) AND (soft_max_age > max_age)))),
     CONSTRAINT chk_products_soft_min_below_range CHECK (((soft_min_age IS NULL) OR ((min_age IS NOT NULL) AND (soft_min_age < min_age)))),
     CONSTRAINT chk_products_sogverse_room_unless_online CHECK (((delivery_mode = 'online'::public.delivery_mode) OR (voice_room_mode = 'sogverse'::public.voice_room_mode))),
+    CONSTRAINT chk_products_trial_is_free CHECK (((product_type <> 'trial'::public.product_type) OR (billing_mode = 'free'::public.billing_mode))),
     CONSTRAINT products_assistant_gedu_fee_cents_check CHECK (((assistant_gedu_fee_cents IS NULL) OR (assistant_gedu_fee_cents >= 0))),
     CONSTRAINT products_max_age_check CHECK (((max_age IS NULL) OR (max_age >= 0))),
     CONSTRAINT products_min_age_check CHECK (((min_age IS NULL) OR (min_age >= 0))),
@@ -171,10 +172,24 @@ COMMENT ON CONSTRAINT chk_products_in_person_has_location ON public.products IS 
 
 
 --
+-- Name: CONSTRAINT chk_products_non_consumer_has_end_date ON products; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON CONSTRAINT chk_products_non_consumer_has_end_date ON public.products IS 'Only a consumer club and a trial may run open-ended; every other type has an end date.';
+
+
+--
 -- Name: CONSTRAINT chk_products_sogverse_room_unless_online ON products; Type: COMMENT; Schema: public; Owner: -
 --
 
 COMMENT ON CONSTRAINT chk_products_sogverse_room_unless_online ON public.products IS 'Only an online product may hold a voice_room_mode other than sogverse. An in-person product has no room to join, and a hybrid product''s room is the Sogverse room its gedu joins.';
+
+
+--
+-- Name: CONSTRAINT chk_products_trial_is_free ON products; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON CONSTRAINT chk_products_trial_is_free ON public.products IS 'A trial charges nothing: only free trials are supported, so their booking settles in the transaction that makes it. billing_mode stays a column of its own on a trial because paid trials may come; this constraint is dropped when they do.';
 
 
 --
@@ -256,6 +271,20 @@ CREATE TRIGGER trg_products_apply_image_path BEFORE INSERT OR UPDATE ON public.p
 
 
 --
+-- Name: products trg_products_create_session_group; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_products_create_session_group AFTER INSERT ON public.products FOR EACH ROW WHEN (public.sells_seats_by_session(new.product_type)) EXECUTE FUNCTION public.create_session_product_group();
+
+
+--
+-- Name: TRIGGER trg_products_create_session_group ON products; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TRIGGER trg_products_create_session_group ON public.products IS 'Writes the one group a product that sells seats by session is born with (create_session_product_group).';
+
+
+--
 -- Name: products trg_products_keep_a_session_planned; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -270,10 +299,17 @@ COMMENT ON TRIGGER trg_products_keep_a_session_planned ON public.products IS 'Re
 
 
 --
--- Name: products trg_products_seed_seat_counts; Type: TRIGGER; Schema: public; Owner: -
+-- Name: products trg_products_keep_one_session_group; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE TRIGGER trg_products_seed_seat_counts AFTER INSERT ON public.products FOR EACH ROW EXECUTE FUNCTION public.trg_seed_product_seat_counts();
+CREATE CONSTRAINT TRIGGER trg_products_keep_one_session_group AFTER INSERT OR UPDATE OF product_type ON public.products DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (public.sells_seats_by_session(new.product_type)) EXECUTE FUNCTION public.ensure_session_product_has_one_group();
+
+
+--
+-- Name: TRIGGER trg_products_keep_one_session_group ON products; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TRIGGER trg_products_keep_one_session_group ON public.products IS 'Refuses, at commit, a transaction that inserts a product selling seats by session, or makes one of a product, and leaves it with any number of groups but one. Deferred, because the group is written after the product it points at.';
 
 
 --

@@ -104,7 +104,9 @@ vi.mock("next-intl", () => ({
 // It records the one intent the gedu-assignment cases press: asking for the
 // picker on its group.
 vi.mock("@/components/admin/products/groups/group-column", () => ({
-  GroupColumn: (props: { onAddGedu: (groupId: string) => void }) => {
+  GroupColumn: (props: {
+    staffing: { onRequestAddGedu: (groupId: string) => void };
+  }) => {
     groupColumn.props = props;
     return <div data-testid="group-column" />;
   },
@@ -182,7 +184,9 @@ type GeduPickerProps = ComponentProps<typeof GeduPickerSheet>;
 
 // What the group column and the gedu picker were last rendered with.
 const groupColumn = vi.hoisted(() => ({
-  props: null as { onAddGedu: (groupId: string) => void } | null,
+  props: null as {
+    staffing: { onRequestAddGedu: (groupId: string) => void };
+  } | null,
 }));
 const geduPicker = vi.hoisted(() => ({
   props: null as GeduPickerProps | null,
@@ -493,10 +497,13 @@ describe("GroupsPanel — the seat menu", () => {
     };
   }
 
+  /** The chip's `⋯`, named for the person whose menu it opens. */
+  function trigger() {
+    return screen.getByRole("button", { name: `${BOARD_MENU}.label` });
+  }
+
   function openMenu() {
-    const chip = screen.getByText("Aino").closest('[aria-haspopup="menu"]');
-    expect(chip).not.toBeNull();
-    fireEvent.click(chip!);
+    fireEvent.click(trigger());
   }
 
   function expectUserLinkFirst() {
@@ -616,9 +623,8 @@ describe("GroupsPanel — the seat menu", () => {
   it("opens from the keyboard, and Escape closes it", () => {
     seatInInbox();
     renderPanel("consumer_club", "free");
-    const chip = screen.getByText("Aino").closest('[aria-haspopup="menu"]')!;
 
-    fireEvent.keyDown(chip, { key: "Enter" });
+    fireEvent.keyDown(trigger(), { key: "Enter" });
     const menu = screen.getByRole("menu");
     // The user page link is the first row the keyboard lands on, and the arrow
     // keys carry on from it into the actions.
@@ -637,6 +643,7 @@ describe("GroupsPanel — the seat menu", () => {
 
     fireEvent.keyDown(document, { key: "Escape" });
     expect(screen.queryByRole("menu")).toBeNull();
+    expect(document.activeElement).toBe(trigger());
   });
 });
 
@@ -828,7 +835,7 @@ describe("GroupsPanel — a missing requirement is confirmed, never refused", ()
 
   /** Open the staff picker on the group, then make the pick it hands back. */
   function assign(missing: readonly MissingRequirement[]) {
-    act(() => groupColumn.props?.onAddGedu(IDS.group));
+    act(() => groupColumn.props?.staffing.onRequestAddGedu(IDS.group));
     act(() => geduPicker.props?.onSelect(GEDU, missing));
   }
 
@@ -942,21 +949,21 @@ describe("GroupsPanel — groups are added unnamed and named by their label", ()
   it("titles the gedu picker with a named group's name", () => {
     snapshotOverride = withNaming("Ryhmä A", null, 1);
     renderPanel("consumer_club", "paid");
-    act(() => groupColumn.props?.onAddGedu(IDS.group));
+    act(() => groupColumn.props?.staffing.onRequestAddGedu(IDS.group));
     expect(geduPicker.props?.title).toBe("admin.products.groupsPanel.picker.addTitle");
   });
 
   it("titles the gedu picker with an unnamed group's letter among several", () => {
     snapshotOverride = withNaming(null, 1, 1);
     renderPanel("consumer_club", "paid");
-    act(() => groupColumn.props?.onAddGedu(IDS.group));
+    act(() => groupColumn.props?.staffing.onRequestAddGedu(IDS.group));
     expect(geduPicker.props?.title).toBe("admin.products.groupsPanel.picker.addTitle");
   });
 
   it("titles the gedu picker with no group name on a product's only group, unnamed", () => {
     snapshotOverride = withNaming(null, null);
     renderPanel("consumer_club", "paid");
-    act(() => groupColumn.props?.onAddGedu(IDS.group));
+    act(() => groupColumn.props?.staffing.onRequestAddGedu(IDS.group));
     expect(geduPicker.props?.title).toBe("admin.products.groupsPanel.group.addGedu");
   });
 });

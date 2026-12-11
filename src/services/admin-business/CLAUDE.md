@@ -21,9 +21,16 @@ whose run is over is not held either**, though nothing ends it: camps, events an
 municipality terms keep their seats open after the last day, and counting them would
 make every family that ever bought a camp a paying family. A club switch or a move ends
 one seat and starts another, so a family keeps holding a seat across it. The figures about
-when a family committed (engaged in first week, and first seats by month) take the
-seat's own start, not the span's start; a seat promoted from the waitlist starts at its
-promotion, and the line it waited in is gone. Every figure "now"
+when a family committed (engaged in first week, and first seats by month) take when the
+seat was booked, not the span's start: the earlier of when the seat was written and when
+it started, which differ for a trial, written at booking and starting with its session. A
+seat promoted from the waitlist is booked at its promotion, and the line it waited in is
+gone.
+
+**A trial is free, so it is in no money figure**: its seats never make a paying family, no
+payment names one, and its seat ending with its session is not a subscription ending, so
+it is never a stop. Its seat is held for its session, so its gamer is in a seat while the
+session runs and is in front of the gedus who ran it, exactly as a club's. Every figure "now"
 and "at the end of last month" asks which spans cover that instant, so the comparison costs
 nothing; what it cannot see is a change that leaves no timestamp (below).
 
@@ -49,8 +56,8 @@ nothing; what it cannot see is a change that leaves no timestamp (below).
 - **Engaged in first week**: of the parent accounts created 37 to 7 days ago, so each has
   had its whole week, how many booked any seat (held now or ended, any product, any
   participant) or joined a waitlist within 7 days of creation. A seat counts from its
-  start, a place from when it joined the line; a place since left is deleted, so it is
-  not seen. Last month's figure is the
+  start, a place from when it joined the line; a place since left is deleted, and one
+  whose date's session has ended waits for nothing, so neither is seen. Last month's figure is the
   same window measured at its end. Every parent account counts, one still owing its
   registration too.
 - **Families by engagement**: every parent account in exactly one slice, the first it

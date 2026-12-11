@@ -72,8 +72,8 @@ export async function readProgrammeProductIds(db: PartnerDb): Promise<string[]> 
 /*
  * A Programme enrolment is one of two kinds of place, held in two tables: a
  * **seat** live now (`seats` filtered on its computed field `is_live`), and a
- * **waitlist entry** (`waitlist_entries`, every row of which is a place in line
- * now). The two tables' ids never collide, so every read below pages them
+ * **waitlist entry** (`waitlist_entries` filtered on its computed field
+ * `is_open`, a place in line now). The two tables' ids never collide, so every read below pages them
  * together in id order. A place does not keep one id for its life: one copied
  * in from before seats were periods kept the id it had then, but a promotion,
  * an accepted seat offer, a demotion, a rejoin, a club switch or a move writes
@@ -100,16 +100,17 @@ export const IN_SCOPE_WAITLIST_FILTER = `programme.${PROGRAMME_PRODUCT_FILTER}`;
 
 /**
  * The seat's placements, from which its group now is read: a live seat is in
- * the group of its one open placement, or in none.
+ * the group of its one held placement, or in none.
  */
 export const SEAT_PLACEMENTS_EMBED = "placements:seat_placements(group_id, ended_at)";
 
-/** The group a live seat is placed in now — its open placement's — or null. */
+/** The group a live seat is placed in now — its held placement's — or null. */
 export function placedGroupOf(seat: {
   id: string;
+  ended_at: string | null;
   placements: readonly { group_id: string; ended_at: string | null }[];
 }): string | null {
-  return openPlacementOf(seat.id, seat.placements)?.group_id ?? null;
+  return openPlacementOf(seat, seat.placements)?.group_id ?? null;
 }
 
 /** A live place on a Programme product — the unit every family-facing resource starts from. */
@@ -134,7 +135,7 @@ export interface InScopeSeatFilter {
 }
 
 /** An `InScopeSeat`'s columns from `seats`, with the scoping embed. */
-const SEAT_COLUMNS = `id, product_id, participant_id, customer_id, started_at, ${SEAT_PLACEMENTS_EMBED}, ${IN_SCOPE_SEAT_EMBED}`;
+const SEAT_COLUMNS = `id, product_id, participant_id, customer_id, started_at, ended_at, ${SEAT_PLACEMENTS_EMBED}, ${IN_SCOPE_SEAT_EMBED}`;
 
 /** An `InScopeSeat`'s columns from `waitlist_entries`, with the scoping embed. */
 const WAITLIST_COLUMNS = `id, product_id, participant_id, customer_id, created_at, ${IN_SCOPE_WAITLIST_EMBED}`;
@@ -148,12 +149,16 @@ export function inScopeSeatsQuery(db: PartnerDb) {
     .eq(IN_SCOPE_SEAT_FILTER, PROGRAMME_TERMS_SLUG);
 }
 
-/** The waitlist entries on Programme products. */
+/**
+ * The open waitlist entries on Programme products: a place whose date's session
+ * has ended waits for nothing (`is_open`, the database's answer).
+ */
 export function inScopeWaitlistQuery(db: PartnerDb) {
   return db
     .from("waitlist_entries")
     .select(WAITLIST_COLUMNS, { count: "exact" })
-    .eq(IN_SCOPE_WAITLIST_FILTER, PROGRAMME_TERMS_SLUG);
+    .eq(IN_SCOPE_WAITLIST_FILTER, PROGRAMME_TERMS_SLUG)
+    .eq("is_open", true);
 }
 
 type SeatRow = NonNullable<

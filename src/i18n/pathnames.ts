@@ -286,6 +286,11 @@ export const PATHNAMES = {
   "/admin/substitutions": "/admin/substitutions",
   "/admin/testing": "/admin/testing",
   "/admin/tools": "/admin/tools",
+  "/admin/trials": "/admin/trials",
+  "/admin/trials/new": "/admin/trials/new",
+  "/admin/trials/[id]": "/admin/trials/[id]",
+  "/admin/trials/[id]/edit": "/admin/trials/[id]/edit",
+  "/admin/trials/[id]/groups/[groupId]": "/admin/trials/[id]/groups/[groupId]",
   "/admin/ui-components": "/admin/ui-components",
   "/admin/ui-previews": "/admin/ui-previews",
   "/admin/users": "/admin/users",
@@ -299,6 +304,7 @@ export const PATHNAMES = {
   "/parent/camps/[id]": "/parent/camps/[id]",
   "/parent/clubs/[id]": "/parent/clubs/[id]",
   "/parent/events/[id]": "/parent/events/[id]",
+  "/parent/trials/[id]": "/parent/trials/[id]",
   "/parent/change-pin": "/parent/change-pin",
   "/parent/gamers/[id]": "/parent/gamers/[id]",
   "/parent/unlock": "/parent/unlock",
@@ -308,6 +314,7 @@ export const PATHNAMES = {
   "/gamer/camps/[id]": "/gamer/camps/[id]",
   "/gamer/clubs/[id]": "/gamer/clubs/[id]",
   "/gamer/events/[id]": "/gamer/events/[id]",
+  "/gamer/trials/[id]": "/gamer/trials/[id]",
 
   // --- Gedu -----------------------------------------------------------------
   "/gedu": "/gedu",

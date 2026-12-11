@@ -210,9 +210,9 @@ describe("product_groups + gedu_group_assignments RLS", () => {
 // ---------------------------------------------------------------------------
 // An ended seat doesn't grant ongoing visibility. The realistic leak is a
 // former participant of a finished product retaining visibility into its
-// current group/Gedu structure, which has_live_seat_in_group and
-// has_live_seat_on_product close by asking for a seat live now (and, for the
-// group, placed in it now). Uses its own product fixture so the live-state
+// current group/Gedu structure, which holds_place_in_group and
+// holds_place_on_product close by asking for a seat holding its place in the
+// group now, and for a seat holding its place on the product. Uses its own product fixture so the live-state
 // assertions above keep their seed assumptions.
 // ---------------------------------------------------------------------------
 

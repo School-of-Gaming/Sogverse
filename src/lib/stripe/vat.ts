@@ -44,7 +44,9 @@ export interface VatRule {
  * table is the single place it lands.
  *
  * `municipality_club` is present defensively: those products are invoiced
- * off-platform and never reach Stripe, so nothing consumes that row.
+ * off-platform and never reach Stripe, so nothing consumes that row. `trial`
+ * likewise: a trial is free, and carries the consumer club's rule for the day
+ * one is sold.
  */
 export const VAT_BY_PRODUCT_TYPE: Record<ProductType, VatRule> = {
   camp: {
@@ -63,6 +65,11 @@ export const VAT_BY_PRODUCT_TYPE: Record<ProductType, VatRule> = {
     displayRate: 0.255,
   },
   municipality_club: {
+    treatment: "standard",
+    taxCode: "txcd_10000000",
+    displayRate: 0.255,
+  },
+  trial: {
     treatment: "standard",
     taxCode: "txcd_10000000",
     displayRate: 0.255,

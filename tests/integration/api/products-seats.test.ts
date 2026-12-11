@@ -157,4 +157,75 @@ describe("POST /api/admin/products/[id]/seats", () => {
       p_participant_id: GAMER_ID,
     });
   });
+
+  it("passes a trial's chosen session through to the RPC", async () => {
+    mockAuthenticatedAdmin();
+    const response = await POST(
+      createRequest({ participantId: GAMER_ID, sessionDate: "2027-01-12" }),
+      { params },
+    );
+
+    expect(response.status).toBe(200);
+    expect(mockRpc).toHaveBeenCalledWith("admin_enroll_participant", {
+      p_product_id: PRODUCT_ID,
+      p_participant_id: GAMER_ID,
+      p_session_date: "2027-01-12",
+    });
+  });
+
+  it("returns 400 when the session date is not a date", async () => {
+    mockAuthenticatedAdmin();
+    const response = await POST(
+      createRequest({ participantId: GAMER_ID, sessionDate: "next tuesday" }),
+      { params },
+    );
+    expect(response.status).toBe(400);
+    expect(mockRpc).not.toHaveBeenCalled();
+  });
+
+  it("returns 400 for a date-shaped session date no calendar has", async () => {
+    mockAuthenticatedAdmin();
+    const response = await POST(
+      createRequest({ participantId: GAMER_ID, sessionDate: "2026-02-30" }),
+      { params },
+    );
+    expect(response.status).toBe(400);
+    expect(mockRpc).not.toHaveBeenCalled();
+  });
+
+  it("says why a trial session was refused", async () => {
+    mockAuthenticatedAdmin();
+    rpcFails("23514", "the session of trial x on 2027-01-12 is cancelled");
+    const response = await POST(
+      createRequest({ participantId: GAMER_ID, sessionDate: "2027-01-12" }),
+      { params },
+    );
+    expect(response.status).toBe(400);
+    expect(getString(await response.json(), "error")).toContain("cancelled");
+  });
+
+  it("says the gamer's last trial session wants marking first", async () => {
+    mockAuthenticatedAdmin();
+    rpcFails(
+      "23514",
+      "participant x has an earlier session of trial y with no attendance mark yet",
+    );
+    const response = await POST(
+      createRequest({ participantId: GAMER_ID, sessionDate: "2027-01-12" }),
+      { params },
+    );
+    expect(response.status).toBe(400);
+    expect(getString(await response.json(), "error")).toContain("isn't marked yet");
+  });
+
+  it("answers a trial session already booked with 409 naming the booking", async () => {
+    mockAuthenticatedAdmin();
+    rpcFails("23505", "participant x already holds a session of trial y");
+    const response = await POST(
+      createRequest({ participantId: GAMER_ID, sessionDate: "2027-01-12" }),
+      { params },
+    );
+    expect(response.status).toBe(409);
+    expect(getString(await response.json(), "error")).toContain("already has a session");
+  });
 });

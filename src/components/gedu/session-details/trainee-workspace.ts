@@ -24,12 +24,13 @@ import type { GamerCreation } from "@/types";
 
 /**
  * The product document the body renders: the trainee's product read with its
- * own group's roster — **and headcount** — replaced by the feed's.
+ * own group's roster replaced by the feed's.
  *
  * The same swap the gedu shell makes, for the same reason: the feed is the copy
- * a refetch refreshes, so the rail's roster and the count above it come out of
- * one array and cannot disagree. Sibling groups pass through as they came — by
- * name only.
+ * a refetch refreshes. The headcount stays the product read's — the register of
+ * the group's next session — because the trainee's feed carries no placements
+ * to count a register from. Sibling groups pass through as they came — by name
+ * only.
  */
 export function traineeWorkspaceData(
   product: TraineeAssignedProduct,
@@ -40,11 +41,7 @@ export function traineeWorkspaceData(
     my_group_id: product.my_group_id,
     groups: product.groups.map((group) =>
       group.is_my_group && group.id === product.my_group_id
-        ? {
-            ...group,
-            roster: feed.roster,
-            participant_count: feed.roster.length,
-          }
+        ? { ...group, roster: feed.roster }
         : group,
     ),
     planned_sessions: product.planned_sessions,

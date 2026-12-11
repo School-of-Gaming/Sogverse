@@ -318,14 +318,13 @@ describe("waitlist — admin read + promote/demote + self position", () => {
       .eq("seat_id", promoted.seat_id);
     expect(placements).toEqual([]);
 
-    // Override is real: active_count now exceeds the 1-seat cap.
-    const { data: counts } = await admin
-      .from("product_seat_counts")
-      .select("active_count, waitlist_count")
-      .eq("product_id", PRODUCT_MUNI)
-      .single();
-    expect(counts?.active_count).toBe(2);
-    expect(counts?.waitlist_count).toBe(0);
+    // Override is real: the held count now exceeds the 1-seat cap.
+    const { data: counts } = await admin.rpc("get_product_seat_counts", {
+      p_product_ids: [PRODUCT_MUNI],
+    });
+    expect(counts).toEqual([
+      { product_id: PRODUCT_MUNI, held_count: 2, waitlist_count: 0 },
+    ]);
   });
 
   it("promote_from_waitlist places the gamer into the given group from the seat's first instant", async () => {

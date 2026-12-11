@@ -23,11 +23,9 @@ BEGIN
         FROM public.product_groups pg
        WHERE pg.product_id = p.id
     ),
-    (
-      SELECT count(*)::integer
-        FROM public.seats s
-       WHERE s.product_id = p.id
-         AND public.is_live_seat(s.started_at, s.ended_at)
+    -- The register of the session the card's Join names: the group's next.
+    public.group_session_register_size(
+      a.group_id, public.group_next_session_date(a.group_id)
     ),
     'assignment'::text,
     NULL::date,
@@ -65,12 +63,8 @@ BEGIN
         FROM public.product_groups pg
        WHERE pg.product_id = p.id
     ),
-    (
-      SELECT count(*)::integer
-        FROM public.seats s
-       WHERE s.product_id = p.id
-         AND public.is_live_seat(s.started_at, s.ended_at)
-    ),
+    -- The register of the substituted session, the one the card names.
+    public.group_session_register_size(r.group_id, r.session_date),
     'substitution'::text,
     r.session_date,
     -- Asked of the substituted date itself: the card stands for days after
@@ -103,11 +97,8 @@ BEGIN
         FROM public.product_groups pg
        WHERE pg.product_id = p.id
     ),
-    (
-      SELECT count(*)::integer
-        FROM public.seats s
-       WHERE s.product_id = p.id
-         AND public.is_live_seat(s.started_at, s.ended_at)
+    public.group_session_register_size(
+      t.group_id, public.group_next_session_date(t.group_id)
     ),
     'trainee'::text,
     NULL::date,
@@ -134,12 +125,9 @@ BEGIN
         FROM public.product_groups pg
        WHERE pg.product_id = p.id
     ),
-    (
-      SELECT count(*)::integer
-        FROM public.seats s
-       WHERE s.product_id = p.id
-         AND public.is_live_seat(s.started_at, s.ended_at)
-    ),
+    -- The register of the latest session still open to the gedu, the one
+    -- the card names.
+    public.group_session_register_size(e.group_id, last_open.session_date),
     'ended_assignment'::text,
     NULL::date,
     -- A cancelled date never holds the window, so the date below never is.
@@ -170,7 +158,7 @@ $$;
 -- Name: FUNCTION gedu_assigned_products(p_gedu_id uuid); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.gedu_assigned_products(p_gedu_id uuid) IS 'Every product the given gedu has a seat on, one row per seat, with the product as session_product_document describes it — the one shell every substitution surface shares, slots included — how many groups it has and how many seats are live on it now (participant_count, is_live_seat, placed in a group or not — a seat may be held by an adult as well as by a child). FOUR KINDS OF SEAT, discriminated by `kind`: an `assignment` row per CURRENT gedu_group_assignments period, with `substitution_date` null; a `substitution` row per UNEXPIRED substitution date, with `substitution_date` set — a `substituted` request whose holder is still certified and whose window has not closed, which is the whole of what gedu_holds_unexpired_substitution decides; a `trainee` row per gedu_group_trainees seat, shaped like an assignment row (substitution_date null, substitution_cancelled false); and an `ended_assignment` row per group the gedu was taken off and still holds through gedu_unexpired_ended_assignment_dates — some session they were expected at in an ended period whose substitute window is still open, while they are still certified — with `last_session_date` the latest such date, never for a group the gedu is current on. gedu_holds_unexpired_substitution rather than gedu_substitutes_session, and the difference is the point: this read draws the substitution CARD on My SOG, which stands from approval, where the workspace the card links to opens 48 hours before the substituted session. A substitution row therefore reaches a sub who cannot yet open the group, and carries nothing that would not be theirs to read then: the product shell, a date, two head counts; `substitution_cancelled` — whether the substituted date itself is cancelled (group_session_is_cancelled), asked of the date because the substitution card stands for days after it, and false on the other kinds; and `substitution_starts_at`/`substitution_ends_at` — the instants of the session the row is dated by (the substituted date, or an ended assignment''s `last_session_date`), derive_group_session_window''s bounds, NULL where the plan has no session on the date and NULL on the other kinds. `upcoming_sessions` is the standing seat''s group''s plan (group_upcoming_planned_sessions: {session_date, starts_at, ends_at, cancelled} from the day before the product-local today to the group''s plan horizon), which the card names its next session from and the absence picker lists; the empty array on a substitution or an ended row, neither of which is a run. `last_session_date` is NULL on every kind but `ended_assignment`. One RPC rather than four because the kinds share every product fact and the dashboard card differs in its chrome rather than in the facts it needs.';
+COMMENT ON FUNCTION public.gedu_assigned_products(p_gedu_id uuid) IS 'Every product the given gedu has a seat on, one row per seat, with the product as session_product_document describes it — the one shell every substitution surface shares, slots included — how many groups it has, and participant_count: the register of the session the row''s card names, by the overlap rule (group_session_register_size; a seat may be held by an adult as well as by a child) — the group''s next session (group_next_session_date) on an assignment or trainee row, the substituted date on a substitution row, and `last_session_date` on an ended_assignment row; one rule for every product, so on a club it is the group now unless somebody joins or leaves before that session, and on a product selling seats by session the seats booked for that date; 0 when the row names no session. FOUR KINDS OF SEAT, discriminated by `kind`: an `assignment` row per CURRENT gedu_group_assignments period, with `substitution_date` null; a `substitution` row per UNEXPIRED substitution date, with `substitution_date` set — a `substituted` request whose holder is still certified and whose window has not closed, which is the whole of what gedu_holds_unexpired_substitution decides; a `trainee` row per gedu_group_trainees seat, shaped like an assignment row (substitution_date null, substitution_cancelled false); and an `ended_assignment` row per group the gedu was taken off and still holds through gedu_unexpired_ended_assignment_dates — some session they were expected at in an ended period whose substitute window is still open, while they are still certified — with `last_session_date` the latest such date, never for a group the gedu is current on. gedu_holds_unexpired_substitution rather than gedu_substitutes_session, and the difference is the point: this read draws the substitution CARD on My SOG, which stands from approval, where the workspace the card links to opens 48 hours before the substituted session. A substitution row therefore reaches a sub who cannot yet open the group, and carries nothing that would not be theirs to read then: the product shell, a date, two head counts; `substitution_cancelled` — whether the substituted date itself is cancelled (group_session_is_cancelled), asked of the date because the substitution card stands for days after it, and false on the other kinds; and `substitution_starts_at`/`substitution_ends_at` — the instants of the session the row is dated by (the substituted date, or an ended assignment''s `last_session_date`), derive_group_session_window''s bounds, NULL where the plan has no session on the date and NULL on the other kinds. `upcoming_sessions` is the standing seat''s group''s plan (group_upcoming_planned_sessions: {session_date, starts_at, ends_at, cancelled} from the day before the product-local today to the group''s plan horizon), which the card names its next session from and the absence picker lists; the empty array on a substitution or an ended row, neither of which is a run. `last_session_date` is NULL on every kind but `ended_assignment`. One RPC rather than four because the kinds share every product fact and the dashboard card differs in its chrome rather than in the facts it needs.';
 
 
 --

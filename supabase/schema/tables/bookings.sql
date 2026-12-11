@@ -21,6 +21,11 @@ CREATE TABLE public.bookings (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     settled_at timestamp with time zone,
     ad_purchase_reported_at timestamp with time zone,
+    session_date date,
+    cancelled_at timestamp with time zone,
+    cancelled_by uuid,
+    CONSTRAINT chk_bookings_cancelled_by_needs_cancel CHECK (((cancelled_at IS NOT NULL) OR (cancelled_by IS NULL))),
+    CONSTRAINT chk_bookings_cancelled_only_settled_trial CHECK (((cancelled_at IS NULL) OR ((status = 'settled'::public.booking_status) AND (session_date IS NOT NULL)))),
     CONSTRAINT chk_bookings_currency CHECK ((currency = ANY (ARRAY['eur'::text, 'gbp'::text, 'usd'::text]))),
     CONSTRAINT chk_bookings_no_shape_is_settled_without_session CHECK (((purchase_shape IS NOT NULL) OR ((status = 'settled'::public.booking_status) AND (stripe_checkout_session_id IS NULL)))),
     CONSTRAINT chk_bookings_purchase_shape CHECK ((purchase_shape = ANY (ARRAY['subscription_monthly'::text, 'single_payment'::text, 'free'::text, 'external'::text]))),
@@ -33,7 +38,7 @@ CREATE TABLE public.bookings (
 -- Name: TABLE bookings; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON TABLE public.bookings IS 'One row per request a family made for a place on a product: who, what, the purchase shape, the currency and the answers they gave. Written by create_booking and join_waitlist; confirm_booking turns one into a seat. A pending booking holds no seat, because count_live_seats reads seats alone, so this is not a pre-payment hold: it blocks nothing and no job cleans one up. Abandoned is derived when read: pending AND (stripe_checkout_session_id IS NULL OR checkout_closes_at < now()). That label is for display only for the first 3 days after checkout_closes_at, because a Session that completed while the webhook was failing stays pending until Stripe redelivers it. Abandoned bookings are kept as booking history for support, and a booking goes only when its account or product does (ON DELETE CASCADE). Its status records whether the request has finished processing and says nothing about a seat: seat state lives only on seats, and nothing counts seats from this table. Read by the parent who booked; a gamer has no policy.';
+COMMENT ON TABLE public.bookings IS 'One row per request a family made for a place on a product: who, what, the purchase shape, the currency and the answers they gave. Written by create_booking and join_waitlist, and by admin_enroll_participant on a product that sells seats by session, whose every seat is booked; confirm_booking turns one into a seat. A pending booking holds no seat, because count_held_seats reads seats alone, so this is not a pre-payment hold: it blocks nothing and no job cleans one up. Abandoned is derived when read: pending AND (stripe_checkout_session_id IS NULL OR checkout_closes_at < now()). That label is for display only for the first 3 days after checkout_closes_at, because a Session that completed while the webhook was failing stays pending until Stripe redelivers it. Abandoned bookings are kept as booking history for support, and a booking goes only when its account or product does (ON DELETE CASCADE). Its status records whether the request has finished processing and says nothing about a seat: seat state lives only on seats, and nothing counts seats from this table. Read by the parent who booked; a gamer has no policy.';
 
 
 --
@@ -54,14 +59,14 @@ COMMENT ON COLUMN public.bookings.participant_id IS 'Who the place is for: a gam
 -- Name: COLUMN bookings.customer_id; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.bookings.customer_id IS 'The parent who booked, and the only reader of the row.';
+COMMENT ON COLUMN public.bookings.customer_id IS 'The parent the booking is for: the one who booked, or on an admin''s enrolment on a dated product the family the admin booked for. The only reader of the row.';
 
 
 --
 -- Name: COLUMN bookings.purchase_shape; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.bookings.purchase_shape IS 'subscription_monthly, single_payment, free or external. NULL exactly on a booking with no purchase in it, which is a waitlist join, and then currency is NULL too (chk_bookings_shape_iff_currency) and the booking is settled with no Checkout Session (chk_bookings_no_shape_is_settled_without_session). A paid shape is what a seat''s payment marker reads.';
+COMMENT ON COLUMN public.bookings.purchase_shape IS 'subscription_monthly, single_payment, free or external. NULL exactly on a booking with no purchase in it: a waitlist join, or an admin''s enrolment on a product that sells seats by session, and then currency is NULL too (chk_bookings_shape_iff_currency) and the booking is settled with no Checkout Session (chk_bookings_no_shape_is_settled_without_session). A paid shape is what a seat''s payment marker reads.';
 
 
 --
@@ -149,6 +154,27 @@ COMMENT ON COLUMN public.bookings.ad_purchase_reported_at IS 'When the purchase 
 
 
 --
+-- Name: COLUMN bookings.session_date; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.bookings.session_date IS 'The date the booking asks for, on a product that sells seats by session: the product-local calendar date that keys a session everywhere else. Set on every booking of such a product and on no other booking — create_booking, join_waitlist and admin_enroll_participant refuse a date for any other product and require one for these; a waitlist join''s is the date its entry waits for. The date requested, never moved: the date a seat holds is seats.session_date.';
+
+
+--
+-- Name: COLUMN bookings.cancelled_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.bookings.cancelled_at IS 'When the booking of a date was cancelled, before that date''s session started; NULL on every booking that was not. Set once, by end_seat, in the transaction that deletes the seat the booking settled into: a seat whose session never started held no place anybody was taught in, so the booking is the record that it was booked and given up. Only a settled dated booking is ever cancelled (chk_bookings_cancelled_only_settled_trial). Every dated seat is booked, an admin''s enrolment included, so every cancellation is recorded.';
+
+
+--
+-- Name: COLUMN bookings.cancelled_by; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.bookings.cancelled_by IS 'Who cancelled the booking: the parent, or an admin. NULL while it is not cancelled (chk_bookings_cancelled_by_needs_cancel), and once the canceller''s profile is gone (ON DELETE SET NULL).';
+
+
+--
 -- Name: bookings bookings_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -183,6 +209,14 @@ CREATE INDEX idx_bookings_participant ON public.bookings USING btree (participan
 --
 
 CREATE INDEX idx_bookings_product_participant ON public.bookings USING btree (product_id, participant_id);
+
+
+--
+-- Name: bookings bookings_cancelled_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.bookings
+    ADD CONSTRAINT bookings_cancelled_by_fkey FOREIGN KEY (cancelled_by) REFERENCES public.profiles(id) ON DELETE SET NULL;
 
 
 --

@@ -39,6 +39,14 @@
  *     as `Lead` is for every account, naming the product only when the child
  *     was added from an advertised product's sign-up panel.
  *
+ *   - `StartTrial` — a parent booked a free trial session: Meta's standard
+ *     event for exactly that, and reported *instead of*
+ *     `CompleteRegistration`, never beside it. A free trial is neither a
+ *     purchase nor a sign-up for the thing itself, and a campaign optimised on
+ *     registrations must not learn to find people who only ever try (owner
+ *     and CEO ruling, Dec 2026). It names the product as an enrolment does,
+ *     valued at nothing, and carries no outcome: a trial keeps no queue.
+ *
  *   - `Purchase` — a parent paid for a seat: reported beside the seat's
  *     `CompleteRegistration`, never instead of it, so a paid seat counts as a
  *     registration exactly as a free one does and also as revenue. It carries
@@ -88,7 +96,7 @@ import { resolveRequiredTranslation } from "@/lib/i18n/resolve-translation";
 import type { BillingMode, ProductTopic, ProductType } from "@/types";
 
 /**
- * Meta's names for what our servers report: the five conversions, and the
+ * Meta's names for what our servers report: the six conversions, and the
  * server twins of the browser's page view, product view and checkout start.
  */
 export const META_CONVERSION_EVENTS = {
@@ -96,6 +104,7 @@ export const META_CONVERSION_EVENTS = {
   lead: "Lead",
   childAdded: "ChildProfileCreated",
   enrolment: "CompleteRegistration",
+  startTrial: "StartTrial",
   purchase: "Purchase",
   pageView: "PageView",
   productView: "ViewContent",
@@ -118,7 +127,8 @@ export const META_CONVERSION_EVENTS = {
  *     container tag's `PageVisit`, `ViewContent` and `AddToCart`.
  *
  * A child added has no standard event on Reddit either, so it goes out as one
- * of Reddit's custom events — `tracking_type` `CUSTOM`, named below.
+ * of Reddit's custom events — `tracking_type` `CUSTOM`, named below. So does a
+ * trial booked: Reddit has no trial event, and `SIGN_UP` is the enrolment's.
  */
 export const REDDIT_CONVERSION_EVENTS = {
   accountCreated: "LEAD",
@@ -137,6 +147,7 @@ export const REDDIT_CONVERSION_EVENTS = {
  */
 export const REDDIT_CUSTOM_CONVERSION_EVENTS = {
   childAdded: META_CONVERSION_EVENTS.childAdded,
+  startTrial: META_CONVERSION_EVENTS.startTrial,
 } as const;
 
 /**

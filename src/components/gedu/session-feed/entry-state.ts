@@ -12,10 +12,15 @@
  * with the family's read-only feed and lives in `@/components/session-feed`.
  */
 
+import { expectsNoShows } from "@/lib/constants/billing";
+import { VOICE_CONFIG } from "@/lib/constants/voice";
+import { nextRunning, type PlannedSession } from "@/lib/planned-sessions";
 import { isWithheld, type Withheld } from "@/lib/withheld";
 import { hasReport } from "@/components/session-feed";
+import type { BillingMode } from "@/types";
 import type {
   AttendanceMarks,
+  ExpectedAtSession,
   FutureSessionFeedEntry,
   SessionEditorState,
   SessionFeedEntry,
@@ -497,6 +502,56 @@ export function sessionRegister(
     });
   }
   return register;
+}
+
+/**
+ * Who a session that has not started names on its card — or `null` for every
+ * other session, which shows its attendance instead.
+ *
+ * On a low-commitment product it is the session's whole register, which on a
+ * trial is exactly who booked that date. On any other it is only those on the
+ * register in `notComing`: the gamers who have said they will not come. Nothing
+ * records that yet, so every caller hands an empty list and the card names
+ * nobody, as it always has.
+ */
+export function expectedAtSession(
+  entry: SessionFeedEntry,
+  register: readonly SessionFeedGamer[],
+  notComing: readonly SessionFeedGamer[],
+  billingMode: BillingMode,
+  now: Date,
+): ExpectedAtSession | null {
+  if (!isPlannableEntry(entry, now)) return null;
+  if (expectsNoShows(billingMode)) return { kind: "register", gamers: register };
+  const away = new Set(notComing.map((gamer) => gamer.id));
+  return {
+    kind: "not_coming",
+    gamers: register.filter((gamer) => away.has(gamer.id)),
+  };
+}
+
+/**
+ * A group's **headcount**: how many are on the register of its next session —
+ * the one its Join names, in progress or the soonest ahead that is not
+ * cancelled ({@link nextRunning}, closing with the voice window) — or 0 when no
+ * session is ahead.
+ *
+ * One rule for every product, the twin of the count the database hands a gedu's
+ * card and workspace: on a club it is the group now unless somebody joins or
+ * leaves before that session, and on a product selling seats by session it is
+ * the number booked on that date. `plan` carries the group's own cancellations.
+ */
+export function nextSessionRegisterSize(
+  plan: readonly PlannedSession[],
+  placements: readonly SessionFeedPlacement[],
+  now: Date,
+): number {
+  const { next } = nextRunning(
+    plan,
+    now,
+    VOICE_CONFIG.SESSION_WINDOW_AFTER_MINUTES * 60_000,
+  );
+  return next === null ? 0 : sessionRegister(next, placements).length;
 }
 
 /**

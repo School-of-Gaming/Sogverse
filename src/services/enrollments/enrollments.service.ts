@@ -3,6 +3,7 @@ import type {
   DeliveryMode,
   EnrollmentSubscriptionState,
   Json,
+  Product,
   ProductTopic,
   ProductType,
   ProductTranslation,
@@ -15,6 +16,7 @@ import {
 } from "@/lib/constants/currency";
 import { seatAnswer } from "@/lib/constants/enrollments";
 import { gamersAttendSite } from "@/lib/products/delivery-mode";
+import { sellsSeatsBySession } from "@/lib/products/seat-shape";
 import type { QueryData } from "@supabase/supabase-js";
 import {
   parseJsonResponse,
@@ -41,7 +43,7 @@ import {
   type SeatOfferRespondResponse,
   type SeatOfferSweepResponse,
 } from "./seat-offer.contracts";
-import type { PlannedSession } from "@/lib/planned-sessions";
+import { plannedSessionRows, type PlannedSession } from "@/lib/planned-sessions";
 import type { GroupNaming } from "@/lib/group-label";
 import {
   mapScheduleSlots,
@@ -52,6 +54,8 @@ import {
   productVoiceRoom,
   type ProductVoiceRoom,
 } from "@/lib/products/voice-room";
+import { GroupsService } from "@/services/groups/groups.service";
+import type { SessionSeatCount } from "@/services/groups/groups.contracts";
 
 /**
  * A site's name as it comes off the row — the canonical `name` plus the
@@ -161,8 +165,10 @@ export interface MyEnrollmentRow {
     translations: ProductTranslation[];
   };
   /**
-   * The group of the current seat's placement: on a live seat its live
-   * placement, `null` while nobody has placed it (no voice access, no page);
+   * The group of the current seat's placement: on a seat holding its place
+   * the placement holding one — from booking on a trial, whose placement is
+   * its booked session — and `null` while nobody has placed it (no voice
+   * access, no page);
    * on a finished enrollment the last placement its last seat had, which is
    * the page the finished card opens. The dashboard treats null as "no voice
    * destination" — the button stays inert exactly like an in-person product.
@@ -178,6 +184,13 @@ export interface MyEnrollmentRow {
    * ahead of them.
    */
   seatStartedAt: Date;
+  /**
+   * The date the current seat is for, product-local `YYYY-MM-DD`, on a product
+   * that sells seats by session; `null` on every other product. The seat holds
+   * that whole day, so the session's own instants are the plan's row for this
+   * date (`plan`), which is the one session a dated seat's plan holds.
+   */
+  sessionDate: string | null;
   /**
    * When the current seat entered the group in `groupId`, `null` while nobody
    * has placed it.
@@ -329,6 +342,18 @@ export interface MyWaitlistRow {
     durationMinutes: number;
   }>;
   /**
+   * The date the entry waits for, product-local `YYYY-MM-DD`, on a product
+   * that sells seats by session; `null` on every other product.
+   */
+  sessionDate: string | null;
+  /**
+   * The plan's session on `sessionDate`, as `planned_session_dates` states it:
+   * the one session a dated entry waits for, so its card names it rather than
+   * the weekly slots. Empty on an undated entry, and on a dated one whose date
+   * the plan no longer holds.
+   */
+  plan: readonly PlannedSession[];
+  /**
    * 1-based position in line, recomputed live by the RPC rather than read from
    * the stamped-at-join value, so it shrinks as people ahead leave.
    */
@@ -408,6 +433,13 @@ export interface SeatCounts {
   productId: string;
   /** Seats that hold their place on the product. */
   activeCount: number;
+  /**
+   * The seats the product's cap is measured against, and so what its sign-up
+   * state is read from: `activeCount` itself, except on a trial, whose cap is
+   * per session — there it is the seats held on the roomiest session a family
+   * may book now (`trialHeldAgainstCap`).
+   */
+  heldAgainstCap: number;
   waitlistCount: number;
   /**
    * Per-gamer signup state for the logged-in customer's children on this
@@ -421,6 +453,29 @@ export interface SeatCounts {
    * leave the child free to try again.
    */
   myGamerStates: Record<string, "active" | "waitlisted">;
+}
+
+/**
+ * A product as the seat counts take it: its type, which decides whether its
+ * seats are counted per session, and its cap, which a trial with nothing to
+ * book reads as reached. Every surface counting seats already holds its rows.
+ */
+export type SeatCountedProduct = Pick<Product, "id" | "product_type" | "seat_count">;
+
+/**
+ * The seats a trial's cap is measured against: a trial has room while any
+ * session a family may book now has room, so it is the count on the roomiest
+ * of them — the fewest held on a session that is not cancelled. With no such
+ * session there is nothing to book, which reads as the cap reached: the cap
+ * itself, or nothing on a trial with no cap, which never fills.
+ */
+export function trialHeldAgainstCap(
+  seatCount: number | null,
+  sessions: readonly Pick<SessionSeatCount, "session" | "bookedCount">[],
+): number {
+  const bookable = sessions.filter(({ session }) => !session.cancelled);
+  if (bookable.length === 0) return seatCount ?? 0;
+  return Math.min(...bookable.map(({ bookedCount }) => bookedCount));
 }
 
 export type CreateBookingInput = {
@@ -450,6 +505,13 @@ export type CreateBookingInput = {
    * same seat shares it, so each platform counts the two as one.
    */
   eventId: string;
+  /**
+   * The session a trial is booked for, by its product-local `YYYY-MM-DD`
+   * date, or `null` for any other product. Required for the same reason the
+   * documents are: a caller has to state it, and the route refuses a trial
+   * booked without one.
+   */
+  sessionDate: string | null;
 };
 
 /**
@@ -639,9 +701,10 @@ export class EnrollmentsService {
    * all ended only if its participant was seated at a session
    * (`was_seated_at_a_session`): then it is the family's history, shown as a
    * finished card. One given up or removed before its first session is not
-   * returned at all. A live seat with no live placement is returned too: the
-   * schedule lives on the *product* (`schedule_slots`), not the group, so an
-   * unplaced gamer's sessions are identical to a placed one's — the only
+   * returned at all. A held seat with no placement holding a place is
+   * returned too: the schedule lives on the *product* (`schedule_slots`), not
+   * the group, so an unplaced gamer's sessions are identical to a placed one's
+   * — the only
    * difference is there's no voice room to join yet. The adapter keys off
    * `groupId` (null → a plain card whose Join stays locked and which opens no
    * page) so a parent sees their purchase reflected immediately instead of an
@@ -780,6 +843,12 @@ export class EnrollmentsService {
    * refetch-on-window-focus once the cached data has gone stale — runs both
    * reads again. By then both agree it was promoted, so it never comes back:
    * it appears as an enrollment instead.
+   *
+   * An entry waiting for one date then reads that date's session from the
+   * plan (`planned_session_dates`), after the two reads and concurrently with
+   * each other: the instants are the plan's, which the entry does not carry.
+   * Each is a fact about the product, so no instant mismatch arises between
+   * them as it would between positions.
    */
   async getMyWaitlistEntries(
     audience: SessionAudience,
@@ -807,36 +876,58 @@ export class EnrollmentsService {
         .parse(positionRows)
         .map((row) => [row.waitlist_entry_id, row.waitlist_position]),
     );
-
-    return data.flatMap((row) => {
+    const ranked = data.flatMap((row) => {
       const position = positions.get(row.id);
-      return position === undefined ? [] : [toMyWaitlistRow(row, position)];
+      return position === undefined ? [] : [{ row, position }];
     });
+
+    // A dated entry's card names its session, whose instants are the plan's:
+    // one read of the date per dated entry, and none for a family with none.
+    return Promise.all(
+      ranked.map(async ({ row, position }) =>
+        toMyWaitlistRow(
+          row,
+          position,
+          row.session_date === null
+            ? []
+            : await readDatePlan(this.supabase, row.product.id, row.session_date),
+        ),
+      ),
+    );
   }
 
   /**
    * Aggregate counts feeding the seat-left pill and the "already signed up"
    * detection for the listed products.
    *
-   * Reads `product_seat_counts` (public-readable, RLS-permissive) for the
-   * counts; `myGamerStates` is derived per customer from the seats they pay
-   * for and the waitlist entries they hold on each product.
+   * The counts are derived by the database when read
+   * (`get_product_seat_counts`, the same for every caller); `myGamerStates` is
+   * derived per customer from the seats they pay for and the waitlist entries
+   * they hold on each product.
    */
-  async getSeatCounts(productIds: string[]): Promise<SeatCounts[]> {
-    if (productIds.length === 0) return [];
+  async getSeatCounts(
+    products: readonly SeatCountedProduct[],
+  ): Promise<SeatCounts[]> {
+    if (products.length === 0) return [];
+    const productIds = products.map((product) => product.id);
 
-    const { data: countsData, error: countsErr } = await this.supabase
-      .from("product_seat_counts")
-      .select("product_id, active_count, waitlist_count")
-      .in("product_id", productIds);
+    const [{ data: countsData, error: countsErr }, trialCaps] =
+      await Promise.all([
+        this.supabase.rpc("get_product_seat_counts", {
+          p_product_ids: productIds,
+        }),
+        this.trialHeldAgainstCaps(products),
+      ]);
     if (countsErr) throw countsErr;
 
     const countsByProduct = new Map<string, SeatCounts>();
     for (const id of productIds) {
       const row = countsData.find((r) => r.product_id === id);
+      const activeCount = row?.held_count ?? 0;
       countsByProduct.set(id, {
         productId: id,
-        activeCount: row?.active_count ?? 0,
+        activeCount,
+        heldAgainstCap: trialCaps.get(id) ?? activeCount,
         waitlistCount: row?.waitlist_count ?? 0,
         myGamerStates: {},
       });
@@ -855,11 +946,14 @@ export class EnrollmentsService {
           .eq("customer_id", userId)
           .in("product_id", productIds)
           .eq("is_held", true),
+        // A place whose date's session has ended waits for nothing, and the
+        // child is free to sign up again (`is_open`, the database's answer).
         this.supabase
           .from("waitlist_entries")
           .select("product_id, participant_id")
           .eq("customer_id", userId)
-          .in("product_id", productIds),
+          .in("product_id", productIds)
+          .eq("is_open", true),
       ]);
       for (const entry of entries ?? []) {
         const counts = countsByProduct.get(entry.product_id);
@@ -874,6 +968,30 @@ export class EnrollmentsService {
     }
 
     return [...countsByProduct.values()];
+  }
+
+  /**
+   * `heldAgainstCap` for each product among them that sells its seats by
+   * session — a trial — by id; the others are absent. Such a product's seats
+   * are counted per date, one read per product, all at once — the shop lists
+   * few — and a call with none of them reads nothing here.
+   */
+  private async trialHeldAgainstCaps(
+    products: readonly SeatCountedProduct[],
+  ): Promise<Map<string, number>> {
+    const trials = products.filter((product) =>
+      sellsSeatsBySession(product.product_type),
+    );
+    const groups = new GroupsService(this.supabase);
+    const sessions = await Promise.all(
+      trials.map((trial) => groups.getSessionSeatCounts(trial.id)),
+    );
+    return new Map(
+      trials.map((trial, index) => [
+        trial.id,
+        trialHeldAgainstCap(trial.seat_count, sessions[index]),
+      ]),
+    );
   }
 
   /**
@@ -1037,10 +1155,13 @@ export class EnrollmentsService {
   async createBooking(
     input: CreateBookingInput,
   ): Promise<CreateBookingResponse> {
+    // No session is left off the wire rather than sent as null: absent is
+    // what the route reads as "not a trial booking".
+    const { sessionDate, ...rest } = input;
     const response = await fetch("/api/checkout/products/create", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: bookingBody(input),
+      body: bookingBody(sessionDate === null ? rest : { ...rest, sessionDate }),
     });
     if (!response.ok) {
       // An `ApiError` rather than a bare `Error`: the panel branches on the
@@ -1249,7 +1370,9 @@ function buildGamerWaitlistQuery(
         product:products!inner(id, product_type, product_translations(*))
       `,
     )
-    .in("participant_id", gamerIds);
+    .in("participant_id", gamerIds)
+    // A place whose date's session has ended waits for nothing.
+    .eq("is_open", true);
 }
 
 /**
@@ -1274,7 +1397,7 @@ function buildMyEnrollmentsQuery(supabase: AppSupabaseClient) {
       ),
       participant:profiles!enrollments_participant_id_fkey!inner(first_name),
       seats!seats_enrollment_fkey!inner(
-        id, customer_id, started_at, ended_at, is_held,
+        id, customer_id, session_date, started_at, ended_at, is_held,
         booking:bookings(purchase_shape),
         subscription:family_subscriptions(status),
         seat_placements!seat_placements_seat_fkey(group_id, started_at, ended_at)
@@ -1297,7 +1420,8 @@ type RawMySeat = RawMyEnrollmentRow["seats"][number];
  * The product shell it selects mirrors the enrollment builder's minus the
  * parts only a seat produces — see `MyWaitlistRow` for why each half is where
  * it is. No location embed: a waitlisted card's footer is the queue sentence,
- * so there is no site line for one to fill.
+ * so there is no site line for one to fill. The product's id is selected only
+ * to read a dated entry's session from the plan, and goes no further.
  *
  * `seat_offer_sent_at` and the `seat_offer_deadline` computed field are the
  * two columns here that are not about the product, and they are selected
@@ -1321,10 +1445,11 @@ function buildMyWaitlistQuery(
       `
         id,
         participant_id,
+        session_date,
         seat_offer_sent_at,
         seat_offer_deadline,
         product:products!inner(
-          product_type, topic, timezone, start_date, end_date, delivery_mode,
+          id, product_type, topic, timezone, start_date, end_date, delivery_mode,
           voice_room_mode, external_voice_url,
           product_translations(*),
           schedule_slots(weekday, start_time, duration_minutes)
@@ -1335,6 +1460,8 @@ function buildMyWaitlistQuery(
       `,
     )
     .eq(audienceColumn, userId)
+    // A place whose date's session has ended waits for nothing: no card.
+    .eq("is_open", true)
     .order("waitlisted_at", { ascending: true })
     .order("id", { ascending: true });
 }
@@ -1364,10 +1491,16 @@ function toMyEnrollmentRow(
   const { product, participant } = row;
   const held = seatAnswer(seat.is_held);
   const placement = lastPlacementOf(seat.seat_placements);
-  // On a held seat only its open placement places it now; a placement that
-  // ended while the seat goes on was a regroup's, and the next one is open.
+  // On a held seat its last placement places it now while that placement is
+  // open or runs to the seat's own end, as a dated seat's day does; one
+  // that ends before the seat does was a regroup's out of every group. Both
+  // ends are the database's instants, so no clock here decides it.
   const placedNow =
-    placement !== null && (!held || placement.ended_at === null)
+    placement !== null &&
+    (!held ||
+      placement.ended_at === null ||
+      (seat.ended_at !== null &&
+        Date.parse(placement.ended_at) === Date.parse(seat.ended_at)))
       ? placement
       : null;
   return {
@@ -1393,6 +1526,7 @@ function toMyEnrollmentRow(
     // Parsed here rather than carried as text, so every consumer works in
     // instants and none of them re-parses the same string per render tick.
     seatStartedAt: new Date(seat.started_at),
+    sessionDate: seat.session_date,
     placedAt: placedNow === null ? null : new Date(placedNow.started_at),
     endedAt:
       !held && seat.ended_at !== null ? new Date(seat.ended_at) : null,
@@ -1424,9 +1558,30 @@ function seatPaymentOf(seat: RawMySeat): SeatPayment {
   return shape === "single_payment" ? "once" : "none";
 }
 
+/**
+ * The plan's session on one date of a product, as `planned_session_dates`
+ * expands it: empty when the plan holds no session that day. It reads the
+ * product and its schedule as every caller does, so it answers a gamer as it
+ * answers their parent.
+ */
+async function readDatePlan(
+  supabase: AppSupabaseClient,
+  productId: string,
+  date: string,
+): Promise<PlannedSession[]> {
+  const { data, error } = await supabase.rpc("planned_session_dates", {
+    p_product_id: productId,
+    p_from: date,
+    p_to: date,
+  });
+  if (error) throw error;
+  return plannedSessionRows.parse(data);
+}
+
 function toMyWaitlistRow(
   row: RawMyWaitlistRow,
   position: number,
+  plan: readonly PlannedSession[],
 ): MyWaitlistRow {
   // Both non-null via the `!inner` joins in buildMyWaitlistQuery.
   const { product, participant } = row;
@@ -1448,6 +1603,8 @@ function toMyWaitlistRow(
       startTime: s.start_time,
       durationMinutes: s.duration_minutes,
     })),
+    sessionDate: row.session_date,
+    plan,
     position,
     seatOfferSentAt: row.seat_offer_sent_at,
     seatOfferDeadline: row.seat_offer_deadline,

@@ -31,13 +31,13 @@ import {
   type DropData,
 } from "./panel-rules";
 import { UnassignedCard } from "./unassigned-card";
+import type { GroupStaffingActions, GroupVoice } from "./group-staffing";
 import { WaitlistCard } from "./waitlist-card";
 import type { RobloxRenderMap } from "@/services/roblox/roblox.contracts";
 import { platformForTopic } from "@/lib/products/topics";
 import type { GroupPending } from "@/services/groups/groups.queries";
 import type {
   BillingMode,
-  GeduAssignmentRole,
   GroupSeatDetail,
   ProductGroupsSnapshot,
   ProductTopic,
@@ -57,7 +57,7 @@ import type { ProductVoiceRoom } from "@/lib/products/voice-room";
  * drag into an *intent* and says what it is, and whether that intent becomes an
  * RPC, a local `setState`, or nothing at all belongs to whoever mounted it.
  */
-export interface GroupsPanelActions {
+export interface GroupsPanelActions extends GroupStaffingActions {
   onMoveSeat: (seatId: string, toGroupId: string | null) => void;
   onPromote: (waitlistEntryId: string, toGroupId: string | null) => void;
   onDemote: (seatId: string) => void;
@@ -68,26 +68,6 @@ export interface GroupsPanelActions {
   onDeleteGroup: (groupId: string) => void;
   /** Add a group, unnamed: what it is called until named is the label's. */
   onCreateGroup: () => void;
-  onRemoveGedu: (groupId: string, geduId: string) => void;
-  /**
-   * Change one Gedu's pay class on one group — the pill's role select.
-   *
-   * Optional like the seat offer and the club switch below it: a shell with no
-   * write behind it draws the role as a label rather than a control that does
-   * nothing. It is an *add* on the service side, because the assignment writer
-   * upserts on (group, gedu) and updates the role, which is why this is one
-   * intent rather than a remove-and-re-add pair.
-   */
-  onSetGeduRole?: (
-    groupId: string,
-    geduId: string,
-    role: GeduAssignmentRole,
-  ) => void;
-  /** Ask the shell to open its gedu picker for this group. */
-  onRequestAddGedu: (groupId: string) => void;
-  /** Ask the shell to open its gedu picker, in trainee mode, for this group. */
-  onRequestAddTrainee: (groupId: string) => void;
-  onRemoveTrainee: (groupId: string, geduId: string) => void;
   /** Ask the shell to open its participant picker. */
   onRequestAddParticipant: () => void;
   /**
@@ -402,6 +382,14 @@ export function GroupsPanelView({
   // answer rather than the inputs.
   const seatOffers = seatOfferAvailability(billingMode, groups.length);
 
+  const voice: GroupVoice = {
+    voiceAvailable,
+    voiceRoom,
+    voiceIsOpen,
+    opensDate,
+    opensTime,
+  };
+
   return (
     <Board
       icon={Users}
@@ -532,19 +520,11 @@ export function GroupsPanelView({
             busyChipIds={busyChipIds}
             gamePlatform={gamePlatform}
             robloxRenders={robloxRenders}
-            voiceAvailable={voiceAvailable}
-            voiceRoom={voiceRoom}
-            voiceIsOpen={voiceIsOpen}
-            opensDate={opensDate}
-            opensTime={opensTime}
+            voice={voice}
             groupHref={groupHref}
             onRename={actions.onRenameGroup}
             onDelete={actions.onDeleteGroup}
-            onAddGedu={actions.onRequestAddGedu}
-            onRemoveGedu={actions.onRemoveGedu}
-            onSetGeduRole={actions.onSetGeduRole}
-            onAddTrainee={actions.onRequestAddTrainee}
-            onRemoveTrainee={actions.onRemoveTrainee}
+            staffing={actions}
           />
         ))
       ) : (

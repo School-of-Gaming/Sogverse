@@ -63,8 +63,8 @@ describe("the admin product list's type param", () => {
 });
 
 describe("productListFilterOffer", () => {
-  it("offers a consumer club day and language", () => {
-    expect(productListFilterOffer("consumer_club")).toEqual({
+  it.each(["consumer_club", "trial"] as const)("offers %s day and language", (type) => {
+    expect(productListFilterOffer(type)).toEqual({
       day: true,
       language: true,
       municipality: false,

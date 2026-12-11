@@ -4,7 +4,7 @@ import { z } from "zod";
 import type { Database } from "@/types/database.types";
 import { productGroupsSnapshot } from "@/services/groups/groups.contracts";
 import { EnrollmentsService } from "@/services/enrollments/enrollments.service";
-import { createAdminTestClient, createAuthenticatedClient, dbTime } from "./helpers";
+import { createAdminTestClient, createAuthenticatedClient, dbNow, dbTime } from "./helpers";
 import { TEST_IDS, TEST_CREDENTIALS } from "./constants";
 import {
   createTestProduct,
@@ -292,6 +292,7 @@ describe("bookings", () => {
 
       const { data: seats, error } = await admin.rpc("count_held_seats", {
         p_product_id: PAID_CAMP,
+        p_starts_at: (await dbNow()).toISOString(),
       });
       expect(error).toBeNull();
       expect(seats).toBe(0);

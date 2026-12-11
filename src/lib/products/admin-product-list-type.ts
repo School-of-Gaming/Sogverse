@@ -19,6 +19,7 @@ const ADMIN_PRODUCT_SLUGS = {
   municipality_club: "municipality-clubs",
   camp: "camps",
   event: "events",
+  trial: "trials",
 } as const satisfies Record<ProductType, string>;
 
 export type AdminProductSlug = (typeof ADMIN_PRODUCT_SLUGS)[ProductType];

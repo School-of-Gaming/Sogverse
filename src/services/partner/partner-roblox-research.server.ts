@@ -61,7 +61,7 @@ const ACTIVITY_COLUMNS = "product_type, delivery_mode, start_date, spoken_langua
  * that one inner embed. The child's embed is inner so filtering on its role
  * narrows the seats; the activity's is inner so `from`/`to` on its start date do.
  */
-const RESEARCH_SEAT_COLUMNS = `id, product_id, participant_id, ${SEAT_PLACEMENTS_EMBED}, scope:enrollments!inner(programme:products!inner(${PROGRAMME_PRODUCT_EMBED}), child:profiles!enrollments_participant_id_fkey!inner(${CHILD_COLUMNS}), activity:products!inner(${ACTIVITY_COLUMNS})), holder:profiles!seats_customer_id_fkey(home_location_id)`;
+const RESEARCH_SEAT_COLUMNS = `id, product_id, participant_id, ended_at, ${SEAT_PLACEMENTS_EMBED}, scope:enrollments!inner(programme:products!inner(${PROGRAMME_PRODUCT_EMBED}), child:profiles!enrollments_participant_id_fkey!inner(${CHILD_COLUMNS}), activity:products!inner(${ACTIVITY_COLUMNS})), holder:profiles!seats_customer_id_fkey(home_location_id)`;
 
 /**
  * A waitlist entry with the same embeds, each straight off the entry, which
@@ -132,6 +132,7 @@ export async function readRobloxResearch(
       .from("waitlist_entries")
       .select(RESEARCH_WAITLIST_COLUMNS, { count: "exact" })
       .eq(IN_SCOPE_WAITLIST_FILTER, PROGRAMME_TERMS_SLUG)
+      .eq("is_open", true)
       .eq("child.role", "gamer");
     if (query.product_id !== undefined) entries = entries.eq("product_id", query.product_id);
     if (query.from !== undefined) entries = entries.gte("activity.start_date", query.from);

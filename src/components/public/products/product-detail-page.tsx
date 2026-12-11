@@ -216,7 +216,7 @@ export function ProductDetailPage({
   const holidayBreaks = breaksReadFailed ? NO_BREAKS : (breakRows ?? NO_BREAKS);
 
   const { data: counts, isLoading: countsLoading } = useSeatCounts(
-    product ? [product.id] : [],
+    product ? [product] : [],
   );
   const myCount = counts?.[0];
 
@@ -480,8 +480,9 @@ export function ProductDetailPage({
 
   // Only seats that hold their place count — the seat-left pill reads
   // that one number, and so does the capacity gate in the database. A parent
-  // part-way through Stripe Checkout holds no seat.
-  const participationsCount = myCount?.activeCount ?? 0;
+  // part-way through Stripe Checkout holds no seat. On a trial, whose cap is
+  // per session, it is the roomiest bookable session's.
+  const participationsCount = myCount?.heldAgainstCap ?? 0;
 
   const state = deriveRegistrationState({
     product,

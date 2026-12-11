@@ -1,36 +1,31 @@
 "use client";
 
 import { useState } from "react";
-import { Link } from "@/i18n/navigation";
-import {
-  ArrowUpRight,
-  Check,
-  Pencil,
-  Trash2,
-  UserPlus,
-  Users,
-  X,
-} from "lucide-react";
+import { Check, Pencil, Trash2, Users, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { CardContent, CardHeader } from "@/components/ui/card";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { ROUTES } from "@/lib/constants/routes";
 import { cn } from "@/lib/cn";
 import { useGroupLabel } from "@/hooks/use-group-label";
-import { JoinVoiceButton } from "@/components/voice/JoinVoiceButton";
 import type { GamePlatform } from "@/lib/constants/game-platforms";
 import type { GroupPending } from "@/services/groups/groups.queries";
-import type { GeduAssignmentRole, ProductGroupWithDetails } from "@/types";
+import type { ProductGroupWithDetails } from "@/types";
 import { BoardCard } from "@/components/admin/products/board/board-card";
 import { BoardLane } from "@/components/admin/products/board/board-lane";
 import type { RobloxRenderMap } from "@/services/roblox/roblox.contracts";
 import { boardCardOf } from "./panel-rules";
-import { GeduPill } from "./gedu-pill";
+import {
+  GroupPageLink,
+  GroupStaffAddButtons,
+  GroupStaffPills,
+  GroupVoiceButton,
+  type GroupStaffingActions,
+  type GroupVoice,
+} from "./group-staffing";
 import type { AppHref } from "@/lib/constants/routes";
-import type { ProductVoiceRoom } from "@/lib/products/voice-room";
 
 interface GroupColumnProps {
   group: ProductGroupWithDetails;
@@ -39,19 +34,8 @@ interface GroupColumnProps {
   gamePlatform: GamePlatform | null;
   /** The panel's one batched Roblox lookup; undefined until it lands. */
   robloxRenders: RobloxRenderMap | undefined;
-  /**
-   * True when this product has a joinable voice room: remote, with a session
-   * still ahead. False for in-person and completed products — no Join button.
-   */
-  voiceAvailable: boolean;
-  /** How the product's sessions are joined, for the Join button. */
-  voiceRoom: ProductVoiceRoom;
-  /** Whether the shared session window is currently open. */
-  voiceIsOpen: boolean;
-  /** Pre-formatted "next open" date label for the locked Join button. */
-  opensDate: string;
-  /** Pre-formatted "next open" time label for the locked Join button. */
-  opensTime: string;
+  /** The product's voice room, shared by every group's Join button. */
+  voice: GroupVoice;
   /**
    * Where this group's own page lives, or `undefined` on a surface that has no
    * such page to point at (a fixture-fed one, say).
@@ -65,20 +49,8 @@ interface GroupColumnProps {
   /** A null name clears the group's name. */
   onRename: (groupId: string, name: string | null) => void;
   onDelete: (groupId: string) => void;
-  onAddGedu: (groupId: string) => void;
-  onRemoveGedu: (groupId: string, geduId: string) => void;
-  /**
-   * Change one Gedu's pay class on this group. Optional like the panel's own
-   * two optional intents, and for the same reason: a shell with no write behind
-   * it should draw the role rather than a control that does nothing.
-   */
-  onSetGeduRole?: (
-    groupId: string,
-    geduId: string,
-    role: GeduAssignmentRole,
-  ) => void;
-  onAddTrainee: (groupId: string) => void;
-  onRemoveTrainee: (groupId: string, geduId: string) => void;
+  /** The Gedus row's intents: the pickers, the removals and the role select. */
+  staffing: GroupStaffingActions;
   /**
    * Seat ids whose chip is greyed and undraggable — an in-flight move
    * or removal, or a club switch committing. Handed down rather than derived
@@ -93,20 +65,12 @@ export function GroupColumn({
   pending,
   gamePlatform,
   robloxRenders,
-  voiceAvailable,
-  voiceRoom,
-  voiceIsOpen,
-  opensDate,
-  opensTime,
+  voice,
   groupHref,
   onRename,
   onDelete,
-  onAddGedu,
+  staffing,
   busyChipIds,
-  onRemoveGedu,
-  onSetGeduRole,
-  onAddTrainee,
-  onRemoveTrainee,
 }: GroupColumnProps) {
   const t = useTranslations("admin.products.groupsPanel");
   const c = useTranslations("common");
@@ -124,16 +88,9 @@ export function GroupColumn({
   });
 
   // A "temp-" id is an optimistic card whose create hasn't persisted yet; its
-  // id isn't real, so no action can target it until the settle refetch.
+  // id isn't real, so no action can target it until the settle refetch — nor
+  // can it key a voice room, which is why Join waits for it too.
   const isTemp = group.id.startsWith("temp-");
-  // Voice room link for this group. `voiceAvailable` already encodes the
-  // product-level gate (remote + a session still ahead); a not-yet-persisted
-  // (temp) group has no real id to key a room — gate on both. Admins pass the
-  // same token gate as gedus (visible moderator), so the shared
-  // JoinVoiceButton + `/voice/group/[id]` route work unchanged; the button
-  // auto-appends `?back=` so leaving returns to this admin page.
-  const showVoice = voiceAvailable && !isTemp;
-  const voiceHref = ROUTES.voice.groupSession(group.id);
   const isDeleting = pending.deletes.has(group.id);
   const isSaving = isTemp || pending.renames.has(group.id);
   const busy = isSaving || isDeleting;
@@ -248,9 +205,7 @@ export function GroupColumn({
                   >
                     <Pencil className="h-3.5 w-3.5" />
                   </Button>
-                  {/* The way in to this group's own page — its notes, its
-                      roster and its whole session record, rendered as the gedu
-                      teaching it sees them.
+                  {/* The way in to this group's own page.
 
                       **In the header, beside the name, and nowhere near a
                       chip.** A chip on this board is a drag handle whose entire
@@ -263,24 +218,7 @@ export function GroupColumn({
                       no page yet) and on one being deleted (that page is about
                       to stop existing). */}
                   {groupHref !== undefined && !isTemp && !isDeleting && (
-                    <Link
-                      href={groupHref(group.id)}
-                      className={cn(
-                        buttonVariants({ variant: "outline", size: "sm" }),
-                        // h-8 rather than sm's h-9: level with the name's line
-                        // box beside it, without out-sizing the h-7 pencil in
-                        // between.
-                        "h-8 shrink-0 gap-1 px-2.5",
-                      )}
-                    >
-                      {/* Named for what is behind it, not "View details": with
-                          the sessions panel gone, this link is the only way
-                          from here to a group's attendance and session
-                          reports — the two things an admin comes looking for
-                          every month — and a generic label hides that. */}
-                      {t("attendanceAndReports")}
-                      <ArrowUpRight className="h-3.5 w-3.5" aria-hidden />
-                    </Link>
+                    <GroupPageLink href={groupHref(group.id)} />
                   )}
                 </div>
               )}
@@ -292,15 +230,7 @@ export function GroupColumn({
                 plan that decides it — because a button arriving later would
                 rewrap the name beside it. */}
             <div className="mt-6 flex shrink-0 items-center gap-2">
-              {showVoice && (
-                <JoinVoiceButton
-                  voiceRoom={voiceRoom}
-                  voiceIsOpen={voiceIsOpen}
-                  voiceHref={voiceHref}
-                  opensDate={opensDate}
-                  opensTime={opensTime}
-                />
-              )}
+              {!isTemp && <GroupVoiceButton groupId={group.id} voice={voice} />}
               <Button
                 type="button"
                 variant="ghost"
@@ -325,76 +255,23 @@ export function GroupColumn({
         </CardHeader>
 
         <CardContent className="space-y-4">
-          {/* Gedus row — everyone here from our side: the assigned Gedus in
-              the snapshot's order, then the trainees shadowing the group. One
-              list and one pill, because it is one question; a trainee's pill
-              draws "Trainee" exactly as the Gedus' pills draw their role —
-              the select's look where they have a select, a label where they
-              have a label — and it never opens. */}
+          {/* Gedus row */}
           <div className="space-y-2">
             <Label className="text-xs uppercase tracking-wide text-muted-foreground">
               {t("group.assignedGedus")}
             </Label>
-            {group.gedus.length === 0 && group.trainees.length === 0 ? (
-              <p className="text-xs text-muted-foreground">{t("group.noGedus")}</p>
-            ) : (
-              <div className="flex flex-wrap gap-2">
-                {group.gedus.map((ge) => (
-                  <GeduPill
-                    key={ge.id}
-                    geduId={ge.id}
-                    firstName={ge.first_name}
-                    email={ge.email}
-                    role={ge.role}
-                    isSaving={pending.gedus.has(`${group.id}:${ge.id}`)}
-                    disabled={busy}
-                    onRoleChange={
-                      onSetGeduRole === undefined || isTemp
-                        ? undefined
-                        : (role) => onSetGeduRole(group.id, ge.id, role)
-                    }
-                    onRemove={() => onRemoveGedu(group.id, ge.id)}
-                  />
-                ))}
-                {group.trainees.map((tr) => (
-                  <GeduPill
-                    key={tr.id}
-                    seat="trainee"
-                    roleAsControl={onSetGeduRole !== undefined && !isTemp}
-                    geduId={tr.id}
-                    firstName={tr.first_name}
-                    email={tr.email}
-                    isSaving={pending.trainees.has(`${group.id}:${tr.id}`)}
-                    disabled={busy}
-                    onRemove={() => onRemoveTrainee(group.id, tr.id)}
-                  />
-                ))}
-              </div>
-            )}
-            <div className="flex flex-wrap gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => onAddGedu(group.id)}
-                disabled={busy}
-                className="gap-1.5"
-              >
-                <UserPlus className="h-4 w-4" />
-                {t("group.addGedu")}
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => onAddTrainee(group.id)}
-                disabled={busy}
-                className="gap-1.5"
-              >
-                <UserPlus className="h-4 w-4" />
-                {t("trainee.add")}
-              </Button>
-            </div>
+            <GroupStaffPills
+              group={group}
+              pending={pending}
+              disabled={busy}
+              roleEditable={!isTemp}
+              actions={staffing}
+            />
+            <GroupStaffAddButtons
+              groupId={group.id}
+              disabled={busy}
+              actions={staffing}
+            />
           </div>
 
           {/* Members row */}

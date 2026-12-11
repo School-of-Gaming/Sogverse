@@ -8,25 +8,27 @@ import type {
 // branching shape here so each new type is a config change + a config entry.
 
 export type ScheduleShape =
-  | "weekly_ongoing"     // consumer_club: weekly, optional end_date
+  | "weekly_ongoing"     // consumer_club, trial: weekly, optional end_date
   | "weekly_bounded"     // municipality_club: weekly, required start/end
   | "multi_day_bounded"  // camp: multiple weekdays, start/end dates
   | "single_date";       // event: single date, single slot
 
 export type BillingOption =
   | { mode: "external_contract"; required: true }                       // municipality_club
+  | { mode: "free_only" }                                               // trial
   | { mode: "free_or_paid" };                                           // consumer_club, camp, event
 
 // Pricing shape — drives the Capacity & billing card. A paid product collects
 // a single `price_cents`: consumer clubs charge it as a flat monthly
 // subscription, camps and events as a one-time total. Municipality clubs are
-// invoiced off-site; the form shows an info card instead of a price input.
+// invoiced off-site; the form shows an info card instead of a price input. A
+// trial is never paid, so it has no price at all.
 export type PricingShape = "monthly" | "upfront_total" | "external" | "none";
 
 export interface ProductTypeConfig {
   productType: ProductType;
   /** i18n key under admin.products.types (label + plural) */
-  i18nKey: "consumerClub" | "municipalityClub" | "camp" | "event";
+  i18nKey: "consumerClub" | "municipalityClub" | "camp" | "event" | "trial";
   scheduleShape: ScheduleShape;
   billing: BillingOption;
   pricingShape: PricingShape;
@@ -151,6 +153,23 @@ export const PRODUCT_TYPE_CONFIG: Record<ProductType, ProductTypeConfig> = {
     followsHolidayCalendars: false,
     defaultBillingMode: "free",
   },
+  trial: {
+    productType: "trial",
+    i18nKey: "trial",
+    // Run as a consumer club — weekly, open-ended, pausing for its holiday
+    // calendars — and booked one session at a time. Free, and locked there:
+    // the database refuses a paid trial, so the form offers no chooser.
+    scheduleShape: "weekly_ongoing",
+    billing: { mode: "free_only" },
+    pricingShape: "none",
+    allowsRemote: true,
+    allowsInPerson: true,
+    requiresMunicipalityWhenOnline: false,
+    countryBound: null,
+    regionLockable: true,
+    followsHolidayCalendars: true,
+    defaultBillingMode: "free",
+  },
 };
 
 // ===== The free/paid choice =====
@@ -170,12 +189,13 @@ export type PaidMode = (typeof PAID_MODE_VALUES)[number];
 /**
  * Which billing mode is actually in force, given the type's billing option and
  * (for the types that offer a choice) the admin's free/paid pick. Municipality
- * clubs pin their mode, so `paidMode` is ignored for them.
+ * clubs and trials pin their mode, so `paidMode` is ignored for them.
  */
 export function effectiveBillingMode(
   config: ProductTypeConfig,
   paidMode: PaidMode,
 ): BillingMode {
   if (config.billing.mode === "external_contract") return "external_contract";
+  if (config.billing.mode === "free_only") return "free";
   return paidMode === "free" ? "free" : "paid";
 }

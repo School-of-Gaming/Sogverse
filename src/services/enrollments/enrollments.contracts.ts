@@ -90,6 +90,14 @@ export const createCheckoutBody = z.object({
   purchaseShape,
   currency: z.enum(SUPPORTED_CURRENCIES),
   consentedDocuments,
+  /**
+   * The session a trial is booked for, by its product-local date — the key a
+   * session has everywhere. Required for a trial, which the route decides
+   * from the product row; any other product names none, and the RPC refuses
+   * one that does. A real calendar date, so a malformed one is a 400 here
+   * rather than a cast failure in Postgres.
+   */
+  sessionDate: z.string().date("sessionDate must be a YYYY-MM-DD date").optional(),
   ...seatAnswersBody,
 });
 
@@ -105,6 +113,12 @@ export const createCheckoutBody = z.object({
 export const joinWaitlistBody = z.object({
   productId: z.string().uuid("productId must be a UUID"),
   participantId: z.string().uuid("participantId must be a UUID"),
+  /**
+   * The date whose line to join, on a product selling seats by session, where
+   * each date keeps its own waitlist: the product's own date key, as the server
+   * listed it, echoed untouched. Absent on every other product.
+   */
+  sessionDate: z.string().date("sessionDate must be a YYYY-MM-DD date").optional(),
   consentedDocuments,
   ...seatAnswersBody,
 });
@@ -154,6 +168,10 @@ export type CancelEnrollmentBody = z.infer<typeof cancelEnrollmentBody>;
  * - `ended` — the seat has ended; refetch.
  * - `portal` — the seat has a live subscription and is still held; navigate
  *   the whole page to `url`, Stripe's portal, where the parent cancels it.
+ * - `booking_cancelled` — a trial booked for a session still to come is
+ *   cancelled and its place is free; refetch.
+ * - `session_started` — a trial whose session is under way, which the parent
+ *   can no longer cancel; nothing changed.
  * - `subscription_pending` — the seat's subscription is still being set up by
  *   the payment that bought it; nothing changed, try again shortly.
  * - `not_active` / `not_found` — the enrollment has no live seat the caller
@@ -162,6 +180,8 @@ export type CancelEnrollmentBody = z.infer<typeof cancelEnrollmentBody>;
  */
 export const cancelEnrollmentResponse = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("ended") }),
+  z.object({ kind: z.literal("booking_cancelled") }),
+  z.object({ kind: z.literal("session_started") }),
   z.object({ kind: z.literal("portal"), url: z.string() }),
   z.object({ kind: z.literal("subscription_pending") }),
   z.object({ kind: z.literal("not_active") }),
@@ -314,18 +334,45 @@ export const joinWaitlistRpcResult = z.discriminatedUnion("status", [
 
 /**
  * Body of POST /api/admin/products/[id]/seats — admin comp-enrollment. The
- * product comes from the URL path, so the body names only the participant.
+ * product comes from the URL path, so the body names the participant and, on a
+ * trial, the session they are booked onto: its product-local date, the key a
+ * session has everywhere. Whether a date is required or refused is the RPC's
+ * to say, because it depends on the product's type, which the body cannot see.
  */
 export const adminEnrollParticipantBody = z.object({
   participantId: z.string().min(1, "participantId is required"),
+  sessionDate: z.string().date("sessionDate must be a YYYY-MM-DD date").optional(),
 });
+
+export type AdminEnrollParticipantBody = z.infer<typeof adminEnrollParticipantBody>;
+
+/**
+ * Body of POST /api/admin/products/[id]/waitlist — an admin putting a
+ * participant at the back of one date's line on a product that sells seats by
+ * session. The product comes from the URL path.
+ */
+export const adminAddToWaitlistBody = z.object({
+  participantId: z.string().uuid("participantId must be a UUID"),
+  sessionDate: z.string().date("sessionDate must be a YYYY-MM-DD date"),
+});
+
+export type AdminAddToWaitlistBody = z.infer<typeof adminAddToWaitlistBody>;
+
+/** What POST /api/admin/products/[id]/waitlist answers: the place it filed. */
+export const adminAddToWaitlistResponse = z.object({
+  waitlist_entry_id: z.string().uuid(),
+});
+
+export type AdminAddToWaitlistResponse = z.infer<typeof adminAddToWaitlistResponse>;
 
 /**
  * Body of PATCH /api/admin/products/[id]/waitlist/[waitlistEntryId] — the
  * admin actions on one place in line.
  *
- * `promote` is the groups-panel drag of a waitlisted gamer onto the board: it
- * carries the drop target (`groupId` null = unassigned inbox).
+ * `promote` is the drag of a waitlisted gamer onto the board's seats: it
+ * carries the drop target (`groupId` null = unassigned inbox), and on a
+ * product that sells seats by session the date the seat is booked onto
+ * (`sessionDate`), omitted for the date the place waited for.
  *
  * `invite` is the seat offer and is a different kind of act, which is why it
  * is a second action rather than a flag on `promote`: it grants nothing. It
@@ -333,20 +380,36 @@ export const adminEnrollParticipantBody = z.object({
  * if they say yes. It carries no target because the product it is allowed on
  * has exactly one group by definition — that is the condition that makes the
  * question answerable without asking the family to choose.
+ *
+ * `move` is the sessions-board drag of a place in one date's line onto another
+ * date's: the place joins the back of that date's line.
  */
 export const waitlistEntryActionBody = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("promote"), groupId: z.string().nullable() }),
+  z.object({
+    action: z.literal("promote"),
+    groupId: z.string().nullable(),
+    sessionDate: z.string().date("sessionDate must be a YYYY-MM-DD date").optional(),
+  }),
   z.object({ action: z.literal("invite") }),
+  z.object({
+    action: z.literal("move"),
+    sessionDate: z.string().date("sessionDate must be a YYYY-MM-DD date"),
+  }),
 ]);
 
 export type WaitlistEntryActionBody = z.infer<typeof waitlistEntryActionBody>;
 
 /**
- * Body of PATCH /api/admin/products/[id]/seats/[seatId] — the groups-panel drag
- * of a seated gamer onto the waitlist. `demote` ends the seat and files a
- * waitlist entry at the back of the line; it carries no target.
+ * Body of PATCH /api/admin/products/[id]/seats/[seatId] — the drag of a seated
+ * gamer onto the waitlist. `demote` ends the seat and files a waitlist entry
+ * at the back of the line. On a product that sells seats by session it names
+ * the date whose line the gamer joins (`sessionDate`); on any other it names
+ * none, and the database refuses a date there.
  */
-export const seatActionBody = z.object({ action: z.literal("demote") });
+export const seatActionBody = z.object({
+  action: z.literal("demote"),
+  sessionDate: z.string().date("sessionDate must be a YYYY-MM-DD date").optional(),
+});
 
 export type SeatActionBody = z.infer<typeof seatActionBody>;
 
@@ -418,14 +481,19 @@ export const leaveWaitlistRpcResult = z.discriminatedUnion("kind", [
 /**
  * `cancel_my_enrollment` RPC result (Json in codegen; structure from
  * supabase/schema/functions/). `ended` when the enrollment's live seat ended
- * with cause `parent_left`; `subscription` when that seat carries a live
- * subscription and was left held, with what the portal session needs;
- * `subscription_pending` when its subscription has not been recorded yet;
- * `not_active` when the enrollment has no live seat; `not_found` when no
- * enrollment with that id is the caller's to cancel.
+ * with cause `parent_left`; `booking_cancelled` when it was a trial seat whose
+ * session had not started, now deleted with its booking marked cancelled;
+ * `session_started` when it is a trial seat whose session is under way, left
+ * as it is; `subscription` when that seat carries a live subscription and was
+ * left held, with what the portal session needs; `subscription_pending` when
+ * its subscription has not been recorded yet; `not_active` when the enrollment
+ * has no seat holding its place; `not_found` when no enrollment with that id
+ * is the caller's to cancel.
  */
 export const cancelEnrollmentRpcResult = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("ended"), product_id: z.string() }),
+  z.object({ kind: z.literal("booking_cancelled"), product_id: z.string() }),
+  z.object({ kind: z.literal("session_started") }),
   z.object({
     kind: z.literal("subscription"),
     stripe_subscription_id: z.string(),
@@ -450,9 +518,23 @@ export const promoteFromWaitlistRpcResult = z.discriminatedUnion("kind", [
     enrollment_id: z.string(),
     product_id: z.string(),
     group_id: z.string().nullable(),
+    /** The date the seat holds; null on a product that sells no seat by date. */
+    session_date: z.string().nullable(),
   }),
   z.object({ kind: z.literal("noop") }),
 ]);
+
+/**
+ * `admin_add_to_waitlist` RPC result (Json in codegen; structure from
+ * supabase/schema/functions/): the place it filed, the customer it derived
+ * and the place's rank in its date's line.
+ */
+export const adminAddToWaitlistRpcResult = z.object({
+  kind: z.literal("waitlisted"),
+  waitlist_entry_id: z.string(),
+  customer_id: z.string(),
+  waitlist_position: z.number().int().positive(),
+});
 
 /**
  * `demote_to_waitlist` RPC result (Json in codegen; structure from
@@ -471,6 +553,28 @@ export const demoteToWaitlistRpcResult = z.discriminatedUnion("kind", [
 ]);
 
 /**
+ * `admin_move_waitlist_entry` RPC result (Json in codegen; structure from
+ * supabase/schema/functions/). `moved` names the place that left its date's
+ * line and the new one filed at the back of the other date's; `noop` when the
+ * place already waited for that date.
+ */
+export const moveWaitlistEntryRpcResult = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("moved"),
+    product_id: z.string(),
+    from_waitlist_entry_id: z.string(),
+    from_session_date: z.string(),
+    waitlist_entry_id: z.string(),
+    session_date: z.string(),
+  }),
+  z.object({
+    kind: z.literal("noop"),
+    waitlist_entry_id: z.string(),
+    product_id: z.string(),
+  }),
+]);
+
+/**
  * `admin_enroll_participant` RPC result (Json in codegen; structure from
  * supabase/schema/functions/). The customer id is resolved inside the
  * function — from the child's parent link, or from the participant themselves
@@ -486,8 +590,10 @@ export const adminEnrollParticipantRpcResult = z.object({
 /**
  * `end_seat` RPC result, which `admin_remove_seat` answers with too: `cancelled`
  * with the details the audit line and the webhook need (the seat is ended and
- * kept, its live subscription row marked cancelled), or `noop` when the seat
- * had already ended or gone. `reason` is the cause the seat ended with.
+ * kept, its live subscription row marked cancelled); `cancelled_before_start`
+ * when it was a trial seat whose session had not started, deleted with its
+ * placement while its booking records the cancellation; or `noop` when the
+ * seat had already ended or gone. `reason` is the cause given.
  */
 export const endSeatRpcResult = z.discriminatedUnion("kind", [
   z.object({
@@ -496,8 +602,20 @@ export const endSeatRpcResult = z.discriminatedUnion("kind", [
     stripe_subscription_id: z.string().nullable(),
     reason: z.enum(Constants.public.Enums.seat_end_cause),
   }),
+  z.object({
+    kind: z.literal("cancelled_before_start"),
+    product_id: z.string(),
+    reason: z.enum(Constants.public.Enums.seat_end_cause),
+  }),
   z.object({ kind: z.literal("noop") }),
 ]);
+
+/**
+ * SQLSTATE `P0036` — `admin_move_seat` or `admin_switch_club` refusing a seat
+ * on a trial, which is the one session it was booked for: it moves only to
+ * another date of its trial, never to another product.
+ */
+export const TRIAL_SEAT_IS_ONE_SESSION_SQLSTATE = "P0036";
 
 /**
  * `admin_remove_waitlist_entry` RPC result: `removed` when the entry left the

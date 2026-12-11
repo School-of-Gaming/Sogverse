@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterAll } from "vitest";
 import { act, fireEvent, render } from "@testing-library/react";
+import { ApiError } from "@/lib/api/api-error";
 import type {
   CreateBookingResponse,
   JoinWaitlistResponse,
@@ -178,6 +179,16 @@ const MUNICIPALITY_PRODUCT = {
 const EXTERNAL_PRODUCT = {
   ...MUNICIPALITY_PRODUCT,
   billing_mode: "external_contract" as const,
+};
+
+/**
+ * A free trial: the same free product as the club above but for its type,
+ * whose seat shape (sold a session at a time) is what decides that a booking
+ * on it is a trial started, as the route decides it.
+ */
+const TRIAL_PRODUCT = {
+  ...PRODUCT,
+  product_type: "trial" as const,
 };
 
 const AUTH: AuthState = {
@@ -445,6 +456,50 @@ describe("a seat taken without paying is an enrolment", () => {
 
     // Nobody enrolled. The panel swaps to the waitlist door instead.
     expect(pushed).not.toHaveBeenCalled();
+  });
+});
+
+describe("a trial booked is a trial started, not an enrolment", () => {
+  it("pushes start_trial under the route's id, with the product and no outcome", () => {
+    const { container } = render(panel({ product: TRIAL_PRODUCT }));
+    submit(container);
+
+    answerCreate({
+      status: "free_confirmed",
+      seatId: PLACE_ID,
+    });
+
+    // Exactly what the container's start_trial trigger and its tags read,
+    // under the id the route's StartTrial report went out under.
+    expect(pushed).toHaveBeenCalledTimes(1);
+    expect(onlyEvent()).toEqual({
+      event: "start_trial",
+      event_id: sentEventId(createMutate),
+      ecommerce: PRICED,
+      advertised: true,
+      page_path: PRODUCT_PATH,
+    });
+  });
+
+  /**
+   * A refused booking starts nothing, and the family reads why in the panel's
+   * own words. Booking a date closes when its session ends, or when its day
+   * does, so that refusal says the date can no longer be booked, never that
+   * the session has started.
+   */
+  it.each([
+    ["trial_session_ended", "trialRefusal.sessionEnded"],
+    ["trial_already_booked", "trialRefusal.alreadyBooked"],
+    ["trial_previous_session_unmarked", "trialRefusal.previousSessionUnmarked"],
+  ])("pushes nothing for %s, and says %s", (code, key) => {
+    const { container, getByText } = render(panel({ product: TRIAL_PRODUCT }));
+    submit(container);
+
+    const { onError } = createMutate.mock.calls[0][1];
+    act(() => onError(new ApiError("refused", 400, code)));
+
+    expect(pushed).not.toHaveBeenCalled();
+    expect(getByText(key)).toBeTruthy();
   });
 });
 

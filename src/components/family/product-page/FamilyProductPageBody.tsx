@@ -17,9 +17,11 @@ import { PersonChipList } from "@/components/ui/person-chip";
 import { JoinVoiceButton } from "@/components/voice/JoinVoiceButton";
 import {
   formatProductSchedule,
+  formatSingleSession,
   renderScheduleLinesForDetail,
   type ScheduleSlots,
 } from "@/lib/products/format-product-schedule";
+import { sellsSeatsBySession } from "@/lib/products/seat-shape";
 import { cn } from "@/lib/cn";
 import { formatDate } from "@/lib/date-format";
 import type { GroupNaming } from "@/lib/group-label";
@@ -128,7 +130,9 @@ export interface FamilyProductPageBodyProps {
   schedule: FamilyProductSchedule;
   /**
    * The product's planned sessions as the family document carries them,
-   * soonest first and unmarked — what the Join reads the next session from.
+   * soonest first and unmarked — what the Join reads the next session from. On
+   * a product sold a date at a time it is the enrollment's own dates alone,
+   * and the masthead's schedule names them.
    */
   plannedSessions: readonly PlannedSession[];
   /**
@@ -270,7 +274,7 @@ export interface FamilyProductCancellation {
  * product type, so the live page's query shape and a fixture satisfy it alike.
  */
 export interface FamilyProductSchedule {
-  product_type: "consumer_club" | "municipality_club" | "camp" | "event";
+  product_type: "consumer_club" | "municipality_club" | "camp" | "event" | "trial";
   /** IANA zone the slots were authored in. */
   timezone: string;
   start_date: string;
@@ -317,12 +321,28 @@ export function FamilyProductPageBody({
   /** The parent is the person in the seat — attribution moves to second person. */
   const isSelf = audience === "self";
 
+  // A product sold a date at a time states the sessions this enrollment was
+  // booked for, never the product's cadence: the family comes on their date,
+  // and a weekly line would read as every week. Its plan here is exactly those
+  // dates, each in the line an event states its one date in.
   const scheduleLines = useMemo(
     () =>
-      renderScheduleLinesForDetail(
-        formatProductSchedule({ product: schedule, locale, timeZone, now }),
-      ),
-    [schedule, locale, timeZone, now],
+      sellsSeatsBySession(schedule.product_type)
+        ? plannedSessions.flatMap((session) =>
+            renderScheduleLinesForDetail(
+              formatSingleSession({
+                startsAt: session.startsAt,
+                endsAt: session.endsAt,
+                sourceTimeZone: schedule.timezone,
+                locale,
+                timeZone,
+              }),
+            ),
+          )
+        : renderScheduleLinesForDetail(
+            formatProductSchedule({ product: schedule, locale, timeZone, now }),
+          ),
+    [schedule, plannedSessions, locale, timeZone, now],
   );
 
   // A cancelled session opens no room, so the Join names the soonest one that

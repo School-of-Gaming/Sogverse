@@ -20,12 +20,17 @@
 --
 -- apply_group_changes writes `name` from the JSON with ->>, so a JSON null adds
 -- an unnamed group and a rename to null clears a name. The CHECK that refuses an
--- empty or blank name stays, and a NULL passes it. It is replaced at the end of
+-- empty or blank name stays, and a NULL passes it. It is replaced near the end of
 -- this file for one thing: the groups one call adds are stamped in the order
 -- they are listed, so their letters are too.
 --
+-- A product that sells seats by session is born with its one group, which the
+-- trigger writing it now leaves unnamed rather than calling "Group A".
+--
 -- Every function below is replaced in place (CREATE OR REPLACE), so its
--- signature, volatility, security, grants and comment are as they were.
+-- signature, volatility, security and grants are as they were; only
+-- apply_group_changes, create_session_product_group and create_product have
+-- their comments rewritten.
 
 -- ---------------------------------------------------------------------------
 -- 1. The column
@@ -198,8 +203,12 @@ BEGIN
            ON fs.seat_id = u.seat_id
           AND fs.status <> 'cancelled';
 
-  -- The waitlist, in the line's order (waitlisted_at, id); a position is the
-  -- array index + 1, computed client-side — never stored. An entry holds no
+  -- The open waitlist, line by line: a product selling seats by session keeps
+  -- one line per date, so the entries are ordered by their date and then in
+  -- each line's order (waitlisted_at, id), and a position is the index within
+  -- the date's run + 1, computed client-side — never stored. An entry whose
+  -- date's session has ended waits for nothing and is left out
+  -- (waitlist_entry_is_open). An entry holds no
   -- seat, so it carries no subscription. has_payment_marker decides something
   -- here: a demote files the ended seat's booking on the entry, so a family
   -- that paid and was later demoted has a paid shape, where one that only ever
@@ -211,6 +220,7 @@ BEGIN
            public.group_panel_person_document(w.participant_id, w.customer_id)
            || jsonb_build_object(
                 'waitlist_entry_id', w.id,
+                'session_date',      w.session_date,
                 'waitlisted_at',     w.waitlisted_at,
                 'has_payment_marker', EXISTS (
                   SELECT 1 FROM public.bookings paid
@@ -221,11 +231,12 @@ BEGIN
                 'seat_offer_expiry_notified_at', w.seat_offer_expiry_notified_at,
                 'seat_offer_deadline',           public.seat_offer_deadline(w)
               )
-           ORDER BY w.waitlisted_at, w.id
+           ORDER BY w.session_date NULLS FIRST, w.waitlisted_at, w.id
          ), '[]'::jsonb)
     INTO v_waitlist
     FROM public.waitlist_entries w
-   WHERE w.product_id = p_product_id;
+   WHERE w.product_id = p_product_id
+     AND public.waitlist_entry_is_open(w.product_id, w.session_date);
 
   RETURN jsonb_build_object(
     'product_id', p_product_id,
@@ -358,14 +369,13 @@ BEGIN
         'fallback_ordinal', public.fallback_ordinal(pg),
         'created_at',    pg.created_at,
         'is_my_group',   (pg.id = v_my_group_id),
-        -- Every seat in the group now (group_members_now), whoever holds it —
-        -- named for the participant rather than for a gamer, because an adult
-        -- parent can hold one and a gamer-shaped name would be a lie the badge
-        -- repeats on screen.
-        'participant_count',   (
-          SELECT COUNT(*)::INTEGER
-            FROM public.group_members_now(pg.id)
-        ),
+        -- The register of the group's next session, the one its Join names,
+        -- whoever is on it — named for the participant rather than for a
+        -- gamer, because an adult parent can hold a seat and a gamer-shaped
+        -- name would be a lie the badge repeats on screen.
+        'participant_count',   public.group_session_register_size(
+                                 pg.id, public.group_next_session_date(pg.id)
+                               ),
         -- The group's staff now — current periods only — each with their
         -- assignment ROLE, primary or assistant. Every read that LISTS a
         -- group's staff carries it, because "who is on this group" and "in what
@@ -562,10 +572,10 @@ BEGIN
         'fallback_ordinal', public.fallback_ordinal(pg),
         'created_at',  pg.created_at,
         'is_my_group', true,
-        'participant_count', (
-          SELECT COUNT(*)::integer
-            FROM public.group_members_now(pg.id)
-        ),
+        -- The register of the group's next session, as on the gedu's read.
+        'participant_count', public.group_session_register_size(
+                               pg.id, public.group_next_session_date(pg.id)
+                             ),
         'gedus', COALESCE((
           SELECT jsonb_agg(jsonb_build_object(
                    'id',         gp.id,
@@ -915,6 +925,7 @@ BEGIN
   SELECT jsonb_build_object(
     'id',           p.id,
     'product_type', p.product_type,
+    'billing_mode', p.billing_mode,
     'timezone',     p.timezone,
     'start_date',   p.start_date,
     'end_date',     p.end_date,
@@ -1383,6 +1394,7 @@ BEGIN
   SELECT jsonb_build_object(
     'id',                       p.id,
     'product_type',             p.product_type,
+    'billing_mode',             p.billing_mode,
     'timezone',                 p.timezone,
     'start_date',               p.start_date,
     'end_date',                 p.end_date,
@@ -1606,6 +1618,7 @@ DECLARE
   v_horizon        date;
   v_access_end     timestamptz;
   v_planned        jsonb;
+  v_own_dates      date[];
 BEGIN
   -- No caller, no answer. This function is scoped entirely to auth.uid(); with
   -- no uid there is nobody for it to be scoped TO, so there is no correct
@@ -1664,6 +1677,39 @@ BEGIN
   IF v_group_id IS NULL THEN
     RAISE EXCEPTION 'Enrollment % has never been placed in a group', p_enrollment_id
       USING ERRCODE = 'no_data_found';
+  END IF;
+
+  -- A product selling seats by session is booked a date at a time, and its
+  -- group meets families who each come to their own date. The page is about
+  -- this group's sessions the enrollment was on the register of, and no
+  -- others: a date of its seats counts where a placement of its seats in THIS
+  -- group overlaps the group's session on that date (group_placements_during
+  -- over group_session_starts_at and group_session_ends_at, the register
+  -- rule). A date booked but placed in another group, or in none, is another
+  -- group's session, and the reports and cancellations of a session the
+  -- enrollment held no seat for, earlier or later, are other families'. An
+  -- empty list, never NULL, on such a product, so a page with no date left
+  -- in this group lists nothing; NULL on any other product, which leaves every
+  -- list below as it was.
+  IF EXISTS (
+    SELECT 1 FROM public.products p
+     WHERE p.id = v_product_id
+       AND public.sells_seats_by_session(p.product_type)
+  ) THEN
+    SELECT COALESCE(array_agg(DISTINCT s.session_date ORDER BY s.session_date), '{}')
+      INTO v_own_dates
+      FROM public.seats s
+     WHERE s.enrollment_id = p_enrollment_id
+       AND EXISTS (
+             SELECT 1
+               FROM public.group_placements_during(
+                      v_group_id,
+                      public.group_session_starts_at(v_group_id, s.session_date),
+                      public.group_session_ends_at(v_group_id, s.session_date)
+                    ) r
+               JOIN public.seats rs ON rs.id = r.seat_id
+              WHERE rs.enrollment_id = p_enrollment_id
+           );
   END IF;
 
   -- A page whose placement has ended keeps its group as far as the placement
@@ -1788,7 +1834,8 @@ BEGIN
   -- The group's whole stored history, newest first — including sessions that
   -- predate this participant's enrolment, and including rows the schedule no
   -- longer projects. There is deliberately no window here: what is stored is
-  -- what travels.
+  -- what travels — except on a product selling seats by session, whose
+  -- enrollment reads only its own sessions of this group (above).
   --
   -- `report` and nothing else of the two note fields. `attendance` is ONE
   -- answer — this participant's — rather than the gedu feed's map over the
@@ -1847,6 +1894,8 @@ BEGIN
          AND NOT public.group_session_is_cancelled(s.group_id, s.session_date)
          -- An ended placement: nothing that started after it ended.
          AND (v_access_end IS NULL OR s.starts_at < v_access_end)
+         -- A dated enrollment: its own sessions of this group alone.
+         AND (v_own_dates IS NULL OR s.session_date = ANY (v_own_dates))
     ) AS session_rows;
 
   -- Cancellation: the group's cancelled sessions in effect, newest first, as a
@@ -1869,6 +1918,7 @@ BEGIN
    WHERE sc.group_id = v_group_id
      AND public.group_session_is_cancelled(sc.group_id, sc.session_date)
      AND NOT public.group_session_date_is_holiday(sc.group_id, sc.session_date)
+     AND (v_own_dates IS NULL OR sc.session_date = ANY (v_own_dates))
      AND (v_access_end IS NULL
           OR sc.session_date <= (v_access_end AT TIME ZONE (
                SELECT p.timezone FROM public.products p WHERE p.id = v_product_id
@@ -1913,6 +1963,13 @@ BEGIN
       INTO v_planned
       FROM jsonb_array_elements(v_planned) WITH ORDINALITY AS planned(entry, ord)
      WHERE (planned.entry->>'starts_at')::timestamptz < v_access_end;
+  END IF;
+  -- A dated enrollment's plan is its own dates in this group.
+  IF v_own_dates IS NOT NULL THEN
+    SELECT COALESCE(jsonb_agg(planned.entry ORDER BY planned.ord), '[]'::jsonb)
+      INTO v_planned
+      FROM jsonb_array_elements(v_planned) WITH ORDINALITY AS planned(entry, ord)
+     WHERE (planned.entry->>'session_date')::date = ANY (v_own_dates);
   END IF;
 
   RETURN jsonb_build_object(
@@ -2043,7 +2100,14 @@ BEGIN
   --   * `waitlist`          — people queueing while seats stand open AND those
   --                           seats have not all been offered to somebody. Only
   --                           meaningful on a capped product with the queue
-  --                           switched on. NULL when there is nothing to say.
+  --                           switched on. NULL when there is nothing to say,
+  --                           and always on a product selling seats by
+  --                           session, whose seats and lines are per date.
+  --   * `dated_waitlist`    — the same question asked of each date of a
+  --                           product selling seats by session: one object per
+  --                           bookable date with an open line, a seat free and
+  --                           not every free seat offered. Empty on every other
+  --                           product.
   --   * `empty_groups_without_gedu` — a group with no educator AND no member
   --                           now. An admin pre-building next term's groups
   --                           has not made a mistake, which is why this is a
@@ -2096,6 +2160,7 @@ BEGIN
                              'live_offer_count', wl.live_offer_count
                            )
                  END,
+               'dated_waitlist',      COALESCE(dw.items, '[]'::jsonb),
                'missing_gedu_fee', (c.primary_gedu_fee_cents IS NULL),
                'missing_municipality_fee',
                  (c.product_type = 'municipality_club'
@@ -2170,9 +2235,9 @@ BEGIN
         -- anywhere.
         LEFT JOIN LATERAL (
           SELECT psc.waitlist_count,
-                 c.seat_count - psc.active_count AS open_seats,
+                 c.seat_count - psc.held_count AS open_seats,
                  lo.n                            AS live_offer_count
-            FROM public.product_seat_counts psc
+            FROM public.get_product_seat_counts(ARRAY[c.id]) psc
             CROSS JOIN LATERAL (
               SELECT count(*)::integer AS n
                 FROM public.waitlist_entries po
@@ -2181,16 +2246,52 @@ BEGIN
                  AND public.seat_offer_deadline(po) > now()
             ) lo
            WHERE psc.product_id = c.id
+             AND NOT public.sells_seats_by_session(c.product_type)
              AND c.waitlist_enabled
              AND psc.waitlist_count > 0
              AND c.seat_count IS NOT NULL
-             AND psc.active_count < c.seat_count
-             AND (c.seat_count - psc.active_count) > lo.n
+             AND psc.held_count < c.seat_count
+             AND (c.seat_count - psc.held_count) > lo.n
         ) wl ON true
+        -- The same flag per date, on a product selling seats by session: its cap
+        -- is per date and each date keeps its own line, so a seat free on one
+        -- date is nothing to the line of another. Asked of the dates a family
+        -- can book (get_session_seat_counts), the only ones a line can wait for;
+        -- a date every group cancelled has no seat to offer.
+        LEFT JOIN LATERAL (
+          SELECT jsonb_agg(
+                   jsonb_build_object(
+                     'session_date',     sc.session_date,
+                     'starts_at',        sc.starts_at,
+                     'waitlist_count',   sc.waitlist_count,
+                     'open_seats',       c.seat_count - sc.held_count,
+                     'live_offer_count', lo.n
+                   )
+                   ORDER BY sc.starts_at
+                 ) AS items
+            FROM public.get_session_seat_counts(c.id) sc
+            CROSS JOIN LATERAL (
+              SELECT count(*)::integer AS n
+                FROM public.waitlist_entries po
+               WHERE po.product_id = c.id
+                 AND po.session_date = sc.session_date
+                 AND public.waitlist_entry_is_open(po.product_id, po.session_date)
+                 AND po.seat_offer_sent_at IS NOT NULL
+                 AND public.seat_offer_deadline(po) > now()
+            ) lo
+           WHERE public.sells_seats_by_session(c.product_type)
+             AND c.waitlist_enabled
+             AND c.seat_count IS NOT NULL
+             AND NOT sc.cancelled
+             AND sc.waitlist_count > 0
+             AND sc.held_count < c.seat_count
+             AND (c.seat_count - sc.held_count) > lo.n
+        ) dw ON true
        WHERE ua.n > 0
           OR jsonb_array_length(gw.items) > 0
           OR jsonb_array_length(eg.items) > 0
           OR wl.open_seats IS NOT NULL
+          OR dw.items IS NOT NULL
           OR c.primary_gedu_fee_cents IS NULL
           OR (c.product_type = 'municipality_club'
               AND c.municipality_fee_cents IS NULL)
@@ -2207,7 +2308,11 @@ BEGIN
   --
   -- The sessions themselves are `planned_sessions`: planned_group_sessions over
   -- the product's window, [window_start, window_end), as rows of
-  -- {session_date, starts_at, ends_at, cancelled_group_ids}. Cancellation is per
+  -- {session_date, starts_at, ends_at, cancelled_group_ids, held_count}.
+  -- `held_count` is what the session's chip counts against the product's cap:
+  -- on a product selling seats by session, whose cap is per date, the seats
+  -- held on that date (count_held_seats over its day); on every other product
+  -- its held seats, the same number on each session. Cancellation is per
   -- (group, date) and the schedule is per product, so each product also carries
   -- `group_ids`, every group the product has (not only groups some other fact
   -- mentions), and the page decides each date from the two: a date every group
@@ -2243,8 +2348,8 @@ BEGIN
                'start_date',     c.start_date,
                'end_date',       c.end_date,
                'seat_count',     c.seat_count,
-               'active_count',   COALESCE(psc.active_count, 0),
-               'waitlist_count', COALESCE(psc.waitlist_count, 0),
+               'active_count',   psc.held_count,
+               'waitlist_count', psc.waitlist_count,
                'schedule_slots', sl.items,
                'group_ids',      gr.items,
                'planned_sessions', pl.items,
@@ -2253,7 +2358,7 @@ BEGIN
                                  )
              ) AS doc
         FROM candidate c
-        LEFT JOIN public.product_seat_counts psc ON psc.product_id = c.id
+        CROSS JOIN LATERAL public.get_product_seat_counts(ARRAY[c.id]) psc
         CROSS JOIN LATERAL (
           SELECT COALESCE((
                    SELECT jsonb_agg(
@@ -2293,7 +2398,17 @@ BEGIN
                               'session_date',        planned.session_date,
                               'starts_at',           planned.starts_at,
                               'ends_at',             planned.ends_at,
-                              'cancelled_group_ids', to_jsonb(planned.cancelled_group_ids)
+                              'cancelled_group_ids', to_jsonb(planned.cancelled_group_ids),
+                              -- A dated seat is one date, so the cap is per
+                              -- date and a session counts the seats held on
+                              -- its day; every other product's seats are all
+                              -- of its sessions'.
+                              'held_count',
+                                CASE WHEN public.sells_seats_by_session(c.product_type)
+                                     THEN (SELECT public.count_held_seats(c.id, d.starts_at, d.ends_at)
+                                             FROM public.dated_seat_period(c.id, planned.session_date) d)
+                                     ELSE psc.held_count
+                                END
                             )
                             ORDER BY planned.session_date, planned.starts_at
                           )
@@ -2399,16 +2514,11 @@ BEGIN
                -- date, standing from approval until the substitution expires.
                'kind',                    a.kind,
                'substitution_date',            a.substitution_date,
-               -- The count is every seat in the group now (group_members_now),
-               -- and one of those can be an adult — which is why it is named
-               -- for the participant rather than for a gamer.
-               --
-               -- It is the WHOLE group now and stays that way. "How many
-               -- gamers are in my group" is a fact about the group today, not
-               -- about any one occurrence — the per-occurrence expected size
-               -- that condition (1) uses is derived separately below and must
-               -- never be routed through this value.
-               'group_participant_count', roster.roster_size,
+               -- The count is the register of the session the card's Join
+               -- names (see headcount below), and one of those can be an adult
+               -- — which is why it is named for the participant rather than
+               -- for a gamer.
+               'group_participant_count', headcount.register_size,
                'site_name',               site.name,
                'attention_count',         COALESCE(owed.owed_count, 0)
              )
@@ -2425,10 +2535,26 @@ BEGIN
          WHERE l.id = p.location_id AND p.delivery_mode <> 'online'
       ) AS site ON true
 
+      -- The headcount: the register of the session the row's card names — a
+      -- standing seat's group's next session (group_next_session_date), the
+      -- date a substitution is for, and the latest session an ended
+      -- assignment still holds. One rule for every product: on a club it is
+      -- the group now unless somebody joins or leaves before that session, and
+      -- on a product selling seats by session the seats booked for its date.
+      -- 0 when there is no such session.
       CROSS JOIN LATERAL (
-        SELECT COUNT(*)::integer AS roster_size
-          FROM public.group_members_now(g.id)
-      ) AS roster
+        SELECT public.group_session_register_size(
+                 g.id,
+                 CASE a.kind
+                   WHEN 'substitution' THEN a.substitution_date
+                   WHEN 'ended_assignment' THEN (
+                     SELECT max(d.session_date)
+                       FROM public.gedu_unexpired_ended_assignment_dates(p_gedu_id, g.id) d
+                   )
+                   ELSE public.group_next_session_date(g.id)
+                 END
+               ) AS register_size
+      ) AS headcount
 
       -- The run's FINAL session this group has not cancelled, which is the
       -- only session the creations condition below can attach to. NULL for an
@@ -2475,12 +2601,7 @@ BEGIN
           -- they are in the group now. One set per occurrence, and the same
           -- set whichever arm of the union above produced it: the union is
           -- deliberately keyed on the date alone, and the instants are
-          -- resolved here.
-          --
-          -- Separate from roster.roster_size on purpose: that one is the
-          -- group now and answers the dashboard card's headcount, which is not
-          -- a per-occurrence question. This one also answers the empty-group
-          -- exemption below, which is.
+          -- resolved here. It also answers the empty-group exemption below.
           CROSS JOIN LATERAL (
             SELECT COALESCE(array_agg(DISTINCT r.participant_id), '{}'::uuid[]) AS participant_ids
               FROM public.group_placements_during(
@@ -3774,18 +3895,35 @@ DECLARE
   v_role            public.gedu_assignment_role;
   v_current         RECORD;
   v_placement       RECORD;
+  v_seat            RECORD;
+  v_moved_at        TIMESTAMPTZ;
   v_removed_group   UUID;
   v_removed_gedu    UUID;
   v_sweep_groups    UUID[] := '{}';
   v_sweep_dates     DATE[] := '{}';
   v_sweep           RECORD;
   v_trainee         JSONB;
+  v_product_type    public.product_type;
 BEGIN
   PERFORM public.assert_admin();
 
-  PERFORM 1 FROM products WHERE id = p_product_id FOR UPDATE;
+  SELECT product_type INTO v_product_type
+    FROM products WHERE id = p_product_id FOR UPDATE;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Product not found' USING ERRCODE = 'P0002';
+  END IF;
+
+  -- A product selling seats by session has exactly one group, created with
+  -- it: its sessions, not groups, divide its gamers, so there is no group to
+  -- add and none to take away. Its one group is renamed, staffed and has its
+  -- seats regrouped like any other. Refused here by name before anything is
+  -- written; the deferred constraint triggers hold it at commit whoever
+  -- writes.
+  IF public.sells_seats_by_session(v_product_type)
+     AND (jsonb_array_length(p_added_groups) > 0
+          OR cardinality(p_deleted_group_ids) > 0) THEN
+    RAISE EXCEPTION 'A % has exactly one group, created with it: its sessions divide its gamers, so a group is neither added to it nor deleted', v_product_type
+      USING ERRCODE = 'check_violation';
   END IF;
 
   -- The admin every period this batch starts or ends is recorded against.
@@ -3969,10 +4107,11 @@ BEGIN
   END LOOP;
 
   -- A seat moved between groups, a move { seatId, toGroupId } with a NULL
-  -- toGroupId meaning the unassigned inbox: its live placement ends and the
-  -- next starts at one instant, both with cause regrouped. Placements are
-  -- stamped with now(), as every seat and placement writer stamps them, so a
-  -- placement's instants compare with its seat's.
+  -- toGroupId meaning the unassigned inbox: the placement holding its place
+  -- ends and the next starts at one instant, both with cause regrouped, and
+  -- the next runs to the seat's end. Placements are stamped with now(), as
+  -- every seat and placement writer stamps them, so a placement's instants
+  -- compare with its seat's.
   FOR v_move IN SELECT * FROM jsonb_array_elements(p_seat_moves) LOOP
     IF (v_move->'toGroupId') IS NULL OR jsonb_typeof(v_move->'toGroupId') = 'null' THEN
       v_real_to_id := NULL;
@@ -3987,35 +4126,51 @@ BEGIN
     -- ended in. A move naming one, from a panel that loaded before the seat
     -- ended, is skipped; the panel refetches after the batch and no longer
     -- shows it.
-    PERFORM 1
-       FROM seats s
-      WHERE s.id = v_seat_id
-        AND s.product_id = p_product_id
-        AND public.is_held_seat(s.ended_at);
+    SELECT s.started_at, s.ended_at INTO v_seat
+      FROM seats s
+     WHERE s.id = v_seat_id
+       AND s.product_id = p_product_id
+       AND public.is_held_seat(s.ended_at);
     CONTINUE WHEN NOT FOUND;
 
-    SELECT pl.id, pl.group_id INTO v_placement
+    -- The instant the seat moves: now, or its start when it has not started
+    -- yet, since a placement lies within its seat.
+    v_moved_at := GREATEST(now(), v_seat.started_at);
+
+    SELECT pl.id, pl.group_id, pl.started_at INTO v_placement
       FROM seat_placements pl
      WHERE pl.seat_id = v_seat_id
-       AND pl.ended_at IS NULL
+       AND public.is_held_placement(pl.ended_at)
        FOR UPDATE;
 
     IF FOUND THEN
       -- Already there: nothing starts or ends.
       CONTINUE WHEN v_placement.group_id = v_real_to_id;
 
-      UPDATE seat_placements
-         SET ended_at  = now(),
-             end_cause = 'regrouped',
-             ended_by  = v_actor
-       WHERE id = v_placement.id;
+      IF v_placement.started_at >= v_moved_at THEN
+        -- A placement that has not started has no history to keep, and
+        -- ending it where it starts would leave a period of no length: it is
+        -- replaced. A dated seat booked for a later day is moved this way.
+        DELETE FROM seat_placements WHERE id = v_placement.id;
+      ELSE
+        -- An end still to come — a placement written to run to its seat's
+        -- end — is brought forward to this instant.
+        UPDATE seat_placements
+           SET ended_at  = v_moved_at,
+               end_cause = 'regrouped',
+               ended_by  = v_actor
+         WHERE id = v_placement.id;
+      END IF;
     END IF;
 
     IF v_real_to_id IS NOT NULL THEN
       INSERT INTO seat_placements (
-        seat_id, group_id, product_id, started_at, start_cause, started_by
+        seat_id, group_id, product_id, started_at, start_cause, started_by,
+        ended_at, end_cause
       ) VALUES (
-        v_seat_id, v_real_to_id, p_product_id, now(), 'regrouped', v_actor
+        v_seat_id, v_real_to_id, p_product_id, v_moved_at, 'regrouped', v_actor,
+        v_seat.ended_at,
+        CASE WHEN v_seat.ended_at IS NOT NULL THEN 'seat_ended'::public.placement_end_cause END
       );
     END IF;
   END LOOP;
@@ -4036,5 +4191,32 @@ BEGIN
 END;
 $$;
 
-COMMENT ON FUNCTION public.apply_group_changes(p_product_id uuid, p_added_groups jsonb, p_renamed_groups jsonb, p_deleted_group_ids uuid[], p_gedu_assignments_added jsonb, p_gedu_assignments_removed jsonb, p_seat_moves jsonb, p_trainees_added jsonb, p_trainees_removed jsonb) IS 'The admin groups panel''s whole batch, applied in one transaction: end assignments, delete groups, rename groups, add groups (each with its educators inline), add assignments, and move seats between groups. Admin-only, guard-first, and it takes the PRODUCT row''s lock first so two admins editing one product''s groups serialize rather than interleave. Every period the batch starts or ends records the acting admin as started_by or ended_by. An assignment is a PERIOD, and every assignment period the batch ends or starts is stamped with ONE clock_timestamp() read under that lock: a removal { groupId, geduId } ends the current period at that instant with cause unassigned (no current period is a silent no-op) and never deletes it; an add { groupId, geduId, role } is a no-op when the gedu is current on that group in that role, a ROLE CHANGE when current there in another role — the period ends and one in the new role starts at the same instant, both with cause role_changed, so past sessions keep the role they were taught in, except that a period begun in this same batch has its role corrected in place rather than leave a period of no length — and otherwise starts a new period at that instant with cause assigned. Re-adding a gedu who was removed is a new row; the gap belongs to neither. Removes run BEFORE adds, so moving an educator from group A to group B is one batch: A''s period ends where B''s begins, and the one-live-period-per-product index would otherwise refuse the add, as it refuses assigning one gedu to two groups of a product. A seat move { seatId, toGroupId } (toGroupId NULL for the unassigned inbox) ends the seat''s live placement and starts the next at one instant, now() as every placement writer stamps it, both with cause regrouped; a move to the group the seat is already in writes nothing, and a move of a seat that no longer holds its place (is_held_seat) is skipped silently, so an ended seat keeps the group it ended in. Deleting a group deletes its assignments, sessions and seat placements by their foreign keys, which leaves its seats in the unassigned inbox. Newly added groups are addressed by a client-minted `tempId` and the returned `tempMap` hands back the real ids, which is what lets one batch create a group and move seats into it. An added GROUP''s educators arrive as gedus: [{ geduId, role }] and are added exactly as explicit adds are, ahead of them. An added group''s name is the JSON name, and a JSON null adds an unnamed group; a rename to null clears a name. Each added group''s created_at is a clock_timestamp() read as its row is inserted, so the groups of one batch keep the order they are listed in — the creation order an unnamed group''s fallback letter is read in — rather than tying on the transaction''s now() and falling to their random ids. An omitted role is a primary, which is also the column''s default. This function is DELIBERATELY ASSIGNMENT-ONLY with respect to session substitutions, and is annotated as such in the completeness check: it is the writer of the permanent relationship, not a gate on it. Ending an assignment also sweeps the substitution requests it orphans: for every date the removed gedu held a live request on whose session starts at or after the removal, the same fixpoint every other unseating runs — a session that started before the removal still belongs to the ended period, so nothing in the past is withdrawn. The sweeps run at the end of the batch, after the adds, so a gedu removed and re-added in one batch keeps the requests their new period covers. It remains ASSIGNMENT-ONLY as a GATE — it still gates on nothing and still writes no substitution row — but a writer that can unseat somebody has to leave the derivation consistent, or an admin could answer a request filed by a person who is no longer expected at the session. TRAINEE SEATS ride the same batch: p_trainees_removed and p_trainees_added, each element { groupId, geduId } (an added one may name a tempId), removed with the assignments and added after them, so the one-seat-per-product trigger, which refuses a gedu holding both a current assignment and a trainee seat on the product, judges the batch''s end state. An added trainee seat has no ON CONFLICT, so placing a gedu already seated on the product is refused.';
+COMMENT ON FUNCTION public.apply_group_changes(p_product_id uuid, p_added_groups jsonb, p_renamed_groups jsonb, p_deleted_group_ids uuid[], p_gedu_assignments_added jsonb, p_gedu_assignments_removed jsonb, p_seat_moves jsonb, p_trainees_added jsonb, p_trainees_removed jsonb) IS 'The admin groups panel''s whole batch, applied in one transaction: end assignments, delete groups, rename groups, add groups (each with its educators inline), add assignments, and move seats between groups. Admin-only, guard-first, and it takes the PRODUCT row''s lock first so two admins editing one product''s groups serialize rather than interleave. Every period the batch starts or ends records the acting admin as started_by or ended_by. An assignment is a PERIOD, and every assignment period the batch ends or starts is stamped with ONE clock_timestamp() read under that lock: a removal { groupId, geduId } ends the current period at that instant with cause unassigned (no current period is a silent no-op) and never deletes it; an add { groupId, geduId, role } is a no-op when the gedu is current on that group in that role, a ROLE CHANGE when current there in another role — the period ends and one in the new role starts at the same instant, both with cause role_changed, so past sessions keep the role they were taught in, except that a period begun in this same batch has its role corrected in place rather than leave a period of no length — and otherwise starts a new period at that instant with cause assigned. Re-adding a gedu who was removed is a new row; the gap belongs to neither. Removes run BEFORE adds, so moving an educator from group A to group B is one batch: A''s period ends where B''s begins, and the one-live-period-per-product index would otherwise refuse the add, as it refuses assigning one gedu to two groups of a product. A seat move { seatId, toGroupId } (toGroupId NULL for the unassigned inbox) ends the placement holding the seat''s place (is_held_placement) and starts the next at one instant, both with cause regrouped, the next running to the seat''s end — open on a club, the end of the booked date''s product-local day on a dated seat. The instant is now(), as every placement writer stamps it, or the seat''s start when it has not started yet. A placement that has not started by then is replaced rather than ended, having no history to keep, so a dated seat booked ahead moves its whole booked day; one that has started and was written to run to its seat''s end has that end brought forward to the instant. A move to the group the seat is already in writes nothing, and a move of a seat that no longer holds its place (is_held_seat) is skipped silently, so an ended seat keeps the group it ended in. Deleting a group deletes its assignments, sessions and seat placements by their foreign keys, which leaves its seats in the unassigned inbox. Newly added groups are addressed by a client-minted `tempId` and the returned `tempMap` hands back the real ids, which is what lets one batch create a group and move seats into it. An added GROUP''s educators arrive as gedus: [{ geduId, role }] and are added exactly as explicit adds are, ahead of them. An added group''s name is the JSON name, and a JSON null adds an unnamed group; a rename to null clears a name. Each added group''s created_at is a clock_timestamp() read as its row is inserted, so the groups of one batch keep the order they are listed in — the creation order an unnamed group''s fallback letter is read in — rather than tying on the transaction''s now() and falling to their random ids. An omitted role is a primary, which is also the column''s default. This function is DELIBERATELY ASSIGNMENT-ONLY with respect to session substitutions, and is annotated as such in the completeness check: it is the writer of the permanent relationship, not a gate on it. Ending an assignment also sweeps the substitution requests it orphans: for every date the removed gedu held a live request on whose session starts at or after the removal, the same fixpoint every other unseating runs — a session that started before the removal still belongs to the ended period, so nothing in the past is withdrawn. The sweeps run at the end of the batch, after the adds, so a gedu removed and re-added in one batch keeps the requests their new period covers. It remains ASSIGNMENT-ONLY as a GATE — it still gates on nothing and still writes no substitution row — but a writer that can unseat somebody has to leave the derivation consistent, or an admin could answer a request filed by a person who is no longer expected at the session. TRAINEE SEATS ride the same batch: p_trainees_removed and p_trainees_added, each element { groupId, geduId } (an added one may name a tempId), removed with the assignments and added after them, so the one-seat-per-product trigger, which refuses a gedu holding both a current assignment and a trainee seat on the product, judges the batch''s end state. An added trainee seat has no ON CONFLICT, so placing a gedu already seated on the product is refused. A PRODUCT SELLING SEATS BY SESSION (sells_seats_by_session) has exactly one group, created with it, and a batch that adds a group to one or deletes its group is refused with check_violation before anything is written: its sessions, not groups, divide its gamers, so the admin page shows a sessions board there rather than this panel. That is intentional, not a gap. Its one group is still renamed, staffed with gedus and trainees, and has seats regrouped out of and back into it through this function; the deferred constraint triggers on products and product_groups hold the one group at commit whoever writes.';
 
+
+-- ---------------------------------------------------------------------------
+-- 5. A product selling seats by session is born with its one group unnamed
+-- ---------------------------------------------------------------------------
+
+-- Its one group was written with the name "Group A", standing in for the name
+-- the groups panel used to give a product's first group. An unnamed group is
+-- now a state of its own, and a product's only group shows no group name, so
+-- the trigger writes the group unnamed and an admin may still name it.
+
+-- >>> create_session_product_group
+CREATE OR REPLACE FUNCTION public.create_session_product_group() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+BEGIN
+  -- Unnamed: the product's only group shows no group name, and an admin may
+  -- name it.
+  INSERT INTO public.product_groups (product_id)
+  VALUES (NEW.id);
+  RETURN NULL;
+END;
+$$;
+
+COMMENT ON FUNCTION public.create_session_product_group() IS 'The body of trg_products_create_session_group: writes the one group of a product that sells seats by session (sells_seats_by_session), in the transaction that inserts the product, unnamed — a product''s only group shows no group name — and an admin may name it. Such a product has exactly one group, created with it and never added to or taken away: its sessions, not groups, divide its gamers, and the group carries the gedu staffing, the voice room and the group page. Being a trigger, it holds for every writer of a product — create_product, a seed, a fixture — and create_product, which runs as the admin and holds no write on product_groups, needs no door of its own to it. SECURITY DEFINER for that reason.';
+
+COMMENT ON FUNCTION public.create_product(p_product_type public.product_type, p_billing_mode public.billing_mode, p_translations jsonb, p_topic public.product_topic, p_spoken_language_code public.spoken_language, p_delivery_mode public.delivery_mode, p_timezone text, p_registration_opens_at timestamp with time zone, p_for_gamers boolean, p_for_parents boolean, p_min_age integer, p_max_age integer, p_is_visible boolean, p_waitlist_enabled boolean, p_location_id uuid, p_start_date date, p_end_date date, p_seat_count integer, p_schedule_slots jsonb, p_prices jsonb, p_primary_gedu_fee_cents integer, p_assistant_gedu_fee_cents integer, p_municipality_fee_cents integer, p_material_url text, p_tag public.product_tag, p_region_lock_country text, p_required_consent_slugs text[], p_requires_gamer_creations boolean, p_invoice_customer_id uuid, p_holiday_calendar_ids uuid[], p_voice_room_mode public.voice_room_mode, p_external_voice_url text, p_soft_min_age integer, p_soft_max_age integer) IS 'Admin-gated product create: the parent row plus its translations, schedule slots, prices, the staff-only material link and the consent documents enrolling on it requires. It takes NO status: a product''s lifecycle is derived from its dates, so there is nothing for a creating caller to choose and nothing stored for a later reader to mistake for a fact. p_start_date is defaulted like every other optional argument, but the column behind it is NOT NULL — an omitting caller is refused by the column rather than creating a product with no day it begins. p_schedule_slots is defaulted for the same reason, because Postgres allows no required argument after a defaulted one, and NULL or an empty array is refused before anything is written: every product has at least one weekly slot, a rule the deferred constraint triggers on products and schedule_slots hold at commit whoever writes the rows. SECURITY INVOKER — the assert_admin() first statement runs as the caller, which is also why assert_admin itself is granted to authenticated. p_for_gamers/p_for_parents are non-defaulted on purpose: a defaulted audience is one an omitting caller could set without meaning to. p_tag IS defaulted, and for the opposite reason: null is a legal value for a tag, no CHECK backstops it, and codegen cannot express an explicit null for a non-defaulted argument at all — so omission is how "untagged" reaches the column, and the required-nullable wire schema is what stops an accidental omission upstream. p_region_lock_country is defaulted for exactly that reason too, and carries one more thing worth knowing: the lock it writes is enforced in the UI alone, because a family''s location is self-attested — see the column comment. p_required_consent_slugs is defaulted on the same argument and is NOT written inline: this function is SECURITY INVOKER and product_required_consents carries no write grant, so the row goes through set_product_required_consents, the join table''s single guarded writer. p_requires_gamer_creations is defaulted to FALSE rather than to null, because the column is NOT NULL and false is the resting state of that whole feature — so an omitting caller creates an unflagged product, which is what omission should mean, and an explicit null is refused loudly by the column rather than silently becoming false. p_invoice_customer_id is defaulted on the same argument as p_tag — null is legal, nothing backstops its absence, and codegen cannot express an explicit null — and names the FENNOA CUSTOMER a municipality club is invoiced to; it is per club and never derived from a location, and chk_products_invoice_customer_only_for_muni refuses one on any other product type. This function does NOT take a picture: a product''s picture is the catalogue_images entry its image_id points at, written by the route in a second statement, and the served image_path column is derived from that link by trg_products_apply_image_path. p_spoken_language_code is public.spoken_language, an enum rather than a text key into a reference table. p_holiday_calendar_ids names the holiday calendars a club follows and is NOT written inline either: it goes through set_product_holiday_calendars, product_holiday_calendars'' single guarded writer, which refuses a non-empty set on a product that is not a club. NULL, the default, follows none. p_voice_room_mode and p_external_voice_url say how an online product''s sessions are joined: a Sogverse voice room (the default), an outside link, or no room at all, in which case each translation may carry voice_join_instructions. The CHECKs on products refuse a link on any mode but external and anything but a Sogverse room on a product that is not online; the rule that crosses into the translations is this function''s own, enforced after they are written: mode none needs instructions in at least one translation, and instructions on any translation need mode none. p_voice_room_mode defaults to ''sogverse'' for the reason p_requires_gamer_creations defaults to false: the column is NOT NULL and that is its resting state. p_delivery_mode — online, in_person or hybrid — is non-defaulted on purpose, like the audience: there is no resting state to fall back on, so an admin always chooses it. A product that is not online needs a site location, and only an online one may leave the Sogverse room, both enforced by the CHECKs and validate_products_location rather than here. p_soft_min_age and p_soft_max_age are the soft limits beyond the age range, defaulted to NULL like the ages themselves, so omission is how a hard end reaches the column; the CHECKs on products keep each strictly outside its end of the range and refuse one without that end. They are a note to a parent and nothing more: no function refuses a seat on them, or on the range. A product that sells seats by session (sells_seats_by_session) is created with its one group, unnamed, by trg_products_create_session_group on the product''s insert, in this transaction: such a product has exactly one group, never added to or taken away, because its sessions divide its gamers.';

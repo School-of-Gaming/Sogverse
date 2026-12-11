@@ -40,13 +40,16 @@ export async function prefetchProductRails(
   try {
     const supabase = await createClient();
     const listing = await new ProductsService(supabase).listVisibleByTypes(types);
-    const shown = new Set(
+    // Keyed by id, so a product two rails show is counted once.
+    const shown = new Map(
       selections.flatMap((selection) =>
-        selectRailProducts(listing, selection).map((product) => product.id),
+        selectRailProducts(listing, selection).map(
+          (product) => [product.id, product] as const,
+        ),
       ),
     );
     const counts = await new EnrollmentsService(supabase).getSeatCounts([
-      ...shown,
+      ...shown.values(),
     ]);
     return { listing, counts };
   } catch {

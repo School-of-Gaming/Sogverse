@@ -85,12 +85,14 @@ export type MaybeInertHrefObject = AppHrefObject | typeof INERT_HREF;
  * Picks the gedu session-details URL prefix from a product's type. All three
  * routes (`/gedu/clubs/[id]`, `/gedu/camps/[id]`, `/gedu/events/[id]`) render
  * the same page; the prefix matches the gedu's mental model of what they're
- * about to teach. Consumer + municipality clubs collapse into `/clubs/`.
+ * about to teach. Consumer + municipality clubs collapse into `/clubs/`, and
+ * so does a trial: a gedu runs it exactly as a club.
  */
 function geduProductSegment(productType: ProductType): "clubs" | "camps" | "events" {
   switch (productType) {
     case "consumer_club":
     case "municipality_club":
+    case "trial":
       return "clubs";
     case "camp":
       return "camps";
@@ -137,7 +139,7 @@ function geduAssignedProductPath(
  */
 function familyEnrollmentSegment(
   productType: ProductType,
-): "clubs" | "camps" | "events" {
+): "clubs" | "camps" | "events" | "trials" {
   switch (productType) {
     case "consumer_club":
     case "municipality_club":
@@ -146,6 +148,8 @@ function familyEnrollmentSegment(
       return "camps";
     case "event":
       return "events";
+    case "trial":
+      return "trials";
   }
 }
 
@@ -181,6 +185,8 @@ function familyEnrollmentHref(
         return { pathname: "/parent/camps/[id]", params } as const;
       case "events":
         return { pathname: "/parent/events/[id]", params } as const;
+      case "trials":
+        return { pathname: "/parent/trials/[id]", params } as const;
     }
   }
   switch (segment) {
@@ -190,6 +196,8 @@ function familyEnrollmentHref(
       return { pathname: "/gamer/camps/[id]", params } as const;
     case "events":
       return { pathname: "/gamer/events/[id]", params } as const;
+    case "trials":
+      return { pathname: "/gamer/trials/[id]", params } as const;
   }
 }
 
@@ -219,8 +227,8 @@ function publicProductHref(productId: string) {
  * reads there as a selection of one. The `category` query param name and values
  * mirror `shop-categories.ts` (the parser) — keep the two in sync.
  *
- * `municipality_club` is the one type the shop doesn't surface, so it falls back
- * to the bare `/shop`. A muni club opened from its `/schools/<slug>` listing
+ * `municipality_club` and `trial` are the types the shop has no category for,
+ * so they fall back to the bare `/shop`. A muni club opened from its `/schools/<slug>` listing
  * overrides the back link to return there (see the municipality branch in
  * `product-detail-page-body.tsx`); this fallback only applies to a muni club
  * reached by a bare `/shop/<id>` link with no municipality context.
@@ -234,6 +242,7 @@ function shopBrowseHref(productType: ProductType) {
     case "event":
       return { pathname: "/shop", query: { category: "events" } } as const;
     case "municipality_club":
+    case "trial":
       return { pathname: "/shop" } as const;
   }
 }
@@ -256,6 +265,8 @@ function adminProductHref(productType: ProductType, productId: string) {
       return { pathname: "/admin/camps/[id]", params } as const;
     case "events":
       return { pathname: "/admin/events/[id]", params } as const;
+    case "trials":
+      return { pathname: "/admin/trials/[id]", params } as const;
   }
 }
 
@@ -273,6 +284,8 @@ function adminProductEditHref(productType: ProductType, productId: string) {
       return { pathname: "/admin/camps/[id]/edit", params } as const;
     case "events":
       return { pathname: "/admin/events/[id]/edit", params } as const;
+    case "trials":
+      return { pathname: "/admin/trials/[id]/edit", params } as const;
   }
 }
 
@@ -290,6 +303,8 @@ function adminProductCloneHref(
       return { pathname: "/admin/camps/new", query } as const;
     case "events":
       return { pathname: "/admin/events/new", query } as const;
+    case "trials":
+      return { pathname: "/admin/trials/new", query } as const;
   }
 }
 
@@ -315,6 +330,11 @@ function adminProductGroupHref(
     case "events":
       return {
         pathname: "/admin/events/[id]/groups/[groupId]",
+        params,
+      } as const;
+    case "trials":
+      return {
+        pathname: "/admin/trials/[id]/groups/[groupId]",
         params,
       } as const;
   }
@@ -365,6 +385,7 @@ const ADMIN_PRODUCT_NEW_PATHNAMES = {
   "municipality-clubs": "/admin/municipality-clubs/new",
   camps: "/admin/camps/new",
   events: "/admin/events/new",
+  trials: "/admin/trials/new",
 } as const satisfies Record<AdminProductSlug, string>;
 
 /** Centralized route paths — import and reference instead of hardcoding string literals. */

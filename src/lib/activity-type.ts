@@ -16,11 +16,11 @@ import type { ProductType } from "@/types";
  */
 
 /**
- * The nouns, and there are three of them for four product types: the two club
+ * The nouns, and there are three of them for five product types: the two club
  * types (`consumer_club` and `municipality_club`) differ only in who pays.
  * Nobody standing in the room can tell them apart and nobody has a reason to —
  * splitting a dashboard by billing arrangement would be the product showing its
- * accounting to the people using it.
+ * accounting to the people using it. A trial is run as a club, so it is one.
  */
 export type ActivityType = "club" | "camp" | "event";
 
@@ -43,6 +43,7 @@ export function activityTypeOf(productType: ProductType): ActivityType {
   switch (productType) {
     case "consumer_club":
     case "municipality_club":
+    case "trial":
       return "club";
     case "camp":
       return "camp";

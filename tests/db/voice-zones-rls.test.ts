@@ -4,7 +4,7 @@ import type { Database } from "@/types/database.types";
 import { createAdminTestClient, createAuthenticatedClient } from "./helpers";
 import { TEST_IDS, TEST_CREDENTIALS } from "./constants";
 import { createTestProduct, deleteTestProducts, eraseEnrollments,
-  seatFixture } from "./product-helpers";
+  seatFixture, sessionRunningNow } from "./product-helpers";
 import { getStringRecord } from "../helpers/json";
 import { seedAssignment } from "./assignment-helpers";
 
@@ -13,8 +13,9 @@ import { seedAssignment } from "./assignment-helpers";
  *
  * The persisted half of the discrete-zone voice model. The security contract
  * (see src/components/voice/CLAUDE.md):
- *   - SELECT: any group *member* (active-participation gamer, assigned gedu,
- *     admin) can read zones + private-zone occupancy.
+ *   - SELECT: any group *member* (a gamer placed in the group during the
+ *     session window open now, assigned gedu, admin) can read zones +
+ *     private-zone occupancy.
  *   - WRITE:  only a *moderator* (assigned gedu, admin) can create/edit/delete
  *     zones or write/clear private-zone occupancy. A gamer can NEVER write —
  *     that is what makes "only a mod confines you to a private zone" real, and
@@ -22,7 +23,8 @@ import { seedAssignment } from "./assignment-helpers";
  *     mod placing a gamer, a mod recording their own entry) are "a moderator
  *     writes a row".
  *
- * Test layout (mirrors group-rls.test.ts):
+ * Test layout (mirrors group-rls.test.ts), both products with a session
+ * running while the file runs, so a window is open on each:
  *   - PRODUCT_X: GAMER participates (active) in group X1; GEDU assigned to X1.
  *   - PRODUCT_Y: group Y1, none of our users are members (control).
  */
@@ -58,8 +60,14 @@ describe("voice_zones + voice_private_zone_occupants RLS", () => {
     );
 
     await deleteTestProducts(admin, ALL_PRODUCTS);
+    const running = await sessionRunningNow();
     for (const id of ALL_PRODUCTS) {
-      await createTestProduct({ id, seatCount: 50 });
+      await createTestProduct({
+        id,
+        seatCount: 50,
+        startDate: running.startDate,
+        slots: [running.slot],
+      });
     }
 
     const x = await adminAuth.rpc("apply_group_changes", {

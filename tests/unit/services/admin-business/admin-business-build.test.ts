@@ -26,12 +26,14 @@ const PRODUCTS: BusinessProductRow[] = [
   { id: "free", product_type: "camp", billing_mode: "free", start_date: "2026-01-01", end_date: "2026-12-01", timezone: "Europe/Helsinki" },
 ];
 
-function seat(id: string, customer: string, product: string, start: string, ended: string | null = null, participant = `${customer}-kid`): BusinessSeatRow {
+/** A seat, written when it started unless it says otherwise — every seat but a trial's. */
+function seat(id: string, customer: string, product: string, start: string, ended: string | null = null, participant = `${customer}-kid`, created = start): BusinessSeatRow {
   return {
     id,
     customer_id: customer,
     participant_id: participant,
     product_id: product,
+    created_at: created,
     started_at: start,
     ended_at: ended,
   };
@@ -765,5 +767,87 @@ describe("a seat's span starts no earlier than its product", () => {
     );
     expect(overview.families.every((m) => m.firstSeats === 0)).toBe(true);
     expect(overview.engagement.slices.find((s) => s.slice === "neverEnrolled")?.families).toBe(1);
+  });
+});
+
+/**
+ * A trial is free: a gamer books one session, and the seat is that session's
+ * period, written at booking. It is in no money figure, and it counts in front
+ * of a gedu exactly as a club's seat does.
+ */
+describe("a trial", () => {
+  const products: BusinessProductRow[] = [
+    ...PRODUCTS,
+    { id: "trial", product_type: "trial", billing_mode: "free", start_date: "2026-01-01", end_date: null, timezone: "Europe/Helsinki" },
+  ];
+  // Booked on 1 October for the session of 20 October, 17:00–18:30 in Helsinki.
+  const BOOKED = "2026-10-01T10:00:00Z";
+  const SESSION_START = "2026-10-20T14:00:00Z";
+  const SESSION_END = "2026-10-20T15:30:00Z";
+  const trialSeat = seat("t1", "a", "trial", SESSION_START, SESSION_END, "kidA", BOOKED);
+
+  it("makes nobody a paying family and is never a stop when its session is over", () => {
+    const overview = buildBusinessOverview(
+      facts({
+        products,
+        families: [family("a"), family("b")],
+        seats: [
+          trialSeat,
+          // A session running now.
+          seat("t2", "b", "trial", "2026-11-03T09:30:00Z", "2026-11-03T11:00:00Z", "kidB", BOOKED),
+        ],
+      }),
+      NOW,
+    );
+    expect(overview.headline.payingFamilies.now).toBe(0);
+    expect(
+      overview.families.every((m) => m.payingFamilies === 0 && m.stoppedPaying === 0),
+    ).toBe(true);
+    // A gamer in a seat while the session runs, all the same.
+    expect(overview.headline.gamersInSeat.now).toBe(1);
+  });
+
+  it("throws on a payment naming a trial rather than file it as unattributed", () => {
+    expect(() =>
+      buildBusinessOverview(
+        facts({
+          products,
+          payments: [payment("a", 1000, "2026-10-05T10:00:00Z", "trial", "single_payment")],
+        }),
+        NOW,
+      ),
+    ).toThrow(/trial/);
+  });
+
+  it("counts the family committed when it booked, not when the session starts", () => {
+    const overview = buildBusinessOverview(
+      facts({ products, families: [family("a", "2026-09-28T10:00:00Z")], seats: [trialSeat] }),
+      NOW,
+    );
+    // Last month's cohort was created 24 Sep to 24 Oct; this one booked on day 3.
+    expect(overview.headline.firstWeekEngagement.endOfLastMonth).toEqual({ signups: 1, engaged: 1 });
+    const firstSeats = new Map(overview.families.map((m) => [m.month, m.firstSeats]));
+    expect(firstSeats.get("2026-10-01")).toBe(1);
+  });
+
+  it("puts its gamer in front of the gedus who ran its session, and of nobody before it", () => {
+    const at = (date: string) =>
+      buildBusinessOverview(
+        facts({
+          products,
+          seats: [trialSeat],
+          placements: [placed("t1", "gT", SESSION_START, SESSION_END)],
+          geduMonths: MONTHS.map((month) => ({
+            month,
+            sessions:
+              month === "2026-10-01"
+                ? [{ groupId: "gT", productId: "trial", date, geduIds: ["g1"] }]
+                : [],
+          })),
+        }),
+        NOW,
+      ).gedus.months.find((m) => m.month === "2026-10-01")?.ratio?.gamers;
+    expect(at("2026-10-13")).toBe(0);
+    expect(at("2026-10-20")).toBe(1);
   });
 });

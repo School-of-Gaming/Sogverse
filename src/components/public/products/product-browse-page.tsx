@@ -100,11 +100,7 @@ export function ProductBrowsePage({
   // Pre-fetch seat counts for every product in one query so each
   // card doesn't issue its own request. Cards read counts via the shared
   // map below — the counts query is the single source of truth.
-  const productIds = useMemo(
-    () => (products ?? []).map((p) => p.id),
-    [products],
-  );
-  const { data: counts } = useSeatCounts(productIds, {
+  const { data: counts } = useSeatCounts(products ?? [], {
     initialData: initialCounts,
   });
 

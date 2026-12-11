@@ -27,10 +27,13 @@ import type { AttendanceMarks, SessionFeedGamer } from "./types";
 export function AttendanceSummary({
   register,
   attendance,
+  label,
 }: {
   /** The session's register, one chip each. */
   register: readonly SessionFeedGamer[];
   attendance: AttendanceMarks;
+  /** The list's accessible name, when it is not the register's attendance. */
+  label?: string;
 }) {
   const t = useTranslations("gedu.sessionFeed");
 
@@ -41,7 +44,7 @@ export function AttendanceSummary({
     // removed summary line, and it is also what distinguishes this list from
     // the record editor's visible "Attendance" legend text in queries.
     <ul
-      aria-label={t("attendanceLegend")}
+      aria-label={label ?? t("attendanceLegend")}
       className="flex flex-wrap gap-1.5"
     >
       {register.map((gamer) => {

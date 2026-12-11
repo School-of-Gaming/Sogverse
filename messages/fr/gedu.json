@@ -146,6 +146,8 @@
     "staffNoteHint": "Visible uniquement par les Gedus et les admins. Jamais par les familles.",
     "staffNotePlaceholder": "Tout ce qu’un autre Gedu devrait savoir — et tout ce que vous devez consigner en privé : un incident, du harcèlement, une inquiétude au sujet d’un gamer.",
     "attendanceLegend": "Présences",
+    "bookedLegend": "Inscrits",
+    "notComingLegend": "Ne viendront pas",
     "attendanceRevertHint": "Choisissez de nouveau la même réponse pour effacer une marque. Vous pouvez enregistrer une partie de la liste et terminer plus tard.",
     "attendanceNobodyExpected": "Personne sur la liste n’avait rejoint le groupe au moment de cette séance ; il n’y a donc pas de présences à renseigner.",
     "reportTitle": "Compte rendu de séance — visible par les parents et les gamers",

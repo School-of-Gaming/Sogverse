@@ -2,7 +2,7 @@
 
 import { Link } from "@/i18n/navigation";
 import { Heading } from "@sog/ui";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import {
   Coins,
   Building2,
@@ -14,7 +14,9 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/cn";
+import { formatDate } from "@/lib/date-format";
 import { groupLabel } from "@/lib/group-label";
+import { useTimezone } from "@/providers";
 import {
   PRODUCT_ISSUE_KINDS,
   type ProductAttention,
@@ -74,6 +76,7 @@ export const ISSUE_PRESENTATION: Record<ProductIssueKind, IssuePresentation> = {
   "unassigned-gamers": { icon: UserRoundX, tone: "warning" },
   "group-without-gedu": { icon: UserX, tone: "warning" },
   "waitlist-open-seats": { icon: Users, tone: "warning" },
+  "dated-waitlist-open-seats": { icon: Users, tone: "warning" },
   // Deliberately the near-twin of the `UserX` two entries up: it is the same
   // fact about the same kind of thing — this group has no educator — and the
   // tone is what carries the difference between a group somebody is enrolled in
@@ -194,6 +197,8 @@ function useIssueText(issue: ProductIssue): string {
   const c = useTranslations("common");
   const formatFallback = (letter: string) =>
     c("groupFallbackName", { letter });
+  const locale = useLocale();
+  const timeZone = useTimezone();
 
   switch (issue.kind) {
     case "unassigned-gamers":
@@ -221,6 +226,29 @@ function useIssueText(issue: ProductIssue): string {
             waiting: issue.values.waiting,
             open: issue.values.open,
           });
+    case "dated-waitlist-open-seats": {
+      // The date has a time of day, so it is the reader's own clock.
+      const when = formatDate(issue.values.startsAt, locale, {
+        weekday: "short",
+        day: "numeric",
+        month: "short",
+        hour: "2-digit",
+        minute: "2-digit",
+        timeZone,
+      });
+      return issue.values.offers > 0
+        ? t("datedWaitlistOpenSeatsWithOffers", {
+            when,
+            waiting: issue.values.waiting,
+            open: issue.values.open,
+            offers: issue.values.offers,
+          })
+        : t("datedWaitlistOpenSeats", {
+            when,
+            waiting: issue.values.waiting,
+            open: issue.values.open,
+          });
+    }
     case "empty-group-without-gedu": {
       const group = groupLabel(issue.values.group, formatFallback);
       return group === null

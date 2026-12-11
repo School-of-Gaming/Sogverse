@@ -56,6 +56,14 @@
       "confirm": "Huch juHDaq yIjaH",
       "dismiss": "quS yIpol"
     },
+    "trialBooking": {
+      "title": "{child} waHghach Dalon’a’?",
+      "titleSelf": "waHghachlIj Dalon’a’?",
+      "body": "waHghach chIl {child}. ({product})",
+      "bodySelf": "waHghachlIj DachIl. ({product})",
+      "confirm": "waHghach yIlon",
+      "dismiss": "waHghach yIpol"
+    },
     "reason": {
       "label": "qatlh bImej?",
       "labelSelf": "qatlh bImej?",
@@ -79,6 +87,7 @@
       "detailPlaceholder": "mu’mey puS yIghItlh"
     },
     "tryAgainShortly": "wa’ tup yIloS ’ej yInIDqa’.",
+    "sessionStarted": "waHghach taghta’. DaH lonlaHbe’.",
     "error": "Qagh! yInIDqa’ pagh {supportEmail}-Daq maHvaD yIghItlh."
   },
   "billing": {

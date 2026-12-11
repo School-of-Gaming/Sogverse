@@ -56,6 +56,14 @@
       "confirm": "Continue to billing",
       "dismiss": "Keep the place"
     },
+    "trialBooking": {
+      "title": "Cancel {child}’s free session?",
+      "titleSelf": "Cancel your free session?",
+      "body": "{child} will no longer be booked in for {product}.",
+      "bodySelf": "You’ll no longer be booked in for {product}.",
+      "confirm": "Cancel the booking",
+      "dismiss": "Keep the booking"
+    },
     "reason": {
       "label": "Why are you leaving?",
       "labelSelf": "Why are you leaving?",
@@ -79,6 +87,7 @@
       "detailPlaceholder": "A few words, if you like"
     },
     "tryAgainShortly": "This place can’t be cancelled just yet. Please try again in a minute.",
+    "sessionStarted": "The free session has already started, so it can’t be cancelled now.",
     "error": "Something went wrong. Please try again, or write to us at {supportEmail}."
   },
   "billing": {

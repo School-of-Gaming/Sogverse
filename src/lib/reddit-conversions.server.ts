@@ -68,6 +68,11 @@ import { clickIdFromCookieHeader } from "@/lib/utm";
  * child was added from only when that is an advertised product, otherwise none,
  * as an account creation does. Nothing about the child goes with it.
  *
+ * **A trial booked** goes out as Reddit's custom event `StartTrial`, in place
+ * of the enrolment's `SIGN_UP`: Reddit has no trial event, and a trial is not
+ * the sign-up for the thing itself. The product goes with it as an enrolment's
+ * does, valued at nothing.
+ *
  * **Gated on the request's own consent cookie**, decided here from the cookie
  * the browser actually sent, so a report for someone who refused is impossible
  * rather than merely unlikely. **It never throws**: every failure is logged and
@@ -108,6 +113,12 @@ export type RedditConversion =
       eventId: string;
     }
   | {
+      event: "start_trial";
+      product: RedditProductDetails;
+      sourcePath: string;
+      eventId: string;
+    }
+  | {
       event: "purchase";
       product: PurchasedProductDetails["reddit"];
       sourcePath: string;
@@ -140,6 +151,11 @@ function eventTypeFor(
       };
     case "enrolment":
       return { tracking_type: REDDIT_CONVERSION_EVENTS.enrolment };
+    case "start_trial":
+      return {
+        tracking_type: "CUSTOM",
+        custom_event_name: REDDIT_CUSTOM_CONVERSION_EVENTS.startTrial,
+      };
     case "purchase":
       return { tracking_type: REDDIT_CONVERSION_EVENTS.purchase };
     case "page_view":
@@ -157,7 +173,8 @@ function eventTypeFor(
  * whatever the caller passed — the same rule, for the same reason, as Meta's
  * report. An account creation that did not start from a product page names
  * none, nor does a child added anywhere but an advertised product's sign-up
- * panel, nor a lead or a page view. A product view and a checkout start
+ * panel, nor a lead or a page view. A trial booked carries its price, nothing,
+ * as the seat it is. A product view and a checkout start
  * carry the price, as the browser's own pushes of them do, and a purchase
  * always carries the amount paid: its type cannot be built without one.
  */

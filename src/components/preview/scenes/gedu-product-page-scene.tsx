@@ -631,6 +631,7 @@ export function GeduProductPageScene({
       // The same frozen instant the fixture's sessions were laid out around.
       feedNow={now}
       feedMembers={fixture.feedMembers}
+      billingMode={fixture.billingMode}
       // Resolved from the fixture's stored rows by the very function the two
       // live shells call, so what the block draws — and in particular that a
       // gamer with no row is "not allowed" — is the product's own rule rather

@@ -146,6 +146,8 @@
     "staffNoteHint": "Bara Geduer och administratörer ser det här, aldrig familjerna.",
     "staffNotePlaceholder": "Allt en annan Gedu bör veta – och allt du behöver få nedskrivet privat: en incident, mobbning eller oro för en spelare.",
     "attendanceLegend": "Närvaro",
+    "bookedLegend": "Anmälda",
+    "notComingLegend": "Kommer inte",
     "attendanceRevertHint": "Välj samma svar igen för att ta bort en markering. Du kan spara en del av listan och fortsätta senare.",
     "attendanceNobodyExpected": "Ingen på listan hade gått med i gruppen när det här tillfället hölls, så det finns ingen närvaro att markera.",
     "reportTitle": "Rapport om tillfället – syns för föräldrar och spelare",

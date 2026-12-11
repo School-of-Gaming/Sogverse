@@ -4,13 +4,15 @@
     "consumer_club": "ghom’a’meyDaq yIchegh",
     "municipality_club": "veng ghom’a’meyDaq yIchegh",
     "camp": "raghmeyDaq yIchegh",
-    "event": "wanI’meyDaq yIchegh"
+    "event": "wanI’meyDaq yIchegh",
+    "trial": "SuyDaq yIchegh"
   },
   "typeLabel": {
     "consumer_club": "ghom’a’",
     "municipality_club": "veng ghom’a’",
     "camp": "ragh",
-    "event": "wanI’"
+    "event": "wanI’",
+    "trial": "waHghach"
   },
   "sections": {
     "overview": "yISov"
@@ -70,17 +72,29 @@
   },
   "signupPanel": {
     "checkoutAlreadyPaid": "DIlmeH Huch lo'lu'taH. tugh jIH SOG Daq 'oHbej!",
+    "trialRefusal": {
+      "sessionRequired": "waHghach yIwIv.",
+      "noSession": "jajvetlh waHghach tu’lu’be’. latlh yIwIv.",
+      "sessionEnded": "waHghach DaghItlhlaHbe’. latlh yIwIv.",
+      "beyondHorizon": "waHghach Hop law’. latlh yIwIv.",
+      "sessionCancelled": "waHghach qIllu’ta’. latlh yIwIv.",
+      "alreadyAttended": "waHghach wa’logh neH DaQaplaH. Qaptaghpu’.",
+      "alreadyBooked": "waHghach DaghItlhpu’.",
+      "previousSessionUnmarked": "waHghach Qav wISuqbe'pu'."
+    },
     "verb": {
       "consumer_club": "yImuv",
       "municipality_club": "yIqon",
       "camp": "yImuv",
-      "event": "yImuv"
+      "event": "yImuv",
+      "trial": "yIwaH"
     },
     "noun": {
       "consumer_club": "muvghach",
       "municipality_club": "qonghach",
       "camp": "muvghach",
-      "event": "muvghach"
+      "event": "muvghach",
+      "trial": "waHghach"
     },
     "ctaReadyWaiting": "ghuHta’, yIloS",
     "ctaActive": "DaH {verb}",
@@ -98,7 +112,8 @@
       "consumer_club": "muvpu’",
       "municipality_club": "qonpu’",
       "camp": "muvpu’",
-      "event": "muvpu’"
+      "event": "muvpu’",
+      "trial": "waHpu’"
     },
     "gamerAlreadyWaitlisted": "tetlhDaq",
     "gamerTooYoung": "Qupqu’",
@@ -115,7 +130,8 @@
       "municipality_club": "qIp ’ej tlhejHa’ vuvbe’ School of Gaming, ’ej qaSpa’ choHmeH puqwI’ DaH lop laH latlh qorDu’ tetlh teb ’oHbogh, jIyaj. <policy>Anti-Bullying and Discipline policy</policy> vIlaDpu’.",
       "municipality_club_self": "qIp ’ej tlhejHa’ vuvbe’ School of Gaming, ’ej qaSpa’ choHmeH quSwI’ DaH lop laH latlh qorDu’ tetlh teb ’oHbogh, jIyaj. <policy>Anti-Bullying and Discipline policy</policy> vIlaDpu’.",
       "camp": "qIp ’ej tlhejHa’ vuvbe’ School of Gaming, jIyaj. <policy>Anti-Bullying and Discipline policy</policy> vIlaDpu’.",
-      "event": "qIp ’ej tlhejHa’ vuvbe’ School of Gaming, jIyaj. <policy>Anti-Bullying and Discipline policy</policy> vIlaDpu’."
+      "event": "qIp ’ej tlhejHa’ vuvbe’ School of Gaming, jIyaj. <policy>Anti-Bullying and Discipline policy</policy> vIlaDpu’.",
+      "trial": "qIp ’ej tlhejHa’ vuvbe’ School of Gaming, jIyaj. <policy>Anti-Bullying and Discipline policy</policy> vIlaDpu’."
     },
     "consents": {
       "heading": "chaw’",
@@ -141,7 +157,8 @@
       "consumer_club": "’Iv muvbogh SoH?",
       "municipality_club": "’Iv qonbogh SoH?",
       "camp": "’Iv muvbogh SoH?",
-      "event": "’Iv muvbogh SoH?"
+      "event": "’Iv muvbogh SoH?",
+      "trial": "’Iv waHbogh SoH?"
     },
     "seatIsFor": "’Iv quSvam ghaj",
     "selected": "wIvlu’",

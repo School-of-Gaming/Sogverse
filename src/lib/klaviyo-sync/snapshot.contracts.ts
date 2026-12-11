@@ -53,7 +53,7 @@ const gamer = z.object({
   roblox: z.boolean(),
 });
 
-/** A seat the parent pays for that is live now. */
+/** A seat the parent pays for that holds its place now, started or still to start. */
 const seat = z.object({
   id: z.string(),
   enrollment_id: z.string(),
@@ -165,10 +165,11 @@ const bookingUtmFacts = {
  * switch and a move both go out as `moved` — the seat moved off the product,
  * and the seat started on the other product files its own enrolment at the
  * same moment. A demotion goes out as `demoted_to_waitlist`, beside the
- * `waitlisted` event its waitlist entry files.
+ * `waitlisted` event its waitlist entry files. A trial seat whose session ran
+ * its course files no cancellation, so `session_over` is never a reason.
  */
 const cancellationReason = z.union([
-  z.enum(enums.seat_end_cause).exclude(["club_switched", "moved"]),
+  z.enum(enums.seat_end_cause).exclude(["club_switched", "moved", "session_over"]),
   z.literal("moved"),
 ]);
 
@@ -194,6 +195,11 @@ export const klaviyoEventRow = z.discriminatedUnion("kind", [
        * the waitlist join; null when it did not ask, and on a demotion.
        */
       marketing_opt_in: z.boolean().nullable(),
+      /**
+       * On a place waiting for a trial's date, that session's start, an ISO
+       * instant; null on every other entry.
+       */
+      session_starts_at: z.string().nullable(),
     }),
   }),
   z.object({
@@ -206,6 +212,8 @@ export const klaviyoEventRow = z.discriminatedUnion("kind", [
       ...bookingUtmFacts,
       /** The answer to the product's School of Gaming mailing ask; null when it did not ask. */
       marketing_opt_in: z.boolean().nullable(),
+      /** On a trial, the booked session's start, an ISO instant; null on every other product. */
+      session_starts_at: z.string().nullable(),
     }),
   }),
   z.object({

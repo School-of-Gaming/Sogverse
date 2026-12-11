@@ -124,6 +124,7 @@ describe("ParticipantPickerSheet — reads wait for the first open", () => {
         onOpenChange={() => {}}
         audience="both"
         enrolledParticipantIds={new Set()}
+        trial={null}
         onAddParticipant={async () => {}}
       />,
       { wrapper: wrapper() },
@@ -137,6 +138,7 @@ describe("ParticipantPickerSheet — reads wait for the first open", () => {
         onOpenChange={() => {}}
         audience="parents"
         enrolledParticipantIds={new Set()}
+        trial={null}
         onAddParticipant={async () => {}}
       />,
     );
@@ -152,6 +154,7 @@ describe("ParticipantPickerSheet — reads wait for the first open", () => {
       onOpenChange: () => {},
       audience: "both" as const,
       enrolledParticipantIds: new Set<string>(),
+      trial: null,
       onAddParticipant: async () => {},
     };
 

@@ -71,6 +71,20 @@ export interface SessionFeedMembers {
   placements: readonly SessionFeedPlacement[];
 }
 
+/**
+ * Who a session that has not started names on its card, and as what. Which of
+ * the two a card gets follows the product's commitment, never its type.
+ *
+ * - `register` — a low-commitment product: everybody on the session's
+ *   register, because nobody is assumed to be coming.
+ * - `not_coming` — every other product: only those on the register who have
+ *   said they will not come, because everybody else is assumed to be.
+ */
+export interface ExpectedAtSession {
+  kind: "register" | "not_coming";
+  gamers: readonly SessionFeedGamer[];
+}
+
 interface SessionFeedEntryBase {
   /**
    * Stable key for the occurrence — not necessarily a stored row id, since gap

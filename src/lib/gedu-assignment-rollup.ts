@@ -72,14 +72,17 @@ import { INERT_HREF } from "@/lib/constants/routes";
  *
  * The per-occurrence expansion never needed either, so the RPC behind the live
  * dashboard does not return them yet: promotion adds the gedu's own group name
- * and that group's active participation count to its output. Until then a
+ * and the size of that group's next-session register to its output. Until then a
  * fixture supplies them, which is also why they are modelled as part of the
  * *input* rather than invented inside this module.
  */
 export interface GeduAssignmentRow extends MyAssignedProductSessionRow {
   /** The gedu's own group's name and fallback ordinal, for `groupLabel()`. */
   groupNaming: GroupNaming;
-  /** Active participations in the gedu's own group — not the product total. */
+  /**
+   * The register of the session the card's Join names, in the gedu's own group
+   * — not the product total.
+   */
   groupParticipantCount: number;
 }
 
@@ -115,7 +118,7 @@ export interface GeduAssignmentSummary {
   productName: string;
   productType: ProductType;
   groupNaming: GroupNaming;
-  /** Gamers in the gedu's own group. */
+  /** How many are on the register of the group's next session. */
   groupParticipantCount: number;
   /**
    * The product's last day as a bare `YYYY-MM-DD` calendar date, or `null` on an

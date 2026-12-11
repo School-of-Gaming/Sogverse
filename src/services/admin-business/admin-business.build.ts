@@ -66,7 +66,7 @@ export type BusinessProductRow = Pick<
 >;
 export type BusinessSeatRow = Pick<
   Seat,
-  "id" | "customer_id" | "participant_id" | "product_id" | "started_at" | "ended_at"
+  "id" | "customer_id" | "participant_id" | "product_id" | "created_at" | "started_at" | "ended_at"
 >;
 /** One period of a seat in one group. */
 export type BusinessPlacementRow = Pick<
@@ -307,8 +307,9 @@ export interface BusinessOverview {
  * When a seat was held: from the later of its start and its product's first
  * day, until it ended or its product's run did, whichever came first — both
  * days in the product's zone. `end` is null for a seat still open-ended.
- * `startedAt` is the seat's own start, kept apart for the figures that measure
- * when a family committed rather than when the seat was in use.
+ * `bookedAt` is when the family booked it (`bookedAtOf`), kept apart for the
+ * figures that measure when a family committed rather than when the seat was
+ * in use.
  */
 export interface SeatSpan {
   seatId: string;
@@ -316,9 +317,20 @@ export interface SeatSpan {
   participantId: string;
   productType: ProductType;
   billingMode: BillingMode;
-  startedAt: number;
+  bookedAt: number;
   start: number;
   end: number | null;
+}
+
+/**
+ * When a seat was booked: the earlier of when it was written and when it
+ * started. They are one instant for every seat but two. A trial's seat is
+ * written at booking and starts when its session does, weeks later perhaps; a
+ * seat carried over from before the platform was written on the day it was
+ * carried and starts on the day it began.
+ */
+function bookedAtOf(seat: BusinessSeatRow): number {
+  return Math.min(Date.parse(seat.created_at), Date.parse(seat.started_at));
 }
 
 /**
@@ -335,9 +347,8 @@ export function seatSpans(
     if (product === undefined) {
       throw new Error(`Seat ${seat.id} names product ${seat.product_id}, which was not read`);
     }
-    const startedAt = Date.parse(seat.started_at);
     const runStart = fromZonedTime(`${product.start_date}T00:00:00`, product.timezone).getTime();
-    const start = Math.max(startedAt, runStart);
+    const start = Math.max(Date.parse(seat.started_at), runStart);
     const ended = seat.ended_at === null ? null : Date.parse(seat.ended_at);
     const runEnd = endDateToCutoff(product.end_date, product.timezone);
     // The cutoff is the run's last millisecond; the span ends just after it.
@@ -352,7 +363,7 @@ export function seatSpans(
         participantId: seat.participant_id,
         productType: product.product_type,
         billingMode: product.billing_mode,
-        startedAt,
+        bookedAt: bookedAtOf(seat),
         start,
         end,
       },
@@ -563,6 +574,11 @@ function engagementOf(
 
 type RevenueBand = "subscription" | "campsAndEvents" | "unattributed";
 
+/**
+ * The band a payment for a product of this type falls in. A trial is free by
+ * the schema's CHECK, so no payment can name one, and one that did would be a
+ * broken invariant rather than money to file somewhere.
+ */
 function bandOf(productType: ProductType | undefined): RevenueBand {
   switch (productType) {
     case "consumer_club":
@@ -570,7 +586,10 @@ function bandOf(productType: ProductType | undefined): RevenueBand {
     case "camp":
     case "event":
       return "campsAndEvents";
-    default:
+    case "trial":
+      throw new Error("A payment names a trial, which is free by the schema");
+    case "municipality_club":
+    case undefined:
       return "unattributed";
   }
 }
@@ -838,30 +857,30 @@ export function buildBusinessOverview(facts: BusinessFacts, now: Date): Business
   const lastMonthEnd = helsinkiMonthStart(currentMonth).getTime() - 1;
 
   const spans = seatSpans(facts.seats, facts.products);
-  // A family's first seat is dated by the seat's start, not by when the product
-  // began: it measures when the family committed.
+  // A family's first seat is dated by when it was booked, not by when the
+  // product began: it measures when the family committed.
   const firstSeatByFamily = new Map<string, number>();
   for (const span of spans) {
     const first = firstSeatByFamily.get(span.customerId);
-    if (first === undefined || span.startedAt < first) {
-      firstSeatByFamily.set(span.customerId, span.startedAt);
+    if (first === undefined || span.bookedAt < first) {
+      firstSeatByFamily.set(span.customerId, span.bookedAt);
     }
   }
 
-  // A family's first seat or line joined, by when it began. Every seat counts,
-  // one with no span included: starting it was the commitment.
+  // A family's first seat or line joined, by when it was booked or joined.
+  // Every seat counts, one with no span included: booking it was the
+  // commitment.
   const firstCommitByFamily = new Map<string, number>();
   const commits = [
-    ...facts.seats.map((seat) => ({ customerId: seat.customer_id, at: seat.started_at })),
+    ...facts.seats.map((seat) => ({ customerId: seat.customer_id, at: bookedAtOf(seat) })),
     ...facts.waitlistPlaces.map((place) => ({
       customerId: place.customer_id,
-      at: place.waitlisted_at,
+      at: Date.parse(place.waitlisted_at),
     })),
   ];
-  for (const commit of commits) {
-    const at = Date.parse(commit.at);
-    const first = firstCommitByFamily.get(commit.customerId);
-    if (first === undefined || at < first) firstCommitByFamily.set(commit.customerId, at);
+  for (const { customerId, at } of commits) {
+    const first = firstCommitByFamily.get(customerId);
+    if (first === undefined || at < first) firstCommitByFamily.set(customerId, at);
   }
 
   const revenue = revenueOf(facts, months);

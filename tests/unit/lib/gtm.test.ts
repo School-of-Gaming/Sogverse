@@ -393,6 +393,21 @@ describe("what each push carries", () => {
       },
       { meta_event: "CompleteRegistration", reddit_event: "SignUp" },
     ],
+    [
+      "start_trial",
+      {
+        event: "start_trial",
+        event_id: EVENT_ID,
+        ecommerce: VIEW_ITEM.ecommerce,
+        advertised: true,
+        page_path: `/shop/${PRODUCT_ID}`,
+      },
+      {
+        meta_event: "StartTrial",
+        reddit_event: "Custom",
+        reddit_custom_event_name: "StartTrial",
+      },
+    ],
   ] as [string, GtmEvent, Record<string, string>][])(
     "names %s in each vendor's own word",
     (_label, event, names) => {
@@ -401,6 +416,38 @@ describe("what each push carries", () => {
       expect(events()[0]).toMatchObject(names);
     },
   );
+
+  // The container's published `CE - start_trial` trigger and its tags read
+  // exactly this: the event name, the product as GA4 and Meta take it, and
+  // whether it is advertised, with no outcome left over from an enrolment.
+  it("pushes a trial booked with its product, Meta's object and no outcome", () => {
+    gtm.pushAdEvent(session(), {
+      event: "start_trial",
+      event_id: EVENT_ID,
+      ecommerce: VIEW_ITEM.ecommerce,
+      advertised: true,
+      page_path: `/shop/${PRODUCT_ID}`,
+    });
+
+    expect(events()[0]).toEqual({
+      event: "start_trial",
+      event_id: EVENT_ID,
+      ecommerce: VIEW_ITEM.ecommerce,
+      advertised: true,
+      page_path: `/shop/${PRODUCT_ID}`,
+      meta_event: "StartTrial",
+      reddit_event: "Custom",
+      reddit_custom_event_name: "StartTrial",
+      meta: {
+        content_ids: [PRODUCT_ID],
+        content_type: "product",
+        content_name: "Roblox Studio Club",
+        content_category: "roblox_studio",
+        value: 49,
+        currency: "EUR",
+      },
+    });
+  });
 
   // The Stripe handoff: every platform's checkout start is the earlier click.
   it("gives begin_checkout no vendor name", () => {

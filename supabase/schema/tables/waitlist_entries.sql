@@ -12,6 +12,7 @@ CREATE TABLE public.waitlist_entries (
     seat_offer_sent_at timestamp with time zone,
     seat_offer_expiry_notified_at timestamp with time zone,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
+    session_date date,
     CONSTRAINT chk_waitlist_entries_offer_notice_needs_offer CHECK (((seat_offer_expiry_notified_at IS NULL) OR (seat_offer_sent_at IS NOT NULL)))
 );
 
@@ -20,7 +21,7 @@ CREATE TABLE public.waitlist_entries (
 -- Name: TABLE waitlist_entries; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON TABLE public.waitlist_entries IS 'A place in a product''s waitlist: a participant waiting for a seat, holding none. The line is ordered by waitlisted_at, then id. An entry is deleted when it leaves the line — the family leaves or declines an offer, an admin promotes or removes it, the family accepts an offer, or the waitlist is turned off — and its history goes with it. A demoted seat ends and files an entry in its place. One entry per (product, participant), and none while the participant holds a seat on the product that holds its place (validate_waitlist_entry_has_no_seat, with its twin on seats).';
+COMMENT ON TABLE public.waitlist_entries IS 'A place in a product''s waitlist: a participant waiting for a seat, holding none. On a product that sells seats by session a place waits for one date (session_date), and each date is its own line; on any other product the product is one line. A line is ordered by waitlisted_at, then id. An entry is deleted when it leaves the line — the family leaves or declines an offer, an admin promotes or removes it, the family accepts an offer, or the waitlist is turned off — and its history goes with it. A demoted seat ends and files an entry in its place. An entry whose date''s session has ended is dead: every reader of the line asks waitlist_entry_is_open, and the participant''s next join, booking or enrolment deletes it (drop_dead_waitlist_entry). One entry per (product, participant), and none while the participant holds a seat on the product that holds its place (validate_waitlist_entry_has_no_seat, with its twin on seats).';
 
 
 --
@@ -59,6 +60,13 @@ COMMENT ON COLUMN public.waitlist_entries.seat_offer_expiry_notified_at IS 'When
 
 
 --
+-- Name: COLUMN waitlist_entries.session_date; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.waitlist_entries.session_date IS 'The date this place in line waits for, on a product that sells seats by session (sells_seats_by_session): the product-local calendar date that keys a session everywhere else, as on the seat it would become. Set exactly on those products'' entries, on the plan when written, and never moved (validate_waitlist_entry_date). Each date is its own line, ordered by waitlisted_at then id. The entry is open while that date''s session has not ended (waitlist_entry_is_open), and dead after it. NULL on every other entry, which waits for any seat of the product.';
+
+
+--
 -- Name: waitlist_entries waitlist_entries_booking_id_key; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -93,7 +101,7 @@ CREATE INDEX idx_waitlist_entries_customer ON public.waitlist_entries USING btre
 -- Name: idx_waitlist_entries_line; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX idx_waitlist_entries_line ON public.waitlist_entries USING btree (product_id, waitlisted_at);
+CREATE INDEX idx_waitlist_entries_line ON public.waitlist_entries USING btree (product_id, session_date, waitlisted_at);
 
 
 --
@@ -118,17 +126,17 @@ CREATE TRIGGER trg_validate_waitlist_entry_has_no_seat BEFORE INSERT OR UPDATE O
 
 
 --
--- Name: waitlist_entries trg_waitlist_entries_refresh_counts_del; Type: TRIGGER; Schema: public; Owner: -
+-- Name: waitlist_entries trg_waitlist_entries_note_seat_change; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE TRIGGER trg_waitlist_entries_refresh_counts_del AFTER DELETE ON public.waitlist_entries FOR EACH ROW EXECUTE FUNCTION public.trg_refresh_product_seat_counts();
+CREATE TRIGGER trg_waitlist_entries_note_seat_change AFTER INSERT OR DELETE ON public.waitlist_entries FOR EACH ROW EXECUTE FUNCTION public.note_product_seat_change();
 
 
 --
--- Name: waitlist_entries trg_waitlist_entries_refresh_counts_ins; Type: TRIGGER; Schema: public; Owner: -
+-- Name: waitlist_entries trg_waitlist_entries_validate_date; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE TRIGGER trg_waitlist_entries_refresh_counts_ins AFTER INSERT ON public.waitlist_entries FOR EACH ROW EXECUTE FUNCTION public.trg_refresh_product_seat_counts();
+CREATE TRIGGER trg_waitlist_entries_validate_date BEFORE INSERT OR UPDATE OF session_date ON public.waitlist_entries FOR EACH ROW EXECUTE FUNCTION public.validate_waitlist_entry_date();
 
 
 --

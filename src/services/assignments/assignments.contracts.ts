@@ -50,6 +50,11 @@ const myAssignedProductRow = z.object({
   product: sessionProductDocument,
   group_id: z.string(),
   group_count: z.number(),
+  /**
+   * The register of the session the row's card names, in this row's group: the
+   * group's next session on a standing seat, the dated one on a substitution or
+   * an ended assignment. 0 when the row names no session.
+   */
   participant_count: z.number(),
   /**
    * Which kind of seat the row is: a current `assignment`, a live
@@ -132,6 +137,10 @@ export const geduAssignedProduct = z.object({
       fallback_ordinal: groupFallbackOrdinal,
       created_at: z.string(),
       is_my_group: z.boolean(),
+      /**
+       * The register of the group's next session — the one its Join names —
+       * so on a trial the bookings for that date; 0 with no session ahead.
+       */
       participant_count: z.number(),
       /**
        * The group's educators, each with the assignment role they hold —

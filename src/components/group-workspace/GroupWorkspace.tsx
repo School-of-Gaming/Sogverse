@@ -45,7 +45,7 @@ import {
   type ProductVoiceRoom,
 } from "@/lib/products/voice-room";
 import type { Withheld } from "@/lib/withheld";
-import type { DeliveryMode, GamerCreation } from "@/types";
+import type { BillingMode, DeliveryMode, GamerCreation } from "@/types";
 import { hasVoiceRoom } from "@/lib/products/delivery-mode";
 import {
   CopyAllEmailsButton,
@@ -268,6 +268,12 @@ interface GroupWorkspaceProps {
    * what each session's register is placed from.
    */
   feedMembers: SessionFeedMembers;
+  /**
+   * How the product is paid for, which decides who the feed's sessions ahead
+   * name. Required: a shell that forgot it would quietly hide a trial's
+   * bookings.
+   */
+  billingMode: BillingMode;
   /**
    * Who on the roster may be photographed, keyed by roster id — or `null` on a
    * product that does not ask the photo consent, where every session editor's
@@ -541,6 +547,7 @@ export function GroupWorkspace({
   entries,
   feedNow,
   feedMembers,
+  billingMode,
   photoConsents,
   sourceTimeZone,
   materialUrl,
@@ -996,6 +1003,7 @@ export function GroupWorkspace({
               entries={entries}
               now={feedNow}
               members={feedMembers}
+              billingMode={billingMode}
               creations={creationsObligation}
               // The final session's block is a route into the same dialog the
               // rail's buttons open — one authoring surface, reached from

@@ -300,7 +300,7 @@ describe("POST /api/enrollments/cancel", () => {
 
   // -- Refusals --
 
-  it.each(["not_found", "subscription_pending"] as const)(
+  it.each(["not_found", "subscription_pending", "session_started"] as const)(
     "answers %s as a 200 carrying its kind",
     async (kind) => {
       mockAuthenticatedCustomer();
@@ -315,6 +315,25 @@ describe("POST /api/enrollments/cancel", () => {
       expect(mockPortalCreate).not.toHaveBeenCalled();
     },
   );
+
+  it("cancels a trial booked for a session still to come and logs it", async () => {
+    mockAuthenticatedCustomer();
+    mockRpc.mockResolvedValue({
+      data: { kind: "booking_cancelled", product_id: "prod-1" },
+      error: null,
+    });
+    const spy = vi.spyOn(console, "info").mockImplementation(() => undefined);
+
+    const res = await POST(cancelRequest({ enrollmentId: ENROLLMENT_ID }));
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ kind: "booking_cancelled" });
+    expect(spy).toHaveBeenCalledWith(
+      expect.stringContaining("parent_cancel_trial_booking"),
+    );
+    expect(mockPortalCreate).not.toHaveBeenCalled();
+    spy.mockRestore();
+  });
 
   it("answers an enrollment with no live seat as not_active", async () => {
     mockAuthenticatedCustomer();

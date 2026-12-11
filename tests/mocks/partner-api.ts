@@ -276,8 +276,9 @@ const ENROLLMENT_EMBEDS = ["programme", "child", "activity"] as const;
  * each table's rows in the shape its select reads: a seat carries its group as
  * an open placement, and its Programme scope, its child and its activity under
  * the enrollment it reaches its product through (`scope`); a waitlist entry
- * carries them as they stand. Both tables filter as `filteringTable` does, so
- * a seat that is not `active` drops out on the read's `is_live` filter.
+ * carries them as they stand, open. Both tables filter as `filteringTable`
+ * does, so a seat that is not `active` drops out on the read's `is_live`
+ * filter.
  */
 export function placeTables(
   places: readonly PlaceFixture[],
@@ -296,6 +297,7 @@ export function placeTables(
       return {
         ...row,
         started_at: place.signed_up_at,
+        ended_at: null,
         // The database's answer, which the fixture's status states.
         is_live: place.status === "active",
         placements:
@@ -320,6 +322,8 @@ export function placeTables(
         ...row,
         created_at: place.signed_up_at,
         waitlisted_at: "2099-01-01T00:00:00.000Z",
+        // The database's answer: a waitlisted place still waits.
+        is_open: true,
       };
     });
   return {

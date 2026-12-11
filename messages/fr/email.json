@@ -58,27 +58,31 @@
       "consumer_club": "L’inscription de {participantName} à {productName} est confirmée",
       "municipality_club": "L’inscription de {participantName} à {productName} est confirmée",
       "camp": "L’inscription de {participantName} à {productName} est confirmée",
-      "event": "La participation de {participantName} à {productName} est confirmée"
+      "event": "La participation de {participantName} à {productName} est confirmée",
+      "trial": "La réservation de {participantName} pour {productName} est confirmée"
     },
     "heading": "C’est parti !",
     "subheading": {
       "consumer_club": "L’inscription de {participantName} à {productName} est confirmée.",
       "municipality_club": "L’inscription de {participantName} à {productName} est confirmée.",
       "camp": "L’inscription de {participantName} à {productName} est confirmée.",
-      "event": "L’inscription de {participantName} à {productName} est confirmée."
+      "event": "L’inscription de {participantName} à {productName} est confirmée.",
+      "trial": "La réservation de {participantName} pour {productName} est confirmée."
     },
     "self": {
       "subject": {
         "consumer_club": "Votre inscription à {productName} est confirmée",
         "municipality_club": "Votre inscription à {productName} est confirmée",
         "camp": "Votre inscription à {productName} est confirmée",
-        "event": "Votre participation à {productName} est confirmée"
+        "event": "Votre participation à {productName} est confirmée",
+        "trial": "Votre réservation pour {productName} est confirmée"
       },
       "subheading": {
         "consumer_club": "Votre inscription à {productName} est confirmée.",
         "municipality_club": "Votre inscription à {productName} est confirmée.",
         "camp": "Votre inscription à {productName} est confirmée.",
-        "event": "Votre inscription à {productName} est confirmée."
+        "event": "Votre inscription à {productName} est confirmée.",
+        "trial": "Votre réservation pour {productName} est confirmée."
       },
       "waitlist": {
         "subheading": "Vous êtes sur la liste d’attente pour {productName}. Nous vous préviendrons dès qu’une place se libère.",
@@ -86,7 +90,8 @@
           "consumer_club": "Vous conservez votre place dans la file pendant toute la période.",
           "municipality_club": "Vous conservez votre place dans la file pendant toute la période.",
           "camp": "Vous conservez votre place dans la file pendant toute la durée du stage.",
-          "event": "Vous conservez votre place dans la file jusqu’à l’événement."
+          "event": "Vous conservez votre place dans la file jusqu’à l’événement.",
+          "trial": "Vous conservez votre place dans la file jusqu’à la séance."
         }
       }
     },
@@ -124,7 +129,8 @@
         "consumer_club": "{participantName} conserve sa place dans la file pendant toute la période.",
         "municipality_club": "{participantName} conserve sa place dans la file pendant toute la période.",
         "camp": "{participantName} conserve sa place dans la file pendant toute la durée du stage.",
-        "event": "{participantName} conserve sa place dans la file jusqu’à l’événement."
+        "event": "{participantName} conserve sa place dans la file jusqu’à l’événement.",
+        "trial": "{participantName} conserve sa place dans la file jusqu’à la séance."
       },
       "next3": "Vous pouvez suivre votre place en liste d’attente à tout moment dans Mon SOG."
     },

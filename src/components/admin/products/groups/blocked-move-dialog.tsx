@@ -1,16 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { RefusedDropDialog } from "@/components/admin/products/board/refused-drop-dialog";
 import type { BlockedDropReason } from "./panel-rules";
 
 interface BlockedMoveDialogProps {
@@ -33,11 +24,11 @@ const COPY_KEY = {
 } as const satisfies Record<BlockedDropReason, string>;
 
 /**
- * Explains a drop the panel refused to perform. Acknowledge-only by design:
- * nothing was written and there is no "do it anyway" — every refusal is a money
- * problem (a seat given away for free, a subscription left billing for a seat
- * that is gone) that the admin has to settle outside the panel, so the dialog's
- * job is to name the problem and hand over the manual path.
+ * Explains a drop the groups panel refused to perform, in the board's refusal
+ * dialog. Every refusal here is a money problem (a seat given away for free, a
+ * subscription left billing for a seat that is gone) that the admin has to
+ * settle outside the panel, so the copy names the problem and hands over the
+ * manual path.
  */
 export function BlockedMoveDialog({
   reason,
@@ -47,27 +38,15 @@ export function BlockedMoveDialog({
   const t = useTranslations("admin.products.groupsPanel.blockedMove");
   const copy = COPY_KEY[reason];
 
+  // Only the description names the gamer: a title and a next step that
+  // inflect a name are the two places a translation would fight the
+  // placeholder, and neither needs it.
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent>
-        <DialogHeader>
-          {/* Only the description names the gamer: a title and a next step that
-              inflect a name are the two places a translation would fight the
-              placeholder, and neither needs it. */}
-          <DialogTitle>{t(`${copy}.title`)}</DialogTitle>
-          <DialogDescription>
-            {t(`${copy}.description`, { name: gamerName })}
-          </DialogDescription>
-        </DialogHeader>
-        {/* The way forward, not a second warning — so the alert's edge and its
-            glyph carry the warning tone and the sentence is read through. */}
-        <Alert variant="warning" className="mt-4">
-          <AlertDescription>{t(`${copy}.nextStep`)}</AlertDescription>
-        </Alert>
-        <DialogFooter>
-          <Button onClick={onClose}>{t("acknowledge")}</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <RefusedDropDialog
+      title={t(`${copy}.title`)}
+      description={t(`${copy}.description`, { name: gamerName })}
+      nextStep={t(`${copy}.nextStep`)}
+      onClose={onClose}
+    />
   );
 }
