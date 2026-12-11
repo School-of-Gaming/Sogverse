@@ -693,10 +693,13 @@ const FAMILY_SUBSCRIPTION_STATUS: Record<
  * nothing maps to. Callers decide what a miss costs them — see the two wrappers
  * below, which answer that differently on purpose.
  *
- * A subscription set to lapse at the period end is `canceling` to us: the
- * distinction Stripe draws with a boolean, we draw with a status, because it is
- * what the parent's "ending soon" badge and the access-until date key on. It has
- * to cover `trialing` as well as `active` — Stripe leaves a cancelling
+ * A subscription scheduled to end is `canceling` to us: Stripe records the
+ * scheduled end as an instant in `cancel_at`, and we draw it as a status,
+ * because it is what the parent's "ending soon" badge and the access-until date
+ * key on. `cancel_at` is the whole signal — a cancellation made in Stripe's
+ * customer portal sets it and leaves `cancel_at_period_end` false, so that
+ * boolean is never read. It has to cover `trialing` as well as `active` —
+ * Stripe leaves a cancelling
  * subscription at `trialing` for the rest of its trial, and with `trialing`
  * mapping to `active` a parent who cancels mid-trial would otherwise read as
  * plainly active, with no badge and no end date. `past_due` is deliberately not
@@ -707,7 +710,7 @@ function mapSubscriptionStatus(
   sub: Stripe.Subscription,
 ): FamilySubscriptionStatus | null {
   if (
-    sub.cancel_at_period_end &&
+    sub.cancel_at !== null &&
     (sub.status === "active" || sub.status === "trialing")
   ) {
     return "canceling";

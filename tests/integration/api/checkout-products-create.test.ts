@@ -1243,11 +1243,9 @@ describe("POST /api/checkout/products/create", () => {
         delivery_start: "2024-09-01",
       },
       description: `Test Club — ${GAMER_FIRST_NAME}`,
-      // Stated, because the pinned API version would otherwise create the
-      // subscription in flexible billing mode, and the club switch settles a
-      // period by classic's rules.
-      billing_mode: { type: "classic" },
     });
+    // The billing mode is the pinned API version's default, never stated.
+    expect(params.subscription_data).not.toHaveProperty("billing_mode");
     expect(params.subscription_data.metadata).not.toHaveProperty(
       "delivery_end",
     );

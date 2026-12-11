@@ -226,9 +226,10 @@ export interface MyEnrollmentRow {
    */
   paymentProblem: boolean;
   /**
-   * When the parent has cancelled this club's subscription (Stripe
-   * `cancel_at_period_end` → our `canceling` status), the instant their paid
-   * access ends (`current_period_end`). `null` for healthy/past_due subs and
+   * When the parent has cancelled this club's subscription (a Stripe
+   * `cancel_at` → our `canceling` status), the instant their paid access ends
+   * (`current_period_end`, which a cancellation from the portal sets
+   * `cancel_at` to). `null` for healthy/past_due subs and
    * non-subscription products. Drives two things: the card reads only the
    * planned sessions starting on or before this instant (both audiences),
    * and the parent dashboard shows an "access until {date}" badge. Sourced
