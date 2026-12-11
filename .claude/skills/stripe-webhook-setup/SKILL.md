@@ -21,13 +21,12 @@ The path is always `/api/webhooks/stripe/products`. The events are always:
 
 ```
 checkout.session.completed
-checkout.session.expired
 invoice.paid
 customer.subscription.updated
 customer.subscription.deleted
 ```
 
-**This list is closed — say no to the reflex to extend it.** One-off checkouts create invoices so that a refund can be issued as a credit note, but nothing in Sogverse reads an invoice or credit-note lifecycle, so no invoice-creation or `credit_note.*` event belongs on any of the endpoints below. The route answers an unhandled event 200, so a speculative subscription only produces noise — which is why `charge.refunded` was removed when the write-only refunds ledger was dropped. `invoice.paid` stays for subscriptions; its handler returns early on an invoice with no subscription, so a one-off invoice writes no second payment row.
+**This list is closed — say no to the reflex to extend it.** One-off checkouts create invoices so that a refund can be issued as a credit note, but nothing in Sogverse reads an invoice or credit-note lifecycle, so no invoice-creation or `credit_note.*` event belongs on any of the endpoints below. The route answers an unhandled event 200, so a speculative subscription only produces noise — which is why `charge.refunded` was removed when the write-only refunds ledger was dropped. `checkout.session.expired` is off the list for the same reason: an abandoned checkout holds no seat, so the route has nothing to reclaim and no case for it. `invoice.paid` stays for subscriptions; its handler returns early on an invoice with no subscription, so a one-off invoice writes no second payment row.
 
 ## Three traps in the commands below
 
@@ -48,7 +47,6 @@ stripe webhook_endpoints create \
   --description "products webhook (preview)" \
   -d "api_version=<STRIPE_API_VERSION>" \
   -d "enabled_events[]=checkout.session.completed" \
-  -d "enabled_events[]=checkout.session.expired" \
   -d "enabled_events[]=invoice.paid" \
   -d "enabled_events[]=customer.subscription.updated" \
   -d "enabled_events[]=customer.subscription.deleted"
@@ -84,7 +82,6 @@ stripe webhook_endpoints create --live --confirm \
   --description "products webhook (production)" \
   -d "api_version=<STRIPE_API_VERSION>" \
   -d "enabled_events[]=checkout.session.completed" \
-  -d "enabled_events[]=checkout.session.expired" \
   -d "enabled_events[]=invoice.paid" \
   -d "enabled_events[]=customer.subscription.updated" \
   -d "enabled_events[]=customer.subscription.deleted"

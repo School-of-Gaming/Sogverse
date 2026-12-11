@@ -14,7 +14,20 @@ pointer to what that release makes possible.
 - **Every item has the same shape:**
   - **What:** one line, what to do.
   - **Why:** one line, why it waits for a release.
-  - **Kind:** `check` (a read-only verification) or `follow-up` (a small branch to cut).
+  - **Kind:** `check` (a read-only verification), `follow-up` (a small branch to cut) or
+    `operation` (a hand change to a production system outside the repo, made at the
+    owner's instruction).
   - **Waits on:** a commit of the feature the item belongs to, which the release commands
     test for: a release makes the item possible when that commit is on `origin/dev` and
     not yet on `origin/main`.
+
+## Items
+
+- **What:** Re-pin production's Stripe products webhook to the app's `STRIPE_API_VERSION`,
+  by the `stripe-webhook-setup` skill: new endpoint, new signing secret in Vercel
+  production, redeploy, delete the old endpoint.
+- **Why:** The code in production before this release reads only the old event format, so
+  the endpoint cannot move first. The released code reads both, so the old endpoint works
+  for as long as it is left.
+- **Kind:** `operation`
+- **Waits on:** `e7942e46b`
