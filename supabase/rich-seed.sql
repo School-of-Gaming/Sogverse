@@ -4213,9 +4213,9 @@ COMMIT;
 -- made for their age; parent@example.com's children are left out, so that
 -- family's pages stay as section 8 describes them. And 16.5 and 16.6 then
 -- treat everything here as they treat the rest: the paid seats get their
--- money, every seat its group join, every group's period its backdate, and
--- every session that has been held its write-up. Only the sign-ups are moved
--- back here, since 16.1 ran before these existed.
+-- money, every group's gedu period its backdate, and every session that has
+-- been held its write-up. Only the seats are moved back here, since 16.5
+-- moves back only the seats its own rows name.
 --
 -- THESE PRODUCTS SHARE THEIR TITLES, which is the point of them, so none is
 -- ever looked up by title the way section 6's are: `shop_breadth` carries
@@ -4241,23 +4241,23 @@ CREATE TEMP TABLE shop_breadth (
   gedu text NOT NULL, group_name text NOT NULL
 );
 
--- The children who may take these seats: everyone holding a live seat on a
--- club, camp or event once 16.4 has booked, but parent@example.com's.
--- Read as the owner, once, with the parent who booked them.
+-- The children who may take these seats: everyone holding a seat on a club,
+-- camp or event once 16.4 has booked and ended, but parent@example.com's.
+-- Read as the owner, once, with the parent who booked their first.
 CREATE TEMP TABLE shop_pool AS
-SELECT DISTINCT ON (pa.participant_id)
-       pa.participant_id AS gamer_id, pa.customer_id AS parent_id,
+SELECT DISTINCT ON (st.participant_id)
+       st.participant_id AS gamer_id, st.customer_id AS parent_id,
        EXTRACT(YEAR FROM age(current_date, make_date(gp.birth_year, gp.birth_month, 1)))::integer AS age
-  FROM public.participations pa
-  JOIN public.products p ON p.id = pa.product_id
-  JOIN public.gamer_profiles gp ON gp.user_id = pa.participant_id
- WHERE pa.status = 'active'
-   AND p.product_type <> 'municipality_club'
+  FROM public.seats st
+  JOIN public.products p ON p.id = st.product_id
+  JOIN public.gamer_profiles gp ON gp.user_id = st.participant_id
+ WHERE public.is_held_seat(st.ended_at)
+   AND p.product_type IN ('consumer_club', 'camp', 'event')
    AND NOT EXISTS (SELECT 1 FROM public.parent_gamer pg
                      JOIN public.profiles par ON par.id = pg.parent_id
-                    WHERE pg.gamer_id = pa.participant_id
+                    WHERE pg.gamer_id = st.participant_id
                       AND par.email = 'parent@example.com')
- ORDER BY pa.participant_id, pa.signed_up_at;
+ ORDER BY st.participant_id, st.started_at;
 
 GRANT SELECT ON shop_copy, shop_pool TO service_role, authenticated;
 GRANT SELECT, INSERT ON shop_breadth TO service_role, authenticated;
@@ -4786,7 +4786,9 @@ BEGIN
              WHEN r.billing_mode = 'external_contract' THEN 'external'
              WHEN r.product_type = 'consumer_club' THEN 'subscription_monthly'
              ELSE 'single_payment' END,
-        'eur');
+        'eur',
+        (SELECT array_agg(document_slug) FROM public.product_required_consents
+          WHERE product_id = r.product_id));
       IF v_result->>'kind' = 'full' THEN
         RAISE EXCEPTION 'rich-seed: % is full before its % seats are taken', r.name, r.taken;
       END IF;
@@ -4799,8 +4801,8 @@ BEGIN
       END IF;
     END LOOP;
 
-    IF (SELECT count(*) FROM public.participations
-         WHERE product_id = r.product_id AND status = 'active') < r.taken THEN
+    IF (SELECT count(*) FROM public.seats
+         WHERE product_id = r.product_id AND public.is_held_seat(ended_at)) < r.taken THEN
       RAISE EXCEPTION 'rich-seed: too few children of % to % for the % seats taken on %',
         r.min_age, r.max_age, r.taken, r.name;
     END IF;
@@ -4839,9 +4841,9 @@ BEGIN
         JOIN public.products p ON p.id = sb.product_id
         JOIN shop_pool s ON s.age BETWEEN p.min_age AND p.max_age
        WHERE sb.waitlisted > 0
-         AND NOT EXISTS (SELECT 1 FROM public.participations pa
-                          WHERE pa.product_id = sb.product_id
-                            AND pa.participant_id = s.gamer_id)
+         AND NOT EXISTS (SELECT 1 FROM public.enrollments e
+                          WHERE e.product_id = sb.product_id
+                            AND e.participant_id = s.gamer_id)
     ) w
    WHERE w.ord <= w.waitlisted;
 
@@ -4852,66 +4854,74 @@ BEGIN
     PERFORM set_config('request.jwt.claims', v_admin_claims, true);
   END LOOP;
 
-  FOR r IN SELECT DISTINCT pa.product_id
-             FROM public.participations pa
-             JOIN shop_breadth sb ON sb.product_id = pa.product_id
-            WHERE pa.group_id IS NULL AND pa.status = 'active'
+  FOR r IN SELECT DISTINCT st.product_id
+             FROM public.seats st
+             JOIN shop_breadth sb ON sb.product_id = st.product_id
+            WHERE st.ended_at IS NULL
+              AND NOT EXISTS (SELECT 1 FROM public.seat_placements pl
+                               WHERE pl.seat_id = st.id AND pl.ended_at IS NULL)
   LOOP
     PERFORM public.apply_group_changes(
       r.product_id,
-      p_participation_moves => (
+      p_seat_moves => (
         SELECT jsonb_agg(jsonb_build_object(
-                 'participationId', pa.id,
+                 'seatId', st.id,
                  'toGroupId', (SELECT g.id FROM public.product_groups g
                                 WHERE g.product_id = r.product_id)))
-          FROM public.participations pa
-         WHERE pa.product_id = r.product_id AND pa.group_id IS NULL
-           AND pa.status = 'active'));
+          FROM public.seats st
+         WHERE st.product_id = r.product_id AND st.ended_at IS NULL
+           AND NOT EXISTS (SELECT 1 FROM public.seat_placements pl
+                            WHERE pl.seat_id = st.id AND pl.ended_at IS NULL)));
   END LOOP;
 END;
 $$;
 
 COMMIT;
 
--- The sign-ups moved back, as 16.1 moves the ones before them: each after
--- its product's registration opened and after its family's account did, and
--- before the product's first day, or within a club's first month, never
--- later than an hour ago. Done as the database owner, because no RPC writes
--- a timestamp it did not take itself.
+-- The seats moved back, as section 8 and 16.5 move the ones before them,
+-- through the same pg_temp.backdate_seat, which takes the enrollment and the
+-- placement along: each after its product's registration opened and after
+-- its family's account did, and before the product's first day, or within a
+-- club's first month, never later than an hour ago; each booking with its
+-- seat. Done as the database owner, because no RPC writes a timestamp it did
+-- not take itself, with the seats' and placements' triggers off around it.
 BEGIN;
+ALTER TABLE public.seats DISABLE TRIGGER USER;
+ALTER TABLE public.seat_placements DISABLE TRIGGER USER;
 DO $$
+DECLARE r record;
 BEGIN
-  UPDATE public.participations pa
-     SET signed_up_at = v.at, created_at = v.at
-    FROM (
-      SELECT pa2.id,
-             LEAST(now() - interval '1 hour',
-                   w.lo + (GREATEST(w.lo, w.hi) - w.lo)
-                          * ((abs(hashtext('booked' || pa2.id::text)) % 1000) / 1000.0)) AS at
-        FROM public.participations pa2
-        JOIN shop_breadth sb ON sb.product_id = pa2.product_id
-        JOIN public.products p ON p.id = pa2.product_id
-        JOIN public.profiles c ON c.id = pa2.customer_id
-        LEFT JOIN history_family f ON f.email = c.email
-        CROSS JOIN LATERAL (
-          SELECT GREATEST(p.registration_opens_at,
-                          now() - make_interval(days => f.created_days - 2)) AS lo,
-                 LEAST(now() - interval '1 hour',
-                       (p.start_date + CASE p.product_type WHEN 'consumer_club' THEN 30
-                                                           ELSE 0 END)::timestamp
-                         AT TIME ZONE p.timezone) AS hi
-        ) w
-       WHERE pa2.status = 'active'
-    ) v
-   WHERE v.id = pa.id;
+  FOR r IN
+    SELECT st.id, st.ended_at,
+           LEAST(now() - interval '1 hour',
+                 w.lo + (GREATEST(w.lo, w.hi) - w.lo)
+                        * ((abs(hashtext('booked' || st.id::text)) % 1000) / 1000.0)) AS at
+      FROM public.seats st
+      JOIN shop_breadth sb ON sb.product_id = st.product_id
+      JOIN public.products p ON p.id = st.product_id
+      JOIN public.profiles c ON c.id = st.customer_id
+      LEFT JOIN history_family f ON f.email = c.email
+      CROSS JOIN LATERAL (
+        SELECT GREATEST(p.registration_opens_at,
+                        now() - make_interval(days => f.created_days - 2)) AS lo,
+               LEAST(now() - interval '1 hour',
+                     (p.start_date + CASE p.product_type WHEN 'consumer_club' THEN 30
+                                                         ELSE 0 END)::timestamp
+                       AT TIME ZONE p.timezone) AS hi
+      ) w
+  LOOP
+    PERFORM pg_temp.backdate_seat(r.id, r.at, r.ended_at);
+  END LOOP;
 
   UPDATE public.bookings b
-     SET created_at = pa.signed_up_at
-    FROM public.participations pa
-    JOIN shop_breadth sb ON sb.product_id = pa.product_id
-   WHERE b.id = pa.booking_id AND pa.status = 'active';
+     SET created_at = st.started_at
+    FROM public.seats st
+    JOIN shop_breadth sb ON sb.product_id = st.product_id
+   WHERE b.id = st.booking_id;
 END;
 $$;
+ALTER TABLE public.seats ENABLE TRIGGER USER;
+ALTER TABLE public.seat_placements ENABLE TRIGGER USER;
 COMMIT;
 
 DO $$
