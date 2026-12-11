@@ -11,6 +11,11 @@ import type { ProductType } from "@/types";
 // glyph inked in its family at full value, a tile that is the lifted neutral
 // with an edge in that hue, and a label always beside the mark. Revert this
 // file and its call sites together if the ruling goes the other way.
+//
+// Trials take the grammar's trial row as it stands: the club's glow, told apart
+// by the ticket glyph. The grammar settles that shared family for admin
+// surfaces only, and names the first family-facing surface as the place it is
+// reopened, so the same ruling decides whether a trial keeps it here.
 
 /** A product type's glyph, inked in its family. Decorative: a label is always beside it. */
 export function ProductTypeGlyph({

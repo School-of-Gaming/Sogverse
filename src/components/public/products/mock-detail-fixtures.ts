@@ -100,7 +100,8 @@ export type PreviewScenario =
   | "free-event"
   | "event-parents-only"
   | "event-both-audiences"
-  | "event-over";
+  | "event-over"
+  | "trial-open";
 
 // Which signed-in shape the panel renders against. `signed-out` → the auth
 // overlay (sign in / create account); `no-gamers` → a `ready` customer whose
@@ -647,6 +648,18 @@ const SCENARIOS: Record<PreviewScenario, ScenarioConfig> = {
     auth: "signed-in-with-gamers",
     state: { kind: "closed_post" },
   },
+  "trial-open": {
+    // A trial: free by schema, weekly like a club, with its cap per session.
+    // The counts carry the roomiest session's seats, as the live counts do.
+    label: "Free session — capped, open",
+    productType: "trial",
+    billingMode: "free",
+    seatCount: 8,
+    waitlistEnabled: false,
+    priceCentsEur: null,
+    auth: "signed-in-with-gamers",
+    state: { kind: "open", seatCount: 8, seatsLeft: 5, waitlistEnabled: false },
+  },
 };
 
 // Render order for the UI Components grid. Explicit (rather than `Object.keys`)
@@ -677,6 +690,7 @@ const SCENARIO_ORDER: PreviewScenario[] = [
   "event-parents-only",
   "event-both-audiences",
   "event-over",
+  "trial-open",
 ];
 
 // Subsection heading per product type (the type context the short labels omit).
@@ -766,6 +780,7 @@ const SCENARIO_ART: Partial<Record<PreviewScenario, string>> = {
   "event-both-audiences": DEMO_ART.park,
   "event-parents-only": DEMO_ART.racetrack,
   "free-event": DEMO_ART.racetrack,
+  "trial-open": DEMO_ART.terrain,
 };
 
 /**
@@ -917,6 +932,12 @@ export const SHOP_SCENE_TAGGED_CATALOG: readonly ShopCatalogEntry[] = [
     nameOverride: "Friday Night Mario Kart",
     descriptionOverride:
       "Free and untagged: the age range has the top-right slot to itself, and the Free chip sits in the footer beneath it.",
+  },
+  {
+    slug: "trial-open",
+    nameOverride: "Minecraft Redstone Club: free session",
+    descriptionOverride:
+      "A trial, in the section that leads the shop: it leads with its weekly time like a club, says Free, and has no By day view.",
   },
 ];
 

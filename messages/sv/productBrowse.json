@@ -1,5 +1,6 @@
 {
   "sections": {
+    "trials": "Gratis provpass",
     "clubs": "Veckoklubbar",
     "camps": "Lovläger",
     "events": "Evenemang"
@@ -8,6 +9,7 @@
     "type": "Typ",
     "audience": "Målgrupp",
     "designedFor": "Utformad för",
+    "typeTrials": "Gratis provpass",
     "typeClubs": "Veckoklubbar",
     "typeCamps": "Lovläger",
     "typeEvents": "Evenemang",
@@ -51,6 +53,7 @@
     "missingPlain": "Inga {what} än",
     "gameKind": "{kind} i {games}",
     "kinds": {
+      "trials": "gratis provpass",
       "clubs": "klubbar",
       "camps": "läger",
       "events": "evenemang"
@@ -78,8 +81,7 @@
     "label": "Butikens delar",
     "clubs": "Samma grupp, samma tid, varje vecka",
     "camps": "Några dagar under skollovet",
-    "freeTitle": "Prova gratis",
-    "free": "Ett gratis tillfälle att prova på",
+    "trials": "Ett pass för att se om det passar er",
     "events": "Enstaka evenemang för gamers och föräldrar",
     "new": "Nytt"
   },

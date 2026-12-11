@@ -16,6 +16,7 @@ import {
   type BrowseFilterKey,
   type BrowseSurface,
 } from "./browse-surface";
+import { SHOP_CATEGORIES, type ShopCategory } from "./shop-categories";
 import { useBrowseFilters } from "./use-browse-filters";
 import { useShopCategories } from "./use-shop-categories";
 
@@ -97,7 +98,7 @@ export function useBrowseFilterRows(surface: BrowseSurface): BrowseFilterRow[] {
   // read can hide it and a later one put it back, moving every row below on
   // data's own schedule.
   const languageName = useLanguageNames();
-  // Product category (Clubs | Camps | Events) is the "Type" row. On the shop
+  // Product category (Trials | Clubs | Camps | Events) is the "Type" row. On the shop
   // it is drawn by the doors rather than as chips, and its lit chip appears in
   // the filter summary. Unlike the other filters it lives in its own URL param
   // (useShopCategories) and drives which sections render rather than which
@@ -134,29 +135,29 @@ export function useBrowseFilterRows(surface: BrowseSurface): BrowseFilterRow[] {
   // Type is an inclusive filter, not a choice: selecting nothing shows every
   // category, selecting chips narrows to them, and toggling the last one off
   // returns to everything.
+  // The chips are the categories in the shop's own order, the order its
+  // sections take.
+  const categoryText = (category: ShopCategory) => {
+    switch (category) {
+      case "trials":
+        return t("typeTrials");
+      case "clubs":
+        return t("typeClubs");
+      case "camps":
+        return t("typeCamps");
+      case "events":
+        return t("typeEvents");
+    }
+  };
   rows.push({
     id: "categories",
     label: t("type"),
-    chips: [
-      {
-        key: "clubs",
-        text: t("typeClubs"),
-        active: categories.includes("clubs"),
-        toggle: () => toggleCategory("clubs"),
-      },
-      {
-        key: "camps",
-        text: t("typeCamps"),
-        active: categories.includes("camps"),
-        toggle: () => toggleCategory("camps"),
-      },
-      {
-        key: "events",
-        text: t("typeEvents"),
-        active: categories.includes("events"),
-        toggle: () => toggleCategory("events"),
-      },
-    ],
+    chips: SHOP_CATEGORIES.map((category) => ({
+      key: category,
+      text: categoryText(category),
+      active: categories.includes(category),
+      toggle: () => toggleCategory(category),
+    })),
   });
 
   // Audience sits directly under Type because it is the same coarse cut:

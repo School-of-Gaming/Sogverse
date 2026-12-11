@@ -30,18 +30,19 @@ function clockMinutes(clock: string): number {
 }
 
 /**
- * The summary's weekly times. Only a club's schedule is weekly, so a camp's or
- * an event's reaching here is a caller handing over the wrong section.
+ * The summary's weekly times. Only a club's or a trial's schedule is weekly, so
+ * a camp's or an event's reaching here is a caller handing over the wrong
+ * section.
  */
 function weeklyGroups(schedule: ProductScheduleSummary) {
   if (schedule.kind !== "recurring") {
-    throw new Error(`Only a club meets weekly, not a ${schedule.kind} schedule`);
+    throw new Error(`Only a club or a trial meets weekly, not a ${schedule.kind} schedule`);
   }
   return schedule.groups;
 }
 
 /**
- * Where in the week a weekly club first meets: minutes since Monday 00:00 in
+ * Where in the week a weekly club or trial first meets: minutes since Monday 00:00 in
  * the viewer's zone, read off the schedule summary's viewer-space groups.
  */
 export function weeklyWhenKey(schedule: ProductScheduleSummary): number {

@@ -284,7 +284,7 @@ A seat opens mid-term and the queue behind it is months old. **Promoting the nex
 
 Two parallel entry points, **never cross-linked** — one canonical URL per product, produced by a single `productDetailPath`-style helper:
 
-- **`/shop`** — consumer browse (`/shop/[id]` detail). Covers consumer clubs, camps and events behind a required Clubs|Camps|Events type filter. **Muni clubs are excluded** — they need a location to be discovered by, which this surface doesn't collect.
+- **`/shop`** — consumer browse (`/shop/[id]` detail). Covers trials, consumer clubs, camps and events, one section and one Type filter chip each, trials first. A trial is its own category, never the Price filter's Free: a free club, camp or event is not a trial. **Muni clubs are excluded** — they need a location to be discovered by, which this surface doesn't collect.
 - **`/schools`** — municipality discovery, location-first (`/schools` → `/schools/[municipalityName]` → `/schools/[municipalityName]/[id]`). Lists only `municipality_club` rows that are listed + pending/running.
 
 **Rule: a discovery surface that doesn't collect a location can't surface muni clubs.** Every product has `registration_opens_at` (the "ticket drop"); the detail page is pre-open (countdown) / open / closed-or-waitlist.

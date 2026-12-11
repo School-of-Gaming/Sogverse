@@ -1,5 +1,6 @@
 {
   "sections": {
+    "trials": "waHghachmey",
     "clubs": "Hoch Hogh ghom’a’mey",
     "camps": "DuSaQ raghmey",
     "events": "wanI’mey"
@@ -8,6 +9,7 @@
     "type": "mIw",
     "audience": "ghotpu’",
     "designedFor": "’IvvaD",
+    "typeTrials": "waHghachmey",
     "typeClubs": "Hoch Hogh ghom’a’mey",
     "typeCamps": "DuSaQ raghmey",
     "typeEvents": "wanI’mey",
@@ -51,6 +53,7 @@
     "missingPlain": "{what} tu’lu’be’ ’ach",
     "gameKind": "{games} {kind}",
     "kinds": {
+      "trials": "waHghachmey",
       "clubs": "ghommey",
       "camps": "raQmey",
       "events": "wanI’mey"
@@ -78,8 +81,7 @@
     "label": "ngevwI’ ’ay’mey",
     "clubs": "rap ghom, rap poH, Hoch Hogh",
     "camps": "’op jajmey, DuSaQ yupma’Daq",
-    "freeTitle": "Huch Hutlh yInID",
-    "free": "Huch Hutlh qep, maH DaSovmeH",
+    "trials": "wa’ qep, DaH yIwaH",
     "events": "wa’logh wanI’mey, Qup puqpu’ vavpu’ je",
     "new": "chu’"
   },

@@ -1,5 +1,6 @@
 {
   "sections": {
+    "trials": "Maksuttomat kokeilukerrat",
     "clubs": "Viikkokerhot",
     "camps": "Lomaleirit",
     "events": "Tapahtumat"
@@ -8,6 +9,7 @@
     "type": "Tyyppi",
     "audience": "Kohderyhmä",
     "designedFor": "Kenelle",
+    "typeTrials": "Maksuttomat kokeilukerrat",
     "typeClubs": "Viikkokerhot",
     "typeCamps": "Lomaleirit",
     "typeEvents": "Tapahtumat",
@@ -51,6 +53,7 @@
     "missingPlain": "Ei vielä {what}",
     "gameKind": "{kind} pelissä {games}",
     "kinds": {
+      "trials": "maksuttomia kokeilukertoja",
       "clubs": "kerhoja",
       "camps": "leirejä",
       "events": "tapahtumia"
@@ -78,8 +81,7 @@
     "label": "Kaupan osiot",
     "clubs": "Sama porukka, sama aika, joka viikko",
     "camps": "Muutama päivä koulujen lomilla",
-    "freeTitle": "Kokeile maksutta",
-    "free": "Maksuton kokeilukerta",
+    "trials": "Yhdellä kerralla näette, sopiiko tämä teille",
     "events": "Kertatapahtumia lapsille ja vanhemmille",
     "new": "Uutta"
   },

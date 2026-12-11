@@ -15,6 +15,7 @@ import {
 } from "@/components/public/products/product-browse-page";
 import {
   CATEGORY_TYPE,
+  SHOP_CATEGORIES,
   visibleCategories,
   type ShopCategory,
 } from "@/components/public/products/shop-categories";
@@ -28,10 +29,8 @@ import { ROUTES } from "@/lib/constants/routes";
  * rather than restated, so a category that changes what it holds changes here
  * too.
  */
-const ALL_CATEGORIES: readonly ShopCategory[] = ["clubs", "camps", "events"];
-
 function categoryOf(productType: string): ShopCategory | undefined {
-  return ALL_CATEGORIES.find(
+  return SHOP_CATEGORIES.find(
     (category) => CATEGORY_TYPE[category] === productType,
   );
 }

@@ -1,5 +1,6 @@
 {
   "sections": {
+    "trials": "Séances d’essai gratuites",
     "clubs": "Clubs hebdomadaires",
     "camps": "Stages de vacances",
     "events": "Événements"
@@ -8,6 +9,7 @@
     "type": "Type",
     "audience": "Public",
     "designedFor": "Conçu pour",
+    "typeTrials": "Séances d’essai gratuites",
     "typeClubs": "Clubs hebdomadaires",
     "typeCamps": "Stages de vacances",
     "typeEvents": "Événements",
@@ -51,6 +53,7 @@
     "missingPlain": "Aucun {what} pour l’instant",
     "gameKind": "{kind} {games}",
     "kinds": {
+      "trials": "essai gratuit",
       "clubs": "club",
       "camps": "camp",
       "events": "événement"
@@ -78,8 +81,7 @@
     "label": "Les rayons de la boutique",
     "clubs": "Le même groupe, à la même heure, chaque semaine",
     "camps": "Quelques jours pendant les vacances scolaires",
-    "freeTitle": "Essayer gratuitement",
-    "free": "Une séance gratuite pour nous découvrir",
+    "trials": "Une séance pour voir si ça lui plaît",
     "events": "Des événements ponctuels pour les gamers et les parents",
     "new": "Nouveau"
   },

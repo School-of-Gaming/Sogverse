@@ -18,7 +18,7 @@ import {
 } from "@/lib/products/format-product-schedule";
 import { dateTimeInstant } from "@/lib/schedule-occurrence";
 import { useNow, useTimezone } from "@/providers";
-import type { ParticipationCounts } from "@/services/participations/participations.service";
+import type { SeatCounts } from "@/services/enrollments/enrollments.service";
 import type { ProductBrowseRow } from "@/types";
 import {
   BrowseFooterLeft,
@@ -42,7 +42,7 @@ import { ScheduleLine } from "./schedule-line";
 
 /** What every row needs from the list it sits in. */
 export interface BrowseRowContext {
-  countsByProduct: ReadonlyMap<string, ParticipationCounts>;
+  countsByProduct: ReadonlyMap<string, SeatCounts>;
   detailHrefFor: (id: string) => AppHref;
   municipalityScoped: boolean;
 }

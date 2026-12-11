@@ -12,10 +12,8 @@ import { useBrowseFilterRows, type BrowseFilterRow } from "./browse-filter-rows"
 import { BrowseProductRow, type BrowseRowContext } from "./browse-rows";
 import type { BrowseFilterState, BrowseSurface } from "./browse-surface";
 import { closeMatches } from "./browse-when";
-import type { ShopCategory } from "./shop-categories";
+import { SHOP_CATEGORIES, type ShopCategory } from "./shop-categories";
 import { useOfferedBrowseFilters } from "./use-browse-filters";
-
-const ALL_KINDS: readonly ShopCategory[] = ["clubs", "camps", "events"];
 
 /**
  * What a browse page shows where its lists would be, when it has nothing to
@@ -132,6 +130,8 @@ function useMissingSentence(
     new Intl.ListFormat(formattingLocale(locale), { type: "disjunction" }).format(items);
   const kindWord = (kind: ShopCategory) => {
     switch (kind) {
+      case "trials":
+        return t("kinds.trials");
       case "clubs":
         return t("kinds.clubs");
       case "camps":
@@ -148,7 +148,7 @@ function useMissingSentence(
       ? (["clubs"] as const)
       : filters.categories.length > 0
         ? filters.categories
-        : ALL_KINDS;
+        : SHOP_CATEGORIES;
   const kind = or(kinds.map(kindWord));
   const games =
     rows

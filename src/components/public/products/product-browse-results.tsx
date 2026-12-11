@@ -24,18 +24,23 @@ import { BrowseDayList, BrowseEventList, type BrowseRowContext } from "./browse-
 import { BrowseEmptyState } from "./browse-empty-state";
 import { datedWhenKey, orderByWhen, weeklyWhenKey } from "./browse-when";
 import { ProductTypeTile } from "./product-type-mark";
-import { CATEGORY_TYPE, type ShopCategory } from "./shop-categories";
+import {
+  CATEGORY_TYPE,
+  isWeeklyCategory,
+  type ShopCategory,
+} from "./shop-categories";
 import type { AppHrefObject } from "@/lib/constants/routes";
 
 /** One headed block of products. The shop passes one per visible category
- *  (Clubs → Camps → Events, in that fixed order); the municipality page passes
- *  a single unheaded one of clubs. */
+ *  (Trials → Clubs → Camps → Events, in that fixed order); the municipality
+ *  page passes a single unheaded one of clubs. */
 export interface ProductBrowseSection {
   /** Stable identity for the block — the shop uses the category name. */
   id: string;
   /** What the block holds, which decides how it is ordered and laid out:
-   *  weekly clubs by their day and time, as cards or By day; camps as cards and
-   *  events as dated rows, soonest first. */
+   *  weekly clubs by their day and time, as cards or By day; trials by their
+   *  day and time too, as cards; camps as cards and events as dated rows,
+   *  soonest first. */
   kind: ShopCategory;
   /** The block's h2. Omitted where the page's own h1 already names the scope
    *  (the municipality page), so the list stands alone with no redundant
@@ -65,8 +70,9 @@ export interface ProductBrowseInterlude {
 // **Every list is in order of when.** Product names repeat (one club runs in
 // several languages, for several ages, on several days), so the lists are
 // ordered by time and every card and row leads with it, and the repeats read
-// as different times to choose between. Weekly clubs go by weekday then start
-// time in the viewer's week, Monday first; camps and events soonest first.
+// as different times to choose between. Weekly clubs and trials go by weekday
+// then start time in the viewer's week, Monday first; camps and events soonest
+// first.
 //
 // Width budget: one centred column, capped at 72rem (`6xl`) from `lg` up, with
 // the finder bar across the top of the cards rather than a rail beside them.
@@ -160,12 +166,12 @@ export function ProductBrowseResults({
     [countsByProduct, productHref, searchParams, municipalityScoped],
   );
 
-  // A section's products in order of when. A club's place in the week is read
+  // A section's products in order of when. A weekly product's place in the week is read
   // off the shared schedule formatter's viewer-space summary, the same one its
   // card prints, so the order and the printed times cannot disagree.
   const ordered = useMemo(() => {
     const order = (kind: ShopCategory, products: readonly ProductBrowseRow[]) =>
-      kind === "clubs"
+      isWeeklyCategory(kind)
         ? orderByWhen(products, (product) =>
             weeklyWhenKey(formatProductSchedule({ product, locale, timeZone, now })),
           )
@@ -258,8 +264,8 @@ export function ProductBrowseResults({
 /**
  * One section: its heading, and its products laid out for what they are.
  * Weekly clubs carry the Cards | By day switch beside the heading (alone, at
- * the end of the line, where the section has no heading); camps are cards;
- * events are dated rows.
+ * the end of the line, where the section has no heading); trials and camps
+ * are cards; events are dated rows.
  */
 function BrowseSection({
   section,

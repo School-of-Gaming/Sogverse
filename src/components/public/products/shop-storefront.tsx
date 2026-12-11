@@ -1,13 +1,12 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { Cake, Check, Gift, Play, Shirt, type LucideIcon } from "lucide-react";
+import { Cake, Check, Gift, Shirt, type LucideIcon } from "lucide-react";
 import { Heading } from "@sog/ui";
 import { cn } from "@/lib/cn";
 import { ProductTypeTile, productTypeEdge } from "./product-type-mark";
 import { CATEGORY_TYPE, type ShopCategory } from "./shop-categories";
 import type { ProductType } from "@/types";
-import { useBrowseFilters } from "./use-browse-filters";
 import { useShopCategories } from "./use-shop-categories";
 
 // What stands above the shop's filters: the page's title with the few things
@@ -82,7 +81,6 @@ type Door = {
 function ShopDoors() {
   const t = useTranslations("productBrowse");
   const { categories, toggleCategory, showOnly } = useShopCategories();
-  const { price, togglePrice } = useBrowseFilters();
 
   // A category door shows just that category; the lit door closes again,
   // back to everything. The words are the Type filter's own, so a door and the
@@ -111,15 +109,7 @@ function ShopDoors() {
   const doors: Door[] = [
     categoryDoor("clubs", t("filters.typeClubs"), t("doors.clubs")),
     categoryDoor("camps", t("filters.typeCamps"), t("doors.camps")),
-    {
-      // Try for free is the Price row's Free chip under a parent's words.
-      key: "free",
-      icon: Play,
-      title: t("doors.freeTitle"),
-      description: t("doors.free"),
-      active: price === "free",
-      onClick: () => togglePrice("free"),
-    },
+    categoryDoor("trials", t("filters.typeTrials"), t("doors.trials")),
     categoryDoor("events", t("filters.typeEvents"), t("doors.events")),
     {
       key: "parties",

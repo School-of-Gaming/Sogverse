@@ -263,7 +263,7 @@ on the server, once for all of them, before its HTML** — the live page and the
 alike, with no Suspense boundary — so the cards, or a section's absence, are in the first
 byte and nothing below them moves; a failed read seeds nothing, and the cards then arrive
 with the client's own fetch. That listing seeds a cache entry of its own, keyed on its
-types, and never the shop's, whose key promises the shop's three types alone. Its
+types, and never the shop's, whose key promises the shop's types alone. Its
 structured data gains one shop-style `ItemList` per products section, naming the cards it
 draws whose page is promoted — never a municipality club, whose `/schools` page is
 reachable and not promoted — and never repeats a product's own markup, which stays on the

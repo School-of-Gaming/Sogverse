@@ -1,5 +1,6 @@
 {
   "sections": {
+    "trials": "Free sessions",
     "clubs": "Weekly clubs",
     "camps": "Holiday camps",
     "events": "Events"
@@ -8,6 +9,7 @@
     "type": "Type",
     "audience": "Audience",
     "designedFor": "Designed for",
+    "typeTrials": "Free sessions",
     "typeClubs": "Weekly clubs",
     "typeCamps": "Holiday camps",
     "typeEvents": "Events",
@@ -51,6 +53,7 @@
     "missingPlain": "No {what} yet",
     "gameKind": "{games} {kind}",
     "kinds": {
+      "trials": "free sessions",
       "clubs": "clubs",
       "camps": "camps",
       "events": "events"
@@ -78,8 +81,7 @@
     "label": "Shop sections",
     "clubs": "Same group, same time, every week",
     "camps": "A few days in the school holidays",
-    "freeTitle": "Try for free",
-    "free": "A free session to try us out",
+    "trials": "One session to see if it’s for them",
     "events": "One-off events for gamers and parents",
     "new": "New"
   },

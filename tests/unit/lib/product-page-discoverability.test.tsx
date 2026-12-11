@@ -207,7 +207,7 @@ describe("isListedInShop", () => {
     const url = requestedUrl(fetchMock.mock.calls[0][0]);
     expect(url.pathname).toBe("/rest/v1/products");
     expect(url.searchParams.get("product_type")).toBe(
-      "in.(consumer_club,camp,event)",
+      "in.(trial,consumer_club,camp,event)",
     );
     expect(url.searchParams.get("is_visible")).toBe("eq.true");
     expect(url.searchParams.get("id")).toBe(`eq.${ID}`);

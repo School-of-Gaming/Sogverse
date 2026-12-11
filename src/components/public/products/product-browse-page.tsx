@@ -25,7 +25,7 @@ interface ProductBrowsePageProps {
    *  from the URL selection by `<ShopBrowse>`, so an empty selection arrives
    *  here as every category rather than as nothing. */
   categories: readonly ShopCategory[];
-  /** Server-prefetched product list (all shop types) — see `shop/page.tsx`. */
+  /** Server-prefetched product list (every shop type) — see `shop/page.tsx`. */
   initialProducts: ProductBrowseRow[];
   /** Server-prefetched seat counts keyed on the prefetched products' ids. */
   initialCounts: SeatCounts[];
@@ -43,6 +43,8 @@ export function sectionHeading(
   category: ShopCategory,
 ): string {
   switch (category) {
+    case "trials":
+      return t("sections.trials");
     case "clubs":
       return t("sections.clubs");
     case "camps":
@@ -65,7 +67,7 @@ const PANELS_FOLLOW: ShopCategory = "clubs";
  * scene both render this, so the storefront cannot fork.
  *
  * The coming-soon panels follow the weekly clubs. With a door narrowing the
- * page to camps or events there are no clubs to follow, and they go after
+ * page to another category there are no clubs to follow, and they go after
  * whatever is shown.
  */
 export function ProductBrowseBody(
