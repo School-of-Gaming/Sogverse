@@ -113,17 +113,25 @@ SELECT id FROM public.seats
 Both halves matter. A seat paid for by another guardian but held by an erased gamer
 carries that gamer's first name on a record linked to the other guardian, so
 `customer_id` alone misses it; and a seat the erased parent paid for is theirs whoever
-held it. Then read which of them were sent:
+held it. Then read which of them were sent, together with every row the erased parent's
+records are linked under:
 
 ```sql
 SELECT seat_id, customer_id, sent_at FROM public.klaviyo_seat_records
- WHERE seat_id IN (<the seat ids>);
+ WHERE seat_id IN (<the seat ids>)
+    OR customer_id IN ('<erased parent uuids>');
 ```
+
+The `customer_id` half finds records whose seat is already gone, which `seats` no longer
+lists: a trial booking cancelled shortly before, whose Klaviyo delete had not run yet or
+failed. The sync deletes such a record only for a parent still there, and the erased
+parent's next sync deletes their profile instead, so nothing else will. Its `IN` names the
+erased parents only, never a surviving guardian.
 
 It has no foreign keys on purpose, so the delete in step 3 leaves these rows standing; and
 nothing in Klaviyo's documentation says deleting the parent's profile takes the records
-with it, so they are deleted by id. Note the seat ids: step 4 deletes the records by them,
-then the rows by them. Never delete a surviving parent's rows by `customer_id`: that would
+with it, so they are deleted by id. Note the seat ids this returns: step 4 deletes the
+records by them, then the rows by them. Never delete a surviving parent's rows by `customer_id`: that would
 drop the hash rows of their seats that still exist, and the sync would rewrite those
 records, which can start a flow again. The scan below HITs `klaviyo_seat_records.customer_id` for the erased parent; that
 hit is expected until step 4.

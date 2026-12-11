@@ -606,7 +606,9 @@ type SeatObjectProperty = keyof typeof SEAT_OBJECT.properties;
  * gets none; a trial is placed in its product's one group at booking, so it
  * has one from then. `placed` is true only of a seat holding its place, so an
  * ended seat gets none either: its page then shows only the history up to its
- * end, nothing a flow sends a parent to.
+ * end, nothing a flow sends a parent to. A trial's day ends by the clock with
+ * nobody writing, so its record keeps the page until the parent's next profile
+ * sync; a flow filters on `ended_at`, so nothing is sent on it wrongly.
  */
 function mySogUrl(record: KlaviyoSeatRecord): string | null {
   if (!record.placed) return null;

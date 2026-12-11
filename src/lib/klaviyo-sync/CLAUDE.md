@@ -257,7 +257,9 @@ property cannot do for a family holding several seats.
   end after Klaviyo has scheduled one.
 - **`my_sog_url` is null until the seat is placed, and again once it ends**: only a
   placed enrollment has a family page. A trial is placed in its product's one group at
-  booking, so its record carries the page from then.
+  booking, so its record carries the page from then. A trial's day ends by the clock
+  with nobody writing, so its record keeps `placed` and `my_sog_url` until the parent's
+  next profile sync; a flow filters on `ended_at`, so nothing is sent on them wrongly.
 - **Siblings each enter a flow**, one record each, so two children in one club make two
   reminder emails on the same day. Smart Sending must be off on a reminder email, or
   Klaviyo drops the second as a repeat.
@@ -286,6 +288,9 @@ property cannot do for a family holding several seats.
   reads the parent's rows, and a row whose seat the snapshot no longer names is deleted
   in Klaviyo — by `<object type id>:::<seat id>`, as one bulk delete job — and then the
   row. A failed delete fails the row and keeps the rows, so the retry deletes them.
+  Whether the seat is gone is asked of `seats` at the delete, not read off the snapshot,
+  which is as old as the batch: a sync running alongside may have stored the row of a
+  seat booked since, and only a deleted seat, which never returns, loses its record.
 - **Below Klaviyo's Advanced plan an account allows one object type of fifteen
   properties**, and `SV Seat` uses all fifteen: a new property means retiring one by
   agreement with marketing.

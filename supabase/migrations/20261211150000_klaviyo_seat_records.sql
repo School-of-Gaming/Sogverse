@@ -1159,7 +1159,23 @@ UPDATE public.klaviyo_event_outbox o
 -- These predate the seat_id a session event must carry, and their source is
 -- gone: the attendance mark was set back to unmarked (which deletes it), or
 -- the seat that put the participant on the register no longer exists. With
--- no seat to name there is nothing the contract can accept.
+-- no seat to name there is nothing the contract can accept. A deleted mark
+-- sends nothing by design; the notice puts what was dropped in the log.
+DO $$
+DECLARE
+  v_dropped text;
+BEGIN
+  SELECT string_agg(format('%s %s', e.kind, e.id), ', ' ORDER BY e.id)
+    INTO v_dropped
+    FROM public.klaviyo_event_outbox e
+   WHERE e.kind = 'session'::public.klaviyo_event_kind
+     AND NOT e.facts ? 'seat_id';
+  IF v_dropped IS NOT NULL THEN
+    RAISE NOTICE 'Deleting waiting Klaviyo session events with no seat to name: %', v_dropped;
+  END IF;
+END;
+$$;
+
 DELETE FROM public.klaviyo_event_outbox
  WHERE kind = 'session'::public.klaviyo_event_kind
    AND NOT facts ? 'seat_id';
@@ -1174,9 +1190,62 @@ UPDATE public.klaviyo_event_outbox o
  WHERE w.id = o.source_id
    AND o.kind IN ('waitlisted'::public.klaviyo_event_kind, 'seat_offered'::public.klaviyo_event_kind);
 
--- These predate the seat holder a waitlist event must carry, and their source
--- is gone: the entry left the line (promoted, accepted, declined, left or
--- removed), which deletes it, so who was in line cannot be read.
+-- An entry that left the line (promoted, accepted, declined, left or removed)
+-- is deleted, but a waitlist join's SV Waitlisted carries the booking's
+-- marketing yes, so its event is recovered rather than dropped: the person in
+-- line is the participant of the booking that is the join itself, which
+-- klaviyo_waitlist_entry_changed recognises as the parent's booking on the
+-- product settled at the entry's waitlisted_at. That instant is the
+-- waitlisted event's occurred_at; a seat_offered event borrows it from its
+-- entry's waitlisted event when that is still waiting too. Only a booking
+-- that is the one such match is taken: two would leave who was in line open.
+-- An entry a demotion filed has no booking settled at that instant, and
+-- carries no marketing answer either.
+UPDATE public.klaviyo_event_outbox o
+   SET facts = public.klaviyo_seat_holder_facts(b.participant_id, b.customer_id)
+               || jsonb_build_object('seat_id', NULL)
+               || o.facts
+  FROM public.bookings b
+ WHERE o.kind IN ('waitlisted'::public.klaviyo_event_kind, 'seat_offered'::public.klaviyo_event_kind)
+   AND NOT o.facts ? 'seat_holder'
+   AND b.id = (
+         SELECT (array_agg(b2.id))[1]
+           FROM public.bookings b2
+          WHERE b2.customer_id = o.customer_id
+            AND b2.product_id = o.product_id
+            AND b2.settled_at = CASE
+                                  WHEN o.kind = 'waitlisted'::public.klaviyo_event_kind
+                                  THEN o.occurred_at
+                                  ELSE (SELECT w.occurred_at
+                                          FROM public.klaviyo_event_outbox w
+                                         WHERE w.kind = 'waitlisted'::public.klaviyo_event_kind
+                                           AND w.source_id = o.source_id)
+                                END
+         HAVING count(*) = 1
+       );
+
+-- What is still underivable predates the seat holder a waitlist event must
+-- carry with nothing left to read it from, so the contract cannot accept it.
+-- The notice puts each in the log, and how many carried a marketing yes,
+-- since that consent is lost with them.
+DO $$
+DECLARE
+  v_dropped text;
+  v_opted_in integer;
+BEGIN
+  SELECT string_agg(format('%s %s', e.kind, e.id), ', ' ORDER BY e.kind, e.id),
+         count(*) FILTER (WHERE e.facts -> 'marketing_opt_in' = 'true'::jsonb)
+    INTO v_dropped, v_opted_in
+    FROM public.klaviyo_event_outbox e
+   WHERE e.kind IN ('waitlisted'::public.klaviyo_event_kind, 'seat_offered'::public.klaviyo_event_kind)
+     AND NOT e.facts ? 'seat_holder';
+  IF v_dropped IS NOT NULL THEN
+    RAISE NOTICE 'Deleting waiting Klaviyo waitlist events whose person in line cannot be read (% with marketing_opt_in true): %',
+      v_opted_in, v_dropped;
+  END IF;
+END;
+$$;
+
 DELETE FROM public.klaviyo_event_outbox
  WHERE kind IN ('waitlisted'::public.klaviyo_event_kind, 'seat_offered'::public.klaviyo_event_kind)
    AND NOT facts ? 'seat_holder';

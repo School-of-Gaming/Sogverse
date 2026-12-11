@@ -102,6 +102,8 @@ interface SeatRecordRow {
 }
 /** `klaviyo_seat_records`: which SV Seat records were sent, and the hash of what was. */
 const seatRecordRows = new Map<string, SeatRecordRow>();
+/** `seats`: the ids of the seats that exist now. */
+const seatIds = new Set<string>();
 
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
@@ -110,6 +112,16 @@ vi.mock("@/lib/supabase/admin", () => ({
       return rpcHandler(name, args);
     },
     from: (table: string) => {
+      if (table === "seats") {
+        return {
+          select: () => ({
+            in: async (column: string, ids: string[]) => {
+              if (column !== "id") throw new Error(`No fake for a seat read by ${column}`);
+              return { data: ids.filter((id) => seatIds.has(id)).map((id) => ({ id })), error: null };
+            },
+          }),
+        };
+      }
       if (table !== "klaviyo_seat_records") throw new Error(`No fake for ${table}`);
       return {
         select: () => ({
@@ -282,6 +294,7 @@ beforeEach(() => {
   bindings.clear();
   carries.clear();
   seatRecordRows.clear();
+  seatIds.clear();
   created = 0;
   vi.clearAllMocks();
   klaviyo.isKlaviyoConfigured.mockReturnValue(true);
@@ -934,8 +947,13 @@ describe("drainKlaviyoSync: SV Seat records", () => {
     placed: false,
   };
 
-  /** A profile row for KEPT, whose snapshot holds these records. */
+  /**
+   * A profile row for KEPT, whose snapshot holds these records; the seats the
+   * snapshot names are the ones that exist.
+   */
   function syncs(records: KlaviyoSeatRecord[]) {
+    seatIds.clear();
+    for (const record of records) seatIds.add(record.id);
     outbox({
       profiles: [{ customer_id: KEPT, seq: 1 }],
       snapshots: [{ ...snapshot(KEPT), seat_records: records }],
@@ -1068,6 +1086,26 @@ describe("drainKlaviyoSync: SV Seat records", () => {
     syncs([held]);
     await drainKlaviyoSync();
     expect(klaviyo.deleteKlaviyoObjectRecords).not.toHaveBeenCalled();
+  });
+
+  it("keeps the record of a seat the snapshot does not name but that still exists", async () => {
+    holds("kl-kept", { email: emailOf(KEPT), externalId: KEPT }, KEPT);
+    // A seat booked after this sync's snapshot was read, whose row a sync
+    // running alongside has already stored.
+    seatRecordRows.set("seat-booked-since", {
+      seat_id: "seat-booked-since",
+      customer_id: KEPT,
+      document_hash: "hash",
+      sent_at: "2026-10-01T09:00:00.000Z",
+    });
+    syncs([held]);
+    seatIds.add("seat-booked-since");
+
+    const result = await drainKlaviyoSync();
+
+    expect(result).toMatchObject({ profilesSynced: 1, failed: 0 });
+    expect(klaviyo.deleteKlaviyoObjectRecords).not.toHaveBeenCalled();
+    expect([...seatRecordRows.keys()].sort()).toEqual(["seat-booked-since", "seat-held"]);
   });
 
   it("fails the row on a failed delete, keeping the rows, and the retry deletes the record", async () => {

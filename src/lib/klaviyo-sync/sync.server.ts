@@ -357,8 +357,11 @@ interface SeatObject {
  *
  * A seat is deleted only before its session — a trial booking cancelled,
  * moved to another date or demoted into a date's line — or by erasure, so a
- * stored row of this parent's that the snapshot no longer names is a record
- * Klaviyo should not keep: it is deleted there first, then the row. A parent
+ * stored row of this parent's whose seat no longer exists is a record Klaviyo
+ * should not keep: it is deleted there first, then the row. A row the
+ * snapshot does not name is only a candidate, checked against `seats` at the
+ * delete, since a sync running alongside may have stored it for a seat booked
+ * after this snapshot was read. A parent
  * who is gone never reaches here, so the rows an erasure works from stay.
  * A failed call fails the row; what was done before it is stored, and the
  * retry does only the rest.
@@ -395,13 +398,31 @@ async function writeSeatRecords(
   }
 
   const held = new Set(snapshot.seat_records.map((record) => record.id));
-  const gone = [...sent.keys()].filter((seatId) => !held.has(seatId));
-  for (let at = 0; at < gone.length; at += KLAVIYO_OBJECT_RECORD_DELETE_LIMIT) {
-    const batch = gone.slice(at, at + KLAVIYO_OBJECT_RECORD_DELETE_LIMIT);
+  const unnamed = [...sent.keys()].filter((seatId) => !held.has(seatId));
+  for (let at = 0; at < unnamed.length; at += KLAVIYO_OBJECT_RECORD_DELETE_LIMIT) {
+    const batch = await stillGone(
+      supabase,
+      unnamed.slice(at, at + KLAVIYO_OBJECT_RECORD_DELETE_LIMIT),
+    );
+    if (batch.length === 0) continue;
     await deleteKlaviyoObjectRecords(seatObject.objectTypeId, batch);
     const removed = await supabase.from("klaviyo_seat_records").delete().in("seat_id", batch);
     if (removed.error) throw removed.error;
   }
+}
+
+/**
+ * The seats of these ids that no longer exist, asked of the database now. A
+ * snapshot is read at the batch's start, so a sync running alongside —
+ * another drain taking the row once this one's lease lapsed — can have stored
+ * the row of a seat booked since, which this snapshot does not name. A deleted
+ * seat never comes back, so one absent from `seats` now is gone for good.
+ */
+async function stillGone(supabase: AdminClient, seatIds: string[]): Promise<string[]> {
+  const read = await supabase.from("seats").select("id").in("id", seatIds);
+  if (read.error) throw read.error;
+  const existing = new Set(read.data.map((seat) => seat.id));
+  return seatIds.filter((seatId) => !existing.has(seatId));
 }
 
 /**

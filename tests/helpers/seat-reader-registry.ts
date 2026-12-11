@@ -162,6 +162,9 @@ export const TS_SEAT_READERS: Record<string, readonly TsSeatRead[]> = {
     { in: "handleSubscriptionUpdated", kind: "writer", why: "updates the row just read" },
     { in: "handleSubscriptionDeleted", kind: "by-id", why: "by Stripe id; ending an already ended seat is a noop" },
   ],
+  "src/lib/klaviyo-sync/sync.server.ts": [
+    { in: "stillGone", kind: "by-id", why: "whether each seat of a stored SV Seat record still exists, by its id, whatever its period: only a deleted seat's record is deleted, and an ended seat keeps its record" },
+  ],
   "src/lib/minecraft/join-check.server.ts": [
     { in: "loadJoinCheck", kind: "now", why: "the gamers' seats that hold their place (is_held), each with whether it is live (is_live), which the join check admits on" },
     { in: "loadJoinCheck", kind: "by-id", why: "each seat's own enrollment, for its product" },
