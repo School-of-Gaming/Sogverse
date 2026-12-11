@@ -752,7 +752,7 @@ describe("POST /api/admin/products/[id]/update", () => {
   it("keeps the code and the dates of an edit that would strand trial bookings", async () => {
     mockAuthenticatedAdmin();
     const message =
-      "This change would take away booked trial dates: 2026-12-14, 2026-12-21; cancel those bookings first";
+      "This change would take away booked trial dates: upcoming [2026-12-14, 2026-12-21], already run [2026-12-11]; cancel the upcoming bookings first, and make the change after the day of those already run";
     mockUserRpc.mockResolvedValue({
       data: null,
       error: { code: TRIAL_BOOKINGS_OFF_PLAN_SQLSTATE, message },
@@ -765,7 +765,7 @@ describe("POST /api/admin/products/[id]/update", () => {
     // What the form reads off the error the service rebuilds from the body.
     expect(
       trialBookingsOffPlanDates(await readApiError(response, "failed")),
-    ).toEqual(["2026-12-14", "2026-12-21"]);
+    ).toEqual({ upcoming: ["2026-12-14", "2026-12-21"], alreadyRun: ["2026-12-11"] });
     expect(mockUserUpdate).not.toHaveBeenCalled();
     spy.mockRestore();
   });

@@ -62,6 +62,10 @@ vi.mock("@/services/roblox/roblox.queries", () => ({
 }));
 
 const promote = vi.hoisted(() => vi.fn());
+const demote = vi.hoisted(() => vi.fn());
+const moveEntry = vi.hoisted(() => vi.fn());
+const removeSeat = vi.hoisted(() => vi.fn());
+const removeEntry = vi.hoisted(() => vi.fn());
 const data = vi.hoisted(() => ({
   groups: undefined as ProductGroupsSnapshot | undefined,
   board: undefined as ProductSessionsBoard | undefined,
@@ -83,8 +87,14 @@ vi.mock("@/services/groups/groups.queries", () => {
     }),
     useMoveDatedSeat: stub,
     usePromoteFromWaitlist: () => ({ mutate: vi.fn(), mutateAsync: promote, isPending: false }),
-    useAdminRemoveSeat: stub,
-    useAdminRemoveWaitlistEntry: stub,
+    useDemoteDatedSeat: () => ({ mutate: vi.fn(), mutateAsync: demote, isPending: false }),
+    useMoveWaitlistEntry: () => ({ mutate: vi.fn(), mutateAsync: moveEntry, isPending: false }),
+    useAdminRemoveSeat: () => ({ mutate: removeSeat, mutateAsync: vi.fn(), isPending: false }),
+    useAdminRemoveWaitlistEntry: () => ({
+      mutate: removeEntry,
+      mutateAsync: vi.fn(),
+      isPending: false,
+    }),
     useSendSeatOffer: stub,
     useAdminAddParticipantToProduct: stub,
     useAddGedu: stub,
@@ -181,8 +191,12 @@ function renderPanel() {
 beforeEach(() => {
   data.groups = GROUPS;
   data.board = BOARD;
-  promote.mockReset();
+  for (const mutation of [promote, demote, moveEntry, removeSeat, removeEntry]) {
+    mutation.mockReset();
+  }
   promote.mockResolvedValue(undefined);
+  demote.mockResolvedValue(undefined);
+  moveEntry.mockResolvedValue(undefined);
   seen.view = null;
   seen.geduPicker = null;
   seen.participantPicker = null;
@@ -212,6 +226,35 @@ describe("the live sessions board", () => {
       waitlistEntryId: "entry-1",
       toGroupId: null,
     });
+  });
+
+  it("sends a booking to the date's line the drop names", async () => {
+    renderPanel();
+    await act(
+      () => seen.view?.actions.onDemoteSeat("seat-1", "2026-12-17") ?? Promise.resolve(),
+    );
+    expect(demote).toHaveBeenCalledWith({ seatId: "seat-1", sessionDate: "2026-12-17" });
+  });
+
+  it("moves a place in line to the date's line the drop names", async () => {
+    renderPanel();
+    await act(
+      () =>
+        seen.view?.actions.onMoveWaitlistEntry("entry-1", "2026-12-24") ??
+        Promise.resolve(),
+    );
+    expect(moveEntry).toHaveBeenCalledWith({
+      waitlistEntryId: "entry-1",
+      sessionDate: "2026-12-24",
+    });
+  });
+
+  it("removes a booking or a place in line through the menu's own removals", () => {
+    renderPanel();
+    act(() => seen.view?.actions.onRemoveSeat("seat-1"));
+    expect(removeSeat).toHaveBeenCalledWith({ seatId: "seat-1" });
+    act(() => seen.view?.actions.onRemoveWaitlistEntry("entry-1"));
+    expect(removeEntry).toHaveBeenCalledWith({ waitlistEntryId: "entry-1" });
   });
 
   it("staffs the group through the gedu picker, titled without a group name", () => {

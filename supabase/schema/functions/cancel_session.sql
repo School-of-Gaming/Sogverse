@@ -7,9 +7,11 @@ CREATE FUNCTION public.cancel_session(p_group_id uuid, p_session_date date, p_re
     SET search_path TO ''
     AS $$
 DECLARE
-  v_caller uuid := (SELECT auth.uid());
-  v_reason text := NULLIF(btrim(COALESCE(p_reason, '')), '');
-  v_row    public.session_cancellations;
+  v_caller      uuid := (SELECT auth.uid());
+  v_reason      text := NULLIF(btrim(COALESCE(p_reason, '')), '');
+  v_row         public.session_cancellations;
+  v_product_id  uuid;
+  v_already_run date[];
 BEGIN
   PERFORM public.assert_admin();
 
@@ -18,9 +20,15 @@ BEGIN
       USING ERRCODE = 'check_violation';
   END IF;
 
-  IF NOT EXISTS (SELECT 1 FROM public.product_groups g WHERE g.id = p_group_id) THEN
+  SELECT g.product_id INTO v_product_id
+    FROM public.product_groups g
+   WHERE g.id = p_group_id;
+  IF NOT FOUND THEN
     RAISE EXCEPTION 'Group not found' USING ERRCODE = 'P0002';
   END IF;
+
+  -- Read before the cancellation is written, while the session still runs.
+  v_already_run := public.trial_dates_already_run(ARRAY[v_product_id]);
 
   -- The date must be a session: one the schedule projects, or one holding a
   -- stored record — exactly the dates group_session_is_cancelled can answer
@@ -61,9 +69,7 @@ BEGIN
   RETURNING * INTO v_row;
 
   -- A trial session with bookings is not called off under them.
-  PERFORM public.refuse_trial_bookings_off_plan(ARRAY[(
-    SELECT g.product_id FROM public.product_groups g WHERE g.id = p_group_id
-  )]);
+  PERFORM public.refuse_trial_bookings_off_plan(ARRAY[v_product_id], v_already_run);
 
   RETURN public.session_cancellation_document(v_row, true)
          || jsonb_build_object('group_id', v_row.group_id);
@@ -75,7 +81,7 @@ $$;
 -- Name: FUNCTION cancel_session(p_group_id uuid, p_session_date date, p_reason text); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.cancel_session(p_group_id uuid, p_session_date date, p_reason text) IS 'An admin cancels one session — a (group, date) the current schedule projects or that holds a stored record, past or future, with no visible-horizon bound; those are exactly the dates on which group_session_is_cancelled can hold, so no cancellation is written inert. The optional reason is trimmed and nulled when blank. A date that already holds a record (report, note, photo or attendance) is cancelled all the same: the admin''s word wins, nothing is deleted, and the record stays frozen and hidden until a restore. Taken under the (group, date) advisory lock every session write also takes. Cancelling an already-cancelled session is an UPSERT: the reason is replaced and cancelled_by / cancelled_at move to the caller. Returns the cancellation document with every admin field, plus group_id. Admin-only, guard-first. On a product selling seats by session it refuses with P0037, naming the date, while bookings are held for it (refuse_trial_bookings_off_plan): the admin cancels them first.';
+COMMENT ON FUNCTION public.cancel_session(p_group_id uuid, p_session_date date, p_reason text) IS 'An admin cancels one session — a (group, date) the current schedule projects or that holds a stored record, past or future, with no visible-horizon bound; those are exactly the dates on which group_session_is_cancelled can hold, so no cancellation is written inert. The optional reason is trimmed and nulled when blank. A date that already holds a record (report, note, photo or attendance) is cancelled all the same: the admin''s word wins, nothing is deleted, and the record stays frozen and hidden until a restore. Taken under the (group, date) advisory lock every session write also takes. Cancelling an already-cancelled session is an UPSERT: the reason is replaced and cancelled_by / cancelled_at move to the caller. Returns the cancellation document with every admin field, plus group_id. Admin-only, guard-first. On a product selling seats by session it refuses with P0037, naming the date, while bookings are held for it (refuse_trial_bookings_off_plan): the admin cancels them first, or, when its session had already run as the call began (trial_dates_already_run), waits for the next day.';
 
 
 --

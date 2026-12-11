@@ -19,7 +19,11 @@ import {
   type ProductSessionsBoard,
   type SessionSeatCount,
 } from "./groups.contracts";
-import type { AdminEnrollParticipantBody } from "@/services/enrollments/enrollments.contracts";
+import type {
+  AdminEnrollParticipantBody,
+  SeatActionBody,
+  WaitlistEntryActionBody,
+} from "@/services/enrollments/enrollments.contracts";
 
 /**
  * `GroupChangeSet` — a set of group-structure changes applied atomically by
@@ -372,18 +376,54 @@ export class GroupsService {
   }
 
   /**
-   * Demotes a seat to the BACK of the waitlist: the seat and its placement end,
-   * and a waitlist entry is filed. Calls the seat's PATCH route, which runs
-   * demote_to_waitlist. On success the caller should invalidate
-   * groupsKeys.byProduct(productId).
+   * Moves a place in one date's line to the back of another date's, on a
+   * product that sells seats by session. Calls the waitlist entry's PATCH route
+   * with `move`, which runs admin_move_waitlist_entry. On success the caller
+   * should invalidate groupsKeys.byProduct(productId).
    */
-  async demoteToWaitlist(productId: string, seatId: string): Promise<void> {
+  async moveWaitlistEntry(
+    productId: string,
+    waitlistEntryId: string,
+    sessionDate: string,
+  ): Promise<void> {
+    const body: WaitlistEntryActionBody = { action: "move", sessionDate };
+    const response = await fetch(
+      `/api/admin/products/${productId}/waitlist/${waitlistEntryId}`,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      },
+    );
+    if (!response.ok) {
+      throw new Error(
+        await readErrorMessage(
+          response,
+          `Failed to move the place in line (${response.status})`,
+        ),
+      );
+    }
+  }
+
+  /**
+   * Demotes a seat to the BACK of the waitlist: the seat and its placement end,
+   * and a waitlist entry is filed. On a product that sells seats by session
+   * `sessionDate` names the date whose line the gamer joins; elsewhere it is
+   * omitted. Calls the seat's PATCH route, which runs demote_to_waitlist. On
+   * success the caller should invalidate groupsKeys.byProduct(productId).
+   */
+  async demoteToWaitlist(
+    productId: string,
+    seatId: string,
+    sessionDate?: string,
+  ): Promise<void> {
+    const body: SeatActionBody = { action: "demote", sessionDate };
     const response = await fetch(
       `/api/admin/products/${productId}/seats/${seatId}`,
       {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "demote" }),
+        body: JSON.stringify(body),
       },
     );
     if (!response.ok) {

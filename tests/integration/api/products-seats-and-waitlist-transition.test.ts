@@ -290,7 +290,7 @@ describe("PATCH /api/admin/products/[id]/waitlist/[waitlistEntryId] and …/seat
     expect(mockRpc).not.toHaveBeenCalled();
   });
 
-  it("returns 400 for an action outside the promote/invite pair", async () => {
+  it("returns 400 for an action outside promote, invite and move", async () => {
     mockAuthenticatedAdmin();
 
     const response = await PATCH_ENTRY(patchRequest({ action: "delete" }), { params });
@@ -417,19 +417,38 @@ describe("PATCH /api/admin/products/[id]/waitlist/[waitlistEntryId] and …/seat
     spy.mockRestore();
   });
 
-  it("refuses demoting a seat booked for one date", async () => {
+  it("says which of a date's gates refused a booking sent to its line", async () => {
+    // The raw refusal names ids, so it is translated, as a move's is.
     mockAuthenticatedAdmin();
     mockRpc.mockResolvedValue({
       data: null,
-      error: { code: "P0036", message: "seat is a trial's booked session" },
+      error: {
+        code: "23514",
+        message: `the session of trial ${PRODUCT_ID} on 2027-01-18 is cancelled`,
+      },
     });
 
-    const response = await PATCH_SEAT(patchRequest(demote), { params: seatParams });
+    const response = await PATCH_SEAT(
+      patchRequest({ ...demote, sessionDate: "2027-01-18" }),
+      { params: seatParams },
+    );
 
     expect(response.status).toBe(400);
-    expect((await response.json()).error).toBe(
-      "A trial's booked session is cancelled, not demoted — remove the gamer or move them to another date.",
+    expect(await response.json()).toEqual({
+      error: "That session is cancelled — choose another.",
+    });
+  });
+
+  it("returns 400 for a demote naming a date that is not a date", async () => {
+    mockAuthenticatedAdmin();
+
+    const response = await PATCH_SEAT(
+      patchRequest({ ...demote, sessionDate: "next week" }),
+      { params: seatParams },
     );
+
+    expect(response.status).toBe(400);
+    expect(mockRpc).not.toHaveBeenCalled();
   });
 
   // -- Happy paths --
@@ -489,7 +508,88 @@ describe("PATCH /api/admin/products/[id]/waitlist/[waitlistEntryId] and …/seat
     expect(response.status).toBe(200);
     expect(mockRpc).toHaveBeenCalledWith("demote_to_waitlist", {
       p_seat_id: PLACE_ID,
+      p_session_date: undefined,
     });
+  });
+
+  it("demotes a booking into the line of the date the drop names", async () => {
+    mockAuthenticatedAdmin();
+    mockRpc.mockResolvedValue({
+      data: {
+        kind: "demoted",
+        seat_id: PLACE_ID,
+        waitlist_entry_id: "88888888-8888-4888-8888-888888888888",
+        product_id: PRODUCT_ID,
+      },
+      error: null,
+    });
+
+    const response = await PATCH_SEAT(
+      patchRequest({ ...demote, sessionDate: "2027-01-18" }),
+      { params: seatParams },
+    );
+
+    expect(response.status).toBe(200);
+    expect(mockRpc).toHaveBeenCalledWith("demote_to_waitlist", {
+      p_seat_id: PLACE_ID,
+      p_session_date: "2027-01-18",
+    });
+  });
+
+  it("moves a place in line to the line of the date the drop names", async () => {
+    mockAuthenticatedAdmin();
+    mockRpc.mockResolvedValue({
+      data: {
+        kind: "moved",
+        product_id: PRODUCT_ID,
+        from_waitlist_entry_id: PLACE_ID,
+        from_session_date: "2027-01-11",
+        waitlist_entry_id: "88888888-8888-4888-8888-888888888888",
+        session_date: "2027-01-18",
+      },
+      error: null,
+    });
+
+    const response = await PATCH_ENTRY(
+      patchRequest({ action: "move", sessionDate: "2027-01-18" }),
+      { params },
+    );
+
+    expect(response.status).toBe(200);
+    expect(mockRpc).toHaveBeenCalledWith("admin_move_waitlist_entry", {
+      p_waitlist_entry_id: PLACE_ID,
+      p_session_date: "2027-01-18",
+    });
+  });
+
+  it("says which of a date's gates refused moving a place to its line", async () => {
+    mockAuthenticatedAdmin();
+    mockRpc.mockResolvedValue({
+      data: null,
+      error: {
+        code: "23514",
+        message: `the session of trial ${PRODUCT_ID} on 2027-01-04 has already ended`,
+      },
+    });
+
+    const response = await PATCH_ENTRY(
+      patchRequest({ action: "move", sessionDate: "2027-01-04" }),
+      { params },
+    );
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({
+      error: "That session has already ended — choose a later one.",
+    });
+  });
+
+  it("returns 400 when a move names no date", async () => {
+    mockAuthenticatedAdmin();
+
+    const response = await PATCH_ENTRY(patchRequest({ action: "move" }), { params });
+
+    expect(response.status).toBe(400);
+    expect(mockRpc).not.toHaveBeenCalled();
   });
 
   it("treats the RPC's noop as success, letting the panel refetch reconcile", async () => {

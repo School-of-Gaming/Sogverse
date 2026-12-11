@@ -206,11 +206,15 @@ function CancelSessionDialog({
       onClose,
       (failure: unknown) => {
         setCommitting(false);
-        // The one date it can name is the session's own, already on screen.
+        // The one date it can name is the session's own, already on screen:
+        // either its bookings are still to cancel, or it has already run.
+        const stranded = trialBookingsOffPlanDates(failure);
         setError(
-          trialBookingsOffPlanDates(failure) === null
+          stranded === null
             ? t("cancelFailed")
-            : t("trialBookingsOffPlan"),
+            : stranded.alreadyRun.length > 0
+              ? t("trialSessionAlreadyRun")
+              : t("trialBookingsOffPlan"),
         );
       },
     );

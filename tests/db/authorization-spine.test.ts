@@ -278,6 +278,9 @@ const ROLE_GATED_RPCS: Record<string, RoleGatedRpc> = {
   // A booked date moved to another date of its product. Past the admin guard
   // an all-NULL call hits "no such seat".
   admin_move_dated_seat: { permittedRoles: ["admin"] },
+  // A place in one date's line moved to another date's. Past the admin guard
+  // an all-NULL call hits "no such waitlist entry".
+  admin_move_waitlist_entry: { permittedRoles: ["admin"] },
   // The sessions board of a product selling seats by session. Past the admin
   // guard a NULL product is an unknown one, refused with P0002.
   get_product_sessions_board: { permittedRoles: ["admin"] },

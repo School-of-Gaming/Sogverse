@@ -249,8 +249,7 @@
       "breakNameMissing": "{name} needs a name in {language}.",
       "overlap": "{first} and {second} clash. One day, one rest.",
       "saveFailed": "Hovtay' pollaHbe'. yInIDqa'!",
-      "saveFailedWithReason": "Hovtay' pollaHbe' — {reason}",
-      "trialBookingsOffPlan": "waHghach jajmey ngaSlu’pu’bogh Qaw’ mInDu’vam: {dates}. wa’DIch ngaSmeyvetlh yIQIl."
+      "saveFailedWithReason": "Hovtay' pollaHbe' — {reason}"
     },
     "impact": {
       "title": "choHmeyvam DapolneS'a'?",
@@ -1049,8 +1048,7 @@
       "assistantGeduFeeInvalid": "Gedu boQwI’ Huch (0 law’) yIqon, pagh «pagh» «matlh» je yIwIv",
       "municipalityFeeInvalid": "veng Huch (0 law’) yIqon, pagh «Sovbe’» yIwIv",
       "registrationOpensDateRequired": "ghItlh tagh jaj yIwIv",
-      "createFailed": "De’ chu’ Qap pagh",
-      "trialBookingsOffPlan": "waHghach jajmey ngaSlu’pu’bogh Qaw’ choHvam: {dates}. wa’DIch ngaSmeyvetlh yIQIl."
+      "createFailed": "De’ chu’ Qap pagh"
     },
     "actions": {
       "cancel": "pegh",
@@ -1440,7 +1438,7 @@
       "subtitle": "jaj qaSDI’ jaj: ngaSmey ’ej loSwI’pu’.",
       "addParticipant": "ghom yIchel",
       "noBookings": "ngaS pagh.",
-      "noOneWaiting": "pagh loS.",
+      "removeZone": "yIteq",
       "menu": {
         "cancelBooking": "ngaS yIQIl",
         "removeEntry": "loSwI’ tetlhvo’ yIteq"
@@ -1459,6 +1457,8 @@
       "refused": {
         "moveTitle": "jajvetlhDaq {name} vIHmoHlaHbe’lu’",
         "promoteTitle": "jajvamDaq {name} ngaSlaHbe’lu’",
+        "demoteTitle": "loSwI’ tetlhvetlhDaq {name} lanlaHbe’lu’",
+        "moveEntryTitle": "loSwI’ tetlhvetlhDaq {name} vIHmoHlaHbe’lu’",
         "acknowledge": "luq"
       },
       "staff": {
@@ -1566,6 +1566,7 @@
       "recordKeptEmailed": "may’vam qonmey, mIlloghmey, pawlu’ghach je polmoHlu’. qIllu’taHvIS may’, bIH leghbe’ qorDu’pu’. may’ chu’qa’lu’chugh, chegh. qorDu’pu’vaD ja’ ngeHlu’pu’, ’ej QIn lI’ qa’laHbe’lu’.",
       "cancelFailed": "polmoHlu’laHbe’. yInID je.",
       "trialBookingsOffPlan": "waHghach ngaSmey ghaj qaSvam. wa’DIch yIQIl.",
+      "trialSessionAlreadyRun": "qaSvam rInta’. wa’leS yIQIl.",
       "restoreTitle": "may’vam Dachu’qa’’a’?",
       "restoreBody": "{date}. may’vam nab legh qorDu’pu’ Gedupu’ je, ’ej motlh qonlu’laH. vay’ ghelbe’lu’.",
       "restoreConfirm": "may’ yIchu’qa’",
@@ -1582,7 +1583,10 @@
       "none": "ghom pIj tu’lu’be’",
       "pickerLabel": "ghom",
       "pickerPlaceholder": "ghom yIwIv",
-      "showLaterDates": "pIq jajmey tu'moH"
+      "showLaterDates": "pIq jajmey tu'moH",
+      "offPlanUpcoming": "waHghach jajmey ngaSlu’pu’bogh Qaw’ choHvam: {dates}. wa’DIch ngaSmeyvetlh yIQIl.",
+      "offPlanAlreadyRun": "DaHjaj qaS ({dates}) rInta’, vaj wa’leS choHvam yIchenmoH.",
+      "offPlanBoth": "waHghach jajmey ngaSlu’pu’bogh Qaw’ choHvam: {upcoming}. ngaSmeyvetlh yIQIl, wa’leS choHvam yIchenmoH; DaHjaj qaS ({alreadyRun}) rInta’."
     }
   },
   "users": {

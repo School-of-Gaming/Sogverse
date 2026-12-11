@@ -2,11 +2,11 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { defineRoute } from "@/lib/api/define-route";
 import { ApiError } from "@/lib/api/api-error";
+import { datedSeatRefusal } from "@/lib/products/dated-seat-refusal";
 import {
   demoteToWaitlistRpcResult,
   endSeatRpcResult,
   seatActionBody,
-  TRIAL_SEAT_IS_ONE_SESSION_SQLSTATE,
 } from "@/services/enrollments/enrollments.contracts";
 
 /** Both handlers address one seat on one product, by URL path. */
@@ -132,7 +132,9 @@ export const DELETE = defineRoute({
  *
  * `demote` — a seated gamer dragged onto the waitlist. `demote_to_waitlist`
  * ends the seat (cause `demoted_to_waitlist`) and files a waitlist entry at the
- * back of the line, carrying the seat's booking.
+ * back of the line, carrying the seat's booking. On a product that sells seats
+ * by session the drop names the date whose line the gamer joins, and a booking
+ * whose session has not started is deleted rather than ended.
  *
  * The user-context client against an admin-guarded RPC: it re-checks the
  * caller's role internally (like apply_group_changes, its drag-UI sibling), so
@@ -163,10 +165,7 @@ export const PATCH = defineRoute({
   // fault. Normally unreachable — the groups panel's dialog stops the drag
   // first. The handler returns the admin-facing copy itself; this pins the
   // status.
-  //
-  // P0036 is a seat booked for one date, which is never demoted: the booking
-  // is cancelled by removing the seat, or moved to another date.
-  errorStatus: { "55000": 400, [TRIAL_SEAT_IS_ONE_SESSION_SQLSTATE]: 400 },
+  errorStatus: { "55000": 400 },
 
   handler: async ({ supabase, user, params, body }) => {
     const { id: productId, seatId } = params;
@@ -189,6 +188,7 @@ export const PATCH = defineRoute({
 
     const { data, error } = await supabase.rpc("demote_to_waitlist", {
       p_seat_id: seatId,
+      p_session_date: body.sessionDate,
     });
     if (error) {
       // The one refusal with copy of its own: demoting would strand a live
@@ -212,14 +212,12 @@ export const PATCH = defineRoute({
           { status: 400 },
         );
       }
-      if (error.code === TRIAL_SEAT_IS_ONE_SESSION_SQLSTATE) {
-        return NextResponse.json(
-          {
-            error:
-              "A trial's booked session is cancelled, not demoted — remove the gamer or move them to another date.",
-          },
-          { status: 400 },
-        );
+      // A date's line is joined through the gates of a date a family could
+      // wait for; their refusals say which one said no.
+      const dated =
+        error.code === "23514" ? datedSeatRefusal(error.message) : null;
+      if (dated !== null) {
+        return NextResponse.json({ error: dated }, { status: 400 });
       }
       throw error;
     }

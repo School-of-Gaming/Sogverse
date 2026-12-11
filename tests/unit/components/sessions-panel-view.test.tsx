@@ -5,7 +5,11 @@ import {
   SessionsPanelView,
   type SessionsPanelActions,
 } from "@/components/admin/products/sessions/sessions-panel-view";
-import { bookedDrop, waitlistDrop } from "@/components/admin/products/sessions/sessions-rules";
+import {
+  bookedDrop,
+  REMOVE_DROP,
+  waitlistDrop,
+} from "@/components/admin/products/sessions/sessions-rules";
 import { NowProvider, TimezoneProvider } from "@/providers";
 import type { GroupVoice } from "@/components/admin/products/groups/group-staffing";
 import type { GroupPending } from "@/services/groups/groups.queries";
@@ -19,16 +23,22 @@ import type { ProductGroupWithDetails } from "@/types";
  * The sessions board as an admin meets it: the trial's one group staffed in a
  * card above the dates, with the group's page and voice room and no group
  * management; a lane per upcoming date in date order, a cancelled date named,
- * every date's waitlist drawn inside its lane on a product with one, and each drag
+ * a date's waitlist drawn inside its lane while somebody waits, and each drag
  * turned into its intent — or, refused by a date's gate, into a dialog that
- * says why.
+ * says why. While a card is dragged, the header's Add gives way to a remove
+ * zone and every open date of a product with a waitlist shows a line to drop
+ * on.
  *
  * The drag is delivered by calling the handler dnd-kit would call; the board's
  * own suite covers how a nested zone that refuses swallows a drop.
  */
 
 type DragEnd = (event: unknown) => void;
-const dnd: { onDragEnd: DragEnd | null } = { onDragEnd: null };
+/** `active` is the card a drag lifted, or null while nothing is dragged. */
+const dnd: { onDragEnd: DragEnd | null; active: unknown } = {
+  onDragEnd: null,
+  active: null,
+};
 
 vi.mock("@dnd-kit/core", () => ({
   DndContext: ({ children, onDragEnd }: { children: ReactNode; onDragEnd: DragEnd }) => {
@@ -46,7 +56,7 @@ vi.mock("@dnd-kit/core", () => ({
     listeners: {},
     isDragging: false,
   }),
-  useDndContext: () => ({ active: null }),
+  useDndContext: () => ({ active: dnd.active }),
   useDndMonitor: () => {},
 }));
 
@@ -158,6 +168,12 @@ const BOARD: ProductSessionsBoard = {
   ],
 };
 
+/** dnd-kit's `active` while Aino's card is lifted. */
+const DRAGGING_AINO = {
+  id: "seat-aino",
+  data: { current: { cardId: "seat-aino", firstName: "Aino" } },
+};
+
 const NO_PENDING: GroupPending = {
   moves: new Set(),
   removes: new Set(),
@@ -171,6 +187,8 @@ const NO_PENDING: GroupPending = {
 const actions = {
   onMoveSeat: vi.fn<SessionsPanelActions["onMoveSeat"]>(),
   onPromote: vi.fn<SessionsPanelActions["onPromote"]>(),
+  onDemoteSeat: vi.fn<SessionsPanelActions["onDemoteSeat"]>(),
+  onMoveWaitlistEntry: vi.fn<SessionsPanelActions["onMoveWaitlistEntry"]>(),
   onRemoveSeat: vi.fn<SessionsPanelActions["onRemoveSeat"]>(),
   onRemoveWaitlistEntry: vi.fn<SessionsPanelActions["onRemoveWaitlistEntry"]>(),
   onRequestAddParticipant: vi.fn<SessionsPanelActions["onRequestAddParticipant"]>(),
@@ -226,9 +244,12 @@ function drop(cardId: string, firstName: string, over: Record<string, unknown>) 
 beforeEach(() => {
   vi.stubEnv("TZ", "Europe/Helsinki");
   dnd.onDragEnd = null;
+  dnd.active = null;
   for (const action of Object.values(actions)) action.mockReset();
   actions.onMoveSeat.mockResolvedValue(undefined);
   actions.onPromote.mockResolvedValue(undefined);
+  actions.onDemoteSeat.mockResolvedValue(undefined);
+  actions.onMoveWaitlistEntry.mockResolvedValue(undefined);
   actions.onSendSeatOffer.mockResolvedValue(undefined);
 });
 
@@ -250,12 +271,10 @@ describe("the sessions board", () => {
     expect(screen.getAllByText("admin.products.trialSessions.cancelled")).toHaveLength(1);
   });
 
-  it("draws every date's waitlist, saying so where nobody waits, with Invite on each row", () => {
+  it("draws a date's waitlist while somebody waits, with Invite on each row, and nothing for an empty one", () => {
     renderView();
-    expect(screen.getAllByRole("heading", { level: 4 })).toHaveLength(3);
-    expect(
-      screen.getAllByText("admin.products.sessionsPanel.noOneWaiting"),
-    ).toHaveLength(2);
+    expect(screen.getAllByRole("heading", { level: 4 })).toHaveLength(1);
+    expect(screen.getAllByText("admin.products.groupsPanel.waitlist.title")).toHaveLength(1);
     const line = screen.getByRole("list");
     expect(within(line).getByText("Veikko")).toBeTruthy();
     expect(screen.getAllByRole("button", { name: /seatOffer\.invite/ })).toHaveLength(1);
@@ -263,10 +282,27 @@ describe("the sessions board", () => {
     expect(screen.queryByText(/needsOneGroup/)).toBeNull();
   });
 
-  it("draws no waitlist on a product without one", () => {
+  it("shows, while a card is dragged, a remove zone in place of Add and a line on every open date", () => {
+    renderView();
+    expect(screen.getByRole("button", { name: /addParticipant/ })).toBeTruthy();
+    expect(screen.queryByText("admin.products.sessionsPanel.removeZone")).toBeNull();
+
+    cleanup();
+    dnd.active = DRAGGING_AINO;
+    renderView();
+    expect(screen.queryByRole("button", { name: /addParticipant/ })).toBeNull();
+    expect(screen.getByText("admin.products.sessionsPanel.removeZone")).toBeTruthy();
+    // 11 Jan's line holds Veikko; 18 Jan's empty one appears to be dropped
+    // on; 25 Jan is cancelled and takes nothing, so it draws none.
+    expect(screen.getAllByText("admin.products.groupsPanel.waitlist.title")).toHaveLength(2);
+  });
+
+  it("draws no empty line on a product without a waitlist, even mid-drag", () => {
+    dnd.active = DRAGGING_AINO;
     renderView({ waitlistEnabled: false });
-    expect(screen.queryAllByRole("heading", { level: 4 })).toHaveLength(0);
-    expect(screen.queryByText("admin.products.sessionsPanel.noOneWaiting")).toBeNull();
+    expect(screen.getByText("admin.products.sessionsPanel.removeZone")).toBeTruthy();
+    // Only 11 Jan's, where somebody already waits.
+    expect(screen.getAllByText("admin.products.groupsPanel.waitlist.title")).toHaveLength(1);
   });
 
   it("offers no Invite on a product whose seat costs money", () => {
@@ -287,11 +323,51 @@ describe("the sessions board", () => {
     expect(actions.onMoveSeat).not.toHaveBeenCalled();
   });
 
-  it("writes nothing for a booking dropped on a waitlist", () => {
+  it("sends a booking dropped on a waitlist to that date's line, its own or another", () => {
     renderView();
+    drop("seat-aino", "Aino", waitlistDrop("2027-01-18"));
+    expect(actions.onDemoteSeat).toHaveBeenCalledWith("seat-aino", "2027-01-18");
     drop("seat-aino", "Aino", waitlistDrop("2027-01-11"));
+    expect(actions.onDemoteSeat).toHaveBeenLastCalledWith("seat-aino", "2027-01-11");
     expect(actions.onMoveSeat).not.toHaveBeenCalled();
+  });
+
+  it("moves a place in line dropped on another date's waitlist, and leaves it on its own", () => {
+    renderView();
+    drop("entry-veikko", "Veikko", waitlistDrop("2027-01-11"));
+    expect(actions.onMoveWaitlistEntry).not.toHaveBeenCalled();
+    drop("entry-veikko", "Veikko", waitlistDrop("2027-01-18"));
+    expect(actions.onMoveWaitlistEntry).toHaveBeenCalledWith("entry-veikko", "2027-01-18");
     expect(actions.onPromote).not.toHaveBeenCalled();
+  });
+
+  it("cancels a booking dropped on the remove zone, over its menu's confirm", () => {
+    renderView();
+    drop("seat-aino", "Aino", REMOVE_DROP);
+    expect(actions.onRemoveSeat).not.toHaveBeenCalled();
+    expect(screen.getByText(/cancelBooking\.description.*11 Jan/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /cancelBooking\.confirm/ }));
+    expect(actions.onRemoveSeat).toHaveBeenCalledWith("seat-aino");
+  });
+
+  it("takes a place out of line dropped on the remove zone, over its menu's confirm", () => {
+    renderView();
+    drop("entry-veikko", "Veikko", REMOVE_DROP);
+    expect(actions.onRemoveWaitlistEntry).not.toHaveBeenCalled();
+    expect(screen.getByText(/removeEntry\.description.*11 Jan/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /removeEntry\.confirm/ }));
+    expect(actions.onRemoveWaitlistEntry).toHaveBeenCalledWith("entry-veikko");
+  });
+
+  it("says why a date's line refused a booking sent to it", async () => {
+    actions.onDemoteSeat.mockRejectedValue(
+      new Error("That session is cancelled — choose another."),
+    );
+    renderView();
+    drop("seat-aino", "Aino", waitlistDrop("2027-01-18"));
+    await act(async () => {});
+    expect(screen.getByText("That session is cancelled — choose another.")).toBeTruthy();
+    expect(screen.getByText(/refused\.demoteTitle.*Aino/)).toBeTruthy();
   });
 
   it("says why a date's gate refused a move", async () => {

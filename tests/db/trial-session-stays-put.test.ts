@@ -1,7 +1,13 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/database.types";
-import { createAdminTestClient, createAuthenticatedClient, dbNow } from "./helpers";
+import { z } from "zod";
+import {
+  createAdminTestClient,
+  createAuthenticatedClient,
+  dbNow,
+  middayZone,
+} from "./helpers";
 import { TEST_CREDENTIALS, TEST_IDS } from "./constants";
 import {
   createTestProduct,
@@ -22,13 +28,18 @@ import {
  * with P0037 naming the dates while a booking would be stranded, goes through
  * with no booking, and goes through when the change leaves the booked date in
  * the plan. A session moved to another time of its day keeps its date, so its
- * bookings carry over.
+ * bookings carry over. On the evening after today's session, its bookings
+ * still hold the day, and the refusal names today apart, as already run.
  */
 
 const TRIAL = "00000000-0000-0000-0000-0000000072b1";
 const TRIAL_GROUP = "00000000-0000-0000-0000-0000000072b2";
 const CLUB = "00000000-0000-0000-0000-0000000072b3";
 const CLUB_GROUP = "00000000-0000-0000-0000-0000000072b4";
+/** A trial in a zone where it is midday, whose session today ran 10:00–11:00. */
+const EVENING = "00000000-0000-0000-0000-0000000072b5";
+const EVENING_GROUP = "00000000-0000-0000-0000-0000000072b6";
+const ALL_PRODUCTS = [TRIAL, CLUB, EVENING];
 const NAME_PREFIX = "Trial-stays-put test";
 const SLOTS = everyWeekday("10:00");
 const RPC_SLOTS = SLOTS.map((slot) => ({
@@ -64,6 +75,10 @@ describe("a booked trial session stays put", () => {
   let dateA: string;
   /** Another planned session, on another weekday. */
   let dateB: string;
+  /** EVENING's zone, and today and tomorrow there. */
+  let eveningZone: string;
+  let eveningToday: string;
+  let eveningTomorrow: string;
 
   beforeAll(async () => {
     admin = createAdminTestClient();
@@ -71,13 +86,29 @@ describe("a booked trial session stays put", () => {
       TEST_CREDENTIALS.ADMIN.email,
       TEST_CREDENTIALS.ADMIN.password,
     );
-    const today = (await dbNow()).toISOString().slice(0, 10);
+    const now = await dbNow();
+    const today = now.toISOString().slice(0, 10);
     startDate = addDays(today, -30);
     dateA = addDays(today, 2);
     dateB = addDays(today, 3);
+    const midday = middayZone(now);
+    eveningZone = midday.zone;
+    eveningToday = midday.date(0);
+    eveningTomorrow = midday.date(1);
 
-    await deleteTestProducts(admin, [TRIAL, CLUB]);
+    await deleteTestProducts(admin, ALL_PRODUCTS);
     await removeCalendars();
+    await createTestProduct({
+      id: EVENING,
+      productType: "trial",
+      groupId: EVENING_GROUP,
+      billingMode: "free",
+      waitlistEnabled: false,
+      seatCount: 5,
+      timezone: eveningZone,
+      startDate: midday.date(-30),
+      slots: SLOTS,
+    });
     await createTestProduct({
       id: TRIAL,
       productType: "trial",
@@ -105,13 +136,17 @@ describe("a booked trial session stays put", () => {
 
   afterAll(async () => {
     // Products first: the link to a calendar is ON DELETE RESTRICT.
-    await deleteTestProducts(admin, [TRIAL, CLUB]);
+    await deleteTestProducts(admin, ALL_PRODUCTS);
     await removeCalendars();
   });
 
   beforeEach(async () => {
-    await eraseEnrollments(admin, (q) => q.in("product_id", [TRIAL, CLUB]));
-    await admin.from("session_cancellations").delete().in("group_id", [TRIAL_GROUP, CLUB_GROUP]);
+    await eraseEnrollments(admin, (q) => q.in("product_id", ALL_PRODUCTS));
+    await admin.from("bookings").delete().in("product_id", ALL_PRODUCTS);
+    await admin
+      .from("session_cancellations")
+      .delete()
+      .in("group_id", [TRIAL_GROUP, CLUB_GROUP, EVENING_GROUP]);
     // Through its one writer, which no Data API role bypasses; with no
     // booking left there is nothing for it to refuse.
     const detached = await adminAuth.rpc("set_product_holiday_calendars", {
@@ -140,10 +175,11 @@ describe("a booked trial session stays put", () => {
 
   function expectStranded(
     error: { code: string; message: string } | null,
-    dates: string[],
+    upcoming: string[],
+    alreadyRun: string[] = [],
   ) {
     expect(error?.code).toBe(TRIAL_BOOKINGS_OFF_PLAN_SQLSTATE);
-    expect(trialBookingsOffPlanDates(error)).toEqual(dates);
+    expect(trialBookingsOffPlanDates(error)).toEqual({ upcoming, alreadyRun });
   }
 
   function saveTrial(overrides: Partial<UpdateArgs> = {}) {
@@ -375,6 +411,93 @@ describe("a booked trial session stays put", () => {
       const calendar = await followedCalendar();
       await bookA();
       expect((await edit(calendar, dateB, dateB)).error).toBeNull();
+    });
+  });
+
+  describe("on the evening after today's session", () => {
+    /**
+     * GAMER's seat on EVENING's today, whose session ran this morning, written
+     * straight into the table — no writer dates a seat whose session is over.
+     * It holds the day until midnight.
+     */
+    async function seatOverToday() {
+      const { data: day } = await admin.rpc("dated_seat_period", {
+        p_product_id: EVENING,
+        p_session_date: eveningToday,
+      });
+      const period = z.object({ starts_at: z.string(), ends_at: z.string() }).parse(day);
+      const { data: enrollment } = await admin
+        .from("enrollments")
+        .upsert(
+          { product_id: EVENING, participant_id: TEST_IDS.GAMER },
+          { onConflict: "participant_id,product_id" },
+        )
+        .select("id")
+        .single();
+      const { error } = await admin.from("seats").insert({
+        enrollment_id: enrollment!.id,
+        product_id: EVENING,
+        participant_id: TEST_IDS.GAMER,
+        customer_id: TEST_IDS.CUSTOMER,
+        session_date: eveningToday,
+        started_at: period.starts_at,
+        ended_at: period.ends_at,
+        end_cause: "session_over",
+        start_cause: "booked",
+      });
+      expect(error).toBeNull();
+    }
+
+    function saveEvening(slots: typeof RPC_SLOTS) {
+      return saveTrial({
+        p_id: EVENING,
+        p_timezone: eveningZone,
+        p_start_date: addDays(eveningToday, -30),
+        p_schedule_slots: slots,
+      });
+    }
+
+    it("names today's session as already run when a cancellation would take it away", async () => {
+      await seatOverToday();
+      const { error } = await adminAuth.rpc("cancel_session", {
+        p_group_id: EVENING_GROUP,
+        p_session_date: eveningToday,
+      });
+      expectStranded(error, [], [eveningToday]);
+    });
+
+    it("names today's session apart from an upcoming booking a weekday change would take away", async () => {
+      await seatOverToday();
+      const booked = await admin.rpc("create_booking", {
+        p_product_id: EVENING,
+        p_participant_id: TEST_IDS.GAMER_2,
+        p_customer_id: TEST_IDS.CUSTOMER,
+        p_purchase_shape: "free",
+        p_currency: "eur",
+        p_session_date: eveningTomorrow,
+      });
+      expect(booked.error).toBeNull();
+
+      const { error } = await saveEvening(
+        RPC_SLOTS.filter(
+          (slot) =>
+            slot.weekday !== weekdayOf(eveningToday) &&
+            slot.weekday !== weekdayOf(eveningTomorrow),
+        ),
+      );
+      expectStranded(error, [eveningTomorrow], [eveningToday]);
+    });
+
+    it("names today's session as already run when a calendar covering it is attached", async () => {
+      await seatOverToday();
+      const calendar = await createCalendar("over today", [
+        oneBreak(eveningToday, eveningToday),
+      ]);
+      const { error } = await adminAuth.rpc("set_product_holiday_calendars", {
+        p_product_id: EVENING,
+        p_calendar_ids: [calendar],
+      });
+      expectStranded(error, [], [eveningToday]);
     });
   });
 });

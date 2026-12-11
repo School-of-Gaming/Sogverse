@@ -5,6 +5,7 @@ import { formattingLocale } from "@/lib/constants/locales";
 import { formatDate, formatDateOnly, formatTime } from "@/lib/date-format";
 import { zoneAbbrev } from "@/lib/products/format-product-schedule";
 import type { PlannedSession } from "@/lib/planned-sessions";
+import type { TrialBookingsOffPlan } from "@/services/products/trial-bookings-off-plan";
 import { useTimezone } from "@/providers";
 
 /**
@@ -60,13 +61,21 @@ export function useTrialSessionWords(
 }
 
 /**
- * Booked dates as a refusal names them — "12 Jan, 19 Jan and 26 Jan" — in the
- * reader's locale. Each is a product-local calendar date with no time of day,
- * so it is formatted as a zoneless date, never moved into the viewer's zone.
+ * The sentence an edit refused for taking booked trial dates away says, in the
+ * reader's locale: the upcoming bookings to cancel first, the dates whose
+ * session has already run and which only the next day frees, or both. One
+ * source for the product form and the holiday calendar form.
+ *
+ * The dates read "12 Jan, 19 Jan and 26 Jan". Each is a product-local
+ * calendar date with no time of day, so it is formatted as a zoneless date,
+ * never moved into the viewer's zone.
  */
-export function useBookedDatesList(): (dates: readonly string[]) => string {
+export function useTrialBookingsOffPlanSentence(): (
+  stranded: TrialBookingsOffPlan,
+) => string {
+  const t = useTranslations("admin.products.trialSessions");
   const locale = useLocale();
-  return (dates) =>
+  const list = (dates: readonly string[]) =>
     new Intl.ListFormat(formattingLocale(locale), {
       type: "conjunction",
       style: "long",
@@ -75,4 +84,16 @@ export function useBookedDatesList(): (dates: readonly string[]) => string {
         formatDateOnly(date, locale, { day: "numeric", month: "short" }),
       ),
     );
+  return ({ upcoming, alreadyRun }) => {
+    if (alreadyRun.length === 0) {
+      return t("offPlanUpcoming", { dates: list(upcoming) });
+    }
+    if (upcoming.length === 0) {
+      return t("offPlanAlreadyRun", { dates: list(alreadyRun) });
+    }
+    return t("offPlanBoth", {
+      upcoming: list(upcoming),
+      alreadyRun: list(alreadyRun),
+    });
+  };
 }

@@ -17,7 +17,7 @@ import { formatCurrencyFromCents } from "@/lib/money";
 import { useLocale } from "next-intl";
 import { useLanguageNames } from "@/hooks/use-language-names";
 import { trialBookingsOffPlanDates } from "@/services/products/trial-bookings-off-plan";
-import { useBookedDatesList } from "./trial-sessions";
+import { useTrialBookingsOffPlanSentence } from "./trial-sessions";
 import { AudienceSection } from "./sections/audience-section";
 import { BillingSection } from "./sections/billing-section";
 import { ConsentsSection } from "./sections/consents-section";
@@ -104,7 +104,7 @@ export function ProductFormShell({
 }: ProductFormShellProps) {
   const config = PRODUCT_TYPE_CONFIG[productType];
   const t = useTranslations("admin.products");
-  const bookedDates = useBookedDatesList();
+  const offPlanSentence = useTrialBookingsOffPlanSentence();
   const c = useTranslations("common");
   const rawLocale = useLocale();
   const uiLocale = resolveLocale(rawLocale);
@@ -206,9 +206,7 @@ export function ProductFormShell({
       setCommitting(false);
       const stranded = trialBookingsOffPlanDates(err);
       if (stranded !== null) {
-        setError(
-          t("errors.trialBookingsOffPlan", { dates: bookedDates(stranded) }),
-        );
+        setError(offPlanSentence(stranded));
       } else {
         setError(err instanceof Error ? err.message : t("errors.createFailed"));
       }

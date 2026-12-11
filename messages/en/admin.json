@@ -249,8 +249,7 @@
       "breakNameMissing": "{name} needs a name in {language}.",
       "overlap": "{first} and {second} overlap. A day can only be in one break.",
       "saveFailed": "The calendar could not be saved. Try again.",
-      "saveFailedWithReason": "The calendar could not be saved — {reason}",
-      "trialBookingsOffPlan": "These breaks would take away booked trial dates: {dates}. Cancel those bookings first."
+      "saveFailedWithReason": "The calendar could not be saved — {reason}"
     },
     "impact": {
       "title": "Save these changes?",
@@ -1049,8 +1048,7 @@
       "assistantGeduFeeInvalid": "Enter an assistant Gedu fee greater than 0, or choose None or Volunteer",
       "municipalityFeeInvalid": "Enter a municipality fee greater than 0, or choose Unknown",
       "registrationOpensDateRequired": "Pick a date when registration should open",
-      "createFailed": "Failed to create product",
-      "trialBookingsOffPlan": "This change would take away booked trial dates: {dates}. Cancel those bookings first."
+      "createFailed": "Failed to create product"
     },
     "actions": {
       "cancel": "Cancel",
@@ -1440,7 +1438,7 @@
       "subtitle": "Bookings and waitlists, date by date.",
       "addParticipant": "Add participant",
       "noBookings": "No bookings yet.",
-      "noOneWaiting": "No one waiting.",
+      "removeZone": "Remove",
       "menu": {
         "cancelBooking": "Cancel booking",
         "removeEntry": "Remove from waitlist"
@@ -1459,6 +1457,8 @@
       "refused": {
         "moveTitle": "{name} can’t move to that date",
         "promoteTitle": "{name} can’t be booked on this date",
+        "demoteTitle": "{name} can’t join that waitlist",
+        "moveEntryTitle": "{name} can’t wait for that date",
         "acknowledge": "OK"
       },
       "staff": {
@@ -1566,6 +1566,7 @@
       "recordKeptEmailed": "The notes, photos and attendance already recorded for this session are kept. Families will not see them while it is cancelled, and they come back if the session is restored. The report has already been emailed to families, and that email cannot be recalled.",
       "cancelFailed": "That could not be saved. Try again.",
       "trialBookingsOffPlan": "This session has trial bookings. Cancel them first.",
+      "trialSessionAlreadyRun": "This session has already run, so it can be cancelled from tomorrow.",
       "restoreTitle": "Restore this session?",
       "restoreBody": "{date}. Families and Gedus will see this session as scheduled again, and it can be recorded as usual. Nobody is notified.",
       "restoreConfirm": "Restore the session",
@@ -1582,7 +1583,10 @@
       "none": "No upcoming sessions",
       "pickerLabel": "Session",
       "pickerPlaceholder": "Choose a session",
-      "showLaterDates": "Show later dates"
+      "showLaterDates": "Show later dates",
+      "offPlanUpcoming": "This change would take away booked trial dates: {dates}. Cancel those bookings first.",
+      "offPlanAlreadyRun": "Today’s session ({dates}) has already run, so this change can be made from tomorrow.",
+      "offPlanBoth": "This change would take away booked trial dates: {upcoming}. Cancel those bookings, then make the change tomorrow: today’s session ({alreadyRun}) has already run."
     }
   },
   "users": {

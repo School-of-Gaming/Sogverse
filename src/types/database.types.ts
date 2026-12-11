@@ -4971,6 +4971,10 @@ export type Database = {
         }
         Returns: Json
       }
+      admin_move_waitlist_entry: {
+        Args: { p_session_date: string; p_waitlist_entry_id: string }
+        Returns: Json
+      }
       admin_remove_seat: {
         Args: { p_product_id: string; p_seat_id: string }
         Returns: Json
@@ -5366,7 +5370,10 @@ export type Database = {
         Returns: string
       }
       delete_spotlight: { Args: { p_id: string }; Returns: undefined }
-      demote_to_waitlist: { Args: { p_seat_id: string }; Returns: Json }
+      demote_to_waitlist: {
+        Args: { p_seat_id: string; p_session_date?: string }
+        Returns: Json
+      }
       derive_group_session_window: {
         Args: { p_group_id: string; p_session_date: string }
         Returns: unknown
@@ -6286,8 +6293,12 @@ export type Database = {
         }
         Returns: undefined
       }
+      refuse_closed_line: {
+        Args: { p_product_id: string; p_session_date: string }
+        Returns: undefined
+      }
       refuse_trial_bookings_off_plan: {
-        Args: { p_product_ids: string[] }
+        Args: { p_already_run: string[]; p_product_ids: string[] }
         Returns: undefined
       }
       remove_guide_file: {
@@ -6301,6 +6312,10 @@ export type Database = {
       remove_testimonial_version: {
         Args: { p_id: string; p_locale: string }
         Returns: string
+      }
+      replace_product_holiday_calendars: {
+        Args: { p_calendar_ids: string[]; p_product_id: string }
+        Returns: undefined
       }
       replace_spotlight_versions: {
         Args: { p_id: string; p_versions: Json }
@@ -6702,6 +6717,10 @@ export type Database = {
       trial_booking_horizon: { Args: never; Returns: string }
       trial_bookings_off_plan: {
         Args: { p_product_id: string }
+        Returns: string[]
+      }
+      trial_dates_already_run: {
+        Args: { p_product_ids: string[] }
         Returns: string[]
       }
       unbind_klaviyo_profile: {

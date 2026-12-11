@@ -6,8 +6,10 @@ import {
   useAdminAddParticipantToProduct,
   useAdminRemoveSeat,
   useAdminRemoveWaitlistEntry,
+  useDemoteDatedSeat,
   useGroupPending,
   useMoveDatedSeat,
+  useMoveWaitlistEntry,
   useProductGroups,
   useProductSessionsBoard,
   usePromoteFromWaitlist,
@@ -92,6 +94,8 @@ export function SessionsPanel({
 
   const move = useMoveDatedSeat(productId);
   const promote = usePromoteFromWaitlist(productId);
+  const demote = useDemoteDatedSeat(productId);
+  const moveEntry = useMoveWaitlistEntry(productId);
   const removeSeat = useAdminRemoveSeat(productId);
   const removeWaitlistEntry = useAdminRemoveWaitlistEntry(productId);
   const sendSeatOffer = useSendSeatOffer(productId);
@@ -135,6 +139,10 @@ export function SessionsPanel({
     // group itself.
     onPromote: (waitlistEntryId) =>
       promote.mutateAsync({ waitlistEntryId, toGroupId: null }),
+    onDemoteSeat: (seatId, sessionDate) =>
+      demote.mutateAsync({ seatId, sessionDate }),
+    onMoveWaitlistEntry: (waitlistEntryId, sessionDate) =>
+      moveEntry.mutateAsync({ waitlistEntryId, sessionDate }),
     onRemoveSeat: (seatId) => removeSeat.mutate({ seatId }),
     onRemoveWaitlistEntry: (waitlistEntryId) =>
       removeWaitlistEntry.mutate({ waitlistEntryId }),

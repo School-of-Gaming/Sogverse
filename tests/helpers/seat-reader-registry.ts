@@ -82,6 +82,7 @@ export const DB_SEAT_READERS: Record<string, SeatRead> = {
   "function:set_group_member_minecraft": { kind: "now", why: "a gedu edits a gamer's account through a seat placed in their group now: an ended seat would let them edit a gamer who left" },
   "function:set_group_member_roblox": { kind: "now", why: "a gedu edits a gamer's account through a seat placed in their group now: an ended seat would let them edit a gamer who left" },
   "function:trial_bookings_off_plan": { kind: "now", why: "the trial seats holding their place whose session left the plan: a booking still to come or under way is what an edit that moves or removes its session must not strand" },
+  "function:trial_dates_already_run": { kind: "now", why: "the trial seats holding their place whose session has ended, read before an edit changes the plan, so its refusal names those dates apart" },
   "function:unplaced_seats_now": { kind: "now", why: "the unassigned inbox is the seats holding their place, started or still to start, with no placement holding one: an ended seat would sit in it for ever" },
   "policy:gedu_group_assignments.customers_read_assignments_via_gamers": { kind: "now", why: "a family reads who staffs their gamer's product while they hold a seat on it, from booking (holds_place_on_product)" },
 
@@ -115,7 +116,7 @@ export const DB_SEAT_READERS: Record<string, SeatRead> = {
   "function:upcoming_seat_id": { kind: "writer", why: "the seat writers' already-enrolled gate under the product lock: a seat holding its place and, if dated, whose session has not ended by the clock" },
   "function:confirm_booking": { kind: "writer", why: "starts the booking's seat, refusing a second held seat on the product" },
   "function:create_booking": { kind: "writer", why: "books a place, refusing a participant who already holds a seat and measuring the cap with count_held_seats" },
-  "function:demote_to_waitlist": { kind: "writer", why: "ends the held seat it was handed and files its waitlist entry; it refuses any seat on a trial" },
+  "function:demote_to_waitlist": { kind: "writer", why: "ends the held seat it was handed and files its waitlist entry; a dated seat whose session has ended holds no booking up and is refused" },
   "function:end_passed_dated_seat": { kind: "writer", why: "under the product lock, ends the participant's dated seat that still holds its day after its session ended, before the next is written or a place in line filed" },
   "function:end_seat": { kind: "writer", why: "the one way a seat ends, or, not started yet, is cancelled: it reads the row to answer noop on one already ended" },
   "function:erase_enrollments": { kind: "writer", why: "the one deletion of enrollments and their seats, for erasure" },
@@ -128,7 +129,6 @@ export const DB_SEAT_READERS: Record<string, SeatRead> = {
   "policy:seats.admin_full_access_seats": { kind: "writer", why: "admits an admin to every row, any period: which periods a read means is the reader's own filter, each classified here" },
 
   // --- by-id ---------------------------------------------------------------
-  "function:klaviyo_waitlist_entry_changed": { kind: "by-id", why: "whether the new entry's booking confirmed any seat, to decide where its marketing answer was already sent; the period cannot matter" },
   "function:resolve_my_enrollment": { kind: "by-id", why: "resolves an enrollment or seat id in a link to its enrollment, whatever the seat's period: an emailed link to an ended seat keeps working" },
 };
 

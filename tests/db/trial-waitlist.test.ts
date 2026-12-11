@@ -23,7 +23,11 @@ import {
   sessionSeatCounts,
 } from "@/services/groups/groups.contracts";
 import { adminDashboardSnapshot } from "@/services/admin-dashboard/admin-dashboard.contracts";
-import { joinWaitlistRpcResult } from "@/services/enrollments/enrollments.contracts";
+import {
+  demoteToWaitlistRpcResult,
+  joinWaitlistRpcResult,
+  moveWaitlistEntryRpcResult,
+} from "@/services/enrollments/enrollments.contracts";
 import {
   respondSeatOfferRpcResult,
   sendSeatOfferRpcResult,
@@ -33,8 +37,9 @@ import {
  * A trial's waitlist is per date: a place waits for one date's session, is
  * ranked in that date's line, and is dead once the session has ended. An offer
  * of it lapses with the session, and accepting it, or an admin promoting it,
- * books the date. An admin moves a booked date to another, and reads each
- * upcoming date whole on the sessions board.
+ * books the date. An admin moves a booked date to another, sends a booked date
+ * to the back of a date's line, moves a place to another date's line, and
+ * reads each upcoming date whole on the sessions board.
  *
  * `waitlist_entry_is_open` and its computed field `is_open` are scoped here:
  * they decide from what they are handed and the plan, so a parent reading
@@ -670,6 +675,211 @@ describe("a trial's waitlist, per date", () => {
       const from = await enrol(dateA);
       const { error } = await customer.rpc("admin_move_dated_seat", {
         p_seat_id: from,
+        p_session_date: dateB,
+      });
+      expect(error?.code).toBe(FORBIDDEN);
+    });
+  });
+
+  describe("an admin sending a booked date to a date's line", () => {
+    async function outbox(unique: string) {
+      const { data } = await admin
+        .from("klaviyo_event_outbox")
+        .select("facts")
+        .eq("unique_id", unique)
+        .maybeSingle();
+      return data;
+    }
+
+    function demote(seatId: string, date: string | undefined) {
+      return adminAuth.rpc("demote_to_waitlist", {
+        p_seat_id: seatId,
+        ...(date === undefined ? {} : { p_session_date: date }),
+      });
+    }
+
+    it("deletes a booking not yet started and files it at the back of that date's line, its booking kept", async () => {
+      // GAMER_2 already waits for dateB; GAMER, booked on dateA by the family
+      // with a yes to School of Gaming's emails, is sent to dateB's line.
+      const booked = await admin.rpc("create_booking", {
+        p_product_id: TRIAL,
+        p_participant_id: TEST_IDS.GAMER,
+        p_customer_id: TEST_IDS.CUSTOMER,
+        p_purchase_shape: "free",
+        p_currency: "eur",
+        p_session_date: dateA,
+        p_school_of_gaming_marketing_opt_in: true,
+      });
+      expect(booked.error).toBeNull();
+      const from = seatResult.parse(booked.data).seat_id;
+      const { data: before } = await admin
+        .from("seats")
+        .select("booking_id")
+        .eq("id", from)
+        .single();
+      const ahead = await entry(dateB, TEST_IDS.GAMER_2, TEST_IDS.CUSTOMER);
+
+      const { data, error } = await demote(from, dateB);
+      expect(error).toBeNull();
+      const demoted = demoteToWaitlistRpcResult.parse(data);
+      if (demoted.kind !== "demoted") throw new Error("expected a demotion");
+
+      // The seat went with its placement: nobody was taught in it.
+      expect((await admin.from("seats").select("id").eq("id", from)).data).toEqual([]);
+      expect(
+        (await admin.from("seat_placements").select("id").eq("seat_id", from)).data,
+      ).toEqual([]);
+      // The family's request goes on in the place in line, uncancelled.
+      const { data: booking } = await admin
+        .from("bookings")
+        .select("cancelled_at")
+        .eq("id", before!.booking_id!)
+        .single();
+      expect(booking).toEqual({ cancelled_at: null });
+      const { data: place } = await admin
+        .from("waitlist_entries")
+        .select("session_date, booking_id")
+        .eq("id", demoted.waitlist_entry_id)
+        .single();
+      expect(place).toEqual({ session_date: dateB, booking_id: before!.booking_id });
+
+      // At the back of dateB's line, behind GAMER_2.
+      const { data: line } = await admin
+        .from("waitlist_entries")
+        .select("id")
+        .eq("product_id", TRIAL)
+        .eq("session_date", dateB)
+        .order("waitlisted_at")
+        .order("id");
+      expect(line?.map((row) => row.id)).toEqual([ahead, demoted.waitlist_entry_id]);
+
+      // Klaviyo: cancelled as a demotion, not as a parent's cancellation, then
+      // waitlisted for dateB's session with no marketing answer sent again.
+      const cancelled = await outbox(`cancelled:${from}`);
+      expect(cancelled?.facts).toMatchObject({ reason: "demoted_to_waitlist" });
+      const waitlisted = await outbox(`waitlisted:${demoted.waitlist_entry_id}`);
+      const facts = z
+        .object({ session_starts_at: z.string(), marketing_opt_in: z.null() })
+        .parse(waitlisted?.facts);
+      expect(new Date(facts.session_starts_at)).toEqual((await sessionOf(dateB)).startsAt);
+    });
+
+    it("ends a booking whose session is under way, filing it as a demotion", async () => {
+      const from = await enrol(middayToday, TEST_IDS.GAMER, UNDERWAY);
+      const { data, error } = await demote(from, middayTomorrow);
+      expect(error).toBeNull();
+      const demoted = demoteToWaitlistRpcResult.parse(data);
+      if (demoted.kind !== "demoted") throw new Error("expected a demotion");
+
+      const { data: seat } = await admin
+        .from("seats")
+        .select("end_cause, ended_by, is_held")
+        .eq("id", from)
+        .single();
+      expect(seat).toEqual({
+        end_cause: "demoted_to_waitlist",
+        ended_by: TEST_IDS.ADMIN,
+        is_held: false,
+      });
+      const cancelled = await outbox(`cancelled:${from}`);
+      expect(cancelled?.facts).toMatchObject({ reason: "demoted_to_waitlist" });
+      expect(await outbox(`waitlisted:${demoted.waitlist_entry_id}`)).not.toBeNull();
+    });
+
+    it("refuses a date a family could not wait for, and a missing one, keeping the booking", async () => {
+      const from = await enrol(dateA);
+      const over = await demote(from, past);
+      expect(over.error?.code).toBe(CHECK_VIOLATION);
+      expect(over.error?.message).toMatch(/has already ended$/);
+
+      const cancelled = await adminAuth.rpc("cancel_session", {
+        p_group_id: TRIAL_GROUP,
+        p_session_date: dateB,
+      });
+      expect(cancelled.error).toBeNull();
+      const onCancelled = await demote(from, dateB);
+      expect(onCancelled.error?.code).toBe(CHECK_VIOLATION);
+      expect(onCancelled.error?.message).toMatch(/is cancelled$/);
+
+      expect((await demote(from, undefined)).error?.code).toBe(CHECK_VIOLATION);
+
+      const { data: seat } = await admin
+        .from("seats")
+        .select("session_date, is_held")
+        .eq("id", from)
+        .single();
+      expect(seat).toEqual({ session_date: dateA, is_held: true });
+    });
+
+    it("refuses a booking whose session has already run", async () => {
+      const over = await seatOverToday();
+      const { error } = await demote(over, middayTomorrow);
+      expect(error?.code).toBe(CHECK_VIOLATION);
+      expect(error?.message).toMatch(/so it stays as it ran$/);
+    });
+
+    it("refuses a date on a product whose line names none", async () => {
+      const enrolled = await adminAuth.rpc("admin_enroll_participant", {
+        p_product_id: CLUB,
+        p_participant_id: TEST_IDS.GAMER,
+      });
+      expect(enrolled.error).toBeNull();
+      const seatId = seatResult.parse(enrolled.data).seat_id;
+      const { error } = await demote(seatId, dateA);
+      expect(error?.code).toBe(CHECK_VIOLATION);
+      expect(error?.message).toMatch(/names no date$/);
+    });
+  });
+
+  describe("an admin moving a place to another date's line", () => {
+    it("files it at the back of the other line, carrying its booking", async () => {
+      const ahead = await entry(dateB, TEST_IDS.GAMER, TEST_IDS.CUSTOMER);
+      const moving = await entry(dateA, TEST_IDS.GAMER_2, TEST_IDS.CUSTOMER);
+
+      const { data, error } = await adminAuth.rpc("admin_move_waitlist_entry", {
+        p_waitlist_entry_id: moving,
+        p_session_date: dateB,
+      });
+      expect(error).toBeNull();
+      const moved = moveWaitlistEntryRpcResult.parse(data);
+      if (moved.kind !== "moved") throw new Error("expected a move");
+      expect(moved).toMatchObject({ from_session_date: dateA, session_date: dateB });
+
+      expect(
+        (await admin.from("waitlist_entries").select("id").eq("id", moving)).data,
+      ).toEqual([]);
+      const { data: line } = await admin
+        .from("waitlist_entries")
+        .select("id")
+        .eq("product_id", TRIAL)
+        .eq("session_date", dateB)
+        .order("waitlisted_at")
+        .order("id");
+      expect(line?.map((row) => row.id)).toEqual([ahead, moved.waitlist_entry_id]);
+
+      const again = await adminAuth.rpc("admin_move_waitlist_entry", {
+        p_waitlist_entry_id: moved.waitlist_entry_id,
+        p_session_date: dateB,
+      });
+      expect(moveWaitlistEntryRpcResult.parse(again.data)).toMatchObject({ kind: "noop" });
+    });
+
+    it("refuses a date a family could not wait for, keeping the place", async () => {
+      const waiting = await entry(dateA, TEST_IDS.GAMER_2, TEST_IDS.CUSTOMER);
+      const { error } = await adminAuth.rpc("admin_move_waitlist_entry", {
+        p_waitlist_entry_id: waiting,
+        p_session_date: past,
+      });
+      expect(error?.code).toBe(CHECK_VIOLATION);
+      expect(
+        (await admin.from("waitlist_entries").select("session_date").eq("id", waiting)).data,
+      ).toEqual([{ session_date: dateA }]);
+    });
+
+    it("is the admin's alone", async () => {
+      const waiting = await entry(dateA, TEST_IDS.GAMER_2, TEST_IDS.CUSTOMER);
+      const { error } = await customer.rpc("admin_move_waitlist_entry", {
+        p_waitlist_entry_id: waiting,
         p_session_date: dateB,
       });
       expect(error?.code).toBe(FORBIDDEN);

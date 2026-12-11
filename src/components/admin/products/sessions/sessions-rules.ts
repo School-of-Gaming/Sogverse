@@ -11,14 +11,17 @@ import type { ProductGroupsSnapshot, ProductGroupWithDetails } from "@/types";
  * which, and the reads the board's neighbours take off the same document.
  *
  * The board is one lane per upcoming date. A lane's own surface is the date's
- * bookings, and inside it sits the date's waitlist, a zone of its own.
+ * bookings, and inside it sits the date's waitlist, a zone of its own. While a
+ * card is dragged, the header's Add participant gives way to a remove zone.
  */
 
-/** Where on the board a card was let go: a date's bookings or its waitlist. */
-export type SessionDrop = {
-  sessionDate: string;
-  area: "booked" | "waitlist";
-};
+/**
+ * Where on the board a card was let go: a date's bookings, a date's waitlist,
+ * or the remove zone, which belongs to no date.
+ */
+export type SessionDrop =
+  | { area: "booked" | "waitlist"; sessionDate: string }
+  | { area: "remove" };
 
 /** The payload a date's bookings register as a drop zone. */
 export function bookedDrop(sessionDate: string): SessionDrop {
@@ -30,18 +33,22 @@ export function waitlistDrop(sessionDate: string): SessionDrop {
   return { sessionDate, area: "waitlist" };
 }
 
+/** The payload the remove zone registers. */
+export const REMOVE_DROP: SessionDrop = { area: "remove" };
+
 /**
  * Reads a zone's payload back. dnd-kit hands it over untyped, so the fields
  * are checked for real; anything else is null and the drop does nothing.
  */
 export function readSessionDrop(value: unknown): SessionDrop | null {
   if (typeof value !== "object" || value === null) return null;
+  if (!("area" in value)) return null;
+  const { area } = value;
+  if (area === "remove") return REMOVE_DROP;
+  if (area !== "booked" && area !== "waitlist") return null;
   if (!("sessionDate" in value) || typeof value.sessionDate !== "string") {
     return null;
   }
-  if (!("area" in value)) return null;
-  const { area } = value;
-  if (area !== "booked" && area !== "waitlist") return null;
   return { sessionDate: value.sessionDate, area };
 }
 
@@ -79,7 +86,10 @@ export function sessionCardSubjects(
 export type SessionDropOutcome =
   | { kind: "none" }
   | { kind: "move"; seatId: string; toSessionDate: string }
-  | { kind: "promote"; waitlistEntryId: string };
+  | { kind: "promote"; waitlistEntryId: string }
+  | { kind: "demote"; seatId: string; toSessionDate: string }
+  | { kind: "moveEntry"; waitlistEntryId: string; toSessionDate: string }
+  | { kind: "remove"; subject: SessionCardSubject };
 
 /**
  * What a card let go over a zone does.
@@ -88,16 +98,30 @@ export type SessionDropOutcome =
  * - A place in a date's line dropped on that date's bookings is booked onto it
  *   — the promotion. A place waits for its own date, so another date's
  *   bookings take nothing from it.
- * - A waitlist takes no card: a booking is never sent back to wait, and a place
- *   in one date's line does not move to another's. The zone refuses on the
- *   board itself, so a drop there never reaches this; it is answered here too
- *   so the rule reads whole.
+ * - A booking dropped on any date's waitlist — its own date's or another's —
+ *   is sent to the back of that date's line.
+ * - A place dropped on another date's waitlist moves to the back of that
+ *   line; on its own date's it stays where it is.
+ * - Anything dropped on the remove zone is removed, after the same confirm its
+ *   menu's removal asks.
  */
 export function resolveSessionDrop(
   drop: SessionDrop,
   subject: SessionCardSubject,
 ): SessionDropOutcome {
-  if (drop.area === "waitlist") return { kind: "none" };
+  if (drop.area === "remove") return { kind: "remove", subject };
+  if (drop.area === "waitlist") {
+    if (subject.kind === "seat") {
+      return { kind: "demote", seatId: subject.seatId, toSessionDate: drop.sessionDate };
+    }
+    return drop.sessionDate === subject.sessionDate
+      ? { kind: "none" }
+      : {
+          kind: "moveEntry",
+          waitlistEntryId: subject.waitlistEntryId,
+          toSessionDate: drop.sessionDate,
+        };
+  }
   if (subject.kind === "seat") {
     return drop.sessionDate === subject.sessionDate
       ? { kind: "none" }

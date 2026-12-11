@@ -303,7 +303,8 @@ function withSeatDemoted(
   const entry: WaitlistItem = {
     ...personOf(seat),
     waitlist_entry_id: seat.seat_id,
-    // A dated seat is never demoted, so the entry waits for no date.
+    // The groups panel demotes a seat with no date: a dated seat's demote is
+    // the sessions board's (useDemoteDatedSeat), so this entry waits for none.
     session_date: null,
     waitlisted_at: new Date().toISOString(),
     has_payment_marker: seat.has_payment_marker,
@@ -746,6 +747,53 @@ export function useMoveDatedSeat(productId: string) {
       key,
       ({ seatId, sessionDate }: { seatId: string; sessionDate: string }) =>
         service.moveDatedSeat(productId, seatId, sessionDate),
+    ),
+  });
+}
+
+/**
+ * The sessions board's demote: a booked date sent to the back of one date's
+ * line. Not optimistic, like the board's move: the card greys where it is and
+ * lands in the line when the refetch does, awaited inside the mutation so it
+ * never flickers back to its old lane first.
+ */
+export function useDemoteDatedSeat(productId: string) {
+  const queryClient = useQueryClient();
+  const service = new GroupsService(getClient());
+  const key = groupsKeys.byProduct(productId);
+
+  return useMutation({
+    mutationKey: [...groupMutationBase(productId), "demote"],
+    ...destructiveSettle(
+      queryClient,
+      key,
+      ({ seatId, sessionDate }: { seatId: string; sessionDate: string }) =>
+        service.demoteToWaitlist(productId, seatId, sessionDate),
+    ),
+  });
+}
+
+/**
+ * The sessions board's move of a place in one date's line to the back of
+ * another date's, settled the way the board's other moves are.
+ */
+export function useMoveWaitlistEntry(productId: string) {
+  const queryClient = useQueryClient();
+  const service = new GroupsService(getClient());
+  const key = groupsKeys.byProduct(productId);
+
+  return useMutation({
+    mutationKey: [...groupMutationBase(productId), "move"],
+    ...destructiveSettle(
+      queryClient,
+      key,
+      ({
+        waitlistEntryId,
+        sessionDate,
+      }: {
+        waitlistEntryId: string;
+        sessionDate: string;
+      }) => service.moveWaitlistEntry(productId, waitlistEntryId, sessionDate),
     ),
   });
 }

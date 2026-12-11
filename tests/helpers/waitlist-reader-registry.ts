@@ -56,12 +56,12 @@ export const DB_WAITLIST_READERS: Record<string, WaitlistRead> = {
   "function:seat_offer_deadline": { kind: "by-id", why: "the computed field deciding the offer deadline of the row it is handed, which on a date's entry is its session's end, so a dead entry's offer has lapsed" },
 
   // --- writer --------------------------------------------------------------
+  "function:admin_move_waitlist_entry": { kind: "writer", why: "deletes the entry it was handed, dead or not, and files it again for another date, one refuse_closed_line holds open" },
   "function:admin_remove_waitlist_entry": { kind: "writer", why: "deletes the entry it was handed, dead or not: an admin clearing a dead place is clearing it" },
   "function:claim_expired_seat_offer_notifications": { kind: "writer", why: "claims lapsed offers, a dead entry's included: its offer lapsed with its session unanswered, which staff hear about like any other" },
   "function:confirm_booking": { kind: "writer", why: "the duplicate check reads the participant's entry on the product: a dated booking reaches it from create_booking, which dropped a dead one first, and a paid product's entries carry no date and never die" },
   "function:create_booking": { kind: "writer", why: "the already-enrolled gate, read after drop_dead_waitlist_entry deleted the participant's dead entry under the product lock, so every entry it sees is open" },
-  "function:demote_to_waitlist": { kind: "writer", why: "files the entry of a seat it ends; a dated seat is never demoted, so the entry waits for no date" },
-  "function:drop_dead_waitlist_entry": { kind: "writer", why: "deletes the participant's dead entry, the one way a dead entry leaves" },
+  "function:demote_to_waitlist": { kind: "writer", why: "files the entry of a seat it ends, for a date refuse_closed_line holds open on a product selling seats by session" },  "function:drop_dead_waitlist_entry": { kind: "writer", why: "deletes the participant's dead entry, the one way a dead entry leaves" },
   "function:join_waitlist": { kind: "writer", why: "files an entry, after deleting the participant's dead one; its idempotency read then sees only an open entry" },
   "function:leave_my_waitlist_spot": { kind: "writer", why: "deletes the family's own entry they named, dead or not" },
   "function:promote_from_waitlist": { kind: "writer", why: "deletes the entry it was handed and starts its seat; a date's entry is refused by bookable_dated_seat once its session has ended" },

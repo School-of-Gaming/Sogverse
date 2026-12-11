@@ -3,6 +3,7 @@ import {
   bookedDrop,
   bookedParticipantIds,
   readSessionDrop,
+  REMOVE_DROP,
   resolveSessionDrop,
   sessionCardSubjects,
   sessionSeatCountsOf,
@@ -15,9 +16,10 @@ import type { ProductSessionsBoard } from "@/services/groups/groups.contracts";
 import type { ProductGroupWithDetails } from "@/types";
 
 /**
- * The sessions board's rules: what a card let go over a date's bookings or its
- * waitlist does. A booking moves between dates; a place in line is booked onto
- * its own date only; a waitlist takes nothing.
+ * The sessions board's rules: what a card let go over a date's bookings, its
+ * waitlist or the remove zone does. A booking moves between dates and is sent
+ * back to any date's line; a place in line is booked onto its own date only,
+ * and moves to another date's line; the remove zone takes either away.
  */
 
 const MON = "2027-01-11";
@@ -37,6 +39,7 @@ describe("readSessionDrop", () => {
       sessionDate: MON,
       area: "waitlist",
     });
+    expect(readSessionDrop({ ...REMOVE_DROP, refuses: true })).toEqual(REMOVE_DROP);
   });
 
   it("rejects anything else", () => {
@@ -60,9 +63,17 @@ describe("resolveSessionDrop", () => {
     expect(resolveSessionDrop(bookedDrop(MON), seat)).toEqual({ kind: "none" });
   });
 
-  it("never sends a booking back to wait", () => {
-    expect(resolveSessionDrop(waitlistDrop(MON), seat)).toEqual({ kind: "none" });
-    expect(resolveSessionDrop(waitlistDrop(NEXT_MON), seat)).toEqual({ kind: "none" });
+  it("sends a booking to the back of the line it is dropped on, its own date's or another's", () => {
+    expect(resolveSessionDrop(waitlistDrop(MON), seat)).toEqual({
+      kind: "demote",
+      seatId: "s1",
+      toSessionDate: MON,
+    });
+    expect(resolveSessionDrop(waitlistDrop(NEXT_MON), seat)).toEqual({
+      kind: "demote",
+      seatId: "s1",
+      toSessionDate: NEXT_MON,
+    });
   });
 
   it("books a place in line onto its own date", () => {
@@ -72,9 +83,22 @@ describe("resolveSessionDrop", () => {
     });
   });
 
-  it("books a place in line onto no other date, and moves it to no other line", () => {
+  it("books a place in line onto no other date", () => {
     expect(resolveSessionDrop(bookedDrop(NEXT_MON), entry)).toEqual({ kind: "none" });
-    expect(resolveSessionDrop(waitlistDrop(NEXT_MON), entry)).toEqual({ kind: "none" });
+  });
+
+  it("moves a place in line to another date's line, and leaves it in its own", () => {
+    expect(resolveSessionDrop(waitlistDrop(NEXT_MON), entry)).toEqual({
+      kind: "moveEntry",
+      waitlistEntryId: "w1",
+      toSessionDate: NEXT_MON,
+    });
+    expect(resolveSessionDrop(waitlistDrop(MON), entry)).toEqual({ kind: "none" });
+  });
+
+  it("removes whatever is dropped on the remove zone", () => {
+    expect(resolveSessionDrop(REMOVE_DROP, seat)).toEqual({ kind: "remove", subject: seat });
+    expect(resolveSessionDrop(REMOVE_DROP, entry)).toEqual({ kind: "remove", subject: entry });
   });
 });
 

@@ -1640,11 +1640,8 @@ describe("trials", () => {
       expect(before.error?.code).toBe(CHECK_VIOLATION);
     });
 
-    it("refuses demoting, moving or switching a trial seat with P0036", async () => {
+    it("refuses moving or switching a trial seat to another product with P0036", async () => {
       const booked = await bookedSeat(dateA);
-
-      const demoted = await adminAuth.rpc("demote_to_waitlist", { p_seat_id: booked.seatId });
-      expect(demoted.error?.code).toBe(TRIAL_SEAT_IS_ONE_SESSION_SQLSTATE);
 
       const moved = await adminAuth.rpc("admin_move_seat", {
         p_seat_id: booked.seatId,

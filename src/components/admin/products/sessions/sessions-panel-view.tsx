@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useMemo, useState, type ReactNode } from "react";
-import { CalendarRange, UserPlus } from "lucide-react";
+import { CalendarRange, Trash2, UserPlus } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -15,6 +15,10 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Board } from "@/components/admin/products/board/board";
+import {
+  BoardDragZone,
+  useBoardDragging,
+} from "@/components/admin/products/board/board-lane";
 import type {
   BoardCardData,
   BoardDroppedCard,
@@ -39,6 +43,7 @@ import { SessionLane } from "./session-lane";
 import { SessionStaffing } from "./session-staffing";
 import {
   readSessionDrop,
+  REMOVE_DROP,
   resolveSessionDrop,
   sessionCardSubjects,
   type SessionCardSubject,
@@ -47,13 +52,20 @@ import {
 
 /**
  * Everything the sessions board does, as callbacks its shell owns: the
- * bookings, and the staffing of the product's one group. The two drags answer
- * back: a date's gates can refuse either, and the board says why rather than
+ * bookings, and the staffing of the product's one group. The drags answer back:
+ * a date's gates can refuse any of them, and the board says why rather than
  * letting the card snap home in silence.
  */
 export interface SessionsPanelActions extends GroupStaffingActions {
   onMoveSeat: (seatId: string, toSessionDate: string) => Promise<void>;
   onPromote: (waitlistEntryId: string) => Promise<void>;
+  /** Send a booking to the back of a date's line. */
+  onDemoteSeat: (seatId: string, toSessionDate: string) => Promise<void>;
+  /** Move a place in one date's line to the back of another's. */
+  onMoveWaitlistEntry: (
+    waitlistEntryId: string,
+    toSessionDate: string,
+  ) => Promise<void>;
   onRemoveSeat: (seatId: string) => void;
   onRemoveWaitlistEntry: (waitlistEntryId: string) => void;
   /** Ask the shell to open its participant picker. */
@@ -106,10 +118,53 @@ type Removing = {
 
 /** A drag a date's gate refused, held to say why. */
 type Refused = {
-  kind: "move" | "promote";
+  kind: "move" | "promote" | "demote" | "moveEntry";
   name: string;
   reason: string;
 };
+
+/** The refusal dialog's title key for each drag. */
+const REFUSED_TITLE = {
+  move: "refused.moveTitle",
+  promote: "refused.promoteTitle",
+  demote: "refused.demoteTitle",
+  moveEntry: "refused.moveEntryTitle",
+} as const satisfies Record<Refused["kind"], string>;
+
+/**
+ * The header's own action: Add participant at rest, and while a card is
+ * dragged the remove zone in its place. The swap is the drag's own doing, and
+ * this is the one header node that follows the drag, so a pointer move
+ * re-renders nothing else there. The zone is drawn on a product an admin
+ * cannot add to as well: what is already on the board can still be removed.
+ */
+function HeaderAction({
+  canAdd,
+  onAdd,
+}: {
+  canAdd: boolean;
+  onAdd: () => void;
+}) {
+  const t = useTranslations("admin.products.sessionsPanel");
+  const dragging = useBoardDragging();
+  return (
+    <>
+      <BoardDragZone
+        id="session-remove"
+        drop={REMOVE_DROP}
+        icon={Trash2}
+        label={t("removeZone")}
+        tone="destructive"
+      />
+      {canAdd && !dragging && (
+        <Button variant="outline" size="sm" onClick={onAdd}>
+          <UserPlus className="mr-1 h-4 w-4" />
+          {t("addParticipant")}
+        </Button>
+      )}
+    </>
+  );
+}
 
 /**
  * The sessions board, **presentational**: the adapter of the board for a
@@ -220,6 +275,26 @@ export function SessionsPanelView({
       case "promote":
         actions.onPromote(outcome.waitlistEntryId).catch(refuse("promote"));
         return;
+      case "demote":
+        // No confirm, as a move has none: the gamer keeps a place in line,
+        // and booking them back is a drag onto the lane.
+        actions
+          .onDemoteSeat(outcome.seatId, outcome.toSessionDate)
+          .catch(refuse("demote"));
+        return;
+      case "moveEntry":
+        actions
+          .onMoveWaitlistEntry(outcome.waitlistEntryId, outcome.toSessionDate)
+          .catch(refuse("moveEntry"));
+        return;
+      case "remove":
+        // The same confirm the card's menu stages for its removal.
+        setRemoving({
+          subject: outcome.subject,
+          name: card.name,
+          when: whenOf(outcome.subject.sessionDate),
+        });
+        return;
     }
   };
 
@@ -237,16 +312,10 @@ export function SessionsPanelView({
       // above the dates.
       summary={null}
       actions={
-        canAddParticipant && (
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={actions.onRequestAddParticipant}
-          >
-            <UserPlus className="mr-1 h-4 w-4" />
-            {t("addParticipant")}
-          </Button>
-        )
+        <HeaderAction
+          canAdd={canAddParticipant}
+          onAdd={actions.onRequestAddParticipant}
+        />
       }
       readDrop={readSessionDrop}
       onDrop={handleDrop}
@@ -303,9 +372,7 @@ export function SessionsPanelView({
               <DialogContent>
                 <DialogHeader>
                   <DialogTitle>
-                    {refused.kind === "move"
-                      ? t("refused.moveTitle", { name: refused.name })
-                      : t("refused.promoteTitle", { name: refused.name })}
+                    {t(REFUSED_TITLE[refused.kind], { name: refused.name })}
                   </DialogTitle>
                   <DialogDescription>{refused.reason}</DialogDescription>
                 </DialogHeader>

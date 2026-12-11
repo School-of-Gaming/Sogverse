@@ -163,15 +163,43 @@ describe("the holiday calendar form", () => {
     const preview = vi.fn().mockRejectedValue({
       code: "P0037",
       message:
-        "This change would take away booked trial dates: 2030-10-15, 2030-10-22; cancel those bookings first",
+        "This change would take away booked trial dates: upcoming [2030-10-15, 2030-10-22], already run []; cancel the upcoming bookings first, and make the change after the day of those already run",
     });
     const { submit } = renderForm({ onSubmit, preview });
     submit();
 
     expect(
-      await screen.findByText("errors.trialBookingsOffPlan dates=15 Oct and 22 Oct"),
+      await screen.findByText("offPlanUpcoming dates=15 Oct and 22 Oct"),
     ).toBeTruthy();
     expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("names today's session apart when it has already run, beside the dates to cancel", async () => {
+    const onSubmit = vi.fn();
+    const preview = vi.fn().mockRejectedValue({
+      code: "P0037",
+      message:
+        "This change would take away booked trial dates: upcoming [2030-10-22], already run [2030-10-15]; cancel the upcoming bookings first, and make the change after the day of those already run",
+    });
+    const { submit } = renderForm({ onSubmit, preview });
+    submit();
+
+    expect(
+      await screen.findByText("offPlanBoth upcoming=22 Oct alreadyRun=15 Oct"),
+    ).toBeTruthy();
+  });
+
+  it("says a session that has already run lets the save through tomorrow", async () => {
+    const onSubmit = vi.fn();
+    const preview = vi.fn().mockRejectedValue({
+      code: "P0037",
+      message:
+        "This change would take away booked trial dates: upcoming [], already run [2030-10-15]; cancel the upcoming bookings first, and make the change after the day of those already run",
+    });
+    const { submit } = renderForm({ onSubmit, preview });
+    submit();
+
+    expect(await screen.findByText("offPlanAlreadyRun dates=15 Oct")).toBeTruthy();
   });
 
   it("refuses a draft before asking anything, naming the break by its name and dates", async () => {

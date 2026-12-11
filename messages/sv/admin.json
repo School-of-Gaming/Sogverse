@@ -249,8 +249,7 @@
       "breakNameMissing": "{name} behöver ett namn på {language}.",
       "overlap": "{first} och {second} överlappar. En dag kan bara höra till ett uppehåll.",
       "saveFailed": "Kalendern kunde inte sparas. Försök igen.",
-      "saveFailedWithReason": "Kalendern kunde inte sparas – {reason}",
-      "trialBookingsOffPlan": "Loven skulle ta bort bokade provdatum: {dates}. Avboka de bokningarna först."
+      "saveFailedWithReason": "Kalendern kunde inte sparas – {reason}"
     },
     "impact": {
       "title": "Spara ändringarna?",
@@ -1049,8 +1048,7 @@
       "assistantGeduFeeInvalid": "Ange ett assisterande Gedu-arvode större än 0, eller välj Inget eller Volontär",
       "municipalityFeeInvalid": "Ange en kommunavgift större än 0, eller välj Okänt",
       "registrationOpensDateRequired": "Välj ett datum då anmälan ska öppnas",
-      "createFailed": "Det gick inte att skapa produkten",
-      "trialBookingsOffPlan": "Ändringen skulle ta bort bokade provdatum: {dates}. Avboka de bokningarna först."
+      "createFailed": "Det gick inte att skapa produkten"
     },
     "actions": {
       "cancel": "Avbryt",
@@ -1440,7 +1438,7 @@
       "subtitle": "Bokningar och väntelistor, datum för datum.",
       "addParticipant": "Lägg till deltagare",
       "noBookings": "Inga bokningar än.",
-      "noOneWaiting": "Ingen väntar.",
+      "removeZone": "Ta bort",
       "menu": {
         "cancelBooking": "Avboka",
         "removeEntry": "Ta bort från väntelistan"
@@ -1459,6 +1457,8 @@
       "refused": {
         "moveTitle": "{name} kan inte flyttas till det datumet",
         "promoteTitle": "{name} kan inte bokas det här datumet",
+        "demoteTitle": "{name} kan inte sättas på den väntelistan",
+        "moveEntryTitle": "{name} kan inte flyttas till den väntelistan",
         "acknowledge": "OK"
       },
       "staff": {
@@ -1566,6 +1566,7 @@
       "recordKeptEmailed": "Anteckningar, foton och närvaro som redan registrerats för tillfället sparas. Familjerna ser dem inte medan tillfället är inställt, och de kommer tillbaka om tillfället återställs. Rapporten har redan mejlats till familjerna, och det mejlet kan inte återkallas.",
       "cancelFailed": "Det gick inte att spara. Försök igen.",
       "trialBookingsOffPlan": "Det här passet har provbokningar. Avboka dem först.",
+      "trialSessionAlreadyRun": "Det här passet har redan hållits, så det kan ställas in från och med i morgon.",
       "restoreTitle": "Återställa det här tillfället?",
       "restoreBody": "{date}. Familjer och Geduer ser tillfället som schemalagt igen, och det kan registreras som vanligt. Ingen meddelas.",
       "restoreConfirm": "Återställ tillfället",
@@ -1582,7 +1583,10 @@
       "none": "Inga kommande tillfällen",
       "pickerLabel": "Tillfälle",
       "pickerPlaceholder": "Välj ett tillfälle",
-      "showLaterDates": "Visa senare datum"
+      "showLaterDates": "Visa senare datum",
+      "offPlanUpcoming": "Ändringen skulle ta bort bokade provdatum: {dates}. Avboka de bokningarna först.",
+      "offPlanAlreadyRun": "Dagens pass ({dates}) har redan hållits, så ändringen kan göras från och med i morgon.",
+      "offPlanBoth": "Ändringen skulle ta bort bokade provdatum: {upcoming}. Avboka de bokningarna och gör ändringen i morgon – dagens pass ({alreadyRun}) har redan hållits."
     }
   },
   "users": {

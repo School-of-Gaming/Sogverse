@@ -8,7 +8,9 @@ import type { ProductType } from "@/types";
  * - `by_session` — a seat is one date of the product, the product-local day of
  *   the one session it was booked for, and carries that date
  *   (`seats.session_date`): a trial. Its cap is per date, it is booked and
- *   cancelled a date at a time, and it is never demoted, moved or switched.
+ *   cancelled a date at a time, and it is never moved or switched to another
+ *   product: an admin moves it to another date, or demotes it into a date's
+ *   line.
  */
 export type SeatShape = "open_ended" | "by_session";
 

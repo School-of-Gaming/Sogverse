@@ -359,20 +359,32 @@ export type AdminEnrollParticipantBody = z.infer<typeof adminEnrollParticipantBo
  * if they say yes. It carries no target because the product it is allowed on
  * has exactly one group by definition — that is the condition that makes the
  * question answerable without asking the family to choose.
+ *
+ * `move` is the sessions-board drag of a place in one date's line onto another
+ * date's: the place joins the back of that date's line.
  */
 export const waitlistEntryActionBody = z.discriminatedUnion("action", [
   z.object({ action: z.literal("promote"), groupId: z.string().nullable() }),
   z.object({ action: z.literal("invite") }),
+  z.object({
+    action: z.literal("move"),
+    sessionDate: z.string().date("sessionDate must be a YYYY-MM-DD date"),
+  }),
 ]);
 
 export type WaitlistEntryActionBody = z.infer<typeof waitlistEntryActionBody>;
 
 /**
- * Body of PATCH /api/admin/products/[id]/seats/[seatId] — the groups-panel drag
- * of a seated gamer onto the waitlist. `demote` ends the seat and files a
- * waitlist entry at the back of the line; it carries no target.
+ * Body of PATCH /api/admin/products/[id]/seats/[seatId] — the drag of a seated
+ * gamer onto the waitlist. `demote` ends the seat and files a waitlist entry
+ * at the back of the line. On a product that sells seats by session it names
+ * the date whose line the gamer joins (`sessionDate`); on any other it names
+ * none, and the database refuses a date there.
  */
-export const seatActionBody = z.object({ action: z.literal("demote") });
+export const seatActionBody = z.object({
+  action: z.literal("demote"),
+  sessionDate: z.string().date("sessionDate must be a YYYY-MM-DD date").optional(),
+});
 
 export type SeatActionBody = z.infer<typeof seatActionBody>;
 
@@ -502,6 +514,28 @@ export const demoteToWaitlistRpcResult = z.discriminatedUnion("kind", [
 ]);
 
 /**
+ * `admin_move_waitlist_entry` RPC result (Json in codegen; structure from
+ * supabase/schema/functions/). `moved` names the place that left its date's
+ * line and the new one filed at the back of the other date's; `noop` when the
+ * place already waited for that date.
+ */
+export const moveWaitlistEntryRpcResult = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("moved"),
+    product_id: z.string(),
+    from_waitlist_entry_id: z.string(),
+    from_session_date: z.string(),
+    waitlist_entry_id: z.string(),
+    session_date: z.string(),
+  }),
+  z.object({
+    kind: z.literal("noop"),
+    waitlist_entry_id: z.string(),
+    product_id: z.string(),
+  }),
+]);
+
+/**
  * `admin_enroll_participant` RPC result (Json in codegen; structure from
  * supabase/schema/functions/). The customer id is resolved inside the
  * function — from the child's parent link, or from the participant themselves
@@ -538,10 +572,9 @@ export const endSeatRpcResult = z.discriminatedUnion("kind", [
 ]);
 
 /**
- * SQLSTATE `P0036` — `demote_to_waitlist`, `admin_move_seat` or
- * `admin_switch_club` refusing a seat on a trial, which is the one session it
- * was booked for: it is cancelled through the seat's removal, never demoted,
- * moved or switched.
+ * SQLSTATE `P0036` — `admin_move_seat` or `admin_switch_club` refusing a seat
+ * on a trial, which is the one session it was booked for: it moves only to
+ * another date of its trial, never to another product.
  */
 export const TRIAL_SEAT_IS_ONE_SESSION_SQLSTATE = "P0036";
 

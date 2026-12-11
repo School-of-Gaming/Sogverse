@@ -249,8 +249,7 @@
       "breakNameMissing": "{name} tarvitsee nimen kielellä {language}.",
       "overlap": "{first} ja {second} menevät päällekkäin. Päivä voi kuulua vain yhteen taukoon.",
       "saveFailed": "Kalenteria ei voitu tallentaa. Yritä uudelleen.",
-      "saveFailedWithReason": "Kalenteria ei voitu tallentaa – {reason}",
-      "trialBookingsOffPlan": "Nämä tauot poistaisivat varattuja kokeilupäiviä: {dates}. Peru nämä varaukset ensin."
+      "saveFailedWithReason": "Kalenteria ei voitu tallentaa – {reason}"
     },
     "impact": {
       "title": "Tallennetaanko muutokset?",
@@ -1049,8 +1048,7 @@
       "assistantGeduFeeInvalid": "Anna avustavan Gedun palkkio, joka on suurempi kuin 0, tai valitse Ei ole tai Vapaaehtoinen",
       "municipalityFeeInvalid": "Anna kunnan maksu, joka on suurempi kuin 0, tai valitse Ei tiedossa",
       "registrationOpensDateRequired": "Valitse päivämäärä, jolloin ilmoittautuminen avautuu",
-      "createFailed": "Tuotteen luonti epäonnistui",
-      "trialBookingsOffPlan": "Tämä muutos poistaisi varattuja kokeilupäiviä: {dates}. Peru nämä varaukset ensin."
+      "createFailed": "Tuotteen luonti epäonnistui"
     },
     "actions": {
       "cancel": "Peruuta",
@@ -1440,7 +1438,7 @@
       "subtitle": "Varaukset ja jonotuslistat päivä kerrallaan.",
       "addParticipant": "Lisää osallistuja",
       "noBookings": "Ei vielä varauksia.",
-      "noOneWaiting": "Ei ketään jonossa.",
+      "removeZone": "Poista",
       "menu": {
         "cancelBooking": "Peru varaus",
         "removeEntry": "Poista jonotuslistalta"
@@ -1459,6 +1457,8 @@
       "refused": {
         "moveTitle": "Siirto ei onnistu: {name}",
         "promoteTitle": "Varaus ei onnistu: {name}",
+        "demoteTitle": "Jonoon siirto ei onnistu: {name}",
+        "moveEntryTitle": "Jonon vaihto ei onnistu: {name}",
         "acknowledge": "OK"
       },
       "staff": {
@@ -1566,6 +1566,7 @@
       "recordKeptEmailed": "Kerralle jo kirjatut muistiinpanot, kuvat ja läsnäolot säilyvät. Perheet eivät näe niitä, kun kerta on peruttu, ja ne palaavat, jos kerta palautetaan. Raportti on jo lähetetty perheille sähköpostilla, eikä viestiä voi perua.",
       "cancelFailed": "Tallentaminen ei onnistunut. Yritä uudelleen.",
       "trialBookingsOffPlan": "Tällä kerralla on kokeiluvarauksia. Peru ne ensin.",
+      "trialSessionAlreadyRun": "Tämä kerta on jo pidetty, joten sen voi perua huomisesta alkaen.",
       "restoreTitle": "Palautetaanko kerta?",
       "restoreBody": "{date}. Perheet ja Gedut näkevät kerran taas aikataulussa, ja sille voi kirjata tavalliseen tapaan. Kenellekään ei ilmoiteta.",
       "restoreConfirm": "Palauta kerta",
@@ -1582,7 +1583,10 @@
       "none": "Ei tulevia kertoja",
       "pickerLabel": "Kerta",
       "pickerPlaceholder": "Valitse kerta",
-      "showLaterDates": "Näytä myöhemmät päivät"
+      "showLaterDates": "Näytä myöhemmät päivät",
+      "offPlanUpcoming": "Tämä muutos poistaisi varattuja kokeilupäiviä: {dates}. Peru nämä varaukset ensin.",
+      "offPlanAlreadyRun": "Tämän päivän kerta ({dates}) on jo pidetty, joten muutoksen voi tehdä huomisesta alkaen.",
+      "offPlanBoth": "Tämä muutos poistaisi varattuja kokeilupäiviä: {upcoming}. Peru nämä varaukset ja tee muutos huomenna, sillä tämän päivän kerta ({alreadyRun}) on jo pidetty."
     }
   },
   "users": {
