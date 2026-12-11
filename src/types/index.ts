@@ -550,9 +550,6 @@ export type FamilySubscriptionInsert = Database["public"]["Tables"]["family_subs
 export type ProductSubscriptionPrice = Database["public"]["Tables"]["product_subscription_prices"]["Row"];
 export type ProductSubscriptionPriceInsert = Database["public"]["Tables"]["product_subscription_prices"]["Insert"];
 
-// product_seat_counts (public-readable rollup feeding the realtime counter)
-export type ProductSeatCount = Database["public"]["Tables"]["product_seat_counts"]["Row"];
-
 // ---------------------------------------------------------------------------
 // products — groups & gedu assignments
 // See docs/architecture/products.md §4.1, §5.4, §6.1a.

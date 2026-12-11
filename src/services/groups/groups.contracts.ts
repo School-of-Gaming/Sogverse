@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { Constants } from "@/types";
+import { plannedSessionRow } from "@/lib/planned-sessions";
 
 /**
  * Contracts for the admin groups API (the apply route and the admin
@@ -97,6 +98,34 @@ export const addSeatResponse = z.object({
   seat_id: z.string(),
   enrollment_id: z.string(),
 });
+
+/**
+ * `get_session_seat_counts` rows: the dates a product selling seats by session
+ * can be booked for — its planned sessions not yet ended, to the booking
+ * horizon or weeks past it for an admin — each with the seats held on that date,
+ * the open places in its waitlist, and whether every group has it cancelled.
+ * The session is parsed by the shared plan row schema, so it reads as the same
+ * `PlannedSession` every other reader of the plan does.
+ */
+export const sessionSeatCounts = z.array(
+  z
+    .object({
+      session_date: z.string(),
+      starts_at: z.string(),
+      ends_at: z.string(),
+      held_count: z.number().int().nonnegative(),
+      waitlist_count: z.number().int().nonnegative(),
+      cancelled: z.boolean(),
+    })
+    .strict()
+    .transform(({ held_count, waitlist_count, ...session }) => ({
+      session: plannedSessionRow.parse(session),
+      bookedCount: held_count,
+      waitlistCount: waitlist_count,
+    })),
+);
+
+export type SessionSeatCount = z.output<typeof sessionSeatCounts>[number];
 
 /**
  * The person a panel item is about — whoever holds the place, and the contact
@@ -197,6 +226,12 @@ export const groupMemberDetail = groupSeatDetail.extend({
  */
 export const groupWaitlistEntryDetail = groupPanelPerson.extend({
   waitlist_entry_id: z.string(),
+  /**
+   * The date the place waits for, on a product selling seats by session, where
+   * each date is its own line; null on every other product, whose one line is
+   * the product's.
+   */
+  session_date: z.string().nullable(),
   waitlisted_at: z.string(),
   /**
    * Whether money once arrived for this family's place: the booking the entry
@@ -269,11 +304,98 @@ export const productGroupsSnapshot = z.object({
   /** The live seats with no live placement, oldest first. */
   unassigned: z.array(groupSeatDetail),
   /**
-   * The waitlist entries in the line's order (waitlisted_at, id). A position is
-   * the array index + 1, computed in the UI; it is never stored.
+   * The product's one line: its open waitlist entries in line order
+   * (waitlisted_at, id). The groups panel is a dateless product's — a product
+   * selling seats by session shows its per-date lines on the sessions board
+   * instead. A position is the index + 1, computed in the UI; it is never
+   * stored.
    */
   waitlist: z.array(groupWaitlistEntryDetail),
 });
+
+/**
+ * A seat booked on one date of a product selling seats by session, on the
+ * sessions board: the person the groups panel draws, and the group the seat is
+ * placed in now, null while it is in the unassigned inbox.
+ */
+export const sessionBoardSeat = groupPanelPerson.extend({
+  seat_id: z.string(),
+  enrollment_id: z.string(),
+  seat_started_at: z.string(),
+  start_cause: z.enum(Constants.public.Enums.seat_start_cause),
+  group_id: z.string().nullable(),
+});
+
+/** A place in one date's line on the sessions board, with its place in it. */
+export const sessionBoardWaitlistEntry = groupPanelPerson.extend({
+  waitlist_entry_id: z.string(),
+  session_date: z.string(),
+  waitlisted_at: z.string(),
+  waitlist_position: z.number().int().positive(),
+  seat_offer_sent_at: z.string().nullable(),
+  seat_offer_expiry_notified_at: z.string().nullable(),
+  /** When the offer lapses, the database's `seat_offer_deadline`; null with no offer. */
+  seat_offer_deadline: z.string().nullable(),
+});
+
+/**
+ * One upcoming date of the sessions board: its session, its cap (the product's,
+ * which is per date), who is booked and who waits, in line order.
+ */
+export const sessionBoardSession = z.object({
+  session_date: z.string(),
+  starts_at: z.string(),
+  ends_at: z.string(),
+  seat_count: z.number().int().nullable(),
+  cancelled: z.boolean(),
+  held_count: z.number().int().nonnegative(),
+  waitlist_count: z.number().int().nonnegative(),
+  /** Open entries of the date holding a live offer. */
+  live_offer_count: z.number().int().nonnegative(),
+  register: z.array(sessionBoardSeat),
+  waitlist: z.array(sessionBoardWaitlistEntry),
+});
+
+/**
+ * The `get_product_sessions_board` JSONB document: one entry per date an admin
+ * can book, soonest first, and none for a product that sells open-ended seats.
+ */
+export const productSessionsBoard = z.object({
+  product_id: z.string(),
+  sessions: z.array(sessionBoardSession),
+});
+
+/**
+ * Body of POST /api/admin/products/[id]/seats/[seatId]/date — the sessions
+ * board's drag of a booked card onto another date: the date it moves to,
+ * product-local `YYYY-MM-DD`.
+ */
+export const moveDatedSeatBody = z.object({
+  sessionDate: z.string().date("sessionDate must be a YYYY-MM-DD date"),
+});
+
+export type MoveDatedSeatBody = z.infer<typeof moveDatedSeatBody>;
+
+/** `admin_move_dated_seat` result. */
+export const moveDatedSeatRpcResult = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("moved"),
+    product_id: z.string(),
+    from_seat_id: z.string(),
+    from_session_date: z.string(),
+    /** Whether the old date's seat was deleted (its session had not started) rather than ended. */
+    from_deleted: z.boolean(),
+    seat_id: z.string(),
+    enrollment_id: z.string(),
+    session_date: z.string(),
+    group_id: z.string().nullable(),
+  }),
+  z.object({
+    kind: z.literal("noop"),
+    seat_id: z.string(),
+    product_id: z.string(),
+  }),
+]);
 
 /**
  * The compile-time shapes for the Groups panel, derived from the schemas above
@@ -288,3 +410,5 @@ export type GroupGeduDetail = z.infer<typeof groupGeduDetail>;
 export type GroupTraineeDetail = z.infer<typeof groupTraineeDetail>;
 export type ProductGroupWithDetails = z.infer<typeof productGroupWithDetails>;
 export type ProductGroupsSnapshot = z.infer<typeof productGroupsSnapshot>;
+export type SessionBoardSession = z.infer<typeof sessionBoardSession>;
+export type ProductSessionsBoard = z.infer<typeof productSessionsBoard>;

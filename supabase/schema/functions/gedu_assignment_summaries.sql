@@ -87,16 +87,11 @@ BEGIN
                -- date, standing from approval until the substitution expires.
                'kind',                    a.kind,
                'substitution_date',            a.substitution_date,
-               -- The count is every seat in the group now (group_members_now),
-               -- and one of those can be an adult — which is why it is named
-               -- for the participant rather than for a gamer.
-               --
-               -- It is the WHOLE group now and stays that way. "How many
-               -- gamers are in my group" is a fact about the group today, not
-               -- about any one occurrence — the per-occurrence expected size
-               -- that condition (1) uses is derived separately below and must
-               -- never be routed through this value.
-               'group_participant_count', roster.roster_size,
+               -- The count is the register of the session the card's Join
+               -- names (see headcount below), and one of those can be an adult
+               -- — which is why it is named for the participant rather than
+               -- for a gamer.
+               'group_participant_count', headcount.register_size,
                'site_name',               site.name,
                'attention_count',         COALESCE(owed.owed_count, 0)
              )
@@ -113,10 +108,26 @@ BEGIN
          WHERE l.id = p.location_id AND p.delivery_mode <> 'online'
       ) AS site ON true
 
+      -- The headcount: the register of the session the row's card names — a
+      -- standing seat's group's next session (group_next_session_date), the
+      -- date a substitution is for, and the latest session an ended
+      -- assignment still holds. One rule for every product: on a club it is
+      -- the group now unless somebody joins or leaves before that session, and
+      -- on a product selling seats by session the seats booked for its date.
+      -- 0 when there is no such session.
       CROSS JOIN LATERAL (
-        SELECT COUNT(*)::integer AS roster_size
-          FROM public.group_members_now(g.id)
-      ) AS roster
+        SELECT public.group_session_register_size(
+                 g.id,
+                 CASE a.kind
+                   WHEN 'substitution' THEN a.substitution_date
+                   WHEN 'ended_assignment' THEN (
+                     SELECT max(d.session_date)
+                       FROM public.gedu_unexpired_ended_assignment_dates(p_gedu_id, g.id) d
+                   )
+                   ELSE public.group_next_session_date(g.id)
+                 END
+               ) AS register_size
+      ) AS headcount
 
       -- The run's FINAL session this group has not cancelled, which is the
       -- only session the creations condition below can attach to. NULL for an
@@ -163,12 +174,7 @@ BEGIN
           -- they are in the group now. One set per occurrence, and the same
           -- set whichever arm of the union above produced it: the union is
           -- deliberately keyed on the date alone, and the instants are
-          -- resolved here.
-          --
-          -- Separate from roster.roster_size on purpose: that one is the
-          -- group now and answers the dashboard card's headcount, which is not
-          -- a per-occurrence question. This one also answers the empty-group
-          -- exemption below, which is.
+          -- resolved here. It also answers the empty-group exemption below.
           CROSS JOIN LATERAL (
             SELECT COALESCE(array_agg(DISTINCT r.participant_id), '{}'::uuid[]) AS participant_ids
               FROM public.group_placements_during(
@@ -353,7 +359,7 @@ $$;
 -- Name: FUNCTION gedu_assignment_summaries(p_gedu_id uuid, p_epoch_date date); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.gedu_assignment_summaries(p_gedu_id uuid, p_epoch_date date) IS 'One row per gedu seat for the dashboard cards — a CURRENT assignment period, a substitution date, a trainee seat, or a group the gedu was taken off and still holds through an ended assignment in its window — group name, that group''s participant count (the seats in it now, group_members_now — a seat may be held by an adult as well as by a child), the venue name on in-person and hybrid products, and how many past sessions still need attention. A finished session on or after the epoch counts until ALL of: the register is in, a family-facing report is written, the mail telling the families it is there has been sent, and — on the run''s FINAL session of a product with requires_gamer_creations set — every member on that session''s register whom it marks present and who is still in the group has at least one creation. A session''s REGISTER is everybody placed in the group at some point during it — group_placements_during over group_session_starts_at and group_session_ends_at — whether or not they are in the group now, so a member who has since left or moved is still owed on the sessions they were placed for, and one placed after a session is not. The register condition compares the marks of the members on the register against how many it holds. group_participant_count deliberately keeps measuring the whole group now — a card''s headcount is not a per-occurrence question. The empty-group exemption is: an occurrence whose register is empty owes nothing at all, so a group whose first members were placed after its first sessions had run owes no register, report or mail for those sessions. The report and mail conditions are unscoped because a session owes those whoever was in the room. The creations condition is scoped by the same register, so a seat placed into the group after the final session owes nothing; narrowed to the members that register marks PRESENT (owner ruling, 2026-12-08), because a gamer marked absent made nothing, and an unmarked one owes nothing either, which leaves no hole because the register condition keeps the session owed until everybody on it has a mark; and narrowed to members still in the group, because a creation can be filed only for one (set_gamer_group_creations): a member who has left owes nothing. The final session is group_final_session_date: the last planned date on or before end_date that the group has not cancelled, derived rather than stored — so a cancelled last session hands the creations condition to the one before it; an open-ended product (end_date NULL) has none and therefore never owes creations, which is documented behaviour rather than an error. A gedu owes only the occurrences they were EXPECTED at (gedu_is_expected_at_session): inside an assignment period of theirs on the group or the date they substitute, and never a date they filed a non-withdrawn request on — so a gedu added mid-run owes nothing from before their period began and one taken off nothing from after it ended. A CANCELLED occurrence is never owed, by group_session_is_cancelled — including a cancelled record the schedule no longer projects, which the stored-row arm would otherwise reach: nothing ran, and a record kept under a cancellation is frozen. The badge''s unit is the SESSION: it counts sessions needing attention, and the final one simply has one more way to need it. The enforcement epoch travels in as an argument because it is a code constant, not a column. This count has a twin in TypeScript — the gedu feed''s entry-state derivation, which answers the same question for one card — and the two must be changed together, on all four conditions, on who a session is for (the TS twin applies the same overlap rule to the placement periods get_gedu_group_feed carries), which scopes two of them, on the present mark the creations condition adds, and on whether the viewer was expected at it. A SECOND KIND OF SEAT feeds the same machinery: a `substitution` row per substitution date, carrying `kind` and `substitution_date`, whose owed count is the same four conditions applied to a set of one occurrence — so it is 0 or 1 and never a term''s worth. That arm asks gedu_holds_unexpired_substitution rather than gedu_substitutes_session: the card stands from approval, where the workspace behind it opens 48 hours before the substituted session, and a card that waited for the workspace would hide from a sub the afternoon they had agreed to take. A substitution still locked owes nothing by construction, because every occurrence this count ranges over has already ended. A FOURTH KIND, `ended_assignment`: a row per group on which gedu_unexpired_ended_assignment_dates is non-empty — the gedu held it in an ended period, holds no current one, is still certified, and some session they were expected at there still has its substitute window open — with substitution_date null, whose owed count is the same four conditions over just those still-open sessions. A THIRD KIND, `trainee`: a row per gedu_group_trainees seat with substitution_date null, the group name, participant count and venue name like an assignment row, and an attention_count that is always 0 — what a session owes is the staff''s work, so no staff-only aggregate is computed for a trainee seat.';
+COMMENT ON FUNCTION public.gedu_assignment_summaries(p_gedu_id uuid, p_epoch_date date) IS 'One row per gedu seat for the dashboard cards — a CURRENT assignment period, a substitution date, a trainee seat, or a group the gedu was taken off and still holds through an ended assignment in its window — group name, that group''s participant count, the venue name on in-person and hybrid products, and how many past sessions still need attention. A finished session on or after the epoch counts until ALL of: the register is in, a family-facing report is written, the mail telling the families it is there has been sent, and — on the run''s FINAL session of a product with requires_gamer_creations set — every member on that session''s register whom it marks present and who is still in the group has at least one creation. A session''s REGISTER is everybody placed in the group at some point during it — group_placements_during over group_session_starts_at and group_session_ends_at — whether or not they are in the group now, so a member who has since left or moved is still owed on the sessions they were placed for, and one placed after a session is not. The register condition compares the marks of the members on the register against how many it holds. group_participant_count is the register of the session the card''s Join names, by the same overlap rule (group_session_register_size; a seat may be held by an adult as well as by a child): the group''s next session (group_next_session_date) on an assignment or trainee row, the substituted date on a substitution row, and the latest session still open to the gedu on an ended_assignment row — one rule for every product, so on a club it is the group now unless somebody joins or leaves before that session, and on a product selling seats by session it is the seats booked for that date; 0 when the row names no session, a run that has ended or whose every session ahead is cancelled. The empty-group exemption is: an occurrence whose register is empty owes nothing at all, so a group whose first members were placed after its first sessions had run owes no register, report or mail for those sessions. The report and mail conditions are unscoped because a session owes those whoever was in the room. The creations condition is scoped by the same register, so a seat placed into the group after the final session owes nothing; narrowed to the members that register marks PRESENT (owner ruling, 2026-12-08), because a gamer marked absent made nothing, and an unmarked one owes nothing either, which leaves no hole because the register condition keeps the session owed until everybody on it has a mark; and narrowed to members still in the group, because a creation can be filed only for one (set_gamer_group_creations): a member who has left owes nothing. The final session is group_final_session_date: the last planned date on or before end_date that the group has not cancelled, derived rather than stored — so a cancelled last session hands the creations condition to the one before it; an open-ended product (end_date NULL) has none and therefore never owes creations, which is documented behaviour rather than an error. A gedu owes only the occurrences they were EXPECTED at (gedu_is_expected_at_session): inside an assignment period of theirs on the group or the date they substitute, and never a date they filed a non-withdrawn request on — so a gedu added mid-run owes nothing from before their period began and one taken off nothing from after it ended. A CANCELLED occurrence is never owed, by group_session_is_cancelled — including a cancelled record the schedule no longer projects, which the stored-row arm would otherwise reach: nothing ran, and a record kept under a cancellation is frozen. The badge''s unit is the SESSION: it counts sessions needing attention, and the final one simply has one more way to need it. The enforcement epoch travels in as an argument because it is a code constant, not a column. This count has a twin in TypeScript — the gedu feed''s entry-state derivation, which answers the same question for one card — and the two must be changed together, on all four conditions, on who a session is for (the TS twin applies the same overlap rule to the placement periods get_gedu_group_feed carries), which scopes two of them, on the present mark the creations condition adds, and on whether the viewer was expected at it. A SECOND KIND OF SEAT feeds the same machinery: a `substitution` row per substitution date, carrying `kind` and `substitution_date`, whose owed count is the same four conditions applied to a set of one occurrence — so it is 0 or 1 and never a term''s worth. That arm asks gedu_holds_unexpired_substitution rather than gedu_substitutes_session: the card stands from approval, where the workspace behind it opens 48 hours before the substituted session, and a card that waited for the workspace would hide from a sub the afternoon they had agreed to take. A substitution still locked owes nothing by construction, because every occurrence this count ranges over has already ended. A FOURTH KIND, `ended_assignment`: a row per group on which gedu_unexpired_ended_assignment_dates is non-empty — the gedu held it in an ended period, holds no current one, is still certified, and some session they were expected at there still has its substitute window open — with substitution_date null, whose owed count is the same four conditions over just those still-open sessions. A THIRD KIND, `trainee`: a row per gedu_group_trainees seat with substitution_date null, the group name, participant count and venue name like an assignment row, and an attention_count that is always 0 — what a session owes is the staff''s work, so no staff-only aggregate is computed for a trainee seat.';
 
 
 --

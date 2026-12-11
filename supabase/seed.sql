@@ -394,7 +394,12 @@ INSERT INTO help_requests (user_id, message) VALUES
 -- other one keeps its default — then each slot in p_slots, an array of
 -- { weekday, start_time, duration_minutes } as create_product takes them, and
 -- returns the product's id.
-CREATE FUNCTION public._test_create_product(p_product jsonb, p_slots jsonb)
+--
+-- A product that sells seats by session is born with its one group, which the
+-- product's insert writes with a minted id; p_group_id, given, is the id that
+-- group takes instead, so a fixture can name it like any other row. Given for
+-- any other product, which is born with no group, it is refused.
+CREATE FUNCTION public._test_create_product(p_product jsonb, p_slots jsonb, p_group_id uuid DEFAULT NULL)
 RETURNS uuid
 LANGUAGE plpgsql
 SET search_path TO ''
@@ -421,12 +426,21 @@ BEGIN
     FROM jsonb_to_recordset(p_slots)
       AS s(weekday smallint, start_time time, duration_minutes integer);
 
+  IF p_group_id IS NOT NULL THEN
+    UPDATE public.product_groups
+       SET id = p_group_id
+     WHERE product_id = v_product_id;
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'product % is born with no group to name %', v_product_id, p_group_id;
+    END IF;
+  END IF;
+
   RETURN v_product_id;
 END;
 $$;
 
-REVOKE EXECUTE ON FUNCTION public._test_create_product(jsonb, jsonb) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public._test_create_product(jsonb, jsonb) TO service_role;
+REVOKE EXECUTE ON FUNCTION public._test_create_product(jsonb, jsonb, uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public._test_create_product(jsonb, jsonb, uuid) TO service_role;
 
 -- A writer whose transaction began before another writer ended a seat, asking
 -- whether that seat still holds its place.
@@ -473,7 +487,7 @@ BEGIN
     'transaction_began_at', now(),
     'ended_at',             v_ended_at,
     'held',                 public.is_held_seat(v_ended_at),
-    'held_seats',           public.count_held_seats(v_product_id)
+    'held_seats',           public.count_held_seats(v_product_id, now())
   );
 END;
 $$;

@@ -58,27 +58,31 @@
       "consumer_club": "{participantName} is enrolled in {productName}",
       "municipality_club": "{participantName} is registered for {productName}",
       "camp": "{participantName} is signed up for {productName}",
-      "event": "{participantName} is joining {productName}"
+      "event": "{participantName} is joining {productName}",
+      "trial": "{participantName} is booked in for {productName}"
     },
     "heading": "You’re in!",
     "subheading": {
       "consumer_club": "{participantName} is enrolled in {productName}.",
       "municipality_club": "{participantName} is registered for {productName}.",
       "camp": "{participantName} is signed up for {productName}.",
-      "event": "{participantName} is joining {productName}."
+      "event": "{participantName} is joining {productName}.",
+      "trial": "{participantName} is booked in for {productName}."
     },
     "self": {
       "subject": {
         "consumer_club": "You are enrolled in {productName}",
         "municipality_club": "You are registered for {productName}",
         "camp": "You are signed up for {productName}",
-        "event": "You are joining {productName}"
+        "event": "You are joining {productName}",
+        "trial": "You are booked in for {productName}"
       },
       "subheading": {
         "consumer_club": "You’re enrolled in {productName}.",
         "municipality_club": "You’re registered for {productName}.",
         "camp": "You’re signed up for {productName}.",
-        "event": "You’re joining {productName}."
+        "event": "You’re joining {productName}.",
+        "trial": "You’re booked in for {productName}."
       },
       "waitlist": {
         "subheading": "You’re on the waitlist for {productName}. We’ll let you know if a seat opens.",
@@ -86,7 +90,8 @@
           "consumer_club": "You keep your place in line for the whole term.",
           "municipality_club": "You keep your place in line for the whole term.",
           "camp": "You keep your place in line for the camp.",
-          "event": "You keep your place in line for the event."
+          "event": "You keep your place in line for the event.",
+          "trial": "You keep your place in line for the session."
         }
       }
     },
@@ -124,7 +129,8 @@
         "consumer_club": "{participantName} keeps their place in line for the whole term.",
         "municipality_club": "{participantName} keeps their place in line for the whole term.",
         "camp": "{participantName} keeps their place in line for the camp.",
-        "event": "{participantName} keeps their place in line for the event."
+        "event": "{participantName} keeps their place in line for the event.",
+        "trial": "{participantName} keeps their place in line for the session."
       },
       "next3": "You can keep track of your waitlist spot anytime in My SOG."
     },

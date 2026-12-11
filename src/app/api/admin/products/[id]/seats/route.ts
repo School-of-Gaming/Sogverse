@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { defineRoute } from "@/lib/api/define-route";
 import { ApiError } from "@/lib/api/api-error";
+import { adminPlaceRefusal } from "@/lib/products/admin-place-refusal";
 import {
   adminEnrollParticipantBody,
   adminEnrollParticipantRpcResult,
@@ -14,7 +15,8 @@ import {
  * product, in their enrollment there (created on their first seat), bypassing
  * payment, seat caps, registration windows, and effective-status gates. The
  * participant is a child or — on a for-parents product — an adult taking a
- * seat on their own account.
+ * seat on their own account. On a trial the body names the session the gamer
+ * is booked onto, which an admin may choose however far ahead it is.
  *
  * `seats` is grant-locked — `authenticated` holds SELECT and nothing else,
  * because a stray write there is a free seat — so this runs on the user-bound
@@ -45,18 +47,24 @@ export const POST = defineRoute({
     const { data, error } = await supabase.rpc("admin_enroll_participant", {
       p_product_id: params.id,
       p_participant_id: body.participantId,
+      p_session_date: body.sessionDate,
     });
 
     if (error) {
       // The one code carrying copy the admin needs: the shared table's bare
       // "Conflict" would not tell them this person is already on the product.
+      // On a trial it is a session already booked and not yet over.
       if (error.code === "23505") {
         return NextResponse.json(
-          { error: "This participant is already enrolled on the product" },
+          {
+            error: error.message.includes("already holds a session")
+              ? "This gamer already has a session of this trial booked."
+              : "This participant is already enrolled on the product",
+          },
           { status: 409 },
         );
       }
-      // The RPC's four deliberate refusals all raise `check_violation`, which
+      // The RPC's deliberate refusals all raise `check_violation`, which
       // the shared table renders as a bare "Invalid request" — true, and useless
       // to an admin who has just clicked Add beside a name and wants to know
       // why. They are translated here rather than passed through, because the
@@ -90,6 +98,7 @@ export const POST = defineRoute({
         admin_id: user.id,
         product_id: params.id,
         participant_id: body.participantId,
+        session_date: body.sessionDate ?? null,
         customer_id: parsed.data.customer_id,
         seat_id: parsed.data.seat_id,
         enrollment_id: parsed.data.enrollment_id,
@@ -119,17 +128,13 @@ export const POST = defineRoute({
  * `error.message` verbatim.
  */
 function compEnrollRefusal(message: string): string {
-  if (message.includes("not open to parents")) {
-    return "This product is not open to parents — tick For parents on it first, or pick a child instead.";
-  }
-  if (message.includes("not open to gamers")) {
-    return "This product is not open to gamers — it is for parents only, so pick the parent instead.";
-  }
-  if (message.includes("has no linked parent")) {
-    return "This gamer has no linked parent, so there is nobody to attribute the seat to.";
-  }
   if (message.includes("subscription-billed consumer clubs")) {
     return "A subscription-billed club cannot be comp-enrolled — its seat needs a Stripe subscription this cannot create.";
   }
-  return "This participant cannot be enrolled on this product.";
+  // The participant's own refusals, and a date's gates, which the admin add to
+  // a date's line shares.
+  return (
+    adminPlaceRefusal(message) ??
+    "This participant cannot be enrolled on this product."
+  );
 }

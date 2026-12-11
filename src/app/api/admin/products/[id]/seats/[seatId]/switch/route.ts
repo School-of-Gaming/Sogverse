@@ -19,6 +19,7 @@ import {
   commitNoSubscriptionMove,
   hasLiveSubscription,
 } from "@/services/enrollments/move-seat.server";
+import { TRIAL_SEAT_IS_ONE_SESSION_SQLSTATE } from "@/services/enrollments/enrollments.contracts";
 import type { AppSupabaseClient } from "@/types";
 
 /**
@@ -455,6 +456,7 @@ function statusForFailedUnsubscribedMove(
   message: string,
 ): number {
   if (code === "P0002") return 404;
+  if (code === TRIAL_SEAT_IS_ONE_SESSION_SQLSTATE) return 400;
   if (code === "23505" || code === "55000") return 409;
   if (code === "23514" && message.includes("the seat has moved")) return 409;
   if (code === "23514") return 400;
@@ -466,6 +468,7 @@ function refusalForFailedUnsubscribedMove(
   message: string,
 ): SwitchClubRefusal | null {
   if (code === "23505") return "already_on_target";
+  if (code === TRIAL_SEAT_IS_ONE_SESSION_SQLSTATE) return "seat_not_active";
   if (code !== "23514") return null;
   // The two guards with no refusal to give, ruled out before the substrings
   // below can read their wording as one.
@@ -492,6 +495,9 @@ function messageForFailedUnsubscribedMove(
   if (code === "P0002") {
     return "The seat or the target product no longer exists, so nothing was moved.";
   }
+  if (code === TRIAL_SEAT_IS_ONE_SESSION_SQLSTATE) {
+    return "A trial booking is for one session and can't be moved. Nothing was moved.";
+  }
   if (code === "55000") {
     return "A subscription now stands behind this seat, so it moves through the club switch. Nothing was moved.";
   }
@@ -513,6 +519,9 @@ function statusForFailedMove(code: string | null, message: string): number {
   // 23505 — the tables refusing a second place: somebody else put
   // this participant on the target between the check and the write.
   if (code === "23505") return 409;
+  // P0036 — a seat on a trial, which the pre-flight already refuses as not
+  // active; reaching it here is the same refusal.
+  if (code === TRIAL_SEAT_IS_ONE_SESSION_SQLSTATE) return 400;
   // The two expected-state guards. A conflict rather than a bad
   // request: the seat or the subscription is no longer what the sheet was
   // looking at, and no press can make it so again.
@@ -541,6 +550,9 @@ function messageForFailedMove(code: string | null, message: string): string {
   }
   if (code === "23505") {
     return `This gamer already holds a seat on the target club, so the seat could not be moved. ${moved}, and that has to be sorted out in Stripe.`;
+  }
+  if (code === TRIAL_SEAT_IS_ONE_SESSION_SQLSTATE) {
+    return `A trial booking is for one session and can't be switched, so the seat was not moved. ${moved}, and that has to be sorted out in Stripe.`;
   }
   if (code === "23514" || code === "55000") {
     return `The seat changed while the switch was running. ${moved}, and that has to be sorted out in Stripe.`;
@@ -576,6 +588,7 @@ function refusalForFailedMove(
 ): SwitchClubRefusal | null {
   if (code === "23505") return "already_on_target";
   if (code === "55000") return "no_live_subscription";
+  if (code === TRIAL_SEAT_IS_ONE_SESSION_SQLSTATE) return "seat_not_active";
   // The expected-state guards, named before the substring matching below so
   // their wording can never be read as one of the refusals by accident.
   if (isExpectedStateLost(code, message)) return null;

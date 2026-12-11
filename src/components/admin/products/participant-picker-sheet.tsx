@@ -1,8 +1,16 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { AlertCircle, Check, Loader2, Plus, Search } from "lucide-react";
-import { useTranslations } from "next-intl";
+import {
+  AlertCircle,
+  ArrowLeft,
+  Check,
+  Hourglass,
+  Loader2,
+  Plus,
+  Search,
+} from "lucide-react";
+import { useLocale, useTranslations } from "next-intl";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -22,6 +30,7 @@ import {
 } from "@/lib/products/product-audience";
 import { ROLE_BADGE_STYLES, ROLE_LABEL_KEYS } from "@/lib/constants/roles";
 import { cn } from "@/lib/cn";
+import { formatDateOnly } from "@/lib/date-format";
 import { useKeysetSentinel } from "@/hooks/use-keyset-infinite-query";
 import { useUserList } from "@/services/users/users.queries";
 import {
@@ -29,6 +38,9 @@ import {
   type UserListGamer,
 } from "@/services/users/users.contracts";
 import type { UserRole } from "@/types";
+import type { SessionSeatCount } from "@/services/groups/groups.contracts";
+import { useSessionSeatCounts } from "@/services/groups/groups.queries";
+import { useTrialSessionWords } from "./trial-sessions";
 
 /**
  * How far below the last family counts as reached. Shorter than the page's own
@@ -36,6 +48,9 @@ import type { UserRole } from "@/types";
  * smaller scroll distance here than on the users page.
  */
 const SENTINEL_ROOT_MARGIN = "400px 0px";
+
+/** How many weeks further each press of "Show later dates" runs a trial's sessions. */
+const LATER_DATES_STEP_WEEKS = 4;
 
 interface ParticipantPickerSheetProps {
   open: boolean;
@@ -47,8 +62,36 @@ interface ParticipantPickerSheetProps {
   audience: ProductAudience;
   /** Profile ids already enrolled on the product — their Add button is disabled. */
   enrolledParticipantIds: Set<string>;
-  /** Async add handler — sheet stays open while the mutation runs. */
-  onAddParticipant: (participantId: string) => Promise<void>;
+  /**
+   * On a trial, the sessions a gamer can be booked onto within the family's
+   * booking horizon and what the product caps each at; `null` on every other
+   * product, which books no session. The product's id is what the sheet reads
+   * later sessions by, when the admin asks for them.
+   *
+   * `waitingFor` maps each participant waiting in a session's line to that
+   * session's date. A gamer holds a seat or one place in line, never both, so
+   * a waiting row is refused as a booked one is, naming the date it waits for.
+   *
+   * `mode` is what an Add does with the chosen session: `book` books the
+   * gamer onto it, `waitlist` puts them in its line.
+   */
+  trial: {
+    productId: string;
+    sessions: readonly SessionSeatCount[];
+    seatCount: number | null;
+    timeZone: string;
+    waitingFor: ReadonlyMap<string, string>;
+    mode: "book" | "waitlist";
+  } | null;
+  /**
+   * Async add handler — sheet stays open while the mutation runs. On a trial it
+   * is handed the date chosen on the sheet's second step, and `null` on every
+   * other product.
+   */
+  onAddParticipant: (
+    participantId: string,
+    sessionDate: string | null,
+  ) => Promise<void>;
 }
 
 /**
@@ -108,10 +151,19 @@ export function ParticipantPickerSheet({
   onOpenChange,
   audience,
   enrolledParticipantIds,
+  trial,
   onAddParticipant,
 }: ParticipantPickerSheetProps) {
   const t = useTranslations("admin.products.participantPicker");
   const [search, setSearch] = useState("");
+  // On a trial, the person whose Add moved the sheet to its second step, where
+  // the admin says which date: who first, then when, the order an admin looks
+  // for them in. Null on the first step, and always on a product that books no
+  // session.
+  const [choosing, setChoosing] = useState<ChosenPerson | null>(null);
+  // How many weeks past the booking horizon the date step lists. Kept across
+  // the people of one batch, so a later date reached once stays in reach.
+  const [weeksPastHorizon, setWeeksPastHorizon] = useState(0);
   const [pendingIds, setPendingIds] = useState<Set<string>>(new Set());
   // Participants added in the current session — shows the "Added" affordance
   // even before the parent's enrolledParticipantIds prop refreshes from the
@@ -142,6 +194,7 @@ export function ParticipantPickerSheet({
     if (open) {
       setHasOpened(true);
       setSearch("");
+      setChoosing(null);
       setAddedIds(new Set());
       setErrorById({});
     }
@@ -168,7 +221,28 @@ export function ParticipantPickerSheet({
     }
   }, [open]);
 
-  const handleAdd = async (participantId: string) => {
+  const handleAdd = (participantId: string, name: string) => {
+    if (trial === null) {
+      void addNow(participantId);
+      return;
+    }
+    setChoosing({ id: participantId, name });
+  };
+
+  // A trial's Add, once its date is chosen. A refusal is thrown back to the
+  // date step, which says it there; a booking returns the sheet to the list,
+  // the person now marked added.
+  const addOnDate = async (participantId: string, sessionDate: string) => {
+    await onAddParticipant(participantId, sessionDate);
+    setAddedIds((prev) => {
+      const next = new Set(prev);
+      next.add(participantId);
+      return next;
+    });
+    setChoosing(null);
+  };
+
+  const addNow = async (participantId: string) => {
     setPendingIds((prev) => {
       const next = new Set(prev);
       next.add(participantId);
@@ -181,7 +255,7 @@ export function ParticipantPickerSheet({
       return next;
     });
     try {
-      await onAddParticipant(participantId);
+      await onAddParticipant(participantId, null);
       setAddedIds((prev) => {
         const next = new Set(prev);
         next.add(participantId);
@@ -201,10 +275,32 @@ export function ParticipantPickerSheet({
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
+      {trial !== null && choosing !== null ? (
+        <TrialDateStep
+          trial={trial}
+          person={choosing}
+          weeksPastHorizon={weeksPastHorizon}
+          onShowLaterDates={() =>
+            setWeeksPastHorizon((weeks) => weeks + LATER_DATES_STEP_WEEKS)
+          }
+          onChoose={(sessionDate) => addOnDate(choosing.id, sessionDate)}
+          onBack={() => setChoosing(null)}
+          onClose={() => onOpenChange(false)}
+        />
+      ) : (
       <SheetContent>
         <SheetHeader onClose={() => onOpenChange(false)}>
-          <SheetTitle>{t("title")}</SheetTitle>
-          <SheetDescription>{t("description")}</SheetDescription>
+          {trial?.mode === "waitlist" ? (
+            <>
+              <SheetTitle>{t("waitlistTitle")}</SheetTitle>
+              <SheetDescription>{t("waitlistDescription")}</SheetDescription>
+            </>
+          ) : (
+            <>
+              <SheetTitle>{t("title")}</SheetTitle>
+              <SheetDescription>{t("description")}</SheetDescription>
+            </>
+          )}
         </SheetHeader>
 
         <div className="space-y-2 border-b border-border px-6 py-4">
@@ -235,6 +331,7 @@ export function ParticipantPickerSheet({
                   gamers={family.linked_gamers}
                   audience={audience}
                   enrolledParticipantIds={enrolledParticipantIds}
+                  waitingFor={trial?.waitingFor ?? NO_ONE_WAITING}
                   addedIds={addedIds}
                   pendingIds={pendingIds}
                   errorById={errorById}
@@ -254,19 +351,32 @@ export function ParticipantPickerSheet({
           )}
         </SheetBody>
       </SheetContent>
+      )}
     </Sheet>
   );
 }
+
+/** The person a trial's date step is choosing a date for. */
+interface ChosenPerson {
+  id: string;
+  name: string;
+}
+
+/** A product that books no session has no line to wait in. */
+const NO_ONE_WAITING: ReadonlyMap<string, string> = new Map();
 
 interface FamilyBlockRowProps {
   parent: UserListEntry;
   gamers: UserListGamer[];
   audience: ProductAudience;
   enrolledParticipantIds: Set<string>;
+  /** On a trial, the session date each waiting participant's place is for. */
+  waitingFor: ReadonlyMap<string, string>;
   addedIds: Set<string>;
   pendingIds: Set<string>;
   errorById: Record<string, string>;
-  onAdd: (participantId: string) => void;
+  /** Handed the person's first name, which a trial's date step is titled with. */
+  onAdd: (participantId: string, name: string) => void;
 }
 
 /**
@@ -316,6 +426,7 @@ function FamilyBlockRow({
   gamers,
   audience,
   enrolledParticipantIds,
+  waitingFor,
   addedIds,
   pendingIds,
   errorById,
@@ -356,9 +467,10 @@ function FamilyBlockRow({
           {showsAddButton(parent, audience, enrolledParticipantIds, addedIds) && (
             <AddButton
               isEnrolled={enrolledParticipantIds.has(parent.id)}
+              waitingFor={waitingFor.get(parent.id) ?? null}
               isAdded={addedIds.has(parent.id)}
               isPending={pendingIds.has(parent.id)}
-              onAdd={() => onAdd(parent.id)}
+              onAdd={() => onAdd(parent.id, parent.first_name)}
             />
           )}
         </div>
@@ -377,10 +489,11 @@ function FamilyBlockRow({
                 addedIds,
               )}
               isEnrolled={enrolledParticipantIds.has(gamer.id)}
+              waitingFor={waitingFor.get(gamer.id) ?? null}
               isAdded={addedIds.has(gamer.id)}
               isPending={pendingIds.has(gamer.id)}
               error={errorById[gamer.id]}
-              onAdd={() => onAdd(gamer.id)}
+              onAdd={() => onAdd(gamer.id, gamer.first_name)}
             />
           ))}
         </div>
@@ -394,6 +507,8 @@ interface GamerPickerRowProps {
   /** See `showsAddButton` — false renders no button at all, not a disabled one. */
   showsButton: boolean;
   isEnrolled: boolean;
+  /** The session date this gamer waits for, or null for none. */
+  waitingFor: string | null;
   isAdded: boolean;
   isPending: boolean;
   error: string | undefined;
@@ -404,6 +519,7 @@ function GamerPickerRow({
   gamer,
   showsButton,
   isEnrolled,
+  waitingFor,
   isAdded,
   isPending,
   error,
@@ -433,6 +549,7 @@ function GamerPickerRow({
       {showsButton && (
         <AddButton
           isEnrolled={isEnrolled}
+          waitingFor={waitingFor}
           isAdded={isAdded}
           isPending={isPending}
           onAdd={onAdd}
@@ -443,16 +560,218 @@ function GamerPickerRow({
 }
 
 /**
+ * A trial's second step: the date the person picked on the first is booked
+ * onto, or waits in the line of. It replaces the list in the same sheet, under
+ * a header naming the person, and Back returns to the list.
+ *
+ * Every date ahead is a choice, with its state beside it. Booking, that is the
+ * seats left, or Full — still offered, since an admin may seat a gamer past
+ * the cap, and the word is the fact they weigh. Waiting, it is the size of the
+ * date's line. A date every group cancelled is shown and refused, named
+ * cancelled. A date whose booking has closed is never listed: the read stops
+ * at it, and one that closes while the sheet is open is refused by the
+ * database, whose sentence lands on its row.
+ *
+ * Choosing a date is the action. The press latches the step before the write
+ * goes out, and only a refusal unlatches it: a booking swaps the sheet back to
+ * the list, which takes the latch with it.
+ *
+ * The dates come from the read the product page already made before it
+ * painted, so they are in hand when the step opens and nothing here waits.
+ * They run to the family's booking horizon; an admin has none, so each press of
+ * "Show later dates" reads the list further on. The dates already offered stay
+ * while the longer list loads, and the new ones join at the end, so nothing the
+ * admin is looking at moves.
+ */
+function TrialDateStep({
+  trial,
+  person,
+  weeksPastHorizon,
+  onShowLaterDates,
+  onChoose,
+  onBack,
+  onClose,
+}: {
+  trial: NonNullable<ParticipantPickerSheetProps["trial"]>;
+  person: ChosenPerson;
+  weeksPastHorizon: number;
+  onShowLaterDates: () => void;
+  onChoose: (sessionDate: string) => Promise<void>;
+  onBack: () => void;
+  onClose: () => void;
+}) {
+  const t = useTranslations("admin.products.participantPicker");
+  const tSessions = useTranslations("admin.products.trialSessions");
+  const c = useTranslations("common");
+  const words = useTrialSessionWords(trial.timeZone, trial.seatCount);
+  const later = useSessionSeatCounts(
+    trial.productId,
+    weeksPastHorizon > 0,
+    weeksPastHorizon,
+  );
+  const sessions = later.data ?? trial.sessions;
+  const [committingDate, setCommittingDate] = useState<string | null>(null);
+  const [refusal, setRefusal] = useState<{
+    sessionDate: string;
+    message: string;
+  } | null>(null);
+  const committing = committingDate !== null;
+
+  // The Add that brought the step here is gone, so focus moves to Back, the
+  // one control that is in the same place whichever dates are listed.
+  const backRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    backRef.current?.focus();
+  }, []);
+
+  const choose = async (sessionDate: string) => {
+    setCommittingDate(sessionDate);
+    setRefusal(null);
+    try {
+      await onChoose(sessionDate);
+    } catch (err) {
+      setRefusal({
+        sessionDate,
+        message: err instanceof Error ? err.message : t("addFailed"),
+      });
+      setCommittingDate(null);
+    }
+  };
+
+  return (
+    <SheetContent>
+      <SheetHeader onClose={onClose}>
+        <SheetTitle>
+          {trial.mode === "waitlist"
+            ? t("waitlistFor", { name: person.name })
+            : t("bookOnto", { name: person.name })}
+        </SheetTitle>
+      </SheetHeader>
+
+      <div className="border-b border-border px-6 py-4">
+        <button
+          ref={backRef}
+          type="button"
+          onClick={onBack}
+          disabled={committing}
+          className="flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
+        >
+          <ArrowLeft className="h-4 w-4" aria-hidden />
+          {c("back")}
+        </button>
+      </div>
+
+      <SheetBody>
+        {sessions.length === 0 ? (
+          <p className="py-8 text-center text-sm text-muted-foreground">
+            {tSessions("none")}
+          </p>
+        ) : (
+          <ul className="space-y-2">
+            {sessions.map(({ session, bookedCount, waitlistCount }) => (
+              <li key={session.date}>
+                <TrialDateChoice
+                  when={words.when(session)}
+                  state={
+                    session.cancelled
+                      ? tSessions("cancelled")
+                      : trial.mode === "waitlist"
+                        ? t("lineSize", { count: waitlistCount })
+                        : words.availability(bookedCount)
+                  }
+                  disabled={session.cancelled || committing}
+                  isPending={committingDate === session.date}
+                  refusal={
+                    refusal?.sessionDate === session.date
+                      ? refusal.message
+                      : null
+                  }
+                  onChoose={() => void choose(session.date)}
+                />
+              </li>
+            ))}
+          </ul>
+        )}
+        <Button
+          type="button"
+          variant="link"
+          size="sm"
+          className="mt-2 h-auto px-0"
+          onClick={onShowLaterDates}
+        >
+          {tSessions("showLaterDates")}
+        </Button>
+      </SheetBody>
+    </SheetContent>
+  );
+}
+
+/**
+ * One date on the date step: a boxed control, its date and time on the left
+ * and its state at the end of the row, where the spinner takes the state's
+ * place while the choice is written. A refusal is said under the date it was
+ * for.
+ */
+function TrialDateChoice({
+  when,
+  state,
+  disabled,
+  isPending,
+  refusal,
+  onChoose,
+}: {
+  when: string;
+  state: string;
+  disabled: boolean;
+  isPending: boolean;
+  refusal: string | null;
+  onChoose: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onChoose}
+      className="w-full rounded-md border border-border p-3 text-left transition-colors enabled:hover:bg-hover disabled:cursor-not-allowed disabled:opacity-50"
+    >
+      <span className="flex items-center justify-between gap-3">
+        <span className="truncate text-sm font-medium">{when}</span>
+        {isPending ? (
+          <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden />
+        ) : (
+          <span className="shrink-0 text-xs text-muted-foreground">{state}</span>
+        )}
+      </span>
+      {refusal !== null && (
+        <span className="mt-1 flex items-center gap-1.5 text-xs text-foreground">
+          <AlertCircle
+            className="h-3.5 w-3.5 shrink-0 text-destructive"
+            aria-hidden
+          />
+          <span>{refusal}</span>
+        </span>
+      )}
+    </button>
+  );
+}
+
+/**
  * The one Add affordance, shared by the parent header and the child rows so the
- * two cannot drift into two spellings of the same four states.
+ * two cannot drift into two spellings of the same states. Somebody already
+ * booked, or waiting in a session's line, is refused here, the button naming
+ * which — a waiting place names its date, since that is what an admin looks at
+ * next on the board.
  */
 function AddButton({
   isEnrolled,
+  waitingFor,
   isAdded,
   isPending,
   onAdd,
 }: {
   isEnrolled: boolean;
+  /** The session date this person waits for, or null for none. */
+  waitingFor: string | null;
   isAdded: boolean;
   isPending: boolean;
   onAdd: () => void;
@@ -460,6 +779,9 @@ function AddButton({
   const t = useTranslations("admin.products.participantPicker");
 
   const alreadyDone = isEnrolled || isAdded;
+  if (!alreadyDone && !isPending && waitingFor !== null) {
+    return <WaitingButton sessionDate={waitingFor} />;
+  }
   const buttonLabel = isPending
     ? t("adding")
     : isAdded
@@ -485,6 +807,24 @@ function AddButton({
         <Plus className="mr-1 h-4 w-4" />
       )}
       {buttonLabel}
+    </Button>
+  );
+}
+
+/** The refused Add of somebody waiting in a session's line, naming its date. */
+function WaitingButton({ sessionDate }: { sessionDate: string }) {
+  const t = useTranslations("admin.products.participantPicker");
+  const locale = useLocale();
+  // A product-local calendar date, so it is formatted zoneless.
+  const date = formatDateOnly(sessionDate, locale, {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+  });
+  return (
+    <Button type="button" size="sm" variant="outline" disabled className="shrink-0">
+      <Hourglass className="mr-1 h-4 w-4" />
+      {t("waitingFor", { date })}
     </Button>
   );
 }

@@ -1,17 +1,22 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { EnrollmentCard } from "@/components/family/EnrollmentCard";
-import type {
-  EnrollmentCancelCase,
-  FamilyEnrollmentSummary,
+import {
+  toFamilyEnrollments,
+  type EnrollmentCancelCase,
+  type FamilyEnrollmentSummary,
 } from "@/components/family/enrollment-rollup";
 import type { CancelEnrollmentResponse } from "@/services/enrollments/enrollments.contracts";
+import type {
+  MyEnrollmentRow,
+  MyWaitlistRow,
+} from "@/services/enrollments/enrollments.service";
 import { INERT_HREF } from "@/lib/constants/routes";
 import { hasVoiceRoom } from "@/lib/products/delivery-mode";
 import type { DeliveryMode } from "@/types";
 
 /**
- * Cancelling from the enrolment card: who meets the `⋯`, which of the three
+ * Cancelling from the enrolment card: who meets the `⋯`, which of the four
  * forms its dialog opens in, what reaches the shell, and — on the same card —
  * which cards carry the "opens a page" chevron.
  *
@@ -20,13 +25,17 @@ import type { DeliveryMode } from "@/types";
  *     the surface passed a cancel. A gamer's card, a finished run, a place in
  *     line and a summary with no case (a read that is not the seat's adult)
  *     draw none.
- *  2. **The form follows the seat's cancel case**, every form asks why, from
- *     the reasons that fit a place that cost nothing or something and that
- *     can be joined online or not, and a subscription already set to stop gets a
- *     disabled "Already cancelled" row that opens nothing.
+ *  2. **The form follows the seat's cancel case**, every form but a trial
+ *     booking's asks why, from the reasons that fit a place that cost nothing
+ *     or something and that can be joined online or not, and a subscription
+ *     already set to stop gets a disabled "Already cancelled" row that opens
+ *     nothing. A trial booked for a session still to come is a plain confirm.
  *  3. **Nothing is sent for a half left untouched**, and a purchase still
  *     being set up is answered in the dialog, which hands its buttons back.
  *  4. **The chevron is on exactly the cards that open a page.**
+ *  5. **A seat booked for one date names that session in its schedule line**,
+ *     where a club's states its weekly cadence, and so does a place in line
+ *     waiting for one date. Finished, it ended on its date.
  */
 
 // Keys echo, so an assertion names the copy the card reached for rather than
@@ -335,6 +344,32 @@ describe("the form the dialog opens in", () => {
     ]);
   });
 
+  it("asks nothing on a trial booking, and sends nothing but the cancel", async () => {
+    const onCancel = vi.fn<Cancel>(() =>
+      Promise.resolve({ kind: "booking_cancelled" }),
+    );
+    renderChildCard(
+      { productType: "trial", cancelCase: { kind: "trialBooking" } },
+      onCancel,
+    );
+    openCancelDialog();
+
+    expect(
+      screen.getByRole("heading", {
+        name: (name) => name.startsWith(`${NS}.trialBooking.title(`),
+      }),
+    ).toBeTruthy();
+    expect(reasonPicker()).toBeNull();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.getByText(`${NS}.trialBooking.dismiss`)).toBeTruthy();
+
+    await act(async () => {
+      screen.getByText(`${NS}.trialBooking.confirm`).click();
+    });
+
+    expect(onCancel).toHaveBeenCalledWith({});
+  });
+
   it("offers a disabled row and no dialog where the place is already cancelled", () => {
     renderChildCard({ cancelCase: { kind: "alreadyCancelled" } });
     act(() => {
@@ -486,6 +521,42 @@ describe("pressing the affirmative", () => {
 
     expect(screen.queryByText(`${NS}.free.confirm`)).toBeNull();
   });
+
+  it("closes once a trial booking is cancelled", async () => {
+    const onCancel = vi.fn<Cancel>(() =>
+      Promise.resolve({ kind: "booking_cancelled" }),
+    );
+    renderChildCard(
+      { productType: "trial", cancelCase: { kind: "trialBooking" } },
+      onCancel,
+    );
+    openCancelDialog();
+
+    await act(async () => {
+      screen.getByText(`${NS}.trialBooking.confirm`).click();
+    });
+
+    expect(screen.queryByText(`${NS}.trialBooking.confirm`)).toBeNull();
+  });
+
+  it("says a trial session already under way can no longer be cancelled", async () => {
+    const onCancel = vi.fn<Cancel>(() =>
+      Promise.resolve({ kind: "session_started" }),
+    );
+    renderChildCard(
+      { productType: "trial", cancelCase: { kind: "trialBooking" } },
+      onCancel,
+    );
+    openCancelDialog();
+
+    await act(async () => {
+      screen.getByText(`${NS}.trialBooking.confirm`).click();
+    });
+
+    expect(screen.getByRole("alert").textContent).toContain(
+      `${NS}.sessionStarted`,
+    );
+  });
 });
 
 describe("the chevron", () => {
@@ -513,5 +584,136 @@ describe("the chevron", () => {
       nextSessionEnd: null,
     });
     expect(chevron(queued.container)).toBeNull();
+  });
+});
+
+describe("the schedule line", () => {
+  // A Saturday 17:00–18:00 product in Helsinki, read by a viewer in Helsinki.
+  // The trial seat is booked for Saturday 14 Feb, and its plan is that one
+  // session, as the read hands it over.
+  const SATURDAY = { weekday: 5, startTime: "17:00", durationMinutes: 60 };
+  const BOOKED = {
+    date: "2026-02-14",
+    startsAt: new Date("2026-02-14T15:00:00.000Z"),
+    endsAt: new Date("2026-02-14T16:00:00.000Z"),
+    cancelled: false,
+  };
+
+  function row(
+    type: MyEnrollmentRow["product"]["type"],
+    sessionDate: string | null,
+  ): MyEnrollmentRow {
+    return {
+      enrollmentId: ENROLLMENT_ID,
+      liveSeatId: SEAT_ID,
+      participant: { id: "4c66fc68-a0e9-42de-8245-563c7edf8314", firstName: "Aino" },
+      product: {
+        id: "product-1",
+        type,
+        topic: "esports",
+        timezone: "Europe/Helsinki",
+        startDate: "2026-01-03",
+        endDate: null,
+        deliveryMode: "online",
+        voiceRoom: { mode: "sogverse" },
+        site: null,
+        translations: [
+          {
+            locale: "en",
+            name: "Minecraft Club",
+            short_description: "",
+            long_description: null,
+            voice_join_instructions: null,
+            product_id: "product-1",
+            created_at: "",
+            updated_at: "",
+          },
+        ],
+      },
+      groupId: "33333333-3333-3333-3333-333333333333",
+      seatStartedAt: new Date("2026-02-01T09:00:00.000Z"),
+      sessionDate,
+      placedAt: new Date("2026-02-01T09:00:00.000Z"),
+      endedAt: null,
+      slots: [SATURDAY],
+      paymentProblem: false,
+      subscriptionEndsAt: null,
+      seatPayment: "none",
+      plan: [BOOKED],
+    };
+  }
+
+  /** The card as My SOG draws it: the row through the roll-up, in the viewer's zone. */
+  function renderFromRow(
+    sessionRow: MyEnrollmentRow | null,
+    waitlistRow: MyWaitlistRow | null = null,
+  ) {
+    const [entry] = toFamilyEnrollments({
+      sessionRows: sessionRow === null ? [] : [sessionRow],
+      waitlistRows: waitlistRow === null ? [] : [waitlistRow],
+      now: NOW,
+      locale: "en",
+      timeZone: "Europe/Helsinki",
+    });
+    return render(
+      <EnrollmentCard
+        enrollment={entry.enrollment}
+        prepDismissed={PREP_READY}
+        audience="customer"
+        gamerFirstName="Aino"
+        onCancelEnrolment={vi.fn()}
+      />,
+    );
+  }
+
+  it("names a dated seat's booked date and time", () => {
+    renderFromRow(row("trial", BOOKED.date));
+    expect(screen.getByText("14 Feb 2026 · 17:00–18:00")).toBeTruthy();
+    expect(screen.queryByText("Saturday · 17:00–18:00")).toBeNull();
+  });
+
+  it("leaves a club's weekly cadence as it was", () => {
+    renderFromRow(row("consumer_club", null));
+    expect(screen.getByText("Saturday · 17:00–18:00")).toBeTruthy();
+  });
+
+  it("dates a finished trial by its day, not by the midnight its seat ran to", () => {
+    // Booked for Friday 19 Dec, so the seat ran to the Helsinki midnight
+    // closing it, which is already 20 Dec there.
+    renderFromRow({
+      ...row("trial", "2025-12-19"),
+      liveSeatId: null,
+      endedAt: new Date("2025-12-19T22:00:00.000Z"),
+      plan: [],
+    });
+    expect(
+      screen.getByText('activityCard.endedOn({"date":"19 Dec 2025"})'),
+    ).toBeTruthy();
+  });
+
+  it("names the date a place in line waits for, not the weekly cadence", () => {
+    const { product, slots } = row("trial", null);
+    renderFromRow(null, {
+      waitlistEntryId: "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
+      participant: { id: "4c66fc68-a0e9-42de-8245-563c7edf8314", firstName: "Aino" },
+      product: {
+        type: product.type,
+        topic: product.topic,
+        timezone: product.timezone,
+        startDate: product.startDate,
+        endDate: product.endDate,
+        deliveryMode: product.deliveryMode,
+        voiceRoom: product.voiceRoom,
+        translations: product.translations,
+      },
+      slots,
+      sessionDate: BOOKED.date,
+      plan: [BOOKED],
+      position: 2,
+      seatOfferSentAt: null,
+      seatOfferDeadline: null,
+    });
+    expect(screen.getByText("14 Feb 2026 · 17:00–18:00")).toBeTruthy();
+    expect(screen.queryByText("Saturday · 17:00–18:00")).toBeNull();
   });
 });

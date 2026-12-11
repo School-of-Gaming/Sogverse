@@ -36,8 +36,8 @@ const messages = {
  * and the creator is named and linked, or unknown when the read could not
  * reach them.
  *
- * The reads are stubbed at their hooks and the groups panel at its component:
- * what is under test is the card, never how the panel draws.
+ * The reads are stubbed at their hooks and the two boards at their components:
+ * what is under test is the card, never how a board draws.
  */
 
 const reads = vi.hoisted(() => ({
@@ -53,9 +53,14 @@ vi.mock("@/components/admin/products/groups/groups-panel", () => ({
   GroupsPanel: () => <div data-testid="groups-panel" />,
 }));
 
+vi.mock("@/components/admin/products/sessions/sessions-panel", () => ({
+  SessionsPanel: () => <div data-testid="sessions-panel" />,
+}));
+
 const NOW = new Date("2026-03-16T12:00:00.000Z");
 
 function renderPage(product: ProductAdminDetailRow) {
+  const productType = product.product_type;
   // No picture: the header would otherwise build a storage URL from an env var
   // this suite has no reason to set.
   reads.product = {
@@ -68,7 +73,7 @@ function renderPage(product: ProductAdminDetailRow) {
     <NextIntlClientProvider locale="en" messages={messages}>
       <TimezoneProvider initialTimezone="Europe/Helsinki">
         <NowProvider initialNow={NOW}>
-          <ProductDetailsPage productType="consumer_club" productId={product.id} />
+          <ProductDetailsPage productType={productType} productId={product.id} />
         </NowProvider>
       </TimezoneProvider>
     </NextIntlClientProvider>,
@@ -204,5 +209,32 @@ describe("the admin product details card", () => {
     const header = title.closest("header");
     if (!(header instanceof HTMLElement)) throw new Error("no header");
     expect(within(header).queryByRole("link", { name: /\/shop\// })).toBeNull();
+  });
+
+  /**
+   * A product sold a date at a time is run date by date: its board is the
+   * sessions board, which counts each date against the cap, and the card
+   * states the cap as each session's.
+   */
+  it("gives a trial the sessions board and states its cap per session", () => {
+    renderPage({
+      ...syntheticConsumerProduct(),
+      product_type: "trial",
+      billing_mode: "free",
+      seat_count: 8,
+      waitlist_enabled: true,
+      timezone: "Europe/Helsinki",
+    });
+
+    expect(screen.getByTestId("sessions-panel")).toBeTruthy();
+    expect(screen.queryByTestId("groups-panel")).toBeNull();
+    expect(valueOf("Seats").textContent).toBe("8 seats per session · waitlist on");
+  });
+
+  it("gives every other product the groups board", () => {
+    renderPage(syntheticConsumerProduct());
+
+    expect(screen.getByTestId("groups-panel")).toBeTruthy();
+    expect(screen.queryByTestId("sessions-panel")).toBeNull();
   });
 });

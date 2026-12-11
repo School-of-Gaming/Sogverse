@@ -50,18 +50,29 @@ export function seatAnswer(answer: boolean | null): boolean {
 }
 
 /**
- * A seat's open placement — the group it is in now when the seat is live — or
- * null when it is unplaced. The TypeScript twin of the open placement
- * `group_members_now()` reads. A seat holds at most one open placement, so a
- * second is a broken invariant and throws.
+ * The placement holding a seat's place in its group — the group it is in now —
+ * or null when it is unplaced, for a seat the database has already answered
+ * holds its place (`is_live` or `is_held`). The TypeScript twin of
+ * `is_held_placement`, the question `group_members_now()` asks, decided from
+ * the database's instants alone and never this process's clock: on a held
+ * seat, a placement holds its place while it is open or runs to the seat's own
+ * end — a dated seat's, written at booking to run to the end of its date's
+ * product-local day, or a club seat's whose end is already set. One that ends before the seat does was
+ * a regroup's, out of that group. A seat holds at most one such placement, so
+ * a second is a broken invariant and throws.
  */
 export function openPlacementOf<T extends { ended_at: string | null }>(
-  seatId: string,
+  seat: { id: string; ended_at: string | null },
   placements: readonly T[],
 ): T | null {
-  const open = placements.filter((placement) => placement.ended_at === null);
-  if (open.length > 1) {
-    throw new Error(`seat ${seatId} has ${open.length} open placements`);
+  const seatEnd = seat.ended_at === null ? null : Date.parse(seat.ended_at);
+  const held = placements.filter(
+    (placement) =>
+      placement.ended_at === null ||
+      (seatEnd !== null && Date.parse(placement.ended_at) === seatEnd),
+  );
+  if (held.length > 1) {
+    throw new Error(`seat ${seat.id} has ${held.length} held placements`);
   }
-  return open.at(0) ?? null;
+  return held.at(0) ?? null;
 }

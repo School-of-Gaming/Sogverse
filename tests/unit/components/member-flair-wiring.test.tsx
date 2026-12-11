@@ -318,6 +318,7 @@ function groupFeed(productType: ProductType): GeduGroupFeed {
     product: {
       id: IDS.product,
       product_type: productType,
+      billing_mode: "paid",
       timezone: "Europe/Helsinki",
       start_date: "2025-09-01",
       end_date: null,

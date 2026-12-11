@@ -108,6 +108,16 @@ export const adminDashboardWaitlistPressure = z.object({
 });
 
 /**
+ * The same pressure on one date of a product selling seats by session, whose
+ * cap and waitlist are per date: a free seat on one date is nothing to the
+ * line of another.
+ */
+export const adminDashboardDatedWaitlistPressure = adminDashboardWaitlistPressure.extend({
+  session_date: z.string(),
+  starts_at: z.string(),
+});
+
+/**
  * A live product with at least one thing wrong with it. A product with nothing
  * wrong is absent from the list entirely, so every entry here has at least one
  * of the seven issues populated.
@@ -137,7 +147,13 @@ export const adminDashboardAttentionProduct = z.object({
    * sits rather than whether it is shown at all.
    */
   empty_groups_without_gedu: z.array(adminDashboardGroupWithoutGedu),
+  /** Null on a product selling seats by session, whose pressure is per date. */
   waitlist: adminDashboardWaitlistPressure.nullable(),
+  /**
+   * Each bookable date of a product selling seats by session with the same
+   * pressure, soonest first. Empty on every other product.
+   */
+  dated_waitlist: z.array(adminDashboardDatedWaitlistPressure),
   /**
    * The primary gedu fee is unset. A fee of *zero* is a volunteer session —
    * a decision somebody made — and never flagged; the assistant fee is never
@@ -182,6 +198,12 @@ export const adminDashboardPlannedSession = z.object({
   starts_at: z.string(),
   ends_at: z.string(),
   cancelled_group_ids: z.array(z.string()),
+  /**
+   * What this session counts against the product's `seat_count`. A trial's cap
+   * is per session, so on a trial it is the seats booked on this session; on
+   * every other type it is the product's `active_count`.
+   */
+  held_count: z.number(),
 });
 
 /**

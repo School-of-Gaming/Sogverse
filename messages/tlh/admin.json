@@ -15,10 +15,12 @@
         "groupWithoutGedu": "ghom {group} Gedu ghajbe’",
         "emptyGroupWithoutGedu": "ghom chIm {group} Gedu ghajbe’",
         "waitlistOpenSeats": "{waiting} loStaH · {open, plural, one {# quS} other {# quSmey}} poSmoH",
+        "datedWaitlistOpenSeats": "{when}: {waiting} loStaH · {open, plural, one {# quS} other {# quSmey}} poSmoH",
         "missingGeduFee": "Gedu Huch Hutlh",
         "missingMunicipalityFee": "veng Huch Hutlh",
         "missingInvoiceCustomer": "DIlwI’ Hutlh",
-        "waitlistOpenSeatsWithOffers": "{waiting} loStaH · {open, plural, one {# quS} other {# quSmey}} poSmoH · {offers} jang loStaH"
+        "waitlistOpenSeatsWithOffers": "{waiting} loStaH · {open, plural, one {# quS} other {# quSmey}} poSmoH · {offers} jang loStaH",
+        "datedWaitlistOpenSeatsWithOffers": "{when}: {waiting} loStaH · {open, plural, one {# quS} other {# quSmey}} poSmoH · {offers} jang loStaH"
       }
     },
     "gedus": {
@@ -63,19 +65,22 @@
           "consumerClub": "{count, plural, one {# ghomHom tlhIngan tagh} other {# ghomHom tlhIngan tagh}}",
           "municipalityClub": "{count, plural, one {# ghomHom veng tagh} other {# ghomHom veng tagh}}",
           "camp": "{count, plural, one {# pa’ Qugh tagh} other {# pa’ Qugh tagh}}",
-          "event": "{count, plural, one {# Qu’ tagh} other {# Qu’mey tagh}}"
+          "event": "{count, plural, one {# Qu’ tagh} other {# Qu’mey tagh}}",
+          "trial": "{count, plural, one {# waHghach tagh} other {# waHghachmey tagh}}"
         },
         "runs": {
           "consumerClub": "{count, plural, one {# ghomHom tlhIngan qaS} other {# ghomHom tlhIngan qaS}}",
           "municipalityClub": "{count, plural, one {# ghomHom veng qaS} other {# ghomHom veng qaS}}",
           "camp": "{count, plural, one {# pa’ Qugh qaS} other {# pa’ Qugh qaS}}",
-          "event": "{count, plural, one {# Qu’ qaS} other {# Qu’mey qaS}}"
+          "event": "{count, plural, one {# Qu’ qaS} other {# Qu’mey qaS}}",
+          "trial": "{count, plural, one {# waHghach qaS} other {# waHghachmey qaS}}"
         },
         "ends": {
           "consumerClub": "{count, plural, one {# ghomHom tlhIngan van} other {# ghomHom tlhIngan van}}",
           "municipalityClub": "{count, plural, one {# ghomHom veng van} other {# ghomHom veng van}}",
           "camp": "{count, plural, one {# pa’ Qugh van} other {# pa’ Qugh van}}",
-          "event": "{count, plural, one {# Qu’ van} other {# Qu’mey van}}"
+          "event": "{count, plural, one {# Qu’ van} other {# Qu’mey van}}",
+          "trial": "{count, plural, one {# waHghach van} other {# waHghachmey van}}"
         }
       },
       "itemVerb": {
@@ -644,12 +649,16 @@
       "event": {
         "label": "Qu’",
         "plural": "Qu’mey"
+      },
+      "trial": {
+        "label": "waHghach",
+        "plural": "waHghachmey"
       }
     },
     "list": {
       "subtitle": "ghomHom, pa’ Qugh, Qu’mey je yIQI’.",
-      "new": "{type, select, consumerClub {ghomHom tlhIngan} municipalityClub {ghomHom veng} camp {pa’ Qugh} other {Qu’}} chu’",
-      "empty": "{type, select, consumerClub {ghomHom tlhIngan pagh. ghomHom tlhIngan chu’ yIchu’.} municipalityClub {ghomHom veng pagh. ghomHom veng chu’ yIchu’.} camp {pa’ Qugh pagh. pa’ Qugh chu’ yIchu’.} other {Qu’mey pagh. Qu’ chu’ yIchu’.}}",
+      "new": "{type, select, consumerClub {ghomHom tlhIngan} municipalityClub {ghomHom veng} camp {pa’ Qugh} trial {waHghach} other {Qu’}} chu’",
+      "empty": "{type, select, consumerClub {ghomHom tlhIngan pagh. ghomHom tlhIngan chu’ yIchu’.} municipalityClub {ghomHom veng pagh. ghomHom veng chu’ yIchu’.} camp {pa’ Qugh pagh. pa’ Qugh chu’ yIchu’.} trial {waHghachmey pagh. waHghach chu’ yIchu’.} other {Qu’mey pagh. Qu’ chu’ yIchu’.}}",
       "emptyAll": "ghomHom pagh, pa’ Qugh pagh, Qu’mey pagh.",
       "ageRange": "{min}–{max} DIS",
       "seats": "{count} pa’",
@@ -671,8 +680,8 @@
       "hint": "Hol DIchu’. wa’ DoS DIchu’ poQ. vavmey Hol vIqIm; pagh, DIvI’ Hol; pagh, Hol DIchu’bogh."
     },
     "newPage": {
-      "back": "{type, select, consumerClub {ghomHom tlhIngan} municipalityClub {ghomHom veng} camp {pa’ Qugh} other {Qu’mey}} vIcheghmoH",
-      "title": "{type, select, consumerClub {ghomHom tlhIngan} municipalityClub {ghomHom veng} camp {pa’ Qugh} other {Qu’}} chu’"
+      "back": "{type, select, consumerClub {ghomHom tlhIngan} municipalityClub {ghomHom veng} camp {pa’ Qugh} trial {waHghachmey} other {Qu’mey}} vIcheghmoH",
+      "title": "{type, select, consumerClub {ghomHom tlhIngan} municipalityClub {ghomHom veng} camp {pa’ Qugh} trial {waHghach} other {Qu’}} chu’"
     },
     "detailsPage": {
       "title": "Doch De’",
@@ -747,12 +756,12 @@
     },
     "editPage": {
       "back": "Doch vIcheghmoH",
-      "kicker": "{type, select, consumerClub {ghomHom tlhIngan} municipalityClub {ghomHom veng} camp {pa’ Qugh} other {Qu’}} yIchoH",
+      "kicker": "{type, select, consumerClub {ghomHom tlhIngan} municipalityClub {ghomHom veng} camp {pa’ Qugh} trial {waHghach} other {Qu’}} yIchoH",
       "title": "{name} yIchoH"
     },
     "clonePage": {
       "back": "Doch vIcheghmoH",
-      "kicker": "{type, select, consumerClub {ghomHom tlhIngan} municipalityClub {ghomHom veng} camp {pa’ Qugh} other {Qu’}} yIvelqa’",
+      "kicker": "{type, select, consumerClub {ghomHom tlhIngan} municipalityClub {ghomHom veng} camp {pa’ Qugh} trial {waHghach} other {Qu’}} yIvelqa’",
       "title": "{name} velqa’lu’",
       "copySuffix": " (velqa’)"
     },
@@ -766,21 +775,24 @@
         "consumerClub": "rurmey, qoj Daq. Daq ghomHom Daq ngu’lu’.",
         "municipalityClub": "wa’ veng Huch nob. rurmey ghomHom veng wIv neH; Daq ghomHom Daq vengDaq wIv.",
         "camp": "rurmey, qoj Daq. Daq pa’ Qugh Daq ngu’lu’.",
-        "event": "rurmey, qoj Daq. Daq Qu’ Daq ngu’lu’."
+        "event": "rurmey, qoj Daq. Daq Qu’ Daq ngu’lu’.",
+        "trial": "rurmey, qoj Daq. Daq waHghach Daq ngu’lu’."
       },
       "when": "poH",
       "whenDescription": {
         "consumerClub": "wa’ jaj per Hogh, wa’ poH. jaj van chIm yIdaj taH ghomHomvaD.",
         "municipalityClub": "wa’ jaj per Hogh, wa’ poH. jaj tagh ’ej jaj van joj qaS.",
         "camp": "law’ jaj per Hogh, vay’ poH tagh ’ej poH nab.",
-        "event": "wa’ jaj ’ej wa’ poH tagh."
+        "event": "wa’ jaj ’ej wa’ poH tagh.",
+        "trial": "wa’ jaj per Hogh, wa’ poH. wa’ qaS neH wIvlu’. jaj van chIm yIdaj taH waHghachvaD."
       },
       "billing": "pa’ je Huch",
       "billingDescription": {
         "consumerClub": "vavmey Huch nob qaStaHvISmey lop puqpu’. Hogh nIDqu’ tlhutlh.",
         "municipalityClub": "School of Gaming veng nIDqu’. vavmey puqpu’chaj loSlu’ Huch pagh, pa’ mI’ Sub.",
         "camp": "pa’ Qugh Huch pagh (pa’ mI’ Sub qoj pagh) qoj Huch nob ’oHlaH. Huch nob pa’ QughvaD Hoch Huch nob qaS ghItlh, ’ej cheghlaH Huch poH ngu’lu’ pagh.",
-        "event": "Qu’mey Huch pagh (pa’ mI’ Sub qoj pagh) qoj Huch nob ’oHlaH."
+        "event": "Qu’mey Huch pagh (pa’ mI’ Sub qoj pagh) qoj Huch nob ’oHlaH.",
+        "trial": "waHghach Huch pagh. Hoch qaSDaq pa’ mI’ ’ej loSwI’ tetlh Sub."
       },
       "registration": "ghItlh poH",
       "registrationDescription": "ghItlh tagh poH yIwIv.",
@@ -869,13 +881,15 @@
         "consumerClub": "e.g. Minecraft Redstone ghomHom",
         "municipalityClub": "e.g. Tapiola Minecraft ghomHom · 2026 Hut",
         "camp": "e.g. QujmeH chen pa’ Qugh · DIS Hut",
-        "event": "e.g. Pokémon GO ghom yIt · Helsinki"
+        "event": "e.g. Pokémon GO ghom yIt · Helsinki",
+        "trial": "e.g. Minecraft Redstone ghomHom waHghach"
       },
       "description": {
         "consumerClub": "Hogh nuq qaS, ’Iv lop, nuq lughoj.",
         "municipalityClub": "DuSaQ Daq, DIS Hut poH, Hol nuq.",
         "camp": "jajmey, rep mI’, Hogh paQDI’norgh.",
-        "event": "Qu’ QInHom — nuq, nuqDaq, ’Iv lop."
+        "event": "Qu’ QInHom — nuq, nuqDaq, ’Iv lop.",
+        "trial": "qaS nuq, ’Iv lop, nuq DawaH."
       }
     },
     "longDescription": {
@@ -1001,6 +1015,8 @@
       "pricingUpfront": "ghItlh wa’ Huch lo’. poH nab Sov pagh, Huch rapchu’.",
       "seatHintWaitlist": "tebDI’, ghItlh chu’mey tetlh teb Daq jaH.",
       "seatHintNoWaitlist": "tebDI’, ghItlh chu’mey lajQo’lu’.",
+      "seatHintWaitlistPerSession": "qaS tebDI’, ngaSmey chu’ loSwI’ tetlhDaq jaH.",
+      "seatHintNoWaitlistPerSession": "qaS tebDI’, ngaSmey chu’ lajQo’lu’.",
       "visibleHint": "yIchu’Ha’chugh, pagh tetlhDaq Doch tu’lu’ — ’ach He nIH ghajbogh nuv Doch legh ’ej pa’ je’laH. vaj ’angbe’lu’bogh Doch, ri’bogh Doch, ghap tlhIngan may’ Doch DaSuqmeH QaQ. ghItlh chu’ DamevmeH mIw ghaHbe’, ’ej ghoStaHbogh vavpu’ QujwI’pu’ je luQaHbe’.",
       "seatLimitHint": "pa’ mI’ yIgheS pagh Sub Hutlh yIqaw.",
       "startDateBillingAnchor": "tagh ghom jaj ’ej DIl qorDu’ jaj. jaj Da’choHchugh, DIlpu’bogh qorDu’vaD pagh choH — Stripe Daq yIchoH!",
@@ -1036,7 +1052,7 @@
     },
     "actions": {
       "cancel": "pegh",
-      "createLabel": "{type, select, consumerClub {ghomHom tlhIngan} municipalityClub {ghomHom veng} camp {pa’ Qugh} other {Qu’}} yIchu’"
+      "createLabel": "{type, select, consumerClub {ghomHom tlhIngan} municipalityClub {ghomHom veng} camp {pa’ Qugh} trial {waHghach} other {Qu’}} yIchu’"
     },
     "status": {
       "pending": "taghbe’",
@@ -1211,7 +1227,7 @@
       "searchPlaceholder": "pong qoj ngoq nej…",
       "showing": "cha’lu’ {count}/{total}",
       "clear": "yIteq",
-      "noMatches": "pagh {type, select, consumerClub {ghomHom tlhIngan} municipalityClub {ghomHom veng} camp {pa’ Qugh} other {Qu’mey}} DaSamlaH. yInej 'ej yIwIv latlh!",
+      "noMatches": "pagh {type, select, consumerClub {ghomHom tlhIngan} municipalityClub {ghomHom veng} camp {pa’ Qugh} trial {waHghachmey} other {Qu’mey}} DaSamlaH. yInej 'ej yIwIv latlh!",
       "noMatchesAll": "pagh DaSamlaH. yInej 'ej yIwIv latlh!"
     },
     "geduPicker": {
@@ -1234,6 +1250,8 @@
     "participantPicker": {
       "title": "ghom yIchel",
       "description": "DochvamDaq puq qoj vav yIchel; Huch DaH poQbe’. vavpu’vaD poSmoHlu’bogh Dochmey neH lo’laH vav.",
+      "waitlistTitle": "loSwI’ tetlhDaq yIchel",
+      "waitlistDescription": "qaS loSwI’ tetlhDaq puq qoj vav yIchel.",
       "searchPlaceholder": "vav SuvwI’ ghap yInej: pong, QIn, ghogh mI’, qoj Quj pong…",
       "searchHint": "cha’ mu’ pIm yIghItlh, vaj yInej.",
       "noParents": "vav pagh tu’lu’.",
@@ -1242,7 +1260,11 @@
       "adding": "chellu’taH…",
       "added": "chellu’pu’",
       "alreadyAdded": "wa’logh chellu’pu’",
-      "addFailed": "ghom chellu’pu’be’."
+      "addFailed": "ghom chellu’pu’be’.",
+      "waitingFor": "{date} loS",
+      "bookOnto": "{name} yIngaSmoH…",
+      "waitlistFor": "{name} loSwI’ tetlhDaq yIchel…",
+      "lineSize": "{count, plural, =0 {pagh loS} other {# loS}}"
     },
     "groupsPanel": {
       "title": "ghommey",
@@ -1317,7 +1339,6 @@
         }
       },
       "blockedMove": {
-        "acknowledge": "jIyaj",
         "promoteUnpaid": {
           "title": "Huch nge’ghach poQ pa’vam",
           "description": "loSwI’pu’ tetlhDaq {name} tu’lu’, ’ach Huch nge’ghach ghajbe’. Hoch jarmey Huch poQ ngoptlhInvam pa’. DaH pa’ Danobchugh, Huch Hutlh ’el — batlh ghajbe’ vay’.",
@@ -1416,6 +1437,39 @@
         }
       }
     },
+    "sessionsPanel": {
+      "title": "qaSmey",
+      "subtitle": "jaj qaSDI’ jaj: ngaSmey ’ej loSwI’pu’.",
+      "addParticipant": "ghom yIchel",
+      "addToWaitlist": "loSwI’ tetlhDaq yIchel",
+      "noBookings": "ngaS pagh.",
+      "seatMenu": {
+        "demote": "loSwI’ tetlhDaq yIvIH",
+        "removeSeat": "qaSvamvo’ yIteq…",
+        "removeEntry": "loSwI’ tetlhvo’ yIteq…"
+      },
+      "removeParticipant": {
+        "seatTitle": "qaSvamvo’ {name} yIteq’a’?",
+        "seatDescription": "{when} ngaSbe’choH {name}.",
+        "entryTitle": "loSwI’ tetlhvo’ {name} yIteq’a’?",
+        "entryDescription": "{when} loSmeH Daq chaghchoH {name}.",
+        "confirmCta": "ghom yIteq"
+      },
+      "refused": {
+        "moveTitle": "jajvetlhDaq {name} vIHmoHlaHbe’lu’",
+        "promoteTitle": "jajvamDaq {name} ngaSlaHbe’lu’",
+        "demoteTitle": "loSwI’ tetlhvetlhDaq {name} lanlaHbe’lu’",
+        "moveEntryTitle": "loSwI’ tetlhvetlhDaq {name} vIHmoHlaHbe’lu’",
+        "sessionCancelled": "qaSvetlh qIllu’pu’.",
+        "notNow": "DaH Qapbe’. tugh yInIDqa’."
+      },
+      "staff": {
+        "addGeduTitle": "Gedu yIchu’",
+        "addGeduDescription": "waHghachDaq pawpu’bogh wovbe’.",
+        "addTraineeTitle": "ghojwI’ yIchu’",
+        "addTraineeDescription": "ghojwI’ patlh ghajnISbe’. waHghachDaq pawpu’bogh wovbe’."
+      }
+    },
     "board": {
       "menu": {
         "label": "{name} ta’mey",
@@ -1428,6 +1482,9 @@
         "genderBoy": "loDHom",
         "genderGirl": "be’Hom",
         "genderNonBinary": "loDHomHey"
+      },
+      "refusedDrop": {
+        "acknowledge": "jIyaj"
       }
     },
     "seatCapacity": {
@@ -1513,10 +1570,25 @@
       "recordKept": "may’vam qonmey, mIlloghmey, pawlu’ghach je polmoHlu’. qIllu’taHvIS may’, bIH leghbe’ qorDu’pu’. may’ chu’qa’lu’chugh, chegh.",
       "recordKeptEmailed": "may’vam qonmey, mIlloghmey, pawlu’ghach je polmoHlu’. qIllu’taHvIS may’, bIH leghbe’ qorDu’pu’. may’ chu’qa’lu’chugh, chegh. qorDu’pu’vaD ja’ ngeHlu’pu’, ’ej QIn lI’ qa’laHbe’lu’.",
       "cancelFailed": "polmoHlu’laHbe’. yInID je.",
+      "trialBookingsOffPlan": "waHghach ngaSmey ghaj qaSvam. wa’DIch yIQIl.",
+      "trialSessionAlreadyRun": "qaSvam rInta’. wa’leS yIQIl.",
       "restoreTitle": "may’vam Dachu’qa’’a’?",
       "restoreBody": "{date}. may’vam nab legh qorDu’pu’ Gedupu’ je, ’ej motlh qonlu’laH. vay’ ghelbe’lu’.",
       "restoreConfirm": "may’ yIchu’qa’",
       "restoreFailed": "may’ chu’qa’lu’laHbe’. yInID je."
+    },
+    "trialSessions": {
+      "seatsPerSession": "{count} pa’ ghomvaD",
+      "when": "{date}, {time}",
+      "seatsLeft": "{count, plural, one {# pa’ chIm} other {# pa’ chIm}}",
+      "full": "teb",
+      "bookedUncapped": "{booked} ngaS",
+      "cancelled": "qIl",
+      "none": "ghom pIj tu’lu’be’",
+      "showLaterDates": "pIq jajmey tu'moH",
+      "offPlanUpcoming": "waHghach jajmey ngaSlu’pu’bogh Qaw’ choHvam: {dates}. wa’DIch ngaSmeyvetlh yIQIl.",
+      "offPlanAlreadyRun": "DaHjaj qaS ({dates}) rInta’, vaj wa’leS choHvam yIchenmoH.",
+      "offPlanBoth": "waHghach jajmey ngaSlu’pu’bogh Qaw’ choHvam: {upcoming}. ngaSmeyvetlh yIQIl, wa’leS choHvam yIchenmoH; DaHjaj qaS ({alreadyRun}) rInta’."
     }
   },
   "users": {

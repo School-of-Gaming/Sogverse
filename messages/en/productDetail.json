@@ -4,13 +4,15 @@
     "consumer_club": "Back to clubs",
     "municipality_club": "Back to municipality clubs",
     "camp": "Back to camps",
-    "event": "Back to events"
+    "event": "Back to events",
+    "trial": "Back to the shop"
   },
   "typeLabel": {
     "consumer_club": "Club",
     "municipality_club": "Municipality club",
     "camp": "Camp",
-    "event": "Event"
+    "event": "Event",
+    "trial": "Free session"
   },
   "sections": {
     "overview": "Good to know"
@@ -70,17 +72,29 @@
   },
   "signupPanel": {
     "checkoutAlreadyPaid": "This booking's payment is already going through. It will appear in My SOG shortly.",
+    "trialRefusal": {
+      "sessionRequired": "Choose a session to book.",
+      "noSession": "There’s no session on that day. Please choose another.",
+      "sessionEnded": "That session can no longer be booked. Please choose another.",
+      "beyondHorizon": "That session is too far ahead to book yet. Please choose an earlier one.",
+      "sessionCancelled": "That session is cancelled. Please choose another.",
+      "alreadyAttended": "The free session can be tried once, and it already has been.",
+      "alreadyBooked": "A session is already booked.",
+      "previousSessionUnmarked": "The last free session hasn’t been checked off yet."
+    },
     "verb": {
       "consumer_club": "Enrol",
       "municipality_club": "Register",
       "camp": "Sign up",
-      "event": "Join"
+      "event": "Join",
+      "trial": "Book"
     },
     "noun": {
       "consumer_club": "Enrolment",
       "municipality_club": "Registration",
       "camp": "Sign-up",
-      "event": "Joining"
+      "event": "Joining",
+      "trial": "Booking"
     },
     "ctaReadyWaiting": "Ready & waiting",
     "ctaActive": "{verb} now",
@@ -98,7 +112,8 @@
       "consumer_club": "Already enrolled",
       "municipality_club": "Already registered",
       "camp": "Already signed up",
-      "event": "Already joined"
+      "event": "Already joined",
+      "trial": "Already booked"
     },
     "gamerAlreadyWaitlisted": "On waitlist",
     "gamerTooYoung": "Too young",
@@ -115,7 +130,8 @@
       "municipality_club": "I understand School of Gaming has zero tolerance for bullying and toxic behaviour, as set out in the <policy>Anti-Bullying and Discipline policy</policy>, and that repeated unexcused absences may open my child’s seat for the next family on the waitlist.",
       "municipality_club_self": "I understand School of Gaming has zero tolerance for bullying and toxic behaviour, as set out in the <policy>Anti-Bullying and Discipline policy</policy>, and that repeated unexcused absences may open my seat for the next family on the waitlist.",
       "camp": "I understand School of Gaming has zero tolerance for bullying and toxic behaviour, as set out in the <policy>Anti-Bullying and Discipline policy</policy>.",
-      "event": "I understand School of Gaming has zero tolerance for bullying and toxic behaviour, as set out in the <policy>Anti-Bullying and Discipline policy</policy>."
+      "event": "I understand School of Gaming has zero tolerance for bullying and toxic behaviour, as set out in the <policy>Anti-Bullying and Discipline policy</policy>.",
+      "trial": "I understand School of Gaming has zero tolerance for bullying and toxic behaviour, as set out in the <policy>Anti-Bullying and Discipline policy</policy>."
     },
     "consents": {
       "heading": "Consent",
@@ -141,7 +157,8 @@
       "consumer_club": "Who are you enrolling?",
       "municipality_club": "Who are you registering?",
       "camp": "Who are you signing up?",
-      "event": "Who’s joining?"
+      "event": "Who’s joining?",
+      "trial": "Who are you booking for?"
     },
     "seatIsFor": "Who this seat is for",
     "selected": "Selected",

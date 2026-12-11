@@ -4,14 +4,16 @@
     "consumer_club": "L’inscription de {gamer} à {product} est confirmée.",
     "municipality_club": "L’inscription de {gamer} à {product} est confirmée.",
     "camp": "L’inscription de {gamer} à {product} est confirmée.",
-    "event": "L’inscription de {gamer} à {product} est confirmée."
+    "event": "L’inscription de {gamer} à {product} est confirmée.",
+    "trial": "La réservation de {gamer} pour {product} est confirmée."
   },
   "self": {
     "subheading": {
       "consumer_club": "Votre inscription à {product} est confirmée.",
       "municipality_club": "Votre inscription à {product} est confirmée.",
       "camp": "Votre inscription à {product} est confirmée.",
-      "event": "Votre inscription à {product} est confirmée."
+      "event": "Votre inscription à {product} est confirmée.",
+      "trial": "Votre réservation pour {product} est confirmée."
     },
     "nextSessions": "Vos sessions apparaîtront dans Mon SOG.",
     "waitlist": {

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { defineRoute } from "@/lib/api/define-route";
 import { ApiError } from "@/lib/api/api-error";
+import { datedSeatRefusal } from "@/lib/products/dated-seat-refusal";
 import {
   demoteToWaitlistRpcResult,
   endSeatRpcResult,
@@ -20,8 +21,10 @@ const routeParams = z.object({
  * Admin-only un-enrollment — the inverse of the comp-enrollment POST on the
  * collection route. Ends the seat through `end_seat` with cause
  * `admin_removed`: the seat is kept as history with its placement ended, and
- * its family_subscriptions row is marked cancelled. A place in a waitlist is
- * removed through the waitlist route instead.
+ * its family_subscriptions row is marked cancelled. On a trial the RPC answers
+ * for the session: a booking whose session has not started is cancelled and
+ * its seat deleted, and a session under way ends for the gamer now. A place in
+ * a waitlist is removed through the waitlist route instead.
  *
  * The write goes through `admin_remove_seat`, an admin-guarded SECURITY
  * DEFINER RPC, because `seats` is grant-locked. Two preconditions live inside
@@ -129,7 +132,9 @@ export const DELETE = defineRoute({
  *
  * `demote` — a seated gamer dragged onto the waitlist. `demote_to_waitlist`
  * ends the seat (cause `demoted_to_waitlist`) and files a waitlist entry at the
- * back of the line, carrying the seat's booking.
+ * back of the line, carrying the seat's booking. On a product that sells seats
+ * by session the drop names the date whose line the gamer joins, and a booking
+ * whose session has not started is deleted rather than ended.
  *
  * The user-context client against an admin-guarded RPC: it re-checks the
  * caller's role internally (like apply_group_changes, its drag-UI sibling), so
@@ -183,6 +188,7 @@ export const PATCH = defineRoute({
 
     const { data, error } = await supabase.rpc("demote_to_waitlist", {
       p_seat_id: seatId,
+      p_session_date: body.sessionDate,
     });
     if (error) {
       // The one refusal with copy of its own: demoting would strand a live
@@ -205,6 +211,13 @@ export const PATCH = defineRoute({
           },
           { status: 400 },
         );
+      }
+      // A date's line is joined through the gates of a date a family could
+      // wait for; their refusals say which one said no.
+      const dated =
+        error.code === "23514" ? datedSeatRefusal(error.message) : null;
+      if (dated !== null) {
+        return NextResponse.json({ error: dated }, { status: 400 });
       }
       throw error;
     }

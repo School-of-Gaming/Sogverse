@@ -18,8 +18,8 @@ import type { SessionAudience } from "@/types";
 import { FamilyProductPage } from "./FamilyProductPage";
 
 /**
- * The server half of a family product page — the one entry point behind all six
- * of `/parent/{clubs,camps,events}/[id]` and `/gamer/{clubs,camps,events}/[id]`.
+ * The server half of a family product page — the one entry point behind all eight
+ * of `/parent/{clubs,camps,events,trials}/[id]` and `/gamer/{clubs,camps,events,trials}/[id]`.
  *
  * **Why it exists: without it a direct load paints a skeleton and nothing
  * else.** The page's reads are client queries, and a client query does not run

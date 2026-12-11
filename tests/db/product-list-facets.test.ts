@@ -176,7 +176,13 @@ describe("product_list_facets", () => {
     const rows = await readAs(adminClient);
 
     const types = [...rows.map((r) => r.product_type)].sort();
-    expect(types).toEqual(["camp", "consumer_club", "event", "municipality_club"]);
+    expect(types).toEqual([
+      "camp",
+      "consumer_club",
+      "event",
+      "municipality_club",
+      "trial",
+    ]);
 
     for (const row of rows) {
       const { count, error } = await adminClient

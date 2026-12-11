@@ -31,3 +31,12 @@ pointer to what that release makes possible.
   for as long as it is left.
 - **Kind:** `operation`
 - **Waits on:** `e7942e46b`
+
+- **What:** Once the first trial booking reaches production Klaviyo, tell marketing they
+  can build trial flows: `trial` appears in `sog_product_types`, `SV Enrolled` and
+  `SV Waitlisted` carry the date's `session_starts_at`, and a moved booking sends
+  `SV Cancelled` with reason `moved` before its new `SV Enrolled`.
+- **Why:** Production Klaviyo sees no trial events or properties until the trial product
+  is released and a family books one.
+- **Kind:** `check`
+- **Waits on:** `650b67da7`

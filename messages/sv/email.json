@@ -58,27 +58,31 @@
       "consumer_club": "{participantName} är anmäld till {productName}",
       "municipality_club": "{participantName} är registrerad för {productName}",
       "camp": "{participantName} är anmäld till {productName}",
-      "event": "{participantName} har gått med i {productName}"
+      "event": "{participantName} har gått med i {productName}",
+      "trial": "{participantName} är bokad på {productName}"
     },
     "heading": "Välkommen med!",
     "subheading": {
       "consumer_club": "{participantName} är anmäld till {productName}.",
       "municipality_club": "{participantName} är registrerad för {productName}.",
       "camp": "{participantName} är anmäld till {productName}.",
-      "event": "{participantName} har gått med i {productName}."
+      "event": "{participantName} har gått med i {productName}.",
+      "trial": "{participantName} är bokad på {productName}."
     },
     "self": {
       "subject": {
         "consumer_club": "Du är anmäld till {productName}",
         "municipality_club": "Du är registrerad för {productName}",
         "camp": "Du är anmäld till {productName}",
-        "event": "Du har gått med i {productName}"
+        "event": "Du har gått med i {productName}",
+        "trial": "Du är bokad på {productName}"
       },
       "subheading": {
         "consumer_club": "Du är anmäld till {productName}.",
         "municipality_club": "Du är registrerad för {productName}.",
         "camp": "Du är anmäld till {productName}.",
-        "event": "Du har gått med i {productName}."
+        "event": "Du har gått med i {productName}.",
+        "trial": "Du är bokad på {productName}."
       },
       "waitlist": {
         "subheading": "Du står på väntelistan för {productName}. Vi hör av oss så snart en plats blir ledig.",
@@ -86,7 +90,8 @@
           "consumer_club": "Du behåller din plats i kön under hela terminen.",
           "municipality_club": "Du behåller din plats i kön under hela terminen.",
           "camp": "Du behåller din plats i kön under hela lägret.",
-          "event": "Du behåller din plats i kön fram till evenemanget."
+          "event": "Du behåller din plats i kön fram till evenemanget.",
+          "trial": "Du behåller din plats i kön fram till passet."
         }
       }
     },
@@ -124,7 +129,8 @@
         "consumer_club": "{participantName} behåller sin plats i kön under hela terminen.",
         "municipality_club": "{participantName} behåller sin plats i kön under hela terminen.",
         "camp": "{participantName} behåller sin plats i kön under hela lägret.",
-        "event": "{participantName} behåller sin plats i kön fram till evenemanget."
+        "event": "{participantName} behåller sin plats i kön fram till evenemanget.",
+        "trial": "{participantName} behåller sin plats i kön fram till passet."
       },
       "next3": "Du kan följa din plats i kön när som helst i Min SOG."
     },

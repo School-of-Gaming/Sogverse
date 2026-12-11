@@ -102,6 +102,7 @@ const KINDS = [
   "municipality_club",
   "camp",
   "event",
+  "trial",
 ] as const satisfies readonly ProductKindId[];
 
 /** The kinds as an admin reads them; literal English is legal on this floor. */
@@ -110,6 +111,7 @@ const KIND_NAME: Record<ProductKindId, string> = {
   municipality_club: "Municipality club",
   camp: "Camp",
   event: "Event",
+  trial: "Trial",
 };
 
 /** The roles in the order the grammar table declares them. */

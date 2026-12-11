@@ -15,10 +15,12 @@
         "groupWithoutGedu": "Group {group} has no Gedu",
         "emptyGroupWithoutGedu": "Empty group {group} has no Gedu",
         "waitlistOpenSeats": "{waiting} waitlisted · {open, plural, one {# seat} other {# seats}} open",
+        "datedWaitlistOpenSeats": "{when}: {waiting} waitlisted · {open, plural, one {# seat} other {# seats}} open",
         "missingGeduFee": "Gedu fee not set",
         "missingMunicipalityFee": "Municipality fee not set",
         "missingInvoiceCustomer": "Invoice customer not set",
-        "waitlistOpenSeatsWithOffers": "{waiting} waitlisted · {open, plural, one {# seat} other {# seats}} open · {offers} awaiting an answer"
+        "waitlistOpenSeatsWithOffers": "{waiting} waitlisted · {open, plural, one {# seat} other {# seats}} open · {offers} awaiting an answer",
+        "datedWaitlistOpenSeatsWithOffers": "{when}: {waiting} waitlisted · {open, plural, one {# seat} other {# seats}} open · {offers} awaiting an answer"
       }
     },
     "gedus": {
@@ -63,19 +65,22 @@
           "consumerClub": "{count, plural, one {# consumer club starts} other {# consumer clubs start}}",
           "municipalityClub": "{count, plural, one {# municipality club starts} other {# municipality clubs start}}",
           "camp": "{count, plural, one {# camp starts} other {# camps start}}",
-          "event": "{count, plural, one {# event starts} other {# events start}}"
+          "event": "{count, plural, one {# event starts} other {# events start}}",
+          "trial": "{count, plural, one {# trial starts} other {# trials start}}"
         },
         "runs": {
           "consumerClub": "{count, plural, one {# consumer club runs} other {# consumer clubs run}}",
           "municipalityClub": "{count, plural, one {# municipality club runs} other {# municipality clubs run}}",
           "camp": "{count, plural, one {# camp runs} other {# camps run}}",
-          "event": "{count, plural, one {# event runs} other {# events run}}"
+          "event": "{count, plural, one {# event runs} other {# events run}}",
+          "trial": "{count, plural, one {# trial runs} other {# trials run}}"
         },
         "ends": {
           "consumerClub": "{count, plural, one {# consumer club ends} other {# consumer clubs end}}",
           "municipalityClub": "{count, plural, one {# municipality club ends} other {# municipality clubs end}}",
           "camp": "{count, plural, one {# camp ends} other {# camps end}}",
-          "event": "{count, plural, one {# event ends} other {# events end}}"
+          "event": "{count, plural, one {# event ends} other {# events end}}",
+          "trial": "{count, plural, one {# trial ends} other {# trials end}}"
         }
       },
       "itemVerb": {
@@ -644,12 +649,16 @@
       "event": {
         "label": "Event",
         "plural": "Events"
+      },
+      "trial": {
+        "label": "Trial",
+        "plural": "Trials"
       }
     },
     "list": {
       "subtitle": "Manage the clubs, camps and events admins have created.",
-      "new": "New {type, select, consumerClub {consumer club} municipalityClub {municipality club} camp {camp} other {event}}",
-      "empty": "{type, select, consumerClub {No consumer clubs yet. Click New consumer club to create one.} municipalityClub {No municipality clubs yet. Click New municipality club to create one.} camp {No camps yet. Click New camp to create one.} other {No events yet. Click New event to create one.}}",
+      "new": "New {type, select, consumerClub {consumer club} municipalityClub {municipality club} camp {camp} trial {trial} other {event}}",
+      "empty": "{type, select, consumerClub {No consumer clubs yet. Click New consumer club to create one.} municipalityClub {No municipality clubs yet. Click New municipality club to create one.} camp {No camps yet. Click New camp to create one.} trial {No trials yet. Click New trial to create one.} other {No events yet. Click New event to create one.}}",
       "emptyAll": "No clubs, camps or events yet.",
       "ageRange": "{min}–{max} yrs",
       "seats": "{count} seats",
@@ -671,8 +680,8 @@
       "hint": "Add the languages you want parents to be able to read this in. At least one is required. Parents see this product in their UI language if available, otherwise in English, then in whichever language is filled in."
     },
     "newPage": {
-      "back": "Back to {type, select, consumerClub {consumer clubs} municipalityClub {municipality clubs} camp {camps} other {events}}",
-      "title": "New {type, select, consumerClub {consumer club} municipalityClub {municipality club} camp {camp} other {event}}"
+      "back": "Back to {type, select, consumerClub {consumer clubs} municipalityClub {municipality clubs} camp {camps} trial {trials} other {events}}",
+      "title": "New {type, select, consumerClub {consumer club} municipalityClub {municipality club} camp {camp} trial {trial} other {event}}"
     },
     "detailsPage": {
       "title": "Product details",
@@ -747,12 +756,12 @@
     },
     "editPage": {
       "back": "Back to product",
-      "kicker": "Edit {type, select, consumerClub {consumer club} municipalityClub {municipality club} camp {camp} other {event}}",
+      "kicker": "Edit {type, select, consumerClub {consumer club} municipalityClub {municipality club} camp {camp} trial {trial} other {event}}",
       "title": "Edit {name}"
     },
     "clonePage": {
       "back": "Back to product",
-      "kicker": "Clone {type, select, consumerClub {consumer club} municipalityClub {municipality club} camp {camp} other {event}}",
+      "kicker": "Clone {type, select, consumerClub {consumer club} municipalityClub {municipality club} camp {camp} trial {trial} other {event}}",
       "title": "Cloning {name}",
       "copySuffix": " (Copy)"
     },
@@ -766,21 +775,24 @@
         "consumerClub": "Online or in person. In-person clubs run at a specific site.",
         "municipalityClub": "Paid for by a specific municipality. Online clubs pick the municipality directly; in-person clubs pick a site within it.",
         "camp": "Online or in person. In-person camps run at a specific site.",
-        "event": "Online or in person. In-person events run at a specific site."
+        "event": "Online or in person. In-person events run at a specific site.",
+        "trial": "Online or in person. In-person trials run at a specific site."
       },
       "when": "When",
       "whenDescription": {
         "consumerClub": "One day per week, one time. Leave the end date blank for an ongoing club.",
         "municipalityClub": "One day per week, one time. Runs between the start and end dates.",
         "camp": "Multiple days per week, each with its own start time and duration.",
-        "event": "A single date and start time."
+        "event": "A single date and start time.",
+        "trial": "One day per week, one time. Families book one session. Leave the end date blank for an ongoing trial."
       },
       "billing": "Capacity & billing",
       "billingDescription": {
         "consumerClub": "Parents pay per session their child attends. Billing happens automatically each week.",
         "municipalityClub": "School of Gaming invoices the municipality directly. Parents register their child for free, up to the seat limit.",
         "camp": "Camps can be free (with or without a seat limit) or paid upfront. A paid camp is charged in full at signup, refundable up to a cutoff.",
-        "event": "Events can be free (with or without a seat limit) or paid upfront."
+        "event": "Events can be free (with or without a seat limit) or paid upfront.",
+        "trial": "Trials are free. The seat limit and the waitlist apply to each session."
       },
       "registration": "Registration timing",
       "registrationDescription": "Pick when parents can start signing up.",
@@ -869,13 +881,15 @@
         "consumerClub": "e.g. Minecraft Redstone kerho",
         "municipalityClub": "e.g. Tapiola Minecraft Club · Spring 2026",
         "camp": "e.g. Game Design Camp · Autumn break",
-        "event": "e.g. Pokémon GO community walk · Helsinki"
+        "event": "e.g. Pokémon GO community walk · Helsinki",
+        "trial": "e.g. Minecraft Redstone kerho, free session"
       },
       "description": {
         "consumerClub": "What happens each week, who it’s for, what they’ll learn.",
         "municipalityClub": "Hosted at which school, run during which term, delivered in which language.",
         "camp": "Days, total hours, theme of the week.",
-        "event": "One-line pitch for the event — what, where, for whom."
+        "event": "One-line pitch for the event — what, where, for whom.",
+        "trial": "What happens in the session, who it’s for, what they’ll try."
       }
     },
     "longDescription": {
@@ -1001,6 +1015,8 @@
       "pricingUpfront": "Charged once at signup. Same total no matter the duration.",
       "seatHintWaitlist": "When full, new signups go to the waitlist.",
       "seatHintNoWaitlist": "When full, new signups are refused.",
+      "seatHintWaitlistPerSession": "When a session is full, new bookings go to its waitlist.",
+      "seatHintNoWaitlistPerSession": "When a session is full, new bookings are refused.",
       "visibleHint": "Unchecked, the product appears on no public page — but anyone with the direct link can still open it and buy a place. That is what makes it right for unannounced, invite-only or campaign products. It is not a way to stop sign-ups, and it never affects parents and gamers already taking part.",
       "seatLimitHint": "Cap the number of participants, or run with no limit.",
       "startDateBillingAnchor": "The date the club starts, and the date families are first charged. Changing it later does not move the first charge for anyone who has already signed up — correct those subscriptions in Stripe.",
@@ -1036,7 +1052,7 @@
     },
     "actions": {
       "cancel": "Cancel",
-      "createLabel": "Create {type, select, consumerClub {consumer club} municipalityClub {municipality club} camp {camp} other {event}}"
+      "createLabel": "Create {type, select, consumerClub {consumer club} municipalityClub {municipality club} camp {camp} trial {trial} other {event}}"
     },
     "status": {
       "pending": "Awaiting start",
@@ -1211,7 +1227,7 @@
       "searchPlaceholder": "Search by name or ID…",
       "showing": "Showing {count} of {total}",
       "clear": "Clear",
-      "noMatches": "No {type, select, consumerClub {consumer clubs} municipalityClub {municipality clubs} camp {camps} other {events}} match the current search and filters.",
+      "noMatches": "No {type, select, consumerClub {consumer clubs} municipalityClub {municipality clubs} camp {camps} trial {trials} other {events}} match the current search and filters.",
       "noMatchesAll": "Nothing matches the current search and filters."
     },
     "geduPicker": {
@@ -1234,6 +1250,8 @@
     "participantPicker": {
       "title": "Add a participant",
       "description": "Drop a child or a parent straight into this product, bypassing payment. A parent can only take a seat on a product that is open to parents.",
+      "waitlistTitle": "Add to waitlist",
+      "waitlistDescription": "Put a child or a parent on a session’s waitlist.",
       "searchPlaceholder": "Search a parent or gamer by name, email, phone or game username…",
       "searchHint": "Type at least 2 characters to search.",
       "noParents": "No parents yet.",
@@ -1242,7 +1260,11 @@
       "adding": "Adding…",
       "added": "Added",
       "alreadyAdded": "Already added",
-      "addFailed": "Failed to add participant."
+      "addFailed": "Failed to add participant.",
+      "waitingFor": "Waiting for {date}",
+      "bookOnto": "Book {name} onto…",
+      "waitlistFor": "Add {name} to the waitlist for…",
+      "lineSize": "{count, plural, =0 {No one waiting} other {# waiting}}"
     },
     "groupsPanel": {
       "title": "Groups",
@@ -1317,7 +1339,6 @@
         }
       },
       "blockedMove": {
-        "acknowledge": "Got it",
         "promoteUnpaid": {
           "title": "This seat needs a subscription",
           "description": "{name} is on the waitlist without a subscription, and a seat on this club is billed every month. Seating them now would enrol them for free.",
@@ -1416,6 +1437,39 @@
         }
       }
     },
+    "sessionsPanel": {
+      "title": "Sessions",
+      "subtitle": "Bookings and waitlists, date by date.",
+      "addParticipant": "Add participant",
+      "addToWaitlist": "Add to waitlist",
+      "noBookings": "No bookings yet.",
+      "seatMenu": {
+        "demote": "Move to waitlist",
+        "removeSeat": "Remove from this session…",
+        "removeEntry": "Remove from waitlist…"
+      },
+      "removeParticipant": {
+        "seatTitle": "Remove {name} from this session?",
+        "seatDescription": "{name} will no longer be booked for {when}.",
+        "entryTitle": "Remove {name} from the waitlist?",
+        "entryDescription": "{name} loses their place in line for {when}.",
+        "confirmCta": "Remove participant"
+      },
+      "refused": {
+        "moveTitle": "{name} can’t move to that date",
+        "promoteTitle": "{name} can’t be booked on this date",
+        "demoteTitle": "{name} can’t join that waitlist",
+        "moveEntryTitle": "{name} can’t wait for that date",
+        "sessionCancelled": "That session is cancelled.",
+        "notNow": "That can’t be done right now. Try again in a moment."
+      },
+      "staff": {
+        "addGeduTitle": "Add Gedu",
+        "addGeduDescription": "Anyone already on this trial is greyed out.",
+        "addTraineeTitle": "Add trainee",
+        "addTraineeDescription": "Trainees don’t need to be certified. Anyone already on this trial is greyed out."
+      }
+    },
     "board": {
       "menu": {
         "label": "Actions for {name}",
@@ -1428,6 +1482,9 @@
         "genderBoy": "boy",
         "genderGirl": "girl",
         "genderNonBinary": "non-binary"
+      },
+      "refusedDrop": {
+        "acknowledge": "Got it"
       }
     },
     "seatCapacity": {
@@ -1513,10 +1570,25 @@
       "recordKept": "The notes, photos and attendance already recorded for this session are kept. Families will not see them while it is cancelled, and they come back if the session is restored.",
       "recordKeptEmailed": "The notes, photos and attendance already recorded for this session are kept. Families will not see them while it is cancelled, and they come back if the session is restored. The report has already been emailed to families, and that email cannot be recalled.",
       "cancelFailed": "That could not be saved. Try again.",
+      "trialBookingsOffPlan": "This session has trial bookings. Cancel them first.",
+      "trialSessionAlreadyRun": "This session has already run, so it can be cancelled from tomorrow.",
       "restoreTitle": "Restore this session?",
       "restoreBody": "{date}. Families and Gedus will see this session as scheduled again, and it can be recorded as usual. Nobody is notified.",
       "restoreConfirm": "Restore the session",
       "restoreFailed": "The session could not be restored. Try again."
+    },
+    "trialSessions": {
+      "seatsPerSession": "{count} seats per session",
+      "when": "{date}, {time}",
+      "seatsLeft": "{count, plural, one {# seat left} other {# seats left}}",
+      "full": "Full",
+      "bookedUncapped": "{booked} booked",
+      "cancelled": "Cancelled",
+      "none": "No upcoming sessions",
+      "showLaterDates": "Show later dates",
+      "offPlanUpcoming": "This change would take away booked trial dates: {dates}. Cancel those bookings first.",
+      "offPlanAlreadyRun": "Today’s session ({dates}) has already run, so this change can be made from tomorrow.",
+      "offPlanBoth": "This change would take away booked trial dates: {upcoming}. Cancel those bookings, then make the change tomorrow: today’s session ({alreadyRun}) has already run."
     }
   },
   "users": {

@@ -147,6 +147,8 @@
     "staffNoteHint": "Vain Gedut ja ylläpitäjät näkevät tämän, perheet eivät koskaan.",
     "staffNotePlaceholder": "Mitä toisen Gedun on hyvä tietää – ja mitä sinun on tarpeen kirjata luottamuksellisesti: välikohtaus, kiusaaminen tai huoli pelaajasta.",
     "attendanceLegend": "Läsnäolo",
+    "bookedLegend": "Ilmoittautuneet",
+    "notComingLegend": "Eivät tule",
     "attendanceRevertHint": "Sama valinta uudelleen poistaa merkinnän. Voit tallentaa osan merkinnöistä ja jatkaa myöhemmin.",
     "attendanceNobodyExpected": "Kukaan nykyisistä osallistujista ei ollut vielä ryhmässä tämän kerran aikaan, joten läsnäoloa ei merkitä.",
     "reportTitle": "Raportti kerrasta – näkyy vanhemmille ja pelaajille",

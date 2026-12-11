@@ -26,7 +26,7 @@ COMMENT ON TABLE public.session_feedback IS 'What ONE CHILD answered on the way 
 -- Name: COLUMN session_feedback.session_opens_at; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.session_feedback.session_opens_at IS 'The instant the session window opened, CLIENT-ASSERTED: it arrives from the voice token response the room already holds and nothing here validates it. That is safe because this column BOUNDS NOTHING — it is a join key, and a forged value can only mis-key the forger''s own row, which the policies have already confined to them. Contrast chat_channels.session_opens_at, which carries the same name and the opposite trust: it is server-derived because it bounds what a FAMILY may read. Two columns with one name and opposite provenance have to be told apart at the column, not from memory.';
+COMMENT ON COLUMN public.session_feedback.session_opens_at IS 'The instant the session window opened, CLIENT-ASSERTED: it arrives from the voice token response the room already holds. The policies admit a row only when it names a planned session''s window the child was placed in the group during (is_placed_in_planned_session_window), so feedback on a session the child was on stays theirs after their seat or placement has ended. A forged value can only name another window the forger was placed in, and mis-key the forger''s own row: the policies confine every row to its own participant. Contrast chat_channels.session_opens_at, which carries the same name and is server-derived, because it bounds what a FAMILY may read. Two columns with one name and different provenance have to be told apart at the column, not from memory.';
 
 
 --
@@ -84,21 +84,21 @@ ALTER TABLE public.session_feedback ENABLE ROW LEVEL SECURITY;
 -- Name: session_feedback session_feedback_insert; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY session_feedback_insert ON public.session_feedback FOR INSERT TO authenticated WITH CHECK (((participant_id = ( SELECT auth.uid() AS uid)) AND ( SELECT public.has_live_seat_in_group(session_feedback.group_id) AS has_live_seat_in_group)));
+CREATE POLICY session_feedback_insert ON public.session_feedback FOR INSERT TO authenticated WITH CHECK (((participant_id = ( SELECT auth.uid() AS uid)) AND ( SELECT public.is_placed_in_planned_session_window(session_feedback.group_id, session_feedback.session_opens_at) AS is_placed_in_planned_session_window)));
 
 
 --
 -- Name: session_feedback session_feedback_select; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY session_feedback_select ON public.session_feedback FOR SELECT TO authenticated USING (((participant_id = ( SELECT auth.uid() AS uid)) AND ( SELECT public.has_live_seat_in_group(session_feedback.group_id) AS has_live_seat_in_group)));
+CREATE POLICY session_feedback_select ON public.session_feedback FOR SELECT TO authenticated USING (((participant_id = ( SELECT auth.uid() AS uid)) AND ( SELECT public.is_placed_in_planned_session_window(session_feedback.group_id, session_feedback.session_opens_at) AS is_placed_in_planned_session_window)));
 
 
 --
 -- Name: session_feedback session_feedback_update; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY session_feedback_update ON public.session_feedback FOR UPDATE TO authenticated USING (((participant_id = ( SELECT auth.uid() AS uid)) AND ( SELECT public.has_live_seat_in_group(session_feedback.group_id) AS has_live_seat_in_group))) WITH CHECK (((participant_id = ( SELECT auth.uid() AS uid)) AND ( SELECT public.has_live_seat_in_group(session_feedback.group_id) AS has_live_seat_in_group)));
+CREATE POLICY session_feedback_update ON public.session_feedback FOR UPDATE TO authenticated USING (((participant_id = ( SELECT auth.uid() AS uid)) AND ( SELECT public.is_placed_in_planned_session_window(session_feedback.group_id, session_feedback.session_opens_at) AS is_placed_in_planned_session_window))) WITH CHECK (((participant_id = ( SELECT auth.uid() AS uid)) AND ( SELECT public.is_placed_in_planned_session_window(session_feedback.group_id, session_feedback.session_opens_at) AS is_placed_in_planned_session_window)));
 
 
 --

@@ -70,6 +70,7 @@ export const PRODUCT_ISSUE_KINDS = [
   "unassigned-gamers",
   "group-without-gedu",
   "waitlist-open-seats",
+  "dated-waitlist-open-seats",
   "empty-group-without-gedu",
   "missing-gedu-fee",
   "missing-municipality-fee",
@@ -106,6 +107,15 @@ export type ProductIssueFact =
   | {
       kind: "waitlist-open-seats";
       values: { waiting: number; open: number; offers: number };
+    }
+  /**
+   * The same pressure on one date of a product selling seats by session,
+   * whose cap and line are per date: one line per date, naming it. `startsAt`
+   * is the session's start instant, which the card words in the reader's zone.
+   */
+  | {
+      kind: "dated-waitlist-open-seats";
+      values: { startsAt: string; waiting: number; open: number; offers: number };
     }
   /**
    * A group with no educator and nobody in it. Carries the same one value the
@@ -254,6 +264,7 @@ export interface ScheduleChip {
   startTime: string;
   /** How long the session runs — carried in the chip's `title`. */
   durationMinutes: number;
+  /** What this session counts against `seatCount`: on a trial, its own bookings. */
   activeCount: number;
   /**
    * `null` is an uncapped product, not a product with no seats.

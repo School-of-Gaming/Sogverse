@@ -13,13 +13,15 @@ import {
  * A test asserting that camp maps to Valor would only restate the table, and
  * would fail the day the owner rules a different family — which is a decision,
  * not a regression. What is worth pinning is what makes the table *work*: every
- * row names a family the palette actually ships, and no two rows name the same
- * one.
+ * row names a family the palette actually ships, and no two rows are drawn
+ * alike.
  *
  * The second is the load-bearing half. The table exists so that an admin can
- * tell four product kinds apart at a glance, and two kinds sharing a family
- * would leave two of them drawn identically — a mapping that compiles, renders,
- * and silently says nothing.
+ * tell the product kinds apart at a glance. There are more kinds than families,
+ * so a family may carry two kinds that are one relationship (a trial and the
+ * consumer club it tastes); what tells every kind apart is its mark, and two
+ * kinds sharing one would leave them drawn identically — a mapping that
+ * compiles, renders, and silently says nothing.
  */
 describe("PRODUCT_KIND_GRAMMAR", () => {
   const rows = Object.entries(PRODUCT_KIND_GRAMMAR);
@@ -32,9 +34,9 @@ describe("PRODUCT_KIND_GRAMMAR", () => {
     }
   });
 
-  it("gives every kind a family of its own", () => {
-    const families = rows.map(([, row]) => row.family);
-    expect(new Set(families).size).toBe(rows.length);
+  it("gives every kind a glyph of its own", () => {
+    const glyphs = rows.map(([, row]) => row.glyph);
+    expect(new Set(glyphs).size).toBe(rows.length);
   });
 });
 

@@ -300,6 +300,7 @@ function sessionRow(
     // shape, and far enough back that the prep window's own cases can move it
     // without the other cases caring.
     seatStartedAt: new Date("2026-01-28T09:00:00.000Z"),
+    sessionDate: null,
     placedAt: new Date("2026-01-28T09:00:00.000Z"),
     endedAt: null,
     slots,
@@ -332,6 +333,8 @@ function waitlistRow(
       ...(product ?? {}),
     },
     slots: [FRIDAY_SLOT],
+    sessionDate: null,
+    plan: [],
     position: 3,
     // No seat has been offered to this family, which is the ordinary case for
     // a queue place — the roll-up carries the stamp through untouched, and the
@@ -673,6 +676,52 @@ describe("toFamilyEnrollments — a place in line", () => {
         .hasVoiceRoom,
     ).toBe(false);
   });
+
+  describe("waiting for one date", () => {
+    // A trial's place in line for Friday 20 Feb, as the read hands it over:
+    // the entry's date, and the plan's session on it.
+    const DATE = "2026-02-20";
+    const SESSION = {
+      date: DATE,
+      startsAt: new Date("2026-02-20T17:00:00Z"),
+      endsAt: new Date("2026-02-20T18:30:00Z"),
+      cancelled: false,
+    };
+
+    it("names its date's session, not the weekly cadence", () => {
+      const summary = mapOne({
+        waitlistRows: [
+          waitlistRow({ product: { type: "trial" }, sessionDate: DATE, plan: [SESSION] }),
+        ],
+      });
+      expect(summary.scheduleLines).toEqual(["20 Feb 2026 · 17:00–18:30"]);
+      expect(summary.waitlistPosition).toBe(3);
+    });
+
+    it("states the session in the viewer's zone", () => {
+      const [entry] = toFamilyEnrollments({
+        sessionRows: [],
+        waitlistRows: [
+          waitlistRow({ product: { type: "trial" }, sessionDate: DATE, plan: [SESSION] }),
+        ],
+        now: NOW,
+        locale: "en",
+        timeZone: "Asia/Tokyo",
+      });
+      expect(entry.enrollment.scheduleLines).toEqual([
+        "21 Feb 2026 · 02:00–03:30 (GMT+9)",
+      ]);
+    });
+
+    it("names the date alone once the plan no longer holds it", () => {
+      const summary = mapOne({
+        waitlistRows: [
+          waitlistRow({ product: { type: "trial" }, sessionDate: DATE, plan: [] }),
+        ],
+      });
+      expect(summary.scheduleLines).toEqual(["20 Feb 2026"]);
+    });
+  });
 });
 
 describe("toFamilyEnrollments — an ended seat", () => {
@@ -729,6 +778,105 @@ describe("toFamilyEnrollments — an ended seat", () => {
       seatEndedOn: "2026-02-09",
     };
     expect(enrollmentEndedOn(ended, NOW)).toBe("2026-01-31");
+  });
+});
+
+describe("toFamilyEnrollments — a seat booked for one date", () => {
+  // A trial booked for Friday 20 Feb, as the read hands it over: the seat's
+  // date, and a plan holding that one session. The product's cadence is the
+  // weekly Friday slot, which is exactly what the card must not state.
+  const BOOKED = "2026-02-20";
+  function datedRow(overrides: Partial<MyEnrollmentRow> = {}): MyEnrollmentRow {
+    const row = sessionRow({ product: { type: "trial" }, sessionDate: BOOKED });
+    return {
+      ...row,
+      plan: row.plan.filter(({ date }) => date === BOOKED),
+      ...overrides,
+    };
+  }
+
+  it("names its booked session, not the weekly cadence", () => {
+    expect(mapOne({ sessionRows: [datedRow()] }).scheduleLines).toEqual([
+      "20 Feb 2026 · 17:00–18:30",
+    ]);
+  });
+
+  it("states the session in the viewer's zone, naming the zone", () => {
+    const [entry] = toFamilyEnrollments({
+      sessionRows: [datedRow()],
+      waitlistRows: [],
+      now: NOW,
+      locale: "en",
+      timeZone: "Asia/Tokyo",
+    });
+    // 17:00 UTC is 02:00 the next morning in Tokyo, so the date moves too.
+    expect(entry.enrollment.scheduleLines).toEqual([
+      "21 Feb 2026 · 02:00–03:30 (GMT+9)",
+    ]);
+  });
+
+  it("takes the times from the plan's row for its date", () => {
+    // A session the plan states differently from the slot — the plan is what
+    // the family is coming to.
+    const session = {
+      date: BOOKED,
+      startsAt: new Date("2026-02-20T15:30:00Z"),
+      endsAt: new Date("2026-02-20T16:15:00Z"),
+      cancelled: false,
+    };
+    expect(
+      mapOne({ sessionRows: [datedRow({ plan: [session] })] }).scheduleLines,
+    ).toEqual(["20 Feb 2026 · 15:30–16:15"]);
+  });
+
+  it("names the date alone on a finished card, which has no plan", () => {
+    const summary = mapOne({
+      sessionRows: [
+        datedRow({
+          liveSeatId: null,
+          endedAt: new Date("2026-02-21T00:00:00Z"),
+          plan: [],
+        }),
+      ],
+    });
+    expect(summary.scheduleLines).toEqual(["20 Feb 2026"]);
+  });
+
+  it("leaves a club seat on its weekly cadence", () => {
+    expect(mapOne({ sessionRows: [sessionRow()] }).scheduleLines).toEqual([
+      "Friday · 17:00–18:30",
+    ]);
+  });
+
+  describe("once it has ended", () => {
+    // A trial booked for Friday 19 Dec in Helsinki: its seat holds the whole
+    // product-local day, so it ends at the midnight closing it, 22:00 UTC.
+    const DECEMBER = "2025-12-19";
+    function endedOn(endedAt: string): string | null {
+      const row = sessionRow({
+        product: { type: "trial", timezone: "Europe/Helsinki" },
+        sessionDate: DECEMBER,
+        liveSeatId: null,
+        endedAt: new Date(endedAt),
+      });
+      const summary = mapOne({ sessionRows: [{ ...row, plan: [] }] });
+      expect(enrollmentEndedOn(summary, NOW)).toBe(summary.seatEndedOn);
+      return summary.seatEndedOn;
+    }
+
+    it("ended on its date, not on the midnight after it", () => {
+      expect(endedOn("2025-12-19T22:00:00Z")).toBe(DECEMBER);
+    });
+
+    it("ended on the day a gamer was removed during it", () => {
+      expect(endedOn("2025-12-19T14:30:00Z")).toBe(DECEMBER);
+      // Half past midnight in Helsinki, still the 18th in UTC.
+      expect(endedOn("2025-12-18T22:30:00Z")).toBe(DECEMBER);
+    });
+
+    it("ended on the earlier day a seat was ended before its date", () => {
+      expect(endedOn("2025-12-17T10:00:00Z")).toBe("2025-12-17");
+    });
   });
 });
 
@@ -1208,6 +1356,19 @@ describe("topicPrepWindowEnd", () => {
 
     expect(end?.toISOString()).toBe("2026-02-13T18:30:00.000Z");
   });
+
+  /**
+   * A trial seat and its placement start when the booked session does, and
+   * that session is its whole plan — so a session starting at the very moment
+   * is theirs, and its end closes the window.
+   */
+  it("counts a session starting at the moment — a trial's booked session", () => {
+    const booked = at("2026-02-06T17:00:00.000Z", 90);
+
+    expect(topicPrepWindowEnd([booked], booked.start)?.toISOString()).toBe(
+      "2026-02-06T18:30:00.000Z",
+    );
+  });
 });
 
 describe("toFamilyEnrollments — the prep window on a row", () => {
@@ -1385,5 +1546,30 @@ describe("toFamilyEnrollments — the cancel case a seat carries", () => {
       }).cancelCase,
     ).toBeNull();
     expect(mapOne({ waitlistRows: [waitlistRow()] }).cancelCase).toBeNull();
+  });
+
+  // A dated seat holds its whole date, so the case is asked of the row's date
+  // rather than its product's type, and what decides is the booked session's
+  // start, the plan's row for the seat's date: a booking still to come is given
+  // up with nothing asked, and a session under way or over is no longer the
+  // family's to cancel.
+  it("is a trial booking until the booked session starts, and none from then", () => {
+    const trialRow = (sessionDate: string | null) =>
+      sessionRow({
+        seatPayment: "none",
+        sessionDate,
+        product: { type: "trial" },
+      });
+    const { plan } = trialRow(null);
+    const ahead = plan.find(({ startsAt }) => startsAt.getTime() > NOW.getTime());
+    const behind = plan.findLast(({ startsAt }) => startsAt.getTime() <= NOW.getTime());
+    if (ahead === undefined || behind === undefined) {
+      throw new Error("the fixture's plan has a session on each side of now");
+    }
+
+    expect(mapOne({ sessionRows: [trialRow(ahead.date)] }).cancelCase).toEqual({
+      kind: "trialBooking",
+    });
+    expect(mapOne({ sessionRows: [trialRow(behind.date)] }).cancelCase).toBeNull();
   });
 });

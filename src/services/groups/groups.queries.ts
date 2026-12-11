@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  keepPreviousData,
   useMutation,
   useMutationState,
   useQuery,
@@ -24,11 +25,25 @@ import type {
   GroupSeatDetail,
   GroupWaitlistEntryDetail,
 } from "./groups.contracts";
+import type {
+  AdminAddToWaitlistBody,
+  AdminEnrollParticipantBody,
+} from "@/services/enrollments/enrollments.contracts";
 
 export const groupsKeys = {
   all: ["groups"] as const,
   byProduct: (productId: string) =>
     [...groupsKeys.all, "product", productId] as const,
+  /**
+   * Under the product's snapshot on purpose: every panel action invalidates
+   * that key, and a prefix match carries the refetch here, so a seat added,
+   * moved or removed is counted on its session without a list of its own.
+   */
+  sessions: (productId: string, weeksPastHorizon = 0) =>
+    [...groupsKeys.byProduct(productId), "sessions", weeksPastHorizon] as const,
+  /** Under the product's snapshot, for the same reason as `sessions`. */
+  sessionsBoard: (productId: string, weeksPastHorizon = 0) =>
+    [...groupsKeys.byProduct(productId), "sessions-board", weeksPastHorizon] as const,
 };
 
 export function useProductGroups(productId: string) {
@@ -38,6 +53,49 @@ export function useProductGroups(productId: string) {
   return useQuery({
     queryKey: groupsKeys.byProduct(productId),
     queryFn: () => service.getProductGroups(productId),
+  });
+}
+
+/**
+ * The bookable dates of a product selling seats by session, with the seats
+ * held on each, to the booking horizon or `weeksPastHorizon` weeks further for
+ * an admin looking past it. Read only for such a product: `enabled` is the
+ * caller's knowledge of its shape. A longer
+ * list keeps the shorter one on screen while it loads, so the sessions already
+ * offered stay where they are.
+ */
+export function useSessionSeatCounts(
+  productId: string,
+  enabled: boolean,
+  weeksPastHorizon = 0,
+) {
+  const service = new GroupsService(getClient());
+
+  return useQuery({
+    queryKey: groupsKeys.sessions(productId, weeksPastHorizon),
+    queryFn: () => service.getSessionSeatCounts(productId, weeksPastHorizon),
+    enabled: enabled && !!productId,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/**
+ * The admin's sessions board of a product selling seats by session: each
+ * bookable date with its register and its open waitlist. Read only for such a
+ * product: `enabled` is the caller's knowledge of its shape.
+ */
+export function useProductSessionsBoard(
+  productId: string,
+  enabled: boolean,
+  weeksPastHorizon = 0,
+) {
+  const service = new GroupsService(getClient());
+
+  return useQuery({
+    queryKey: groupsKeys.sessionsBoard(productId, weeksPastHorizon),
+    queryFn: () => service.getProductSessionsBoard(productId, weeksPastHorizon),
+    enabled: enabled && !!productId,
+    placeholderData: keepPreviousData,
   });
 }
 
@@ -248,6 +306,9 @@ function withSeatDemoted(
   const entry: WaitlistItem = {
     ...personOf(seat),
     waitlist_entry_id: seat.seat_id,
+    // The groups panel demotes a seat with no date: a dated seat's demote is
+    // the sessions board's (useDemoteDatedSeat), so this entry waits for none.
+    session_date: null,
     waitlisted_at: new Date().toISOString(),
     has_payment_marker: seat.has_payment_marker,
     seat_offer_sent_at: null,
@@ -615,8 +676,26 @@ export function useAdminAddParticipantToProduct(productId: string) {
   const service = new GroupsService(getClient());
 
   return useMutation({
-    mutationFn: (participantId: string) =>
-      service.addParticipantToProduct(productId, participantId),
+    mutationFn: (body: AdminEnrollParticipantBody) =>
+      service.addParticipantToProduct(productId, body),
+    onSuccess: () => {
+      invalidateGroupChange(queryClient, groupsKeys.byProduct(productId));
+    },
+  });
+}
+
+/**
+ * Admin waitlist add — a gamer put in one date's line on a product that sells
+ * seats by session. A plain mutation like the comp-enrollment beside it: the
+ * picker has no full entry to insert optimistically, so the board refetches.
+ */
+export function useAdminAddToWaitlist(productId: string) {
+  const queryClient = useQueryClient();
+  const service = new GroupsService(getClient());
+
+  return useMutation({
+    mutationFn: (body: AdminAddToWaitlistBody) =>
+      service.addToWaitlist(productId, body),
     onSuccess: () => {
       invalidateGroupChange(queryClient, groupsKeys.byProduct(productId));
     },
@@ -665,6 +744,82 @@ export function useAdminRemoveWaitlistEntry(productId: string) {
 }
 
 /**
+ * Move a booking on a product selling seats by session to another of its
+ * dates — the sessions board's drag of a booked card onto another date.
+ *
+ * **No optimistic patch.** The move ends one seat and starts another, so the
+ * card on the new date is a different seat with an id only the server knows;
+ * an invented one would be swapped out under the admin's eye on the refetch.
+ * It takes the destructive shape instead: the card greys where it is (the
+ * pending registry's `moves`, under the same `move` key as a group move) and
+ * the invalidation is awaited inside the mutation, so it stays grey until the
+ * board with the card on its new date has landed. The promise rejects with the
+ * route's sentence on a refusal, for the board to say why nothing moved.
+ */
+export function useMoveDatedSeat(productId: string) {
+  const queryClient = useQueryClient();
+  const service = new GroupsService(getClient());
+  const key = groupsKeys.byProduct(productId);
+
+  return useMutation({
+    mutationKey: [...groupMutationBase(productId), "move"],
+    ...destructiveSettle(
+      queryClient,
+      key,
+      ({ seatId, sessionDate }: { seatId: string; sessionDate: string }) =>
+        service.moveDatedSeat(productId, seatId, sessionDate),
+    ),
+  });
+}
+
+/**
+ * The sessions board's demote: a booked date sent to the back of one date's
+ * line. Not optimistic, like the board's move: the card greys where it is and
+ * lands in the line when the refetch does, awaited inside the mutation so it
+ * never flickers back to its old lane first.
+ */
+export function useDemoteDatedSeat(productId: string) {
+  const queryClient = useQueryClient();
+  const service = new GroupsService(getClient());
+  const key = groupsKeys.byProduct(productId);
+
+  return useMutation({
+    mutationKey: [...groupMutationBase(productId), "demote"],
+    ...destructiveSettle(
+      queryClient,
+      key,
+      ({ seatId, sessionDate }: { seatId: string; sessionDate: string }) =>
+        service.demoteToWaitlist(productId, seatId, sessionDate),
+    ),
+  });
+}
+
+/**
+ * The sessions board's move of a place in one date's line to the back of
+ * another date's, settled the way the board's other moves are.
+ */
+export function useMoveWaitlistEntry(productId: string) {
+  const queryClient = useQueryClient();
+  const service = new GroupsService(getClient());
+  const key = groupsKeys.byProduct(productId);
+
+  return useMutation({
+    mutationKey: [...groupMutationBase(productId), "move"],
+    ...destructiveSettle(
+      queryClient,
+      key,
+      ({
+        waitlistEntryId,
+        sessionDate,
+      }: {
+        waitlistEntryId: string;
+        sessionDate: string;
+      }) => service.moveWaitlistEntry(productId, waitlistEntryId, sessionDate),
+    ),
+  });
+}
+
+/**
  * Promote a waitlist entry to a seat in a group or the unassigned inbox. Uses
  * the same optimistic-then-settle shape as useMoveSeat — the chip lands in its
  * destination immediately (append-to-end, matching the server's order) so
@@ -681,10 +836,19 @@ export function usePromoteFromWaitlist(productId: string) {
     mutationFn: ({
       waitlistEntryId,
       toGroupId,
+      sessionDate,
     }: {
       waitlistEntryId: string;
       toGroupId: string | null;
-    }) => service.promoteFromWaitlist(productId, waitlistEntryId, toGroupId),
+      /** On a product selling seats by session, the date the seat is for. */
+      sessionDate?: string;
+    }) =>
+      service.promoteFromWaitlist(
+        productId,
+        waitlistEntryId,
+        toGroupId,
+        sessionDate,
+      ),
     onMutate: async ({ waitlistEntryId, toGroupId }) => {
       await queryClient.cancelQueries({ queryKey: key });
       const previous = queryClient.getQueryData<ProductGroupsSnapshot>(key);

@@ -600,13 +600,22 @@ describe("EnrollmentsService.getMyWaitlistEntries", () => {
   let fetchMock: FetchMock;
   let service: EnrollmentsService;
 
-  /** Routes the two concurrent calls: the entries select and the position RPC. */
+  const PLAN_PATH = "/rest/v1/rpc/planned_session_dates";
+
+  /**
+   * Routes the two concurrent calls, the entries select and the position RPC,
+   * and the plan read a dated entry makes after them.
+   */
   function mockBackend(
     entries: unknown[],
     positions: { rows: unknown[] } | { errorMessage: string },
+    plan: unknown[] = [],
   ) {
     fetchMock.mockImplementation((input) => {
       const url = requestedUrl(input);
+      if (url.pathname === PLAN_PATH) {
+        return Promise.resolve(postgrestJson(plan));
+      }
       if (url.pathname === RPC_PATH) {
         return Promise.resolve(
           "rows" in positions
@@ -633,9 +642,11 @@ describe("EnrollmentsService.getMyWaitlistEntries", () => {
     return {
       id,
       participant_id: `gamer-${id}`,
+      session_date: null as string | null,
       seat_offer_sent_at: null,
       seat_offer_deadline: null,
       product: {
+        id: `product-${id}`,
         product_type: "consumer_club",
         topic: "minecraft_java",
         timezone: "Europe/Helsinki",
@@ -703,6 +714,49 @@ describe("EnrollmentsService.getMyWaitlistEntries", () => {
     // Nothing only a seat produces reaches a place in line.
     expect(result[0]).not.toHaveProperty("groupId");
     expect(result[0].product).not.toHaveProperty("site");
+    // An undated entry waits for no session, so the plan is never read.
+    expect(result[0]).toMatchObject({ sessionDate: null, plan: [] });
+    expect(urls.some((u) => u.pathname === PLAN_PATH)).toBe(false);
+  });
+
+  it("reads a dated entry's session from the plan for its date", async () => {
+    const dated = {
+      ...rawRow("w1", "Alex"),
+      session_date: "2026-12-19",
+      product: { ...rawRow("w1", "Alex").product, product_type: "trial" },
+    };
+    mockBackend(
+      [dated],
+      { rows: [{ waitlist_entry_id: "w1", waitlist_position: 2 }] },
+      [
+        {
+          session_date: "2026-12-19",
+          starts_at: "2026-12-19T15:00:00+00:00",
+          ends_at: "2026-12-19T16:00:00+00:00",
+          holiday_break_id: null,
+        },
+      ],
+    );
+
+    const [row] = await service.getMyWaitlistEntries("customer");
+
+    const planCall = fetchMock.mock.calls.find(
+      ([input]) => requestedUrl(input).pathname === PLAN_PATH,
+    );
+    expect(JSON.parse(String(planCall?.[1]?.body))).toEqual({
+      p_product_id: "product-w1",
+      p_from: "2026-12-19",
+      p_to: "2026-12-19",
+    });
+    expect(row.sessionDate).toBe("2026-12-19");
+    expect(row.plan).toEqual([
+      {
+        date: "2026-12-19",
+        startsAt: new Date("2026-12-19T15:00:00Z"),
+        endsAt: new Date("2026-12-19T16:00:00Z"),
+        cancelled: false,
+      },
+    ]);
   });
 
   it("keys the select off participant_id for the gamer audience", async () => {

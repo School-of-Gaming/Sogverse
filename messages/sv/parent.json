@@ -56,6 +56,14 @@
       "confirm": "Gå till fakturering",
       "dismiss": "Behåll platsen"
     },
+    "trialBooking": {
+      "title": "Vill du avboka passet för {child}?",
+      "titleSelf": "Vill du avboka ditt pass?",
+      "body": "{child} är inte längre bokad på {product}.",
+      "bodySelf": "Du är inte längre bokad på {product}.",
+      "confirm": "Avboka",
+      "dismiss": "Behåll bokningen"
+    },
     "reason": {
       "label": "Varför slutar ni?",
       "labelSelf": "Varför slutar du?",
@@ -79,6 +87,7 @@
       "detailPlaceholder": "Några ord, om du vill"
     },
     "tryAgainShortly": "Platsen går inte att avanmäla riktigt än. Försök igen om en minut.",
+    "sessionStarted": "Provpasset har redan börjat, så det går inte att avboka nu.",
     "error": "Något gick fel. Försök igen eller skriv till oss på {supportEmail}."
   },
   "billing": {

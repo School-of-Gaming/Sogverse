@@ -29,6 +29,7 @@ import {
 } from "@/lib/session-staffing";
 import type { GamePlatform } from "@/lib/constants/game-platforms";
 import type {
+  BillingMode,
   DeliveryMode,
   GamerCreation,
   GamerPhotoConsent,
@@ -157,6 +158,11 @@ export interface GroupWorkspaceFixture {
   sendOutcomes: ReadonlyMap<string, SessionSendOutcome>;
   /** The zone the schedule was authored in. */
   sourceTimeZone: string;
+  /**
+   * How the product is paid for, which decides who a session ahead names. Every
+   * scenario is a paid product, whose cards ahead name nobody.
+   */
+  billingMode: BillingMode;
   /** Standing notes about the group, distinct from any one session's. */
   groupNotes: GroupNotesFixture;
   /** The site and its shared notes, or `null` for an online product. */
@@ -1808,6 +1814,7 @@ export function buildGroupWorkspaceFixture(
     feedMembers: feed.members,
     sendOutcomes,
     sourceTimeZone: feed.timeZone,
+    billingMode: "paid",
     groupNotes: config.groupNotes,
     site: config.site,
     materialUrl: config.materialUrl,

@@ -118,8 +118,11 @@ always deliberate.
   that wants paying families asks for it. Only `sog_paid_until` reads paid seats alone:
   the latest date any of them runs to, a club's subscription paid period end as a date in
   the club's zone, and a camp's or event's last day. The profile describes the seats held
-  now: an ended seat, and the subscription that ended with it, are kept in the database
-  but left out of the snapshot, so the lists and the events are what keep history.
+  now, from booking: a seat counts while it holds its place, started or still to start, so
+  a trial booked weeks ahead is on the profile at once. An ended seat, and the subscription
+  that ended with it, are kept in the database but left out of the snapshot, so the lists
+  and the events are what keep history. A trial whose session ran its course ended by the
+  clock with nobody writing, so it leaves the profile at the parent's next profile sync.
 - `SV Enrolled` is one event per seat that starts, with no money value: renewals reach Klaviyo
   through Stripe's own integration, and payments are profile totals
   (`sog_first_payment_at`, `sog_last_payment_at`, `sog_total_paid_eur`), never events.
@@ -128,20 +131,36 @@ always deliberate.
   carries the UTM tag the browser's attribution cookie held at booking — stored on the
   booking, read through the seat's link to it, and only under marketing cookie consent, the
   same gate as the account's own tag. A seat with no booking (an admin's, a partner's) files
-  it with no tag.
-  `SV Waitlisted` carries the waitlist join's tag under the same five names.
+  it with no tag, and so does an admin's trial enrolment, whose booking is the admin's
+  request and carries none. On a trial it also carries `session_starts_at`, the booked
+  session's start, which a reminder before the session is built on; it is null on every
+  other product.
+  `SV Waitlisted` carries the waitlist join's tag under the same five names, and
+  `session_starts_at` as `SV Enrolled` does: on a place waiting for a trial's date, that
+  date's session's start; null on every other entry. A place an admin adds to a trial
+  date's line carries no tag and no marketing answer, as an admin's enrolment does.
 - `SV Cancelled` is `SV Enrolled`'s counterpart: one event per seat that ends, whatever
-  its product's type or billing mode, at the moment it ended. It carries the same seat
+  its product's type or billing mode, at the moment it ended, except a trial seat whose
+  session ran its course, which is nobody leaving. A trial booking cancelled before its
+  session sends it too, at the cancel, whether the family or an admin booked it: its seat is deleted rather than ended, so the
+  function deleting it files the event, since the row is not there to announce it; a move
+  to another date that deletes it files it with `reason` `moved`, and a demotion into a
+  date's line with `reason` `demoted_to_waitlist`. It carries the same seat
   facts — product, `billing_mode`, who holds it — and `reason`, the seat's end cause
   (`subscription_cancelled`, `admin_removed`, `parent_left` or `demoted_to_waitlist`, or
   `moved` for a club switch or a move), but not the booking's UTM tag, which belongs to
   the moment of booking. A subscription set to cancel at the end of its period sends
   nothing until the seat actually ends. A demotion sends `SV Cancelled` and the
-  `SV Waitlisted` of the entry it files, and a later promotion a fresh `SV Enrolled`.
+  `SV Waitlisted` of the entry it files, and a later promotion a fresh `SV Enrolled` —
+  on a trial, with the start of the date it books, which an admin may name. A
+  place an admin moves to another date's line is a new entry, and sends its own
+  `SV Waitlisted` with the new date's `session_starts_at`.
 - **A seat an admin switches or moves to another product ends, and a new seat starts on the
-  other product at the same instant**, so the pair is the ordinary pair: `SV Cancelled`
+  other product at the same instant**, and a trial booking an admin moves to another date
+  goes and a seat on that date starts, so the pair is the ordinary pair: `SV Cancelled`
   for the seat on the product it left, with `reason` `moved`, and `SV Enrolled` for the
-  seat on the product it joined, carrying the booking's UTM tag (the new seat carries the
+  seat on the product it joined — on a trial, with the new date's `session_starts_at` —
+  carrying the booking's UTM tag (the new seat carries the
   old one's booking) and never its marketing answer, so a move subscribes nobody. Nothing
   on that `SV Enrolled` marks a move: `SV Cancelled`'s `reason` is what tells a move
   apart. Each event's unique id is `<kind>:<seat id>`, and every move starts a new seat,

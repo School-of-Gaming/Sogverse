@@ -4,14 +4,16 @@
     "consumer_club": "{gamer} är anmäld till {product}.",
     "municipality_club": "{gamer} är registrerad för {product}.",
     "camp": "{gamer} är anmäld till {product}.",
-    "event": "{gamer} har gått med i {product}."
+    "event": "{gamer} har gått med i {product}.",
+    "trial": "{gamer} är bokad på {product}."
   },
   "self": {
     "subheading": {
       "consumer_club": "Du är anmäld till {product}.",
       "municipality_club": "Du är registrerad för {product}.",
       "camp": "Du är anmäld till {product}.",
-      "event": "Du har gått med i {product}."
+      "event": "Du har gått med i {product}.",
+      "trial": "Du är bokad på {product}."
     },
     "nextSessions": "Dina tillfällen visas under Min SOG.",
     "waitlist": {

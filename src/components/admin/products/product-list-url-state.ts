@@ -25,6 +25,7 @@ export const PRODUCT_LIST_PARAMS = {
  * Search and gedu are offered whatever the type, so they are not listed.
  *
  *   consumer club      day, language
+ *   trial              day, language
  *   municipality club  day, municipality
  *   camp / event       neither
  *   every type         neither
@@ -44,8 +45,11 @@ export function productListFilterOffer(
   type: ProductType | null,
 ): ProductListFilterOffer {
   return {
-    day: type === "consumer_club" || type === "municipality_club",
-    language: type === "consumer_club",
+    day:
+      type === "consumer_club" ||
+      type === "trial" ||
+      type === "municipality_club",
+    language: type === "consumer_club" || type === "trial",
     municipality: type === "municipality_club",
   };
 }

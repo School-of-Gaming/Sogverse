@@ -115,7 +115,8 @@ export function useBrowseCardViewProps(
   // Only seats count. A parent part-way through Stripe Checkout holds nothing —
   // the seat starts when the payment lands —
   // so this count and the capacity gate in the database read the same rows.
-  const participationsCount = counts?.activeCount ?? 0;
+  // On a trial, whose cap is per session, it is the roomiest session's.
+  const participationsCount = counts?.heldAgainstCap ?? 0;
 
   const state = deriveRegistrationState({
     product,

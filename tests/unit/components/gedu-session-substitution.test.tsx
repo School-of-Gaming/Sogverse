@@ -178,6 +178,7 @@ function renderFeed({
             entries={entries}
             now={NOW}
             members={membersPlacedAt(ROSTER, FOUNDED)}
+            billingMode="paid"
             sourceTimeZone="Europe/Helsinki"
             editingEntryId={null}
             onEditEntry={() => {}}
@@ -924,6 +925,7 @@ function SubstitutionHarness({
             entries={[futureEntry(requests, SANNA)]}
             now={NOW}
             members={membersPlacedAt(ROSTER, FOUNDED)}
+            billingMode="paid"
             sourceTimeZone="Europe/Helsinki"
             editingEntryId={null}
             onEditEntry={() => {}}
@@ -1028,6 +1030,7 @@ describe("the staffing region after a write lands", () => {
               entries={[futureEntry([], SANNA)]}
               now={NOW}
               members={membersPlacedAt(ROSTER, FOUNDED)}
+              billingMode="paid"
               sourceTimeZone="Europe/Helsinki"
               editingEntryId={null}
               onEditEntry={() => {}}
@@ -1145,6 +1148,7 @@ describe("the staffing region after a write lands", () => {
               ]}
               now={NOW}
               members={membersPlacedAt(ROSTER, FOUNDED)}
+              billingMode="paid"
               sourceTimeZone="Europe/Helsinki"
               editingEntryId={null}
               onEditEntry={() => {}}

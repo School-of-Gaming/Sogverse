@@ -389,7 +389,7 @@ CREATE TYPE public.placement_end_cause AS ENUM (
 -- Name: TYPE placement_end_cause; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON TYPE public.placement_end_cause IS 'Why a placement ended. regrouped: an admin moved the seat to another group or out of every group (apply_group_changes). seat_ended: its seat ended, at the same instant.';
+COMMENT ON TYPE public.placement_end_cause IS 'Why a placement ended. regrouped: an admin moved the seat to another group or out of every group (apply_group_changes), at that instant, bringing forward an end still to come when the placement was written to run to its seat''s end. seat_ended: its seat ended, at the same instant — on a dated seat, the end of its date''s day the placement was written with, or the earlier instant its seat''s end was brought forward to.';
 
 
 --
@@ -457,7 +457,8 @@ CREATE TYPE public.product_type AS ENUM (
     'consumer_club',
     'municipality_club',
     'camp',
-    'event'
+    'event',
+    'trial'
 );
 
 
@@ -471,7 +472,8 @@ CREATE TYPE public.seat_end_cause AS ENUM (
     'parent_left',
     'demoted_to_waitlist',
     'club_switched',
-    'moved'
+    'moved',
+    'session_over'
 );
 
 
@@ -479,7 +481,7 @@ CREATE TYPE public.seat_end_cause AS ENUM (
 -- Name: TYPE seat_end_cause; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON TYPE public.seat_end_cause IS 'Why a seat ended. subscription_cancelled: its Stripe subscription was deleted, whether the family cancelled in the portal or Stripe gave up on the payments. admin_removed: an admin took the seat away. parent_left: the parent cancelled it from My SOG, on a seat with no live subscription to cancel. demoted_to_waitlist: an admin moved it back onto the waitlist, which files a waitlist entry in its place. club_switched: an admin switched the participant to another club, which starts a seat there. moved: an admin moved an unsubscribed participant to another product, which starts a seat there.';
+COMMENT ON TYPE public.seat_end_cause IS 'Why a seat ended. subscription_cancelled: its Stripe subscription was deleted, whether the family cancelled in the portal or Stripe gave up on the payments. admin_removed: an admin took the seat away. parent_left: the parent cancelled it from My SOG, on a seat with no live subscription to cancel. demoted_to_waitlist: an admin moved it back onto the waitlist, which files a waitlist entry in its place. club_switched: an admin switched the participant to another club, which starts a seat there. moved: an admin moved an unsubscribed participant to another product, which starts a seat there, or a booked date to another date of its product (admin_move_dated_seat), which starts a seat on that date. session_over: a dated seat (sells_seats_by_session), which is the product-local day of the one session it was booked for and is written with that day''s end as its own.';
 
 
 --
@@ -502,7 +504,7 @@ CREATE TYPE public.seat_start_cause AS ENUM (
 -- Name: TYPE seat_start_cause; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON TYPE public.seat_start_cause IS 'Why a seat started, one value per writer. booked: confirm_booking turned a booking into the seat (a free or external booking through create_booking, a paid one through the Stripe webhook). admin_enrolled: admin_enroll_participant. promoted_from_waitlist: promote_from_waitlist. seat_offer_accepted: the family accepted a seat offer (respond_seat_offer). club_switched: admin_switch_club started it on the club switched to. moved: admin_move_seat started it on the product moved to. adopted: a Stripe subscription created outside Sogverse was adopted onto it by hand. unknown: a seat copied in from before seats were periods whose start cannot be told.';
+COMMENT ON TYPE public.seat_start_cause IS 'Why a seat started, one value per writer. booked: confirm_booking turned a booking into the seat (a free or external booking through create_booking, a paid one through the Stripe webhook). admin_enrolled: admin_enroll_participant. promoted_from_waitlist: promote_from_waitlist. seat_offer_accepted: the family accepted a seat offer (respond_seat_offer). club_switched: admin_switch_club started it on the club switched to. moved: an admin moved the participant — admin_move_seat started it on the product moved to, or admin_move_dated_seat on the date moved to. adopted: a Stripe subscription created outside Sogverse was adopted onto it by hand. unknown: a seat copied in from before seats were periods whose start cannot be told.';
 
 
 --

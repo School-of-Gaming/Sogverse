@@ -198,6 +198,21 @@ function toProductAttention(
     });
   }
 
+  // A product selling seats by session queues per date, soonest first as the
+  // wire lists them; the product-wide pair above is null on one.
+  for (const date of product.dated_waitlist) {
+    issues.push({
+      id: `${product.id}-dated-waitlist-open-seats-${date.session_date}`,
+      kind: "dated-waitlist-open-seats",
+      values: {
+        startsAt: date.starts_at,
+        waiting: date.waitlist_count,
+        open: date.open_seats,
+        offers: date.live_offer_count,
+      },
+    });
+  }
+
   // Its own loop over its own wire array, not a second pass over the one
   // above: the two are disjoint sets from the RPC, and reading them separately
   // is what keeps "who is in the group" a question the query answered rather
@@ -397,7 +412,7 @@ function resolveWeeks({
     const place = (
       startsAt: Date,
       endsAt: Date,
-      facts: Pick<ScheduleChip, "cancellation" | "holidayBreak">,
+      facts: Pick<ScheduleChip, "activeCount" | "cancellation" | "holidayBreak">,
     ) => {
       const { date, time } = viewerPlacement(startsAt, viewerTimeZone);
       const weekStart = mondayOf(date);
@@ -416,7 +431,6 @@ function resolveWeeks({
         durationMinutes: Math.round(
           (endsAt.getTime() - startsAt.getTime()) / 60_000,
         ),
-        activeCount: product.active_count,
         seatCount: product.seat_count,
         needsAttention: flagged.has(product.id),
         href,
@@ -427,6 +441,8 @@ function resolveWeeks({
 
     for (const session of product.planned_sessions) {
       place(new Date(session.starts_at), new Date(session.ends_at), {
+        // A trial's cap is per session, so its session counts its own bookings.
+        activeCount: session.held_count,
         // Keyed on the product-zone date: that is the date a cancellation
         // names, whichever viewer weekday the chip lands on.
         cancellation: cancellationOn(session.session_date),
@@ -443,6 +459,7 @@ function resolveWeeks({
       const holidayBreak = breakName(row, locale);
       for (const session of row.withdrawnSessions) {
         place(session.startsAt, session.endsAt, {
+          activeCount: product.active_count,
           cancellation: NOT_CANCELLED,
           holidayBreak,
         });
@@ -622,7 +639,13 @@ function buildComingUp(
       id: product.id,
       name: productName(product.translations, locale),
       href: ROUTES.admin.product(product.product_type, product.id),
-      activeCount: product.active_count,
+      // A milestone counts what its first session from that date counts — on a
+      // trial, whose cap is per session, the bookings on the session it starts
+      // with. A date past the last planned session reads the product's count,
+      // which is what every other type's sessions count anyway.
+      activeCount:
+        product.planned_sessions.find((session) => session.session_date >= date)
+          ?.held_count ?? product.active_count,
       seatCount: product.seat_count,
       // A term's first and last day are product-zone calendar dates, the same
       // dates a cancellation is keyed to.

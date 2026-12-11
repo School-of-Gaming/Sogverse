@@ -15,10 +15,12 @@
         "groupWithoutGedu": "Le groupe {group} n’a pas de Gedu",
         "emptyGroupWithoutGedu": "Le groupe vide {group} n’a pas de Gedu",
         "waitlistOpenSeats": "{waiting} en liste d’attente · {open, plural, one {# place libre} other {# places libres}}",
+        "datedWaitlistOpenSeats": "{when} : {waiting} en liste d’attente · {open, plural, one {# place libre} other {# places libres}}",
         "missingGeduFee": "Rémunération Gedu manquante",
         "missingMunicipalityFee": "Montant commune manquant",
         "missingInvoiceCustomer": "Client de facturation manquant",
-        "waitlistOpenSeatsWithOffers": "{waiting} en liste d’attente · {open, plural, one {# place libre} other {# places libres}} · {offers} en attente de réponse"
+        "waitlistOpenSeatsWithOffers": "{waiting} en liste d’attente · {open, plural, one {# place libre} other {# places libres}} · {offers} en attente de réponse",
+        "datedWaitlistOpenSeatsWithOffers": "{when} : {waiting} en liste d’attente · {open, plural, one {# place libre} other {# places libres}} · {offers} en attente de réponse"
       }
     },
     "gedus": {
@@ -63,19 +65,22 @@
           "consumerClub": "{count, plural, one {# club grand public commence} other {# clubs grand public commencent}}",
           "municipalityClub": "{count, plural, one {# club municipal commence} other {# clubs municipaux commencent}}",
           "camp": "{count, plural, one {# stage commence} other {# stages commencent}}",
-          "event": "{count, plural, one {# événement commence} other {# événements commencent}}"
+          "event": "{count, plural, one {# événement commence} other {# événements commencent}}",
+          "trial": "{count, plural, one {# essai commence} other {# essais commencent}}"
         },
         "runs": {
           "consumerClub": "{count, plural, one {# club grand public a lieu} other {# clubs grand public ont lieu}}",
           "municipalityClub": "{count, plural, one {# club municipal a lieu} other {# clubs municipaux ont lieu}}",
           "camp": "{count, plural, one {# stage a lieu} other {# stages ont lieu}}",
-          "event": "{count, plural, one {# événement a lieu} other {# événements ont lieu}}"
+          "event": "{count, plural, one {# événement a lieu} other {# événements ont lieu}}",
+          "trial": "{count, plural, one {# essai a lieu} other {# essais ont lieu}}"
         },
         "ends": {
           "consumerClub": "{count, plural, one {# club grand public se termine} other {# clubs grand public se terminent}}",
           "municipalityClub": "{count, plural, one {# club municipal se termine} other {# clubs municipaux se terminent}}",
           "camp": "{count, plural, one {# stage se termine} other {# stages se terminent}}",
-          "event": "{count, plural, one {# événement se termine} other {# événements se terminent}}"
+          "event": "{count, plural, one {# événement se termine} other {# événements se terminent}}",
+          "trial": "{count, plural, one {# essai se termine} other {# essais se terminent}}"
         }
       },
       "itemVerb": {
@@ -644,12 +649,16 @@
       "event": {
         "label": "Événement",
         "plural": "Événements"
+      },
+      "trial": {
+        "label": "Essai",
+        "plural": "Essais"
       }
     },
     "list": {
       "subtitle": "Gérez les clubs, stages et événements créés par les administrateurs.",
-      "new": "Ajouter un {type, select, consumerClub {club grand public} municipalityClub {club municipal} camp {stage} other {événement}}",
-      "empty": "{type, select, consumerClub {Pas encore de clubs grand public. Cliquez sur « Ajouter un club grand public » pour en créer un.} municipalityClub {Pas encore de clubs municipaux. Cliquez sur « Ajouter un club municipal » pour en créer un.} camp {Pas encore de stages. Cliquez sur « Ajouter un stage » pour en créer un.} other {Pas encore d’événements. Cliquez sur « Ajouter un événement » pour en créer un.}}",
+      "new": "Ajouter un {type, select, consumerClub {club grand public} municipalityClub {club municipal} camp {stage} trial {essai} other {événement}}",
+      "empty": "{type, select, consumerClub {Pas encore de clubs grand public. Cliquez sur « Ajouter un club grand public » pour en créer un.} municipalityClub {Pas encore de clubs municipaux. Cliquez sur « Ajouter un club municipal » pour en créer un.} camp {Pas encore de stages. Cliquez sur « Ajouter un stage » pour en créer un.} trial {Pas encore d’essais. Cliquez sur « Ajouter un essai » pour en créer un.} other {Pas encore d’événements. Cliquez sur « Ajouter un événement » pour en créer un.}}",
       "emptyAll": "Pas encore de clubs, de stages ni d’événements.",
       "ageRange": "{min}–{max} ans",
       "seats": "{count} places",
@@ -671,8 +680,8 @@
       "hint": "Ajoutez les langues dans lesquelles vous voulez que les parents puissent lire ce contenu. Au moins une est requise. Les parents voient ce produit dans la langue de leur interface si elle est disponible, sinon en anglais, puis dans la langue qui est renseignée."
     },
     "newPage": {
-      "back": "Retour aux {type, select, consumerClub {clubs grand public} municipalityClub {clubs municipaux} camp {stages} other {événements}}",
-      "title": "Ajouter un {type, select, consumerClub {club grand public} municipalityClub {club municipal} camp {stage} other {événement}}"
+      "back": "Retour aux {type, select, consumerClub {clubs grand public} municipalityClub {clubs municipaux} camp {stages} trial {essais} other {événements}}",
+      "title": "Ajouter un {type, select, consumerClub {club grand public} municipalityClub {club municipal} camp {stage} trial {essai} other {événement}}"
     },
     "detailsPage": {
       "title": "Détails du produit",
@@ -747,12 +756,12 @@
     },
     "editPage": {
       "back": "Retour au produit",
-      "kicker": "Modifier {type, select, consumerClub {le club grand public} municipalityClub {le club municipal} camp {le stage} other {l’événement}}",
+      "kicker": "Modifier {type, select, consumerClub {le club grand public} municipalityClub {le club municipal} camp {le stage} trial {l’essai} other {l’événement}}",
       "title": "Modifier {name}"
     },
     "clonePage": {
       "back": "Retour au produit",
-      "kicker": "Dupliquer {type, select, consumerClub {le club grand public} municipalityClub {le club municipal} camp {le stage} other {l’événement}}",
+      "kicker": "Dupliquer {type, select, consumerClub {le club grand public} municipalityClub {le club municipal} camp {le stage} trial {l’essai} other {l’événement}}",
       "title": "Duplication de {name}",
       "copySuffix": " (copie)"
     },
@@ -766,21 +775,24 @@
         "consumerClub": "En ligne ou en présentiel. Les clubs en présentiel se déroulent sur un site précis.",
         "municipalityClub": "Financé par une commune précise. Les clubs en ligne choisissent directement la commune ; les clubs en présentiel choisissent un site situé sur son territoire.",
         "camp": "En ligne ou en présentiel. Les stages en présentiel se déroulent sur un site précis.",
-        "event": "En ligne ou en présentiel. Les événements en présentiel se déroulent sur un site précis."
+        "event": "En ligne ou en présentiel. Les événements en présentiel se déroulent sur un site précis.",
+        "trial": "En ligne ou en présentiel. Les essais en présentiel se déroulent sur un site précis."
       },
       "when": "Quand",
       "whenDescription": {
         "consumerClub": "Un jour par semaine, à une heure fixe. Laissez la date de fin vide pour un club sans terme.",
         "municipalityClub": "Un jour par semaine, à une heure fixe. Se déroule entre la date de début et la date de fin.",
         "camp": "Plusieurs jours par semaine, chacun avec son heure de début et sa durée.",
-        "event": "Une seule date et une heure de début."
+        "event": "Une seule date et une heure de début.",
+        "trial": "Un jour par semaine, à une heure fixe. Les familles réservent une séance. Laissez la date de fin vide pour un essai sans terme."
       },
       "billing": "Capacité et facturation",
       "billingDescription": {
         "consumerClub": "Les parents paient pour chaque session à laquelle leur enfant participe. La facturation est automatique chaque semaine.",
         "municipalityClub": "School of Gaming facture directement la commune. Les parents inscrivent leur enfant gratuitement, dans la limite des places disponibles.",
         "camp": "Les stages peuvent être gratuits (avec ou sans limite de places) ou payés à l’avance. Un stage payant est réglé en totalité à l’inscription, remboursable jusqu’à une date limite.",
-        "event": "Les événements peuvent être gratuits (avec ou sans limite de places) ou payés à l’avance."
+        "event": "Les événements peuvent être gratuits (avec ou sans limite de places) ou payés à l’avance.",
+        "trial": "Les essais sont gratuits. La limite de places et la liste d’attente s’appliquent à chaque séance."
       },
       "registration": "Ouverture des inscriptions",
       "registrationDescription": "Choisissez à partir de quand les parents peuvent s’inscrire.",
@@ -869,13 +881,15 @@
         "consumerClub": "ex. Club Minecraft Redstone",
         "municipalityClub": "ex. Club Minecraft de Montreuil · Printemps 2026",
         "camp": "ex. Stage de game design · Vacances d’automne",
-        "event": "ex. Balade communautaire Pokémon GO · Paris"
+        "event": "ex. Balade communautaire Pokémon GO · Paris",
+        "trial": "ex. Club Minecraft Redstone, séance d’essai gratuite"
       },
       "description": {
         "consumerClub": "Ce qui se passe chaque semaine, à qui cela s’adresse, ce qu’ils vont apprendre.",
         "municipalityClub": "Dans quelle école, pendant quelle période, dans quelle langue.",
         "camp": "Jours, nombre total d’heures, thème de la semaine.",
-        "event": "Une phrase d’accroche pour l’événement — quoi, où, pour qui."
+        "event": "Une phrase d’accroche pour l’événement — quoi, où, pour qui.",
+        "trial": "Ce qui se passe pendant la séance, à qui elle s’adresse, ce qu’ils vont découvrir."
       }
     },
     "longDescription": {
@@ -1001,6 +1015,8 @@
       "pricingUpfront": "Prélevé une seule fois à l’inscription. Même montant total quelle que soit la durée.",
       "seatHintWaitlist": "Une fois complet, les nouvelles inscriptions passent en liste d’attente.",
       "seatHintNoWaitlist": "Une fois complet, les nouvelles inscriptions sont refusées.",
+      "seatHintWaitlistPerSession": "Quand une séance est complète, les nouvelles réservations passent sur sa liste d’attente.",
+      "seatHintNoWaitlistPerSession": "Quand une séance est complète, les nouvelles réservations sont refusées.",
       "visibleHint": "Sans la case cochée, le produit n’apparaît sur aucune page publique, mais toute personne disposant du lien direct peut l’ouvrir et acheter une place. C’est précisément ce qui le rend adapté aux produits non annoncés, réservés sur invitation ou liés à une campagne. Ce n’est pas un moyen d’arrêter les inscriptions, et cela n’affecte jamais les parents et les gamers déjà inscrits.",
       "seatLimitHint": "Plafonnez le nombre de participants, ou fonctionnez sans limite.",
       "startDateBillingAnchor": "La date de début du club, et celle du premier prélèvement pour les familles. La modifier ensuite ne déplace pas le premier prélèvement des familles déjà inscrites — corrigez ces abonnements dans Stripe.",
@@ -1036,7 +1052,7 @@
     },
     "actions": {
       "cancel": "Annuler",
-      "createLabel": "Créer un {type, select, consumerClub {club grand public} municipalityClub {club municipal} camp {stage} other {événement}}"
+      "createLabel": "Créer un {type, select, consumerClub {club grand public} municipalityClub {club municipal} camp {stage} trial {essai} other {événement}}"
     },
     "status": {
       "pending": "En attente de démarrage",
@@ -1211,7 +1227,7 @@
       "searchPlaceholder": "Rechercher par nom ou identifiant…",
       "showing": "Affichage de {count} sur {total}",
       "clear": "Effacer",
-      "noMatches": "Aucun {type, select, consumerClub {club grand public} municipalityClub {club municipal} camp {stage} other {événement}} ne correspond à la recherche et aux filtres sélectionnés.",
+      "noMatches": "Aucun {type, select, consumerClub {club grand public} municipalityClub {club municipal} camp {stage} trial {essai} other {événement}} ne correspond à la recherche et aux filtres sélectionnés.",
       "noMatchesAll": "Rien ne correspond à la recherche et aux filtres sélectionnés."
     },
     "geduPicker": {
@@ -1234,6 +1250,8 @@
     "participantPicker": {
       "title": "Ajouter un participant",
       "description": "Ajoutez un enfant ou un parent directement à ce produit, sans passer par le paiement. Un parent ne peut prendre une place que sur un produit ouvert aux parents.",
+      "waitlistTitle": "Ajouter à la liste d’attente",
+      "waitlistDescription": "Placez un enfant ou un parent sur la liste d’attente d’une séance.",
       "searchPlaceholder": "Rechercher un parent ou un gamer par nom, e-mail, téléphone ou nom d’utilisateur de jeu…",
       "searchHint": "Saisissez au moins 2 caractères pour lancer la recherche.",
       "noParents": "Aucun parent pour l’instant.",
@@ -1242,7 +1260,11 @@
       "adding": "Ajout…",
       "added": "Ajouté",
       "alreadyAdded": "Déjà ajouté",
-      "addFailed": "Échec de l’ajout du participant."
+      "addFailed": "Échec de l’ajout du participant.",
+      "waitingFor": "En attente pour le {date}",
+      "bookOnto": "Inscrire {name} à la séance du…",
+      "waitlistFor": "Mettre {name} en liste d’attente pour…",
+      "lineSize": "{count, plural, =0 {Personne en attente} other {# en attente}}"
     },
     "groupsPanel": {
       "title": "Groupes",
@@ -1317,7 +1339,6 @@
         }
       },
       "blockedMove": {
-        "acknowledge": "Compris",
         "promoteUnpaid": {
           "title": "Cette place nécessite un abonnement",
           "description": "{name} est sur la liste d’attente sans abonnement, et une place dans ce club est facturée chaque mois. Lui donner une place maintenant l’inscrirait gratuitement.",
@@ -1416,6 +1437,39 @@
         }
       }
     },
+    "sessionsPanel": {
+      "title": "Séances",
+      "subtitle": "Réservations et listes d’attente, date par date.",
+      "addParticipant": "Ajouter un participant",
+      "addToWaitlist": "Ajouter à la liste d’attente",
+      "noBookings": "Aucune réservation pour l’instant.",
+      "seatMenu": {
+        "demote": "Placer sur la liste d’attente",
+        "removeSeat": "Retirer de cette séance…",
+        "removeEntry": "Retirer de la liste d’attente…"
+      },
+      "removeParticipant": {
+        "seatTitle": "Retirer {name} de cette séance ?",
+        "seatDescription": "{name} ne sera plus inscrit pour {when}.",
+        "entryTitle": "Retirer {name} de la liste d’attente ?",
+        "entryDescription": "{name} perd sa place dans la file pour {when}.",
+        "confirmCta": "Retirer le participant"
+      },
+      "refused": {
+        "moveTitle": "Impossible de déplacer {name} à cette date",
+        "promoteTitle": "Impossible de réserver {name} sur cette date",
+        "demoteTitle": "Impossible de placer {name} sur cette liste d’attente",
+        "moveEntryTitle": "Impossible de déplacer {name} vers cette liste d’attente",
+        "sessionCancelled": "Cette séance est annulée.",
+        "notNow": "Ce n’est pas possible pour le moment. Réessayez dans un instant."
+      },
+      "staff": {
+        "addGeduTitle": "Ajouter un Gedu",
+        "addGeduDescription": "Les personnes déjà présentes sur cet essai apparaissent en grisé.",
+        "addTraineeTitle": "Ajouter un stagiaire",
+        "addTraineeDescription": "Un stagiaire n’a pas besoin d’être certifié. Les personnes déjà présentes sur cet essai apparaissent en grisé."
+      }
+    },
     "board": {
       "menu": {
         "label": "Actions pour {name}",
@@ -1428,6 +1482,9 @@
         "genderBoy": "garçon",
         "genderGirl": "fille",
         "genderNonBinary": "non binaire"
+      },
+      "refusedDrop": {
+        "acknowledge": "Compris"
       }
     },
     "seatCapacity": {
@@ -1513,10 +1570,25 @@
       "recordKept": "Les notes, photos et présences déjà enregistrées pour cette séance sont conservées. Les familles ne les voient pas tant que la séance est annulée, et elles réapparaissent si la séance est rétablie.",
       "recordKeptEmailed": "Les notes, photos et présences déjà enregistrées pour cette séance sont conservées. Les familles ne les voient pas tant que la séance est annulée, et elles réapparaissent si la séance est rétablie. Le compte rendu a déjà été envoyé aux familles par e-mail, et cet e-mail ne peut pas être rappelé.",
       "cancelFailed": "L’enregistrement n’a pas abouti. Réessayez.",
+      "trialBookingsOffPlan": "Cette séance a des réservations d’essai. Annulez-les d’abord.",
+      "trialSessionAlreadyRun": "Cette séance a déjà eu lieu : elle pourra être annulée à partir de demain.",
       "restoreTitle": "Rétablir cette séance ?",
       "restoreBody": "{date}. Les familles et les Gedus verront à nouveau cette séance au programme, et elle pourra être enregistrée comme d’habitude. Personne n’est prévenu.",
       "restoreConfirm": "Rétablir la séance",
       "restoreFailed": "La séance n’a pas pu être rétablie. Réessayez."
+    },
+    "trialSessions": {
+      "seatsPerSession": "{count} places par séance",
+      "when": "{date} à {time}",
+      "seatsLeft": "{count, plural, one {# place restante} other {# places restantes}}",
+      "full": "Complète",
+      "bookedUncapped": "Réservations : {booked}",
+      "cancelled": "Annulée",
+      "none": "Aucune séance à venir",
+      "showLaterDates": "Afficher les dates suivantes",
+      "offPlanUpcoming": "Cette modification supprimerait des dates d’essai réservées : {dates}. Annulez d’abord ces réservations.",
+      "offPlanAlreadyRun": "La séance d’aujourd’hui ({dates}) a déjà eu lieu : cette modification sera possible à partir de demain.",
+      "offPlanBoth": "Cette modification supprimerait des dates d’essai réservées : {upcoming}. Annulez ces réservations, puis faites la modification demain : la séance d’aujourd’hui ({alreadyRun}) a déjà eu lieu."
     }
   },
   "users": {

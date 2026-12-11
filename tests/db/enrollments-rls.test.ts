@@ -27,7 +27,8 @@ import {
  *     the service role writes (families go through SECURITY DEFINER RPCs)
  *   - payments                — direct customer_id ownership
  *   - family_subscriptions    — direct customer_id ownership
- *   - product_seat_counts     — public-readable rollup; anon CAN read
+ *   - product_seat_changes    — public-readable signal; anon CAN read
+ *   - get_product_seat_counts — the counts derived when read; anon CAN call
  *
  * `family_subscriptions.stripe_customer_id` is the capability the billing
  * portal route turns into a Stripe session carrying saved cards, the full
@@ -491,50 +492,57 @@ describe("enrollments / seats / placements / waitlist / payments / subscriptions
   });
 
   // ---------------------------------------------------------------------------
-  // product_seat_counts — public-readable rollup
+  // product_seat_changes — the public signal the live counter subscribes to
   // ---------------------------------------------------------------------------
 
-  describe("product_seat_counts", () => {
-    it("anon CAN SELECT the rollup (it's the live seat counter)", async () => {
+  describe("product_seat_changes", () => {
+    it("anon CAN SELECT the signal row (it's what the live counter hears)", async () => {
       const { data, error } = await anonClient
-        .from("product_seat_counts")
-        .select("active_count, waitlist_count")
+        .from("product_seat_changes")
+        .select("product_id")
         .eq("product_id", PRODUCT_A)
         .maybeSingle();
       expect(error).toBeNull();
-      // GAMER's seat, and CUSTOMER_2's place in line.
-      expect(data).toEqual({ active_count: 1, waitlist_count: 1 });
+      expect(data).toEqual({ product_id: PRODUCT_A });
     });
 
-    it("authenticated customer can SELECT the rollup for any product", async () => {
-      const { data, error } = await customerClient
-        .from("product_seat_counts")
-        .select("active_count")
-        .eq("product_id", PRODUCT_B)
-        .maybeSingle();
-      expect(error).toBeNull();
-      // GAMER_2's seat and CUSTOMER_2's own.
-      expect(data?.active_count).toBe(2);
-    });
-
-    it("no role can INSERT into the rollup directly", async () => {
+    it("no role can INSERT into it directly", async () => {
       const { error: anonError } = await anonClient
-        .from("product_seat_counts")
-        .insert({ product_id: PRODUCT_A, active_count: 999 });
+        .from("product_seat_changes")
+        .insert({ product_id: PRODUCT_A, changed_at: "2020-01-01T00:00:00Z" });
       expect(anonError).not.toBeNull();
 
       const { error: custError } = await customerClient
-        .from("product_seat_counts")
-        .insert({ product_id: PRODUCT_A, active_count: 999 });
+        .from("product_seat_changes")
+        .insert({ product_id: PRODUCT_A, changed_at: "2020-01-01T00:00:00Z" });
       expect(custError).not.toBeNull();
     });
 
-    it("customer cannot UPDATE the rollup", async () => {
+    it("customer cannot UPDATE it", async () => {
       const { error } = await customerClient
-        .from("product_seat_counts")
-        .update({ active_count: 999 })
+        .from("product_seat_changes")
+        .update({ changed_at: "2020-01-01T00:00:00Z" })
         .eq("product_id", PRODUCT_A);
       expect(error).not.toBeNull();
+    });
+  });
+
+  describe("get_product_seat_counts", () => {
+    it("answers anon and a customer the same counts of any product", async () => {
+      const answers = [];
+      for (const client of [anonClient, customerClient]) {
+        const { data, error } = await client.rpc("get_product_seat_counts", {
+          p_product_ids: [PRODUCT_A, PRODUCT_B],
+        });
+        expect(error).toBeNull();
+        answers.push(data);
+      }
+      expect(answers[0]).toEqual(answers[1]);
+      // PRODUCT_A: GAMER's seat and CUSTOMER_2's place in line.
+      // PRODUCT_B: GAMER_2's seat and CUSTOMER_2's own.
+      const held = new Map(answers[0]?.map((r) => [r.product_id, r.held_count]));
+      expect(held).toEqual(new Map([[PRODUCT_A, 1], [PRODUCT_B, 2]]));
+      expect(answers[0]?.find((r) => r.product_id === PRODUCT_A)?.waitlist_count).toBe(1);
     });
   });
 });

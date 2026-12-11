@@ -333,6 +333,7 @@ function defaultSeatPayment(spec: EnrollmentFixtureSpec): SeatPayment {
     case "consumer_club":
       return "subscription";
     case "municipality_club":
+    case "trial":
       return "none";
     case "camp":
     case "event":

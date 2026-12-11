@@ -16,8 +16,10 @@ import { callServiceRoleRpcRaw, dbNow, dbTime } from "./helpers";
  *
  * Allocation registry — keep this current when adding a v2 db test. The
  * suffix is the last byte of the UUID (`...0000000005XX`):
- *   5a1–5a3, 5aa,  exposed-function-scope.test.ts (5a3 is its product_groups
- *   5af            id; 5aa is its unlisted-but-published product; 5af is an id
+ *   5a1–5a3, 5aa–  exposed-function-scope.test.ts (5a3 is its product_groups
+ *   5ac, 5af       id; 5aa is its unlisted-but-published product; 5ab is a
+ *                  club with a session running while the file runs, and 5ac
+ *                  its group; 5af is an id
  *                  no product may ever hold, backing the one case
  *                  `can_read_product` still answers false for — declared here
  *                  for the same reason 6ee and 6ff below are)
@@ -191,6 +193,20 @@ import { callServiceRoleRpcRaw, dbNow, dbTime } from "./helpers";
  *                  same reason 6ff is: allocate it to a real fixture and that
  *                  case quietly starts pointing at a row that exists, which is
  *                  the one thing it must never do
+ *   71a1-71af      trial-bookings.test.ts (71a1 the trial with its one group
+ *                  71a2, 71a3 a club with its two groups 71a7 and 71a8; 71a4 a
+ *                  five-seat trial with its one group 71a5, for the regroup
+ *                  out of the group and back (71a6 held a second group once
+ *                  and is unused); 71a9 with group 71aa
+ *                  and 71ab with group 71ac, two trials in a zone where it is
+ *                  midday, whose session today is under way and over; 71ad
+ *                  with group 71ae, a Helsinki trial meeting early on its
+ *                  local Monday, for a viewer far to the west)
+ *   71b1-71b6      trial-waitlist.test.ts (71b1 a one-seat trial with a
+ *                  waitlist and its one group 71b2; 71b3 with group 71b4 a
+ *                  trial in a zone where it is midday, whose session today is
+ *                  under way; 71b5 a two-seat trial for the dashboard's
+ *                  per-date flag; 71b6 a club, which takes no date)
  *   7e1-7e2        chat-rpcs.test.ts (7e1 is the club whose schedule slot is
  *                  placed so its session window is OPEN while the file runs —
  *                  which is what lets ensure_chat_channel find one — and 7e2 is
@@ -368,10 +384,11 @@ import { callServiceRoleRpcRaw, dbNow, dbTime } from "./helpers";
  *                  open-ended weekly club 873 with group 874, the seeded
  *                  family's cancelled-membership seat 875 and the second
  *                  family's unplaced seat 876)
- *   880-883        admin-dashboard.test.ts's plan fixtures (the daily club 880
+ *   880-884        admin-dashboard.test.ts's plan fixtures (the daily club 880
  *                  whose term the window clips at both ends, with groups 881
  *                  and 882 so a date can be cancelled by one or by both; the
- *                  open-ended daily club 883). Apart from that file's 620-629
+ *                  open-ended daily club 883; the daily trial 884 booked on two
+ *                  sessions). Apart from that file's 620-629
  *                  block because the block was full when they arrived
  *   890-895        holiday-calendars.test.ts (the dated Monday club 890 with
  *                  its group 891, which follows the file's two overlapping
@@ -536,6 +553,12 @@ export interface ProductOptions {
    */
   slots?: readonly TestSlot[];
   /**
+   * The id of the one group a product selling seats by session (a trial) is
+   * born with, which the database otherwise mints. Refused for any other
+   * product, which is born with no group: give it groups as rows of their own.
+   */
+  groupId?: string;
+  /**
    * Any other `products` columns, merged over the defaults above and winning
    * over the options that name the same column: the fees, the picture, an
    * in-person location, a `created_at` that fixes the list order. A column
@@ -579,6 +602,30 @@ export function everyWeekday(startTime: string, durationMinutes = 60): TestSlot[
     startTime,
     durationMinutes,
   }));
+}
+
+/**
+ * A weekly slot whose session started `minutesAgo` minutes ago by the
+ * database's clock and runs an hour, with a term that began a week ago — for a
+ * test that needs a session window open while it runs. In UTC, the zone
+ * `createTestProduct` defaults to, so pass it no other.
+ */
+export async function sessionRunningNow(
+  minutesAgo = 20,
+): Promise<{ slot: TestSlot; startDate: string }> {
+  const now = await dbNow();
+  const started = new Date(now.getTime() - minutesAgo * 60_000);
+  const hh = String(started.getUTCHours()).padStart(2, "0");
+  const mm = String(started.getUTCMinutes()).padStart(2, "0");
+  return {
+    // getUTCDay() is 0 = Sunday; a slot's weekday is 0 = Monday.
+    slot: {
+      weekday: (started.getUTCDay() + 6) % 7,
+      startTime: `${hh}:${mm}`,
+      durationMinutes: 60,
+    },
+    startDate: new Date(now.getTime() - 7 * 86_400_000).toISOString().slice(0, 10),
+  };
 }
 
 /**
@@ -640,6 +687,7 @@ export async function createTestProduct(options: ProductOptions = {}): Promise<s
   const created = await callServiceRoleRpcRaw("_test_create_product", {
     p_product: product,
     p_slots: slots,
+    ...(options.groupId === undefined ? {} : { p_group_id: options.groupId }),
   });
   if (created !== product.id) {
     throw new Error(
@@ -655,7 +703,7 @@ export async function createTestProduct(options: ProductOptions = {}): Promise<s
  * that inserts a product without slots to prove the database refuses it.
  */
 export async function testProductRow(
-  options: Omit<ProductOptions, "slots"> = {},
+  options: Omit<ProductOptions, "slots" | "groupId"> = {},
 ): Promise<TablesInsert<"products"> & { id: string }> {
   const forGamers = options.forGamers ?? true;
   // Resolved once: the default start date is a calendar date in this zone, so
@@ -751,14 +799,11 @@ export async function eraseEnrollments(
 
 /**
  * Hard-deletes v2 products by id, their waitlist entries and enrollments
- * first. Every FK from products cascades, but the AFTER DELETE triggers on
- * seats and waitlist_entries re-insert a product_seat_counts row for the
- * product mid-cascade — which violates its FK once the product row is gone
- * and aborts the whole delete — and a seat refuses any delete outside an
- * erasure. Deleting them as their own statements lets the triggers run while
- * the product still exists. Errors throw: a cleanup that silently fails leaves
- * the id occupied, and the next createTestProduct in the same CI run dies on a
- * duplicate key with no hint of why.
+ * first. Every FK from products cascades, but a seat refuses any delete
+ * outside an erasure, so the enrollments go through one first. Errors throw:
+ * a cleanup that silently fails leaves the id occupied, and the next
+ * createTestProduct in the same CI run dies on a duplicate key with no hint of
+ * why.
  */
 export async function deleteTestProducts(
   admin: SupabaseClient<Database>,

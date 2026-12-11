@@ -243,7 +243,9 @@ const TESTS = {
     "tests/integration/api/products-seats-and-waitlist-delete.test.ts",
   productsSeatsAndWaitlistTransition:
     "tests/integration/api/products-seats-and-waitlist-transition.test.ts",
+  productsSeatsDate: "tests/integration/api/products-seats-date.test.ts",
   productsSeatsSwitch: "tests/integration/api/admin-switch-club.test.ts",
+  productsWaitlistAdd: "tests/integration/api/products-waitlist-add.test.ts",
   productsUpdate: "tests/integration/api/products-update.test.ts",
   register: "tests/integration/auth/register.test.ts",
   adminUserEmail: "tests/integration/api/admin-user-email.test.ts",
@@ -380,6 +382,16 @@ const ROUTE_REGISTRY: Record<string, RouteEntry> = {
     },
   },
 
+  "src/app/api/admin/products/[id]/seats/[seatId]/date/route.ts": {
+    handlers: {
+      POST: {
+        posture: ADMIN_ONLY,
+        body: { kind: "json", schema: "moveDatedSeatBody" },
+        test: TESTS.productsSeatsDate,
+      },
+    },
+  },
+
   "src/app/api/admin/products/[id]/waitlist/[waitlistEntryId]/route.ts": {
     adminClient:
       "the `invite` action alone; send_seat_offer is granted to service_role only because its two siblings answer a family with no session at all, and the three seat-offer functions share one authorization model. The admin's identity is established by this route's own role gate, and the promote action and the removal still run on the user client",
@@ -432,6 +444,16 @@ const ROUTE_REGISTRY: Record<string, RouteEntry> = {
         posture: ADMIN_ONLY,
         body: { kind: "none" },
         test: TESTS.seatOfferSweep,
+      },
+    },
+  },
+
+  "src/app/api/admin/products/[id]/waitlist/route.ts": {
+    handlers: {
+      POST: {
+        posture: ADMIN_ONLY,
+        body: { kind: "json", schema: "adminAddToWaitlistBody" },
+        test: TESTS.productsWaitlistAdd,
       },
     },
   },

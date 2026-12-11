@@ -123,6 +123,7 @@ function renderFeed(photoConsents: ReadonlyMap<string, boolean> | null) {
             entries={[pastEntry]}
             now={NOW}
             members={membersPlacedAt(ROSTER, FOUNDED)}
+            billingMode="paid"
             sourceTimeZone="Europe/Helsinki"
             // Open, because the block lives inside the editor.
             editingEntryId={PAST_ID}

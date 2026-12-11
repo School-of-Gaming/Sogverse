@@ -21,6 +21,7 @@ const GAMER = "20000000-0000-4000-8000-000000000001";
 const PARENT = "30000000-0000-4000-8000-000000000001";
 
 const G1 = "50000000-0000-4000-8000-000000000001";
+const G2 = "50000000-0000-4000-8000-000000000002";
 
 function seat(id: string, overrides: Partial<PlaceFixture> = {}): PlaceFixture {
   return {
@@ -135,7 +136,7 @@ describe("readInScopeSeats", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it("throws on a seat with two open placements, which a live seat never has", async () => {
+  it("throws on a seat with two held placements, which a held seat never has", async () => {
     const fetch = postgrestTables({
       seats: () => [
         {
@@ -144,6 +145,7 @@ describe("readInScopeSeats", () => {
           participant_id: GAMER,
           customer_id: PARENT,
           started_at: "2026-09-01T10:00:00+00:00",
+          ended_at: null,
           placements: [
             { group_id: G1, ended_at: null },
             { group_id: G1, ended_at: null },
@@ -153,8 +155,37 @@ describe("readInScopeSeats", () => {
       waitlist_entries: () => [],
     });
     await expect(readInScopeSeats(createFetchStubbedClient(fetch))).rejects.toThrow(
-      /2 open placements/,
+      /2 held placements/,
     );
+  });
+
+  /**
+   * A trial seat is its booked session, both ends set at booking, and its
+   * placement runs to the seat's end; a regroup's earlier placement ends
+   * before it. Decided from the two rows' instants, never a clock here.
+   */
+  it("places a seat whose end is set in the placement running to that end", async () => {
+    const fetch = postgrestTables({
+      seats: () => [
+        {
+          id: "40000000-0000-4000-8000-000000000001",
+          product_id: P1,
+          participant_id: GAMER,
+          customer_id: PARENT,
+          started_at: "2026-09-01T10:00:00+00:00",
+          ended_at: "2026-09-01T11:00:00+00:00",
+          placements: [
+            { group_id: G1, ended_at: "2026-09-01T10:20:00+00:00" },
+            { group_id: G2, ended_at: "2026-09-01T11:00:00+00:00" },
+          ],
+        },
+      ],
+      waitlist_entries: () => [],
+    });
+    const [only] = await readInScopeSeats(createFetchStubbedClient(fetch));
+    expect(only.group_id).toBe(G2);
+    const [seatRead] = readsOf(fetch, "seats");
+    expect(seatRead.searchParams.get("select")).toContain("ended_at");
   });
 });
 

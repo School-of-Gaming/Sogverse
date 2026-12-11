@@ -70,8 +70,7 @@ export function MunicipalityClubsBrowse({
     [allClubs, municipalityId],
   );
 
-  const productIds = useMemo(() => clubs.map((p) => p.id), [clubs]);
-  const { data: counts } = useSeatCounts(productIds, {
+  const { data: counts } = useSeatCounts(clubs, {
     initialData: initialCounts,
   });
 

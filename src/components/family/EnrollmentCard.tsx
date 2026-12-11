@@ -742,7 +742,9 @@ export function EnrollmentCard(props: EnrollmentCardProps) {
               session is a fact about one imminent evening, and the affordance
               that acts on it already carries it — the locked Join reads "Opens
               Thu 12 Feb at 17:00", and once it starts the corner badge says so.
-              The row is always here: every product has a schedule. */}
+              A seat booked for one date is the exception: its schedule *is*
+              that one session, so the row names it as an event's card names
+              its date. The row is always here: every product has a schedule. */}
           <div
             className={cn(
               "flex min-w-0 items-start gap-1.5 text-sm text-muted-foreground",

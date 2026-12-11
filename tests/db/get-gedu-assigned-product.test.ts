@@ -261,9 +261,10 @@ describe("get_gedu_assigned_product", () => {
       expect(mine).toBeDefined();
       // The caller owns exactly Cohort A on this product.
       expect(mine?.group_id).toBe(myGroupId);
-      // Both groups exist on the product; one active gamer sits in each.
+      // Both groups exist on the product; one active gamer sits in each, and
+      // the count is the caller's own group's next session.
       expect(mine?.group_count).toBe(2);
-      expect(mine?.participant_count).toBe(2);
+      expect(mine?.participant_count).toBe(1);
       expect(mine?.product.translations.length).toBeGreaterThan(0);
       expect(mine?.product.schedule_slots.length).toBeGreaterThan(0);
     });
@@ -342,10 +343,10 @@ describe("get_gedu_assigned_product", () => {
     });
 
     it("excludes a seat that has ended from the roster and participant_count", async () => {
-      // GAMER's seat in the caller's group ends, and the roster and the head
-      // count both read the group now (group_members_now), so it disappears
-      // from both. A fresh seat in the same enrollment puts GAMER back for the
-      // cases after this one.
+      // GAMER's seat in the caller's group ends before the next session, so it
+      // leaves both the roster (the group now) and the head count (that
+      // session's register). A fresh seat in the same enrollment puts GAMER
+      // back for the cases after this one.
       const seat = await admin
         .from("seats")
         .select("id")

@@ -1,10 +1,12 @@
 import { formatInTimeZone } from "date-fns-tz";
 import {
   formatProductSchedule,
+  formatSingleSession,
   mapScheduleSlots,
   scheduleCardLines,
   type ScheduleSlots,
 } from "@/lib/products/format-product-schedule";
+import { formatDateOnly } from "@/lib/date-format";
 import { INERT_HREF, ROUTES } from "@/lib/constants/routes";
 import { formattingLocale, type SupportedLocale } from "@/lib/constants/locales";
 import { VOICE_CONFIG } from "@/lib/constants/voice";
@@ -100,7 +102,7 @@ export interface FamilyEnrollmentSummary {
    * card back would be the platform noticing them for the first time on the
    * day we shipped this. So the offer is bounded by the run's own beginning
    * *for them*: from the moment the seat became theirs to the end of the second
-   * session that starts after it. See `topicPrepWindowEnd`.
+   * session that starts at or after it. See `topicPrepWindowEnd`.
    *
    * **The end travels, not an is-it-open boolean**, because the card holds the
    * live clock and the summary does not: a window closing while a page is open
@@ -152,7 +154,9 @@ export interface FamilyEnrollmentSummary {
   endDate: string | null;
   /**
    * The day the enrollment's last seat ended, as a bare `YYYY-MM-DD` in the
-   * product's zone, or `null` while it holds a seat (and on every waitlist place).
+   * product's zone — a seat booked for one date ended on that date, though it
+   * runs to the midnight after it — or `null` while it holds a seat (and on
+   * every waitlist place).
    *
    * A finished enrollment is a finished card whatever the product's own dates
    * say: it
@@ -225,9 +229,10 @@ export interface FamilyEnrollmentSummary {
    */
   cancelCase: EnrollmentCancelCase | null;
   /**
-   * The product's schedule in words ("Mondays 16:30–18:00"), from the shared
+   * The product's schedule in words ("Monday · 16:30–18:00"), from the shared
    * product-schedule formatter, so a family reads the same sentence the public
-   * product page shows them.
+   * product page shows them — or, on a seat booked for one date, that one
+   * session, in the line an event's card states its date in.
    */
   scheduleLines: readonly string[];
 }
@@ -241,12 +246,16 @@ export interface FamilyEnrollmentSummary {
  * - `monthly` — a subscription that renews: the parent finishes on Stripe.
  * - `alreadyCancelled` — a subscription already set to stop: there is nothing
  *   left to cancel, so the menu says so and opens nothing.
+ * - `trialBooking` — a trial booked for a session still to come: cancelling
+ *   gives the booking up, and nothing is asked on the way out, because a
+ *   session not yet had leaves nothing to say about it.
  */
 export type EnrollmentCancelCase =
   | { kind: "free" }
   | { kind: "oneOff" }
   | { kind: "monthly" }
-  | { kind: "alreadyCancelled" };
+  | { kind: "alreadyCancelled" }
+  | { kind: "trialBooking" };
 
 /**
  * What cancelling a held seat does. `accessUntil` is the instant a
@@ -268,6 +277,31 @@ export function enrollmentCancelCase(
         ? { kind: "monthly" }
         : { kind: "alreadyCancelled" };
   }
+}
+
+/**
+ * What cancelling a trial's seat does: a booking still to come is given up,
+ * and once its session has started there is nothing the family can cancel,
+ * so the card offers no menu. The seat holds its whole date, so what decides
+ * is the booked session's start: the plan's row for the seat's date.
+ */
+export function trialCancelCase(
+  sessionDate: string | null,
+  plan: readonly PlannedSession[],
+  now: Date,
+): EnrollmentCancelCase | null {
+  const session = bookedSession(sessionDate, plan);
+  return session !== undefined && session.startsAt.getTime() > now.getTime()
+    ? { kind: "trialBooking" }
+    : null;
+}
+
+/** A dated seat's session: the plan's row for the seat's date. */
+function bookedSession(
+  sessionDate: string | null,
+  plan: readonly PlannedSession[],
+): PlannedSession | undefined {
+  return plan.find(({ date }) => date === sessionDate);
 }
 
 /**
@@ -327,10 +361,15 @@ export const TOPIC_PREP_WINDOW_SESSIONS = 2;
  * The instant the prep offer closes, given the occurrences ahead of the moment
  * the seat became this family's.
  *
- * **Only occurrences that *start* after the moment count.** A family placed
+ * **Only occurrences that start at or after the moment count.** A family placed
  * mid-session did not attend that one, so it teaches them nothing and must not
  * spend half their window; a family placed fifteen minutes before a session
- * gets that session and the one after it.
+ * gets that session and the one after it. A session starting at the very
+ * moment is theirs whole. A trial's one session is always ahead of its
+ * moment: a dated seat and its placement start at its date's product-local
+ * midnight, or when booked on the day itself before the session ends, so that
+ * session is its window; booked while it is under way, none is ahead, the
+ * third answer below.
  *
  * Three answers, and the third is the one worth stating outright:
  *
@@ -351,7 +390,7 @@ export function topicPrepWindowEnd(
   startMoment: Date,
 ): Date | null {
   const theirs = occurrences.filter(
-    (occurrence) => occurrence.start.getTime() > startMoment.getTime(),
+    (occurrence) => occurrence.start.getTime() >= startMoment.getTime(),
   );
   if (theirs.length === 0) return null;
   const last = theirs[Math.min(TOPIC_PREP_WINDOW_SESSIONS, theirs.length) - 1];
@@ -979,7 +1018,7 @@ function sessionSummary(
     seatEndedOn:
       row.endedAt === null
         ? null
-        : formatInTimeZone(row.endedAt, product.timezone, "yyyy-MM-dd"),
+        : seatEndedOn(row.endedAt, row.sessionDate, product.timezone),
     waitlistPosition: null,
     // A seat is not a queue place, and an offer is made only to a waitlist
     // entry — so there is nothing here to carry, ever.
@@ -994,22 +1033,79 @@ function sessionSummary(
     // `cancellationFor`.
     cancellation: cancellationFor(subEnd, running),
     // An ended seat has nothing left to cancel, and a gamer's read carries no
-    // payment at all — it is not the seat's adult.
+    // payment at all — it is not the seat's adult. A dated seat is free, so its
+    // case turns on its session rather than on money.
     cancelCase:
       ended || row.seatPayment === null
         ? null
-        : enrollmentCancelCase(row.seatPayment, subEnd),
-    scheduleLines: scheduleLinesFor(
-      {
-        type: product.type,
-        startDate: product.startDate,
-        endDate: product.endDate,
-        timezone: product.timezone,
-        slots: row.slots,
-      },
-      { locale, timeZone, now },
-    ),
+        : row.sessionDate !== null
+          ? trialCancelCase(row.sessionDate, row.plan, now)
+          : enrollmentCancelCase(row.seatPayment, subEnd),
+    scheduleLines:
+      row.sessionDate === null
+        ? scheduleLinesFor(
+            {
+              type: product.type,
+              startDate: product.startDate,
+              endDate: product.endDate,
+              timezone: product.timezone,
+              slots: row.slots,
+            },
+            { locale, timeZone, now },
+          )
+        : bookedSessionLines(
+            row.sessionDate,
+            bookedSession(row.sessionDate, row.plan),
+            product.timezone,
+            { locale, timeZone },
+          ),
   };
+}
+
+/**
+ * The product-local day a seat ended on.
+ *
+ * A seat booked for one date holds that whole day, so it ends at the midnight
+ * closing it — the next day's first instant, whose own date is a day late. It
+ * ended on its date; one removed or given up earlier ended on the day that
+ * happened, which is never after its date.
+ */
+function seatEndedOn(
+  endedAt: Date,
+  sessionDate: string | null,
+  timezone: string,
+): string {
+  const endedOnDay = formatInTimeZone(endedAt, timezone, "yyyy-MM-dd");
+  return sessionDate !== null && endedOnDay > sessionDate ? sessionDate : endedOnDay;
+}
+
+/**
+ * A seat, or a place in line, booked for one date names that session, not the
+ * product's cadence: the family is coming once, and "Saturday · 17:00–18:00"
+ * would read as every Saturday. Stated in the line an event's card uses for
+ * its one date, in the viewer's zone, from the plan's row for the date.
+ *
+ * Without that row the line names the booked date alone — a product-local
+ * calendar date, rendered as itself. A seat's plan holds it only while the
+ * seat holds its place, so a finished card has none; a place in line has none
+ * once the plan stops holding its date.
+ */
+function bookedSessionLines(
+  sessionDate: string,
+  session: PlannedSession | undefined,
+  sourceTimeZone: string,
+  { locale, timeZone }: { locale: SupportedLocale; timeZone: string },
+): string[] {
+  if (session === undefined) return [formatDateOnly(sessionDate, locale)];
+  return scheduleCardLines(
+    formatSingleSession({
+      startsAt: session.startsAt,
+      endsAt: session.endsAt,
+      sourceTimeZone,
+      locale,
+      timeZone,
+    }),
+  );
 }
 
 /**
@@ -1019,8 +1115,10 @@ function sessionSummary(
  * It carries **no next session**, because no occurrence of this product is
  * theirs to turn up to; the schedule sentence still renders, because that is a
  * fact about the product and it is exactly what a family weighing up whether to
- * stay in the queue wants to read. And it links nowhere: `openHref` is not even
- * consulted, since there is no page behind a queue position.
+ * stay in the queue wants to read. A place waiting for one date names that
+ * date's session instead, as a seat booked for it would. And it links nowhere:
+ * `openHref` is not even consulted, since there is no page behind a queue
+ * position.
  */
 function waitlistSummary(
   row: MyWaitlistRow,
@@ -1062,16 +1160,24 @@ function waitlistSummary(
     cancellation: null,
     // A place in line has its own leave; nothing here is a seat to cancel.
     cancelCase: null,
-    scheduleLines: scheduleLinesFor(
-      {
-        type: product.type,
-        startDate: product.startDate,
-        endDate: product.endDate,
-        timezone: product.timezone,
-        slots: row.slots,
-      },
-      { locale, timeZone, now },
-    ),
+    scheduleLines:
+      row.sessionDate === null
+        ? scheduleLinesFor(
+            {
+              type: product.type,
+              startDate: product.startDate,
+              endDate: product.endDate,
+              timezone: product.timezone,
+              slots: row.slots,
+            },
+            { locale, timeZone, now },
+          )
+        : bookedSessionLines(
+            row.sessionDate,
+            bookedSession(row.sessionDate, row.plan),
+            product.timezone,
+            { locale, timeZone },
+          ),
   };
 }
 

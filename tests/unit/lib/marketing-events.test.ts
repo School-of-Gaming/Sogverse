@@ -94,6 +94,8 @@ describe("isAdvertisedProduct", () => {
       { type: "camp", mode: "free" },
       { type: "event", mode: "paid" },
       { type: "event", mode: "free" },
+      { type: "trial", mode: "paid" },
+      { type: "trial", mode: "free" },
     ]);
   });
 
@@ -105,7 +107,9 @@ describe("isAdvertisedProduct", () => {
     const advertisedTypes = PRODUCT_TYPES.filter((type) =>
       isAdvertisedProduct(product(type, "paid")),
     );
-    expect(advertisedTypes).toEqual(["consumer_club", "camp", "event"]);
+    // A trial is the free session the ads offer, so its booking is the lead
+    // they are optimised for.
+    expect(advertisedTypes).toEqual(["consumer_club", "camp", "event", "trial"]);
   });
 
   it("names every billing mode it advertises", () => {
@@ -530,6 +534,16 @@ describe("the Reddit vocabulary", () => {
     expect(META_CONVERSION_EVENTS.childAdded).toBe("ChildProfileCreated");
     expect(REDDIT_CUSTOM_CONVERSION_EVENTS.childAdded).toBe(
       META_CONVERSION_EVENTS.childAdded,
+    );
+  });
+
+  // Meta has a standard event for a trial and Reddit does not, so Reddit
+  // takes Meta's word as a custom one, and neither is the enrolment's.
+  it("names a trial booked StartTrial on both platforms, never the enrolment's word", () => {
+    expect(META_CONVERSION_EVENTS.startTrial).toBe("StartTrial");
+    expect(REDDIT_CUSTOM_CONVERSION_EVENTS.startTrial).toBe("StartTrial");
+    expect(META_CONVERSION_EVENTS.startTrial).not.toBe(
+      META_CONVERSION_EVENTS.enrolment,
     );
   });
 });

@@ -56,6 +56,14 @@
       "confirm": "Siirry laskutukseen",
       "dismiss": "Pidä paikka"
     },
+    "trialBooking": {
+      "title": "{child}: perutaanko kokeilukerta?",
+      "titleSelf": "Perutko kokeilukertasi?",
+      "body": "{child} menettää varauksensa ({product}).",
+      "bodySelf": "Menetät varauksesi ({product}).",
+      "confirm": "Peru varaus",
+      "dismiss": "Pidä varaus"
+    },
     "reason": {
       "label": "Miksi lopetatte?",
       "labelSelf": "Miksi lopetat?",
@@ -79,6 +87,7 @@
       "detailPlaceholder": "Muutama sana, jos haluat"
     },
     "tryAgainShortly": "Paikkaa ei voi perua ihan vielä. Yritä uudelleen minuutin päästä.",
+    "sessionStarted": "Kokeilukerta on jo alkanut, joten sitä ei voi enää perua.",
     "error": "Jokin meni pieleen. Yritä uudelleen tai kirjoita meille osoitteeseen {supportEmail}."
   },
   "billing": {

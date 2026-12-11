@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import type { GameAccountStatus } from "@/components/game-account";
 import {
+  nextSessionRegisterSize,
   resolveFeedMembers,
   type SessionSubstitutionRequestDraft,
   type SessionFeedEntry,
@@ -12,6 +13,7 @@ import { showsNewcomerBadge } from "@/components/member-flair";
 import { buildGeduSessionFeed } from "@/lib/gedu-session-feed";
 import { platformForTopic } from "@/lib/products/topics";
 import { productLocalDate } from "@/lib/session-occurrence";
+import { markCancelled } from "@/lib/voice-window";
 import { useNow } from "@/providers";
 import {
   useGeduAssignedProduct,
@@ -416,35 +418,52 @@ function Workspace({
 
   /**
    * The assignment document with this group's roster — **and its headcount** —
-   * replaced by the feed's.
+   * derived from the feed.
    *
    * Same children, but the feed is the copy a write invalidates, so the rail
    * shows a corrected game username the moment the round trip lands instead of
    * at the next hard navigation.
    *
-   * The count is overwritten alongside the rows for the same reason, and it has
-   * to be the *same array* the rows are rendered from rather than a second
-   * number that agrees with it today. Two caches answer "who is in this group":
-   * the assignment read and the feed. A roster change invalidates one of them,
-   * so leaving the count on the assignment document let the rail say "8 gamers"
-   * over a list of seven — a discrepancy in the one place a gedu goes to check
-   * exactly that. Deriving it from `feed.roster.length` makes them agree by
-   * construction, so there is no window in which they can disagree.
+   * The headcount is the register of the session the Join names, counted from
+   * the feed's placements, plan and cancellations by the rule the assignment
+   * read counts every group by, so it moves with the same refetch as the roster
+   * and with the live clock the Join reads. It is not the roster's length: the
+   * roster is who holds a place in the group now, which on a trial is every
+   * booked date, and a member leaving before the next session is still on it.
    *
    * Only *this* group's count is touched. The peer groups on the rail are
    * genuinely the assignment read's to answer for: the feed knows nothing about
-   * a sister cohort's roster and must not pretend to.
+   * a sister cohort's placements and must not pretend to.
    */
+  const cancelledDates = useMemo(
+    () => new Set(feed.cancellations.map((c) => c.session_date)),
+    [feed.cancellations],
+  );
   const data = useMemo<GeduAssignedProduct>(
     () => ({
       ...product,
       groups: product.groups.map((group) =>
         group.id === product.my_group_id
-          ? { ...group, roster: feed.roster, participant_count: feed.roster.length }
+          ? {
+              ...group,
+              roster: feed.roster,
+              participant_count: nextSessionRegisterSize(
+                markCancelled(feed.planned_sessions, cancelledDates),
+                feedMembers.placements,
+                liveNow,
+              ),
+            }
           : group,
       ),
     }),
-    [product, feed.roster],
+    [
+      product,
+      feed.roster,
+      feed.planned_sessions,
+      cancelledDates,
+      feedMembers.placements,
+      liveNow,
+    ],
   );
 
   /**
@@ -624,6 +643,7 @@ function Workspace({
       // and reclassify a card under a gedu who is typing into it.
       feedNow={now}
       feedMembers={feedMembers}
+      billingMode={feed.product.billing_mode}
       // `null` on every product that does not ask the photo consent, which is
       // what leaves the session editors' photo block exactly as it was.
       photoConsents={photoConsents}

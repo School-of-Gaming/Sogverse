@@ -12,17 +12,22 @@
  * comments stripped, or in the TypeScript around the read.
  *
  * A reader that reaches seats only through a seat helper counts as a reader:
- * `count_held_seats` and `has_live_seat_on_product` are the table read under a
+ * `count_held_seats` and `holds_place_on_product` are the table read under a
  * rule. One that reaches them through a placement helper (`group_members_now`,
  * `group_placements_during` and the rest) is classified in
  * `tests/helpers/placement-reader-registry.ts`, where that helper is.
  *
  * Waitlist entries are in neither registry: an entry is a place in line, not a
- * period, and it is deleted when it leaves the line, so every row a read sees is
- * a place held now and there is no choice for a reader to state.
+ * period, and its readers say whether they mean the open entries in
+ * `tests/helpers/waitlist-reader-registry.ts`.
  *
  * - `now`: the seats live now (`is_live_seat`), or holding their place
- *   (`is_held_seat`) where a writer's gate or capacity asks. A seat whose
+ *   (`is_held_seat`) where a writer's gate or capacity asks, and where a seat
+ *   booked ahead already counts — a trial's, written at booking with its
+ *   session still to come, is in its family's card and its group from then
+ *   (`group_members_now`, `get_my_planned_sessions`), as it is on the product for
+ *   who staffs it and its Klaviyo profile (`holds_place_on_product`,
+ *   `get_klaviyo_parent_snapshots`). A seat whose
  *   period has ended, or not yet begun, read here keeps a family who left in a
  *   roster or a count. Mark: a call to `is_live_seat(` or `is_held_seat(`, or to
  *   a `now` function of either registry; in TypeScript, the query selecting or
@@ -61,25 +66,30 @@ export interface SeatRead {
 export const DB_SEAT_READERS: Record<string, SeatRead> = {
   // --- now -----------------------------------------------------------------
   "function:count_held_seats": { kind: "now", why: "the seat cap is measured against the seats holding their place, asked under the product lock, where a seat another writer started while this one queued must already count" },
-  "function:gedu_assigned_products": { kind: "now", why: "a gedu's card counts the product's members now: an ended seat would inflate it with families who left" },
   "function:gedu_teaches_gamer": { kind: "now", why: "a gedu teaches a gamer through a seat placed in their group now (group_members_now): an ended seat would keep a gamer who left in reach" },
-  "function:get_klaviyo_parent_snapshots": { kind: "now", why: "a profile lists the seats a family holds now and the subscriptions not yet ended: an ended seat would keep a family who left on a club's list" },
+  "function:get_klaviyo_parent_snapshots": { kind: "now", why: "a profile lists the seats a family holds now, a trial booked ahead from booking (is_held_seat), and the subscriptions not yet ended: an ended seat would keep a family who left on a club's list" },
   "function:get_my_enrollment_subscription_states": { kind: "now", why: "the payment badge and the access-until clamp are about the subscription behind the seat live now; an ended seat's subscription is cancelled and says nothing" },
-  "function:get_my_planned_sessions": { kind: "now", why: "sessions are planned for the seats live now in their open placement: an ended seat would keep planning a club the family left" },
+  "function:get_my_planned_sessions": { kind: "now", why: "sessions are planned for the seats holding their place, from booking on a trial, in the placement holding one: an ended seat would keep planning a club the family left" },
   "function:get_product_groups_with_details": { kind: "now", why: "the groups panel edits who is in each group now and the unassigned inbox (group_members_now, unplaced_seats_now)" },
-  "function:group_members_now": { kind: "now", why: "the one rule for who is in a group now: a live seat in an open placement" },
-  "function:has_live_seat_on_product": { kind: "now", why: "whether the caller holds or pays for a seat on the product now: the policies' gate, which an ended seat must not pass" },
-  "function:is_held": { kind: "now", why: "the seat's computed field for whether it holds its place (is_held_seat), so a TypeScript read takes the database's answer rather than its own clock's" },
+  "function:group_members_now": { kind: "now", why: "the one rule for who is in a group now: a seat holding its place in a placement holding one, started or still to start" },
+    "function:is_held": { kind: "now", why: "the seat's computed field for whether it holds its place (is_held_seat), so a TypeScript read takes the database's answer rather than its own clock's" },
   "function:is_live": { kind: "now", why: "the seat's computed field for whether it is live (is_live_seat), so a TypeScript read takes the database's answer rather than its own clock's" },
-  "function:refresh_product_seat_counts": { kind: "now", why: "the parent-facing counter is the seats holding their place, the number the cap is measured against" },
+  "function:get_product_seat_counts": { kind: "now", why: "the parent-facing counter is the seats holding their place now, the number a club's cap is measured against" },
+  "function:holds_place_on_product": { kind: "now", why: "whether the caller holds or pays for a seat holding its place on the product, a trial booked ahead included: the policy's gate, which an ended seat must not pass" },
+  "function:get_admin_dashboard": { kind: "now", why: "a trial's session chip counts the seats holding their place that overlap the session (count_held_seats), the number its per-session cap is measured against" },
+  "function:get_product_sessions_board": { kind: "now", why: "a date's register on the sessions board is the seats holding their place on it, booked ahead included, the seats its held count counts" },
+  "function:get_session_seat_counts": { kind: "now", why: "each bookable trial session's count is the seats holding their place that overlap it, the number its cap is measured against" },
   "function:set_group_member_minecraft": { kind: "now", why: "a gedu edits a gamer's account through a seat placed in their group now: an ended seat would let them edit a gamer who left" },
   "function:set_group_member_roblox": { kind: "now", why: "a gedu edits a gamer's account through a seat placed in their group now: an ended seat would let them edit a gamer who left" },
-  "function:unplaced_seats_now": { kind: "now", why: "the unassigned inbox is the live seats with no open placement: an ended seat would sit in it for ever" },
-  "policy:gedu_group_assignments.customers_read_assignments_via_gamers": { kind: "now", why: "a family reads who staffs their gamer's product while they hold a seat on it now (has_live_seat_on_product)" },
+  "function:trial_bookings_off_plan": { kind: "now", why: "the trial seats holding their place whose session left the plan: a booking still to come or under way is what an edit that moves or removes its session must not strand" },
+  "function:trial_dates_already_run": { kind: "now", why: "the trial seats holding their place whose session has ended, read before an edit changes the plan, so its refusal names those dates apart" },
+  "function:unplaced_seats_now": { kind: "now", why: "the unassigned inbox is the seats holding their place, started or still to start, with no placement holding one: an ended seat would sit in it for ever" },
+  "policy:gedu_group_assignments.customers_read_assignments_via_gamers": { kind: "now", why: "a family reads who staffs their gamer's product while they hold a seat on it, from booking (holds_place_on_product)" },
 
   // --- at-session ----------------------------------------------------------
   "function:group_placements_document": { kind: "at-session", why: "every placement a group has had with its bounds, for the session document to place each session's register by the overlap rule; a live-only read would rewrite past registers with today's roster" },
   "function:group_placements_during": { kind: "at-session", why: "the one register rule: placed in the group at some point during the session" },
+  "function:session_room_placements": { kind: "at-session", why: "who a session's room admits now: the seats on the window's register (group_placements_during) with a placement nobody ended by now, or a trial's whose session ran its course, which it reads off the seat's end cause" },
   "function:klaviyo_attendance_marked": { kind: "at-session", why: "an attendance mark is attributed to the seat on the session's register, so a gamer who has since left or moved is still the one marked" },
   "function:was_seated_at_a_session": { kind: "at-session", why: "whether a seat of the enrollment was on the register of a session that has started and ran: a family's card outlives its seats only then" },
 
@@ -96,27 +106,29 @@ export const DB_SEAT_READERS: Record<string, SeatRead> = {
   "policy:seats.gamer_select_own_seats": { kind: "history", why: "a gamer reads every seat of their own, ended ones included: their history is theirs, and each read on top says which periods it means" },
 
   // --- writer --------------------------------------------------------------
-  "function:admin_move_seat": { kind: "writer", why: "ends the seat it was handed and starts one on the target; it refuses a seat that has ended" },
-  "function:admin_remove_seat": { kind: "writer", why: "hands the seat it was given to end_seat once no live subscription stands behind it" },
+  "function:admin_move_dated_seat": { kind: "writer", why: "ends or cancels the dated seat it was handed through end_seat and starts one on the target date in the same enrollment; it refuses a seat that has ended or whose session has" },
+  "function:admin_move_seat": { kind: "writer", why: "ends the seat it was handed and starts one on the target; it refuses a seat that has ended, and any seat on a trial" },
+  "function:admin_remove_seat": { kind: "writer", why: "hands the seat it was given to end_seat once no live subscription stands behind it, which ends it or, not started yet, cancels it" },
   "function:apply_group_changes": { kind: "writer", why: "regroups the seats the panel named, skipping one that no longer holds its place, so an ended seat keeps the group it ended in" },
-  "function:admin_switch_club": { kind: "writer", why: "ends the seat it was handed and starts one on the target club; it refuses a seat that has ended" },
-  "function:cancel_my_enrollment": { kind: "writer", why: "ends the caller's live seat on their enrollment" },
+  "function:admin_switch_club": { kind: "writer", why: "ends the seat it was handed and starts one on the target club; it refuses a seat that has ended, and any seat on a trial" },
+  "function:cancel_my_enrollment": { kind: "writer", why: "ends, or before a trial session cancels, the seat of the caller's enrollment that holds its place" },
+  "function:refuse_unmarked_session": { kind: "writer", why: "a gate of the writers of a seat or a place in a date's line, under the product lock: refuses while the participant's last dated seat's session ran unmarked; it reads ended seats for that, because an unmarked session is history" },
+  "function:upcoming_seat_id": { kind: "writer", why: "the seat writers' already-enrolled gate under the product lock: a seat holding its place and, if dated, whose session has not ended by the clock" },
   "function:confirm_booking": { kind: "writer", why: "starts the booking's seat, refusing a second held seat on the product" },
   "function:create_booking": { kind: "writer", why: "books a place, refusing a participant who already holds a seat and measuring the cap with count_held_seats" },
-  "function:demote_to_waitlist": { kind: "writer", why: "ends the held seat it was handed and files its waitlist entry" },
-  "function:end_seat": { kind: "writer", why: "the one way a seat ends: it reads the row to answer noop on one already ended" },
+  "function:demote_to_waitlist": { kind: "writer", why: "ends the held seat it was handed and files its waitlist entry; a dated seat whose session has ended holds no booking up and is refused" },
+  "function:end_passed_dated_seat": { kind: "writer", why: "under the product lock, ends the participant's dated seat that still holds its day after its session ended, before the next is written or a place in line filed" },
+  "function:end_seat": { kind: "writer", why: "the one way a seat ends, or, not started yet, is cancelled: it reads the row to answer noop on one already ended" },
   "function:erase_enrollments": { kind: "writer", why: "the one deletion of enrollments and their seats, for erasure" },
   "function:join_waitlist": { kind: "writer", why: "files a waitlist entry, refusing a participant who holds a seat on the product" },
   "function:start_seat": { kind: "writer", why: "the one way a seat starts, in the participant's enrollment, with its placement when a group is chosen" },
   "function:validate_placement_periods": { kind: "writer", why: "the trigger keeping a placement inside its seat's period: it reads the seat's bounds, whatever they are" },
   "function:validate_seat_periods": { kind: "writer", why: "the trigger refusing overlapping seats of one enrollment: it reads every period, ended ones included, because overlap with history is the defect" },
-  "function:validate_waitlist_entry_has_no_seat": { kind: "writer", why: "the trigger refusing a waitlist entry beside a seat that holds its place" },
   "policy:enrollments.admin_full_access_enrollments": { kind: "writer", why: "admits an admin to every row: which periods a read means is the reader's own filter, each classified here" },
   "policy:family_subscriptions.admin_full_access_family_subscriptions": { kind: "writer", why: "admits an admin to every row: which periods a read means is the reader's own filter, each classified here" },
   "policy:seats.admin_full_access_seats": { kind: "writer", why: "admits an admin to every row, any period: which periods a read means is the reader's own filter, each classified here" },
 
   // --- by-id ---------------------------------------------------------------
-  "function:klaviyo_waitlist_entry_changed": { kind: "by-id", why: "whether the new entry's booking confirmed any seat, to decide where its marketing answer was already sent; the period cannot matter" },
   "function:resolve_my_enrollment": { kind: "by-id", why: "resolves an enrollment or seat id in a link to its enrollment, whatever the seat's period: an emailed link to an ended seat keeps working" },
 };
 
@@ -131,6 +143,9 @@ export interface TsSeatRead extends SeatRead {
  * of one in a select string.
  */
 export const TS_SEAT_READERS: Record<string, readonly TsSeatRead[]> = {
+  "src/app/api/admin/products/[id]/seats/[seatId]/date/route.ts": [
+    { in: "handler", kind: "by-id", why: "the IDOR check that the seat is on this product; admin_move_dated_seat checks its period and its session" },
+  ],
   "src/app/api/admin/products/[id]/seats/[seatId]/route.ts": [
     { in: "handler", kind: "by-id", why: "the IDOR check that the seat is on this product; demote_to_waitlist checks its period" },
   ],

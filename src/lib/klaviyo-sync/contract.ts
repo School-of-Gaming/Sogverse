@@ -85,9 +85,12 @@ export const PROFILE_PROPERTIES = {
   firstPaymentAt: "sog_first_payment_at",
   /** Renewals included. */
   lastPaymentAt: "sog_last_payment_at",
-  /** The product types of every seat held now (not waitlisted), whatever its billing mode. */
+  /**
+   * The product types of every seat held now (not waitlisted), whatever its
+   * billing mode, from booking: a trial booked weeks ahead is held from then.
+   */
   productTypes: "sog_product_types",
-  /** The topics of every seat held now (not waitlisted), whatever its billing mode. */
+  /** The topics of every seat held now (not waitlisted), whatever its billing mode, from booking. */
   productTopics: "sog_product_topics",
   /** The latest date any seat on a paid product is paid to, `YYYY-MM-DD`; null when none is. */
   paidUntil: "sog_paid_until",
@@ -145,7 +148,11 @@ export const EVENT_PROPERTIES = {
   attended: "attended",
   /** On a session: its date in the product's zone, `YYYY-MM-DD`. */
   sessionDate: "session_date",
-  /** On a session: its scheduled start, an ISO instant. */
+  /**
+   * On a session: its scheduled start, an ISO instant. On an enrolment: a
+   * trial's booked session's start, what a reminder before it is built on;
+   * null on every other product.
+   */
   sessionStartsAt: "session_starts_at",
   /** On a cancellation: why the seat ended, its end cause, or `moved` when it moved to another product (a club switch or a move). */
   reason: "reason",
@@ -430,6 +437,7 @@ export function klaviyoEventFor(
         ...base,
         properties: {
           ...productProperties(row.properties.product, locale),
+          [EVENT_PROPERTIES.sessionStartsAt]: row.properties.session_starts_at,
           ...utmProperties(row.properties),
         },
       };
@@ -443,6 +451,7 @@ export function klaviyoEventFor(
           [EVENT_PROPERTIES.location]: product?.location_name ?? null,
           [EVENT_PROPERTIES.spokenLanguage]: product?.spoken_language_code ?? null,
           [EVENT_PROPERTIES.productUrl]: product === null ? null : productUrl(product, locale),
+          [EVENT_PROPERTIES.sessionStartsAt]: row.properties.session_starts_at,
           ...utmProperties(row.properties),
         },
       };

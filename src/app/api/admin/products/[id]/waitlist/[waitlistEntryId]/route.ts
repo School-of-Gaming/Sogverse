@@ -2,9 +2,11 @@ import { NextResponse, after } from "next/server";
 import { z } from "zod";
 import { defineRoute } from "@/lib/api/define-route";
 import { ApiError } from "@/lib/api/api-error";
+import { datedSeatRefusal } from "@/lib/products/dated-seat-refusal";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
   adminRemoveWaitlistEntryRpcResult,
+  moveWaitlistEntryRpcResult,
   promoteFromWaitlistRpcResult,
   waitlistEntryActionBody,
 } from "@/services/enrollments/enrollments.contracts";
@@ -73,17 +75,22 @@ export const DELETE = defineRoute({
  *
  * Admin actions on one place in line:
  *  - `promote` — a waitlisted gamer dragged into a group or the unassigned
- *    inbox. `promote_from_waitlist` starts a seat in the participant's
- *    enrollment (creating it on their first seat on the product), placed in the
- *    group, and deletes the entry. No seat-count gate — a deliberate admin
- *    capacity override.
+ *    inbox, or on a product that sells seats by session onto a date's
+ *    bookings, its own or another (`sessionDate`). `promote_from_waitlist`
+ *    starts a seat in the participant's enrollment (creating it on their first
+ *    seat on the product), placed in the group, and deletes the entry, in one
+ *    transaction. No seat-count gate — a deliberate admin capacity override.
  *  - `invite` — the seat offer. Grants nothing: it stamps the entry and mails
  *    the family to ask whether they can still come.
+ *  - `move` — on a product that sells seats by session, a place in one date's
+ *    line dragged onto another date's line. `admin_move_waitlist_entry` takes
+ *    it out of its line and files it at the back of the other, in one
+ *    transaction, with no mail.
  *
- * `promote` is the user-context client against an admin-guarded RPC, which
- * re-checks the caller's role internally (like apply_group_changes, its
- * drag-UI sibling), so it must run with the caller's JWT — a service-role call
- * has no auth.uid() and would be Forbidden.
+ * `promote` and `move` run on the user-context client against admin-guarded
+ * RPCs, which re-check the caller's role internally (like
+ * apply_group_changes, their drag-UI sibling), so they must run with the
+ * caller's JWT — a service-role call has no auth.uid() and would be Forbidden.
  *
  * **`invite` goes through the admin client, and the reason is not about
  * admins.** `send_seat_offer` is granted to `service_role` alone because its
@@ -168,12 +175,39 @@ export const PATCH = defineRoute({
           }),
         );
       }
+    } else if (body.action === "move") {
+      const { data, error } = await supabase.rpc("admin_move_waitlist_entry", {
+        p_waitlist_entry_id: waitlistEntryId,
+        p_session_date: body.sessionDate,
+      });
+      if (error) {
+        // The date the place moves to is held to the gates of a date a family
+        // could wait for; their refusals say which one said no.
+        const dated =
+          error.code === "23514" ? datedSeatRefusal(error.message) : null;
+        if (dated !== null) {
+          return NextResponse.json({ error: dated }, { status: 400 });
+        }
+        throw error;
+      }
+      moveWaitlistEntryRpcResult.parse(data);
     } else {
       const { data, error } = await supabase.rpc("promote_from_waitlist", {
         p_waitlist_entry_id: waitlistEntryId,
         p_group_id: body.groupId ?? undefined,
+        p_session_date: body.sessionDate,
       });
-      if (error) throw error;
+      if (error) {
+        // A date's entry is promoted into a date — its own, or the one the
+        // admin named — through the gates of an admin's booking of it; their
+        // refusals say which one said no.
+        const dated =
+          error.code === "23514" ? datedSeatRefusal(error.message) : null;
+        if (dated !== null) {
+          return NextResponse.json({ error: dated }, { status: 400 });
+        }
+        throw error;
+      }
       promoteFromWaitlistRpcResult.parse(data);
     }
 

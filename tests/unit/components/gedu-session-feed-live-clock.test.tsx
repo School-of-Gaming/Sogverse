@@ -123,6 +123,7 @@ function renderFeed({
             entries={entries}
             now={feedNow}
             members={membersPlacedAt(GAMERS, FOUNDED)}
+            billingMode="paid"
             sourceTimeZone="Europe/Helsinki"
             editingEntryId={editingEntryId}
             onEditEntry={() => {}}

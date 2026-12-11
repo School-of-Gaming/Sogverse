@@ -95,3 +95,32 @@ export function isSubscriptionShaped(
 ): boolean {
   return productType === "consumer_club" && billingMode === "paid";
 }
+
+// =============================================================================
+// Commitment
+// =============================================================================
+
+/**
+ * Whether a product under this billing mode is low-commitment, so some of the
+ * families booked on a session are expected not to turn up: true for `free`
+ * alone, which covers every trial (a trial is always free).
+ *
+ * Staff surfaces ask it to decide who a session ahead names: on a
+ * low-commitment product everybody on its register, because nobody is assumed
+ * to be coming; on any other — paid, or an external contract — only the gamers
+ * who have said they are not coming, because everybody else is. An external
+ * contract is not low-commitment however little the family pays: the seat is
+ * paid for, by somebody else.
+ *
+ * An exhaustive map rather than one comparison, so a mode added to the enum
+ * fails the compiler here until somebody decides which side it is on.
+ */
+const EXPECTS_NO_SHOWS = {
+  free: true,
+  paid: false,
+  external_contract: false,
+} as const satisfies Record<BillingMode, boolean>;
+
+export function expectsNoShows(mode: BillingMode): boolean {
+  return EXPECTS_NO_SHOWS[mode];
+}

@@ -19,10 +19,15 @@ BEGIN
   IF TG_OP = 'INSERT' THEN
     SELECT * INTO v_booking FROM public.bookings WHERE id = NEW.booking_id;
     -- A waitlist join is the booking on this path, so its entry carries the
-    -- answer exactly as a seat taken at once does. An entry a demotion filed
-    -- carries the booking of the seat that ended, which that seat names, and
-    -- records null. The UTM tag is the visit that made the booking, read on
-    -- every filing, as enrolled reads it.
+    -- answer exactly as a seat taken at once does: join_waitlist settles the
+    -- booking and files the entry at one instant. An entry a demotion filed
+    -- carries the booking of the seat that ended, settled before it, and
+    -- records null — whether that seat was ended or, a date not yet started,
+    -- deleted. The UTM tag is the visit that made the booking, read on every
+    -- filing, as enrolled reads it. A date's entry waits for one session,
+    -- whose start it carries as a dated seat's enrolled does; every other
+    -- entry has none. The plan holds the date when the entry is filed
+    -- (validate_waitlist_entry_date).
     PERFORM public.enqueue_klaviyo_event(
       'waitlisted'::public.klaviyo_event_kind,
       NEW.id, NEW.customer_id, NEW.product_id,
@@ -34,12 +39,15 @@ BEGIN
         'utm_content',      v_booking.utm_content,
         'utm_term',         v_booking.utm_term,
         'marketing_opt_in', CASE
-                              WHEN NOT EXISTS (
-                                     SELECT 1 FROM public.seats s
-                                      WHERE s.booking_id = NEW.booking_id
-                                   )
+                              WHEN v_booking.settled_at = NEW.waitlisted_at
                               THEN v_booking.school_of_gaming_marketing_opt_in
-                            END
+                            END,
+        'session_starts_at', CASE WHEN NEW.session_date IS NOT NULL
+                                  THEN (SELECT sp.starts_at
+                                          FROM public.planned_session_period(
+                                                 NEW.product_id, NEW.session_date
+                                               ) sp)
+                             END
       )
     );
   END IF;
@@ -62,7 +70,7 @@ $$;
 -- Name: FUNCTION klaviyo_waitlist_entry_changed(); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.klaviyo_waitlist_entry_changed() IS 'Trigger on waitlist_entries, after an insert, a delete, or an update of seat_offer_sent_at that changes it: files the entry''s parent in the Klaviyo profile outbox, and files the events it shows, each under the unique id `<kind>:<entry id>`. waitlisted when an entry is inserted, at its waitlisted_at, with the booking''s UTM tag and — when the booking is the waitlist join itself rather than the booking of a seat a demotion ended — its School of Gaming marketing answer. seat_offered when a seat offer is first stamped on the entry. Granted to nobody.';
+COMMENT ON FUNCTION public.klaviyo_waitlist_entry_changed() IS 'Trigger on waitlist_entries, after an insert, a delete, or an update of seat_offer_sent_at that changes it: files the entry''s parent in the Klaviyo profile outbox, and files the events it shows, each under the unique id `<kind>:<entry id>`. waitlisted when an entry is inserted, at its waitlisted_at, with the booking''s UTM tag, its School of Gaming marketing answer when the booking is the waitlist join itself — settled at the entry''s own waitlisted_at, as join_waitlist stamps both — rather than the booking of a seat a demotion ended or deleted, and on an entry waiting for a date (session_date) that date''s session''s start (planned_session_period), as a dated seat''s enrolled carries it; null on every other entry. seat_offered when a seat offer is first stamped on the entry. Granted to nobody.';
 
 
 --

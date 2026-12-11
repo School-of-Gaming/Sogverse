@@ -2,8 +2,8 @@
 
 One enrollment, as the family in it reads it: the product and its schedule, the group's
 standing notes and its gedus, the site or the Join, and the read-only feed of everything
-that has happened. Six URLs render it — `/parent/{clubs,camps,events}/[id]` and the gamer
-triplet — over one page. The type segment is vocabulary families use, not a routing
+that has happened. Eight URLs render it — `/parent/{clubs,camps,events,trials}/[id]` and
+their gamer four — over one page. The type segment is vocabulary families use, not a routing
 decision; the role root fixes the audience, which is the only thing that varies.
 
 **The page is participant-scoped and keyed by enrollment id, not product id.** One page
@@ -211,7 +211,8 @@ from the time they were in the club. The feed read bounds its sessions, cancella
 plan at the instant that placement ended — never at a later paid-through date, since an
 admin's removal is immediate and a seat Stripe cancels ends at its period end anyway; the
 dashboard draws it as a finished card, the same as a seat on a product whose dates have
-passed, dated the day the last seat ended (or the run's last day, when the run finished
+passed, dated the day the last seat ended (a seat booked for one date ended on that date,
+though it runs to the midnight after it; the run's last day, when the run finished
 first), with no next session and no Join. My SOG keeps that card only if the participant
 was seated at a session — on the register of one that started and ran — so a place given
 up, removed or demoted before its first session leaves no card. The page does not follow

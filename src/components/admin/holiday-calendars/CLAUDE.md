@@ -61,6 +61,11 @@ session at all, which the database checks as the breaks are written. The preview
 that club losing every session, and the dialog then shows the save's sentence, naming the
 break and the club. A new calendar, or one nobody follows, never previews.
 
+**An edit that would take away a booked trial session is refused at the save, not the
+preview**, naming the dates it would strand (`docs/architecture/products.md`, Trials): the
+admin cancels those bookings first, and a session that has already run today is named
+apart, since only the next day frees it.
+
 **A session on a club's today counts as still to come** in the dialog's split between
 future and past, and two slots on one day are one date to a family.
 

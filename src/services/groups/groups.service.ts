@@ -11,9 +11,22 @@ import {
   addSeatResponse,
   applyGroupChangesResult,
   productGroupsSnapshot,
+  productSessionsBoard,
+  sessionSeatCounts,
   type ApplyGroupChangesResult,
   type GroupChangeSet,
+  type MoveDatedSeatBody,
+  type ProductSessionsBoard,
+  type SessionSeatCount,
 } from "./groups.contracts";
+import {
+  adminAddToWaitlistResponse,
+  type AdminAddToWaitlistBody,
+  type AdminAddToWaitlistResponse,
+  type AdminEnrollParticipantBody,
+  type SeatActionBody,
+  type WaitlistEntryActionBody,
+} from "@/services/enrollments/enrollments.contracts";
 
 /**
  * `GroupChangeSet` — a set of group-structure changes applied atomically by
@@ -62,6 +75,46 @@ export class GroupsService {
     if (error) throw error;
     // The RPC returns `Json`; the contract schema is the structure.
     return productGroupsSnapshot.parse(data);
+  }
+
+  /**
+   * The dates a product selling seats by session can be booked for, soonest
+   * first — its sessions not yet ended, a running one included, to the booking
+   * horizon — each with the seats held on that date: what the admin enrols a
+   * gamer onto and what the product page counts bookings by. `weeksPastHorizon`
+   * runs the list that many weeks further, for the admin, who has no horizon.
+   * Empty for a product that sells open-ended seats.
+   */
+  async getSessionSeatCounts(
+    productId: string,
+    weeksPastHorizon = 0,
+  ): Promise<SessionSeatCount[]> {
+    const { data, error } = await this.supabase.rpc(
+      "get_session_seat_counts",
+      { p_product_id: productId, p_weeks_past_horizon: weeksPastHorizon },
+    );
+    if (error) throw error;
+    return sessionSeatCounts.parse(data);
+  }
+
+  /**
+   * The admin's sessions board of a product selling seats by session: each
+   * date an admin can book, soonest first, with who is booked on it and its
+   * open waitlist in line order. `weeksPastHorizon` runs it past the booking
+   * horizon, as for `getSessionSeatCounts`. Empty for a product that sells
+   * open-ended seats.
+   */
+  async getProductSessionsBoard(
+    productId: string,
+    weeksPastHorizon = 0,
+  ): Promise<ProductSessionsBoard> {
+    const { data, error } = await this.supabase.rpc(
+      "get_product_sessions_board",
+      { p_product_id: productId, p_weeks_past_horizon: weeksPastHorizon },
+    );
+    if (error) throw error;
+    // The RPC returns `Json`; the contract schema is the structure.
+    return productSessionsBoard.parse(data);
   }
 
   /**
@@ -224,7 +277,8 @@ export class GroupsService {
    * registration windows, and the effective-status gate. The participant is a
    * child or, on a for-parents product, an adult taking a seat on their own
    * account; the RPC decides which by their role and refuses a wrong-audience
-   * pick. Blocked server-side on subscription-billed clubs — recurring billing
+   * pick. On a trial the body also names the session they are booked onto.
+   * Blocked server-side on subscription-billed clubs — recurring billing
    * makes a no-payment comp awkward and we don't model it.
    *
    * This deliberately does NOT go through `apply_group_changes`: starting a
@@ -238,12 +292,12 @@ export class GroupsService {
    */
   async addParticipantToProduct(
     productId: string,
-    participantId: string,
+    body: AdminEnrollParticipantBody,
   ): Promise<{ seat_id: string; enrollment_id: string }> {
     const response = await fetch(`/api/admin/products/${productId}/seats`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ participantId }),
+      body: JSON.stringify(body),
     });
     if (!response.ok) {
       throw new Error(
@@ -294,24 +348,58 @@ export class GroupsService {
   }
 
   /**
+   * Puts a gamer in one date's line on a product that sells seats by session,
+   * as an admin: the sessions board's Add to waitlist. Calls the product's
+   * waitlist POST route, which runs admin_add_to_waitlist. On success the
+   * caller should invalidate groupsKeys.byProduct(productId).
+   */
+  async addToWaitlist(
+    productId: string,
+    body: AdminAddToWaitlistBody,
+  ): Promise<AdminAddToWaitlistResponse> {
+    const response = await fetch(`/api/admin/products/${productId}/waitlist`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (!response.ok) {
+      throw new Error(
+        await readErrorMessage(
+          response,
+          `Failed to add to the waitlist (${response.status})`,
+        ),
+      );
+    }
+    return parseJsonResponse(response, adminAddToWaitlistResponse);
+  }
+
+  /**
    * Promotes a waitlist entry to a seat, placing it in `toGroupId` (null = the
-   * unassigned inbox). Calls the waitlist entry's PATCH route with `promote`,
-   * which runs promote_from_waitlist — no seat-count gate, a deliberate admin
-   * override (see the route). On success the caller should invalidate
-   * groupsKeys.byProduct(productId) so the chip moves from the waitlist into its
-   * new home and the seat-count bar updates.
+   * unassigned inbox). On a product that sells seats by session `sessionDate`
+   * names the date the seat is booked onto — the entry's own or another — and
+   * the seat goes in the product's one group. Calls the waitlist entry's PATCH
+   * route with `promote`, which runs promote_from_waitlist — no seat-count
+   * gate, a deliberate admin override (see the route). On success the caller
+   * should invalidate groupsKeys.byProduct(productId) so the chip moves from
+   * the waitlist into its new home and the seat-count bar updates.
    */
   async promoteFromWaitlist(
     productId: string,
     waitlistEntryId: string,
     toGroupId: string | null,
+    sessionDate?: string,
   ): Promise<void> {
+    const body: WaitlistEntryActionBody = {
+      action: "promote",
+      groupId: toGroupId,
+      sessionDate,
+    };
     const response = await fetch(
       `/api/admin/products/${productId}/waitlist/${waitlistEntryId}`,
       {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "promote", groupId: toGroupId }),
+        body: JSON.stringify(body),
       },
     );
     if (!response.ok) {
@@ -325,18 +413,54 @@ export class GroupsService {
   }
 
   /**
-   * Demotes a seat to the BACK of the waitlist: the seat and its placement end,
-   * and a waitlist entry is filed. Calls the seat's PATCH route, which runs
-   * demote_to_waitlist. On success the caller should invalidate
-   * groupsKeys.byProduct(productId).
+   * Moves a place in one date's line to the back of another date's, on a
+   * product that sells seats by session. Calls the waitlist entry's PATCH route
+   * with `move`, which runs admin_move_waitlist_entry. On success the caller
+   * should invalidate groupsKeys.byProduct(productId).
    */
-  async demoteToWaitlist(productId: string, seatId: string): Promise<void> {
+  async moveWaitlistEntry(
+    productId: string,
+    waitlistEntryId: string,
+    sessionDate: string,
+  ): Promise<void> {
+    const body: WaitlistEntryActionBody = { action: "move", sessionDate };
+    const response = await fetch(
+      `/api/admin/products/${productId}/waitlist/${waitlistEntryId}`,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      },
+    );
+    if (!response.ok) {
+      throw new Error(
+        await readErrorMessage(
+          response,
+          `Failed to move the place in line (${response.status})`,
+        ),
+      );
+    }
+  }
+
+  /**
+   * Demotes a seat to the BACK of the waitlist: the seat and its placement end,
+   * and a waitlist entry is filed. On a product that sells seats by session
+   * `sessionDate` names the date whose line the gamer joins; elsewhere it is
+   * omitted. Calls the seat's PATCH route, which runs demote_to_waitlist. On
+   * success the caller should invalidate groupsKeys.byProduct(productId).
+   */
+  async demoteToWaitlist(
+    productId: string,
+    seatId: string,
+    sessionDate?: string,
+  ): Promise<void> {
+    const body: SeatActionBody = { action: "demote", sessionDate };
     const response = await fetch(
       `/api/admin/products/${productId}/seats/${seatId}`,
       {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "demote" }),
+        body: JSON.stringify(body),
       },
     );
     if (!response.ok) {
@@ -366,6 +490,38 @@ export class GroupsService {
         await readErrorMessage(
           response,
           `Failed to remove gamer (${response.status})`,
+        ),
+      );
+    }
+  }
+
+  /**
+   * Moves a booking on a product selling seats by session to another of its
+   * dates: the seat's date route calls admin_move_dated_seat, which ends the
+   * old date's seat and starts one on the new date in the same enrollment,
+   * placed in the product's one group, as every dated seat is. No seat cap and no booking horizon: an admin
+   * overrides both. On success the caller should invalidate
+   * groupsKeys.byProduct(productId), under which the sessions board sits.
+   */
+  async moveDatedSeat(
+    productId: string,
+    seatId: string,
+    sessionDate: string,
+  ): Promise<void> {
+    const body: MoveDatedSeatBody = { sessionDate };
+    const response = await fetch(
+      `/api/admin/products/${productId}/seats/${seatId}/date`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      },
+    );
+    if (!response.ok) {
+      throw new Error(
+        await readErrorMessage(
+          response,
+          `Failed to move the booking (${response.status})`,
         ),
       );
     }

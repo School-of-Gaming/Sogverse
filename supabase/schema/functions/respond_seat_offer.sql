@@ -105,6 +105,23 @@ BEGIN
     );
   END IF;
 
+  -- A DATE'S ENTRY IS ACCEPTED INTO ITS DATE, through the gates an admin's
+  -- booking of it passes (bookable_dated_seat), and not the seat cap, for the
+  -- reason below. A date that can no longer be had — every group cancelled
+  -- its session, or the participant's last session still waits for its mark —
+  -- is not a seat this offer can give, so the answer is stale and nothing is
+  -- written. Its session having ended is already the expiry above: the offer
+  -- lapses with it (seat_offer_deadline).
+  IF p_accept AND v_entry.session_date IS NOT NULL THEN
+    BEGIN
+      PERFORM public.bookable_dated_seat(
+        v_product_id, v_entry.participant_id, v_entry.session_date, true
+      );
+    EXCEPTION WHEN check_violation OR unique_violation THEN
+      RETURN jsonb_build_object('kind', 'stale');
+    END;
+  END IF;
+
   -- Either answer takes the entry out of the line, which is a place given up
   -- on decline and a seat taken on accept — and the entry goes before a seat
   -- can start, since no seat starts beside an entry.
@@ -130,11 +147,13 @@ BEGIN
     -- promote_from_waitlist makes, with a stronger claim behind it: this seat
     -- was offered by name and accepted. A product that refilled in the meantime
     -- goes one over rather than taking back an invitation. The entry's customer
-    -- accepted, so they started the seat, which carries the entry's booking.
+    -- accepted, so they started the seat, which carries the entry's booking,
+    -- and on a dated entry holds the date the entry waited for.
     SELECT st.seat_id, st.enrollment_id INTO v_seat_id, v_enrollment_id
       FROM public.start_seat(
         v_product_id, v_entry.participant_id, v_entry.customer_id,
-        v_entry.booking_id, 'seat_offer_accepted', v_entry.customer_id, v_group_id
+        v_entry.booking_id, 'seat_offer_accepted', v_entry.customer_id, v_group_id,
+        v_entry.session_date
       ) st;
 
     RETURN jsonb_build_object(
@@ -174,7 +193,7 @@ $$;
 -- Name: FUNCTION respond_seat_offer(p_waitlist_entry_id uuid, p_offer_sent_at timestamp with time zone, p_accept boolean); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.respond_seat_offer(p_waitlist_entry_id uuid, p_offer_sent_at timestamp with time zone, p_accept boolean) IS 'A family''s answer to a seat offer on a waitlist entry, under the product gate lock. Compare-and-swap on p_offer_sent_at against the entry''s stored stamp: every way an offer ends moves that value or takes the entry away, so a used link, a stale tab and a superseded offer all come back ''stale'' (or ''not_found'' once the entry is gone) with no revocation table anywhere. The window — live while seat_offer_deadline(entry) > now(): five days, or sooner when the product''s booking closes first — is re-checked here rather than trusted from the token, because the in-app path (a parent pressing Accept in My SOG) carries no token. THE WINDOW BINDS ACCEPT ALONE; an accept after it answers kind=expired with waitlist_entry_id and product_id and writes nothing. A DECLINE succeeds for as long as the entry exists, late or not: the deadline is there to stop a seat being claimed after we have offered it elsewhere, and none of that reasoning reaches a family giving a place back. THE DECLINED RESULT CARRIES TWO FLAGS AND THEY ANSWER DIFFERENT QUESTIONS. within_window says the answer beat the deadline. already_notified says seat_offer_expiry_notified_at was set when we read it — read before the DELETE, because the DELETE takes the column with it. The caller mails on within_window OR NOT already_notified, which skips the mail only where the no-response mail demonstrably went: expiry here is OBSERVED rather than scheduled, so an offer nobody looked at between its deadline and a late answer was never reported. The already_notified read is deliberately not locked against a concurrent sweep, so the worst case is one duplicate staff mail, which is the recoverable direction. THE PRODUCT IS RE-CHECKED BY ID ON THE LOCK: a MISSING product answers ''stale'' and grants nothing. That is the boundary of this function''s grandfathering — the TERMS the offer went out on survive an admin''s edit (the billing mode is deliberately not re-read), but the product''s own existence is not a term. That guard is also the one refusal that stays generic all the way out to the reader: every other ''stale'' resolves to ''used'' when the caller re-reads the entry, and only an entry still holding this exact live offer resolves to ''invalid''. ACCEPT deletes the entry and starts the seat through start_seat — cause seat_offer_accepted, started_by the entry''s customer, carrying the entry''s booking, in the participant''s enrollment (created if it is their first) — placed in the product''s single group, resolved again at answer time; if the product no longer has exactly one group the seat is still granted and lands unassigned. It answers kind=accepted with waitlist_entry_id, seat_id, enrollment_id, product_id, group_id, customer_id and participant_id. There is no seat-count gate, deliberately: the same capacity override promote_from_waitlist makes, with a stronger claim behind it. DECLINE deletes the entry, matching leave_my_waitlist_spot, and answers kind=declined with waitlist_entry_id, product_id, customer_id, participant_id and the two flags, because none of it can be read afterwards. No EXECUTE grant to authenticated: the public landing route has no session to guard on — the signed token is the authorization — and the in-app route establishes the parent''s ownership before calling.';
+COMMENT ON FUNCTION public.respond_seat_offer(p_waitlist_entry_id uuid, p_offer_sent_at timestamp with time zone, p_accept boolean) IS 'A family''s answer to a seat offer on a waitlist entry, under the product gate lock. Compare-and-swap on p_offer_sent_at against the entry''s stored stamp: every way an offer ends moves that value or takes the entry away, so a used link, a stale tab and a superseded offer all come back ''stale'' (or ''not_found'' once the entry is gone) with no revocation table anywhere. The window — live while seat_offer_deadline(entry) > now(): five days, or sooner when the product''s booking closes first, or on a date''s entry its session ends — is re-checked here rather than trusted from the token, because the in-app path (a parent pressing Accept in My SOG) carries no token. THE WINDOW BINDS ACCEPT ALONE; an accept after it answers kind=expired with waitlist_entry_id and product_id and writes nothing. A DECLINE succeeds for as long as the entry exists, late or not: the deadline is there to stop a seat being claimed after we have offered it elsewhere, and none of that reasoning reaches a family giving a place back. THE DECLINED RESULT CARRIES TWO FLAGS AND THEY ANSWER DIFFERENT QUESTIONS. within_window says the answer beat the deadline. already_notified says seat_offer_expiry_notified_at was set when we read it — read before the DELETE, because the DELETE takes the column with it. The caller mails on within_window OR NOT already_notified, which skips the mail only where the no-response mail demonstrably went: expiry here is OBSERVED rather than scheduled, so an offer nobody looked at between its deadline and a late answer was never reported. The already_notified read is deliberately not locked against a concurrent sweep, so the worst case is one duplicate staff mail, which is the recoverable direction. THE PRODUCT IS RE-CHECKED BY ID ON THE LOCK: a MISSING product answers ''stale'' and grants nothing. That is the boundary of this function''s grandfathering — the TERMS the offer went out on survive an admin''s edit (the billing mode is deliberately not re-read), but the product''s own existence is not a term. That guard is also the one refusal that stays generic all the way out to the reader: every other ''stale'' resolves to ''used'' when the caller re-reads the entry, and only an entry still holding this exact live offer resolves to ''invalid''. ACCEPT deletes the entry and starts the seat through start_seat — cause seat_offer_accepted, started_by the entry''s customer, carrying the entry''s booking, in the participant''s enrollment (created if it is their first) — placed in the product''s single group, resolved again at answer time; if the product no longer has exactly one group the seat is still granted and lands unassigned — never on a product selling seats by session, which has exactly one group throughout. On a date''s entry the seat holds that date, and the accept is first held to the gates of an admin''s booking of it (bookable_dated_seat); a date that can no longer be had — every group cancelled it, or the participant''s last session waits for its mark — answers ''stale'' and writes nothing. It answers kind=accepted with waitlist_entry_id, seat_id, enrollment_id, product_id, group_id, customer_id and participant_id. There is no seat-count gate, deliberately: the same capacity override promote_from_waitlist makes, with a stronger claim behind it. DECLINE deletes the entry, matching leave_my_waitlist_spot, and answers kind=declined with waitlist_entry_id, product_id, customer_id, participant_id and the two flags, because none of it can be read afterwards. No EXECUTE grant to authenticated: the public landing route has no session to guard on — the signed token is the authorization — and the in-app route establishes the parent''s ownership before calling.';
 
 
 --

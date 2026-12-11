@@ -8,9 +8,9 @@ import {
 import type { ProductBrowseRow, ProductType } from "@/types";
 
 /**
- * Waitlists exist on every product type, so the waitlist confirmation's copy
- * has to survive being read by a camp parent and an event parent as well as a
- * club one: every one of its strings is type-neutral, and the queue states no
+ * Waitlists exist on every product type but a trial, which keeps none, so the
+ * waitlist confirmation's copy has to survive being read by a camp parent and
+ * an event parent as well as a club one: every one of its strings is type-neutral, and the queue states no
  * price because nothing has been bought.
  *
  * The translations are stubbed to echo the key, so these assertions are about
@@ -36,18 +36,20 @@ vi.mock("@/providers", () => ({
 // here, and taking each from the shared scenario fixtures keeps the row honest
 // (a complete `ProductBrowseRow` a product of that type can be, no casts)
 // instead of hand-rolling a partial.
-const SCENARIO_OF_TYPE: Record<ProductType, PreviewScenario> = {
+type WaitlistedType = Exclude<ProductType, "trial">;
+
+const SCENARIO_OF_TYPE: Record<WaitlistedType, PreviewScenario> = {
   consumer_club: "consumer-club-full-waitlist",
   municipality_club: "muni-full-waitlist",
   camp: "camp-full-closed",
   event: "free-event",
 };
 
-function productOfType(productType: ProductType): ProductBrowseRow {
+function productOfType(productType: WaitlistedType): ProductBrowseRow {
   return buildScenarioFixture(SCENARIO_OF_TYPE[productType]).product;
 }
 
-function renderWaitlisted(productType: ProductType) {
+function renderWaitlisted(productType: WaitlistedType) {
   return render(
     <PurchaseConfirmationView
       product={productOfType(productType)}

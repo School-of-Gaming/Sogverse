@@ -14,7 +14,9 @@ import {
 import type { LucideIcon } from "lucide-react";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { BoardCard } from "./board-card";
+import { innermostCollision } from "./board-collision";
 import {
+  dropRefused,
   readCardDragData,
   type BoardCardData,
   type BoardDroppedCard,
@@ -39,6 +41,11 @@ interface BoardProps<TDrop> {
   /** What a lane's drop payload means, or null for one this board ignores. */
   readDrop: (data: unknown) => TDrop | null;
   onDrop: (card: BoardDroppedCard, drop: TDrop) => void;
+  /**
+   * A card let go over a zone that refuses it, handed over so the adapter can
+   * say why. Omitted, such a drop does nothing.
+   */
+  onRefusedDrop?: (card: BoardDroppedCard, drop: TDrop) => void;
   /** The card a drag lifted, for the copy that follows the pointer. */
   overlayCard: (cardId: string) => BoardCardData | null;
   /** Every card's menu; null makes every card a plain handle. */
@@ -74,6 +81,7 @@ export function Board<TDrop>({
   actions,
   readDrop,
   onDrop,
+  onRefusedDrop,
   overlayCard,
   menu,
   overlays,
@@ -89,6 +97,14 @@ export function Board<TDrop>({
     const card = readCardDragData(active.data.current);
     const drop = readDrop(over.data.current);
     if (!card || drop === null) return;
+    // A zone that refuses is still the zone the card was let go over, and the
+    // drop ends there: handing it to the lane around it would perform the
+    // lane's action for a card aimed somewhere else. It goes to the adapter as
+    // refused, for the adapter to say why.
+    if (dropRefused(over.data.current)) {
+      onRefusedDrop?.(card, drop);
+      return;
+    }
     onDrop(card, drop);
   };
 
@@ -113,41 +129,53 @@ export function Board<TDrop>({
 
   return (
     <div className="@container space-y-3">
-      <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
+      <DndContext
+        sensors={sensors}
+        collisionDetection={innermostCollision}
+        onDragEnd={handleDragEnd}
+      >
       <BoardMenuContext.Provider value={menu}>
-        {/* One arrangement at every width: the title on a row of its own, and
-            under it a row holding the summary on the left and the actions
-            right-packed at the end. The summary sizes itself, growing into the
-            free width; when the board cannot fit it and the actions side by
-            side, the actions wrap onto a line of their own beneath it, still
-            right-packed, rather than squeezing it. Sized by the board's own
+        {/* With a summary, the title has a row of its own, and under it a row
+            holds the summary on the left and the actions right-packed at the
+            end. The summary sizes itself, growing into the free width; when
+            the board cannot fit it and the actions side by side, the actions
+            wrap onto a line of their own beneath it, still right-packed,
+            rather than squeezing it. With no summary that second row would
+            hold the actions alone, so they sit on the title's row instead,
+            right-packed, and it is the subtitle that wraps when the row is
+            tight: the actions never drop beneath it. Sized by the board's own
             width (`@container` above), since it shares the page with a
             reference column on wide screens.
 
             Nothing in the row arrives after first paint: while the adapter's
             data loads the whole board is the skeleton card instead. */}
-        <div className="space-y-3">
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <Icon className="h-5 w-5 text-muted-foreground" />
-              <Heading level={2} step="card-title">{title}</Heading>
+        {summary === null ? (
+          <div className="flex items-start gap-4">
+            <div className="min-w-0 flex-1">
+              <BoardTitle Icon={Icon} title={title} subtitle={subtitle} />
             </div>
-            <p className="text-sm text-muted-foreground">{subtitle}</p>
-          </div>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            {summary}
-            {/* The actions are one right-packed group (`ml-auto`), so whether
-                the summary is there moves none of them. */}
-            <div className="ml-auto flex shrink-0 items-center gap-2">
+            <div className="flex shrink-0 items-center gap-2">
               {actions}
             </div>
           </div>
-        </div>
+        ) : (
+          <div className="space-y-3">
+            <BoardTitle Icon={Icon} title={title} subtitle={subtitle} />
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              {summary}
+              {/* The actions are one right-packed group (`ml-auto`), so
+                  whether the summary is there moves none of them. */}
+              <div className="ml-auto flex shrink-0 items-center gap-2">
+                {actions}
+              </div>
+            </div>
+          </div>
+        )}
 
         <div className="space-y-3">{children}</div>
 
         <DragOverlay>
-          {/* The lifted copy of a card is never a menu trigger. */}
+          {/* The lifted copy of a card draws no `⋯` and opens no menu. */}
           <BoardMenuContext.Provider value={null}>
             <LiftedCard overlayCard={overlayCard} />
           </BoardMenuContext.Provider>
@@ -156,6 +184,27 @@ export function Board<TDrop>({
       </DndContext>
 
       {overlays}
+    </div>
+  );
+}
+
+// The board's heading: its icon and title, and the subtitle under them.
+function BoardTitle({
+  Icon,
+  title,
+  subtitle,
+}: {
+  Icon: LucideIcon;
+  title: string;
+  subtitle: string;
+}) {
+  return (
+    <div className="min-w-0">
+      <div className="flex items-center gap-2">
+        <Icon className="h-5 w-5 text-muted-foreground" />
+        <Heading level={2} step="card-title">{title}</Heading>
+      </div>
+      <p className="text-sm text-muted-foreground">{subtitle}</p>
     </div>
   );
 }
