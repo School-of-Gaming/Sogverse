@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/database.types";
+import { myEnrollmentSubscriptionStates } from "@/services/enrollments/enrollments.contracts";
 import { createAdminTestClient, createAuthenticatedClient, dbNow, utcDayOffset } from "./helpers";
 import { TEST_IDS, TEST_CREDENTIALS } from "./constants";
 import { createTestProduct, deleteTestProducts, seatFixture } from "./product-helpers";
@@ -148,7 +149,7 @@ describe("get_my_enrollment_subscription_states", () => {
     const { data, error } = await customer.rpc("get_my_enrollment_subscription_states");
 
     expect(error).toBeNull();
-    const ours = (data ?? []).filter((r) =>
+    const ours = myEnrollmentSubscriptionStates.parse(data).filter((r) =>
       [pastDueEnrollmentId, cancelingEnrollmentId].includes(r.enrollment_id),
     );
     // Past_due and the live seat's canceling appear, once each; the ended
@@ -169,11 +170,12 @@ describe("get_my_enrollment_subscription_states", () => {
     const { data, error } = await customer.rpc("get_my_enrollment_subscription_states");
 
     expect(error).toBeNull();
-    const canceling = (data ?? []).find((r) => r.enrollment_id === cancelingEnrollmentId);
-    expect(new Date(canceling!.current_period_end).toISOString()).toBe(CANCEL_PERIOD_END);
-    expect(new Date(canceling!.cancel_at).toISOString()).toBe(CANCEL_AT);
+    const rows = myEnrollmentSubscriptionStates.parse(data);
+    const canceling = rows.find((r) => r.enrollment_id === cancelingEnrollmentId);
+    expect(new Date(canceling!.current_period_end!).toISOString()).toBe(CANCEL_PERIOD_END);
+    expect(new Date(canceling!.cancel_at!).toISOString()).toBe(CANCEL_AT);
     // A past_due row is not scheduled to end, and says so.
-    const pastDue = (data ?? []).find((r) => r.enrollment_id === pastDueEnrollmentId);
+    const pastDue = rows.find((r) => r.enrollment_id === pastDueEnrollmentId);
     expect(pastDue!.cancel_at).toBeNull();
   });
 
@@ -206,7 +208,8 @@ describe("get_my_enrollment_subscription_states", () => {
     const { data, error } = await gamer.rpc("get_my_enrollment_subscription_states");
 
     expect(error).toBeNull();
-    const ids = (data ?? [])
+    const ids = myEnrollmentSubscriptionStates
+      .parse(data)
       .map((r) => r.enrollment_id)
       .filter((id) => [pastDueEnrollmentId, cancelingEnrollmentId].includes(id))
       .sort();
@@ -224,7 +227,7 @@ describe("get_my_enrollment_subscription_states", () => {
     expect(error).toBeNull();
     // CUSTOMER_2 *does* own a past_due sub here, so they see their own — the
     // point is they never see CUSTOMER's. Assert ours are absent.
-    const ids = (data ?? []).map((r) => r.enrollment_id);
+    const ids = myEnrollmentSubscriptionStates.parse(data).map((r) => r.enrollment_id);
     expect(ids).not.toContain(pastDueEnrollmentId);
     expect(ids).not.toContain(cancelingEnrollmentId);
   });

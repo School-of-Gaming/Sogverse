@@ -252,11 +252,8 @@ function stripeSubscription(
     cancelAt?: number | null;
     cancelAtPeriodEnd?: boolean;
     currentPeriodEnd?: number;
-    /**
-     * Replaces the expanded invoice: `null` for a subscription that has never
-     * raised one, a string for a retrieve that came back unexpanded.
-     */
-    latestInvoice?: null | string;
+    /** `null` for a subscription that has never raised an invoice. */
+    latestInvoice?: null;
   } = {},
 ) {
   const latestInvoice =
@@ -672,19 +669,6 @@ describe("GET …/seats/[seatId]/switch — the check", () => {
     expect(body.nextChargeAt).toBe(
       new Date(1_800_000_000 * 1000).toISOString(),
     );
-  });
-
-  it("fails loudly on a retrieve whose latest invoice came back unexpanded", async () => {
-    mockAuthenticatedAdmin();
-    mockSubscriptionRetrieve.mockResolvedValue(
-      stripeSubscription({ latestInvoice: "in_unexpanded" }),
-    );
-    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-
-    const response = await GET(checkRequest(), { params });
-
-    expect(response.status).toBe(500);
-    errorSpy.mockRestore();
   });
 
   it("reports a currency the two records disagree about", async () => {

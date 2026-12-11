@@ -1,7 +1,6 @@
 import type {
   AppSupabaseClient,
   DeliveryMode,
-  EnrollmentSubscriptionState,
   Json,
   Product,
   ProductTopic,
@@ -10,7 +9,6 @@ import type {
   PurchaseShape,
   SessionAudience,
 } from "@/types";
-import { isCancelingSubscriptionState } from "@/types";
 import {
   isSupportedCurrency,
   type SupportedCurrency,
@@ -27,8 +25,10 @@ import {
 import {
   cancelEnrollmentResponse,
   createBookingResponse,
+  isCancelingSubscriptionState,
   joinWaitlistResponse,
   leaveWaitlistResponse,
+  myEnrollmentSubscriptionStates,
   myPlannedSessions,
   myWaitlistPositions,
   waitlistPositionResult,
@@ -774,7 +774,7 @@ export class EnrollmentsService {
     // Past_due → payment-problem badge. Canceling → `cancel_at`, the instant
     // Stripe ends the subscription and access ends, used both to clamp the
     // session list and to render the access-until badge.
-    const states = (subRows ?? []) as EnrollmentSubscriptionState[];
+    const states = myEnrollmentSubscriptionStates.parse(subRows ?? []);
     const problemIds = new Set(
       states.filter((s) => s.status === "past_due").map((s) => s.enrollment_id),
     );

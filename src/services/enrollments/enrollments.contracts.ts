@@ -446,6 +446,48 @@ export const myPlannedSessions = z.array(
 );
 
 /**
+ * `get_my_enrollment_subscription_states` rows: the subscription behind each
+ * live seat the caller pays for or holds, when it is past_due or canceling —
+ * the function returns no other status. Codegen types every column non-null
+ * from the declaration alone, but both timestamps are nullable in
+ * family_subscriptions, so the parse restores that. `cancel_at` is the instant
+ * Stripe ends the subscription: a past_due row may carry one or not, and a
+ * canceling one always does, which `isCancelingSubscriptionState` holds it to.
+ */
+export const myEnrollmentSubscriptionStates = z.array(
+  z.object({
+    enrollment_id: z.string(),
+    seat_id: z.string(),
+    status: z.enum(["past_due", "canceling"]),
+    current_period_end: z.string().nullable(),
+    cancel_at: z.string().nullable(),
+  }),
+);
+
+export type EnrollmentSubscriptionState = z.infer<
+  typeof myEnrollmentSubscriptionStates
+>[number];
+
+/**
+ * A canceling subscription state, whose `cancel_at` is set: the CHECK
+ * `chk_family_subscriptions_canceling_has_cancel_at` on family_subscriptions
+ * (`status <> 'canceling' OR cancel_at IS NOT NULL`). A canceling row without
+ * one breaks that CHECK, so it throws rather than answering false.
+ */
+export function isCancelingSubscriptionState(
+  state: EnrollmentSubscriptionState,
+): state is EnrollmentSubscriptionState & {
+  status: "canceling";
+  cancel_at: string;
+} {
+  if (state.status !== "canceling") return false;
+  if (state.cancel_at === null) {
+    throw new Error("A canceling subscription has no cancel_at");
+  }
+  return true;
+}
+
+/**
  * `get_my_waitlist_positions` RPC result — the set-valued sibling of
  * `get_waitlist_position`, one row per waitlist entry the caller is party to.
  * Codegen types the `RETURNS TABLE` columns as non-null, which the function

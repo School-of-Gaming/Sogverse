@@ -40,23 +40,6 @@ ALTER TABLE public.family_subscriptions
   ADD CONSTRAINT chk_family_subscriptions_canceling_has_cancel_at
   CHECK (status <> 'canceling' OR cancel_at IS NOT NULL);
 
-DO $$
-DECLARE
-  v_offenders integer;
-BEGIN
-  SELECT count(*)
-    INTO v_offenders
-    FROM public.family_subscriptions
-   WHERE status = 'canceling'
-     AND cancel_at IS NULL;
-
-  IF v_offenders > 0 THEN
-    RAISE EXCEPTION 'family_subscriptions has % canceling rows with no cancel_at', v_offenders
-      USING ERRCODE = 'check_violation';
-  END IF;
-END;
-$$;
-
 -- ---------------------------------------------------------------------------
 -- 2. The readers
 -- ---------------------------------------------------------------------------
