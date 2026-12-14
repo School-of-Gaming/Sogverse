@@ -99,9 +99,27 @@ function RowBody({
   );
 }
 
-/** A row's product picture, small: 96px wide at the picture's own ratio. */
-function RowPicture({ src }: { src: string | null }) {
-  return <ProductBanner src={src} className="w-24 shrink-0 self-start rounded-md" sizes="96px" />;
+/**
+ * A row's product picture, small: 96px wide at the picture's own 3:2 ratio.
+ * A caller may widen it (only the width is the caller's, never the ratio), as
+ * the event row does to stand as tall as its date block beside it.
+ */
+function RowPicture({
+  src,
+  width = "w-24",
+  sizes = "96px",
+}: {
+  src: string | null;
+  width?: string;
+  sizes?: string;
+}) {
+  return (
+    <ProductBanner
+      src={src}
+      className={`${width} shrink-0 self-start rounded-md`}
+      sizes={sizes}
+    />
+  );
 }
 
 /**
@@ -322,7 +340,10 @@ export function BrowseEventRow({
           </span>
           <span className="text-xs text-muted-foreground">{date.month}</span>
         </div>
-        <RowPicture src={view.imageSrc} />
+        {/* From `sm` the picture stands beside the date block, so it is the
+            block's height: 72px, which at the picture's 3:2 is 108px wide
+            (w-27). On a phone the two stack in one 96px column. */}
+        <RowPicture src={view.imageSrc} width="w-24 sm:w-27" sizes="(min-width: 640px) 108px, 96px" />
       </div>
       <RowBody
         shell={shell}
