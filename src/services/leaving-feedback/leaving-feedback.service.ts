@@ -1,3 +1,4 @@
+import { roleAwareName } from "@/components/admin/person-name";
 import { seatAnswer } from "@/lib/constants/enrollments";
 import type { SupportedLocale } from "@/lib/constants/locales";
 import { resolveRequiredTranslation } from "@/lib/i18n/resolve-translation";
@@ -61,7 +62,7 @@ const LEAVING_FEEDBACK_COLUMNS = `id, reason, comment, created_at,
   seat:seats(ended_at, is_held, end_cause,
     enrollment:enrollments!seats_enrollment_fkey(
       product:products(id, product_type, translations:product_translations(locale, name)),
-      participant:profiles!enrollments_participant_id_fkey(id, first_name, last_name)
+      participant:profiles!enrollments_participant_id_fkey(id, first_name, last_name, role)
     ),
     subscription:family_subscriptions(status, cancel_at))` as const;
 
@@ -110,7 +111,8 @@ export class LeavingFeedbackService {
         },
         participant: {
           id: participant.id,
-          name: [participant.first_name, participant.last_name].filter(Boolean).join(" "),
+          // A child, or on a product for adults the parent holding the seat.
+          name: roleAwareName(participant),
         },
         place: leavingPlace(seat, subscription),
       };

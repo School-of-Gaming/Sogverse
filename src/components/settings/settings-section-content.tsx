@@ -478,35 +478,38 @@ export function SettingsSectionContent({
       }
 
       // The profiles CHECK refuses a first name that is empty once trimmed;
-      // saying so here keeps a refusal from reading as a failed save.
-      if (trimPersonName(firstName).length < NAME_MIN_LENGTH) {
+      // saying so here keeps a refusal from reading as a failed save. A gamer
+      // has no name field to leave empty: their name is read-only here.
+      if (!isGamer && trimPersonName(firstName).length < NAME_MIN_LENGTH) {
         setSaveError("firstNameRequired");
         setIsSaving(false);
         return;
       }
 
-      // Last name is required for non-gamers (gamers don't render the field and
-      // keep their inherited name). This also gradually backfills legacy rows
-      // that hold an empty last name from before it was required.
+      // Last name is required for non-gamers. This also gradually backfills
+      // legacy rows that hold an empty last name from before it was required.
       if (!isGamer && trimPersonName(lastName).length < NAME_MIN_LENGTH) {
         setSaveError("lastNameRequired");
         setIsSaving(false);
         return;
       }
 
-      // Both names trimmed on the way out. This write goes straight to Supabase
-      // from the browser — no route, no contract — so nothing downstream will
-      // strip whitespace the field picked up.
       const updates: ProfileUpdate = {
-        first_name: trimPersonName(firstName),
-        last_name: trimPersonName(lastName),
         spoken_languages: spokenLanguages,
       };
 
-      // A child's phone number is data we do not want to hold, so a gamer's
-      // settings neither render the phone field nor write the key — omitting
-      // it here is what guarantees a save can never store one.
+      // A gamer's save writes neither key. A child's name is changed by their
+      // parent or an admin, never from the child's own session — the database
+      // refuses that — so their settings show it read-only. And a child's phone
+      // number is data we do not want to hold, so the field is not rendered
+      // and the key not written: omitting it is what guarantees a save can
+      // never store one.
       if (!isGamer) {
+        // Trimmed on the way out. This write goes straight to Supabase from
+        // the browser — no route, no contract — so nothing downstream will
+        // strip whitespace the field picked up.
+        updates.first_name = trimPersonName(firstName);
+        updates.last_name = trimPersonName(lastName);
         updates.phone = toE164Digits(phone);
       }
 
@@ -637,16 +640,38 @@ export function SettingsSectionContent({
             </Alert>
           )}
 
-          <Field label={c('firstName')} htmlFor="firstName">
-            <Input
-              id="firstName"
-              value={firstName}
-              onChange={(e) => setFirstName(e.target.value)}
-              placeholder={t('firstNamePlaceholder')}
-              maxLength={NAME_MAX_LENGTH}
-              autoComplete="given-name"
-            />
-          </Field>
+          {/* A gamer's own name, read-only, the same way as their username
+              below: `readOnly` rather than `disabled`, so it can still be
+              tabbed to and selected, with the one line under it saying who
+              can change it. */}
+          {isGamer ? (
+            <Field
+              label={c('firstName')}
+              htmlFor="firstName"
+              hint={t('gamerNameFromParent')}
+            >
+              {({ hintId }) => (
+                <Input
+                  id="firstName"
+                  value={profile.first_name}
+                  readOnly
+                  className="bg-lifted"
+                  aria-describedby={hintId}
+                />
+              )}
+            </Field>
+          ) : (
+            <Field label={c('firstName')} htmlFor="firstName">
+              <Input
+                id="firstName"
+                value={firstName}
+                onChange={(e) => setFirstName(e.target.value)}
+                placeholder={t('firstNamePlaceholder')}
+                maxLength={NAME_MAX_LENGTH}
+                autoComplete="given-name"
+              />
+            </Field>
+          )}
 
           {!isGamer && (
             <Field label={c('lastName')} htmlFor="lastName">

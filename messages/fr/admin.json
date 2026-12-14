@@ -1621,6 +1621,7 @@
       "genderLabel": "Genre",
       "genderUnset": "Non précisé",
       "saveError": "Impossible d’enregistrer ces informations. Veuillez réessayer.",
+      "firstNameRequired": "Saisissez un prénom.",
       "gender": {
         "boy": "Garçon",
         "girl": "Fille",
@@ -1632,10 +1633,10 @@
       "usernameInvalid": "Utilisez de 3 à 20 lettres ou chiffres, sans espaces.",
       "usernameTaken": "Ce nom d’utilisateur est déjà pris. Essayez-en un autre.",
       "usernameSaveError": "Impossible de modifier le nom d’utilisateur : rien n’a été enregistré. Veuillez réessayer.",
-      "usernameSavedDetailsFailed": "Le nom d’utilisateur a été modifié, mais la date de naissance et le genre n’ont pas été enregistrés. Veuillez réessayer.",
+      "usernameSavedDetailsFailed": "Le nom d’utilisateur a été modifié, mais les autres informations n’ont pas été enregistrées. Veuillez réessayer.",
       "emailHint": "Désormais, l’enfant se connecte avec la nouvelle adresse. Elle apparaît comme non vérifiée jusqu’à ce qu’elle soit confirmée.",
       "emailSaveError": "Impossible de modifier l’adresse e-mail : rien n’a été enregistré. Veuillez réessayer.",
-      "emailSavedDetailsFailed": "L’adresse e-mail a été modifiée, mais la date de naissance et le genre n’ont pas été enregistrés. Veuillez réessayer."
+      "emailSavedDetailsFailed": "L’adresse e-mail a été modifiée, mais les autres informations n’ont pas été enregistrées. Veuillez réessayer."
     },
     "emailEdit": {
       "edit": "Modifier l’adresse e-mail",

@@ -124,10 +124,10 @@ export const POST = defineRoute({
       );
     }
 
-    // Snapshot the parent's last_name onto the gamer at creation time. The
-    // parent's UI never asks for the gamer's last_name; we copy it once here
-    // and never sync. TODO(name-sync): if a parent later changes their
-    // last_name, gamer profiles do not auto-update. Track as a follow-up.
+    // The parent's last_name is copied onto the gamer once, here, and never
+    // synced. It is not derived from the parent afterwards on purpose: some
+    // children carry a different surname from the parent who registered them.
+    // No screen shows a gamer's surname while its handling is undecided.
     const inheritedLastName = profile.last_name;
 
     // Compose display_name for the Supabase auth dashboard label.

@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { z } from "zod";
 import type { Database } from "@/types/database.types";
 import { VOICE_CONFIG } from "@/lib/constants/voice";
 import {
@@ -12,7 +13,7 @@ import {
   createTestAccount,
   uniqueSuffix,
 } from "./helpers";
-import { TEST_IDS, TEST_CREDENTIALS } from "./constants";
+import { SEED, TEST_IDS, TEST_CREDENTIALS } from "./constants";
 import { createTestProduct, deleteTestProducts } from "./product-helpers";
 import { seedAssignments } from "./assignment-helpers";
 
@@ -289,11 +290,31 @@ describe("get_admin_session_feedback", () => {
       { locale: "en", name: "Feedback Club" },
       { locale: "fi", name: "Palautekerho" },
     ]);
-    expect(first.respondent.name.length).toBeGreaterThan(0);
+    expect(first.respondent).toEqual({ id: TEST_IDS.GAMER, firstName: SEED.GAMER_FIRST_NAME });
     expect(Number.isNaN(Date.parse(first.submittedAt))).toBe(false);
 
     // A note with no rating is a response.
     expect(second).toMatchObject({ answers: {}, note: "the sub was fun" });
+  });
+
+  it("names a respondent by first name alone, with no surname anywhere on it", async () => {
+    // Read with every key the function sent: the contract's parse drops keys it
+    // does not know, so it would hide a surname still on the wire. The seeded
+    // gamer is "Test Gamer".
+    const { data, error } = await adminAuth.rpc("get_admin_session_feedback", {
+      p_from: DAY_1,
+      p_to: DAY_1,
+      p_window_before_minutes: WINDOW,
+    });
+    expect(error).toBeNull();
+    const wire = z
+      .object({
+        responses: z.array(z.object({ groupId: z.string(), respondent: z.record(z.string(), z.unknown()) })),
+      })
+      .parse(data);
+    expect(wire.responses.filter((r) => r.groupId === GROUP).map((r) => r.respondent)).toEqual([
+      { id: TEST_IDS.GAMER, firstName: SEED.GAMER_FIRST_NAME },
+    ]);
   });
 
   it("names every gedu expected at the session, and a substitute in place of the absent one", async () => {
