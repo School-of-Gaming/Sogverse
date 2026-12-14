@@ -7,8 +7,9 @@ CREATE FUNCTION public.refuse_gamer_renaming_themselves() RETURNS trigger
     SET search_path TO ''
     AS $$
 BEGIN
-  -- An update that rewrites the same name, as the settings page does beside
-  -- the columns it does change, changes nothing and passes.
+  -- A rewrite that changes nothing is not a rename, and passes: a settings
+  -- page loaded before gamers' names were locked still sends the name beside
+  -- the columns it does change.
   IF OLD.role = 'gamer'
      AND OLD.id = auth.uid()
      AND (NEW.first_name IS DISTINCT FROM OLD.first_name
@@ -26,7 +27,7 @@ $$;
 -- Name: FUNCTION refuse_gamer_renaming_themselves(); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.refuse_gamer_renaming_themselves() IS 'BEFORE UPDATE OF first_name, last_name on profiles: refuses (42501) a gamer''s own session changing the gamer''s first or last name. Only a gamer''s parent and an admin change it: the parent through the gamer route, which writes with the service role and so carries no auth.uid(), and an admin from the admin''s own session, whose auth.uid() is the admin. The UPDATE grants on the two columns are shared by every role, so they cannot be withheld from gamers alone; this narrows them. It keys on auth.uid() being the row''s own id rather than on the caller''s role: the self-update policy is the only way a gamer''s session reaches a profile, so the two refuse the same writes, and the id says exactly what is refused — the gamer renaming themselves — without reading the caller''s profile. A rewrite of the same name passes, since the trigger fires on any SET of either column, as the settings page sends beside the columns it does change. SECURITY INVOKER: it reads nothing but the row and the caller''s id.';
+COMMENT ON FUNCTION public.refuse_gamer_renaming_themselves() IS 'BEFORE UPDATE OF first_name, last_name on profiles: refuses (42501) a gamer''s own session changing the gamer''s first or last name. Only a gamer''s parent and an admin change it: the parent through the gamer route, which writes with the service role and so carries no auth.uid(), and an admin from the admin''s own session, whose auth.uid() is the admin. The UPDATE grants on the two columns are shared by every role, so they cannot be withheld from gamers alone; this narrows them. It keys on auth.uid() being the row''s own id rather than on the caller''s role: the self-update policy is the only way a gamer''s session reaches a profile, so the two refuse the same writes, and the id says exactly what is refused — the gamer renaming themselves — without reading the caller''s profile. A rewrite that changes nothing is not a rename and passes: the trigger fires on any SET of either column, and a settings page loaded before gamers'' names were locked still sends the name beside the columns it does change. SECURITY INVOKER: it reads nothing but the row and the caller''s id.';
 
 
 --

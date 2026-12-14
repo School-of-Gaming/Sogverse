@@ -26,9 +26,10 @@ const messages = { settings: enSettings, common: enCommon };
 
 /**
  * **A gamer's name is their parent's or an admin's to change, never theirs.**
- * The database refuses a gamer rewriting their own name, so the settings page
- * must neither offer the edit nor send the keys: a save that carried them would
- * be refused whole, taking the gamer's spoken languages down with it.
+ * The database refuses a gamer changing their own name, so the settings page
+ * must neither offer the edit nor send the keys: once a parent has renamed the
+ * child while this page was open, a save carrying the old name would be
+ * refused whole, taking the gamer's spoken languages down with it.
  */
 
 const auth: { profile: Profile } = { profile: createMockGamerProfile() };

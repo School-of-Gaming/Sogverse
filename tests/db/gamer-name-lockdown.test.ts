@@ -113,7 +113,8 @@ describe("a gamer's name is changed by their parent or an admin", () => {
   });
 
   it("lets the gamer rewrite the same name beside a column they do change", async () => {
-    // The settings page sends the name with every save, changed or not.
+    // A rewrite that changes nothing is not a rename: a settings page loaded
+    // before the lock still sends the name beside the columns it changes.
     const { data, error } = await account("gamer").session
       .from("profiles")
       .update({ first_name: "Before", last_name: "Rename", spoken_languages: ["fi", "en"] })
