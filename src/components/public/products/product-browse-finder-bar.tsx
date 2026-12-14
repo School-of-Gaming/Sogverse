@@ -52,10 +52,15 @@ import { useOfferedBrowseFilters } from "./use-browse-filters";
  *  the one row that fits beside the sheet's button on a phone. */
 const BAR_ROWS: readonly BrowseFilterKey[] = ["age", "languages", "format"];
 
+/** The rows the bar draws on a phone too: Age beside the sheet's button, and
+ *  Language on a line of its own under them (owner ruling, 2026-12-14: which
+ *  language a club is run in is too important to sit behind the button). */
+const PHONE_BAR_ROWS: readonly BrowseFilterKey[] = ["age", "languages"];
+
 /** Rows another control on the page draws — the shop's doors. */
 const ROWS_DRAWN_ELSEWHERE: readonly BrowseFilterKey[] = ["categories"];
 
-/** The `lg` breakpoint, where Language and Format join Age in the bar. The
+/** The `lg` breakpoint, where Format joins Age and Language in the bar. The
  *  literal is Tailwind's `lg`, which the `lg:` classes below resolve to; the
  *  two have to move together. */
 const WIDE_QUERY = "(min-width: 1024px)";
@@ -80,8 +85,8 @@ export function ProductBrowseFinderBar({
       .filter(
         (id) => !exclude.includes(id) && !ROWS_DRAWN_ELSEWHERE.includes(id),
       );
-  // Phone: everything but Age. Wide: everything the bar does not draw.
-  const narrowSheetRows = sheetRowIds(["age"]);
+  // Phone: everything but Age and Language. Wide: everything the bar does not draw.
+  const narrowSheetRows = sheetRowIds(PHONE_BAR_ROWS);
   const wideSheetRows = sheetRowIds(BAR_ROWS);
 
   // Every lit chip, in row order, each carrying the row it belongs to so the
@@ -107,14 +112,22 @@ export function ProductBrowseFinderBar({
       {/* The bar. Its rows' labels stand above their chips, so the bar is two
           short lines tall rather than one long one, which is what lets Age
           and the button share the 360px line and all three rows share a
-          1024px one. It wraps rather than overflowing if a locale's words run
-          long. */}
+          1024px one. On a phone Language is ordered after the button, so it
+          takes a line of its own under Age and the button rather than pushing
+          the button down. It wraps rather than overflowing if a locale's words
+          run long. */}
       <div className="flex flex-wrap items-end gap-x-6 gap-y-3 border-y border-border py-3">
         {barRows.map((row) => (
           <BrowseFilterGroup
             key={row.id}
             label={row.label}
-            className={row.id === "age" ? undefined : "hidden lg:flex"}
+            className={
+              row.id === "age"
+                ? undefined
+                : row.id === "languages"
+                  ? "order-1 lg:order-none"
+                  : "hidden lg:flex"
+            }
           >
             {row.chips.map((chip) => (
               <BrowseChip key={chip.key} chip={chip} />

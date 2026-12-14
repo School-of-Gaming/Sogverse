@@ -174,7 +174,7 @@ describe("which rows stand where", () => {
     expect(sheetRowIds()).toEqual(["audiences", "tags", "topics", "price", "days"]);
   });
 
-  it("adds Language and Format to the phone's sheet", () => {
+  it("adds Format to the phone's sheet, and keeps Language in the bar", () => {
     renderBar();
     fireEvent.click(filtersButton());
     expect(sheetRowIds()).toEqual([
@@ -183,7 +183,6 @@ describe("which rows stand where", () => {
       "topics",
       "format",
       "price",
-      "languages",
       "days",
     ]);
   });
@@ -196,9 +195,9 @@ describe("which rows stand where", () => {
 
   it("counts on each button only the lit filters its own sheet holds", () => {
     renderBar("age=7-9&lang=fi&days=0&category=clubs");
-    // The phone's sheet holds Language and Days; Age is in the bar beside it
-    // and Type is the doors.
-    expect(within(filtersButton()).getByText("2 filters active")).toBeTruthy();
+    // The phone's sheet holds Days; Age and Language are in the bar and Type
+    // is the doors.
+    expect(within(filtersButton()).getByText("1 filter active")).toBeTruthy();
     // The wide sheet holds Days alone.
     expect(within(moreButton()).getByText("1 filter active")).toBeTruthy();
   });
