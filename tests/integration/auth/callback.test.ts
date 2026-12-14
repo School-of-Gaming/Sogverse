@@ -310,6 +310,19 @@ describe("GET /api/auth/callback", () => {
       expect(destination(response)).toBe("/fi/kauppa/abc-123");
     });
 
+    it("keeps a product page's picked session date on the next", async () => {
+      signedInAs({ role: "customer" });
+
+      const response = await GET(
+        createCallbackRequest({
+          code: "valid-code",
+          next: "/fi/kauppa/abc-123?date=2026-01-19",
+        }),
+      );
+
+      expect(destination(response)).toBe("/fi/kauppa/abc-123?date=2026-01-19");
+    });
+
     it.each(["/admin", "/fi/sign-up?as=gedu", "/fi/sign-up"])(
       "ignores the next %s, outside the allowlist",
       async (next) => {
@@ -608,6 +621,19 @@ describe("GET /api/auth/callback", () => {
         authUserId: USER_ID,
         as: "gedu",
         redirect: "/fi/kauppa/abc-123",
+      });
+    });
+
+    it("carries a product page's picked session date to the sign-up page", async () => {
+      const response = await GET(
+        createCallbackRequest({
+          code: "valid-code",
+          next: "/fi/kauppa/abc-123?date=2026-01-19",
+        }),
+      );
+
+      expect(await pendingSignUpOn(response)).toMatchObject({
+        redirect: "/fi/kauppa/abc-123?date=2026-01-19",
       });
     });
 

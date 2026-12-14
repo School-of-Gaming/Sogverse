@@ -332,6 +332,7 @@ describe("the shop product route", () => {
     listing = "absent";
     const page = await ShopProductDetailPage({
       params: Promise.resolve({ id: ID }),
+      searchParams: Promise.resolve({}),
     });
 
     // The body is rendered whatever the listing says: nothing gates the page.
@@ -343,9 +344,33 @@ describe("the shop product route", () => {
     ).toBe(true);
   });
 
+  it("hands the page the session date its URL carries, and none without one", async () => {
+    const carriedOn = async (
+      searchParams: Record<string, string | string[] | undefined>,
+    ) => {
+      const page = await ShopProductDetailPage({
+        params: Promise.resolve({ id: ID }),
+        searchParams: Promise.resolve(searchParams),
+      });
+      const body = Children.toArray(page.props.children).find(
+        (child) => isValidElement(child) && child.type === ProductDetailPage,
+      );
+      if (!isValidElement<{ carriedDate: string | null }>(body)) {
+        throw new Error("no page body");
+      }
+      return body.props.carriedDate;
+    };
+
+    expect(await carriedOn({ date: "2026-01-19" })).toBe("2026-01-19");
+    expect(await carriedOn({})).toBeNull();
+    // A repeated key is no one date.
+    expect(await carriedOn({ date: ["2026-01-19", "2026-01-26"] })).toBeNull();
+  });
+
   it("puts the structured data behind its own Suspense boundary, so the shell does not wait on it", async () => {
     const page = await ShopProductDetailPage({
       params: Promise.resolve({ id: ID }),
+      searchParams: Promise.resolve({}),
     });
 
     const boundary = Children.toArray(page.props.children).find(

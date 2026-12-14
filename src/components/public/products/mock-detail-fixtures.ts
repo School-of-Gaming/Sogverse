@@ -1325,14 +1325,9 @@ function buildAuthState(
 ): AuthState {
   const audience = audienceOf(config);
   if (config.auth === "signed-out") {
-    // The fixture's own detail scene, carried the way the live page carries
-    // it: as the href object's query rather than a hand-encoded string.
-    const query = { redirect: detailScenePath };
-    return {
-      kind: "unauthenticated",
-      signInHref: { pathname: "/login", query },
-      createAccountHref: { pathname: "/register", query },
-    };
+    // The fixture's own detail scene, the page the live panel's sign-in links
+    // return to.
+    return { kind: "unauthenticated", returnPath: detailScenePath };
   }
 
   const hasGamers = config.auth === "signed-in-with-gamers";

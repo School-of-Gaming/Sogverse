@@ -48,6 +48,7 @@ import { zoneAbbrev } from "@/lib/products/format-product-schedule";
 import { sellsSeatsBySession } from "@/lib/products/seat-shape";
 import { useTimezone } from "@/providers";
 import {
+  returnPathWithDate,
   selectedSessionDate,
   sessionDateAction,
   type SessionDateChoice,
@@ -157,7 +158,15 @@ export interface SignupAgeNote {
 }
 
 export type AuthState =
-  | { kind: "unauthenticated"; signInHref: AppHref; createAccountHref: AppHref }
+  | {
+      kind: "unauthenticated";
+      /**
+       * The page the sign-in and create-account links bring the visitor back
+       * to: the raw, locale-prefixed path they are on, with no query. The
+       * panel adds the picked date to it, so the links follow the pick.
+       */
+      returnPath: string;
+    }
   | { kind: "non_customer" }
   | {
       // A signed-in customer. `participants` may be empty — on a product with a
@@ -400,8 +409,8 @@ export interface SignupPanelViewProps {
   regionGate?: SignupRegionGate;
   /**
    * See `SignupSessionDates`. Present exactly when the form books a date —
-   * a product selling seats by session, for a reader who can book — and
-   * absent on every other product.
+   * a product selling seats by session, for a reader who can book or who
+   * could once signed in — and absent on every other product.
    */
   sessionDates?: SignupSessionDates;
 }
@@ -678,16 +687,37 @@ interface FormOrAuthProps extends SignupPanelViewProps {
 // decision for that reader, so none is presented: no picker, no consent, no
 // button. The converse is what binds future states — a visible form promises
 // this reader can reach a purchase from here.
+//
+// **The one section a signed-out visitor is shown is the date list**, on a
+// product booked a date at a time, above the sign-in pair. Which date, and how
+// much room it has, is what a visitor arriving from an ad decides on, and it
+// needs no account; the date they pick rides on the sign-in links' return
+// path and is picked again when they come back, so all that is left is the
+// rest of the form and the button.
 function FormOrAuth(props: FormOrAuthProps) {
   switch (props.authState.kind) {
-    case "unauthenticated":
-      return (
+    case "unauthenticated": {
+      const dates = props.sessionDates;
+      const overlay = (
         <UnauthenticatedOverlay
-          signInHref={props.authState.signInHref}
-          createAccountHref={props.authState.createAccountHref}
+          returnPath={returnPathWithDate(
+            props.authState.returnPath,
+            dates === undefined
+              ? null
+              : (selectedSessionDate(dates.choices, dates.selectedDate)?.date ??
+                  null),
+          )}
           onCreateAccount={props.onCreateAccount}
         />
       );
+      if (dates === undefined) return overlay;
+      return (
+        <div className="space-y-4">
+          <SessionDatePicker {...dates} locale={props.locale} />
+          {overlay}
+        </div>
+      );
+    }
     case "non_customer":
       return <NonCustomerOverlay forGamers={props.forGamers} />;
     case "ready":
@@ -726,15 +756,18 @@ function FormOrAuth(props: FormOrAuthProps) {
 }
 
 function UnauthenticatedOverlay({
-  signInHref,
-  createAccountHref,
+  returnPath,
   onCreateAccount,
 }: {
-  signInHref: AppHref;
-  createAccountHref: AppHref;
+  /** Where signing in brings the visitor back to, the picked date included. */
+  returnPath: string;
   onCreateAccount?: () => void;
 }) {
   const t = useTranslations("productDetail.signupPanel");
+  // Carried as the href object's query, which the wrapped `Link` encodes.
+  const query = { redirect: returnPath };
+  const signInHref: AppHref = { pathname: ROUTES.login, query };
+  const createAccountHref: AppHref = { pathname: ROUTES.register, query };
   return (
     /* The app-wide button order shape — `src/CLAUDE.md`, "Button Order":
        DOM [secondary, primary] under `flex-col-reverse`, so creating an

@@ -19,6 +19,20 @@ describe("resolveSafeRedirect", () => {
     );
   });
 
+  it("keeps a product page's picked session date, in any locale", () => {
+    // A trial's date picked before signing in rides on the return path, and
+    // is picked again on arrival.
+    expect(resolveSafeRedirect("/shop/abc-123?date=2026-01-19")).toBe(
+      "/shop/abc-123?date=2026-01-19",
+    );
+    expect(resolveSafeRedirect("/fi/kauppa/abc-123?date=2026-01-19")).toBe(
+      "/fi/kauppa/abc-123?date=2026-01-19",
+    );
+    expect(resolveSafeRedirect("/schools/helsinki/abc-123?date=2026-01-19")).toBe(
+      "/schools/helsinki/abc-123?date=2026-01-19",
+    );
+  });
+
   it("rejects the bare shop listing (no trailing id)", () => {
     // Without the trailing slash this is just the listing page; the
     // post-auth redirect is meant to land users back on a specific

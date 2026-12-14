@@ -85,18 +85,24 @@ interface ProductDetailPageProps {
    * the canonical `helsinki`.
    */
   municipalitySlug?: string;
+  /**
+   * The session date this page's URL carried (`SESSION_DATE_PARAM`), read by
+   * the route from its own search params: the date a visitor picked before
+   * signing in, carried back by the sign-in. `null` when the URL carried none.
+   */
+  carriedDate: string | null;
 }
 
 export function ProductDetailPage({
   productId,
   municipalitySlug,
+  carriedDate,
 }: ProductDetailPageProps) {
-  const pathname = usePathname();
   // The **raw external** pathname, embedded in a URL rather than compared
   // against a route — so it comes from `next/navigation`'s own `usePathname`
-  // (see the import comment) and is carried as the href object's query, which
-  // the wrapped `Link` encodes.
-  const redirectQuery = { redirect: pathname };
+  // (see the import comment). It is the page a signed-out visitor's sign-in
+  // returns to.
+  const pathname = usePathname();
   // The viewer's own locale, for the one string on this page built from a
   // database row rather than a message file: the home location's name.
   //
@@ -227,8 +233,9 @@ export function ProductDetailPage({
   // The dates a family can book, on a product that sells its seats by session
   //
   // The signup form asks which date, so it needs every bookable date with its
-  // room. Read only for a parent, who is the one reader the form is drawn for,
-  // and only once the row has said how the product sells its seats. The page
+  // room. Read for every visitor once the row has said how the product sells
+  // its seats — a signed-out one too, who picks a date before signing in (the
+  // read is granted to anon, and answers every caller alike). The page
   // waits for it like the reads around it: the date rows sit above the consent
   // section and the button, so a list landing after paint would push both
   // down, and the default pick is taken from it when the panel mounts. The
@@ -242,7 +249,7 @@ export function ProductDetailPage({
   // inserting a list later, and a failed refetch keeps the dates already shown.
   // ---------------------------------------------------------------------
   const datesApply =
-    isCustomer && product != null && sellsSeatsBySession(product.product_type);
+    product != null && sellsSeatsBySession(product.product_type);
   const { rows: sessionRows, pending: sessionsPending } = useSessionDateRows(
     product?.id ?? "",
     datesApply,
@@ -416,11 +423,7 @@ export function ProductDetailPage({
 
   const authState: AuthState = (() => {
     if (!user) {
-      return {
-        kind: "unauthenticated",
-        signInHref: { pathname: ROUTES.login, query: redirectQuery },
-        createAccountHref: { pathname: ROUTES.register, query: redirectQuery },
-      };
+      return { kind: "unauthenticated", returnPath: pathname };
     }
     // `profile` is re-tested rather than leaning on `isCustomer`: the parent's
     // own row is built from it, so the narrowing has to be one the compiler
@@ -585,14 +588,17 @@ export function ProductDetailPage({
             }
             onLocationConfirmed={setConfirmedLocation}
             onCheckoutStart={reportCheckoutStart}
+            // Not to a signed-in reader who is not a parent: they meet a note
+            // where the form was, and a date is no question of theirs.
             sessionDates={
-              datesApply
+              datesApply && authState.kind !== "non_customer"
                 ? sessionDateChoices(sessionRows, {
                     seatCount: product.seat_count,
                     waitlistEnabled: product.waitlist_enabled,
                   })
                 : null
             }
+            carriedDate={carriedDate}
           />
         }
         // The panel is where the region block is explained, so the phone-width

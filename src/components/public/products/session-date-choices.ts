@@ -85,6 +85,51 @@ export function defaultSessionDate(
 }
 
 /**
+ * **The search param a product page's URL carries a picked date on**, so the
+ * date a visitor picks before signing in or creating an account is still
+ * picked when the sign-in brings them back. Its value is the date's key as the
+ * database lists it.
+ */
+export const SESSION_DATE_PARAM = "date";
+
+/**
+ * The date a product page's search params carry, or `null`. Read as it came:
+ * it only ever picks a date the list holds (`initialSessionDate`), so a value
+ * that names none is ignored there rather than validated here.
+ */
+export function carriedSessionDate(
+  searchParams: Record<string, string | string[] | undefined>,
+): string | null {
+  const value = searchParams[SESSION_DATE_PARAM];
+  return typeof value === "string" ? value : null;
+}
+
+/**
+ * The page to come back to after signing in, carrying the picked date when
+ * there is one. `returnPath` is the page's own path, with no query of its own.
+ */
+export function returnPathWithDate(
+  returnPath: string,
+  date: string | null,
+): string {
+  if (date === null) return returnPath;
+  return `${returnPath}?${new URLSearchParams({ [SESSION_DATE_PARAM]: date })}`;
+}
+
+/**
+ * The date picked when the panel mounts: the date the URL carried while it can
+ * still be picked, otherwise the soonest with room. A carried date that has
+ * left the list, or filled with no line to join, is not picked; the page then
+ * picks for the reader as if nothing had been carried.
+ */
+export function initialSessionDate(
+  choices: readonly SessionDateChoice[],
+  carried: string | null,
+): string | null {
+  return selectedSessionDate(choices, carried)?.date ?? defaultSessionDate(choices);
+}
+
+/**
  * The parent's pick, while it can still be acted on. A date that has left the
  * list (its booking closed, or every group cancelled it) or filled with no line
  * to join is no longer a pick, and the parent chooses again — nothing moves the

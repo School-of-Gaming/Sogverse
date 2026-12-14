@@ -51,7 +51,7 @@ import {
 import { useSignupPanelFields } from "./use-signup-panel-fields";
 import type { RegistrationState } from "./derive-registration-state";
 import {
-  defaultSessionDate,
+  initialSessionDate,
   isDateRefusal,
   selectedSessionDate,
   type SessionDateChoice,
@@ -130,10 +130,16 @@ interface SignupPanelProps {
   /**
    * The dates on offer, on a product that sells its seats by session, read
    * and settled by the page before the panel paints; `null` where nothing is
-   * booked by date — every other product, and a reader who meets an overlay
-   * rather than the form.
+   * booked by date — every other product, and a signed-in reader who is not a
+   * parent. A signed-out visitor is handed them too: they pick a date before
+   * signing in, and the sign-in links carry it back to this page.
    */
   sessionDates: readonly SessionDateChoice[] | null;
+  /**
+   * The date this page's URL carried (`SESSION_DATE_PARAM`), picked on mount
+   * while it is still on the list; `null` when the URL carried none.
+   */
+  carriedDate: string | null;
 }
 
 /**
@@ -237,6 +243,7 @@ export function SignupPanel({
   onLocationConfirmed,
   onCheckoutStart,
   sessionDates,
+  carriedDate,
 }: SignupPanelProps) {
   const router = useRouter();
   const { push: pushAdEvent } = useAdEventPush();
@@ -264,12 +271,14 @@ export function SignupPanel({
   const [submitError, setSubmitError] = useState<SignupError | null>(null);
 
   // The date the parent books, on a product booked a date at a time. It starts
-  // on the soonest date with room, picked once when the panel mounts (the page
-  // has the list before it paints), and from then on only the parent moves it:
-  // a date filling or closing under them never moves the pick to a date they
-  // did not choose (`selectedSessionDate`).
+  // on the date the URL carried — the one picked before signing in — while it
+  // can still be picked, otherwise on the soonest date with room. It is picked
+  // once when the panel mounts (the page has the list before it paints), and
+  // from then on only the parent moves it: a date filling or closing under them
+  // never moves the pick to a date they did not choose (`selectedSessionDate`).
+  // A pick is only ever a pick: the booking waits for the button.
   const [pickedDate, setPickedDate] = useState(() =>
-    sessionDates === null ? null : defaultSessionDate(sessionDates),
+    sessionDates === null ? null : initialSessionDate(sessionDates, carriedDate),
   );
   const chosenDate =
     sessionDates === null ? null : selectedSessionDate(sessionDates, pickedDate);

@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { sessionSeatCounts } from "@/services/groups/groups.contracts";
 import {
+  carriedSessionDate,
   defaultSessionDate,
+  initialSessionDate,
   isDateRefusal,
+  returnPathWithDate,
   selectedSessionDate,
   sessionDateAction,
   sessionDateChoices,
@@ -101,6 +104,47 @@ describe("the date picked for the parent", () => {
 
   it("is none with no dates at all", () => {
     expect(defaultSessionDate([])).toBeNull();
+  });
+});
+
+describe("a date carried through signing in", () => {
+  it("rides on the page's return path, and is read back off its URL", () => {
+    const back = returnPathWithDate("/fi/kauppa/abc-123", "2026-01-19");
+    expect(back).toBe("/fi/kauppa/abc-123?date=2026-01-19");
+    const params = Object.fromEntries(new URL(back, "https://x.invalid").searchParams);
+    expect(carriedSessionDate(params)).toBe("2026-01-19");
+  });
+
+  it("leaves the return path bare with nothing picked", () => {
+    expect(returnPathWithDate("/shop/abc-123", null)).toBe("/shop/abc-123");
+    expect(carriedSessionDate({})).toBeNull();
+  });
+
+  it("is picked on arrival while it is still listed, ahead of the soonest with room", () => {
+    const choices = sessionDateChoices(
+      rows({ date: "2026-01-12", held: 0 }, { date: "2026-01-19", held: 0 }),
+      CAPPED,
+    );
+    expect(initialSessionDate(choices, "2026-01-19")).toBe("2026-01-19");
+  });
+
+  it("is picked on arrival when it is full and its waitlist is open", () => {
+    const choices = sessionDateChoices(
+      rows({ date: "2026-01-12", held: 0 }, { date: "2026-01-19", held: 4 }),
+      CAPPED,
+    );
+    expect(initialSessionDate(choices, "2026-01-19")).toBe("2026-01-19");
+  });
+
+  it("is ignored when it is no longer listed, or cannot be picked, for the soonest with room", () => {
+    const choices = sessionDateChoices(
+      rows({ date: "2026-01-12", held: 4 }, { date: "2026-01-19", held: 0 }),
+      { seatCount: 4, waitlistEnabled: false },
+    );
+    expect(initialSessionDate(choices, "2026-02-02")).toBe("2026-01-19");
+    expect(initialSessionDate(choices, "2026-01-12")).toBe("2026-01-19");
+    expect(initialSessionDate(choices, "not-a-date")).toBe("2026-01-19");
+    expect(initialSessionDate(choices, null)).toBe("2026-01-19");
   });
 });
 

@@ -109,7 +109,13 @@ const OPEN = {
   waitlistEnabled: true,
 } as const;
 
-function panel(sessionDates: readonly SessionDateChoice[]) {
+function panel(
+  sessionDates: readonly SessionDateChoice[],
+  {
+    authState = AUTH,
+    carriedDate = null,
+  }: { authState?: AuthState; carriedDate?: string | null } = {},
+) {
   return (
     <SignupPanel
       product={PRODUCT}
@@ -117,15 +123,34 @@ function panel(sessionDates: readonly SessionDateChoice[]) {
       marketingConsentTypes={[]}
       gamerPhotoConsentTypes={[]}
       state={OPEN}
-      authState={AUTH}
+      authState={authState}
       regionGate={{ kind: "unlocked" }}
       homeLocationName={null}
       onLocationConfirmed={() => {}}
       onCheckoutStart={() => {}}
       sessionDates={sessionDates}
+      carriedDate={carriedDate}
     />
   );
 }
+
+/** The trial's page as a signed-out visitor meets it. */
+const SIGNED_OUT: AuthState = {
+  kind: "unauthenticated",
+  returnPath: "/fi/kauppa/7c9e1f42-3a55-4c8e-b1d6-9f0a2e4c7b83",
+};
+
+/** Where a sign-in or create-account link brings the visitor back to. */
+function returnPathOf(name: "ctaSignIn" | "ctaCreateAccount"): string | null {
+  const href = screen.getByRole("link", { name }).getAttribute("href");
+  if (href === null) throw new Error(`no href on ${name}`);
+  return new URL(href, "https://x.invalid").searchParams.get("redirect");
+}
+
+const checkedDates = () =>
+  within(dates())
+    .getAllByRole("radio")
+    .map((row) => row.getAttribute("aria-checked"));
 
 const cta = (container: HTMLElement) => {
   const buttons = [...container.querySelectorAll("button")];
@@ -284,5 +309,79 @@ describe("a refusal sits beside what it is about", () => {
     const alert = screen.getByRole("alert");
     expect(alert.textContent).toBe("trialRefusal.sessionHasRoom");
     expect(dates().parentElement?.contains(alert)).toBe(true);
+  });
+});
+
+describe("a signed-out visitor", () => {
+  it("sees the dates and their room above the sign-in links", () => {
+    render(
+      panel(
+        [date("2026-01-12", "room"), date("2026-01-19", "waitlist")],
+        { authState: SIGNED_OUT },
+      ),
+    );
+    const rows = within(dates()).getAllByRole("radio");
+    expect(rows).toHaveLength(2);
+    expect(rows[0].textContent).toContain('sessionDates.placesLeft:{"count":3}');
+    expect(rows[1].textContent).toContain("sessionDates.fullWaitlist");
+    // The dates come first, then the way in.
+    const signIn = screen.getByRole("link", { name: "ctaSignIn" });
+    expect(
+      dates().compareDocumentPosition(signIn) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("carries the picked date on both links' return path, and follows a new pick", () => {
+    render(
+      panel([date("2026-01-12", "room"), date("2026-01-19", "room")], {
+        authState: SIGNED_OUT,
+      }),
+    );
+    expect(returnPathOf("ctaSignIn")).toBe(
+      "/fi/kauppa/7c9e1f42-3a55-4c8e-b1d6-9f0a2e4c7b83?date=2026-01-12",
+    );
+
+    fireEvent.click(dateRow("19 Jan"));
+    expect(checkedDates()).toEqual(["false", "true"]);
+    for (const link of ["ctaSignIn", "ctaCreateAccount"] as const) {
+      expect(returnPathOf(link)).toBe(
+        "/fi/kauppa/7c9e1f42-3a55-4c8e-b1d6-9f0a2e4c7b83?date=2026-01-19",
+      );
+    }
+    // Picking books nothing.
+    expect(createMutate).not.toHaveBeenCalled();
+    expect(waitlistMutate).not.toHaveBeenCalled();
+  });
+
+  it("carries no date when none is picked", () => {
+    render(panel([date("2026-01-12", "waitlist")], { authState: SIGNED_OUT }));
+    expect(returnPathOf("ctaSignIn")).toBe(
+      "/fi/kauppa/7c9e1f42-3a55-4c8e-b1d6-9f0a2e4c7b83",
+    );
+  });
+});
+
+describe("a date carried back by signing in", () => {
+  it("is picked on arrival, and booked only when the parent presses the button", () => {
+    const { container } = render(
+      panel([date("2026-01-12", "room"), date("2026-01-19", "room")], {
+        carriedDate: "2026-01-19",
+      }),
+    );
+    expect(checkedDates()).toEqual(["false", "true"]);
+    expect(createMutate).not.toHaveBeenCalled();
+
+    agree(container);
+    fireEvent.click(cta(container));
+    expect(asObject(createMutate.mock.calls[0][0]).sessionDate).toBe("2026-01-19");
+  });
+
+  it("is ignored when it is no longer listed, for the soonest with room", () => {
+    render(
+      panel([date("2026-01-12", "room"), date("2026-01-19", "room")], {
+        carriedDate: "2026-01-05",
+      }),
+    );
+    expect(checkedDates()).toEqual(["true", "false"]);
   });
 });

@@ -273,6 +273,7 @@ function panel({
       onLocationConfirmed={() => {}}
       onCheckoutStart={checkoutStart}
       sessionDates={sessionDates}
+      carriedDate={null}
     />
   );
 }
@@ -600,11 +601,7 @@ describe("the click into the flow is the checkout start", () => {
   it("is reported by the create-an-account link while signed out", () => {
     const { getByRole } = render(
       panel({
-        authState: {
-          kind: "unauthenticated",
-          signInHref: "/login",
-          createAccountHref: "/register",
-        },
+        authState: { kind: "unauthenticated", returnPath: "/shop/product" },
       }),
     );
 
@@ -616,11 +613,7 @@ describe("the click into the flow is the checkout start", () => {
   it("is not reported by signing in or by joining a queue", () => {
     const { getByRole, unmount } = render(
       panel({
-        authState: {
-          kind: "unauthenticated",
-          signInHref: "/login",
-          createAccountHref: "/register",
-        },
+        authState: { kind: "unauthenticated", returnPath: "/shop/product" },
       }),
     );
     fireEvent.click(getByRole("link", { name: "ctaSignIn" }));
