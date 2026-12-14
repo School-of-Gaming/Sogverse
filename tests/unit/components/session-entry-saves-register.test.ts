@@ -29,6 +29,7 @@ const PLACEMENTS: SessionFeedPlacement[] = [
     firstName: "Aino",
     startedAt: new Date("2026-01-01T00:00:00.000Z"),
     endedAt: null,
+    pauses: [],
   },
   // In the group for the session, gone the next morning.
   {
@@ -36,6 +37,7 @@ const PLACEMENTS: SessionFeedPlacement[] = [
     firstName: "Onni",
     startedAt: new Date("2026-01-01T00:00:00.000Z"),
     endedAt: new Date("2026-03-17T07:00:00.000Z"),
+    pauses: [],
   },
   // Placed the day after the session.
   {
@@ -43,6 +45,7 @@ const PLACEMENTS: SessionFeedPlacement[] = [
     firstName: "Linnea",
     startedAt: new Date("2026-03-17T08:00:00.000Z"),
     endedAt: null,
+    pauses: [],
   },
 ];
 

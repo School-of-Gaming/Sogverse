@@ -52,6 +52,15 @@ export interface BoardCardData extends BoardCardIdentity {
    * the card draws the address where a child's card names the parent.
    */
   email: string | null;
+  /**
+   * Paused now, with the first session they can join again (null when none
+   * can be named), and whether the payment to restart has failed. A card for
+   * someone holding no club seat — a waitlist entry, a booked session — is
+   * never paused.
+   */
+  paused: boolean;
+  firstSessionBackAt: string | null;
+  pauseOverdue: boolean;
 }
 
 /** A card as a drop hands it to the adapter: which one, and whose name. */

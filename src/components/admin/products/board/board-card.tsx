@@ -17,6 +17,7 @@ import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Identicon } from "@/components/ui/identicon";
 import { GameUsernameRow } from "@/components/game-account";
+import { PausedMark } from "@/components/member-flair";
 import { ROLE_BADGE_STYLES, ROLE_LABEL_KEYS } from "@/lib/constants/roles";
 import { computeAge } from "@/lib/gamer-age-eligibility";
 import { cn } from "@/lib/cn";
@@ -81,7 +82,35 @@ const CardName = memo(function CardName({
   );
 });
 
-type LinesProps = Omit<BoardCardData, "id" | "personId" | "firstName">;
+/**
+ * A paused seat's mark, on a line of its own under everything else: an adult
+ * and a child can both be paused, so it sits outside the two variants' lines.
+ */
+const CardPause = memo(function CardPause({
+  paused,
+  firstSessionBackAt,
+  overdue,
+}: {
+  paused: boolean;
+  firstSessionBackAt: string | null;
+  overdue: boolean;
+}) {
+  if (!paused) return null;
+  return (
+    <div className="mt-1 flex min-w-0">
+      <PausedMark
+        paused
+        firstSessionBackAt={firstSessionBackAt}
+        overdue={overdue}
+      />
+    </div>
+  );
+});
+
+type LinesProps = Omit<
+  BoardCardData,
+  "id" | "personId" | "firstName" | "paused" | "firstSessionBackAt" | "pauseOverdue"
+>;
 
 const CardLines = memo(function CardLines({
   birthYear,
@@ -222,7 +251,15 @@ export function BoardCard({
   /** A write for this card is saving — greyed out, undraggable and without a menu until it settles. */
   busy: boolean;
 }) {
-  const { id, personId, firstName, ...lines } = card;
+  const {
+    id,
+    personId,
+    firstName,
+    paused,
+    firstSessionBackAt,
+    pauseOverdue,
+    ...lines
+  } = card;
   const t = useTranslations("admin.products.board.menu");
   // No `attributes`: they would make the body a focusable button, and the `⋯`
   // is the card's one tab stop.
@@ -423,6 +460,13 @@ export function BoardCard({
           )}
         </div>
         <CardLines {...lines} />
+        {/* Last on the card, after every line it already draws, so a card
+            that is paused is only longer and nothing above it moves. */}
+        <CardPause
+          paused={paused}
+          firstSessionBackAt={firstSessionBackAt}
+          overdue={pauseOverdue}
+        />
       </div>
     </div>
   );

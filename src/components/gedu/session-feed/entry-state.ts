@@ -26,6 +26,7 @@ import type {
   SessionFeedEntry,
   SessionFeedGamer,
   SessionFeedMembers,
+  SessionFeedPause,
   SessionFeedPlacement,
   SessionPlanDraft,
   SessionPlanEditorState,
@@ -455,6 +456,10 @@ export function countEntriesNeedingAttention(
  * runs on for ever. A session whose end equals its start is that one instant,
  * and a placement counts when it holds it.
  *
+ * A placement whose seat is paused for the whole session is off it — see
+ * {@link isPausedThroughout}, the twin of the database's
+ * `seat_paused_throughout`.
+ *
  * Gedus are not placed by this: a gedu is expected at the session whose start
  * instant their assignment period contains, because they run it.
  *
@@ -462,7 +467,7 @@ export function countEntriesNeedingAttention(
  * holding an occurrence's start/end pair can ask the same question.
  */
 export function isPlacedDuringSession(
-  placement: Pick<SessionFeedPlacement, "startedAt" | "endedAt">,
+  placement: Pick<SessionFeedPlacement, "startedAt" | "endedAt" | "pauses">,
   session: Pick<SessionFeedEntry, "startsAt" | "endsAt">,
 ): boolean {
   const starts = session.startsAt.getTime();
@@ -470,7 +475,34 @@ export function isPlacedDuringSession(
   const placed = placement.startedAt.getTime();
   const left = placement.endedAt?.getTime() ?? null;
   if (left !== null && left <= starts) return false;
-  return ends > starts ? placed < ends : placed <= starts;
+  const overlaps = ends > starts ? placed < ends : placed <= starts;
+  return overlaps && !isPausedThroughout(placement.pauses, session);
+}
+
+/**
+ * Whether one of a seat's pauses covers the whole of a session — the
+ * TypeScript twin of the database's `seat_paused_throughout`, asked only by
+ * {@link isPlacedDuringSession}.
+ *
+ * A pause covers `[startsAt, endsAt)` when it started at or before the start
+ * and its `until` is at or after the end, a `null` until running on for ever. A
+ * session whose end equals its start is that one instant, and the pause has to
+ * hold it: its `until` falls after the instant. A pause starting or ending
+ * mid-session covers nothing of it. `until` is the database's answer, so the
+ * app's clock is never consulted.
+ */
+export function isPausedThroughout(
+  pauses: readonly SessionFeedPause[],
+  session: Pick<SessionFeedEntry, "startsAt" | "endsAt">,
+): boolean {
+  const starts = session.startsAt.getTime();
+  const ends = session.endsAt.getTime();
+  return pauses.some((pause) => {
+    if (pause.startedAt.getTime() > starts) return false;
+    if (pause.until === null) return true;
+    const until = pause.until.getTime();
+    return until >= ends && until > starts;
+  });
 }
 
 /**
@@ -565,6 +597,7 @@ export function resolvePlacements(
     first_name: string;
     started_at: string;
     ended_at: string | null;
+    pauses: readonly { started_at: string; until: string | null }[];
   }[],
 ): SessionFeedPlacement[] {
   return rows.map((row) => ({
@@ -572,6 +605,10 @@ export function resolvePlacements(
     firstName: row.first_name,
     startedAt: new Date(row.started_at),
     endedAt: row.ended_at === null ? null : new Date(row.ended_at),
+    pauses: row.pauses.map((pause) => ({
+      startedAt: new Date(pause.started_at),
+      until: pause.until === null ? null : new Date(pause.until),
+    })),
   }));
 }
 

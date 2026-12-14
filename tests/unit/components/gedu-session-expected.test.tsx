@@ -89,6 +89,7 @@ const CLUB_MEMBERS: SessionFeedMembers = {
     firstName: gamer.firstName,
     startedAt: new Date("2026-01-05T09:00:00.000Z"),
     endedAt: null,
+    pauses: [],
   })),
 };
 
@@ -98,6 +99,7 @@ function placedFor(gamer: typeof TUULI, startsAt: Date) {
     firstName: gamer.firstName,
     startedAt: startsAt,
     endedAt: new Date(startsAt.getTime() + LENGTH),
+    pauses: [],
   };
 }
 

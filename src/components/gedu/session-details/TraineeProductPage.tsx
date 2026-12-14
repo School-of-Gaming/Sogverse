@@ -203,7 +203,8 @@ export function TraineeWorkspace({
   // so each member's open placement stands in for it: a register reaches back
   // to when each member was placed, and nobody who has left is on it. The
   // trainee takes no register and owes nothing, so the history is not theirs
-  // to see.
+  // to see. Nor are the pauses: the document carries none, so a member paused
+  // now is marked on the roster but stays on these stand-in registers.
   const feedMembers = useMemo(
     () =>
       resolveFeedMembers(
@@ -213,6 +214,7 @@ export function TraineeWorkspace({
           first_name: member.first_name,
           started_at: member.placed_at,
           ended_at: null,
+          pauses: [],
         })),
       ),
     [feed.roster],

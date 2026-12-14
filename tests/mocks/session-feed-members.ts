@@ -20,6 +20,7 @@ export function membersPlacedAt(
       firstName: gamer.firstName,
       startedAt: placedAt,
       endedAt: null,
+      pauses: [],
     })),
   };
 }

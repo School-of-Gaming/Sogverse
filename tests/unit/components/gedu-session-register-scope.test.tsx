@@ -98,6 +98,7 @@ function membersOf(
         firstName: gamer.firstName,
         startedAt: placedAt(gamer),
         endedAt: null,
+        pauses: [],
       })),
       ...(withDeparted
         ? [
@@ -106,6 +107,7 @@ function membersOf(
               firstName: DEPARTED.firstName,
               startedAt: FOUNDER_PLACED,
               endedAt: new Date("2026-03-17T07:00:00.000Z"),
+              pauses: [],
             },
           ]
         : []),

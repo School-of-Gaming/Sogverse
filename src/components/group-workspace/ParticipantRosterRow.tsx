@@ -15,7 +15,11 @@ import {
   type Locked,
 } from "@/components/ui/locked-control";
 import { WithheldText } from "@/components/ui/withheld-text";
-import { GamerFlairButton, NewcomerBadge } from "@/components/member-flair";
+import {
+  GamerFlairButton,
+  NewcomerBadge,
+  PausedMark,
+} from "@/components/member-flair";
 import {
   gameFigureHeight,
   GAME_PLATFORMS,
@@ -290,7 +294,8 @@ export function ParticipantRosterRow({
           <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-sm font-medium leading-tight">
             <span className="truncate">{participant.first_name}</span>
             {/* Order on this line: the name, then this person's own detail,
-                then their role badge, and the newcomer badge last. The middle
+                then their role badge, then the newcomer badge, and the paused
+                mark last. The middle
                 slot is the child's age and gender or — on an adult row — the
                 Parent badge, since a parent has no such detail; the voice room
                 follows the same rule with the game username in that slot. An
@@ -306,7 +311,7 @@ export function ParticipantRosterRow({
                 sideways. One order, both surfaces, and no surface has to
                 remember why.
 
-                All four queue in one wrapping line and never displace one
+                All of them queue in one wrapping line and never displace one
                 another. */}
             {!isAdult && detail && (
               <span className="text-[11px] font-normal text-muted-foreground">
@@ -332,6 +337,13 @@ export function ParticipantRosterRow({
                 window, which is most of a roster — the per-member gate lives
                 in the badge rather than in a condition here. */}
             <NewcomerBadge joinedAt={newcomerJoinedAt} now={flairNow} />
+            {/* Last of the run, after the newcomer badge: the voice room's
+                rule that a mark which can arrive late joins at the end holds
+                here too, so a reorder that tidies this line must keep it. */}
+            <PausedMark
+              paused={participant.paused}
+              firstSessionBackAt={participant.first_session_back_at}
+            />
           </div>
           {!isAdult && platform !== null && (
             <GameIdentityCell

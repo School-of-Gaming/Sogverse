@@ -498,14 +498,21 @@ export function chipGameIdentity(
  * One seat or waitlist entry as a card on the board: the person in the place,
  * and the identity the product's topic decides. `cardId` is the seat's id or
  * the entry's — the id a drop and the seat menu are decided from.
+ *
+ * A club seat of the groups panel carries its pause; every other place — a
+ * waitlist entry, a session's booking — has none and is drawn unpaused.
  */
 export function boardCardOf(
-  person: GroupPanelPerson,
+  person: GroupPanelPerson | GroupSeatDetail,
   cardId: string,
   platform: GamePlatform | null,
   renders: RobloxRenderMap | undefined,
 ): BoardCardData {
+  const seat = "pause_overdue" in person ? person : null;
   return {
+    paused: seat?.paused ?? false,
+    firstSessionBackAt: seat?.first_session_back_at ?? null,
+    pauseOverdue: seat?.pause_overdue ?? false,
     id: cardId,
     personId: person.participant_id,
     firstName: person.participant_first_name,

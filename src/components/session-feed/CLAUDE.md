@@ -295,7 +295,10 @@ a session whose end equals its start is that one instant, held or not. One helpe
 workspace's entry-state module says it, the twin of the database's `group_placements_during`,
 and nothing restates it inline: the card, the editor, the completeness derivation, the save
 and the report mail all ask it. The feed document carries every placement period of the
-group for it, ended ones included. Gedus keep their own rule — the assignment period holding
+group for it, ended ones included. A member one of their seat's pauses covers for the whole
+session is off it (the twin of `seat_paused_throughout`), asked by the same helper; each
+pause's end arrives already decided on the database's clock, so the client never consults
+its own. A paused member stays on the roster, marked paused. Gedus keep their own rule — the assignment period holding
 the session's start — because a gedu runs the session.
 
 Two consequences are the point. **Growing a group never reopens a finished session**: a child
