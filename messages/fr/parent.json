@@ -103,6 +103,28 @@
         "bodySelf": "Votre réservation pour {product} est annulée."
       },
       "close": "OK"
+    },
+    "page": {
+      "endsOn": {
+        "title": "La place de {child} prend fin le {date}",
+        "titleSelf": "Votre place prend fin le {date}",
+        "body": "L’inscription à {product} est déjà annulée, vous n’avez rien d’autre à faire."
+      },
+      "over": {
+        "title": "Rien à annuler",
+        "body": "L’inscription de {child} à {product} ne peut plus être annulée.",
+        "bodySelf": "Votre inscription à {product} ne peut plus être annulée."
+      },
+      "unavailable": {
+        "title": "Place introuvable",
+        "body": "Ce lien ne correspond à aucune place sur le compte connecté. Toutes les places de votre famille sont dans Mon SOG."
+      },
+      "switchToParent": {
+        "title": "Passer au compte de {parent} pour continuer",
+        "body": "Les inscriptions s’annulent depuis le compte de {parent}.",
+        "action": "Passer au compte de {parent}"
+      },
+      "toMySog": "Aller sur Mon SOG"
     }
   },
   "billing": {

@@ -103,6 +103,28 @@
         "bodySelf": "waHghach Dughajbe’. ({product})"
       },
       "close": "lu’"
+    },
+    "page": {
+      "endsOn": {
+        "title": "{date} quS Qav {child}",
+        "titleSelf": "{date} quSlIj Qav",
+        "body": "lonta’ ({product}). vay’ Dalo’nIS’be’."
+      },
+      "over": {
+        "title": "vay’ DalonlaH’be’",
+        "body": "quS lonlaH’be’ {child} ({product}).",
+        "bodySelf": "quSlIj DalonlaH’be’ ({product})."
+      },
+      "unavailable": {
+        "title": "quS tu’lu’be’",
+        "body": "Hevvam quS ghajbe’ accountlIj. jIH SOGDaq tuqlIj quS Hoch tu’lu’."
+      },
+      "switchToParent": {
+        "title": "{parent} yIchoH, vaj yItaH",
+        "body": "{parent} account vo’ quS lonlu’.",
+        "action": "{parent} yIchoH"
+      },
+      "toMySog": "jIH SOGDaq yIghoS"
     }
   },
   "billing": {

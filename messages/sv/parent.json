@@ -103,6 +103,28 @@
         "bodySelf": "Du är inte längre bokad på {product}."
       },
       "close": "OK"
+    },
+    "page": {
+      "endsOn": {
+        "title": "Platsen för {child} upphör {date}",
+        "titleSelf": "Din plats upphör {date}",
+        "body": "Platsen i {product} är redan avanmäld, så du behöver inte göra något mer."
+      },
+      "over": {
+        "title": "Det finns inget att avanmäla",
+        "body": "Platsen för {child} i {product} går inte längre att avanmäla.",
+        "bodySelf": "Din plats i {product} går inte längre att avanmäla."
+      },
+      "unavailable": {
+        "title": "Vi hittade inte platsen",
+        "body": "Länken hör inte till någon plats på kontot du är inloggad på. Alla din familjs platser finns i Min SOG."
+      },
+      "switchToParent": {
+        "title": "Byt till {parent} för att fortsätta",
+        "body": "Platser avanmäls från {parent}s konto.",
+        "action": "Byt till {parent}"
+      },
+      "toMySog": "Gå till Min SOG"
     }
   },
   "billing": {

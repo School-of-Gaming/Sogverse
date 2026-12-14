@@ -449,7 +449,15 @@ describe("robots", () => {
   it("disallows every locale-prefixed variant of each gated prefix", () => {
     const disallow = disallowList();
 
-    for (const prefix of ["/admin", "/parent", "/gamer", "/gedu", "/settings"]) {
+    for (const prefix of [
+      "/admin",
+      "/parent",
+      "/gamer",
+      "/gedu",
+      "/settings",
+      "/seat-offer",
+      "/cancel",
+    ]) {
       expect(disallow).toContain(prefix);
       // Klingon included: it is excluded from the sitemap and from hreflang,
       // but `/tlh/admin` is as much a dashboard URL as any other.

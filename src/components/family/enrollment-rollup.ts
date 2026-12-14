@@ -245,7 +245,8 @@ export interface FamilyEnrollmentSummary {
  *   by email.
  * - `monthly` — a subscription that renews: the parent finishes on Stripe.
  * - `alreadyCancelled` — a subscription already set to stop: there is nothing
- *   left to cancel, so the menu says so and opens nothing.
+ *   left to cancel, so the menu says so and opens nothing. It carries the
+ *   instant the place runs out, which the emailed cancel link's page names.
  * - `trialBooking` — a trial booked for a session still to come: cancelling
  *   gives the booking up, and nothing is asked on the way out, because a
  *   session not yet had leaves nothing to say about it.
@@ -254,7 +255,7 @@ export type EnrollmentCancelCase =
   | { kind: "free" }
   | { kind: "oneOff" }
   | { kind: "monthly" }
-  | { kind: "alreadyCancelled" }
+  | { kind: "alreadyCancelled"; accessUntil: Date }
   | { kind: "trialBooking" };
 
 /**
@@ -275,7 +276,7 @@ export function enrollmentCancelCase(
     case "subscription":
       return accessUntil === null
         ? { kind: "monthly" }
-        : { kind: "alreadyCancelled" };
+        : { kind: "alreadyCancelled", accessUntil };
   }
 }
 
@@ -294,6 +295,29 @@ export function trialCancelCase(
   return session !== undefined && session.startsAt.getTime() > now.getTime()
     ? { kind: "trialBooking" }
     : null;
+}
+
+/**
+ * What cancelling one enrollment row offers its adult, or `null` where there
+ * is nothing to cancel: an ended seat, a gamer's read (which carries no
+ * payment, because it is not the seat's adult), and a trial whose session has
+ * started. A dated seat is free, so its case turns on its session rather than
+ * on money.
+ *
+ * Exported because two surfaces ask it of the same row and must agree: the
+ * card's cancel menu, and the page the emailed cancel link opens.
+ */
+export function cancelCaseForRow(
+  row: Pick<
+    MyEnrollmentRow,
+    "endedAt" | "seatPayment" | "sessionDate" | "plan" | "subscriptionEndsAt"
+  >,
+  now: Date,
+): EnrollmentCancelCase | null {
+  if (row.endedAt !== null || row.seatPayment === null) return null;
+  return row.sessionDate !== null
+    ? trialCancelCase(row.sessionDate, row.plan, now)
+    : enrollmentCancelCase(row.seatPayment, row.subscriptionEndsAt);
 }
 
 /** A dated seat's session: the plan's row for the seat's date. */
@@ -1032,15 +1056,7 @@ function sessionSummary(
     // session still to come is one this surface is entitled to state. See
     // `cancellationFor`.
     cancellation: cancellationFor(subEnd, running),
-    // An ended seat has nothing left to cancel, and a gamer's read carries no
-    // payment at all — it is not the seat's adult. A dated seat is free, so its
-    // case turns on its session rather than on money.
-    cancelCase:
-      ended || row.seatPayment === null
-        ? null
-        : row.sessionDate !== null
-          ? trialCancelCase(row.sessionDate, row.plan, now)
-          : enrollmentCancelCase(row.seatPayment, subEnd),
+    cancelCase: cancelCaseForRow(row, now),
     scheduleLines:
       row.sessionDate === null
         ? scheduleLinesFor(

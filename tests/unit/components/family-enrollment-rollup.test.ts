@@ -1527,7 +1527,10 @@ describe("toFamilyEnrollments — the cancel case a seat carries", () => {
       ],
     });
     expect(summary.cancellation).not.toBeNull();
-    expect(summary.cancelCase).toEqual({ kind: "alreadyCancelled" });
+    expect(summary.cancelCase).toEqual({
+      kind: "alreadyCancelled",
+      accessUntil: ACCESS_UNTIL,
+    });
   });
 
   it("names none on a gamer's read, an ended seat, or a place in line", () => {

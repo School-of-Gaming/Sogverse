@@ -103,6 +103,28 @@
         "bodySelf": "You’re no longer booked in for {product}."
       },
       "close": "OK"
+    },
+    "page": {
+      "endsOn": {
+        "title": "{child}’s place ends on {date}",
+        "titleSelf": "Your place ends on {date}",
+        "body": "The place in {product} is already cancelled, so there’s nothing more to do."
+      },
+      "over": {
+        "title": "There’s nothing to cancel",
+        "body": "{child}’s place in {product} can’t be cancelled any more.",
+        "bodySelf": "Your place in {product} can’t be cancelled any more."
+      },
+      "unavailable": {
+        "title": "We couldn’t find this place",
+        "body": "This link doesn’t match a place on the account you’re signed in to. All your family’s places are in My SOG."
+      },
+      "switchToParent": {
+        "title": "Switch to {parent} to continue",
+        "body": "Places are cancelled from {parent}’s account.",
+        "action": "Switch to {parent}"
+      },
+      "toMySog": "Go to My SOG"
     }
   },
   "billing": {

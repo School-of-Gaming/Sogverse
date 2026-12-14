@@ -103,6 +103,28 @@
         "bodySelf": "Et ole enää mukana kokeilukerralla ({product})."
       },
       "close": "OK"
+    },
+    "page": {
+      "endsOn": {
+        "title": "{child}: paikka päättyy {date}",
+        "titleSelf": "Paikkasi päättyy {date}",
+        "body": "Paikka on jo peruttu ({product}), joten sinun ei tarvitse tehdä muuta."
+      },
+      "over": {
+        "title": "Peruttavaa ei ole",
+        "body": "{child}: paikkaa ei voi enää perua ({product}).",
+        "bodySelf": "Paikkaasi ei voi enää perua ({product})."
+      },
+      "unavailable": {
+        "title": "Paikkaa ei löytynyt",
+        "body": "Linkki ei vastaa yhtään paikkaa tilillä, jolle olet kirjautunut. Kaikki perheenne paikat löytyvät Oma SOG -sivulta."
+      },
+      "switchToParent": {
+        "title": "Jatka käyttäjänä {parent}",
+        "body": "Paikan voi perua käyttäjän {parent} tililtä.",
+        "action": "Vaihda käyttäjään {parent}"
+      },
+      "toMySog": "Siirry Oma SOG -sivulle"
     }
   },
   "billing": {

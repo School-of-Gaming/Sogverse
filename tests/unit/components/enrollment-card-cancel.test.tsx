@@ -408,7 +408,9 @@ describe("the form the dialog opens in", () => {
   });
 
   it("offers a disabled row and no dialog where the place is already cancelled", () => {
-    renderChildCard({ cancelCase: { kind: "alreadyCancelled" } });
+    renderChildCard({
+      cancelCase: { kind: "alreadyCancelled", accessUntil: new Date("2026-03-01T00:00:00.000Z") },
+    });
     act(() => {
       trigger()!.click();
     });

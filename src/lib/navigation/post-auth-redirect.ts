@@ -37,6 +37,11 @@ const SAFE_REDIRECT_PREFIXES: readonly string[] = [
 // it is not a destination.
 const LANDING_PAGE_TEMPLATE = ROUTES.landingPage("").pathname;
 
+// The page an emailed cancel link opens. It needs the parent signed in, so the
+// login bounce carries its path here and the parent comes back to the place
+// they set out to cancel. Matched by its exact template, like the landing page.
+const CANCEL_ENROLLMENT_TEMPLATE = ROUTES.cancelEnrollment("").pathname;
+
 /**
  * Returns `redirect` if it points to a known safe destination, else `null`.
  *
@@ -69,6 +74,7 @@ export function resolveSafeRedirect(redirect: string | null): string | null {
   // one-time token rides on the query this path keeps.
   if (internal === ROUTES.linkDiscord || internal === ROUTES.linkSlack) return path;
   if (template === LANDING_PAGE_TEMPLATE) return path;
+  if (template === CANCEL_ENROLLMENT_TEMPLATE) return path;
   return SAFE_REDIRECT_PREFIXES.some((p) => internal.startsWith(p))
     ? path
     : null;
