@@ -347,6 +347,7 @@ function groupFeed(productType: ProductType): GeduGroupFeed {
       first_name: member.first_name,
       started_at: member.placed_at,
       ended_at: null,
+      pauses: [],
     })),
     sessions: [],
     // The staffing derivation's two inputs. Empty: nothing in this suite is

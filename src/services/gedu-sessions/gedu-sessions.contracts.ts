@@ -175,12 +175,25 @@ export const geduFeedRosterEntry = z.object({
  * period overlaps the session, whether or not they are in the group now — by
  * the overlap rule the session feed's register helper states, the twin of the
  * database's register.
+ *
+ * `pauses` is every pause of the placement's seat, ended ones and ones
+ * scheduled ahead included, ordered by `started_at`: a member a pause covers
+ * for the whole of a session is not on its register. `resumes_at` is the
+ * planned resume, null when none was given; `ended_at` is null while the pause
+ * has not ended.
  */
+export const groupPlacementPause = z.object({
+  started_at: z.string(),
+  resumes_at: z.string().nullable(),
+  ended_at: z.string().nullable(),
+});
+
 export const groupPlacementEntry = z.object({
   participant_id: z.string(),
   first_name: z.string(),
   started_at: z.string(),
   ended_at: z.string().nullable(),
+  pauses: z.array(groupPlacementPause),
 });
 
 export type GroupPlacementEntry = z.infer<typeof groupPlacementEntry>;

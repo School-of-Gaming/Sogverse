@@ -653,6 +653,30 @@ export const endSeatRpcResult = z.discriminatedUnion("kind", [
 ]);
 
 /**
+ * `sync_seat_pause` RPC result — what the Stripe webhook's report of a
+ * subscription's pause did to its seat's pause: `started` (written or turned
+ * from scheduled into under way), `resume_changed` (a pause under way took a
+ * new planned resume), `scheduled`, `rescheduled` (a pause still to start took
+ * new dates), `resumed` (a pause under way ended), `resumed_and_scheduled` (a
+ * pause under way ended and another was scheduled), `unscheduled` (a pause
+ * still to start was deleted), or `noop` (nothing to change, or the seat has
+ * ended or gone).
+ */
+export const syncSeatPauseRpcResult = z.object({
+  kind: z.enum([
+    "started",
+    "resume_changed",
+    "scheduled",
+    "rescheduled",
+    "resumed",
+    "resumed_and_scheduled",
+    "unscheduled",
+    "noop",
+  ]),
+  seat_id: z.string(),
+});
+
+/**
  * SQLSTATE `P0036` — `admin_move_seat` or `admin_switch_club` refusing a seat
  * on a trial, which is the one session it was booked for: it moves only to
  * another date of its trial, never to another product.

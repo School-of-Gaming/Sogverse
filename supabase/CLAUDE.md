@@ -595,6 +595,18 @@ whether it means now, a session, or the history.**
   seat's end has that end brought forward — the one way an end moves. A seat's end ends its
   placement at the same instant. A held seat with no placement holding a place is in the
   unassigned inbox.
+- A **pause** is a period of one seat during which its participant is paused: a parent
+  paused the club subscription in Stripe's customer portal. Only the Stripe webhook
+  writes it, through `sync_seat_pause()`, from what Stripe says of the subscription
+  now; a seat's end ends it. The seat stays held and still counts toward capacity —
+  pauses are no part of the seat predicates or the count. Two questions read it: paused
+  now, `is_seat_paused()` — started and not ended, which the room asks; and paused at a
+  session, `seat_paused_throughout()` — one pause covering the whole session, which the
+  register asks. While a pause has not ended its planned resume (`resumes_at`) bounds it
+  only while still ahead: one that passed means the resumption payment failed, and every
+  session from then on is paused until the pause ends. A pause scheduled ahead is a row
+  whose start is still to come, and one removed before it starts is deleted, having no
+  history.
 - A **waitlist entry** is a place in line and holds no seat. A demote ends the seat and
   files an entry; a promotion or an accepted offer deletes the entry and starts a seat. On
   a product selling seats by session an entry waits for one date (`session_date`), which
@@ -648,15 +660,15 @@ gamer out of their group, their card and their gedu's reach until the day began;
 start at booking, so for a club the two readings are one set. A gamer is on a session's
 register when a placement of theirs in the group **overlaps** the session —
 `group_placements_during()` asked with `group_session_starts_at()` and
-`group_session_ends_at()` — because a gamer who arrives late or leaves early still
-attended. That is deliberately not the gedu rule below, the period holding the session's
+`group_session_ends_at()`, less a seat a pause covers for the whole of it — because a
+gamer who arrives late or leaves early still attended. That is deliberately not the gedu rule below, the period holding the session's
 start, because a gedu runs the session and must be there when it starts. Neither is
 restated inline, in SQL or in TypeScript, where one helper twins the overlap. The feedback
 left on a session asks the register's rule of the session's voice window, five minutes
 either side, so a child keeps the feedback of a session they were on after their seat has
 ended. A session's voice room and its chat ask `session_room_placements()` of that window:
-the register less any placement someone ended before now, so an admin removing a gamer
-cuts them off at once, while a dated seat whose day ended inside the window — a session
+the register less any placement someone ended before now and any seat paused now, so an
+admin removing a gamer, or a pause starting, cuts them off at once, while a dated seat whose day ended inside the window — a session
 running past midnight — keeps the room to the window's close, and a booked one is in from
 the lead-in.
 
@@ -668,7 +680,10 @@ fails on one that is missing, on an entry whose read is gone, and on a now or at
 read that does not carry its class's mark: a call to its helper, or in TypeScript the
 computed field selected or filtered on — `is_held_placement()` for a placement now,
 `is_live` or `is_held` for a seat now,
-`was_seated_at_a_session` for at a session.
+`was_seated_at_a_session` for at a session. Each reader of pauses is classified the same
+way in `tests/helpers/pause-reader-registry.ts`, its marks `is_seat_paused()` for now and
+`seat_paused_throughout()` or the register for at a session; a TypeScript read cannot
+mark itself now, since it would decide on its own clock.
 
 **Who deletes what.** A seat is deleted by erasure, `erase_enrollments()`, which takes
 the enrollment and everything under it, and otherwise only a dated seat whose session has
@@ -679,7 +694,8 @@ seat to another date (`admin_move_dated_seat`) or a demotion into a date's line 
 the same way but leaves its booking uncancelled, since the seat on the new date or the
 place in line carries it. A trigger refuses
 every other deletion, the cascade from a product or a profile included. A placement goes with its seat or its group, which
-leaves a deleted group's live members unassigned. A waitlist entry is deleted when it
+leaves a deleted group's live members unassigned. A pause goes with its seat, and is
+otherwise deleted only before it starts. A waitlist entry is deleted when it
 leaves the line — left, declined, promoted, accepted, removed, moved to another date's
 line, the waitlist turned off, or,
 dead, given way to its participant's next join or seat — and its history goes with it. A payment that named a seat keeps its product.

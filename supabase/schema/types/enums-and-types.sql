@@ -364,6 +364,23 @@ COMMENT ON TYPE public.notification_kind IS 'What a notification a person can op
 
 
 --
+-- Name: pause_end_cause; Type: TYPE; Schema: public; Owner: -
+--
+
+CREATE TYPE public.pause_end_cause AS ENUM (
+    'resumed',
+    'seat_ended'
+);
+
+
+--
+-- Name: TYPE pause_end_cause; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TYPE public.pause_end_cause IS 'Why a seat''s pause ended. resumed: Stripe reported the subscription no longer paused, and sync_seat_pause ended the pause at that instant. seat_ended: its seat ended, at the same instant (end_seat).';
+
+
+--
 -- Name: payment_purpose; Type: TYPE; Schema: public; Owner: -
 --
 

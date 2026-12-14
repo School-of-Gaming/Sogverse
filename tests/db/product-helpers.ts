@@ -497,6 +497,8 @@ import { callServiceRoleRpcRaw, dbNow, dbTime } from "./helpers";
  *                  seeded gamer's seat in af1)
  *   c01-c02        seat-writers.test.ts (c01 a free club with its one group
  *                  c02)
+ *   d01-d02        seat-pauses.test.ts (d01 a free club with its one group
+ *                  d02)
  *
  * One file reserves no PRODUCT id and is listed anyway, so nobody goes looking
  * for its range: **create-product.test.ts**. It is the only file that calls

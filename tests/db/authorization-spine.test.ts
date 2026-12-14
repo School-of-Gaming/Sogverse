@@ -1224,6 +1224,10 @@ const PRIVILEGE_COLUMN_DENYLIST: readonly (readonly [string, string])[] = [
   ["seats", "participant_id"],
   ["seat_placements", "group_id"],
   ["seat_placements", "ended_at"],
+  // A writable pause is a child cut off from, or let back into, sessions.
+  ["seat_pauses", "started_at"],
+  ["seat_pauses", "resumes_at"],
+  ["seat_pauses", "ended_at"],
   ["waitlist_entries", "waitlisted_at"],
   ["waitlist_entries", "customer_id"],
   // The Checkout Session that paid for the seat: writable, it would let one

@@ -103,6 +103,8 @@ export const DB_SEAT_READERS: Record<string, SeatRead> = {
   "policy:family_subscriptions.customer_select_own_family_subscriptions": { kind: "history", why: "a parent reads every subscription they pay or paid: billing keeps an ended one's Stripe customer, and each read on top says which it means" },
   "policy:seat_placements.customer_select_own_seat_placements": { kind: "history", why: "a parent reads every placement of a seat they pay for, ended ones included: a card and its page show where the gamer was, and each read on top says which periods it means" },
   "policy:seat_placements.gamer_select_own_seat_placements": { kind: "history", why: "a gamer reads every placement of their own seats, ended ones included, for the same reason as their parent" },
+  "policy:seat_pauses.customer_select_own_seat_pauses": { kind: "history", why: "a parent reads every pause of a seat they pay for, ended ones included, as they read its placements" },
+  "policy:seat_pauses.gamer_select_own_seat_pauses": { kind: "history", why: "a gamer reads every pause of their own seats, ended ones included, for the same reason as their parent" },
   "policy:seats.customer_select_own_seats": { kind: "history", why: "a parent reads every seat they pay for, ended ones included: their history is theirs, and each read on top says which periods it means" },
   "policy:seats.gamer_select_own_seats": { kind: "history", why: "a gamer reads every seat of their own, ended ones included: their history is theirs, and each read on top says which periods it means" },
 
@@ -124,6 +126,8 @@ export const DB_SEAT_READERS: Record<string, SeatRead> = {
   "function:join_waitlist": { kind: "writer", why: "files a waitlist entry, refusing a participant who holds a seat on the product" },
   "function:start_seat": { kind: "writer", why: "the one way a seat starts, in the participant's enrollment, with its placement when a group is chosen" },
   "function:validate_placement_periods": { kind: "writer", why: "the trigger keeping a placement inside its seat's period: it reads the seat's bounds, whatever they are" },
+  "function:validate_pause_periods": { kind: "writer", why: "the trigger keeping a pause inside its seat's period: it reads the seat's bounds, whatever they are" },
+  "function:sync_seat_pause": { kind: "writer", why: "writes the pause of the seat it was handed, under the product lock; a seat that has ended answers noop (is_held_seat)" },
   "function:validate_seat_periods": { kind: "writer", why: "the trigger refusing overlapping seats of one enrollment: it reads every period, ended ones included, because overlap with history is the defect" },
   "policy:enrollments.admin_full_access_enrollments": { kind: "writer", why: "admits an admin to every row: which periods a read means is the reader's own filter, each classified here" },
   "policy:family_subscriptions.admin_full_access_family_subscriptions": { kind: "writer", why: "admits an admin to every row: which periods a read means is the reader's own filter, each classified here" },
