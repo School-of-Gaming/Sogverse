@@ -47,8 +47,6 @@
   "empty": {
     "noProducts": "DaH pagh tu’lu’ — chu’ chenmoH.",
     "noMatches": "pagh Sam. tetlh yISay’moH.",
-    "closeMatches": "Sum Dochmey",
-    "without": "{filter} Hutlh",
     "missing": "{what} {details} tu’lu’be’ ’ach",
     "missingPlain": "{what} tu’lu’be’ ’ach",
     "gameKind": "{games} {kind}",

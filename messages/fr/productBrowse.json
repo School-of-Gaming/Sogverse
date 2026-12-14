@@ -47,8 +47,6 @@
   "empty": {
     "noProducts": "Rien ici pour l’instant — de nouvelles offres arrivent.",
     "noMatches": "Aucun résultat. Essayez d’effacer vos filtres.",
-    "closeMatches": "Résultats proches",
-    "without": "Sans {filter}",
     "missing": "Aucun {what} {details} pour l’instant",
     "missingPlain": "Aucun {what} pour l’instant",
     "gameKind": "{kind} {games}",

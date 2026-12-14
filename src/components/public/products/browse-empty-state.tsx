@@ -1,17 +1,12 @@
 "use client";
 
-import { useMemo } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { Heading } from "@sog/ui";
 import { Button } from "@/components/ui/button";
 import { useLanguageNames } from "@/hooks/use-language-names";
 import { formattingLocale } from "@/lib/constants/locales";
 import { formatWeekday } from "@/lib/products/format-product-schedule";
-import type { ProductBrowseRow } from "@/types";
 import { useBrowseFilterRows, type BrowseFilterRow } from "./browse-filter-rows";
-import { BrowseProductRow, type BrowseRowContext } from "./browse-rows";
 import type { BrowseFilterState, BrowseSurface } from "./browse-surface";
-import { closeMatches } from "./browse-when";
 import { SHOP_CATEGORIES, type ShopCategory } from "./shop-categories";
 import { useOfferedBrowseFilters } from "./use-browse-filters";
 
@@ -22,8 +17,8 @@ import { useOfferedBrowseFilters } from "./use-browse-filters";
  * Two different things, told apart by whether the page's scope holds any
  * products before filtering. **Nothing in the catalogue at all**: a plain line
  * saying so, since there is nothing to clear. **Nothing matching the
- * filters**: a line naming what is missing in the reader's own terms, Clear,
- * and a couple of products that match every filter but one.
+ * filters**: a line naming what is missing in the reader's own terms, and
+ * Clear.
  *
  * No box around it: there is nothing for a box to contain, and the vertical
  * room keeps the page from collapsing to a strip under the filters.
@@ -31,23 +26,16 @@ import { useOfferedBrowseFilters } from "./use-browse-filters";
 export function BrowseEmptyState({
   surface,
   hasProducts,
-  scope,
-  context,
 }: {
   surface: BrowseSurface;
   /** Whether the page's scope holds any product before any filtering. */
   hasProducts: boolean;
-  /** Every product in scope, in order of when, for the close matches. */
-  scope: readonly ProductBrowseRow[];
-  context: BrowseRowContext;
 }) {
   const t = useTranslations("productBrowse.empty");
   const tFilters = useTranslations("productBrowse.filters");
   const { filters, clear } = useOfferedBrowseFilters(surface);
   const rows = useBrowseFilterRows(surface);
-  const languageName = useLanguageNames();
   const missing = useMissingSentence(surface, filters, rows);
-  const matches = useMemo(() => closeMatches(scope, filters), [scope, filters]);
 
   if (!hasProducts) {
     return (
@@ -57,50 +45,12 @@ export function BrowseEmptyState({
     );
   }
 
-  // Each lit filter in the reader's words. A language chip shows its code, so
-  // its name stands in for it here, where there is room for a word.
-  const wordsOf = (row: BrowseFilterRow) =>
-    row.chips
-      .filter((chip) => chip.active)
-      .map((chip) => (row.id === "languages" ? languageName(chip.key) : chip.text));
-  const rowLabel = (key: string) => {
-    // A close match only ever drops a lit filter, and a lit filter is one the
-    // page offers, so its row is always there.
-    const row = rows.find((r) => r.id === key);
-    if (row === undefined) throw new Error(`No filter row for ${key}`);
-    return `${row.label} ${wordsOf(row).join(", ")}`;
-  };
-
   return (
-    <div className="py-12">
-      <div className="text-center">
-        <p className="text-base font-medium text-foreground">{missing}</p>
-        <Button type="button" variant="outline" className="mt-4" onClick={clear}>
-          {tFilters("clearAll")}
-        </Button>
-      </div>
-
-      {matches.length > 0 && (
-        <section className="mt-10 space-y-4">
-          <Heading level={2} step="card-title">
-            {t("closeMatches")}
-          </Heading>
-          {matches.map((match) => (
-            <div key={match.without} className="space-y-2">
-              <p className="text-xs text-muted-foreground">
-                {t("without", { filter: rowLabel(match.without) })}
-              </p>
-              <ul className="grid gap-3 lg:grid-cols-2">
-                {match.products.map((product) => (
-                  <li key={product.id}>
-                    <BrowseProductRow product={product} context={context} />
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
-        </section>
-      )}
+    <div className="py-12 text-center">
+      <p className="text-base font-medium text-foreground">{missing}</p>
+      <Button type="button" variant="outline" className="mt-4" onClick={clear}>
+        {tFilters("clearAll")}
+      </Button>
     </div>
   );
 }

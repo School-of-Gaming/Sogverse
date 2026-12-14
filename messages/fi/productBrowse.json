@@ -47,8 +47,6 @@
   "empty": {
     "noProducts": "Täällä ei ole vielä mitään – uusia on tulossa.",
     "noMatches": "Ei osumia. Kokeile tyhjentää suodattimet.",
-    "closeMatches": "Lähes osuvat",
-    "without": "Ilman suodatinta {filter}",
     "missing": "Ei vielä {what} {details}",
     "missingPlain": "Ei vielä {what}",
     "gameKind": "{kind} pelissä {games}",

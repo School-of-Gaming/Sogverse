@@ -30,8 +30,7 @@ import { useBrowseCardViewProps } from "./product-browse-card";
 import { ProductFacts } from "./product-facts";
 import { ScheduleLine } from "./schedule-line";
 
-// The browse surfaces' list rows: the dated rows events are listed in, and
-// the short list of close matches under an empty search. A row is a card turned on its side. It resolves its product
+// The browse surfaces' list rows: the dated rows events are listed in. A row is a card turned on its side. It resolves its product
 // through the card's own adapter and decides whether it opens through the
 // card's own shell, so a row and a card for one product never disagree about
 // what it costs, who it is for, or whether it can be opened.
@@ -130,57 +129,6 @@ function RowPicture({
       sizes={sizes}
       zoomOnHover={zoomOnHover}
     />
-  );
-}
-
-/**
- * A product as one row: its picture small on the left, then when it runs, its
- * name and its facts. The when line leads with the card's own calendar glyph.
- */
-export function BrowseProductRow({
-  product,
-  context,
-}: {
-  product: ProductBrowseRow;
-  context: BrowseRowContext;
-}) {
-  const view = useBrowseCardViewProps(
-    product,
-    context.countsByProduct.get(product.id) ?? null,
-    context.detailHrefFor(product.id),
-    context.municipalityScoped,
-  );
-  const shell = useBrowseCardShell(view.state, view.detailHref);
-  return (
-    <div className={rowClassName(shell)}>
-      <RowPicture src={view.imageSrc} zoomOnHover={shell.openHref !== undefined} />
-      <RowBody
-        shell={shell}
-        footerLeft={view.footerLeft}
-        name={view.name}
-        lead={
-          <p className="flex items-start gap-1.5 text-sm font-semibold text-foreground">
-            <CalendarClock
-              className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground"
-              aria-hidden
-            />
-            <span className="min-w-0">
-              <ScheduleLine line={view.whenLead} />
-            </span>
-          </p>
-        }
-        facts={
-          <ProductFacts
-            topicLabel={null}
-            spokenLanguageCode={view.spokenLanguageCode}
-            whoLabel={view.audienceLabel ?? view.ageLine}
-            locationLine={view.locationLine}
-            tag={view.tag}
-          />
-        }
-      />
-      <StretchedCardLink shell={shell} name={view.name} />
-    </div>
   );
 }
 

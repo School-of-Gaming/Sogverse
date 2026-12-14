@@ -47,8 +47,6 @@
   "empty": {
     "noProducts": "Inget här ännu – nya är på väg.",
     "noMatches": "Inga träffar. Prova att rensa filtren.",
-    "closeMatches": "Nära träffar",
-    "without": "Utan {filter}",
     "missing": "Inga {what} {details} än",
     "missingPlain": "Inga {what} än",
     "gameKind": "{kind} i {games}",

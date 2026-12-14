@@ -1,11 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
-  closeMatches,
   datedWhenKey,
   orderByWhen,
   weeklyWhenKey,
 } from "@/components/public/products/browse-when";
-import { EMPTY_FILTERS } from "@/components/public/products/filter-products";
 import {
   formatProductSchedule,
   mapScheduleSlots,
@@ -107,60 +105,5 @@ describe("camps and events, soonest first", () => {
     // 12:00 in London is 14:00 in Helsinki, so it follows a Helsinki 13:00.
     const events = [event("london-12", "12:00", "Europe/London"), event("helsinki-13", "13:00")];
     expect(ids(orderByWhen(events, datedWhenKey))).toEqual(["helsinki-13", "london-12"]);
-  });
-});
-
-describe("closeMatches", () => {
-  const products = [
-    browseRow("en-7", { spoken_language_code: "en", min_age: 7, max_age: 9 }),
-    browseRow("fi-10", { spoken_language_code: "fi", min_age: 10, max_age: 12 }),
-    browseRow("fr-10", { spoken_language_code: "fr", min_age: 10, max_age: 12 }),
-  ];
-
-  it("offers nothing with only one filter lit", () => {
-    expect(closeMatches(products, { ...EMPTY_FILTERS, languages: ["sv"] })).toEqual([]);
-  });
-
-  it("drops one filter at a time, the language before the age", () => {
-    const matches = closeMatches(products, {
-      ...EMPTY_FILTERS,
-      languages: ["en"],
-      age: { min: 10, max: 12 },
-    });
-    expect(matches.map((m) => ({ without: m.without, ids: ids(m.products) }))).toEqual([
-      { without: "languages", ids: ["fi-10", "fr-10"] },
-      { without: "age", ids: ["en-7"] },
-    ]);
-  });
-
-  it("offers a product found by two relaxations only under the first", () => {
-    // Only a product matching every filter is found whichever one is dropped:
-    // "fi-10" is Finnish and 10–12, so dropping the language finds it and so
-    // does dropping the age. It is listed under the language, tried first.
-    const matches = closeMatches(
-      [
-        browseRow("fi-10", { spoken_language_code: "fi", min_age: 10, max_age: 12 }),
-        browseRow("en-10", { spoken_language_code: "en", min_age: 10, max_age: 12 }),
-        browseRow("fi-7", { spoken_language_code: "fi", min_age: 7, max_age: 9 }),
-      ],
-      { ...EMPTY_FILTERS, languages: ["fi"], age: { min: 10, max: 12 } },
-    );
-    expect(matches.map((m) => ({ without: m.without, ids: ids(m.products) }))).toEqual([
-      { without: "languages", ids: ["fi-10", "en-10"] },
-      { without: "age", ids: ["fi-7"] },
-    ]);
-  });
-
-  it("caps each group at perFilter, keeping the first ones handed in", () => {
-    // Dropping the language finds both 10–12 products; only the first is kept.
-    const matches = closeMatches(
-      products,
-      { ...EMPTY_FILTERS, languages: ["en"], age: { min: 10, max: 12 } },
-      { perFilter: 1 },
-    );
-    expect(matches.map((m) => ({ without: m.without, ids: ids(m.products) }))).toEqual([
-      { without: "languages", ids: ["fi-10"] },
-      { without: "age", ids: ["en-7"] },
-    ]);
   });
 });

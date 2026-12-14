@@ -1,11 +1,6 @@
 import type { ProductScheduleSummary } from "@/lib/products/format-product-schedule";
 import { dateTimeInstant } from "@/lib/schedule-occurrence";
 import type { ProductBrowseRow } from "@/types";
-import {
-  EMPTY_FILTERS,
-  filterProducts,
-  type BrowseFilters,
-} from "./filter-products";
 
 // The browse surfaces order and group products by when they run, because a
 // name does not tell products apart: the same club runs in several languages,
@@ -15,7 +10,7 @@ import {
 // Everything here is pure. The time maths is not: what runs on which weekday
 // at what clock face in the viewer's zone is the shared schedule formatter's
 // answer (`format-product-schedule.ts`), handed in as its summary, so this
-// module only compares and groups what that formatter already derived.
+// module only compares what that formatter already derived.
 
 type WhenSubject = Pick<
   ProductBrowseRow,
@@ -81,65 +76,4 @@ export function orderByWhen<T>(items: readonly T[], keyOf: (item: T) => number):
     .map((item) => ({ item, key: keyOf(item) }))
     .sort((a, b) => a.key - b.key)
     .map(({ item }) => item);
-}
-
-/** A filter the close matches may drop, in the order they try dropping them. */
-export type RelaxableFilter = keyof BrowseFilters;
-
-/**
- * The order filters are dropped in when looking for something close: the
- * ones a family can most easily bend first (a day, the format), the ones they
- * cannot last (the language a child speaks, the child's age).
- */
-const RELAX_ORDER: readonly RelaxableFilter[] = [
-  "days",
-  "format",
-  "price",
-  "tags",
-  "audiences",
-  "topics",
-  "languages",
-  "age",
-];
-
-function isLit(filters: BrowseFilters, key: RelaxableFilter): boolean {
-  const value = filters[key];
-  return Array.isArray(value) ? value.length > 0 : value !== null;
-}
-
-export interface CloseMatch {
-  /** The one filter dropped to find these. */
-  without: RelaxableFilter;
-  products: ProductBrowseRow[];
-}
-
-/**
- * Products that match every lit filter but one, for an empty grid.
- *
- * Only where two or more filters are lit: with one lit, "all but one" is the
- * whole catalogue, which is not close to anything. Each product is offered
- * once, under the first filter whose dropping finds it, and the products keep
- * the order they were handed in, so a caller passing them in order of time
- * gets the soonest of them.
- */
-export function closeMatches(
-  products: readonly ProductBrowseRow[],
-  filters: BrowseFilters,
-  { perFilter = 2, maxGroups = 2 }: { perFilter?: number; maxGroups?: number } = {},
-): CloseMatch[] {
-  const lit = RELAX_ORDER.filter((key) => isLit(filters, key));
-  if (lit.length < 2) return [];
-  const shown = new Set<string>();
-  const matches: CloseMatch[] = [];
-  for (const key of lit) {
-    if (matches.length >= maxGroups) break;
-    const relaxed: BrowseFilters = { ...filters, [key]: EMPTY_FILTERS[key] };
-    const found = filterProducts(products, relaxed)
-      .filter((product) => !shown.has(product.id))
-      .slice(0, perFilter);
-    if (found.length === 0) continue;
-    for (const product of found) shown.add(product.id);
-    matches.push({ without: key, products: found });
-  }
-  return matches;
 }

@@ -47,8 +47,6 @@
   "empty": {
     "noProducts": "Nothing here yet — new ones are on the way.",
     "noMatches": "No matches. Try clearing your filters.",
-    "closeMatches": "Close matches",
-    "without": "Without {filter}",
     "missing": "No {what} {details} yet",
     "missingPlain": "No {what} yet",
     "gameKind": "{games} {kind}",

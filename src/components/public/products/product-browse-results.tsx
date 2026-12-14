@@ -196,13 +196,6 @@ export function ProductBrowseResults({
     scopeHasProducts ??
     sections.some((section) => section.products.length > 0);
 
-  // The close matches under an empty search look across every section, each
-  // already in order of when.
-  const scope = useMemo(
-    () => ordered.flatMap((section) => section.products),
-    [ordered],
-  );
-
   // The interlude goes after its section's place, or after the last section
   // where the page holds no such section.
   const interludeIndex = interlude
@@ -219,8 +212,6 @@ export function ProductBrowseResults({
         key="empty"
         surface={surface}
         hasProducts={hasProducts}
-        scope={scope}
-        context={rowContext}
       />,
     );
     if (interludeBlock) blocks.push(interludeBlock);
