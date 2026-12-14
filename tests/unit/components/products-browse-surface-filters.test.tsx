@@ -220,8 +220,9 @@ describe("the lit count and summary on the shop", () => {
       "days=0&lang=fi&price=free&topic=fortnite,minecraft_java&category=clubs,camps",
     );
     const bar = renderBar("shop");
-    // Type is drawn by the doors, so the Filters sheet's count leaves it out.
-    expect(bar.count).toBe("5 filters active");
+    // Type is drawn by the doors and Language by the bar itself, so the
+    // Filters sheet's count leaves both out.
+    expect(bar.count).toBe("4 filters active");
     expect(bar.summary).toEqual([
       "Remove Type Weekly clubs",
       "Remove Type Holiday camps",
