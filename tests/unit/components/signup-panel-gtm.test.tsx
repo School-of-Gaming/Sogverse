@@ -198,7 +198,7 @@ const TRIAL_DATES = [
     startsAt: new Date("2026-01-12T14:00:00Z"),
     endsAt: new Date("2026-01-12T15:30:00Z"),
     availability: "room" as const,
-    placesLeft: 4,
+    seats: { seatCount: 4, seatsLeft: 4 },
   },
 ];
 

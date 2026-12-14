@@ -82,20 +82,25 @@
     "clubs": "Sama porukka, sama aika, joka viikko",
     "camps": "Muutama päivä koulujen lomilla",
     "trials": "Yhdellä kerralla näette, sopiiko tämä teille",
+    "trialsAction": "Katso tarjonta",
     "events": "Kertatapahtumia lapsille ja vanhemmille",
-    "new": "Uutta"
+    "comingSoon": "Tulossa"
   },
   "comingSoon": {
-    "label": "Tulossa pian",
-    "merch": "School of Gamingin oheistuotteet ovat tulossa pian.",
+    "merch": {
+      "name": "Oheistuotteet",
+      "line": "Vaatteita ja muuta School of Gamingilta"
+    },
     "parties": {
       "name": "Synttärit",
+      "line": "Synttärijuhlat Minecraftissa tai Robloxissa",
       "eyebrow": "Synttärit: tulossa pian",
       "title": "Synttärit, jotka lapsi rakentaa itse",
       "body": "Synttärijuhlat Minecraftissa tai Robloxissa, ja juhlia vetää yksi pelikasvattajistamme."
     },
     "gifts": {
       "name": "Lahjakortit",
+      "line": "Kerho, leiri tai synttärit lahjaksi",
       "eyebrow": "Lahjakortit: tulossa pian",
       "title": "Lahja, joka ei jää kaappiin",
       "body": "Lahjakortti kerhoon, leirille tai synttäreille."

@@ -117,3 +117,53 @@ describe("the shop's trials", () => {
     expect(within(clubSection).getByRole("button", { name: "By day" })).toBeTruthy();
   });
 });
+
+describe("the shop's doors", () => {
+  it("draws six tiles, and free sessions as the one door under them", () => {
+    render(shop());
+    const doors = screen.getByRole("group", { name: enProductBrowse.doors.label });
+    const tiles = within(doors).getAllByRole("listitem");
+    expect(tiles.map((tile) => tile.textContent)).toEqual([
+      expect.stringContaining(enProductBrowse.filters.typeClubs),
+      expect.stringContaining(enProductBrowse.filters.typeCamps),
+      expect.stringContaining(enProductBrowse.filters.typeEvents),
+      expect.stringContaining(enProductBrowse.comingSoon.parties.name),
+      expect.stringContaining(enProductBrowse.comingSoon.gifts.name),
+      expect.stringContaining(enProductBrowse.comingSoon.merch.name),
+    ]);
+    // Free sessions is not one of the tiles, but it is still a door.
+    expect(
+      tiles.some((tile) => tile.textContent.includes(enProductBrowse.filters.typeTrials)),
+    ).toBe(false);
+    const free = within(doors).getByRole("button", {
+      name: (name) => name.startsWith(enProductBrowse.filters.typeTrials),
+    });
+    expect(free.getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("marks what we do not sell yet as coming soon, and merch goes nowhere", () => {
+    render(shop());
+    const doors = screen.getByRole("group", { name: enProductBrowse.doors.label });
+    const [, , , parties, gifts, merch] = within(doors).getAllByRole("listitem");
+    for (const tile of [parties, gifts, merch]) {
+      expect(tile.textContent).toContain(enProductBrowse.doors.comingSoon);
+    }
+    expect(within(parties).queryByRole("button")).not.toBeNull();
+    expect(within(gifts).queryByRole("button")).not.toBeNull();
+    // No merch panel to scroll to, so the tile is no button.
+    expect(within(merch).queryByRole("button")).toBeNull();
+    expect(merch.textContent).toContain(enProductBrowse.comingSoon.merch.line);
+  });
+
+  it("lights free sessions while the shop shows only them", () => {
+    mockSearch.value = new URLSearchParams("category=trials");
+    render(shop());
+    const doors = screen.getByRole("group", { name: enProductBrowse.doors.label });
+    const free = within(doors).getByRole("button", {
+      name: (name) => name.startsWith(enProductBrowse.filters.typeTrials),
+    });
+    expect(free.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(free);
+    expect(replaceState).toHaveBeenCalledWith(null, "", "/shop");
+  });
+});

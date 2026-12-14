@@ -169,9 +169,6 @@
     "selected": "Vald",
     "sessionDates": {
       "heading": "Välj ett datum",
-      "placesLeft": "{count, plural, one {# plats kvar} other {# platser kvar}}",
-      "fullWaitlist": "Fullt, väntelistan är öppen",
-      "full": "Fullt",
       "none": "Det finns inga datum att boka just nu. Titta in snart igen."
     },
     "agePill": "Ålder\u00a0{age}",

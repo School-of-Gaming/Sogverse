@@ -35,10 +35,11 @@ export interface SessionDateChoice {
   endsAt: Date;
   availability: SessionDateAvailability;
   /**
-   * Places left under the cap, floored at zero — a cap is soft on paid
-   * bookings, so a date can hold more than it allows. `null` with no cap.
+   * The date's own room on a capped product: the per-date cap and the places
+   * left under it, floored at zero (a cap is soft on paid bookings, so a date
+   * can hold more than it allows). `null` with no cap.
    */
-  placesLeft: number | null;
+  seats: { seatCount: number; seatsLeft: number } | null;
 }
 
 export interface SessionDateCap {
@@ -56,19 +57,21 @@ export function sessionDateChoices(
   return sessions
     .filter(({ session }) => !session.cancelled)
     .map(({ session, bookedCount }) => {
-      const placesLeft =
-        seatCount === null ? null : Math.max(0, seatCount - bookedCount);
+      const seats =
+        seatCount === null
+          ? null
+          : { seatCount, seatsLeft: Math.max(0, seatCount - bookedCount) };
       return {
         date: session.date,
         startsAt: session.startsAt,
         endsAt: session.endsAt,
         availability:
-          placesLeft === null || placesLeft > 0
+          seats === null || seats.seatsLeft > 0
             ? "room"
             : waitlistEnabled
               ? "waitlist"
               : "full",
-        placesLeft,
+        seats,
       };
     });
 }

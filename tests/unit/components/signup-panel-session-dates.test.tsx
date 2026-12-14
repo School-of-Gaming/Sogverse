@@ -86,20 +86,27 @@ const AUTH: AuthState = {
   gamerCount: 1,
 };
 
-/** A date as the page hands it over, starting 16:00 Helsinki time. */
+/** A date as the page hands it over, starting 16:00 Helsinki time, on a
+ *  trial capped at four a date. */
 function date(
   key: string,
   availability: SessionDateChoice["availability"],
-  placesLeft: number | null = availability === "room" ? 3 : 0,
+  seats: SessionDateChoice["seats"] = {
+    seatCount: 4,
+    seatsLeft: availability === "room" ? 3 : 0,
+  },
 ): SessionDateChoice {
   return {
     date: key,
     startsAt: new Date(`${key}T14:00:00Z`),
     endsAt: new Date(`${key}T15:30:00Z`),
     availability,
-    placesLeft,
+    seats,
   };
 }
+
+/** A row's seat bar, read by its accessible label. */
+const seatBar = (row: HTMLElement) => within(row).queryByRole("progressbar");
 
 /** The trial's state as the page derives it; the dates decide the button. */
 const OPEN = {
@@ -180,14 +187,28 @@ beforeEach(() => {
 });
 
 describe("the dates offered", () => {
-  it("shows each date's day and time in the viewer's zone, and its room", () => {
+  it("shows each date's day and time in the viewer's zone, and its own room in the seat bar", () => {
     render(panel([date("2026-01-12", "room"), date("2026-01-19", "waitlist")]));
     const rows = within(dates()).getAllByRole("radio");
     expect(rows).toHaveLength(2);
     expect(rows[0].textContent).toContain("Mon 12 Jan");
     expect(rows[0].textContent).toContain("16:00–17:30");
-    expect(rows[0].textContent).toContain('sessionDates.placesLeft:{"count":3}');
-    expect(rows[1].textContent).toContain("sessionDates.fullWaitlist");
+    expect(seatBar(rows[0])?.getAttribute("aria-valuenow")).toBe("3");
+    expect(seatBar(rows[0])?.getAttribute("aria-valuemax")).toBe("4");
+    // A full date with a line to join reads zero, with the bar's waitlist chip.
+    expect(seatBar(rows[1])?.getAttribute("aria-valuenow")).toBe("0");
+    expect(rows[1].textContent).toContain("waitlistAvailable");
+    expect(rows[0].textContent).not.toContain("waitlistAvailable");
+  });
+
+  it("draws no bar on a trial with no cap, and marks the picked row", () => {
+    render(
+      panel([date("2026-01-12", "room", null), date("2026-01-19", "room", null)]),
+    );
+    const rows = within(dates()).getAllByRole("radio");
+    expect(rows.map(seatBar)).toEqual([null, null]);
+    expect(rows[0].textContent).toContain("selected");
+    expect(rows[1].textContent).not.toContain("selected");
   });
 
   it("picks the soonest date with room for the parent", () => {
@@ -208,7 +229,8 @@ describe("the dates offered", () => {
     render(panel([date("2026-01-12", "full"), date("2026-01-19", "room")]));
     const [full] = within(dates()).getAllByRole("radio");
     expect(full).toHaveProperty("disabled", true);
-    expect(full.textContent).toContain("sessionDates.full");
+    expect(seatBar(full)?.getAttribute("aria-valuenow")).toBe("0");
+    expect(full.textContent).not.toContain("waitlistAvailable");
   });
 });
 
@@ -322,8 +344,8 @@ describe("a signed-out visitor", () => {
     );
     const rows = within(dates()).getAllByRole("radio");
     expect(rows).toHaveLength(2);
-    expect(rows[0].textContent).toContain('sessionDates.placesLeft:{"count":3}');
-    expect(rows[1].textContent).toContain("sessionDates.fullWaitlist");
+    expect(seatBar(rows[0])?.getAttribute("aria-valuenow")).toBe("3");
+    expect(rows[1].textContent).toContain("waitlistAvailable");
     // The dates come first, then the way in.
     const signIn = screen.getByRole("link", { name: "ctaSignIn" });
     expect(

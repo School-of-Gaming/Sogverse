@@ -169,9 +169,6 @@
     "selected": "Sélectionné",
     "sessionDates": {
       "heading": "Choisissez une date",
-      "placesLeft": "{count, plural, one {# place restante} other {# places restantes}}",
-      "fullWaitlist": "Complet, liste d’attente ouverte",
-      "full": "Complet",
       "none": "Aucune date n’est ouverte à la réservation pour le moment. Revenez bientôt."
     },
     "agePill": "{age} ans",

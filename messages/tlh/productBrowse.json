@@ -82,20 +82,25 @@
     "clubs": "rap ghom, rap poH, Hoch Hogh",
     "camps": "’op jajmey, DuSaQ yupma’Daq",
     "trials": "wa’ qep, DaH yIwaH",
+    "trialsAction": "yIlegh",
     "events": "wa’logh wanI’mey, Qup puqpu’ vavpu’ je",
-    "new": "chu’"
+    "comingSoon": "tugh pawlu’"
   },
   "comingSoon": {
-    "label": "tugh pawlu’",
-    "merch": "School of Gaming Sut tugh pawlu’.",
+    "merch": {
+      "name": "Sut",
+      "line": "School of Gaming Sut, latlh je"
+    },
     "parties": {
       "name": "qoS lopmey",
+      "line": "qoS lop Minecraft pagh Roblox Daq",
       "eyebrow": "qoS lopmey: tugh pawlu’",
       "title": "qoS lop chenmoH ghaH’e’",
       "body": "qoS lop Minecraft pagh Roblox Daq, Gedu’ DevtaH."
     },
     "gifts": {
       "name": "nob chaw’mey",
+      "line": "ghom, ragh pagh qoS lop: nob",
       "eyebrow": "nob chaw’mey: tugh pawlu’",
       "title": "Quj nob, Hutlhbe’",
       "body": "ghom’a’, ragh pagh qoS lop nob chaw’."

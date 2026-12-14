@@ -1512,17 +1512,16 @@ function SignupForm(
  * rows, a ring on the one picked — because it is the same kind of choice, made
  * one row at a time. Each row states its day and time in the viewer's zone,
  * naming the zone when it is not the product's, and on a capped product its
- * room: the places left, or that it is full. A full date with a waitlist stays
- * pickable and the button then joins its line; a full date with none is shown
+ * room, in the seat bar under them. A full date with a waitlist stays pickable
+ * and the button then joins its line; a full date with none is shown
  * disabled, so the reader sees why it cannot be chosen rather than a gap.
  *
  * The day is the session's own instant in the viewer's zone, so a viewer far
  * from the product can see a different weekday than the product lists. What is
  * booked is the date the product lists, carried on the row, never this label.
  *
- * Its two lines on the left are as tall as the person picker's identicon, so a
- * row here and a row there are the same height. A refusal about the picked
- * date is shown under the rows, which is where the reader picks another.
+ * A refusal about the picked date is shown under the rows, which is where the
+ * reader picks another.
  */
 function SessionDatePicker({
   choices,
@@ -1572,7 +1571,7 @@ function SessionDatePicker({
                   disabled={full}
                   onClick={() => onSelectDate(choice.date)}
                   className={cn(
-                    "flex w-full items-center justify-between gap-2 rounded-md border border-border px-2.5 py-2.5 text-sm transition-colors",
+                    "block w-full space-y-2 rounded-md border border-border px-2.5 py-2.5 text-left text-sm transition-colors",
                     full
                       ? "cursor-not-allowed border-border bg-lifted opacity-60"
                       : selected
@@ -1580,52 +1579,44 @@ function SessionDatePicker({
                         : "hover:bg-hover hover:text-foreground",
                   )}
                 >
-                  <span className="flex min-w-0 flex-col text-left">
-                    <span
-                      className={cn(
-                        "font-medium",
-                        full && "text-muted-foreground",
-                      )}
-                    >
-                      {formatDate(choice.startsAt, locale, {
-                        weekday: "short",
-                        day: "numeric",
-                        month: "short",
-                        timeZone,
-                      })}
+                  <span className="flex items-center justify-between gap-2">
+                    <span className="flex min-w-0 flex-col">
+                      <span
+                        className={cn(
+                          "font-medium",
+                          full && "text-muted-foreground",
+                        )}
+                      >
+                        {formatDate(choice.startsAt, locale, {
+                          weekday: "short",
+                          day: "numeric",
+                          month: "short",
+                          timeZone,
+                        })}
+                      </span>
+                      <span className="text-xs text-muted-foreground">
+                        {clockFace(choice)}
+                      </span>
                     </span>
-                    <span className="text-xs text-muted-foreground">
-                      {clockFace(choice)}
-                    </span>
-                  </span>
-                  {/* The room on a capped product; with no cap there is
-                      always room, and the slot marks the row picked as the
-                      person picker's does. */}
-                  {choice.availability === "full" ? (
-                    <span className="shrink-0 text-xs font-semibold text-muted-foreground">
-                      {t("sessionDates.full")}
-                    </span>
-                  ) : choice.availability === "waitlist" ? (
-                    <span className="shrink-0 text-right text-xs font-semibold text-muted-foreground">
-                      {t("sessionDates.fullWaitlist")}
-                    </span>
-                  ) : choice.placesLeft !== null ? (
-                    <span
-                      className={cn(
-                        "shrink-0 text-xs font-semibold",
-                        selected ? "text-act" : "text-muted-foreground",
-                      )}
-                    >
-                      {t("sessionDates.placesLeft", {
-                        count: choice.placesLeft,
-                      })}
-                    </span>
-                  ) : (
-                    selected && (
+                    {/* The person picker's marker, in the slack at the end
+                        of the line, so marking a row moves nothing on it. */}
+                    {selected && (
                       <span className="shrink-0 text-xs font-semibold text-act">
                         {t("selected")}
                       </span>
-                    )
+                    )}
+                  </span>
+                  {/* The date's own room, in the bar every product states
+                      its seats with. Under the day rather than beside it:
+                      the two do not fit side by side at 360px. A full date
+                      with a line to join reads zero with the bar's waitlist
+                      chip; one with none reads zero and is disabled. With no
+                      cap there is no count to state, and no bar. */}
+                  {choice.seats !== null && (
+                    <SeatAvailabilityBar
+                      {...choice.seats}
+                      waitlistEnabled={choice.availability === "waitlist"}
+                    />
                   )}
                 </button>
               );

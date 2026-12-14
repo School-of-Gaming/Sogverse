@@ -12,7 +12,6 @@ import type { ProductBrowseCardViewProps } from "@/components/public/products/br
  */
 const props: ProductBrowseCardViewProps = {
   name: "Minecraft Builders",
-  productType: "consumer_club",
   description: null,
   imageSrc: null,
   tag: null,

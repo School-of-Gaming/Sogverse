@@ -169,9 +169,6 @@
     "selected": "wIvlu’",
     "sessionDates": {
       "heading": "jaj yIwIv",
-      "placesLeft": "{count, plural, one {# Daq ratlh} other {# Daqmey ratlh}}",
-      "fullWaitlist": "teb, tetlh poS",
-      "full": "teb",
       "none": "DaH jaj poSbe’. tugh yIghoS."
     },
     "agePill": "qan\u00a0{age}",

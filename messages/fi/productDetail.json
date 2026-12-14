@@ -169,9 +169,6 @@
     "selected": "Valittu",
     "sessionDates": {
       "heading": "Valitse päivä",
-      "placesLeft": "{count, plural, one {# paikka jäljellä} other {# paikkaa jäljellä}}",
-      "fullWaitlist": "Täynnä, jonotuslista auki",
-      "full": "Täynnä",
       "none": "Varattavia päiviä ei ole juuri nyt. Katso pian uudelleen."
     },
     "agePill": "Ikä\u00a0{age}",

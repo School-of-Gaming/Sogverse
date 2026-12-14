@@ -82,20 +82,25 @@
     "clubs": "Samma grupp, samma tid, varje vecka",
     "camps": "Några dagar under skollovet",
     "trials": "Ett pass för att se om det passar er",
+    "trialsAction": "Se vad som finns",
     "events": "Enstaka evenemang för gamers och föräldrar",
-    "new": "Nytt"
+    "comingSoon": "Kommer snart"
   },
   "comingSoon": {
-    "label": "Kommer snart",
-    "merch": "Merch från School of Gaming kommer snart.",
+    "merch": {
+      "name": "Merch",
+      "line": "Kläder och mer från School of Gaming"
+    },
     "parties": {
       "name": "Kalas",
+      "line": "Ett kalas i Minecraft eller Roblox",
       "eyebrow": "Kalas: kommer snart",
       "title": "Ett kalas de bygger själva",
       "body": "Ett födelsedagskalas i Minecraft eller Roblox, som en av våra spelfostrare håller i."
     },
     "gifts": {
       "name": "Presentkort",
+      "line": "En klubb, ett läger eller ett kalas i present",
       "eyebrow": "Presentkort: kommer snart",
       "title": "En present som blir spelad",
       "body": "Ett presentkort till en klubb, ett läger eller ett kalas."

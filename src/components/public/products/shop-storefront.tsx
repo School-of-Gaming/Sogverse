@@ -1,25 +1,35 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { Cake, Check, Gift, Shirt, type LucideIcon } from "lucide-react";
+import {
+  ArrowRight,
+  Cake,
+  CalendarDays,
+  Check,
+  Gift,
+  Play,
+  Shirt,
+  Star,
+  Sun,
+  type LucideIcon,
+} from "lucide-react";
 import { Heading } from "@sog/ui";
 import { cn } from "@/lib/cn";
-import { ProductTypeTile, productTypeEdge } from "./product-type-mark";
-import { CATEGORY_TYPE, type ShopCategory } from "./shop-categories";
-import type { ProductType } from "@/types";
+import type { ShopCategory } from "./shop-categories";
 import { useShopCategories } from "./use-shop-categories";
 
 // What stands above the shop's filters: the page's title with the few things
-// we promise every family, the doors into the catalogue, and the merch strip.
-// Shop-only — a school's page lists one municipality's clubs under its own
-// title, so it has nothing for doors to split.
+// we promise every family, and the doors into the catalogue — six tiles, and
+// under them free sessions as the one door drawn full width. Shop-only — a
+// school's page lists one municipality's clubs under its own title, so it has
+// nothing for doors to split.
 //
 // Colour: the shop is a page where a parent is asked to pay, so it spends act
-// as its one accent — the trust list's ticks, a lit door's edge, the "New"
-// marks. The doors that are product types are the exception, an owner-requested
-// experiment departing from the "admin-only" note on `PRODUCT_KIND_GRAMMAR`
-// pending his ruling (`product-type-mark.tsx`): they wear their type's glyph
-// tile, and lit, their type's hue on the door's edge in place of act.
+// as its accent — the trust list's ticks, every door's glyph tile, a lit
+// door's edge, the "Coming soon" marks, the free-session door's way in. The
+// one second colour is world on the coming-soon panels' edges (see there).
+// The product-type colours are the admin's and stay there (owner ruling,
+// 2026-12-14).
 
 /** Where the doors for products we do not sell yet take the reader. */
 export const COMING_SOON_ANCHORS = {
@@ -27,12 +37,19 @@ export const COMING_SOON_ANCHORS = {
   gifts: "shop-gift-cards",
 } as const;
 
+/** Each category door's own glyph, saying what the category is. */
+const CATEGORY_ICON: Record<ShopCategory, LucideIcon> = {
+  clubs: CalendarDays,
+  camps: Sun,
+  events: Star,
+  trials: Play,
+};
+
 export function ShopLead() {
   return (
     <div className="mb-6 space-y-6">
       <ShopHero />
       <ShopDoors />
-      <MerchStrip />
     </div>
   );
 }
@@ -62,21 +79,20 @@ function ShopHero() {
   );
 }
 
-type Door = {
+interface Door {
   key: string;
+  icon: LucideIcon;
   title: string;
   description: string;
   /** Whether the door is the view on screen. Absent on a door that only
-   *  scrolls, which has no on or off. */
+   *  scrolls, or does nothing, which has no on or off. */
   active?: boolean;
-  isNew?: boolean;
-  onClick: () => void;
-} & (
-  /** A door into one product type wears that type's glyph tile. */
-  | { productType: ProductType }
-  /** Any other door keeps a neutral tile with its own glyph. */
-  | { icon: LucideIcon }
-);
+  /** Something we do not sell yet. */
+  comingSoon?: boolean;
+  /** Absent on a door with nowhere to take the reader, which is a tile and
+   *  not a button. */
+  onClick?: () => void;
+}
 
 function ShopDoors() {
   const t = useTranslations("productBrowse");
@@ -89,95 +105,106 @@ function ShopDoors() {
     category: ShopCategory,
     title: string,
     description: string,
-  ): Door => {
+  ) => {
     const active = categories.includes(category);
     return {
       key: category,
-      productType: CATEGORY_TYPE[category],
+      icon: CATEGORY_ICON[category],
       title,
       description,
       active,
       onClick: () => (active ? toggleCategory(category) : showOnly(category)),
-    };
+    } satisfies Door;
   };
 
   // A door for something we do not sell yet scrolls to its panel; it changes
-  // no filter, because there is nothing for one to narrow.
+  // no filter, because there is nothing for one to narrow. Merch has no panel
+  // to scroll to, so its door goes nowhere and is drawn as a tile.
   const scrollTo = (id: string) => () =>
     document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
 
+  const trials = categoryDoor("trials", t("filters.typeTrials"), t("doors.trials"));
   const doors: Door[] = [
     categoryDoor("clubs", t("filters.typeClubs"), t("doors.clubs")),
     categoryDoor("camps", t("filters.typeCamps"), t("doors.camps")),
-    categoryDoor("trials", t("filters.typeTrials"), t("doors.trials")),
     categoryDoor("events", t("filters.typeEvents"), t("doors.events")),
     {
       key: "parties",
       icon: Cake,
       title: t("comingSoon.parties.name"),
-      description: t("comingSoon.label"),
-      isNew: true,
+      description: t("comingSoon.parties.line"),
+      comingSoon: true,
       onClick: scrollTo(COMING_SOON_ANCHORS.parties),
     },
     {
       key: "gifts",
       icon: Gift,
       title: t("comingSoon.gifts.name"),
-      description: t("comingSoon.label"),
-      isNew: true,
+      description: t("comingSoon.gifts.line"),
+      comingSoon: true,
       onClick: scrollTo(COMING_SOON_ANCHORS.gifts),
+    },
+    {
+      key: "merch",
+      icon: Shirt,
+      title: t("comingSoon.merch.name"),
+      description: t("comingSoon.merch.line"),
+      comingSoon: true,
     },
   ];
 
   return (
     // A group, not a navigation landmark: most doors are filter toggles
     // (`aria-pressed`) rather than links.
-    <div role="group" aria-label={t("doors.label")}>
+    <div role="group" aria-label={t("doors.label")} className="space-y-6">
       {/* Two across on a phone, six across from `lg`. The tiles' own top
-          padding leaves room for a "New" mark riding over their top edge. */}
+          padding leaves room for a "Coming soon" mark riding over their top
+          edge. */}
       <ul className="grid grid-cols-2 gap-3 pt-2 lg:grid-cols-6">
         {doors.map((door) => (
           <li key={door.key} className="flex">
-            <DoorTile door={door} newLabel={t("doors.new")} />
+            <DoorTile door={door} comingSoonLabel={t("doors.comingSoon")} />
           </li>
         ))}
       </ul>
+      <FreeSessionsDoor
+        icon={trials.icon}
+        title={trials.title}
+        description={trials.description}
+        active={trials.active}
+        onClick={trials.onClick}
+        action={t("doors.trialsAction")}
+      />
     </div>
   );
 }
 
-function DoorTile({ door, newLabel }: { door: Door; newLabel: string }) {
-  // A lit door's edge is its type's hue where it has one, act where it has not.
-  const litEdge = "productType" in door ? productTypeEdge(door.productType) : "border-act";
+/** A door's glyph tile, per SOG-UI's glyph-tile rule: the lifted neutral,
+ *  edged and inked in act. Sized by the door it sits in. */
+function DoorGlyph({ icon: Icon, className, glyphClassName }: {
+  icon: LucideIcon;
+  className: string;
+  glyphClassName: string;
+}) {
   return (
-    <button
-      type="button"
-      onClick={door.onClick}
-      aria-pressed={door.active}
+    <span
+      aria-hidden
       className={cn(
-        "relative flex w-full items-center gap-3 rounded-xl border bg-card p-3 text-left transition-colors hover:bg-hover lg:flex-col lg:items-start lg:p-4",
-        door.active ? litEdge : "border-border",
+        "flex shrink-0 items-center justify-center rounded-lg border border-act bg-lifted text-act",
+        className,
       )}
     >
-      {"icon" in door ? (
-        // A lit neutral door draws its glyph tile in act too, so the door on
-        // screen is the one with colour in it, not only the one with a
-        // brighter edge. A product type's tile is coloured lit or not.
-        <span
-          className={cn(
-            "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border bg-lifted",
-            door.active ? "border-act text-act" : "border-transparent text-muted-foreground",
-          )}
-        >
-          <door.icon className="h-5 w-5" aria-hidden />
-        </span>
-      ) : (
-        <ProductTypeTile
-          productType={door.productType}
-          className="h-9 w-9 rounded-lg"
-          glyphClassName="h-5 w-5"
-        />
-      )}
+      <Icon className={glyphClassName} />
+    </span>
+  );
+}
+
+function DoorTile({ door, comingSoonLabel }: { door: Door; comingSoonLabel: string }) {
+  const shape =
+    "relative flex w-full items-center gap-3 rounded-xl border bg-card p-3 text-left lg:flex-col lg:items-start lg:p-4";
+  const body = (
+    <>
+      <DoorGlyph icon={door.icon} className="h-9 w-9" glyphClassName="h-5 w-5" />
       <span className="min-w-0">
         <span className="block text-sm font-semibold text-foreground">
           {door.title}
@@ -189,22 +216,76 @@ function DoorTile({ door, newLabel }: { door: Door; newLabel: string }) {
           {door.description}
         </span>
       </span>
-      {door.isNew && (
-        <span className="absolute -top-2 right-3 rounded-full border border-act bg-background px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-act">
-          {newLabel}
+      {door.comingSoon === true && (
+        <span className="absolute -top-2 right-3 rounded-full border border-act bg-background px-2 py-0.5 text-[10px] font-semibold whitespace-nowrap uppercase tracking-wider text-act">
+          {comingSoonLabel}
         </span>
       )}
+    </>
+  );
+  if (door.onClick === undefined) {
+    return <div className={cn(shape, "border-border")}>{body}</div>;
+  }
+  return (
+    <button
+      type="button"
+      onClick={door.onClick}
+      aria-pressed={door.active}
+      className={cn(
+        shape,
+        "transition-colors hover:bg-hover",
+        door.active ? "border-act" : "border-border",
+      )}
+    >
+      {body}
     </button>
   );
 }
 
-function MerchStrip() {
-  const t = useTranslations("productBrowse.comingSoon");
+/**
+ * Free sessions, the shop's one door drawn full width: the way in we most want
+ * a new family to take. It is a category door like the tiles above it, lit and
+ * closed the same way, and its line shows at every width, since it is the one
+ * door with the room for it.
+ */
+function FreeSessionsDoor({
+  icon,
+  title,
+  description,
+  active,
+  onClick,
+  action,
+}: {
+  icon: LucideIcon;
+  title: string;
+  description: string;
+  active: boolean;
+  onClick: () => void;
+  /** The way in, beside the arrow from `sm`. */
+  action: string;
+}) {
   return (
-    <div className="flex items-center gap-3 rounded-xl border border-border bg-card px-4 py-3">
-      <Shirt className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />
-      <p className="min-w-0 flex-1 text-sm text-foreground">{t("merch")}</p>
-    </div>
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={cn(
+        "flex w-full items-center gap-3 rounded-xl border bg-card p-4 text-left transition-colors hover:bg-hover sm:gap-4 sm:p-5",
+        active ? "border-act" : "border-border",
+      )}
+    >
+      <DoorGlyph icon={icon} className="h-11 w-11" glyphClassName="h-6 w-6" />
+      <span className="min-w-0 flex-1">
+        <span className="block font-semibold text-foreground">{title}</span>
+        <span className="mt-0.5 block text-sm text-muted-foreground">{description}</span>
+      </span>
+      {/* On a phone the arrow alone: the label would take the width the line
+          beside it needs at 360px. */}
+      <span className="flex shrink-0 items-center gap-1.5 text-sm font-semibold text-act">
+        <span className="hidden sm:inline">{action}</span>
+        <ArrowRight className="h-5 w-5" aria-hidden />
+      </span>
+    </button>
   );
 }
 
@@ -215,21 +296,19 @@ function MerchStrip() {
 export function ShopComingSoonPanels() {
   const t = useTranslations("productBrowse.comingSoon");
   return (
+    // Both panels take world on their edge, for warmth: the one second colour
+    // the shop spends, beside act everywhere else (owner ruling, 2026-12-14).
+    // They carry no trust or safety copy, the line world never crosses on a
+    // parent's page.
     <div className="grid gap-4 md:grid-cols-2">
-      {/* The party panel takes world on its edge: the one second colour this
-          page spends, to set the one celebration on it apart from the
-          catalogue around it. It carries no trust or safety copy, which is
-          the line world never crosses on a parent's page. */}
       <ComingSoonPanel
         id={COMING_SOON_ANCHORS.parties}
-        edgeClassName="border-world"
         eyebrow={t("parties.eyebrow")}
         title={t("parties.title")}
         body={t("parties.body")}
       />
       <ComingSoonPanel
         id={COMING_SOON_ANCHORS.gifts}
-        edgeClassName="border-border"
         eyebrow={t("gifts.eyebrow")}
         title={t("gifts.title")}
         body={t("gifts.body")}
@@ -240,13 +319,11 @@ export function ShopComingSoonPanels() {
 
 function ComingSoonPanel({
   id,
-  edgeClassName,
   eyebrow,
   title,
   body,
 }: {
   id: string;
-  edgeClassName: string;
   eyebrow: string;
   title: string;
   body: string;
@@ -256,10 +333,7 @@ function ComingSoonPanel({
       id={id}
       aria-labelledby={`${id}-title`}
       // Scrolled to by its door, so it stops clear of the sticky site header.
-      className={cn(
-        "flex scroll-mt-[calc(var(--header-height)+1rem)] flex-col items-start gap-3 rounded-xl border bg-card p-5 sm:p-6",
-        edgeClassName,
-      )}
+      className="flex scroll-mt-[calc(var(--header-height)+1rem)] flex-col items-start gap-3 rounded-xl border border-world bg-card p-5 sm:p-6"
     >
       <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
         {eyebrow}

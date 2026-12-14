@@ -82,20 +82,25 @@
     "clubs": "Same group, same time, every week",
     "camps": "A few days in the school holidays",
     "trials": "One session to see if it’s for them",
+    "trialsAction": "See what’s on",
     "events": "One-off events for gamers and parents",
-    "new": "New"
+    "comingSoon": "Coming soon"
   },
   "comingSoon": {
-    "label": "Coming soon",
-    "merch": "School of Gaming merch is coming soon.",
+    "merch": {
+      "name": "Merch",
+      "line": "School of Gaming clothes and more"
+    },
     "parties": {
       "name": "Birthday parties",
+      "line": "A birthday party in Minecraft or Roblox",
       "eyebrow": "Birthday parties: coming soon",
       "title": "A birthday they build themselves",
       "body": "A birthday party in Minecraft or Roblox, hosted by one of our Game Educators."
     },
     "gifts": {
       "name": "Gift cards",
+      "line": "A club, a camp or a party, given as a gift",
       "eyebrow": "Gift cards: coming soon",
       "title": "A gift that gets played with",
       "body": "A gift card for a club, a camp or a party."

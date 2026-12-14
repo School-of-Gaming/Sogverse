@@ -169,9 +169,6 @@
     "selected": "Selected",
     "sessionDates": {
       "heading": "Pick a date",
-      "placesLeft": "{count, plural, one {# place left} other {# places left}}",
-      "fullWaitlist": "Full, waitlist open",
-      "full": "Full",
       "none": "No dates are open to book right now. Check back soon."
     },
     "agePill": "Age\u00a0{age}",

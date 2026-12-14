@@ -4,7 +4,7 @@ import { Link } from "@/i18n/navigation";
 import { useTranslations } from "next-intl";
 import { NavChevron } from "@/components/ui/nav-chevron";
 import { cn } from "@/lib/cn";
-import type { ProductType, SpokenLanguageCode } from "@/types";
+import type { SpokenLanguageCode } from "@/types";
 import type { ProductPriceLine } from "./format-product-price";
 import type { ProductCardTag } from "./product-chips";
 import { useRegistrationCta, type RegistrationCta } from "./registration-cta";
@@ -27,8 +27,6 @@ import type { AppHref } from "@/lib/constants/routes";
 
 export interface ProductBrowseCardViewProps {
   name: string;
-  /** What kind of product it is: its glyph leads the when line. */
-  productType: ProductType;
   description: string | null;
   /**
    * An already-resolved image URL, not a storage path: the adapter decides

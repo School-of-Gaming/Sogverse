@@ -2,6 +2,7 @@
 
 import { useMemo, type ReactNode } from "react";
 import { useLocale } from "next-intl";
+import { CalendarClock } from "lucide-react";
 import { Heading } from "@sog/ui";
 import { NavChevron } from "@/components/ui/nav-chevron";
 import { ProductBanner } from "@/components/ui/product-banner";
@@ -30,7 +31,6 @@ import {
 import { groupByDay } from "./browse-when";
 import { useBrowseCardViewProps } from "./product-browse-card";
 import { ProductFacts } from "./product-facts";
-import { ProductTypeGlyph, productTypeEdge } from "./product-type-mark";
 import { ScheduleLine } from "./schedule-line";
 
 // The browse surfaces' list rows: the By day list of weekly clubs, the dated
@@ -106,10 +106,8 @@ function RowPicture({ src }: { src: string | null }) {
 
 /**
  * A product as one row: its picture small on the left, then when it runs, its
- * name and its facts. The when line leads with the product type's glyph in its
- * hue, as a card's does (the owner's experiment with product-type colour on
- * public pages, `product-type-mark.tsx`). `when` is the row's first line where the list already
- * says the rest (the By day list states only the time under its weekday); it
+ * name and its facts. The when line leads with the card's own calendar glyph.
+ * `when` is the row's first line where the list already says the rest (the By day list states only the time under its weekday); it
  * defaults to the card's own lead.
  */
 export function BrowseProductRow({
@@ -137,9 +135,9 @@ export function BrowseProductRow({
         name={view.name}
         lead={
           <p className="flex items-start gap-1.5 text-sm font-semibold text-foreground">
-            <ProductTypeGlyph
-              productType={view.productType}
-              className="mt-0.5 h-4 w-4 shrink-0"
+            <CalendarClock
+              className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground"
+              aria-hidden
             />
             <span className="min-w-0">
               <ScheduleLine line={when ?? view.whenLead} />
@@ -310,15 +308,11 @@ export function BrowseEventRow({
   return (
     <div className={rowClassName(shell)}>
       <div className="flex w-24 shrink-0 flex-col gap-2 self-start sm:w-auto sm:flex-row sm:gap-3">
-        {/* A small object on the row, so the lifted grey, edged in the event
-            type's hue the way a glyph tile is: the owner's experiment with
-            product-type colour on public pages (`product-type-mark.tsx`). */}
+        {/* A small object on the row, so the lifted grey rather than an edge:
+            an edge inside a bordered row would be a box in a box. */}
         <div
           aria-hidden
-          className={cn(
-            "flex shrink-0 flex-col items-center justify-center rounded-md border bg-lifted py-2 text-center sm:w-14",
-            productTypeEdge(view.productType),
-          )}
+          className="flex shrink-0 flex-col items-center justify-center rounded-md bg-lifted py-2 text-center sm:w-14"
         >
           <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
             {date.weekday}
@@ -338,9 +332,9 @@ export function BrowseEventRow({
         // carries the whole date for one: the card's own lead.
         lead={
           <p className="flex items-start gap-1.5 text-sm font-semibold text-foreground">
-            <ProductTypeGlyph
-              productType={view.productType}
-              className="mt-0.5 h-4 w-4 shrink-0"
+            <CalendarClock
+              className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground"
+              aria-hidden
             />
             <span className="min-w-0">
               <span className="sr-only">

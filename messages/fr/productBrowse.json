@@ -82,20 +82,25 @@
     "clubs": "Le même groupe, à la même heure, chaque semaine",
     "camps": "Quelques jours pendant les vacances scolaires",
     "trials": "Une séance pour voir si ça lui plaît",
+    "trialsAction": "Voir les séances",
     "events": "Des événements ponctuels pour les gamers et les parents",
-    "new": "Nouveau"
+    "comingSoon": "Bientôt"
   },
   "comingSoon": {
-    "label": "Bientôt disponible",
-    "merch": "Les produits dérivés School of Gaming arrivent bientôt.",
+    "merch": {
+      "name": "Produits dérivés",
+      "line": "Des vêtements et plus encore, signés School of Gaming"
+    },
     "parties": {
       "name": "Anniversaires",
+      "line": "Une fête d’anniversaire sur Minecraft ou Roblox",
       "eyebrow": "Anniversaires : bientôt disponible",
       "title": "Un anniversaire qu’ils construisent eux-mêmes",
       "body": "Une fête d’anniversaire sur Minecraft ou Roblox, menée par l’un de nos animateurs."
     },
     "gifts": {
       "name": "Cartes cadeaux",
+      "line": "Un club, un stage ou un anniversaire à offrir",
       "eyebrow": "Cartes cadeaux : bientôt disponible",
       "title": "Un cadeau qui ne prendra pas la poussière",
       "body": "Une carte cadeau pour un club, un stage ou un anniversaire."

@@ -60,10 +60,10 @@ describe("which dates a family is offered", () => {
       ),
       CAPPED,
     );
-    expect(choices.map(({ availability, placesLeft }) => [availability, placesLeft])).toEqual([
-      ["room", 3],
-      ["waitlist", 0],
-      ["waitlist", 0],
+    expect(choices.map(({ availability, seats }) => [availability, seats])).toEqual([
+      ["room", { seatCount: 4, seatsLeft: 3 }],
+      ["waitlist", { seatCount: 4, seatsLeft: 0 }],
+      ["waitlist", { seatCount: 4, seatsLeft: 0 }],
     ]);
   });
 
@@ -80,7 +80,7 @@ describe("which dates a family is offered", () => {
       seatCount: null,
       waitlistEnabled: false,
     });
-    expect(choice).toMatchObject({ availability: "room", placesLeft: null });
+    expect(choice).toMatchObject({ availability: "room", seats: null });
   });
 });
 
