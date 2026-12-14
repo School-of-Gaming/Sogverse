@@ -287,9 +287,11 @@ function sessionRow(
     startDate: product.startDate,
     endDate: product.endDate,
     now: NOW,
-  }).map((session) =>
-    cancelled.has(session.date) ? { ...session, cancelled: true } : session,
-  );
+  }).map((session) => ({
+    ...session,
+    cancelled: cancelled.has(session.date),
+    paused: false,
+  }));
   return {
     enrollmentId: "enrollment-1",
     liveSeatId: "seat-1",
@@ -305,6 +307,8 @@ function sessionRow(
     endedAt: null,
     slots,
     paymentProblem: false,
+    paused: false,
+    firstSessionBackAt: null,
     subscriptionEndsAt: null,
     seatPayment: null,
     plan,
@@ -823,6 +827,7 @@ describe("toFamilyEnrollments — a seat booked for one date", () => {
       startsAt: new Date("2026-02-20T15:30:00Z"),
       endsAt: new Date("2026-02-20T16:15:00Z"),
       cancelled: false,
+      paused: false,
     };
     expect(
       mapOne({ sessionRows: [datedRow({ plan: [session] })] }).scheduleLines,

@@ -74,6 +74,13 @@ CREATE UNIQUE INDEX uq_seat_pauses_open_per_seat ON public.seat_pauses USING btr
 
 
 --
+-- Name: seat_pauses trg_seat_pauses_note_seat_change; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_seat_pauses_note_seat_change AFTER INSERT OR DELETE OR UPDATE ON public.seat_pauses FOR EACH ROW EXECUTE FUNCTION public.note_seat_pause_change();
+
+
+--
 -- Name: seat_pauses trg_validate_pause_periods; Type: TRIGGER; Schema: public; Owner: -
 --
 

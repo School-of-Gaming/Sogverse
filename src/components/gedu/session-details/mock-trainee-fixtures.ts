@@ -53,6 +53,8 @@ export function buildTraineeWorkspaceFixture(now: Date): {
       roblox_user_id: member.roblox_user_id,
       has_note: (club.memberFlair.notes[member.participant_id] ?? "").length > 0,
       creations: [],
+      paused: false,
+      first_session_back_at: null,
     };
   });
 

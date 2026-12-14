@@ -333,6 +333,8 @@ function feedMember(
     // empty value where a note has a null. One row overrides it below, so the
     // "lit by a note OR a creation" claim can be made on this shell too.
     creations: flair.creations ?? [],
+    paused: false,
+    first_session_back_at: null,
   };
 }
 

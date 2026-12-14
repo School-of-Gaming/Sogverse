@@ -13,6 +13,7 @@ import {
 import {
   ownsStripeCustomer,
   resolveSeatStripeCustomerId,
+  seatPauseIsOverdue,
 } from "@/services/billing/billing.server";
 import type { AppSupabaseClient } from "@/types";
 
@@ -52,9 +53,13 @@ async function resolvePortalTarget(
         404,
       );
     }
-    // Only the payment-problem badge names a seat, and it only renders
-    // for a `past_due` subscription — the intent is already "this card failed",
-    // so skip the portal's front page and open the card form directly.
+    // Only the payment-problem badge names a seat. For a failing card the
+    // intent is already known, so the portal opens on the card form. For a
+    // pause past its planned resume the problem is the unpaid resumption
+    // invoice, which the portal's front page lists with its Pay now: no flow.
+    if (await seatPauseIsOverdue(supabase, body.seatId)) {
+      return { customerId };
+    }
     return { customerId, flowData: { type: "payment_method_update" } };
   }
 

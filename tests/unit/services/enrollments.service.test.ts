@@ -328,6 +328,9 @@ describe("EnrollmentsService.getMyEnrollments", () => {
           status: "past_due",
           current_period_end: null,
           cancel_at: null,
+          paused: false,
+          payment_problem: true,
+          first_session_back_at: null,
         },
       ],
     });
@@ -508,6 +511,9 @@ describe("EnrollmentsService.getMyEnrollments", () => {
           status: "canceling",
           current_period_end: "2026-06-30T20:59:59.999Z",
           cancel_at: "2026-06-30T20:59:59.999Z",
+          paused: false,
+          payment_problem: false,
+          first_session_back_at: null,
         },
       ],
     });
@@ -529,6 +535,9 @@ describe("EnrollmentsService.getMyEnrollments", () => {
           status: "canceling",
           current_period_end: "2026-06-30T20:59:59.999Z",
           cancel_at: "2026-08-31T20:59:59.999Z",
+          paused: false,
+          payment_problem: false,
+          first_session_back_at: null,
         },
       ],
     });
@@ -549,6 +558,9 @@ describe("EnrollmentsService.getMyEnrollments", () => {
           status: "canceling",
           current_period_end: "2026-06-30T20:59:59.999Z",
           cancel_at: null,
+          paused: false,
+          payment_problem: false,
+          first_session_back_at: null,
         },
       ],
     });
@@ -579,6 +591,7 @@ describe("EnrollmentsService.getMyEnrollments", () => {
       starts_at: `${date}T17:00:00+00:00`,
       ends_at: `${date}T18:30:00+00:00`,
       cancelled,
+      paused: false,
     };
   }
 
@@ -603,15 +616,61 @@ describe("EnrollmentsService.getMyEnrollments", () => {
         startsAt: new Date("2026-10-13T17:00:00Z"),
         endsAt: new Date("2026-10-13T18:30:00Z"),
         cancelled: true,
+        paused: false,
       },
       {
         date: "2026-10-20",
         startsAt: new Date("2026-10-20T17:00:00Z"),
         endsAt: new Date("2026-10-20T18:30:00Z"),
         cancelled: false,
+        paused: false,
       },
     ]);
     expect(bobby?.plan).toEqual([]);
+  });
+
+  it("marks a paused card with its first session back, and an overdue pause as a payment problem", async () => {
+    mockBackend([rawRow("e1", "Alex"), rawRow("e2", "Bobby")], {
+      rows: [
+        {
+          enrollment_id: "e1",
+          seat_id: "seat-e1",
+          // A paused subscription is stored active.
+          status: "active",
+          current_period_end: null,
+          cancel_at: null,
+          paused: true,
+          payment_problem: false,
+          first_session_back_at: "2027-03-01T17:00:00+00:00",
+        },
+        {
+          enrollment_id: "e2",
+          seat_id: "seat-e2",
+          status: "active",
+          current_period_end: null,
+          cancel_at: null,
+          paused: true,
+          payment_problem: true,
+          first_session_back_at: null,
+        },
+      ],
+    });
+
+    const result = await service.getMyEnrollments("customer");
+
+    const alex = result.find((r) => r.enrollmentId === "e1");
+    const bobby = result.find((r) => r.enrollmentId === "e2");
+    expect(alex).toMatchObject({
+      paused: true,
+      paymentProblem: false,
+      firstSessionBackAt: new Date("2027-03-01T17:00:00Z"),
+      subscriptionEndsAt: null,
+    });
+    expect(bobby).toMatchObject({
+      paused: true,
+      paymentProblem: true,
+      firstSessionBackAt: null,
+    });
   });
 
   // Unlike the badges, the plan is what every card's session comes from: an

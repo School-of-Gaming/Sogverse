@@ -2,6 +2,7 @@ import { z } from "zod";
 import { groupFallbackOrdinal } from "@/lib/group-label";
 import { Constants } from "@/types";
 import { plannedSessionRow } from "@/lib/planned-sessions";
+import { rosterPauseFields } from "@/services/gedu-sessions/gedu-sessions.contracts";
 
 /**
  * Contracts for the admin groups API (the apply route and the admin
@@ -207,6 +208,14 @@ export const groupSeatDetail = groupPanelPerson.extend({
   has_live_subscription: z.boolean(),
   /** Whether money ever arrived for this seat: its booking is a paid shape. */
   has_payment_marker: z.boolean(),
+  /** Paused now, and the first session back, as every staff roster carries them. */
+  ...rosterPauseFields,
+  /**
+   * Paused past the pause's planned resume: Stripe keeps the subscription
+   * paused until the resumption payment goes through, so the family has a
+   * payment to sort out. Admin-only; no educator's document carries it.
+   */
+  pause_overdue: z.boolean(),
 });
 
 /**

@@ -30,8 +30,17 @@ import {
 
 const TABLES = ["seat_pauses"];
 
-/** The pause helpers whose call is a read of pauses under a rule. */
-const PAUSE_HELPERS = ["is_seat_paused", "seat_paused_throughout"];
+/**
+ * The pause helpers whose call is a read of pauses under a rule: the two
+ * rules, and the readers built on them that the documents call.
+ */
+const PAUSE_HELPERS = [
+  "is_seat_paused",
+  "seat_paused_throughout",
+  "is_seat_pause_overdue",
+  "seat_first_session_back_at",
+  "seat_pause_roster_document",
+];
 
 /**
  * The functions that are a class's mark by being it: the two rules, and the

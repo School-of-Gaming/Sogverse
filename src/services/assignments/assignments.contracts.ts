@@ -14,6 +14,7 @@ import {
 } from "@/services/session-substitution/session-substitution.contracts";
 import {
   geduGroupFeed,
+  rosterPauseFields,
   traineeRosterEntry,
 } from "@/services/gedu-sessions/gedu-sessions.contracts";
 
@@ -210,6 +211,7 @@ export const geduAssignedProduct = z.object({
              * drift.
              */
             creations: gamerCreationList,
+            ...rosterPauseFields,
           })
         )
         .nullable(),

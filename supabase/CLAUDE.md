@@ -606,7 +606,13 @@ whether it means now, a session, or the history.**
   only while still ahead: one that passed means the resumption payment failed, and every
   session from then on is paused until the pause ends. A pause scheduled ahead is a row
   whose start is still to come, and one removed before it starts is deleted, having no
-  history.
+  history. A family and an educator are never told a pause's billing dates, only the
+  first session back, `seat_first_session_back_at()`: the first running session of the
+  seat's group after the pause starts that the pause does not cover — none while it has
+  no planned resume, or once that has passed. A pause past its planned resume and not
+  ended is a payment problem, `is_seat_pause_overdue()`, derived when read and shown to
+  the family and to admins, never to an educator. A pause change stamps its product's
+  change stamp, as a seat change does.
 - A **waitlist entry** is a place in line and holds no seat. A demote ends the seat and
   files an entry; a promotion or an accepted offer deletes the entry and starts a seat. On
   a product selling seats by session an entry waits for one date (`session_date`), which
@@ -646,7 +652,7 @@ overlapping the new seat's period**, through `count_held_seats()`: every held se
 a club's open-ended one, and only one date's seats overlap a dated seat's day. **No count of
 seats is stored**: one would be right only until an end passed by the clock with nobody
 writing, so a count is derived when read, and what a live view subscribes to is a per-product
-change stamp the seat and waitlist triggers write. **A TypeScript read never decides either against its own clock**: a seat's
+change stamp the seat, waitlist and pause triggers write. **A TypeScript read never decides either against its own clock**: a seat's
 instants are the database's `now()`, and the app's clock runs apart from it, so a seat
 ended a moment ago would still read as held. It selects or filters on the seat's computed
 fields `is_live` and `is_held`, which ask the two predicates on the database's clock.

@@ -41,6 +41,9 @@ export interface RedactedRosterMember {
   roblox_user_id: number | null;
   has_note: boolean;
   creations: readonly GamerCreation[];
+  /** Paused now, and the first session back, as the staff row carries them. */
+  paused: boolean;
+  first_session_back_at: string | null;
 }
 
 /** A roster row as the workspace body takes it: the staff row or its redacted twin. */

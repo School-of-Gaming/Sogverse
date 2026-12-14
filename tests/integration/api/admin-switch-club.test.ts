@@ -107,7 +107,7 @@ const params = Promise.resolve({ id: PRODUCT_ID, seatId: SEAT_ID });
  */
 function chain(result: unknown) {
   const self: Record<string, unknown> = {};
-  for (const method of ["select", "eq", "neq", "in", "order"]) {
+  for (const method of ["select", "eq", "neq", "in", "is", "order"]) {
     self[method] = () => self;
   }
   self.maybeSingle = () => Promise.resolve(result);
@@ -132,6 +132,8 @@ interface TableReads {
   waitlist_entries: unknown;
   products: unknown;
   family_subscriptions: unknown;
+  /** The seat's pause not ended, if it has one. */
+  seat_pauses: unknown;
   product_prices: unknown;
   /**
    * The placement pre-flight's one read, filtered on group id AND target
@@ -161,6 +163,8 @@ function userClient() {
           return chain(reads.products);
         case "family_subscriptions":
           return chain(reads.family_subscriptions);
+        case "seat_pauses":
+          return chain(reads.seat_pauses);
         case "product_prices":
           return chain(reads.product_prices);
         case "product_groups":
@@ -338,6 +342,7 @@ beforeEach(() => {
     waitlist_entries: { data: null, error: null },
     products: paidClub(TARGET_PRODUCT_ID),
     family_subscriptions: liveSubscription(),
+    seat_pauses: { data: null, error: null },
     product_prices: { data: { price_cents: 5900 }, error: null },
     product_groups: { data: { id: TARGET_GROUP_ID }, error: null },
     profiles: {
@@ -532,6 +537,16 @@ describe("GET …/seats/[seatId]/switch — the check", () => {
     expect(body.refusals).toEqual(["already_on_target"]);
   });
 
+  it("refuses a seat with a pause that has not ended, under way or scheduled", async () => {
+    mockAuthenticatedAdmin();
+    reads.seat_pauses = { data: { id: "pause-1" }, error: null };
+
+    const response = await GET(checkRequest(), { params });
+    const body = await response.json();
+
+    expect(body.refusals).toEqual(["seat_paused"]);
+  });
+
   it("refuses a free club as a target", async () => {
     mockAuthenticatedAdmin();
     reads.products = paidClub(TARGET_PRODUCT_ID, { billing_mode: "free" });
@@ -715,6 +730,39 @@ describe("POST …/seats/[seatId]/switch — the commit", () => {
     expect(mockRpc).not.toHaveBeenCalled();
     // Nothing moved, so there is nothing to confirm to the family.
     expect(mockSendProductConfirmationEmail).not.toHaveBeenCalled();
+  });
+
+  it("refuses to commit a paused seat before Stripe is touched", async () => {
+    mockAuthenticatedAdmin();
+    reads.seat_pauses = { data: { id: "pause-1" }, error: null };
+
+    const response = await POST(commitRequest(commitBody), { params });
+    const body = await response.json();
+
+    expect(response.status).toBe(400);
+    expect(body.refusals).toEqual(["seat_paused"]);
+    expect(mockGetOrCreateSubscriptionPrice).not.toHaveBeenCalled();
+    expect(mockSubscriptionUpdate).not.toHaveBeenCalled();
+    expect(mockRpc).not.toHaveBeenCalled();
+  });
+
+  it("names the pause when one started under the write", async () => {
+    mockAuthenticatedAdmin();
+    mockRpc.mockResolvedValue({
+      data: null,
+      error: {
+        code: "23514",
+        message: "seat … has a pause that has not ended — the seat is paused",
+      },
+    });
+
+    const response = await POST(commitRequest(commitBody), { params });
+    const body = await response.json();
+
+    expect(response.status).toBe(400);
+    expect(body.stripeUpdated).toBe(true);
+    expect(body.refusals).toEqual(["seat_paused"]);
+    expect(asString(body.error)).toContain("paused");
   });
 
   it("moves Stripe onto the minted price, then the row, and logs the switch", async () => {

@@ -2,7 +2,7 @@ import { z } from "zod";
 import { SUPPORTED_CURRENCIES } from "@/lib/constants/currency";
 import { Constants, type PurchaseShape } from "@/types";
 import { conversionEventIdValue } from "@/lib/marketing-events";
-import { plannedSessionRow } from "@/lib/planned-sessions";
+import { seatPlannedSessionRow } from "@/lib/planned-sessions";
 
 /**
  * Response of POST /api/checkout/products/create — the signup outcomes: paid
@@ -422,8 +422,8 @@ export const waitlistPositionResult = z.number().int().positive().nullable();
 
 /**
  * `get_my_planned_sessions` rows: one per (enrollment, planned session) the
- * caller is party to, each with whether the enrollment's group cancelled it.
- * Strict, because a
+ * caller is party to, each with whether the enrollment's group cancelled it
+ * and whether the seat is paused throughout it. Strict, because a
  * family learns only that a date is cancelled — a reason or an author riding
  * along fails the parse. The session itself is parsed by the shared plan row
  * schema, so the cards read the same `PlannedSession` every other reader of the
@@ -437,18 +437,24 @@ export const myPlannedSessions = z.array(
       starts_at: z.string(),
       ends_at: z.string(),
       cancelled: z.boolean(),
+      paused: z.boolean(),
     })
     .strict()
     .transform(({ enrollment_id, ...session }) => ({
       enrollmentId: enrollment_id,
-      session: plannedSessionRow.parse(session),
+      session: seatPlannedSessionRow.parse(session),
     })),
 );
 
 /**
  * `get_my_enrollment_subscription_states` rows: the subscription behind each
- * live seat the caller pays for or holds, when it is past_due or canceling —
- * the function returns no other status. Codegen types every column non-null
+ * live seat the caller pays for or holds, when it is past_due or canceling, or
+ * when the seat is paused now — a paused subscription is stored active, so a
+ * paused row may carry any status but cancelled. `payment_problem` is a card
+ * declined or a pause overdue (its planned resume passed, the resumption
+ * payment not made), and `first_session_back_at` the start of the first session
+ * the participant can join again, null when not paused or none to name.
+ * Codegen types every column non-null
  * from the declaration alone, but both timestamps are nullable in
  * family_subscriptions, so the parse restores that. `cancel_at` is the instant
  * Stripe ends the subscription: a past_due row may carry one or not, and a
@@ -458,9 +464,12 @@ export const myEnrollmentSubscriptionStates = z.array(
   z.object({
     enrollment_id: z.string(),
     seat_id: z.string(),
-    status: z.enum(["past_due", "canceling"]),
+    status: z.enum(["active", "incomplete", "past_due", "canceling"]),
     current_period_end: z.string().nullable(),
     cancel_at: z.string().nullable(),
+    paused: z.boolean(),
+    payment_problem: z.boolean(),
+    first_session_back_at: z.string().nullable(),
   }),
 );
 

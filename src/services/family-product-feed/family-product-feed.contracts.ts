@@ -3,7 +3,7 @@ import { groupFallbackOrdinal } from "@/lib/group-label";
 import { SAVED_PRODUCT_SLOTS } from "@/lib/products/format-product-schedule";
 import { Constants } from "@/types";
 import { holidayBreakRows } from "@/lib/holiday-breaks";
-import { plannedSessionRows } from "@/lib/planned-sessions";
+import { seatPlannedSessionRows } from "@/lib/planned-sessions";
 import {
   voiceJoinInstructionsWireField,
   voiceRoomWireFields,
@@ -342,10 +342,12 @@ export const familyProductFeed = z
      * this group — on an open-ended product the eighth session that has not
      * ended and that the group has not cancelled — raised to the date a cancelled membership is
      * paid through, so the plan reaches the last session the family may
-     * attend. Soonest first, plain plan rows: `cancelled` is always `false`,
-     * and the cancellations above are laid over them by date.
+     * attend, and to the first session back from a pause. Soonest first, plain
+     * plan rows: `cancelled` is always `false`, and the cancellations above
+     * are laid over them by date; `paused` is true where a pause of the page's
+     * seat covers the whole session, which is shown as paused and not joined.
      */
-    planned_sessions: plannedSessionRows,
+    planned_sessions: seatPlannedSessionRows,
     /**
      * The holiday breaks over the plan's span, each with the sessions it
      * withdrew from the plan above. A holiday date carries its break and

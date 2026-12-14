@@ -1,0 +1,490 @@
+import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { z } from "zod";
+import type { Database } from "@/types/database.types";
+import {
+  myEnrollmentSubscriptionStates,
+  myPlannedSessions,
+} from "@/services/enrollments/enrollments.contracts";
+import { familyProductFeed } from "@/services/family-product-feed/family-product-feed.contracts";
+import { geduGroupFeed } from "@/services/gedu-sessions/gedu-sessions.contracts";
+import { geduAssignedProduct } from "@/services/assignments/assignments.contracts";
+import { productGroupsSnapshot } from "@/services/groups/groups.contracts";
+import {
+  createAdminTestClient,
+  createAuthenticatedClient,
+  dbNow,
+  utcDayOffset,
+} from "./helpers";
+import { TEST_CREDENTIALS, TEST_IDS } from "./constants";
+import {
+  createTestProduct,
+  deleteTestProducts,
+  eraseEnrollments,
+  everyWeekday,
+  seatFixture,
+} from "./product-helpers";
+import { seedAssignment } from "./assignment-helpers";
+
+/**
+ * What a pause means to the people who read about it: the family's
+ * subscription states and plan, the first session back
+ * (`seat_first_session_back_at`), the staff rosters and the admin groups
+ * panel, the product's change stamp, and the club switch refused while a
+ * pause has not ended.
+ *
+ * Product d03, a paid UTC club meeting every day 10:00–11:00, with its one
+ * group d04; d05 a paid club the switch is aimed at (registered in
+ * product-helpers.ts). Day 91 of the group's plan is cancelled and day 92 is
+ * a holiday, so a pause planned to resume at 12:00 on day 90 comes back on
+ * day 93.
+ */
+
+const CLUB = "00000000-0000-0000-0000-000000000d03";
+const GROUP = "00000000-0000-0000-0000-000000000d04";
+const TARGET = "00000000-0000-0000-0000-000000000d05";
+const CALENDAR_PREFIX = "seat-pause-reads";
+const STRIPE_PREFIX = "pausereads";
+
+const FORBIDDEN = "42501";
+const CHECK = "23514";
+
+describe("pause reads", () => {
+  let admin: SupabaseClient<Database>;
+  let adminAuth: SupabaseClient<Database>;
+  let customer: SupabaseClient<Database>;
+  let gamer: SupabaseClient<Database>;
+  let customer2: SupabaseClient<Database>;
+  let gedu: SupabaseClient<Database>;
+  /** The database's clock when the file's fixtures were written. */
+  let now: Date;
+  let seatId: string;
+  let enrollmentId: string;
+
+  /** Product-local (UTC) date `n` days from today. */
+  const day = (n: number) => utcDayOffset(now, n);
+  /** The start instant of day `n`'s session. */
+  const sessionStart = (n: number) => `${day(n)}T10:00:00.000Z`;
+  const ms = (iso: string | null | undefined) => (iso == null ? null : Date.parse(iso));
+
+  async function removeFixtures() {
+    await admin
+      .from("family_subscriptions")
+      .delete()
+      .like("stripe_subscription_id", `sub_${STRIPE_PREFIX}_%`);
+    await deleteTestProducts(admin, [CLUB, TARGET]);
+    await admin.from("holiday_calendars").delete().like("name", `${CALENDAR_PREFIX}%`);
+  }
+
+  beforeAll(async () => {
+    admin = createAdminTestClient();
+    [adminAuth, customer, gamer, customer2, gedu] = await Promise.all([
+      createAuthenticatedClient(TEST_CREDENTIALS.ADMIN.email, TEST_CREDENTIALS.ADMIN.password),
+      createAuthenticatedClient(TEST_CREDENTIALS.CUSTOMER.email, TEST_CREDENTIALS.CUSTOMER.password),
+      createAuthenticatedClient(TEST_CREDENTIALS.GAMER.email, TEST_CREDENTIALS.GAMER.password),
+      createAuthenticatedClient(TEST_CREDENTIALS.CUSTOMER_2.email, TEST_CREDENTIALS.CUSTOMER_2.password),
+      createAuthenticatedClient(TEST_CREDENTIALS.GEDU.email, TEST_CREDENTIALS.GEDU.password),
+    ]);
+    now = await dbNow();
+    await removeFixtures();
+
+    await createTestProduct({
+      id: CLUB,
+      startDate: day(-120),
+      seatCount: 10,
+      waitlistEnabled: false,
+      slots: everyWeekday("10:00", 60),
+    });
+    await createTestProduct({ id: TARGET, startDate: day(-120), seatCount: 10 });
+    const group = await admin
+      .from("product_groups")
+      .insert({ id: GROUP, product_id: CLUB, name: "Pause reads group" });
+    expect(group.error).toBeNull();
+    await seedAssignment(admin, { groupId: GROUP, geduId: TEST_IDS.GEDU, productId: CLUB });
+
+    const cancelled = await admin.from("session_cancellations").insert({
+      group_id: GROUP,
+      session_date: day(91),
+      cancelled_by: TEST_IDS.ADMIN,
+    });
+    expect(cancelled.error).toBeNull();
+    const calendar = await adminAuth.rpc("create_holiday_calendar", {
+      p_name: `${CALENDAR_PREFIX} break`,
+      p_breaks: [
+        {
+          start_date: day(92),
+          end_date: day(92),
+          names: [{ locale: "en", name: "Pause reads break" }],
+        },
+      ],
+    });
+    expect(calendar.error).toBeNull();
+    const followed = await adminAuth.rpc("set_product_holiday_calendars", {
+      p_product_id: CLUB,
+      p_calendar_ids: [z.string().parse(calendar.data)],
+    });
+    expect(followed.error).toBeNull();
+
+    ({ seatId, enrollmentId } = await seatFixture(admin, {
+      productId: CLUB,
+      participantId: TEST_IDS.GAMER,
+      customerId: TEST_IDS.CUSTOMER,
+      groupId: GROUP,
+      startedAt: `${day(-60)}T00:00:00.000Z`,
+    }));
+    const subscribed = await admin.from("family_subscriptions").insert({
+      customer_id: TEST_IDS.CUSTOMER,
+      seat_id: seatId,
+      stripe_subscription_id: `sub_${STRIPE_PREFIX}_1`,
+      stripe_customer_id: `cus_${STRIPE_PREFIX}_1`,
+      stripe_price_id: `price_${STRIPE_PREFIX}_1`,
+      currency: "eur",
+      // A paused subscription is stored active.
+      status: "active",
+    });
+    expect(subscribed.error).toBeNull();
+  });
+
+  afterAll(async () => {
+    await removeFixtures();
+  });
+
+  beforeEach(async () => {
+    const cleared = await admin.from("seat_pauses").delete().eq("seat_id", seatId);
+    expect(cleared.error).toBeNull();
+  });
+
+  async function pause(row: {
+    started_at: string;
+    resumes_at?: string | null;
+    ended_at?: string | null;
+  }) {
+    const { error } = await admin.from("seat_pauses").insert({
+      seat_id: seatId,
+      ...row,
+      end_cause: row.ended_at ? "resumed" : null,
+    });
+    expect(error).toBeNull();
+  }
+
+  const underWay = () =>
+    pause({ started_at: `${day(-2)}T00:00:00.000Z`, resumes_at: `${day(90)}T12:00:00.000Z` });
+  const overdue = () =>
+    pause({ started_at: `${day(-30)}T00:00:00.000Z`, resumes_at: `${day(-1)}T12:00:00.000Z` });
+  const scheduled = () =>
+    pause({ started_at: `${day(5)}T00:00:00.000Z`, resumes_at: `${day(20)}T12:00:00.000Z` });
+
+  async function statesFor(client: SupabaseClient<Database>) {
+    const { data, error } = await client.rpc("get_my_enrollment_subscription_states");
+    expect(error).toBeNull();
+    return myEnrollmentSubscriptionStates.parse(data).filter((s) => s.seat_id === seatId);
+  }
+
+  async function planFor(client: SupabaseClient<Database>) {
+    const { data, error } = await client.rpc("get_my_planned_sessions");
+    expect(error).toBeNull();
+    return myPlannedSessions
+      .parse(data)
+      .filter((row) => row.enrollmentId === enrollmentId)
+      .map((row) => row.session);
+  }
+
+  async function firstBack(id: string = seatId) {
+    const { data, error } = await admin.rpc("seat_first_session_back_at", { p_seat_id: id });
+    expect(error).toBeNull();
+    return data;
+  }
+
+  describe("the first session back", () => {
+    it("is the first running session after the planned resume, past a cancellation and a holiday", async () => {
+      await underWay();
+      expect(ms(await firstBack())).toBe(ms(sessionStart(93)));
+    });
+
+    it("answers for a pause only scheduled ahead", async () => {
+      await scheduled();
+      expect(ms(await firstBack())).toBe(ms(sessionStart(21)));
+    });
+
+    it("is NULL once the planned resume has passed", async () => {
+      await overdue();
+      expect(await firstBack()).toBeNull();
+    });
+
+    it("is NULL with no planned resume, and with no pause", async () => {
+      expect(await firstBack()).toBeNull();
+      await pause({ started_at: `${day(-2)}T00:00:00.000Z` });
+      expect(await firstBack()).toBeNull();
+    });
+
+    it("is NULL for an unplaced seat", async () => {
+      const unplaced = await seatFixture(admin, {
+        productId: CLUB,
+        participantId: TEST_IDS.GAMER_2,
+        customerId: TEST_IDS.CUSTOMER_2,
+        startedAt: `${day(-60)}T00:00:00.000Z`,
+      });
+      const { error } = await admin.from("seat_pauses").insert({
+        seat_id: unplaced.seatId,
+        started_at: `${day(-2)}T00:00:00.000Z`,
+        resumes_at: `${day(30)}T12:00:00.000Z`,
+      });
+      expect(error).toBeNull();
+      try {
+        expect(await firstBack(unplaced.seatId)).toBeNull();
+
+        // The admin's inbox shows it paused, with no session to come back to.
+        const { data, error: panelError } = await adminAuth.rpc(
+          "get_product_groups_with_details",
+          { p_product_id: CLUB },
+        );
+        expect(panelError).toBeNull();
+        const item = productGroupsSnapshot
+          .parse(data)
+          .unassigned.find((u) => u.seat_id === unplaced.seatId);
+        expect(item).toMatchObject({
+          paused: true,
+          first_session_back_at: null,
+          pause_overdue: false,
+        });
+      } finally {
+        await eraseEnrollments(admin, (q) => q.eq("id", unplaced.enrollmentId));
+      }
+    });
+  });
+
+  describe("the family's subscription states", () => {
+    it("carry a pause under way, with its first session back, to the parent and the gamer", async () => {
+      await underWay();
+      for (const client of [customer, gamer]) {
+        const states = await statesFor(client);
+        expect(states).toHaveLength(1);
+        expect(states[0]).toMatchObject({
+          enrollment_id: enrollmentId,
+          status: "active",
+          paused: true,
+          payment_problem: false,
+        });
+        expect(ms(states[0].first_session_back_at)).toBe(ms(sessionStart(93)));
+      }
+    });
+
+    it("raise a payment problem for an overdue pause, with no first session back", async () => {
+      await overdue();
+      const [state] = await statesFor(customer);
+      expect(state).toMatchObject({
+        paused: true,
+        payment_problem: true,
+        first_session_back_at: null,
+      });
+    });
+
+    it("say nothing of a pause only scheduled, or one that has ended", async () => {
+      await scheduled();
+      expect(await statesFor(customer)).toEqual([]);
+      await admin.from("seat_pauses").delete().eq("seat_id", seatId);
+      await pause({
+        started_at: `${day(-30)}T00:00:00.000Z`,
+        resumes_at: `${day(-10)}T12:00:00.000Z`,
+        ended_at: `${day(-10)}T12:00:00.000Z`,
+      });
+      expect(await statesFor(customer)).toEqual([]);
+    });
+
+    it("reveal another family's paused seat to nobody else", async () => {
+      await underWay();
+      expect(await statesFor(customer2)).toEqual([]);
+    });
+  });
+
+  describe("the family's plan", () => {
+    it("flags the sessions inside a pause under way and reaches the first session back", async () => {
+      await underWay();
+      const plan = await planFor(customer);
+      const on = (n: number) => plan.find((s) => s.date === day(n));
+      expect(on(1)?.paused).toBe(true);
+      expect(on(90)?.paused).toBe(true);
+      // After the planned resume: not paused, cancelled, and back.
+      expect(on(91)).toMatchObject({ paused: false, cancelled: true });
+      expect(on(92)).toBeUndefined();
+      expect(on(93)?.paused).toBe(false);
+    });
+
+    it("flags the sessions inside a pause only scheduled, and none after its planned resume", async () => {
+      await scheduled();
+      const plan = await planFor(customer);
+      const on = (n: number) => plan.find((s) => s.date === day(n));
+      expect(on(3)?.paused).toBe(false);
+      expect(on(5)?.paused).toBe(true);
+      expect(on(20)?.paused).toBe(true);
+      expect(on(21)?.paused).toBe(false);
+    });
+
+    it("keeps every session paused once an overdue pause's resume has passed", async () => {
+      await overdue();
+      const plan = await planFor(customer);
+      const ahead = plan.filter((s) => s.date > day(0));
+      expect(ahead.length).toBeGreaterThan(0);
+      expect(ahead.every((s) => s.paused)).toBe(true);
+    });
+
+    it("plans nothing of ours for another family", async () => {
+      await underWay();
+      expect(await planFor(customer2)).toEqual([]);
+    });
+
+    it("carries the same flags on the product page's plan, and refuses another family", async () => {
+      await underWay();
+      const { data, error } = await customer.rpc("get_my_family_product_feed", {
+        p_enrollment_id: enrollmentId,
+      });
+      expect(error).toBeNull();
+      const feed = familyProductFeed.parse(data);
+      const on = (n: number) => feed.planned_sessions.find((s) => s.date === day(n));
+      expect(on(-10)?.paused).toBe(false);
+      expect(on(10)?.paused).toBe(true);
+      expect(on(93)?.paused).toBe(false);
+
+      const other = await customer2.rpc("get_my_family_product_feed", {
+        p_enrollment_id: enrollmentId,
+      });
+      expect(other.error?.code).toBe(FORBIDDEN);
+    });
+  });
+
+  describe("the staff's rosters", () => {
+    it("mark a paused member on the gedu's feed and door, with no payment state", async () => {
+      await overdue();
+      const feed = await gedu.rpc("get_gedu_group_feed", { p_group_id: GROUP });
+      expect(feed.error).toBeNull();
+      const raw = z
+        .object({ roster: z.array(z.record(z.string(), z.unknown())) })
+        .parse(feed.data)
+        .roster.find((m) => m.participant_id === TEST_IDS.GAMER);
+      expect(raw).toBeDefined();
+      expect(raw).not.toHaveProperty("pause_overdue");
+      const member = geduGroupFeed
+        .parse(feed.data)
+        .roster.find((m) => m.participant_id === TEST_IDS.GAMER);
+      expect(member).toMatchObject({ paused: true, first_session_back_at: null });
+
+      const door = await gedu.rpc("get_gedu_assigned_product", { p_product_id: CLUB });
+      expect(door.error).toBeNull();
+      const roster = geduAssignedProduct
+        .parse(door.data)
+        .groups.find((g) => g.id === GROUP)?.roster;
+      expect(roster?.find((m) => m.participant_id === TEST_IDS.GAMER)).toMatchObject({
+        paused: true,
+        first_session_back_at: null,
+      });
+    });
+
+    it("name the first session back to the gedu while a pause is under way", async () => {
+      await underWay();
+      const feed = await gedu.rpc("get_gedu_group_feed", { p_group_id: GROUP });
+      expect(feed.error).toBeNull();
+      const member = geduGroupFeed
+        .parse(feed.data)
+        .roster.find((m) => m.participant_id === TEST_IDS.GAMER);
+      expect(member?.paused).toBe(true);
+      expect(ms(member?.first_session_back_at)).toBe(ms(sessionStart(93)));
+    });
+
+    it("leave a member with only a scheduled pause unmarked", async () => {
+      await scheduled();
+      const feed = await gedu.rpc("get_gedu_group_feed", { p_group_id: GROUP });
+      expect(feed.error).toBeNull();
+      const member = geduGroupFeed
+        .parse(feed.data)
+        .roster.find((m) => m.participant_id === TEST_IDS.GAMER);
+      expect(member).toMatchObject({ paused: false, first_session_back_at: null });
+    });
+
+    it("tell the admin a pause is overdue", async () => {
+      await overdue();
+      const { data, error } = await adminAuth.rpc("get_product_groups_with_details", {
+        p_product_id: CLUB,
+      });
+      expect(error).toBeNull();
+      const member = productGroupsSnapshot
+        .parse(data)
+        .groups.find((g) => g.id === GROUP)
+        ?.members.find((m) => m.seat_id === seatId);
+      expect(member).toMatchObject({
+        paused: true,
+        first_session_back_at: null,
+        pause_overdue: true,
+      });
+    });
+  });
+
+  describe("the product's change stamp", () => {
+    async function stamp() {
+      const { data, error } = await admin
+        .from("product_seat_changes")
+        .select("changed_at")
+        .eq("product_id", CLUB)
+        .single();
+      expect(error).toBeNull();
+      return Date.parse(data?.changed_at ?? "");
+    }
+
+    it("moves when a pause is written, changed and removed", async () => {
+      const before = await stamp();
+      await scheduled();
+      const written = await stamp();
+      expect(written).toBeGreaterThan(before);
+      const changed = await admin
+        .from("seat_pauses")
+        .update({ resumes_at: `${day(25)}T12:00:00.000Z` })
+        .eq("seat_id", seatId);
+      expect(changed.error).toBeNull();
+      const moved = await stamp();
+      expect(moved).toBeGreaterThan(written);
+      await admin.from("seat_pauses").delete().eq("seat_id", seatId);
+      expect(await stamp()).toBeGreaterThan(moved);
+    });
+  });
+
+  describe("the club switch", () => {
+    /**
+     * Called with a price the subscription is not on, so a seat past the pause
+     * guard is refused by the price guard after it: which refusal comes back
+     * says whether the pause guard let it through.
+     */
+    function switchSeat() {
+      return adminAuth.rpc("admin_switch_club", {
+        p_seat_id: seatId,
+        p_target_product_id: TARGET,
+        p_stripe_price_id: `price_${STRIPE_PREFIX}_target`,
+        p_expected_source_product_id: CLUB,
+        p_expected_stripe_price_id: `price_${STRIPE_PREFIX}_not_this_one`,
+      });
+    }
+
+    it("is refused while a pause is under way", async () => {
+      await underWay();
+      const { error } = await switchSeat();
+      expect(error?.code).toBe(CHECK);
+      expect(error?.message).toContain("the seat is paused");
+    });
+
+    it("is refused while a pause is only scheduled", async () => {
+      await scheduled();
+      const { error } = await switchSeat();
+      expect(error?.code).toBe(CHECK);
+      expect(error?.message).toContain("the seat is paused");
+    });
+
+    it("passes the pause once it has ended", async () => {
+      await pause({
+        started_at: `${day(-30)}T00:00:00.000Z`,
+        resumes_at: `${day(-10)}T12:00:00.000Z`,
+        ended_at: `${day(-10)}T12:00:00.000Z`,
+      });
+      const { error } = await switchSeat();
+      expect(error?.code).toBe(CHECK);
+      expect(error?.message).toContain("the price has changed");
+    });
+  });
+});

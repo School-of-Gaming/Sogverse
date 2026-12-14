@@ -260,9 +260,21 @@ export async function checkSwitchClub({
     .maybeSingle();
   if (subscriptionError) throw subscriptionError;
 
+  // A pause not ended, under way or scheduled ahead: what a switch does to a
+  // pause is not decided, so the RPC refuses the seat, and the pre-flight
+  // answers it here, before Stripe is touched.
+  const { data: openPause, error: pauseError } = await supabase
+    .from("seat_pauses")
+    .select("id")
+    .eq("seat_id", seatId)
+    .is("ended_at", null)
+    .maybeSingle();
+  if (pauseError) throw pauseError;
+
   // The RPC refuses any seat with an end, so the pre-flight does too.
   if (seat.ended_at !== null) refusals.push("seat_not_active");
   if (!subscriptionRow) refusals.push("no_live_subscription");
+  if (openPause) refusals.push("seat_paused");
   if (targetProductId === seat.product_id) {
     refusals.push("same_product");
   }

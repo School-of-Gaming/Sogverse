@@ -1392,6 +1392,7 @@
           "noTargetPriceInCurrency": "Huch nge’ghach Huch Segh ghajbe’ ghom’a’vam. euro neH lo’ ghom’a’pu’, vaj latlh Huch SeghDaq chenbogh Huch nge’ghach chIjlaHbe’lu’ naDev — StripeDaq nom yIQIj.",
           "seatNotActive": "vumbe’ pa’vam, vaj vIHmeH pagh tu’lu’.",
           "noLiveSubscription": "pa’vam DungDaq taHbogh Huch nge’ghach tu’lu’be’, vaj jan lughbe’ ’oH: pa’ yIteq, ’ej latlh ghom’a’Daq SuvwI’ yIngu’.",
+          "seatPaused": "QupvamvaD Huch nge’ghach yev. yev rInDI’ pagh teqlu’DI’ ghom yIchoH.",
           "targetNotPaidSubscriptionClub": "jarmey Huch poQbogh ghom’a’ ’oHbe’ ngoptlhInvam’e’, vaj pa’ tlha’laHbe’ Huch nge’ghach.",
           "sameProduct": "ghom’a’vamDaq ghaHtaH SuvwI’’e’.",
           "alreadyOnTarget": "ngoptlhInvamDaq pa’ ghaj {name}.",

@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { AppSupabaseClient } from "@/types";
+import { myEnrollmentSubscriptionStates } from "@/services/enrollments/enrollments.contracts";
 import type { BillingAccount } from "./billing.service";
 
 /**
@@ -142,6 +143,29 @@ export async function resolveSeatStripeCustomerId(
 
   if (error) throw error;
   return data?.stripe_customer_id ?? null;
+}
+
+/**
+ * Whether the caller's seat is paused past its planned resume: Stripe keeps
+ * the subscription paused until the resumption invoice is paid, and that
+ * invoice — not a card — is what the payment-problem badge then means. Asked
+ * of `get_my_enrollment_subscription_states`, which decides it on the
+ * database's clock and answers only about the caller's own seats, so a seat
+ * that is not theirs reads as not overdue. Called after the seat's ownership
+ * has been proved, never instead of it.
+ */
+export async function seatPauseIsOverdue(
+  supabase: AppSupabaseClient,
+  seatId: string,
+): Promise<boolean> {
+  const { data, error } = await supabase.rpc(
+    "get_my_enrollment_subscription_states",
+  );
+  if (error) throw error;
+  const state = myEnrollmentSubscriptionStates
+    .parse(data)
+    .find((row) => row.seat_id === seatId);
+  return state !== undefined && state.paused && state.payment_problem;
 }
 
 /**

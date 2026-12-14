@@ -850,6 +850,13 @@ export interface GeduAssignedProductRosterEntry {
    * `@gamer.sogverse.internal` handle rather than a mailbox.
    */
   participant_email: string | null;
+  /** The member is paused now: their parent paused the club. They keep their place. */
+  paused: boolean;
+  /**
+   * While paused, the start of the first session they can join again; null
+   * when not paused or when there is none to name. Never a billing date.
+   */
+  first_session_back_at: string | null;
   /**
    * When this seat's live placement in **this group** began — not when the
    * seat was taken on the product. A move between two groups of one product

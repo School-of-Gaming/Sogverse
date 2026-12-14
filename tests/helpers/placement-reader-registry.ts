@@ -61,6 +61,7 @@ export interface PlacementRead {
 export const DB_PLACEMENT_READERS: Record<string, PlacementRead> = {
   // --- now -----------------------------------------------------------------
   "function:gedu_teaches_gamer": { kind: "now", why: "a gedu teaches a gamer placed in their group now: an ended placement would keep a gamer who moved in reach" },
+  "function:seat_first_session_back_at": { kind: "now", why: "the first session back is in the group of the placement holding the seat's place now: an ended placement names a group the gamer left" },
   "function:get_admin_dashboard": { kind: "now", why: "the unassigned and per-group figures are about who is placed now" },
   "function:get_gedu_assigned_product": { kind: "now", why: "the roster is the seats placed in the group now; each group's count beside it is its next session's register (group_session_register_size)" },
   "function:get_group_staff_overlay": { kind: "now", why: "the staff overlay covers the group's members now" },

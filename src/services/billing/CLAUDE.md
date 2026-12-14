@@ -40,8 +40,10 @@ The portal route takes an optional target and authorizes it:
 
 - **A seat** — "the subscription behind this club, for this child". Sent by
   the payment-problem badge, which knows the seat but nothing about Stripe. Resolves to that subscription's customer, and lands the parent
-  directly on the payment-method-update flow (the badge only renders for a
-  failing card, so the intent is already known).
+  directly on the payment-method-update flow, since the badge means a failing
+  card — except when the seat's pause is past its planned resume: then the
+  badge means the unpaid resumption invoice, which the portal's front page
+  lists with Pay now, so the session opens there with no flow.
 - **A Stripe customer** — sent by the billing card when it renders one button
   per customer.
 - **Nothing** — the parent's own customer, get-or-created so someone who has

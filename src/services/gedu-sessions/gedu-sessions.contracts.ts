@@ -81,6 +81,20 @@ export const scheduleSlotSummary = z.object({
  * this one — the roster cell and the copy-all-addresses affordance — treat a
  * missing address as "no address", so neither needs a `?? ""`.
  */
+/**
+ * Whether a roster member is paused now — their parent paused the club in
+ * Stripe's portal — and the start of the first session they can join again,
+ * null when not paused or when there is none to name. A paused member keeps
+ * their place on the roster; sessions inside the pause leave them off the
+ * register. Nothing about billing: whether the resumption payment is overdue
+ * is the admin's alone. Merged into every staff roster entry, and onto the
+ * admin groups panel's seats.
+ */
+export const rosterPauseFields = {
+  paused: z.boolean(),
+  first_session_back_at: z.string().nullable(),
+};
+
 export const geduFeedRosterEntry = z.object({
   participant_id: z.string(),
   first_name: z.string(),
@@ -163,6 +177,7 @@ export const geduFeedRosterEntry = z.object({
    * imported rather than restated here.
    */
   creations: gamerCreationList,
+  ...rosterPauseFields,
 });
 
 /**
@@ -510,6 +525,7 @@ export const traineeRosterEntry = z.object({
   roblox_user_id: z.number().nullable(),
   has_note: z.boolean(),
   creations: gamerCreationList,
+  ...rosterPauseFields,
 });
 
 export type TraineeRosterEntry = z.infer<typeof traineeRosterEntry>;
