@@ -233,9 +233,11 @@ export function ProductDetailPage({
   // The dates a family can book, on a product that sells its seats by session
   //
   // The signup form asks which date, so it needs every bookable date with its
-  // room. Read for every visitor once the row has said how the product sells
-  // its seats — a signed-out one too, who picks a date before signing in (the
-  // read is granted to anon, and answers every caller alike). The page
+  // room. Read for a visitor the form is drawn for — a parent, or a signed-out
+  // visitor, who picks a date before signing in (the read is granted to anon,
+  // and answers every caller alike) — once the row has said how the product
+  // sells its seats. A signed-in reader who is not a parent meets a note where
+  // the form was, so no date is a question of theirs and nothing is read. The page
   // waits for it like the reads around it: the date rows sit above the consent
   // section and the button, so a list landing after paint would push both
   // down, and the default pick is taken from it when the panel mounts. The
@@ -249,7 +251,9 @@ export function ProductDetailPage({
   // inserting a list later, and a failed refetch keeps the dates already shown.
   // ---------------------------------------------------------------------
   const datesApply =
-    product != null && sellsSeatsBySession(product.product_type);
+    (!user || isCustomer) &&
+    product != null &&
+    sellsSeatsBySession(product.product_type);
   const { rows: sessionRows, pending: sessionsPending } = useSessionDateRows(
     product?.id ?? "",
     datesApply,
@@ -588,10 +592,8 @@ export function ProductDetailPage({
             }
             onLocationConfirmed={setConfirmedLocation}
             onCheckoutStart={reportCheckoutStart}
-            // Not to a signed-in reader who is not a parent: they meet a note
-            // where the form was, and a date is no question of theirs.
             sessionDates={
-              datesApply && authState.kind !== "non_customer"
+              datesApply
                 ? sessionDateChoices(sessionRows, {
                     seatCount: product.seat_count,
                     waitlistEnabled: product.waitlist_enabled,
