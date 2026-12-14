@@ -252,15 +252,21 @@ property cannot do for a family holding several seats.
   booked for. Any other seat's skips a session cancelled for the group it was placed in
   at that session, so a regroup or an end later never moves the date back. A seat ended
   before its first session has no `start_date`; one that ran keeps the date it had.
+- **A reminder already scheduled is dropped when its seat's date goes.** Before each step
+  a date-triggered flow re-checks the date it was triggered on, and skips the profile
+  ("Date Property Value Changed") when the record is gone or its `start_date` changed or
+  cleared — checked on staging on 2026-12-14. So a cancelled or moved trial booking, a
+  seat ended before its first session and a moved date all leave a reminder flow on their
+  own, and the flow needs no filter for them; the date trigger offers only profile
+  filters anyway, never one on an `SV Seat` property.
 - **`ended_at` is sent as stored**, and a trial's is set from booking: the end of its
-  booked day, an instant still to come. So a flow filters on `ended_at` being empty or in
-  the future, never on it being empty, and still filters at each step, since a seat can
-  end after Klaviyo has scheduled one.
+  booked day, an instant still to come. A seat has ended when `ended_at` is in the past,
+  never merely because it is set.
 - **`my_sog_url` is null until the seat is placed, and again once it ends**: only a
   placed enrollment has a family page. A trial is placed in its product's one group at
   booking, so its record carries the page from then. A trial's day ends by the clock
   with nobody writing, so its record keeps `placed` and `my_sog_url` until the parent's
-  next profile sync; a flow filters on `ended_at`, so nothing is sent on them wrongly.
+  next profile sync; its date is past by then, so no reminder reads them.
 - **`cancel_url` is the seat's cancel page, null exactly when `my_sog_url` is**, absolute
   on the bare path like it. A monthly seat already set to stop still carries it: the page
   answers such a click with the date the seat ends.

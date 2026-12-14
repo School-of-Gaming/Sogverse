@@ -620,7 +620,7 @@ type SeatObjectProperty = keyof typeof SEAT_OBJECT.properties;
  * ended seat gets none either: its page then shows only the history up to its
  * end, nothing a flow sends a parent to. A trial's day ends by the clock with
  * nobody writing, so its record keeps the page until the parent's next profile
- * sync; a flow filters on `ended_at`, so nothing is sent on it wrongly.
+ * sync; its date is past by then, so no reminder reads it.
  */
 function mySogUrl(record: KlaviyoSeatRecord): string | null {
   if (!record.placed) return null;
