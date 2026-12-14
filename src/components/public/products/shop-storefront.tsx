@@ -19,17 +19,55 @@ import type { ShopCategory } from "./shop-categories";
 import { useShopCategories } from "./use-shop-categories";
 
 // What stands above the shop's filters: the page's title with the few things
-// we promise every family, and the doors into the catalogue — six tiles, and
-// under them free sessions as the one door drawn full width. Shop-only — a
+// we promise every family, and the doors into the catalogue: free sessions
+// first and two tiles wide, then six tiles. Shop-only — a
 // school's page lists one municipality's clubs under its own title, so it has
 // nothing for doors to split.
 //
 // Colour: the shop is a page where a parent is asked to pay, so it spends act
 // as its one accent, and only where it marks state or an action — the trust
-// list's ticks, a lit door's edge, the "Coming soon" marks, the free-session
-// door's way in. The doors' glyphs are neutral until their artwork arrives,
-// and the product-type colours are the admin's and stay there (owner rulings,
-// 2026-12-14).
+// list's ticks, a lit door's edge, the "Coming soon" marks, the free
+// sessions door's way in. The doors' glyphs are neutral, and the product-type colours
+// are the admin's and stay there (owner rulings, 2026-12-14).
+//
+// Artwork: every door and both coming-soon panels hold a frame for a picture
+// the product team is drawing, shown as a labelled placeholder until it
+// arrives. The frames are fixed shapes, so the picture landing moves nothing.
+// **A placement keeps one shape at every width, and the picture is never
+// cropped** (owner ruling, 2026-12-14): the product team delivers one picture
+// per placement, so a layout may move or resize a frame across breakpoints
+// but never change its ratio. The shape lives only in `ART_FRAME`.
+
+/** The shapes the artwork is drawn at, and the size each is delivered at. */
+const ART_FRAME = {
+  tile: { aspect: "aspect-[4/3]", ratio: "4:3", size: "1200 × 900" },
+  wide: { aspect: "aspect-[2/1]", ratio: "2:1", size: "1680 × 840" },
+  /** Two tiles wide and as tall as one: the featured door's frame. */
+  feature: { aspect: "aspect-[8/3]", ratio: "8:3", size: "2400 × 900" },
+} as const;
+
+type ArtFrame = keyof typeof ART_FRAME;
+
+/** Each placement's name on its placeholder. These are the brief the product
+ *  team draws from, never shown to a family, so they are literal English and
+ *  stay out of the message files. */
+const ART_PLACEMENT = {
+  clubs: "Weekly clubs",
+  camps: "Holiday camps",
+  events: "Events",
+  parties: "Birthday parties",
+  gifts: "Gift cards",
+  merch: "Merch",
+  trials: "Free sessions",
+  partiesPanel: "Birthday parties panel",
+  giftsPanel: "Gift cards panel",
+} as const;
+
+type ArtPlacement = keyof typeof ART_PLACEMENT;
+
+/** The transparency grid: two neutrals in 10px squares. */
+const CHECKERBOARD =
+  "bg-background bg-[image:repeating-conic-gradient(var(--color-border)_0_25%,transparent_0_50%)] bg-[length:20px_20px]";
 
 /** Where the doors for products we do not sell yet take the reader. */
 export const COMING_SOON_ANCHORS = {
@@ -81,7 +119,7 @@ function ShopHero() {
 }
 
 interface Door {
-  key: string;
+  key: ArtPlacement;
   icon: LucideIcon;
   title: string;
   description: string;
@@ -93,6 +131,9 @@ interface Door {
   /** Absent on a door with nowhere to take the reader, which is a tile and
    *  not a button. */
   onClick?: () => void;
+  /** The way in, worded, on the featured door: free sessions, the way in we
+   *  most want a new family to take, drawn first and two tiles wide. */
+  featureAction?: string;
 }
 
 function ShopDoors() {
@@ -126,6 +167,7 @@ function ShopDoors() {
 
   const trials = categoryDoor("trials", t("filters.typeTrials"), t("doors.trials"));
   const doors: Door[] = [
+    { ...trials, featureAction: t("doors.trialsAction") },
     categoryDoor("clubs", t("filters.typeClubs"), t("doors.clubs")),
     categoryDoor("camps", t("filters.typeCamps"), t("doors.camps")),
     categoryDoor("events", t("filters.typeEvents"), t("doors.events")),
@@ -158,24 +200,18 @@ function ShopDoors() {
     // A group, not a navigation landmark: most doors are filter toggles
     // (`aria-pressed`) rather than links.
     <div role="group" aria-label={t("doors.label")} className="space-y-6">
-      {/* Two across on a phone, six across from `lg`. The tiles' own top
-          padding leaves room for a "Coming soon" mark riding over their top
-          edge. */}
-      <ul className="grid grid-cols-2 gap-3 pt-2 lg:grid-cols-6">
+      {/* Two across on a phone and four from `lg`; the featured door spans
+          two, so its picture keeps one shape at every width and stands as
+          tall as the tiles beside it (owner ruling, 2026-12-14). The grid's
+          top padding leaves room for a "Coming soon" mark riding over a
+          tile's top edge. */}
+      <ul className="grid grid-cols-2 gap-3 pt-2 lg:grid-cols-4">
         {doors.map((door) => (
-          <li key={door.key} className="flex">
+          <li key={door.key} className={cn("flex", door.featureAction !== undefined && "col-span-2")}>
             <DoorTile door={door} comingSoonLabel={t("doors.comingSoon")} />
           </li>
         ))}
       </ul>
-      <FreeSessionsDoor
-        icon={trials.icon}
-        title={trials.title}
-        description={trials.description}
-        active={trials.active}
-        onClick={trials.onClick}
-        action={t("doors.trialsAction")}
-      />
     </div>
   );
 }
@@ -201,25 +237,76 @@ function DoorGlyph({ icon: Icon, className, glyphClassName }: {
   );
 }
 
-function DoorTile({ door, comingSoonLabel }: { door: Door; comingSoonLabel: string }) {
-  const shape = cn(
-    "relative flex w-full items-center gap-3 rounded-xl border bg-card p-3 text-left lg:flex-col lg:items-start lg:p-4",
-    // Below `lg` the title sits level with the "Coming soon" mark on the top
-    // edge, so the tile pads its top clear of the mark, and its bottom the
-    // same, to keep its title level with the neighbouring tile's.
-    door.comingSoon === true && "py-5 lg:py-4",
+/**
+ * The frame a placement's artwork will fill, drawn until then as a grid with
+ * the placement, its shape and its delivery size on it. A frame of a fixed
+ * shape, so nothing around it moves when the picture replaces it. Hidden from
+ * assistive technology: the door's own title and line say what it is, and
+ * the artwork will be decorative too. Rounded by the frame it sits in.
+ */
+function ArtPlaceholder({
+  placement,
+  frame,
+  className,
+}: {
+  placement: ArtPlacement;
+  frame: ArtFrame;
+  className?: string;
+}) {
+  const { aspect, ratio, size } = ART_FRAME[frame];
+  const label = [ART_PLACEMENT[placement], ratio, size].join(" · ");
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "flex w-full shrink-0 items-center justify-center p-2",
+        aspect,
+        CHECKERBOARD,
+        className,
+      )}
+    >
+      <span className="max-w-full rounded-md border border-border bg-card px-2 py-1 text-center text-[10px] leading-tight font-semibold text-balance text-foreground">
+        {label}
+      </span>
+    </span>
   );
+}
+
+function DoorTile({ door, comingSoonLabel }: { door: Door; comingSoonLabel: string }) {
+  const shape =
+    "relative flex w-full flex-col rounded-xl border bg-card text-left";
   const body = (
     <>
-      <DoorGlyph icon={door.icon} className="h-9 w-9" glyphClassName="h-5 w-5" />
-      <span className="min-w-0">
-        <span className="block text-sm font-semibold text-foreground">
+      {/* The art runs edge to edge across the top, so it takes the tile's
+          inner radius there. The tile does not clip it instead, because the
+          "Coming soon" mark rides over the tile's top edge. */}
+      <ArtPlaceholder
+        placement={door.key}
+        frame={door.featureAction === undefined ? "tile" : "feature"}
+        className="rounded-t-[calc(var(--radius-xl)-1px)]"
+      />
+      {/* The glyph and the title share a line, and the door's line runs
+          under both, across the tile's full width, at every width: what a
+          door says on a wide screen it says on a phone too (owner feedback,
+          2026-12-14). The featured door words its way in at the end of the
+          title's line. */}
+      <span className="grid flex-1 grid-cols-[auto_minmax(0,1fr)_auto] content-start items-center gap-x-2.5 gap-y-1.5 p-3">
+        <DoorGlyph icon={door.icon} className="h-8 w-8" glyphClassName="h-4.5 w-4.5" />
+        <span
+          className={cn(
+            "min-w-0 text-sm font-semibold text-foreground",
+            door.featureAction === undefined && "col-span-2",
+          )}
+        >
           {door.title}
         </span>
-        {/* The line under the title is for a wide screen, where the doors
-            are the first thing read. On a phone the title says enough and
-            six two-line tiles would push the cards a screen further down. */}
-        <span className="mt-1 hidden text-xs text-muted-foreground lg:block">
+        {door.featureAction !== undefined && (
+          <span className="flex items-center gap-1 text-sm font-semibold text-act">
+            <span className="hidden sm:inline">{door.featureAction}</span>
+            <ArrowRight className="h-4 w-4" aria-hidden />
+          </span>
+        )}
+        <span className="col-span-3 text-xs text-muted-foreground">
           {door.description}
         </span>
       </span>
@@ -250,55 +337,6 @@ function DoorTile({ door, comingSoonLabel }: { door: Door; comingSoonLabel: stri
 }
 
 /**
- * Free sessions, the shop's one door drawn full width: the way in we most want
- * a new family to take. It is a category door like the tiles above it, lit and
- * closed the same way, and its line shows at every width, since it is the one
- * door with the room for it.
- */
-function FreeSessionsDoor({
-  icon,
-  title,
-  description,
-  active,
-  onClick,
-  action,
-}: {
-  icon: LucideIcon;
-  title: string;
-  description: string;
-  active: boolean;
-  onClick: () => void;
-  /** The way in, beside the arrow from `sm`. */
-  action: string;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      // On a phone the glyph, the title and the arrow share the first row and
-      // the line takes the full width under them; from `sm` the line sits
-      // under the title, between the glyph and the way in.
-      className={cn(
-        "grid w-full grid-cols-[auto_1fr_auto] items-center gap-x-3 gap-y-2 rounded-xl border bg-card p-4 text-left transition-colors hover:bg-hover sm:gap-x-4 sm:gap-y-0.5 sm:p-5",
-        active ? "border-act" : "border-border",
-      )}
-    >
-      <DoorGlyph icon={icon} className="h-11 w-11 sm:row-span-2" glyphClassName="h-6 w-6" />
-      <span className="min-w-0 font-semibold text-foreground">{title}</span>
-      {/* On a phone the arrow alone: the label would crowd the title. */}
-      <span className="flex items-center gap-1.5 text-sm font-semibold text-act sm:row-span-2">
-        <span className="hidden sm:inline">{action}</span>
-        <ArrowRight className="h-5 w-5" aria-hidden />
-      </span>
-      <span className="col-span-3 text-sm text-muted-foreground sm:col-span-1 sm:col-start-2">
-        {description}
-      </span>
-    </button>
-  );
-}
-
-/**
  * The coming-soon panels, placed among the shop's sections — after the weekly
  * clubs, before the camps.
  */
@@ -308,12 +346,14 @@ export function ShopComingSoonPanels() {
     <div className="grid gap-4 md:grid-cols-2">
       <ComingSoonPanel
         id={COMING_SOON_ANCHORS.parties}
+        art="partiesPanel"
         eyebrow={t("parties.eyebrow")}
         title={t("parties.title")}
         body={t("parties.body")}
       />
       <ComingSoonPanel
         id={COMING_SOON_ANCHORS.gifts}
+        art="giftsPanel"
         eyebrow={t("gifts.eyebrow")}
         title={t("gifts.title")}
         body={t("gifts.body")}
@@ -324,11 +364,13 @@ export function ShopComingSoonPanels() {
 
 function ComingSoonPanel({
   id,
+  art,
   eyebrow,
   title,
   body,
 }: {
   id: string;
+  art: ArtPlacement;
   eyebrow: string;
   title: string;
   body: string;
@@ -338,15 +380,21 @@ function ComingSoonPanel({
       id={id}
       aria-labelledby={`${id}-title`}
       // Scrolled to by its door, so it stops clear of the sticky site header.
-      className="flex scroll-mt-[calc(var(--header-height)+1rem)] flex-col items-start gap-3 rounded-xl border border-border bg-card p-5 sm:p-6"
+      // The art runs across the top at every width, the one place a 2:1
+      // picture fills its frame on a phone and on a desktop alike (owner
+      // ruling, 2026-12-14); the panel clips it to its own corners.
+      className="scroll-mt-[calc(var(--header-height)+1rem)] overflow-hidden rounded-xl border border-border bg-card"
     >
-      <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-        {eyebrow}
-      </p>
-      <Heading level={2} step="section" id={`${id}-title`}>
-        {title}
-      </Heading>
-      <p className="text-sm text-muted-foreground">{body}</p>
+      <ArtPlaceholder placement={art} frame="wide" />
+      <div className="flex flex-col items-start gap-3 p-5 sm:p-6">
+        <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+          {eyebrow}
+        </p>
+        <Heading level={2} step="section" id={`${id}-title`}>
+          {title}
+        </Heading>
+        <p className="text-sm text-muted-foreground">{body}</p>
+      </div>
     </section>
   );
 }

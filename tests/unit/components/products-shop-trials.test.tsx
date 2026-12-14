@@ -113,11 +113,12 @@ describe("the shop's trials", () => {
 });
 
 describe("the shop's doors", () => {
-  it("draws six tiles, and free sessions as the one door under them", () => {
+  it("draws free sessions first, then the six tiles", () => {
     render(shop());
     const doors = screen.getByRole("group", { name: enProductBrowse.doors.label });
     const tiles = within(doors).getAllByRole("listitem");
     expect(tiles.map((tile) => tile.textContent)).toEqual([
+      expect.stringContaining(enProductBrowse.filters.typeTrials),
       expect.stringContaining(enProductBrowse.filters.typeClubs),
       expect.stringContaining(enProductBrowse.filters.typeCamps),
       expect.stringContaining(enProductBrowse.filters.typeEvents),
@@ -125,10 +126,8 @@ describe("the shop's doors", () => {
       expect.stringContaining(enProductBrowse.comingSoon.gifts.name),
       expect.stringContaining(enProductBrowse.comingSoon.merch.name),
     ]);
-    // Free sessions is not one of the tiles, but it is still a door.
-    expect(
-      tiles.some((tile) => tile.textContent.includes(enProductBrowse.filters.typeTrials)),
-    ).toBe(false);
+    // Free sessions is a door like the others, and words its way in.
+    expect(tiles[0].textContent).toContain(enProductBrowse.doors.trialsAction);
     const free = within(doors).getByRole("button", {
       name: (name) => name.startsWith(enProductBrowse.filters.typeTrials),
     });
@@ -138,7 +137,7 @@ describe("the shop's doors", () => {
   it("marks what we do not sell yet as coming soon, and merch goes nowhere", () => {
     render(shop());
     const doors = screen.getByRole("group", { name: enProductBrowse.doors.label });
-    const [, , , parties, gifts, merch] = within(doors).getAllByRole("listitem");
+    const [, , , , parties, gifts, merch] = within(doors).getAllByRole("listitem");
     for (const tile of [parties, gifts, merch]) {
       expect(tile.textContent).toContain(enProductBrowse.doors.comingSoon);
     }
