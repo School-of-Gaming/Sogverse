@@ -52,7 +52,8 @@ function rowClassName(shell: BrowseCardShell): string {
     // `relative` is what the stretched link is positioned against.
     "relative flex h-full gap-3 rounded-lg border border-border bg-card p-3 transition-colors",
     shell.isEnded && "opacity-70 grayscale-[40%]",
-    shell.openHref && "cursor-pointer hover:bg-hover focus-within:bg-hover",
+    // `group` is what nudges the shared NavChevron on hover and on focus.
+    shell.openHref && "group cursor-pointer hover:bg-hover focus-within:bg-hover",
   );
 }
 
@@ -68,8 +69,14 @@ function RowCta({ shell }: { shell: BrowseCardShell }) {
   );
 }
 
-/** The two columns every row shares: what it is on the left, the way in and
- *  the price on the right. */
+/**
+ * The body every row shares, one column of three lines: when it runs with the
+ * way in at its end, the name across the full width, and the facts with the
+ * price (or how full a school's club is) at their end. The way in and the price
+ * ride on the lines beside them rather than in a column of their own, so the
+ * name, the line most likely to be long, never wraps early (owner feedback,
+ * 2026-12-14).
+ */
 function RowBody({
   shell,
   footerLeft,
@@ -84,18 +91,22 @@ function RowBody({
   facts: ReactNode;
 }) {
   return (
-    <>
-      <div className="min-w-0 flex-1 space-y-1">
-        {lead}
-        <p className="line-clamp-2 text-sm text-foreground">{name}</p>
-        {facts}
-      </div>
-      <div className="flex shrink-0 flex-col items-end justify-between gap-2">
+    <div className="min-w-0 flex-1 space-y-1">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0 flex-1">{lead}</div>
         <RowCta shell={shell} />
-        {/* Bottom right: the price, or how full a school's club is. */}
-        <BrowseFooterLeft footerLeft={footerLeft} className="w-28" />
       </div>
-    </>
+      <p className="line-clamp-2 text-sm text-foreground">{name}</p>
+      {/* The price shares the facts' line while both fit, and drops to a line
+          of its own, still at the end, when the facts need the width — a
+          monthly price on a phone is about half a row. */}
+      <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-1">
+        <div className="min-w-36 flex-1">{facts}</div>
+        <div className="ml-auto shrink-0">
+          <BrowseFooterLeft footerLeft={footerLeft} className="w-28" />
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -106,10 +117,13 @@ function RowBody({
  */
 function RowPicture({
   src,
+  zoomOnHover,
   width = "w-24",
   sizes = "96px",
 }: {
   src: string | null;
+  /** The card's hover lean, on a row that opens somewhere and only then. */
+  zoomOnHover: boolean;
   width?: string;
   sizes?: string;
 }) {
@@ -118,6 +132,7 @@ function RowPicture({
       src={src}
       className={`${width} shrink-0 self-start rounded-md`}
       sizes={sizes}
+      zoomOnHover={zoomOnHover}
     />
   );
 }
@@ -146,7 +161,7 @@ export function BrowseProductRow({
   const shell = useBrowseCardShell(view.state, view.detailHref);
   return (
     <div className={rowClassName(shell)}>
-      <RowPicture src={view.imageSrc} />
+      <RowPicture src={view.imageSrc} zoomOnHover={shell.openHref !== undefined} />
       <RowBody
         shell={shell}
         footerLeft={view.footerLeft}
@@ -343,7 +358,10 @@ export function BrowseEventRow({
         {/* From `sm` the picture stands beside the date block, so it is the
             block's height: 72px, which at the picture's 3:2 is 108px wide
             (w-27). On a phone the two stack in one 96px column. */}
-        <RowPicture src={view.imageSrc} width="w-24 sm:w-27" sizes="(min-width: 640px) 108px, 96px" />
+        <RowPicture
+          src={view.imageSrc}
+          zoomOnHover={shell.openHref !== undefined}
+          width="w-24 sm:w-27" sizes="(min-width: 640px) 108px, 96px" />
       </div>
       <RowBody
         shell={shell}
