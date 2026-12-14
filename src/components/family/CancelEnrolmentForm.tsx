@@ -51,6 +51,13 @@ export interface CancelEnrolmentPlace {
  * page's heading and button row.
  */
 export interface CancelEnrolmentParts {
+  /**
+   * The parts are the confirmation, not the form: the place is cancelled, and
+   * what is left is a title, a sentence and the one button. A host whose other
+   * end states have a look of their own draws this one the same way; a dialog
+   * keeps its header and footer.
+   */
+  confirmation: boolean;
   /** The heading's words. */
   title: string;
   /** The sentence under the heading. */
@@ -241,6 +248,7 @@ export function CancelEnrolmentForm({
   if (done !== null) {
     const key = DONE_KEY[done];
     return children({
+      confirmation: true,
       title: t(`${key}.${self ? "titleSelf" : "title"}`, values),
       description: t(`${key}.${self ? "bodySelf" : "body"}`, values),
       body: null,
@@ -316,6 +324,7 @@ export function CancelEnrolmentForm({
   const reasons = reasonsFor({ paid: kind !== "free", hasOnlinePart });
 
   return children({
+    confirmation: false,
     title: t(`${kind}.${self ? "titleSelf" : "title"}`, values),
     description: t(`${kind}.${self ? "bodySelf" : "body"}`, values),
     body: (

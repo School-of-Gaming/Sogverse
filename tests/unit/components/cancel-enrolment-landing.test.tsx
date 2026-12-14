@@ -122,8 +122,11 @@ describe("a place to cancel", () => {
 
     expect(mockCancel).toHaveBeenCalledWith({ enrollmentId: ENROLLMENT_ID });
     expect(heading()).toBe(fill(FORM.done.place.title, names));
+    // The confirmation's one button takes the focus the form's buttons held.
+    const ok = screen.getByRole("button", { name: FORM.done.close });
+    expect(document.activeElement).toBe(ok);
 
-    fireEvent.click(screen.getByRole("button", { name: FORM.done.close }));
+    fireEvent.click(ok);
     expect(mockPush).toHaveBeenCalledWith("/parent");
   });
 

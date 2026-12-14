@@ -8,6 +8,7 @@ import { Heading } from "@sog/ui";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { OutcomeCard } from "@/components/ui/outcome-card";
 import { SUPPORT_EMAIL } from "@/lib/constants/brand";
 import { ROUTES } from "@/lib/constants/routes";
 import { parseJsonResponse } from "@/lib/api/json-response";
@@ -326,22 +327,25 @@ export function SeatOfferOutcomeCard({
 
   if (outcome === "accepted") {
     return (
-      <Outcome
-        icon={<CircleCheck className="h-12 w-12 text-success" aria-hidden />}
+      <OutcomeCard
+        icon={CircleCheck}
+        tone="success"
         title={t("accepted.title")}
         body={t("accepted.body")}
-      >
-        <Link href={ROUTES.login} className={buttonVariants()}>
-          {t("accepted.action")}
-        </Link>
-      </Outcome>
+        actions={
+          <Link href={ROUTES.login} className={buttonVariants()}>
+            {t("accepted.action")}
+          </Link>
+        }
+      />
     );
   }
 
   if (outcome === "declined") {
     return (
-      <Outcome
-        icon={<Heart className="h-12 w-12 text-act" aria-hidden />}
+      <OutcomeCard
+        icon={Heart}
+        tone="act"
         title={t("declined.title")}
         body={t("declined.body")}
       />
@@ -350,24 +354,25 @@ export function SeatOfferOutcomeCard({
 
   if (outcome === "used") {
     return (
-      <Outcome
-        icon={<CircleCheck className="h-12 w-12 text-muted-foreground" aria-hidden />}
+      <OutcomeCard
+        icon={CircleCheck}
         title={t("used.title")}
         body={t("used.body")}
-      >
-        {/* The one thing worth doing from here, and the reason this card can
-            afford to say so little: whatever became of the offer, My SOG is
-            where it is written down. */}
-        <Link href={ROUTES.login} className={buttonVariants()}>
-          {t("used.action")}
-        </Link>
-      </Outcome>
+        // The one thing worth doing from here, and the reason this card can
+        // afford to say so little: whatever became of the offer, My SOG is
+        // where it is written down.
+        actions={
+          <Link href={ROUTES.login} className={buttonVariants()}>
+            {t("used.action")}
+          </Link>
+        }
+      />
     );
   }
 
   return (
-    <Outcome
-      icon={<MailX className="h-12 w-12 text-muted-foreground" aria-hidden />}
+    <OutcomeCard
+      icon={MailX}
       title={t("invalid.title")}
       body={t("invalid.body", { supportEmail: SUPPORT_EMAIL })}
     />
@@ -393,30 +398,6 @@ async function postAnswer(token: string, accept: boolean): Promise<Outcome> {
     emailedSeatOfferRespondResponse,
   );
   return outcome;
-}
-
-/** One terminal card: a mark, a sentence, and at most one thing to do next. */
-function Outcome({
-  icon,
-  title,
-  body,
-  children,
-}: {
-  icon: React.ReactNode;
-  title: string;
-  body: string;
-  children?: React.ReactNode;
-}) {
-  return (
-    <div className="flex w-full max-w-sm flex-col items-center gap-6 text-center">
-      {icon}
-      <div className="space-y-2">
-        <Heading level={1} step="section" align="center">{title}</Heading>
-        <p className="text-muted-foreground">{body}</p>
-      </div>
-      {children}
-    </div>
-  );
 }
 
 function Failure({ message }: { message: string }) {

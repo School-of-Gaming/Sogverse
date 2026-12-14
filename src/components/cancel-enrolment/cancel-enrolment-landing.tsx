@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, useState } from "react";
 import { CalendarClock, CircleCheck, SearchX, UserRound } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { Heading } from "@sog/ui";
@@ -8,6 +8,7 @@ import { Heading } from "@sog/ui";
 import { CancelEnrolmentForm, type CancelEnrolmentPlace } from "@/components/family/CancelEnrolmentForm";
 import { SwitchGateDialog } from "@/components/family/SwitchGateDialog";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { OutcomeCard } from "@/components/ui/outcome-card";
 import { Link, useRouter } from "@/i18n/navigation";
 import type { CancelLinkState } from "@/lib/cancel-enrolment-link.server";
 import { ROUTES } from "@/lib/constants/routes";
@@ -25,8 +26,8 @@ const NS = "parent.cancelEnrolment.page";
  *
  * A cancellable place is the shared cancel form, the same one My SOG's card
  * opens in a dialog, laid out as the page's own heading and button row. Every
- * other state is a short card with one way on: to My SOG, or for a child's
- * session to the parent's account.
+ * other state, the form's own confirmation included, is an `OutcomeCard` with
+ * one way on: to My SOG, or for a child's session to the parent's account.
  */
 export function CancelEnrolmentLanding({
   enrollmentId,
@@ -52,26 +53,24 @@ export function CancelEnrolmentLanding({
         date: formatDate(state.accessUntil, locale, { dateStyle: "long", timeZone }),
       };
       return (
-        <Outcome
-          icon={<CalendarClock className="h-12 w-12 text-muted-foreground" aria-hidden />}
+        <OutcomeCard
+          icon={CalendarClock}
           title={t(state.gamerFirstName === null ? "endsOn.titleSelf" : "endsOn.title", values)}
           body={t("endsOn.body", values)}
-        >
-          <ToMySog />
-        </Outcome>
+          actions={<ToMySog />}
+        />
       );
     }
 
     case "over": {
       const values = { child: state.gamerFirstName ?? "", product: state.productName };
       return (
-        <Outcome
-          icon={<CircleCheck className="h-12 w-12 text-muted-foreground" aria-hidden />}
+        <OutcomeCard
+          icon={CircleCheck}
           title={t("over.title")}
           body={t(state.gamerFirstName === null ? "over.bodySelf" : "over.body", values)}
-        >
-          <ToMySog />
-        </Outcome>
+          actions={<ToMySog />}
+        />
       );
     }
 
@@ -87,13 +86,12 @@ export function CancelEnrolmentLanding({
 
     case "unavailable":
       return (
-        <Outcome
-          icon={<SearchX className="h-12 w-12 text-muted-foreground" aria-hidden />}
+        <OutcomeCard
+          icon={SearchX}
           title={t("unavailable.title")}
           body={t("unavailable.body")}
-        >
-          <ToMySog />
-        </Outcome>
+          actions={<ToMySog />}
+        />
       );
   }
 }
@@ -129,22 +127,35 @@ function CancelPanel({
       onNothingToCancel={() => router.refresh()}
       committingRef={committingRef}
     >
-      {({ title, description, body, actions }) => (
-        <div className="w-full max-w-md">
-          <div className="space-y-2">
-            <Heading level={1} step="section">
-              {title}
-            </Heading>
-            <p className="text-muted-foreground">{description}</p>
+      {({ confirmation, title, description, body, actions }) =>
+        // Once the place is cancelled there is nothing left to ask, so the
+        // confirmation ends the page as every other state of it does. The
+        // check is the one success this page reports.
+        confirmation ? (
+          <OutcomeCard
+            icon={CircleCheck}
+            tone="success"
+            title={title}
+            body={description}
+            actions={actions}
+          />
+        ) : (
+          <div className="w-full max-w-md">
+            <div className="space-y-2">
+              <Heading level={1} step="section">
+                {title}
+              </Heading>
+              <p className="text-muted-foreground">{description}</p>
+            </div>
+            {body}
+            {/* The house row: the negative first in the DOM, the affirmative
+                last, so it sits on the right in a row and on top in a stack. */}
+            <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              {actions}
+            </div>
           </div>
-          {body}
-          {/* The house row: the negative first in the DOM, the affirmative
-              last, so it sits on the right in a row and on top in a stack. */}
-          <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-            {actions}
-          </div>
-        </div>
-      )}
+        )
+      }
     </CancelEnrolmentForm>
   );
 }
@@ -175,17 +186,20 @@ function SwitchToParent({
   const values = { parent: parent.first_name };
 
   return (
-    <Outcome
-      icon={<UserRound className="h-12 w-12 text-muted-foreground" aria-hidden />}
-      title={t("switchToParent.title", values)}
-      body={t(
-        gate === "pin" ? "switchToParent.bodyPin" : "switchToParent.bodySignOut",
-        values,
-      )}
-    >
-      <Button className="w-full" onClick={() => setGateOpen(true)}>
-        {t("switchToParent.action", values)}
-      </Button>
+    <>
+      <OutcomeCard
+        icon={UserRound}
+        title={t("switchToParent.title", values)}
+        body={t(
+          gate === "pin" ? "switchToParent.bodyPin" : "switchToParent.bodySignOut",
+          values,
+        )}
+        actions={
+          <Button onClick={() => setGateOpen(true)}>
+            {t("switchToParent.action", values)}
+          </Button>
+        }
+      />
       {/* Mounted only while it stands, so digits typed into it are discarded
           on close rather than waiting for the next press. */}
       {gateOpen && (
@@ -201,41 +215,15 @@ function SwitchToParent({
           signInRedirect={here}
         />
       )}
-    </Outcome>
+    </>
   );
 }
 
 function ToMySog() {
   const t = useTranslations(NS);
   return (
-    <Link href={ROUTES.customer.dashboard} className={buttonVariants({ className: "w-full" })}>
+    <Link href={ROUTES.customer.dashboard} className={buttonVariants()}>
       {t("toMySog")}
     </Link>
-  );
-}
-
-/** One state of the page: a mark, a sentence, and one thing to do next. */
-function Outcome({
-  icon,
-  title,
-  body,
-  children,
-}: {
-  icon: ReactNode;
-  title: string;
-  body: string;
-  children: ReactNode;
-}) {
-  return (
-    <div className="flex w-full max-w-sm flex-col items-center gap-6 text-center">
-      {icon}
-      <div className="space-y-2">
-        <Heading level={1} step="section" align="center">
-          {title}
-        </Heading>
-        <p className="text-muted-foreground">{body}</p>
-      </div>
-      {children}
-    </div>
   );
 }
