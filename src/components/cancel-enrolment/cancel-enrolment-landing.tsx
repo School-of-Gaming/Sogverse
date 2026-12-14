@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { CalendarClock, CircleCheck, SearchX, UserRound } from "lucide-react";
+import { CalendarClock, CircleCheck, CircleSlash, SearchX, UserRound } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { Heading } from "@sog/ui";
 
@@ -66,7 +66,9 @@ export function CancelEnrolmentLanding({
       const values = { child: state.gamerFirstName ?? "", product: state.productName };
       return (
         <OutcomeCard
-          icon={CircleCheck}
+          // Not the check the confirmation wears: nothing was done here, and
+          // a quiet check beside the green one reads as a lesser "done".
+          icon={CircleSlash}
           title={t("over.title")}
           body={t(state.gamerFirstName === null ? "over.bodySelf" : "over.body", values)}
           actions={<ToMySog />}
