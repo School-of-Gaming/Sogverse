@@ -2,7 +2,6 @@
 
 import { useMemo, type ReactNode } from "react";
 import { useLocale } from "next-intl";
-import { useSearchParams } from "next/navigation";
 import { Heading } from "@sog/ui";
 import { resolveLocale } from "@/lib/constants/locales";
 import { formatProductSchedule } from "@/lib/products/format-product-schedule";
@@ -13,6 +12,7 @@ import type {
 import type { ProductBrowseRow } from "@/types";
 import { filterProducts } from "./filter-products";
 import type { BrowseSurface } from "./browse-surface";
+import { useBrowseSearch } from "./browse-search";
 import { useOfferedBrowseFilters } from "./use-browse-filters";
 import { withBrowseState } from "./browse-state";
 import { ROUTES } from "@/lib/constants/routes";
@@ -130,7 +130,7 @@ export function ProductBrowseResults({
   // The raw params, not the parsed filters above: what a card carries is the
   // list's URL state verbatim, so the listing the back link rebuilds is the one
   // the reader actually left rather than a re-serialization of it.
-  const searchParams = useSearchParams();
+  const { searchParams } = useBrowseSearch();
   const locale = resolveLocale(useLocale());
   const timeZone = useTimezone();
   const now = useNow();

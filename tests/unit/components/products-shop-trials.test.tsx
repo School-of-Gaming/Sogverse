@@ -14,6 +14,7 @@ import {
 import { NowProvider, TimezoneProvider } from "@/providers";
 import type { ProductBrowseRow } from "@/types";
 import { browseRow, emptyCounts } from "../../mocks/product-browse-row";
+import { BrowseSearchProvider } from "@/components/public/products/browse-search";
 
 /**
  * **Trials are a shop category of their own, and the free door opens them.**
@@ -61,15 +62,17 @@ function shop() {
   }));
   return (
     <NextIntlClientProvider locale="en" messages={messages} timeZone="Europe/Helsinki">
-      <TimezoneProvider initialTimezone="Europe/Helsinki">
-        <NowProvider initialNow={new Date("2026-12-03T10:00:00Z")}>
-          <ProductBrowseBody
-            sections={sections}
-            counts={PRODUCTS.map((p) => emptyCounts(p.id))}
-            scopeHasProducts
-          />
-        </NowProvider>
-      </TimezoneProvider>
+      <BrowseSearchProvider>
+        <TimezoneProvider initialTimezone="Europe/Helsinki">
+          <NowProvider initialNow={new Date("2026-12-03T10:00:00Z")}>
+            <ProductBrowseBody
+              sections={sections}
+              counts={PRODUCTS.map((p) => emptyCounts(p.id))}
+              scopeHasProducts
+            />
+          </NowProvider>
+        </TimezoneProvider>
+      </BrowseSearchProvider>
     </NextIntlClientProvider>
   );
 }
@@ -167,6 +170,25 @@ describe("the shop's doors", () => {
     expect(free.getAttribute("aria-pressed")).toBe("true");
     fireEvent.click(free);
     expect(replaceState).toHaveBeenCalledWith(null, "", "/shop");
+  });
+
+  it("lights the door and its filter in the tap itself", () => {
+    // The router's copy of the query is left as it was: what the tap shows has
+    // to come from the write, in the same render, not from the router later.
+    // (The sections are this render's input here; on the shop they are chosen
+    // from the same query, by the page above it.)
+    render(shop());
+    const doors = screen.getByRole("group", { name: enProductBrowse.doors.label });
+    const clubs = within(doors).getByRole("button", {
+      name: (name) => name.startsWith(enProductBrowse.filters.typeClubs),
+    });
+    fireEvent.click(clubs);
+    expect(clubs.getAttribute("aria-pressed")).toBe("true");
+    expect(
+      screen.getByRole("button", {
+        name: `Remove ${enProductBrowse.filters.type} ${enProductBrowse.filters.typeClubs}`,
+      }),
+    ).toBeTruthy();
   });
 
   it("takes the reader to what a door changed", () => {

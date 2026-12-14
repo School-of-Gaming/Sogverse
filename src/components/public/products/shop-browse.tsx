@@ -4,6 +4,7 @@ import type { ProductBrowseRow } from "@/types";
 import type {
   SeatCounts,
 } from "@/services/enrollments/enrollments.service";
+import { BrowseSearchProvider } from "./browse-search";
 import { ProductBrowsePage } from "./product-browse-page";
 import { visibleCategories } from "./shop-categories";
 import { useShopCategories } from "./use-shop-categories";
@@ -28,10 +29,15 @@ interface ShopBrowseProps {
   initialCounts: SeatCounts[];
 }
 
-export function ShopBrowse({
-  initialProducts,
-  initialCounts,
-}: ShopBrowseProps) {
+export function ShopBrowse(props: ShopBrowseProps) {
+  return (
+    <BrowseSearchProvider>
+      <ShopBrowseBody {...props} />
+    </BrowseSearchProvider>
+  );
+}
+
+function ShopBrowseBody({ initialProducts, initialCounts }: ShopBrowseProps) {
   const { categories } = useShopCategories();
   return (
     <ProductBrowsePage

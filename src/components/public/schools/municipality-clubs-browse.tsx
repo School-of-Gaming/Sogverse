@@ -14,6 +14,7 @@ import {
   type SeatCounts,
 } from "@/services/enrollments/enrollments.service";
 import type { ProductBrowseRow } from "@/types";
+import { BrowseSearchProvider } from "@/components/public/products/browse-search";
 import { ProductBrowseResults } from "@/components/public/products/product-browse-results";
 import { Heading } from "@sog/ui";
 
@@ -91,15 +92,17 @@ export function MunicipalityClubsBrowse({
       </header>
 
       <div className="mt-8">
-        <ProductBrowseResults
-          sections={sections}
-          counts={counts ?? []}
-          surface="municipality"
-          productHref={(id) =>
-            ROUTES.schoolMunicipalityProduct(municipalitySlug, id)
-          }
-          municipalityScoped
-        />
+        <BrowseSearchProvider>
+          <ProductBrowseResults
+            sections={sections}
+            counts={counts ?? []}
+            surface="municipality"
+            productHref={(id) =>
+              ROUTES.schoolMunicipalityProduct(municipalitySlug, id)
+            }
+            municipalityScoped
+          />
+        </BrowseSearchProvider>
       </div>
     </div>
   );

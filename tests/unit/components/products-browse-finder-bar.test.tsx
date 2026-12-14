@@ -14,6 +14,7 @@ import enProductTag from "@/../messages/en/productTag.json";
 import enCommon from "@/../messages/en/common.json";
 import { ProductBrowseFinderBar } from "@/components/public/products/product-browse-finder-bar";
 import type { BrowseSurface } from "@/components/public/products/browse-surface";
+import { BrowseSearchProvider } from "@/components/public/products/browse-search";
 
 const messages = {
   productBrowse: enProductBrowse,
@@ -76,7 +77,7 @@ function WithMessages({ children }: { children: React.ReactNode }) {
       messages={messages}
       timeZone="Europe/Helsinki"
     >
-      {children}
+      <BrowseSearchProvider>{children}</BrowseSearchProvider>
     </NextIntlClientProvider>
   );
 }

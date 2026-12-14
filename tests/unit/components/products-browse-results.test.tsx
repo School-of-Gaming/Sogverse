@@ -10,6 +10,7 @@ import { ProductBrowseResults } from "@/components/public/products/product-brows
 import { NowProvider, TimezoneProvider } from "@/providers";
 import type { ProductBrowseRow } from "@/types";
 import { browseRow, emptyCounts } from "../../mocks/product-browse-row";
+import { BrowseSearchProvider } from "@/components/public/products/browse-search";
 
 /**
  * **The browse body lists by when, and turns an empty search into a sentence
@@ -65,16 +66,18 @@ const CLUBS = [club("thu", 3, "18:00"), club("mon", 0, "16:00")];
 function page(products: ProductBrowseRow[] = CLUBS) {
   return (
     <NextIntlClientProvider locale="en" messages={messages} timeZone="Europe/Helsinki">
-      <TimezoneProvider initialTimezone="Europe/Helsinki">
-        <NowProvider initialNow={new Date("2026-12-03T10:00:00Z")}>
-          <ProductBrowseResults
-            sections={[{ id: "clubs", kind: "clubs", products }]}
-            counts={products.map((p) => emptyCounts(p.id))}
-            surface="municipality"
-            municipalityScoped
-          />
-        </NowProvider>
-      </TimezoneProvider>
+      <BrowseSearchProvider>
+        <TimezoneProvider initialTimezone="Europe/Helsinki">
+          <NowProvider initialNow={new Date("2026-12-03T10:00:00Z")}>
+            <ProductBrowseResults
+              sections={[{ id: "clubs", kind: "clubs", products }]}
+              counts={products.map((p) => emptyCounts(p.id))}
+              surface="municipality"
+              municipalityScoped
+            />
+          </NowProvider>
+        </TimezoneProvider>
+      </BrowseSearchProvider>
     </NextIntlClientProvider>
   );
 }

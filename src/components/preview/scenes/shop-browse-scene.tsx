@@ -19,6 +19,7 @@ import {
   visibleCategories,
   type ShopCategory,
 } from "@/components/public/products/shop-categories";
+import { BrowseSearchProvider } from "@/components/public/products/browse-search";
 import { useShopCategories } from "@/components/public/products/use-shop-categories";
 import { previewSceneHref } from "../href";
 import type { AppHrefObject } from "@/lib/constants/routes";
@@ -73,6 +74,14 @@ function categoryOf(productType: string): ShopCategory | undefined {
  * registry declares, not about what the body needs.
  */
 export function ShopBrowseScene() {
+  return (
+    <BrowseSearchProvider>
+      <ShopBrowseSceneBody />
+    </BrowseSearchProvider>
+  );
+}
+
+function ShopBrowseSceneBody() {
   const t = useTranslations("productBrowse");
   // The Type row is an ordinary filter living in its own URL param, and the
   // live storefront expands an empty selection into every category before

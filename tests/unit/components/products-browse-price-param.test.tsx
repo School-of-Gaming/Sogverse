@@ -4,6 +4,7 @@ import {
   useBrowseFilters,
   useOfferedBrowseFilters,
 } from "@/components/public/products/use-browse-filters";
+import { BrowseSearchProvider } from "@/components/public/products/browse-search";
 
 /**
  * **The price chip is a URL param, and the URL is the only place it lives.**
@@ -58,58 +59,58 @@ afterEach(() => {
 describe("the browse grid's price param", () => {
   it("reads the two values the row offers", () => {
     arriveWith("price=free");
-    expect(renderHook(() => useBrowseFilters()).result.current.price).toBe(
+    expect(renderHook(() => useBrowseFilters(), { wrapper: BrowseSearchProvider }).result.current.price).toBe(
       "free",
     );
 
     arriveWith("price=paid");
-    expect(renderHook(() => useBrowseFilters()).result.current.price).toBe(
+    expect(renderHook(() => useBrowseFilters(), { wrapper: BrowseSearchProvider }).result.current.price).toBe(
       "paid",
     );
   });
 
   it("reads anything else as no selection", () => {
     arriveWith("price=cheap");
-    const { result } = renderHook(() => useBrowseFilters());
+    const { result } = renderHook(() => useBrowseFilters(), { wrapper: BrowseSearchProvider });
     expect(result.current.price).toBeNull();
     // And it does not light the Clear button either: a row nobody can see is
     // narrowing nothing.
     expect(
-      renderHook(() => useOfferedBrowseFilters("shop")).result.current.hasAny,
+      renderHook(() => useOfferedBrowseFilters("shop"), { wrapper: BrowseSearchProvider }).result.current.hasAny,
     ).toBe(false);
   });
 
   it("counts as a filter for the shop's Clear button", () => {
     arriveWith("price=paid");
     expect(
-      renderHook(() => useOfferedBrowseFilters("shop")).result.current.hasAny,
+      renderHook(() => useOfferedBrowseFilters("shop"), { wrapper: BrowseSearchProvider }).result.current.hasAny,
     ).toBe(true);
   });
 
   it("writes the tapped chip, leaving the rest of the URL alone", () => {
     arriveWith("topic=minecraft_java&mock=1");
-    const { result } = renderHook(() => useBrowseFilters());
+    const { result } = renderHook(() => useBrowseFilters(), { wrapper: BrowseSearchProvider });
     act(() => result.current.togglePrice("free"));
     expect(written).toBe("/shop?topic=minecraft_java&mock=1&price=free");
   });
 
   it("clears the row when the lit chip is tapped again", () => {
     arriveWith("price=free");
-    const { result } = renderHook(() => useBrowseFilters());
+    const { result } = renderHook(() => useBrowseFilters(), { wrapper: BrowseSearchProvider });
     act(() => result.current.togglePrice("free"));
     expect(written).toBe("/shop");
   });
 
   it("replaces rather than joins when the other chip is tapped", () => {
     arriveWith("price=free");
-    const { result } = renderHook(() => useBrowseFilters());
+    const { result } = renderHook(() => useBrowseFilters(), { wrapper: BrowseSearchProvider });
     act(() => result.current.togglePrice("paid"));
     expect(written).toBe("/shop?price=paid");
   });
 
   it("goes with everything else on Clear all", () => {
     arriveWith("price=paid&topic=minecraft_java&category=clubs");
-    const { result } = renderHook(() => useBrowseFilters());
+    const { result } = renderHook(() => useBrowseFilters(), { wrapper: BrowseSearchProvider });
     act(() => result.current.clear());
     expect(written).toBe("/shop");
   });

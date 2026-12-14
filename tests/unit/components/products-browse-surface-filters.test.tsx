@@ -20,6 +20,7 @@ import { useOfferedBrowseFilters } from "@/components/public/products/use-browse
 import { SUPPORTED_LOCALES } from "@/lib/constants/locales";
 import { formatWeekday } from "@/lib/products/format-product-schedule";
 import type { ProductBrowseRow } from "@/types";
+import { BrowseSearchProvider } from "@/components/public/products/browse-search";
 
 const messages = {
   productBrowse: enProductBrowse,
@@ -73,7 +74,7 @@ function WithMessages({ children }: { children: React.ReactNode }) {
       messages={messages}
       timeZone="Europe/Helsinki"
     >
-      {children}
+      <BrowseSearchProvider>{children}</BrowseSearchProvider>
     </NextIntlClientProvider>
   );
 }
@@ -171,8 +172,9 @@ describe("a param for a row the page does not offer", () => {
     "leaves a school page's grid whole with %s",
     (query) => {
       arriveWith(query);
-      const { result } = renderHook(() =>
-        useOfferedBrowseFilters("municipality"),
+      const { result } = renderHook(
+        () => useOfferedBrowseFilters("municipality"),
+        { wrapper: BrowseSearchProvider },
       );
       expect(filterProducts([SCHOOL_CLUB], result.current.filters)).toEqual([
         SCHOOL_CLUB,
@@ -204,12 +206,12 @@ describe("a param for a row the page does not offer", () => {
 
   it("reads a topic no chip offers as no selection", () => {
     arriveWith("topic=bogus,fortnite");
-    const { result } = renderHook(() => useOfferedBrowseFilters("shop"));
+    const { result } = renderHook(() => useOfferedBrowseFilters("shop"), { wrapper: BrowseSearchProvider });
     expect(result.current.filters.topics).toEqual(["fortnite"]);
 
     arriveWith("topic=bogus");
     expect(
-      renderHook(() => useOfferedBrowseFilters("shop")).result.current.hasAny,
+      renderHook(() => useOfferedBrowseFilters("shop"), { wrapper: BrowseSearchProvider }).result.current.hasAny,
     ).toBe(false);
   });
 });
