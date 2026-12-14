@@ -33,7 +33,7 @@ export class AdminBusinessService {
    * Every figure on the page, as of `now` — which the caller fixes once per
    * request so the invoicing builds and this one share a clock.
    *
-   * A perceptibly slow read: every parent, gamer link, seat, placement, waitlist place, subscription and payment,
+   * A perceptibly slow read: every parent, gamer link, seat, placement, pause, waitlist place, subscription and payment,
    * plus twelve months of each invoicing document. A refusal from either
    * invoicing read (a municipality club whose location reaches no
    * municipality) fails the whole read, as it fails that page.
@@ -46,6 +46,7 @@ export class AdminBusinessService {
       products,
       seats,
       placements,
+      pauses,
       waitlistPlaces,
       subscriptions,
       prices,
@@ -60,6 +61,7 @@ export class AdminBusinessService {
       this.readProducts(),
       this.readSeats(),
       this.readPlacements(),
+      this.readPauses(),
       this.readWaitlistPlaces(),
       this.readSubscriptions(),
       this.readPrices(),
@@ -75,6 +77,7 @@ export class AdminBusinessService {
       products,
       seats,
       placements,
+      pauses,
       waitlistPlaces,
       subscriptions,
       prices,
@@ -142,6 +145,20 @@ export class AdminBusinessService {
       this.supabase
         .from("seat_placements")
         .select("seat_id, group_id, started_at, ended_at", { count: "exact" })
+        .order("id")
+        .range(from, to),
+    );
+  }
+
+  /**
+   * Every pause of a seat, ended, running or scheduled ahead — the history:
+   * the build asks which pauses cover an instant, as it does of seats.
+   */
+  private readPauses() {
+    return walkPages("businessPauses", (from, to) =>
+      this.supabase
+        .from("seat_pauses")
+        .select("seat_id, started_at, ended_at", { count: "exact" })
         .order("id")
         .range(from, to),
     );

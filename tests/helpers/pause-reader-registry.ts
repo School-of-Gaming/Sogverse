@@ -97,6 +97,9 @@ export const TS_PAUSE_READERS: Record<string, readonly TsPauseRead[]> = {
   "src/app/api/webhooks/stripe/products/route.ts": [
     { kind: "writer", in: "reconcileSeatPause", why: "whether the seat holds a pause not ended, started or scheduled, so an update with no other sign of a pause still reconciles it through sync_seat_pause; the period is not asked, since any pause not ended is one the update may end" },
   ],
+  "src/services/admin-business/admin-business.service.ts": [
+    { in: "readPauses", kind: "history", why: "the business figures are counted over time: each pause is a period, so ended ones are what last month's figures, a past month's paying families and its gamers per gedu are made of, and the build asks which cover an instant itself" },
+  ],
   "src/services/enrollments/switch-club.server.ts": [
     { kind: "writer", in: "checkSwitchClub", why: "the switch's pre-flight of admin_switch_club's refusal: a seat with a pause not ended, started or scheduled, is not switched, so the period is not asked" },
   ],

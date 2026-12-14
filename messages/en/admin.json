@@ -2080,11 +2080,13 @@
       "subscriptions": {
         "label": "Subscriptions per month",
         "live": "{count, plural, one {# live subscription} other {# live subscriptions}}",
-        "outside": "{count, plural, other {# not counted: no euro price}}"
+        "outside": "{count, plural, other {# not counted: no euro price}}",
+        "paused": "{count, plural, other {# paused}}"
       },
       "payingFamilies": {
         "label": "Paying families",
-        "startingLater": "{count, plural, one {+# starts a club later} other {+# start a club later}}"
+        "startingLater": "{count, plural, one {+# starts a club later} other {+# start a club later}}",
+        "paused": "{count, plural, other {+# paused}}"
       },
       "gamers": {
         "label": "Gamers in a seat",

@@ -2080,11 +2080,13 @@
       "subscriptions": {
         "label": "Tilaukset kuukaudessa",
         "live": "{count, plural, one {# voimassa oleva tilaus} other {# voimassa olevaa tilausta}}",
-        "outside": "{count, plural, one {# ei mukana, ei hintaa euroina} other {# ei mukana, ei hintaa euroina}}"
+        "outside": "{count, plural, one {# ei mukana, ei hintaa euroina} other {# ei mukana, ei hintaa euroina}}",
+        "paused": "{count, plural, other {# tauolla}}"
       },
       "payingFamilies": {
         "label": "Maksavat perheet",
-        "startingLater": "{count, plural, one {+# aloittaa kerhon myöhemmin} other {+# aloittaa kerhon myöhemmin}}"
+        "startingLater": "{count, plural, one {+# aloittaa kerhon myöhemmin} other {+# aloittaa kerhon myöhemmin}}",
+        "paused": "{count, plural, other {+# tauolla}}"
       },
       "gamers": {
         "label": "Gamerit, joilla on paikka",

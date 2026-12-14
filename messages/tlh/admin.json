@@ -2080,11 +2080,13 @@
       "subscriptions": {
         "label": "jar ghItlhmey",
         "live": "{count, plural, other {# ghItlh yIn}}",
-        "outside": "{count, plural, other {# mI’be’lu’, Huch ghajbe’}}"
+        "outside": "{count, plural, other {# mI’be’lu’, Huch ghajbe’}}",
+        "paused": "{count, plural, other {# yevtaH}}"
       },
       "payingFamilies": {
         "label": "Huch nobbogh qorDu’",
-        "startingLater": "{count, plural, other {+# ghom tagh tugh}}"
+        "startingLater": "{count, plural, other {+# ghom tagh tugh}}",
+        "paused": "{count, plural, other {+# yevtaH, Huch qa’ tugh}}"
       },
       "gamers": {
         "label": "Daq ghajbogh gamer",

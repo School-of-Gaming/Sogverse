@@ -3,6 +3,7 @@ import {
   buildBusinessOverview,
   mergeSpans,
   type BusinessFacts,
+  type BusinessPauseRow,
   type BusinessPaymentRow,
   type BusinessPlacementRow,
   type BusinessProductRow,
@@ -44,6 +45,11 @@ function placed(seatId: string, groupId: string, start: string, ended: string | 
   return { seat_id: seatId, group_id: groupId, started_at: start, ended_at: ended };
 }
 
+/** One pause of a seat; still running unless it has an end. */
+function paused(seatId: string, start: string, ended: string | null = null): BusinessPauseRow {
+  return { seat_id: seatId, started_at: start, ended_at: ended };
+}
+
 function sub(customer: string, seatId: string, created: string, status: string, ended: string | null = null, currency = "eur"): BusinessSubscriptionRow {
   return { customer_id: customer, seat_id: seatId, currency, status, created_at: created, ended_at: ended };
 }
@@ -59,6 +65,7 @@ function facts(overrides: Partial<BusinessFacts> = {}): BusinessFacts {
     products: PRODUCTS,
     seats: [],
     placements: [],
+    pauses: [],
     waitlistPlaces: [],
     subscriptions: [],
     prices: [
@@ -849,5 +856,130 @@ describe("a trial", () => {
       ).gedus.months.find((m) => m.month === "2026-10-01")?.ratio?.gamers;
     expect(at("2026-10-13")).toBe(0);
     expect(at("2026-10-20")).toBe(1);
+  });
+});
+
+describe("a pause", () => {
+  const SEPT = "2026-09-01T10:00:00Z";
+
+  it("takes a family whose every paid seat is paused out of paying families, and counts it beside them", () => {
+    const overview = buildBusinessOverview(
+      facts({
+        families: [family("a"), family("b"), family("c"), family("d"), family("e")],
+        seats: [
+          seat("a1", "a", "club", SEPT),
+          seat("b1", "b", "club", SEPT),
+          seat("b2", "b", "club2", SEPT),
+          seat("c1", "c", "club", SEPT),
+          seat("d1", "d", "club", SEPT),
+          seat("e1", "e", "club", SEPT),
+        ],
+        pauses: [
+          // Paused since 20 October and still paused.
+          paused("a1", "2026-10-20T10:00:00Z"),
+          // One of two seats paused: still paying.
+          paused("b1", "2026-10-20T10:00:00Z"),
+          // Ended before both instants.
+          paused("c1", "2026-09-10T10:00:00Z", "2026-09-30T10:00:00Z"),
+          // Only scheduled: it begins after now.
+          paused("d1", "2026-12-01T10:00:00Z"),
+        ],
+        subscriptions: [
+          sub("a", "a1", SEPT, "active"),
+          sub("b", "b1", SEPT, "active"),
+          sub("b", "b2", SEPT, "active"),
+          sub("c", "c1", SEPT, "active"),
+          sub("d", "d1", SEPT, "active"),
+          sub("e", "e1", SEPT, "active"),
+        ],
+      }),
+      NOW,
+    );
+    expect(overview.headline.payingFamilies).toEqual({ now: 4, endOfLastMonth: 4 });
+    expect(overview.headline.pausedFamilies).toBe(1);
+    // A paused family still subscribes, and is no family waiting for a club to begin.
+    expect(overview.engagement.slices.find((s) => s.slice === "subscriber")?.families).toBe(5);
+    expect(overview.engagement.subscribersNotYetBegun).toBe(0);
+    // A paused gamer still holds a seat.
+    expect(overview.headline.gamersInSeat.now).toBe(5);
+  });
+
+  it("counts paying families at each month's end by the pauses as they ran", () => {
+    const overview = buildBusinessOverview(
+      facts({
+        families: [family("a")],
+        seats: [seat("a1", "a", "club", "2026-03-01T10:00:00Z")],
+        subscriptions: [sub("a", "a1", "2026-03-01T10:00:00Z", "active")],
+        // Paused over the end of July, resumed on 10 August.
+        pauses: [paused("a1", "2026-07-15T10:00:00Z", "2026-08-10T10:00:00Z")],
+      }),
+      NOW,
+    );
+    const byMonth = new Map(overview.families.map((m) => [m.month, m]));
+    expect(byMonth.get("2026-06-01")?.payingFamilies).toBe(1);
+    expect(byMonth.get("2026-07-01")?.payingFamilies).toBe(0);
+    expect(byMonth.get("2026-08-01")?.payingFamilies).toBe(1);
+    // Neither the pause nor the resume is a stop, a first seat or a sign-up.
+    const total = (key: "stoppedPaying" | "firstSeats" | "signups") =>
+      overview.families.reduce((n, m) => n + m[key], 0);
+    expect(total("stoppedPaying")).toBe(0);
+    expect(total("firstSeats")).toBe(1);
+    expect(byMonth.get("2026-03-01")?.firstSeats).toBe(1);
+    expect(total("signups")).toBe(0);
+  });
+
+  it("leaves a subscription out of recurring revenue while its seat is paused, and in again after", () => {
+    const overview = buildBusinessOverview(
+      facts({
+        families: [family("a"), family("b"), family("c")],
+        seats: [
+          seat("a1", "a", "club", SEPT),
+          seat("b1", "b", "club2", SEPT),
+          seat("c1", "c", "club", SEPT),
+        ],
+        subscriptions: [
+          sub("a", "a1", SEPT, "active"),
+          sub("b", "b1", SEPT, "active"),
+          sub("c", "c1", SEPT, "active"),
+        ],
+        pauses: [
+          // Paused at the end of October, resumed on 2 November.
+          paused("a1", "2026-10-20T10:00:00Z", "2026-11-02T10:00:00Z"),
+          // Paused from 1 November, still paused.
+          paused("c1", "2026-11-01T10:00:00Z"),
+        ],
+      }),
+      NOW,
+    );
+    expect(overview.headline.monthlyRecurringRevenueCents).toEqual({ now: 8800, endOfLastMonth: 8800 });
+    expect(overview.headline.liveSubscriptions).toEqual({ now: 2, endOfLastMonth: 2 });
+    expect(overview.headline.pausedSubscriptions).toBe(1);
+    expect(overview.headline.subscriptionsOutsideRevenue).toBe(0);
+  });
+
+  it("takes a gamer paused for the whole session day out of gamers per gedu, and keeps one paused for part of it", () => {
+    const gamersOn = (pauses: BusinessPauseRow[]) =>
+      buildBusinessOverview(
+        facts({
+          seats: [seat("b1", "b", "club", SEPT, null, "kidB")],
+          placements: [placed("b1", "gA", SEPT)],
+          pauses,
+          geduMonths: MONTHS.map((month) => ({
+            month,
+            sessions:
+              month === "2026-10-01"
+                ? [{ groupId: "gA", productId: "club", date: "2026-10-15", geduIds: ["g1"] }]
+                : [],
+          })),
+        }),
+        NOW,
+      ).gedus.months.find((m) => m.month === "2026-10-01")?.ratio?.gamers;
+    expect(gamersOn([])).toBe(1);
+    expect(gamersOn([paused("b1", "2026-10-10T10:00:00Z", "2026-10-20T10:00:00Z")])).toBe(0);
+    expect(gamersOn([paused("b1", "2026-10-01T10:00:00Z")])).toBe(0);
+    // Paused from 15:00 on the 15th in Helsinki: in front of the gedu that morning.
+    expect(gamersOn([paused("b1", "2026-10-15T12:00:00Z")])).toBe(1);
+    // Resumed at 11:00 on the 15th in Helsinki.
+    expect(gamersOn([paused("b1", "2026-10-01T10:00:00Z", "2026-10-15T08:00:00Z")])).toBe(1);
   });
 });

@@ -2080,11 +2080,13 @@
       "subscriptions": {
         "label": "Prenumerationer per månad",
         "live": "{count, plural, one {# aktiv prenumeration} other {# aktiva prenumerationer}}",
-        "outside": "{count, plural, other {# ingår inte, inget pris i euro}}"
+        "outside": "{count, plural, other {# ingår inte, inget pris i euro}}",
+        "paused": "{count, plural, one {# pausad} other {# pausade}}"
       },
       "payingFamilies": {
         "label": "Betalande familjer",
-        "startingLater": "{count, plural, other {+# börjar en klubb senare}}"
+        "startingLater": "{count, plural, other {+# börjar en klubb senare}}",
+        "paused": "{count, plural, one {+# pausad} other {+# pausade}}"
       },
       "gamers": {
         "label": "Gamers med plats",
