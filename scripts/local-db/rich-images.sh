@@ -34,7 +34,8 @@
 # every rename — and two products on one topic share one catalogue entry, which
 # is the dedup the real catalogue does anyway. A product whose topic has no file
 # fails this script by name, because the alternative is a stack that quietly
-# comes up with a hole in it.
+# comes up with a hole in it. A file whose topic no product has is still
+# uploaded, and is one more picture for the catalogue dialog to offer.
 #
 # LIBRARY COVERS RIDE THE SAME TWO HALVES. A file named `library-<category>`
 # is a Library cover rather than a product picture: its catalogue entry has
@@ -215,7 +216,7 @@ awk -F'\t' '{
   # `product` — and each file is exactly 1200 x 800, the size the upload route
   # would demand of it.
   echo "INSERT INTO public.catalogue_images (label, sha256, path, purpose)"
-  echo "SELECT CASE s.topic WHEN 'ai' THEN 'AI'"
+  echo "SELECT CASE s.topic WHEN 'ai' THEN 'AI' WHEN 'pokemon_go' THEN 'Pokémon GO'"
   echo "                    ELSE initcap(replace(s.topic, '_', ' ')) END,"
   echo "       s.sha, s.sha || '.' || s.ext, 'product'"
   echo "  FROM (VALUES"
