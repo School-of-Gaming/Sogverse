@@ -738,7 +738,7 @@ function gamersOf(responses: readonly AdminFeedbackResponse[]): FeedbackGamerEnt
   for (const { respondent } of responses) {
     const entry = gamers.get(respondent.id);
     if (entry === undefined) {
-      gamers.set(respondent.id, { id: respondent.id, name: respondent.name, responses: 1 });
+      gamers.set(respondent.id, { id: respondent.id, name: respondent.firstName, responses: 1 });
     } else {
       entry.responses += 1;
     }
@@ -802,7 +802,7 @@ function nameOf(
         break;
       }
       case "gamer":
-        if ("respondent" in entry && entry.respondent.id === scope.id) return entry.respondent.name;
+        if ("respondent" in entry && entry.respondent.id === scope.id) return entry.respondent.firstName;
         break;
     }
   }

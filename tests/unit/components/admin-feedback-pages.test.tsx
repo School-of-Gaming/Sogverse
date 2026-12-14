@@ -35,8 +35,8 @@ const messages = { admin: enAdmin, voice: enVoice };
  * it with but the platform.
  */
 
-const HELMI = { id: "gamer-helmi", name: "Helmi" };
-const ONNI = { id: "gamer-onni", name: "Onni" };
+const HELMI = { id: "gamer-helmi", firstName: "Helmi" };
+const ONNI = { id: "gamer-onni", firstName: "Onni" };
 
 const dataset = feedbackDataset(
   [
@@ -277,11 +277,11 @@ describe("admin feedback pages", () => {
     });
 
     const said = feedbackDataset([
-      feedbackResponse({ respondent: { id: "g-note", name: "Noa" }, answers: allFive(5), note: "Loved it.", sessionDate: "2026-09-20" }),
-      feedbackResponse({ respondent: { id: "g-quiet", name: "Quinn" }, answers: allFive(4), sessionDate: "2026-09-21" }),
-      feedbackResponse({ respondent: { id: "g-negative", name: "Lumi" }, answers: { fun: 2 }, sessionDate: "2026-09-19" }),
+      feedbackResponse({ respondent: { id: "g-note", firstName: "Noa" }, answers: allFive(5), note: "Loved it.", sessionDate: "2026-09-20" }),
+      feedbackResponse({ respondent: { id: "g-quiet", firstName: "Quinn" }, answers: allFive(4), sessionDate: "2026-09-21" }),
+      feedbackResponse({ respondent: { id: "g-negative", firstName: "Lumi" }, answers: { fun: 2 }, sessionDate: "2026-09-19" }),
       feedbackResponse({
-        respondent: { id: "g-both", name: "Bea" },
+        respondent: { id: "g-both", firstName: "Bea" },
         answers: { ...allFive(4), groupListens: 1 },
         note: "Nobody listened.",
         sessionDate: "2026-09-02",
@@ -308,6 +308,13 @@ describe("admin feedback pages", () => {
 
       fireEvent.click(screen.getByRole("button", { name: "All (4)" }));
       expect(screen.getByRole("link", { name: "Quinn" })).toBeTruthy();
+    });
+
+    it("names the gamer by first name alone, as a link to their admin user page", () => {
+      wrap(<FeedbackResponsesPage read={read(said)} />);
+      const bea = screen.getByRole("link", { name: "Bea" });
+      expect(bea.textContent).toBe("Bea");
+      expect(bea.getAttribute("href")).toMatch(/\/admin\/users\/g-both$/);
     });
 
     it("draws each answer as the gamer's bar with its word, a negative one marked, and quotes the note", () => {
