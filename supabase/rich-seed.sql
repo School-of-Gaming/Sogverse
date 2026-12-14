@@ -132,7 +132,8 @@
 -- days before the build its first session ran, written up, with Hugo there
 -- and Sanni absent, which is why Sanni could book again (section 17). Two more
 -- free sessions sit beside it in the shop with nothing booked: Roblox, in
--- Finnish, and Fortnite, in English (section 17a).
+-- Finnish, and Fortnite, in English (section 17a). A programming club and a
+-- Pokémon GO family walk give those two topics a product each (section 17b).
 --
 -- TWO GROUPS HAVE NO NAME. The Minecraft Build Club's only group shows no group
 -- name at all, and the Creator Studio Club's first group, beside a named Ryhmä
@@ -5828,6 +5829,91 @@ BEGIN
           FROM public.product_groups g
          WHERE g.product_id = v_trial)
     );
+  END LOOP;
+END;
+$$;
+
+COMMIT;
+
+-- =============================================================================
+-- 17b. Two more topics
+-- =============================================================================
+-- A programming club and a Pokémon GO family walk, so the two topics no other
+-- product has carry their seed pictures and the shop's Topic filter has
+-- something behind those chips. Both lie ahead of the build with nothing
+-- booked: the club starts next week, the walk is the Saturday after next.
+
+BEGIN;
+SELECT set_config('request.jwt.claims',
+  json_build_object('sub', (SELECT id::text FROM public.profiles
+                             WHERE email = 'admin@example.com'),
+                    'role', 'authenticated')::text, true);
+SET LOCAL ROLE authenticated;
+
+DO $$
+DECLARE
+  v_tz       text := 'Europe/Helsinki';
+  v_today    date := (now() AT TIME ZONE 'Europe/Helsinki')::date;
+  v_walk     date := (now() AT TIME ZONE 'Europe/Helsinki')::date + 8
+                     + (13 - EXTRACT(ISODOW FROM (now() AT TIME ZONE 'Europe/Helsinki')::date + 8)::integer) % 7;
+  v_helsinki uuid := (SELECT id FROM public.locations
+                       WHERE type = 'site' AND name = 'Sogverse-studio, Kamppi');
+  v_product  uuid;
+  r          record;
+BEGIN
+  FOR r IN SELECT * FROM (VALUES ('club'::text), ('walk')) AS t(kind) LOOP
+    IF r.kind = 'club' THEN
+      v_product := public.create_product(
+        'consumer_club', 'paid',
+        jsonb_build_array(
+          jsonb_build_object('locale','en','name','Game Coding Club',
+            'short_description','Write the code behind small games of your own, online.',
+            'long_description','Each week the group codes a small game in a beginner-friendly language and plays each other''s versions at the end. No experience needed, only curiosity.'),
+          jsonb_build_object('locale','fi','name','Pelikoodauskerho',
+            'short_description','Koodaa omia pieniä pelejä verkossa.',
+            'long_description','Joka viikko ryhmä koodaa pienen pelin aloittelijaystävällisellä kielellä ja pelaa lopuksi toistensa versioita. Kokemusta ei tarvita, uteliaisuus riittää.')),
+        'programming', 'fi', 'online', v_tz,
+        now() - interval '3 days', true, false,
+        p_min_age => 10, p_max_age => 14, p_is_visible => true,
+        p_start_date => v_today + 7,
+        p_seat_count => 10,
+        p_schedule_slots => jsonb_build_array(
+          jsonb_build_object('weekday', 3, 'start_time', '17:00', 'duration_minutes', 90)),
+        p_prices => jsonb_build_array(jsonb_build_object('currency','eur','price_cents',5900)),
+        p_primary_gedu_fee_cents => 6000);
+    ELSE
+      v_product := public.create_product(
+        'event', 'paid',
+        jsonb_build_array(
+          jsonb_build_object('locale','en','name','Pokémon GO Family Walk',
+            'short_description','A Saturday walk through the city for gamers and their parents.',
+            'long_description','Two hours on foot from the Kamppi studio with a Game Educator, playing Pokémon GO together as families. Bring a charged phone and shoes for walking.'),
+          jsonb_build_object('locale','fi','name','Pokémon GO -perhekävely',
+            'short_description','Lauantaikävely kaupungilla gamereille ja heidän vanhemmilleen.',
+            'long_description','Kaksi tuntia jalan Kampin studiolta pelikasvattajan kanssa, ja pelataan Pokémon GO:ta yhdessä perheittäin. Ota mukaan ladattu puhelin ja kävelykengät.')),
+        'pokemon_go', 'fi', 'in_person', v_tz,
+        now() - interval '3 days', true, true,
+        p_min_age => 7, p_max_age => 12, p_is_visible => true,
+        p_location_id => v_helsinki,
+        p_start_date => v_walk,
+        p_end_date => v_walk,
+        p_seat_count => 20,
+        p_schedule_slots => jsonb_build_array(
+          jsonb_build_object('weekday', 5, 'start_time', '11:00', 'duration_minutes', 120)),
+        p_prices => jsonb_build_array(jsonb_build_object('currency','eur','price_cents',1000)),
+        p_primary_gedu_fee_cents => 8000);
+    END IF;
+
+    -- One group, staffed by one of the breadth's gedus, as 16.3 adds them.
+    PERFORM public.apply_group_changes(
+      v_product,
+      p_added_groups => jsonb_build_array(jsonb_build_object(
+        'tempId', 'a', 'name', 'Ryhmä A',
+        'gedus', jsonb_build_array(jsonb_build_object(
+          'geduId', (SELECT id FROM public.profiles
+                      WHERE email = CASE r.kind WHEN 'club' THEN 'tuomas.rautio@example.com'
+                                                ELSE 'veera.laaksonen@example.com' END),
+          'role', 'primary')))));
   END LOOP;
 END;
 $$;
