@@ -52,8 +52,8 @@ function categoryOf(productType: string): ShopCategory | undefined {
  * paid ones, so both chips leave cards standing.
  *
  * It is also where the two shapes of the finder bar are seen. Narrow the
- * window past `lg` and Language and Format leave the bar for the bottom sheet
- * its Filters button opens, leaving Age beside the button. That is the whole
+ * window past `lg` and Language and Days drop to lines of their own under Age
+ * and the Filters button, whose sheet opens from the bottom. That is the whole
  * reason this scene is worth opening on a phone viewport rather than judged
  * from a component demo: what the bar is worth is how much of the first screen
  * the cards get back.

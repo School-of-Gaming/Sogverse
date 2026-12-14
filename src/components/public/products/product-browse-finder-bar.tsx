@@ -30,14 +30,13 @@ import { useOfferedBrowseFilters } from "./use-browse-filters";
 // surface's offer (`browse-surface.ts`), so the two cannot drift: a row the
 // page withholds is in neither the bar nor the sheet.
 //
-// **The bar's rows are the three a parent comes with**: how old the gamer is,
-// what language they speak, and whether it is online or in person. From `lg`
-// all three stand in the bar and a "More filters" button opens the rest in a
-// side sheet. Below `lg` only Age fits beside the button at the 360px floor, so
-// the button there says "Filters" and its sheet, from the bottom, holds
-// Language and Format as well as the rest. Each sheet's count is of the lit
-// filters inside that sheet, so a count never repeats a chip lit in plain view
-// on the bar beside it.
+// **The bar's rows are the three a parent comes with, at every width**: how
+// old the gamer is, what language they speak, and which days of their week
+// are free (owner rulings, 2026-12-14: none of the three may sit behind a
+// button). Everything else is in a sheet: from `lg` a "More filters" button
+// opens it from the side, and on a phone a "Filters" button opens it from the
+// bottom. The sheet's count is of the lit filters inside it, so it never
+// repeats a chip lit in plain view on the bar beside it.
 //
 // **Type is drawn by the shop's doors, never here.** It is still an ordinary
 // filter: it lights a chip in the summary like any other, and Clear resets it.
@@ -50,19 +49,14 @@ import { useOfferedBrowseFilters } from "./use-browse-filters";
 
 /** The rows the bar itself draws, in the bar's order. Age leads because it is
  *  the one row that fits beside the sheet's button on a phone. */
-const BAR_ROWS: readonly BrowseFilterKey[] = ["age", "languages", "format"];
-
-/** The rows the bar draws on a phone too: Age beside the sheet's button, and
- *  Language on a line of its own under them (owner ruling, 2026-12-14: which
- *  language a club is run in is too important to sit behind the button). */
-const PHONE_BAR_ROWS: readonly BrowseFilterKey[] = ["age", "languages"];
+const BAR_ROWS: readonly BrowseFilterKey[] = ["age", "languages", "days"];
 
 /** Rows another control on the page draws — the shop's doors. */
 const ROWS_DRAWN_ELSEWHERE: readonly BrowseFilterKey[] = ["categories"];
 
-/** The `lg` breakpoint, where Format joins Age and Language in the bar. The
- *  literal is Tailwind's `lg`, which the `lg:` classes below resolve to; the
- *  two have to move together. */
+/** The `lg` breakpoint, where the sheet moves from the bottom to the side and
+ *  the bar's rows share one line. The literal is Tailwind's `lg`, which the
+ *  `lg:` classes below resolve to; the two have to move together. */
 const WIDE_QUERY = "(min-width: 1024px)";
 
 export function ProductBrowseFinderBar({
@@ -79,23 +73,17 @@ export function ProductBrowseFinderBar({
     const row = rows.find((r) => r.id === id);
     return row ? [row] : [];
   });
-  const sheetRowIds = (exclude: readonly BrowseFilterKey[]) =>
-    rows
-      .map((row) => row.id)
-      .filter(
-        (id) => !exclude.includes(id) && !ROWS_DRAWN_ELSEWHERE.includes(id),
-      );
-  // Phone: everything but Age and Language. Wide: everything the bar does not draw.
-  const narrowSheetRows = sheetRowIds(PHONE_BAR_ROWS);
-  const wideSheetRows = sheetRowIds(BAR_ROWS);
+  // The sheet holds every row the bar and the doors do not draw.
+  const sheetRows = rows
+    .map((row) => row.id)
+    .filter((id) => !BAR_ROWS.includes(id) && !ROWS_DRAWN_ELSEWHERE.includes(id));
 
   // Every lit chip, in row order, each carrying the row it belongs to so the
   // summary can say "Age 7–9" where the chip alone says "7–9".
   const lit = rows.flatMap((row) =>
     row.chips.filter((chip) => chip.active).map((chip) => ({ row, chip })),
   );
-  const litIn = (ids: readonly BrowseFilterKey[]) =>
-    lit.filter(({ row }) => ids.includes(row.id)).length;
+  const litInSheet = lit.filter(({ row }) => sheetRows.includes(row.id)).length;
 
   const narrowSheet = useSheetSlot();
   const wideSheet = useSheetSlot();
@@ -111,11 +99,11 @@ export function ProductBrowseFinderBar({
     <div>
       {/* The bar. Its rows' labels stand above their chips, so the bar is two
           short lines tall rather than one long one, which is what lets Age
-          and the button share the 360px line and all three rows share a
-          1024px one. On a phone Language is ordered after the button, so it
-          takes a line of its own under Age and the button rather than pushing
-          the button down. It wraps rather than overflowing if a locale's words
-          run long. */}
+          and the button share the 360px line and all three rows share one
+          line from 1440px. On a phone Language and Days are ordered after the
+          button, so each takes a line of its own under Age and the button
+          rather than pushing the button down. It wraps rather than overflowing
+          if a locale's words run long. */}
       <div className="flex flex-wrap items-end gap-x-6 gap-y-3 border-y border-border py-3">
         {barRows.map((row) => (
           <BrowseFilterGroup
@@ -124,9 +112,17 @@ export function ProductBrowseFinderBar({
             className={
               row.id === "age"
                 ? undefined
-                : row.id === "languages"
-                  ? "order-1 lg:order-none"
-                  : "hidden lg:flex"
+                : row.id === "days"
+                  ? "order-1 w-full lg:order-none lg:w-auto"
+                  : "order-1 lg:order-none"
+            }
+            // On a phone the seven days fill the row as a week strip, one
+            // equal cell each, so they keep to one line at 360px in every
+            // locale; from `lg` they are an ordinary run of chips.
+            chipsClassName={
+              row.id === "days"
+                ? "grid grid-cols-7 gap-1 *:min-w-0 *:px-0 lg:flex lg:gap-1.5 lg:*:min-w-[2.75rem] lg:*:px-3"
+                : undefined
             }
           >
             {row.chips.map((chip) => (
@@ -139,13 +135,13 @@ export function ProductBrowseFinderBar({
           <SheetButton
             className="inline-flex lg:hidden"
             label={t("title")}
-            count={litIn(narrowSheetRows)}
+            count={litInSheet}
             onClick={narrowSheet.openSheet}
           />
           <SheetButton
             className="hidden lg:inline-flex"
             label={t("more")}
-            count={litIn(wideSheetRows)}
+            count={litInSheet}
             onClick={wideSheet.openSheet}
           />
         </div>
@@ -174,14 +170,14 @@ export function ProductBrowseFinderBar({
         slot={narrowSheet}
         side="bottom"
         title={t("title")}
-        rowIds={narrowSheetRows}
+        rowIds={sheetRows}
       />
       <FinderSheet
         surface={surface}
         slot={wideSheet}
         side="right"
         title={t("more")}
-        rowIds={wideSheetRows}
+        rowIds={sheetRows}
       />
     </div>
   );

@@ -26,10 +26,9 @@ const messages = {
  * **The finder bar: which rows stand where, and the sheets that hold the
  * rest.**
  *
- * Age, Language and Format are the bar's own rows; every other row the page
- * offers is in a sheet, and which sheet depends on the width — the phone's
- * Filters sheet also holds Language and Format, which the bar cannot fit
- * beside Age at 360px. Type is the shop's doors and is in neither.
+ * Age, Language and Days are the bar's own rows at every width; every other
+ * row the page offers is in the sheet, which opens from the bottom on a phone
+ * and from the side from `lg`. Type is the shop's doors and is in neither.
  *
  * A sheet's rows are mounted only while it is on screen, and ride the panel
  * down when it closes: a closed sheet waits off the screen, and a sheet that
@@ -160,45 +159,36 @@ function barGroups(): string[] {
 describe("which rows stand where", () => {
   const f = messages.productBrowse.filters;
 
-  it("draws Age, Language and Format in the bar on both pages", () => {
+  it("draws Age, Language and Days in the bar on both pages", () => {
     renderBar();
-    expect(barGroups()).toEqual([f.age, f.language, f.format]);
+    expect(barGroups()).toEqual([f.age, f.language, f.days]);
     cleanup();
     renderBar("", "municipality");
-    expect(barGroups()).toEqual([f.age, f.language, f.format]);
+    expect(barGroups()).toEqual([f.age, f.language, f.days]);
   });
 
-  it("puts every other row the shop offers in the wide sheet, Type left to the doors", () => {
+  it("puts every other row the shop offers in both sheets, Type left to the doors", () => {
     renderBar();
     fireEvent.click(moreButton());
-    expect(sheetRowIds()).toEqual(["audiences", "tags", "topics", "price", "days"]);
-  });
-
-  it("adds Format to the phone's sheet, and keeps Language in the bar", () => {
+    expect(sheetRowIds()).toEqual(["audiences", "tags", "topics", "format", "price"]);
+    closeSheet();
+    cleanup();
     renderBar();
     fireEvent.click(filtersButton());
-    expect(sheetRowIds()).toEqual([
-      "audiences",
-      "tags",
-      "topics",
-      "format",
-      "price",
-      "days",
-    ]);
+    expect(sheetRowIds()).toEqual(["audiences", "tags", "topics", "format", "price"]);
   });
 
   it("holds only what a school page offers in its sheets", () => {
     renderBar("", "municipality");
     fireEvent.click(moreButton());
-    expect(sheetRowIds()).toEqual(["tags", "topics", "days"]);
+    expect(sheetRowIds()).toEqual(["tags", "topics", "format"]);
   });
 
-  it("counts on each button only the lit filters its own sheet holds", () => {
-    renderBar("age=7-9&lang=fi&days=0&category=clubs");
-    // The phone's sheet holds Days; Age and Language are in the bar and Type
-    // is the doors.
+  it("counts on each button only the lit filters its sheet holds", () => {
+    renderBar("age=7-9&lang=fi&days=0&format=online&category=clubs");
+    // Age, Language and Days are in the bar and Type is the doors, so the
+    // sheet holds Format alone.
     expect(within(filtersButton()).getByText("1 filter active")).toBeTruthy();
-    // The wide sheet holds Days alone.
     expect(within(moreButton()).getByText("1 filter active")).toBeTruthy();
   });
 });

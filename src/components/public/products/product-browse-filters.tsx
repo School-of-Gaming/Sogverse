@@ -64,11 +64,15 @@ export function ProductBrowseFilters({
 export function BrowseFilterGroup({
   label,
   className,
+  chipsClassName,
   children,
 }: {
   label: string;
   /** Placement only — which viewports draw the group. */
   className?: string;
+  /** How the chips are laid out, where a group is drawn differently from the
+   *  default wrapping run. */
+  chipsClassName?: string;
   children: React.ReactNode;
 }) {
   // Grouped for assistive tech: without `role="group"` + `aria-labelledby`,
@@ -87,7 +91,7 @@ export function BrowseFilterGroup({
       >
         {label}
       </span>
-      <div className="flex flex-wrap gap-1.5">{children}</div>
+      <div className={cn("flex flex-wrap gap-1.5", chipsClassName)}>{children}</div>
     </div>
   );
 }
