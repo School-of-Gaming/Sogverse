@@ -28,14 +28,10 @@ import { formatDate, formatDateOnly, formatTime } from "@/lib/date-format";
 import { PaymentProblemBadge } from "@/components/parent/PaymentProblemBadge";
 import { seatOfferState, type SeatOfferState } from "@/lib/seat-offer-state";
 import type { SeatOfferRespondResponse } from "@/services/enrollments/seat-offer.contracts";
-import type { CancelEnrollmentResponse } from "@/services/enrollments/enrollments.contracts";
 import { CancelledAheadNotice } from "@/components/session-feed/CancelledAheadNotice";
 import { CardMenu } from "@/components/ui/card-menu";
 import { SeatOfferBlock } from "./SeatOfferBlock";
-import {
-  CancelEnrolmentDialog,
-  type CancelEnrolmentFeedback,
-} from "./CancelEnrolmentDialog";
+import type { CancelEnrolmentPlace } from "./CancelEnrolmentForm";
 import {
   enrollmentEndedOn,
   enrollmentLiveness,
@@ -173,10 +169,10 @@ import {
  * anchor.
  *
  * **Cancelling sits behind the `⋯`, and only the seat's own adult meets it.**
- * One item, "Cancel enrolment", opening a dialog whose form depends on how
- * money touches the seat — or, on a seat whose subscription is already set to
- * stop, a disabled "Already cancelled" that opens nothing. It is drawn only on
- * the adult arms, only on a held
+ * One item, "Cancel enrolment", opening the page's cancel dialog, whose form
+ * depends on how money touches the seat — or, on a seat whose subscription is
+ * already set to stop, a disabled "Already cancelled" that opens nothing. It
+ * is drawn only on the adult arms, only on a held
  * seat — placed in a group or not — and only where the summary carries a
  * cancel form, which the read gives exactly the adult the seat is billed to.
  * Never on a finished run, never on a place in line (it has its own leave),
@@ -256,18 +252,21 @@ interface EnrollmentCardBillingProps {
     accept: boolean,
   ) => Promise<SeatOfferRespondResponse["outcome"]>;
   /**
-   * Cancel this seat, with whatever the parent said about why, and hand back
-   * the server's answer once the reads behind the page have refetched. The
-   * card owns the `⋯` menu, the dialog and its committed state; the shell owns
-   * the mutation, as with the two above.
+   * Open the cancel dialog for this seat, handed the place as the card states
+   * it. The card owns only the `⋯` menu; the **page** hosts the dialog,
+   * because the cancel's refetch takes the `⋯` off this card, or the card off
+   * the page, while the dialog still has its confirmation to show.
    *
    * Absent means no menu. Present, the menu is still drawn only where the
    * summary names a cancel form — a held seat on the adult's own read, never a
    * place in line, and never a finished run.
    */
-  onCancelEnrolment?: (
-    feedback: CancelEnrolmentFeedback,
-  ) => Promise<CancelEnrollmentResponse>;
+  onCancelEnrolment?: (place: CancelEnrolmentPlace) => void;
+  /**
+   * The dialog this card's `⋯` opened is up, so the menu hands focus back to
+   * the `⋯` when it closes — where the `⋯` is still there to take it.
+   */
+  cancelFlowOpen?: boolean;
 }
 
 /**
@@ -604,11 +603,13 @@ export function EnrollmentCard(props: EnrollmentCardProps) {
   /**
    * What this card's `⋯` offers, or `null` for no menu at all.
    *
-   * The summary names a case only on the adult's own read of a held seat —
-   * the read is keyed to the seat's customer, so whoever sees the menu is the
-   * one adult the cancel will accept. The card then withholds it from a run
-   * that has finished by its dates and from a place in line, which has its own
-   * leave, and draws nothing where the surface passed no cancel at all.
+   * The summary names a case only on the adult's own read of a held seat in a
+   * run still going — the read is keyed to the seat's customer, so whoever sees
+   * the menu is the one adult the cancel will accept. The card still asks its
+   * own `seated` too, the test every seat-only part of it shares, because not
+   * every summary it is handed comes from the roll-up: the preview fixtures
+   * build theirs by hand, and a finished card there must not grow a menu
+   * either. Nothing is drawn where the surface passed no cancel at all.
    */
   const onCancelEnrolment = billing?.onCancelEnrolment;
   const cancelCase: EnrollmentCancelCase | null =
@@ -690,19 +691,23 @@ export function EnrollmentCard(props: EnrollmentCardProps) {
                   </Badge>
                 )}
                 {cancelCase !== null && onCancelEnrolment !== undefined && (
-                  <CancelEnrolmentAffordance
-                    // Keyed on the case, so a case that changes under an open
-                    // dialog (the subscription cancelled from another tab)
-                    // starts closed rather than reopening by itself later.
-                    key={cancelCase.kind}
-                    cancelCase={cancelCase}
+                  <CancelEnrolmentMenu
                     productName={productName}
-                    // `null` is the parent's own seat: nobody to name, so the
-                    // dialog says "you" instead.
-                    gamerFirstName={childSeat?.gamerFirstName ?? null}
-                    hasOnlinePart={hasVoiceRoom}
                     clearsCornerBadge={paymentProblem}
-                    onCancel={onCancelEnrolment}
+                    flowOpen={billing?.cancelFlowOpen ?? false}
+                    onOpen={
+                      cancelCase.kind === "alreadyCancelled"
+                        ? null
+                        : () =>
+                            onCancelEnrolment({
+                              cancelCase,
+                              productName,
+                              // `null` is the parent's own seat: nobody to
+                              // name, so the dialog says "you" instead.
+                              gamerFirstName: childSeat?.gamerFirstName ?? null,
+                              hasOnlinePart: hasVoiceRoom,
+                            })
+                    }
                   />
                 )}
               </div>
@@ -1133,78 +1138,59 @@ function OpensAPageChevron({ onLastLine = false }: { onLastLine?: boolean }) {
 const CANCEL_MENU_ITEM_KEY = "cancel";
 
 /**
- * The `⋯` and the cancel dialog it opens — the card's half of cancelling.
+ * The `⋯` and its one row — the card's half of cancelling. The dialog the row
+ * opens is the page's (`onCancelEnrolment`).
  *
- * **A seat already cancelled gets a disabled row and no dialog.** Its
+ * **A seat already cancelled gets a disabled row that opens nothing.** Its
  * subscription is already set to stop, so there is nothing left to cancel: the
  * row says "Already cancelled", muted and announced as unavailable, and
  * choosing it only closes the menu. The label is the whole of what it says.
  *
- * Private to the card for the same reason the leave link is: the copy names the
- * product and, on a child's seat, the child, and where the trigger sits is a
- * statement about the card's own top row.
+ * Private to the card for the same reason the leave link is: the menu's name
+ * carries the product, and where the trigger sits is a statement about the
+ * card's own top row.
  */
-function CancelEnrolmentAffordance({
-  cancelCase,
+function CancelEnrolmentMenu({
   productName,
-  gamerFirstName,
-  hasOnlinePart,
   clearsCornerBadge,
-  onCancel,
+  flowOpen,
+  onOpen,
 }: {
-  cancelCase: EnrollmentCancelCase;
   productName: string;
-  /** Whose place it is, or `null` when it is the reader's own. */
-  gamerFirstName: string | null;
-  /** The place can be joined online (online or hybrid). */
-  hasOnlinePart: boolean;
   /** The card wears the payment badge over its corner. */
   clearsCornerBadge: boolean;
-  onCancel: (
-    feedback: CancelEnrolmentFeedback,
-  ) => Promise<CancelEnrollmentResponse>;
+  /** The dialog the row opened is up. */
+  flowOpen: boolean;
+  /** Open the cancel dialog, or `null` where the place is already cancelled. */
+  onOpen: (() => void) | null;
 }) {
   const t = useTranslations("parent.cancelEnrolment");
-  const [open, setOpen] = useState(false);
 
   return (
-    <>
-      <CardMenu
-        label={t("menu.moreOptions", { product: productName })}
-        items={[
-          cancelCase.kind === "alreadyCancelled"
-            ? {
-                key: CANCEL_MENU_ITEM_KEY,
-                label: t("menu.alreadyCancelled"),
-                disabled: true,
-              }
-            : {
-                key: CANCEL_MENU_ITEM_KEY,
-                label: t("menu.trigger"),
-                onSelect: () => setOpen(true),
-              },
-        ]}
-        flowOpen={open}
-        // The top row is a 20px line, and the payment badge hangs over the
-        // card's corner when there is one.
-        trigger={clearsCornerBadge ? "lineUnderCornerBadge" : "line"}
-        // The card clips its own overflow, so a panel hanging inside it would
-        // be cut off at the card's edge.
-        portal
-        aboveStretchedLink
-      />
-      {cancelCase.kind !== "alreadyCancelled" && (
-        <CancelEnrolmentDialog
-          open={open}
-          onOpenChange={setOpen}
-          cancelCase={cancelCase}
-          productName={productName}
-          gamerFirstName={gamerFirstName}
-          hasOnlinePart={hasOnlinePart}
-          onCancel={onCancel}
-        />
-      )}
-    </>
+    <CardMenu
+      label={t("menu.moreOptions", { product: productName })}
+      items={[
+        onOpen === null
+          ? {
+              key: CANCEL_MENU_ITEM_KEY,
+              label: t("menu.alreadyCancelled"),
+              disabled: true,
+            }
+          : {
+              key: CANCEL_MENU_ITEM_KEY,
+              label: t("menu.trigger"),
+              onSelect: onOpen,
+            },
+      ]}
+      flowOpen={flowOpen}
+      // The top row is a 20px line, and the payment badge hangs over the
+      // card's corner when there is one.
+      trigger={clearsCornerBadge ? "lineUnderCornerBadge" : "line"}
+      // The card clips its own overflow, so a panel hanging inside it would
+      // be cut off at the card's edge.
+      portal
+      aboveStretchedLink
+    />
   );
 }
 

@@ -1902,6 +1902,8 @@ const NON_ROUTE_ADMIN_CLIENT_SITES: Record<string, string> = {
     "the shared family resolver — a gamer legitimately reads siblings beyond their own view",
   "src/app/[locale]/select-profile/page.tsx":
     "the profile chooser prefetch, through the same family resolver as the family-list route",
+  "src/lib/cancel-enrolment-link.server.ts":
+    "the emailed cancel link's page, reached on a child's session, names the parent to switch to through the same family resolver the profile chooser uses: a gamer's own view does not reach their parent's profile. It reads the verified session's own family and nothing else; a parent's state is read on their own client, and the page writes nothing",
   "src/lib/mcp/image-uploader.ts":
     "the MCP picture uploader stores the admin's JPEG in its purpose's bucket, which only the service role writes — the same split as the catalogue's upload route, through the same shared find-or-create: the bytes on the service-role client, the catalogue row on the admin's own token-bound client. It is reachable only behind the MCP endpoint's admin gate, and only after the upload passed the catalogue's own size, type and exact-dimension checks. Its app-only `upload_guide` tool stores a guide's PDF the same way, in the private guides bucket the service role alone writes, through storeGuideFile — the one store the admin upload route shares: the object on the service-role client, the guide's rows through the admin-guarded functions on the token-bound client, after the PDF and size checks",
   "src/services/partner/partner-shared-db.server.ts":

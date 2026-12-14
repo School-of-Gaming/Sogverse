@@ -20,6 +20,9 @@ import {
   AlertTriangle,
   Info,
   Eye,
+  CircleCheck,
+  Heart,
+  SearchX,
 } from "lucide-react";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -27,6 +30,7 @@ import { Badge } from "@/components/ui/badge";
 import { ROLE_BADGE_STYLES } from "@/lib/constants/roles";
 import { ROUTES } from "@/lib/constants/routes";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { OutcomeCard } from "@/components/ui/outcome-card";
 import { Input } from "@/components/ui/input";
 import { DatePicker } from "@/components/ui/date-picker";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -2619,6 +2623,30 @@ function StyleGuide() {
               {label}
             </Badge>
           ))}
+        </div>
+      </Section>
+
+      <Section title="Outcome card">
+        <div className="grid gap-10 md:grid-cols-3">
+          <OutcomeCard
+            icon={SearchX}
+            title="There's nothing to cancel"
+            body="This link no longer leads to a place. Your places are all in My SOG."
+            actions={<Button>Go to My SOG</Button>}
+          />
+          <OutcomeCard
+            icon={CircleCheck}
+            tone="success"
+            title="Aino's place is cancelled"
+            body="Aino's place at Minecraft Club is cancelled."
+            actions={<Button>OK</Button>}
+          />
+          <OutcomeCard
+            icon={Heart}
+            tone="act"
+            title="Thanks for letting us know"
+            body="We've offered the place to the next family in the queue."
+          />
         </div>
       </Section>
 

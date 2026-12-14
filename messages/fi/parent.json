@@ -88,7 +88,45 @@
     },
     "tryAgainShortly": "Paikkaa ei voi perua ihan vielä. Yritä uudelleen minuutin päästä.",
     "sessionStarted": "Kokeilukerta on jo alkanut, joten sitä ei voi enää perua.",
-    "error": "Jokin meni pieleen. Yritä uudelleen tai kirjoita meille osoitteeseen {supportEmail}."
+    "error": "Jokin meni pieleen. Yritä uudelleen tai kirjoita meille osoitteeseen {supportEmail}.",
+    "done": {
+      "place": {
+        "title": "{child}: paikka peruttu",
+        "titleSelf": "Paikkasi on peruttu",
+        "body": "{child} ei ole enää mukana ({product}).",
+        "bodySelf": "Et ole enää mukana ({product})."
+      },
+      "booking": {
+        "title": "{child}: kokeilukerta peruttu",
+        "titleSelf": "Kokeilukertasi on peruttu",
+        "body": "{child} ei ole enää mukana kokeilukerralla ({product}).",
+        "bodySelf": "Et ole enää mukana kokeilukerralla ({product})."
+      },
+      "close": "OK"
+    },
+    "page": {
+      "endsOn": {
+        "title": "{child}: paikka päättyy {date}",
+        "titleSelf": "Paikkasi päättyy {date}",
+        "body": "Paikka on jo peruttu ({product}), joten sinun ei tarvitse tehdä muuta."
+      },
+      "over": {
+        "title": "Peruttavaa ei ole",
+        "body": "{child}: paikkaa ei voi enää perua ({product}).",
+        "bodySelf": "Paikkaasi ei voi enää perua ({product})."
+      },
+      "unavailable": {
+        "title": "Linkki ei kuulu tälle tilille",
+        "body": "Se ei vastaa yhtään paikkaa tilillä, jolle olet kirjautunut. Kaikki perheenne paikat löydät Oma SOG -sivulta."
+      },
+      "switchToParent": {
+        "title": "Jatka käyttäjänä {parent}",
+        "bodyPin": "Tällä laitteella on kirjauduttu lapsesi tilille. Vaihda käyttäjään {parent} PIN-koodillasi, niin palaat suoraan tälle sivulle.",
+        "bodySignOut": "Tällä laitteella on kirjauduttu lapsesi tilille. Kirjaudu ulos ja sitten sisään käyttäjänä {parent}, niin palaat suoraan tälle sivulle.",
+        "action": "Vaihda käyttäjään {parent}"
+      },
+      "toMySog": "Siirry Oma SOG -sivulle"
+    }
   },
   "billing": {
     "manage": {

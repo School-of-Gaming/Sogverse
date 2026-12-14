@@ -88,6 +88,15 @@
 
 - [ ] **A sentence that ends on a formatted date can print two full stops.** Finnish writes a short date as "la 24.10." and French abbreviates months as "oct.", so a message ending `{date}.` renders "la 24.10.." or "sam. 24 oct..". Seen in the My SOG cancelled-sessions notice (`activityCard.cancelledAhead`), whose full stop arrived on 2026-09-28 when the line became a sentence; English and Swedish escape it only because their sentence ends on a verb. In all three languages the rule is one full stop: the abbreviation's own also ends the sentence. It is a class rather than one string — about twenty Finnish admin strings end in `{date}.` too, and whether each doubles depends on the format its date is given — so the fix wants deciding once: either no message ends on a date, or the full stop is added only when the formatted date does not already end with one.
 
+- [ ] **Six more pages hand-build the centred end-state card that `OutcomeCard` (`src/components/ui/`) now draws.** The cancel-link page and seat-offer use it; these still carry a private copy of the same icon, title, body and full-width button, so the look can drift between them:
+  - the PIN notice (`src/components/pin/`), shared by the change, reset and unlock flows — the easiest to fold in;
+  - OAuth consent's unavailable and refused outcomes (`src/components/oauth-consent/`);
+  - the Discord and Slack link outcomes (`src/components/discord-link/`, `src/components/slack-link/`), which show a brand mark rather than a lucide icon, so the card's icon has to accept one first;
+  - the verify-email page;
+  - the two not-found pages.
+
+  When SOG-UI's empty-state adoption comes up, the card is its input and this sweep is its call-site list.
+
 ### Locations: one seeded table, browsed and searched on the server
 
 Every supported country is seeded complete from GeoNames and admins never hand-type a place name: everything above a `site` is seed data, and a site is the only row the app creates (see `src/services/locations/CLAUDE.md`). Follow-ups:

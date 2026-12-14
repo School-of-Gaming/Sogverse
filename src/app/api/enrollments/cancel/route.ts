@@ -113,6 +113,8 @@ export const POST = defineRoute({
             url: await createParentPortalSessionUrl(
               request,
               result.stripe_customer_id,
+              // The top of My SOG, where the place just cancelled is.
+              "/parent",
               flowData,
             ),
           };

@@ -5,9 +5,11 @@ import { isProductionDeployment } from "@/lib/seo/deployment";
 const baseUrl = process.env.NEXT_PUBLIC_SITE_URL!;
 
 /**
- * The prefixes no crawler is invited into — the four role dashboards and
- * settings. They are all behind a login, so this is tidiness rather than a
- * control; the controls are the proxy's role gates and RLS.
+ * The prefixes no crawler is invited into — the four role dashboards,
+ * settings, and the two pages an emailed link opens about one family's place
+ * (a seat offer and a cancel). The dashboards and the cancel page are behind a
+ * login and the seat-offer page answers a token, so this is tidiness rather
+ * than a control; the controls are the proxy's gates, the token and RLS.
  *
  * **Their segments are English in every locale** (dashboards are app surfaces,
  * not indexable content), so only the locale prefix varies — which is exactly
@@ -18,7 +20,15 @@ const baseUrl = process.env.NEXT_PUBLIC_SITE_URL!;
  * Every locale, Klingon included: `tlh` is excluded from the sitemap and from
  * `hreflang`, but `/tlh/admin` is as much a dashboard URL as any other.
  */
-const GATED_PREFIXES = ["/admin", "/parent", "/gamer", "/gedu", "/settings"];
+const GATED_PREFIXES = [
+  "/admin",
+  "/parent",
+  "/gamer",
+  "/gedu",
+  "/settings",
+  "/seat-offer",
+  "/cancel",
+];
 
 /**
  * The AI crawlers — the ones that train on the web, and the ones that fetch a

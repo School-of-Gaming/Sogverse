@@ -15,7 +15,7 @@ import {
   useLeaveWaitlist,
   useRespondToSeatOffer,
 } from "@/services/enrollments/enrollments.queries";
-import type { CancelEnrolmentFeedback } from "@/components/family/CancelEnrolmentDialog";
+import type { CancelEnrolmentFeedback } from "@/components/family/CancelEnrolmentForm";
 import {
   type MyEnrollmentRow,
   type MyWaitlistRow,
@@ -225,10 +225,11 @@ export function ParentDashboardShell({
   }
 
   /**
-   * A parent's cancel, past the card's dialog. `mutateAsync` for the reason the
+   * A parent's cancel, past the cancel dialog. `mutateAsync` for the reason the
    * seat-offer answer uses it: the dialog hears the outcome only once the
    * hook's invalidation has refetched the rows, so on `ended` the card already
-   * shows the finished seat, without its `⋯`, by the time the dialog closes.
+   * shows the finished seat, without its `⋯`, behind the dialog's
+   * confirmation.
    */
   function handleCancelEnrolment(
     { enrollment }: ParentEnrollmentAction,

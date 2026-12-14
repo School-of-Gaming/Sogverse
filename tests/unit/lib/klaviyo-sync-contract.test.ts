@@ -127,7 +127,7 @@ const FULL: KlaviyoParentSnapshot = {
       started_at: "2026-08-20T10:00:00+00:00",
       ended_at: null,
       product: CLUB,
-      gamer: { first_name: "Eetu", birth_year: 2016, gender: "boy" },
+      gamer: { first_name: "Eetu", birth_year: 2016 },
       placed: true,
       first_session: {
         session_date: "2026-09-02",
@@ -751,32 +751,100 @@ describe("the SV Seat object", () => {
   const document = (record: Partial<KlaviyoSeatRecord>, snapshot = FULL) =>
     klaviyoSeatRecordDocument({ ...seat, ...record }, snapshot, PROFILE_ID);
 
-  it("names the object, its relationship, the document's id fields and every property's type", () => {
+  it("names the object, its relationship, the document's id fields and every property's id and type", () => {
     expect(SEAT_OBJECT).toMatchInlineSnapshot(`
       {
         "profileIdField": "parent_klaviyo_id",
         "profileRelationship": "parent",
         "properties": {
-          "billing_mode": "string",
-          "delivery_mode": "string",
-          "ended_at": "timestamp",
-          "gamer_birth_year": "int",
-          "gamer_first_name": "string",
-          "gamer_gender": "string",
-          "local_start": "string",
-          "location": "string",
-          "my_sog_url": "string",
-          "product_id": "string",
-          "product_name": "string",
-          "product_type": "string",
-          "start_date": "timestamp",
-          "starts_at": "timestamp",
-          "topic": "string",
+          "billing_mode": {
+            "id": 12,
+            "type": "string",
+          },
+          "cancel_url": {
+            "id": 16,
+            "type": "string",
+          },
+          "delivery_mode": {
+            "id": 13,
+            "type": "string",
+          },
+          "ended_at": {
+            "id": 4,
+            "type": "timestamp",
+          },
+          "gamer_birth_year": {
+            "id": 6,
+            "type": "int",
+          },
+          "gamer_first_name": {
+            "id": 5,
+            "type": "string",
+          },
+          "local_start": {
+            "id": 3,
+            "type": "string",
+          },
+          "location": {
+            "id": 14,
+            "type": "string",
+          },
+          "my_sog_url": {
+            "id": 15,
+            "type": "string",
+          },
+          "product_id": {
+            "id": 8,
+            "type": "string",
+          },
+          "product_name": {
+            "id": 9,
+            "type": "string",
+          },
+          "product_type": {
+            "id": 10,
+            "type": "string",
+          },
+          "start_date": {
+            "id": 1,
+            "type": "timestamp",
+          },
+          "starts_at": {
+            "id": 2,
+            "type": "timestamp",
+          },
+          "topic": {
+            "id": 11,
+            "type": "string",
+          },
         },
         "recordIdField": "id",
+        "retiredPropertyIds": [
+          7,
+        ],
         "title": "SV Seat",
       }
     `);
+  });
+
+  describe("its property ids, which Klaviyo and the mapping know each property by", () => {
+    const ids = Object.values(SEAT_OBJECT.properties).map((p) => p.id);
+    const retired: readonly number[] = SEAT_OBJECT.retiredPropertyIds;
+
+    it("are positive integers, each property's its own", () => {
+      for (const id of ids) {
+        expect(Number.isInteger(id) && id > 0, `id ${id}`).toBe(true);
+      }
+      expect(new Set(ids).size).toBe(ids.length);
+    });
+
+    it("never reuse a retired id", () => {
+      expect(ids.filter((id) => retired.includes(id))).toEqual([]);
+    });
+
+    it("stay within the fifteen properties Klaviyo's plan allows an object", () => {
+      expect(ids.length).toBeLessThanOrEqual(15);
+    });
   });
 
   it("sends every property and nothing else, the id and the parent's Klaviyo id beside them", () => {
@@ -785,7 +853,7 @@ describe("the SV Seat object", () => {
     );
   });
 
-  it("dates a gamer's placed club seat by its first session, and links to the parent's page for its enrollment", () => {
+  it("dates a gamer's placed club seat by its first session, and links to the parent's pages for its enrollment", () => {
     expect(document({})).toEqual({
       id: "p1",
       parent_klaviyo_id: "01KLAVIYOPROFILE",
@@ -795,7 +863,6 @@ describe("the SV Seat object", () => {
       ended_at: null,
       gamer_first_name: "Eetu",
       gamer_birth_year: 2016,
-      gamer_gender: "boy",
       product_id: CLUB.id,
       product_name: "Minecraft-kerho Espoo",
       product_type: "consumer_club",
@@ -805,6 +872,7 @@ describe("the SV Seat object", () => {
       location: "Espoo",
       // The bare path: the site picks the reader's language, as for a mailed link.
       my_sog_url: `${SITE_ORIGIN}/parent/clubs/e1`,
+      cancel_url: `${SITE_ORIGIN}/cancel/e1`,
     });
   });
 
@@ -827,7 +895,6 @@ describe("the SV Seat object", () => {
     expect(document({ gamer: null })).toMatchObject({
       gamer_first_name: null,
       gamer_birth_year: null,
-      gamer_gender: null,
     });
   });
 
@@ -836,11 +903,12 @@ describe("the SV Seat object", () => {
       ended_at: "2026-11-30T22:00:00+00:00",
       start_date: "2026-09-02",
       my_sog_url: null,
+      cancel_url: null,
     });
   });
 
   it("links nowhere until the seat is placed", () => {
-    expect(document({ placed: false }).my_sog_url).toBeNull();
+    expect(document({ placed: false })).toMatchObject({ my_sog_url: null, cancel_url: null });
   });
 
   it("clears the dates of a seat whose product plans no session", () => {

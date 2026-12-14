@@ -7,20 +7,25 @@ generated TypeScript that mirrors the schema lives outside this dir at
 `src/types/database.types.ts`, with convenience aliases in `src/types/index.ts` — they
 move in lockstep with what's here.
 
-## Agents do not write to staging or prod
+## What an agent may write on staging and prod
 
-**Rule: an agent never writes to staging or production on its own initiative. It reads
-them to investigate; every write a piece of work needs goes to a seed file or to a local
-database.** A shared mutable database makes one branch's write everybody's problem, and
-the failures are silent ones: two branches claim the same migration version and the second
-is skipped without a word; a version recorded on staging whose file lives on an unmerged
-branch makes `db push` refuse for everyone; a migration applied there before the code that
-needs it breaks staging for every other branch until that code deploys.
+**Rule: staging's schema changes only through CI's `db push` from `dev`; an agent never
+applies a migration or any other schema change to staging by hand.** The migration history
+is shared, and a hand-applied change breaks it for everyone, silently: two branches claim
+the same version and the second is skipped without a word; a version recorded on staging
+whose file lives on an unmerged branch makes `db push` refuse for everyone; a migration
+applied before the code that needs it breaks staging for every other branch until that code
+deploys.
 
-One thing authorizes a write, and nothing else: **a procedure skill in `.claude/skills/`,
-run at the owner's explicit instruction** — creating an admin account, correcting an
-email, putting test data on staging. The instruction is the authorization; the skill is
-how the write is carried out safely.
+**Data on staging, within the existing schema, is the agent's to change.** Staging is the
+place to test and break things: an agent writes, edits and deletes rows there whenever the
+work calls for it, and the same goes for staging's third-party accounts (Klaviyo, Stripe
+test mode).
+
+**Production is never written on an agent's own initiative.** One thing authorizes a
+write there: **a procedure skill in `.claude/skills/`, run at the owner's explicit
+instruction** — creating an admin account, correcting an email. The instruction is the
+authorization; the skill is how the write is carried out safely.
 
 ## Current state lives in the generated files, not migrations
 

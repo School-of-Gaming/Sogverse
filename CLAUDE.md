@@ -185,9 +185,10 @@ changed it, never hand-edited), the "read current state from
 patterns, and the access-control rules; that file auto-loads when you work under
 `supabase/`. The always-on tripwires:
 
-- **Agents never write to staging or prod on their own initiative** — a write a piece of
-  work needs goes to a seed file or to a local database. The rule and what authorizes a
-  write are in `supabase/CLAUDE.md`.
+- **Agents never write to prod on their own initiative, and never change staging's schema
+  by hand** — a migration reaches staging only through CI. Staging's data, within the
+  existing schema, is the agent's to change: it is the place to test and break things. The
+  rule and what authorizes a production write are in `supabase/CLAUDE.md`.
 - **`database.types.ts` is purely auto-generated — never hand-edit it.** Convenience
   aliases (`Profile`, `UserRole`, …) live in `src/types/index.ts`; after regenerating, add
   aliases for any new tables/enums.

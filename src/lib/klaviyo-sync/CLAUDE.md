@@ -267,6 +267,9 @@ property cannot do for a family holding several seats.
   booking, so its record carries the page from then. A trial's day ends by the clock
   with nobody writing, so its record keeps `placed` and `my_sog_url` until the parent's
   next profile sync; its date is past by then, so no reminder reads them.
+- **`cancel_url` is the seat's cancel page, null exactly when `my_sog_url` is**, absolute
+  on the bare path like it. A monthly seat already set to stop still carries it: the page
+  answers such a click with the date the seat ends.
 - **Siblings each enter a flow**, one record each, so two children in one club make two
   reminder emails on the same day. Smart Sending must be off on a reminder email, or
   Klaviyo drops the second as a repeat.
@@ -308,7 +311,16 @@ property cannot do for a family holding several seats.
   seat booked since, and only a deleted seat, which never returns, loses its record.
 - **Below Klaviyo's Advanced plan an account allows one object type of fifteen
   properties**, and `SV Seat` uses all fifteen: a new property means retiring one by
-  agreement with marketing.
+  agreement with marketing. Klaviyo refuses to remove a property from the object
+  (refused on staging, 2026-12-14), so retiring one means deleting the object and
+  creating it again in each account (Operator setup, below).
+- **A property's id is permanent.** Klaviyo identifies an object property by its id, a
+  positive integer the contract chooses, and the mapping names each property by that id,
+  so an id given to another property renames it in place in the account. Removing a
+  property retires its id, kept in the contract's retired list so it is never given
+  again, and a new property takes the next id never used, retired ones counted. The ids
+  need not be contiguous. A unit test holds them unique, clear of the retired list and
+  within fifteen properties.
 
 ## Consent rides on the event that recorded it
 
@@ -417,8 +429,10 @@ that latency is accepted. A parked row waits for its own parent to change.
 
 ## Operator setup
 
-These are writes to a hosted project, its deployments and the Klaviyo accounts, made by the
-owner or with the owner's say — never by a session on its own initiative. Each environment
+These are writes to a hosted project, its deployments and the Klaviyo accounts. On
+production they are made by the owner or with the owner's say, never by a session on its
+own initiative; staging, its Klaviyo account included, is the place to try them and break
+things first (`supabase/CLAUDE.md`). Each environment
 has its own Klaviyo account: `School of Gaming Staging` for the local server and Vercel
 Preview, `School of Gaming` for Production. Every value below comes as a pair in
 `.env.local` — the unsuffixed name holds staging's, `…_PRODUCTION` holds production's — and
@@ -444,8 +458,21 @@ other. The code reads only the unsuffixed names.
   relationship to Profile, the mapping and the activation, each only if missing. It
   prints the data source's id for `KLAVIYO_SEAT_DATA_SOURCE_ID` and the object type's for
   `KLAVIYO_SEAT_OBJECT_TYPE_ID`, which names a record to delete; without either every
-  profile row fails. An object already active is checked instead, its properties and its
-  mapping's data source against the contract, and a mismatch fails the run.
+  profile row fails. Every property and its mapping entry go under the contract's id for
+  it. An object already active is checked instead, its properties matched by id and its
+  mapping's data source against the contract, and each differing property is named by
+  name and id. A contract that only adds properties is settled through a draft: the
+  script opens one, sets its properties and mapping to the contract's and activates it,
+  and the object reports publishing for a while before it is active. A property the
+  object has and the contract lacks cannot be: Klaviyo refuses to remove a property from
+  the object, even in a draft (refused on staging, 2026-12-14), so the run fails and the
+  object has to be deleted and created again. Deleting it is the operator's act, in
+  Klaviyo (Data → Custom objects) or with `DELETE /api/object-types/{id}`; the next run
+  creates it fresh. It costs a new object type id, to set in `.env.local` and on Vercel;
+  Klaviyo rebuilds the records from the data already ingested; and every flow, segment
+  and template built on the object stops working until rebuilt on the new one. A record
+  is rewritten in the new shape only by its parent's next profile sync, so after either
+  change file every parent who holds or held a seat.
 - **The secret.** `KLAVIYO_SYNC_SECRET`, one random value per environment, sensitive,
   then a redeploy. An unset secret refuses every call to the sync route.
 - **A deployment pointed at an account it has never written to starts with that account

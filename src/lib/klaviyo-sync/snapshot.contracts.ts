@@ -80,7 +80,6 @@ const seatRecord = z.object({
     .object({
       first_name: z.string(),
       birth_year: z.number(),
-      gender: z.enum(enums.gender_type).nullable(),
     })
     .nullable(),
   /** Whether the seat holds its place and has a placement holding one, started or still to start; never true of an ended seat. */

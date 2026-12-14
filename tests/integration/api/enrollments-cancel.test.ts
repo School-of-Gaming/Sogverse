@@ -218,7 +218,7 @@ describe("POST /api/enrollments/cancel", () => {
 
   // -- Subscription --
 
-  it("opens the portal on the subscription's customer, deep-linked to its cancel flow", async () => {
+  it("opens the portal on the subscription's customer, deep-linked to its cancel flow, returning to the top of My SOG", async () => {
     mockAuthenticatedCustomer();
     mockRpc.mockResolvedValue({
       data: subscriptionResult("active"),
@@ -235,7 +235,7 @@ describe("POST /api/enrollments/cancel", () => {
     expect(mockPortalCreate).toHaveBeenCalledWith({
       customer: "cus_family",
       configuration: "bpc_test",
-      return_url: `${SITE_ORIGIN}/parent#billing`,
+      return_url: `${SITE_ORIGIN}/parent`,
       locale: "fi",
       flow_data: {
         type: "subscription_cancel",
@@ -259,7 +259,7 @@ describe("POST /api/enrollments/cancel", () => {
     await POST(req);
 
     expect(mockPortalCreate).toHaveBeenCalledWith(
-      expect.objectContaining({ return_url: `${SITE_ORIGIN}/parent#billing` }),
+      expect.objectContaining({ return_url: `${SITE_ORIGIN}/parent` }),
     );
   });
 

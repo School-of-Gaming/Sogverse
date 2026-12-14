@@ -462,6 +462,21 @@ export const ROUTES = {
    * never take a seat on a family's behalf.
    */
   seatOffer: "/seat-offer",
+  /**
+   * Landing page for the emailed cancel link, keyed by the enrollment it
+   * cancels. Not public: it requires sign-in as the parent who holds the
+   * enrollment, and the parent PIN (it is not PIN-exempt in the proxy). It sits
+   * outside the role prefixes on purpose, so a parent signed in as their own
+   * child reaches it — and is asked to switch back — rather than being bounced
+   * to the child's dashboard. The id is in the path, not the query, because the
+   * proxy's login and unlock bounces keep only the pathname.
+   *
+   * Nothing happens on the GET; cancelling is a POST behind a button.
+   */
+  cancelEnrollment: (enrollmentId: string) =>
+    ({ pathname: "/cancel/[id]", params: { id: enrollmentId } }) as const,
+  /** The string form, for the absolute URL synced to Klaviyo. */
+  cancelEnrollmentPath: (enrollmentId: string) => `/cancel/${enrollmentId}`,
   selectProfile: "/select-profile",
   /**
    * Where Supabase Auth's OAuth server sends an admin to approve an AI app

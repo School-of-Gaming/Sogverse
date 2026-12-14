@@ -88,7 +88,45 @@
     },
     "tryAgainShortly": "L’inscription ne peut pas encore être annulée. Réessayez dans une minute.",
     "sessionStarted": "La séance d’essai a déjà commencé et ne peut plus être annulée.",
-    "error": "Une erreur est survenue. Réessayez ou écrivez-nous à {supportEmail}."
+    "error": "Une erreur est survenue. Réessayez ou écrivez-nous à {supportEmail}.",
+    "done": {
+      "place": {
+        "title": "L’inscription de {child} est annulée",
+        "titleSelf": "Votre inscription est annulée",
+        "body": "{child} n’a plus de place pour {product}.",
+        "bodySelf": "Vous n’avez plus de place pour {product}."
+      },
+      "booking": {
+        "title": "La séance d’essai de {child} est annulée",
+        "titleSelf": "Votre séance d’essai est annulée",
+        "body": "La réservation de {child} pour {product} est annulée.",
+        "bodySelf": "Votre réservation pour {product} est annulée."
+      },
+      "close": "OK"
+    },
+    "page": {
+      "endsOn": {
+        "title": "La place de {child} prend fin le {date}",
+        "titleSelf": "Votre place prend fin le {date}",
+        "body": "L’inscription à {product} est déjà annulée, vous n’avez rien d’autre à faire."
+      },
+      "over": {
+        "title": "Rien à annuler",
+        "body": "L’inscription de {child} à {product} ne peut plus être annulée.",
+        "bodySelf": "Votre inscription à {product} ne peut plus être annulée."
+      },
+      "unavailable": {
+        "title": "Ce lien n’est pas pour ce compte",
+        "body": "Il ne correspond à aucune place sur le compte actuellement connecté. Retrouvez toutes les places de votre famille dans Mon SOG."
+      },
+      "switchToParent": {
+        "title": "Passer au compte de {parent} pour continuer",
+        "bodyPin": "Cet appareil est connecté au compte de votre enfant. Passez au compte de {parent} avec votre code PIN et vous reviendrez directement ici.",
+        "bodySignOut": "Cet appareil est connecté au compte de votre enfant. Déconnectez-vous puis connectez-vous en tant que {parent}, et vous reviendrez directement ici.",
+        "action": "Passer au compte de {parent}"
+      },
+      "toMySog": "Aller sur Mon SOG"
+    }
   },
   "billing": {
     "manage": {

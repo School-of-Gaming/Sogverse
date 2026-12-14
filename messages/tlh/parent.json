@@ -88,7 +88,45 @@
     },
     "tryAgainShortly": "wa’ tup yIloS ’ej yInIDqa’.",
     "sessionStarted": "waHghach taghta’. DaH lonlaHbe’.",
-    "error": "Qagh! yInIDqa’ pagh {supportEmail}-Daq maHvaD yIghItlh."
+    "error": "Qagh! yInIDqa’ pagh {supportEmail}-Daq maHvaD yIghItlh.",
+    "done": {
+      "place": {
+        "title": "quS lonta’ {child}",
+        "titleSelf": "quSlIj Dalonta’",
+        "body": "quS ghajbe’ {child}. ({product})",
+        "bodySelf": "quS Dughajbe’. ({product})"
+      },
+      "booking": {
+        "title": "waHghach lonta’ {child}",
+        "titleSelf": "waHghachlIj Dalonta’",
+        "body": "waHghach ghajbe’ {child}. ({product})",
+        "bodySelf": "waHghach Dughajbe’. ({product})"
+      },
+      "close": "lu’"
+    },
+    "page": {
+      "endsOn": {
+        "title": "{date} quS Qav {child}",
+        "titleSelf": "{date} quSlIj Qav",
+        "body": "lonta’ ({product}). vay’ Dalo’nIS’be’."
+      },
+      "over": {
+        "title": "vay’ DalonlaH’be’",
+        "body": "quS lonlaH’be’ {child} ({product}).",
+        "bodySelf": "quSlIj DalonlaH’be’ ({product})."
+      },
+      "unavailable": {
+        "title": "Hevvam accountvamvaD ghaHbe’",
+        "body": "quS ghajbe’ accountlIj. jIH SOGDaq tuqlIj quS Hoch DaSam."
+      },
+      "switchToParent": {
+        "title": "{parent} yIchoH, vaj yItaH",
+        "bodyPin": "puq account lo’taH janvam. PINlIj yIlo’, {parent} yIchoH, vaj naDev bIchegh SIbI’.",
+        "bodySignOut": "puq account lo’taH janvam. yImej, {parent} yIjaH, vaj naDev bIchegh SIbI’.",
+        "action": "{parent} yIchoH"
+      },
+      "toMySog": "jIH SOGDaq yIghoS"
+    }
   },
   "billing": {
     "manage": {

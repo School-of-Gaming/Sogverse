@@ -1527,7 +1527,20 @@ describe("toFamilyEnrollments — the cancel case a seat carries", () => {
       ],
     });
     expect(summary.cancellation).not.toBeNull();
-    expect(summary.cancelCase).toEqual({ kind: "alreadyCancelled" });
+    expect(summary.cancelCase).toEqual({
+      kind: "alreadyCancelled",
+      accessUntil: ACCESS_UNTIL,
+    });
+  });
+
+  it("names none on a run over by its dates, though its seat is still held", () => {
+    const summary = mapOne({
+      sessionRows: [
+        sessionRow({ seatPayment: "once", product: { endDate: "2026-02-06" } }),
+      ],
+    });
+    expect(summary.seatEndedOn).toBeNull();
+    expect(summary.cancelCase).toBeNull();
   });
 
   it("names none on a gamer's read, an ended seat, or a place in line", () => {

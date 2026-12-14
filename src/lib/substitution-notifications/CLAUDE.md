@@ -169,8 +169,9 @@ staging — which knows nothing of a local request, so a press on one does nothi
 
 ## Operator setup
 
-These are writes to a hosted project and its deployments, made by the owner or with the
-owner's say — never by a session on its own initiative (`supabase/CLAUDE.md`).
+These are writes to a hosted project and its deployments. On production they are made by
+the owner or with the owner's say, never by a session on its own initiative; staging is the
+place to try them first (`supabase/CLAUDE.md`).
 
 ### Vault, per hosted Supabase project
 
