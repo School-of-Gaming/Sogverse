@@ -2,7 +2,10 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import type { Database } from "@/types/database.types";
-import { geduAssignmentSummaries } from "@/services/gedu-sessions/gedu-sessions.contracts";
+import {
+  geduAssignmentSummaries,
+  traineeGroupFeed,
+} from "@/services/gedu-sessions/gedu-sessions.contracts";
 import { myAssignedProductRows } from "@/services/assignments/assignments.contracts";
 import { chatChannelRoster } from "@/services/chat/chat.contracts";
 import { productGroupsSnapshot } from "@/services/groups/groups.contracts";
@@ -125,6 +128,12 @@ const TRAINEE_ROSTER_KEYS = [
   "roblox_username",
   "seat_started_at",
 ].sort();
+
+/**
+ * The feed's roster row: the redacted row plus each member's seat's pauses, for
+ * the registers the trainee's page builds from the members now.
+ */
+const TRAINEE_FEED_ROSTER_KEYS = [...TRAINEE_ROSTER_KEYS, "pauses"].sort();
 
 /** The sentinels a trainee must never receive, anywhere in either document. */
 const TRAINEE_SECRETS = [
@@ -393,7 +402,7 @@ describe("trainee gedus", () => {
 
       const roster = doc.roster;
       expect(roster).toHaveLength(1);
-      expect(Object.keys(roster[0]).sort()).toEqual(TRAINEE_ROSTER_KEYS);
+      expect(Object.keys(roster[0]).sort()).toEqual(TRAINEE_FEED_ROSTER_KEYS);
       expect(roster[0].participant_id).toBe(TEST_IDS.GAMER);
       // The age on the day the feed was read: either clock read's, should
       // midnight pass during the call — the age moves at the birth month's first.
@@ -402,6 +411,10 @@ describe("trainee gedus", () => {
       expect(roster[0].gender).toBe("boy");
       expect(roster[0].has_note).toBe(true);
       expect(roster[0].creations).toEqual([]);
+      // Not paused: no pause to leave them off a register with.
+      expect(roster[0].pauses).toEqual([]);
+      // And the feed reads through its contract, pauses included.
+      traineeGroupFeed.parse(data);
 
       const sessions = doc.sessions;
       expect(sessions).toHaveLength(1);

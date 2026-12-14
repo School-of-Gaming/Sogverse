@@ -13,7 +13,8 @@
  * A call to a pause helper counts as a read: `is_seat_paused` and
  * `seat_paused_throughout` are the table read under a rule, and
  * `is_seat_pause_overdue`, `seat_first_session_back_at` and
- * `seat_pause_roster_document` are readers built on them.
+ * `seat_pause_roster_document` are readers built on them, and
+ * `seat_pauses_document` hands a seat's pauses to a document.
  *
  * - `now`: paused now — a pause that has started and not ended
  *   (`is_seat_paused`), which is how a session's room keeps a paused child
@@ -53,31 +54,31 @@ export interface PauseRead {
 export const DB_PAUSE_READERS: Record<string, PauseRead> = {
   // --- now -----------------------------------------------------------------
   "function:is_seat_paused": { kind: "now", why: "the one rule for paused now: a pause that has started by now() and not ended" },
+  "function:is_paused": { kind: "now", why: "the seat's computed field for whether it is paused now (is_seat_paused), answered to an admin alone, so a TypeScript read takes the database's answer rather than its own clock's" },
   "function:session_room_placements": { kind: "now", why: "a session's room admits a seat on the window's register only while it is not paused now (is_seat_paused), so a paused child is out at once and in again the instant the pause ends" },
   "function:is_seat_pause_overdue": { kind: "now", why: "paused now (is_seat_paused) with the planned resume passed: the resumption payment outstanding, a payment problem derived when read" },
   "function:seat_pause_roster_document": { kind: "now", why: "a roster member is marked paused while the seat is paused now (is_seat_paused), with the first session back beside it" },
   "function:get_my_enrollment_subscription_states": { kind: "now", why: "a card is marked paused, and its payment problem raised for an overdue pause, while the seat is paused now (is_seat_paused, is_seat_pause_overdue)" },
   "function:get_gedu_group_feed": { kind: "now", why: "each roster member, the group now, carries whether they are paused now (seat_pause_roster_document)" },
   "function:get_gedu_assigned_product": { kind: "now", why: "the roster, in parity with the feed's, carries whether each member is paused now (seat_pause_roster_document)" },
-  "function:get_trainee_group_feed": { kind: "now", why: "the trainee's roster carries whether each member is paused now, as the gedu's does (seat_pause_roster_document)" },
+  "function:get_trainee_group_feed": { kind: "now", why: "the trainee's roster carries whether each member is paused now, as the gedu's does (seat_pause_roster_document), and each member's pauses for the registers built from it (seat_pauses_document)" },
   "function:get_trainee_assigned_product": { kind: "now", why: "the trainee's roster on the product door, in parity with the trainee feed (seat_pause_roster_document)" },
   "function:get_product_groups_with_details": { kind: "now", why: "each member and inbox seat carries whether it is paused now and whether the pause is overdue (seat_pause_roster_document, is_seat_pause_overdue), for an admin answering a family" },
 
   // --- at-session ----------------------------------------------------------
   "function:seat_paused_throughout": { kind: "at-session", why: "the one rule for paused at a session: one pause covering the whole window by its effective end (seat_pause_effective_end)" },
   "function:group_placements_during": { kind: "at-session", why: "the register leaves off a seat one pause covers for the whole session (seat_paused_throughout)" },
-  "function:group_placements_document": { kind: "at-session", why: "hands every pause of each placement's seat with its start and its effective end by the database's clock (seat_pause_effective_end), ended and scheduled ones included, for the session document to place each register by the rule's TypeScript twin" },
+  "function:group_placements_document": { kind: "at-session", why: "hands every pause of each placement's seat (seat_pauses_document), for the session document to place each register by the rule's TypeScript twin" },
+  "function:seat_pauses_document": { kind: "at-session", why: "hands every pause of a seat with its start and its effective end by the database's clock (seat_pause_effective_end), ended and scheduled ones included, for the client to place each register by the rule's TypeScript twin" },
   "function:seat_first_session_back_at": { kind: "at-session", why: "the first session back is the first planned session after the pause's start that the pause does not cover (seat_paused_throughout), read only for a pause not ended whose planned resume is ahead" },
   "function:get_my_planned_sessions": { kind: "at-session", why: "each planned session says whether the seat is paused throughout it (seat_paused_throughout), and the plan reaches the first session back" },
   "function:get_my_family_product_feed": { kind: "at-session", why: "each plan row says whether the page's seat is paused throughout it (seat_paused_throughout), and the plan reaches the first session back" },
 
   // --- history -------------------------------------------------------------
   "policy:seat_pauses.admin_select_seat_pauses": { kind: "history", why: "admits an admin to read every pause, any period: which periods a read means is the reader's own filter, each classified here" },
-  "policy:seat_pauses.customer_select_own_seat_pauses": { kind: "history", why: "a parent reads every pause of a seat they pay for, ended and scheduled ones included, as they read its placements" },
-  "policy:seat_pauses.gamer_select_own_seat_pauses": { kind: "history", why: "a gamer reads every pause of their own seats, for the same reason as their parent" },
 
   // --- writer --------------------------------------------------------------
-  "function:sync_seat_pause": { kind: "writer", why: "reconciles the seat's pause not yet ended with Stripe's report, and reads the ended ones for the earliest a new pause may start" },
+  "function:sync_seat_pause": { kind: "writer", why: "reconciles the seat's pause not yet ended with Stripe's report, and reads the ended ones so a stale report never re-opens a pause already ended" },
   "function:end_seat": { kind: "writer", why: "ends the seat's started pause at the seat's end and deletes one still to start" },
   "function:validate_pause_periods": { kind: "writer", why: "the trigger refusing overlapping pauses of one seat: it reads every period, ended ones included, because overlap with history is the defect" },
   "function:validate_seat_end_after_pauses": { kind: "writer", why: "the trigger refusing a seat's end while a pause of it has not ended or ends later: it reads every pause of the seat" },

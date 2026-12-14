@@ -103,8 +103,6 @@ export const DB_SEAT_READERS: Record<string, SeatRead> = {
   "policy:family_subscriptions.customer_select_own_family_subscriptions": { kind: "history", why: "a parent reads every subscription they pay or paid: billing keeps an ended one's Stripe customer, and each read on top says which it means" },
   "policy:seat_placements.customer_select_own_seat_placements": { kind: "history", why: "a parent reads every placement of a seat they pay for, ended ones included: a card and its page show where the gamer was, and each read on top says which periods it means" },
   "policy:seat_placements.gamer_select_own_seat_placements": { kind: "history", why: "a gamer reads every placement of their own seats, ended ones included, for the same reason as their parent" },
-  "policy:seat_pauses.customer_select_own_seat_pauses": { kind: "history", why: "a parent reads every pause of a seat they pay for, ended ones included, as they read its placements" },
-  "policy:seat_pauses.gamer_select_own_seat_pauses": { kind: "history", why: "a gamer reads every pause of their own seats, ended ones included, for the same reason as their parent" },
   "policy:seats.customer_select_own_seats": { kind: "history", why: "a parent reads every seat they pay for, ended ones included: their history is theirs, and each read on top says which periods it means" },
   "policy:seats.gamer_select_own_seats": { kind: "history", why: "a gamer reads every seat of their own, ended ones included: their history is theirs, and each read on top says which periods it means" },
 
@@ -135,6 +133,7 @@ export const DB_SEAT_READERS: Record<string, SeatRead> = {
 
   // --- by-id ---------------------------------------------------------------
   "function:seat_first_session_back_at": { kind: "by-id", why: "the one seat whose pause it reads, by id: its end bounds the sessions it may name, and its period is otherwise its callers' to ask" },
+  "function:is_paused": { kind: "by-id", why: "the seat's computed field for whether it is paused now, reading only the pauses of the seat row it is handed, for an admin; whether that seat holds its place is the read's own question" },
   "function:klaviyo_seat_placement_changed": { kind: "by-id", why: "the parent of the seat a placement hangs off, to file them for a profile sync; the seat's period cannot matter, since an ended seat's record changes too" },
   "function:resolve_my_enrollment": { kind: "by-id", why: "resolves an enrollment or seat id in a link to its enrollment, whatever the seat's period: an emailed link to an ended seat keeps working" },
 };

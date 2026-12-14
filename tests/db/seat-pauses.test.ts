@@ -41,6 +41,8 @@ function at(base: Date, ms: number): string {
 
 describe("seat pauses", () => {
   let admin: SupabaseClient<Database>;
+  let adminAuth: SupabaseClient<Database>;
+  let customer: SupabaseClient<Database>;
   let gamer: SupabaseClient<Database>;
   let customer2: SupabaseClient<Database>;
   /** The database's clock when the test's seat was written. */
@@ -50,6 +52,14 @@ describe("seat pauses", () => {
 
   beforeAll(async () => {
     admin = createAdminTestClient();
+    adminAuth = await createAuthenticatedClient(
+      TEST_CREDENTIALS.ADMIN.email,
+      TEST_CREDENTIALS.ADMIN.password,
+    );
+    customer = await createAuthenticatedClient(
+      TEST_CREDENTIALS.CUSTOMER.email,
+      TEST_CREDENTIALS.CUSTOMER.password,
+    );
     gamer = await createAuthenticatedClient(
       TEST_CREDENTIALS.GAMER.email,
       TEST_CREDENTIALS.GAMER.password,
@@ -201,18 +211,65 @@ describe("seat pauses", () => {
       expect(ended.error?.message).toContain("pause");
     });
 
-    it("is read by its own family and an admin, and written by nobody signed in", async () => {
+    it("is read directly by an admin alone, and written by nobody signed in", async () => {
       await insertPause({ started_at: at(now, -5 * DAY) });
-      const own = await gamer.from("seat_pauses").select("id").eq("seat_id", seatId);
-      expect(own.error).toBeNull();
-      expect(own.data).toHaveLength(1);
-      const other = await customer2.from("seat_pauses").select("id").eq("seat_id", seatId);
-      expect(other.data).toEqual([]);
+      const byAdmin = await adminAuth.from("seat_pauses").select("id").eq("seat_id", seatId);
+      expect(byAdmin.error).toBeNull();
+      expect(byAdmin.data).toHaveLength(1);
+      // The seat's own family reads no row: a family learns of a pause only
+      // through the functions that tell it the sessions it covers.
+      for (const client of [customer, gamer, customer2]) {
+        const read = await client.from("seat_pauses").select("id").eq("seat_id", seatId);
+        expect(read.error).toBeNull();
+        expect(read.data).toEqual([]);
+      }
 
       const written = await gamer
         .from("seat_pauses")
         .insert({ seat_id: seatId, started_at: at(now, -DAY) });
       expect(written.error?.code).toBe("42501");
+    });
+
+    it("is told to an admin by the seat's computed field is_paused, and NULL to anybody else", async () => {
+      // Scope test for is_paused in the authorization spine.
+      const gedu = await createAuthenticatedClient(
+        TEST_CREDENTIALS.GEDU.email,
+        TEST_CREDENTIALS.GEDU.password,
+      );
+      /** The seat's row as the client reads it: undefined when no row comes back. */
+      async function pausedAs(client: SupabaseClient<Database>) {
+        const { data, error } = await client
+          .from("seats")
+          .select("is_paused")
+          .eq("id", seatId)
+          .maybeSingle();
+        expect(error).toBeNull();
+        return data === null ? undefined : data.is_paused;
+      }
+
+      expect(await pausedAs(adminAuth)).toBe(false);
+      const { data: pause } = await insertPause({ started_at: at(now, -5 * DAY) });
+      expect(await pausedAs(adminAuth)).toBe(true);
+
+      // The paying parent and the child read the seat, and are answered NULL:
+      // not theirs to ask, never "not paused".
+      expect(await pausedAs(customer)).toBeNull();
+      expect(await pausedAs(gamer)).toBeNull();
+      // A gedu off the group and another family see no row, or NULL on one.
+      for (const client of [gedu, customer2]) {
+        expect([undefined, null]).toContain(await pausedAs(client));
+      }
+
+      // The rule itself stays the readers' own, out of a browser's reach.
+      const asked = await customer.rpc("is_seat_paused", { p_seat_id: seatId });
+      expect(asked.error?.code).toBe("42501");
+
+      const ended = await admin
+        .from("seat_pauses")
+        .update({ ended_at: at(now, -DAY), end_cause: "resumed" })
+        .eq("id", pause!.id);
+      expect(ended.error).toBeNull();
+      expect(await pausedAs(adminAuth)).toBe(false);
     });
   });
 
@@ -286,6 +343,114 @@ describe("seat pauses", () => {
       expect(ended.end_cause).toBe("resumed");
       expect(scheduled.ended_at).toBeNull();
       expect(ms(scheduled.started_at)).toBe(ms(at(now, 3 * DAY)));
+    });
+
+    it("keeps a scheduled pause whose start has passed when Stripe still reports it scheduled", async () => {
+      // We hold the pause scheduled for T; the clock has passed T, and Stripe
+      // has not yet moved the subscription to paused: its report still says
+      // "scheduled for T". That is the pause we hold, not a resume.
+      const start = at(now, -10 * MINUTE);
+      const resumes = at(now, 10 * DAY);
+      await insertPause({ started_at: start, resumes_at: resumes });
+      expect(await sync({ scheduledFor: start, resumesAt: resumes })).toBe("noop");
+      const later = at(now, 12 * DAY);
+      expect(await sync({ scheduledFor: start, resumesAt: later })).toBe("resume_changed");
+      const rows = await pauses();
+      expect(rows).toHaveLength(1);
+      expect(rows[0].ended_at).toBeNull();
+      expect(ms(rows[0].started_at)).toBe(ms(start));
+      expect(ms(rows[0].resumes_at)).toBe(ms(later));
+    });
+
+    it("takes nothing from a schedule older than the pause under way", async () => {
+      // Stripe moved the pause to paused a moment after its scheduled instant;
+      // a late report of the schedule names the earlier instant.
+      await insertPause({ started_at: at(now, -10 * MINUTE), resumes_at: at(now, 10 * DAY) });
+      expect(
+        await sync({ scheduledFor: at(now, -11 * MINUTE), resumesAt: at(now, 20 * DAY) }),
+      ).toBe("noop");
+      const [row] = await pauses();
+      expect(row.ended_at).toBeNull();
+      expect(ms(row.resumes_at)).toBe(ms(at(now, 10 * DAY)));
+    });
+
+    it("starts the next scheduled pause no earlier than the end of the one it ends", async () => {
+      // A later schedule whose instant has itself passed: the pause under way
+      // ends at the writer's clock, and the next starts there, not before.
+      await insertPause({ started_at: at(now, -5 * DAY) });
+      const before = await dbNow();
+      expect(await sync({ scheduledFor: at(now, -DAY), resumesAt: at(now, 6 * DAY) })).toBe(
+        "resumed_and_scheduled",
+      );
+      const [ended, next] = await pauses();
+      expect(ms(ended.ended_at)).toBeGreaterThanOrEqual(before.getTime() - 1000);
+      expect(ms(next.started_at)).toBe(ms(ended.ended_at));
+      expect(ms(next.resumes_at)).toBe(ms(at(now, 6 * DAY)));
+    });
+
+    it("does not re-open a pause already ended on a stale report of it", async () => {
+      // A delivery that read Stripe while still paused, processed after one
+      // that read it after the resume and ended the pause.
+      const since = at(now, -20 * DAY);
+      await insertPause({
+        started_at: since,
+        resumes_at: at(now, -10 * DAY),
+        ended_at: at(now, -10 * DAY),
+        end_cause: "resumed",
+      });
+      expect(await sync({ pausedSince: since, resumesAt: at(now, -10 * DAY) })).toBe("noop");
+      expect(await sync({ scheduledFor: since })).toBe("noop");
+      expect(await pauses()).toHaveLength(1);
+    });
+
+    it("leaves a pause scheduled ahead alone on a stale report of the one before", async () => {
+      const since = at(now, -20 * DAY);
+      await insertPause({ started_at: since, ended_at: at(now, -10 * DAY), end_cause: "resumed" });
+      await insertPause({ started_at: at(now, 3 * DAY), resumes_at: at(now, 9 * DAY) });
+      expect(await sync({ pausedSince: since })).toBe("noop");
+      const [, scheduled] = await pauses();
+      expect(ms(scheduled.started_at)).toBe(ms(at(now, 3 * DAY)));
+    });
+
+    it("writes a second pause that took effect after the first ended", async () => {
+      await insertPause({
+        started_at: at(now, -55 * DAY),
+        ended_at: at(now, -45 * DAY),
+        end_cause: "resumed",
+      });
+      const since = at(now, -2 * DAY);
+      expect(await sync({ pausedSince: since, resumesAt: at(now, 30 * DAY) })).toBe("started");
+      const [first, second] = await pauses();
+      expect(first.end_cause).toBe("resumed");
+      expect(second.ended_at).toBeNull();
+      expect(ms(second.started_at)).toBe(ms(since));
+    });
+
+    it("drops a planned resume not after the start, in every branch, rather than refusing", async () => {
+      // Scheduled ahead: written, and re-dated.
+      expect(await sync({ scheduledFor: at(now, 3 * DAY), resumesAt: at(now, 3 * DAY) })).toBe(
+        "scheduled",
+      );
+      expect((await pauses())[0].resumes_at).toBeNull();
+      expect(await sync({ scheduledFor: at(now, 4 * DAY), resumesAt: at(now, 2 * DAY) })).toBe(
+        "rescheduled",
+      );
+      expect((await pauses())[0].resumes_at).toBeNull();
+
+      // Under way: a resume at its start changes nothing.
+      expect(await sync({ pausedSince: at(now, -DAY), resumesAt: at(now, 5 * DAY) })).toBe(
+        "started",
+      );
+      expect(await sync({ pausedSince: at(now, -DAY), resumesAt: at(now, -DAY) })).toBe("noop");
+      expect(ms((await pauses())[0].resumes_at)).toBe(ms(at(now, 5 * DAY)));
+
+      // Ended and another scheduled: the new one's resume before its start.
+      expect(await sync({ scheduledFor: at(now, 3 * DAY), resumesAt: at(now, 2 * DAY) })).toBe(
+        "resumed_and_scheduled",
+      );
+      const rows = await pauses();
+      expect(rows).toHaveLength(2);
+      expect(rows[1].resumes_at).toBeNull();
     });
 
     it("starts a pause no earlier than its seat", async () => {
@@ -445,5 +610,48 @@ describe("seat pauses", () => {
     expect(placement.pauses.map((p) => [ms(p.started_at), p.until])).toEqual([
       [ms(at(now, -5 * DAY)), null],
     ]);
+  });
+
+  describe("a planned resume just passed is still on time for two hours", () => {
+    const HOUR = 60 * MINUTE;
+
+    async function untilOf() {
+      const { data, error } = await admin.rpc("group_placements_document", { p_group_id: GROUP });
+      expect(error).toBeNull();
+      const [placement] = z.array(groupPlacementEntry).parse(data);
+      return placement.pauses.map((p) => ms(p.until));
+    }
+
+    async function onRegister(startsAt: string, endsAt: string) {
+      const { data, error } = await admin.rpc("group_placements_during", {
+        p_group_id: GROUP,
+        p_starts_at: startsAt,
+        p_ends_at: endsAt,
+      });
+      expect(error).toBeNull();
+      return (data ?? []).some((row) => row.participant_id === TEST_IDS.GAMER);
+    }
+
+    it("ends the pause at its planned resume inside the grace, and puts sessions after it back", async () => {
+      // A minute inside the grace by the database's clock now.
+      const fresh = await dbNow();
+      const resumes = at(fresh, -2 * HOUR + MINUTE);
+      await insertPause({ started_at: at(fresh, -5 * DAY), resumes_at: resumes });
+      expect(await untilOf()).toEqual([ms(resumes)]);
+      expect(await onRegister(at(fresh, DAY), at(fresh, DAY + HOUR))).toBe(true);
+      // Still paused now: the room waits for the pause to end.
+      const { data: paused } = await admin.rpc("is_seat_paused", { p_seat_id: seatId });
+      expect(paused).toBe(true);
+    });
+
+    it("reads no end in sight once the grace has run out", async () => {
+      const fresh = await dbNow();
+      await insertPause({
+        started_at: at(fresh, -5 * DAY),
+        resumes_at: at(fresh, -2 * HOUR - 1000),
+      });
+      expect(await untilOf()).toEqual([null]);
+      expect(await onRegister(at(fresh, DAY), at(fresh, DAY + HOUR))).toBe(false);
+    });
   });
 });

@@ -14,6 +14,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Avatar } from "@/components/ui/avatar";
 import { Identicon } from "@/components/ui/identicon";
+import { PausedMark } from "@/components/member-flair";
 import { GeduCoverageEditor } from "@/components/gedu/gedu-coverage-editor";
 import { GeduCertificationCard } from "@/components/admin/gedu-certification-card";
 import { GeduQualificationsCard } from "@/components/admin/gedu-qualifications-card";
@@ -407,13 +408,18 @@ export default async function AdminUserDetailPage({
           href={ROUTES.admin.product(product.product_type, product.id)}
           name={name}
           detail={
-            <PlaceGroupLine
-              placed={row.group !== null}
-              groupLabel={row.group === null ? null : labelOf(row.group)}
-              state={row.state}
-              unassignedLabel={t("unassignedGroup")}
-              needsGroupLabel={t("needsGroup")}
-            />
+            <>
+              <PlaceGroupLine
+                placed={row.group !== null}
+                groupLabel={row.group === null ? null : labelOf(row.group)}
+                state={row.state}
+                unassignedLabel={t("unassignedGroup")}
+                needsGroupLabel={t("needsGroup")}
+              />
+              {/* Paused now, by the database's clock. The read carries no
+                  first session back, so the mark says only "Paused". */}
+              <PausedMark paused={row.paused} firstSessionBackAt={null} className="mt-1" />
+            </>
           }
           badgeLabel={statusLabels[row.state]}
           badgeClassName={STATUS_BADGE_STYLES[row.state]}

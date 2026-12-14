@@ -12,10 +12,12 @@
 -- 2. is_seat_paused answers "paused now", which the room asks
 --    (session_room_placements); seat_paused_throughout answers "paused for the
 --    whole of a session", which the register asks (group_placements_during),
---    by a pause's effective end (seat_pause_effective_end).
+--    by a pause's effective end (seat_pause_effective_end), which allows the
+--    webhook a grace past a planned resume (seat_pause_resume_grace). A seat's
+--    computed field is_paused asks the first for an admin's read.
 -- 3. group_placements_document carries each placement's seat's pauses, each
---    with its effective end, so the session document can place each register
---    by the same rule.
+--    with its effective end (seat_pauses_document), so the session document
+--    can place each register by the same rule.
 --
 -- The four existing functions are replaced in place (CREATE OR REPLACE), so
 -- their signatures, volatility, security and grants are as they were.
@@ -50,11 +52,11 @@ CREATE INDEX idx_seat_pauses_seat ON public.seat_pauses USING btree (seat_id);
 
 CREATE UNIQUE INDEX uq_seat_pauses_open_per_seat ON public.seat_pauses USING btree (seat_id) WHERE (ended_at IS NULL);
 
-COMMENT ON TABLE public.seat_pauses IS 'When a seat''s participant is paused, as PERIODS: a row is one pause of one seat from started_at until ended_at, NULL while it has not ended. A parent pauses a club subscription in Stripe''s customer portal, and the Stripe webhook writes what Stripe says through sync_seat_pause, the one writer besides end_seat. A paused seat stays held and counts toward capacity as before; its participant is out of a session''s room while a pause of the seat has started and not ended (is_seat_paused, asked by session_room_placements), and off the register of a session one pause covers whole (seat_paused_throughout, asked by group_placements_during). A pause scheduled ahead is a row whose start is still to come; removed or re-dated before it starts, it is deleted or its dates replaced, having no history. A pause ends once: when Stripe reports the subscription resumed (resumed), or with its seat (seat_ended); a pause not started when its seat ends is deleted. It lies within its seat''s period, no two pauses of one seat overlap, at most one has not ended (uq_seat_pauses_open_per_seat), its start never moves once it has started, and its end is set once and never ahead of the clock (validate_pause_periods, validate_seat_end_after_pauses). Deleted with its seat. Written by service_role only; a parent and a gamer read the pauses of their own seats, an admin every pause.';
+COMMENT ON TABLE public.seat_pauses IS 'When a seat''s participant is paused, as PERIODS: a row is one pause of one seat from started_at until ended_at, NULL while it has not ended. A parent pauses a club subscription in Stripe''s customer portal, and the Stripe webhook writes what Stripe says through sync_seat_pause, the one writer besides end_seat. A paused seat stays held and counts toward capacity as before; its participant is out of a session''s room while a pause of the seat has started and not ended (is_seat_paused, asked by session_room_placements), and off the register of a session one pause covers whole (seat_paused_throughout, asked by group_placements_during). A pause scheduled ahead is a row whose start is still to come; removed or re-dated before it starts, it is deleted or its dates replaced, having no history. A pause ends once: when Stripe reports the subscription resumed (resumed), or with its seat (seat_ended); a pause not started when its seat ends is deleted. It lies within its seat''s period, no two pauses of one seat overlap, at most one has not ended (uq_seat_pauses_open_per_seat), its start never moves once it has started, and its end is set once and never ahead of the clock (validate_pause_periods, validate_seat_end_after_pauses). Deleted with its seat. Written by service_role only; read directly by an admin alone (admin_select_seat_pauses) — a family reads a pause only through the functions that tell it the sessions the pause covers.';
 
-COMMENT ON COLUMN public.seat_pauses.started_at IS 'The instant the pause takes or took effect: Stripe''s, never earlier than its seat''s start nor the end of the seat''s previous pause. No default — the writer names it. Replaced while still to come, when the pause is re-dated or Stripe reports it started; never moved once it has started.';
+COMMENT ON COLUMN public.seat_pauses.started_at IS 'The instant the pause takes or took effect: Stripe''s, never earlier than its seat''s start, and always after the end of the seat''s previous pause. No default — the writer names it. Replaced while still to come, when the pause is re-dated or Stripe reports it started; never moved once it has started.';
 
-COMMENT ON COLUMN public.seat_pauses.resumes_at IS 'The instant Stripe plans the subscription to resume, or NULL when Stripe gave none. Not the end: a pause ends only when Stripe reports it resumed. A planned resume that has passed while the pause has not ended means the resumption did not happen — its payment failed — and the participant counts as paused from then until the pause ends. A later report with no planned resume leaves the stored one.';
+COMMENT ON COLUMN public.seat_pauses.resumes_at IS 'The instant Stripe plans the subscription to resume, or NULL when Stripe gave none. Not the end: a pause ends only when Stripe reports it resumed. A planned resume more than the grace (seat_pause_resume_grace) behind the clock while the pause has not ended means the resumption did not happen — its payment failed — and the participant counts as paused from it until the pause ends. A later report with no planned resume leaves the stored one; one not after the start is dropped.';
 
 COMMENT ON COLUMN public.seat_pauses.ended_at IS 'The instant the pause ended: when the writer learned the subscription resumed, or its seat''s end. NULL while it has not ended. Set once, never to an instant ahead of the clock; a pause that never started is deleted rather than ended.';
 
@@ -62,36 +64,13 @@ COMMENT ON COLUMN public.seat_pauses.end_cause IS 'Why the pause ended (pause_en
 
 ALTER TABLE public.seat_pauses ENABLE ROW LEVEL SECURITY;
 
--- Read like the seat's placements: a parent the pauses of a seat they pay for,
--- a gamer those of their own seats, an admin every one. Nobody but
--- service_role writes, so an admin's access is read-only.
+-- An admin reads every pause, for the business figures; nobody but
+-- service_role writes, so an admin's access is read-only. A family reads no
+-- row: every family read of a pause goes through a function that hands back
+-- the sessions it covers, never its billing dates.
 CREATE POLICY admin_select_seat_pauses ON public.seat_pauses
   FOR SELECT TO authenticated
   USING ((SELECT public.is_admin()));
-
-CREATE POLICY customer_select_own_seat_pauses ON public.seat_pauses
-  FOR SELECT TO authenticated
-  USING (
-    (SELECT public.get_user_role()) = 'customer'::public.user_role
-    AND EXISTS (
-      SELECT 1
-        FROM public.seats s
-       WHERE s.id = seat_pauses.seat_id
-         AND s.customer_id = (SELECT auth.uid())
-    )
-  );
-
-CREATE POLICY gamer_select_own_seat_pauses ON public.seat_pauses
-  FOR SELECT TO authenticated
-  USING (
-    (SELECT public.get_user_role()) = 'gamer'::public.user_role
-    AND EXISTS (
-      SELECT 1
-        FROM public.seats s
-       WHERE s.id = seat_pauses.seat_id
-         AND s.participant_id = (SELECT auth.uid())
-    )
-  );
 
 GRANT SELECT ON TABLE public.seat_pauses TO authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.seat_pauses TO service_role;
@@ -227,26 +206,54 @@ CREATE FUNCTION public.is_seat_paused(p_seat_id uuid) RETURNS boolean
   );
 $$;
 
-COMMENT ON FUNCTION public.is_seat_paused(p_seat_id uuid) IS 'Whether the seat''s participant is paused now: a pause of the seat has started by now() and has not ended. A planned resume that has passed does not end it — only Stripe reporting the subscription resumed does — and a pause scheduled ahead does not count until it starts. The one question of "paused now", asked by session_room_placements, so a paused participant is out of a session''s room, its zones and its chat from the instant the pause starts until the instant it ends. An end is never ahead of the clock, so not ended is ended_at IS NULL. Granted to service_role; the SECURITY DEFINER readers call it.';
+COMMENT ON FUNCTION public.is_seat_paused(p_seat_id uuid) IS 'Whether the seat''s participant is paused now: a pause of the seat has started by now() and has not ended. A planned resume that has passed does not end it — only Stripe reporting the subscription resumed does — and a pause scheduled ahead does not count until it starts. The one question of "paused now", asked by session_room_placements, so a paused participant is out of a session''s room, its zones and its chat from the instant the pause starts until the instant it ends. An end is never ahead of the clock, so not ended is ended_at IS NULL. Granted to service_role; the SECURITY DEFINER readers call it, the seat''s computed field is_paused among them.';
 
 REVOKE ALL ON FUNCTION public.is_seat_paused(p_seat_id uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.is_seat_paused(p_seat_id uuid) TO service_role;
+
+CREATE FUNCTION public.is_paused(public.seats) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+  -- An admin's question alone: anybody else is answered NULL, "not yours to
+  -- ask", never a false that would read as not paused.
+  SELECT CASE WHEN public.is_admin() THEN public.is_seat_paused(($1).id) END;
+$_$;
+
+COMMENT ON FUNCTION public.is_paused(public.seats) IS 'Whether this seat is paused now (is_seat_paused), as a computed field beside is_live and is_held, for an admin: a reader selects is_paused beside the seat''s columns, so the answer comes from the database''s clock rather than the reader''s. SECURITY DEFINER because seat_pauses is an admin''s read alone, and keyed to is_admin(): an admin is answered true or false for the seat id of the row it is handed, and every other caller NULL — not theirs to ask — so a non-admin read can never mistake it for not paused. A family learns of a pause through its own functions.';
+
+REVOKE ALL ON FUNCTION public.is_paused(public.seats) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.is_paused(public.seats) TO authenticated;
+GRANT ALL ON FUNCTION public.is_paused(public.seats) TO service_role;
+
+CREATE FUNCTION public.seat_pause_resume_grace() RETURNS interval
+    LANGUAGE sql IMMUTABLE
+    SET search_path TO ''
+    AS $$
+  SELECT interval '2 hours';
+$$;
+
+COMMENT ON FUNCTION public.seat_pause_resume_grace() IS 'How long after a pause''s planned resume an open pause is still read as resuming on time: two hours. A resume on time is known only once Stripe has charged the resumption invoice and the webhook has processed the update, which lags the planned instant, so without it every on-time resume would read for a moment as a failed payment — the family warned, the child off every register ahead, no first session back. Until the planned resume plus this has passed, seat_pause_effective_end still ends the pause at its planned resume and is_seat_pause_overdue is false; paused now (is_seat_paused) does not ask it, so the room stays closed until the pause actually ends. The one statement of the grace. Granted to service_role; the readers call it.';
+
+REVOKE ALL ON FUNCTION public.seat_pause_resume_grace() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.seat_pause_resume_grace() TO service_role;
 
 CREATE FUNCTION public.seat_pause_effective_end(p_resumes_at timestamp with time zone, p_ended_at timestamp with time zone) RETURNS timestamp with time zone
     LANGUAGE sql STABLE
     SET search_path TO ''
     AS $$
-  -- Its end once it has one; while it has not, its planned resume while that
-  -- is still ahead; and with no planned resume, or one that passed without
-  -- the pause ending (the resumption payment failed), no end in sight.
+  -- Its end once it has one; while it has not, its planned resume until the
+  -- grace past it has run out; and with no planned resume, or one whose
+  -- grace ran out without the pause ending (the resumption payment failed),
+  -- no end in sight.
   SELECT COALESCE(
            p_ended_at,
-           CASE WHEN p_resumes_at > now() THEN p_resumes_at END,
+           CASE WHEN p_resumes_at + public.seat_pause_resume_grace() > now() THEN p_resumes_at END,
            'infinity'::timestamptz
          );
 $$;
 
-COMMENT ON FUNCTION public.seat_pause_effective_end(p_resumes_at timestamp with time zone, p_ended_at timestamp with time zone) IS 'Where a pause, given its resumes_at and ended_at, effectively ends by the database''s clock: ended_at once the pause has ended; while it has not, resumes_at while that is still ahead of now(); otherwise ''infinity'' — no end in sight, since a pause with no planned resume, or whose planned resume passed without Stripe reporting it resumed, lasts until it ends. The one statement of the rule: seat_paused_throughout and seat_first_session_back_at ask it, and group_placements_document hands it to the client as each pause''s until, so TypeScript never decides it on its own clock. Reads no table. Granted to service_role; the SECURITY DEFINER readers call it.';
+COMMENT ON FUNCTION public.seat_pause_effective_end(p_resumes_at timestamp with time zone, p_ended_at timestamp with time zone) IS 'Where a pause, given its resumes_at and ended_at, effectively ends by the database''s clock: ended_at once the pause has ended; while it has not, resumes_at until now() is past it by the grace (seat_pause_resume_grace), which the webhook''s report of an on-time resume lags by; otherwise ''infinity'' — no end in sight, since a pause with no planned resume, or whose planned resume and grace passed without Stripe reporting it resumed, lasts until it ends. The one statement of the rule: seat_paused_throughout and seat_first_session_back_at ask it, and group_placements_document hands it to the client as each pause''s until, so TypeScript never decides it on its own clock. Reads no table. Granted to service_role; the SECURITY DEFINER readers call it.';
 
 REVOKE ALL ON FUNCTION public.seat_pause_effective_end(p_resumes_at timestamp with time zone, p_ended_at timestamp with time zone) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.seat_pause_effective_end(p_resumes_at timestamp with time zone, p_ended_at timestamp with time zone) TO service_role;
@@ -269,7 +276,7 @@ CREATE FUNCTION public.seat_paused_throughout(p_seat_id uuid, p_starts_at timest
   );
 $$;
 
-COMMENT ON FUNCTION public.seat_paused_throughout(p_seat_id uuid, p_starts_at timestamp with time zone, p_ends_at timestamp with time zone) IS 'Whether one pause of the seat covers the whole of [p_starts_at, p_ends_at): it started at or before p_starts_at and its effective end (seat_pause_effective_end) is at or after p_ends_at — ended_at once the pause has ended; while it has not, resumes_at while that is still ahead of now(); otherwise none, so a pause with no planned resume, or whose planned resume passed without Stripe reporting it resumed, covers every session until it ends. So a past session inside an ended pause stays covered for good, a session after a planned resume still ahead is not covered, and a pause starting or ending mid-session covers nothing of it. A window that is one instant is covered when a pause holds it. A pause scheduled ahead covers the sessions it will. False for a NULL instant. The one question of "paused at a session", asked by group_placements_during. Granted to service_role; the SECURITY DEFINER readers call it.';
+COMMENT ON FUNCTION public.seat_paused_throughout(p_seat_id uuid, p_starts_at timestamp with time zone, p_ends_at timestamp with time zone) IS 'Whether one pause of the seat covers the whole of [p_starts_at, p_ends_at): it started at or before p_starts_at and its effective end (seat_pause_effective_end) is at or after p_ends_at — ended_at once the pause has ended; while it has not, resumes_at until the grace past it has run out (seat_pause_resume_grace); otherwise none, so a pause with no planned resume, or whose planned resume and grace passed without Stripe reporting it resumed, covers every session until it ends. So a past session inside an ended pause stays covered for good, a session after a planned resume still ahead, or just passed within the grace, is not covered, and a pause starting or ending mid-session covers nothing of it. A window that is one instant is covered when a pause holds it. A pause scheduled ahead covers the sessions it will. False for a NULL instant. The one question of "paused at a session", asked by group_placements_during. Granted to service_role; the SECURITY DEFINER readers call it.';
 
 REVOKE ALL ON FUNCTION public.seat_paused_throughout(p_seat_id uuid, p_starts_at timestamp with time zone, p_ends_at timestamp with time zone) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.seat_paused_throughout(p_seat_id uuid, p_starts_at timestamp with time zone, p_ends_at timestamp with time zone) TO service_role;
@@ -286,7 +293,9 @@ DECLARE
   v_product_id uuid;
   v_seat       public.seats;
   v_pause      public.seat_pauses;
-  v_floor      timestamptz;
+  v_now        timestamptz;
+  v_last_end   timestamptz;
+  v_reported   timestamptz;
   v_start      timestamptz;
   v_resumes    timestamptz;
 BEGIN
@@ -307,6 +316,12 @@ BEGIN
   -- after the other, and each reads what the other wrote.
   PERFORM 1 FROM public.products WHERE id = v_product_id FOR UPDATE;
 
+  -- Every instant this writer stamps, and every "has it started" it asks, is
+  -- the clock read under the lock: past every instant a writer that held the
+  -- lock before it stamped, which its own now(), taken before it queued, may
+  -- not be.
+  v_now := clock_timestamp();
+
   SELECT * INTO v_seat
     FROM public.seats
    WHERE id = p_seat_id;
@@ -321,15 +336,20 @@ BEGIN
    WHERE seat_id = p_seat_id
      AND ended_at IS NULL;
 
+  SELECT max(p.ended_at) INTO v_last_end
+    FROM public.seat_pauses p
+   WHERE p.seat_id = p_seat_id
+     AND p.ended_at IS NOT NULL;
+
   -- No pause: one we hold that has started has just ended, and one still to
   -- start was removed, which leaves no history to keep.
   IF p_paused_since IS NULL AND p_scheduled_for IS NULL THEN
     IF v_pause.id IS NULL THEN
       RETURN jsonb_build_object('kind', 'noop', 'seat_id', p_seat_id);
     END IF;
-    IF v_pause.started_at <= now() THEN
+    IF v_pause.started_at <= v_now THEN
       UPDATE public.seat_pauses
-         SET ended_at  = now(),
+         SET ended_at  = v_now,
              end_cause = 'resumed'
        WHERE id = v_pause.id;
       RETURN jsonb_build_object('kind', 'resumed', 'seat_id', p_seat_id);
@@ -338,37 +358,74 @@ BEGIN
     RETURN jsonb_build_object('kind', 'unscheduled', 'seat_id', p_seat_id);
   END IF;
 
-  -- A pause starts no earlier than its seat — a subscription paused before a
-  -- club switch is paused on the new seat from that seat's start — nor before
-  -- the seat's previous pause ended.
-  SELECT GREATEST(v_seat.started_at, max(p.ended_at)) INTO v_floor
-    FROM public.seat_pauses p
-   WHERE p.seat_id = p_seat_id
-     AND p.ended_at IS NOT NULL;
+  -- The start Stripe reports, no earlier than the seat's: a subscription
+  -- paused before a club switch is paused on the new seat from that seat's
+  -- start. Every planned resume this writer stores is after the start it is
+  -- stored with, and one that is not is dropped, as Stripe giving none.
+  v_reported := COALESCE(p_paused_since, p_scheduled_for);
+  v_start := GREATEST(v_reported, v_seat.started_at);
+
+  -- A pause we hold that has started.
+  IF v_pause.id IS NOT NULL AND v_pause.started_at <= v_now THEN
+    -- A pause scheduled to start later than ours: the subscription is not
+    -- paused now, so ours ended — it resumed — and another was scheduled
+    -- since. Ours ends before the new one is written, which starts no
+    -- earlier than that end.
+    IF p_scheduled_for IS NOT NULL AND v_start > v_pause.started_at THEN
+      UPDATE public.seat_pauses
+         SET ended_at  = v_now,
+             end_cause = 'resumed'
+       WHERE id = v_pause.id;
+      v_start := GREATEST(v_start, v_now);
+      INSERT INTO public.seat_pauses (seat_id, started_at, resumes_at)
+      VALUES (p_seat_id, v_start,
+              CASE WHEN p_resumes_at > v_start THEN p_resumes_at END);
+      RETURN jsonb_build_object('kind', 'resumed_and_scheduled', 'seat_id', p_seat_id);
+    END IF;
+
+    -- A pause scheduled to start earlier than ours describes a schedule
+    -- older than the pause we hold: stale, and nothing to take from it.
+    IF p_scheduled_for IS NOT NULL AND v_start < v_pause.started_at THEN
+      RETURN jsonb_build_object('kind', 'noop', 'seat_id', p_seat_id);
+    END IF;
+
+    -- Paused now, or scheduled for the very start we hold — Stripe has not
+    -- yet moved the subscription to paused at its own scheduled instant:
+    -- either way the pause we hold. Its start stays. A report with no planned
+    -- resume keeps the stored one: Stripe drops the schedule after a failed
+    -- resumption payment, and the passed resume is how that failure reads.
+    v_resumes := CASE WHEN p_resumes_at > v_pause.started_at THEN p_resumes_at END;
+    IF v_resumes IS NULL OR v_resumes = v_pause.resumes_at THEN
+      RETURN jsonb_build_object('kind', 'noop', 'seat_id', p_seat_id);
+    END IF;
+    UPDATE public.seat_pauses
+       SET resumes_at = v_resumes
+     WHERE id = v_pause.id;
+    RETURN jsonb_build_object('kind', 'resume_changed', 'seat_id', p_seat_id);
+  END IF;
+
+  -- None started. A report of a pause that took effect, or was to, no later
+  -- than the end of the seat's last ended pause describes that pause, which
+  -- we have already ended: a delivery that read Stripe before the resume,
+  -- processed after one that read it after. A new pause takes effect only
+  -- after the previous one ended.
+  IF v_reported <= v_last_end THEN
+    RETURN jsonb_build_object('kind', 'noop', 'seat_id', p_seat_id);
+  END IF;
+
+  v_resumes := CASE WHEN p_resumes_at > v_start THEN p_resumes_at END;
 
   -- Paused now.
   IF p_paused_since IS NOT NULL THEN
-    IF v_pause.id IS NOT NULL AND v_pause.started_at <= now() THEN
-      -- Its start stays. A report with no planned resume keeps the stored
-      -- one: Stripe drops the schedule after a failed resumption payment, and
-      -- the passed resume is how that failure reads.
-      IF p_resumes_at IS NULL OR p_resumes_at = v_pause.resumes_at THEN
-        RETURN jsonb_build_object('kind', 'noop', 'seat_id', p_seat_id);
-      END IF;
-      UPDATE public.seat_pauses
-         SET resumes_at = p_resumes_at
-       WHERE id = v_pause.id;
-      RETURN jsonb_build_object('kind', 'resume_changed', 'seat_id', p_seat_id);
-    END IF;
-
-    v_start := GREATEST(p_paused_since, v_floor);
-    v_resumes := CASE WHEN p_resumes_at > v_start THEN p_resumes_at END;
     IF v_pause.id IS NOT NULL THEN
       -- A pause we hold as scheduled ahead, which Stripe says has started:
-      -- Stripe's instant wins.
+      -- Stripe's instant wins, and the stored resume stays unless one is
+      -- given, while it is still after the start.
       UPDATE public.seat_pauses
          SET started_at = v_start,
-             resumes_at = COALESCE(v_resumes, v_pause.resumes_at)
+             resumes_at = COALESCE(v_resumes,
+                                   CASE WHEN v_pause.resumes_at > v_start
+                                        THEN v_pause.resumes_at END)
        WHERE id = v_pause.id;
     ELSE
       INSERT INTO public.seat_pauses (seat_id, started_at, resumes_at)
@@ -377,39 +434,26 @@ BEGIN
     RETURN jsonb_build_object('kind', 'started', 'seat_id', p_seat_id);
   END IF;
 
-  -- Scheduled ahead. The subscription is not paused now, so a pause we hold
-  -- that has started has ended — the subscription resumed and another pause
-  -- was scheduled since — and ends before the new one is written.
-  IF v_pause.id IS NOT NULL AND v_pause.started_at <= now() THEN
-    UPDATE public.seat_pauses
-       SET ended_at  = now(),
-           end_cause = 'resumed'
-     WHERE id = v_pause.id;
-    INSERT INTO public.seat_pauses (seat_id, started_at, resumes_at)
-    VALUES (p_seat_id, GREATEST(p_scheduled_for, now()), p_resumes_at);
-    RETURN jsonb_build_object('kind', 'resumed_and_scheduled', 'seat_id', p_seat_id);
-  END IF;
-
-  v_start := GREATEST(p_scheduled_for, v_floor);
+  -- Scheduled ahead.
   IF v_pause.id IS NOT NULL THEN
     IF v_pause.started_at = v_start
-       AND v_pause.resumes_at IS NOT DISTINCT FROM p_resumes_at THEN
+       AND v_pause.resumes_at IS NOT DISTINCT FROM v_resumes THEN
       RETURN jsonb_build_object('kind', 'noop', 'seat_id', p_seat_id);
     END IF;
     UPDATE public.seat_pauses
        SET started_at = v_start,
-           resumes_at = p_resumes_at
+           resumes_at = v_resumes
      WHERE id = v_pause.id;
     RETURN jsonb_build_object('kind', 'rescheduled', 'seat_id', p_seat_id);
   END IF;
 
   INSERT INTO public.seat_pauses (seat_id, started_at, resumes_at)
-  VALUES (p_seat_id, v_start, p_resumes_at);
+  VALUES (p_seat_id, v_start, v_resumes);
   RETURN jsonb_build_object('kind', 'scheduled', 'seat_id', p_seat_id);
 END;
 $$;
 
-COMMENT ON FUNCTION public.sync_seat_pause(p_seat_id uuid, p_paused_since timestamp with time zone, p_scheduled_for timestamp with time zone, p_resumes_at timestamp with time zone) IS 'The Stripe webhook''s one writer of a seat''s pause: it reconciles the seat''s pause not yet ended with what Stripe says of the subscription now, and a replay of the same report writes nothing. Under the product lock, it reads the seat again; a seat not there, or ended by the clock (not is_held_seat), answers noop. Three reports. Paused now (p_paused_since, with p_resumes_at when Stripe plans a resume): a pause that has started keeps its start and takes p_resumes_at only when one is given and differs (resume_changed), so a report with none after a failed resumption payment keeps the stored one (noop); a pause still to start takes Stripe''s start, and keeps its planned resume unless one is given (started); with none, one is written (started). Scheduled ahead (p_scheduled_for, p_resumes_at): a pause still to start takes the new dates when they differ (rescheduled, otherwise noop), none is written (scheduled), and one that has started is ended now() as resumed, since the subscription is no longer paused, before the scheduled one is written (resumed_and_scheduled). Neither: a pause that has started ends at now() as resumed (resumed), one still to start is deleted (unscheduled), and with none it answers noop. A start is never earlier than the seat''s start nor than the end of the seat''s previous pause, and a planned resume not after the start is dropped. Both instants given is invalid_parameter_value. Answers {kind, seat_id}. service_role only.';
+COMMENT ON FUNCTION public.sync_seat_pause(p_seat_id uuid, p_paused_since timestamp with time zone, p_scheduled_for timestamp with time zone, p_resumes_at timestamp with time zone) IS 'The Stripe webhook''s one writer of a seat''s pause: it reconciles the seat''s pause not yet ended with what Stripe says of the subscription now, and a replay of the same report writes nothing. Under the product lock, it reads the seat again; a seat not there, or ended by the clock (not is_held_seat), answers noop. Every instant it stamps, and every "has it started" it asks, is clock_timestamp() read under the lock, so a writer that queued never stamps behind one that went first. A reported start is clamped to the seat''s start (a subscription paused before a club switch is paused on the new seat from its start), and a planned resume not after the start it is stored with is dropped, in every branch. Three reports. Paused now (p_paused_since, with p_resumes_at when Stripe plans a resume): a pause that has started keeps its start and takes p_resumes_at only when one is given and differs (resume_changed), so a report with none after a failed resumption payment keeps the stored one (noop); a pause still to start takes Stripe''s start, and keeps its planned resume unless one is given (started); with none, one is written (started). Scheduled ahead (p_scheduled_for, p_resumes_at): a pause still to start takes the new dates when they differ (rescheduled, otherwise noop), none is written (scheduled); a pause that has started and whose start is the one reported is the pause Stripe has not yet moved to paused, so it is kept (noop, or resume_changed when the planned resume differs), one reported to start earlier than ours is a stale schedule (noop), and only one reported to start later than ours means ours ended — it is ended as resumed and the scheduled one written from no earlier than that end (resumed_and_scheduled). Neither: a pause that has started ends as resumed (resumed), one still to start is deleted (unscheduled), and with none it answers noop. With no pause started, a reported start (under way or scheduled) at or before the end of the seat''s latest ended pause describes that pause, already ended, and answers noop: a new pause takes effect only after the previous one ended, so a stale delivery never re-opens one. Both instants given is invalid_parameter_value. Answers {kind, seat_id}. service_role only.';
 
 REVOKE ALL ON FUNCTION public.sync_seat_pause(p_seat_id uuid, p_paused_since timestamp with time zone, p_scheduled_for timestamp with time zone, p_resumes_at timestamp with time zone) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.sync_seat_pause(p_seat_id uuid, p_paused_since timestamp with time zone, p_scheduled_for timestamp with time zone, p_resumes_at timestamp with time zone) TO service_role;
@@ -610,6 +654,33 @@ $$;
 
 COMMENT ON FUNCTION public.session_room_placements(p_group_id uuid, p_opens_at timestamp with time zone, p_closes_at timestamp with time zone) IS 'Internal: the seats a session''s room admits now, each with its participant — the one rule for a seat-holder in a session''s voice room, its zones and its chat. A seat on the register of the window [p_opens_at, p_closes_at), five minutes either side of the session (group_placements_during), with a placement in the group that started before the window closes and has not ended by now() — or, on a dated seat whose day ran its course (seat end cause session_over, placement ended with its seat at the day''s end), that ended inside the window, as a session late in the evening or past midnight reaches — and that is not paused now (is_seat_paused). So a gamer booked for a date is in from the lead-in to the window''s close, while a placement someone ended — an admin removal, a regroup, any end an actor made — admits nobody from its end on, mid-session or after; a paused participant is out from the instant the pause starts, and in again from the instant it ends, the window''s register still holding a pause that ends before the window closes. Asked by is_placed_in_session_window for the caller, by chat_channel_roster_ids for a channel''s roster, and by the voice token route on the joiner''s behalf. Not granted to `authenticated`.';
 
+CREATE FUNCTION public.seat_pauses_document(p_seat_id uuid) RETURNS jsonb
+    LANGUAGE sql STABLE
+    SET search_path TO ''
+    AS $$
+  SELECT COALESCE(
+           jsonb_agg(
+             jsonb_build_object(
+               'started_at', p.started_at,
+               -- JSON has no infinity: no end in sight travels as null.
+               'until',      NULLIF(
+                               public.seat_pause_effective_end(p.resumes_at, p.ended_at),
+                               'infinity'::timestamptz
+                             )
+             )
+             ORDER BY p.started_at
+           ),
+           '[]'::jsonb
+         )
+    FROM public.seat_pauses p
+   WHERE p.seat_id = p_seat_id;
+$$;
+
+COMMENT ON FUNCTION public.seat_pauses_document(p_seat_id uuid) IS 'Every pause of the seat as a session document hands it to the client, [{started_at, until}] ordered by started_at, ended ones and ones scheduled ahead included, for the register rule''s pause half (seat_paused_throughout): until is the pause''s effective end by the database''s clock (seat_pause_effective_end), null when no end is in sight, so the client places a register without deciding a pause''s end on its own clock. [] for a seat with none. Merged into group_placements_document''s placements and the trainee roster. Granted to service_role; the SECURITY DEFINER readers call it.';
+
+REVOKE ALL ON FUNCTION public.seat_pauses_document(p_seat_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.seat_pauses_document(p_seat_id uuid) TO service_role;
+
 CREATE OR REPLACE FUNCTION public.group_placements_document(p_group_id uuid) RETURNS jsonb
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO ''
@@ -621,22 +692,7 @@ CREATE OR REPLACE FUNCTION public.group_placements_document(p_group_id uuid) RET
                'first_name',     pr.first_name,
                'started_at',     pl.started_at,
                'ended_at',       pl.ended_at,
-               'pauses',         COALESCE((
-                                   SELECT jsonb_agg(
-                                            jsonb_build_object(
-                                              'started_at', p.started_at,
-                                              -- JSON has no infinity: no end
-                                              -- in sight travels as null.
-                                              'until',      NULLIF(
-                                                              public.seat_pause_effective_end(p.resumes_at, p.ended_at),
-                                                              'infinity'::timestamptz
-                                                            )
-                                            )
-                                            ORDER BY p.started_at
-                                          )
-                                     FROM public.seat_pauses p
-                                    WHERE p.seat_id = pl.seat_id
-                                 ), '[]'::jsonb)
+               'pauses',         public.seat_pauses_document(pl.seat_id)
              )
              ORDER BY pl.started_at, pl.id
            ),
@@ -648,4 +704,4 @@ CREATE OR REPLACE FUNCTION public.group_placements_document(p_group_id uuid) RET
    WHERE pl.group_id = p_group_id;
 $$;
 
-COMMENT ON FUNCTION public.group_placements_document(p_group_id uuid) IS 'Internal: every placement period a group has had, ended ones included, as [{participant_id, first_name, started_at, ended_at, pauses}] ordered by started_at — the history a session document places each session''s register from, by the rule group_placements_during states. pauses is every pause of the placement''s seat, [{started_at, until}] ordered by started_at, ended ones and ones scheduled ahead included, for the rule''s pause half (seat_paused_throughout): until is the pause''s effective end by the database''s clock (seat_pause_effective_end), null when no end is in sight, so the client places a register without deciding a pause''s end on its own clock. One element per placement, so a member placed in the group twice appears twice, each with their seat''s pauses. The one shape get_gedu_group_feed and get_admin_product_sessions carry, since one session card renders both. Not granted to `authenticated`.';
+COMMENT ON FUNCTION public.group_placements_document(p_group_id uuid) IS 'Internal: every placement period a group has had, ended ones included, as [{participant_id, first_name, started_at, ended_at, pauses}] ordered by started_at — the history a session document places each session''s register from, by the rule group_placements_during states. pauses is every pause of the placement''s seat (seat_pauses_document), [{started_at, until}] ordered by started_at, ended ones and ones scheduled ahead included, for the rule''s pause half (seat_paused_throughout): until is the pause''s effective end by the database''s clock (seat_pause_effective_end), null when no end is in sight, so the client places a register without deciding a pause''s end on its own clock. One element per placement, so a member placed in the group twice appears twice, each with their seat''s pauses. The one shape get_gedu_group_feed and get_admin_product_sessions carry, since one session card renders both. Not granted to `authenticated`.';

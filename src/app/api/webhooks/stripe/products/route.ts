@@ -755,7 +755,11 @@ async function recordResumptionPayment(
   });
 }
 
-/** Whether a payment row already carries this Stripe invoice. */
+/**
+ * Whether a payment row already carries this Stripe invoice: what spares the
+ * resume path its Stripe read. The unique index on the invoice id is what
+ * guarantees one row when two recorders pass this check at once.
+ */
 async function isInvoiceRecorded(
   admin: Admin,
   invoiceId: string,
@@ -1003,7 +1007,11 @@ async function recordPayment(admin: Admin, params: InsertPaymentParams) {
     stripe_invoice_id: params.stripeInvoiceId,
     metadata: params.metadata,
   });
-  // The re-run of an event that died after its payment landed: recorded once.
+  // Already recorded, by either of the two UNIQUEs: the re-run of an event that
+  // died after its payment landed (stripe_event_id), or the other recorder of
+  // the same invoice getting there first (stripe_invoice_id) — `invoice.paid`
+  // and the update leaving a pause, processed at once, both pass the
+  // recorded-yet check, and the index lets one row in.
   if (error && error.code !== "23505") throw error;
 }
 

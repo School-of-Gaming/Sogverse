@@ -69,7 +69,7 @@ describe("EnrollmentsService.getPlacesForGamers", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("states each enrollment by its current seat, and each waitlist entry, newest first per gamer", async () => {
+  it("states each enrollment by its current seat and whether it is paused now, and each waitlist entry, newest first per gamer", async () => {
     mockBackend(
       [
         {
@@ -82,6 +82,7 @@ describe("EnrollmentsService.getPlacesForGamers", () => {
               started_at: "2026-01-01T00:00:00Z",
               ended_at: "2026-02-01T00:00:00Z",
               is_held: false,
+              is_paused: false,
               seat_placements: [
                 {
                   started_at: "2026-01-01T00:00:00Z",
@@ -94,6 +95,7 @@ describe("EnrollmentsService.getPlacesForGamers", () => {
               started_at: "2026-03-01T00:00:00Z",
               ended_at: null,
               is_held: true,
+              is_paused: true,
               seat_placements: [
                 {
                   started_at: "2026-03-01T00:00:00Z",
@@ -113,6 +115,7 @@ describe("EnrollmentsService.getPlacesForGamers", () => {
               started_at: "2025-09-01T00:00:00Z",
               ended_at: "2025-12-01T00:00:00Z",
               is_held: false,
+              is_paused: false,
               seat_placements: [],
             },
           ],
@@ -134,14 +137,15 @@ describe("EnrollmentsService.getPlacesForGamers", () => {
     for (const url of urls) {
       expect(url.searchParams.get("participant_id")).toBe("in.(g1,g2)");
     }
-    expect(result.map(({ id, state, group }) => ({ id, state, group }))).toEqual([
-      { id: "wl-1", state: "waitlisted", group: null },
+    expect(result.map(({ id, state, group, paused }) => ({ id, state, group, paused }))).toEqual([
+      { id: "wl-1", state: "waitlisted", group: null, paused: false },
       {
         id: "enr-1",
         state: "seated",
         group: { name: "Group A", fallbackOrdinal: null },
+        paused: true,
       },
-      { id: "enr-2", state: "ended", group: null },
+      { id: "enr-2", state: "ended", group: null, paused: false },
     ]);
   });
 
@@ -159,6 +163,7 @@ describe("EnrollmentsService.getPlacesForGamers", () => {
               started_at: "2026-03-01T00:00:00Z",
               ended_at: null,
               is_held: true,
+              is_paused: false,
               seat_placements: [
                 {
                   started_at: "2026-03-01T00:00:00Z",
@@ -178,6 +183,7 @@ describe("EnrollmentsService.getPlacesForGamers", () => {
               started_at: "2026-02-01T00:00:00Z",
               ended_at: null,
               is_held: true,
+              is_paused: false,
               seat_placements: [
                 {
                   started_at: "2026-02-01T00:00:00Z",

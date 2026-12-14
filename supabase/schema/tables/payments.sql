@@ -21,6 +21,13 @@ CREATE TABLE public.payments (
 
 
 --
+-- Name: COLUMN payments.stripe_invoice_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.payments.stripe_invoice_id IS 'The Stripe invoice the payment settled: on every subscription invoice recorded (a renewal, a resumption after a pause, and the checkout that started a subscription), and on a one-off checkout only when Stripe raised an invoice for it. NULL otherwise. Unique where set (uq_payments_invoice): one invoice is one payment, so the webhook''s two recorders of a subscription invoice — invoice.paid and the update leaving a pause — meeting at once record it once, the second answering 23505, which the webhook reads as already recorded.';
+
+
+--
 -- Name: COLUMN payments.seat_id; Type: COMMENT; Schema: public; Owner: -
 --
 
@@ -58,13 +65,6 @@ CREATE INDEX idx_payments_customer ON public.payments USING btree (customer_id);
 
 
 --
--- Name: idx_payments_invoice; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_payments_invoice ON public.payments USING btree (stripe_invoice_id) WHERE (stripe_invoice_id IS NOT NULL);
-
-
---
 -- Name: idx_payments_payment_intent; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -83,6 +83,13 @@ CREATE INDEX idx_payments_product ON public.payments USING btree (product_id) WH
 --
 
 CREATE INDEX idx_payments_seat ON public.payments USING btree (seat_id) WHERE (seat_id IS NOT NULL);
+
+
+--
+-- Name: uq_payments_invoice; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_payments_invoice ON public.payments USING btree (stripe_invoice_id) WHERE (stripe_invoice_id IS NOT NULL);
 
 
 --

@@ -419,6 +419,12 @@ type AdminMockOptions = {
   productPrice?: { price_cents: number } | null;
   /** Stripe invoice ids a payments row already carries before the delivery. */
   recordedInvoiceIds?: string[];
+  /**
+   * Stripe invoice ids another delivery is recording at this same moment: the
+   * already-recorded read does not see its row, not yet committed, and the
+   * insert meets the unique index on the invoice id (23505).
+   */
+  concurrentInvoiceIds?: string[];
   /** Whether the seat holds a pause not yet ended. */
   openPause?: boolean;
 };
@@ -475,6 +481,14 @@ function mockAdmin(opts: AdminMockOptions = {}) {
         insert: (row: Record<string, unknown>) => {
           if (opts.paymentInsertError) {
             return Promise.resolve({ error: opts.paymentInsertError });
+          }
+          if (
+            typeof row.stripe_invoice_id === "string" &&
+            (opts.concurrentInvoiceIds ?? []).includes(row.stripe_invoice_id)
+          ) {
+            return Promise.resolve({
+              error: { code: "23505", message: "duplicate key value violates unique constraint \"uq_payments_invoice\"" },
+            });
           }
           inserts.payments.push(row);
           return Promise.resolve({ error: null });
@@ -2034,6 +2048,39 @@ describe("POST /api/webhooks/stripe/products", () => {
             stripe_invoice_id: RESUMPTION_INVOICE_ID,
           }),
         ]);
+      });
+
+      it("answers 200 and adds no row when invoice.paid records the invoice at the same moment", async () => {
+        // Both deliveries passed the already-recorded read before either
+        // committed; the unique index on the invoice id lets one row in, and
+        // the other's insert answers 23505, which reads as recorded.
+        mockConstructEvent.mockReturnValue(resumeEvent());
+        const inserts = mockAdmin({
+          famSubRow: UPDATED_FAM_SUB,
+          openPause: true,
+          concurrentInvoiceIds: [RESUMPTION_INVOICE_ID],
+        });
+        mockSubscriptionsRetrieve.mockResolvedValue(freshSubscription());
+        mockInvoicesRetrieve.mockResolvedValue(resumptionInvoice());
+        mockAdminRpc.mockResolvedValue(syncAnswer("resumed"));
+
+        expect((await POST(createWebhookRequest())).status).toBe(200);
+        expect(inserts.payments).toEqual([]);
+        expect(inserts.processedEvents).toHaveLength(1);
+      });
+
+      it("has invoice.paid answer 200 and add no row when the resume records the invoice at the same moment", async () => {
+        mockConstructEvent.mockReturnValue(
+          createInvoicePaidEvent({ placement: "parent", id: "evt_invoice_race" }),
+        );
+        const inserts = mockAdmin({
+          famSubRow: UPDATED_FAM_SUB,
+          concurrentInvoiceIds: ["in_renewal_1"],
+        });
+
+        expect((await POST(createWebhookRequest())).status).toBe(200);
+        expect(inserts.payments).toEqual([]);
+        expect(inserts.processedEvents).toHaveLength(1);
       });
 
       it("records nothing when invoice.paid already recorded the resumption invoice", async () => {

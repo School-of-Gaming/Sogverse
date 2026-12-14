@@ -253,6 +253,53 @@ describe("pause reads", () => {
     });
   });
 
+  describe("a planned resume just passed, within the grace", () => {
+    const HOUR = 3_600_000;
+
+    /** A pause under way since a month ago, planned to resume `ago` ms before the database's now. */
+    async function resumedAgo(ago: number) {
+      const fresh = await dbNow();
+      const resumes = new Date(fresh.getTime() - ago);
+      await pause({ started_at: `${day(-30)}T00:00:00.000Z`, resumes_at: resumes.toISOString() });
+      return resumes;
+    }
+
+    it("is not overdue and still names the first session back, a minute inside the grace", async () => {
+      const resumes = await resumedAgo(2 * HOUR - 60_000);
+      const [state] = await statesFor(customer);
+      expect(state).toMatchObject({ paused: true, payment_problem: false });
+      // The first session (each runs an hour) that ends after the planned
+      // resume, which the pause
+      // no longer covers.
+      const back = [-1, 0, 1]
+        .map((n) => sessionStart(n))
+        .find((start) => Date.parse(start) + HOUR > resumes.getTime());
+      expect(ms(state.first_session_back_at)).toBe(ms(back));
+      expect(ms(await firstBack())).toBe(ms(back));
+
+      const { data, error } = await adminAuth.rpc("get_product_groups_with_details", {
+        p_product_id: CLUB,
+      });
+      expect(error).toBeNull();
+      const member = productGroupsSnapshot
+        .parse(data)
+        .groups.find((g) => g.id === GROUP)
+        ?.members.find((m) => m.seat_id === seatId);
+      expect(member).toMatchObject({ paused: true, pause_overdue: false });
+    });
+
+    it("is overdue with no first session back a second past the grace", async () => {
+      await resumedAgo(2 * HOUR + 1000);
+      const [state] = await statesFor(customer);
+      expect(state).toMatchObject({
+        paused: true,
+        payment_problem: true,
+        first_session_back_at: null,
+      });
+      expect(await firstBack()).toBeNull();
+    });
+  });
+
   describe("the family's subscription states", () => {
     it("carry a pause under way, with its first session back, to the parent and the gamer", async () => {
       await underWay();

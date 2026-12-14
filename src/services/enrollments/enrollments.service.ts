@@ -449,6 +449,13 @@ export interface AdminGamerPlace {
    * current seat's start, or the moment the entry joined the line.
    */
   since: string;
+  /**
+   * Whether the current seat is paused now, by the database's clock (the
+   * seat's computed field `is_paused`, which answers an admin and is NULL for
+   * anyone else — so this admin read throws rather than read a NULL as not
+   * paused). Always false on a waitlist entry.
+   */
+  paused: boolean;
 }
 
 /**
@@ -695,6 +702,7 @@ export class EnrollmentsService {
                     fallbackOrdinal: placement.group.fallback_ordinal,
                   },
             since: seat.started_at,
+            paused: seatAnswer(seat.is_paused),
           },
         ];
       }),
@@ -706,6 +714,7 @@ export class EnrollmentsService {
           product: entry.product,
           group: null,
           since: entry.waitlisted_at,
+          paused: false,
         }),
       ),
     ];
@@ -1383,7 +1392,7 @@ function buildGamerEnrollmentsQuery(
         id, participant_id,
         product:products!inner(id, product_type, product_translations(*)),
         seats!seats_enrollment_fkey(
-          started_at, ended_at, is_held,
+          started_at, ended_at, is_held, is_paused,
           seat_placements!seat_placements_seat_fkey(
             started_at, ended_at,
             group:product_groups!seat_placements_group_fkey!inner(name, fallback_ordinal)

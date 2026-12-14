@@ -604,14 +604,18 @@ whether it means now, a session, or the history.**
   session, `seat_paused_throughout()` — one pause covering the whole session, which the
   register asks. While a pause has not ended its planned resume (`resumes_at`) bounds it
   only while still ahead: one that passed means the resumption payment failed, and every
-  session from then on is paused until the pause ends. That effective end depends on the
+  session from then on is paused until the pause ends. "Passed" allows a grace,
+  `seat_pause_resume_grace()`, because an on-time resume reaches us only once Stripe has
+  charged and the webhook has run, after the planned instant. That effective end depends on the
   database's clock, so it is stated once, `seat_pause_effective_end()`, and handed to the
   client as each pause's `until` rather than rebuilt in TypeScript. A pause scheduled ahead is a row
   whose start is still to come, and one removed before it starts is deleted, having no
-  history. A family and an educator are never told a pause's billing dates, only the
-  first session back, `seat_first_session_back_at()`: the first running session of the
+  history. No screen shows a family or an educator a pause's billing dates — though the
+  placements document a gedu's client receives carries each pause's `until`, the planned
+  resume while it is ahead, so the client can rebuild registers — only the first session
+  back, `seat_first_session_back_at()`: the first running session of the
   seat's group after the pause starts that the pause does not cover — none while it has
-  no planned resume, or once that has passed. A pause past its planned resume and not
+  no planned resume, or once that and its grace have passed. A pause past both and not
   ended is a payment problem, `is_seat_pause_overdue()`, derived when read and shown to
   the family and to admins, never to an educator.
 - A **waitlist entry** is a place in line and holds no seat. A demote ends the seat and
@@ -690,7 +694,9 @@ computed field selected or filtered on — `is_held_placement()` for a placement
 `was_seated_at_a_session` for at a session. Each reader of pauses is classified the same
 way in `tests/helpers/pause-reader-registry.ts`, its marks `is_seat_paused()` for now and
 `seat_paused_throughout()` or the register for at a session; a TypeScript read cannot
-mark itself now, since it would decide on its own clock.
+mark itself now, since it would decide on its own clock, so one that means paused now
+selects the seat's computed field `is_paused`, which answers an admin and is NULL for
+anyone else.
 
 **Who deletes what.** A seat is deleted by erasure, `erase_enrollments()`, which takes
 the enrollment and everything under it, and otherwise only a dated seat whose session has

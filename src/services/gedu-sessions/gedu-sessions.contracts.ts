@@ -531,6 +531,17 @@ export const traineeRosterEntry = z.object({
 export type TraineeRosterEntry = z.infer<typeof traineeRosterEntry>;
 
 /**
+ * A trainee feed's roster row: {@link traineeRosterEntry} with the member's
+ * seat's `pauses`, in the shape a placement carries them
+ * ({@link groupPlacementPause}). The feed carries no placement history, so
+ * the trainee's registers are built from the members now, and their pauses are
+ * what leaves a paused member off a session.
+ */
+export const traineeFeedRosterEntry = traineeRosterEntry.extend({
+  pauses: z.array(groupPlacementPause),
+});
+
+/**
  * One stored session as a trainee reads it: the family-facing record and who
  * last touched it, with the staff note absent and an empty register — a gamer
  * sees only their own mark.
@@ -577,7 +588,7 @@ export const traineeGroupFeed = z.object({
       public_note: z.string().nullable(),
     })
     .nullable(),
-  roster: z.array(traineeRosterEntry),
+  roster: z.array(traineeFeedRosterEntry),
   sessions: z.array(traineeFeedSession),
   gedus: z.array(sessionStaffPeriod),
   cancellations: z.array(sessionCancellation),

@@ -40,6 +40,7 @@ const PAUSE_HELPERS = [
   "is_seat_pause_overdue",
   "seat_first_session_back_at",
   "seat_pause_roster_document",
+  "seat_pauses_document",
 ];
 
 /**
@@ -48,7 +49,7 @@ const PAUSE_HELPERS = [
  */
 const RULES: Partial<Record<PauseReadKind, readonly string[]>> = {
   now: ["is_seat_paused"],
-  "at-session": ["seat_paused_throughout", "group_placements_document"],
+  "at-session": ["seat_paused_throughout", "seat_pauses_document"],
 };
 
 /** The functions of a class in this registry, which a reader of that class may delegate to. */
@@ -97,7 +98,7 @@ describe("pause readers", () => {
     // A scan whose pattern stopped matching would pass on an empty set.
     expect(db.has("function:is_seat_paused")).toBe(true);
     expect(db.has("function:group_placements_during")).toBe(true);
-    expect(db.has("policy:seat_pauses.gamer_select_own_seat_pauses")).toBe(true);
+    expect(db.has("policy:seat_pauses.admin_select_seat_pauses")).toBe(true);
   });
 
   it("a reader the registry does not name is found unclassified", () => {

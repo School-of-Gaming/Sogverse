@@ -3550,6 +3550,7 @@ export type Database = {
           started_by: string | null
           is_held: boolean | null
           is_live: boolean | null
+          is_paused: boolean | null
         }
         Insert: {
           booking_id?: string | null
@@ -6130,6 +6131,12 @@ export type Database = {
         } & "the function public.is_open with parameter or with a single unnamed json/jsonb parameter, but no matches were found in the schema cache"
       }
       is_parent_of: { Args: { gamer_uuid: string }; Returns: boolean }
+      is_paused: {
+        Args: { "": Database["public"]["Tables"]["seats"]["Row"] }
+        Returns: {
+          error: true
+        } & "the function public.is_paused with parameter or with a single unnamed json/jsonb parameter, but no matches were found in the schema cache"
+      }
       is_placed_in_planned_session_window: {
         Args: { p_group_id: string; p_opens_at: string }
         Returns: boolean
@@ -6606,11 +6613,13 @@ export type Database = {
         Args: { p_ended_at: string; p_resumes_at: string }
         Returns: string
       }
+      seat_pause_resume_grace: { Args: never; Returns: string }
       seat_pause_roster_document: { Args: { p_seat_id: string }; Returns: Json }
       seat_paused_throughout: {
         Args: { p_ends_at: string; p_seat_id: string; p_starts_at: string }
         Returns: boolean
       }
+      seat_pauses_document: { Args: { p_seat_id: string }; Returns: Json }
       sells_seats_by_session: {
         Args: { p_product_type: Database["public"]["Enums"]["product_type"] }
         Returns: boolean
