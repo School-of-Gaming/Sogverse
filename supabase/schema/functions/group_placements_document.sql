@@ -17,8 +17,12 @@ CREATE FUNCTION public.group_placements_document(p_group_id uuid) RETURNS jsonb
                                    SELECT jsonb_agg(
                                             jsonb_build_object(
                                               'started_at', p.started_at,
-                                              'resumes_at', p.resumes_at,
-                                              'ended_at',   p.ended_at
+                                              -- JSON has no infinity: no end
+                                              -- in sight travels as null.
+                                              'until',      NULLIF(
+                                                              public.seat_pause_effective_end(p.resumes_at, p.ended_at),
+                                                              'infinity'::timestamptz
+                                                            )
                                             )
                                             ORDER BY p.started_at
                                           )
@@ -41,7 +45,7 @@ $$;
 -- Name: FUNCTION group_placements_document(p_group_id uuid); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.group_placements_document(p_group_id uuid) IS 'Internal: every placement period a group has had, ended ones included, as [{participant_id, first_name, started_at, ended_at, pauses}] ordered by started_at — the history a session document places each session''s register from, by the rule group_placements_during states. pauses is every pause of the placement''s seat, [{started_at, resumes_at, ended_at}] ordered by started_at, ended ones and ones scheduled ahead included, for the rule''s pause half (seat_paused_throughout). One element per placement, so a member placed in the group twice appears twice, each with their seat''s pauses. The one shape get_gedu_group_feed and get_admin_product_sessions carry, since one session card renders both. Not granted to `authenticated`.';
+COMMENT ON FUNCTION public.group_placements_document(p_group_id uuid) IS 'Internal: every placement period a group has had, ended ones included, as [{participant_id, first_name, started_at, ended_at, pauses}] ordered by started_at — the history a session document places each session''s register from, by the rule group_placements_during states. pauses is every pause of the placement''s seat, [{started_at, until}] ordered by started_at, ended ones and ones scheduled ahead included, for the rule''s pause half (seat_paused_throughout): until is the pause''s effective end by the database''s clock (seat_pause_effective_end), null when no end is in sight, so the client places a register without deciding a pause''s end on its own clock. One element per placement, so a member placed in the group twice appears twice, each with their seat''s pauses. The one shape get_gedu_group_feed and get_admin_product_sessions carry, since one session card renders both. Not granted to `authenticated`.';
 
 
 --

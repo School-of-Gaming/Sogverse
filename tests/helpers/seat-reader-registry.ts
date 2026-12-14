@@ -135,7 +135,6 @@ export const DB_SEAT_READERS: Record<string, SeatRead> = {
 
   // --- by-id ---------------------------------------------------------------
   "function:seat_first_session_back_at": { kind: "by-id", why: "the one seat whose pause it reads, by id: its end bounds the sessions it may name, and its period is otherwise its callers' to ask" },
-  "function:note_seat_pause_change": { kind: "by-id", why: "the seat a pause hangs off, for its product to stamp; the seat's period cannot matter, since an ended seat's pause changes too" },
   "function:klaviyo_seat_placement_changed": { kind: "by-id", why: "the parent of the seat a placement hangs off, to file them for a profile sync; the seat's period cannot matter, since an ended seat's record changes too" },
   "function:resolve_my_enrollment": { kind: "by-id", why: "resolves an enrollment or seat id in a link to its enrollment, whatever the seat's period: an emailed link to an ended seat keeps working" },
 };

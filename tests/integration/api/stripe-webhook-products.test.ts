@@ -16,13 +16,8 @@ vi.mock("@/lib/brevo", () => ({
     mockSendTransactionalEmail(...args),
 }));
 
-// `invoices.retrieve` is added here rather than in the shared mock, which this
-// change leaves to its owner; it belongs there with the rest of the surface.
 const { stripeMock } = await vi.hoisted(async () => ({
-  stripeMock: {
-    ...(await import("../../mocks/stripe")).createStripeMock(),
-    invoices: { retrieve: vi.fn() },
-  },
+  stripeMock: (await import("../../mocks/stripe")).createStripeMock(),
 }));
 
 vi.mock("stripe", async () =>

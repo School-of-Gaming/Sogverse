@@ -418,7 +418,7 @@ describe("seat pauses", () => {
     expect(data?.[0].held_count).toBe(1);
   });
 
-  it("hands each placement's seat's pauses to the session document", async () => {
+  it("hands each placement's seat's pauses to the session document with their effective end", async () => {
     await insertPause({
       started_at: at(now, -20 * DAY),
       ended_at: at(now, -10 * DAY),
@@ -428,9 +428,22 @@ describe("seat pauses", () => {
     const { data, error } = await admin.rpc("group_placements_document", { p_group_id: GROUP });
     expect(error).toBeNull();
     const [placement] = z.array(groupPlacementEntry).parse(data);
-    expect(placement.pauses.map((p) => [ms(p.started_at), ms(p.resumes_at), ms(p.ended_at)])).toEqual([
-      [ms(at(now, -20 * DAY)), null, ms(at(now, -10 * DAY))],
-      [ms(at(now, DAY)), ms(at(now, 5 * DAY)), null],
+    // An ended pause ends where it ended; one not ended at its planned resume
+    // while that is ahead.
+    expect(placement.pauses.map((p) => [ms(p.started_at), ms(p.until)])).toEqual([
+      [ms(at(now, -20 * DAY)), ms(at(now, -10 * DAY))],
+      [ms(at(now, DAY)), ms(at(now, 5 * DAY))],
+    ]);
+  });
+
+  it("gives a pause with no end in sight no until in the session document", async () => {
+    // Planned to resume, but the resume passed without the pause ending.
+    await insertPause({ started_at: at(now, -5 * DAY), resumes_at: at(now, -2 * DAY) });
+    const { data, error } = await admin.rpc("group_placements_document", { p_group_id: GROUP });
+    expect(error).toBeNull();
+    const [placement] = z.array(groupPlacementEntry).parse(data);
+    expect(placement.pauses.map((p) => [ms(p.started_at), p.until])).toEqual([
+      [ms(at(now, -5 * DAY)), null],
     ]);
   });
 });

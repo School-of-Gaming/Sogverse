@@ -64,9 +64,9 @@ export const DB_PAUSE_READERS: Record<string, PauseRead> = {
   "function:get_product_groups_with_details": { kind: "now", why: "each member and inbox seat carries whether it is paused now and whether the pause is overdue (seat_pause_roster_document, is_seat_pause_overdue), for an admin answering a family" },
 
   // --- at-session ----------------------------------------------------------
-  "function:seat_paused_throughout": { kind: "at-session", why: "the one rule for paused at a session: one pause covering the whole window, by its end, its planned resume while ahead, or neither" },
+  "function:seat_paused_throughout": { kind: "at-session", why: "the one rule for paused at a session: one pause covering the whole window by its effective end (seat_pause_effective_end)" },
   "function:group_placements_during": { kind: "at-session", why: "the register leaves off a seat one pause covers for the whole session (seat_paused_throughout)" },
-  "function:group_placements_document": { kind: "at-session", why: "hands every pause of each placement's seat with its bounds, ended and scheduled ones included, for the session document to place each register by the rule's TypeScript twin" },
+  "function:group_placements_document": { kind: "at-session", why: "hands every pause of each placement's seat with its start and its effective end by the database's clock (seat_pause_effective_end), ended and scheduled ones included, for the session document to place each register by the rule's TypeScript twin" },
   "function:seat_first_session_back_at": { kind: "at-session", why: "the first session back is the first planned session after the pause's start that the pause does not cover (seat_paused_throughout), read only for a pause not ended whose planned resume is ahead" },
   "function:get_my_planned_sessions": { kind: "at-session", why: "each planned session says whether the seat is paused throughout it (seat_paused_throughout), and the plan reaches the first session back" },
   "function:get_my_family_product_feed": { kind: "at-session", why: "each plan row says whether the page's seat is paused throughout it (seat_paused_throughout), and the plan reaches the first session back" },

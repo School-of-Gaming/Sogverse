@@ -6602,6 +6602,10 @@ export type Database = {
           error: true
         } & "the function public.seat_offer_deadline with parameter or with a single unnamed json/jsonb parameter, but no matches were found in the schema cache"
       }
+      seat_pause_effective_end: {
+        Args: { p_ended_at: string; p_resumes_at: string }
+        Returns: string
+      }
       seat_pause_roster_document: { Args: { p_seat_id: string }; Returns: Json }
       seat_paused_throughout: {
         Args: { p_ends_at: string; p_seat_id: string; p_starts_at: string }

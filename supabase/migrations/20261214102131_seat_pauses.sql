@@ -11,9 +11,11 @@
 --    seats, and a partial unique index for the one pause not yet ended.
 -- 2. is_seat_paused answers "paused now", which the room asks
 --    (session_room_placements); seat_paused_throughout answers "paused for the
---    whole of a session", which the register asks (group_placements_during).
--- 3. group_placements_document carries each placement's seat's pauses, so the
---    session document can place each register by the same rule.
+--    whole of a session", which the register asks (group_placements_during),
+--    by a pause's effective end (seat_pause_effective_end).
+-- 3. group_placements_document carries each placement's seat's pauses, each
+--    with its effective end, so the session document can place each register
+--    by the same rule.
 --
 -- The four existing functions are replaced in place (CREATE OR REPLACE), so
 -- their signatures, volatility, security and grants are as they were.
@@ -230,6 +232,25 @@ COMMENT ON FUNCTION public.is_seat_paused(p_seat_id uuid) IS 'Whether the seat''
 REVOKE ALL ON FUNCTION public.is_seat_paused(p_seat_id uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.is_seat_paused(p_seat_id uuid) TO service_role;
 
+CREATE FUNCTION public.seat_pause_effective_end(p_resumes_at timestamp with time zone, p_ended_at timestamp with time zone) RETURNS timestamp with time zone
+    LANGUAGE sql STABLE
+    SET search_path TO ''
+    AS $$
+  -- Its end once it has one; while it has not, its planned resume while that
+  -- is still ahead; and with no planned resume, or one that passed without
+  -- the pause ending (the resumption payment failed), no end in sight.
+  SELECT COALESCE(
+           p_ended_at,
+           CASE WHEN p_resumes_at > now() THEN p_resumes_at END,
+           'infinity'::timestamptz
+         );
+$$;
+
+COMMENT ON FUNCTION public.seat_pause_effective_end(p_resumes_at timestamp with time zone, p_ended_at timestamp with time zone) IS 'Where a pause, given its resumes_at and ended_at, effectively ends by the database''s clock: ended_at once the pause has ended; while it has not, resumes_at while that is still ahead of now(); otherwise ''infinity'' — no end in sight, since a pause with no planned resume, or whose planned resume passed without Stripe reporting it resumed, lasts until it ends. The one statement of the rule: seat_paused_throughout and seat_first_session_back_at ask it, and group_placements_document hands it to the client as each pause''s until, so TypeScript never decides it on its own clock. Reads no table. Granted to service_role; the SECURITY DEFINER readers call it.';
+
+REVOKE ALL ON FUNCTION public.seat_pause_effective_end(p_resumes_at timestamp with time zone, p_ended_at timestamp with time zone) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.seat_pause_effective_end(p_resumes_at timestamp with time zone, p_ended_at timestamp with time zone) TO service_role;
+
 CREATE FUNCTION public.seat_paused_throughout(p_seat_id uuid, p_starts_at timestamp with time zone, p_ends_at timestamp with time zone) RETURNS boolean
     LANGUAGE sql STABLE
     SET search_path TO ''
@@ -238,15 +259,7 @@ CREATE FUNCTION public.seat_paused_throughout(p_seat_id uuid, p_starts_at timest
     SELECT 1
       FROM public.seat_pauses p
      CROSS JOIN LATERAL (
-       -- Where the pause effectively ends: its end once it has one; while it
-       -- has not, its planned resume while that is still ahead; and with no
-       -- planned resume, or one that passed without the pause ending (the
-       -- resumption payment failed), not yet at all.
-       SELECT COALESCE(
-                p.ended_at,
-                CASE WHEN p.resumes_at > now() THEN p.resumes_at END,
-                'infinity'::timestamptz
-              ) AS ends_at
+       SELECT public.seat_pause_effective_end(p.resumes_at, p.ended_at) AS ends_at
      ) e
      WHERE p.seat_id = p_seat_id
        AND p.started_at <= p_starts_at
@@ -256,7 +269,7 @@ CREATE FUNCTION public.seat_paused_throughout(p_seat_id uuid, p_starts_at timest
   );
 $$;
 
-COMMENT ON FUNCTION public.seat_paused_throughout(p_seat_id uuid, p_starts_at timestamp with time zone, p_ends_at timestamp with time zone) IS 'Whether one pause of the seat covers the whole of [p_starts_at, p_ends_at): it started at or before p_starts_at and its effective end is at or after p_ends_at. The effective end is ended_at once the pause has ended; while it has not, resumes_at while that is still ahead of now(); otherwise none — a pause with no planned resume, or whose planned resume passed without Stripe reporting it resumed, covers every session until it ends. So a past session inside an ended pause stays covered for good, a session after a planned resume still ahead is not covered, and a pause starting or ending mid-session covers nothing of it. A window that is one instant is covered when a pause holds it. A pause scheduled ahead covers the sessions it will. False for a NULL instant. The one question of "paused at a session", asked by group_placements_during. Granted to service_role; the SECURITY DEFINER readers call it.';
+COMMENT ON FUNCTION public.seat_paused_throughout(p_seat_id uuid, p_starts_at timestamp with time zone, p_ends_at timestamp with time zone) IS 'Whether one pause of the seat covers the whole of [p_starts_at, p_ends_at): it started at or before p_starts_at and its effective end (seat_pause_effective_end) is at or after p_ends_at — ended_at once the pause has ended; while it has not, resumes_at while that is still ahead of now(); otherwise none, so a pause with no planned resume, or whose planned resume passed without Stripe reporting it resumed, covers every session until it ends. So a past session inside an ended pause stays covered for good, a session after a planned resume still ahead is not covered, and a pause starting or ending mid-session covers nothing of it. A window that is one instant is covered when a pause holds it. A pause scheduled ahead covers the sessions it will. False for a NULL instant. The one question of "paused at a session", asked by group_placements_during. Granted to service_role; the SECURITY DEFINER readers call it.';
 
 REVOKE ALL ON FUNCTION public.seat_paused_throughout(p_seat_id uuid, p_starts_at timestamp with time zone, p_ends_at timestamp with time zone) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.seat_paused_throughout(p_seat_id uuid, p_starts_at timestamp with time zone, p_ends_at timestamp with time zone) TO service_role;
@@ -612,8 +625,12 @@ CREATE OR REPLACE FUNCTION public.group_placements_document(p_group_id uuid) RET
                                    SELECT jsonb_agg(
                                             jsonb_build_object(
                                               'started_at', p.started_at,
-                                              'resumes_at', p.resumes_at,
-                                              'ended_at',   p.ended_at
+                                              -- JSON has no infinity: no end
+                                              -- in sight travels as null.
+                                              'until',      NULLIF(
+                                                              public.seat_pause_effective_end(p.resumes_at, p.ended_at),
+                                                              'infinity'::timestamptz
+                                                            )
                                             )
                                             ORDER BY p.started_at
                                           )
@@ -631,4 +648,4 @@ CREATE OR REPLACE FUNCTION public.group_placements_document(p_group_id uuid) RET
    WHERE pl.group_id = p_group_id;
 $$;
 
-COMMENT ON FUNCTION public.group_placements_document(p_group_id uuid) IS 'Internal: every placement period a group has had, ended ones included, as [{participant_id, first_name, started_at, ended_at, pauses}] ordered by started_at — the history a session document places each session''s register from, by the rule group_placements_during states. pauses is every pause of the placement''s seat, [{started_at, resumes_at, ended_at}] ordered by started_at, ended ones and ones scheduled ahead included, for the rule''s pause half (seat_paused_throughout). One element per placement, so a member placed in the group twice appears twice, each with their seat''s pauses. The one shape get_gedu_group_feed and get_admin_product_sessions carry, since one session card renders both. Not granted to `authenticated`.';
+COMMENT ON FUNCTION public.group_placements_document(p_group_id uuid) IS 'Internal: every placement period a group has had, ended ones included, as [{participant_id, first_name, started_at, ended_at, pauses}] ordered by started_at — the history a session document places each session''s register from, by the rule group_placements_during states. pauses is every pause of the placement''s seat, [{started_at, until}] ordered by started_at, ended ones and ones scheduled ahead included, for the rule''s pause half (seat_paused_throughout): until is the pause''s effective end by the database''s clock (seat_pause_effective_end), null when no end is in sight, so the client places a register without deciding a pause''s end on its own clock. One element per placement, so a member placed in the group twice appears twice, each with their seat''s pauses. The one shape get_gedu_group_feed and get_admin_product_sessions carry, since one session card renders both. Not granted to `authenticated`.';

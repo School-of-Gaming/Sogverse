@@ -30,7 +30,7 @@ import { seedAssignment } from "./assignment-helpers";
  * What a pause means to the people who read about it: the family's
  * subscription states and plan, the first session back
  * (`seat_first_session_back_at`), the staff rosters and the admin groups
- * panel, the product's change stamp, and the club switch refused while a
+ * panel, and the club switch refused while a
  * pause has not ended.
  *
  * Product d03, a paid UTC club meeting every day 10:00–11:00, with its one
@@ -415,34 +415,6 @@ describe("pause reads", () => {
         first_session_back_at: null,
         pause_overdue: true,
       });
-    });
-  });
-
-  describe("the product's change stamp", () => {
-    async function stamp() {
-      const { data, error } = await admin
-        .from("product_seat_changes")
-        .select("changed_at")
-        .eq("product_id", CLUB)
-        .single();
-      expect(error).toBeNull();
-      return Date.parse(data?.changed_at ?? "");
-    }
-
-    it("moves when a pause is written, changed and removed", async () => {
-      const before = await stamp();
-      await scheduled();
-      const written = await stamp();
-      expect(written).toBeGreaterThan(before);
-      const changed = await admin
-        .from("seat_pauses")
-        .update({ resumes_at: `${day(25)}T12:00:00.000Z` })
-        .eq("seat_id", seatId);
-      expect(changed.error).toBeNull();
-      const moved = await stamp();
-      expect(moved).toBeGreaterThan(written);
-      await admin.from("seat_pauses").delete().eq("seat_id", seatId);
-      expect(await stamp()).toBeGreaterThan(moved);
     });
   });
 

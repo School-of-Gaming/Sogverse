@@ -193,14 +193,14 @@ export const geduFeedRosterEntry = z.object({
  *
  * `pauses` is every pause of the placement's seat, ended ones and ones
  * scheduled ahead included, ordered by `started_at`: a member a pause covers
- * for the whole of a session is not on its register. `resumes_at` is the
- * planned resume, null when none was given; `ended_at` is null while the pause
- * has not ended.
+ * for the whole of a session is not on its register. `until` is where the
+ * pause effectively ends by the database's clock — its end once it has ended,
+ * else its planned resume while that is ahead — and null when no end is in
+ * sight, so the register is placed without asking the app's clock.
  */
 export const groupPlacementPause = z.object({
   started_at: z.string(),
-  resumes_at: z.string().nullable(),
-  ended_at: z.string().nullable(),
+  until: z.string().nullable(),
 });
 
 export const groupPlacementEntry = z.object({
