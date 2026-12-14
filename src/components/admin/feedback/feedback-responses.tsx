@@ -202,7 +202,9 @@ function ResponseTable({
             {response.note.trim() !== "" && (
               <div role="row">
                 <div role="cell" aria-colspan={statements.length + 1}>
-                  <blockquote className="whitespace-pre-wrap border-l-2 border-world pl-3 text-sm">
+                  {/* A gamer's note can be one long unbroken word; `wrap-anywhere`
+                      breaks it inside the card instead of widening the page. */}
+                  <blockquote className="whitespace-pre-wrap wrap-anywhere border-l-2 border-world pl-3 text-sm">
                     {response.note}
                   </blockquote>
                 </div>
