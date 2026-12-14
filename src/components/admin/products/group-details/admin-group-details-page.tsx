@@ -568,6 +568,22 @@ function Workspace({
     [snapshot],
   );
 
+  /**
+   * Who in this group is still paused past a failed restart payment, so the
+   * roster says so exactly as the groups panel does. The snapshot is the one
+   * read here that carries it; the group feed is shared with gedus and does
+   * not. A failed snapshot read leaves every paused member plainly paused.
+   */
+  const overduePauses = useMemo(
+    () =>
+      new Set(
+        (snapshot?.groups.find((g) => g.id === groupId)?.members ?? [])
+          .filter((member) => member.pause_overdue)
+          .map((member) => member.participant_id),
+      ),
+    [snapshot, groupId],
+  );
+
   const data = useMemo<GeduAssignedProduct>(
     () => ({
       product: {
@@ -907,6 +923,9 @@ function Workspace({
       namedOnlyRoomLock={null}
       // An admin may enter every room of the product.
       voiceSessionDates={null}
+      // The one payment fact the roster carries, and only here: the feed
+      // leaves it out because a gedu reads that document too.
+      overduePauses={overduePauses}
     />
   );
 }

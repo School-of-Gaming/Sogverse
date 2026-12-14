@@ -82,11 +82,11 @@ vi.mock("@/providers", async (importOriginal) => ({
   useAuth: () => ({ user: { id: "viewer", email: undefined } }),
 }));
 
-function withProviders(node: React.ReactNode) {
+function withProviders(node: React.ReactNode, now: Date = NOW) {
   return (
     <NextIntlClientProvider locale="en" messages={messages}>
       <TimezoneProvider initialTimezone={TZ}>
-        <NowProvider initialNow={NOW}>{node}</NowProvider>
+        <NowProvider initialNow={now}>{node}</NowProvider>
       </TimezoneProvider>
     </NextIntlClientProvider>
   );
@@ -175,6 +175,9 @@ const pausedMarker = () => screen.queryByText(enSessionBadge.paused);
 
 describe("the My SOG card", () => {
   it("draws a running club as before: a Join, no marker", () => {
+    // A pause only scheduled ahead reaches the card as this too: not paused,
+    // with the roll-up's next session, which steps over the paused ones (the
+    // roll-up's own tests cover that).
     renderCard(summary());
     expect(joinButton()).not.toBeNull();
     expect(pausedMarker()).toBeNull();
@@ -186,7 +189,9 @@ describe("the My SOG card", () => {
     expect(pausedMarker()).not.toBeNull();
     expect(joinButton()).toBeNull();
     const line = backLine();
-    expect(line?.textContent).toMatch(/30/);
+    // The first session back's own date: every fixture session starts at
+    // 16:30, so a bare "30" would be satisfied by the time alone.
+    expect(line?.textContent).toMatch(/30 Mar/);
     // In the viewer's zone: 16:30 in Helsinki.
     expect(line?.textContent).toMatch(/16:30/);
     expect(
@@ -237,18 +242,10 @@ describe("the My SOG card", () => {
     ).not.toBeNull();
   });
 
-  it("a pause only scheduled ahead leaves the Join, naming the session after it", () => {
-    // The roll-up has already stepped over the paused Monday: the card is
-    // handed the next session the child can join, and is not paused.
-    renderCard(summary({ nextSessionStart: BACK }));
-    expect(pausedMarker()).toBeNull();
-    expect(joinButton()?.textContent).toMatch(/30/);
-  });
-
   it("the child's own card: paused, back on its date, and nothing about payment", () => {
     renderCard(summary({ ...PAUSED, paymentProblem: true }), "gamer");
     expect(pausedMarker()).not.toBeNull();
-    expect(backLine()?.textContent).toMatch(/30/);
+    expect(backLine()?.textContent).toMatch(/30 Mar/);
     expect(joinButton()).toBeNull();
     expect(
       screen.queryByRole("button", {
@@ -263,13 +260,19 @@ describe("the My SOG card", () => {
 /*  The club page                                                             */
 /* -------------------------------------------------------------------------- */
 
-/** The Monday plan, with the dates a pause of the seat covers flagged. */
-function plan(pausedDates: readonly string[]) {
+/**
+ * The Monday plan, with the dates a pause of the seat covers flagged: the
+ * spring term, or an open-ended club planned well past the eight-session
+ * horizon, as the document carries one.
+ */
+function plan(pausedDates: readonly string[], openEnded: boolean, now: Date) {
   return planSessions({
     timezone: TZ,
     slots: [{ weekday: 0, startTime: "16:30", durationMinutes: 90 }],
     startDate: "2026-02-02",
-    endDate: "2026-04-27",
+    endDate: openEnded ? null : "2026-04-27",
+    now,
+    openEndedDays: 200,
   }).map((session) => ({
     ...session,
     paused: pausedDates.includes(session.date),
@@ -302,16 +305,20 @@ function renderPage(args: {
   firstSessionBackAt?: Date | null;
   paymentProblem?: boolean;
   sessions?: FamilyFeedSession[];
+  openEnded?: boolean;
+  now?: Date;
 }) {
-  const plannedSessions = plan(args.pausedDates);
+  const openEnded = args.openEnded ?? false;
+  const now = args.now ?? NOW;
+  const plannedSessions = plan(args.pausedDates, openEnded, now);
   const entries = buildFamilySessionFeed({
     groupId: GROUP,
     plannedSessions,
-    openEnded: false,
+    openEnded,
     sessions: args.sessions ?? [],
     cancellations: [],
     holidayBreaks: [],
-    now: NOW,
+    now,
   });
   return render(
     withProviders(
@@ -322,7 +329,7 @@ function renderPage(args: {
           product_type: "consumer_club",
           timezone: TZ,
           start_date: "2026-02-02",
-          end_date: "2026-04-27",
+          end_date: openEnded ? null : "2026-04-27",
           schedule_slots: [
             { weekday: 0, start_time: "16:30", duration_minutes: 90 },
           ],
@@ -344,9 +351,27 @@ function renderPage(args: {
         entries={entries}
         sourceTimeZone={TZ}
       />,
+      now,
     ),
   );
 }
+
+/** The next ten Mondays, 23 March to 25 May: more than the eight-session horizon. */
+const TEN_MONDAYS = [
+  "2026-03-23",
+  "2026-03-30",
+  "2026-04-06",
+  "2026-04-13",
+  "2026-04-20",
+  "2026-04-27",
+  "2026-05-04",
+  "2026-05-11",
+  "2026-05-18",
+  "2026-05-25",
+];
+
+/** Three months of Mondays, 23 March to 15 June; back on 22 June. */
+const THREE_MONTHS = [...TEN_MONDAYS, "2026-06-01", "2026-06-08", "2026-06-15"];
 
 /** Two Mondays skipped: 16 March (behind), 23 March (ahead); back on the 30th. */
 const PAUSED_DATES = ["2026-03-16", "2026-03-23"];
@@ -360,7 +385,7 @@ describe("the club page", () => {
       firstSessionBackAt: BACK,
     });
     expect(screen.queryByText(/^This club is paused\./)?.textContent).toMatch(
-      /30.*16:30/,
+      /30 Mar at 16:30/,
     );
     expect(joinButton()).toBeNull();
   });
@@ -415,7 +440,7 @@ describe("the club page", () => {
     expect(screen.queryByText(/update your card/)).toBeNull();
   });
 
-  it("overdue on the child's page: only that the club is on a break", () => {
+  it("overdue on the child's page: only that they are paused", () => {
     renderPage({
       audience: "gamer",
       pausedDates: ["2026-03-23", "2026-03-30"],
@@ -435,7 +460,9 @@ describe("the club page", () => {
       paused: true,
       firstSessionBackAt: BACK,
     });
-    expect(screen.queryByText(/^Your club is on a break/)).not.toBeNull();
+    expect(
+      screen.queryByText(/^You’re paused in this club/)?.textContent,
+    ).toMatch(/30 Mar at 16:30/);
     expect(joinButton()).toBeNull();
   });
 
@@ -447,7 +474,46 @@ describe("the club page", () => {
     });
     expect(screen.queryByText(/^This club is paused/)).toBeNull();
     const join = joinButton();
-    expect(join?.textContent).toMatch(/30/);
+    expect(join?.textContent).toMatch(/30 Mar/);
     expect(screen.getAllByText(enSessionBadge.paused)).toHaveLength(1);
+  });
+
+  it("a scheduled pause longer than the horizon still leaves a Join, naming the first session after it", () => {
+    renderPage({
+      audience: "customer",
+      pausedDates: TEN_MONDAYS,
+      paused: false,
+      openEnded: true,
+    });
+    expect(joinButton()?.textContent).toMatch(/1 Jun/);
+  });
+
+  it("a three-month pause lists through to the first session back, and marks it next", () => {
+    renderPage({
+      audience: "customer",
+      pausedDates: THREE_MONTHS,
+      paused: true,
+      firstSessionBackAt: new Date("2026-06-22T13:30:00.000Z"),
+      openEnded: true,
+    });
+    expect(screen.getAllByText(enSessionBadge.paused)).toHaveLength(13);
+    const next = screen.getByText(enSessionBadge.nextSession);
+    expect(next.closest("li")?.textContent).toMatch(/22 Jun/);
+  });
+
+  it("paused while a session runs: that session is neither Live nor next", () => {
+    // Monday 23 March, 17:00 Helsinki: the session has been running half an
+    // hour, and the pause began during it, so it is not paused throughout.
+    renderPage({
+      audience: "customer",
+      pausedDates: ["2026-03-30"],
+      paused: true,
+      firstSessionBackAt: new Date("2026-04-06T13:30:00.000Z"),
+      now: new Date("2026-03-23T15:00:00.000Z"),
+    });
+    expect(screen.queryByText(enSessionBadge.live)).toBeNull();
+    expect(screen.getAllByText(enSessionBadge.paused)).toHaveLength(2);
+    const next = screen.getByText(enSessionBadge.nextSession);
+    expect(next.closest("li")?.textContent).toMatch(/6 Apr/);
   });
 });

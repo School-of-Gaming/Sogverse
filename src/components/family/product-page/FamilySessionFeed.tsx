@@ -1,5 +1,6 @@
 "use client";
 
+import { useMemo } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import {
   SessionCancelledLine,
@@ -33,6 +34,13 @@ interface FamilySessionFeedProps {
   showAttendance: boolean;
   /** Which of the two empty-state voices to speak in when there is no past. */
   audience: SessionAudience;
+  /**
+   * The participant is paused now. A session is flagged paused only where a
+   * pause covers the whole of it, so one already running when the pause began
+   * is not — yet its room refuses them. While this is set, a session under way
+   * is drawn paused too: never Live, and never the next one.
+   */
+  paused?: boolean;
   className?: string;
 }
 
@@ -65,16 +73,31 @@ interface FamilySessionFeedProps {
  * copy could prompt.
  */
 export function FamilySessionFeed({
-  entries,
+  entries: givenEntries,
   sourceTimeZone,
   showAttendance,
   audience,
+  paused = false,
   className,
 }: FamilySessionFeedProps) {
   const t = useTranslations("familyProduct");
   const locale = useLocale();
   const timeZone = useTimezone();
   const now = useNow();
+
+  const entries = useMemo(
+    () =>
+      paused
+        ? givenEntries.map((entry) =>
+            entry.kind === "future" &&
+            !entry.paused &&
+            entry.startsAt.getTime() <= now.getTime()
+              ? { ...entry, paused: true }
+              : entry,
+          )
+        : givenEntries,
+    [givenEntries, paused, now],
+  );
 
   if (entries.length === 0) {
     return (

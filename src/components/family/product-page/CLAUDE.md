@@ -223,7 +223,11 @@ back, and draws no Join.** The notice under the masthead is the child's too, in 
 words; the parent's alone turns into the payment notice when the restart payment failed,
 worded for a club that stayed paused rather than a failing card. It names a session, never
 a billing date. A pause only scheduled ahead changes nothing here but the Join, which
-steps over the sessions it covers.
+steps over the sessions it covers — taken out of the plan before the open-ended cut, as
+the My SOG card does, so a pause longer than the horizon still leaves a Join. The list
+never stops short of the next session the seat can join, however long the pause, and while
+paused a session already running when the pause began is drawn paused too: nothing on the
+page is Live or Next while the room would refuse the child.
 
 ## One fetch, and a scroll sentinel over it
 

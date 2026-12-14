@@ -131,6 +131,13 @@ interface ParticipantRosterRowProps {
    */
   owesCreation?: boolean;
   /**
+   * This person's pause is past its planned return because the restart payment
+   * did not go through, so the paused mark says so. A payment fact, handed in
+   * only by the admin shell; a gedu's or a trainee's roster never carries it,
+   * and absent the mark reads as plainly paused.
+   */
+  pauseOverdue?: boolean;
+  /**
    * Open this person's per-gamer dialog — the caller owns it, because one
    * roster can only have one open.
    *
@@ -247,6 +254,7 @@ export function ParticipantRosterRow({
   flairNow,
   hasContent,
   owesCreation,
+  pauseOverdue = false,
   onOpenFlair,
 }: ParticipantRosterRowProps) {
   const t = useTranslations("gedu.sessionDetails");
@@ -343,6 +351,7 @@ export function ParticipantRosterRow({
             <PausedMark
               paused={participant.paused}
               firstSessionBackAt={participant.first_session_back_at}
+              overdue={pauseOverdue}
             />
           </div>
           {!isAdult && platform !== null && (

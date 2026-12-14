@@ -362,34 +362,36 @@ export function FamilyProductPageBody({
     [schedule, plannedSessions, locale, timeZone, now],
   );
 
-  // A cancelled session opens no room, so the Join names the soonest one that
-  // is going to run. The feed carries every cancelled date the room could land
-  // on: it holds the same cut of the plan the room looks across. A session the
-  // participant is paused for opens no room to them either, so it is stepped
-  // over the same way — which is how a pause only scheduled ahead leaves the
-  // Join naming the session after it.
-  const noRoomDates = useMemo(
+  // A session the participant is paused for opens no room to them, so it is
+  // taken out of the plan before anything else is asked of it — before the
+  // open-ended cut, as the My SOG card does, so a pause longer than the horizon
+  // still leaves the Join naming the first session after it. That is also how
+  // a pause only scheduled ahead leaves the Join naming the session before it.
+  // A cancelled session opens no room either, so the Join names the soonest
+  // one that is going to run. The feed carries every cancelled date up to
+  // that one: its list always reaches the next session the seat can join.
+  const cancelledDates = useMemo(
     () =>
-      new Set([
-        ...entries.flatMap((entry) =>
+      new Set(
+        entries.flatMap((entry) =>
           entry.kind === "cancelled" ? [entry.sessionDate] : [],
         ),
-        ...plannedSessions.flatMap((session) =>
-          session.paused ? [session.date] : [],
-        ),
-      ]),
-    [entries, plannedSessions],
+      ),
+    [entries],
   );
   const voiceState = useMemo(
     () =>
       computeVoiceState({
-        plan: markCancelled(plannedSessions, noRoomDates),
+        plan: markCancelled(
+          plannedSessions.filter((session) => !session.paused),
+          cancelledDates,
+        ),
         openEnded: schedule.end_date === null,
         now,
         locale,
         timeZone,
       }),
-    [plannedSessions, schedule.end_date, now, locale, timeZone, noRoomDates],
+    [plannedSessions, schedule.end_date, now, locale, timeZone, cancelledDates],
   );
 
   // A room only exists on a remote product, and only while the product still
@@ -643,6 +645,7 @@ export function FamilyProductPageBody({
           sourceTimeZone={sourceTimeZone}
           showAttendance={isParent}
           audience={routeAudience(audience)}
+          paused={paused}
         />
       </section>
     </div>

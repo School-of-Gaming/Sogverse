@@ -78,7 +78,10 @@ defaulted** — the photo consents, the group's trainees, the name-only room loc
 body's saves and, below it, every lock and withheld flag the feed hands its editors — so
 a shell that forgets one fails to compile rather than drawing a page with something
 silently missing. The four statements about who brought you here default, and the
-staffing pair is optional because its absence is itself the admin shell's answer.
+staffing pair is optional because its absence is itself the admin shell's answer. The
+members whose paused seat's restart payment failed are optional for the opposite reason
+to the rule's: only the admin shell has that answer, and a gedu's or trainee's shell
+leaving it out is what keeps payment off their roster.
 
 **A group's trainees are chips in the same run as its gedus**, after them, each tagged
 Trainee — the list the admin groups panel shows, in the order the trainees were added,

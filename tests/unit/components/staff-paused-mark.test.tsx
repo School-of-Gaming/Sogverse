@@ -102,11 +102,12 @@ function rosterMember(
   };
 }
 
-function renderRow(participant: ParticipantSessionRow) {
+function renderRow(participant: ParticipantSessionRow, pauseOverdue?: boolean) {
   return frame(
     <ul>
       <ParticipantRosterRow
         participant={participant}
+        pauseOverdue={pauseOverdue}
         platform={null}
         newcomerJoinedAt={null}
         flairNow={new Date("2026-12-14T12:00:00.000Z")}
@@ -134,6 +135,14 @@ describe("the roster row", () => {
   it("marks nobody who is not paused, nor one whose pause is only scheduled", () => {
     renderRow(rosterMember());
     expect(screen.queryByText(/Paused/)).toBeNull();
+  });
+
+  it("says the restart payment failed where the admin's page hands that in", () => {
+    renderRow(
+      rosterMember({ paused: true, first_session_back_at: BACK_AT }),
+      true,
+    );
+    expect(screen.getByText("Paused · restart payment failed")).toBeTruthy();
   });
 });
 

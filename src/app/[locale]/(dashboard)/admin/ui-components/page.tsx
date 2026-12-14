@@ -4909,9 +4909,12 @@ const NOT_PAUSED = {
 
 function BoardCardRow() {
   // The paused column's first session back: ten days out from whenever the
-  // page is opened, so it always reads as a date still ahead.
+  // page is opened, so it always reads as a date still ahead. Taken from the
+  // request-stable clock's first tick, so the server and the first client
+  // render format the same date.
+  const now = useNow();
   const [backAt] = useState(() =>
-    new Date(Date.now() + 10 * 24 * 60 * 60 * 1000).toISOString(),
+    new Date(now.getTime() + 10 * 24 * 60 * 60 * 1000).toISOString(),
   );
   return (
     <div className="flex flex-wrap items-start gap-6">
