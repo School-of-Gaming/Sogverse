@@ -51,10 +51,10 @@ export interface GamerUpdate {
  *
  * All of it is written together because it is edited together — the dialog
  * saves the whole set on one button, so there is no partial shape to express.
- * The first name arrives already trimmed. The surname is not here: a
- * gamer is shown by first name alone, so nobody edits it. `gender` is genuinely nullable: "not
- * specified" is an answer, and clearing it is a write of `null` rather than an
- * omission.
+ * The first name arrives already trimmed. The surname is not here: a gamer is
+ * shown by first name alone, so nobody edits it. `gender` is genuinely
+ * nullable: "not specified" is an answer, and clearing it is a write of `null`
+ * rather than an omission.
  */
 export interface GamerProfileEdit {
   firstName: string;

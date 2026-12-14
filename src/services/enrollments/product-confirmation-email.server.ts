@@ -500,7 +500,7 @@ async function send(input: ProductConfirmationEmailInput): Promise<void> {
 /** One profile row, as much of a name as it holds. */
 interface NamedRow {
   first_name: string;
-  last_name: string | null;
+  last_name: string;
 }
 
 /**
@@ -515,10 +515,7 @@ function attendeeNameFor(
   { customer, participant }: { customer: NamedRow; participant: NamedRow },
 ): string {
   if (recipient.kind === "gamer") return participant.first_name;
-  return (
-    [customer.first_name, customer.last_name].filter(Boolean).join(" ").trim() ||
-    customer.first_name
-  );
+  return [customer.first_name, customer.last_name].filter(Boolean).join(" ");
 }
 
 /**
