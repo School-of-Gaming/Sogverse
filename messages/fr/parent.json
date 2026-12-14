@@ -116,12 +116,13 @@
         "bodySelf": "Votre inscription à {product} ne peut plus être annulée."
       },
       "unavailable": {
-        "title": "Place introuvable",
-        "body": "Ce lien ne correspond à aucune place sur le compte connecté. Toutes les places de votre famille sont dans Mon SOG."
+        "title": "Ce lien n’est pas pour ce compte",
+        "body": "Il ne correspond à aucune place sur le compte actuellement connecté. Retrouvez toutes les places de votre famille dans Mon SOG."
       },
       "switchToParent": {
         "title": "Passer au compte de {parent} pour continuer",
-        "body": "Les inscriptions s’annulent depuis le compte de {parent}.",
+        "bodyPin": "Cet appareil est connecté au compte de votre enfant. Passez au compte de {parent} avec votre code PIN et vous reviendrez directement ici.",
+        "bodySignOut": "Cet appareil est connecté au compte de votre enfant. Déconnectez-vous puis connectez-vous en tant que {parent}, et vous reviendrez directement ici.",
         "action": "Passer au compte de {parent}"
       },
       "toMySog": "Aller sur Mon SOG"

@@ -1533,6 +1533,16 @@ describe("toFamilyEnrollments — the cancel case a seat carries", () => {
     });
   });
 
+  it("names none on a run over by its dates, though its seat is still held", () => {
+    const summary = mapOne({
+      sessionRows: [
+        sessionRow({ seatPayment: "once", product: { endDate: "2026-02-06" } }),
+      ],
+    });
+    expect(summary.seatEndedOn).toBeNull();
+    expect(summary.cancelCase).toBeNull();
+  });
+
   it("names none on a gamer's read, an ended seat, or a place in line", () => {
     expect(
       mapOne({ sessionRows: [sessionRow({ seatPayment: null })] }).cancelCase,

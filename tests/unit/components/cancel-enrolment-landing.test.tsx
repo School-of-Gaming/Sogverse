@@ -201,6 +201,7 @@ describe("a child's session", () => {
     renderPage({ kind: "switchToParent", parent: PARENT, viewerFirstName: "Aino", gate: "pin" });
 
     expect(heading()).toBe(fill(PAGE.switchToParent.title, names));
+    expect(screen.getByText(fill(PAGE.switchToParent.bodyPin, names))).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: fill(PAGE.switchToParent.action, names) }));
     expect(screen.getByText(enFamily.switchGate.pinTitle)).toBeTruthy();
 
@@ -220,6 +221,7 @@ describe("a child's session", () => {
       gate: "signOut",
     });
 
+    expect(screen.getByText(fill(PAGE.switchToParent.bodySignOut, names))).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: fill(PAGE.switchToParent.action, names) }));
 
     const next = document.querySelector<HTMLInputElement>(

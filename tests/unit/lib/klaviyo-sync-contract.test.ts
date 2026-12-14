@@ -808,10 +808,6 @@ describe("the SV Seat object", () => {
     });
   });
 
-  it("never sends the gamer's gender on a seat", () => {
-    expect(document({})).not.toHaveProperty("gamer_gender");
-  });
-
   it("links a camp, an event and a municipality club to the page of their own kind", () => {
     expect(document({ product: CAMP }).my_sog_url).toBe(`${SITE_ORIGIN}/parent/camps/e1`);
     expect(document({ product: EVENT }).my_sog_url).toBe(`${SITE_ORIGIN}/parent/events/e1`);

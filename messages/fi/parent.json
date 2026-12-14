@@ -116,12 +116,13 @@
         "bodySelf": "Paikkaasi ei voi enää perua ({product})."
       },
       "unavailable": {
-        "title": "Paikkaa ei löytynyt",
-        "body": "Linkki ei vastaa yhtään paikkaa tilillä, jolle olet kirjautunut. Kaikki perheenne paikat löytyvät Oma SOG -sivulta."
+        "title": "Linkki ei kuulu tälle tilille",
+        "body": "Se ei vastaa yhtään paikkaa tilillä, jolle olet kirjautunut. Kaikki perheenne paikat löydät Oma SOG -sivulta."
       },
       "switchToParent": {
         "title": "Jatka käyttäjänä {parent}",
-        "body": "Paikan voi perua käyttäjän {parent} tililtä.",
+        "bodyPin": "Tällä laitteella on kirjauduttu lapsesi tilille. Vaihda käyttäjään {parent} PIN-koodillasi, niin palaat suoraan tälle sivulle.",
+        "bodySignOut": "Tällä laitteella on kirjauduttu lapsesi tilille. Kirjaudu ulos ja sitten sisään käyttäjänä {parent}, niin palaat suoraan tälle sivulle.",
         "action": "Vaihda käyttäjään {parent}"
       },
       "toMySog": "Siirry Oma SOG -sivulle"

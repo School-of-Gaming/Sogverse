@@ -116,12 +116,13 @@
         "bodySelf": "Din plats i {product} går inte längre att avanmäla."
       },
       "unavailable": {
-        "title": "Vi hittade inte platsen",
-        "body": "Länken hör inte till någon plats på kontot du är inloggad på. Alla din familjs platser finns i Min SOG."
+        "title": "Länken hör inte till det här kontot",
+        "body": "Den matchar ingen plats på kontot du är inloggad på. Alla din familjs platser hittar du i Min SOG."
       },
       "switchToParent": {
         "title": "Byt till {parent} för att fortsätta",
-        "body": "Platser avanmäls från {parent}s konto.",
+        "bodyPin": "Den här enheten är inloggad på ditt barns konto. Byt till {parent} med din PIN-kod så kommer du direkt tillbaka hit.",
+        "bodySignOut": "Den här enheten är inloggad på ditt barns konto. Logga ut och logga in som {parent} så kommer du direkt tillbaka hit.",
         "action": "Byt till {parent}"
       },
       "toMySog": "Gå till Min SOG"

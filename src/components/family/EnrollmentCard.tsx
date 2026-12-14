@@ -603,11 +603,13 @@ export function EnrollmentCard(props: EnrollmentCardProps) {
   /**
    * What this card's `⋯` offers, or `null` for no menu at all.
    *
-   * The summary names a case only on the adult's own read of a held seat —
-   * the read is keyed to the seat's customer, so whoever sees the menu is the
-   * one adult the cancel will accept. The card then withholds it from a run
-   * that has finished by its dates and from a place in line, which has its own
-   * leave, and draws nothing where the surface passed no cancel at all.
+   * The summary names a case only on the adult's own read of a held seat in a
+   * run still going — the read is keyed to the seat's customer, so whoever sees
+   * the menu is the one adult the cancel will accept. The card still asks its
+   * own `seated` too, the test every seat-only part of it shares, because not
+   * every summary it is handed comes from the roll-up: the preview fixtures
+   * build theirs by hand, and a finished card there must not grow a menu
+   * either. Nothing is drawn where the surface passed no cancel at all.
    */
   const onCancelEnrolment = billing?.onCancelEnrolment;
   const cancelCase: EnrollmentCancelCase | null =

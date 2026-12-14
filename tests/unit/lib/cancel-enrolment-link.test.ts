@@ -187,6 +187,28 @@ describe("cancelLinkStateForParent", () => {
     ).toEqual({ kind: "over", productName: "Minecraft Club", gamerFirstName: "Aino" });
   });
 
+  // A finished camp is over whether or not its seat was ever ended: cancelling
+  // a seat still held after the run would record a family who completed the
+  // camp as one who left.
+  it("has nothing to cancel on a finished run, by the seat's end or by the run's dates", () => {
+    const camp = {
+      seatPayment: "once" as const,
+      product: { type: "camp" as const, startDate: "2026-02-02", endDate: "2026-02-06" },
+      plan: [
+        session("2026-02-05", "2026-02-05T08:00:00.000Z"),
+        session("2026-02-06", "2026-02-06T08:00:00.000Z"),
+      ],
+    };
+    const over = { kind: "over", productName: "Minecraft Club", gamerFirstName: "Aino" };
+
+    expect(
+      forParent([
+        row({ ...camp, endedAt: new Date("2026-02-06T22:00:00.000Z"), liveSeatId: null }),
+      ]),
+    ).toEqual(over);
+    expect(forParent([row({ ...camp, endedAt: null })])).toEqual(over);
+  });
+
   it("has nothing to cancel on a free session that has started", () => {
     const state = forParent([
       row({

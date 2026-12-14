@@ -221,8 +221,9 @@ export interface FamilyEnrollmentSummary {
   cancellation: SessionCancellation | null;
   /**
    * What the card's cancel menu offers for this seat, or `null` where there is
-   * nothing to cancel from here: a place in line, an ended seat, and every card
-   * on a gamer's own read, which is not the seat's adult.
+   * nothing to cancel from here: a place in line, an ended seat, a run over by
+   * its dates, and every card on a gamer's own read, which is not the seat's
+   * adult.
    *
    * One derived answer rather than the payment facts behind it, so nothing
    * about money rides on a child's summary beyond which form to show.
@@ -299,25 +300,68 @@ export function trialCancelCase(
 
 /**
  * What cancelling one enrollment row offers its adult, or `null` where there
- * is nothing to cancel: an ended seat, a gamer's read (which carries no
- * payment, because it is not the seat's adult), and a trial whose session has
- * started. A dated seat is free, so its case turns on its session rather than
- * on money.
+ * is nothing to cancel: an ended seat, a run over by its dates while its seat
+ * is still held, a gamer's read (which carries no payment, because it is not
+ * the seat's adult), and a trial whose session has started. A dated seat is
+ * free, so its case turns on its session rather than on money.
  *
  * Exported because two surfaces ask it of the same row and must agree: the
  * card's cancel menu, and the page the emailed cancel link opens.
  */
 export function cancelCaseForRow(
-  row: Pick<
-    MyEnrollmentRow,
-    "endedAt" | "seatPayment" | "sessionDate" | "plan" | "subscriptionEndsAt"
-  >,
+  row: MyEnrollmentRow,
+  now: Date,
+): EnrollmentCancelCase | null {
+  const { covered, lockedJoin } = seatPlan(row);
+  const { next } = nextSessionFor(covered, now, lockedJoin);
+  return seatCancelCase(row, next === null ? null : next.startsAt, now);
+}
+
+/**
+ * {@link cancelCaseForRow} with the row's next session already found, so the
+ * roll-up, which finds it for the card anyway, does not scan the plan twice.
+ *
+ * A run over by its dates is over by the same test the card's finished state
+ * uses, asked of the same next session, so the menu and the page withhold the
+ * cancel exactly where the card reads as finished. Its seat may still be held,
+ * and cancelling it would record a family who completed the run as one who
+ * left.
+ */
+function seatCancelCase(
+  row: MyEnrollmentRow,
+  nextSessionStart: Date | null,
   now: Date,
 ): EnrollmentCancelCase | null {
   if (row.endedAt !== null || row.seatPayment === null) return null;
+  const { endDate, timezone } = row.product;
+  if (runEndedOn({ endDate, timezone, nextSessionStart }, now) !== null) {
+    return null;
+  }
   return row.sessionDate !== null
     ? trialCancelCase(row.sessionDate, row.plan, now)
     : enrollmentCancelCase(row.seatPayment, row.subscriptionEndsAt);
+}
+
+/**
+ * The sessions a seat's card works from: its plan up to the end of the paid
+ * window, and whether its Join stays locked, which decides which of them the
+ * card can still name (`sessionsAhead`).
+ */
+function seatPlan(row: MyEnrollmentRow): {
+  covered: readonly PlannedSession[];
+  lockedJoin: boolean;
+} {
+  const subEnd = row.subscriptionEndsAt;
+  return {
+    covered:
+      subEnd === null
+        ? row.plan
+        : row.plan.filter(
+            (session) => session.startsAt.getTime() <= subEnd.getTime(),
+          ),
+    lockedJoin:
+      row.groupId === null && modeHasVoiceRoom(row.product.deliveryMode),
+  };
 }
 
 /** A dated seat's session: the plan's row for the seat's date. */
@@ -967,13 +1011,7 @@ function sessionSummary(
   const ended = row.endedAt !== null;
 
   const closeMarginMs = VOICE_CONFIG.SESSION_WINDOW_AFTER_MINUTES * 60_000;
-  const covered =
-    subEnd === null
-      ? row.plan
-      : row.plan.filter(
-          (session) => session.startsAt.getTime() <= subEnd.getTime(),
-        );
-  const lockedJoin = awaiting && hasVoiceRoom;
+  const { covered, lockedJoin } = seatPlan(row);
   const { next, cancelledAhead } = nextSessionFor(covered, now, lockedJoin);
   // What the paid window still covers, for the winding-down line: the family
   // does not attend a cancelled session, so it cannot be their last one.
@@ -1056,7 +1094,7 @@ function sessionSummary(
     // session still to come is one this surface is entitled to state. See
     // `cancellationFor`.
     cancellation: cancellationFor(subEnd, running),
-    cancelCase: cancelCaseForRow(row, now),
+    cancelCase: seatCancelCase(row, next === null ? null : next.startsAt, now),
     scheduleLines:
       row.sessionDate === null
         ? scheduleLinesFor(

@@ -116,12 +116,13 @@
         "bodySelf": "Your place in {product} can’t be cancelled any more."
       },
       "unavailable": {
-        "title": "We couldn’t find this place",
-        "body": "This link doesn’t match a place on the account you’re signed in to. All your family’s places are in My SOG."
+        "title": "This link isn’t for this account",
+        "body": "It doesn’t match any place on the account you’re signed in to. You’ll find all your family’s places in My SOG."
       },
       "switchToParent": {
         "title": "Switch to {parent} to continue",
-        "body": "Places are cancelled from {parent}’s account.",
+        "bodyPin": "This device is signed in to your child’s account. Switch to {parent} with your PIN and you’ll come straight back here.",
+        "bodySignOut": "This device is signed in to your child’s account. Sign out, sign in as {parent} and you’ll come straight back here.",
         "action": "Switch to {parent}"
       },
       "toMySog": "Go to My SOG"

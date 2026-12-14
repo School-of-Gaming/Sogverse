@@ -116,12 +116,13 @@
         "bodySelf": "quSlIj DalonlaH’be’ ({product})."
       },
       "unavailable": {
-        "title": "quS tu’lu’be’",
-        "body": "Hevvam quS ghajbe’ accountlIj. jIH SOGDaq tuqlIj quS Hoch tu’lu’."
+        "title": "Hevvam accountvamvaD ghaHbe’",
+        "body": "quS ghajbe’ accountlIj. jIH SOGDaq tuqlIj quS Hoch DaSam."
       },
       "switchToParent": {
         "title": "{parent} yIchoH, vaj yItaH",
-        "body": "{parent} account vo’ quS lonlu’.",
+        "bodyPin": "puq account lo’taH janvam. PINlIj yIlo’, {parent} yIchoH, vaj naDev bIchegh SIbI’.",
+        "bodySignOut": "puq account lo’taH janvam. yImej, {parent} yIjaH, vaj naDev bIchegh SIbI’.",
         "action": "{parent} yIchoH"
       },
       "toMySog": "jIH SOGDaq yIghoS"

@@ -178,7 +178,10 @@ function SwitchToParent({
     <Outcome
       icon={<UserRound className="h-12 w-12 text-muted-foreground" aria-hidden />}
       title={t("switchToParent.title", values)}
-      body={t("switchToParent.body", values)}
+      body={t(
+        gate === "pin" ? "switchToParent.bodyPin" : "switchToParent.bodySignOut",
+        values,
+      )}
     >
       <Button className="w-full" onClick={() => setGateOpen(true)}>
         {t("switchToParent.action", values)}
