@@ -305,7 +305,9 @@ property cannot do for a family holding several seats.
   seat booked since, and only a deleted seat, which never returns, loses its record.
 - **Below Klaviyo's Advanced plan an account allows one object type of fifteen
   properties**, and `SV Seat` uses all fifteen: a new property means retiring one by
-  agreement with marketing.
+  agreement with marketing. Klaviyo refuses to remove a property from the object
+  (refused on staging, 2026-12-14), so retiring one means deleting the object and
+  creating it again in each account (Operator setup, below).
 - **A property's id is permanent.** Klaviyo identifies an object property by its id, a
   positive integer the contract chooses, and the mapping names each property by that id,
   so an id given to another property renames it in place in the account. Removing a
@@ -452,12 +454,19 @@ other. The code reads only the unsuffixed names.
   `KLAVIYO_SEAT_OBJECT_TYPE_ID`, which names a record to delete; without either every
   profile row fails. Every property and its mapping entry go under the contract's id for
   it. An object already active is checked instead, its properties matched by id and its
-  mapping's data source against the contract, and a mismatch fails the run, naming each
-  differing property by name and id. To bring an active object to a changed contract,
-  edit it in Klaviyo (Data → Custom objects) so it has a draft, and run the script again:
-  it sets the draft's properties and mapping to the contract's, printing each difference
-  it settles by name and id, and activates it. A record is rewritten in the new shape only by its parent's
-  next profile sync, so then file every parent who holds or held a seat.
+  mapping's data source against the contract, and each differing property is named by
+  name and id. A contract that only adds properties is settled through a draft: the
+  script opens one, sets its properties and mapping to the contract's and activates it,
+  and the object reports publishing for a while before it is active. A property the
+  object has and the contract lacks cannot be: Klaviyo refuses to remove a property from
+  the object, even in a draft (refused on staging, 2026-12-14), so the run fails and the
+  object has to be deleted and created again. Deleting it is the operator's act, in
+  Klaviyo (Data → Custom objects) or with `DELETE /api/object-types/{id}`; the next run
+  creates it fresh. It costs a new object type id, to set in `.env.local` and on Vercel;
+  Klaviyo rebuilds the records from the data already ingested; and every flow, segment
+  and template built on the object stops working until rebuilt on the new one. A record
+  is rewritten in the new shape only by its parent's next profile sync, so after either
+  change file every parent who holds or held a seat.
 - **The secret.** `KLAVIYO_SYNC_SECRET`, one random value per environment, sensitive,
   then a redeploy. An unset secret refuses every call to the sync route.
 - **A deployment pointed at an account it has never written to starts with that account
