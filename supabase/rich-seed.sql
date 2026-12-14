@@ -130,7 +130,9 @@
 -- parent@example.com's Milo, whom the admin has offered a place over the cap,
 -- so both the sessions board and the family's My SOG show a live offer. Six
 -- days before the build its first session ran, written up, with Hugo there
--- and Sanni absent, which is why Sanni could book again (section 17).
+-- and Sanni absent, which is why Sanni could book again (section 17). Two more
+-- free sessions sit beside it in the shop with nothing booked: Roblox, in
+-- Finnish, and Fortnite, in English (section 17a).
 --
 -- TWO GROUPS HAVE NO NAME. The Minecraft Build Club's only group shows no group
 -- name at all, and the Creator Studio Club's first group, beside a named Ryhmä
@@ -5749,6 +5751,88 @@ BEGIN
   LOOP RAISE NOTICE '  % : %', r.k, r.n; END LOOP;
 END;
 $$;
+
+-- =============================================================================
+-- 17a. Two more trials
+-- =============================================================================
+-- A Roblox Free Session, in Finnish, and a Fortnite Free Session, in English,
+-- so the shop's free sessions are more than one card and differ in game,
+-- language, age, weekday and time. Nothing is booked on either: their seat
+-- bars show the whole cap free. Both start on the build's own day, on weekdays
+-- two and four days after it, so every session they hold is still ahead.
+-- After section 17, whose lookups find "the" trial by its type.
+
+BEGIN;
+SELECT set_config('request.jwt.claims',
+  json_build_object('sub', (SELECT id::text FROM public.profiles
+                             WHERE email = 'admin@example.com'),
+                    'role', 'authenticated')::text, true);
+SET LOCAL ROLE authenticated;
+
+DO $$
+DECLARE
+  v_tz    text := 'Europe/Helsinki';
+  v_today date := (now() AT TIME ZONE 'Europe/Helsinki')::date;
+  r       record;
+  v_trial uuid;
+BEGIN
+  FOR r IN SELECT * FROM (VALUES
+    ('roblox_studio'::text, 'fi'::text, 8, 12, 6, true, 2, '16:00'::text,
+     'joonas.heinonen@example.com'::text, 'Ryhmä A'::text,
+     jsonb_build_array(
+       jsonb_build_object('locale','en','name','Roblox Free Session',
+         'short_description','Try one online Roblox Studio session with a small group, free.',
+         'long_description','One hour in Roblox Studio with a Game Educator and a few other gamers, building a first game together. Book the date that suits you: it is one session, with nothing to cancel afterwards.'),
+       jsonb_build_object('locale','fi','name','Roblox-kokeilukerta',
+         'short_description','Kokeile yhtä Roblox Studio -verkkokertaa pienessä ryhmässä maksutta.',
+         'long_description','Tunti Roblox Studiossa pelikasvattajan ja muutaman muun gamerin kanssa, ja rakennetaan yhdessä ensimmäinen peli. Varaa sopiva päivä: kyse on yhdestä kerrasta, eikä mitään tarvitse perua jälkikäteen.'))),
+    ('fortnite', 'en', 10, 15, 5, false, 4, '18:00',
+     'ben.carter@example.com', 'Group A',
+     jsonb_build_array(
+       jsonb_build_object('locale','en','name','Fortnite Free Session',
+         'short_description','Try one online Fortnite Creative session with a small group, free.',
+         'long_description','One hour of Fortnite Creative with a Game Educator and a few other gamers, in English. Book the date that suits you: it is one session, with nothing to cancel afterwards.'),
+       jsonb_build_object('locale','fi','name','Fortnite-kokeilukerta',
+         'short_description','Kokeile yhtä englanninkielistä Fortnite Creative -verkkokertaa maksutta.',
+         'long_description','Tunti Fortnite Creativea pelikasvattajan ja muutaman muun gamerin kanssa, englanniksi. Varaa sopiva päivä: kyse on yhdestä kerrasta, eikä mitään tarvitse perua jälkikäteen.')))
+  ) AS t(topic, lang, min_age, max_age, seats, waitlist, days_ahead, start_time,
+         gedu, group_name, copy)
+  LOOP
+    v_trial := public.create_product(
+      'trial', 'free', r.copy,
+      r.topic::public.product_topic, r.lang::public.spoken_language, 'online', v_tz,
+      now() - interval '7 days', true, false,
+      p_min_age => r.min_age, p_max_age => r.max_age, p_is_visible => true,
+      p_waitlist_enabled => r.waitlist,
+      p_start_date => v_today,
+      p_seat_count => r.seats,
+      p_schedule_slots => jsonb_build_array(
+        jsonb_build_object('weekday', EXTRACT(ISODOW FROM v_today + r.days_ahead)::integer - 1,
+                           'start_time', r.start_time, 'duration_minutes', 60)),
+      p_prices => jsonb_build_array(jsonb_build_object('currency','eur','price_cents',0)),
+      p_primary_gedu_fee_cents => 6000
+    );
+
+    -- Born with its one group, named and staffed as section 17's is.
+    PERFORM public.apply_group_changes(
+      v_trial,
+      p_renamed_groups => (
+        SELECT jsonb_agg(jsonb_build_object('groupId', g.id, 'name', r.group_name))
+          FROM public.product_groups g
+         WHERE g.product_id = v_trial),
+      p_gedu_assignments_added => (
+        SELECT jsonb_agg(jsonb_build_object(
+                 'groupId', g.id,
+                 'geduId', (SELECT id FROM public.profiles WHERE email = r.gedu),
+                 'role', 'primary'))
+          FROM public.product_groups g
+         WHERE g.product_id = v_trial)
+    );
+  END LOOP;
+END;
+$$;
+
+COMMIT;
 
 -- =============================================================================
 -- 18. Two groups with no name
