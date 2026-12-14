@@ -50,6 +50,13 @@ family whose next date is off has to see it without opening anything. The reason
 cancelled travel only in the staff document's admin fields, so a gedu's line and a family's
 read the same.
 
+**Rule: on the family feed, a session still ahead that the reader's seat is paused for
+stays a session, marked paused, and is never the next one.** It keeps its card and
+whatever is written on it, with a quiet "Paused" tag where "Next"/"Upcoming" would be; the
+partition steps over it for the next session, so the first session back takes the tag and
+the skipped ones sit between it and the past. Only the family feed carries the flag, and a
+session behind the present reads as any past one.
+
 **Rule: a cancelled date still ahead is drawn as the kit's warning panel; one already
 behind stays a muted line.** A family who misses an upcoming cancellation turns up for a
 session that is not running, so the entry becomes the same warning panel, with the same

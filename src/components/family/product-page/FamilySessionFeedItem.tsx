@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Minus, Radio } from "lucide-react";
+import { Check, Minus, Pause, Radio } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
@@ -162,7 +162,20 @@ export function FamilySessionFeedItem({
           </p>
         </div>
 
-        {entry.kind === "future" && (
+        {/* A session the child is paused for keeps its place in the list
+            with a quiet tag in the status slot, and no Live or Next: it is
+            not one they come to. Whatever is written on it still shows. */}
+        {entry.kind === "future" && entry.paused && (
+          <Badge
+            variant="outline"
+            className="shrink-0 gap-1 text-[10px] uppercase tracking-wide text-muted-foreground"
+          >
+            <Pause className="h-3 w-3" aria-hidden />
+            {b("paused")}
+          </Badge>
+        )}
+
+        {entry.kind === "future" && !entry.paused && (
           // FUTURE FEED ROW — not permanently read-only.
           //
           // A parent-facing **planned absence** ("she has a dentist

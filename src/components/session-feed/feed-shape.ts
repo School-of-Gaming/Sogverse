@@ -27,6 +27,12 @@ interface FeedShapedEntry {
   id: string;
   kind: string;
   upcoming?: boolean;
+  /**
+   * Read only on a future entry: the reader's seat is paused for the whole
+   * session, so it is listed but never the next session. Only the family feed
+   * carries it.
+   */
+  paused?: boolean;
 }
 
 /** A generic feed entry narrowed to the future side of the present. */
@@ -45,14 +51,15 @@ export interface FeedPartition<T extends FeedShapedEntry> {
   /**
    * The soonest session still ahead of us that is going to run — the prominent
    * entry at the head of the feed. `null` once a product's schedule has run
-   * out. **Never a cancelled session or a holiday break**: the headline
-   * answers "when is the next one", and a date that is off is not an answer to
-   * that.
+   * out. **Never a cancelled session, a holiday break or a session the
+   * reader is paused for**: the headline answers "when is the next one", and a
+   * date that is off, or one they cannot join, is not an answer to that.
    */
   nextSession: FutureOf<T> | null;
   /**
-   * Dates still ahead of us on which nothing runs — cancelled sessions and
-   * holiday breaks — that come **sooner** than the next session, descending;
+   * Dates still ahead of us that the reader does not go to — cancelled
+   * sessions, holiday breaks and sessions they are paused for — that come
+   * **sooner** than the next session, descending;
    * or every upcoming one when nothing ahead is going to run. Always on
    * screen, between the next session and the past: a family whose next date is
    * off has to see that without opening anything, and one whose next session
@@ -115,7 +122,7 @@ export function partitionFeedEntries<T extends FeedShapedEntry>(
   let nextSession: FutureOf<T> | null = null;
   for (let index = ahead - 1; index >= 0; index -= 1) {
     const entry = entries[index];
-    if (isFutureEntry(entry)) {
+    if (isFutureEntry(entry) && entry.paused !== true) {
       nextIndex = index;
       nextSession = entry;
       break;

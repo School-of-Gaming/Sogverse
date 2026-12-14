@@ -221,6 +221,8 @@ describe("a parent's card for their child's seat, mid-session", () => {
       seatOfferDeadline: null,
       awaiting: false,
       paymentProblem: false,
+      paused: false,
+      firstSessionBackAt: null,
       cancellation: null,
       cancelCase: null,
       scheduleLines: [],

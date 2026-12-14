@@ -141,6 +141,7 @@
     },
     "alert": {
       "tooltip": "Betalningsproblem – uppdatera ditt kort för att behålla klubben aktiv",
+      "pausedTooltip": "Betalningen gick inte igenom. Betala här för att starta klubben igen",
       "gamerTooltip": "Något är fel – be en förälder att kolla det här"
     }
   },

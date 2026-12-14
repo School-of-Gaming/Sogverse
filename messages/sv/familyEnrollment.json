@@ -3,6 +3,7 @@
   "wontRenew": "Förnyas inte — sista passet {date}",
   "wontRenewLastSession": "Förnyas inte — det här är sista passet, {date}",
   "wontRenewAccessEnds": "Förnyas inte — deltagandet upphör {date}",
+  "firstSessionBack": "Tillbaka {date} kl. {time}",
   "noGamers": "Inga gamers här ännu. Lägg till din första gamer och välj sedan en klubb eller ett läger tillsammans.",
   "emptyStateCta": "Bläddra bland klubbar och läger"
 }

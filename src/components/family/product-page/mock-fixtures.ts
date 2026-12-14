@@ -17,7 +17,7 @@ import type {
 } from "./types";
 import type { MaybeInertHrefObject } from "@/lib/constants/routes";
 import type { GroupNaming } from "@/lib/group-label";
-import type { PlannedSession } from "@/lib/planned-sessions";
+import type { SeatPlannedSession } from "@/lib/planned-sessions";
 import type { ProductVoiceRoom } from "@/lib/products/voice-room";
 import type { DeliveryMode } from "@/types";
 import { ROUTES } from "@/lib/constants/routes";
@@ -109,7 +109,7 @@ export interface FamilyProductPageFixture {
   voiceHref: MaybeInertHrefObject;
   entries: FamilySessionEntry[];
   /** The plan the Join reads: the feed's own sessions, soonest first. */
-  plannedSessions: PlannedSession[];
+  plannedSessions: SeatPlannedSession[];
   sourceTimeZone: string;
 }
 
@@ -1045,6 +1045,9 @@ export function buildFamilyProductPageFixture(
         startsAt,
         endsAt: new Date(startsAt.getTime() + durationMs),
         cancelled: false,
+        // Paused children are shown on a local stack built on the rich seed,
+        // which carries them; the scenes need none.
+        paused: false,
       }))
       .reverse(),
     sourceTimeZone: TIMEZONE,
@@ -1104,6 +1107,7 @@ function toEntry(
       report: spec.report ?? null,
       images: spec.photos ?? [],
       lastEditedBy,
+      paused: false,
     };
   }
   return {

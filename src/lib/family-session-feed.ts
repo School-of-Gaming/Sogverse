@@ -4,7 +4,7 @@ import {
   OPEN_ENDED_OCCURRENCE_CAP,
   cutStartsAt,
   trimOpenEndedFuture,
-  type PlannedSession,
+  type SeatPlannedSession,
 } from "@/lib/planned-sessions";
 import { holidayEntryId, sessionEntryId } from "@/lib/session-occurrence";
 import type {
@@ -72,9 +72,10 @@ export interface FamilySessionFeedArgs {
    * The product's planned sessions as the family document carries them,
    * soonest first: to the end date on a dated product, past the shared horizon
    * on an open-ended one, and in either case on to the paid-through date of a
-   * cancelled membership.
+   * cancelled membership — each flagged `paused` where the page's seat is
+   * paused for the whole of it.
    */
-  plannedSessions: readonly PlannedSession[];
+  plannedSessions: readonly SeatPlannedSession[];
   /** The product has no end date. */
   openEnded: boolean;
   /** Every stored row for the group, in any order. */
@@ -154,12 +155,16 @@ export function buildFamilySessionFeed(
       : plannedSessions;
   // First writer wins, so two slots on one weekday are the date's earlier
   // session: the plan is soonest first, and an entry is one per date.
-  const planned = new Map<string, { startsAt: Date; endsAt: Date }>();
+  const planned = new Map<
+    string,
+    { startsAt: Date; endsAt: Date; paused: boolean }
+  >();
   for (const session of shown) {
     if (planned.has(session.date)) continue;
     planned.set(session.date, {
       startsAt: session.startsAt,
       endsAt: session.endsAt,
+      paused: session.paused,
     });
   }
 
@@ -221,6 +226,9 @@ export function buildFamilySessionFeed(
         id: sessionEntryId(groupId, date),
         startsAt: when.startsAt,
         endsAt: when.endsAt,
+        // The plan says whether the seat is paused for the session; a stored
+        // row the plan no longer holds is not one the seat is in now.
+        paused: planned.get(date)?.paused ?? false,
         row,
         now,
       }),
@@ -329,10 +337,12 @@ function toFamilyEntry(args: {
   id: string;
   startsAt: Date;
   endsAt: Date;
+  /** The seat is paused for the whole session; read only while it is ahead. */
+  paused: boolean;
   row: FamilyFeedSession | undefined;
   now: Date;
 }): FamilySessionEntry {
-  const { id, startsAt, endsAt, row, now } = args;
+  const { id, startsAt, endsAt, paused, row, now } = args;
 
   const lastEditedBy = toLastEditedBy(row);
 
@@ -349,6 +359,7 @@ function toFamilyEntry(args: {
       // rather than a placeholder.
       images: row?.images ?? [],
       lastEditedBy,
+      paused,
     };
   }
 

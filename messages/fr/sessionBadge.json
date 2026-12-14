@@ -2,6 +2,7 @@
   "live": "En direct",
   "nextSession": "Prochaine séance",
   "upcoming": "Séance à venir",
+  "paused": "En pause",
   "cancelled": "Annulée",
   "noSession": "Pas de séance"
 }

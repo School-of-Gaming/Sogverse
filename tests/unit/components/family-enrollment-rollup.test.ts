@@ -90,6 +90,8 @@ function enrollment(
     seatOfferDeadline: null,
     awaiting: false,
     paymentProblem: false,
+    paused: false,
+    firstSessionBackAt: null,
     cancellation: null,
     cancelCase: null,
     scheduleLines: [],
@@ -263,9 +265,16 @@ function sessionRow(
   overrides: Partial<Omit<MyEnrollmentRow, "product" | "plan">> & {
     product?: Partial<MyEnrollmentRow["product"]>;
     cancelledDates?: readonly string[];
+    /** The dates a pause of the seat covers, flagged as the read flags them. */
+    pausedDates?: readonly string[];
   } = {},
 ): MyEnrollmentRow {
-  const { product: productOverrides, cancelledDates = [], ...rest } = overrides;
+  const {
+    product: productOverrides,
+    cancelledDates = [],
+    pausedDates = [],
+    ...rest
+  } = overrides;
   const product: MyEnrollmentRow["product"] = {
     id: "product-1",
     type: "consumer_club",
@@ -290,7 +299,7 @@ function sessionRow(
   }).map((session) => ({
     ...session,
     cancelled: cancelled.has(session.date),
-    paused: false,
+    paused: pausedDates.includes(session.date),
   }));
   return {
     enrollmentId: "enrollment-1",
@@ -656,6 +665,92 @@ describe("toFamilyEnrollments — an unplaced seat's next session", () => {
     expect(summary.cancelledAhead.map((d) => d.toISOString())).toEqual([
       SECOND_FRIDAY,
     ]);
+  });
+});
+
+describe("toFamilyEnrollments — a paused seat", () => {
+  // Paused from before NOW through the next two Fridays; back on the 27th.
+  const PAUSED = ["2026-02-13", "2026-02-20"];
+
+  it("is paused, names the first session back, and points at it next", () => {
+    const summary = mapOne({
+      sessionRows: [
+        sessionRow({
+          pausedDates: PAUSED,
+          paused: true,
+          firstSessionBackAt: new Date(THIRD_FRIDAY),
+        }),
+      ],
+    });
+    expect(summary.paused).toBe(true);
+    expect(summary.firstSessionBackAt?.toISOString()).toBe(THIRD_FRIDAY);
+    // A paused session is never the next one, nor a cancelled one ahead.
+    expect(summary.nextSessionStart?.toISOString()).toBe(THIRD_FRIDAY);
+    expect(summary.cancelledAhead).toEqual([]);
+    expect(summary.paymentProblem).toBe(false);
+  });
+
+  it("overdue: stays paused with no date, nothing next, and the payment problem", () => {
+    const summary = mapOne({
+      sessionRows: [
+        sessionRow({
+          // Once the planned resume passes unpaid, every session is paused.
+          pausedDates: ["2026-02-13", "2026-02-20", "2026-02-27", "2026-03-06"],
+          product: { endDate: "2026-03-06" },
+          paused: true,
+          firstSessionBackAt: null,
+          paymentProblem: true,
+        }),
+      ],
+    });
+    expect(summary.paused).toBe(true);
+    expect(summary.firstSessionBackAt).toBeNull();
+    expect(summary.nextSessionStart).toBeNull();
+    expect(summary.paymentProblem).toBe(true);
+  });
+
+  it("made by hand with no return: paused, no date, no payment problem", () => {
+    const summary = mapOne({
+      sessionRows: [
+        sessionRow({
+          pausedDates: ["2026-02-13", "2026-02-20", "2026-02-27", "2026-03-06"],
+          product: { endDate: "2026-03-06" },
+          paused: true,
+          firstSessionBackAt: null,
+        }),
+      ],
+    });
+    expect(summary.paused).toBe(true);
+    expect(summary.firstSessionBackAt).toBeNull();
+    expect(summary.paymentProblem).toBe(false);
+  });
+
+  it("scheduled ahead: not paused, but its sessions are never next", () => {
+    const summary = mapOne({
+      sessionRows: [sessionRow({ pausedDates: ["2026-02-13"] })],
+    });
+    expect(summary.paused).toBe(false);
+    expect(summary.firstSessionBackAt).toBeNull();
+    expect(summary.nextSessionStart?.toISOString()).toBe(
+      "2026-02-20T17:00:00.000Z",
+    );
+  });
+
+  it("an ended seat is never paused", () => {
+    const summary = mapOne({
+      sessionRows: [
+        {
+          ...sessionRow({
+            endedAt: new Date("2026-02-01T00:00:00.000Z"),
+            paused: true,
+            firstSessionBackAt: new Date(THIRD_FRIDAY),
+          }),
+          plan: [],
+        },
+      ],
+    });
+    expect(summary.paused).toBe(false);
+    expect(summary.firstSessionBackAt).toBeNull();
   });
 });
 

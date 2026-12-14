@@ -148,6 +148,7 @@ export function FamilySessionFeed({
             prominent={prominent}
             live={
               entry.kind === "future" &&
+              !entry.paused &&
               entry.startsAt.getTime() <= now.getTime() &&
               now.getTime() < entry.endsAt.getTime()
             }

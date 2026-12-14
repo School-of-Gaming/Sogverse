@@ -114,6 +114,8 @@ function enrollment(
     seatOfferDeadline: null,
     awaiting: false,
     paymentProblem: false,
+    paused: false,
+    firstSessionBackAt: null,
     cancellation: null,
     cancelCase: null,
     scheduleLines: [],

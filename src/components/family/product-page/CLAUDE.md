@@ -218,6 +218,13 @@ was seated at a session — on the register of one that started and ran — so a
 up, removed or demoted before its first session leaves no card. The page does not follow
 the card: an old link to such an enrollment still opens while it has a placement.
 
+**Rule: a paused participant's page says so to every audience, names the first session
+back, and draws no Join.** The notice under the masthead is the child's too, in their
+words; the parent's alone turns into the payment notice when the restart payment failed,
+worded for a club that stayed paused rather than a failing card. It names a session, never
+a billing date. A pause only scheduled ahead changes nothing here but the Join, which
+steps over the sessions it covers.
+
 ## One fetch, and a scroll sentinel over it
 
 **Rule: the whole history arrives in one JSONB document; the feed pages nothing.** The

@@ -2,6 +2,7 @@
   "live": "Live",
   "nextSession": "Next session",
   "upcoming": "Upcoming",
+  "paused": "Paused",
   "cancelled": "Cancelled",
   "noSession": "No session"
 }

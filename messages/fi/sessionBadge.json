@@ -2,6 +2,7 @@
   "live": "Käynnissä",
   "nextSession": "Seuraava kerta",
   "upcoming": "Tuleva kerta",
+  "paused": "Tauolla",
   "cancelled": "Peruttu",
   "noSession": "Ei kerhokertaa"
 }

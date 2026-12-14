@@ -126,8 +126,18 @@ export interface EnrollmentFixtureSpec {
    * fixture that set both would be describing a row the database cannot hold.
    */
   awaiting?: boolean;
-  /** The subscription behind this enrollment is `past_due`. */
+  /**
+   * The family has a payment to sort out. Beside `paused` it is a pause whose
+   * restart payment did not go through.
+   */
   paymentProblem?: boolean;
+  /**
+   * The seat is paused now, skipping this many of the soonest sessions still
+   * open; the one after them is the first session back. `"all"` is a pause
+   * with no return to name — one made by hand, or one whose restart payment
+   * failed.
+   */
+  pausedSessions?: number | "all";
   /**
    * How money touches the seat, which decides the cancel dialog it opens.
    *
@@ -213,8 +223,13 @@ export function buildEnrollmentFixture(
           startDate,
           endDate,
           cancelledUpcoming: spec.cancelledUpcomingSessions ?? 0,
+          pausedUpcoming: spec.pausedSessions ?? 0,
           lockedJoin: (spec.awaiting ?? false) && hasVoiceRoom(spec.deliveryMode),
         });
+  const paused =
+    spec.pausedSessions !== undefined &&
+    waitlistPosition === null &&
+    seatEndedOn === null;
 
   const scheduleLines = scheduleCardLines(
     formatProductSchedule({
@@ -295,6 +310,11 @@ export function buildEnrollmentFixture(
     seatOfferDeadline,
     awaiting: spec.awaiting ?? false,
     paymentProblem: spec.paymentProblem ?? false,
+    paused,
+    // The live roll-up reads this from the row; here it is the session the
+    // skipped ones leave next, which is what the row's value names.
+    firstSessionBackAt:
+      paused && spec.pausedSessions !== "all" ? (next?.start ?? null) : null,
     cancellation:
       accessUntil === null
         ? null
@@ -355,6 +375,7 @@ function nextOccurrence({
   startDate,
   endDate,
   cancelledUpcoming,
+  pausedUpcoming,
   lockedJoin,
 }: {
   now: Date;
@@ -362,6 +383,8 @@ function nextOccurrence({
   startDate: string;
   endDate: string | null;
   cancelledUpcoming: number;
+  /** Sessions still open the seat is paused for, soonest first, or all. */
+  pausedUpcoming: number | "all";
   lockedJoin: boolean;
 }): {
   next: { start: Date; end: Date } | null;
@@ -381,8 +404,18 @@ function nextOccurrence({
     .filter((session) => session.endsAt.getTime() + closeMarginMs > now.getTime())
     .slice(0, cancelledUpcoming)
     .map((session) => session.date);
+  // A paused session is never one the card names, so the roll-up leaves it
+  // out of the plan it reads; the fixture does the same.
+  const open = planOf(cancelledDates).filter(
+    (session) => session.endsAt.getTime() + closeMarginMs > now.getTime(),
+  );
+  const pausedDates = new Set(
+    (pausedUpcoming === "all" ? open : open.slice(0, pausedUpcoming)).map(
+      (session) => session.date,
+    ),
+  );
   const { next, cancelledAhead } = nextSessionFor(
-    planOf(cancelledDates),
+    planOf(cancelledDates).filter((session) => !pausedDates.has(session.date)),
     now,
     lockedJoin,
   );
