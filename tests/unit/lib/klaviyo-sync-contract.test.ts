@@ -758,11 +758,11 @@ describe("the SV Seat object", () => {
         "profileRelationship": "parent",
         "properties": {
           "billing_mode": "string",
+          "cancel_url": "string",
           "delivery_mode": "string",
           "ended_at": "timestamp",
           "gamer_birth_year": "int",
           "gamer_first_name": "string",
-          "gamer_gender": "string",
           "local_start": "string",
           "location": "string",
           "my_sog_url": "string",
@@ -785,7 +785,7 @@ describe("the SV Seat object", () => {
     );
   });
 
-  it("dates a gamer's placed club seat by its first session, and links to the parent's page for its enrollment", () => {
+  it("dates a gamer's placed club seat by its first session, and links to the parent's pages for its enrollment", () => {
     expect(document({})).toEqual({
       id: "p1",
       parent_klaviyo_id: "01KLAVIYOPROFILE",
@@ -795,7 +795,6 @@ describe("the SV Seat object", () => {
       ended_at: null,
       gamer_first_name: "Eetu",
       gamer_birth_year: 2016,
-      gamer_gender: "boy",
       product_id: CLUB.id,
       product_name: "Minecraft-kerho Espoo",
       product_type: "consumer_club",
@@ -805,7 +804,12 @@ describe("the SV Seat object", () => {
       location: "Espoo",
       // The bare path: the site picks the reader's language, as for a mailed link.
       my_sog_url: `${SITE_ORIGIN}/parent/clubs/e1`,
+      cancel_url: `${SITE_ORIGIN}/cancel/e1`,
     });
+  });
+
+  it("never sends the gamer's gender on a seat", () => {
+    expect(document({})).not.toHaveProperty("gamer_gender");
   });
 
   it("links a camp, an event and a municipality club to the page of their own kind", () => {
@@ -827,7 +831,6 @@ describe("the SV Seat object", () => {
     expect(document({ gamer: null })).toMatchObject({
       gamer_first_name: null,
       gamer_birth_year: null,
-      gamer_gender: null,
     });
   });
 
@@ -836,11 +839,12 @@ describe("the SV Seat object", () => {
       ended_at: "2026-11-30T22:00:00+00:00",
       start_date: "2026-09-02",
       my_sog_url: null,
+      cancel_url: null,
     });
   });
 
   it("links nowhere until the seat is placed", () => {
-    expect(document({ placed: false }).my_sog_url).toBeNull();
+    expect(document({ placed: false })).toMatchObject({ my_sog_url: null, cancel_url: null });
   });
 
   it("clears the dates of a seat whose product plans no session", () => {

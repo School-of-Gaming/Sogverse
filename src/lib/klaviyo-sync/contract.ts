@@ -576,7 +576,6 @@ export const SEAT_OBJECT = {
     /** Null on a parent's own seat. */
     gamer_first_name: "string",
     gamer_birth_year: "int",
-    gamer_gender: "string",
     product_id: "string",
     /** The product's name in the parent's locale. */
     product_name: "string",
@@ -588,6 +587,8 @@ export const SEAT_OBJECT = {
     location: "string",
     /** The parent's own page for the seat's enrollment; null until the seat is placed (a trial is from booking), and once it has ended. */
     my_sog_url: "string",
+    /** The parent's page for cancelling the seat's enrollment; null exactly when `my_sog_url` is. */
+    cancel_url: "string",
   },
 } as const satisfies {
   title: string;
@@ -617,6 +618,17 @@ function mySogUrl(record: KlaviyoSeatRecord): string | null {
 }
 
 /**
+ * The cancel page for the seat's enrollment, absolute on the bare path like
+ * `mySogUrl`, and null exactly when that is: until the seat is placed, and
+ * once it has ended. A monthly seat already set to stop still carries it; the
+ * page answers such a click with the date the seat ends.
+ */
+function cancelUrl(record: KlaviyoSeatRecord): string | null {
+  if (!record.placed) return null;
+  return new URL(ROUTES.cancelEnrollmentPath(record.enrollment_id), siteUrl()).toString();
+}
+
+/**
  * **The SV Seat record a seat makes**, the whole document the data source
  * ingests: its id, the parent's bound Klaviyo id, and every property, an
  * absent one `null`, which clears it. Product names are in the parent's locale.
@@ -634,7 +646,6 @@ export function klaviyoSeatRecordDocument(
     ended_at: record.ended_at,
     gamer_first_name: gamer?.first_name ?? null,
     gamer_birth_year: gamer?.birth_year ?? null,
-    gamer_gender: gamer?.gender ?? null,
     product_id: product.id,
     product_name: productName(product, nameLocale(snapshot)),
     product_type: product.product_type,
@@ -643,6 +654,7 @@ export function klaviyoSeatRecordDocument(
     delivery_mode: product.delivery_mode,
     location: product.location_name,
     my_sog_url: mySogUrl(record),
+    cancel_url: cancelUrl(record),
   };
   return {
     [SEAT_OBJECT.recordIdField]: record.id,

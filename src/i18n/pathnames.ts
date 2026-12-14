@@ -219,6 +219,7 @@ export const PATHNAMES = {
   "/link-slack": "/link-slack",
 
   // --- Shared ---------------------------------------------------------------
+  "/cancel/[id]": "/cancel/[id]",
   "/settings": "/settings",
   "/settings/profile": "/settings/profile",
 

@@ -261,6 +261,9 @@ property cannot do for a family holding several seats.
   booking, so its record carries the page from then. A trial's day ends by the clock
   with nobody writing, so its record keeps `placed` and `my_sog_url` until the parent's
   next profile sync; a flow filters on `ended_at`, so nothing is sent on them wrongly.
+- **`cancel_url` is the seat's cancel page, null exactly when `my_sog_url` is**, absolute
+  on the bare path like it. A monthly seat already set to stop still carries it: the page
+  answers such a click with the date the seat ends.
 - **Siblings each enter a flow**, one record each, so two children in one club make two
   reminder emails on the same day. Smart Sending must be off on a reminder email, or
   Klaviyo drops the second as a repeat.
@@ -439,7 +442,11 @@ other. The code reads only the unsuffixed names.
   prints the data source's id for `KLAVIYO_SEAT_DATA_SOURCE_ID` and the object type's for
   `KLAVIYO_SEAT_OBJECT_TYPE_ID`, which names a record to delete; without either every
   profile row fails. An object already active is checked instead, its properties and its
-  mapping's data source against the contract, and a mismatch fails the run.
+  mapping's data source against the contract, and a mismatch fails the run. To bring an
+  active object to a changed contract, edit it in Klaviyo (Data → Custom objects) so it
+  has a draft, and run the script again: it sets the draft's properties and mapping to the
+  contract's and activates it. A record is rewritten in the new shape only by its parent's
+  next profile sync, so then file every parent who holds or held a seat.
 - **The secret.** `KLAVIYO_SYNC_SECRET`, one random value per environment, sensitive,
   then a redeploy. An unset secret refuses every call to the sync route.
 - **A deployment pointed at an account it has never written to starts with that account
