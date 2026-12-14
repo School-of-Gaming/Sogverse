@@ -553,6 +553,12 @@ export type KlaviyoObjectPropertyType = "string" | "int" | "timestamp";
  *
  * The property names are public like every other name here. Klaviyo below its
  * Advanced plan allows one object type of fifteen properties, which this is.
+ *
+ * **A property's `id` is permanent.** Klaviyo identifies a property by it, and
+ * the mapping names each property by it, so an id that moved would rename a
+ * property in place. Removing a property retires its id into
+ * `retiredPropertyIds`, and a new property takes the next id never used, the
+ * retired ones counted.
  */
 export const SEAT_OBJECT = {
   title: "SV Seat",
@@ -562,40 +568,45 @@ export const SEAT_OBJECT = {
   profileIdField: "parent_klaviyo_id",
   properties: {
     /** The first session's date in the product's zone, `YYYY-MM-DD`: the date a flow's delay counts from. */
-    start_date: "timestamp",
+    start_date: { id: 1, type: "timestamp" },
     /** The first session's start, an ISO instant. */
-    starts_at: "timestamp",
+    starts_at: { id: 2, type: "timestamp" },
     /** The first session's start on the product's wall clock, `YYYY-MM-DDTHH:MM:SS`, for a template to print. */
-    local_start: "string",
+    local_start: { id: 3, type: "string" },
     /**
      * When the seat ends, as stored: null on an open seat, and an instant still
      * to come on a trial whose day has not ended. A flow asks for it empty or
      * in the future.
      */
-    ended_at: "timestamp",
+    ended_at: { id: 4, type: "timestamp" },
     /** Null on a parent's own seat. */
-    gamer_first_name: "string",
-    gamer_birth_year: "int",
-    product_id: "string",
+    gamer_first_name: { id: 5, type: "string" },
+    gamer_birth_year: { id: 6, type: "int" },
+    product_id: { id: 8, type: "string" },
     /** The product's name in the parent's locale. */
-    product_name: "string",
-    product_type: "string",
-    topic: "string",
-    billing_mode: "string",
-    delivery_mode: "string",
+    product_name: { id: 9, type: "string" },
+    product_type: { id: 10, type: "string" },
+    topic: { id: 11, type: "string" },
+    billing_mode: { id: 12, type: "string" },
+    delivery_mode: { id: 13, type: "string" },
     /** The location's canonical name; null when the product has none. */
-    location: "string",
+    location: { id: 14, type: "string" },
     /** The parent's own page for the seat's enrollment; null until the seat is placed (a trial is from booking), and once it has ended. */
-    my_sog_url: "string",
+    my_sog_url: { id: 15, type: "string" },
     /** The parent's page for cancelling the seat's enrollment; null exactly when `my_sog_url` is. */
-    cancel_url: "string",
+    cancel_url: { id: 16, type: "string" },
   },
+  /** Ids of removed properties, never to be given to another. */
+  retiredPropertyIds: [
+    7, // gamer_gender
+  ],
 } as const satisfies {
   title: string;
   profileRelationship: string;
   recordIdField: string;
   profileIdField: string;
-  properties: Readonly<Record<string, KlaviyoObjectPropertyType>>;
+  properties: Readonly<Record<string, { id: number; type: KlaviyoObjectPropertyType }>>;
+  retiredPropertyIds: readonly number[];
 };
 
 type SeatObjectProperty = keyof typeof SEAT_OBJECT.properties;

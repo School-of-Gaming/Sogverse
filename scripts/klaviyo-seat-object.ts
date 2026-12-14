@@ -15,10 +15,13 @@
  * the Custom Objects read and write scopes. The object's name, properties and
  * the document's field names come from the contract (`SEAT_OBJECT`), the same
  * constant the sync builds the records from, so the mapping and the records
- * cannot disagree. A run against an account that already has the object
- * active changes nothing: it checks the active object's properties and its
- * mapping's data source against the contract, and prints the ids only when they
- * match, failing with the differences otherwise. With --dry-run it reads the
+ * cannot disagree; each property goes under the permanent id the contract gives
+ * it, which is how Klaviyo and the mapping know it. A draft schema is set to
+ * the contract's properties, each difference printed by name and id. A run
+ * against an account that already has the object active changes nothing: it
+ * checks the active object's properties, matched by id, and its mapping's data
+ * source against the contract, and prints the ids only when they match,
+ * failing with the differences otherwise. With --dry-run it reads the
  * account and prints every write it would make instead of making it.
  * Writes nothing to disk.
  *
@@ -106,11 +109,46 @@ async function list(route: string): Promise<Json[]> {
   return resources;
 }
 
-const properties = Object.entries(SEAT_OBJECT.properties).map(([name, type], index) => ({
-  id: index + 1,
-  name,
-  type,
-}));
+/** The contract's properties under their permanent ids, in id order. */
+const properties = Object.entries(SEAT_OBJECT.properties)
+  .map(([name, { id, type }]) => ({ id, name, type }))
+  .sort((a, b) => a.id - b.id);
+
+/**
+ * How a schema's properties differ from the contract's, matched by id, each
+ * difference naming the property by name and id; none when they agree.
+ */
+function propertyDifferences(schema: unknown): string[] {
+  const listed = field(schema, "data", "attributes", "properties");
+  const held = new Map<unknown, { name: unknown; type: unknown }>(
+    (Array.isArray(listed) ? listed : []).map((h) => [
+      field(h, "id"),
+      { name: field(h, "name"), type: field(h, "type") },
+    ]),
+  );
+  const problems: string[] = [];
+  for (const p of properties) {
+    const h = held.get(p.id);
+    if (h === undefined) {
+      problems.push(`property ${p.name} (id ${p.id}, ${p.type}) is missing`);
+      continue;
+    }
+    if (h.name !== p.name) {
+      problems.push(`property id ${p.id} is named ${String(h.name)}, the contract says ${p.name}`);
+    }
+    if (h.type !== p.type) {
+      problems.push(`property ${p.name} (id ${p.id}) is ${String(h.type)}, the contract says ${p.type}`);
+    }
+  }
+  const contractIds = new Set<unknown>(properties.map((p) => p.id));
+  const retiredIds = new Set<unknown>(SEAT_OBJECT.retiredPropertyIds);
+  for (const [id, h] of held) {
+    if (contractIds.has(id)) continue;
+    const retired = retiredIds.has(id) ? ", its id retired" : "";
+    problems.push(`property ${String(h.name)} (id ${String(id)}) is not in the contract${retired}`);
+  }
+  return problems;
+}
 
 async function dataSourceId(): Promise<string> {
   const sources = await list(
@@ -183,7 +221,8 @@ async function objectSchemas(): Promise<
 
 /**
  * Refuse an active object that is not the contract's: one whose properties
- * differ by name or type, or whose mapping reads another data source. Either
+ * differ from it by id, name or type, or whose mapping reads another data
+ * source. Either
  * would leave the sync writing records Klaviyo cannot read, refused only in
  * the ingestion log, so the run fails, naming the differences, rather than
  * printing an id as if the account were set up.
@@ -194,23 +233,7 @@ async function objectSchemas(): Promise<
  * answers none is reported as unverified rather than taken as a match.
  */
 async function checkActive(schemaId: string, sourceId: string): Promise<void> {
-  const problems: string[] = [];
-
-  const schema = await api("GET", `/object-schemas/${schemaId}`);
-  const held = field(schema, "data", "attributes", "properties");
-  const heldTypes = new Map<string, unknown>(
-    (Array.isArray(held) ? held : []).map((h) => [String(field(h, "name")), field(h, "type")]),
-  );
-  for (const p of properties) {
-    if (!heldTypes.has(p.name)) problems.push(`property ${p.name} (${p.type}) is missing`);
-    else if (heldTypes.get(p.name) !== p.type) {
-      problems.push(`property ${p.name} is ${String(heldTypes.get(p.name))}, the contract says ${p.type}`);
-    }
-  }
-  const expected = new Set(properties.map((p) => p.name));
-  for (const name of heldTypes.keys()) {
-    if (!expected.has(name)) problems.push(`property ${name} is not in the contract`);
-  }
+  const problems = propertyDifferences(await api("GET", `/object-schemas/${schemaId}`));
 
   // Klaviyo gives a schema's source mapping the schema's own id.
   const mapping = await api("GET", `/source-mappings/${schemaId}`);
@@ -239,16 +262,11 @@ async function checkActive(schemaId: string, sourceId: string): Promise<void> {
   console.log(`Its properties and its mapping's data source match the contract.`);
 }
 
-/** Bring the draft's properties to the contract's, when they differ. */
+/** Bring the draft's properties to the contract's, when they differ, naming what changes. */
 async function settleProperties(schemaId: string, schema: unknown): Promise<void> {
-  const held = field(schema, "data", "attributes", "properties");
-  const same =
-    Array.isArray(held) &&
-    held.length === properties.length &&
-    properties.every((p) =>
-      held.some((h) => field(h, "id") === p.id && field(h, "name") === p.name && field(h, "type") === p.type),
-    );
-  if (same) return;
+  const differences = propertyDifferences(schema);
+  if (differences.length === 0) return;
+  console.log(`Setting the draft's properties to the contract's:\n- ${differences.join("\n- ")}`);
   await api("PATCH", `/object-schemas/${schemaId}`, {
     data: { type: "object-schema", id: schemaId, attributes: { properties } },
   });

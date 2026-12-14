@@ -306,6 +306,13 @@ property cannot do for a family holding several seats.
 - **Below Klaviyo's Advanced plan an account allows one object type of fifteen
   properties**, and `SV Seat` uses all fifteen: a new property means retiring one by
   agreement with marketing.
+- **A property's id is permanent.** Klaviyo identifies an object property by its id, a
+  positive integer the contract chooses, and the mapping names each property by that id,
+  so an id given to another property renames it in place in the account. Removing a
+  property retires its id, kept in the contract's retired list so it is never given
+  again, and a new property takes the next id never used, retired ones counted. The ids
+  need not be contiguous. A unit test holds them unique, clear of the retired list and
+  within fifteen properties.
 
 ## Consent rides on the event that recorded it
 
@@ -441,11 +448,13 @@ other. The code reads only the unsuffixed names.
   relationship to Profile, the mapping and the activation, each only if missing. It
   prints the data source's id for `KLAVIYO_SEAT_DATA_SOURCE_ID` and the object type's for
   `KLAVIYO_SEAT_OBJECT_TYPE_ID`, which names a record to delete; without either every
-  profile row fails. An object already active is checked instead, its properties and its
-  mapping's data source against the contract, and a mismatch fails the run. To bring an
-  active object to a changed contract, edit it in Klaviyo (Data → Custom objects) so it
-  has a draft, and run the script again: it sets the draft's properties and mapping to the
-  contract's and activates it. A record is rewritten in the new shape only by its parent's
+  profile row fails. Every property and its mapping entry go under the contract's id for
+  it. An object already active is checked instead, its properties matched by id and its
+  mapping's data source against the contract, and a mismatch fails the run, naming each
+  differing property by name and id. To bring an active object to a changed contract,
+  edit it in Klaviyo (Data → Custom objects) so it has a draft, and run the script again:
+  it sets the draft's properties and mapping to the contract's, printing each difference
+  it settles by name and id, and activates it. A record is rewritten in the new shape only by its parent's
   next profile sync, so then file every parent who holds or held a seat.
 - **The secret.** `KLAVIYO_SYNC_SECRET`, one random value per environment, sensitive,
   then a redeploy. An unset secret refuses every call to the sync route.
