@@ -610,12 +610,15 @@ whether it means now, a session, or the history.**
   database's clock, so it is stated once, `seat_pause_effective_end()`, and handed to the
   client as each pause's `until` rather than rebuilt in TypeScript. A pause scheduled ahead is a row
   whose start is still to come, and one removed before it starts is deleted, having no
-  history. No screen shows a family or an educator a pause's billing dates — though the
-  placements document a gedu's client receives carries each pause's `until`, the planned
-  resume while it is ahead, so the client can rebuild registers — only the first session
-  back, `seat_first_session_back_at()`: the first running session of the
-  seat's group after the pause starts that the pause does not cover — none while it has
-  no planned resume, or once that and its grace have passed. A pause past both and not
+  history. Who is shown what follows who thinks in payments: a parent and an admin see
+  "paused", with the first session back, `seat_first_session_back_at()` — the first
+  running session of the seat's group after the pause starts that the pause does not
+  cover, none while it has no planned resume, or once that and its grace have passed —
+  and never a billing date; the child sees themselves "away"; an educator sees a planned
+  absence, the child named as not coming on each session ahead the pause covers, and
+  nothing on the roster. So no educator's document carries a pause except as each
+  placement's `pauses` (with its `until`, the planned resume while it is ahead), from which
+  the client rebuilds the registers and who is not coming. A pause past both and not
   ended is a payment problem, `is_seat_pause_overdue()`, derived when read and shown to
   the family and to admins, never to an educator.
 - A **waitlist entry** is a place in line and holds no seat. A demote ends the seat and

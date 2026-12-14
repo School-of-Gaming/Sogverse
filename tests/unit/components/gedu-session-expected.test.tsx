@@ -34,9 +34,9 @@ vi.mock("@/components/ui/rich-text-editor", () =>
  *
  * A free product expects no-shows, so nobody is assumed to be coming and every
  * card ahead lists its whole register — on a trial, exactly who booked that
- * date. Any other product assumes everybody is coming and lists only who has
- * said they will not, which nothing records yet: its cards ahead look as they
- * always have.
+ * date. Any other product assumes everybody is coming and lists only who
+ * will not come: a member whose seat is paused for the whole session, which
+ * the card shows as a planned absence.
  */
 
 const copy = messages.gedu.sessionFeed;
@@ -174,6 +174,7 @@ describe("a free product's cards ahead", () => {
       new Date(WEEK_ONE.getTime() + 30 * MINUTE),
     );
     const lists = view.getAllByRole("list", { name: copy.bookedLegend });
+    // One card of the two: week two, which the pause does not cover, names nobody.
     expect(lists).toHaveLength(1);
     expect(names(lists[0])).toEqual(["Väinö"]);
   });
@@ -181,7 +182,7 @@ describe("a free product's cards ahead", () => {
 
 describe("a paid, contract or subscription club's cards ahead", () => {
   it.each(["paid", "external_contract"] as const)(
-    "name nobody on a %s product, as before",
+    "name nobody on a %s product when nobody is away",
     (mode) => {
       const view = renderFeed(mode, CLUB_MEMBERS);
       expect(view.queryByRole("list", { name: copy.bookedLegend })).toBeNull();
@@ -195,4 +196,54 @@ describe("a paid, contract or subscription club's cards ahead", () => {
       expect(view.queryByText("Väinö")).toBeNull();
     },
   );
+});
+
+/**
+ * A club where Väinö's parent paused him through week one: he keeps his place
+ * in the group and is off that session's register, so its card names him as
+ * not coming — a planned absence, with nothing said about why — and week two,
+ * which the pause does not cover, names nobody.
+ */
+const PAUSED_THROUGH_WEEK_ONE: SessionFeedMembers = {
+  roster: [TUULI, VAINO],
+  placements: CLUB_MEMBERS.placements.map((placement) =>
+    placement.participantId === VAINO.id
+      ? {
+          ...placement,
+          pauses: [
+            {
+              startedAt: new Date("2026-03-10T09:00:00.000Z"),
+              until: new Date(WEEK_TWO.getTime() - 24 * 60 * MINUTE),
+            },
+          ],
+        }
+      : placement,
+  ),
+};
+
+describe("a club's cards ahead, with a gamer away", () => {
+  it("name the away gamer under Not coming, marked absent, on the session they miss alone", () => {
+    const view = renderFeed("paid", PAUSED_THROUGH_WEEK_ONE);
+    const lists = view.getAllByRole("list", { name: copy.notComingLegend });
+    // One card of the two: week two, which the pause does not cover, names nobody.
+    expect(lists).toHaveLength(1);
+    expect(
+      within(lists[0])
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual([`${copy.absentLabel}Väinö`]);
+    // Nobody else is named, and nothing about a pause reaches the card.
+    expect(view.queryByText("Tuuli")).toBeNull();
+    expect(view.container.textContent).not.toMatch(/paus/i);
+  });
+
+  it("name nobody once the session has started: the away gamer is simply off its register", () => {
+    const view = renderFeed(
+      "paid",
+      PAUSED_THROUGH_WEEK_ONE,
+      new Date(WEEK_ONE.getTime() + 30 * MINUTE),
+    );
+    expect(view.queryByRole("list", { name: copy.notComingLegend })).toBeNull();
+    expect(view.queryByText("Väinö")).toBeNull();
+  });
 });

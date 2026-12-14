@@ -470,13 +470,29 @@ export function isPlacedDuringSession(
   placement: Pick<SessionFeedPlacement, "startedAt" | "endedAt" | "pauses">,
   session: Pick<SessionFeedEntry, "startsAt" | "endsAt">,
 ): boolean {
+  return (
+    overlapsSession(placement, session) &&
+    !isPausedThroughout(placement.pauses, session)
+  );
+}
+
+/**
+ * Whether one placement period overlaps a session, paused or not — the
+ * group's **membership** over it, the TypeScript twin of the database's
+ * `group_members_during`. The register is this less a seat paused for the
+ * whole session ({@link isPlacedDuringSession}); the members it leaves off
+ * are who the session names as not coming ({@link sessionNotComing}).
+ */
+function overlapsSession(
+  placement: Pick<SessionFeedPlacement, "startedAt" | "endedAt">,
+  session: Pick<SessionFeedEntry, "startsAt" | "endsAt">,
+): boolean {
   const starts = session.startsAt.getTime();
   const ends = session.endsAt.getTime();
   const placed = placement.startedAt.getTime();
   const left = placement.endedAt?.getTime() ?? null;
   if (left !== null && left <= starts) return false;
-  const overlaps = ends > starts ? placed < ends : placed <= starts;
-  return overlaps && !isPausedThroughout(placement.pauses, session);
+  return ends > starts ? placed < ends : placed <= starts;
 }
 
 /**
@@ -537,14 +553,47 @@ export function sessionRegister(
 }
 
 /**
+ * Who will **not come** to a session: everybody with a place in the group at
+ * some point during it (a placement period overlapping it — the membership)
+ * who is nonetheless not on its register, because their seat is paused for
+ * the whole of it ({@link isPausedThroughout}). The twin of the database's
+ * `group_members_during` less `group_placements_during`, in the register's
+ * order. A member paused for only part of the session is on its register and
+ * not named here; one never placed for it is in neither.
+ *
+ * To the staff who run the session this is a **planned absence**, not a
+ * pause: the card names them under "Not coming" and says nothing about why.
+ * Whether a pause covers the session is the database's answer, carried on
+ * each placement's `pauses`, so the app's clock is never consulted.
+ */
+export function sessionNotComing(
+  session: Pick<SessionFeedEntry, "startsAt" | "endsAt">,
+  placements: readonly SessionFeedPlacement[],
+): SessionFeedGamer[] {
+  const onRegister = new Set(
+    sessionRegister(session, placements).map((gamer) => gamer.id),
+  );
+  const away: SessionFeedGamer[] = [];
+  const seen = new Set<string>();
+  for (const placement of placements) {
+    if (seen.has(placement.participantId)) continue;
+    if (onRegister.has(placement.participantId)) continue;
+    if (!overlapsSession(placement, session)) continue;
+    seen.add(placement.participantId);
+    away.push({ id: placement.participantId, firstName: placement.firstName });
+  }
+  return away;
+}
+
+/**
  * Who a session that has not started names on its card — or `null` for every
  * other session, which shows its attendance instead.
  *
  * On a low-commitment product it is the session's whole register, which on a
- * trial is exactly who booked that date. On any other it is only those on the
- * register in `notComing`: the gamers who have said they will not come. Nothing
- * records that yet, so every caller hands an empty list and the card names
- * nobody, as it always has.
+ * trial is exactly who booked that date. On any other — where attendance is
+ * expected, so a planned absence is the news — it is `notComing`, the members
+ * who will not come ({@link sessionNotComing}). They are off the register by
+ * definition, so the two lists never share a gamer.
  */
 export function expectedAtSession(
   entry: SessionFeedEntry,
@@ -555,11 +604,7 @@ export function expectedAtSession(
 ): ExpectedAtSession | null {
   if (!isPlannableEntry(entry, now)) return null;
   if (expectsNoShows(billingMode)) return { kind: "register", gamers: register };
-  const away = new Set(notComing.map((gamer) => gamer.id));
-  return {
-    kind: "not_coming",
-    gamers: register.filter((gamer) => away.has(gamer.id)),
-  };
+  return { kind: "not_coming", gamers: notComing };
 }
 
 /**

@@ -3,7 +3,6 @@
   "newcomerTooltip": "Uusi tässä ryhmässä — liittyi {days, plural, =0 {tänään} one {# päivä sitten} other {# päivää sitten}}",
   "paused": "Tauolla",
   "pausedBack": "Tauolla · palaa {date}",
-  "pausedBackLabel": "Tauolla, palaa kerhokerralle {date}",
   "pausedOverdue": "Tauolla · jatkomaksu epäonnistui",
   "openMember": "Muistiinpano ja teos pelaajasta {name}",
   "openMemberCreationOwed": "Muistiinpano ja teos pelaajasta {name} — teos puuttuu vielä",

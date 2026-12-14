@@ -29,7 +29,7 @@ import { seedAssignment } from "./assignment-helpers";
 /**
  * What a pause means to the people who read about it: the family's
  * subscription states and plan, the first session back
- * (`seat_first_session_back_at`), the staff rosters and the admin groups
+ * (`seat_first_session_back_at`), what the staff rosters leave out, the admin groups
  * panel, and the club switch refused while a
  * pause has not ended.
  *
@@ -400,51 +400,48 @@ describe("pause reads", () => {
   });
 
   describe("the staff's rosters", () => {
-    it("mark a paused member on the gedu's feed and door, with no payment state", async () => {
+    /** Every key a staff roster row carries that speaks of a pause. */
+    const PAUSE_KEYS = ["paused", "first_session_back_at", "pause_overdue"];
+    const rows = z.array(z.record(z.string(), z.unknown()));
+
+    it("keep a paused member on the gedu's feed and door, with nothing about the pause", async () => {
       await overdue();
       const feed = await gedu.rpc("get_gedu_group_feed", { p_group_id: GROUP });
       expect(feed.error).toBeNull();
       const raw = z
-        .object({ roster: z.array(z.record(z.string(), z.unknown())) })
+        .object({ roster: rows })
         .parse(feed.data)
         .roster.find((m) => m.participant_id === TEST_IDS.GAMER);
       expect(raw).toBeDefined();
-      expect(raw).not.toHaveProperty("pause_overdue");
-      const member = geduGroupFeed
-        .parse(feed.data)
-        .roster.find((m) => m.participant_id === TEST_IDS.GAMER);
-      expect(member).toMatchObject({ paused: true, first_session_back_at: null });
+      for (const key of PAUSE_KEYS) expect(raw).not.toHaveProperty(key);
+      // The roster parses as the gedu's page reads it.
+      expect(
+        geduGroupFeed.parse(feed.data).roster.some((m) => m.participant_id === TEST_IDS.GAMER),
+      ).toBe(true);
 
       const door = await gedu.rpc("get_gedu_assigned_product", { p_product_id: CLUB });
       expect(door.error).toBeNull();
-      const roster = geduAssignedProduct
+      const doorRow = z
+        .object({ groups: z.array(z.object({ id: z.string(), roster: rows.nullable() })) })
         .parse(door.data)
-        .groups.find((g) => g.id === GROUP)?.roster;
-      expect(roster?.find((m) => m.participant_id === TEST_IDS.GAMER)).toMatchObject({
-        paused: true,
-        first_session_back_at: null,
-      });
+        .groups.find((g) => g.id === GROUP)
+        ?.roster?.find((m) => m.participant_id === TEST_IDS.GAMER);
+      expect(doorRow).toBeDefined();
+      for (const key of PAUSE_KEYS) expect(doorRow).not.toHaveProperty(key);
+      expect(
+        geduAssignedProduct.parse(door.data).groups.find((g) => g.id === GROUP)?.roster,
+      ).toBeDefined();
     });
 
-    it("name the first session back to the gedu while a pause is under way", async () => {
+    it("hand the gedu the pause only as a period on the member's placement, for the sessions ahead", async () => {
       await underWay();
       const feed = await gedu.rpc("get_gedu_group_feed", { p_group_id: GROUP });
       expect(feed.error).toBeNull();
-      const member = geduGroupFeed
+      const placement = geduGroupFeed
         .parse(feed.data)
-        .roster.find((m) => m.participant_id === TEST_IDS.GAMER);
-      expect(member?.paused).toBe(true);
-      expect(ms(member?.first_session_back_at)).toBe(ms(sessionStart(93)));
-    });
-
-    it("leave a member with only a scheduled pause unmarked", async () => {
-      await scheduled();
-      const feed = await gedu.rpc("get_gedu_group_feed", { p_group_id: GROUP });
-      expect(feed.error).toBeNull();
-      const member = geduGroupFeed
-        .parse(feed.data)
-        .roster.find((m) => m.participant_id === TEST_IDS.GAMER);
-      expect(member).toMatchObject({ paused: false, first_session_back_at: null });
+        .placements.find((p) => p.participant_id === TEST_IDS.GAMER);
+      expect(placement?.pauses).toHaveLength(1);
+      expect(ms(placement?.pauses[0]?.started_at)).toBe(ms(`${day(-2)}T00:00:00.000Z`));
     });
 
     it("tell the admin a pause is overdue", async () => {

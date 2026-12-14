@@ -41,13 +41,21 @@ export interface RedactedRosterMember {
   roblox_user_id: number | null;
   has_note: boolean;
   creations: readonly GamerCreation[];
-  /** Paused now, and the first session back, as the staff row carries them. */
-  paused: boolean;
-  first_session_back_at: string | null;
 }
 
 /** A roster row as the workspace body takes it: the staff row or its redacted twin. */
 export type WorkspaceRosterMember = ParticipantSessionRow | RedactedRosterMember;
+
+/**
+ * A roster member's pause as an admin's roster draws it: the first session
+ * they can join again (null when there is none to name) and whether the
+ * payment to restart has failed. Only the admin shell builds one — no
+ * educator's document carries a pause.
+ */
+export interface MemberPause {
+  firstSessionBackAt: string | null;
+  overdue: boolean;
+}
 
 /**
  * Is this the redacted twin? Asked of the one field only it carries, so the

@@ -3,6 +3,7 @@
   "nextSession": "Prochaine séance",
   "upcoming": "Séance à venir",
   "paused": "En pause",
+  "away": "En pause",
   "cancelled": "Annulée",
   "noSession": "Pas de séance"
 }

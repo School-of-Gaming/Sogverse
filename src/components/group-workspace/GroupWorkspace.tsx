@@ -59,6 +59,7 @@ import {
   isNamedOnlyGroup,
   isRedactedMember,
   rosterContactEmail,
+  type MemberPause,
   type WorkspaceGroup,
   type WorkspaceGroupRow,
   type WorkspaceProduct,
@@ -541,13 +542,15 @@ interface GroupWorkspaceProps {
    */
   voiceSessionDates: ReadonlySet<string> | null;
   /**
-   * The roster members whose pause is overdue — still paused past its planned
-   * return because the restart payment did not go through — so their paused
-   * mark says so. A payment fact, and an admin's alone: no educator's document
-   * carries it, so the gedu and trainee shells leave it out and every paused
-   * member reads as plainly paused there. Omitted, nobody is overdue.
+   * The roster members paused now, by participant id, each with their first
+   * session back and whether the payment to restart has failed — drawn as a
+   * pause icon beside their name on the roster. **An admin's alone**: a pause
+   * is a payment fact, which no educator's document carries, so the gedu and
+   * trainee shells leave this out and their rosters say nothing about a pause.
+   * An educator meets the same child as a planned absence, named under "Not
+   * coming" on each session they will miss. Omitted, nobody is marked.
    */
-  overduePauses?: ReadonlySet<string>;
+  pausedMembers?: ReadonlyMap<string, MemberPause>;
 }
 
 export function GroupWorkspace({
@@ -588,7 +591,7 @@ export function GroupWorkspace({
   trainees,
   namedOnlyRoomLock,
   voiceSessionDates,
-  overduePauses,
+  pausedMembers,
 }: GroupWorkspaceProps) {
   const t = useTranslations("gedu.sessionDetails");
   const p = useTranslations("productType");
@@ -946,7 +949,7 @@ export function GroupWorkspace({
               membersOwingCreation={membersOwingCreation}
               onOpenFlair={setOpenFor}
               trainees={trainees}
-              overduePauses={overduePauses}
+              pausedMembers={pausedMembers}
             />
           )}
 
@@ -1376,7 +1379,7 @@ function GroupRailCard({
   membersOwingCreation,
   onOpenFlair,
   trainees,
-  overduePauses,
+  pausedMembers,
 }: {
   group: WorkspaceGroup;
   /** The card's heading, or `undefined` for the gedu's "My Group". */
@@ -1420,8 +1423,8 @@ function GroupRailCard({
   onOpenFlair: (participantId: string) => void;
   /** The group's trainees, chipped after its gedus and tagged Trainee. */
   trainees: readonly { id: string; first_name: string }[];
-  /** Who is past a failed restart; the admin's alone (see the page's prop). */
-  overduePauses?: ReadonlySet<string>;
+  /** The members paused now; the admin's alone (see the page's prop). */
+  pausedMembers?: ReadonlyMap<string, MemberPause>;
 }) {
   const t = useTranslations("gedu.sessionDetails");
   const g = useTranslations("common");
@@ -1510,9 +1513,7 @@ function GroupRailCard({
                 // once by the page above — see its note for why the register
                 // test belongs in the derivation rather than here.
                 owesCreation={membersOwingCreation.has(member.participant_id)}
-                pauseOverdue={
-                  overduePauses?.has(member.participant_id) ?? false
-                }
+                pause={pausedMembers?.get(member.participant_id)}
                 // Handed to every row, not only the ones already written
                 // about: an empty note is what the add flow opens, most of the
                 // roster is that case, and a marker that appeared only on rows

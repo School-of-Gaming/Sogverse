@@ -18,7 +18,7 @@ import { WithheldText } from "@/components/ui/withheld-text";
 import {
   GamerFlairButton,
   NewcomerBadge,
-  PausedMark,
+  PausedIcon,
 } from "@/components/member-flair";
 import {
   gameFigureHeight,
@@ -38,6 +38,7 @@ import {
   isRedactedMember,
   rosterContactEmail,
   rosterGameAccount,
+  type MemberPause,
   type WorkspaceRosterMember,
 } from "./types";
 
@@ -131,12 +132,12 @@ interface ParticipantRosterRowProps {
    */
   owesCreation?: boolean;
   /**
-   * This person's pause is past its planned return because the restart payment
-   * did not go through, so the paused mark says so. A payment fact, handed in
-   * only by the admin shell; a gedu's or a trainee's roster never carries it,
-   * and absent the mark reads as plainly paused.
+   * This person's pause, when they are paused now — drawn as the pause icon on
+   * the name's line. **An admin's alone**: a pause is a payment fact, so only
+   * the admin shell hands it in, and a gedu's or a trainee's roster, which
+   * says nothing about a pause, passes nothing. Absent, nothing is drawn.
    */
-  pauseOverdue?: boolean;
+  pause?: MemberPause;
   /**
    * Open this person's per-gamer dialog — the caller owns it, because one
    * roster can only have one open.
@@ -254,7 +255,7 @@ export function ParticipantRosterRow({
   flairNow,
   hasContent,
   owesCreation,
-  pauseOverdue = false,
+  pause,
   onOpenFlair,
 }: ParticipantRosterRowProps) {
   const t = useTranslations("gedu.sessionDetails");
@@ -302,8 +303,8 @@ export function ParticipantRosterRow({
           <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-sm font-medium leading-tight">
             <span className="truncate">{participant.first_name}</span>
             {/* Order on this line: the name, then this person's own detail,
-                then their role badge, then the newcomer badge, and the paused
-                mark last. The middle
+                then their role badge, then the newcomer badge, and an admin's
+                pause icon last. The middle
                 slot is the child's age and gender or — on an adult row — the
                 Parent badge, since a parent has no such detail; the voice room
                 follows the same rule with the game username in that slot. An
@@ -345,14 +346,18 @@ export function ParticipantRosterRow({
                 window, which is most of a roster — the per-member gate lives
                 in the badge rather than in a condition here. */}
             <NewcomerBadge joinedAt={newcomerJoinedAt} now={flairNow} />
-            {/* Last of the run, after the newcomer badge: the voice room's
-                rule that a mark which can arrive late joins at the end holds
-                here too, so a reorder that tidies this line must keep it. */}
-            <PausedMark
-              paused={participant.paused}
-              firstSessionBackAt={participant.first_session_back_at}
-              overdue={pauseOverdue}
-            />
+            {/* Last of the run, after the newcomer badge, because it does
+                arrive late: the admin shell reads it from the groups snapshot,
+                a second query beside the group feed that drew the row. At the
+                end it lands in the line's slack and nothing painted moves, so
+                a reorder that tidies this line must keep it last. */}
+            {pause !== undefined && (
+              <PausedIcon
+                paused
+                firstSessionBackAt={pause.firstSessionBackAt}
+                overdue={pause.overdue}
+              />
+            )}
           </div>
           {!isAdult && platform !== null && (
             <GameIdentityCell

@@ -18,7 +18,7 @@
  */
 
 export { NewcomerBadge } from "./NewcomerBadge";
-export { PausedMark } from "./PausedMark";
+export { PausedIcon } from "./PausedIcon";
 export { GamerFlairButton } from "./GamerFlairButton";
 export { GamerFlairDialog, GAMER_NOTE_MAX_LENGTH } from "./GamerFlairDialog";
 export {

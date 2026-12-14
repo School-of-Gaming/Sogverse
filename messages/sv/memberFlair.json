@@ -3,7 +3,6 @@
   "newcomerTooltip": "Ny i den här gruppen — gick med {days, plural, =0 {i dag} one {för # dag sedan} other {för # dagar sedan}}",
   "paused": "Pausad",
   "pausedBack": "Pausad · tillbaka {date}",
-  "pausedBackLabel": "Pausad, första tillfället tillbaka {date}",
   "pausedOverdue": "Pausad · omstartsbetalningen misslyckades",
   "openMember": "Anteckning och skapelse om {name}",
   "openMemberCreationOwed": "Anteckning och skapelse om {name} — en skapelse saknas fortfarande",

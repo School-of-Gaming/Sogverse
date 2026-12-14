@@ -260,8 +260,6 @@ function feedMember(
     // empty value where a note has a null — so this default says the same
     // thing the wire does.
     creations: flair.creations ?? [],
-    paused: false,
-    first_session_back_at: null,
   };
 }
 

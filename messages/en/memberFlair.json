@@ -3,7 +3,6 @@
   "newcomerTooltip": "New to this group — joined {days, plural, =0 {today} one {# day ago} other {# days ago}}",
   "paused": "Paused",
   "pausedBack": "Paused · back {date}",
-  "pausedBackLabel": "Paused, first session back {date}",
   "pausedOverdue": "Paused · restart payment failed",
   "openMember": "Note and creation about {name}",
   "openMemberCreationOwed": "Note and creation about {name} — a creation is still needed",

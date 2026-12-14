@@ -176,6 +176,7 @@ export function FamilySessionFeed({
               now.getTime() < entry.endsAt.getTime()
             }
             showAttendance={showAttendance}
+            audience={audience}
             labels={labels}
           />
         );

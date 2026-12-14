@@ -16,6 +16,7 @@ import { createGameUsernameSave } from "@/components/group-workspace/game-userna
 import type { GroupNotesDraft } from "@/components/group-workspace/GroupNotesPanel";
 import { createSessionEntrySaves } from "@/components/group-workspace/session-entry-saves";
 import type { SiteNotesDraft } from "@/components/group-workspace/SitePanel";
+import type { MemberPause } from "@/components/group-workspace/types";
 import {
   nextSessionRegisterSize,
   resolveFeedMembers,
@@ -569,17 +570,23 @@ function Workspace({
   );
 
   /**
-   * Who in this group is still paused past a failed restart payment, so the
-   * roster says so exactly as the groups panel does. The snapshot is the one
-   * read here that carries it; the group feed is shared with gedus and does
-   * not. A failed snapshot read leaves every paused member plainly paused.
+   * Who in this group is paused now, so the roster marks them exactly as the
+   * groups panel does. The snapshot is the one read here that carries a
+   * pause; the group feed is shared with gedus and does not. Until the
+   * snapshot lands, or if it fails, nobody is marked.
    */
-  const overduePauses = useMemo(
+  const pausedMembers = useMemo(
     () =>
-      new Set(
+      new Map<string, MemberPause>(
         (snapshot?.groups.find((g) => g.id === groupId)?.members ?? [])
-          .filter((member) => member.pause_overdue)
-          .map((member) => member.participant_id),
+          .filter((member) => member.paused)
+          .map((member) => [
+            member.participant_id,
+            {
+              firstSessionBackAt: member.first_session_back_at,
+              overdue: member.pause_overdue,
+            },
+          ]),
       ),
     [snapshot, groupId],
   );
@@ -923,9 +930,9 @@ function Workspace({
       namedOnlyRoomLock={null}
       // An admin may enter every room of the product.
       voiceSessionDates={null}
-      // The one payment fact the roster carries, and only here: the feed
+      // A pause is a payment fact, drawn on the roster only here: the feed
       // leaves it out because a gedu reads that document too.
-      overduePauses={overduePauses}
+      pausedMembers={pausedMembers}
     />
   );
 }

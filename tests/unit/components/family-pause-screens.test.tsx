@@ -32,7 +32,7 @@ import { planSessions } from "../../mocks/planned-sessions";
  * - **The card stays, marked paused, with the first session back in the Join's
  *   slot and no Join.** A pause whose restart payment failed keeps all of that
  *   and wears the payment badge, worded for that case. The child's own card
- *   says the same minus the badge.
+ *   says the same minus the badge, and reads "Away" rather than "Paused".
  * - **A pause only scheduled ahead leaves the card as it was.** Its Join still
  *   stands; it just never names a session the pause covers.
  * - **The club page lists the sessions inside the pause, marked paused, never
@@ -172,6 +172,7 @@ function renderCard(
 const joinButton = () => screen.queryByRole("button", { name: /^Opens/ });
 const backLine = () => screen.queryByText(/^Back on /);
 const pausedMarker = () => screen.queryByText(enSessionBadge.paused);
+const awayMarker = () => screen.queryByText("Away");
 
 describe("the My SOG card", () => {
   it("draws a running club as before: a Join, no marker", () => {
@@ -242,9 +243,12 @@ describe("the My SOG card", () => {
     ).not.toBeNull();
   });
 
-  it("the child's own card: paused, back on its date, and nothing about payment", () => {
+  it("the child's own card: away, back on its date, and nothing about payment", () => {
     renderCard(summary({ ...PAUSED, paymentProblem: true }), "gamer");
-    expect(pausedMarker()).not.toBeNull();
+    // A planned absence to the child: "Away", never the parent's "Paused".
+    expect(awayMarker()).not.toBeNull();
+    expect(pausedMarker()).toBeNull();
+    expect(screen.queryByText(/paus/i)).toBeNull();
     expect(backLine()?.textContent).toMatch(/30 Mar/);
     expect(joinButton()).toBeNull();
     expect(
@@ -384,7 +388,7 @@ describe("the club page", () => {
       paused: true,
       firstSessionBackAt: BACK,
     });
-    expect(screen.queryByText(/^This club is paused\./)?.textContent).toMatch(
+    expect(screen.queryByText(/^This club is paused\. The place is kept/)?.textContent).toMatch(
       /30 Mar at 16:30/,
     );
     expect(joinButton()).toBeNull();
@@ -397,7 +401,8 @@ describe("the club page", () => {
       paused: true,
       firstSessionBackAt: BACK,
     });
-    expect(screen.getAllByText(enSessionBadge.paused)).toHaveLength(1);
+    expect(screen.getAllByText("Paused")).toHaveLength(1);
+    expect(screen.queryByText("Away")).toBeNull();
     expect(screen.getAllByText(enSessionBadge.nextSession)).toHaveLength(1);
   });
 
@@ -440,7 +445,7 @@ describe("the club page", () => {
     expect(screen.queryByText(/update your card/)).toBeNull();
   });
 
-  it("overdue on the child's page: only that they are paused", () => {
+  it("overdue on the child's page: only that they are away", () => {
     renderPage({
       audience: "gamer",
       pausedDates: ["2026-03-23", "2026-03-30"],
@@ -448,12 +453,14 @@ describe("the club page", () => {
       paymentProblem: true,
     });
     expect(
-      screen.queryByText(enFamilyProduct.pausedNoticeGamerNoDate),
+      screen.queryByText(
+        "You’re away from this club for now. Your place is saved for you.",
+      ),
     ).not.toBeNull();
     expect(screen.queryByText(/payment|Pay /i)).toBeNull();
   });
 
-  it("the child's page with a date: their own words, and no Join", () => {
+  it("the child's page with a date: away in their own words, the sessions tagged Away, and no Join", () => {
     renderPage({
       audience: "gamer",
       pausedDates: PAUSED_DATES,
@@ -461,8 +468,13 @@ describe("the club page", () => {
       firstSessionBackAt: BACK,
     });
     expect(
-      screen.queryByText(/^You’re paused in this club/)?.textContent,
-    ).toMatch(/30 Mar at 16:30/);
+      screen.queryByText(
+        /^You’re away from this club for now, and your place is saved for you\. You’re back on /,
+      )?.textContent,
+    ).toMatch(/30 Mar at 16:30\.$/);
+    expect(screen.getAllByText("Away")).toHaveLength(1);
+    expect(screen.queryByText(enSessionBadge.paused)).toBeNull();
+    expect(screen.queryByText(/paus/i)).toBeNull();
     expect(joinButton()).toBeNull();
   });
 

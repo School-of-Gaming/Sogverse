@@ -31,6 +31,8 @@ import type {
   ProductAdminDetailRow,
 } from "@/services/products/products.service";
 import type { ProductGroupsSnapshot, ProductType } from "@/types";
+import type { GroupMemberDetail } from "@/services/groups/groups.contracts";
+import { groupMember } from "../../mocks/groups-panel";
 
 const messages = {
   admin: enAdmin,
@@ -333,8 +335,6 @@ function feedMember(
     // empty value where a note has a null. One row overrides it below, so the
     // "lit by a note OR a creation" claim can be made on this shell too.
     creations: flair.creations ?? [],
-    paused: false,
-    first_session_back_at: null,
   };
 }
 
@@ -527,8 +527,10 @@ function cancelledEntry(): SessionFeedEntry {
   };
 }
 
-/** The groups snapshot, read for one thing only: who teaches each group. */
-function groupsSnapshot(): ProductGroupsSnapshot {
+/** The groups snapshot, read for who teaches each group and who is paused. */
+function groupsSnapshot(
+  members: GroupMemberDetail[] = [],
+): ProductGroupsSnapshot {
   return {
     product_id: IDS.product,
     groups: [
@@ -539,7 +541,7 @@ function groupsSnapshot(): ProductGroupsSnapshot {
         created_at: "2025-09-01T00:00:00.000Z",
         gedus: [],
         trainees: [],
-        members: [],
+        members,
       },
     ],
     unassigned: [],
@@ -547,11 +549,14 @@ function groupsSnapshot(): ProductGroupsSnapshot {
   };
 }
 
-function renderPage(productType: ProductType) {
+function renderPage(
+  productType: ProductType,
+  members: GroupMemberDetail[] = [],
+) {
   reads.product = productRow(productType);
   reads.sessions = adminSessions();
   reads.feed = groupFeed(productType);
-  reads.snapshot = groupsSnapshot();
+  reads.snapshot = groupsSnapshot(members);
 
   // A real client, because the shell reads one: every substitution write finishes by
   // awaiting an invalidation on the admin-sessions key, and an empty cache
@@ -694,6 +699,30 @@ describe("admin group details — the page an admin gets is the gedu's page", ()
     // it can make. The card carries the group's own name either way.
     expect(screen.getByRole("heading", { name: "Group" })).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "My Group" })).toBeNull();
+  });
+
+  it("marks the members the groups snapshot calls paused, with the pause icon and nothing else", () => {
+    renderPage("consumer_club", [
+      groupMember("seat-siiri", {
+        participant_id: IDS.siiri,
+        paused: true,
+        first_session_back_at: null,
+      }),
+      groupMember("seat-oskar", {
+        participant_id: IDS.oskar,
+        paused: true,
+        pause_overdue: true,
+      }),
+      groupMember("seat-emil", { participant_id: IDS.emil }),
+    ]);
+
+    // The icon's accessible name is its whole detail; no text line is added.
+    expect(screen.getByRole("img", { name: "Paused" })).toBeTruthy();
+    expect(
+      screen.getByRole("img", { name: "Paused · restart payment failed" }),
+    ).toBeTruthy();
+    expect(screen.getAllByRole("img", { name: /^Paused/ })).toHaveLength(2);
+    expect(screen.queryByText(/Paused/)).toBeNull();
   });
 
   it("badges the members inside the newcomer window, and nobody else", () => {

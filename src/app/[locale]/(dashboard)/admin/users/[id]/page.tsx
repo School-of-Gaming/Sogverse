@@ -14,7 +14,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Avatar } from "@/components/ui/avatar";
 import { Identicon } from "@/components/ui/identicon";
-import { PausedMark } from "@/components/member-flair";
+import { PausedIcon } from "@/components/member-flair";
 import { GeduCoverageEditor } from "@/components/gedu/gedu-coverage-editor";
 import { GeduCertificationCard } from "@/components/admin/gedu-certification-card";
 import { GeduQualificationsCard } from "@/components/admin/gedu-qualifications-card";
@@ -133,12 +133,15 @@ const SEAT_BADGE_STYLE = "border border-border bg-transparent text-muted-foregro
 function AssignedProductRow({
   href,
   name,
+  nameMark,
   detail,
   badgeLabel,
   badgeClassName,
 }: {
   href: ComponentProps<typeof Link>["href"];
   name: string;
+  /** A small mark drawn directly after the name, on its line; none by default. */
+  nameMark?: ReactNode;
   detail: ReactNode;
   badgeLabel: string;
   badgeClassName: string;
@@ -149,7 +152,10 @@ function AssignedProductRow({
       className="group flex items-center justify-between rounded-lg border border-border p-3 transition-colors hover:bg-hover hover:text-foreground"
     >
       <div className="min-w-0">
-        <p className="truncate text-sm font-medium">{name}</p>
+        <p className="flex min-w-0 items-center gap-1.5 text-sm font-medium">
+          <span className="truncate">{name}</span>
+          {nameMark}
+        </p>
         {detail}
       </div>
       <div className="flex shrink-0 items-center gap-2">
@@ -407,19 +413,17 @@ export default async function AdminUserDetailPage({
           key={row.id}
           href={ROUTES.admin.product(product.product_type, product.id)}
           name={name}
+          // Paused now, by the database's clock. The read carries no first
+          // session back, so the icon's title says only "Paused".
+          nameMark={<PausedIcon paused={row.paused} firstSessionBackAt={null} />}
           detail={
-            <>
-              <PlaceGroupLine
-                placed={row.group !== null}
-                groupLabel={row.group === null ? null : labelOf(row.group)}
-                state={row.state}
-                unassignedLabel={t("unassignedGroup")}
-                needsGroupLabel={t("needsGroup")}
-              />
-              {/* Paused now, by the database's clock. The read carries no
-                  first session back, so the mark says only "Paused". */}
-              <PausedMark paused={row.paused} firstSessionBackAt={null} className="mt-1" />
-            </>
+            <PlaceGroupLine
+              placed={row.group !== null}
+              groupLabel={row.group === null ? null : labelOf(row.group)}
+              state={row.state}
+              unassignedLabel={t("unassignedGroup")}
+              needsGroupLabel={t("needsGroup")}
+            />
           }
           badgeLabel={statusLabels[row.state]}
           badgeClassName={STATUS_BADGE_STYLES[row.state]}

@@ -721,7 +721,9 @@ export function EnrollmentCard(props: EnrollmentCardProps) {
                     className="gap-1 px-2 py-0 text-[10px] uppercase tracking-wide text-muted-foreground"
                   >
                     <Pause className="h-3 w-3" aria-hidden />
-                    {b("paused")}
+                    {/* "Away" to the child: a pause is their parent's
+                        payment word, and to them it is time off. */}
+                    {b(audience === "gamer" ? "away" : "paused")}
                   </Badge>
                 )}
                 {cancelCase !== null && onCancelEnrolment !== undefined && (

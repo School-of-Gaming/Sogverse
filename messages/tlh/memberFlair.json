@@ -3,7 +3,6 @@
   "newcomerTooltip": "ghomvamDaq SuvwI’ chu’ — {days, plural, =0 {DaHjaj muvpu’} one {# jaj ret muvpu’} other {# jaj ret muvpu’}}",
   "paused": "yev",
   "pausedBack": "yev · chegh {date}",
-  "pausedBackLabel": "yev, chegh {date}",
   "pausedOverdue": "yev · Huch luj",
   "openMember": "{name} qonta’ chenmoHta’ je",
   "openMemberCreationOwed": "{name} qonta’ chenmoHta’ je — chenmoHta’ poQlu’taH",

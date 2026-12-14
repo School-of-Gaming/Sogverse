@@ -2099,8 +2099,6 @@ function buildRoster(
         note: null,
         note_updated_by_first_name: null,
         creations: [],
-        paused: false,
-        first_session_back_at: null,
       };
     }
     const detail = details[person.id];
@@ -2141,8 +2139,6 @@ function buildRoster(
       note: null,
       note_updated_by_first_name: null,
       creations: [],
-      paused: false,
-      first_session_back_at: null,
     };
   });
 }

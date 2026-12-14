@@ -14,6 +14,7 @@ import {
   type SessionLabels,
 } from "@/components/session-feed";
 import { cn } from "@/lib/cn";
+import type { SessionAudience } from "@/types";
 import type { FamilyFutureSessionEntry, FamilyPastSessionEntry } from "./types";
 
 interface FamilySessionFeedItemProps {
@@ -46,6 +47,12 @@ interface FamilySessionFeedItemProps {
    * what differs, so this is a rendering decision rather than a data one.
    */
   showAttendance: boolean;
+  /**
+   * Who is reading. A session inside a pause is tagged "Paused" for a parent,
+   * who paused the club, and "Away" for the child, who has no payment context
+   * and is simply not coming for a while.
+   */
+  audience: SessionAudience;
 }
 
 /**
@@ -86,6 +93,7 @@ export function FamilySessionFeedItem({
   prominent,
   live,
   showAttendance,
+  audience,
 }: FamilySessionFeedItemProps) {
   const t = useTranslations("familyProduct");
   const b = useTranslations("sessionBadge");
@@ -171,7 +179,7 @@ export function FamilySessionFeedItem({
             className="shrink-0 gap-1 text-[10px] uppercase tracking-wide text-muted-foreground"
           >
             <Pause className="h-3 w-3" aria-hidden />
-            {b("paused")}
+            {b(audience === "gamer" ? "away" : "paused")}
           </Badge>
         )}
 

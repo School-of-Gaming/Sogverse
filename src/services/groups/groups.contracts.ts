@@ -2,7 +2,6 @@ import { z } from "zod";
 import { groupFallbackOrdinal } from "@/lib/group-label";
 import { Constants } from "@/types";
 import { plannedSessionRow } from "@/lib/planned-sessions";
-import { rosterPauseFields } from "@/services/gedu-sessions/gedu-sessions.contracts";
 
 /**
  * Contracts for the admin groups API (the apply route and the admin
@@ -208,8 +207,16 @@ export const groupSeatDetail = groupPanelPerson.extend({
   has_live_subscription: z.boolean(),
   /** Whether money ever arrived for this seat: its booking is a paid shape. */
   has_payment_marker: z.boolean(),
-  /** Paused now, and the first session back, as every staff roster carries them. */
-  ...rosterPauseFields,
+  /**
+   * Whether the seat is paused now — the parent paused the club in Stripe's
+   * portal — by the database's clock. The seat keeps its place in the group.
+   */
+  paused: z.boolean(),
+  /**
+   * While paused, the start of the first session the member can join again;
+   * null when not paused or when there is none to name. Never a billing date.
+   */
+  first_session_back_at: z.string().nullable(),
   /**
    * Paused past the pause's planned resume: Stripe keeps the subscription
    * paused until the resumption payment goes through, so the family has a

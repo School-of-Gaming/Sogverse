@@ -220,7 +220,9 @@ the card: an old link to such an enrollment still opens while it has a placement
 
 **Rule: a paused participant's page says so to every audience, names the first session
 back, and draws no Join.** The notice under the masthead is the child's too, in their
-words; the parent's alone turns into the payment notice when the restart payment failed,
+words: to a child it is time away, not a pause, so their notice and the tag on the sessions
+they miss say "Away" where a parent's say "Paused", and nothing tells them about payment.
+The parent's alone turns into the payment notice when the restart payment failed,
 worded for a club that stayed paused rather than a failing card. It names a session, never
 a billing date. A pause only scheduled ahead changes nothing here but the Join, which
 steps over the sessions it covers — taken out of the plan before the open-ended cut, as

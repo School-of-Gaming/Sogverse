@@ -23,6 +23,7 @@ import {
   entryCompleteness,
   entryOwesCreations,
   expectedAtSession,
+  sessionNotComing,
   sessionRegister,
   type CreationsObligation,
   type SessionCompleteness,
@@ -49,16 +50,8 @@ import type {
   DatedSessionFeedEntry,
   SessionEntryDraft,
   SessionFeedEntry,
-  SessionFeedGamer,
   SessionFeedMembers,
 } from "./types";
-
-/**
- * Who has said they will not come to a session. Nothing records that yet —
- * RSVP and planned absences will, per session — so every session's list is
- * this empty one.
- */
-const NOBODY_SAID_NOT_COMING: readonly SessionFeedGamer[] = [];
 
 interface SessionFeedProps {
   /**
@@ -839,10 +832,13 @@ export function SessionFeed({
           <SessionFeedItem
             entry={entry}
             register={register}
+            // A session ahead names the members who will not come — a planned
+            // absence, from a pause covering the whole session — or, on a
+            // product selling seats by session, everybody booked.
             expected={expectedAtSession(
               entry,
               register,
-              NOBODY_SAID_NOT_COMING,
+              sessionNotComing(entry, members.placements),
               billingMode,
               now,
             )}

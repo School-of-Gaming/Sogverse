@@ -65,6 +65,7 @@ export {
   planEditorStateFromEntry,
   resolveFeedMembers,
   resolvePlacements,
+  sessionNotComing,
   sessionRegister,
 } from "./entry-state";
 export type {
