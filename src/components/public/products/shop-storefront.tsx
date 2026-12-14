@@ -4,13 +4,13 @@ import { useTranslations } from "next-intl";
 import {
   ArrowRight,
   Cake,
-  CalendarDays,
   Check,
+  Gamepad2,
   Gift,
-  Play,
+  PartyPopper,
   Shirt,
-  Star,
-  Sun,
+  Tent,
+  Ticket,
   type LucideIcon,
 } from "lucide-react";
 import { Heading } from "@sog/ui";
@@ -25,10 +25,10 @@ import { useShopCategories } from "./use-shop-categories";
 // nothing for doors to split.
 //
 // Colour: the shop is a page where a parent is asked to pay, so it spends act
-// as its accent — the trust list's ticks, every door's glyph tile, a lit
-// door's edge, the "Coming soon" marks, the free-session door's way in. The
-// one second colour is world on the coming-soon panels' edges (see there).
-// The product-type colours are the admin's and stay there (owner ruling,
+// as its one accent, and only where it marks state or an action — the trust
+// list's ticks, a lit door's edge, the "Coming soon" marks, the free-session
+// door's way in. The doors' glyphs are neutral until their artwork arrives,
+// and the product-type colours are the admin's and stay there (owner rulings,
 // 2026-12-14).
 
 /** Where the doors for products we do not sell yet take the reader. */
@@ -37,12 +37,13 @@ export const COMING_SOON_ANCHORS = {
   gifts: "shop-gift-cards",
 } as const;
 
-/** Each category door's own glyph, saying what the category is. */
+/** Each category door's own glyph, saying what the category is: the admin's
+ *  product-type glyphs, without their colours. */
 const CATEGORY_ICON: Record<ShopCategory, LucideIcon> = {
-  clubs: CalendarDays,
-  camps: Sun,
-  events: Star,
-  trials: Play,
+  clubs: Gamepad2,
+  camps: Tent,
+  events: PartyPopper,
+  trials: Ticket,
 };
 
 export function ShopLead() {
@@ -179,8 +180,9 @@ function ShopDoors() {
   );
 }
 
-/** A door's glyph tile, per SOG-UI's glyph-tile rule: the lifted neutral,
- *  edged and inked in act. Sized by the door it sits in. */
+/** A door's glyph tile. Its glyph is the quiet ink, so per SOG-UI's glyph-tile
+ *  rule it has no hue to draw and keeps the plain lifted fill. Sized by the
+ *  door it sits in. */
 function DoorGlyph({ icon: Icon, className, glyphClassName }: {
   icon: LucideIcon;
   className: string;
@@ -190,7 +192,7 @@ function DoorGlyph({ icon: Icon, className, glyphClassName }: {
     <span
       aria-hidden
       className={cn(
-        "flex shrink-0 items-center justify-center rounded-lg border border-act bg-lifted text-act",
+        "flex shrink-0 items-center justify-center rounded-lg bg-lifted text-muted-foreground",
         className,
       )}
     >
@@ -200,8 +202,13 @@ function DoorGlyph({ icon: Icon, className, glyphClassName }: {
 }
 
 function DoorTile({ door, comingSoonLabel }: { door: Door; comingSoonLabel: string }) {
-  const shape =
-    "relative flex w-full items-center gap-3 rounded-xl border bg-card p-3 text-left lg:flex-col lg:items-start lg:p-4";
+  const shape = cn(
+    "relative flex w-full items-center gap-3 rounded-xl border bg-card p-3 text-left lg:flex-col lg:items-start lg:p-4",
+    // Below `lg` the title sits level with the "Coming soon" mark on the top
+    // edge, so the tile pads its top clear of the mark, and its bottom the
+    // same, to keep its title level with the neighbouring tile's.
+    door.comingSoon === true && "py-5 lg:py-4",
+  );
   const body = (
     <>
       <DoorGlyph icon={door.icon} className="h-9 w-9" glyphClassName="h-5 w-5" />
@@ -269,21 +276,23 @@ function FreeSessionsDoor({
       type="button"
       onClick={onClick}
       aria-pressed={active}
+      // On a phone the glyph, the title and the arrow share the first row and
+      // the line takes the full width under them; from `sm` the line sits
+      // under the title, between the glyph and the way in.
       className={cn(
-        "flex w-full items-center gap-3 rounded-xl border bg-card p-4 text-left transition-colors hover:bg-hover sm:gap-4 sm:p-5",
+        "grid w-full grid-cols-[auto_1fr_auto] items-center gap-x-3 gap-y-2 rounded-xl border bg-card p-4 text-left transition-colors hover:bg-hover sm:gap-x-4 sm:gap-y-0.5 sm:p-5",
         active ? "border-act" : "border-border",
       )}
     >
-      <DoorGlyph icon={icon} className="h-11 w-11" glyphClassName="h-6 w-6" />
-      <span className="min-w-0 flex-1">
-        <span className="block font-semibold text-foreground">{title}</span>
-        <span className="mt-0.5 block text-sm text-muted-foreground">{description}</span>
-      </span>
-      {/* On a phone the arrow alone: the label would take the width the line
-          beside it needs at 360px. */}
-      <span className="flex shrink-0 items-center gap-1.5 text-sm font-semibold text-act">
+      <DoorGlyph icon={icon} className="h-11 w-11 sm:row-span-2" glyphClassName="h-6 w-6" />
+      <span className="min-w-0 font-semibold text-foreground">{title}</span>
+      {/* On a phone the arrow alone: the label would crowd the title. */}
+      <span className="flex items-center gap-1.5 text-sm font-semibold text-act sm:row-span-2">
         <span className="hidden sm:inline">{action}</span>
         <ArrowRight className="h-5 w-5" aria-hidden />
+      </span>
+      <span className="col-span-3 text-sm text-muted-foreground sm:col-span-1 sm:col-start-2">
+        {description}
       </span>
     </button>
   );
@@ -296,10 +305,6 @@ function FreeSessionsDoor({
 export function ShopComingSoonPanels() {
   const t = useTranslations("productBrowse.comingSoon");
   return (
-    // Both panels take world on their edge, for warmth: the one second colour
-    // the shop spends, beside act everywhere else (owner ruling, 2026-12-14).
-    // They carry no trust or safety copy, the line world never crosses on a
-    // parent's page.
     <div className="grid gap-4 md:grid-cols-2">
       <ComingSoonPanel
         id={COMING_SOON_ANCHORS.parties}
@@ -333,7 +338,7 @@ function ComingSoonPanel({
       id={id}
       aria-labelledby={`${id}-title`}
       // Scrolled to by its door, so it stops clear of the sticky site header.
-      className="flex scroll-mt-[calc(var(--header-height)+1rem)] flex-col items-start gap-3 rounded-xl border border-world bg-card p-5 sm:p-6"
+      className="flex scroll-mt-[calc(var(--header-height)+1rem)] flex-col items-start gap-3 rounded-xl border border-border bg-card p-5 sm:p-6"
     >
       <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
         {eyebrow}
