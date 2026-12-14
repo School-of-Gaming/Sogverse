@@ -12,7 +12,6 @@ import {
 } from "@/components/voice/feedback/session-feedback-items";
 import { useScrollSentinel } from "@/hooks/use-scroll-sentinel";
 import { Link } from "@/i18n/navigation";
-import { ROUTES } from "@/lib/constants/routes";
 import { SCHEDULE_PART_SEPARATOR } from "@/lib/products/format-product-schedule";
 import { cn } from "@/lib/cn";
 import { formatDateOnly } from "@/lib/date-format";
@@ -77,7 +76,7 @@ export function WhatGamersSaid({
 }: {
   source: FeedbackSource;
   responses: FeedbackResponses;
-  /** Where the group, product and Gedu links should lead back to. */
+  /** Where the gamer, group, product and Gedu links should lead back to. */
   origin: FeedbackOrigin;
 }) {
   const t = useTranslations("admin.feedback.responses");
@@ -358,12 +357,10 @@ function AnswerCell({
 }
 
 /**
- * The gamer, where they answered and the date; then, quietly, the Gedus. The
- * gamer, named by first name alone, opens their admin user page, which leads
- * on to their parent; the group and each Gedu open their own feedback page.
- * Where they answered is named and linked by `feedbackGroupTarget`:
- * "Product · Group" by the group's label, or the product alone where the
- * group has none.
+ * The gamer, by first name alone, where they answered and the date; then,
+ * quietly, the Gedus — each a way into its own page. Where they answered is
+ * named and linked by `feedbackGroupTarget`: "Product · Group" by the group's
+ * label, or the product alone where the group has none.
  */
 function ResponseFacts({
   response,
@@ -382,7 +379,10 @@ function ResponseFacts({
   return (
     <div className="space-y-0.5">
       <p className="text-sm">
-        <Link href={ROUTES.admin.user(response.respondent.id)} className={`font-medium ${linkClass}`}>
+        <Link
+          href={feedbackHref({ view: "detail", scope: { kind: "gamer", id: response.respondent.id }, origin })}
+          className={`font-medium ${linkClass}`}
+        >
           {response.respondent.firstName}
         </Link>
         {SCHEDULE_PART_SEPARATOR}
