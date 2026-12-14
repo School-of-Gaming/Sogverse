@@ -46,17 +46,28 @@ export interface GamerUpdate {
 }
 
 /**
- * The two facts a gamer's own profile row holds beyond the link to their
- * account: the year and month they were born and, optionally, their gender.
+ * What an admin corrects about a gamer in the personal-details dialog: their
+ * first and last name, the year and month they were born and, optionally, their
+ * gender.
  *
- * Both are written together because they are edited together — the admin card
- * that owns them saves the whole pair on one button, so there is no partial
- * shape to express. `gender` is genuinely nullable: "not specified" is an
- * answer, and clearing it is a write of `null` rather than an omission.
+ * All of it is written together because it is edited together — the dialog
+ * saves the whole set on one button, so there is no partial shape to express.
+ * The names arrive already trimmed; `lastName` may be empty, which is what a
+ * gamer who inherited no last name holds. `gender` is genuinely nullable: "not
+ * specified" is an answer, and clearing it is a write of `null` rather than an
+ * omission.
  */
 export interface GamerProfileEdit {
+  firstName: string;
+  lastName: string;
   birth: GamerBirthMonthYear;
   gender: GenderType | null;
+}
+
+/** Both rows an admin's personal-details save wrote, as they now stand. */
+export interface GamerProfileEditResult {
+  gamerProfile: GamerProfile;
+  account: Profile;
 }
 
 /**
@@ -176,28 +187,39 @@ export class GamerService {
   }
 
   /**
-   * Writes a gamer's birth year and month and gender, returning the stored row.
+   * An admin writing a gamer's name, birth year and month and gender, returning
+   * both stored rows.
    *
    * **Through the injected client rather than an API route.** Nothing here
-   * needs a server-side secret: `gamer_profiles` already carries a `FOR ALL`
-   * admin policy over `is_admin()` and `authenticated` already holds UPDATE on
-   * the table, so the caller's own session is the authorization — and adding a
-   * route would only put our own re-check of `is_admin()` in front of the
-   * database's. The CHECK refusing a future birth month still stands behind
-   * it: the editor's month select is clamped against the year beside it, so the
-   * UI cannot compose a future month in the first place, and the CHECK is there
-   * to fail loudly rather than store one if anything else ever tries.
+   * needs a server-side secret: `profiles` and `gamer_profiles` both carry an
+   * admin policy over `is_admin()`, and `authenticated` holds UPDATE on the
+   * name columns and on `gamer_profiles`, so the caller's own session is the
+   * authorization — and adding a route would only put our own re-check of
+   * `is_admin()` in front of the database's. The CHECKs still stand behind it:
+   * the name shapes, which the dialog checks before it sends, and the one
+   * refusing a future birth month, which the dialog's month select cannot
+   * compose.
    *
-   * The updated row is returned (rather than the caller re-reading it) so the
-   * mutation can seed the profile cache with it: the card that saves is showing
-   * the very row that changed, and a refetch round trip between the click and
-   * the new value is exactly the gap a stale readout lives in.
+   * **Not through `UsersService.updateProfile`**, whose name write also copies
+   * the name into the *caller's* auth metadata: from an admin's session that
+   * would stamp the gamer's name on the admin's own auth user. That metadata is
+   * the Supabase dashboard's label and nothing in the app reads it, so the
+   * gamer's own copy is left as it stands rather than routed through a server
+   * for a label.
+   *
+   * Two writes, so not one transaction: a failure of the second leaves the
+   * first landed, and the dialog's retry resends both, which rewrites the
+   * landed one with the values it already holds.
+   *
+   * The updated rows are returned (rather than the caller re-reading them) so
+   * the mutation can seed both caches with them: the dialog closes onto lines
+   * reading the very rows that changed.
    */
   async updateGamerProfile(
     gamerId: string,
     edit: GamerProfileEdit,
-  ): Promise<GamerProfile> {
-    const { data, error } = await this.supabase
+  ): Promise<GamerProfileEditResult> {
+    const { data: gamerProfile, error: gamerProfileError } = await this.supabase
       .from("gamer_profiles")
       .update({
         birth_year: edit.birth.year,
@@ -208,8 +230,17 @@ export class GamerService {
       .select("*")
       .single();
 
-    if (error) throw error;
-    return data;
+    if (gamerProfileError) throw gamerProfileError;
+
+    const { data: account, error: accountError } = await this.supabase
+      .from("profiles")
+      .update({ first_name: edit.firstName, last_name: edit.lastName })
+      .eq("id", gamerId)
+      .select("*")
+      .single();
+
+    if (accountError) throw accountError;
+    return { gamerProfile, account };
   }
 
   async createGamerAccount(

@@ -23,6 +23,7 @@ import { UserMarketingCard } from "@/components/admin/user-marketing-card";
 import { UserGamerPhotoConsentCard } from "@/components/admin/user-gamer-photo-consent-card";
 import { GamerPersonalDetails } from "@/components/admin/gamer-personal-details";
 import { GamerUsernameLine, UserEmailLine } from "@/components/admin/user-email-line";
+import { UserNameHeading } from "@/components/admin/user-name-heading";
 import { hasRealEmail } from "@/lib/gamer-sign-in";
 import { cn } from "@/lib/cn";
 import { groupLabel, type GroupNaming } from "@/lib/group-label";
@@ -469,9 +470,7 @@ export default async function AdminUserDetailPage({
             <Identicon id={profile.id} size={64} />
           </Avatar>
           <div className="flex-1">
-            <Heading level={1} step="section">
-              {[profile.first_name, profile.last_name].filter(Boolean).join(" ")}
-            </Heading>
+            <UserNameHeading userId={userId} initialProfile={profile} />
             {/* A username-mode child's username. A synthetic handle is never
                 printed as an address: it names no inbox, and for a child in
                 `parent` mode nobody ever types it. */}

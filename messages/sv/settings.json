@@ -62,6 +62,7 @@
   },
   "usernameLabel": "Användarnamn",
   "gamerPasswordFromParent": "Din förälder kan ange ett nytt lösenord åt dig från Min SOG.",
+  "gamerNameFromParent": "Din förälder kan ändra ditt namn.",
   "photoConsent": {
     "title": "Foton och videor",
     "granted": "Din förälder har sagt att foton och videor på dig får användas i rapporter från tillfällena och av School of Gaming, Lynx Educate och Roblox. En Gedu frågar dig ändå innan de tar ett foto på dig.",

@@ -62,6 +62,7 @@
   },
   "usernameLabel": "Identifiant",
   "gamerPasswordFromParent": "Ton parent peut te définir un nouveau mot de passe depuis Mon SOG.",
+  "gamerNameFromParent": "Ton parent peut changer ton prénom.",
   "photoConsent": {
     "title": "Photos et vidéos",
     "granted": "Ton parent a autorisé l’utilisation des photos et vidéos où tu apparais dans les comptes rendus de séance, ainsi que par School of Gaming, Lynx Educate et Roblox. Un Gedu te demandera quand même ton accord avant de te prendre en photo.",
