@@ -188,12 +188,14 @@ function failureName(reason: unknown): string {
  * POST /api/gedu/sessions/email-report
  *
  * The gedu presses **Send to parents** on a past session's card, and this route
- * mails that session's report to every family on the session's register — one
- * mail per person placed in the group at some point during the session
- * (`group_placements_during`, the register every session surface shows), each in
- * its reader's locale, each linking that child's own page in My SOG — and then
- * one copy to the sender, with every admin who opted into session report copies
- * in CC.
+ * mails that session's report to the family of every child on the session's
+ * register (`group_placements_during`, the register every session surface
+ * shows) who was **marked present** at it — each in its reader's locale, each
+ * linking that child's own page in My SOG — and then one copy to the sender,
+ * with every admin who opted into session report copies in CC. A child marked
+ * absent, or not marked at all, gets no mail: the mail says the child took
+ * part, and their family reads the report on the club page. The send is one
+ * snapshot, so a child marked present only after it is never mailed either.
  *
  * **A child with a mailbox of their own gets their own copy too**, beside the
  * parent's and never instead of it. Who that is, is decided by the shared
@@ -364,8 +366,8 @@ export const POST = defineRoute({
       // The session's register: every seat placed in the group at some point
       // during the session, whether or not it is in the group now — the same
       // register the session's card draws and record_attendance admits marks
-      // for — so a family whose child left the group since still gets the report
-      // of a session the child was at, and one placed after it does not.
+      // for — so a family whose child left the group since can still get the
+      // report of a session the child was at, and one placed after it cannot.
       const { data: register, error: registerError } = await adminClient.rpc(
         "group_placements_during",
         {
@@ -377,9 +379,27 @@ export const POST = defineRoute({
 
       if (registerError) throw registerError;
 
+      // The report goes only to the families of children marked present at
+      // this session (owner ruling, 2026-12-14): its intro tells the reader
+      // their child took part, so an absent or unmarked child's family is not
+      // mailed and reads the report on the club page instead. The register
+      // stays the base set — a present mark is filtered against it and never
+      // adds anybody to it.
+      const { data: presentMarks, error: attendanceError } = await adminClient
+        .from("session_attendance")
+        .select("participant_id")
+        .eq("session_id", claim.id)
+        .eq("status", "present");
+
+      if (attendanceError) throw attendanceError;
+
+      const present = new Set(presentMarks.map((mark) => mark.participant_id));
+
       const seats = await readRegisterSeats(
         adminClient,
-        register.map((place) => place.seat_id),
+        register
+          .filter((place) => present.has(place.participant_id))
+          .map((place) => place.seat_id),
       );
 
       // The session's photos, in the order every surface shows them —

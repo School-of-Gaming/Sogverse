@@ -78,7 +78,7 @@
     "usernameTitle": "Pelinimen korjaaminen",
     "usernameWhat": "Korjaa pelaajan käyttäjänimen vastaamaan pelissä olevaa nimeä.",
     "sendTitle": "Lähettäminen vanhemmille",
-    "sendWhat": "Lähettää kerran raportin sähköpostilla ryhmän kaikille perheille.",
+    "sendWhat": "Lähettää kerran raportin sähköpostilla niiden gamerien perheille, jotka on merkitty paikalla olleiksi.",
     "photosTitle": "Kerran kuvat",
     "photosWhat": "Lisää kuvia kerran raporttiin tai poistaa niitä.",
     "substituteTitle": "Tuuraajan pyytäminen",

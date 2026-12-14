@@ -180,7 +180,10 @@ shared feed.
 
 **Rule: an owed session owes three things, and the third is that its report
 reached the families.** Everybody on the session's register marked, a
-report written, and that report emailed to the group's parents. Any one of them missing leaves
+report written, and that report emailed. The mail goes only to the families of the
+children marked present — absent and unmarked children's families read it in My SOG
+(owner ruling, 2026-12-14) — and the send does not wait for the register to be complete,
+so a child marked present after the send is never mailed. Any one of them missing leaves
 the session outstanding on the staff feed and in the dashboard count behind it;
 all three present is the finished state. The third exists because a write-up
 nobody was told about is a write-up nobody reads — the report is the main thing
@@ -235,8 +238,9 @@ it back only in exchange for mailing months-old write-ups to families. The
 server-side count already floors at the epoch, so it needs no equivalent guard
 and the two still agree.
 
-**Rule: there is no exemption for a group nobody can be mailed.** Such a group
-is sent to anyway — the mail goes to nobody, the session is recorded as sent,
+**Rule: there is no exemption for a group nobody can be mailed** — nor for a
+session nobody was marked present at. Either is sent to anyway — the mail goes
+to nobody, the session is recorded as sent,
 and staff are told through the copy that lands in their inbox. An exemption
 would leave the session outstanding for ever with nothing anybody could do about
 it, and would force the server-side count to grow its own notion of who is

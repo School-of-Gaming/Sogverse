@@ -78,7 +78,7 @@
     "usernameTitle": "Corriger un nom de jeu",
     "usernameWhat": "Modifie le nom d’utilisateur du gamer pour qu’il corresponde à celui du jeu.",
     "sendTitle": "Envoyer aux parents",
-    "sendWhat": "Envoie par e-mail le compte rendu de la séance à toutes les familles du groupe.",
+    "sendWhat": "Envoie par e-mail le compte rendu de la séance aux familles des gamers marqués présents.",
     "photosTitle": "Photos de la séance",
     "photosWhat": "Ajoute des photos au compte rendu de la séance, ou les retire.",
     "substituteTitle": "Demander un remplacement",

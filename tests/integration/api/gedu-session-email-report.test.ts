@@ -325,6 +325,33 @@ const PARENT_LINKS: ParentLinkFixture[] = [
   },
 ];
 
+/** One `session_attendance` row: no row at all is a child left unmarked. */
+interface AttendanceFixture {
+  session_id: string;
+  participant_id: string;
+  status: "present" | "absent";
+}
+
+function marked(
+  participantId: string,
+  status: AttendanceFixture["status"],
+  sessionId: string = SESSION_ID,
+): AttendanceFixture {
+  return { session_id: sessionId, participant_id: participantId, status };
+}
+
+/**
+ * Everybody marked present, so the cases about something else mail the whole
+ * register exactly as they would with no attendance rule at all. The cases
+ * about attendance hand in their own rows.
+ */
+const ALL_PRESENT: AttendanceFixture[] = [
+  marked(PEOPLE.aino, "present"),
+  marked(PEOPLE.vaino, "present"),
+  marked(PEOPLE.adult, "present"),
+  marked(PEOPLE.noContact, "present"),
+];
+
 // --- Admin-client mock -----------------------------------------------------
 
 interface AdminData {
@@ -333,6 +360,8 @@ interface AdminData {
   adminPreferences?: AdminPreferenceFixture[];
   register?: RegisterSeatFixture[];
   registerError?: { code: string; message: string } | null;
+  attendance?: AttendanceFixture[];
+  attendanceError?: { code: string; message: string } | null;
   parentLinks?: ParentLinkFixture[];
   images?: typeof IMAGES;
   imagesError?: { code: string; message: string } | null;
@@ -357,12 +386,14 @@ const reads: {
   productGroups: [string, unknown][];
   notificationPreferences: [string, unknown][];
   register: unknown[];
+  attendance: [string, unknown][];
   seats: string[][];
   sessionImages: [string, unknown][];
 } = {
   productGroups: [],
   notificationPreferences: [],
   register: [],
+  attendance: [],
   seats: [],
   sessionImages: [],
 };
@@ -380,6 +411,8 @@ function setupAdminClient(data: AdminData = {}) {
     adminPreferences = ADMIN_PREFERENCES,
     register = REGISTER,
     registerError = null,
+    attendance = ALL_PRESENT,
+    attendanceError = null,
     parentLinks = PARENT_LINKS,
     images = IMAGES,
     imagesError = null,
@@ -438,6 +471,31 @@ function setupAdminClient(data: AdminData = {}) {
         return {
           eq: (column: string, value: unknown) => {
             reads.notificationPreferences.push([column, value]);
+            return chain();
+          },
+          then: <T>(resolve: (value: typeof result) => T) => resolve(result),
+        };
+      };
+      return { select: () => chain() };
+    }
+    if (table === "session_attendance") {
+      // Filtered like the preferences above: a mark of the wrong session or
+      // the wrong status reaches the route only if the route forgets a filter.
+      const chain = () => {
+        const matching = attendance
+          .filter((row) => {
+            const columns: Record<string, unknown> = { ...row };
+            return reads.attendance.every(
+              ([column, value]) => columns[column] === value,
+            );
+          })
+          .map((row) => ({ participant_id: row.participant_id }));
+        const result = attendanceError
+          ? { data: null, error: attendanceError }
+          : { data: matching, error: null };
+        return {
+          eq: (column: string, value: unknown) => {
+            reads.attendance.push([column, value]);
             return chain();
           },
           then: <T>(resolve: (value: typeof result) => T) => resolve(result),
@@ -620,6 +678,7 @@ describe("POST /api/gedu/sessions/email-report", () => {
     reads.productGroups = [];
     reads.notificationPreferences = [];
     reads.register = [];
+    reads.attendance = [];
     reads.seats = [];
     reads.sessionImages = [];
     imageOrder.length = 0;
@@ -770,6 +829,111 @@ describe("POST /api/gedu/sessions/email-report", () => {
     expect(data).toEqual({ sent: 1, failed: 0, skipped: 0 });
     expect(familyMails().map((mail) => mail.toEmail)).toEqual([
       "aino-parent@test.local",
+    ]);
+  });
+
+  // -- Who was there --
+  //
+  // The mail tells each family their child took part, so it goes only to the
+  // families of children marked present (owner ruling, 2026-12-14). Absent and
+  // unmarked are the same answer: no mail, and the report waits in My SOG.
+
+  it("reads the present marks of the claimed session, and nothing else", async () => {
+    await POST(createRequest());
+
+    expect(reads.attendance).toEqual([
+      ["session_id", SESSION_ID],
+      ["status", "present"],
+    ]);
+  });
+
+  it("mails a child marked present, and neither one marked absent nor one left unmarked", async () => {
+    setupAdminClient({
+      attendance: [
+        marked(PEOPLE.aino, "present"),
+        marked(PEOPLE.vaino, "absent"),
+        // Sylvie, the adult on her own seat, has no row: unmarked.
+        // A present mark of hers from another session must not count.
+        marked(PEOPLE.adult, "present", "7c2e5d01-8e3f-4b94-9c66-3d8e0f1a2b45"),
+      ],
+    });
+
+    const response = await POST(createRequest());
+    const data = await response.json();
+
+    expect(response.status).toBe(200);
+    // Not skipped either: the absent and the unmarked were never recipients.
+    expect(data).toEqual({ sent: 1, failed: 0, skipped: 0 });
+    expect(familyMails().map((mail) => mail.toEmail)).toEqual([
+      "aino-parent@test.local",
+    ]);
+    expect(reads.seats).toEqual([[SEATS.aino]]);
+  });
+
+  it("adds nobody for a present mark of someone not on the register", async () => {
+    setupAdminClient({
+      register: [REGISTER[0]],
+      attendance: [marked(PEOPLE.aino, "present"), marked(PEOPLE.vaino, "present")],
+    });
+
+    const response = await POST(createRequest());
+    const data = await response.json();
+
+    expect(data).toEqual({ sent: 1, failed: 0, skipped: 0 });
+    expect(familyMails().map((mail) => mail.toEmail)).toEqual([
+      "aino-parent@test.local",
+    ]);
+    expect(reads.seats).toEqual([[SEATS.aino]]);
+  });
+
+  it("sends a child's own copy only when the child was marked present", async () => {
+    setupAdminClient({
+      register: [EMAIL_CHILD, REGISTER[1]],
+      attendance: [marked(PEOPLE.aino, "absent"), marked(PEOPLE.vaino, "present")],
+    });
+
+    const response = await POST(createRequest());
+    const data = await response.json();
+
+    expect(data).toEqual({ sent: 1, failed: 0, skipped: 0 });
+    // Neither Aino's parent nor Aino's own mailbox.
+    expect(familyMails().map((mail) => mail.toEmail)).toEqual([
+      "vaino-parent@test.local",
+    ]);
+  });
+
+  it("still records the send and copies staff when nobody was marked present", async () => {
+    setupAdminClient({ attendance: [marked(PEOPLE.aino, "absent")] });
+
+    const response = await POST(createRequest());
+    const data = await response.json();
+
+    // The same shape as a register nobody can be mailed: the claim stands,
+    // the staff copy is the record, and the gedu sees an ordinary sent state.
+    expect(response.status).toBe(200);
+    expect(data).toEqual({ sent: 0, failed: 0, skipped: 0 });
+    expect(familyMails()).toHaveLength(0);
+    expect(reads.seats).toEqual([]);
+    expect(parentLinkLookups).toEqual([]);
+    expect(release.patch).toBeNull();
+    const copies = staffCopies();
+    expect(copies).toHaveLength(1);
+    expect(copies[0].toEmail).toBe("gedu@test.local");
+    expect(copies[0].cc).toEqual(["admin1@test.local", "admin2@test.local"]);
+  });
+
+  it("releases the claim and sends nothing when the marks cannot be read", async () => {
+    setupAdminClient({
+      attendanceError: { code: "57014", message: "canceling statement due to statement timeout" },
+    });
+
+    const response = await POST(createRequest());
+
+    expect(response.status).toBe(500);
+    expect(mockSendTransactionalEmail).not.toHaveBeenCalled();
+    expect(release.filters).toEqual([
+      ["id", SESSION_ID],
+      ["report_emailed_at", CLAIMED_AT],
     ]);
   });
 
@@ -1360,7 +1524,7 @@ describe("POST /api/gedu/sessions/email-report", () => {
     // The English copy's words still earn their place — this sender reads in
     // `en`, and the marker cannot tell a banner from an empty one.
     expect(copy.htmlContent).toContain("Gedu and Admin copy");
-    expect(copy.htmlContent).toContain("Every family received their own separate email");
+    expect(copy.htmlContent).toContain("Each of those families received their own separate email");
 
     for (const mail of familyMails()) {
       expect(mail.htmlContent).not.toContain(`color:${STATUS.info}`);

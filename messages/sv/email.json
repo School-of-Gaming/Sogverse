@@ -192,8 +192,8 @@
     "photosHeading": "Bilder från passet",
     "productButton": "Öppna i Min SOG",
     "staffCopyLabel": "Kopia till Geduer och administratörer",
-    "staffCopyBody": "Det här är en kopia av rapporten som skickades till gruppens familjer. Du får den som avsändare eller som administratör, inte som förälder.",
-    "staffCopyPrivacy": "Varje familj fick ett eget separat mejl, adresserat enbart till dem. Adresserna till Geduer och administratörer i den här kopians Till- och Kopia-fält finns bara på den här kopian: ingen förälder ser dem, och ingen familj ser en annan familj."
+    "staffCopyBody": "Det här är en kopia av rapporten som skickades till familjerna till de gamers som markerats som närvarande. Du får den som avsändare eller som administratör, inte som förälder.",
+    "staffCopyPrivacy": "Var och en av dessa familjer fick ett eget separat mejl, adresserat enbart till dem. Adresserna till Geduer och administratörer i den här kopians Till- och Kopia-fält finns bara på den här kopian: ingen förälder ser dem, och ingen familj ser en annan familj."
   },
   "seatOffer": {
     "heading": "En plats har blivit ledig",

@@ -196,8 +196,8 @@ describe("buildSessionReportEmail", () => {
  */
 describe("the staff copy's banner", () => {
   const LABEL = "Gedu and Admin copy";
-  const IS_A_COPY = "This is a copy of the session report that went to the group";
-  const PRIVACY = "Every family received their own separate email";
+  const IS_A_COPY = "This is a copy of the session report that went to the families of the gamers marked present";
+  const PRIVACY = "Each of those families received their own separate email";
 
   it("opens the staff copy by saying what it is and what the families got", () => {
     const html = buildSessionReportEmail(t, "en", staff);

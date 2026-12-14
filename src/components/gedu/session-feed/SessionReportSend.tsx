@@ -84,14 +84,14 @@ interface SessionReportSendProps {
  * a second send whatever the UI does; the at-most-once guarantee is the
  * server's and was never the dialog's. What the dialog added on top of that was
  * a headcount, and nobody was deciding anything with it: the send goes to the
- * group's families, which is what the button says, and a gedu who wants to know
- * who that is has the roster on the same page. Pressing a button that names its
+ * families of the children marked present, and a gedu who wants to know who
+ * that is has the register on the same card. Pressing a button that names its
  * own action is the whole gesture.
  *
- * There is likewise no special case for a group nobody can be mailed. The send
- * claims the session, the mail goes to nobody, and the staff copy that lands in
- * the office inbox is how somebody finds out the group has seats with no
- * contact.
+ * There is likewise no special case for a group nobody can be mailed, or a
+ * session nobody was marked present at. The send claims the session, the mail
+ * goes to nobody, and the staff copy that lands in the office inbox is the
+ * record of it.
  */
 export function SessionReportSend({
   sentAtLabel,

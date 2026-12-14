@@ -254,7 +254,7 @@ interface SessionFeedItemProps {
  *
  * **A past session's write-up carries the one action on this card that leaves
  * the platform.** Under the report, and only there, sits the button that emails
- * it to the group's families — the same button before, during and after the
+ * it to the families of the children marked present — the same button before, during and after the
  * send, saying when it went once it has gone. It is under the report rather
  * than up in the header with Edit because it is about the report: it sends
  * that text, to those families, and a control in the corner would have been

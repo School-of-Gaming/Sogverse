@@ -78,7 +78,7 @@
     "usernameTitle": "Rätta ett spelnamn",
     "usernameWhat": "Ändrar gamerns användarnamn så att det stämmer med det i spelet.",
     "sendTitle": "Skicka till föräldrarna",
-    "sendWhat": "Mejlar tillfällets rapport till alla familjer i gruppen.",
+    "sendWhat": "Mejlar tillfällets rapport till familjerna till de gamers som markerats som närvarande.",
     "photosTitle": "Tillfällets bilder",
     "photosWhat": "Lägger till bilder i tillfällets rapport, eller tar bort dem.",
     "substituteTitle": "Be om en vikarie",
