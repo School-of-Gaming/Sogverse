@@ -42,7 +42,9 @@ import { useShopCategories } from "./use-shop-categories";
 const ART_FRAME = {
   tile: { aspect: "aspect-[4/3]", ratio: "4:3", size: "1200 × 900" },
   wide: { aspect: "aspect-[2/1]", ratio: "2:1", size: "1680 × 840" },
-  /** Two tiles wide and as tall as one: the featured door's frame. */
+  /** The featured door's frame, two tiles wide. Its 8:3 counts the tiles and
+   *  not the gap between them, so from `lg` it stands half a gap (4.5px)
+   *  taller than the tiles beside it: one ratio at every width costs that. */
   feature: { aspect: "aspect-[8/3]", ratio: "8:3", size: "2400 × 900" },
 } as const;
 
@@ -70,7 +72,7 @@ const CHECKERBOARD =
   "bg-background bg-[image:repeating-conic-gradient(var(--color-border)_0_25%,transparent_0_50%)] bg-[length:20px_20px]";
 
 /** Where the doors for products we do not sell yet take the reader. */
-export const COMING_SOON_ANCHORS = {
+const COMING_SOON_ANCHORS = {
   parties: "shop-birthday-parties",
   gifts: "shop-gift-cards",
 } as const;
@@ -160,10 +162,14 @@ function ShopDoors() {
   };
 
   // A door for something we do not sell yet scrolls to its panel; it changes
-  // no filter, because there is nothing for one to narrow. Merch has no panel
-  // to scroll to, so its door goes nowhere and is drawn as a tile.
-  const scrollTo = (id: string) => () =>
-    document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  // no filter, because there is nothing for one to narrow. The panels render
+  // whatever the filters show, so a door always has one to scroll to. Merch
+  // has no panel, so its door goes nowhere and is drawn as a tile.
+  const scrollTo = (id: string) => () => {
+    const panel = document.getElementById(id);
+    if (panel === null) throw new Error(`No coming-soon panel #${id}`);
+    panel.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
 
   const trials = categoryDoor("trials", t("filters.typeTrials"), t("doors.trials"));
   const doors: Door[] = [
@@ -199,10 +205,10 @@ function ShopDoors() {
   return (
     // A group, not a navigation landmark: most doors are filter toggles
     // (`aria-pressed`) rather than links.
-    <div role="group" aria-label={t("doors.label")} className="space-y-6">
+    <div role="group" aria-label={t("doors.label")}>
       {/* Two across on a phone and four from `lg`; the featured door spans
-          two, so its picture keeps one shape at every width and stands as
-          tall as the tiles beside it (owner ruling, 2026-12-14). The grid's
+          two, so its picture keeps one shape at every width (owner ruling,
+          2026-12-14). The grid's
           top padding leaves room for a "Coming soon" mark riding over a
           tile's top edge. */}
       <ul className="grid grid-cols-2 gap-3 pt-2 lg:grid-cols-4">

@@ -8,7 +8,7 @@ import { ProductBanner } from "@/components/ui/product-banner";
 import { cn } from "@/lib/cn";
 import { resolveLocale } from "@/lib/constants/locales";
 import type { AppHref } from "@/lib/constants/routes";
-import { formatDate, formatDateOnly } from "@/lib/date-format";
+import { formatDate } from "@/lib/date-format";
 import {
   formatProductSchedule,
   pageZoneAbbrev,
@@ -65,9 +65,9 @@ function RowCta({ shell }: { shell: BrowseCardShell }) {
 }
 
 /**
- * The body every row shares, one column of three lines: when it runs with the
- * way in at its end, the name across the full width, and the facts with the
- * price (or how full a school's club is) at their end. The way in and the price
+ * An event row's body, one column of three lines: when it runs with the way
+ * in at its end, the name across the full width, and the facts with the price
+ * at their end. The way in and the price
  * ride on the lines beside them rather than in a column of their own, so the
  * name, the line most likely to be long, never wraps early (owner feedback,
  * 2026-12-14).
@@ -98,7 +98,7 @@ function RowBody({
       <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-1">
         <div className="min-w-36 flex-1">{facts}</div>
         <div className="ml-auto shrink-0">
-          <BrowseFooterLeft footerLeft={footerLeft} className="w-28" />
+          <BrowseFooterLeft footerLeft={footerLeft} />
         </div>
       </div>
     </div>
@@ -106,21 +106,21 @@ function RowBody({
 }
 
 /**
- * A row's product picture, small: 96px wide at the picture's own 3:2 ratio.
- * A caller may widen it (only the width is the caller's, never the ratio), as
- * the event row does to stand as tall as its date block beside it.
+ * A row's product picture, small, at the picture's own 3:2 ratio. The width is
+ * the caller's, never the ratio: the event row sizes it to stand as tall as
+ * its date block beside it.
  */
 function RowPicture({
   src,
   zoomOnHover,
-  width = "w-24",
-  sizes = "96px",
+  width,
+  sizes,
 }: {
   src: string | null;
   /** The card's hover lean, on a row that opens somewhere and only then. */
   zoomOnHover: boolean;
-  width?: string;
-  sizes?: string;
+  width: string;
+  sizes: string;
 }) {
   return (
     <ProductBanner
@@ -152,22 +152,19 @@ function useScheduled(products: readonly ProductBrowseRow[]): Scheduled[] {
   );
 }
 
-/** An event's date as a calendar leaf: weekday, day, month. In the viewer's
- *  zone when the event has a time (an instant), UTC-pinned when it has only a
- *  date, exactly as the schedule formatter decides it. */
+/** An event's date as a calendar leaf: weekday, day, month, in the viewer's
+ *  zone. The formatter reads an event's one time off its first slot (every
+ *  product plans at least one), so this does. */
 function useEventDate(product: ProductBrowseRow) {
   const locale = resolveLocale(useLocale());
   const timeZone = useTimezone();
-  const start = product.start_date;
-  // The formatter reads an event's one time off its first slot, so this does.
-  const instant =
-    product.schedule_slots.length > 0
-      ? dateTimeInstant(start, product.schedule_slots[0].start_time, product.timezone)
-      : null;
+  const instant = dateTimeInstant(
+    product.start_date,
+    product.schedule_slots[0].start_time,
+    product.timezone,
+  );
   const part = (options: Intl.DateTimeFormatOptions) =>
-    instant === null
-      ? formatDateOnly(start, locale, options)
-      : formatDate(instant, locale, { ...options, timeZone });
+    formatDate(instant, locale, { ...options, timeZone });
   return {
     weekday: part({ weekday: "short" }),
     day: part({ day: "numeric" }),
@@ -177,13 +174,12 @@ function useEventDate(product: ProductBrowseRow) {
 
 /**
  * An event as a dated row: a calendar leaf on the left with the event's
- * picture beside it, then its time, name and facts, its price and the way in
- * on the right. Events are one-off, so the date is the first thing read: the
- * leaf comes first, and below `sm` the picture drops under it rather than
- * beside it, because a leaf, a picture and the price side by side would leave
- * the name almost no width at 360px.
+ * picture beside it, then its time, name and facts. Events are one-off, so
+ * the date is the first thing read: the leaf comes first, and below `sm` the
+ * picture drops under it rather than beside it, because a leaf and a picture
+ * side by side would leave the name almost no width at 360px.
  */
-export function BrowseEventRow({
+function BrowseEventRow({
   product,
   context,
   schedule,

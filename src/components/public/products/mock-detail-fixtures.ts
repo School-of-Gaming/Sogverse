@@ -855,9 +855,9 @@ export interface ShopCatalogEntry {
  * - the free capped club tagged, because a Free chip in the footer and a tag
  *   chip on the image are two chips on one card;
  * - the family event tagged, which is the fullest card the design produces: a
- *   tag bottom-left and an audience badge top-right, both over a bright photo;
- * - the parents-only club and event untagged, so the top-right slot is seen
- *   carrying a badge with no tag opposite it;
+ *   tag on a bright photo and its audience among the facts;
+ * - the parents-only club and event untagged, so the facts are seen naming
+ *   the audience with nothing on the picture;
  * - the not-yet-started club un-imaged **but tagged**, which is the nastiest
  *   combination on the page: a chip over the muted fallback banner rather than
  *   over a photograph, and the one most likely to read badly;
@@ -877,7 +877,7 @@ export const SHOP_SCENE_TAGGED_CATALOG: readonly ShopCatalogEntry[] = [
     slug: "consumer-club",
     nameOverride: "Minecraft Redstone Club",
     descriptionOverride:
-      "Paid monthly club, open, ages 8–12 in the top-right slot. The ordinary card, and the one everything else is a deviation from.",
+      "Paid monthly club, open, ages 8–12 among the facts. The ordinary card, and the one everything else is a deviation from.",
   },
   {
     slug: "consumer-club-free",
@@ -901,7 +901,7 @@ export const SHOP_SCENE_TAGGED_CATALOG: readonly ShopCatalogEntry[] = [
     slug: "consumer-club-parents-only",
     nameOverride: "Vanhempien peli-ilta · Parents' Gaming Evening",
     descriptionOverride:
-      "For parents only: the top-right slot carries the audience badge, no age range anywhere, and nothing opposite it bottom-left.",
+      "For parents only: the facts name the audience in place of an age range, and the picture carries nothing.",
   },
   {
     slug: "camp-open",
@@ -919,19 +919,19 @@ export const SHOP_SCENE_TAGGED_CATALOG: readonly ShopCatalogEntry[] = [
     slug: "event-both-audiences",
     nameOverride: "Pokémon GO -perheretki · Family Outing",
     descriptionOverride:
-      "The fullest card the design makes: a tag bottom-left and the families badge top-right, both over the bright art. Its age range yields the slot to the badge, exactly as the live card decides it.",
+      "The fullest card the design makes: a tag on the bright art, and the families audience among the facts in place of its age range, exactly as the live card decides it.",
   },
   {
     slug: "event-parents-only",
     nameOverride: "Vanhempainilta · Parents' Evening",
     descriptionOverride:
-      "For parents only, and free. No tag, no age, one badge on a dark photo — the sparsest the media block ever gets.",
+      "For parents only, and free. No tag and no age, on a dark photo: the sparsest the card ever gets.",
   },
   {
     slug: "free-event",
     nameOverride: "Friday Night Mario Kart",
     descriptionOverride:
-      "Free and untagged: the age range has the top-right slot to itself, and the Free chip sits in the footer beneath it.",
+      "Free and untagged: the age range among the facts, and the Free chip in the footer.",
   },
   {
     slug: "trial-open",

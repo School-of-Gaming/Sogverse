@@ -233,7 +233,7 @@ const WEEKDAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
  *   expansion of it.
  * - **An event** leads with its date and time, the line it always had.
  */
-export function useWhenLines(
+function useWhenLines(
   product: ProductBrowseRow,
   schedule: ProductScheduleSummary,
 ): { whenLead: string; whenDetail: string | null } {

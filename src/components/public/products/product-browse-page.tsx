@@ -59,7 +59,7 @@ const PANELS_FOLLOW: ShopCategory = "clubs";
 
 /**
  * The storefront's presentational shell — the vertical rhythm wrapper, and the
- * shop's own lead (title, trust list, doors, merch strip) and coming-soon
+ * shop's own lead (title, trust list, doors) and coming-soon
  * panels — over `<ProductBrowseResults>`, which owns the width budget and the
  * filters for both browse surfaces.
  *

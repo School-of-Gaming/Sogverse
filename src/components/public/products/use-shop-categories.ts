@@ -68,13 +68,12 @@ export function useShopCategories() {
 
   // The shop's doors pick one category outright rather than adding to the
   // selection: a door is "show me just this", and tapping Camps while Clubs is
-  // lit means camps instead, not both. `null` returns to every category. Same
-  // write as the toggle above, for the same reasons.
+  // lit means camps instead, not both. Same write as the toggle above, for the
+  // same reasons.
   const showOnly = useCallback(
-    (value: ShopCategory | null) => {
+    (value: ShopCategory) => {
       const params = new URLSearchParams(searchParams.toString());
-      if (value === null) params.delete(CATEGORY_PARAM);
-      else params.set(CATEGORY_PARAM, value);
+      params.set(CATEGORY_PARAM, value);
       const qs = params.toString();
       window.history.replaceState(
         null,

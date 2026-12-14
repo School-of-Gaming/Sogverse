@@ -352,37 +352,23 @@ export function useBrowseFilterRows(surface: BrowseSurface): BrowseFilterRow[] {
   });
 
   // Days matches any product whose schedule touches a selected weekday — a
-  // club's recurring slot, a camp's day, an event's date all carry one. Chip
-  // labels are responsive: the short weekday where the row is narrow, the full
-  // name once there is width for it, and the short form again from `lg`, where
-  // the row is inside the side sheet and a Finnish "keskiviikko" would wrap
-  // the week onto three lines. Both come from
-  // Intl via `formatWeekday`, and the full name is what a screen reader is
-  // given either way, as the chip's accessible name. That name still contains
-  // the word on screen at every width: in every locale we ship, each short
-  // form is the start of its full name, a French one adding only the full
-  // stop that marks it as an abbreviation.
+  // club's recurring slot, a camp's day, an event's date all carry one. The
+  // row stands in the finder bar at every width, so a chip shows the short
+  // weekday from Intl via `formatWeekday`: seven of them make a phone's week
+  // strip and share the desktop bar's one line with Age and Language. The
+  // full name is what a screen reader is given, as the chip's accessible name,
+  // and it contains the word on screen: in every locale we ship, each short
+  // form is the start of its full name, a French one adding only the full stop
+  // that marks it as an abbreviation.
   rows.push({
     id: "days",
     label: t("days"),
     chips: WEEKDAYS.map((w) => ({
       key: String(w),
       text: formatWeekday(w, locale, "long"),
-      label: (
-        <>
-          <span className="sm:hidden lg:inline">
-            {formatWeekday(w, locale, "short")}
-          </span>
-          <span className="hidden sm:inline lg:hidden">
-            {formatWeekday(w, locale, "long")}
-          </span>
-        </>
-      ),
-      // Fixed, centered width so all seven chips line up like the Age row. One
-      // width per label form: ~3-char short, or the full weekday name. 5.5rem
-      // fits the en/sv full names; the longest fi name slightly exceeds it and
-      // that one chip grows past the floor.
-      className: "min-w-[2.75rem] justify-center sm:min-w-[5.5rem] lg:min-w-[2.75rem]",
+      label: formatWeekday(w, locale, "short"),
+      // A fixed, centred width, so the seven chips line up like the Age row.
+      className: "min-w-[2.75rem] justify-center",
       active: selectedDays.includes(w),
       toggle: () => toggleDay(w),
     })),

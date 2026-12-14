@@ -8,7 +8,7 @@ import { ProductBrowsePage } from "./product-browse-page";
 import { visibleCategories } from "./shop-categories";
 import { useShopCategories } from "./use-shop-categories";
 
-// The shop storefront. Type (Clubs | Camps | Events) is an inclusive filter
+// The shop storefront. Type (Free sessions | Clubs | Camps | Events) is an inclusive filter
 // living in the URL via useShopCategories, set from the shop's doors (see
 // shop-storefront.tsx) and shown, removable, in the filter summary. Selecting nothing is the
 // default and shows every category; here that selection is expanded into the

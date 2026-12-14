@@ -55,12 +55,12 @@ export function weeklyWhenKey(schedule: ProductScheduleSummary): number {
  * start date (the column is NOT NULL), so every camp and event has a key.
  *
  * A camp sorts by its first date, a bare calendar date read at UTC midnight
- * like every other zoneless date. An event with a time sorts by the instant it
- * starts, resolved through the same helper the schedule formatter uses; one
- * without a time sorts by its date.
+ * like every other zoneless date. An event sorts by the instant it starts:
+ * its one time is its first slot's (every product plans at least one), read
+ * through the same helper the schedule formatter uses.
  */
 export function datedWhenKey(product: WhenSubject): number {
-  if (product.product_type === "event" && product.schedule_slots.length > 0) {
+  if (product.product_type === "event") {
     const slot = product.schedule_slots[0];
     return dateTimeInstant(product.start_date, slot.start_time, product.timezone).getTime();
   }
