@@ -284,13 +284,14 @@ function identifierEdit(
 }
 
 /**
- * The dialog's body: first and last name, the sign-in identifier where the
- * child's mode has one, birth month, birth year, gender, and one save.
+ * The dialog's body: the first name, the sign-in identifier where the child's
+ * mode has one, birth month, birth year, gender, and one save.
  *
- * **The names are measured as the database will hold them**: trimmed, and the
- * first one refused here when nothing is left, since the profiles CHECK would
- * otherwise refuse it as a generic failed save. A last name may be empty — a
- * gamer inherits the parent's, and some parents' rows hold none.
+ * **The first name is measured as the database will hold it**: trimmed, and
+ * refused here when nothing is left, since the profiles CHECK would otherwise
+ * refuse it as a generic failed save. There is no last-name field: a gamer is
+ * shown by first name alone everywhere, so their surname is not edited here
+ * either.
  *
  * **Month granularity, not a date input.** The row holds a birth year and month
  * and nothing finer, and a parent picks the same two when creating the child.
@@ -343,7 +344,6 @@ function GamerPersonalDetailsForm({
   // Seeded once, because this component exists only while the dialog is open:
   // reopening it mounts a fresh form over whatever the rows now hold.
   const [firstName, setFirstName] = useState(account.first_name);
-  const [lastName, setLastName] = useState(account.last_name);
   const [identifier, setIdentifier] = useState(storedIdentifier);
   const [month, setMonth] = useState(String(stored.month));
   const [year, setYear] = useState(String(stored.year));
@@ -406,7 +406,7 @@ function GamerPersonalDetailsForm({
   async function save(
     addressEdit: AdminUserSignInAddressBody | null,
     detailsChanged: boolean,
-    names: { firstName: string; lastName: string },
+    firstName: string,
   ) {
     if (addressEdit) {
       try {
@@ -432,7 +432,7 @@ function GamerPersonalDetailsForm({
         await updateProfile.mutateAsync({
           gamerId,
           edit: {
-            ...names,
+            firstName,
             birth: { year: Number(year), month: Number(month) },
             gender: gender === "" ? null : gender,
           },
@@ -455,11 +455,8 @@ function GamerPersonalDetailsForm({
     e.preventDefault();
     if (committing) return;
 
-    const names = {
-      firstName: trimPersonName(firstName),
-      lastName: trimPersonName(lastName),
-    };
-    if (names.firstName.length < NAME_MIN_LENGTH) {
+    const trimmedFirstName = trimPersonName(firstName);
+    if (trimmedFirstName.length < NAME_MIN_LENGTH) {
       setProblem("firstNameRequired");
       return;
     }
@@ -472,8 +469,7 @@ function GamerPersonalDetailsForm({
       return;
     }
     const detailsChanged =
-      names.firstName !== account.first_name ||
-      names.lastName !== account.last_name ||
+      trimmedFirstName !== account.first_name ||
       Number(month) !== stored.month ||
       Number(year) !== stored.year ||
       gender !== (profile.gender ?? "");
@@ -488,7 +484,7 @@ function GamerPersonalDetailsForm({
     // Beside the state, not after it: the parent reads this from an Escape or a
     // backdrop click that can arrive before React has rendered anything.
     busyRef.current = true;
-    void save(addressEdit, detailsChanged, names);
+    void save(addressEdit, detailsChanged, trimmedFirstName);
   }
 
   const identifierProblem = problem === "invalid" || problem === "taken";
@@ -501,31 +497,17 @@ function GamerPersonalDetailsForm({
 
       <form onSubmit={handleSubmit} noValidate>
         <div className="space-y-4 py-4">
-          {/* Paired across, as the birth month and year below are. */}
-          <div className="grid grid-cols-2 gap-3">
-            <Field label={c("firstName")} htmlFor="gamer-first-name">
-              <Input
-                id="gamer-first-name"
-                autoComplete="off"
-                maxLength={NAME_MAX_LENGTH}
-                value={firstName}
-                onChange={(e) => setFirstName(e.target.value)}
-                disabled={committing}
-                aria-invalid={problem === "firstNameRequired" || undefined}
-              />
-            </Field>
-
-            <Field label={c("lastName")} htmlFor="gamer-last-name">
-              <Input
-                id="gamer-last-name"
-                autoComplete="off"
-                maxLength={NAME_MAX_LENGTH}
-                value={lastName}
-                onChange={(e) => setLastName(e.target.value)}
-                disabled={committing}
-              />
-            </Field>
-          </div>
+          <Field label={c("firstName")} htmlFor="gamer-first-name">
+            <Input
+              id="gamer-first-name"
+              autoComplete="off"
+              maxLength={NAME_MAX_LENGTH}
+              value={firstName}
+              onChange={(e) => setFirstName(e.target.value)}
+              disabled={committing}
+              aria-invalid={problem === "firstNameRequired" || undefined}
+            />
+          </Field>
 
           {kind === "email" && (
             <Field

@@ -13,10 +13,10 @@ const messages = { admin: enAdmin, common: enCommon };
 const t = enAdmin.users.gamerDetails;
 
 /**
- * **An admin corrects a gamer's name from the personal-details dialog**, since
- * the gamer cannot from their own session. The names go out trimmed, a first
- * name that trims to nothing is stopped before anything is sent, and a last
- * name may be left empty.
+ * **An admin corrects a gamer's first name from the personal-details dialog**,
+ * since the gamer cannot from their own session. It goes out trimmed, one that
+ * trims to nothing is stopped before anything is sent, and there is no last
+ * name to edit: a gamer is shown by first name alone.
  */
 
 const updateGamerProfile = vi.hoisted(() => vi.fn());
@@ -67,31 +67,26 @@ beforeEach(() => {
 });
 
 describe("the admin's gamer personal-details dialog", () => {
-  it("opens on the gamer's stored names", () => {
+  it("opens on the gamer's stored first name, with no last name to edit", () => {
     openDialog();
 
     expect(screen.getByLabelText(enCommon.firstName)).toHaveProperty(
       "value",
       "Aino",
     );
-    expect(screen.getByLabelText(enCommon.lastName)).toHaveProperty(
-      "value",
-      "Virtanen",
-    );
+    expect(screen.queryByLabelText(enCommon.lastName)).toBeNull();
   });
 
-  it("saves changed names trimmed, an empty last name included", async () => {
+  it("saves a changed first name trimmed, sending no last name", async () => {
     openDialog();
 
     type(enCommon.firstName, "  Aina ");
-    type(enCommon.lastName, " ");
     save();
 
     await waitFor(() => expect(updateGamerProfile).toHaveBeenCalledTimes(1));
-    expect(updateGamerProfile.mock.calls[0][0]).toMatchObject({
-      gamerId: GAMER_ID,
-      edit: { firstName: "Aina", lastName: "" },
-    });
+    const edit = updateGamerProfile.mock.calls[0][0].edit;
+    expect(edit.firstName).toBe("Aina");
+    expect(edit).not.toHaveProperty("lastName");
   });
 
   it("refuses a first name that trims to nothing, sending nothing", () => {

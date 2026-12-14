@@ -506,16 +506,19 @@ interface NamedRow {
 /**
  * The attendee's display name for one recipient's copy.
  *
- * The full name where the row holds one, because that is what a calendar client
- * prints beside the RSVP. A child's surname is the family's and sits on their
- * own row like everyone else's.
+ * The payer's full name where the row holds one, because that is what a calendar
+ * client prints beside the RSVP. A child's copy names them by first name alone,
+ * as everywhere a gamer is shown.
  */
 function attendeeNameFor(
   recipient: FamilyRecipient,
   { customer, participant }: { customer: NamedRow; participant: NamedRow },
 ): string {
-  const row = recipient.kind === "gamer" ? participant : customer;
-  return [row.first_name, row.last_name].filter(Boolean).join(" ").trim() || row.first_name;
+  if (recipient.kind === "gamer") return participant.first_name;
+  return (
+    [customer.first_name, customer.last_name].filter(Boolean).join(" ").trim() ||
+    customer.first_name
+  );
 }
 
 /**

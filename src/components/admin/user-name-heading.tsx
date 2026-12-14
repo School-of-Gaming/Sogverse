@@ -1,6 +1,7 @@
 "use client";
 
 import { Heading } from "@sog/ui";
+import { roleAwareName } from "@/components/admin/person-name";
 import { useProfile } from "@/services/users/users.queries";
 import type { Profile } from "@/types";
 
@@ -24,7 +25,7 @@ export function UserNameHeading({
 
   return (
     <Heading level={1} step="section">
-      {[profile.first_name, profile.last_name].filter(Boolean).join(" ")}
+      {roleAwareName(profile)}
     </Heading>
   );
 }

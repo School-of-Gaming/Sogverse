@@ -47,19 +47,17 @@ export interface GamerUpdate {
 
 /**
  * What an admin corrects about a gamer in the personal-details dialog: their
- * first and last name, the year and month they were born and, optionally, their
- * gender.
+ * first name, the year and month they were born and, optionally, their gender.
  *
  * All of it is written together because it is edited together — the dialog
  * saves the whole set on one button, so there is no partial shape to express.
- * The names arrive already trimmed; `lastName` may be empty, which is what a
- * gamer who inherited no last name holds. `gender` is genuinely nullable: "not
+ * The first name arrives already trimmed. The surname is not here: a
+ * gamer is shown by first name alone, so nobody edits it. `gender` is genuinely nullable: "not
  * specified" is an answer, and clearing it is a write of `null` rather than an
  * omission.
  */
 export interface GamerProfileEdit {
   firstName: string;
-  lastName: string;
   birth: GamerBirthMonthYear;
   gender: GenderType | null;
 }
@@ -234,7 +232,7 @@ export class GamerService {
 
     const { data: account, error: accountError } = await this.supabase
       .from("profiles")
-      .update({ first_name: edit.firstName, last_name: edit.lastName })
+      .update({ first_name: edit.firstName })
       .eq("id", gamerId)
       .select("*")
       .single();

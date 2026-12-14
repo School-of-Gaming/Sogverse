@@ -14,6 +14,7 @@ import { Identicon } from "@/components/ui/identicon";
 import { ROLE_BADGE_STYLES, ROLE_LABEL_KEYS } from "@/lib/constants/roles";
 import type { UserRole } from "@/types";
 import { ROUTES } from "@/lib/constants/routes";
+import { roleAwareName } from "@/components/admin/person-name";
 
 interface UserRowUser {
   id: string;
@@ -136,11 +137,7 @@ export function UserRow({
             <Identicon id={user.id} size={40} />
           </Avatar>
           <div>
-            <p className="font-medium">
-              {user.role !== "gamer"
-                ? [user.first_name, user.last_name].filter(Boolean).join(" ")
-                : user.first_name}
-            </p>
+            <p className="font-medium">{roleAwareName(user)}</p>
             {user.role !== "gamer" && user.email && (
               <p className="text-sm text-muted-foreground">{user.email}</p>
             )}
