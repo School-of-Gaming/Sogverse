@@ -223,6 +223,20 @@ CREATE TRIGGER profiles_updated_at BEFORE UPDATE ON public.profiles FOR EACH ROW
 
 
 --
+-- Name: profiles trg_refuse_gamer_renaming_themselves; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_refuse_gamer_renaming_themselves BEFORE UPDATE OF first_name, last_name ON public.profiles FOR EACH ROW EXECUTE FUNCTION public.refuse_gamer_renaming_themselves();
+
+
+--
+-- Name: TRIGGER trg_refuse_gamer_renaming_themselves ON profiles; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TRIGGER trg_refuse_gamer_renaming_themselves ON public.profiles IS 'Refuses a gamer''s own session changing the gamer''s name; their parent or an admin changes it (refuse_gamer_renaming_themselves).';
+
+
+--
 -- Name: profiles trg_reset_email_verification; Type: TRIGGER; Schema: public; Owner: -
 --
 
