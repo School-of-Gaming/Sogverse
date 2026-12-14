@@ -455,24 +455,24 @@ other. The code reads only the unsuffixed names.
 - **The SV Seat object.** `npx tsx scripts/klaviyo-seat-object.ts` creates it in the
   account of `KLAVIYO_PRIVATE_API_KEY` (`--production` for the `_PRODUCTION` key; add
   `--dry-run` to see the writes first): the data source, the object type, its
-  relationship to Profile, the mapping and the activation, each only if missing. It
-  prints the data source's id for `KLAVIYO_SEAT_DATA_SOURCE_ID` and the object type's for
+  relationship to Profile, the mapping and the activation, each only if missing; the
+  object reports publishing for a while before it is active. It prints the data source's
+  id for `KLAVIYO_SEAT_DATA_SOURCE_ID` and the object type's for
   `KLAVIYO_SEAT_OBJECT_TYPE_ID`, which names a record to delete; without either every
   profile row fails. Every property and its mapping entry go under the contract's id for
-  it. An object already active is checked instead, its properties matched by id and its
-  mapping's data source against the contract, and each differing property is named by
-  name and id. A contract that only adds properties is settled through a draft: the
-  script opens one, sets its properties and mapping to the contract's and activates it,
-  and the object reports publishing for a while before it is active. A property the
-  object has and the contract lacks cannot be: Klaviyo refuses to remove a property from
-  the object, even in a draft (refused on staging, 2026-12-14), so the run fails and the
-  object has to be deleted and created again. Deleting it is the operator's act, in
-  Klaviyo (Data → Custom objects) or with `DELETE /api/object-types/{id}`; the next run
-  creates it fresh. It costs a new object type id, to set in `.env.local` and on Vercel;
-  Klaviyo rebuilds the records from the data already ingested; and every flow, segment
-  and template built on the object stops working until rebuilt on the new one. A record
-  is rewritten in the new shape only by its parent's next profile sync, so after either
-  change file every parent who holds or held a seat.
+  it. An object already active is checked instead: its properties matched by id, its
+  mapping's data source, and whether a draft is open on it. Any difference from the
+  contract fails the run, each named by name and id, and means deleting the object and
+  creating it again: at fifteen properties every contract change retires one to add
+  another, and Klaviyo refuses to remove a property from the object, even in a draft
+  (refused on staging, 2026-12-14). A draft left open on it counts as a difference too,
+  since the API offers no way to discard one. Deleting the object is the operator's act,
+  in Klaviyo (Data → Custom objects) or with `DELETE /api/object-types/{id}`; the next
+  run creates it fresh. It costs a new object type id, to set in `.env.local` and on
+  Vercel; Klaviyo rebuilds the records from the data already ingested; and every flow,
+  segment and template built on the object stops working until rebuilt on the new one. A
+  record is rewritten in the new shape only by its parent's next profile sync, so after
+  recreating the object file every parent who holds or held a seat.
 - **The secret.** `KLAVIYO_SYNC_SECRET`, one random value per environment, sensitive,
   then a redeploy. An unset secret refuses every call to the sync route.
 - **A deployment pointed at an account it has never written to starts with that account
