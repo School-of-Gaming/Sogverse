@@ -42,10 +42,13 @@ import { useShopCategories } from "./use-shop-categories";
 const ART_FRAME = {
   tile: { aspect: "aspect-[4/3]", ratio: "4:3", size: "1200 × 900" },
   wide: { aspect: "aspect-[2/1]", ratio: "2:1", size: "1680 × 840" },
-  /** The featured door's frame, two tiles wide. Its 8:3 counts the tiles and
-   *  not the gap between them, so from `lg` it stands half a gap (4.5px)
-   *  taller than the tiles beside it: one ratio at every width costs that. */
-  feature: { aspect: "aspect-[8/3]", ratio: "8:3", size: "2400 × 900" },
+  /** The featured door's frame: two tile frames and the 14px between them
+   *  (the grid's gap and the two cards' borders), as tall as one. 2400 by 877
+   *  is that shape at the full desktop width (552 by 202px), so from `lg` it
+   *  lines up with the tiles beside it to within a pixel at any width; the
+   *  14px is fixed while the tiles are not, so no ratio is exact everywhere
+   *  (owner ruling, 2026-12-14). */
+  feature: { aspect: "aspect-[2400/877]", ratio: "≈ 30:11", size: "2400 × 877" },
 } as const;
 
 type ArtFrame = keyof typeof ART_FRAME;
