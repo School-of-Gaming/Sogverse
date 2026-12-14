@@ -75,15 +75,24 @@ function shop() {
 }
 
 let replaceState: ReturnType<typeof vi.spyOn>;
+/** Which element each scroll was asked of, by id. jsdom has no
+ *  `scrollIntoView`, so the doors' scrolls land here. */
+let scrolledTo: string[];
 
 beforeEach(() => {
   mockSearch.value = new URLSearchParams();
   replaceState = vi.spyOn(window.history, "replaceState").mockImplementation(() => {});
+  scrolledTo = [];
+  Element.prototype.scrollIntoView = function (this: Element) {
+    scrolledTo.push(this.id);
+  };
 });
 
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  // Not jsdom's own, so restoreAllMocks leaves it: remove it by hand.
+  delete (Element.prototype as Partial<Element>).scrollIntoView;
 });
 
 describe("the shop's trials", () => {
@@ -158,5 +167,23 @@ describe("the shop's doors", () => {
     expect(free.getAttribute("aria-pressed")).toBe("true");
     fireEvent.click(free);
     expect(replaceState).toHaveBeenCalledWith(null, "", "/shop");
+  });
+
+  it("takes the reader to what a door changed", () => {
+    render(shop());
+    const doors = screen.getByRole("group", { name: enProductBrowse.doors.label });
+    // A category door changes the filters, so it goes to them.
+    fireEvent.click(
+      within(doors).getByRole("button", {
+        name: (name) => name.startsWith(enProductBrowse.filters.typeClubs),
+      }),
+    );
+    // A door for something we do not sell yet goes to its panel.
+    fireEvent.click(
+      within(doors).getByRole("button", {
+        name: (name) => name.startsWith(enProductBrowse.comingSoon.gifts.name),
+      }),
+    );
+    expect(scrolledTo).toEqual(["shop-filters", "shop-gift-cards"]);
   });
 });

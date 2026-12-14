@@ -16,6 +16,7 @@ import {
 import { Heading } from "@sog/ui";
 import { cn } from "@/lib/cn";
 import type { ShopCategory } from "./shop-categories";
+import { FINDER_BAR_ID } from "./product-browse-finder-bar";
 import { useShopCategories } from "./use-shop-categories";
 
 // What stands above the shop's filters: the page's title with the few things
@@ -145,6 +146,18 @@ function ShopDoors() {
   const t = useTranslations("productBrowse");
   const { categories, toggleCategory, showOnly } = useShopCategories();
 
+  // Every door takes the reader to what it changed, which is otherwise below
+  // the fold, and off the screen entirely on a phone: a category door to the
+  // filters, where its chip is lit and the products start, and a door for
+  // something we do not sell yet to its panel. The target is always on the
+  // page: the filters render on every shop page, and the panels render
+  // whatever the filters show.
+  const scrollTo = (id: string) => {
+    const target = document.getElementById(id);
+    if (target === null) throw new Error(`No #${id} to scroll to`);
+    target.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
   // A category door shows just that category; the lit door closes again,
   // back to everything. The words are the Type filter's own, so a door and the
   // chip it lights in the filter summary say the same thing.
@@ -160,20 +173,17 @@ function ShopDoors() {
       title,
       description,
       active,
-      onClick: () => (active ? toggleCategory(category) : showOnly(category)),
+      onClick: () => {
+        if (active) toggleCategory(category);
+        else showOnly(category);
+        scrollTo(FINDER_BAR_ID);
+      },
     } satisfies Door;
   };
 
-  // A door for something we do not sell yet scrolls to its panel; it changes
-  // no filter, because there is nothing for one to narrow. The panels render
-  // whatever the filters show, so a door always has one to scroll to. Merch
-  // has no panel, so its door goes nowhere and is drawn as a tile.
-  const scrollTo = (id: string) => () => {
-    const panel = document.getElementById(id);
-    if (panel === null) throw new Error(`No coming-soon panel #${id}`);
-    panel.scrollIntoView({ behavior: "smooth", block: "start" });
-  };
-
+  // A door for something we do not sell yet changes no filter, because there
+  // is nothing for one to narrow. Merch has no panel to scroll to, so its door
+  // goes nowhere and is drawn as a tile.
   const trials = categoryDoor("trials", t("filters.typeTrials"), t("doors.trials"));
   const doors: Door[] = [
     { ...trials, featureAction: t("doors.trialsAction") },
@@ -186,7 +196,7 @@ function ShopDoors() {
       title: t("comingSoon.parties.name"),
       description: t("comingSoon.parties.line"),
       comingSoon: true,
-      onClick: scrollTo(COMING_SOON_ANCHORS.parties),
+      onClick: () => scrollTo(COMING_SOON_ANCHORS.parties),
     },
     {
       key: "gifts",
@@ -194,7 +204,7 @@ function ShopDoors() {
       title: t("comingSoon.gifts.name"),
       description: t("comingSoon.gifts.line"),
       comingSoon: true,
-      onClick: scrollTo(COMING_SOON_ANCHORS.gifts),
+      onClick: () => scrollTo(COMING_SOON_ANCHORS.gifts),
     },
     {
       key: "merch",

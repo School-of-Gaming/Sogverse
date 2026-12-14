@@ -51,6 +51,10 @@ import { useOfferedBrowseFilters } from "./use-browse-filters";
  *  the one row that fits beside the sheet's button on a phone. */
 const BAR_ROWS: readonly BrowseFilterKey[] = ["age", "languages", "days"];
 
+/** The finder bar's element id: where the shop's doors take the reader, so a
+ *  door that changes the filters shows what it changed. */
+export const FINDER_BAR_ID = "shop-filters";
+
 /** Rows another control on the page draws — the shop's doors. */
 const ROWS_DRAWN_ELSEWHERE: readonly BrowseFilterKey[] = ["categories"];
 
@@ -96,7 +100,8 @@ export function ProductBrowseFinderBar({
   useCloseOnMediaChange(wideSheet.open, wideSheet.close, WIDE_QUERY, false);
 
   return (
-    <div>
+    // Scrolled to by the shop's doors, so it stops clear of the sticky header.
+    <div id={FINDER_BAR_ID} className="scroll-mt-[calc(var(--header-height)+1rem)]">
       {/* The bar. Its rows' labels stand above their chips, so the bar is two
           short lines tall rather than one long one, which is what lets Age
           and the button share the 360px line and all three rows share one
