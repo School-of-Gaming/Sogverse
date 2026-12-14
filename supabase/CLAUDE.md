@@ -672,7 +672,10 @@ start at booking, so for a club the two readings are one set. A gamer is on a se
 register when a placement of theirs in the group **overlaps** the session —
 `group_placements_during()` asked with `group_session_starts_at()` and
 `group_session_ends_at()`, less a seat a pause covers for the whole of it — because a
-gamer who arrives late or leaves early still attended. That is deliberately not the gedu rule below, the period holding the session's
+gamer who arrives late or leaves early still attended. The overlap alone, paused or not,
+is the group's membership over the session, `group_members_during()`, which the register
+narrows; the session report mail asks it rather than the register, because the report goes
+to every family in the group, not to those who came. That is deliberately not the gedu rule below, the period holding the session's
 start, because a gedu runs the session and must be there when it starts. Neither is
 restated inline, in SQL or in TypeScript, where one helper twins the overlap. The feedback
 left on a session asks the register's rule of the session's voice window, five minutes

@@ -11,7 +11,9 @@
 --    seats, and a partial unique index for the one pause not yet ended.
 -- 2. is_seat_paused answers "paused now", which the room asks
 --    (session_room_placements); seat_paused_throughout answers "paused for the
---    whole of a session", which the register asks (group_placements_during),
+--    whole of a session", which the register asks (group_placements_during:
+--    the group's membership over the session, group_members_during, less the
+--    seats paused throughout — the session report mail asks the membership),
 --    by a pause's effective end (seat_pause_effective_end), which allows the
 --    webhook a grace past a planned resume (seat_pause_resume_grace). A seat's
 --    computed field is_paused asks the first for an admin's read.
@@ -19,7 +21,7 @@
 --    with its effective end (seat_pauses_document), so the session document
 --    can place each register by the same rule.
 --
--- The four existing functions are replaced in place (CREATE OR REPLACE), so
+-- The existing functions are replaced in place (CREATE OR REPLACE), so
 -- their signatures, volatility, security and grants are as they were.
 
 -- ---------------------------------------------------------------------------
@@ -601,7 +603,7 @@ COMMENT ON FUNCTION public.end_seat(p_seat_id uuid, p_cause public.seat_end_caus
 -- The register and the room
 -- ---------------------------------------------------------------------------
 
-CREATE OR REPLACE FUNCTION public.group_placements_during(p_group_id uuid, p_starts_at timestamp with time zone, p_ends_at timestamp with time zone) RETURNS TABLE(seat_id uuid, participant_id uuid)
+CREATE FUNCTION public.group_members_during(p_group_id uuid, p_starts_at timestamp with time zone, p_ends_at timestamp with time zone) RETURNS TABLE(seat_id uuid, participant_id uuid)
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
@@ -615,12 +617,25 @@ CREATE OR REPLACE FUNCTION public.group_placements_during(p_group_id uuid, p_sta
            WHEN p_ends_at > p_starts_at THEN pl.started_at < p_ends_at
            -- A session that is one instant: the placement holds it.
            ELSE pl.started_at <= p_starts_at
-         END
-     -- A participant paused for the whole session was not on it.
-     AND NOT public.seat_paused_throughout(pl.seat_id, p_starts_at, p_ends_at);
+         END;
 $$;
 
-COMMENT ON FUNCTION public.group_placements_during(p_group_id uuid, p_starts_at timestamp with time zone, p_ends_at timestamp with time zone) IS 'Internal: the seats placed in a group at some point during a session, each with its participant — the one register rule for gamers. A placement counts when it overlaps the session, [started_at, ended_at) against [p_starts_at, p_ends_at): placed before the session ended and not moved out or gone before it started, because a gamer who arrives late or leaves early still attended. A session whose end equals its start is that one instant, and a placement counts when it holds it. A seat one pause covers for the whole session (seat_paused_throughout) is left off, so a paused participant is not on it; a pause starting or ending mid-session leaves them on. Asked with group_session_starts_at and group_session_ends_at. One row per seat, so a participant who held two seats over one session appears twice. No rows for a NULL instant. Not granted to `authenticated`.';
+COMMENT ON FUNCTION public.group_members_during(p_group_id uuid, p_starts_at timestamp with time zone, p_ends_at timestamp with time zone) IS 'Internal: the seats that were members of a group at some point during a session, each with its participant, paused or not — the group''s membership over the session, where group_placements_during is who was on its register. A placement counts when it overlaps the session, [started_at, ended_at) against [p_starts_at, p_ends_at): placed before the session ended and not moved out or gone before it started. A session whose end equals its start is that one instant, and a placement counts when it holds it. The one statement of the overlap rule: group_placements_during is this set less the seats paused throughout, and the session report mail asks it directly, since the report goes to every family with a place in the group whatever the child''s attendance or pause. Asked with group_session_starts_at and group_session_ends_at. One row per seat, so a participant who held two seats over one session appears twice. No rows for a NULL instant. Granted to service_role.';
+
+REVOKE ALL ON FUNCTION public.group_members_during(p_group_id uuid, p_starts_at timestamp with time zone, p_ends_at timestamp with time zone) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.group_members_during(p_group_id uuid, p_starts_at timestamp with time zone, p_ends_at timestamp with time zone) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.group_placements_during(p_group_id uuid, p_starts_at timestamp with time zone, p_ends_at timestamp with time zone) RETURNS TABLE(seat_id uuid, participant_id uuid)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  SELECT m.seat_id, m.participant_id
+    FROM public.group_members_during(p_group_id, p_starts_at, p_ends_at) m
+   -- A participant paused for the whole session was not on it.
+   WHERE NOT public.seat_paused_throughout(m.seat_id, p_starts_at, p_ends_at);
+$$;
+
+COMMENT ON FUNCTION public.group_placements_during(p_group_id uuid, p_starts_at timestamp with time zone, p_ends_at timestamp with time zone) IS 'Internal: a session''s register — the seats placed in a group at some point during the session (group_members_during, the overlap rule), less a seat one pause covers for the whole session (seat_paused_throughout), each with its participant. The one register rule for gamers, asked by attendance, the session surfaces, the headcounts, the room and the feedback: a gamer who arrives late or leaves early is on it, a paused participant is not, and a pause starting or ending mid-session leaves them on. Asked with group_session_starts_at and group_session_ends_at. One row per seat, so a participant who held two seats over one session appears twice. No rows for a NULL instant. Not granted to `authenticated`.';
 
 CREATE OR REPLACE FUNCTION public.session_room_placements(p_group_id uuid, p_opens_at timestamp with time zone, p_closes_at timestamp with time zone) RETURNS TABLE(seat_id uuid, participant_id uuid)
     LANGUAGE sql STABLE SECURITY DEFINER

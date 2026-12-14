@@ -50,9 +50,12 @@ import type { EmailTranslator } from "./translator";
  * zone and says so.
  *
  * Sent by `POST /api/gedu/sessions/email-report`, when a gedu presses **Send to
- * parents** on a past session's card: one mail per participant on the session's register, plus
- * one copy to the gedu with the admins in CC (that copy is the same template
- * with the group's label in the child's slot, opened by the banner below). The
+ * parents** on a past session's card: one mail per member of the group over the
+ * session, whatever their attendance mark or pause, plus one copy to the gedu
+ * with the admins in CC (that copy is the same template with an intro naming
+ * the group where the family's names the child, opened by the banner below).
+ * So the intro says whose group the report is from, never that the child was
+ * there. The
  * admin testing tool at `/admin/testing` keeps its entry — it is still where
  * the layout and the markdown rendering are iterated, against invented fixture
  * reports.
@@ -239,8 +242,10 @@ export function buildSessionReportEmail(
 /**
  * The framing sentence: whose report it is, and from which session.
  *
- * A family's mail names the child, written to the parent about them; the
- * child's copy is written to the child. The staff copy is a record of what the
+ * A family's mail names the child's group, written to the parent about them;
+ * the child's copy is written to the child about their group. Neither says
+ * the child was at the session: the mail goes to every family in the group,
+ * whether the child came, missed it or was paused. The staff copy is a record of what the
  * group was sent, so it names the group where the others name the child — and
  * a product's only, unnamed group has no label to name, so that copy names the
  * product's session alone rather than repeating the product's name in the
@@ -255,9 +260,9 @@ function sessionReportIntro(
   if (options.staffCopy === true) {
     return options.groupName === null
       ? t("sessionReport.staffIntroWithoutGroup", { geduName, productName })
-      : t("sessionReport.intro", {
+      : t("sessionReport.staffIntro", {
           geduName,
-          gamerName: styledName(options.groupName),
+          groupName: styledName(options.groupName),
           productName,
         });
   }

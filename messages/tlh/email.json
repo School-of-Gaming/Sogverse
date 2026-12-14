@@ -183,8 +183,9 @@
   "sessionReport": {
     "subject": "poH ja’ghItlh – {productName}, {sessionDate}",
     "title": "poH ja’ghItlh",
-    "intro": "nuqneH! {productName} poH {gamerName} ghompu’. {geduName} ja’ghItlh ghItlhpu’.",
-    "gamerIntro": "nuqneH {gamerName}! {productName} poHlIj ghompu’. {geduName} ja’ghItlh ghItlhpu’ — SoHvaD.",
+    "intro": "nuqneH! {productName} poH ghompu’ {gamerName} ghom. {geduName} ja’ghItlh ghItlhpu’.",
+    "gamerIntro": "nuqneH {gamerName}! {productName} poH ghompu’ ghomlIj. {geduName} ja’ghItlh ghItlhpu’, SoHvaD.",
+    "staffIntro": "nuqneH! {productName} poH ghompu’ {groupName} ghom. {geduName} ja’ghItlh ghItlhpu’.",
     "staffIntroWithoutGroup": "nuqneH! {productName} poH ghompu’. {geduName} ja’ghItlh ghItlhpu’.",
     "groupLabel": "ghom",
     "dateLabel": "jaj",
@@ -192,7 +193,7 @@
     "photosHeading": "poHvam mIlloghmey",
     "productButton": "jIH SOGDaq yIlegh",
     "staffCopyLabel": "Gedupu’vaD che’wI’pu’vaD je ja’ghItlh",
-    "staffCopyBody": "ja’ghItlhvam luHevpu’ SaHbogh QupDu’ qorDu’pu’. ngeHwI’ SoH pagh che’wI’ SoH; vav SoHbe’.",
+    "staffCopyBody": "ja’ghItlhvam luHevpu’ ghom qorDu’pu’. ngeHwI’ SoH pagh che’wI’ SoH; vav SoHbe’.",
     "staffCopyPrivacy": "QIn nIteb Hevpu’ qorDu’ Hoch, ghaHvaD neH. QInvamDaq neH tu’lu’ Gedupu’ che’wI’pu’ je Daqmey: legh pagh vav, legh pagh qorDu’ latlh qorDu’ Daq je."
   },
   "seatOffer": {

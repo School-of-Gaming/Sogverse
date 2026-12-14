@@ -78,7 +78,7 @@
     "usernameTitle": "Correcting a game username",
     "usernameWhat": "Changes this gamer’s username so it matches the one in the game.",
     "sendTitle": "Sending to parents",
-    "sendWhat": "Emails this session’s report to the family of every gamer marked present.",
+    "sendWhat": "Emails this session’s report to every family in the group.",
     "photosTitle": "Session photos",
     "photosWhat": "Adds photos to the session report, or takes them off.",
     "substituteTitle": "Asking for a substitute",

@@ -183,8 +183,9 @@
   "sessionReport": {
     "subject": "Session report – {productName}, {sessionDate}",
     "title": "Session report",
-    "intro": "Hi! Here’s {geduName}’s report from {gamerName}’s {productName} session.",
-    "gamerIntro": "Hi {gamerName}! Here’s {geduName}’s report from your {productName} session.",
+    "intro": "Hi! Here’s {geduName}’s report from the session of {gamerName}’s group in {productName}.",
+    "gamerIntro": "Hi {gamerName}! Here’s {geduName}’s report from your group’s {productName} session.",
+    "staffIntro": "Hi! Here’s {geduName}’s report from {groupName}’s {productName} session.",
     "staffIntroWithoutGroup": "Hi! Here’s {geduName}’s report from the {productName} session.",
     "groupLabel": "Group",
     "dateLabel": "Date",
@@ -192,8 +193,8 @@
     "photosHeading": "Photos from this session",
     "productButton": "View in My SOG",
     "staffCopyLabel": "Gedu and Admin copy",
-    "staffCopyBody": "This is a copy of the session report that went to the families of the gamers marked present. You are reading it as the person who sent it, or as an admin, not as a parent.",
-    "staffCopyPrivacy": "Each of those families received their own separate email, addressed to them alone. The Gedu and admin addresses in this copy’s To and Cc lines appear on this copy only: no parent sees them, and no family sees another family."
+    "staffCopyBody": "This is a copy of the session report that went to the group’s families. You are reading it as the person who sent it, or as an admin, not as a parent.",
+    "staffCopyPrivacy": "Every family received their own separate email, addressed to them alone. The Gedu and admin addresses in this copy’s To and Cc lines appear on this copy only: no parent sees them, and no family sees another family."
   },
   "seatOffer": {
     "heading": "A seat has opened",

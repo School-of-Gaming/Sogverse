@@ -38,7 +38,7 @@ const TABLES = ["seats", "enrollments", "family_subscriptions"];
 const SEAT_HELPERS = ["count_held_seats", "holds_place_on_product"];
 
 /** The calls that are an at-session read: the rule, and the periods it is applied to. */
-const AT_SESSION_RULES = ["group_placements_during", "group_placements_document"];
+const AT_SESSION_RULES = ["group_members_during", "group_placements_during", "group_placements_document"];
 
 /** The functions of a class in either registry, which a reader of that class may delegate to. */
 function functionsOf(kind: SeatReadKind): string[] {
@@ -63,7 +63,7 @@ const DB_MARKS: Partial<
     AT_SESSION_RULES.some((rule) => key === `function:${rule}`) ||
     callsAny(d, [...AT_SESSION_RULES, ...functionsOf("at-session")])
       ? undefined
-      : "calls neither `group_placements_during`, `group_placements_document` nor another at-session function",
+      : "calls neither `group_members_during`, `group_placements_during`, `group_placements_document` nor another at-session function",
 };
 
 const TS_MARKS: Partial<Record<SeatReadKind, (read: TsRead) => string | undefined>> = {

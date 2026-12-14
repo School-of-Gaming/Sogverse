@@ -19,7 +19,8 @@ import {
  * `end_seat` ending it with the seat, and the two questions it answers — paused
  * now, which keeps a child out of a session's room (`session_room_placements`),
  * and paused for a whole session, which leaves them off its register
- * (`group_placements_during`). A paused seat still holds its place.
+ * (`group_placements_during`). A paused seat still holds its place, and is
+ * still among the group's members over a session (`group_members_during`).
  *
  * Product d01, a free club with its one group d02 (registered in
  * product-helpers.ts).
@@ -571,6 +572,67 @@ describe("seat pauses", () => {
       await insertPause({ started_at: at(now, DAY), resumes_at: at(now, 5 * DAY) });
       expect(await onRegister(at(now, 2 * DAY), at(now, 2 * DAY + 60 * MINUTE))).toBe(false);
       expect(await onRegister(at(now, 6 * DAY), at(now, 6 * DAY + 60 * MINUTE))).toBe(true);
+    });
+  });
+
+  describe("the group's membership over a session keeps a paused child", () => {
+    type Window = [string, string];
+
+    async function seatsBy(fn: "group_members_during" | "group_placements_during", [startsAt, endsAt]: Window) {
+      const { data, error } = await admin.rpc(fn, {
+        p_group_id: GROUP,
+        p_starts_at: startsAt,
+        p_ends_at: endsAt,
+      });
+      expect(error).toBeNull();
+      return (data ?? []).map((row) => `${row.seat_id}/${row.participant_id}`).sort();
+    }
+
+    const member = () => `${seatId}/${TEST_IDS.GAMER}`;
+
+    it("returns a seat paused for the whole session, which the register leaves off", async () => {
+      await insertPause({ started_at: at(now, -5 * DAY), resumes_at: at(now, 10 * DAY) });
+      const session: Window = [at(now, DAY), at(now, DAY + 60 * MINUTE)];
+      expect(await seatsBy("group_members_during", session)).toEqual([member()]);
+      expect(await seatsBy("group_placements_during", session)).toEqual([]);
+    });
+
+    it("leaves out a placement that ended before the session, as the register does", async () => {
+      const ended = await admin.rpc("end_seat", { p_seat_id: seatId, p_cause: "admin_removed" });
+      expect(ended.error).toBeNull();
+      const later: Window = [at(now, DAY), at(now, DAY + 60 * MINUTE)];
+      expect(await seatsBy("group_members_during", later)).toEqual([]);
+      expect(await seatsBy("group_placements_during", later)).toEqual([]);
+      // A session before the placement started is in neither.
+      const before: Window = [at(now, -70 * DAY), at(now, -70 * DAY + 60 * MINUTE)];
+      expect(await seatsBy("group_members_during", before)).toEqual([]);
+      expect(await seatsBy("group_placements_during", before)).toEqual([]);
+    });
+
+    it("is the register exactly, plus the seats paused throughout", async () => {
+      await insertPause({
+        started_at: at(now, -20 * DAY),
+        ended_at: at(now, -10 * DAY),
+        end_cause: "resumed",
+      });
+      const sessions: Window[] = [
+        [at(now, -15 * DAY), at(now, -15 * DAY + 60 * MINUTE)], // inside the pause
+        [at(now, -20 * DAY - 30 * MINUTE), at(now, -20 * DAY + 30 * MINUTE)], // the pause starts in it
+        [at(now, -10 * DAY), at(now, -10 * DAY)], // one instant, at the pause's end
+        [at(now, -5 * DAY), at(now, -5 * DAY + 60 * MINUTE)], // after the pause
+      ];
+      for (const session of sessions) {
+        const members = await seatsBy("group_members_during", session);
+        const register = await seatsBy("group_placements_during", session);
+        const { data: paused, error } = await admin.rpc("seat_paused_throughout", {
+          p_seat_id: seatId,
+          p_starts_at: session[0],
+          p_ends_at: session[1],
+        });
+        expect(error).toBeNull();
+        expect(members).toEqual([member()]);
+        expect(register).toEqual(paused ? [] : members);
+      }
     });
   });
 

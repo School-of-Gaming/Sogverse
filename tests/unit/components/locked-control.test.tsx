@@ -15,7 +15,7 @@ import {
 
 const EXPLANATION: LockExplanation = {
   title: "Sending to parents",
-  what: "Emails this session’s report to the family of every gamer marked present.",
+  what: "Emails this session’s report to every family in the group.",
   why: "Assigned Gedus can do this. You’re on this group as a trainee.",
   dismiss: "Got it",
   lockedHint: "(locked)",

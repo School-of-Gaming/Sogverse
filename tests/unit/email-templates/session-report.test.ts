@@ -100,6 +100,36 @@ describe("buildSessionReportEmail", () => {
     });
   });
 
+  /**
+   * The mail goes to every family in the group, whether the child came, was
+   * absent or was paused, so neither intro may say the child was there: each
+   * names the child's group instead. The old wording, per locale, is what must
+   * not come back.
+   */
+  describe("the intro claims membership, never attendance", () => {
+    const values = { geduName: "Marianne", gamerName: "Aino", productName: "Minecraft Club" };
+    const cases = [
+      { locale: "en", claims: ["Aino’s Minecraft Club session", "your Minecraft Club session"], group: "group" },
+      { locale: "fi", claims: ["Mukana oli"], group: "ryhmä" },
+      { locale: "sv", claims: ["Ainos pass", "ditt pass"], group: "grupp" },
+      { locale: "fr", claims: ["la session de Aino", "ta session"], group: "groupe" },
+      { locale: "tlh", claims: ["poH Aino ghompu’", "poHlIj"], group: "ghom" },
+    ] as const;
+
+    for (const { locale, claims, group } of cases) {
+      it(`in ${locale}`, async () => {
+        const translate = await getEmailTranslator(locale);
+        const intro = translate("sessionReport.intro", values);
+        const gamerIntro = translate("sessionReport.gamerIntro", values);
+        for (const text of [intro, gamerIntro]) {
+          expect(text.toLowerCase()).toContain(group);
+          for (const claim of claims) expect(text).not.toContain(claim);
+        }
+        expect(intro).toContain("Aino");
+      });
+    }
+  });
+
   it("renders the report's markdown as headings and paragraphs", () => {
     const html = buildSessionReportEmail(t, "en", base);
     // Under the feed variant's outline, as the family's feed paints them.
@@ -196,8 +226,8 @@ describe("buildSessionReportEmail", () => {
  */
 describe("the staff copy's banner", () => {
   const LABEL = "Gedu and Admin copy";
-  const IS_A_COPY = "This is a copy of the session report that went to the families of the gamers marked present";
-  const PRIVACY = "Each of those families received their own separate email";
+  const IS_A_COPY = "This is a copy of the session report that went to the group";
+  const PRIVACY = "Every family received their own separate email";
 
   it("opens the staff copy by saying what it is and what the families got", () => {
     const html = buildSessionReportEmail(t, "en", staff);

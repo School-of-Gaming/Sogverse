@@ -6000,6 +6000,13 @@ export type Database = {
         Args: { p_group_id: string }
         Returns: string
       }
+      group_members_during: {
+        Args: { p_ends_at: string; p_group_id: string; p_starts_at: string }
+        Returns: {
+          participant_id: string
+          seat_id: string
+        }[]
+      }
       group_members_now: {
         Args: { p_group_id: string }
         Returns: {

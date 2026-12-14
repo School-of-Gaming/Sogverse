@@ -88,7 +88,7 @@ export const DB_SEAT_READERS: Record<string, SeatRead> = {
 
   // --- at-session ----------------------------------------------------------
   "function:group_placements_document": { kind: "at-session", why: "every placement a group has had with its bounds, for the session document to place each session's register by the overlap rule; a live-only read would rewrite past registers with today's roster" },
-  "function:group_placements_during": { kind: "at-session", why: "the one register rule: placed in the group at some point during the session" },
+  "function:group_members_during": { kind: "at-session", why: "the one overlap rule: the seats placed in the group at some point during the session, paused or not, which the register (group_placements_during) narrows and the session report mail asks" },
   "function:session_room_placements": { kind: "at-session", why: "who a session's room admits now: the seats on the window's register (group_placements_during) with a placement nobody ended by now, or a trial's whose session ran its course, which it reads off the seat's end cause" },
   "function:klaviyo_attendance_marked": { kind: "at-session", why: "an attendance mark is attributed to the seat on the session's register, so a gamer who has since left or moved is still the one marked" },
   "function:klaviyo_session_cancellation_changed": { kind: "at-session", why: "files the parents of the seats on the cancelled session's register, so a seat that has since ended or moved still has its first session re-read" },
@@ -156,8 +156,8 @@ export const TS_SEAT_READERS: Record<string, readonly TsSeatRead[]> = {
     { in: "handler", kind: "by-id", why: "the IDOR check that the seat is on this product; demote_to_waitlist checks its period" },
   ],
   "src/app/api/gedu/sessions/email-report/route.ts": [
-    { in: "readRegisterSeats", kind: "by-id", why: "the seats group_placements_during put on the session's register, by id: the register is the at-session read" },
-    { in: "readRegisterSeats", kind: "by-id", why: "each register seat's own enrollment, for its participant" },
+    { in: "readMemberSeats", kind: "by-id", why: "the seats group_members_during names as the group's members over the session, by id: that is the at-session read" },
+    { in: "readMemberSeats", kind: "by-id", why: "each member seat's own enrollment, for its participant" },
   ],
   "src/app/api/webhooks/stripe/products/route.ts": [
     { in: "handleCheckoutCompleted", kind: "writer", why: "inserts the subscription for the seat just started" },

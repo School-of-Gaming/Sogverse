@@ -171,8 +171,7 @@ export class GeduSessionsService {
   }
 
   /**
-   * Email one session's report, once, to the family of every child marked
-   * present at it.
+   * Email one session's report to every family in the group, once.
    *
    * **The route is the whole operation, not a wrapper around one.** It claims
    * the send first — a single stamping UPDATE that two tabs cannot both win —

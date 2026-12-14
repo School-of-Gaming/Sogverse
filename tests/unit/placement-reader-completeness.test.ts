@@ -34,6 +34,7 @@ const PLACEMENT_HELPERS = [
   "group_members_now",
   "unplaced_seats_now",
   "holds_place_in_group",
+  "group_members_during",
   "group_placements_during",
   "group_placements_document",
   "group_session_register_size",
@@ -43,7 +44,7 @@ const PLACEMENT_HELPERS = [
 ];
 
 /** The calls that are an at-session read: the rule, and the periods it is applied to. */
-const AT_SESSION_RULES = ["group_placements_during", "group_placements_document"];
+const AT_SESSION_RULES = ["group_members_during", "group_placements_during", "group_placements_document"];
 
 /** The functions of a class in either registry, which a reader of that class may delegate to. */
 function functionsOf(kind: PlacementReadKind): string[] {
@@ -68,7 +69,7 @@ const DB_MARKS: Partial<
     AT_SESSION_RULES.some((rule) => key === `function:${rule}`) ||
     callsAny(d, [...AT_SESSION_RULES, ...functionsOf("at-session")])
       ? undefined
-      : "calls neither `group_placements_during`, `group_placements_document` nor another at-session function",
+      : "calls neither `group_members_during`, `group_placements_during`, `group_placements_document` nor another at-session function",
 };
 
 const TS_MARKS: Partial<Record<PlacementReadKind, (read: TsRead) => string | undefined>> = {
