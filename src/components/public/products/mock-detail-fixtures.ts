@@ -937,7 +937,7 @@ export const SHOP_SCENE_TAGGED_CATALOG: readonly ShopCatalogEntry[] = [
     slug: "trial-open",
     nameOverride: "Minecraft Redstone Club: free session",
     descriptionOverride:
-      "A trial, in the section that leads the shop: it leads with its weekly time like a club, says Free, and has no By day view.",
+      "A trial, in the section that leads the shop: it leads with its weekly time like a club and says Free.",
   },
 ];
 

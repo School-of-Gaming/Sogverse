@@ -100,7 +100,7 @@ describe("the shop's trials", () => {
     expect(replaceState).toHaveBeenCalledWith(null, "", "/shop?price=paid&category=trials");
   });
 
-  it("lists trials first, led by their weekly time, free, with no By day view", () => {
+  it("lists trials first, led by their weekly time, free", () => {
     render(shop());
     const headings = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
     expect(headings.indexOf("trials")).toBeLessThan(headings.indexOf("clubs"));
@@ -109,12 +109,6 @@ describe("the shop's trials", () => {
     if (trialSection === null) throw new Error("The trial heading sits in its section");
     expect(within(trialSection).getByText(/^Thursdays/)).toBeTruthy();
     expect(within(trialSection).getByText(enProductBrowse.card.free)).toBeTruthy();
-    expect(within(trialSection).queryByRole("button", { name: "By day" })).toBeNull();
-
-    // The weekly clubs keep theirs.
-    const clubSection = screen.getByRole("heading", { name: "clubs" }).closest("section");
-    if (clubSection === null) throw new Error("The club heading sits in its section");
-    expect(within(clubSection).getByRole("button", { name: "By day" })).toBeTruthy();
   });
 });
 

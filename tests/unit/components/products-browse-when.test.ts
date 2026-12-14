@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   closeMatches,
   datedWhenKey,
-  groupByDay,
   orderByWhen,
   weeklyWhenKey,
 } from "@/components/public/products/browse-when";
@@ -16,10 +15,9 @@ import type { ProductBrowseRow } from "@/types";
 import { browseRow } from "../../mocks/product-browse-row";
 
 /**
- * **The browse lists are in order of when, and By day groups by the viewer's
- * week.** Product names repeat, so the order is what tells the repeats apart;
- * these pin that the order and the grouping follow the viewer-space schedule
- * the cards print, not the product's own zone.
+ * **The browse lists are in order of when.** Product names repeat, so the
+ * order is what tells the repeats apart; these pin that the order follows the
+ * viewer-space schedule the cards print, not the product's own zone.
  */
 
 const NOW = new Date("2026-12-03T10:00:00Z"); // a Thursday
@@ -109,35 +107,6 @@ describe("camps and events, soonest first", () => {
     // 12:00 in London is 14:00 in Helsinki, so it follows a Helsinki 13:00.
     const events = [event("london-12", "12:00", "Europe/London"), event("helsinki-13", "13:00")];
     expect(ids(orderByWhen(events, datedWhenKey))).toEqual(["helsinki-13", "london-12"]);
-  });
-});
-
-describe("By day", () => {
-  it("lists a club under each day it meets, each day in order of start", () => {
-    const clubs = [
-      club("late-mon", [{ weekday: 0, start: "19:00" }]),
-      club("mon-and-wed", [
-        { weekday: 0, start: "16:00" },
-        { weekday: 2, start: "16:00" },
-      ]),
-    ];
-    const days = groupByDay(clubs, scheduleIn("Europe/Helsinki"));
-    expect(
-      days.map((day) => ({
-        weekday: day.weekday,
-        entries: day.entries.map((entry) => `${entry.item.id}@${entry.startTime}`),
-      })),
-    ).toEqual([
-      { weekday: 0, entries: ["mon-and-wed@16:00", "late-mon@19:00"] },
-      { weekday: 2, entries: ["mon-and-wed@16:00"] },
-    ]);
-  });
-
-  it("groups under the viewer's weekday", () => {
-    const clubs = [club("hel-sun-2330", [{ weekday: 6, start: "23:30" }])];
-    const days = groupByDay(clubs, scheduleIn("Asia/Tokyo"));
-    expect(days.map((day) => day.weekday)).toEqual([0]);
-    expect(days[0].entries[0].startTime).toBe("06:30");
   });
 });
 

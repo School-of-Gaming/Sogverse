@@ -105,10 +105,5 @@
       "title": "Un cadeau qui ne prendra pas la poussière",
       "body": "Une carte cadeau pour un club, un stage ou un anniversaire."
     }
-  },
-  "view": {
-    "label": "Afficher les clubs",
-    "cards": "Cartes",
-    "byDay": "Par jour"
   }
 }

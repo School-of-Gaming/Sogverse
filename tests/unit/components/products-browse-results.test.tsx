@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import enProductBrowse from "@/../messages/en/productBrowse.json";
 import enProductAudience from "@/../messages/en/productAudience.json";
@@ -12,8 +12,8 @@ import type { ProductBrowseRow } from "@/types";
 import { browseRow, emptyCounts } from "../../mocks/product-browse-row";
 
 /**
- * **The browse body lists by when, switches the weekly clubs to By day in the
- * URL, and turns an empty search into a sentence naming what is missing.**
+ * **The browse body lists by when, and turns an empty search into a sentence
+ * naming what is missing.**
  * Rendered as a school page, whose one section is clubs, so the shop's lead and
  * doors stay out of it.
  */
@@ -83,11 +83,9 @@ function renderResults() {
   return render(page());
 }
 
-let replaceState: ReturnType<typeof vi.spyOn>;
-
 beforeEach(() => {
   mockSearch.value = new URLSearchParams();
-  replaceState = vi.spyOn(window.history, "replaceState").mockImplementation(() => {});
+  vi.spyOn(window.history, "replaceState").mockImplementation(() => {});
 });
 
 afterEach(() => {
@@ -100,19 +98,6 @@ describe("the browse body", () => {
     renderResults();
     const leads = screen.getAllByText(/^(Mondays|Thursdays)$/).map((node) => node.textContent);
     expect(leads).toEqual(["Mondays", "Thursdays"]);
-  });
-
-  it("writes By day into the URL and lists the clubs under their days", () => {
-    const { rerender } = renderResults();
-    fireEvent.click(screen.getByRole("button", { name: "By day" }));
-    expect(replaceState).toHaveBeenCalledWith(null, "", "/schools/espoo?view=day");
-
-    mockSearch.value = new URLSearchParams("view=day");
-    rerender(page());
-    // The section has no heading of its own, so the days are H2s.
-    const days = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
-    expect(days).toEqual(["Monday", "Thursday"]);
-    expect(screen.getByRole("button", { name: "By day" }).getAttribute("aria-pressed")).toBe("true");
   });
 
   it("names an empty search in the reader's terms, with a way to clear it", () => {

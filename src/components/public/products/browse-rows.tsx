@@ -3,7 +3,6 @@
 import { useMemo, type ReactNode } from "react";
 import { useLocale } from "next-intl";
 import { CalendarClock } from "lucide-react";
-import { Heading } from "@sog/ui";
 import { NavChevron } from "@/components/ui/nav-chevron";
 import { ProductBanner } from "@/components/ui/product-banner";
 import { cn } from "@/lib/cn";
@@ -12,7 +11,6 @@ import type { AppHref } from "@/lib/constants/routes";
 import { formatDate, formatDateOnly } from "@/lib/date-format";
 import {
   formatProductSchedule,
-  formatWeekday,
   pageZoneAbbrev,
   withTz,
   type ProductScheduleSummary,
@@ -28,14 +26,12 @@ import {
   type BrowseCardFooterLeft,
   type BrowseCardShell,
 } from "./browse-card-shell";
-import { groupByDay } from "./browse-when";
 import { useBrowseCardViewProps } from "./product-browse-card";
 import { ProductFacts } from "./product-facts";
 import { ScheduleLine } from "./schedule-line";
 
-// The browse surfaces' list rows: the By day list of weekly clubs, the dated
-// rows events are listed in, and the short list of close matches under an
-// empty search. A row is a card turned on its side. It resolves its product
+// The browse surfaces' list rows: the dated rows events are listed in, and
+// the short list of close matches under an empty search. A row is a card turned on its side. It resolves its product
 // through the card's own adapter and decides whether it opens through the
 // card's own shell, so a row and a card for one product never disagree about
 // what it costs, who it is for, or whether it can be opened.
@@ -140,17 +136,13 @@ function RowPicture({
 /**
  * A product as one row: its picture small on the left, then when it runs, its
  * name and its facts. The when line leads with the card's own calendar glyph.
- * `when` is the row's first line where the list already says the rest (the By day list states only the time under its weekday); it
- * defaults to the card's own lead.
  */
 export function BrowseProductRow({
   product,
   context,
-  when,
 }: {
   product: ProductBrowseRow;
   context: BrowseRowContext;
-  when?: string;
 }) {
   const view = useBrowseCardViewProps(
     product,
@@ -173,7 +165,7 @@ export function BrowseProductRow({
               aria-hidden
             />
             <span className="min-w-0">
-              <ScheduleLine line={when ?? view.whenLead} />
+              <ScheduleLine line={view.whenLead} />
             </span>
           </p>
         }
@@ -209,74 +201,6 @@ function useScheduled(products: readonly ProductBrowseRow[]): Scheduled[] {
         schedule: formatProductSchedule({ product, locale, timeZone, now }),
       })),
     [products, locale, timeZone, now],
-  );
-}
-
-/**
- * Weekly clubs under the days of the week they meet, Monday first.
- *
- * A club meeting on two days is listed under both. Under its day a row states
- * only the time, since the heading already says the day.
- *
- * `headingLevel` is the weekday headings' outline level: an H3 under the
- * section's own H2, an H2 where the section has no heading of its own.
- */
-export function BrowseDayList({
-  products,
-  context,
-  headingLevel,
-}: {
-  products: readonly ProductBrowseRow[];
-  context: BrowseRowContext;
-  headingLevel: 2 | 3;
-}) {
-  const locale = useLocale();
-  const scheduled = useScheduled(products);
-  const days = useMemo(
-    () => groupByDay(scheduled, (item) => item.schedule),
-    [scheduled],
-  );
-
-  return (
-    <div className="space-y-6">
-      {days.map((day) => (
-        <DayGroup
-          key={day.weekday}
-          heading={formatWeekday(day.weekday, locale, "long")}
-          level={headingLevel}
-        >
-          {day.entries.map(({ item, startTime, endTime }) => (
-            <li key={`${item.product.id}:${startTime}`}>
-              <BrowseProductRow
-                product={item.product}
-                context={context}
-                // The times are the summary's, so the zone is named on its terms.
-                when={withTz(`${startTime}–${endTime}`, pageZoneAbbrev(item.schedule))}
-              />
-            </li>
-          ))}
-        </DayGroup>
-      ))}
-    </div>
-  );
-}
-
-function DayGroup({
-  heading,
-  level,
-  children,
-}: {
-  heading: string;
-  level: 2 | 3;
-  children: ReactNode;
-}) {
-  return (
-    <section className="space-y-2">
-      <Heading level={level} step="label">
-        {heading}
-      </Heading>
-      <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2">{children}</ul>
-    </section>
   );
 }
 

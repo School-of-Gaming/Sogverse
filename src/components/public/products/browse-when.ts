@@ -83,55 +83,6 @@ export function orderByWhen<T>(items: readonly T[], keyOf: (item: T) => number):
     .map(({ item }) => item);
 }
 
-/** One weekly meeting of a club, under the day it falls on. */
-export interface ByDayEntry<T> {
-  item: T;
-  /** "HH:MM" in the viewer's zone, as the summary states it. */
-  startTime: string;
-  endTime: string;
-}
-
-export interface ByDayGroup<T> {
-  /** 0=Mon..6=Sun, in the viewer's zone. */
-  weekday: number;
-  entries: ByDayEntry<T>[];
-}
-
-/**
- * Weekly clubs under the days they meet, Monday first, each day in order of
- * start time.
- *
- * A club meeting on two days appears under each of them, because a parent
- * reading Wednesday needs to see it there. The days are the viewer's, so a
- * Helsinki Monday evening read from Tokyo sits under Tuesday.
- */
-export function groupByDay<T>(
-  items: readonly T[],
-  scheduleOf: (item: T) => ProductScheduleSummary,
-): ByDayGroup<T>[] {
-  const byWeekday = new Map<number, ByDayEntry<T>[]>();
-  for (const item of items) {
-    for (const group of weeklyGroups(scheduleOf(item))) {
-      for (const weekday of group.weekdays) {
-        const entries = byWeekday.get(weekday) ?? [];
-        entries.push({ item, startTime: group.startTime, endTime: group.endTime });
-        byWeekday.set(weekday, entries);
-      }
-    }
-  }
-  return [...byWeekday.entries()]
-    .sort(([a], [b]) => a - b)
-    .map(([weekday, entries]) => ({
-      weekday,
-      // `sort` is stable, so clubs starting together keep their arrival order.
-      entries: entries.sort(
-        (a, b) =>
-          clockMinutes(a.startTime) - clockMinutes(b.startTime) ||
-          clockMinutes(a.endTime) - clockMinutes(b.endTime),
-      ),
-    }));
-}
-
 /** A filter the close matches may drop, in the order they try dropping them. */
 export type RelaxableFilter = keyof BrowseFilters;
 

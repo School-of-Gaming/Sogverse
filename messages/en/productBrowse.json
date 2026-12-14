@@ -105,10 +105,5 @@
       "title": "A gift that gets played with",
       "body": "A gift card for a club, a camp or a party."
     }
-  },
-  "view": {
-    "label": "Show clubs as",
-    "cards": "Cards",
-    "byDay": "By day"
   }
 }

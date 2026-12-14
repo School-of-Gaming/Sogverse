@@ -18,13 +18,6 @@ export const TAG_PARAM = "tag";
 export const AGE_PARAM = "age";
 export const DAYS_PARAM = "days";
 /**
- * How the weekly clubs are laid out: absent for the cards, `day` for the
- * By day list. Not a filter, so Clear leaves it alone, but it travels with the
- * filters into a detail page so the way back lands on the same layout.
- */
-export const VIEW_PARAM = "view";
-
-/**
  * Says the detail page was opened from a browse grid rather than reached cold.
  *
  * It carries no filter state of its own and exists purely to separate the two
@@ -58,7 +51,6 @@ const BROWSE_STATE_PARAMS = [
   TAG_PARAM,
   AGE_PARAM,
   DAYS_PARAM,
-  VIEW_PARAM,
 ] as const;
 
 /**

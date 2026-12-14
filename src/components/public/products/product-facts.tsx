@@ -9,7 +9,7 @@ import { TagGlyph, type ProductCardTag } from "./product-chips";
 /**
  * The compact facts under a product's name on every browse surface: the game,
  * the language it is run in, who it is for, and where. One component for the
- * card, the By day rows and the event rows, so a parent comparing two of them
+ * card and the rows, so a parent comparing two of them
  * reads the same facts in the same order.
  *
  * Who it is for is the audience badge where there is one ("For parents"), the

@@ -105,10 +105,5 @@
       "title": "En present som blir spelad",
       "body": "Ett presentkort till en klubb, ett läger eller ett kalas."
     }
-  },
-  "view": {
-    "label": "Visa klubbar som",
-    "cards": "Kort",
-    "byDay": "Per dag"
   }
 }

@@ -1,10 +1,9 @@
 "use client";
 
 import { useMemo, type ReactNode } from "react";
-import { useLocale, useTranslations } from "next-intl";
+import { useLocale } from "next-intl";
 import { useSearchParams } from "next/navigation";
 import { Heading } from "@sog/ui";
-import { FilterChip } from "@/components/ui/filter-chip";
 import { resolveLocale } from "@/lib/constants/locales";
 import { formatProductSchedule } from "@/lib/products/format-product-schedule";
 import { useNow, useTimezone } from "@/providers";
@@ -15,12 +14,11 @@ import type { ProductBrowseRow } from "@/types";
 import { filterProducts } from "./filter-products";
 import type { BrowseSurface } from "./browse-surface";
 import { useOfferedBrowseFilters } from "./use-browse-filters";
-import { useBrowseView } from "./use-browse-view";
 import { withBrowseState } from "./browse-state";
 import { ROUTES } from "@/lib/constants/routes";
 import { ProductBrowseCard } from "./product-browse-card";
 import { ProductBrowseFinderBar } from "./product-browse-finder-bar";
-import { BrowseDayList, BrowseEventList, type BrowseRowContext } from "./browse-rows";
+import { BrowseEventList, type BrowseRowContext } from "./browse-rows";
 import { BrowseEmptyState } from "./browse-empty-state";
 import { datedWhenKey, orderByWhen, weeklyWhenKey } from "./browse-when";
 import { isWeeklyCategory, type ShopCategory } from "./shop-categories";
@@ -33,9 +31,8 @@ export interface ProductBrowseSection {
   /** Stable identity for the block — the shop uses the category name. */
   id: string;
   /** What the block holds, which decides how it is ordered and laid out:
-   *  weekly clubs by their day and time, as cards or By day; trials by their
-   *  day and time too, as cards; camps as cards and events as dated rows,
-   *  soonest first. */
+   *  weekly clubs and trials by their day and time, as cards; camps as cards
+   *  and events as dated rows, soonest first. */
   kind: ShopCategory;
   /** The block's h2. Omitted where the page's own h1 already names the scope
    *  (the municipality page), so the list stands alone with no redundant
@@ -258,9 +255,7 @@ export function ProductBrowseResults({
 
 /**
  * One section: its heading, and its products laid out for what they are.
- * Weekly clubs carry the Cards | By day switch beside the heading (alone, at
- * the end of the line, where the section has no heading); trials and camps
- * are cards; events are dated rows.
+ * Events are dated rows; everything else is cards.
  */
 function BrowseSection({
   section,
@@ -269,20 +264,9 @@ function BrowseSection({
   section: ProductBrowseSection;
   context: BrowseRowContext;
 }) {
-  const { view, setView } = useBrowseView();
-  const isClubs = section.kind === "clubs";
-
   let body: ReactNode;
   if (section.kind === "events") {
     body = <BrowseEventList products={section.products} context={context} />;
-  } else if (isClubs && view === "day") {
-    body = (
-      <BrowseDayList
-        products={section.products}
-        context={context}
-        headingLevel={section.heading ? 3 : 2}
-      />
-    );
   } else {
     body = (
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -301,38 +285,13 @@ function BrowseSection({
 
   return (
     <section className="space-y-3">
-      {(section.heading || isClubs) && (
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          {section.heading && (
-            <Heading level={2} step="section">
-              {section.heading}
-            </Heading>
-          )}
-          {isClubs && <ViewSwitch view={view} onChange={setView} />}
-        </div>
+      {section.heading && (
+        <Heading level={2} step="section">
+          {section.heading}
+        </Heading>
       )}
       {body}
     </section>
   );
 }
 
-/** Cards or By day, for the weekly clubs. */
-function ViewSwitch({
-  view,
-  onChange,
-}: {
-  view: "cards" | "day";
-  onChange: (view: "cards" | "day") => void;
-}) {
-  const t = useTranslations("productBrowse.view");
-  return (
-    <div role="group" aria-label={t("label")} className="ml-auto flex gap-1.5">
-      <FilterChip active={view === "cards"} onClick={() => onChange("cards")}>
-        {t("cards")}
-      </FilterChip>
-      <FilterChip active={view === "day"} onClick={() => onChange("day")}>
-        {t("byDay")}
-      </FilterChip>
-    </div>
-  );
-}

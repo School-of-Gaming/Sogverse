@@ -318,7 +318,7 @@ export function StretchedCardLink({
  * is. The slot's own type says it is exactly one of them, so there is no third
  * combination to get wrong; a `seats` slot with no cap set renders nothing.
  *
- * Exported for the browse rows (the By day list, the event rows), which state
+ * Exported for the browse rows (the event rows, the close matches), which state
  * the same slot: one renderer, so a row and a card cannot price or fill one
  * product two ways. `className` sizes the seat bar to where it sits; a price
  * sizes itself.

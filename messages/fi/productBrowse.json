@@ -105,10 +105,5 @@
       "title": "Lahja, joka ei jää kaappiin",
       "body": "Lahjakortti kerhoon, leirille tai synttäreille."
     }
-  },
-  "view": {
-    "label": "Näytä kerhot",
-    "cards": "Kortteina",
-    "byDay": "Päivittäin"
   }
 }
