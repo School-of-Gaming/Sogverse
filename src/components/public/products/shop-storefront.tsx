@@ -329,11 +329,7 @@ function DoorTile({ door, comingSoonLabel }: { door: Door; comingSoonLabel: stri
           {door.description}
         </span>
       </span>
-      {door.comingSoon === true && (
-        <span className="absolute -top-2 right-3 rounded-full border border-act bg-background px-2 py-0.5 text-[10px] font-semibold whitespace-nowrap uppercase tracking-wider text-act">
-          {comingSoonLabel}
-        </span>
-      )}
+      {door.comingSoon === true && <ComingSoonBadge label={comingSoonLabel} />}
     </>
   );
   if (door.onClick === undefined) {
@@ -355,27 +351,43 @@ function DoorTile({ door, comingSoonLabel }: { door: Door; comingSoonLabel: stri
   );
 }
 
+/** The mark on a door or a panel for something we do not sell yet, riding
+ *  over its top edge at the right: one mark, so a door and the panel it
+ *  scrolls to say "coming soon" the same way. Its box is `relative` and does
+ *  not clip, and whatever holds it leaves room above for the overhang. */
+function ComingSoonBadge({ label }: { label: string }) {
+  return (
+    <span className="absolute -top-2 right-3 rounded-full border border-act bg-background px-2 py-0.5 text-[10px] font-semibold whitespace-nowrap uppercase tracking-wider text-act">
+      {label}
+    </span>
+  );
+}
+
 /**
  * The coming-soon panels, placed among the shop's sections — after the weekly
  * clubs, before the camps.
  */
 export function ShopComingSoonPanels() {
-  const t = useTranslations("productBrowse.comingSoon");
+  const t = useTranslations("productBrowse");
+  const comingSoon = t("doors.comingSoon");
   return (
-    <div className="grid gap-4 md:grid-cols-2">
+    // The top padding leaves room for the badges' overhang.
+    <div className="grid gap-4 pt-2 md:grid-cols-2">
       <ComingSoonPanel
         id={COMING_SOON_ANCHORS.parties}
         art="partiesPanel"
-        eyebrow={t("parties.eyebrow")}
-        title={t("parties.title")}
-        body={t("parties.body")}
+        name={t("comingSoon.parties.name")}
+        comingSoon={comingSoon}
+        title={t("comingSoon.parties.title")}
+        body={t("comingSoon.parties.body")}
       />
       <ComingSoonPanel
         id={COMING_SOON_ANCHORS.gifts}
         art="giftsPanel"
-        eyebrow={t("gifts.eyebrow")}
-        title={t("gifts.title")}
-        body={t("gifts.body")}
+        name={t("comingSoon.gifts.name")}
+        comingSoon={comingSoon}
+        title={t("comingSoon.gifts.title")}
+        body={t("comingSoon.gifts.body")}
       />
     </div>
   );
@@ -384,13 +396,16 @@ export function ShopComingSoonPanels() {
 function ComingSoonPanel({
   id,
   art,
-  eyebrow,
+  name,
+  comingSoon,
   title,
   body,
 }: {
   id: string;
   art: ArtPlacement;
-  eyebrow: string;
+  /** What it is, the same word as its door. */
+  name: string;
+  comingSoon: string;
   title: string;
   body: string;
 }) {
@@ -401,13 +416,20 @@ function ComingSoonPanel({
       // Scrolled to by its door, so it stops clear of the sticky site header.
       // The art runs across the top at every width, the one place a 2:1
       // picture fills its frame on a phone and on a desktop alike (owner
-      // ruling, 2026-12-14); the panel clips it to its own corners.
-      className="scroll-mt-[calc(var(--header-height)+1rem)] overflow-hidden rounded-xl border border-border bg-card"
+      // ruling, 2026-12-14). It takes the panel's inner radius at the top
+      // rather than the panel clipping it, because the badge rides over the
+      // panel's top edge, as on the doors.
+      className="relative scroll-mt-[calc(var(--header-height)+1rem)] rounded-xl border border-border bg-card"
     >
-      <ArtPlaceholder placement={art} frame="wide" />
+      <ArtPlaceholder
+        placement={art}
+        frame="wide"
+        className="rounded-t-[calc(var(--radius-xl)-1px)]"
+      />
+      <ComingSoonBadge label={comingSoon} />
       <div className="flex flex-col items-start gap-3 p-5 sm:p-6">
         <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-          {eyebrow}
+          {name}
         </p>
         <Heading level={2} step="section" id={`${id}-title`}>
           {title}

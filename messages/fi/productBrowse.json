@@ -92,14 +92,12 @@
     "parties": {
       "name": "Synttärit",
       "line": "Synttärijuhlat Minecraftissa tai Robloxissa",
-      "eyebrow": "Synttärit: tulossa pian",
       "title": "Synttärit, jotka lapsi rakentaa itse",
       "body": "Synttärijuhlat Minecraftissa tai Robloxissa, ja juhlia vetää yksi pelikasvattajistamme."
     },
     "gifts": {
       "name": "Lahjakortit",
       "line": "Kerho, leiri tai synttärit lahjaksi",
-      "eyebrow": "Lahjakortit: tulossa pian",
       "title": "Lahja, joka ei jää kaappiin",
       "body": "Lahjakortti kerhoon, leirille tai synttäreille."
     }

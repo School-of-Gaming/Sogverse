@@ -92,14 +92,12 @@
     "parties": {
       "name": "Anniversaires",
       "line": "Une fête d’anniversaire sur Minecraft ou Roblox",
-      "eyebrow": "Anniversaires : bientôt disponible",
       "title": "Un anniversaire qu’ils construisent eux-mêmes",
       "body": "Une fête d’anniversaire sur Minecraft ou Roblox, menée par l’un de nos animateurs."
     },
     "gifts": {
       "name": "Cartes cadeaux",
       "line": "Un club, un stage ou un anniversaire à offrir",
-      "eyebrow": "Cartes cadeaux : bientôt disponible",
       "title": "Un cadeau qui ne prendra pas la poussière",
       "body": "Une carte cadeau pour un club, un stage ou un anniversaire."
     }
