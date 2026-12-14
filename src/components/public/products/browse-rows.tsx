@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, type ReactNode } from "react";
+import { useMemo } from "react";
 import { useLocale } from "next-intl";
 import { CalendarClock } from "lucide-react";
 import { NavChevron } from "@/components/ui/nav-chevron";
@@ -23,7 +23,6 @@ import {
   BrowseFooterLeft,
   StretchedCardLink,
   useBrowseCardShell,
-  type BrowseCardFooterLeft,
   type BrowseCardShell,
 } from "./browse-card-shell";
 import { useBrowseCardViewProps } from "./product-browse-card";
@@ -45,7 +44,7 @@ export interface BrowseRowContext {
 function rowClassName(shell: BrowseCardShell): string {
   return cn(
     // `relative` is what the stretched link is positioned against.
-    "relative flex h-full gap-3 rounded-lg border border-border bg-card p-3 transition-colors",
+    "relative h-full rounded-lg border border-border bg-card p-3 transition-colors",
     shell.isEnded && "opacity-70 grayscale-[40%]",
     // `group` is what nudges the shared NavChevron on hover and on focus.
     shell.openHref && "group cursor-pointer hover:bg-hover focus-within:bg-hover",
@@ -61,94 +60,6 @@ function RowCta({ shell }: { shell: BrowseCardShell }) {
     <span className="whitespace-nowrap text-xs text-muted-foreground">
       {shell.cta.labelText}
     </span>
-  );
-}
-
-/**
- * An event row's body, one column of three lines: when it runs with the way
- * in at its end, the name across the full width, and the facts with the price
- * at their end. The way in and the price
- * ride on the lines beside them rather than in a column of their own, so the
- * name, the line most likely to be long, never wraps early (owner feedback,
- * 2026-12-14).
- */
-function RowBody({
-  shell,
-  footerLeft,
-  lead,
-  name,
-  facts,
-}: {
-  shell: BrowseCardShell;
-  footerLeft: BrowseCardFooterLeft;
-  lead: ReactNode;
-  name: string;
-  facts: ReactNode;
-}) {
-  return (
-    <div className="min-w-0 flex-1 space-y-1">
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0 flex-1">{lead}</div>
-        <RowCta shell={shell} />
-      </div>
-      <p className="line-clamp-2 text-sm text-foreground">{name}</p>
-      {/* The price shares the facts' line while both fit, and drops to a line
-          of its own, still at the end, when the facts need the width — a
-          monthly price on a phone is about half a row. */}
-      <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-1">
-        <div className="min-w-36 flex-1">{facts}</div>
-        <div className="ml-auto shrink-0">
-          <BrowseFooterLeft footerLeft={footerLeft} />
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/**
- * A row's product picture, small, at the picture's own 3:2 ratio. The width is
- * the caller's, never the ratio: the event row sizes it to stand as tall as
- * its date block beside it.
- */
-function RowPicture({
-  src,
-  zoomOnHover,
-  width,
-  sizes,
-}: {
-  src: string | null;
-  /** The card's hover lean, on a row that opens somewhere and only then. */
-  zoomOnHover: boolean;
-  width: string;
-  sizes: string;
-}) {
-  return (
-    <ProductBanner
-      src={src}
-      className={`${width} shrink-0 self-start rounded-md`}
-      sizes={sizes}
-      zoomOnHover={zoomOnHover}
-    />
-  );
-}
-
-interface Scheduled {
-  product: ProductBrowseRow;
-  schedule: ProductScheduleSummary;
-}
-
-/** A list's products with their schedule summaries, in the viewer's zone. */
-function useScheduled(products: readonly ProductBrowseRow[]): Scheduled[] {
-  const locale = resolveLocale(useLocale());
-  const timeZone = useTimezone();
-  const now = useNow();
-  return useMemo(
-    () =>
-      products.map((product) => ({
-        product,
-        schedule: formatProductSchedule({ product, locale, timeZone, now }),
-      })),
-    [products, locale, timeZone, now],
   );
 }
 
@@ -173,11 +84,22 @@ function useEventDate(product: ProductBrowseRow) {
 }
 
 /**
- * An event as a dated row: a calendar leaf on the left with the event's
- * picture beside it, then its time, name and facts. Events are one-off, so
- * the date is the first thing read: the leaf comes first, and below `sm` the
- * picture drops under it rather than beside it, because a leaf and a picture
- * side by side would leave the name almost no width at 360px.
+ * An event as a dated row. Events are one-off, so the date is the first thing
+ * read, and the row is one grid laid out two ways (owner rulings, 2026-12-14):
+ *
+ * - **From `sm`**, a calendar leaf and the event's picture side by side on the
+ *   left, then the time and the way in, the name, and the facts with the price
+ *   at their end.
+ * - **On a phone** there is no leaf: a leaf and a picture together made the
+ *   left column taller than the words beside it, leaving a hole wherever one
+ *   ran out. The picture stands beside the date, the time and the name, which
+ *   together are about its height, and the facts and the price run the row's
+ *   full width beneath both. The date and the time are two lines, not one
+ *   line joined by a separator: at a phone's width the joined line always
+ *   wrapped, and a separator then sat at whatever end the break left it.
+ *
+ * The name gets the whole of its column at every width: the way in and the
+ * price ride on the lines beside them rather than taking a column of their own.
  */
 function BrowseEventRow({
   product,
@@ -207,43 +129,54 @@ function BrowseEventRow({
   );
 
   return (
-    <div className={rowClassName(shell)}>
-      <div className="flex w-24 shrink-0 flex-col gap-2 self-start sm:w-auto sm:flex-row sm:gap-3">
-        {/* A small object on the row, so the lifted grey rather than an edge:
-            an edge inside a bordered row would be a box in a box. */}
-        <div
-          aria-hidden
-          className="flex shrink-0 flex-col items-center justify-center rounded-md bg-lifted py-2 text-center sm:w-14"
-        >
-          <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-            {date.weekday}
-          </span>
-          <span className="text-xl font-semibold leading-tight text-foreground tabular-nums">
-            {date.day}
-          </span>
-          <span className="text-xs text-muted-foreground">{date.month}</span>
-        </div>
-        {/* From `sm` the picture stands beside the date block, so it is the
-            block's height: 72px, which at the picture's 3:2 is 108px wide
-            (w-27). On a phone the two stack in one 96px column. */}
-        <RowPicture
-          src={view.imageSrc}
-          zoomOnHover={shell.openHref !== undefined}
-          width="w-24 sm:w-27" sizes="(min-width: 640px) 108px, 96px" />
+    <div
+      className={cn(
+        rowClassName(shell),
+        "grid grid-cols-[6rem_minmax(0,1fr)] gap-x-3 gap-y-2",
+        "sm:grid-cols-[3.5rem_6.75rem_minmax(0,1fr)] sm:gap-y-1",
+      )}
+    >
+      {/* A small object on the row, so the lifted grey rather than an edge:
+          an edge inside a bordered row would be a box in a box. */}
+      <div
+        aria-hidden
+        className="hidden flex-col items-center justify-center self-start rounded-md bg-lifted py-2 text-center sm:col-start-1 sm:row-span-2 sm:row-start-1 sm:flex"
+      >
+        <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+          {date.weekday}
+        </span>
+        <span className="text-xl font-semibold leading-tight text-foreground tabular-nums">
+          {date.day}
+        </span>
+        <span className="text-xs text-muted-foreground">{date.month}</span>
       </div>
-      <RowBody
-        shell={shell}
-        footerLeft={view.footerLeft}
-        name={view.name}
-        // The leaf is hidden from a screen reader, so the row's first line
-        // carries the whole date for one: the card's own lead.
-        lead={
-          <p className="flex items-start gap-1.5 text-sm font-semibold text-foreground">
+      {/* From `sm` the picture stands beside the date block, so it is the
+          block's height: 72px, which at the picture's 3:2 is 108px wide. On a
+          phone it is 96px wide, about the height of the lines beside it. */}
+      <ProductBanner
+        src={view.imageSrc}
+        className="col-start-1 row-start-1 w-24 self-start rounded-md sm:col-start-2 sm:row-span-2 sm:w-27"
+        sizes="(min-width: 640px) 108px, 96px"
+        zoomOnHover={shell.openHref !== undefined}
+      />
+      <div className="col-start-2 row-start-1 min-w-0 space-y-1 sm:col-start-3">
+        <div className="flex items-start justify-between gap-2">
+          <p className="flex min-w-0 flex-1 items-start gap-1.5 text-sm font-semibold text-foreground">
             <CalendarClock
               className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground"
               aria-hidden
             />
-            <span className="min-w-0">
+            {/* A phone has no leaf, so the date is a line of its own over the
+                time. From `sm` the leaf shows it, so the line shows the time,
+                and still carries the whole date for a screen reader, from
+                which the leaf is hidden. */}
+            <span className="min-w-0 sm:hidden">
+              <span className="block">{`${date.weekday} ${schedule.date}`}</span>
+              <span className="block font-normal text-muted-foreground">
+                <ScheduleLine line={time} />
+              </span>
+            </span>
+            <span className="hidden min-w-0 sm:inline">
               <span className="sr-only">
                 <ScheduleLine line={view.whenLead} />
               </span>
@@ -252,8 +185,14 @@ function BrowseEventRow({
               </span>
             </span>
           </p>
-        }
-        facts={
+          <RowCta shell={shell} />
+        </div>
+        <p className="line-clamp-2 text-sm text-foreground">{view.name}</p>
+      </div>
+      {/* The price shares the facts' line while both fit, and drops to a line
+          of its own, still at the end, when the facts need the width. */}
+      <div className="col-span-2 row-start-2 flex flex-wrap items-end justify-between gap-x-3 gap-y-1 sm:col-span-1 sm:col-start-3">
+        <div className="min-w-36 flex-1">
           <ProductFacts
             topicLabel={view.topicLabel}
             spokenLanguageCode={view.spokenLanguageCode}
@@ -261,10 +200,33 @@ function BrowseEventRow({
             locationLine={view.locationLine}
             tag={view.tag}
           />
-        }
-      />
+        </div>
+        <div className="ml-auto shrink-0">
+          <BrowseFooterLeft footerLeft={view.footerLeft} />
+        </div>
+      </div>
       <StretchedCardLink shell={shell} name={view.name} />
     </div>
+  );
+}
+
+interface Scheduled {
+  product: ProductBrowseRow;
+  schedule: ProductScheduleSummary;
+}
+
+/** A list's products with their schedule summaries, in the viewer's zone. */
+function useScheduled(products: readonly ProductBrowseRow[]): Scheduled[] {
+  const locale = resolveLocale(useLocale());
+  const timeZone = useTimezone();
+  const now = useNow();
+  return useMemo(
+    () =>
+      products.map((product) => ({
+        product,
+        schedule: formatProductSchedule({ product, locale, timeZone, now }),
+      })),
+    [products, locale, timeZone, now],
   );
 }
 
