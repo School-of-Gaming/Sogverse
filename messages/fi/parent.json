@@ -88,7 +88,22 @@
     },
     "tryAgainShortly": "Paikkaa ei voi perua ihan vielä. Yritä uudelleen minuutin päästä.",
     "sessionStarted": "Kokeilukerta on jo alkanut, joten sitä ei voi enää perua.",
-    "error": "Jokin meni pieleen. Yritä uudelleen tai kirjoita meille osoitteeseen {supportEmail}."
+    "error": "Jokin meni pieleen. Yritä uudelleen tai kirjoita meille osoitteeseen {supportEmail}.",
+    "done": {
+      "place": {
+        "title": "{child}: paikka peruttu",
+        "titleSelf": "Paikkasi on peruttu",
+        "body": "{child} ei ole enää mukana ({product}).",
+        "bodySelf": "Et ole enää mukana ({product})."
+      },
+      "booking": {
+        "title": "{child}: kokeilukerta peruttu",
+        "titleSelf": "Kokeilukertasi on peruttu",
+        "body": "{child} ei ole enää mukana kokeilukerralla ({product}).",
+        "bodySelf": "Et ole enää mukana kokeilukerralla ({product})."
+      },
+      "close": "OK"
+    }
   },
   "billing": {
     "manage": {

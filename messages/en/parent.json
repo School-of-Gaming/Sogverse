@@ -88,7 +88,22 @@
     },
     "tryAgainShortly": "This place can’t be cancelled just yet. Please try again in a minute.",
     "sessionStarted": "The free session has already started, so it can’t be cancelled now.",
-    "error": "Something went wrong. Please try again, or write to us at {supportEmail}."
+    "error": "Something went wrong. Please try again, or write to us at {supportEmail}.",
+    "done": {
+      "place": {
+        "title": "{child}’s place is cancelled",
+        "titleSelf": "Your place is cancelled",
+        "body": "{child} no longer has a place in {product}.",
+        "bodySelf": "You no longer have a place in {product}."
+      },
+      "booking": {
+        "title": "{child}’s free session is cancelled",
+        "titleSelf": "Your free session is cancelled",
+        "body": "{child} is no longer booked in for {product}.",
+        "bodySelf": "You’re no longer booked in for {product}."
+      },
+      "close": "OK"
+    }
   },
   "billing": {
     "manage": {

@@ -88,7 +88,22 @@
     },
     "tryAgainShortly": "wa’ tup yIloS ’ej yInIDqa’.",
     "sessionStarted": "waHghach taghta’. DaH lonlaHbe’.",
-    "error": "Qagh! yInIDqa’ pagh {supportEmail}-Daq maHvaD yIghItlh."
+    "error": "Qagh! yInIDqa’ pagh {supportEmail}-Daq maHvaD yIghItlh.",
+    "done": {
+      "place": {
+        "title": "quS lonta’ {child}",
+        "titleSelf": "quSlIj Dalonta’",
+        "body": "quS ghajbe’ {child}. ({product})",
+        "bodySelf": "quS Dughajbe’. ({product})"
+      },
+      "booking": {
+        "title": "waHghach lonta’ {child}",
+        "titleSelf": "waHghachlIj Dalonta’",
+        "body": "waHghach ghajbe’ {child}. ({product})",
+        "bodySelf": "waHghach Dughajbe’. ({product})"
+      },
+      "close": "lu’"
+    }
   },
   "billing": {
     "manage": {

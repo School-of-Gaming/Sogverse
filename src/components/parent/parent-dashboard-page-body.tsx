@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { Link } from "@/i18n/navigation";
 import { UserCog, UserPlus } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -17,7 +18,11 @@ import type {
 import { ParentHelpFaq } from "@/components/help/help-faq";
 import type { SeatOfferRespondResponse } from "@/services/enrollments/seat-offer.contracts";
 import type { CancelEnrollmentResponse } from "@/services/enrollments/enrollments.contracts";
-import type { CancelEnrolmentFeedback } from "@/components/family/CancelEnrolmentDialog";
+import { CancelEnrolmentDialog } from "@/components/family/CancelEnrolmentDialog";
+import type {
+  CancelEnrolmentFeedback,
+  CancelEnrolmentPlace,
+} from "@/components/family/CancelEnrolmentForm";
 import { MAX_GAMERS_PER_PARENT } from "@/lib/constants/account-limits";
 import { ROUTES } from "@/lib/constants/routes";
 
@@ -314,12 +319,12 @@ export function ParentDashboardPageBody({
     accept: boolean,
   ) => Promise<SeatOfferRespondResponse["outcome"]>;
   /**
-   * A parent pressed the affirmative in a card's cancel dialog.
+   * A parent pressed the affirmative in the cancel dialog a card's `⋯` opened.
    *
    * Returns the server's answer for the same reason the seat-offer answer
-   * does: the dialog draws two of the outcomes itself (a purchase still being
-   * set up, a failure) and leaves on the rest, so only it knows when to stop
-   * looking committed. Absent, the cards draw no `⋯` at all.
+   * does: the dialog draws most of the outcomes itself (a purchase still being
+   * set up, a failure, the confirmation) and leaves on the rest, so only it
+   * knows when to stop looking committed. Absent, the cards draw no `⋯` at all.
    */
   onCancelEnrolment?: (
     action: ParentEnrollmentAction,
@@ -329,6 +334,36 @@ export function ParentDashboardPageBody({
   const t = useTranslations("dashboardSections");
   const f = useTranslations("family");
   const h = useTranslations("helpSection");
+
+  /**
+   * The cancel dialog a card's `⋯` opened, with the place as the card stated
+   * it and the cancel bound to that card's seat — or `null` with none open.
+   *
+   * **Held here rather than in the card**, because the cancel's own refetch
+   * pulls the dialog's host out from under it: on `ended` the card loses its
+   * `⋯`, and on a trial's `booking_cancelled` the card goes, and with the
+   * reader's last seat their whole section. The dialog has its confirmation
+   * still to show by then, so it hangs off the page, from a snapshot taken
+   * when it opened, and nothing the refetch does reaches it.
+   */
+  const [cancelling, setCancelling] = useState<{
+    enrollmentId: string;
+    place: CancelEnrolmentPlace;
+    cancel: (feedback: CancelEnrolmentFeedback) => Promise<CancelEnrollmentResponse>;
+  } | null>(null);
+
+  /** The opener a card's `⋯` is handed, bound to whose seat the card is. */
+  function cancelOpener(action: ParentEnrollmentAction) {
+    return (
+      onCancelEnrolment &&
+      ((place: CancelEnrolmentPlace) =>
+        setCancelling({
+          enrollmentId: action.enrollment.id,
+          place,
+          cancel: (feedback) => onCancelEnrolment(action, feedback),
+        }))
+    );
+  }
 
   // One cap over both kinds of named chip: the parent's own chip takes a slot
   // from the children rather than getting one of its own. See
@@ -532,13 +567,13 @@ export function ParentDashboardPageBody({
                                 accept,
                               ))
                           }
-                          onCancelEnrolment={
-                            onCancelEnrolment &&
-                            ((feedback) =>
-                              onCancelEnrolment(
-                                { seat: "gamer", gamer, enrollment },
-                                feedback,
-                              ))
+                          onCancelEnrolment={cancelOpener({
+                            seat: "gamer",
+                            gamer,
+                            enrollment,
+                          })}
+                          cancelFlowOpen={
+                            cancelling?.enrollmentId === enrollment.id
                           }
                         />
                       ))}
@@ -632,11 +667,8 @@ export function ParentDashboardPageBody({
                       ((accept) =>
                         onRespondToSeatOffer({ seat: "self", enrollment }, accept))
                     }
-                    onCancelEnrolment={
-                      onCancelEnrolment &&
-                      ((feedback) =>
-                        onCancelEnrolment({ seat: "self", enrollment }, feedback))
-                    }
+                    onCancelEnrolment={cancelOpener({ seat: "self", enrollment })}
+                    cancelFlowOpen={cancelling?.enrollmentId === enrollment.id}
                   />
                 ))}
               </div>
@@ -683,6 +715,17 @@ export function ParentDashboardPageBody({
           </div>
         </section>
       </div>
+
+      {cancelling !== null && (
+        <CancelEnrolmentDialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setCancelling(null);
+          }}
+          place={cancelling.place}
+          onCancel={cancelling.cancel}
+        />
+      )}
     </>
   );
 }

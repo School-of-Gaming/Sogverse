@@ -88,7 +88,22 @@
     },
     "tryAgainShortly": "L’inscription ne peut pas encore être annulée. Réessayez dans une minute.",
     "sessionStarted": "La séance d’essai a déjà commencé et ne peut plus être annulée.",
-    "error": "Une erreur est survenue. Réessayez ou écrivez-nous à {supportEmail}."
+    "error": "Une erreur est survenue. Réessayez ou écrivez-nous à {supportEmail}.",
+    "done": {
+      "place": {
+        "title": "L’inscription de {child} est annulée",
+        "titleSelf": "Votre inscription est annulée",
+        "body": "{child} n’a plus de place pour {product}.",
+        "bodySelf": "Vous n’avez plus de place pour {product}."
+      },
+      "booking": {
+        "title": "La séance d’essai de {child} est annulée",
+        "titleSelf": "Votre séance d’essai est annulée",
+        "body": "La réservation de {child} pour {product} est annulée.",
+        "bodySelf": "Votre réservation pour {product} est annulée."
+      },
+      "close": "OK"
+    }
   },
   "billing": {
     "manage": {

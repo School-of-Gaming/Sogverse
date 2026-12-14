@@ -88,7 +88,22 @@
     },
     "tryAgainShortly": "Platsen går inte att avanmäla riktigt än. Försök igen om en minut.",
     "sessionStarted": "Provpasset har redan börjat, så det går inte att avboka nu.",
-    "error": "Något gick fel. Försök igen eller skriv till oss på {supportEmail}."
+    "error": "Något gick fel. Försök igen eller skriv till oss på {supportEmail}.",
+    "done": {
+      "place": {
+        "title": "{child} är avanmäld",
+        "titleSelf": "Du är avanmäld",
+        "body": "{child} har inte längre någon plats i {product}.",
+        "bodySelf": "Du har inte längre någon plats i {product}."
+      },
+      "booking": {
+        "title": "Passet för {child} är avbokat",
+        "titleSelf": "Ditt pass är avbokat",
+        "body": "{child} är inte längre bokad på {product}.",
+        "bodySelf": "Du är inte längre bokad på {product}."
+      },
+      "close": "OK"
+    }
   },
   "billing": {
     "manage": {

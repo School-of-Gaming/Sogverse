@@ -19,6 +19,12 @@ import { stripeLocaleOrAuto } from "@/lib/constants/locales";
 export async function createParentPortalSessionUrl(
   request: Request,
   customerId: string,
+  /**
+   * Where in My SOG the portal's way back lands: the Billing section after
+   * billing errands, the top of the page after a cancel, where the cancelled
+   * place is.
+   */
+  returnPath: "/parent" | "/parent#billing",
   flowData?: Stripe.BillingPortal.SessionCreateParams.FlowData,
 ): Promise<string> {
   const locale = await getLocale();
@@ -28,9 +34,9 @@ export async function createParentPortalSessionUrl(
     // Our own configuration (not Stripe's dashboard default), so the portal
     // never offers plan switching for tiers we don't sell.
     configuration: await getPortalConfigurationId(),
-    // Send them back to the Billing section of My SOG. `getOrigin` only trusts
-    // known hosts, so a spoofed Host can't redirect elsewhere.
-    return_url: `${getOrigin(request)}/parent#billing`,
+    // Back to My SOG. `getOrigin` only trusts known hosts, so a spoofed Host
+    // can't redirect elsewhere.
+    return_url: `${getOrigin(request)}${returnPath}`,
     // The portal's chrome in the parent's app locale, or Stripe's own browser
     // detection for one it can't render (the Klingon easter egg).
     locale: stripeLocaleOrAuto(locale),

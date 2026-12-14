@@ -103,6 +103,7 @@ export const POST = defineRoute({
         url: await createParentPortalSessionUrl(
           request,
           target.customerId,
+          "/parent#billing",
           target.flowData,
         ),
       };
