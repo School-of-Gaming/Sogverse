@@ -47,17 +47,6 @@ export interface RedactedRosterMember {
 export type WorkspaceRosterMember = ParticipantSessionRow | RedactedRosterMember;
 
 /**
- * A roster member's pause as an admin's roster draws it: the first session
- * they can join again (null when there is none to name) and whether the
- * payment to restart has failed. Only the admin shell builds one — no
- * educator's document carries a pause.
- */
-export interface MemberPause {
-  firstSessionBackAt: string | null;
-  overdue: boolean;
-}
-
-/**
  * Is this the redacted twin? Asked of the one field only it carries, so the
  * answer is structural rather than a flag somebody has to remember to set.
  */

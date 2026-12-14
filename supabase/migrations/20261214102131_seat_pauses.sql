@@ -15,8 +15,7 @@
 --    the group's membership over the session, group_members_during, less the
 --    seats paused throughout — the session report mail asks the membership),
 --    by a pause's effective end (seat_pause_effective_end), which allows the
---    webhook a grace past a planned resume (seat_pause_resume_grace). A seat's
---    computed field is_paused asks the first for an admin's read.
+--    webhook a grace past a planned resume (seat_pause_resume_grace).
 -- 3. group_placements_document carries each placement's seat's pauses, each
 --    with its effective end (seat_pauses_document), so the session document
 --    can place each register by the same rule.
@@ -208,25 +207,10 @@ CREATE FUNCTION public.is_seat_paused(p_seat_id uuid) RETURNS boolean
   );
 $$;
 
-COMMENT ON FUNCTION public.is_seat_paused(p_seat_id uuid) IS 'Whether the seat''s participant is paused now: a pause of the seat has started by now() and has not ended. A planned resume that has passed does not end it — only Stripe reporting the subscription resumed does — and a pause scheduled ahead does not count until it starts. The one question of "paused now", asked by session_room_placements, so a paused participant is out of a session''s room, its zones and its chat from the instant the pause starts until the instant it ends. An end is never ahead of the clock, so not ended is ended_at IS NULL. Granted to service_role; the SECURITY DEFINER readers call it, the seat''s computed field is_paused among them.';
+COMMENT ON FUNCTION public.is_seat_paused(p_seat_id uuid) IS 'Whether the seat''s participant is paused now: a pause of the seat has started by now() and has not ended. A planned resume that has passed does not end it — only Stripe reporting the subscription resumed does — and a pause scheduled ahead does not count until it starts. The one question of "paused now", asked by session_room_placements, so a paused participant is out of a session''s room, its zones and its chat from the instant the pause starts until the instant it ends. An end is never ahead of the clock, so not ended is ended_at IS NULL. Granted to service_role; the SECURITY DEFINER readers call it, the seat''s computed field pause_state among them.';
 
 REVOKE ALL ON FUNCTION public.is_seat_paused(p_seat_id uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.is_seat_paused(p_seat_id uuid) TO service_role;
-
-CREATE FUNCTION public.is_paused(public.seats) RETURNS boolean
-    LANGUAGE sql STABLE SECURITY DEFINER
-    SET search_path TO ''
-    AS $_$
-  -- An admin's question alone: anybody else is answered NULL, "not yours to
-  -- ask", never a false that would read as not paused.
-  SELECT CASE WHEN public.is_admin() THEN public.is_seat_paused(($1).id) END;
-$_$;
-
-COMMENT ON FUNCTION public.is_paused(public.seats) IS 'Whether this seat is paused now (is_seat_paused), as a computed field beside is_live and is_held, for an admin: a reader selects is_paused beside the seat''s columns, so the answer comes from the database''s clock rather than the reader''s. SECURITY DEFINER because seat_pauses is an admin''s read alone, and keyed to is_admin(): an admin is answered true or false for the seat id of the row it is handed, and every other caller NULL — not theirs to ask — so a non-admin read can never mistake it for not paused. A family learns of a pause through its own functions.';
-
-REVOKE ALL ON FUNCTION public.is_paused(public.seats) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.is_paused(public.seats) TO authenticated;
-GRANT ALL ON FUNCTION public.is_paused(public.seats) TO service_role;
 
 CREATE FUNCTION public.seat_pause_resume_grace() RETURNS interval
     LANGUAGE sql IMMUTABLE

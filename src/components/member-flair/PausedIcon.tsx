@@ -7,11 +7,11 @@ import { cn } from "@/lib/cn";
 import { useTimezone } from "@/providers";
 
 /**
- * The admin's mark for a member who is paused now: their parent paused the
- * club, and they keep their place in the group without coming to its sessions.
- * A small pause glyph drawn directly after the member's name, on the name's own
- * line — it adds no line and no height, because the space beside a name is all
- * a chip or a roster row has to spare.
+ * The admin's mark for a gamer's club place that is paused now: their parent
+ * paused the club, and they keep their place in the group without coming to
+ * its sessions. A small pause glyph drawn directly after the club's name in the
+ * gamer's places on the admin user page, on the name's own line, so it adds no
+ * line and no height.
  *
  * **An admin's alone.** A pause is a payment fact, and only a parent and an
  * admin think in it; an educator meets the same child as a planned absence, on
@@ -25,17 +25,17 @@ import { useTimezone } from "@/providers";
  * to restart did not go through: a problem an admin has to raise with the
  * family.
  *
- * Renders nothing for a member who is not paused, so every call site is a bare
- * one-liner; a pause only scheduled ahead is not "paused" and shows nothing.
+ * Renders nothing for a place that is not paused; a pause only scheduled ahead
+ * is not "paused" and shows nothing.
  */
 export function PausedIcon({
   paused,
   firstSessionBackAt,
-  overdue = false,
+  overdue,
 }: {
   paused: boolean;
   firstSessionBackAt: string | null;
-  overdue?: boolean;
+  overdue: boolean;
 }) {
   const t = useTranslations("memberFlair");
   const locale = useLocale();

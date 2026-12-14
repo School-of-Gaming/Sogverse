@@ -39,7 +39,6 @@ const PAUSE_HELPERS = [
   "seat_paused_throughout",
   "is_seat_pause_overdue",
   "seat_first_session_back_at",
-  "seat_pause_roster_document",
   "seat_pauses_document",
 ];
 

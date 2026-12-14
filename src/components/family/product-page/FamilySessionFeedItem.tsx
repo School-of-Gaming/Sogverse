@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Minus, Pause, Radio } from "lucide-react";
+import { Check, Minus, Radio } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
@@ -176,9 +176,8 @@ export function FamilySessionFeedItem({
         {entry.kind === "future" && entry.paused && (
           <Badge
             variant="outline"
-            className="shrink-0 gap-1 text-[10px] uppercase tracking-wide text-muted-foreground"
+            className="shrink-0 text-[10px] uppercase tracking-wide text-info"
           >
-            <Pause className="h-3 w-3" aria-hidden />
             {b(audience === "gamer" ? "away" : "paused")}
           </Badge>
         )}

@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import type { Database } from "@/types/database.types";
 import {
+  adminSeatPauseState,
   myEnrollmentSubscriptionStates,
   myPlannedSessions,
 } from "@/services/enrollments/enrollments.contracts";
@@ -29,9 +30,9 @@ import { seedAssignment } from "./assignment-helpers";
 /**
  * What a pause means to the people who read about it: the family's
  * subscription states and plan, the first session back
- * (`seat_first_session_back_at`), what the staff rosters leave out, the admin groups
- * panel, and the club switch refused while a
- * pause has not ended.
+ * (`seat_first_session_back_at`), what the staff rosters and the admin groups
+ * panel leave out, what the admin user page is told (the seat's computed field
+ * `pause_state`), and the club switch refused while a pause has not ended.
  *
  * Product d03, a paid UTC club meeting every day 10:00–11:00, with its one
  * group d04; d05 a paid club the switch is aimed at (registered in
@@ -189,6 +190,17 @@ describe("pause reads", () => {
       .map((row) => row.session);
   }
 
+  /** The seat's pause as the admin user page reads it (the computed field pause_state). */
+  async function adminPauseOf(id: string = seatId) {
+    const { data, error } = await adminAuth
+      .from("seats")
+      .select("pause_state")
+      .eq("id", id)
+      .single();
+    expect(error).toBeNull();
+    return adminSeatPauseState.parse(data?.pause_state);
+  }
+
   async function firstBack(id: string = seatId) {
     const { data, error } = await admin.rpc("seat_first_session_back_at", { p_seat_id: id });
     expect(error).toBeNull();
@@ -233,19 +245,11 @@ describe("pause reads", () => {
       try {
         expect(await firstBack(unplaced.seatId)).toBeNull();
 
-        // The admin's inbox shows it paused, with no session to come back to.
-        const { data, error: panelError } = await adminAuth.rpc(
-          "get_product_groups_with_details",
-          { p_product_id: CLUB },
-        );
-        expect(panelError).toBeNull();
-        const item = productGroupsSnapshot
-          .parse(data)
-          .unassigned.find((u) => u.seat_id === unplaced.seatId);
-        expect(item).toMatchObject({
+        // The admin is told it is paused, with no session to come back to.
+        expect(await adminPauseOf(unplaced.seatId)).toEqual({
           paused: true,
-          first_session_back_at: null,
-          pause_overdue: false,
+          overdue: false,
+          firstSessionBackAt: null,
         });
       } finally {
         await eraseEnrollments(admin, (q) => q.eq("id", unplaced.enrollmentId));
@@ -277,15 +281,9 @@ describe("pause reads", () => {
       expect(ms(state.first_session_back_at)).toBe(ms(back));
       expect(ms(await firstBack())).toBe(ms(back));
 
-      const { data, error } = await adminAuth.rpc("get_product_groups_with_details", {
-        p_product_id: CLUB,
-      });
-      expect(error).toBeNull();
-      const member = productGroupsSnapshot
-        .parse(data)
-        .groups.find((g) => g.id === GROUP)
-        ?.members.find((m) => m.seat_id === seatId);
-      expect(member).toMatchObject({ paused: true, pause_overdue: false });
+      const adminPause = await adminPauseOf();
+      expect(adminPause).toMatchObject({ paused: true, overdue: false });
+      expect(ms(adminPause.firstSessionBackAt)).toBe(ms(back));
     });
 
     it("is overdue with no first session back a second past the grace", async () => {
@@ -444,20 +442,49 @@ describe("pause reads", () => {
       expect(ms(placement?.pauses[0]?.started_at)).toBe(ms(`${day(-2)}T00:00:00.000Z`));
     });
 
-    it("tell the admin a pause is overdue", async () => {
-      await overdue();
+    it("say nothing of a pause on the admin's groups panel either", async () => {
+      await underWay();
       const { data, error } = await adminAuth.rpc("get_product_groups_with_details", {
         p_product_id: CLUB,
       });
       expect(error).toBeNull();
-      const member = productGroupsSnapshot
+      const member = z
+        .object({
+          groups: z.array(z.object({ id: z.string(), members: rows })),
+        })
         .parse(data)
         .groups.find((g) => g.id === GROUP)
         ?.members.find((m) => m.seat_id === seatId);
-      expect(member).toMatchObject({
+      expect(member).toBeDefined();
+      for (const key of PAUSE_KEYS) expect(member).not.toHaveProperty(key);
+      // The snapshot parses as the panel reads it.
+      expect(productGroupsSnapshot.parse(data).groups).toBeDefined();
+    });
+  });
+
+  describe("the admin's user page", () => {
+    it("is told a pause under way, with its first session back", async () => {
+      await underWay();
+      const state = await adminPauseOf();
+      expect(state).toMatchObject({ paused: true, overdue: false });
+      expect(ms(state.firstSessionBackAt)).toBe(ms(sessionStart(93)));
+    });
+
+    it("is told a pause is overdue, with no first session back", async () => {
+      await overdue();
+      expect(await adminPauseOf()).toEqual({
         paused: true,
-        first_session_back_at: null,
-        pause_overdue: true,
+        overdue: true,
+        firstSessionBackAt: null,
+      });
+    });
+
+    it("is told nothing of a pause only scheduled", async () => {
+      await scheduled();
+      expect(await adminPauseOf()).toEqual({
+        paused: false,
+        overdue: false,
+        firstSessionBackAt: null,
       });
     });
   });

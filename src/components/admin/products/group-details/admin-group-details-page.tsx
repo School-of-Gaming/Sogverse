@@ -16,7 +16,6 @@ import { createGameUsernameSave } from "@/components/group-workspace/game-userna
 import type { GroupNotesDraft } from "@/components/group-workspace/GroupNotesPanel";
 import { createSessionEntrySaves } from "@/components/group-workspace/session-entry-saves";
 import type { SiteNotesDraft } from "@/components/group-workspace/SitePanel";
-import type { MemberPause } from "@/components/group-workspace/types";
 import {
   nextSessionRegisterSize,
   resolveFeedMembers,
@@ -569,28 +568,6 @@ function Workspace({
     [snapshot],
   );
 
-  /**
-   * Who in this group is paused now, so the roster marks them exactly as the
-   * groups panel does. The snapshot is the one read here that carries a
-   * pause; the group feed is shared with gedus and does not. Until the
-   * snapshot lands, or if it fails, nobody is marked.
-   */
-  const pausedMembers = useMemo(
-    () =>
-      new Map<string, MemberPause>(
-        (snapshot?.groups.find((g) => g.id === groupId)?.members ?? [])
-          .filter((member) => member.paused)
-          .map((member) => [
-            member.participant_id,
-            {
-              firstSessionBackAt: member.first_session_back_at,
-              overdue: member.pause_overdue,
-            },
-          ]),
-      ),
-    [snapshot, groupId],
-  );
-
   const data = useMemo<GeduAssignedProduct>(
     () => ({
       product: {
@@ -930,9 +907,6 @@ function Workspace({
       namedOnlyRoomLock={null}
       // An admin may enter every room of the product.
       voiceSessionDates={null}
-      // A pause is a payment fact, drawn on the roster only here: the feed
-      // leaves it out because a gedu reads that document too.
-      pausedMembers={pausedMembers}
     />
   );
 }

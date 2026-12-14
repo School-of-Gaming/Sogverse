@@ -40,6 +40,9 @@ const PRODUCT_CHROME = {
   product_translations: [{ locale: "en", name: "Summer Camp" }],
 };
 
+/** A seat's computed field pause_state, as an admin is answered for a seat not paused. */
+const NOT_PAUSED = { paused: false, overdue: false, first_session_back_at: null };
+
 describe("EnrollmentsService.getPlacesForGamers", () => {
   let fetchMock: FetchMock;
   let service: EnrollmentsService;
@@ -69,7 +72,7 @@ describe("EnrollmentsService.getPlacesForGamers", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("states each enrollment by its current seat and whether it is paused now, and each waitlist entry, newest first per gamer", async () => {
+  it("states each enrollment by its current seat and its pause, and each waitlist entry, newest first per gamer", async () => {
     mockBackend(
       [
         {
@@ -82,7 +85,7 @@ describe("EnrollmentsService.getPlacesForGamers", () => {
               started_at: "2026-01-01T00:00:00Z",
               ended_at: "2026-02-01T00:00:00Z",
               is_held: false,
-              is_paused: false,
+              pause_state: NOT_PAUSED,
               seat_placements: [
                 {
                   started_at: "2026-01-01T00:00:00Z",
@@ -95,7 +98,7 @@ describe("EnrollmentsService.getPlacesForGamers", () => {
               started_at: "2026-03-01T00:00:00Z",
               ended_at: null,
               is_held: true,
-              is_paused: true,
+              pause_state: { paused: true, overdue: true, first_session_back_at: null },
               seat_placements: [
                 {
                   started_at: "2026-03-01T00:00:00Z",
@@ -115,7 +118,7 @@ describe("EnrollmentsService.getPlacesForGamers", () => {
               started_at: "2025-09-01T00:00:00Z",
               ended_at: "2025-12-01T00:00:00Z",
               is_held: false,
-              is_paused: false,
+              pause_state: NOT_PAUSED,
               seat_placements: [],
             },
           ],
@@ -137,16 +140,47 @@ describe("EnrollmentsService.getPlacesForGamers", () => {
     for (const url of urls) {
       expect(url.searchParams.get("participant_id")).toBe("in.(g1,g2)");
     }
-    expect(result.map(({ id, state, group, paused }) => ({ id, state, group, paused }))).toEqual([
-      { id: "wl-1", state: "waitlisted", group: null, paused: false },
+    expect(result.map(({ id, state, group, pause }) => ({ id, state, group, pause }))).toEqual([
+      { id: "wl-1", state: "waitlisted", group: null, pause: null },
       {
         id: "enr-1",
         state: "seated",
         group: { name: "Group A", fallbackOrdinal: null },
-        paused: true,
+        pause: { paused: true, overdue: true, firstSessionBackAt: null },
       },
-      { id: "enr-2", state: "ended", group: null, paused: false },
+      {
+        id: "enr-2",
+        state: "ended",
+        group: null,
+        pause: { paused: false, overdue: false, firstSessionBackAt: null },
+      },
     ]);
+  });
+
+  it("throws rather than read a seat's unanswered pause as not paused", async () => {
+    // pause_state is NULL for anyone but an admin: on this admin read, a NULL
+    // is a broken read, never "not paused".
+    mockBackend(
+      [
+        {
+          id: "enr-1",
+          participant_id: "g1",
+          product: PRODUCT_CHROME,
+          seats: [
+            {
+              started_at: "2026-03-01T00:00:00Z",
+              ended_at: null,
+              is_held: true,
+              pause_state: null,
+              seat_placements: [],
+            },
+          ],
+        },
+      ],
+      [],
+    );
+
+    await expect(service.getPlacesForGamers(["g1"])).rejects.toThrow();
   });
 
   it("carries an unnamed group's placement as a group, never as no placement", async () => {
@@ -163,7 +197,7 @@ describe("EnrollmentsService.getPlacesForGamers", () => {
               started_at: "2026-03-01T00:00:00Z",
               ended_at: null,
               is_held: true,
-              is_paused: false,
+              pause_state: NOT_PAUSED,
               seat_placements: [
                 {
                   started_at: "2026-03-01T00:00:00Z",
@@ -183,7 +217,7 @@ describe("EnrollmentsService.getPlacesForGamers", () => {
               started_at: "2026-02-01T00:00:00Z",
               ended_at: null,
               is_held: true,
-              is_paused: false,
+              pause_state: NOT_PAUSED,
               seat_placements: [
                 {
                   started_at: "2026-02-01T00:00:00Z",

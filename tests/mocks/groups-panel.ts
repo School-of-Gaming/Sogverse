@@ -42,9 +42,6 @@ export function groupSeat(
     seat_started_at: "2026-01-01T00:00:00Z",
     has_live_subscription: false,
     has_payment_marker: false,
-    paused: false,
-    first_session_back_at: null,
-    pause_overdue: false,
     ...overrides,
   };
 }

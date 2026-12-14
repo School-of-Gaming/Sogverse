@@ -610,17 +610,19 @@ whether it means now, a session, or the history.**
   database's clock, so it is stated once, `seat_pause_effective_end()`, and handed to the
   client as each pause's `until` rather than rebuilt in TypeScript. A pause scheduled ahead is a row
   whose start is still to come, and one removed before it starts is deleted, having no
-  history. Who is shown what follows who thinks in payments: a parent and an admin see
-  "paused", with the first session back, `seat_first_session_back_at()` — the first
-  running session of the seat's group after the pause starts that the pause does not
-  cover, none while it has no planned resume, or once that and its grace have passed —
-  and never a billing date; the child sees themselves "away"; an educator sees a planned
-  absence, the child named as not coming on each session ahead the pause covers, and
-  nothing on the roster. So no educator's document carries a pause except as each
-  placement's `pauses` (with its `until`, the planned resume while it is ahead), from which
-  the client rebuilds the registers and who is not coming. A pause past both and not
-  ended is a payment problem, `is_seat_pause_overdue()`, derived when read and shown to
-  the family and to admins, never to an educator.
+  history. Who is shown what follows who thinks in payments: a parent sees "paused",
+  with the first session back, `seat_first_session_back_at()` — the first running
+  session of the seat's group after the pause starts that the pause does not cover, none
+  while it has no planned resume, or once that and its grace have passed — and never a
+  billing date; the child sees themselves "away"; an educator and an admin see a planned
+  absence on the session cards, the child named as not coming on each session ahead the
+  pause covers; and an admin sees the pause itself, its return and a failed restart
+  payment, on the admin user page, as a pause icon beside the club in the gamer's places.
+  No roster and no gamer chip says anything of a pause. So no educator's document carries
+  a pause except as each placement's `pauses` (with its `until`, the planned resume while
+  it is ahead), from which the client rebuilds the registers and who is not coming. A
+  pause past both and not ended is a payment problem, `is_seat_pause_overdue()`, derived
+  when read and shown to the family and to an admin, never to an educator.
 - A **waitlist entry** is a place in line and holds no seat. A demote ends the seat and
   files an entry; a promotion or an accepted offer deletes the entry and starts a seat. On
   a product selling seats by session an entry waits for one date (`session_date`), which
@@ -701,8 +703,8 @@ computed field selected or filtered on — `is_held_placement()` for a placement
 way in `tests/helpers/pause-reader-registry.ts`, its marks `is_seat_paused()` for now and
 `seat_paused_throughout()` or the register for at a session; a TypeScript read cannot
 mark itself now, since it would decide on its own clock, so one that means paused now
-selects the seat's computed field `is_paused`, which answers an admin and is NULL for
-anyone else.
+selects the seat's computed field `pause_state` — paused now, overdue, and the first
+session back — which answers an admin and is NULL for anyone else.
 
 **Who deletes what.** A seat is deleted by erasure, `erase_enrollments()`, which takes
 the enrollment and everything under it, and otherwise only a dated seat whose session has

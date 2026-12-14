@@ -23,6 +23,7 @@ import {
   readErrorMessage,
 } from "@/lib/api/json-response";
 import {
+  adminSeatPauseState,
   cancelEnrollmentResponse,
   createBookingResponse,
   isCancelingSubscriptionState,
@@ -32,6 +33,7 @@ import {
   myPlannedSessions,
   myWaitlistPositions,
   waitlistPositionResult,
+  type AdminSeatPauseState,
   type CancelEnrollmentBody,
   type CancelEnrollmentResponse,
   type CreateBookingResponse,
@@ -450,12 +452,12 @@ export interface AdminGamerPlace {
    */
   since: string;
   /**
-   * Whether the current seat is paused now, by the database's clock (the
-   * seat's computed field `is_paused`, which answers an admin and is NULL for
-   * anyone else — so this admin read throws rather than read a NULL as not
-   * paused). Always false on a waitlist entry.
+   * The current seat's pause, by the database's clock (the seat's computed
+   * field `pause_state`, which answers an admin and is NULL for anyone else —
+   * so this admin read throws rather than read a NULL as not paused). `null`
+   * on a waitlist entry, which holds no seat.
    */
-  paused: boolean;
+  pause: AdminSeatPauseState | null;
 }
 
 /**
@@ -702,7 +704,7 @@ export class EnrollmentsService {
                     fallbackOrdinal: placement.group.fallback_ordinal,
                   },
             since: seat.started_at,
-            paused: seatAnswer(seat.is_paused),
+            pause: adminSeatPauseState.parse(seat.pause_state),
           },
         ];
       }),
@@ -714,7 +716,7 @@ export class EnrollmentsService {
           product: entry.product,
           group: null,
           since: entry.waitlisted_at,
-          paused: false,
+          pause: null,
         }),
       ),
     ];
@@ -1392,7 +1394,7 @@ function buildGamerEnrollmentsQuery(
         id, participant_id,
         product:products!inner(id, product_type, product_translations(*)),
         seats!seats_enrollment_fkey(
-          started_at, ended_at, is_held, is_paused,
+          started_at, ended_at, is_held, pause_state,
           seat_placements!seat_placements_seat_fkey(
             started_at, ended_at,
             group:product_groups!seat_placements_group_fkey!inner(name, fallback_ordinal)

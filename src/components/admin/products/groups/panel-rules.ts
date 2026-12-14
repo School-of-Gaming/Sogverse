@@ -21,12 +21,6 @@ import type {
   ProductType,
 } from "@/types";
 
-/** The pause a seat of the groups panel carries, as its card draws it. */
-type SeatPause = Pick<
-  GroupSeatDetail,
-  "paused" | "first_session_back_at" | "pause_overdue"
->;
-
 /**
  * The Groups panel's pure rules: how a drop payload is read, what a drop
  * resolves to, whether the panel may comp-enroll onto this product, and which
@@ -504,22 +498,14 @@ export function chipGameIdentity(
  * One seat or waitlist entry as a card on the board: the person in the place,
  * and the identity the product's topic decides. `cardId` is the seat's id or
  * the entry's — the id a drop and the seat menu are decided from.
- *
- * A place that carries a pause is drawn with it. A seat of the groups panel —
- * a member or an unassigned one — always does; a waitlist entry holds no seat
- * and so no pause, and a sessions board's booking is read without one; both
- * are drawn unpaused.
  */
 export function boardCardOf(
-  person: GroupPanelPerson & Partial<SeatPause>,
+  person: GroupPanelPerson,
   cardId: string,
   platform: GamePlatform | null,
   renders: RobloxRenderMap | undefined,
 ): BoardCardData {
   return {
-    paused: person.paused ?? false,
-    firstSessionBackAt: person.first_session_back_at ?? null,
-    pauseOverdue: person.pause_overdue ?? false,
     id: cardId,
     personId: person.participant_id,
     firstName: person.participant_first_name,

@@ -12,8 +12,8 @@
  *
  * A call to a pause helper counts as a read: `is_seat_paused` and
  * `seat_paused_throughout` are the table read under a rule, and
- * `is_seat_pause_overdue`, `seat_first_session_back_at` and
- * `seat_pause_roster_document` are readers built on them, and
+ * `is_seat_pause_overdue` and `seat_first_session_back_at` are readers built
+ * on them, and
  * `seat_pauses_document` hands a seat's pauses to a document.
  *
  * - `now`: paused now — a pause that has started and not ended
@@ -54,12 +54,10 @@ export interface PauseRead {
 export const DB_PAUSE_READERS: Record<string, PauseRead> = {
   // --- now -----------------------------------------------------------------
   "function:is_seat_paused": { kind: "now", why: "the one rule for paused now: a pause that has started by now() and not ended" },
-  "function:is_paused": { kind: "now", why: "the seat's computed field for whether it is paused now (is_seat_paused), answered to an admin alone, so a TypeScript read takes the database's answer rather than its own clock's" },
+  "function:pause_state": { kind: "now", why: "the seat's computed field for its pause as an admin is shown it: paused now (is_seat_paused), overdue (is_seat_pause_overdue) and, while paused, the first session back, answered to an admin alone, so a TypeScript read takes the database's answer rather than its own clock's" },
   "function:session_room_placements": { kind: "now", why: "a session's room admits a seat on the window's register only while it is not paused now (is_seat_paused), so a paused child is out at once and in again the instant the pause ends" },
   "function:is_seat_pause_overdue": { kind: "now", why: "paused now (is_seat_paused) with the planned resume passed: the resumption payment outstanding, a payment problem derived when read" },
-  "function:seat_pause_roster_document": { kind: "now", why: "an admin groups panel seat is marked paused while it is paused now (is_seat_paused), with the first session back beside it" },
   "function:get_my_enrollment_subscription_states": { kind: "now", why: "a card is marked paused, and its payment problem raised for an overdue pause, while the seat is paused now (is_seat_paused, is_seat_pause_overdue)" },
-  "function:get_product_groups_with_details": { kind: "now", why: "each member and inbox seat carries whether it is paused now and whether the pause is overdue (seat_pause_roster_document, is_seat_pause_overdue), for an admin answering a family" },
 
   // --- at-session ----------------------------------------------------------
   "function:seat_paused_throughout": { kind: "at-session", why: "the one rule for paused at a session: one pause covering the whole window by its effective end (seat_pause_effective_end)" },

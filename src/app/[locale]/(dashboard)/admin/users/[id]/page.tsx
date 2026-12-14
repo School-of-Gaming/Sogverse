@@ -14,7 +14,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Avatar } from "@/components/ui/avatar";
 import { Identicon } from "@/components/ui/identicon";
-import { PausedIcon } from "@/components/member-flair";
+import { UserPlacePauseMark } from "@/components/admin/user-place-pause-mark";
 import { GeduCoverageEditor } from "@/components/gedu/gedu-coverage-editor";
 import { GeduCertificationCard } from "@/components/admin/gedu-certification-card";
 import { GeduQualificationsCard } from "@/components/admin/gedu-qualifications-card";
@@ -413,9 +413,7 @@ export default async function AdminUserDetailPage({
           key={row.id}
           href={ROUTES.admin.product(product.product_type, product.id)}
           name={name}
-          // Paused now, by the database's clock. The read carries no first
-          // session back, so the icon's title says only "Paused".
-          nameMark={<PausedIcon paused={row.paused} firstSessionBackAt={null} />}
+          nameMark={<UserPlacePauseMark pause={row.pause} />}
           detail={
             <PlaceGroupLine
               placed={row.group !== null}

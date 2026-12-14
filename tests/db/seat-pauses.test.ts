@@ -2,7 +2,10 @@ import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import type { Database } from "@/types/database.types";
-import { syncSeatPauseRpcResult } from "@/services/enrollments/enrollments.contracts";
+import {
+  adminSeatPauseState,
+  syncSeatPauseRpcResult,
+} from "@/services/enrollments/enrollments.contracts";
 import { groupPlacementEntry } from "@/services/gedu-sessions/gedu-sessions.contracts";
 import { createAdminTestClient, createAuthenticatedClient, dbNow } from "./helpers";
 import { TEST_CREDENTIALS, TEST_IDS } from "./constants";
@@ -231,37 +234,71 @@ describe("seat pauses", () => {
       expect(written.error?.code).toBe("42501");
     });
 
-    it("is told to an admin by the seat's computed field is_paused, and NULL to anybody else", async () => {
-      // Scope test for is_paused in the authorization spine.
+    it("is told to an admin by the seat's computed field pause_state, and NULL to anybody else", async () => {
+      // Scope test for pause_state in the authorization spine.
       const gedu = await createAuthenticatedClient(
         TEST_CREDENTIALS.GEDU.email,
         TEST_CREDENTIALS.GEDU.password,
       );
-      /** The seat's row as the client reads it: undefined when no row comes back. */
-      async function pausedAs(client: SupabaseClient<Database>) {
+      /** The seat's field as the client reads it: undefined when no row comes back. */
+      async function stateAs(client: SupabaseClient<Database>) {
         const { data, error } = await client
           .from("seats")
-          .select("is_paused")
+          .select("pause_state")
           .eq("id", seatId)
           .maybeSingle();
         expect(error).toBeNull();
-        return data === null ? undefined : data.is_paused;
+        return data === null ? undefined : data.pause_state;
+      }
+      /** The admin's answer, through the contract the admin user page parses it with. */
+      async function adminState() {
+        return adminSeatPauseState.parse(await stateAs(adminAuth));
       }
 
-      expect(await pausedAs(adminAuth)).toBe(false);
-      const { data: pause } = await insertPause({ started_at: at(now, -5 * DAY) });
-      expect(await pausedAs(adminAuth)).toBe(true);
+      expect(await adminState()).toEqual({
+        paused: false,
+        overdue: false,
+        firstSessionBackAt: null,
+      });
+
+      // A pause with a planned return still ahead: paused, not overdue, and the
+      // first session back is the database's own answer.
+      const { data: pause } = await insertPause({
+        started_at: at(now, -5 * DAY),
+        resumes_at: at(now, 7 * DAY),
+      });
+      const back = await admin.rpc("seat_first_session_back_at", { p_seat_id: seatId });
+      expect(back.error).toBeNull();
+      const ahead = await adminState();
+      expect(ahead.paused).toBe(true);
+      expect(ahead.overdue).toBe(false);
+      expect(
+        ahead.firstSessionBackAt === null ? null : Date.parse(ahead.firstSessionBackAt),
+      ).toBe(back.data === null ? null : Date.parse(back.data));
 
       // The paying parent and the child read the seat, and are answered NULL:
       // not theirs to ask, never "not paused".
-      expect(await pausedAs(customer)).toBeNull();
-      expect(await pausedAs(gamer)).toBeNull();
+      expect(await stateAs(customer)).toBeNull();
+      expect(await stateAs(gamer)).toBeNull();
       // A gedu off the group and another family see no row, or NULL on one.
       for (const client of [gedu, customer2]) {
-        expect([undefined, null]).toContain(await pausedAs(client));
+        expect([undefined, null]).toContain(await stateAs(client));
       }
 
-      // The rule itself stays the readers' own, out of a browser's reach.
+      // The planned return a day past, the pause not ended: the restart
+      // payment failed, and there is no session back to name.
+      const lapsed = await admin
+        .from("seat_pauses")
+        .update({ resumes_at: at(now, -DAY) })
+        .eq("id", pause!.id);
+      expect(lapsed.error).toBeNull();
+      expect(await adminState()).toEqual({
+        paused: true,
+        overdue: true,
+        firstSessionBackAt: null,
+      });
+
+      // The rules themselves stay the readers' own, out of a browser's reach.
       const asked = await customer.rpc("is_seat_paused", { p_seat_id: seatId });
       expect(asked.error?.code).toBe("42501");
 
@@ -270,7 +307,11 @@ describe("seat pauses", () => {
         .update({ ended_at: at(now, -DAY), end_cause: "resumed" })
         .eq("id", pause!.id);
       expect(ended.error).toBeNull();
-      expect(await pausedAs(adminAuth)).toBe(false);
+      expect(await adminState()).toEqual({
+        paused: false,
+        overdue: false,
+        firstSessionBackAt: null,
+      });
     });
   });
 

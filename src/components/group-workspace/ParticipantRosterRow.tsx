@@ -15,11 +15,7 @@ import {
   type Locked,
 } from "@/components/ui/locked-control";
 import { WithheldText } from "@/components/ui/withheld-text";
-import {
-  GamerFlairButton,
-  NewcomerBadge,
-  PausedIcon,
-} from "@/components/member-flair";
+import { GamerFlairButton, NewcomerBadge } from "@/components/member-flair";
 import {
   gameFigureHeight,
   GAME_PLATFORMS,
@@ -38,7 +34,6 @@ import {
   isRedactedMember,
   rosterContactEmail,
   rosterGameAccount,
-  type MemberPause,
   type WorkspaceRosterMember,
 } from "./types";
 
@@ -131,13 +126,6 @@ interface ParticipantRosterRowProps {
    * cannot claim a debt the card denies. Absent on every ordinary product.
    */
   owesCreation?: boolean;
-  /**
-   * This person's pause, when they are paused now — drawn as the pause icon on
-   * the name's line. **An admin's alone**: a pause is a payment fact, so only
-   * the admin shell hands it in, and a gedu's or a trainee's roster, which
-   * says nothing about a pause, passes nothing. Absent, nothing is drawn.
-   */
-  pause?: MemberPause;
   /**
    * Open this person's per-gamer dialog — the caller owns it, because one
    * roster can only have one open.
@@ -255,7 +243,6 @@ export function ParticipantRosterRow({
   flairNow,
   hasContent,
   owesCreation,
-  pause,
   onOpenFlair,
 }: ParticipantRosterRowProps) {
   const t = useTranslations("gedu.sessionDetails");
@@ -303,8 +290,7 @@ export function ParticipantRosterRow({
           <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-sm font-medium leading-tight">
             <span className="truncate">{participant.first_name}</span>
             {/* Order on this line: the name, then this person's own detail,
-                then their role badge, then the newcomer badge, and an admin's
-                pause icon last. The middle
+                then their role badge, and the newcomer badge last. The middle
                 slot is the child's age and gender or — on an adult row — the
                 Parent badge, since a parent has no such detail; the voice room
                 follows the same rule with the game username in that slot. An
@@ -320,7 +306,7 @@ export function ParticipantRosterRow({
                 sideways. One order, both surfaces, and no surface has to
                 remember why.
 
-                All of them queue in one wrapping line and never displace one
+                All four queue in one wrapping line and never displace one
                 another. */}
             {!isAdult && detail && (
               <span className="text-[11px] font-normal text-muted-foreground">
@@ -346,18 +332,6 @@ export function ParticipantRosterRow({
                 window, which is most of a roster — the per-member gate lives
                 in the badge rather than in a condition here. */}
             <NewcomerBadge joinedAt={newcomerJoinedAt} now={flairNow} />
-            {/* Last of the run, after the newcomer badge, because it does
-                arrive late: the admin shell reads it from the groups snapshot,
-                a second query beside the group feed that drew the row. At the
-                end it lands in the line's slack and nothing painted moves, so
-                a reorder that tidies this line must keep it last. */}
-            {pause !== undefined && (
-              <PausedIcon
-                paused
-                firstSessionBackAt={pause.firstSessionBackAt}
-                overdue={pause.overdue}
-              />
-            )}
           </div>
           {!isAdult && platform !== null && (
             <GameIdentityCell

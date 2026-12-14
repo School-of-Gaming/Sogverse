@@ -778,9 +778,9 @@ const SELF_SCOPING: Record<string, { scopeTest: string; why: string }> = {
   // an admin's alone. Keyed to is_admin() rather than guarded: a computed
   // field that raised would fail every non-admin select naming it, so a
   // non-admin is answered NULL — not theirs to ask — never false.
-  is_paused: {
+  pause_state: {
     scopeTest: "tests/db/seat-pauses.test.ts",
-    why: "a computed field on `seats`, read beside rows the caller's own RLS hands it. SECURITY DEFINER because seat_pauses is an admin's read alone, so it is keyed to is_admin() itself: an admin is answered whether the seat of the row it is handed is paused now (is_seat_paused), and every other caller NULL, so a non-admin read can neither learn of a pause nor mistake the answer for not paused. It reads no uid beyond is_admin() and hands back one boolean. The scope test reads it as an admin, paused and not, and as the seat's parent, its gamer, a gedu and another family, who all read NULL",
+    why: "a computed field on `seats`, read beside rows the caller's own RLS hands it. SECURITY DEFINER because seat_pauses is an admin's read alone, so it is keyed to is_admin() itself: an admin is answered the pause of the seat of the row it is handed — {paused, overdue, first_session_back_at} (is_seat_paused, is_seat_pause_overdue, seat_first_session_back_at) — and every other caller NULL, so a non-admin read can neither learn of a pause nor mistake the answer for not paused. It reads no uid beyond is_admin(). The scope test reads it as an admin, paused and not, and as the seat's parent, its gamer, a gedu and another family, who all read NULL",
   },
   seat_offer_deadline: {
     scopeTest: "tests/db/seat-offer.test.ts",

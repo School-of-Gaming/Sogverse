@@ -8,7 +8,6 @@ import {
   ChevronRight,
   Hourglass,
   MapPin,
-  Pause,
   Radio,
   RefreshCwOff,
 } from "lucide-react";
@@ -718,10 +717,10 @@ export function EnrollmentCard(props: EnrollmentCardProps) {
                 {seated && paused && (
                   <Badge
                     variant="outline"
-                    className="gap-1 px-2 py-0 text-[10px] uppercase tracking-wide text-muted-foreground"
+                    className="px-2 py-0 text-[10px] uppercase tracking-wide text-info"
                   >
-                    <Pause className="h-3 w-3" aria-hidden />
-                    {/* "Away" to the child: a pause is their parent's
+                    {/* The word alone, with no glyph beside it. "Away" to the
+                        child: a pause is their parent's
                         payment word, and to them it is time off. */}
                     {b(audience === "gamer" ? "away" : "paused")}
                   </Badge>

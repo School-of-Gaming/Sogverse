@@ -17,7 +17,6 @@ import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Identicon } from "@/components/ui/identicon";
 import { GameUsernameRow } from "@/components/game-account";
-import { PausedIcon } from "@/components/member-flair";
 import { ROLE_BADGE_STYLES, ROLE_LABEL_KEYS } from "@/lib/constants/roles";
 import { computeAge } from "@/lib/gamer-age-eligibility";
 import { cn } from "@/lib/cn";
@@ -52,15 +51,9 @@ const CardAvatar = memo(function CardAvatar({ personId }: { personId: string }) 
 const CardName = memo(function CardName({
   firstName,
   adult,
-  paused,
-  firstSessionBackAt,
-  pauseOverdue,
 }: {
   firstName: string;
   adult: boolean;
-  paused: boolean;
-  firstSessionBackAt: string | null;
-  pauseOverdue: boolean;
 }) {
   const c = useTranslations("common");
   return (
@@ -69,15 +62,6 @@ const CardName = memo(function CardName({
     // mismatch.
     <div className="flex min-w-0 flex-1 items-center gap-1.5 leading-tight">
       <span className="truncate">{firstName}</span>
-      {/* Directly after the name, on the name's own line: the glyph is
-          shorter than the line and never shrinks, so a paused card is the
-          same height as any other and a long name truncates to make room.
-          It is drawn from the card's own data, so it arrives with the card. */}
-      <PausedIcon
-        paused={paused}
-        firstSessionBackAt={firstSessionBackAt}
-        overdue={pauseOverdue}
-      />
       {adult && (
         /* Read off the shared role constants, the same badge the picker and
            the admin user list draw for a customer profile. An admin dragging
@@ -97,10 +81,7 @@ const CardName = memo(function CardName({
   );
 });
 
-type LinesProps = Omit<
-  BoardCardData,
-  "id" | "personId" | "firstName" | "paused" | "firstSessionBackAt" | "pauseOverdue"
->;
+type LinesProps = Omit<BoardCardData, "id" | "personId" | "firstName">;
 
 const CardLines = memo(function CardLines({
   birthYear,
@@ -241,15 +222,7 @@ export function BoardCard({
   /** A write for this card is saving — greyed out, undraggable and without a menu until it settles. */
   busy: boolean;
 }) {
-  const {
-    id,
-    personId,
-    firstName,
-    paused,
-    firstSessionBackAt,
-    pauseOverdue,
-    ...lines
-  } = card;
+  const { id, personId, firstName, ...lines } = card;
   const t = useTranslations("admin.products.board.menu");
   // No `attributes`: they would make the body a focusable button, and the `⋯`
   // is the card's one tab stop.
@@ -393,13 +366,7 @@ export function BoardCard({
       <CardAvatar personId={personId} />
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1">
-          <CardName
-            firstName={firstName}
-            adult={lines.email !== null}
-            paused={paused}
-            firstSessionBackAt={firstSessionBackAt}
-            pauseOverdue={pauseOverdue}
-          />
+          <CardName firstName={firstName} adult={lines.email !== null} />
           {menu !== null && (
             <div
               ref={anchorRef}

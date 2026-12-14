@@ -10,13 +10,13 @@ import enMemberFlair from "@/../messages/en/memberFlair.json";
 import { PausedIcon } from "@/components/member-flair";
 import { ParticipantRosterRow } from "@/components/group-workspace/ParticipantRosterRow";
 import type {
-  MemberPause,
   ParticipantSessionRow,
   RedactedRosterMember,
   WorkspaceRosterMember,
 } from "@/components/group-workspace/types";
 import { BoardCard } from "@/components/admin/products/board/board-card";
 import { boardCardOf } from "@/components/admin/products/groups/panel-rules";
+import { UserPlacePauseMark } from "@/components/admin/user-place-pause-mark";
 import { TimezoneProvider } from "@/providers";
 import { groupMember, groupWaitlistEntry } from "../../mocks/groups-panel";
 
@@ -29,10 +29,11 @@ const messages = {
 };
 
 /**
- * A paused member as an admin sees them: a pause icon beside the name, its
- * detail in its title and accessible name — the first session back in the
- * viewer's zone, or the restart payment that failed — and no line added. A
- * gedu's or a trainee's roster draws nothing about a pause.
+ * A paused place as an admin sees it on the user page: a pause icon beside the
+ * club's name, its detail in its title and accessible name — the first session
+ * back in the viewer's zone, or the restart payment that failed. The group
+ * page's roster and the product page's gamer chip draw nothing about a pause,
+ * for an admin as for a gedu or a trainee.
  */
 
 afterEach(cleanup);
@@ -66,7 +67,7 @@ function icon(name: string): HTMLElement {
 
 describe("PausedIcon", () => {
   it("names the first session back as a weekday and date in the viewer's zone, in the info ink", () => {
-    frame(<PausedIcon paused firstSessionBackAt={BACK_AT} />);
+    frame(<PausedIcon paused firstSessionBackAt={BACK_AT} overdue={false} />);
     // In UTC it would still be Tuesday the 16th.
     const mark = icon("Paused · back Wed 17 Feb");
     expect(mark.getAttribute("title")).toBe("Paused · back Wed 17 Feb");
@@ -75,7 +76,7 @@ describe("PausedIcon", () => {
   });
 
   it("says only Paused when there is no session back to name", () => {
-    frame(<PausedIcon paused firstSessionBackAt={null} />);
+    frame(<PausedIcon paused firstSessionBackAt={null} overdue={false} />);
     expect(icon("Paused").getAttribute("title")).toBe("Paused");
   });
 
@@ -89,12 +90,12 @@ describe("PausedIcon", () => {
 
   it("draws nothing for a member who is not paused, a scheduled pause included", () => {
     // A pause only scheduled ahead reaches the admin as paused: false.
-    frame(<PausedIcon paused={false} firstSessionBackAt={BACK_AT} />);
+    frame(<PausedIcon paused={false} firstSessionBackAt={BACK_AT} overdue={false} />);
     expect(screen.queryByRole("img", { name: /Paused/ })).toBeNull();
   });
 
   it("is an icon and nothing else: no visible words", () => {
-    frame(<PausedIcon paused firstSessionBackAt={BACK_AT} />);
+    frame(<PausedIcon paused firstSessionBackAt={BACK_AT} overdue={false} />);
     expect(screen.queryByText(/Paused/)).toBeNull();
   });
 });
@@ -137,12 +138,11 @@ function redactedMember(): RedactedRosterMember {
   };
 }
 
-function renderRow(participant: WorkspaceRosterMember, pause?: MemberPause) {
+function renderRow(participant: WorkspaceRosterMember) {
   return frame(
     <ul>
       <ParticipantRosterRow
         participant={participant}
-        pause={pause}
         platform={null}
         newcomerJoinedAt={null}
         flairNow={new Date("2026-12-14T12:00:00.000Z")}
@@ -154,7 +154,7 @@ function renderRow(participant: WorkspaceRosterMember, pause?: MemberPause) {
 }
 
 describe("the roster row", () => {
-  it("draws nothing about a pause on a gedu's or a trainee's roster, which hands no pause in", () => {
+  it("draws nothing about a pause for anyone, the staff row and the trainee's redacted twin alike", () => {
     for (const member of [rosterMember(), redactedMember()]) {
       const { container } = renderRow(member);
       expect(screen.queryByRole("img", { name: /Paused/ })).toBeNull();
@@ -162,72 +162,64 @@ describe("the roster row", () => {
       cleanup();
     }
   });
-
-  it("ends an admin's name line with the icon, adding no line", () => {
-    const { container: plain } = renderRow(rosterMember());
-    const plainLines = plain.querySelector(".space-y-1")?.childElementCount;
-    cleanup();
-
-    renderRow(rosterMember(), { firstSessionBackAt: BACK_AT, overdue: false });
-    const mark = icon("Paused · back Wed 17 Feb");
-    // Last of the run on the name line, so nothing before it moves when the
-    // snapshot that carries it lands after the row.
-    const line = mark.parentElement;
-    expect(line?.textContent.startsWith("Milo")).toBe(true);
-    expect(line?.lastElementChild).toBe(mark);
-    expect(mark.closest(".space-y-1")?.childElementCount).toBe(plainLines);
-  });
-
-  it("titles each state for the admin: no date, and the failed restart", () => {
-    renderRow(rosterMember(), { firstSessionBackAt: null, overdue: false });
-    expect(icon("Paused").getAttribute("title")).toBe("Paused");
-    cleanup();
-    renderRow(rosterMember(), { firstSessionBackAt: BACK_AT, overdue: true });
-    expect(icon("Paused · restart payment failed").className).toContain(
-      "text-warning",
-    );
-  });
 });
 
 describe("the admin groups panel's card", () => {
-  const card = (member: Parameters<typeof boardCardOf>[0]) =>
-    frame(<BoardCard card={boardCardOf(member, "seat-1", null, undefined)} busy={false} />);
+  it("draws nothing about a pause, for a seat and a waitlist entry alike", () => {
+    for (const member of [groupMember("seat-1"), groupWaitlistEntry("entry-1")]) {
+      const { container } = frame(
+        <BoardCard card={boardCardOf(member, "seat-1", null, undefined)} busy={false} />,
+      );
+      expect(screen.queryByRole("img", { name: /Paused/ })).toBeNull();
+      expect(container.textContent).not.toMatch(/paus/i);
+      cleanup();
+    }
+  });
+});
 
-  /** The card's column of lines, under the avatar's neighbour. */
-  const linesOf = (container: HTMLElement) =>
-    container.querySelector(".min-w-0.flex-1")?.childElementCount;
-
-  it("puts the icon straight after the name, in the info ink, and adds no line", () => {
-    const { container: plain } = card(groupMember("seat-1"));
-    const plainLines = linesOf(plain);
-    cleanup();
-
-    const { container } = card(
-      groupMember("seat-1", { paused: true, first_session_back_at: BACK_AT }),
+describe("a gamer's place on the admin user page", () => {
+  it("names the first session back in the info ink", () => {
+    frame(
+      <UserPlacePauseMark
+        pause={{ paused: true, overdue: false, firstSessionBackAt: BACK_AT }}
+      />,
     );
     const mark = icon("Paused · back Wed 17 Feb");
+    expect(mark.getAttribute("title")).toBe("Paused · back Wed 17 Feb");
     expect(mark.className).toContain("text-info");
-    expect(mark.previousElementSibling?.textContent).toBe("Aino");
-    expect(linesOf(container)).toBe(plainLines);
   });
 
-  it("says only Paused when there is no session back", () => {
-    card(groupMember("seat-1", { paused: true }));
-    expect(icon("Paused").className).toContain("text-info");
-  });
-
-  it("turns to the warning ink when the restart payment failed", () => {
-    card(groupMember("seat-1", { paused: true, first_session_back_at: BACK_AT, pause_overdue: true }));
-    expect(icon("Paused · restart payment failed").className).toContain(
-      "text-warning",
+  it("says only Paused when there is no session back to name", () => {
+    frame(
+      <UserPlacePauseMark
+        pause={{ paused: true, overdue: false, firstSessionBackAt: null }}
+      />,
     );
+    const mark = icon("Paused");
+    expect(mark.getAttribute("title")).toBe("Paused");
+    expect(mark.className).toContain("text-info");
+  });
+
+  it("says the restart payment failed, in the warning ink", () => {
+    frame(
+      <UserPlacePauseMark
+        pause={{ paused: true, overdue: true, firstSessionBackAt: null }}
+      />,
+    );
+    const mark = icon("Paused · restart payment failed");
+    expect(mark.getAttribute("title")).toBe("Paused · restart payment failed");
+    expect(mark.className).toContain("text-warning");
   });
 
   it("marks neither a seat that is not paused nor a waitlist entry", () => {
-    card(groupMember("seat-1"));
+    frame(
+      <UserPlacePauseMark
+        pause={{ paused: false, overdue: false, firstSessionBackAt: null }}
+      />,
+    );
     expect(screen.queryByRole("img", { name: /Paused/ })).toBeNull();
     cleanup();
-    card(groupWaitlistEntry("entry-1"));
+    frame(<UserPlacePauseMark pause={null} />);
     expect(screen.queryByRole("img", { name: /Paused/ })).toBeNull();
   });
 });

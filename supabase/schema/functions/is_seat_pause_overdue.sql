@@ -21,7 +21,7 @@ $$;
 -- Name: FUNCTION is_seat_pause_overdue(p_seat_id uuid); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.is_seat_pause_overdue(p_seat_id uuid) IS 'Whether the seat is paused now (is_seat_paused) past its planned resume: the pause has started and not ended, and its resumes_at has passed by more than the grace (seat_pause_resume_grace) the webhook''s report of an on-time resume lags by. Stripe keeps a subscription paused until the resumption payment succeeds, so this is a payment problem, derived when read and stored nowhere. Shown to the family and to an admin, never to an educator. Granted to service_role; the SECURITY DEFINER readers call it.';
+COMMENT ON FUNCTION public.is_seat_pause_overdue(p_seat_id uuid) IS 'Whether the seat is paused now (is_seat_paused) past its planned resume: the pause has started and not ended, and its resumes_at has passed by more than the grace (seat_pause_resume_grace) the webhook''s report of an on-time resume lags by. Stripe keeps a subscription paused until the resumption payment succeeds, so this is a payment problem, derived when read and stored nowhere. Shown to the family and to an admin (pause_state), never to an educator. Granted to service_role; the SECURITY DEFINER readers call it.';
 
 
 --

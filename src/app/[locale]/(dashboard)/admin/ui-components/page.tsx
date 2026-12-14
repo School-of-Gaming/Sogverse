@@ -4900,22 +4900,7 @@ const CHIP_IDENTITY = {
   },
 } as const satisfies Record<string, BoardCardIdentity>;
 
-/** Every card that is not a paused seat. */
-const NOT_PAUSED = {
-  paused: false,
-  firstSessionBackAt: null,
-  pauseOverdue: false,
-} as const;
-
 function BoardCardRow() {
-  // The paused column's first session back: ten days out from whenever the
-  // page is opened, so it always reads as a date still ahead. Taken from the
-  // request-stable clock's first tick, so the server and the first client
-  // render format the same date.
-  const now = useNow();
-  const [backAt] = useState(() =>
-    new Date(now.getTime() + 10 * 24 * 60 * 60 * 1000).toISOString(),
-  );
   return (
     <div className="flex flex-wrap items-start gap-6">
       {/* The real rail width in the groups panel, so the chip is judged at the
@@ -4934,7 +4919,6 @@ function BoardCardRow() {
             parentLastName: "Virtanen",
             ...CHIP_IDENTITY.minecraftVerified,
             email: null,
-            ...NOT_PAUSED,
           }}
           busy={false}
         />
@@ -4950,7 +4934,6 @@ function BoardCardRow() {
             parentLastName: "Nieminen",
             ...CHIP_IDENTITY.minecraftUnverified,
             email: null,
-            ...NOT_PAUSED,
           }}
           busy={false}
         />
@@ -4966,7 +4949,6 @@ function BoardCardRow() {
             parentLastName: null,
             ...CHIP_IDENTITY.minecraftUnknown,
             email: null,
-            ...NOT_PAUSED,
           }}
           busy={false}
         />
@@ -4987,7 +4969,6 @@ function BoardCardRow() {
             parentLastName: null,
             ...CHIP_IDENTITY.none,
             email: "marja.korhonen@example.com",
-            ...NOT_PAUSED,
           }}
           busy={false}
         />
@@ -5010,7 +4991,6 @@ function BoardCardRow() {
             parentLastName: "Virtanen",
             ...CHIP_IDENTITY.robloxVerified,
             email: null,
-            ...NOT_PAUSED,
           }}
           busy={false}
         />
@@ -5026,7 +5006,6 @@ function BoardCardRow() {
             parentLastName: "Nieminen",
             ...CHIP_IDENTITY.robloxUnverified,
             email: null,
-            ...NOT_PAUSED,
           }}
           busy={false}
         />
@@ -5049,7 +5028,6 @@ function BoardCardRow() {
             parentLastName: "Virtanen",
             ...CHIP_IDENTITY.none,
             email: null,
-            ...NOT_PAUSED,
           }}
           busy={false}
         />
@@ -5065,7 +5043,6 @@ function BoardCardRow() {
             parentLastName: null,
             ...CHIP_IDENTITY.none,
             email: null,
-            ...NOT_PAUSED,
           }}
           busy={false}
         />
@@ -5085,67 +5062,8 @@ function BoardCardRow() {
             parentLastName: "Virtanen",
             ...CHIP_IDENTITY.minecraftVerified,
             email: null,
-            ...NOT_PAUSED,
           }}
           busy={true}
-        />
-      </div>
-
-      <div className="w-64 space-y-2 rounded-lg border border-border p-3">
-        <DemoCaption>Paused</DemoCaption>
-        <BoardCard
-          card={{
-            id: "demo-10",
-            personId: CHIP_PEOPLE.aino,
-            firstName: "Aino",
-            birthYear: 2014,
-            birthMonth: 3,
-            gender: "girl",
-            parentFirstName: "Sanna",
-            parentLastName: "Virtanen",
-            ...CHIP_IDENTITY.minecraftVerified,
-            email: null,
-            paused: true,
-            firstSessionBackAt: backAt,
-            pauseOverdue: false,
-          }}
-          busy={false}
-        />
-        <BoardCard
-          card={{
-            id: "demo-11",
-            personId: CHIP_PEOPLE.joonas,
-            firstName: "Joonas",
-            birthYear: 2012,
-            birthMonth: 9,
-            gender: "boy",
-            parentFirstName: "Petra",
-            parentLastName: "Nieminen",
-            ...CHIP_IDENTITY.minecraftUnverified,
-            email: null,
-            paused: true,
-            firstSessionBackAt: null,
-            pauseOverdue: false,
-          }}
-          busy={false}
-        />
-        <BoardCard
-          card={{
-            id: "demo-12",
-            personId: CHIP_PEOPLE.marja,
-            firstName: "Marja",
-            birthYear: null,
-            birthMonth: null,
-            gender: null,
-            parentFirstName: null,
-            parentLastName: null,
-            ...CHIP_IDENTITY.none,
-            email: "marja.korhonen@example.com",
-            paused: true,
-            firstSessionBackAt: null,
-            pauseOverdue: true,
-          }}
-          busy={false}
         />
       </div>
     </div>

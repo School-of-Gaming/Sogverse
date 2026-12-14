@@ -283,10 +283,6 @@ function withEntryPromoted(
     // onto the seat, so the payment marker travels with it.
     has_live_subscription: false,
     has_payment_marker: entry.has_payment_marker,
-    // A seat just started from the line has no pause.
-    paused: false,
-    first_session_back_at: null,
-    pause_overdue: false,
   };
   return withSeatLanded(
     {

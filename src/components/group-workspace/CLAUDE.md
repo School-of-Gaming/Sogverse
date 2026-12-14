@@ -78,13 +78,7 @@ defaulted** — the photo consents, the group's trainees, the name-only room loc
 body's saves and, below it, every lock and withheld flag the feed hands its editors — so
 a shell that forgets one fails to compile rather than drawing a page with something
 silently missing. The four statements about who brought you here default, and the
-staffing pair is optional because its absence is itself the admin shell's answer. The
-paused members are optional for the opposite reason to the rule's: a pause is a payment
-fact, only the admin shell reads it (from the groups snapshot), and a gedu's or trainee's
-shell leaving it out is what keeps their roster exactly as it would be with no pause — an
-educator meets a paused child as a planned absence on the session cards, never on the
-roster. For an admin each paused row ends its name line with a pause icon, its detail in
-the title.
+staffing pair is optional because its absence is itself the admin shell's answer.
 
 **A group's trainees are chips in the same run as its gedus**, after them, each tagged
 Trainee — the list the admin groups panel shows, in the order the trainees were added,
