@@ -152,10 +152,18 @@ function ShopDoors() {
   // something we do not sell yet to its panel. The target is always on the
   // page: the filters render on every shop page, and the panels render
   // whatever the filters show.
+  //
+  // The scroll starts in the first frame after the tap's render, never in the
+  // tap: a smooth scroll runs on the clock, so one started before a heavy
+  // render (a door re-filters the whole catalogue) has finished by the time
+  // the page can paint again, and lands as a jump onto content already
+  // changed. Started after it, the new filters and products are what scrolls.
   const scrollTo = (id: string) => {
-    const target = document.getElementById(id);
-    if (target === null) throw new Error(`No #${id} to scroll to`);
-    target.scrollIntoView({ behavior: "smooth", block: "start" });
+    requestAnimationFrame(() => {
+      const target = document.getElementById(id);
+      if (target === null) throw new Error(`No #${id} to scroll to`);
+      target.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
   };
 
   // A category door shows just that category; the lit door closes again,

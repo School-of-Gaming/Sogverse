@@ -89,6 +89,12 @@ beforeEach(() => {
   Element.prototype.scrollIntoView = function (this: Element) {
     scrolledTo.push(this.id);
   };
+  // A door scrolls in the frame after its tap; run that frame at once, so the
+  // scroll is the tap's, and none is left to fire on a page already torn down.
+  vi.spyOn(window, "requestAnimationFrame").mockImplementation((frame) => {
+    frame(performance.now());
+    return 0;
+  });
 });
 
 afterEach(() => {
