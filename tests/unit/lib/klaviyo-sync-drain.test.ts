@@ -949,7 +949,7 @@ describe("drainKlaviyoSync: SV Seat records", () => {
     started_at: "2026-08-20T10:00:00+00:00",
     ended_at: null,
     product,
-    gamer: { first_name: "Eetu", birth_year: 2016, gender: "boy" },
+    gamer: { first_name: "Eetu", birth_year: 2016 },
     placed: true,
     first_session: {
       session_date: "2026-09-02",

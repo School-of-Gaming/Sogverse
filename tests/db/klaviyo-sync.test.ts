@@ -2180,11 +2180,11 @@ describe("the Klaviyo sync", () => {
         }
 
         const byId = new Map(snapshot.seat_records.map((r) => [r.id, r]));
-        // A gamer is their first name, birth year and gender: no last name, no birth month.
+        // A gamer is their first name and birth year: no last name, no birth month, no gender.
         const gamer = z.record(z.string(), z.unknown()).parse(raw[0].gamer);
-        expect(Object.keys(gamer).sort()).toEqual(["birth_year", "first_name", "gender"]);
+        expect(Object.keys(gamer).sort()).toEqual(["birth_year", "first_name"]);
         expect(byId.get(planned)).toMatchObject({
-          gamer: { first_name: SEED.GAMER_FIRST_NAME, birth_year: SEED.GAMER_BIRTH.birth_year, gender: "boy" },
+          gamer: { first_name: SEED.GAMER_FIRST_NAME, birth_year: SEED.GAMER_BIRTH.birth_year },
           placed: true,
           ended_at: null,
           product: { id: PLANNED, timezone: "Europe/Helsinki" },
