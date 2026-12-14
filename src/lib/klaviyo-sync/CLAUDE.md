@@ -421,8 +421,10 @@ that latency is accepted. A parked row waits for its own parent to change.
 
 ## Operator setup
 
-These are writes to a hosted project, its deployments and the Klaviyo accounts, made by the
-owner or with the owner's say — never by a session on its own initiative. Each environment
+These are writes to a hosted project, its deployments and the Klaviyo accounts. On
+production they are made by the owner or with the owner's say, never by a session on its
+own initiative; staging, its Klaviyo account included, is the place to try them and break
+things first (`supabase/CLAUDE.md`). Each environment
 has its own Klaviyo account: `School of Gaming Staging` for the local server and Vercel
 Preview, `School of Gaming` for Production. Every value below comes as a pair in
 `.env.local` — the unsuffixed name holds staging's, `…_PRODUCTION` holds production's — and

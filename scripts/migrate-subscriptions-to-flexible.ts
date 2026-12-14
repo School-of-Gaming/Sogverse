@@ -3,9 +3,10 @@
  * Stripe's flexible billing mode — the mode every subscription Sogverse
  * creates is in, and the one the app's subscription reads are written for.
  *
- * **Run only at the owner's instruction.** `--apply` writes to whichever Stripe
- * account the key names, and agents never write to staging or production on
- * their own initiative.
+ * **Against production, run only at the owner's instruction.** `--apply` writes
+ * to whichever Stripe account the key names, and agents never write to
+ * production on their own initiative; staging's test-mode account is the place
+ * to try it.
  *
  * Re-runnable, and **report-only unless told otherwise**:
  *
