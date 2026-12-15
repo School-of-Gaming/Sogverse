@@ -32,20 +32,6 @@ pointer to what that release makes possible.
 - **Kind:** `check`
 - **Waits on:** `650b67da7`
 
-- **What:** With Claude, clear back to unnamed (NULL) the hand-typed group names their
-  products' admins say were never meant as names, once they answer the owner's question
-  of 2026-12-15: "Trial Session" and "Kokeilutunti" on a free trial event's only group,
-  "Webinaari", "Minecraft", "Roblox Studio", "Minecraft Adventures" and "Sun"; and correct
-  "Picleshire Adventurers" if they confirm it is a misspelling. The owner confirms the
-  list before anything is written, and the clearing goes through the admin rename, never
-  a migration. The 166 bare and lettered placeholders ("Ryhmä", "Group", "Groupe",
-  "Group A") on a product's only group were cleared on 2026-12-15, and their old names
-  are in `scripts/output/clear-placeholder-group-names/` on the owner's machine.
-- **Why:** Before the release a group cannot be unnamed, so a name never meant as one
-  shows to families and staff until it is cleared.
-- **Kind:** `operation`
-- **Waits on:** `aa58cfade`
-
 - **What:** Set the Stripe dashboard's default billing mode to flexible with classic hidden
   (Settings, Billing, Subscriptions and emails), in live mode and in the sandbox.
 - **Why:** The code in production before this release reads only the period-end flag, which
