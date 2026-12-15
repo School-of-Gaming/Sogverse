@@ -14,9 +14,8 @@ import { describe, expect, it } from "vitest";
  * sentence that was only ever about the past.
  *
  * What replaces it is stated in the root `CLAUDE.md` under "Code Style": a
- * comment says what the thing does now and why; a decision worth citing is
- * cited by its date and ruling, or by the `docs/records/` entry that tells the
- * story; a rule is cited by the `CLAUDE.md` that holds it.
+ * comment says what the thing does now and why; a story worth keeping goes in
+ * a `docs/records/` entry; a rule is cited by the `CLAUDE.md` that holds it.
  *
  * This is the mechanism for that rule rather than a one-off cleanup. The
  * surface is regenerated from disk on every run — no pinned list of files, no
@@ -253,7 +252,7 @@ function citationsUnder(paths: readonly string[]): string[] {
 }
 
 const WHY =
-  "A comment describes what the code does now and why — never which migration changed it. A migration number names a file git already remembers, and the numbered files are squashed into a new baseline periodically, so the citation ends up pointing at nothing. Rewrite the sentence around the behaviour it is describing; where the decision itself is the point, cite it by date and ruling or by its docs/records entry. Comments on database objects (a COMMENT ON body in supabase/schema/) are changed by a migration that re-issues the comment, never by editing the dump.";
+  "A comment describes what the code does now and why — never which migration changed it. A migration number names a file git already remembers, and the numbered files are squashed into a new baseline periodically, so the citation ends up pointing at nothing. Rewrite the sentence around the behaviour it is describing; a story worth keeping goes in a docs/records entry. Comments on database objects (a COMMENT ON body in supabase/schema/) are changed by a migration that re-issues the comment, never by editing the dump.";
 
 describe("no comment cites a migration number", () => {
   // Each root is swept while the suite is collected rather than inside its

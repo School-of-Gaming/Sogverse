@@ -161,11 +161,15 @@ System architecture lives in **colocated `CLAUDE.md` files** next to the code th
 
 - `docs/` holds the docs a human deliberately maintains and that don't map to one directory, organized by doc *type* — each subdirectory owns its rules in its own `CLAUDE.md`: `architecture/` (living cross-cutting systems and repo-wide topics), `investigations/` (researched, nothing decided), `plans/` (decided work being **parked** for a later session — never written for work starting now; **deleted** when the work lands), `records/` (frozen stories behind how something got the way it is), `feedback/` (outside input — things to consider, not to do). `docs/CLAUDE.md` carries the category map and house style; a doc fitting no category sits at `docs/` top level. When a topic is in neither a colocated `CLAUDE.md` nor `docs/`, treat the code as the source of truth.
 - `AFTER-RELEASE.md`, beside `TODO.md`, holds the checks and follow-ups that can only happen once a feature has reached production, each naming a commit of that feature so the release commands can tell which release makes it possible. Like `TODO.md` it is never urgent, only not possible before the release; its additions need the owner's approval, as `TODO.md`'s do, and an item is deleted once done.
-- `TODO.md` is the running list of cross-cutting work we know we want to come back to. Distinct from `docs/`. **When an item is fully done with nothing left to discuss, delete it — don't check it off (`[x]`).** `TODO.md` tracks open work, not a changelog; the record of what was done lives in git history and in the docs/code the work produced. Leave `[ ]`/`[x]` only for partially-done items where the checked sub-points still give context for the open ones. **Additions need the owner's explicit approval**: TODO.md is the owner's backlog — a statement of where the project's attention goes — so on finding something worth tracking, propose it with its justification and write it in only once approved. A mention in a work summary is not approval. (Items an approved plan or the owner's own instruction already names are fine.) **The approval is not written into the item** — no "owner-approved" stamp, no date: an item's presence in the file is the approval, and a stamp saying so is space spent on nothing the reader can act on.
+- `TODO.md` is the running list of cross-cutting work we know we want to come back to. Distinct from `docs/`. **When an item is fully done with nothing left to discuss, delete it — don't check it off (`[x]`).** `TODO.md` tracks open work, not a changelog; the record of what was done lives in git history and in the docs/code the work produced. Leave `[ ]`/`[x]` only for partially-done items where the checked sub-points still give context for the open ones. **Additions need the owner's explicit approval**: TODO.md is the owner's backlog — a statement of where the project's attention goes — so on finding something worth tracking, propose it with its justification and write it in only once approved. A mention in a work summary is not approval. (Items an approved plan or the owner's own instruction already names are fine.)
 
 **Rule: Docs state their rules self-containedly — never cite a specific code symbol as an illustration.** A pointer like "see `getParticipationsForGamers` in `participations.service.ts`" rots silently: the function gets renamed, moved, or deleted, and the doc goes on citing something that no longer exists or no longer makes the point. Describe the *shape* of the code instead, so the rule stands on its own. Two things stay fair game: naming an API the rule mandates (a rule like "resolve redirect targets through `resolveInternalPath()`" *is* that name — it cannot be stated without it), and directory or module references used for navigation, which are stable.
 
-**Rule: A doc states only what a reader would otherwise get wrong — omit what Claude does by default.** Every line of a `CLAUDE.md` is in context whenever its directory is, so a rule guarding against a direction nobody would take costs every session and plants the idea it guards against. Before writing a line, ask whether Claude would get it wrong without it. Don't announce a new direction, a retired concept, or a migration from an old one — a future reader never knew the old way — and don't point at what is already in context, such as a skill, whose description loads in every session.
+**Rule: A doc states only what a reader would otherwise get wrong — omit what Claude does by default.** Every line of a `CLAUDE.md` is in context whenever its directory is, so a rule guarding against a direction nobody would take costs every session and plants the idea it guards against. Before writing a line, ask whether Claude would get it wrong without it. When a doc has to change what a session does, first find the line that produced the behaviour and change or delete it; a new line is for what no existing line covers. A line added beside the one it corrects leaves two instructions that disagree, and every session pays to read both. Don't point at what is already in context, such as a skill, whose description loads in every session.
+
+**Rule: a rule states its reason, and is applied by its reason.** The session that wrote a rule knew what it was for; the next one has only the text. So every rule carries the why beside the what. Read a rule for what it protects: a case its words cover but its reason does not is outside it, and a case its reason covers is inside it even where the words miss. When the two part ways, act on the reason and say so in the same turn; where the rule guards something that cannot be undone, such as a production write or staging's schema, stop and ask first. A rule that gives no reason to judge by is raised with the owner, because the text is then what needs fixing.
+
+**Rule: a `CLAUDE.md`, skill, command or agent file holds two kinds of line, and they are written differently.** A *description* says what the code, system or procedure beside it does. It is true or false by checking, so it is kept current in the same change as the thing it describes. A *rule* says how a future session must work: a principle, a pattern, a "never". Nothing in the code makes it true, and it sets a precedent for every session after, so it is the owner's to decide. Propose a rule's exact wording with its reason, and write it once the owner has read and approved it line by line. The same holds for changing what an existing rule asks, and for removing one. Correcting a fact inside a rule, such as a path or command that moved, is upkeep.
 
 **Rule: Knowledge about this repo goes in a `CLAUDE.md` (or a doc or skill), never in local memory.** Local memory is not version-controlled and is lost between machines. It holds only three things: preferences that belong to the owner alone, quirks of the machine the session runs on, and personal data about real people, which never enters the repo.
 
@@ -271,7 +275,7 @@ is changing, and changing one half never obliges the other.
 
 ### Convert recurring bug classes to correctness-by-mechanism
 
-**Rule: when the same class of bug keeps recurring on a surface — or a single instance would be expensive (money, auth, children's data) — and the rules for doing it right exist only as convention (docs, comments, review culture), the fix is the *class*, not the instance: convert the surface to correctness-by-mechanism.** Four steps, in order:
+**Rule: when the same class of bug keeps recurring on a surface — or a single instance would be expensive (money, auth, children's data) — and the rules for doing it right exist only as convention (docs, comments, review culture), and whether an element conforms can be decided without judgment, the fix is the *class*, not the instance: convert the surface to correctness-by-mechanism.** Four steps, in order:
 
 1. **Enumerate the surface as a regeneration command** (a grep, a glob, a catalog query) — never a frozen list; snapshots drift, commands don't.
 2. **Classify every element by intent, machine-readably** — annotations a test can consume. The classification answers one question: *what would a missing guard mean here — a bug, or the design?* An element that can't be classified is the first finding.
@@ -279,6 +283,8 @@ is changing, and changing one half never obliges the other.
 4. **Ship the primitive that makes conforming the cheapest path** — a guard function, a wrapper, a canonical template, giving step 3 a single greppable call site to require.
 
 The first two without the last two is an audit, not a fix: prose decays, a failing test doesn't, and fixing instances leaves the class alive. Keep the scope to one surface and one bug class per pass. Four standing instances show the shape: DB grants + RLS presence (the access-control DB test), DB function bodies (the authorization spine — `docs/architecture/db-authorization.md`), the HTTP route layer (the posture registry — `docs/architecture/route-boundary.md`), and the readers of seats and of their group placements, each classified as meaning now, a session or the history (the seat and placement reader registries — `supabase/CLAUDE.md`).
+
+A property that takes a reading, such as whether a sentence carries history or a name fits, belongs to a model, the session writing the change and the reviewer agent reading it: a test that approximates a reading with keywords flags what is fine and passes what is wrong.
 
 ### A flaw in the model is fixed in the model, not worked around
 
@@ -337,13 +343,27 @@ derivation or observation point can deliver it. Make that case to the owner befo
 one. A job the owner accepts says, where it is defined, why it has to be a job and how a run
 that stops would be noticed.
 
-### A comment describes current behaviour, never a migration number
+### A comment or a doc says what is true now, and why
 
-**Rule: a comment — in TypeScript, in SQL, or on a database object — says what the thing
-does now and why, and never cites a migration by number.** A number names a file that
-records one day's change, which is what git history is for; it also rots, because the
-numbered files are periodically squashed into a new baseline and the citation then points
-at nothing. Cite a decision by its date and ruling, or by the `docs/records/` entry that
-tells the story; cite a rule by the `CLAUDE.md` that holds it. A unit test sweeps the
-source tree, the schema dump and the seeds for five-digit migration citations and fails on
-any it finds.
+**Rule: a comment (in TypeScript, in SQL, or on a database object), a doc or a string says
+what the thing does now and why, written as if it had always been that way.** Its reader
+never saw the earlier version or the conversation that replaced it, so every clause has to
+mean something to them. The reason is part of it: a choice that looks wrong and gives no
+reason gets "fixed". Three things from the past stay out, because git history holds them
+and the commit message is where what changed and why is told:
+
+- **A migration number.** It names a file that records one day's change, and it rots: the
+  numbered files are periodically squashed into a new baseline and the citation then
+  points at nothing. A unit test sweeps the source tree, the schema dump and the seeds for
+  five-digit migration citations and fails on any it finds.
+- **Who decided, and when.** A decision holds until someone changes it, so neither tells
+  the reader anything they can use.
+- **The version before.** A "not X", "rather than X" or "no longer" whose X exists only in
+  the earlier version or the conversation is deleted, and X with it: naming it puts back
+  into every later session the idea the change removed. A contrast stays when X is
+  something the reader would otherwise assume, or will meet elsewhere in the code.
+
+An observation keeps its date — a check against a live system, a measured figure, a third
+party's deadline — because an observation ages and the date tells the reader how far to
+trust it. A story worth keeping goes in a `docs/records/` entry. Cite a rule by the
+`CLAUDE.md` that holds it.
