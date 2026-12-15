@@ -105,7 +105,7 @@ BEGIN
   END IF;
 
   -- A pause not ended, under way or scheduled ahead: what a switch does to a
-  -- pause is not decided (owner, 2026-12-14), so until it is the seat is not
+  -- pause is not decided, so until it is the seat is not
   -- switched. Read under the product lock, which sync_seat_pause takes too.
   IF EXISTS (
     SELECT 1

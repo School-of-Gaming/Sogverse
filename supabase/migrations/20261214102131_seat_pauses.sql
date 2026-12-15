@@ -1,6 +1,6 @@
 -- A parent may pause a club subscription in Stripe's customer portal for a
 -- period, and it resumes by itself. A pause is a period on the seat the
--- subscription pays for (owner ruling, 2026-12-14): the seat stays held and
+-- subscription pays for: the seat stays held and
 -- still counts toward the product's capacity, but its participant cannot join
 -- a session's room while paused, and is left off the register of a session the
 -- pause covered.

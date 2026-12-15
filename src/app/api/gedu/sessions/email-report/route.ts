@@ -368,7 +368,7 @@ export const POST = defineRoute({
       // at some point during it, paused or not, whether or not it is in the
       // group now. Not the register: the mail is about belonging to the group,
       // so a paused child's family gets it, and so does a family whose child
-      // was absent or not yet marked (owner ruling, 2026-12-14). A family
+      // was absent or not yet marked. A family
       // whose child left the group since still gets the report of a session
       // the child was a member for, and one placed after it does not.
       const { data: members, error: membersError } = await adminClient.rpc(

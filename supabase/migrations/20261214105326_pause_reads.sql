@@ -1,5 +1,5 @@
--- What a pause means to the people who read about it (owner rulings,
--- 2026-12-14). My SOG is about sessions: a family and an educator are told the
+-- What a pause means to the people who read about it.
+-- My SOG is about sessions: a family and an educator are told the
 -- first session the child can join again, never a billing date. An educator is
 -- told nothing about a pause: they meet a planned absence, the gamer named as
 -- not coming on each session ahead, rebuilt from the placements' pauses.
@@ -1069,7 +1069,7 @@ BEGIN
   END IF;
 
   -- A pause not ended, under way or scheduled ahead: what a switch does to a
-  -- pause is not decided (owner, 2026-12-14), so until it is the seat is not
+  -- pause is not decided, so until it is the seat is not
   -- switched. Read under the product lock, which sync_seat_pause takes too.
   IF EXISTS (
     SELECT 1
