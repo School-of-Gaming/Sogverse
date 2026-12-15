@@ -687,23 +687,28 @@ export const syncSeatPauseRpcResult = z.object({
 
 /**
  * A seat's computed field `pause_state` as an admin reads it (Json in
- * codegen; structure from supabase/schema/functions/): whether the seat is
- * paused now, whether it is still paused past its planned return because the
- * restart payment failed, and while paused the start of the first session the
- * participant can join again, null when there is none to name. The field is
- * NULL for anyone but an admin, so an admin read parsing a NULL throws rather
- * than read it as not paused.
+ * codegen; structure from supabase/schema/functions/). `paused`: the seat is
+ * paused now. `overdue`: it is still paused past its planned return because
+ * the restart payment failed. `startsAt`: the start of the seat's pause not
+ * ended, under way or scheduled ahead (then `paused` is false), null when the
+ * seat has none. `firstSessionBackAt`: for that pause, the start of the first
+ * session the participant can join again, null when the seat has no pause not
+ * ended or when there is none to name. The field is NULL for anyone but an
+ * admin, so an admin read parsing a NULL throws rather than read it as not
+ * paused.
  */
 export const adminSeatPauseState = z
   .object({
     paused: z.boolean(),
     overdue: z.boolean(),
+    starts_at: z.string().nullable(),
     first_session_back_at: z.string().nullable(),
   })
   .strict()
-  .transform(({ paused, overdue, first_session_back_at }) => ({
+  .transform(({ paused, overdue, starts_at, first_session_back_at }) => ({
     paused,
     overdue,
+    startsAt: starts_at,
     firstSessionBackAt: first_session_back_at,
   }));
 

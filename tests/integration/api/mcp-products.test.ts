@@ -88,7 +88,15 @@ function countsFor(
  */
 function pausesFor(
   given: Partial<
-    Record<string, { paused: boolean; overdue: boolean; firstSessionBackAt: string | null }>
+    Record<
+      string,
+      {
+        paused: boolean;
+        overdue: boolean;
+        startsAt: string | null;
+        firstSessionBackAt: string | null;
+      }
+    >
   > = {},
 ) {
   return (seatIds: readonly string[]) =>
@@ -96,7 +104,12 @@ function pausesFor(
       new Map(
         seatIds.map((seatId) => [
           seatId,
-          given[seatId] ?? { paused: false, overdue: false, firstSessionBackAt: null },
+          given[seatId] ?? {
+            paused: false,
+            overdue: false,
+            startsAt: null,
+            firstSessionBackAt: null,
+          },
         ]),
       ),
     );
@@ -777,7 +790,12 @@ describe("get_product_registrations", () => {
   };
 
   /** The pause fields a seat not paused carries in the answer. */
-  const NOT_PAUSED = { paused: false, pause_overdue: false, first_session_back_at: null };
+  const NOT_PAUSED = {
+    paused: false,
+    pause_starts_at: null,
+    pause_overdue: false,
+    first_session_back_at: null,
+  };
 
   const registrations = (productId: string = EVENT) =>
     callTool(POST, "get_product_registrations", { productId });
@@ -848,7 +866,7 @@ describe("get_product_registrations", () => {
     });
   });
 
-  it("says of every seat whether it is paused, overdue and when the person is back, and nothing of a place in line", async () => {
+  it("says of every seat whether it is paused, when its pause starts, whether it is overdue and when the person is back, and nothing of a place in line", async () => {
     groups.getProductGroups.mockResolvedValue(SNAPSHOT);
     productPhotoConsents.getForProduct.mockResolvedValue([]);
     enrollments.getPauseStatesForSeats.mockImplementation(
@@ -856,9 +874,23 @@ describe("get_product_registrations", () => {
         [seat(GROUPED).seat_id]: {
           paused: true,
           overdue: false,
+          startsAt: "2026-10-16T14:00:00+00:00",
           firstSessionBackAt: "2026-11-16T14:00:00+00:00",
         },
-        [seat(UNPLACED).seat_id]: { paused: true, overdue: true, firstSessionBackAt: null },
+        [seat(UNPLACED).seat_id]: {
+          paused: true,
+          overdue: true,
+          startsAt: "2026-09-16T14:00:00+00:00",
+          firstSessionBackAt: null,
+        },
+        // A pause only scheduled ahead: not paused now, its start and the
+        // session back both named.
+        [seat(ADULT).seat_id]: {
+          paused: false,
+          overdue: false,
+          startsAt: "2026-12-01T14:00:00+00:00",
+          firstSessionBackAt: "2027-01-05T14:00:00+00:00",
+        },
       }),
     );
 
@@ -870,7 +902,7 @@ describe("get_product_registrations", () => {
     expect([...seatIds].sort()).toEqual(
       [seat(GROUPED).seat_id, seat(UNPLACED).seat_id, seat(ADULT).seat_id].sort(),
     );
-    // Paused with a date back, overdue with none to name, not paused; the
+    // Paused with a date back, overdue with none to name, scheduled ahead; the
     // waiting-list entry, which holds no seat, carries none of the fields.
     expect(result.structuredContent).toEqual({
       ...SNAPSHOT,
@@ -881,6 +913,7 @@ describe("get_product_registrations", () => {
             {
               ...SNAPSHOT.groups[0].members[0],
               paused: true,
+              pause_starts_at: "2026-10-16T14:00:00+00:00",
               pause_overdue: false,
               first_session_back_at: "2026-11-16T14:00:00+00:00",
             },
@@ -888,8 +921,20 @@ describe("get_product_registrations", () => {
         },
       ],
       unassigned: [
-        { ...SNAPSHOT.unassigned[0], paused: true, pause_overdue: true, first_session_back_at: null },
-        { ...SNAPSHOT.unassigned[1], ...NOT_PAUSED },
+        {
+          ...SNAPSHOT.unassigned[0],
+          paused: true,
+          pause_starts_at: "2026-09-16T14:00:00+00:00",
+          pause_overdue: true,
+          first_session_back_at: null,
+        },
+        {
+          ...SNAPSHOT.unassigned[1],
+          paused: false,
+          pause_starts_at: "2026-12-01T14:00:00+00:00",
+          pause_overdue: false,
+          first_session_back_at: "2027-01-05T14:00:00+00:00",
+        },
       ],
       waitlist: [entry(QUEUED)],
       sessions: [],

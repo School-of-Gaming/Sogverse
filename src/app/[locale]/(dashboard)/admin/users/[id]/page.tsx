@@ -16,6 +16,7 @@ import { Avatar } from "@/components/ui/avatar";
 import { Identicon } from "@/components/ui/identicon";
 import {
   USER_PLACE_CHIP_STYLES,
+  userPlaceChipHintOf,
   userPlaceChipOf,
   type UserPlaceChip,
 } from "@/components/admin/user-place-chip";
@@ -389,8 +390,7 @@ export default async function AdminUserDetailPage({
         uiLocale,
       ).name.trim();
       const chip = userPlaceChipOf(row);
-      // A paused place's chip says when the child is next at a session.
-      const backAt = chip === "paused" ? row.pause?.firstSessionBackAt : null;
+      const hint = userPlaceChipHintOf(row);
       return (
         <AssignedProductRow
           key={row.id}
@@ -407,15 +407,20 @@ export default async function AdminUserDetailPage({
           }
           badgeLabel={statusLabels[chip]}
           badgeTitle={
-            backAt
-              ? t("participationStatus.pausedBack", {
-                  date: formatDate(backAt, locale, {
-                    weekday: "short",
-                    day: "numeric",
-                    month: "short",
-                    timeZone,
-                  }),
-                })
+            hint
+              ? t(
+                  hint.kind === "back"
+                    ? "participationStatus.pausedBack"
+                    : "participationStatus.pausingFrom",
+                  {
+                    date: formatDate(hint.at, locale, {
+                      weekday: "short",
+                      day: "numeric",
+                      month: "short",
+                      timeZone,
+                    }),
+                  },
+                )
               : undefined
           }
           badgeClassName={USER_PLACE_CHIP_STYLES[chip]}

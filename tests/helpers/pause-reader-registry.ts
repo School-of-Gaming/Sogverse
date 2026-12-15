@@ -54,7 +54,7 @@ export interface PauseRead {
 export const DB_PAUSE_READERS: Record<string, PauseRead> = {
   // --- now -----------------------------------------------------------------
   "function:is_seat_paused": { kind: "now", why: "the one rule for paused now: a pause that has started by now() and not ended" },
-  "function:pause_state": { kind: "now", why: "the seat's computed field for its pause as an admin is shown it: paused now (is_seat_paused), overdue (is_seat_pause_overdue) and, while paused, the first session back, answered to an admin alone, so a TypeScript read takes the database's answer rather than its own clock's" },
+  "function:pause_state": { kind: "now", why: "the seat's computed field for its pause as an admin is shown it: paused now (is_seat_paused), overdue (is_seat_pause_overdue), and the start and first session back of the seat's one pause not ended, under way or scheduled ahead, answered to an admin alone, so a TypeScript read takes the database's answer rather than its own clock's" },
   "function:session_room_placements": { kind: "now", why: "a session's room admits a seat on the window's register only while it is not paused now (is_seat_paused), so a paused child is out at once and in again the instant the pause ends" },
   "function:is_seat_pause_overdue": { kind: "now", why: "paused now (is_seat_paused) with the planned resume passed: the resumption payment outstanding, a payment problem derived when read" },
   "function:get_my_enrollment_subscription_states": { kind: "now", why: "a card is marked paused, and its payment problem raised for an overdue pause, while the seat is paused now (is_seat_paused, is_seat_pause_overdue)" },

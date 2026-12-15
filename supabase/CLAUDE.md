@@ -703,8 +703,9 @@ computed field selected or filtered on — `is_held_placement()` for a placement
 way in `tests/helpers/pause-reader-registry.ts`, its marks `is_seat_paused()` for now and
 `seat_paused_throughout()` or the register for at a session; a TypeScript read cannot
 mark itself now, since it would decide on its own clock, so one that means paused now
-selects the seat's computed field `pause_state` — paused now, overdue, and the first
-session back — which answers an admin and is NULL for anyone else.
+selects the seat's computed field `pause_state` — paused now, overdue, and the start and
+first session back of the seat's pause not ended, under way or scheduled ahead — which
+answers an admin and is NULL for anyone else.
 
 **Who deletes what.** A seat is deleted by erasure, `erase_enrollments()`, which takes
 the enrollment and everything under it, and otherwise only a dated seat whose session has

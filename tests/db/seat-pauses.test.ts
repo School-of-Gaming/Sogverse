@@ -258,6 +258,7 @@ describe("seat pauses", () => {
       expect(await adminState()).toEqual({
         paused: false,
         overdue: false,
+        startsAt: null,
         firstSessionBackAt: null,
       });
 
@@ -272,6 +273,9 @@ describe("seat pauses", () => {
       const ahead = await adminState();
       expect(ahead.paused).toBe(true);
       expect(ahead.overdue).toBe(false);
+      expect(ahead.startsAt === null ? null : Date.parse(ahead.startsAt)).toBe(
+        Date.parse(at(now, -5 * DAY)),
+      );
       expect(
         ahead.firstSessionBackAt === null ? null : Date.parse(ahead.firstSessionBackAt),
       ).toBe(back.data === null ? null : Date.parse(back.data));
@@ -292,11 +296,13 @@ describe("seat pauses", () => {
         .update({ resumes_at: at(now, -DAY) })
         .eq("id", pause!.id);
       expect(lapsed.error).toBeNull();
-      expect(await adminState()).toEqual({
-        paused: true,
-        overdue: true,
-        firstSessionBackAt: null,
-      });
+      const overdue = await adminState();
+      expect(overdue.paused).toBe(true);
+      expect(overdue.overdue).toBe(true);
+      expect(overdue.startsAt === null ? null : Date.parse(overdue.startsAt)).toBe(
+        Date.parse(at(now, -5 * DAY)),
+      );
+      expect(overdue.firstSessionBackAt).toBeNull();
 
       // The rules themselves stay the readers' own, out of a browser's reach.
       const asked = await customer.rpc("is_seat_paused", { p_seat_id: seatId });
@@ -310,6 +316,7 @@ describe("seat pauses", () => {
       expect(await adminState()).toEqual({
         paused: false,
         overdue: false,
+        startsAt: null,
         firstSessionBackAt: null,
       });
     });

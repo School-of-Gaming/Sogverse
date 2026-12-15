@@ -1392,7 +1392,7 @@
           "noTargetPriceInCurrency": "Tälle kerholle ei ole hintaa siinä valuutassa, jolla tilausta laskutetaan. Kerhot hinnoitellaan euroina, joten Stripen toisessa valuutassa luomaa tilausta ei voi vaihtaa täällä — selvitä tämä ensin Stripessä.",
           "seatNotActive": "Tämä paikka ei ole aktiivinen, joten siirrettävää ei ole.",
           "noLiveSubscription": "Tämän paikan takana ei ole voimassa olevaa tilausta, joten tämä ei ole oikea työkalu: poista paikka ja ilmoita pelaaja toiseen kerhoon.",
-          "seatPaused": "Tämän paikan tilaus on tauolla. Vaihda kerho, kun tauko on päättynyt tai poistettu.",
+          "seatPaused": "Tämän paikan tilaus on tauolla tai sille on ajastettu tauko. Vaihda kerho, kun tauko on päättynyt tai poistettu.",
           "targetNotPaidSubscriptionClub": "Kyseinen tuote ei ole kuukausittain laskutettava kerho, joten tilaus ei voi seurata paikkaa sinne.",
           "sameProduct": "Pelaaja on jo tässä kerhossa.",
           "alreadyOnTarget": "Käyttäjällä {name} on jo paikka kyseisessä tuotteessa.",
@@ -1680,6 +1680,7 @@
       "paused": "Tauolla",
       "pausedPaymentFailed": "Tauolla · maksu epäonnistui",
       "pausedBack": "Palaa {date}",
+      "pausingFrom": "Tauko alkaa {date}",
       "ended": "Päättynyt"
     },
     "emailVerified": "Sähköposti vahvistettu",

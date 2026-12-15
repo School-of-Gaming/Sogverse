@@ -41,7 +41,7 @@ const PRODUCT_CHROME = {
 };
 
 /** A seat's computed field pause_state, as an admin is answered for a seat not paused. */
-const NOT_PAUSED = { paused: false, overdue: false, first_session_back_at: null };
+const NOT_PAUSED = { paused: false, overdue: false, starts_at: null, first_session_back_at: null };
 
 describe("EnrollmentsService.getPlacesForGamers", () => {
   let fetchMock: FetchMock;
@@ -98,7 +98,12 @@ describe("EnrollmentsService.getPlacesForGamers", () => {
               started_at: "2026-03-01T00:00:00Z",
               ended_at: null,
               is_held: true,
-              pause_state: { paused: true, overdue: true, first_session_back_at: null },
+              pause_state: {
+                paused: true,
+                overdue: true,
+                starts_at: "2026-03-15T00:00:00+00:00",
+                first_session_back_at: null,
+              },
               seat_placements: [
                 {
                   started_at: "2026-03-01T00:00:00Z",
@@ -146,13 +151,18 @@ describe("EnrollmentsService.getPlacesForGamers", () => {
         id: "enr-1",
         state: "seated",
         group: { name: "Group A", fallbackOrdinal: null },
-        pause: { paused: true, overdue: true, firstSessionBackAt: null },
+        pause: {
+          paused: true,
+          overdue: true,
+          startsAt: "2026-03-15T00:00:00+00:00",
+          firstSessionBackAt: null,
+        },
       },
       {
         id: "enr-2",
         state: "ended",
         group: null,
-        pause: { paused: false, overdue: false, firstSessionBackAt: null },
+        pause: { paused: false, overdue: false, startsAt: null, firstSessionBackAt: null },
       },
     ]);
   });
@@ -264,26 +274,44 @@ describe("EnrollmentsService.getPauseStatesForSeats", () => {
           pause_state: {
             paused: true,
             overdue: false,
+            starts_at: "2026-10-16T14:00:00+00:00",
             first_session_back_at: "2026-11-16T14:00:00+00:00",
           },
         },
         { id: "seat-2", pause_state: NOT_PAUSED },
+        {
+          // A pause only scheduled ahead: not paused now, its start set.
+          id: "seat-3",
+          pause_state: {
+            paused: false,
+            overdue: false,
+            starts_at: "2026-12-01T14:00:00+00:00",
+            first_session_back_at: "2027-01-05T14:00:00+00:00",
+          },
+        },
       ]),
     );
 
-    const states = await service.getPauseStatesForSeats(["seat-1", "seat-2"]);
+    const states = await service.getPauseStatesForSeats(["seat-1", "seat-2", "seat-3"]);
 
     const url = requestedUrl(fetchMock.mock.calls[0][0]);
     expect(url.pathname).toBe("/rest/v1/seats");
     expect(url.searchParams.get("select")).toBe("id,pause_state");
-    expect(url.searchParams.get("id")).toBe("in.(seat-1,seat-2)");
+    expect(url.searchParams.get("id")).toBe("in.(seat-1,seat-2,seat-3)");
     expect(Object.fromEntries(states)).toEqual({
       "seat-1": {
         paused: true,
         overdue: false,
+        startsAt: "2026-10-16T14:00:00+00:00",
         firstSessionBackAt: "2026-11-16T14:00:00+00:00",
       },
-      "seat-2": { paused: false, overdue: false, firstSessionBackAt: null },
+      "seat-2": { paused: false, overdue: false, startsAt: null, firstSessionBackAt: null },
+      "seat-3": {
+        paused: false,
+        overdue: false,
+        startsAt: "2026-12-01T14:00:00+00:00",
+        firstSessionBackAt: "2027-01-05T14:00:00+00:00",
+      },
     });
   });
 

@@ -31,8 +31,9 @@ import { seedAssignment } from "./assignment-helpers";
  * What a pause means to the people who read about it: the family's
  * subscription states and plan, the first session back
  * (`seat_first_session_back_at`), what the staff rosters and the admin groups
- * panel leave out, what the admin user page is told (the seat's computed field
- * `pause_state`), and the club switch refused while a pause has not ended.
+ * panel leave out, what an admin is told of a seat's pause (the seat's
+ * computed field `pause_state`), and the club switch refused while a pause has
+ * not ended.
  *
  * Product d03, a paid UTC club meeting every day 10:00–11:00, with its one
  * group d04; d05 a paid club the switch is aimed at (registered in
@@ -190,7 +191,7 @@ describe("pause reads", () => {
       .map((row) => row.session);
   }
 
-  /** The seat's pause as the admin user page reads it (the computed field pause_state). */
+  /** The seat's pause as an admin reads it (the computed field pause_state). */
   async function adminPauseOf(id: string = seatId) {
     const { data, error } = await adminAuth
       .from("seats")
@@ -246,11 +247,9 @@ describe("pause reads", () => {
         expect(await firstBack(unplaced.seatId)).toBeNull();
 
         // The admin is told it is paused, with no session to come back to.
-        expect(await adminPauseOf(unplaced.seatId)).toEqual({
-          paused: true,
-          overdue: false,
-          firstSessionBackAt: null,
-        });
+        const state = await adminPauseOf(unplaced.seatId);
+        expect(state).toMatchObject({ paused: true, overdue: false, firstSessionBackAt: null });
+        expect(ms(state.startsAt)).toBe(ms(`${day(-2)}T00:00:00.000Z`));
       } finally {
         await eraseEnrollments(admin, (q) => q.eq("id", unplaced.enrollmentId));
       }
@@ -399,7 +398,7 @@ describe("pause reads", () => {
 
   describe("the staff's rosters", () => {
     /** Every key a staff roster row carries that speaks of a pause. */
-    const PAUSE_KEYS = ["paused", "first_session_back_at", "pause_overdue"];
+    const PAUSE_KEYS = ["paused", "pause_starts_at", "first_session_back_at", "pause_overdue"];
     const rows = z.array(z.record(z.string(), z.unknown()));
 
     it("keep a paused member on the gedu's feed and door, with nothing about the pause", async () => {
@@ -462,30 +461,39 @@ describe("pause reads", () => {
     });
   });
 
-  describe("the admin's user page", () => {
-    it("is told a pause under way, with its first session back", async () => {
+  describe("an admin's read of a seat's pause", () => {
+    it("is told a pause under way, with its start and its first session back", async () => {
       await underWay();
       const state = await adminPauseOf();
       expect(state).toMatchObject({ paused: true, overdue: false });
+      expect(ms(state.startsAt)).toBe(ms(`${day(-2)}T00:00:00.000Z`));
       expect(ms(state.firstSessionBackAt)).toBe(ms(sessionStart(93)));
     });
 
-    it("is told a pause is overdue, with no first session back", async () => {
-      await overdue();
-      expect(await adminPauseOf()).toEqual({
-        paused: true,
-        overdue: true,
-        firstSessionBackAt: null,
-      });
+    it("is told a pause only scheduled, not paused now, with its start and its first session back", async () => {
+      await scheduled();
+      const state = await adminPauseOf();
+      expect(state).toMatchObject({ paused: false, overdue: false });
+      expect(ms(state.startsAt)).toBe(ms(`${day(5)}T00:00:00.000Z`));
+      expect(ms(state.firstSessionBackAt)).toBe(ms(sessionStart(21)));
     });
 
-    it("is told nothing of a pause only scheduled", async () => {
-      await scheduled();
-      expect(await adminPauseOf()).toEqual({
-        paused: false,
-        overdue: false,
-        firstSessionBackAt: null,
+    it("is told a pause is overdue, with its start and no first session back", async () => {
+      await overdue();
+      const state = await adminPauseOf();
+      expect(state).toMatchObject({ paused: true, overdue: true, firstSessionBackAt: null });
+      expect(ms(state.startsAt)).toBe(ms(`${day(-30)}T00:00:00.000Z`));
+    });
+
+    it("is told nothing of no pause, or of one that has ended", async () => {
+      const none = { paused: false, overdue: false, startsAt: null, firstSessionBackAt: null };
+      expect(await adminPauseOf()).toEqual(none);
+      await pause({
+        started_at: `${day(-30)}T00:00:00.000Z`,
+        resumes_at: `${day(-10)}T12:00:00.000Z`,
+        ended_at: `${day(-10)}T12:00:00.000Z`,
       });
+      expect(await adminPauseOf()).toEqual(none);
     });
   });
 

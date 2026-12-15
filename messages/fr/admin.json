@@ -1392,7 +1392,7 @@
           "noTargetPriceInCurrency": "Ce club n’a pas de prix dans la devise de facturation de l’abonnement. Les clubs sont tarifés en euros, donc un abonnement créé par Stripe dans une autre devise ne peut pas être basculé ici — réglez cela dans Stripe d’abord.",
           "seatNotActive": "Cette place n’est pas active, il n’y a donc rien à déplacer.",
           "noLiveSubscription": "Aucun abonnement actif ne se trouve derrière cette place : ce n’est pas le bon outil. Retirez la place et inscrivez le gamer sur l’autre club.",
-          "seatPaused": "L’abonnement de cette place est en pause. Changez-la de club une fois la pause terminée ou supprimée.",
+          "seatPaused": "L’abonnement de cette place est en pause, ou une pause est programmée. Changez-la de club une fois la pause terminée ou supprimée.",
           "targetNotPaidSubscriptionClub": "Ce produit n’est pas un club facturé chaque mois, un abonnement ne peut donc pas suivre la place jusque-là.",
           "sameProduct": "C’est le club où le gamer se trouve déjà.",
           "alreadyOnTarget": "{name} a déjà une place dans ce produit.",
@@ -1680,6 +1680,7 @@
       "paused": "En pause",
       "pausedPaymentFailed": "En pause · paiement échoué",
       "pausedBack": "Retour {date}",
+      "pausingFrom": "En pause à partir du {date}",
       "ended": "Terminé"
     },
     "emailVerified": "Adresse e-mail vérifiée",

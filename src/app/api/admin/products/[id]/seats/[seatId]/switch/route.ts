@@ -546,7 +546,7 @@ function messageForFailedMove(code: string | null, message: string): string {
     return `The subscription's price changed underneath this switch, so the seat was not moved. ${moved}, and that has to be sorted out in Stripe.`;
   }
   if (code === "23514" && message.includes("the seat is paused")) {
-    return `This seat's subscription was paused while the switch was running, so the seat was not moved. ${moved}, and that has to be sorted out in Stripe.`;
+    return `This seat's subscription was paused, or a pause was scheduled, while the switch was running, so the seat was not moved. ${moved}, and that has to be sorted out in Stripe.`;
   }
   if (isGroupNotOnTarget(code, message)) {
     return `That group is not a group of the target club, so the seat could not be moved. ${moved}, and that has to be sorted out in Stripe.`;

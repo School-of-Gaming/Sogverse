@@ -20,6 +20,28 @@ export function userPlaceChipOf(
 }
 
 /**
+ * What the chip's hover adds to its word, as an instant the page formats: the
+ * first session back for a paused place, or the start of a pause still ahead —
+ * a place that reads as its own state, since the child comes until it begins.
+ * Nothing for a place with no pause, and nothing for a paused place with no
+ * session back to name.
+ */
+export type UserPlaceChipHint = { kind: "back" | "pausingFrom"; at: string };
+
+export function userPlaceChipHintOf(
+  place: Pick<AdminGamerPlace, "pause">,
+): UserPlaceChipHint | null {
+  const pause = place.pause;
+  if (pause === null) return null;
+  if (pause.paused) {
+    return pause.firstSessionBackAt === null
+      ? null
+      : { kind: "back", at: pause.firstSessionBackAt };
+  }
+  return pause.startsAt === null ? null : { kind: "pausingFrom", at: pause.startsAt };
+}
+
+/**
  * The chip's styles, on the lifecycle chip's one shape: a neutral edge, no
  * fill, and the word in the state's own colour.
  *
