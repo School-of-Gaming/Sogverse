@@ -16,17 +16,17 @@
  * the document's field names come from the contract (`SEAT_OBJECT`), the same
  * constant the sync builds the records from, so the mapping and the records
  * cannot disagree; each property goes under the permanent id the contract gives
- * it, which is how Klaviyo and the mapping know it. A draft schema is set to
- * the contract's properties, each difference printed by name and id. A run
- * against an account that already has the object active checks its
- * properties, matched by id, and its mapping's data source against the
- * contract. When they match it changes nothing. When the contract only adds to
- * the object, it opens a draft, settles it to the contract and activates it.
- * When the object has a property the contract lacks, it fails: Klaviyo refuses
- * to remove a property from this schema, so the object has to be deleted and
- * created again, which this script leaves to the operator. With --dry-run it
- * reads the account and prints every write it would make instead of making it.
- * Writes nothing to disk.
+ * it, which is how Klaviyo and the mapping know it. An object created but never
+ * activated, by a run that stopped part way, is finished from its draft, the
+ * draft's properties set to the contract's. A run against an account that
+ * already has the object active checks its properties, matched by id, its
+ * mapping's data source and whether a draft is open on it. When they match it
+ * changes nothing. Any difference fails the run, each named by name and id:
+ * the object holds Klaviyo's fifteen properties, so every contract change
+ * retires one to add another, and Klaviyo refuses to remove a property from
+ * this schema, so the object has to be deleted and created again, which this
+ * script leaves to the operator. With --dry-run it reads the account and prints
+ * every write it would make instead of making it. Writes nothing to disk.
  *
  * A write to a Klaviyo account: run it with the owner's say.
  */
@@ -56,8 +56,6 @@ const JSON_API = "application/vnd.api+json";
 const DATA_SOURCE_TITLE = "Sogverse SV Seat";
 /** A placeholder for an id a dry run would have been answered with. */
 const NOT_CREATED = "<created by this run>";
-/** The properties Klaviyo allows an object type below its Advanced plan. */
-const PROPERTY_CAP = 15;
 const envSuffix = production ? "_PRODUCTION" : "";
 
 type Json = Record<string, unknown>;
@@ -122,22 +120,10 @@ const properties = Object.entries(SEAT_OBJECT.properties)
 
 /**
  * How a schema's properties differ from the contract's, matched by id, each
- * difference naming the property by name and id, sorted by what settling it
- * takes: a draft adds a missing property and renames one in place, while
- * Klaviyo refuses to remove one the contract lacks.
+ * difference naming the property by name and id: missing, renamed or retyped,
+ * then held under an id the contract does not use.
  */
-interface PropertyDifferences {
-  /** Contract properties the schema does not have. */
-  missing: string[];
-  /** Properties under a contract id whose name or type differs from the contract's. */
-  changed: string[];
-  /** Properties the schema has under an id the contract does not use. */
-  extra: string[];
-  /** How many properties the schema has. */
-  held: number;
-}
-
-function propertyDifferences(schema: unknown): PropertyDifferences {
+function propertyDifferences(schema: unknown): string[] {
   const listed = field(schema, "data", "attributes", "properties");
   const held = new Map<unknown, { name: unknown; type: unknown }>(
     (Array.isArray(listed) ? listed : []).map((h) => [
@@ -145,20 +131,18 @@ function propertyDifferences(schema: unknown): PropertyDifferences {
       { name: field(h, "name"), type: field(h, "type") },
     ]),
   );
-  const differences: PropertyDifferences = { missing: [], changed: [], extra: [], held: held.size };
+  const differences: string[] = [];
   for (const p of properties) {
     const h = held.get(p.id);
     if (h === undefined) {
-      differences.missing.push(`property ${p.name} (id ${p.id}, ${p.type}) is missing`);
+      differences.push(`property ${p.name} (id ${p.id}, ${p.type}) is missing`);
       continue;
     }
     if (h.name !== p.name) {
-      differences.changed.push(
-        `property id ${p.id} is named ${String(h.name)}, the contract says ${p.name}`,
-      );
+      differences.push(`property id ${p.id} is named ${String(h.name)}, the contract says ${p.name}`);
     }
     if (h.type !== p.type) {
-      differences.changed.push(
+      differences.push(
         `property ${p.name} (id ${p.id}) is ${String(h.type)}, the contract says ${p.type}`,
       );
     }
@@ -168,38 +152,29 @@ function propertyDifferences(schema: unknown): PropertyDifferences {
   for (const [id, h] of held) {
     if (contractIds.has(id)) continue;
     const retired = retiredIds.has(id) ? ", its id retired" : "";
-    differences.extra.push(
-      `property ${String(h.name)} (id ${String(id)}) is not in the contract${retired}`,
-    );
+    differences.push(`property ${String(h.name)} (id ${String(id)}) is not in the contract${retired}`);
   }
   return differences;
 }
 
-function listed(differences: PropertyDifferences): string[] {
-  return [...differences.missing, ...differences.changed, ...differences.extra];
-}
-
 /**
- * What bringing the object to the contract costs when that takes a property
- * away: Klaviyo refuses to remove a property from this schema (refused on
- * staging, 2026-12-14), so the object is deleted and created again. Deleting
- * stays the operator's act; this script never deletes.
+ * What bringing an active object to the contract costs: it holds Klaviyo's
+ * fifteen properties, so every contract change retires one to add another, and
+ * Klaviyo refuses to remove a property from this schema (refused on staging,
+ * 2026-12-14), so the object is deleted and created again. Deleting stays the
+ * operator's act; this script never deletes.
  */
 function recreateAdvice(typeId: string): string {
   return [
-    "Klaviyo refuses to remove a property from this object, in a draft or any other way, so it",
-    "cannot be brought to the contract in place: it has to be deleted and created again.",
+    "The object holds Klaviyo's fifteen properties, so every change to it retires one, and Klaviyo",
+    "refuses to remove a property from this object, in a draft or any other way. It cannot be brought",
+    "to the contract in place: it has to be deleted and created again.",
     `Delete it in Klaviyo (Data → Custom objects) or with DELETE /api/object-types/${typeId},`,
     "then run this again, which creates it fresh from the contract. Deleting it costs:",
     `- the new object type has a new id, to set as KLAVIYO_SEAT_OBJECT_TYPE_ID${envSuffix} in .env.local and on Vercel;`,
     "- Klaviyo rebuilds the records from the data already ingested;",
     "- every flow, segment and template built on the object stops working until rebuilt on the new one.",
   ].join("\n");
-}
-
-/** A Klaviyo refusal of a draft that takes a property away. */
-function isBreakingChangeRefusal(error: unknown): error is Error {
-  return error instanceof Error && /breaking schema changes/i.test(error.message);
 }
 
 /** The object type's status as Klaviyo reports it: draft, publishing or active. */
@@ -233,12 +208,12 @@ async function dataSourceId(): Promise<string> {
 }
 
 /**
- * The object type's id, and its schemas: the draft's id to settle and
- * activate, or, when the object is active with no draft, the current schema's
- * id to check.
+ * The object type's id, and its schemas: for an object never activated, the
+ * draft's id to settle and activate; for one that has been, the current
+ * schema's id to check and the id of any draft open on it.
  */
 async function objectSchemas(): Promise<
-  { typeId: string } & ({ draft: string } | { current: string })
+  { typeId: string } & ({ unactivated: string } | { current: string; draft: string | null })
 > {
   const types = await list("/object-types?include=draft-schema,current-schema");
   const found = types.find((t) => field(t, "attributes", "title") === SEAT_OBJECT.title);
@@ -255,45 +230,56 @@ async function objectSchemas(): Promise<
         },
       },
     });
-    if (created === null) return { typeId: NOT_CREATED, draft: NOT_CREATED };
+    if (created === null) return { typeId: NOT_CREATED, unactivated: NOT_CREATED };
     console.log(`Object type "${SEAT_OBJECT.title}" created.`);
     return {
       typeId: text(field(created, "data", "id"), "object type id"),
-      draft: text(field(created, "data", "relationships", "draft-schema", "data", "id"), "draft schema id"),
+      unactivated: text(
+        field(created, "data", "relationships", "draft-schema", "data", "id"),
+        "draft schema id",
+      ),
     };
   }
 
   const typeId = text(found.id, "object type id");
   const status = typeStatus(found);
-  const draft = field(found, "relationships", "draft-schema", "data", "id");
-  if (typeof draft === "string" && draft !== "") {
-    console.log(`Object type "${SEAT_OBJECT.title}" exists, ${status}, with a draft schema.`);
-    return { typeId, draft };
-  }
-  console.log(`Object type "${SEAT_OBJECT.title}" exists, ${status}, with no draft.`);
-  return {
-    typeId,
-    current: text(field(found, "relationships", "current-schema", "data", "id"), "current schema id"),
+  const idOf = (relationship: string) => {
+    const id = field(found, "relationships", relationship, "data", "id");
+    return typeof id === "string" && id !== "" ? id : null;
   };
+  const draft = idOf("draft-schema");
+  const current = idOf("current-schema");
+  if (current === null) {
+    console.log(`Object type "${SEAT_OBJECT.title}" exists, ${status}, never activated.`);
+    return { typeId, unactivated: text(draft, "draft schema id") };
+  }
+  console.log(
+    `Object type "${SEAT_OBJECT.title}" exists, ${status}, ${draft === null ? "with no draft" : "with a draft schema open"}.`,
+  );
+  return { typeId, current, draft };
 }
 
 /**
- * Check an active object against the contract: its properties by id, name and
- * type, and the data source its mapping reads. An object that differs would
- * leave the sync writing records Klaviyo cannot read, refused only in the
- * ingestion log, so it is never passed as set up. Answers whether a draft
- * settles the differences: it does when the contract only adds properties,
- * renames one or moves the mapping. When the object has a property the contract
- * lacks, the run fails, naming the differences and what recreating costs.
+ * Check an activated object against the contract: its properties by id, name
+ * and type, the data source its mapping reads, and whether a draft is open on
+ * it. An object that differs would leave the sync writing records Klaviyo
+ * cannot read, refused only in the ingestion log, so any difference fails the
+ * run, naming each and what recreating costs. A draft open on it counts as a
+ * difference too: this script never settles a draft of an activated object, and
+ * Klaviyo's API offers no way to discard one.
  *
  * The mapping's data source is read off `source.source_id` of each property
  * and relationship mapping. Klaviyo's reference shows it on a relationship
  * mapping's example and does not name it in the schema, so a mapping that
  * answers none is reported as unverified rather than taken as a match.
  */
-async function checkActive(typeId: string, schemaId: string, sourceId: string): Promise<boolean> {
-  const differences = propertyDifferences(await api("GET", `/object-schemas/${schemaId}`));
-  const problems = listed(differences);
+async function checkActivated(
+  typeId: string,
+  schemaId: string,
+  draft: string | null,
+  sourceId: string,
+): Promise<void> {
+  const problems = propertyDifferences(await api("GET", `/object-schemas/${schemaId}`));
 
   // Klaviyo gives a schema's source mapping the schema's own id.
   const mapping = await api("GET", `/source-mappings/${schemaId}`);
@@ -308,23 +294,12 @@ async function checkActive(typeId: string, schemaId: string, sourceId: string): 
     if (other !== sourceId) problems.push(`the mapping reads data source ${String(other)}, not ${sourceId}`);
   }
 
-  if (differences.extra.length > 0) {
-    const kept = differences.held + differences.missing.length;
-    if (kept > PROPERTY_CAP) {
-      problems.push(
-        `adding the missing properties beside the ones held would make ${kept}, past Klaviyo's ${PROPERTY_CAP}`,
-      );
-    }
+  if (draft !== null) problems.push(`a draft schema (id ${draft}) is open on it`);
+  if (problems.length > 0) {
     throw new Error(
-      `Object type "${SEAT_OBJECT.title}" is active but is not the contract's:\n- ${problems.join("\n- ")}\n` +
+      `Object type "${SEAT_OBJECT.title}" is not the contract's:\n- ${problems.join("\n- ")}\n` +
         recreateAdvice(typeId),
     );
-  }
-  if (problems.length > 0) {
-    console.log(
-      `It is not the contract's, in ways a draft settles:\n- ${problems.join("\n- ")}`,
-    );
-    return true;
   }
   if (sources.size === 0) {
     console.warn(
@@ -332,26 +307,11 @@ async function checkActive(typeId: string, schemaId: string, sourceId: string): 
     );
   }
   console.log(`Its properties and its mapping's data source match the contract.`);
-  return false;
-}
-
-/** Open a draft of the active object, set to the contract's properties; answers its id. */
-async function openDraft(typeId: string): Promise<string> {
-  const created = await api("POST", "/object-schemas", {
-    data: {
-      type: "object-schema",
-      attributes: { title: SEAT_OBJECT.title, properties },
-      relationships: { "object-type": { data: { type: "object-type", id: typeId } } },
-    },
-  });
-  if (created === null) return NOT_CREATED;
-  console.log(`Draft schema opened with the contract's properties.`);
-  return text(field(created, "data", "id"), "draft schema id");
 }
 
 /** Bring the draft's properties to the contract's, when they differ, naming what changes. */
 async function settleProperties(schemaId: string, schema: unknown): Promise<void> {
-  const differences = listed(propertyDifferences(schema));
+  const differences = propertyDifferences(schema);
   if (differences.length === 0) return;
   console.log(`Setting the draft's properties to the contract's:\n- ${differences.join("\n- ")}`);
   await api("PATCH", `/object-schemas/${schemaId}`, {
@@ -401,9 +361,9 @@ async function profileRelationshipId(schemaId: string): Promise<string> {
 }
 
 /**
- * Settle a draft to the contract — its properties, its relationship to Profile
- * and its mapping — and activate it, reporting the status the object type
- * then has.
+ * Settle the draft of an object never activated to the contract — its
+ * properties, its relationship to Profile and its mapping — and activate it,
+ * reporting the status the object type then has.
  */
 async function settleAndActivate(typeId: string, schemaId: string, sourceId: string): Promise<void> {
   const schema =
@@ -464,18 +424,10 @@ async function main() {
   const schemas = await objectSchemas();
   const { typeId } = schemas;
 
-  try {
-    if ("draft" in schemas) {
-      await settleAndActivate(typeId, schemas.draft, sourceId);
-    } else if (await checkActive(typeId, schemas.current, sourceId)) {
-      await settleAndActivate(typeId, await openDraft(typeId), sourceId);
-    }
-  } catch (error) {
-    // A draft that takes away a property the active schema has is refused.
-    if (isBreakingChangeRefusal(error)) {
-      throw new Error(`${error.message}\n${recreateAdvice(typeId)}`, { cause: error });
-    }
-    throw error;
+  if ("unactivated" in schemas) {
+    await settleAndActivate(typeId, schemas.unactivated, sourceId);
+  } else {
+    await checkActivated(typeId, schemas.current, schemas.draft, sourceId);
   }
 
   console.log(`\nKLAVIYO_SEAT_DATA_SOURCE_ID${envSuffix}=${sourceId}`);

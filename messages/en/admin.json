@@ -1622,6 +1622,7 @@
       "genderLabel": "Gender",
       "genderUnset": "Not specified",
       "saveError": "Couldn’t save these details. Please try again.",
+      "firstNameRequired": "Enter a first name.",
       "gender": {
         "boy": "Boy",
         "girl": "Girl",
@@ -1633,10 +1634,10 @@
       "usernameInvalid": "Use 3 to 20 letters or numbers, with no spaces.",
       "usernameTaken": "That username is already taken. Try another one.",
       "usernameSaveError": "Couldn’t change the username, so nothing was saved. Please try again.",
-      "usernameSavedDetailsFailed": "The username was changed, but the birth date and gender weren’t saved. Please try again.",
+      "usernameSavedDetailsFailed": "The username was changed, but the other details weren’t saved. Please try again.",
       "emailHint": "From now on they sign in with the new address. It shows as not verified until they confirm it.",
       "emailSaveError": "Couldn’t change the email address, so nothing was saved. Please try again.",
-      "emailSavedDetailsFailed": "The email address was changed, but the birth date and gender weren’t saved. Please try again."
+      "emailSavedDetailsFailed": "The email address was changed, but the other details weren’t saved. Please try again."
     },
     "emailEdit": {
       "edit": "Change email address",

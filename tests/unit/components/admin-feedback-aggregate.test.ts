@@ -186,7 +186,7 @@ describe("buildFeedbackTimeline", () => {
     const data = dataset([
       ...many(3, { answers: { fun: 5 }, sessionDate: "2026-09-08" }),
       response({ ...CLUB_B, answers: { fun: 1 }, sessionDate: "2026-09-08" }),
-      response({ respondent: { id: "gamer-x", name: "X" }, answers: { fun: 1 }, sessionDate: "2026-09-08" }),
+      response({ respondent: { id: "gamer-x", firstName: "X" }, answers: { fun: 1 }, sessionDate: "2026-09-08" }),
     ]);
     const group = buildFeedbackTimeline(data, "gamer_online", SEPTEMBER, { kind: "group", id: CLUB_B.groupId });
     expect(group.points[1].positiveShare).toBe(0);
@@ -384,10 +384,10 @@ describe("buildFeedbackDetail", () => {
   it("lists a group's gamers alphabetically with a response count and no score", () => {
     const detail = buildFeedbackDetail(
       dataset([
-        response({ answers: { fun: 1 }, respondent: { id: "g-o", name: "Onni" } }),
-        response({ answers: { fun: 5 }, respondent: { id: "g-a", name: "Aada" } }),
-        response({ answers: { fun: 5 }, respondent: { id: "g-o", name: "Onni" }, sessionDate: "2026-09-15" }),
-        response({ ...CLUB_A2, answers: { fun: 5 }, respondent: { id: "g-x", name: "Ilmari" } }),
+        response({ answers: { fun: 1 }, respondent: { id: "g-o", firstName: "Onni" } }),
+        response({ answers: { fun: 5 }, respondent: { id: "g-a", firstName: "Aada" } }),
+        response({ answers: { fun: 5 }, respondent: { id: "g-o", firstName: "Onni" }, sessionDate: "2026-09-15" }),
+        response({ ...CLUB_A2, answers: { fun: 5 }, respondent: { id: "g-x", firstName: "Ilmari" } }),
       ]),
       "gamer_online",
       { kind: "group", id: "group-a1" },
@@ -443,7 +443,7 @@ describe("buildFeedbackDetail", () => {
   });
 
   it("gives a gamer no response rate and no platform figure, and their responses newest first", () => {
-    const gamer = { id: "g-1", name: "Eetu" };
+    const gamer = { id: "g-1", firstName: "Eetu" };
     const detail = buildFeedbackDetail(
       dataset(
         [

@@ -42,6 +42,8 @@ import {
   gamerUsernameFromEmail,
 } from "@/lib/gamer-sign-in";
 import { computeAge } from "@/lib/gamer-age-eligibility";
+import { NAME_MAX_LENGTH, NAME_MIN_LENGTH } from "@/lib/constants/account-limits";
+import { trimPersonName } from "@/lib/person-name-trim";
 import {
   Constants,
   type GamerProfile,
@@ -62,7 +64,12 @@ function toGender(value: string): GenderType | "" {
 /**
  * The "11 years old · Boy" line under a gamer's name on their admin detail
  * page, with a pencil beside it that opens the editor — the one editor a
- * gamer's page has.
+ * gamer's page has, which also corrects the name above the line.
+ *
+ * **Only a child's parent and an admin may change the child's name.** The child
+ * cannot, from their own session: the database refuses it, and their settings
+ * show the name read-only. So a name a family cannot fix — a typo nobody
+ * noticed, a parent who cannot be reached — is fixed here.
  *
  * **Why an admin can write these at all:** the pair is chosen once, by a parent
  * filling in the Add Gamer form, and never asked about again — so a mistyped
@@ -207,14 +214,14 @@ function currentIdentifier(kind: IdentifierKind, account: Profile): string {
  * the admin something different about what was and was not saved, so they are
  * distinct keys rather than one error with its detail filled in.
  *
+ * - `firstNameRequired` — the first name is empty once trimmed; nothing was sent.
  * - `invalid` / `taken` — the identifier was refused; nothing was saved.
  * - `identifierFailed` — its write failed for any other reason; nothing was saved.
- * - `detailsFailedAfterIdentifier` — the identifier landed, the birth month and
- *   gender did not.
- * - `detailsFailed` — only the birth month and gender were being saved, and did
- *   not take.
+ * - `detailsFailedAfterIdentifier` — the identifier landed, the rest did not.
+ * - `detailsFailed` — only the rest was being saved, and did not take.
  */
 type Problem =
+  | "firstNameRequired"
   | "invalid"
   | "taken"
   | "identifierFailed"
@@ -237,10 +244,11 @@ const IDENTIFIER_PROBLEM_KEYS = {
   },
 } as const satisfies Record<
   IdentifierKind,
-  Record<Exclude<Problem, "detailsFailed">, string>
+  Record<Exclude<Problem, "firstNameRequired" | "detailsFailed">, string>
 >;
 
 function problemKey(problem: Problem, kind: IdentifierKind | null) {
+  if (problem === "firstNameRequired") return "gamerDetails.firstNameRequired";
   // Only `detailsFailed` can arise without an identifier on the form.
   if (problem === "detailsFailed" || kind === null) {
     return "gamerDetails.saveError";
@@ -276,8 +284,14 @@ function identifierEdit(
 }
 
 /**
- * The dialog's body: the sign-in identifier where the child's mode has one,
- * birth month, birth year, gender, and one save.
+ * The dialog's body: the first name, the sign-in identifier where the child's
+ * mode has one, birth month, birth year, gender, and one save.
+ *
+ * **The first name is measured as the database will hold it**: trimmed, and
+ * refused here when nothing is left, since the profiles CHECK would otherwise
+ * refuse it as a generic failed save. There is no last-name field: a gamer is
+ * shown by first name alone everywhere, so their surname is not edited here
+ * either.
  *
  * **Month granularity, not a date input.** The row holds a birth year and month
  * and nothing finer, and a parent picks the same two when creating the child.
@@ -286,7 +300,7 @@ function identifierEdit(
  *
  * **Two writes behind one Save, each sent only when its values changed, the
  * identifier first.** The identifier goes through the admin sign-in-address
- * route and the rest straight to `gamer_profiles`, so they cannot be one
+ * route and the rest straight to the database, so they cannot be one
  * transaction. The identifier leads because it is the one write that can be
  * refused for a reason the admin has to act on — a taken username — and a
  * refusal there leaves nothing saved, which is the easy thing to say. When it
@@ -329,6 +343,7 @@ function GamerPersonalDetailsForm({
 
   // Seeded once, because this component exists only while the dialog is open:
   // reopening it mounts a fresh form over whatever the rows now hold.
+  const [firstName, setFirstName] = useState(account.first_name);
   const [identifier, setIdentifier] = useState(storedIdentifier);
   const [month, setMonth] = useState(String(stored.month));
   const [year, setYear] = useState(String(stored.year));
@@ -391,6 +406,7 @@ function GamerPersonalDetailsForm({
   async function save(
     addressEdit: AdminUserSignInAddressBody | null,
     detailsChanged: boolean,
+    firstName: string,
   ) {
     if (addressEdit) {
       try {
@@ -416,6 +432,7 @@ function GamerPersonalDetailsForm({
         await updateProfile.mutateAsync({
           gamerId,
           edit: {
+            firstName,
             birth: { year: Number(year), month: Number(month) },
             gender: gender === "" ? null : gender,
           },
@@ -438,6 +455,12 @@ function GamerPersonalDetailsForm({
     e.preventDefault();
     if (committing) return;
 
+    const trimmedFirstName = trimPersonName(firstName);
+    if (trimmedFirstName.length < NAME_MIN_LENGTH) {
+      setProblem("firstNameRequired");
+      return;
+    }
+
     const addressEdit = kind
       ? identifierEdit(kind, identifier, storedIdentifier)
       : null;
@@ -446,6 +469,7 @@ function GamerPersonalDetailsForm({
       return;
     }
     const detailsChanged =
+      trimmedFirstName !== account.first_name ||
       Number(month) !== stored.month ||
       Number(year) !== stored.year ||
       gender !== (profile.gender ?? "");
@@ -460,7 +484,7 @@ function GamerPersonalDetailsForm({
     // Beside the state, not after it: the parent reads this from an Escape or a
     // backdrop click that can arrive before React has rendered anything.
     busyRef.current = true;
-    void save(addressEdit, detailsChanged);
+    void save(addressEdit, detailsChanged, trimmedFirstName);
   }
 
   const identifierProblem = problem === "invalid" || problem === "taken";
@@ -473,6 +497,18 @@ function GamerPersonalDetailsForm({
 
       <form onSubmit={handleSubmit} noValidate>
         <div className="space-y-4 py-4">
+          <Field label={c("firstName")} htmlFor="gamer-first-name">
+            <Input
+              id="gamer-first-name"
+              autoComplete="off"
+              maxLength={NAME_MAX_LENGTH}
+              value={firstName}
+              onChange={(e) => setFirstName(e.target.value)}
+              disabled={committing}
+              aria-invalid={problem === "firstNameRequired" || undefined}
+            />
+          </Field>
+
           {kind === "email" && (
             <Field
               label={u("emailEdit.label")}

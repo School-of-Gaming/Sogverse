@@ -1622,6 +1622,7 @@
       "genderLabel": "Sukupuoli",
       "genderUnset": "Ei määritelty",
       "saveError": "Tietojen tallentaminen epäonnistui. Yritä uudelleen.",
+      "firstNameRequired": "Anna etunimi.",
       "gender": {
         "boy": "Poika",
         "girl": "Tyttö",
@@ -1633,10 +1634,10 @@
       "usernameInvalid": "Käytä 3–20 kirjainta tai numeroa ilman välilyöntejä.",
       "usernameTaken": "Käyttäjätunnus on jo varattu. Kokeile toista.",
       "usernameSaveError": "Käyttäjätunnuksen vaihtaminen epäonnistui, joten mitään ei tallennettu. Yritä uudelleen.",
-      "usernameSavedDetailsFailed": "Käyttäjätunnus vaihdettiin, mutta syntymäaikaa ja sukupuolta ei tallennettu. Yritä uudelleen.",
+      "usernameSavedDetailsFailed": "Käyttäjätunnus vaihdettiin, mutta muita tietoja ei tallennettu. Yritä uudelleen.",
       "emailHint": "Tästä lähtien lapsi kirjautuu uudella osoitteella. Osoite näkyy vahvistamattomana, kunnes hän vahvistaa sen.",
       "emailSaveError": "Sähköpostiosoitteen vaihtaminen epäonnistui, joten mitään ei tallennettu. Yritä uudelleen.",
-      "emailSavedDetailsFailed": "Sähköpostiosoite vaihdettiin, mutta syntymäaikaa ja sukupuolta ei tallennettu. Yritä uudelleen."
+      "emailSavedDetailsFailed": "Sähköpostiosoite vaihdettiin, mutta muita tietoja ei tallennettu. Yritä uudelleen."
     },
     "emailEdit": {
       "edit": "Vaihda sähköpostiosoite",

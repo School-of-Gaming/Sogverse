@@ -357,6 +357,13 @@ leaving no output folder. It exits non-zero on any failed check. The signed-in
 path is the one part it cannot reach. With `--out` it clears only the `run/`,
 `before-after/` and `refused/` folders it writes there.
 
+## Shared with the recorder
+
+`scripts/preview-record/` records the same pages as video. What both tools do against a
+server — the sign-in, the backend detection, the consent refusal, the catalogue and
+resolving a target on the page — lives in `browser.mjs`; the pure checks both run live in
+`lib.mjs`. A change to either reaches both tools.
+
 ## The sibling
 
 `scripts/page-capture/` (on `feat/brand-palette-design-pass`, not on `dev` as of

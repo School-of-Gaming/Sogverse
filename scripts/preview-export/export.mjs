@@ -12,7 +12,7 @@
  * README.md beside this file is the reference: flags, the pages file, what a
  * run writes, the guard and the self-test.
  */
-import { execFileSync, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import {
   existsSync,
   readFileSync,
@@ -23,57 +23,48 @@ import {
   statSync,
 } from "node:fs";
 import http from "node:http";
-import https from "node:https";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { chromium } from "playwright";
 import sharp from "sharp";
 import { outputDir } from "../lib/output.mjs";
 import {
-  assertPinVerified,
-  assertProbeLanding,
+  detectStack,
+  freshRunDir,
+  gitMeta,
+  KNOWN_LOCALES,
+  readNamespace,
+  resolveNone,
+  resolveOne,
+  REPO_ROOT,
+  SESSION_COOKIE,
+  signIn,
+  storeConsentRefusal,
+  whenHydrated,
+} from "./browser.mjs";
+import {
   captionOf,
   captureOf,
   checkListed,
   checkPagesShape,
   credentialsFor,
-  describeTarget,
   focusOf,
-  isLoopbackHost,
   localesOf,
-  pickGamer,
   resolveBase,
-  resolveStack,
   resolveTarget,
   runModeOf,
   runOrderPrefix,
   shotLandingError,
-  stackFromSupabaseOrigin,
   stepsOf,
-  supabaseOriginFromCsp,
   viewerOf,
   viewportsOf,
-  VIEWER_PROBE,
 } from "./lib.mjs";
 
 const TOOL_DIR = import.meta.dirname;
-const REPO_ROOT = path.resolve(TOOL_DIR, "..", "..");
 
 // ---------------------------------------------------------------------------
 // Environment and flags
 // ---------------------------------------------------------------------------
-
-/** Load .env.local without clobbering the shell — the shell always wins. */
-function loadEnvLocal() {
-  const p = path.join(REPO_ROOT, ".env.local");
-  if (!existsSync(p)) return;
-  for (const line of readFileSync(p, "utf8").split(/\r?\n/)) {
-    const m = /^([A-Z0-9_]+)=(.*)$/.exec(line.trim());
-    if (m && process.env[m[1]] === undefined) {
-      process.env[m[1]] = m[2].replace(/^["']|["']$/g, "");
-    }
-  }
-}
 
 function arg(name, fallback = undefined) {
   const i = process.argv.indexOf(`--${name}`);
@@ -108,13 +99,6 @@ function guarded(fn) {
     return fail(error.message);
   }
 }
-
-/** Every locale the app has a catalogue for — what `--locales` and `locales` may name. */
-const KNOWN_LOCALES = readdirSync(path.join(REPO_ROOT, "messages"), {
-  withFileTypes: true,
-})
-  .filter((d) => d.isDirectory())
-  .map((d) => d.name);
 
 /**
  * English unless the run asks for more: the owner reads English, and another
@@ -159,27 +143,6 @@ const viewportNamed = (name) => ALL_VIEWPORTS.find((v) => v.name === name);
 // ---------------------------------------------------------------------------
 // The message catalogue
 // ---------------------------------------------------------------------------
-
-/**
- * One namespace of a locale's catalogue, parsed once and kept: a run resolves
- * every target's text up front, in every locale it shoots, and reads the same
- * few files over and over.
- */
-const catalogue = new Map();
-
-function readNamespace(locale, namespace) {
-  const file = path.join(REPO_ROOT, "messages", locale, `${namespace}.json`);
-  if (!catalogue.has(file)) {
-    let parsed;
-    try {
-      parsed = JSON.parse(readFileSync(file, "utf8"));
-    } catch {
-      parsed = undefined;
-    }
-    catalogue.set(file, parsed);
-  }
-  return catalogue.get(file);
-}
 
 /**
  * The banner's own words in a locale, read from the message catalogue the app
@@ -412,324 +375,8 @@ function planShots(preset, { signedOut, locales, viewports, only, pair }) {
 }
 
 // ---------------------------------------------------------------------------
-// Sign-in
-// ---------------------------------------------------------------------------
-
-/**
- * Which database the server at `base` runs against — asked of the server
- * itself, because the checkout this tool runs from need not be the one serving.
- * `lib.mjs` reads the answer off the CSP header every page is sent with.
- */
-async function detectStack(base) {
-  // Through `node:http` on a connection of its own rather than `fetch`: fetch
-  // pools the socket, and a refusal's `process.exit` while a pooled socket is
-  // still open aborts Node on Windows with a libuv assertion instead of the
-  // refusal's own exit code.
-  const url = new URL(`${base}/en/login`);
-  const get = url.protocol === "https:" ? https.get : http.get;
-  let csp;
-  try {
-    csp = await new Promise((resolve, reject) => {
-      get(url, { agent: false }, (response) => {
-        response.destroy();
-        resolve(response.headers["content-security-policy"] ?? null);
-      }).on("error", reject);
-    });
-  } catch (error) {
-    fail(`Nothing answered at ${base} (${error.code ?? error.message}).\n` +
-      "  Is the dev server up?");
-  }
-  const origin = supabaseOriginFromCsp(csp);
-  // A hosted origin is staging only if it is `SUPABASE_PROJECT_REF`'s project,
-  // which `.env.local` holds; a local stack needs nothing from the file.
-  if (origin && !isLoopbackHost(new URL(origin).hostname)) loadEnvLocal();
-  return guarded(() =>
-    resolveStack(
-      stackFromSupabaseOrigin(origin, process.env.SUPABASE_PROJECT_REF),
-      arg("stack"),
-    ),
-  );
-}
-
-/**
- * Sign one viewer in through the real login form, then make it the viewer the
- * entry asked for: a parent is PIN-unlocked, and a gamer is that parent
- * switched into a child's session — the two calls the app's own PIN gate and
- * profile switcher make.
- */
-async function signIn(context, base, viewer, { email, password, pin, source }) {
-
-  const page = await context.newPage();
-  await page.goto(`${base}/en/login`, { waitUntil: "domcontentloaded" });
-  /**
-   * **Wait for React to own the form before touching it.**
-   *
-   * This is the one race that actually bites: the dev server compiles a route
-   * on first request (and again whenever something it depends on is edited
-   * mid-run — a translator saving a file under `messages/fi/` is enough), and the
-   * document is served and interactive-looking well before hydration attaches
-   * the submit handler. A click that lands in that window does a plain native
-   * form submit back to `/login`: no request to the auth endpoint, no alert, no
-   * navigation, and — because the reload empties the fields — nothing a retry
-   * can pick up either. The run then waits out its whole timeout and blames the
-   * password, which is the one explanation that is certainly wrong.
-   *
-   * React marks every DOM node it owns with a `__react*` expando, so that is
-   * the honest signal that hydration has reached this form. Sixty seconds
-   * because a cold Next dev compile of this route genuinely takes half of one.
-   */
-  await page
-    .waitForFunction(
-      () => {
-        const field = document.querySelector("#identifier");
-        return !!field && Object.keys(field).some((k) => k.startsWith("__react"));
-      },
-      { timeout: 60_000 },
-    )
-    .catch(() => {
-      fail(
-        `The login form at ${base} never hydrated within 60s.\n` +
-          "  Is the dev server up, and did it finish compiling?",
-      );
-    });
-
-  await page.fill("#identifier", email);
-  await page.fill("#password", password);
-
-  // Filtered to alerts that actually say something: the page carries an empty
-  // live region at all times, and an unfiltered `.first()` matches that one —
-  // already visible, so the wait below would resolve instantly and report a
-  // failure as a blank line.
-  const alert = page.locator('[role="alert"]').filter({ hasText: /\S/ }).first();
-
-  await page.click('button[type="submit"]');
-
-  // Success is a full-page navigation off /login; failure paints the form's own
-  // alert. Race them rather than waiting on one and timing out on the other, so
-  // a wrong password is reported in seconds and in words.
-  await Promise.race([
-    page.waitForURL((u) => !u.pathname.endsWith("/login"), { timeout: 30_000 }),
-    alert.waitFor({ state: "visible", timeout: 30_000 }),
-  ]).catch(() => {});
-
-  // Read the form's own words now, while the login document is still loaded —
-  // the probe below navigates away and takes them with it.
-  const message = (await alert.count())
-    ? await alert.innerText().catch(() => "")
-    : "";
-
-  // **Wait for the session cookie, not for the navigation.** The proxy gates on
-  // the Supabase session cookie, and the sign-in writes that cookie and then
-  // navigates — two asynchronous things, in that order but not atomically. A
-  // probe fired between them is bounced to /login and looks exactly like a
-  // wrong password, which is a confusing thing to be told when the password was
-  // right. Waiting on the cookie itself is the condition that actually matters;
-  // a fixed sleep would be a guess, and a retry loop around the probe would be
-  // hiding the race rather than naming it.
-  const deadline = Date.now() + 15_000;
-  let session = false;
-  while (Date.now() < deadline) {
-    const jar = await context.cookies();
-    if (jar.some((c) => /^sb-.*auth-token/.test(c.name))) {
-      session = true;
-      break;
-    }
-    await page.waitForTimeout(250);
-  }
-
-  // The login page is done with. Closed rather than reused, because the
-  // sign-in's own navigation off /login may still be in flight, and anything
-  // the page did next would race it.
-  await page.close();
-
-  if (!session) {
-    fail(
-      `Sign-in as ${viewer.key} at ${base} failed — no Supabase session cookie was written.\n` +
-        (message ? `  The login form said: ${message.trim()}\n` : "") +
-        `  Check ${source}.`,
-    );
-  }
-
-  // Calls the app itself makes, through the context's own request client: it
-  // sends the context's cookies and stores the ones each answer sets, and needs
-  // no page. What each call was for is then checked in the jar itself.
-  const call = async (route, body) => {
-    const url = `${base}${route}`;
-    const response =
-      body === null
-        ? await context.request.get(url)
-        : await context.request.post(url, { data: body });
-    return {
-      status: response.status(),
-      json: await response.json().catch(() => null),
-    };
-  };
-
-  // A parent is PIN-locked after every sign-in: the proxy bounces every page
-  // to the unlock gate until the PIN is verified.
-  if (pin) {
-    const unlocked = await call("/api/auth/pin/verify", { pin });
-    guarded(() =>
-      assertPinVerified(viewer.key, unlocked.status, unlocked.json, source),
-    );
-    const jar = await context.cookies(base);
-    if (!jar.some((c) => c.name === PIN_COOKIE)) {
-      fail(
-        `The PIN unlock for ${viewer.key} was accepted, but its ${PIN_COOKIE} ` +
-          `cookie never reached the browser.`,
-      );
-    }
-  }
-
-  if (viewer.role === "gamer") {
-    const family = await call("/api/family/list", null);
-    const gamer = guarded(() =>
-      pickGamer(family.json?.family ?? [], viewer.gamer),
-    );
-    const before = await sessionToken(context, base);
-    const switched = await call("/api/auth/switch-account", {
-      userId: gamer.id,
-    });
-    if (switched.status !== 200) {
-      fail(
-        `Switching into ${gamer.first_name}'s session failed ` +
-          `(HTTP ${switched.status}).`,
-      );
-    }
-    const after = await sessionToken(context, base);
-    if (!after || after === before) {
-      fail(
-        `Switching into ${gamer.first_name}'s session was accepted, but the ` +
-          `browser still holds the parent's session cookie.`,
-      );
-    }
-  }
-
-  // The proof is not the cookie — it is whether a page only this viewer is let
-  // into answers. A session as the wrong role is bounced by the proxy, and so
-  // is a parent still behind the PIN gate.
-  const probe = `/en${VIEWER_PROBE[viewer.role]}`;
-  const probePage = await context.newPage();
-  await probePage.goto(`${base}${probe}`, { waitUntil: "domcontentloaded" });
-  const landed = new URL(probePage.url()).pathname;
-  await probePage.close();
-  try {
-    assertProbeLanding(viewer.key, probe, landed);
-  } catch (error) {
-    fail(
-      `${error.message}\n` +
-        (message ? `  The login form said: ${message.trim()}\n` : "") +
-        `  Check ${source}, and that the account has the ${viewer.role} role.`,
-    );
-  }
-}
-
-/** The app's PIN-unlock cookie, as `src/lib/pin-session.ts` names it. */
-const PIN_COOKIE = "sog_pin_verified";
-
-/**
- * The Supabase session cookie's value in this context, its chunks joined, or
- * `null` — compared before and after a switch to prove the session changed.
- */
-async function sessionToken(context, base) {
-  const chunks = (await context.cookies(base))
-    .filter((c) => /^sb-.*auth-token/.test(c.name))
-    .sort((a, b) => a.name.localeCompare(b.name));
-  return chunks.length > 0 ? chunks.map((c) => c.value).join("") : null;
-}
-
-// ---------------------------------------------------------------------------
 // Targets on the page
 // ---------------------------------------------------------------------------
-
-/** How long a target is given to appear: a step that navigated may be waiting on a cold dev compile. */
-const TARGET_TIMEOUT = 30_000;
-
-function locatorOf(page, target) {
-  if (target.selector !== undefined) return page.locator(target.selector);
-  if (target.text !== undefined) return page.getByText(target.text, { exact: true });
-  return page.getByRole(
-    target.role,
-    target.name === undefined ? {} : { name: target.name, exact: true },
-  );
-}
-
-/**
- * What a target matches that a person could see and use: visible, and outside
- * any `inert` subtree.
- *
- * Playwright's own visibility is a non-empty box that is not hidden by style,
- * and it ignores `inert` — so an overlay that stays mounted while closed, made
- * inert and slid off-screen (the app's sheets), counts as visible the whole
- * time, and a wait for its title passes before anything has opened. Inert is
- * the page's own statement that nobody can perceive or reach that content, so
- * it is what the tool honours.
- */
-function perceivable(page, target) {
-  return locatorOf(page, target)
-    .filter({ visible: true })
-    .and(page.locator(":not([inert], [inert] *)"));
-}
-
-/**
- * The one visible element a target names, waiting for it to appear.
- *
- * **Exactly one, never the first of several.** A target that matches two
- * elements is a preset that cannot say which it means, and the first in
- * document order is a guess that silently photographs or clicks the wrong
- * thing the day the page gains a second match. So several is a failure that
- * names the count, the same as none.
- */
-async function resolveOne(page, target, what, timeout = TARGET_TIMEOUT) {
-  const visible = perceivable(page, target);
-  const deadline = Date.now() + timeout;
-  let count = await visible.count();
-  while (count === 0 && Date.now() < deadline) {
-    await page.waitForTimeout(100);
-    count = await visible.count();
-  }
-  if (count !== 1) {
-    throw new Error(
-      `${what}: ${describeTarget(target)} matched ` +
-        (count === 0 ? "no visible element" : `${count} visible elements, not one`),
-    );
-  }
-  return visible.first();
-}
-
-/** Wait until a target matches no visible element. */
-async function resolveNone(page, target, what, timeout = TARGET_TIMEOUT) {
-  const visible = perceivable(page, target);
-  const deadline = Date.now() + timeout;
-  while ((await visible.count()) > 0) {
-    if (Date.now() > deadline) {
-      throw new Error(`${what}: ${describeTarget(target)} was still visible after ${timeout / 1000}s`);
-    }
-    await page.waitForTimeout(100);
-  }
-}
-
-/**
- * Wait for React to own an element before acting on it — on a Next page only.
- * A click before hydration lands on an element with no handler and does
- * nothing, and the next step's wait then blames the page; the sign-in and the
- * banner wait the same way, for the same reason.
- */
-async function whenHydrated(locator, what) {
-  const handle = await locator.elementHandle();
-  await locator
-    .page()
-    .waitForFunction(
-      (el) =>
-        !("__next_f" in self) ||
-        Object.keys(el).some((k) => k.startsWith("__react")),
-      handle,
-      { timeout: 30_000 },
-    )
-    .catch(() => {
-      throw new Error(`${what}: the element never hydrated within 30s`);
-    });
-}
 
 /** An entry's steps, in order, each doing what it says. */
 async function runSteps(page, shot) {
@@ -1574,23 +1221,6 @@ function writeIndex(dir, captures, composites, meta) {
   writeFileSync(path.join(dir, "index.html"), html, "utf8");
 }
 
-function gitMeta() {
-  const git = (...args) => {
-    try {
-      return execFileSync("git", args, {
-        cwd: REPO_ROOT,
-        encoding: "utf8",
-      }).trim();
-    } catch {
-      return "unknown";
-    }
-  };
-  return {
-    branch: git("rev-parse", "--abbrev-ref", "HEAD"),
-    sha: git("rev-parse", "--short", "HEAD"),
-  };
-}
-
 // ---------------------------------------------------------------------------
 // The run
 // ---------------------------------------------------------------------------
@@ -1632,22 +1262,7 @@ const CHROME_SUPPRESSION = `
 `;
 
 async function prepareContext(context, base, { storeRefusal }) {
-  if (storeRefusal) {
-    await context.addCookies([
-      {
-        name: "sog_consent",
-        value: encodeURIComponent(
-          JSON.stringify({
-            v: 2,
-            at: new Date().toISOString(),
-            analytics: false,
-            marketing: false,
-          }),
-        ),
-        url: base,
-      },
-    ]);
-  }
+  if (storeRefusal) await storeConsentRefusal(context, base);
   await context.addInitScript(
     ([css]) => {
       const apply = () => {
@@ -1677,7 +1292,7 @@ async function shootSignedOut(browser, shot, base) {
     await prepareContext(context, base, { storeRefusal: false });
     const result = await shoot(await context.newPage(), shot, base);
     const session = (await context.cookies()).find((c) =>
-      /^sb-.*auth-token/.test(c.name),
+      SESSION_COOKIE.test(c.name),
     );
     if (session) {
       // Thrown before the picture is written, so the one this check exists to
@@ -1745,7 +1360,7 @@ async function run({ preset, presetName, origins, locales, viewports, only, comp
   // signed-out run asks nothing and never loads the file.
   for (const side of sides) {
     if (signedOut) continue;
-    side.stack = await detectStack(side.origin);
+    side.stack = await detectStack(side.origin, arg("stack")).catch((e) => fail(e.message));
     for (const { viewer } of planned) {
       if (side.viewers.has(viewer.key)) continue;
       side.viewers.set(viewer.key, {
@@ -1782,7 +1397,7 @@ async function run({ preset, presetName, origins, locales, viewports, only, comp
     for (const { viewer, credentials } of side.viewers.values()) {
       const first = await browser.newContext(contextOptions(viewports[0]));
       await prepareContext(first, side.origin, { storeRefusal: true });
-      await signIn(first, side.origin, viewer, credentials);
+      await signIn(first, side.origin, viewer, credentials).catch((e) => fail(e.message));
       const storageState = await first.storageState();
 
       side.contexts.push(first);
@@ -2371,20 +1986,11 @@ async function selftest(dir) {
 
 const DATE = new Date().toISOString().slice(0, 10);
 
-/**
- * A run never writes into another run's folder. The dated name is the one a
- * reader wants; a second run on the same day takes `-2`, `-3` and so on rather
- * than overwriting pictures somebody may already be reviewing.
- */
+/** A run never writes into another run’s folder: see `freshRunDir`. */
 function freshOutputDir() {
   const root = outputDir(import.meta.url, "preview-export");
   if (SELFTEST) return path.join(root, "selftest");
-  const base = path.join(root, `${PRESET_NAME}-${DATE}`);
-  if (!existsSync(base)) return base;
-  for (let n = 2; ; n++) {
-    const candidate = `${base}-${n}`;
-    if (!existsSync(candidate)) return candidate;
-  }
+  return freshRunDir(root, PRESET_NAME);
 }
 
 if (SELFTEST) {

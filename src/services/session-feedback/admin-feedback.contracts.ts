@@ -58,7 +58,8 @@ export interface AdminFeedbackResponse extends AdminFeedbackGroupRef {
   source: FeedbackSource;
   /** The session's day in its product's timezone, `YYYY-MM-DD`. */
   sessionDate: string;
-  respondent: { id: string; name: string };
+  /** The gamer who answered, by first name alone: the UI never shows a gamer's surname. */
+  respondent: { id: string; firstName: string };
   /** Every Gedu expected at that session; empty when none can be resolved. */
   gedus: AdminFeedbackGedu[];
   answers: Record<string, number>;
@@ -129,7 +130,7 @@ export const adminFeedbackRpcResult = z.object({
   responses: z.array(
     z.object({
       ...wireEntry,
-      respondent: z.object({ id: z.string(), name: z.string() }),
+      respondent: z.object({ id: z.string(), firstName: z.string() }),
       answers: z.record(z.string(), z.number()),
       note: z.string(),
       countsTowardRate: z.boolean(),

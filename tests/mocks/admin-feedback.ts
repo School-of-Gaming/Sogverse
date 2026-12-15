@@ -54,7 +54,7 @@ export function feedbackResponse(overrides: Partial<AdminFeedbackResponse> = {})
     ...FEEDBACK_CLUB_A,
     source: "gamer_online",
     sessionDate: "2026-09-08",
-    respondent: { id: `gamer-${nextGamer}`, name: `Gamer ${nextGamer}` },
+    respondent: { id: `gamer-${nextGamer}`, firstName: `Gamer ${nextGamer}` },
     gedus: [FEEDBACK_GEDU_AINO],
     answers: {},
     note: "",

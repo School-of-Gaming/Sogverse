@@ -131,3 +131,23 @@ describe("the line under a name on an admin row", () => {
     expect(rowHtml({ user: gamer })).not.toContain("gamer.sogverse.internal");
   });
 });
+
+/** **A gamer is named by first name alone**; an adult's row carries the full name. */
+describe("the name on an admin row", () => {
+  it("prints an adult's first and last name", () => {
+    expect(rowHtml({})).toContain("Sam Smith");
+  });
+
+  it("prints a gamer's first name and never their surname", () => {
+    const gamer: RowUser = {
+      ...GEDU,
+      first_name: "Aino",
+      last_name: "Virtanen",
+      role: "gamer",
+      email: "abc123@gamer.sogverse.internal",
+    };
+    const html = rowHtml({ user: gamer });
+    expect(html).toContain("Aino");
+    expect(html).not.toContain("Virtanen");
+  });
+});

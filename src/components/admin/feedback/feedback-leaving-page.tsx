@@ -103,7 +103,7 @@ function LeavingRow({ row }: { row: AdminLeavingFeedback }) {
       {row.comment !== null && (
         <div role="row">
           <div role="cell" aria-colspan={COLUMNS.length}>
-            <blockquote className="whitespace-pre-wrap border-l-2 border-world pl-3 text-sm">
+            <blockquote className="whitespace-pre-wrap wrap-anywhere border-l-2 border-world pl-3 text-sm">
               {row.comment}
             </blockquote>
           </div>
