@@ -121,8 +121,8 @@ BEGIN
   END IF;
 
   -- A page whose placement has ended keeps its group as far as the placement
-  -- went: up to the instant it ended, and no further (owner ruling,
-  -- 2026-11-03: reports up to the day they left). A seat that ends ends its
+  -- went: up to the instant it ended, and no further, so a family reads
+  -- reports up to the day they left. A seat that ends ends its
   -- placement at the same instant, so an enrollment with no live seat stops
   -- where its last placed seat ended. Not raised to a subscription's
   -- paid-through date: a seat Stripe cancels ends at its cancel_at anyway, and

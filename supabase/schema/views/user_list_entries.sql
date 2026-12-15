@@ -80,7 +80,7 @@ COMMENT ON COLUMN public.user_list_entries.criminal_record_check_passed IS 'Whet
 -- Name: COLUMN user_list_entries.linked_gamers; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.user_list_entries.linked_gamers IS 'This family''s children, oldest first, as a JSON array of objects carrying id, first_name, last_name, email, email_verified_at, role, created_at and sign_in — everything the two list surfaces render or gate on per child, including the sign-in mode whose per-gamer lookup used to be thirty sequential keyed batches on the end of the list read. Empty array, never NULL. A child the caller''s RLS cannot see is simply absent, so an array is never a claim about somebody the caller could not have read directly.';
+COMMENT ON COLUMN public.user_list_entries.linked_gamers IS 'This family''s children, oldest first, as a JSON array of objects carrying id, first_name, last_name, email, email_verified_at, role, created_at and sign_in — everything the two list surfaces render or gate on per child, including the sign-in mode, so the list needs no per-gamer lookup after it. Empty array, never NULL. A child the caller''s RLS cannot see is simply absent, so an array is never a claim about somebody the caller could not have read directly.';
 
 
 --
