@@ -337,7 +337,7 @@ without the ticked consent and a page whose published copy no longer holds the s
 and answers a new address and a known one identically. **The names are anyone's words, an
 accepted risk**: anyone can submit any address, and the import overwrites the names
 Klaviyo holds for it, so a mail that prints a subscriber's name may print a stranger's
-text. The owner accepted that over dropping the names. The route has no honeypot and no
+text. That is accepted over dropping the names. The route has no honeypot and no
 rate limit: anyone can submit any address, accepted.
 
 **A guide section's signed-out reader gets the same form, posted to the same route.** The
@@ -347,8 +347,8 @@ words for it. The body never names a guide: the route accepts a `subscribe` or a
 section, and for a guide reads the file the section names in the page's locale by the reader
 fallback before Klaviyo hears anything, then makes the same upsert and subscription, records
 the claim as an `SV Guide Claimed` event, and answers with the PDF, which the browser saves
-at once and keeps for a "download again" that posts nothing. A sign-up answers as it always
-has. Nothing about the claimer is stored in Sogverse either.
+at once and keeps for a "download again" that posts nothing. A plain sign-up's answer is
+unchanged by any of this. Nothing about the claimer is stored in Sogverse either.
 
 **Every accepted post of the form is a lead to the advertising platforms**, a sign-up's and
 a claim's alike: the browser's `generate_lead` and the route's Conversions API twin under

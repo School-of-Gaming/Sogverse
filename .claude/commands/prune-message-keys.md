@@ -128,8 +128,7 @@ the compiler will catch for you. The last one is the opposite and nothing will c
 ## Two things not to do
 
 - **Do not run `npm run dev`** — it is already running and being watched.
-- **Do not add a CI check for this.** It was tried on 2026-08-18 and deliberately dropped:
-  the fast version could only ever prove the whole-namespace subset, and the thorough
+- **Do not add a CI check for this.** The fast version could only ever prove the whole-namespace subset, and the thorough
   version needed a pile of special cases modelling next-intl's type internals, which is
   exactly the kind of thing that rots into false positives. The compiler already guards the
   direction that can break production (a key used but missing). This direction is a

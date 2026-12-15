@@ -57,7 +57,7 @@ session count sums every gedu's, because each seat is a session left out. On the
 the club's name links to its admin product page, which is the repair. A fee of zero is a
 real zero and pays zero.
 
-**The gedu page says nothing about unset fees** (owner's ruling): setting a fee is an
+**The gedu page says nothing about unset fees**: setting a fee is an
 admin's task, which the admin page flags, and by the time a gedu invoices it is set. Where
 a fee is still null there, its cells show a neutral dash — no warning tone, no count, no
 instruction.

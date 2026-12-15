@@ -42,7 +42,7 @@ means "nothing follows". It does not when `max_rows` sits below the walk's page 
 then *every* page is short and a naive walk returns a fraction of the table on the first
 request. Comparing the rows collected against the server-reported total is what turns that
 into a thrown error, so the count is load-bearing rather than informational. A caller who
-omits it disarms the guard, so the walk now refuses the first page that reports no total
+omits it disarms the guard, so the walk refuses the first page that reports no total
 instead of proceeding half-guarded. `max_rows` is a hosting setting nothing in this repo
 controls, which is exactly why the walk cannot assume its value.
 
@@ -106,8 +106,8 @@ exposure is at most one wrong row for one load and it self-corrects. An interact
 cannot: every page is on screen at once, so the duplicate is a React-key collision between
 two rendered rows and the dropped person is simply absent with nothing to say so — and on a
 newest-first list of accounts, the insert that causes it is an ordinary signup while an
-admin scrolls. Walking is still the right shape for the reads it was written for, and
-nothing about this converts them.
+admin scrolls. Walking stays the right shape for a read that needs the whole result, and
+nothing about this makes such a read keyset.
 
 **Rule: a keyset cursor is the ordering columns' own values, carried as the strings the
 database emitted.** Not re-serialised, not parsed and reformatted: a `timestamptz` arrives

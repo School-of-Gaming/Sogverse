@@ -346,7 +346,7 @@ The profile sync never sends a subscription status of its own, and an unticked o
 never-asked answer sends nothing, so an unsubscribe in Klaviyo is undone only by a fresh
 yes the parent gives later.
 
-**An address change keeps a subscribed parent subscribed (owner ruling).** Klaviyo keeps
+**An address change keeps a subscribed parent subscribed.** Klaviyo keeps
 email marketing consent with the address, not the profile: a subscribed profile moved to a
 new address is left never subscribed there, and the old address keeps its consent. So
 when a profile sync finds the profile holding another address and subscribed, it reads

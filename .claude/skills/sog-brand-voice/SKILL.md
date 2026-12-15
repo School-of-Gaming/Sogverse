@@ -6,11 +6,9 @@ description: "School of Gaming's voice, the one source of truth for every word w
 # School of Gaming brand voice
 
 This skill is the single source of truth for how School of Gaming sounds, in this repo and
-in anything written from it. It began as Mikko Perälä's own `sog-brand-voice` skill (v2.1,
-16 Oct 2026), built from 308,000 words School of Gaming has published, and absorbed the
-voice half of the Brand Voice & Identity Guidebook v2.0. Where the two disagreed, Mikko
-ruled on 2 Nov 2026, and his rulings are written in below as plain rules. Mikko is the CEO,
-the author of the Guidebook, and Reksi himself.
+in anything written from it. It joins Mikko Perälä's own `sog-brand-voice` skill (v2.1, 16
+Oct 2026), built from 308,000 words School of Gaming has published, with the voice half of
+the Brand Voice & Identity Guidebook v2.0. Mikko is the CEO, the author of the Guidebook, and Reksi himself.
 
 **This copy is the master.** The marketing team keeps its own copy of the skill and it will
 drift; when they differ, this one is right. A change to the voice is a change to this file,
@@ -109,7 +107,7 @@ Two more habits hold everywhere:
 5. **Never write a superlative you cannot check.** No "world's safest", "world's best",
    "world class"; write the rule behind the claim instead ("No private messages. No
    strangers."). Humour is still allowed: a superlative nobody could take as a claim is a
-   joke, not a promise ("maailman hauskin koulu" is fine; Mikko, 3 Nov 2026). The ban is on
+   joke, not a promise ("maailman hauskin koulu" is fine). The ban is on
    anything a parent might rely on, safety and quality above all.
 
 ## The lore level
@@ -167,7 +165,7 @@ markets, because the municipality is paying.
 
 ## Punctuation
 
-- **Dashes: a strong default against them as punctuation** (Mikko, 2 Nov 2026). Do not use
+- **Dashes: a strong default against them as punctuation.** Do not use
   an em dash, an en dash or a hyphen to join or interrupt a sentence; use a full stop, a
   comma or a colon, or rewrite the sentence. *Why:* dashes are the most recognisable sign of
   machine-written text, and Mikko removes them from every draft. Rewrite rather than swap:
@@ -220,7 +218,7 @@ markets, because the municipality is paying.
   digital age", "whether you're", "it's important to note".
 - No urgency theatre: BREAKING, Limited spots left, Secure your spot before they're gone.
 
-**Swedish and French** follow the English rules (Mikko, 2 Nov 2026). Each locale persuades
+**Swedish and French** follow the English rules. Each locale persuades
 its own readers, so write for them rather than mirroring the English sentence. French is a
 transcreation: its public marketing copy, the slogan included, was rewritten by a native
 speaker and deliberately says something other than the English; never pull it back towards
@@ -230,7 +228,7 @@ reads the French after a large rewrite. French register:
 `vous` to adults, `tu` in child-facing strings; "clubs municipaux" but "payé par votre
 commune"; never the middle dot (`Prêt·e`) to dodge agreement, reframe instead. The child is
 "gamer" everywhere, buttons and account names included ("Ajouter un gamer", "Compte
-gamer"), never "joueur" (Sylvie, 3 Nov 2026); "joueur" stays only for a player inside a
+gamer"), never "joueur"; "joueur" stays only for a player inside a
 game, as on a Minecraft server.
 
 **Klingon (`tlh`)** is the easter egg: fun takes are welcome and accuracy is not the goal,
@@ -244,15 +242,15 @@ that come up in every piece:
 **Ours**
 - **gamer** (lowercase): the child, in our care. To a gamer's face, never "kids" or
   "children".
-- **Gedu**, plural **Gedus** (fi Gedu, Gedut, Gedun): capital G in every language
-  (Mikko, 2 Nov 2026). A product name, never translated and never used cold: on any public
+- **Gedu**, plural **Gedus** (fi Gedu, Gedut, Gedun): capital G in every language.
+  A product name, never translated and never used cold: on any public
   page it arrives with its gloss ("Gedus, our trained Game Educators"). Where Gedu is not
   the word, each language has exactly one word for the role: **Game Educator** (en,
   capitalised), **pelikasvattaja** (fi), **spelfostrare** (sv), **animateur / animatrice**
   (fr).
 - **club** (the ongoing group) and **lesson** (each meeting that club holds), fi **kerho**
   and **kerhokerta**, fr **club** and **séance** (never "leçon" or "cours", which do not
-  work in French: Sylvie, 3 Nov 2026). A gamer joins a club and attends a lesson. They are
+  work in French). A gamer joins a club and attends a lesson. They are
   not synonyms, and no third word is invented. A lesson's length comes from the product,
   never from memory: lessons are getting longer. "Free session" is the fixed name of the trial offer (fi "maksuton
   kokeilukerta"), not a word for the meeting.
@@ -260,10 +258,9 @@ that come up in every piece:
 - **Sogverse**, never "the Sogverse" (the article may belong to a following noun: "the
   Sogverse shop"). Never used cold either: a stranger is told "School of Gaming" first
   (`references/foundation.md`).
-- **the Princi-Pal** in English, Swedish and French; **Reksi** in Finnish (Mikko, 2 Nov
-  2026). Never "Principal", "Principal Gamer" or "pääpelaaja".
+- **the Princi-Pal** in English, Swedish and French; **Reksi** in Finnish. Never "Principal", "Principal Gamer" or "pääpelaaja".
 - **Human Skills** (fi **ihmisyyden taidot**), never soft skills, 21st century skills,
-  skills of the future or tulevaisuuden taidot (Mikko, 2 Nov 2026).
+  skills of the future or tulevaisuuden taidot.
 - **hyvä harrastus**, **turvallinen aikuinen**, **positiivisen pelaamisen lähettiläs**,
   **Yty**, **Yty-Points**, **Yty-Elements** (Harmony, Glow, Valor, Wit, in that order).
 

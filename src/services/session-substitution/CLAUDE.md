@@ -149,8 +149,8 @@ entitled and they are entitled for different reasons, so the rule is stated per 
 - **The requester** sees their own name, on their own request, by the same arm.
 
 **A volunteer never does.** The pool list omits the absent gedu, and so does the document
-the offer and the decline return — otherwise the anonymity would be one button-press deep,
-which is exactly what it was until it was fixed. Those two writes parse their result
+the offer and the decline return — otherwise the anonymity would be one button-press deep.
+Those two writes parse their result
 through a separate schema whose requester fields are nullable, so the difference is a type
 rather than a comment; a decline by somebody the request could not have been asked of,
 holding no answer on it, is **refused** rather than answered, because a write that answers
@@ -183,7 +183,7 @@ a gedu falling short outright, the offer with a separate message for each; the a
 seating and approval do not ask — seating because the admin is warned in the UI and may
 proceed, approval because none is realistically taken away between the offer and its
 approval (`../gedu/CLAUDE.md`, Qualifications). The one way it happens is accepted rather
-than handled *(owner, 2026-10)*: a gedu who offers and then removes that language or area
+than handled: a gedu who offers and then removes that language or area
 in their settings loses the request from their pool, and with it the web's Decline, while
 the offer stays approvable without a warning. The decline write itself still takes their
 answer — it asks only that the gedu could be asked *or* already holds an answer on the
@@ -200,8 +200,8 @@ holiday break), and every reader still shows such a row by its date alone.
 sub's own card on My SOG state the session's product — type, topic, language, timezone,
 online or the venue, term dates, names and slots — through one database function, and
 the client parses it through one schema. A fact about the session added there reaches
-every reader at once; a surface building its own shell is how the admin page once could
-not say whether a session was online or where it was. The shell carries nothing about a
+every reader at once; a surface building its own shell is how one comes to leave out
+whether a session is online or where it is. The shell carries nothing about a
 person, so sharing it widens no read's disclosure: who is absent, why, and the fee stay in
 each read's own body under that read's own rules.
 
@@ -211,7 +211,7 @@ where, topic and language — at a card's density or the admin list's. Each surf
 only its frame around it: people, the fee, the role, the actions. The rule covers the
 three surfaces that describe a substituted session — the pool, the office's page and the
 sub's card. The filing picker lists the reader's *own* sessions and draws its one
-online-or-where line itself, by the owner's ruling that sharing it is not worth the
+online-or-where line itself, because sharing it is not worth the
 change. "Place to be
 confirmed" is an in-person session with no site, never a remote one, and a sub's own card
 says online or where from the moment the substitution is theirs, lock included.
@@ -220,7 +220,7 @@ says online or where from the moment the substitution is theirs, lock included.
 
 **Rule: the action that *starts* an absence is deliberately out of the way, and
 a request that exists is deliberately the loudest thing on its session card.**
-The two halves are one decision *(owner, 2026-09)* and they are easy to undo
+The two halves are one decision and they are easy to undo
 separately, which is why they are written down together.
 
 Filing is **rare** — most educators will never press it — so it costs nothing on
@@ -251,7 +251,7 @@ feature exists to prevent, and the *informational* one once a sub is approved,
 because that is settled. No colour is invented for either.
 
 **A gedu also sees their own requests on the Substitutions page**, under "Your
-requests" above the pool *(owner, 2026-10)*: one card per live request — the
+requests" above the pool: one card per live request — the
 session in the shared session facts, and the **same panel component** the
 session card draws, withdraw included, so the two cannot disagree. Its rows are
 the caller's live-requests read, which carries each request's group name,
@@ -298,7 +298,7 @@ rows are per seat and the summaries per card. "Live" is the first clause of the
 derivation above, so a session it names is exactly one the write refuses a
 second filing on, and the list and the refusal cannot disagree. A request on a
 cancelled session counts, because the write refuses there too. **The two ways
-in answer it differently, by the owner's ruling:** the web picker keeps such a
+in answer it differently:** the web picker keeps such a
 row, disabled with its "already asked" reason, while the Discord bot leaves it
 out of its list, because a dropdown option cannot be disabled. The picker adds
 what it has just filed itself to the same set, which covers the moment before
@@ -328,7 +328,7 @@ expanded from a ticking clock, so a session ending would otherwise drop a row
 under a reader mid-list and take the whole control away at zero; the snapshot is
 taken at the press that opens the dialog and the next open picks up the fresher
 list. What that costs — a row offered for a session that has just ended — is
-paid by the write's own refusal, which now says so.
+paid by the write's own refusal, which says so.
 
 ## The queue is a page; a substitution taken is a session in a week
 
@@ -348,7 +348,7 @@ in several registers at once is a queue nobody reads.
 **A gedu answers a request with Offer or Decline, one answer per (request, gedu), and the
 two replace each other freely until an admin approves somebody.** Declining after offering
 is how an offer is taken back — there is no separate withdrawal. A declined request stays
-in the gedu's pool, marked as declined with Offer still on it *(owner, 2026-10)*: the mark
+in the gedu's pool, marked as declined with Offer still on it: the mark
 tells them their answer was sent, and a misclick or a change of mind is one press from
 being undone. Only the office sees who declined, as one line under the offers; the
 offer count every other reader may see counts offers alone.
@@ -380,8 +380,7 @@ at inside the ended period — not cancelled, not one they filed an absence for 
 stays theirs until that session's window closes, by the same end definition, and the card
 (the substitute's, named as their former group) stands until the latest of those
 closings. Like a substitute's, the window holds only while they are certified:
-decertifying ends it at once, for both kinds of temporary seat (owner ruling,
-2026-11-24). The report mail admits them for those dates alone, the voice room and the chat
+decertifying ends it at once, for both kinds of temporary seat. The report mail admits them for those dates alone, the voice room and the chat
 roster not at all, and a gedu still current on the group gets nothing extra. Where a
 substitute writes every session of the group, they write only those dates too: the run
 is no longer theirs, so the session writes ask a session-scoped gate and the group-level
@@ -451,16 +450,15 @@ taking the request's id — a database change not yet made.
 **Who declined is listed under the offers, by name, with no actions** — the office reads
 it to know whom asking again is pointless. A substituted row carries neither list.
 
-**An offer on it carries the offerer's name and nothing else.** It used to carry the
-dashboard Gedu section's two standings so the page could draw the same chips, and they are
-gone for a reason about the data rather than the design: *an uncertified gedu cannot hold
-an offer.* The may-substitute predicate requires certification and guards every path that
-creates one, approval re-asks it under the request's lock, and the office-arranged write
-asks it too — so a "certified" chip stated something true by construction, and the one
-case it could have caught (an offerer de-certified *after* offering) is refused at
-approval, in words, on the row. The criminal-record stamp is children's-safety data about
-a contractor, and it is not emitted to a surface that does not act on it — the RPC stopped
-sending it, not just the UI.
+**An offer on it carries the offerer's name and nothing else** — not the two standings
+the dashboard Gedu section draws as chips, for a reason about the data rather than the
+design: *an uncertified gedu cannot hold an offer.* The may-substitute predicate requires
+certification and guards every path that creates one, approval re-asks it under the
+request's lock, and the office-arranged write asks it too — so a "certified" chip would
+state something true by construction, and the one case it could catch (an offerer
+de-certified *after* offering) is refused at approval, in words, on the row. The
+criminal-record stamp is children's-safety data about a contractor, and it is not emitted
+to a surface that does not act on it — the RPC does not send it, not only the UI.
 
 **Approving asks first, and holds the question open until the write settles.** It seats a
 person on a session and opens the group's workspace — roster, game accounts, notes — to

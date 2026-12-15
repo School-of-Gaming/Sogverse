@@ -270,7 +270,7 @@ and no page otherwise; the route vets it from the body itself and trusts nothing
 It carries the answer and the path, no cookies, and nothing that identifies anyone, and the
 table holds no IP, user agent, cookie, session or account, so the tally needs no consent of
 its own. The privacy policy says so in a sentence. A field added to it that could single out
-a visitor ends that ruling.
+a visitor would make it need consent like everything else.
 
 **Only a device's first answer counts**: one given while the consent cookie holds no answer
 we can act on, so an answer to an older version of the question counts again. It is judged
@@ -280,8 +280,7 @@ choices sends nothing. The post is fire and forget with `keepalive`, so a naviga
 after the answer does not lose it, and it never holds the strip open.
 
 **Forged counts are accepted.** The route is public, has no rate limit and answers `204`
-whatever it is sent; anyone can inflate a count, and the owner ruled that not worth
-defending. There is no count of the banner being shown, only of it being answered.
+whatever it is sent; anyone can inflate a count, and that is not worth defending. There is no count of the banner being shown, only of it being answered.
 
 ## Withdrawal
 
@@ -363,8 +362,8 @@ records the later click: a visitor landing from a new ad has the new id kept bef
 pixel has rewritten `_fbc`, and the old cookie beside a page address carrying the new click
 reads to Meta as a modified `fbclid`. Reddit's sends its own cookie first, unchanged. A
 click id is never stored on an account or a booking and never reaches Klaviyo. Google's
-`gclid` is not kept, because no server report reads it. Keeping the click ids is newer than
-counsel's ruling on the tag and has not had a legal review of its own (`src/lib/utm.ts`).
+`gclid` is not kept, because no server report reads it. Counsel's ruling on the tag does not
+cover keeping the click ids, which have not had a legal review of their own (`src/lib/utm.ts`).
 
 **The tag stands ahead of the click ids in the byte budget.** The tag is measured alone and
 dropped whole when it does not fit; each click id is added only into the room the tag
@@ -382,9 +381,9 @@ during consent is usable only while the request storing or reporting it still ca
 marketing consent, so a cookie that outlived its consent stores and reports nothing, even
 before a document has mounted to remove it.
 
-**It did not change the question.** Marketing consent already
-governed storing the tag, so the cookie is a change in how that is kept: the banner names
-no cookie, the privacy policy describes it, and the consent version stayed where it was.
+**It is inside the existing question.** Marketing consent
+governs storing the tag, and the cookie is only how that is kept: the banner names no
+cookie, the privacy policy describes it, and it takes no consent-version bump.
 
 ## What a new recipient does and does not cost
 

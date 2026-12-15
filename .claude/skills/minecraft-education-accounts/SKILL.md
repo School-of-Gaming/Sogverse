@@ -240,8 +240,7 @@ simply be raised — the two paths differ enormously in cost.
   Harmless, but wrong, and they inflate that group's membership count. Note
   that `department` is currently the **only** thing licensing them: none of the
   four is in the static group, so clearing the value without adding them to it
-  takes their licence away. `SOGGedu24`/`25` predate the rule above and are
-  where it came from.
+  takes their licence away. `SOGGedu24`/`25` predate the rule above.
 - **The reset tool treats every `gedu.sog.gg` account as a person's.** Its
   force-change-on-next-signin rule keys on the domain, so resetting a shared
   `SOGGeduNN` pool login through the Discord bot or the in-app tool sets a

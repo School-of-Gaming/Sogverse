@@ -145,8 +145,8 @@ the `prod-incident-investigation` skill, which owns incident forensics via `verc
   above against `analytics_pageview.count` on the same `request_path`):** on the three
   French ad landing pages, entered almost only by full loads, Web Analytics counted about a
   third of the human page loads (136 of 376, 94 of 237, 47 of 145). Signed-in pages cannot be
-  compared this way, because Web Analytics also counts in-app moves the log does not. The
-  owner ruled on these figures that the admin Analytics page shows Web Analytics alone.
+  compared this way, because Web Analytics also counts in-app moves the log does not. On
+  these figures, the admin Analytics page shows Web Analytics alone.
 - **That content-type filter is the expensive part of a request-log read.** A bot filter
   alone reads a week in about 8 s; with the content type, a recent day takes about 3 s, a
   recent week about 10 s, and an older week times out at Vercel's ~30 s
@@ -189,7 +189,7 @@ the `prod-incident-investigation` skill, which owns incident forensics via `verc
   unique devices). `v1` and unversioned paths 404. No per-path breakdown endpoint found
   — the dashboard's Analytics → Pages panel is the fallback.
 - **Prefer the documented public API over that internal endpoint for anything durable** —
-  its shape is no longer a guess: the REST-endpoint bullet in the Web Analytics section
+  its shape is documented: the REST-endpoint bullet in the Web Analytics section
   records it as verified against prod, params and quirks included.
 - **Auth: `vercel metrics` rides the CLI's own login and needs no token handling**, so
   any session can run it directly — prefer it for that reason alone.

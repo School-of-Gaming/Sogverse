@@ -235,7 +235,7 @@ them).
 A parent with several Stripe customers is a known, handled case — read
 `src/services/billing/CLAUDE.md` before touching it; never consolidate customers in Stripe.
 
-## The owner's rulings and settled policies — apply, don't re-ask
+## Settled policies — apply, don't re-ask
 
 - **Once a batch is applied, assume it is correct.** The organizer and support deal with
   families directly and will raise complaints; that loop is the check. Apply the roster as

@@ -124,8 +124,8 @@ which is incompatible with never-readable-back. For dev, add without the flag (t
 Encrypted tier).
 
 **Why:** the standard Encrypted tier leaves the value readable by anyone with project
-access. Every non-public secret was flipped to Sensitive on 2026-05-28 to harden against
-a future compromised Vercel account. Public vars (`NEXT_PUBLIC_*`) and identifiers
+access. Every non-public secret is Sensitive, to harden against a compromised Vercel
+account. Public vars (`NEXT_PUBLIC_*`) and identifiers
 (`*_CLIENT_ID`, `*_TENANT_ID`, list ids, public verification keys) stay Encrypted — they
 are meant to be readable.
 

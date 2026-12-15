@@ -217,7 +217,7 @@ piece rewrites gets reviewed twice, once for nothing). Per-piece reviews as each
 implementation lands are right when the pieces are independent and long-lived
 enough that a defect would ride along expensively. Either way, **say which
 cadence was chosen and why at the moment the first build agent launches** — a
-silent deviation from "review each piece" is indistinguishable from forgetting
+cadence chosen silently is indistinguishable from forgetting
 to review at all, and the user can only veto a decision they can see.
 
 **Launch the `code-reviewer` agent**, from inside this worktree, passing model
@@ -321,8 +321,8 @@ belong in one call — and prefer the script wherever one exists.
 
 2. **A branch carrying migrations lands synced.** `git fetch origin dev`, then
    `git diff --name-only --diff-filter=A origin/dev...HEAD --
-   supabase/migrations/` — empty output means land exactly as today, so skip the
-   rest of this step. Otherwise, in the worktree, on the branch:
+   supabase/migrations/` — empty output means the branch has no migrations to sync,
+   so skip the rest of this step. Otherwise, in the worktree, on the branch:
 
    1. `git merge origin/dev` — resolve conflicts as usual, except in
       `database.types.ts` and under `supabase/schema/`, which are never

@@ -112,7 +112,7 @@ tags say who was reached, and last the state they were drawn in.
 **The Slack message is English, written in the renderer**. The channel
 is staff-only and has no locale. The DMs are in the gedu's own app locale, else the default;
 times in both are the product's wall clock with its zone's short name, as `/sub` writes them
-(`src/app/api/discord/` has the ruling).
+(`src/app/api/discord/` has the rule).
 
 **The state leads the Slack message as a plain section, never Slack's alert block**, which
 Slack accepts in modals only: a message carrying one is refused whole as `invalid_blocks`,

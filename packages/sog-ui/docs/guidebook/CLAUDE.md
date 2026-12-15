@@ -5,10 +5,9 @@ This folder is SOG-UI's excerpt of the **visual half** of the **School of Gaming
 the library does not yet cover, these files are the source of truth consulted while
 deciding; for anything the library covers, the library is the truth and these files are not
 cited beside it. The Guidebook's voice half (how School of Gaming writes, its vocabulary, the
-trademark and legal-name rules for copy) left this folder on 2 Nov 2026 for the
-`sog-brand-voice` skill, which is the one source of truth for copy; a section reference in
-these files to a numbered voice section (Section 1, 2.2, 5.2, 6, 12) points at what is now
-in that skill.
+trademark and legal-name rules for copy) is not here: it is the `sog-brand-voice` skill's,
+the one source of truth for copy, and a section reference in these files to a numbered
+voice section (Section 1, 2.2, 5.2, 6, 12) points at that skill.
 
 **Rule: the change that covers a piece of the Guidebook deletes that piece here, in the
 same change.** Covered means the library holds it in its own form and produces it
@@ -43,7 +42,7 @@ Valor's orange is a declared departure.
 
 Left out because SOG-UI does not follow it: **Space Mono as the world's voice** (the A.3 paragraph
 placing it in in-platform UI and anything meant to feel like it comes from inside the game
-world). It was put to the strongest cases the product has and not taken: SOG-UI holds
+world). SOG-UI holds
 Space Mono as the machine face and nothing else — a room code, a password, an id, a log, a
 placeholder no customer should see — and the world voice has no placement, because the app
 face carries every word a person reads. The heading above the two paragraphs that remain

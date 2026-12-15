@@ -36,8 +36,8 @@ skips it when the files it reads change.
 
 ## Node is the default environment; the DOM is opted into
 
-Booting a jsdom realm is the single largest cost in this suite, and it was being paid by
-every file — including the great majority, which never touch the DOM at all. So the
+Booting a jsdom realm is the single largest cost in this suite, and one environment for
+all would pay it in every file — including the great majority, which never touch the DOM at all. So the
 config splits `unit/` + `integration/` into two projects, and the rule for a new test is
 one line: **write `.ts` unless the test renders, and it gets node.**
 
@@ -45,7 +45,7 @@ one line: **write `.ts` unless the test renders, and it gets node.**
   component project, and there is nothing to declare.
 - **A `.ts` test runs under node.** No `document`, no `window`, and Request, Response,
   FormData and File are the platform's own — which is what a route handler is actually
-  handed, and why several route tests already wanted node before this split existed.
+  handed.
 - **A `.ts` test that genuinely needs the DOM says so**, with a
   `// @vitest-environment jsdom` docblock on the very first line and a comment under it
   naming what needs it. That is the whole mechanism — it overrides the project's
@@ -125,9 +125,8 @@ variable set to a free port when something already holds 3000. It never reuses a
 held port stops the run rather than testing whatever app is listening there. A stale
 `.next` from an earlier commit is served as it is.
 
-There was a browser-driven suite before, asserting on marketing copy and unauthenticated
-redirects; it was deleted in August 2026 for churning on every copy edit while catching
-nothing. `TODO.md` holds the plan for a real browser suite against a local Supabase stack
+A browser-driven suite asserting on marketing copy and unauthenticated redirects churns on
+every copy edit while catching nothing. `TODO.md` holds the plan for a real browser suite against a local Supabase stack
 — that would be a new category, not an addition to this one.
 
 ## DB tests need a real Postgres
@@ -159,7 +158,7 @@ CI builds its database from `migrations/` and then loads `supabase/seed.sql` on 
 an arrangement that exists nowhere else. Staging carries the migrations' data without
 the fixtures; CI carries both, side by side in the same tables. A DB test written and
 hand-verified against staging can therefore fail its first CI run for reasons that are
-not bugs, and one session lost four tests to exactly this class:
+not bugs:
 
 - **Whole-table claims must survive the fixture rows.** A sweep asserting "every row of
   this kind has property X" meets seed.sql's deliberately-minimal fixture rows, which
@@ -223,15 +222,15 @@ import Next.js's `server-only` marker work because `vitest.config.mts` aliases i
 stub in `tests/mocks/server-only.ts`.
 
 A route that goes through `defineRoute` still runs the same role gate underneath, so
-the same `requireRole` mock drives it and an existing test needs no rewrite. The per-
-route bar is unchanged: unauthenticated, wrong role, bad input, happy path.
+the same `requireRole` mock drives it. The per-route bar is the same as for any route:
+unauthenticated, wrong role, bad input, happy path.
 
 ### The route posture registry
 
 The integration suite carries a registry classifying every API route handler — auth
 posture, body discipline, and the test that exercises it — beside the four checks that
 consume it. **Adding an API route means adding its registry entry in the same change**,
-or the build fails. Three things about maintaining it:
+or the build fails. Five things about maintaining it:
 
 - **A posture that is not role-gated needs a written reason.** Reasons are the whole
   point: a deliberately public route and a route missing its gate look identical
@@ -259,7 +258,7 @@ decisions they are about.
 
 **Requests are built prefixed by default.** Every page URL carries its locale, so the
 suite's request helper applies a prefix itself and a bare-path helper sits beside it for
-the redirect ladder's own cases — otherwise a hundred existing cases would each restate
+the redirect ladder's own cases — otherwise a hundred cases would each restate
 a language they are not about.
 
 The suite also carries the **route-group drift guard**: it walks the `(public)` route
@@ -289,10 +288,10 @@ rendering a key the assertions may never look at. A test that mocks `next-intl` 
 replaces the wrapper along with the rest.
 
 **The wrapped navigation mock is not optional decoration.** Components name routes
-through that module now, and its hooks read a routing context that a rendered component
+through that module, and its hooks read a routing context that a rendered component
 has no locale to supply — without the mock every test rendering a link fails. The stub's
 `Link` renders a real anchor with the pathname's dynamic segments filled in from
-`params`, so existing `getByRole("link")` and `href` assertions keep working, and it
+`params`, so `getByRole("link")` and `href` assertions work against it, and it
 emits **no locale prefix**: a test asserting on a route is asserting about the route, not
 about which language the reader is in. `useParams` is exported for the same reason the
 picker reads it — a locale switch on a dynamic route needs the concrete values.

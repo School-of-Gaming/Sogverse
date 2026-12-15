@@ -26,22 +26,22 @@ is not caching the table but never asking for more of it than a screen shows:
   read whole and listed client-side. What makes such a list legitimate is that something
   *outside the geography* bounds it: the sites are the children of one confirmed row. A
   list bounded by nothing but "this is all anyone has created so far" is the shape to be
-  suspicious of — the site picker was one, and is a tree dialog now.
+  suspicious of, which is why the site picker is a tree dialog.
 
   **Rule: being bounded is not enough — a read has to be bounded by the same thing the
-  screen is.** One country's municipalities were read whole on exactly the argument above,
-  and the argument was true: a municipality club is funded by one Finnish kunta and by
-  nothing else, so the set is a few hundred rows however many countries are added. It was
-  still the wrong read, because the pages doing it rendered a set bounded by *clubs* — tens
-  of rows — and discarded the rest, cold, on every request. Those pages start from the
-  clubs now and read only the municipalities the clubs resolve to. Ask what the screen
+  screen is.** One country's municipalities are bounded on exactly the argument above: a
+  municipality club is funded by one Finnish kunta and by nothing else, so the set is a few
+  hundred rows however many countries are added. Reading them whole is still the wrong read
+  for a page that renders a set bounded by *clubs* — tens of rows — because it would discard
+  the rest, cold, on every request. Those pages start from the clubs and read only the
+  municipalities the clubs resolve to. Ask what the screen
   shows, not what the table can be argued down to: a bound one variable too loose costs the
   whole difference between the two, on every request, forever.
 
   **Being bounded also does not make a list the right thing to *pick* from.** No picker
-  fetches a collection any more. Finland's 308 kuntaa were the last that did, and the tree
-  dialog reaches any of them in three keystrokes against an index that also covers the
-  ~34,900 French communes it never held.
+  fetches a collection. The tree dialog reaches any of Finland's 308 kuntaa in three
+  keystrokes against an index that also covers the ~34,900 French communes no list could
+  hold.
 
 The payload is therefore O(what is rendered) and constant as countries are added.
 
@@ -102,10 +102,10 @@ three, alongside `search_blob`.
   **A surface that derives its rows from live references therefore sees retired ones, and
   that is accepted rather than patched.** The public municipality directory reads exactly
   the municipalities its clubs resolve to, by key — so a club anchored to a municipality
-  that a later reconciliation retired is listed, where the old whole-country read hid it.
+  that a later reconciliation retired is listed.
   The club is real and already on sale elsewhere; hiding it would keep a family from
   finding a club they may be enrolled in, and retirement only happens through rare
-  reconciliation migrations. **Do not restore the old behaviour by narrowing the keyed
+  reconciliation migrations. **Do not hide it by narrowing the keyed
   read** — not with a column filter, and not with the inner-join-over-the-relation trick
   the postal lookup uses, which is sanctioned there precisely because that read *offers* a
   place and this one resolves a reference.
@@ -154,8 +154,7 @@ config, not code.
 
 **Rule: GeoNames is the single source *and* the single authority for every country's
 geography, with no country special-cased.** There is no dual regime where some countries
-follow their national statistical classification and others follow GeoNames; Finland and
-France were cut over to it precisely so that no such fork exists. What that buys is one
+follow their national statistical classification and others follow GeoNames. What that buys is one
 procedure for adding a country and one for keeping any country current. What it costs is
 named rather than hidden: currency for every country is GeoNames' currency, which has run
 six weeks behind a Finnish merger and five years behind an abolition, and a handful of
@@ -186,7 +185,7 @@ classifications for Finland, SCB's kommun codes for Sweden. **The contract is th
 the supplier is GeoNames**, whose admin-code columns carry those same national codes and
 are what the seeds read them out of. That is the whole reason the upstream key lives in
 its own `geonames_id` column: a join against official data (postal files, any national
-dataset) keeps working exactly as before, and changing where our rows come from did not
+dataset) keeps working whoever supplies our rows, because where they come from does not
 change what this column means.
 
 Two kinds of row carry NULL, which is why the column is nullable and its uniqueness
@@ -206,12 +205,12 @@ value in the column that satisfies its shape and breaks its contract, which is w
 NULL because nothing downstream could tell.
 
 **Rule: a claim about `external_code` is scoped by country and level, never made of the
-table.** "Every seeded row carries its official code" was true when three countries were
-seeded and is false now; the claim that generalizes is *uniformity* — a level either maps
+table.** "Every seeded row carries its official code" is false (the UK carries none); the
+claim that generalizes is *uniformity* — a level either maps
 a code for its country or it does not, so a level with some coded rows and some code-less
 ones is a seed that went wrong. That is the shape the DB tests assert in.
 
-It is the key seeds, reconciliations and the FI/FR cutover's re-point dedupe on, because
+It is the key seeds and reconciliations dedupe on, because
 names are not one: France has homonymous communes, and each DROM has a région and a
 département of the same name. `geonames_id` is what *ingestion* dedupes on instead —
 official codes are reused across GeoNames' live/historic split, so they are not a key
@@ -221,8 +220,8 @@ Uniqueness is `(country_code, type, external_code)`, not `(country_code, externa
 France reuses the same code across levels — every one of the 18 région codes is also a
 département code — and the two are unambiguous in the COG only because they ship as
 separate files. `type` *is* that file, so the tuple expresses "the official code within
-its own classification". Storing prefixed codes instead was rejected: the column would
-stop holding the official code, breaking any join against upstream data.
+its own classification". Storing prefixed codes instead would make the column stop
+holding the official code, breaking any join against upstream data.
 
 **Rule: a lookup by official code always carries the level.** A code-only lookup is
 ambiguous by construction in France, and the ambiguity is silent — it returns a plausible
@@ -267,8 +266,8 @@ not something a generator decides — reconcile in a *new* migration.
 
 Refreshing is deliberately unscheduled: run it before an expansion push, or when a place
 we operate in changes. Stale names cost nothing until they do. The procedure is the same
-for every country — Finland and France included, since the cutover; there is no annual
-national-classification diff any more:
+for every country — Finland and France included; there is no annual
+national-classification diff:
 
 1. Run `scripts/diff-geonames.mjs <CC>`. It reads today's dumps and the live table
    (read-only — the only statement it sends is a SELECT) and emits a human-readable
@@ -384,9 +383,9 @@ Two shapes are absorbed by config rather than by code:
 ### The join, and the country it rules out
 
 Every row lands by joining `(country_code, type = 'municipality',
-external_code)`. That is the whole reason `external_code` kept its contract
-through the GeoNames cutover — the column means "the official statistical code"
-whoever supplies it, so an official-data join keeps working.
+external_code)`. That is the whole reason `external_code` keeps its contract
+— the column means "the official statistical code" whoever supplies it, so an
+official-data join keeps working.
 
 **The consequence is that a country mapping no official code cannot have postal
 data at all, and the United Kingdom is that country.** Every UK row below the
@@ -500,8 +499,8 @@ silent and asymmetric: one surface quietly ceases to match "Nîmes" while the ot
 does. Asking the index is a request against a capped, ranked, indexed query rather than a
 second definition of what a match is.
 
-**One in-browser narrowing survives, deliberately, and where the line falls is worth
-stating exactly rather than claiming the second fold is gone.** The public municipality
+**One in-browser narrowing exists, deliberately, and where the line falls is worth
+stating exactly.** The public municipality
 directory holds a small set of entries — bounded by the clubs on the page, never by a
 country — and narrows it as a parent types, by folding the typed query the same way the
 entries' slugs were folded when the page was built. That *is* a second implementation of
@@ -531,7 +530,7 @@ tens of thousands of jsonb documents on every such keystroke is a second or more
 a stored column the same scan is a plain text comparison.
 
 **Rule: nothing outside the database reads the fold, and no read selects it.** It is the
-longest value on a row and a browse page is hundreds of rows, so `select("*")` was paying
+longest value on a row and a browse page is hundreds of rows, so `select("*")` would pay
 for it on every drill. Every read here names its columns instead, from one shared literal
 in the contracts module, and the row alias the application uses excludes the column
 outright — so a consumer cannot come to depend on it without first putting it back in
@@ -554,7 +553,7 @@ was forgotten. Rejected on that basis. What the search function grows instead is
 **second match arm**: `postal_codes` joined to the municipality each code reaches, merged
 into the same match set before ranking.
 
-**The fold-once rule survives intact, and that is why the arm lives here rather than
+**The fold-once rule holds, and that is why the arm lives here rather than
 anywhere else.** It is SQL inside the same function, reading the same needle the name arm
 reads. There is still exactly one fold, in the database, and nothing outside it matches
 anything.
@@ -599,7 +598,7 @@ kind of index answering one kind of question.
 **The UK degrades silently and correctly.** It has no postal rows by construction — every
 UK row below the country carries a NULL official code, so there is no key for the postal
 join to run on — and the arm simply contributes nothing there. Nothing needs to know; a UK
-needle answers from names exactly as it did before.
+needle answers from names alone.
 
 ### Ranking
 
@@ -613,9 +612,9 @@ by name alone would look correct on a small fixture and be useless on the real t
 **Rule: breadth is the stored `depth`, never the `location_type` enum's declaration order
 and never a per-type CASE.** Both encode one country's shape: the enum sorts
 `municipality` before `district`, which is backwards for France, where a département *is*
-the district above the communes — a needle matching many communes buried all nine "haute"
-départements past the page and made them unreachable by search entirely. Spelling the
-order out per type fixed France and stayed wrong for a country nesting `district` *below*
+the district above the communes — a needle matching many communes buries all nine "haute"
+départements past the page and makes them unreachable by search entirely. Spelling the
+order out per type fixes France and is wrong for a country nesting `district` *below*
 `municipality`, which the hierarchy config already sketches. `depth` is true for every
 shape and costs no per-country knowledge. **Sites are pushed below places by their own
 ordering term, ahead of depth**, because depth cannot separate them: a Finnish site and a
@@ -709,11 +708,11 @@ today's data but the level itself: sites are the one level of this table the app
 creates, so it grows a building at a time. Watch that, not the walk — a level that outgrew
 a screen would be a reason to reshape the *surface*, and only then the read.
 
-**Rule: no read here is bounded by a country.** One was — every municipality of one
-country, each with its chain, walked past the response cap — and it is deleted rather than
-left sitting available. Its callers were public pages that turned a set bounded by Finland
-into a set bounded by the clubs running in it; they start from the clubs now and ask the
-keyed read for exactly the municipalities those resolve to. A surface reaching for a whole
+**Rule: no read here is bounded by a country.** Every municipality of one country, each
+with its chain, walked past the response cap, is a read no screen renders: the public pages
+that list municipalities show a set bounded by the clubs running in a country, so they
+start from the clubs and ask the keyed read for exactly the municipalities those resolve
+to. A surface reaching for a whole
 country wants one of three things it already has a shape for: the keyed read when it holds
 ids, the search index when it holds a needle, a browse level when it holds a parent. If it
 genuinely wants every row of a country on one screen, the screen is the thing to question
@@ -721,8 +720,8 @@ first.
 
 **Paged reads here follow the shared discipline documented in `src/lib/supabase/`** —
 which reads must walk, the exact-count requirement (enforced by the primitive itself), the
-total-order rule, and the accepted offset race. This directory is where that primitive
-started, and it now serves every service whose list reads can outgrow the cap; use it
+total-order rule, and the accepted offset race. That primitive serves every service whose
+list reads can outgrow the cap; use it
 rather than hand-rolling a loop.
 
 **What is locations-specific is *which* order is total here: `name` then `id`.** `name`
@@ -754,12 +753,10 @@ browsing are one thing to every consumer.
 
 **One embed depth, and it is the deepest chain any supported country has** — four levels
 (commune → département → région → country) — because a key set is whatever a caller stored
-and a stored pick can be a `site`, the deepest row in the tree. A shallower three-level
-variant lived beside it while a read returned a whole country's municipalities: each
-embedded level is an indexed lookup per row, and over ~34,900 French rows the level a
-municipality cannot have was worth not asking for. It went with that read, and a second
-depth reappearing is worth reading as a signal that a country-shaped read is reappearing
-with it. The depth is spelled out as a literal select string rather than built at runtime —
+and a stored pick can be a `site`, the deepest row in the tree. Each embedded level is an
+indexed lookup per row, so a shallower second depth pays only for a read returning rows by
+the tens of thousands — a whole country's municipalities — and one appearing is worth
+reading as a signal that a country-shaped read is appearing with it. The depth is spelled out as a literal select string rather than built at runtime —
 the client infers the response shape from the literal, and a computed string collapses it
 to `string`.
 
@@ -828,39 +825,34 @@ panel with no mode switch. A pick is staged and then confirmed, because the pane
 dialog opened to answer one question. Every picker uses it: both product-form fields, gedu
 coverage, and the parent's own location.
 
-**Rule: a picker browses the table; it never fetches a collection to choose from.** There
-was a second configuration once — a bounded set the caller had already read whole, grouped
-under the place above each row and narrowed in memory — and it is gone with its last
-consumer. Both collections that ever had one lost the argument for different reasons, and
-both are worth keeping in mind before anyone builds it again. The **site** list was never
-legitimately bounded: it was every `site` row, small only because of what had been created
-so far, read as Finland-only by accident and with no answer at all for a country whose
-sites nobody had opened yet. Finland's **municipalities** genuinely were bounded — the
-*funding rule* is the bound, so "every option" is a few hundred rows that do not grow when
-a country is added — and the mode still went, because being bounded is not the same as
-being the right thing to pick from: three keystrokes against the search index reach any
-kunta faster than a scroll through a grouped list of all of them, and the same index also
-covers the ~34,900 communes the list could never hold. What the set scope cost while it
-lived is the shape of the argument: a whole branch of the panel, a grouping module, a flat
-read of every site there was, and a second in-memory fold that had to be pinned to the
-database's by a shared fixture. All of it is deleted, that panel's fold included. What does
+**Rule: a picker browses the table; it never fetches a collection to choose from.** A
+set-shaped configuration — a bounded set the caller has already read whole, grouped under
+the place above each row and narrowed in memory — fails for both collections it would
+serve, for different reasons worth keeping in mind before anyone builds one. The **site**
+list is not legitimately bounded: it is every `site` row, small only because of what has
+been created so far, and has no answer at all for a country whose sites nobody has opened
+yet. Finland's **municipalities** genuinely are bounded — the *funding rule* is the bound,
+so "every option" is a few hundred rows that do not grow when a country is added — and
+still are not the right thing to pick from: three keystrokes against the search index reach
+any kunta faster than a scroll through a grouped list of all of them, and the same index
+also covers the ~34,900 communes such a list could never hold. A set scope costs a whole
+branch of the panel, a grouping module, a flat read of every site there is, and a second
+in-memory fold that has to be pinned to the database's by a shared fixture. What does
 *not* follow is that nothing outside the database folds a name: one public page still
 narrows a small set it was handed, against slugs it computed itself — see the fold rule
 under Search for where that line falls and what keeps it honest.
 
 **Rule: a collection can be worth reading whole and still not be worth a picker.** A
 municipality's sites are read in full and rendered in full — that is a page showing its
-content, not a control choosing from it. (The public municipality directory used to be the
-second example here and is no longer read that way at all: it reads only the municipalities
-its clubs point at.) If a picker ever needs a set-shaped panel again, the way back is to
-build it against that caller rather than to keep an unused one warm.
+content, not a control choosing from it. If a picker ever needs a set-shaped panel, build
+it against that caller.
 
 The panel is presentational and fixture-driven in the `/admin/ui-components` style guide:
 it holds no business logic, so data and handlers are injected.
 
-**Rule: there is no country to choose before browsing.** The country dropdown and the
-"default country" concept existed only because the data was sharded one file per country;
-with the tree served from one table they would be a step that answers nothing. A user
+**Rule: there is no country to choose before browsing.** With the tree served from one
+table and the countries as its root level, a country dropdown or a "default country" would
+be a step that answers nothing. A user
 looking for Tampere types "Tampere".
 
 **A caller that already knows the country may say so, and it means two things at once.**
@@ -888,9 +880,9 @@ restriction is never a filter over what search returned.** The ranking and the c
 applied to the match set, so anything downstream of the function is downstream of the
 truncation: a needle matching many rows elsewhere pushes every wanted row off the page and
 leaves the box empty on a needle that does match, and the "showing N of M" total counts
-matches the picker would never offer. Both are one fault — the filter was in the wrong
-place — and both are fixed by putting it where the matching happens. The panel's own row
-filter stays as its guarantee, but it is no longer what makes the restriction true.
+matches the picker would never offer. Both are one fault — a filter in the wrong
+place — and both are avoided by putting it where the matching happens. The panel's own row
+filter stays as its guarantee, but it is not what makes the restriction true.
 
 The panel takes a **selection mode**:
 
@@ -1018,15 +1010,14 @@ and an admin who would rather type does — the search box is the same one, agai
 index.
 
 **Rule: the online-muni municipality restriction is UI-enforced, in three places, and each
-one covers what the next cannot.** The DB trigger still permits a country or a region for
-online muni clubs (it predates the rule), so the picker is the gate. *Browsing* offers no
-country but Finland, at the root as well as below it. The breadcrumb no longer offers a way
+one covers what the next cannot.** The DB trigger permits a country or a region for
+online muni clubs, so the picker is the gate. *Browsing* offers no
+country but Finland, at the root as well as below it. The breadcrumb offers no way
 back up to the root under a bound, so that filter is not what keeps someone in — it is what
 makes the one frame before the seed lands show Finland alone rather than the world. *Search*
 is restricted in the
 database, by the country parameter the picker passes through, so the ranking and the cap
-are applied to Finnish rows only and a needle crowded out by foreign matches no longer
-goes quiet. And the *clear-on-invalid guard* refuses a
+are applied to Finnish rows only and a needle is never crowded out by foreign matches. And the *clear-on-invalid guard* refuses a
 stored id that is not a Finnish municipality, which is the only one of the three that can
 say anything about a row saved before the other two existed — a legacy club anchored to a
 region, or to the country itself. That last one is what makes the restriction binding
@@ -1044,16 +1035,14 @@ own location field, for the same reason. The everyday trigger is not exotic: tog
 municipality club from online to in-person carries a municipality id into a field that now
 accepts only sites.
 
-**Corollary: both modes now ask the same question, of a keyed read — one named function,
+**Corollary: both modes ask the same question, of a keyed read — one named function,
 and the shape of the answer is the reason it is that one.** Neither field holds a
 collection to test membership of; both look the stored id up by key and ask what came
 back. That makes a key with **no row** a *resolved* answer (the site was deleted) rather
 than the absent case, where absent means the *read* has not landed. The distinction is not
 cosmetic and it is why a set-shaped guard cannot be substituted: read as a set, a missing
 row is "not fetched" and a dangling id survives forever; read as a lookup, an empty set is
-"deleted" and a valid pick is wiped. A set-shaped guard did live here while one field
-listed a set, and went with it — leaving it behind would have left the wrong one within
-reach of a call site that looked plausible.
+"deleted" and a valid pick is wiped.
 
 **The two modes differ in what they accept, not in how they ask.** The site field takes
 one level — in any country by default, in the product type's one country when the type is
@@ -1148,24 +1137,21 @@ English-speaking country**: `en` is the default label language, so a UK entry wi
 would be the same words written twice.
 
 **A country is in `SUPPORTED_COUNTRIES` only once its rows are seeded, and there is no
-flag saying which entries are real.** The list held speculative entries once — a declared
-hierarchy with nothing beneath it, marked `seeded: false` — and the cost was a shape
-nobody could see: an admin could region-lock a product to a country no family's stored
-location could ever match, every reader had to remember which of the two lists it wanted,
-and the speculation was wrong anyway. So the flag is gone, the unseeded entries with it,
-and the one list is the answer to every question about which countries we operate in.
+flag saying which entries are real.** A declared hierarchy with nothing beneath it is a
+shape nobody can see: an admin could region-lock a product to a country no family's stored
+location could ever match, and every reader would have to remember which of two lists it
+wanted. The one list is the answer to every question about which countries we operate in.
 
 **A country's level labels are the words that country uses, not the words that make its
-shape look like another country's.** The UK's entry read Nation → City → Borough for as
-long as it was speculation, which is how the UK looks from outside and not how it is
-governed: there is no administrative city level, and "borough" is one of several words
-for the same rung (Scotland has council areas, Wales principal areas, Northern Ireland
-districts, England a mixture of counties, unitaries and metropolitan boroughs). "Local
-Authority" is the term that covers all four nations and the one a parent reads on a
-council letter. The anchor tripwire is what forced the question — the entry anchored at
-`district`, and every country in the list must anchor at `municipality`. That story is the
-reason speculative entries are not kept: a sketch of a country nobody has seeded is a
-sketch nothing checks.
+shape look like another country's.** Nation → City → Borough is how the UK looks from
+outside and not how it is governed: there is no administrative city level, and "borough"
+is one of several words for the same rung (Scotland has council areas, Wales principal
+areas, Northern Ireland districts, England a mixture of counties, unitaries and
+metropolitan boroughs). "Local Authority" is the term that covers all four nations and the
+one a parent reads on a council letter. The anchor tripwire holds every country in the list
+to anchoring at `municipality`, and a sketch drawn from outside would have anchored the UK
+at `district` — which is why speculative entries are not kept: a sketch of a country nobody
+has seeded is a sketch nothing checks.
 
 Adding a country end to end is four things in one change: hierarchy config, an ingestion
 config entry whose generated seed migration supplies its rows, the country's list of IANA
@@ -1184,7 +1170,7 @@ the dropdown on the same commit and the two facts cannot drift. **Country↔time
 1:1**, which is why the field is a list rather than one string: a country spanning several
 zones names all of them, primary first, and the primary is the one an admin should read as
 that country's ordinary answer. A country's list is complete or it is wrong — there is no
-"representative" list any more, because there is no unseeded entry for one to belong to.
+"representative" list, because every entry is a seeded country.
 
 **The same tuples are also the type of a product zone.** `ProductTimezone` is the union of
 every zone any entry declares, and the calendar invitation's hand-written `VTIMEZONE`
@@ -1215,13 +1201,12 @@ names.** A country's config declares which locales it ingests alternates for; th
 generator resolves each with the same mechanical rule it resolves canonical names with,
 and skips any value equal to the canonical name. Nothing here is authored by us. Finland
 ingests `sv`, which is why a Swedish-speaking parent sees Helsingfors, Åbo and Nyland —
-and now Tammerfors, Nystad and Torneå as well, which are customary exonyms rather than
-legal names and which the old curated contract deliberately excluded.
+and Tammerfors, Nystad and Torneå as well, which are customary exonyms rather than
+legal names.
 
-Two things about that trade, both accepted with the numbers on the table. What was
-*gained* is owning zero curated data: adding a locale to a country is one config field and
-a regenerate, with no per-row work. What was *given up* is the legal-versus-customary
-distinction itself, plus one region's precision — Kanta-Häme resolves to "Tavastland"
+Two things about that trade. What it *gains* is owning zero curated data: adding a locale
+to a country is one config field and a regenerate, with no per-row work. What it *gives up*
+is the legal-versus-customary distinction itself, plus one region's precision — Kanta-Häme resolves to "Tavastland"
 where its legal Swedish name is "Egentliga Tavastland". The route back to precision is
 flagging the right alternate **in GeoNames**, not a local override.
 
@@ -1236,7 +1221,7 @@ is exactly the fuzzy matching step this supply exists to avoid.
 
 **Country rows are the exception and always ingest every supported UI locale.** They are
 the one level where every locale has real payload, and resolving them mechanically
-reproduces the hand-seeded country translations exactly (Suomi/Finland/Finlande,
+gives the expected country translations exactly (Suomi/Finland/Finlande,
 Ranska/Frankrike).
 
 **Rule: render location names through `localizedLocationName(loc, locale)`
@@ -1267,7 +1252,7 @@ collision introduced by an exonym would be *silent*, one municipality's page ans
 another's link, and no ordering rule saves it. A DB test re-checks
 uniqueness across canonical names plus every ingested alternate, and it is the check to
 re-run whenever a locale is added to a country's `alternateLocales`. The set a URL is
-resolved against is now the club-bearing municipalities rather than the whole country,
+resolved against is the club-bearing municipalities rather than the whole country,
 which narrows the collision surface without removing it and is not a reason to relax the
 check — clubs open where they open, and a pair that collides is a pair that will collide
 the day both have one.
@@ -1282,7 +1267,7 @@ makes the question not arise.
 
 Adding another locale (or another country's alternates) is a config field and a
 reconciliation migration; no schema change, since the column is locale-agnostic jsonb
-(this is why we chose it over per-locale `name_sv`/`name_xx` columns). The generated
+(per-locale `name_sv`/`name_xx` columns would need one per locale). The generated
 search fold picks the new alternates up on write, with no reindexing step.
 
 ## Products ↔ locations
@@ -1345,11 +1330,11 @@ renders its online clubs and quietly omits every in-person one. Ask `delivery_mo
 club's own location and stepping up to the nearest municipality, itself included, which
 lands both shapes in the same bucket; an equality test keeps only the online half. One
 resolver in `src/lib/locations/` implements this for every such surface — a per-surface
-hand-rolled filter is how the two ends of one feature came to disagree, one listing a
+hand-rolled filter lets the two ends of one feature disagree, one listing a
 municipality and the other 404ing it.
 
 Membership is municipality-exact, with no cascade: a club anchored to a region or a country
-— legacy data the trigger still permits for online muni clubs, per the UI-enforced
+— legacy data the trigger permits for online muni clubs, per the UI-enforced
 restriction above — resolves to *no* municipality rather than lighting up every
 municipality beneath it.
 
