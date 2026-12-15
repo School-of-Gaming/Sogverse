@@ -74,8 +74,8 @@ export function teamCardUrl(
  * year-long cache would pin a card under an address that is not its own: a
  * profile changed and then changed back would go on sharing the version in
  * between for a year. Nobody waits on the card — a link preview keeps its own
- * copy and a share fetches it once — so the long cache would buy nothing
- * (owner decision, 2026-10-05). The versioned URL is what keeps the short
+ * copy and a share fetches it once — so the long cache would buy nothing.
+ * The versioned URL is what keeps the short
  * cache cheap: an unchanged card is still one URL, re-drawn at most once per
  * five minutes per cache, and a changed one is a new URL at once.
  */

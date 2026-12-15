@@ -96,13 +96,11 @@ export const PATCH = defineRoute({
   params: z.object({ id: z.string().uuid() }),
   body: updateGamerBody,
 
-  // The hand-rolled `typeof` checks are now the shared body schema, which also
-  // preserves the one distinction the old code carried in `"key" in body`: an
+  // The shared body schema keeps one distinction between null and absent: an
   // explicit null Minecraft username unlinks, an absent key leaves it alone.
   //
-  // Every write failure used to be returned as a 500 carrying the driver's or
-  // GoTrue's own message. Those are logged now and answered through the shared
-  // table.
+  // A write failure's driver or GoTrue message is logged and answered through
+  // the shared table, never returned to the parent.
 
   handler: async ({ request, supabase, user, params, body }) => {
     const gamerId = params.id;

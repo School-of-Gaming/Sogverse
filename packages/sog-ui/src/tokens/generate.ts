@@ -151,9 +151,8 @@ function scrimLines(): string[] {
  *
  * A colour token compiles `bg-hover` to a `background-color`, and a
  * `background-color` **replaces** whatever ground the element already had: an
- * outline button with `bg-card` went see-through under the pointer, because the
- * card fill was overwritten by an 8% ink, and the six glass controls over media
- * had the same fault. A `background-image` composites over the
+ * outline button with `bg-card` would go see-through under the pointer, its
+ * card fill overwritten by an 8% ink, and a glass control over media the same. A `background-image` composites over the
  * `background-color` instead of standing in for it, which is what a layer means
  * — so the layer is emitted as a flat two-stop gradient of the mix, in Tailwind
  * 4's `--background-image-*` namespace, and `hover:bg-hover` paints the ink on
@@ -161,7 +160,7 @@ function scrimLines(): string[] {
  *
  * It stays a theme variable, so `hover:bg-hover` and `group-hover:bg-hover` are
  * still ordinary Tailwind utilities taking every variant the framework offers.
- * And because it is no longer in the colour namespace, `text-hover`,
+ * And because it is not in the colour namespace, `text-hover`,
  * `border-hover` and `ring-hover` cannot be written at all — which is right:
  * there is no such thing as hover-coloured type.
  *

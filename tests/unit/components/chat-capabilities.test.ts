@@ -417,7 +417,7 @@ describe("deriveChatMessageCapabilities", () => {
 
   /**
    * ==========================================================================
-   * The moderation symmetry principle (owner ruling, 2026-09-01)
+   * The moderation symmetry principle
    * ==========================================================================
    *
    * Per-person acts — removing a message, muting a mic — are symmetric: any

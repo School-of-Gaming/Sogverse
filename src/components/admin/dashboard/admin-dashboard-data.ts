@@ -42,10 +42,9 @@ import type { GroupNaming } from "@/lib/group-label";
  * what the queue ranks is who is affected rather than what is unset. An empty
  * unstaffed group is a loose end an admin has to come back to before the term
  * starts; it is below the waitlist line, where the cost of leaving it is a seat
- * nobody was offered, and above the fee lines, where the cost is a form. It
- * used to be invisible altogether, on the reasoning that an admin building next
- * term's groups ahead of time has not made a mistake — which is true, and is
- * now the argument for its rank rather than for its absence.
+ * nobody was offered, and above the fee lines, where the cost is a form. An
+ * admin building next term's groups ahead of time has not made a mistake, and
+ * that is the argument for its low rank rather than for leaving it out.
  *
  * **The queue is product-first, and this list is why.** An admin does not think
  * "show me every unassigned gamer on the platform"; they think "which product

@@ -788,7 +788,7 @@ describe("bookings", () => {
       "utm_content",
       "utm_term",
       "school_of_gaming_marketing_opt_in",
-    ])("no longer has a %s column", async (column) => {
+    ])("has no %s column", async (column) => {
       const { error } = await admin
         .from("seats")
         .select(column)

@@ -434,9 +434,8 @@ describe("ensureStripeProductForProduct", () => {
   });
 
   it("reconciles a renamed, retimed, relanguaged product in place", async () => {
-    // The helper used to return early on a hit and never reconcile, so a
-    // product renamed after its first sale kept its stale Stripe values
-    // forever. Stripe Products are mutable in name, tax code and metadata
+    // Returning early on a hit without reconciling would leave a product
+    // renamed after its first sale with stale Stripe values forever. Stripe Products are mutable in name, tax code and metadata
     // (unlike Price amounts), so this is an update rather than a replacement.
     mockProductsSearch.mockResolvedValue({
       data: [

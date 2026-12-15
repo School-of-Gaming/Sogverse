@@ -195,11 +195,10 @@ function SeatSomeoneElseButton({ onPress }: { onPress: () => void }) {
  * inside the request's card, told from its neighbours by a divider rather than
  * by a box of its own.
  *
- * **A name and nothing else.** The row used to carry the dashboard Gedu section's
- * two standings — certified, and whether an extract had been recorded — and
- * both are gone: the database refuses an offer from anybody who may not
- * substitute, certification included, so the chip stated something that was
- * true by construction, and an extract date is children's-safety data about a
+ * **A name and nothing else.** Not the dashboard Gedu section's two standings
+ * — certified, and whether an extract had been recorded: the database refuses
+ * an offer from anybody who may not substitute, certification included, so a
+ * chip would state something true by construction, and an extract date is children's-safety data about a
  * contractor on a surface that does not act on it.
  *
  * **It holds no state at all.** The press opens a modal dialog that owns the

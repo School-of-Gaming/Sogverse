@@ -603,10 +603,9 @@ function Workspace({
    * The name and the address are **not** sent, and there is no way from here to
    * send either: this shell supplies no details save, so the panel renders both
    * read-only. They belong to the location record and are an admin's alone. The
-   * address used to be echoed back on every note save, which meant a page
-   * loaded before an admin corrected it quietly reverted that correction the
-   * next time a gedu touched a note. The RPC no longer takes one; it preserves
-   * whatever is stored.
+   * RPC takes no address and preserves whatever is stored: an address echoed
+   * back on every note save would let a page loaded before an admin corrected it
+   * quietly revert that correction the next time a gedu touched a note.
    */
   const handleSaveSiteNotes = async (draft: SiteNotesDraft) => {
     if (feed.site === null) return;

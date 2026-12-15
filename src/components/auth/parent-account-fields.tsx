@@ -25,8 +25,8 @@ export function useParentAccountFields() {
   const [phone, setPhone] = useState("");
   const [homeLocation, setHomeLocation] = useState<LocationPick | null>(null);
   // The required acknowledgement: agreement to the terms, having been given the
-  // Privacy Policy to read. It used to carry a parent-or-guardian declaration
-  // too; that moved to the add-gamer form, where the child is named and the
+  // Privacy Policy to read. The parent-or-guardian declaration is not here but
+  // on the add-gamer form, where the child is named and the
   // declaration can be about somebody in particular — see the consent-document
   // registry for why an account-level version answered the wrong question.
   // Unticked by default for the same reason the optional box below is: a

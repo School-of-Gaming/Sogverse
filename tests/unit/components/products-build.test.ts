@@ -942,8 +942,7 @@ describe("buildCreateInput", () => {
   });
 
   it("sends the zone the form holds, not a constant", () => {
-    // The form used to pin every product to Helsinki. It is now a field, and
-    // the whole point is that what the admin picked is what is written — a
+    // The zone is a field on the form, and the whole point is that what the admin picked is what is written — a
     // build that quietly substituted a default would re-time every session of
     // a product authored anywhere else.
     const s = validConsumerState();
@@ -1487,7 +1486,7 @@ describe("waitlist_enabled is derived from the cap, not copied", () => {
   });
 
   it("re-saves a stored capped event with its cap and waitlist intact", () => {
-    // The invariant the event re-lock rests on: the form can no longer *create*
+    // The invariant the event re-lock rests on: the form cannot *create*
     // a capped event, and it must not quietly decap one created while the
     // controls were unlocked. The seat controls render disabled; a save of any
     // other field has to round-trip both values untouched. (The healing above
@@ -1700,10 +1699,10 @@ function mockDetailRow(
 }
 
 describe("cloneFormState", () => {
-  it("carries the source's picture, which two products may now share", () => {
-    // The inverse of the old rule, and the point of the catalogue: a picture
-    // is an entry any number of products point at, so cloning one no longer
-    // risks one product's edit clobbering another's file — and a clone that
+  it("carries the source's picture, which two products may share", () => {
+    // The point of the catalogue: a picture is an entry any number of
+    // products point at, so cloning one does not risk one product's edit
+    // clobbering another's file — and a clone that
     // dropped it would only make the admin re-pick what they already had.
     const state = cloneFormState(
       mockDetailRow(),

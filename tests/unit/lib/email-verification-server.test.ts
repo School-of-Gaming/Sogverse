@@ -275,9 +275,9 @@ describe("redeemEmailVerificationToken — everything it refuses", () => {
  * usable account. The verify page needs the mode and the address, and taking
  * both from here is what keeps that page from making a second lookup of its own.
  *
- * There is deliberately nothing here saying whether this click was the first: a
- * page that mailed a credential on the strength of that answer was the only
- * reader it ever had, and it does not any more.
+ * There is deliberately nothing here saying whether this click was the first:
+ * its only use would be mailing a credential on the strength of that answer,
+ * which the page must not do.
  */
 describe("redeemEmailVerificationToken — what the verify page is told", () => {
   it("describes a gamer in email mode, so the page can offer the password step", async () => {

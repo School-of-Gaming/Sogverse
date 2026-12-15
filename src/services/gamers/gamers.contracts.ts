@@ -15,9 +15,8 @@ import { minecraftUsernameValue } from "@/services/minecraft/minecraft.contracts
 import { robloxUsernameValue } from "@/services/roblox/roblox.contracts";
 
 /**
- * Request contracts for the gamer-account API. Both write routes used to check
- * their bodies by hand with `typeof` tests; these schemas are the same rules
- * stated once, so the create and update paths cannot drift apart.
+ * Request contracts for the gamer-account API: both write routes' rules stated
+ * once, so the create and update paths cannot drift apart.
  */
 
 const firstName = z

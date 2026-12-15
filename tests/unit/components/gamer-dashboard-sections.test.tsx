@@ -40,10 +40,9 @@ const messages = {
 /**
  * **The gamer dashboard ends in Help, and the pill never exceeds four chips.**
  *
- * Both halves are one fact seen twice. The page used to end in a decorative Yty
- * grid whose feature does nothing, and the child had no way to ask anybody for
- * anything; the section that replaced it is the only backend a gamer account can
- * reach from this page. The chip budget is why nothing else may be added beside
+ * Both halves are one fact seen twice. Help is the child's only way to ask
+ * anybody for anything, and the only backend a gamer account can reach from
+ * this page. The chip budget is why nothing else may be added beside
  * it: three activity nouns plus Help is the widest the bar gets, and a fifth
  * chip overflowed 360px in three of the five locales.
  *

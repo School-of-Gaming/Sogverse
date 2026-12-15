@@ -56,11 +56,10 @@ interface GeduAssignmentsSectionViewProps {
  * the slack lands as breathing room inside the card rather than as a gap under
  * its last real content.
  *
- * Every card is the same weight. The old section promoted its soonest occurrence
- * into a bigger card and demoted the rest to compact rows, which made sense when
- * the list was occurrences of one thing; with one card per activity the gedu
- * runs, the ordering already says which is next, and shrinking the others would
- * just make a second club harder to read for no gain — and would break the grid.
+ * Every card is the same weight. With one card per activity the gedu runs, the
+ * ordering already says which is next, and promoting the soonest into a bigger
+ * card while shrinking the others would just make a second club harder to read
+ * for no gain — and would break the grid.
  *
  * Takes rows as props and holds no query, so the same markup can back both the
  * live dashboard once the shell supplies the roll-up and a fixture-driven

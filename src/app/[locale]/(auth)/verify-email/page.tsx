@@ -56,9 +56,8 @@ export async function generateMetadata(): Promise<Metadata> {
  * machine's schedule — a reload, a second click, or an inbox scanner
  * pre-fetching the URL each send one — and a child told "we have sent you one
  * more email" by a page that could not report a failure is told something the
- * page does not know. The child asks, and then it goes. That also collapses the
- * two states this branch used to have: a first redemption and a revisit are one
- * page, because for the reader they are one situation.
+ * page does not know. The child asks, and then it goes. So a first redemption
+ * and a revisit are one page, because for the reader they are one situation.
  *
  * The reader here is a child, and the copy is written for one: short sentences,
  * no jargon, and the address is never printed on the page (see

@@ -75,8 +75,7 @@ export type GameExternalId = string | number;
  * guests pick their own names on instant voice rooms.
  *
  * **The strip on the game-username slot is load-bearing too, and is not to be
- * removed as redundant.** It once looked that way, on the strength of a format
- * rule that no longer exists: a game username is free-form now — we hold no
+ * removed as redundant.** A game username is free-form — we hold no
  * opinion about its shape, only a length bound — so anyone can store
  * `x|admin|Someone` as an unverified handle, and the platform never has to have
  * heard of it. Stripping here is the only thing keeping the slots positionally

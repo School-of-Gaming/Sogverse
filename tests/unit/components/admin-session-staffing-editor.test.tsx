@@ -522,9 +522,9 @@ describe("the admin session staffing editor", () => {
 
   it("still offers to set a substitute once the one seat is answered", async () => {
     // Joonas is substituting Sanna, so he is the session's expected gedu now —
-    // and he can be away too. An earlier build replaced the generic row with
-    // "Change substitute" the moment one seat was answered, and the office then
-    // had no way to record the substitute's own absence from this card.
+    // and he can be away too. Replacing the generic row with "Change
+    // substitute" the moment one seat is answered would leave the office no
+    // way to record the substitute's own absence from this card.
     const { onSetSubstitution } = renderEditor({
       gedus: ONE_PRIMARY,
       requests: [substitutedRequest(SANNA, "Sanna", JOONAS, "Joonas")],

@@ -147,7 +147,7 @@ export function ChatImageRun({
                 // that has to say what is here. The cost is the second tap on a
                 // picture, paid only by touch and only once per picture — and
                 // it buys back reply, react and remove on a photograph, which
-                // on a phone were previously unreachable altogether.
+                // a phone could not otherwise reach at all.
                 if (
                   onRevealIndex !== undefined &&
                   revealedIndex !== index &&

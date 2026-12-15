@@ -229,8 +229,8 @@ What the DB test suite covers (don't rebuild this — extend it):
   CI.
 - **Static, grant-level** (the access-control test): every public table has RLS; every
   `SECURITY DEFINER` function sets `search_path`; table-level write grants match a
-  bidirectional allowlist; `anon` holds no table write grant. The *function*-grant
-  allowlists it used to carry were retired when the spine subsumed them.
+  bidirectional allowlist; `anon` holds no table write grant. Function grants are
+  the spine's, so it carries no allowlist of them.
 - **Views** (both files): no `public` relation is a materialized view, every public view
   is `security_invoker`, and every view either Data API role can read — at table *or*
   column level — is classified with a named scope test. Views arrived late — the admin
@@ -357,8 +357,8 @@ guarantees nothing escapes both.
    and every allowlist entry names its scope test. This closes the two silent holes:
    an RPC annotated permissively passes check 2 vacuously, and an allowlisted function
    with no scope test is vetted by nothing. Allowlist growth is this design's failure
-   mode; check 5 is what polices it. 1+2+5 subsume the old grant-allowlist test, which
-   was retired with them (§5 Phase 2).
+   mode; check 5 is what polices it. 1+2+5 cover function grants whole, so no separate
+   function-grant allowlist sits beside them (§5 Phase 2).
 
    **Views are held to the same requirement, in their own registry.** A view has no
    body, so checks 1 and 2 have nothing to say about one and "role-gated" is not a
@@ -383,10 +383,10 @@ guarantees nothing escapes both.
    that name a vetting it never earned.
 
    **What counts as a view, and what counts as exposed, are both wider than the obvious
-   reading — and each was a hole.** The catalog helper both checks read originally
-   enumerated `relkind = 'v'` and measured exposure with `has_table_privilege`, so two
-   kinds of relation walked past the whole apparatus. A **materialized view** is
-   `relkind = 'm'`: it was returned by nothing, classified by nothing, and swept by
+   reading — and each is a hole.** A catalog helper that enumerated only
+   `relkind = 'v'` and measured exposure with `has_table_privilege` would let two
+   kinds of relation walk past the whole apparatus. A **materialized view** is
+   `relkind = 'm'`: it would be returned by nothing, classified by nothing, and swept by
    nothing. That is the worse of the two, because unlike a plain view it has no fixable
    form — `security_invoker` is not a valid option on one, it cannot carry RLS, and its
    rows were computed under a `BYPASSRLS` role, so a Data API grant on one publishes the
@@ -395,10 +395,9 @@ guarantees nothing escapes both.
    only true thing about a matview instead of instructing its author to set an option
    Postgres would reject. Separately, a **column-level grant** (`GRANT SELECT(col) ON
    v TO authenticated`) leaves `has_table_privilege` false while PostgREST answers reads
-   against the view perfectly happily — so exposure is now measured with
+   against the view perfectly happily — so exposure is measured with
    `has_column_privilege` over the live columns, which is true for a table-level grant
-   and a column-level one alike and so subsumes the old test rather than sitting beside
-   it. Neither case has ever occurred; both were closed as prevention, on the reasoning
+   and a column-level one alike. Neither case has ever occurred; both were closed as prevention, on the reasoning
    that a net whose holes are known and unplugged is worse than no net, because it is
    trusted.
 

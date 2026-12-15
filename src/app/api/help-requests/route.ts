@@ -34,9 +34,7 @@ export const POST = defineRoute({
   body: helpRequestSchema,
 
   // The submission RPC is self-scoping and its only failure is "the write did
-  // not happen", which the shared table answers as a logged, generic 500. The
-  // route used to return the thrown message from its own catch — incidental
-  // forwarding, now closed.
+  // not happen", which the shared table answers as a logged, generic 500.
 
   handler: async ({ supabase, user, profile, body }) => {
     // Atomic rate-limit check + insert via a self-scoping RPC on the USER-bound

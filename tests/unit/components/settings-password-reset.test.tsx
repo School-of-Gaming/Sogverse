@@ -30,11 +30,11 @@ const messages = { settings: enSettings, common: enCommon };
  * **The Security card's password button sends a reset mail; it does not
  * navigate.**
  *
- * The bug this pins against: the button used to push the browser at
- * /reset-password, which is the *completion* page for an emailed recovery link
- * and cannot do anything without the single-use token that link carries. A
- * signed-in user therefore met "Reset link expired" and, from there, a
- * /forgot-password that the proxy bounced them off. Both exits were dead ends.
+ * The bug this pins against: a button pushing the browser at /reset-password,
+ * which is the *completion* page for an emailed recovery link and cannot do
+ * anything without the single-use token that link carries. A signed-in user
+ * would meet "Reset link expired" and, from there, a /forgot-password that the
+ * proxy bounces them off. Both exits are dead ends.
  *
  * So what is asserted here is the request, not a route: which address it
  * carries, that the button holds its disabled state until the request settles,

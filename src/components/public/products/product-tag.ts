@@ -89,18 +89,17 @@ export function productTagLabelKey(tag: ProductTag): ProductTagLabelKey {
 // The same keys as `productTag.*`, in the same five message files, carrying the
 // sentence or two the product detail page prints under the chip — what SOG
 // actually does about the tag (small groups and a predictable structure; help
-// at your own level; a real challenge). These strings were engineer-written
-// placeholders until the product owner reviewed and rewrote them on 2026-08-13;
-// English and Finnish are now her words, and the other three locales are
-// translations of them. Reword only with her, not to taste.
+// at your own level; a real challenge). English and Finnish are the product
+// owner's words, and the other three locales are translations of them. Reword
+// only with her, not to taste.
 //
 // One of her decisions is load-bearing and easy to undo by accident: the
 // beginner tag deliberately does not promise the group starts from zero. The
 // non-stop groups do not restart for a newcomer — they run at a pace a
 // newcomer can join — and the copy says that instead.
 //
-// These strings also name the role in full rather than as "Gedu". That began
-// here but is no longer a decision local to this copy: it is the site-wide
+// These strings also name the role in full rather than as "Gedu". That is not
+// a decision local to this copy: it is the site-wide
 // glossary rule, and the word each locale uses lives with the i18n docs.
 //
 // The marker lives here rather than in the message files because those are

@@ -54,8 +54,7 @@ import {
  * re-asks whether the profile is public. The version token changes with the
  * photo, so a new photo is a new address, and an address is cached for a
  * year: a hidden profile leaves the Team page and its profile page at once,
- * and its photo's address may go on serving from a cache (owner ruling,
- * 2026-10-05). Never a public bucket, which would serve every object in it,
+ * and its photo's address may go on serving from a cache. Never a public bucket, which would serve every object in it,
  * photos never made public and replaced ones included, and never the
  * optimiser over signed URLs.
  */

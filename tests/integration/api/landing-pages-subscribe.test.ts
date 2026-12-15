@@ -17,7 +17,7 @@ import type { PublishedLandingPage } from "@/services/landing-pages/landing-page
  * is read before Klaviyo hears anything, a new and a known address get the same answer, the UTM
  * values reach Klaviyo only under marketing consent, the two calls are exactly
  * Klaviyo's profile-import and subscribe contracts carrying nothing beyond
- * what the owner ruled, any Klaviyo refusal or timeout is a generic 502 whose
+ * what the form sends, any Klaviyo refusal or timeout is a generic 502 whose
  * logs never carry the address, and a
  * misconfigured deployment refuses rather than swallowing sign-ups.
  *

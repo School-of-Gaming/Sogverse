@@ -10,7 +10,7 @@ import { useNow } from "@/providers";
 
 /**
  * **Your requests** — the absences this gedu has filed that are still live, one
- * card each, above the pool *(owner, 2026-10)*.
+ * card each, above the pool.
  *
  * A gedu who has asked for a substitute comes back to this page to see whether
  * anybody is coming, and the answer was otherwise only on the session card in

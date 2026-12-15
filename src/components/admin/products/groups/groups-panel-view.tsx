@@ -49,10 +49,8 @@ import type { ProductVoiceRoom } from "@/lib/products/voice-room";
 /**
  * Everything the groups panel *does*, as callbacks the caller owns.
  *
- * The panel used to bind these to mutation hooks itself, which made it the one
- * page-sized component on the admin product surface that could not be fed a
- * fixture — and therefore the one that could not be looked at in a preview
- * scene. That is the separation-of-concerns smell the scene system exists to
+ * A panel binding these to mutation hooks itself could not be fed a fixture,
+ * and therefore could not be looked at in a preview scene. That is the separation-of-concerns smell the scene system exists to
  * catch, so the split is the fix rather than a workaround: the view resolves a
  * drag into an *intent* and says what it is, and whether that intent becomes an
  * RPC, a local `setState`, or nothing at all belongs to whoever mounted it.

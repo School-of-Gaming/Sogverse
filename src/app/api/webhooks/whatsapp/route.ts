@@ -158,9 +158,9 @@ function extractMessageContent(message: InboundMessage): {
  * Meta webhook verification challenge.
  *
  * The verify token is compared in constant time, like every other secret
- * comparison on this surface. It used to be a plain `===`, which is a
- * character-by-character compare that returns early on the first difference —
- * the same class of leak the HMAC check above has always avoided, on a secret
+ * comparison on this surface. A plain `===` is a character-by-character
+ * compare that returns early on the first difference — the same class of leak
+ * the HMAC check above avoids, on a secret
  * that is equally long-lived and equally sufficient on its own to pass this
  * handshake.
  */

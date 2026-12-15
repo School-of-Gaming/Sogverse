@@ -43,8 +43,7 @@
  *     event for exactly that, and reported *instead of*
  *     `CompleteRegistration`, never beside it. A free trial is neither a
  *     purchase nor a sign-up for the thing itself, and a campaign optimised on
- *     registrations must not learn to find people who only ever try (owner
- *     and CEO ruling, Dec 2026). It names the product as an enrolment does,
+ *     registrations must not learn to find people who only ever try. It names the product as an enrolment does,
  *     valued at nothing, and carries no outcome: a trial keeps no queue.
  *
  *   - `Purchase` — a parent paid for a seat: reported beside the seat's

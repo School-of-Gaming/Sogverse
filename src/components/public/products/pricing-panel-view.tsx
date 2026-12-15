@@ -153,11 +153,11 @@ function OptionRow({
         </div>
       );
     case "external":
-      // The one option with no second line. It used to carry a hint saying no
-      // payment was needed, which is only true of our till: some municipalities
-      // ask families for a small fee of their own, and a parent who has been
-      // told that by their council reads ours as a contradiction. Everything
-      // honest that could stand there instead was a description of who invoices
+      // The one option with no second line. A hint saying no payment is needed
+      // would be true only of our till: some municipalities ask families for a
+      // small fee of their own, and a parent who has been told that by their
+      // council reads ours as a contradiction. Everything honest that could
+      // stand there instead is a description of who invoices
       // whom — our arrangement with the municipality, not a fact a family has
       // any use for — so the line above states who bears the cost and stops.
       return <p className="text-base font-bold">{t("external")}</p>;

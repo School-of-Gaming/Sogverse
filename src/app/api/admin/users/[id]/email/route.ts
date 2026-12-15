@@ -72,8 +72,8 @@ import type { GamerSignIn, UserRole } from "@/types";
  * sign-in that never became one: that row is deleted and the move retried,
  * never adopted.
  *
- * **What an account admits depends on how it signs in** — the owner's ruling,
- * and read here from `gamer_profiles.sign_in` on the service-role client
+ * **What an account admits depends on how it signs in**,
+ * read here from `gamer_profiles.sign_in` on the service-role client
  * because that row, not the caller, is the authority on it:
  *
  * - **An adult, or a child in `email` mode, takes a real mailbox** (`{ email }`).

@@ -46,8 +46,8 @@ import {
  * **Every write names the parent's bound Klaviyo id.** A parent is bound to
  * one Klaviyo profile, once, by the profile sync — the binder finds or creates
  * it — and the database keeps the binding. Nothing else ever creates a
- * profile for a parent, so two drains can no longer race each other into a
- * second one.
+ * profile for a parent, so two drains cannot race each other into a second
+ * one.
  *
  * **The outbox lease is the concurrency.** A claim leases its rows; a parent
  * changed while their profile syncs has their row's seq bumped, so the finish

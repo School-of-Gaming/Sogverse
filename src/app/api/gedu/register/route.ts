@@ -31,9 +31,8 @@ export const POST = defineRoute({
     "educators self-register, so no session can exist yet. The highest-value public route on the surface: it creates an account, and the account it creates is unverified until an admin approves it",
   body: registerGeduBody,
 
-  // The account-creation RPC's failure used to be returned to the registrant as a 500
-  // carrying its raw message. That is closed: it is logged and answered
-  // generically. Nothing here opts into disclosure, because an unauthenticated
+  // The account-creation RPC's failure is logged and answered generically.
+  // Nothing here opts into disclosure, because an unauthenticated
   // caller is the last one who should be shown database text.
 
   handler: async ({ request, body }) => {

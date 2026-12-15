@@ -39,12 +39,10 @@ import { ACTIVITY_HEADING_KEY, activityTypeSections } from "@/lib/activity-type"
  *   badges are parent-only by construction. A waitlist place shows its number
  *   in the footer and offers no way to leave the queue: that is a decision
  *   with a cost, and it is not this account's to make.
- * - **The last section is Help, and there is no Yty section.** Yty's four
- *   elements used to be tiled here as a decorative grid that did nothing; the
- *   feature behind it does nothing today either, and the explanation of what
- *   Yty *is* now lives on `/about`, which a child reaches from the header on
- *   every page. What a child on this page actually lacked was any way to ask
- *   for help at all, so the slot the grid occupied is where that went.
+ * - **The last section is Help, and there is no Yty section.** The feature
+ *   behind Yty does nothing today, and the explanation of what Yty *is* lives
+ *   on `/about`, which a child reaches from the header on every page. What a
+ *   child on this page needs is a way to ask for help, so that is what ends it.
  */
 export function GamerDashboardPageBody({
   firstName,

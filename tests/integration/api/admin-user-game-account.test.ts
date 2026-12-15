@@ -344,10 +344,9 @@ describe("PATCH /api/admin/users/[id]/game-account", () => {
   });
 
   /**
-   * **The direction this changed in is the one worth a test.** A blank username
-   * used to be a 400; it is now a clear, which means the same request that used
-   * to be refused outright now *destroys* a stored account. Pinning it here is
-   * what stops a future normalization tweak turning a clear back into a no-op —
+   * **A blank username is a clear, and that is the case worth a test**: the
+   * request *destroys* a stored account. Pinning it here is what stops a
+   * future normalization tweak turning a clear into a no-op —
    * which would silently leave a name on a row somebody asked to have emptied.
    */
   it.each([

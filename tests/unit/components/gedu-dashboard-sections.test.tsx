@@ -55,7 +55,7 @@ const NOW = new Date("2026-02-11T20:00:00Z");
  * The empty line as it appears in the HTML. React escapes only the markup
  * characters, so the message's curly apostrophe survives verbatim — comparing
  * against the catalogue directly is what keeps this from passing on a page that
- * no longer renders the line at all.
+ * does not render the line at all.
  */
 const EMPTY_LINE = messages.dashboardSections.myGroupsEmptyStateGedu;
 

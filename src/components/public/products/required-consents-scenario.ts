@@ -89,7 +89,7 @@ export const REQUIRED_CONSENTS_SCENARIO: RequiredConsentsScenarioMeta = {
    * one there is, and one is enough for what the scene is for: the question is
    * whether a box whose only marker is an info-toned hint sentence reads as
    * skippable directly beneath two identically bordered boxes that hold the
-   * button. The ask no longer differs from a gate in shape — the border marks
+   * button. The ask does not differ from a gate in shape — the border marks
    * the click target, not the stakes — so that one sentence is the whole of the
    * distinction, and judging it needs the two kinds side by side at rail width,
    * not two of the same kind.

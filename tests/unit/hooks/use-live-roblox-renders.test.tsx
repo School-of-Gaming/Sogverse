@@ -112,7 +112,7 @@ describe("useLiveRobloxRenders", () => {
     // would make a filling ten-person room cost fifty-five upstream calls.
     expect(requestedIds()).toEqual(["11,22", "33"]);
     // And the first two answers survived the change rather than being discarded
-    // with the cache entry the whole set used to key.
+    // with a cache entry keyed to the whole set.
     expect(result.current["22"]).toBe("h22");
   });
 

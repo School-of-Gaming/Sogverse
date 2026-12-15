@@ -14,9 +14,9 @@ interface MediaErrorNoticeProps {
 
 /**
  * Shown wherever a mic/camera acquisition fails — the instant-room lobby
- * (pre-join) and the in-call mic-settings popover. Replaces the old silent
- * flash-off + the inferred "blocked" guess with the *actual* categorized
- * problem, so the user sees why their mic isn't working and what to do.
+ * (pre-join) and the in-call mic-settings popover. It names the *actual*
+ * categorized problem, so the user sees why their mic isn't working and what
+ * to do.
  *
  * The Reload button is the recovery path for the cases a page reload can clear:
  * a denial the user has since re-allowed in site settings, or a device freed up

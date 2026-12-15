@@ -13,8 +13,8 @@ import {
  * The server-side mirror of the browser's write, parsed by the same function —
  * so the HTML a family receives already shows the right footer on every card
  * and nothing swaps a tick after hydration. That swap is the whole reason this
- * cookie exists: the guide used to be remembered in `localStorage`, which a
- * server cannot read, so every card had to render its *undismissed* state first
+ * cookie exists: `localStorage` is something a server cannot read, so a guide
+ * remembered there would make every card render its *undismissed* state first
  * and correct itself once the browser had answered.
  *
  * Returns seat ids, already scoped to this viewer — a parent and a

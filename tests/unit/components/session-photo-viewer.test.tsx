@@ -11,8 +11,8 @@ const messages = { sessionFeed: enSessionFeed };
  * The gallery's overlay pages through the set, and these pin what that costs.
  * ============================================================================
  *
- * The viewer used to hold one photo and offer one way out. It now holds the
- * whole set, which buys paging and brings four rules with it:
+ * The viewer holds the whole set, which buys paging and brings four rules
+ * with it:
  *
  *   - **The ends wrap**, so neither arrow is ever a control that cannot act.
  *   - **A set of one has no arrows at all** — the same rule the strip's Add

@@ -439,8 +439,8 @@ describe("trials", () => {
 
   /**
    * A trial has exactly one group, created with it and never added to or taken
-   * away: its sessions, not groups, divide its gamers (owner ruling,
-   * 2026-12-11). The group still carries the staffing.
+   * away: its sessions, not groups, divide its gamers. The group still carries
+   * the staffing.
    */
   describe("its one group", () => {
     async function groupsOf(productId: string) {

@@ -25,30 +25,29 @@ import { UncertifiedToolsNotice } from "./uncertified-notice";
  * lets a full-page preview scene render the dashboard exactly as a gedu meets
  * it, with fixtures in place of the server reads.
  *
- * Three changes from the page it replaced, and the first drives the rest:
+ * Three decisions shape it, and the first drives the rest:
  *
- * - **The dashboard rolls up to the assignment.** It used to enumerate every
- *   upcoming occurrence, which is eight near-identical rows for one weekly club.
- *   Per-session detail now lives in the product page's feed, so the future
+ * - **The dashboard rolls up to the assignment.** Enumerating every upcoming
+ *   occurrence would mean eight near-identical rows for one weekly club.
+ *   Per-session detail lives in the product page's feed, so the future
  *   horizon belongs there and only there; the dashboard shows one card per
  *   activity the gedu runs, with its next session and its outstanding-write-up
  *   count.
  * - **The cards are grouped under the type nouns, and there is no umbrella
  *   heading.** "Clubs", "Camps", "Events" — the words a gedu already uses for the
- *   things they run. It was one section called "My Activities", which was chosen
- *   because it was the only umbrella that stayed honest across all three types;
- *   the trouble with an honest umbrella is that it is honest by being vague, and
- *   a gedu with two clubs and a camp read a heading that told them nothing and
- *   then had to read every card's eyebrow to sort them. Only the nouns a gedu
+ *   things they run. An umbrella heading such as "My Activities" stays honest
+ *   across all three types only by being vague: a gedu with two clubs and a camp
+ *   reads a heading that tells them nothing and then has to read every card's
+ *   eyebrow to sort them. Only the nouns a gedu
  *   actually has are rendered, so a camp gedu never learns that events exist, and
  *   the section pill gains one entry per noun so the nav says the same words the
  *   headings do. The single exception is the gedu who has none of them, whose
  *   page is headed with the default noun rather than with nothing — which is the
  *   shared type-noun section helper's rule, not this page's.
  * - **The sections are wider than the family dashboards', and the cards tile.**
- *   Gedu surfaces are desktop-default, and a roll-up card is small — a gedu with
- *   three activities on a laptop met one narrow column and a screen and a half
- *   of scrolling. Every section takes the same wider container so their left
+ *   Gedu surfaces are desktop-default, and a roll-up card is small — in one narrow
+ *   column a gedu with three activities on a laptop would meet a screen and a
+ *   half of scrolling. Every section takes the same wider container so their left
  *   edges still line up under the section pill, and the cards grid inside it.
  *
  * The assignments arrive as **data**, not as a rendered node, while the two

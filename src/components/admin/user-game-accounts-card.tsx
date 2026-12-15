@@ -17,9 +17,8 @@ import type { MinecraftAccount, RobloxAccount } from "@/types";
  * **Why an admin can write these at all:** an admin is the person a family or a
  * game educator asks when a username is wrong and they cannot fix it themselves
  * — a child who cannot reach settings, an educator who typed a handle during
- * registration and moved on. The database has always allowed it (both tables
- * carry a `FOR ALL` admin policy over `is_admin()`); until now nothing in the UI
- * used that.
+ * registration and moved on. The database allows it: both tables carry a
+ * `FOR ALL` admin policy over `is_admin()`.
  *
  * **The RSC/client seam.** The page is a server component and already reads both
  * rows to render them, so it hands them down as `initial*` and this island seeds

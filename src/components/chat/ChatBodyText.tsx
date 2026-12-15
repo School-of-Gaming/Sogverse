@@ -38,7 +38,7 @@ export function ChatBodyText({
         ) : (
           <span
             key={index}
-            // **Info, not act** *(owner ruling)*. A mention is one concept
+            // **Info, not act.** A mention is one concept
             // and wears one colour wherever it shows: the chip here and the
             // tint on a row that names the reader are the same token, so
             // learning it once is enough. Act is the surface's own

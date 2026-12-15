@@ -11,19 +11,15 @@ import type { EffectiveProductStatus } from "@/lib/products/effective-status";
  * every member has a colour, so there is no fallback to reach for and no way to
  * add a status without being asked what it wears.
  *
- * This map existed twice — byte-identical, in the list row and on the details
- * page — which is the shape of duplication that gets fixed in one copy and not
- * the other. A product's state is one fact and it has one colour, so both
- * surfaces render this component now and a new status cannot arrive in one
- * place looking different from the other.
+ * A product's state is one fact and it has one colour, so the list row and the
+ * details page both render this component, and a new status cannot arrive in
+ * one place looking different from the other.
  *
  * **One shape for all three: a neutral edge, no fill, and the word in the
- * state's own colour.** The map used to say its states in three unrelated
- * languages — the call-to-action colour as a tint for `pending`, the same
- * colour as a fill for `running`, a grey for `completed` — and a chip that
- * changes shape between states is a chip a reader has to re-learn per row.
+ * state's own colour.** A chip that changes shape between states is a chip a
+ * reader has to re-learn per row.
  *
- * **Act appears in no state, and that is the point of the rework.** A lifecycle
+ * **Act appears in no state, deliberately.** A lifecycle
  * state is not the thing to do; spending the app's one *press this* colour on
  * "has not started yet" is the clearest case of that in the product, and a
  * table of thirty act chips teaches a reader that act means nothing.

@@ -165,7 +165,7 @@ export function ProductRows({ products, showType }: ProductRowsProps) {
             className="group flex items-center justify-between gap-4 rounded-lg border border-border p-4 transition-colors hover:bg-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-act"
           >
             <div className="flex min-w-0 flex-1 items-center gap-4">
-              {/* The project ratio at row-thumb size (owner rule — one aspect
+              {/* The project ratio at row-thumb size (one aspect
                   ratio wherever a product image shows), shaped the way the
                   shop card shapes it: the 3:2 crop with rounded corners and no
                   border, sitting in the row's ordinary padding. An admin's
@@ -176,8 +176,9 @@ export function ProductRows({ products, showType }: ProductRowsProps) {
                 src={catalogueImageSrc("product", p.image_path)}
                 className="w-24 shrink-0 rounded-md"
                 // `w-24`, fixed at every breakpoint. This is the biggest single
-                // win of the optimizer: a list of thirty products used to pull
-                // thirty multi-megabyte originals to paint thirty 96px thumbs.
+                // win of the optimizer: without it a list of thirty products
+                // pulls thirty multi-megabyte originals to paint thirty 96px
+                // thumbs.
                 sizes="96px"
               />
               <div className="min-w-0 flex-1">

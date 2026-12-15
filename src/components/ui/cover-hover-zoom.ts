@@ -9,8 +9,8 @@
  *
  * Only on a card that opens: a product card that leads nowhere must not look
  * as if it does, so its caller withholds this with the rest of the hover
- * feedback. It is not withheld from readers who ask for reduced motion (owner
- * ruling, 2026-09-28): a 2% lean the reader sets off by pointing at the card
+ * feedback. It is not withheld from readers who ask for reduced motion:
+ * a 2% lean the reader sets off by pointing at the card
  * is feedback on their own action, not motion the page imposes.
  *
  * The picture keeps a compositor layer of its own at all times. Without the

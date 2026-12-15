@@ -21,10 +21,10 @@ import { renderTheme } from "../../../packages/sog-ui/src/tokens/generate";
  * fixes two values per family and this theme emits one, so the failure guarded
  * against is a second value creeping back — as a key on the entry, or as a
  * `-strong` / `-soft` token in the stylesheet — which would hand every call site
- * a choice the owner ruled out of existence. The second is a *mechanism*:
+ * a choice the theme does not offer. The second is a *mechanism*:
  * success and info are Glow and Wit, and the whole reason the entries point at
  * the family instead of spelling its hex is that the two can then never drift
- * into being the near neighbours the owner refused. A test that let `success`
+ * into being near neighbours of them. A test that let `success`
  * carry its own green would let exactly that back in.
  */
 

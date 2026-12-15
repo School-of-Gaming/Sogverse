@@ -464,10 +464,8 @@ describe("locations scoped reads", () => {
    * real server, and no amount of unit testing over a fake transport can say so:
    * the fake answers however the test told it to.
    *
-   * This used to ride on the whole-country municipality read over France's
-   * ~34,900 communes, which is gone — `/schools` is bounded by its clubs now.
-   * Every walked read that remains runs over fixture-sized data, so rather than
-   * keep a production read alive purely to be tested, the case builds its own
+   * Every walked read runs over fixture-sized data, so rather than keep a
+   * production read alive purely to be tested, the case builds its own
    * over-cap set: a throwaway country with one municipality and
    * {@link OVER_CAP_SITES} sites under it, read back through a real walked
    * read.

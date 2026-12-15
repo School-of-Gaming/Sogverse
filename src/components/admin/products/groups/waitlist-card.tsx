@@ -152,7 +152,7 @@ export function WaitlistCard({
         {seatOffers.kind === "needsOneGroup" && entries.length > 0 && (
           // Ink, with the mark in the info tone: this line explains why the
           // Invite control the admin may be looking for is absent, and the fix
-          // it names is on this very page — the owner wants that legible as
+          // it names is on this very page — that has to be legible as
           // guidance, not footnote, and a sentence is read through, so it is
           // the glyph that carries the tone.
           <p className="mt-3 flex items-start gap-1.5 text-xs text-foreground">

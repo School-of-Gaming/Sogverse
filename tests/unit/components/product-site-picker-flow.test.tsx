@@ -318,14 +318,14 @@ describe("the product form's site field", () => {
    * own, and it is mounted — through a portal — inside the product form's
    * `<form>`. A portal moves the *DOM* node out; it does not move the React
    * tree, and React dispatches an event up the tree it rendered rather than the
-   * one the browser laid out. So the inner form's own submit walked straight
-   * into the product form's `onSubmit`, which validated the state as it stood
-   * (the old site — the pick had not landed yet), saved the product and
-   * navigated away from the edit page, while the create request was still in
-   * the air.
+   * one the browser laid out. So the inner form's own submit can walk straight
+   * into the product form's `onSubmit`, which would validate the state as it
+   * stood (the previous site — the pick has not landed yet), save the product
+   * and navigate away from the edit page, while the create request was still
+   * in the air.
    *
-   * The suite above could not see any of this: it mounts the picker bare, so
-   * there was no outer handler in the path to be called. That is why this case
+   * The suite above cannot see any of this: it mounts the picker bare, so
+   * there is no outer handler in the path to be called. That is why this case
    * mounts in a form and asserts on the *outer* handler.
    *
    * **The containment is on the `Dialog` primitive, not in this chain** — the
@@ -401,9 +401,8 @@ describe("the product form's site field", () => {
    *
    * That also settles the form question the case above exists for: with no
    * controls beyond a link, there is nothing here that can reach the product
-   * form — not by click, and not by Enter, which needs a text input. The wrapper
-   * used to refuse that key and the test used to pin the refusal; both went with
-   * the inputs that made them necessary. What remains of that concern lives in
+   * form — not by click, and not by Enter, which needs a text input. What
+   * remains of that concern lives in
    * `dialog-form-containment`, which is about portals rather than this panel.
    */
   describe("the site panel under the chosen-place card", () => {

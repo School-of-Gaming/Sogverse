@@ -16,9 +16,6 @@ import type { FamilyMember } from "@/services/family/family.service";
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("selectProfile");
   // Plain, so it inherits the root layout's "%s | School of Gaming" template.
-  // It used to be `absolute`: the template said "%s | Sogverse", and a title
-  // that already contains "Sogverse" stuttered against it. The template leads
-  // with the brand now, so there is nothing left to skip.
   return { title: t("title") };
 }
 

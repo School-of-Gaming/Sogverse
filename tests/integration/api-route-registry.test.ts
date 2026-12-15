@@ -578,8 +578,8 @@ const ROUTE_REGISTRY: Record<string, RouteEntry> = {
     },
   },
 
-  // Both product routes became plain JSON when a product's picture became a
-  // catalogue entry it points at: no file rides along any more, so there is no
+  // Both product routes are plain JSON because a product's picture is a
+  // catalogue entry it points at: no file rides along, so there is no
   // multipart form to read and no storage for these routes to touch.
   "src/app/api/admin/products/[id]/update/route.ts": {
     handlers: {
@@ -1211,7 +1211,7 @@ const ROUTE_REGISTRY: Record<string, RouteEntry> = {
 
   "src/app/api/gedu/sessions/images/[id]/route.ts": {
     adminClient:
-      "the storage object delete alone — the bucket carries no policies, and an object must be removed through the Storage API because a SQL delete of storage.objects orphans the backing file. The OBJECT goes first here so that a failed removal leaves the photo on the card to retry, which is why the authorization no longer rides on the row delete: a check-only RPC (assert_can_delete_session_image) runs on the caller's own client BEFORE the privileged storage call, resolving the photo's group from its session row exactly as the delete RPC does, and the delete RPC re-runs that guard on the row afterwards. This route's role gate is the coarse filter in front of both",
+      "the storage object delete alone — the bucket carries no policies, and an object must be removed through the Storage API because a SQL delete of storage.objects orphans the backing file. The OBJECT goes first here so that a failed removal leaves the photo on the card to retry, which is why the authorization does not ride on the row delete: a check-only RPC (assert_can_delete_session_image) runs on the caller's own client BEFORE the privileged storage call, resolving the photo's group from its session row exactly as the delete RPC does, and the delete RPC re-runs that guard on the row afterwards. This route's role gate is the coarse filter in front of both",
     handlers: {
       DELETE: {
         posture: {
@@ -1881,7 +1881,7 @@ const NON_ROUTE_ADMIN_CLIENT_SITES: Record<string, string> = {
   "src/lib/auth-email.server.ts":
     "names the service-role client's type only: the helpers that create or move an auth user, deleting a profile-less leftover holding the address and asking auth_user_for_email who holds it when GoTrue's error does not say, take the caller's service-role client as an argument and construct none of their own",
   "src/lib/password-reset.server.ts":
-    "mints the recovery link and mails it, for a caller who by definition cannot sign in — and for the verify page, acting on a token it just validated rather than on a session. The route that used to hold this import now delegates to it",
+    "mints the recovery link and mails it, for a caller who by definition cannot sign in — and for the verify page, acting on a token it just validated rather than on a session",
   "src/lib/gamer-welcome.server.ts":
     "reads a CHILD's stored address and locale to mail them the link that verifies it; the child holds no session yet (that is what the mail is for) and the parent's own client is not granted that row's address",
   "src/lib/email-verification.server.ts":

@@ -14,9 +14,8 @@ import type { LocationWithChain } from "@/services/locations/locations.service";
  *
  * What matters is the *semantics of a tick*: one tick is one independent claim
  * and one row, nothing cascades in either direction, and an empty selection is
- * a valid answer rather than an unsaved one. Everything a tick needs is now a
- * row id, so the identity questions this file used to answer — which country's
- * code, at which level, and does a row exist for it — have no equivalent.
+ * a valid answer rather than an unsaved one. Everything a tick needs is a row
+ * id.
  */
 
 function chainNode(id: string, name: string, type: LocationWithChain["type"]) {

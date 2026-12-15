@@ -6,9 +6,8 @@ import { FramedImage } from "./framed-image";
  * One stored file, one ratio, every surface — family-facing and admin alike:
  * the browse card's media block, the detail page's hero, the purchase
  * confirmation's summary card, the admin product list rows and the admin
- * product page all paint the product's picture through here. That universality
- * is an owner rule (2026-08-12), and the admin half of it is the half with the
- * reasoning worth keeping: the admin surfaces are how admins see and think
+ * product page all paint the product's picture through here. The admin half of
+ * that universality is the half that needs a reason: the admin surfaces are how admins see and think
  * about products, so a thumb cropped differently from the shop has an admin
  * approving a picture families never meet. The caller chooses only the box's
  * *width* and its corners, never its ratio — a surface free to pick its own

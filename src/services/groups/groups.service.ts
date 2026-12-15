@@ -32,7 +32,7 @@ import {
  * `GroupChangeSet` — a set of group-structure changes applied atomically by
  * `apply_group_changes`. One change or many — single-change calls are the
  * common case (the admin panel auto-saves each action), and the panel never
- * batches anymore. The set shape is retained because the RPC applies its parts
+ * batches. The set shape stays because the RPC applies its parts
  * in a fixed order within one transaction, which is what makes destructive
  * actions (delete-group cascading gamers back to unassigned) safe.
  *

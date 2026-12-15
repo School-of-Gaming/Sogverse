@@ -11,11 +11,10 @@ import type { SessionProvenance } from "@/lib/session-provenance";
  * would show up as a decision nobody meant to make. Exhaustive on purpose:
  * every viewer role, both provenances, and the absence of either.
  *
- * The thing worth noticing about the table is what is *not* in it. The target
- * used to be an argument, and a sibling holding no credential of their own used
- * to be a fourth answer; both are gone, because the route no longer asks the
- * target for anything. What a switch costs is now a fact about the caller's
- * session and nothing else, so there is no per-target axis left to enumerate.
+ * The thing worth noticing about the table is what is *not* in it: the target.
+ * The route asks the target for nothing, so what a switch costs is a fact
+ * about the caller's session and nothing else, and there is no per-target axis
+ * to enumerate.
  */
 
 const ROLES: UserRole[] = ["admin", "customer", "gamer", "gedu"];

@@ -229,7 +229,7 @@ function VoiceSessionInner({
    * notes about children.
    *
    * The overlay carries a member's creations beside their note, so the dialog
-   * the room opens is the same dialog the workspace opens — the owner's call:
+   * the room opens is the same dialog the workspace opens:
    * a Gedu is never better placed to write down what a gamer just made than in
    * the session they made it in. What the room does *not* draw is the owed
    * marker: whether a creation is wanted is a fact about the product's schedule,

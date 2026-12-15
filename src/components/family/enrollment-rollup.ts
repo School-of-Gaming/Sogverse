@@ -39,9 +39,9 @@ import type {
  * dashboards both render. A place in a waitlist is drawn as a card in the same
  * list, so it is rolled up to the same shape.
  *
- * The family dashboards used to enumerate *occurrences*: a weekly club emitted
+ * The family dashboards do not enumerate *occurrences*: a weekly club would emit
  * eight near-identical rows, a camp one per scheduled day, and a family with two
- * children met a screen of cards that mostly said the same thing twice. The
+ * children would meet a screen of cards that mostly said the same thing twice. The
  * question a parent actually opens the page with is shorter — what is each of my
  * children signed up for, when does it run, and is anything wrong — so the unit
  * of the page is the enrollment, exactly as the gedu dashboard's unit is the
@@ -698,8 +698,8 @@ export interface FamilyRollUpArgs {
 /**
  * One enrollment, with **whoever holds the seat** — the grouping's raw material.
  *
- * The id is the participant's, not a child's, and the distinction is the whole
- * reason this type was renamed: a product may be for parents, so the person in
+ * The id is the participant's, not a child's, and the distinction matters: a
+ * product may be for parents, so the person in
  * the seat can be the account holder themselves. Everything downstream keys off
  * this id without caring which of the two it is.
  */
@@ -785,10 +785,10 @@ export function toFamilyEnrollments(
  *
  * **The family read includes the reader**, and one linked parent may see
  * another, so the child list is filtered to `role === 'gamer'` before anything
- * else happens. That filter used to be the end of it, and that was the bug: a
- * product may be for parents, so an enrollment can be bucketed under the
- * reader's own id, match no `gamer` member, and vanish — a seat paid for and
- * shown nowhere. The reader now gets their bucket back, **and only when it has
+ * else happens. That filter alone would lose a seat: a product may be for
+ * parents, so an enrollment can be bucketed under the reader's own id, match no
+ * `gamer` member, and vanish — a seat paid for and shown nowhere. So the reader
+ * gets a bucket of their own, **and only when it has
  * something in it**: a parent is not a standing section on their own dashboard,
  * because the page is about their children and a permanently empty heading
  * carrying their own face would say so wrongly.

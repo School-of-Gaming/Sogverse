@@ -345,7 +345,7 @@ describe("POST /api/help-requests", () => {
   // -- Locale --
 
   // These assert on the subject line rather than the sender name: the sender is
-  // one constant in every locale now, so it can no longer witness which
+  // one constant in every locale, so it cannot witness which
   // translation was chosen, and a test asserting it would pass whatever the
   // locale resolution did.
 
@@ -397,8 +397,8 @@ describe("POST /api/help-requests", () => {
 
   it("returns 400 and sends no mail when the RPC refuses the message", async () => {
     // The RPC re-checks the same length bounds the body schema enforces, so its
-    // check violation is genuinely bad input. The route used to fold every RPC
-    // failure into a 500; the shared table separates the two.
+    // check violation is genuinely bad input, which the shared table separates
+    // from a server fault.
     mockAuthenticatedAs("customer");
     setupHappyPath();
     mockRpc.mockResolvedValue({

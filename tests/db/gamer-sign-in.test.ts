@@ -28,13 +28,9 @@ import { seedAssignment } from "./assignment-helpers";
  *      routes, on the service-role client, after the PIN check they make.
  *   2. **A gamer's real email never reaches a gedu.** Mode `email` is the first
  *      time a child's row carries an address a human reads, and the roster and
- *      feed RPCs a gedu can call have always emitted the PARENT's address for a
- *      child and never the participant's. That was previously true for a reason
- *      that has now gone away — a gamer's address used to be a synthetic handle,
- *      so a leak would have been embarrassing rather than harmful — which is
- *      exactly why it is pinned here now that it is load-bearing. The owner
- *      named this boundary explicitly: staff see the family's contact, not the
- *      child's.
+ *      feed RPCs a gedu can call emit the PARENT's address for a child and never
+ *      the participant's. The boundary is that staff see the family's contact,
+ *      not the child's.
  *
  * The second half needs a whole product, a group, a gedu assigned to it and a
  * seat on the roster, because the only way to prove an address is absent from a

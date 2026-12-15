@@ -67,8 +67,7 @@ export const POST = defineRoute({
   // "sign up for products", not "sign gamers up": the seat may be the caller's
   // own on a for-parents product.
   forbiddenMessage: "Only customers can sign up for products",
-  // The body used to be read as a bag of optional strings and checked field by
-  // field. The schema states the same rules once, and `purchaseShape` and
+  // The schema states the body's rules once, so `purchaseShape` and
   // `currency` arrive as the supported enums rather than as strings the handler
   // has to re-test.
   body: createCheckoutBody,
@@ -287,10 +286,9 @@ export const POST = defineRoute({
       // to fire and forget: the helper swallows its own failures and cannot
       // throw, so a Brevo outage never surfaces as an unhandled rejection.
       //
-      // **The two no-charge outcomes send different mails.** They used to send
-      // the same one — a municipality registration is invoiced off-platform, so
-      // from our till it is the free case exactly — and that reasoning stopped
-      // at our till. Most municipalities carry the whole cost, but some ask
+      // **The two no-charge outcomes send different mails.** A municipality
+      // registration is invoiced off-platform, so from our till it is the free
+      // case exactly — but that reasoning stops at our till. Most municipalities carry the whole cost, but some ask
       // families for a small fee of their own, which the municipality has
       // already told them about; our "Free" then contradicts something the
       // reader knows, and a confirmation mail is a bad place to be corrected by
@@ -324,8 +322,8 @@ export const POST = defineRoute({
       // request carried marketing consent. No role check is needed on this side
       // — the route is customer-only, so a gamer cannot reach it at all.
       //
-      // **A trial booked is `start_trial`, never an enrolment** (owner and CEO
-      // ruling, Dec 2026): a free trial is not a registration for the thing
+      // **A trial booked is `start_trial`, never an enrolment**:
+      // a free trial is not a registration for the thing
       // itself, so it is reported to each platform under its trial name, under
       // the same id, and the panel pushes `start_trial` in place of
       // `enrolment` to match.
@@ -447,8 +445,8 @@ export const POST = defineRoute({
       // reads them, and the link back to our data is `client_reference_id` below.
       //
       // `productId` is the Workflow's trigger condition: it is how the account's
-      // other Sessions are told from ours. The type no longer picks a link — the
-      // finished URLs above do — but it stays, because it can gate which
+      // other Sessions are told from ours. The type picks no link — the
+      // finished URLs above do — but it is sent, because it can gate which
       // purchases trigger a notification at all. It ships as the raw Postgres
       // enum (`camp`, `consumer_club`, `municipality_club`, `event`), so a
       // template wanting prose has to map it rather than interpolate it.

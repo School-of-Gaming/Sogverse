@@ -961,15 +961,15 @@ export function SessionFeed({
  * The loud markers are deliberately on **different hues** rather than different
  * saturations of one: info blue for what is coming, the warning tone for what is
  * owed (and for a cancelled date still ahead, which must not be missed either),
- * success green for what is finished end to end. When "next" was
- * act-toned the rail read as one graded run of warm dots, and the single
- * most useful thing a glance down it can tell you — where the gaps are — was the
- * thing hardest to see.
+ * success green for what is finished end to end. An act-toned "next" would
+ * make the rail read as one graded run of warm dots, and the single most useful
+ * thing a glance down it can tell you — where the gaps are — would be the thing
+ * hardest to see.
  *
  * The neutral dot is what is left when a past session says nothing about
  * itself: a pre-epoch week, a session still under way, an unfinished sheet on a
  * session nobody in the group was expected at. A session marked off but never
- * written up is **not** one of them any more — the report is owed work now, so
+ * written up is **not** one of them — the report is owed work, so
  * that dot takes the warning tone like any other gap. The run of grey is what
  * the green and the warning are measured against, and it is the run that
  * shrinks when the standard rises. The two greys

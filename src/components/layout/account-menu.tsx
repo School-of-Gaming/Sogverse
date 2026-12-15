@@ -550,15 +550,15 @@ export function AccountMenu({
           aria-haspopup="menu"
           aria-expanded={open}
           // The identicon is the identity, and it says nothing to a screen
-          // reader — so the name the menu no longer carries as a row is carried
-          // here instead.
+          // reader — so the viewer's name, which no row of the menu carries, is
+          // carried here instead.
           aria-label={menuLabel}
           onClick={() => (open ? setOpen(false) : openMenu())}
           className="rounded-md focus:outline-none focus:ring-2 focus:ring-act"
         >
-          {/* The open state takes the ring the avatar used to wear when the page
-              it linked to was the current one. It links nowhere now, so "you are
-              here" has nothing left to mean; "this is what is open" does. */}
+          {/* The ring marks the open state. The avatar links nowhere, so a
+              "you are here" ring would have nothing to mean; "this is what is
+              open" does. */}
           <Avatar
             className={cn(
               "h-8 w-8 transition-shadow",
@@ -667,8 +667,7 @@ export function AccountMenu({
                   <div role="group" aria-labelledby={switchToId}>
                     {/* A parent whose household holds one child sees exactly one
                         name here, and without this heading that name reads as
-                        "who I am" rather than "where I can go" — the question
-                        the viewer's own row used to answer badly. */}
+                        "who I am" rather than "where I can go". */}
                     <div
                       id={switchToId}
                       aria-hidden="true"

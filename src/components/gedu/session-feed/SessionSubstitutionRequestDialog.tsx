@@ -138,7 +138,7 @@ export function SessionSubstitutionRequestForm({
    * `sick` led the list and was pre-selected, which meant a gedu who pressed
    * straight through recorded health data about themselves that they had never
    * stated — and the admin's own confirm step now asks the same question the
-   * same way *(owner, 2026-09)*.
+   * same way.
    */
   const [reason, setReason] = useState<SubstitutionReason | null>(null);
   const [note, setNote] = useState("");

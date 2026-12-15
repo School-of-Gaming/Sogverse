@@ -62,8 +62,8 @@ import type { ParentDashboardParticipant } from "./parent-dashboard-page-body";
  * account; the third of them covers nothing current, which is the one state a
  * button has that is not a list of what it pays for.
  *
- * **The child with nothing booked used to be here and is not any more**, and
- * that is the one thing the parent chip cost this scenario: a third child would
+ * **No child here has nothing booked**, and that is the one thing the parent
+ * chip costs this scenario: a third child would
  * put the pill over its named limit and take away the state this page exists to
  * show. The per-child empty card is judged in `no-enrollments` instead, where
  * two of them sit side by side.
@@ -332,12 +332,12 @@ export function buildParentDashboardFixture(
               deliveryMode: "online",
               // **The card that offers nothing, and the reason the offer has a
               // window at all.** The topic carries a guide and the Join is
-              // locked, so on the old rule this card would be asking a family
+              // locked, so without the window this card would be asking a family
               // nine weeks into a club to confirm a "Before the first session"
               // dialog to get its button back. Enrolled when the club started,
               // so their first two sessions are long behind them and the offer
               // has closed — which is what every long-standing family's card
-              // looks like, and the state the rollout has to be quiet on.
+              // looks like, and the state the offer has to be quiet on.
               topic: "rocket_league",
               slots: [futureSlot(now, 2, "16:30", 60, FIXTURE_TIMEZONE)],
               startedDaysAgo: 63,

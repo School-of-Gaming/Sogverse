@@ -25,8 +25,7 @@ export type RoleLabelKey = (typeof ROLE_LABEL_KEYS)[UserRole];
  * **A role is carried by the colour on its word and by nothing else** — no
  * mark, no fill. The library decides which family belongs to which role and
  * why, and states there that a role has no glyph because its own name is always
- * beside it. All four roles wear one: the admin used to take the quiet ink, and
- * now wears Valor.
+ * beside it. All four roles wear one, the admin included.
  *
  * **The classes are literals, and the type is what ties them to the library.**
  * Tailwind scans source text, so a class assembled from a family id at render
@@ -51,9 +50,7 @@ export const ROLE_INK: { [R in UserRole]: RoleInk<R> } = {
  * What a role chip wears — the library's row, drawn.
  *
  * **A figure, not a fill: a neutral edge and the role's word in its family's
- * colour.** The chips used to be fills — act for a gamer, world for a
- * parent, and for a gedu the one place in the product that blended the two
- * signature colours into each other. Every fill this palette offers is light
+ * colour.** Every fill this palette offers is light
  * enough that only a dark label reads on it, which is the shape it is worst at;
  * on the dark ground the colour is at its most vivid as ink, so the word
  * carries it.

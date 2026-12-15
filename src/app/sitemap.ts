@@ -29,7 +29,7 @@ const baseUrl = process.env.NEXT_PUBLIC_SITE_URL!;
 /**
  * **Rendered per request.** The Team's profiles, the Library's articles, the
  * live landing pages and the shop's listed products are read from the
- * database, so the sitemap is no longer a build artefact: a profile made
+ * database, so the sitemap is not a build artefact: a profile made
  * public or hidden, an article or a landing page published or unpublished, or
  * a product listed, unlisted or ended, is in or out of the next fetch, as it
  * is on the pages themselves, and no build has to reach a database (CI's smoke

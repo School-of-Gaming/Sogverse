@@ -194,7 +194,7 @@ export function SeatOfferBlock({
           aria-hidden
         />
         <div className="min-w-0 space-y-1">
-          {/* The mark takes the tone the border box used to carry. The title is
+          {/* The mark carries the block's tone. The title is
               a sentence, so it is read in ink and the icon beside it is the
               section's marker; the two together are what says which kind of
               thing this block is. */}

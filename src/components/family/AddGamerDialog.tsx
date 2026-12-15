@@ -536,11 +536,9 @@ export function AddGamerFormCard({
                   locale and email 64px; both leave their slack at the bottom,
                   against the footer.
 
-                  With the hints under these fields gone, nothing in the box
-                  wraps any more, so the number is the same in all five locales
-                  and at every width — it used to be French at 360px that set
-                  it, and a wide dialog then carried ~36px of dead reserve.
-                  Re-measure if a field is ever added back with a hint.
+                  No field in the box carries a hint, so nothing in it wraps and
+                  the number is the same in all five locales and at every width.
+                  Re-measure if a field ever gains a hint.
 
                   `min-h`, not `h`: a validation line arriving on the parent's
                   own submit may grow the box rather than be clipped by it. */}

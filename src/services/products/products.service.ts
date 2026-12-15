@@ -433,8 +433,8 @@ export interface AdminProductListPage {
 // Parent-facing single-product detail, inferred from its own query rather than
 // from the browse row: one page reading one product can afford the whole row,
 // and it renders things a card never does — the authored long description above
-// all. Deriving it from the browse row is what used to force `BROWSE_SELECT` to
-// stay wide, so the two are deliberately independent now. The signup panel reads
+// all. Deriving it from the browse row would force `BROWSE_SELECT` to stay
+// wide, so the two are deliberately independent. The signup panel reads
 // `product_prices` off this row.
 export type ProductDetailRow = WithScheduleSlots<
   NonNullable<QueryData<ReturnType<typeof buildProductDetailQuery>>>
@@ -589,7 +589,7 @@ export type CreateProductInput = {
    * Both are required, the link required-nullable: the RPC assigns both on
    * every call, so an omission would reset the product to a Sogverse room. The
    * link and the instructions are readable by anyone, logged-out visitors
-   * included, which the owner has accepted — see the column comments.
+   * included, deliberately — see the column comments.
    */
   voice_room_mode: VoiceRoomMode;
   external_voice_url: string | null;
@@ -886,7 +886,7 @@ export class ProductsService {
 
   // Parent-facing list: the visible products a parent should be offered. The
   // listing half of that is the query's `is_visible` filter; the lifecycle half
-  // is the ended filter applied here in JS, and that filter is now the *sole*
+  // is the ended filter applied here in JS, and that filter is the *sole*
   // thing keeping a finished product out of the storefront. The database read
   // rule deliberately does not narrow by lifecycle — it admits every product
   // that exists, to every caller — so nothing behind this call is a second line
@@ -967,13 +967,13 @@ export class ProductsService {
   // (`/shop/[id]`).
   //
   // There is no gate to pass: every viewer reaches every product row that
-  // exists, by owner decision — listed or not, running or long finished, with
+  // exists — listed or not, running or long finished, with
   // or without a seat on it, because a link out of last spring's confirmation
   // mail has to open and the crawler rendering its preview holds no session at
   // all. What the page renders it decides for itself from the registration
   // state and the dates, so there are deliberately no listing or lifecycle
   // filters here. Returns null on miss so the page can render a clean "not
-  // found" state; a miss now means only that no product carries that id.
+  // found" state; a miss means only that no product carries that id.
   async getDetailById(id: string): Promise<ProductDetailRow | null> {
     const { data, error } = await buildProductDetailQuery(this.supabase, id);
 

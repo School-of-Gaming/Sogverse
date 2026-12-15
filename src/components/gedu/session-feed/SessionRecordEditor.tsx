@@ -105,17 +105,13 @@ interface SessionRecordEditorProps {
  * into.** It is the mandatory half — it doubles as the gedu's confirmation that
  * they ran the session, and is what they are paid on — so it leads the
  * workflow, and the two written fields follow it in the order a reader meets
- * them. The display side was the other way round for a while, report first,
- * which meant the one thing that is actually owed was the last thing either
- * surface mentioned.
+ * them.
  *
- * **Save is always available, and a half-marked roster saves as itself.** It
- * used to be gated on every child having an answer, on the reasoning that a
- * partial sheet is ambiguous — but the sheet was never the ambiguous thing, the
- * *storage* was, and that is fixed at the model instead: marks are kept per
- * child, so an unmarked child stays unmarked rather than being padded into an
- * absence. What the gate actually did was throw away the work of a gedu who got
- * interrupted three children in. Now they save what they have, the entry keeps
+ * **Save is always available, and a half-marked roster saves as itself.** A
+ * partial sheet is not ambiguous, because marks are kept per child: an unmarked
+ * child stays unmarked rather than being padded into an absence. Gating Save on
+ * every child having an answer would throw away the work of a gedu who got
+ * interrupted three children in. Instead they save what they have, the entry keeps
  * saying it needs attention, and they come back to five rows instead of eight.
  *
  * **There is deliberately no "mark all present" shortcut**, and its absence is
@@ -125,9 +121,8 @@ interface SessionRecordEditorProps {
  * to produce it must not also be the least honest one. Marking eight children
  * individually is a few seconds of friction bought on purpose.
  *
- * **There is also no "this session didn't run" toggle.** It was here, and it
- * has gone with the substitution UI it belongs beside: declaring a session off
- * is inseparable from who is allowed to cancel one and what that does to a
+ * **There is also no "this session didn't run" toggle.** Declaring a session
+ * off is inseparable from who is allowed to cancel one and what that does to a
  * family's billing, and none of that is designed. A mock offering the control
  * would be inventing the half nobody has agreed to.
  *
@@ -149,9 +144,7 @@ interface SessionRecordEditorProps {
  * line saying so. The only thing that closes this editor is a save that landed.
  *
  * **The photo block greys with everything else, and that is the point of it.**
- * It used to stay live through a save, as a wordless way of saying photos were
- * already stored and not part of the draft. They are part of it now *(owner)* —
- * the whole card edit is held in the browser and only Save touches the backend —
+ * Photos are part of the draft — the whole card edit is held in the browser and only Save touches the backend —
  * so a block that went on accepting files while the write it belongs to was in
  * flight would be inviting work this Save cannot carry.
  */

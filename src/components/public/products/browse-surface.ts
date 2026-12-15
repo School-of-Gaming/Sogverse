@@ -9,9 +9,9 @@ import type { ShopCategory } from "./shop-categories";
 // drawn, the param is not applied to the grid, and it counts toward nothing the
 // filter bar shows. A param is still *read* from the URL on every surface,
 // because the URL is shared — a shop link carrying `?audience=parents` can be
-// edited into a school page's address — so each of those three readers used to
-// need its own guard, and one of them lacking it is how a school page came to
-// empty its grid under a Clear button with no filter on screen to explain it.
+// edited into a school page's address — so each of those three readers would
+// otherwise need its own guard, and one of them lacking it empties a school
+// page's grid under a Clear button with no filter on screen to explain it.
 // Every reader asks this module instead.
 
 /** A page that renders the browse body. */
@@ -42,7 +42,7 @@ const WITHHELD: Record<BrowseSurface, readonly BrowseFilterKey[]> = {
   municipality: [
     // Type and Audience have one answer here. Everything on a school page is
     // that school's own gamers-only club, and a filter with one answer
-    // controls nothing (owner decision).
+    // controls nothing.
     "categories",
     "audiences",
     // Price has no answer here at all. A school's clubs are invoiced to the
@@ -53,7 +53,7 @@ const WITHHELD: Record<BrowseSurface, readonly BrowseFilterKey[]> = {
     "price",
     // Designed-for is deliberately NOT withheld: a tag is orthogonal to what
     // makes the rows above vacuous, and one school can offer a beginner club
-    // beside a neuroinclusive one (owner decision, 2026-08-12).
+    // beside a neuroinclusive one.
   ],
 };
 

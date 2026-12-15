@@ -3,22 +3,16 @@ import { act, fireEvent, render } from "@testing-library/react";
 import { mockSupabaseClient } from "../../setup";
 
 /**
- * Parent registration moved off `supabase.auth.signUp` and onto a server route,
- * because only the server can mint the verification token and send the welcome
- * mail. This file pins what that move must not have cost, and the three things
- * it added.
- *
- * What must not have changed:
+ * Parent registration goes through a server route rather than
+ * `supabase.auth.signUp`, because only the server can mint the verification
+ * token and send the welcome mail. This file pins:
  *  - the button is busy from the click all the way to the navigation, and comes
  *    back only on the outcomes where the parent has to try again;
  *  - success is a FULL-PAGE navigation, because the browser Supabase client
  *    seeds its session from cookies at construction and only a document unload
  *    rebuilds it (`src/CLAUDE.md`, auth state);
- *  - a registration that fails leaves the form usable and says why.
- *
- * What is new:
- *  - the request carries the optional home location and the UI locale, which
- *    used to be a second client write and nothing at all respectively;
+ *  - a registration that fails leaves the form usable and says why;
+ *  - the request carries the optional home location and the UI locale;
  *  - a 409 is the "you already have an account" case, and it gets the
  *    translated message rather than whatever the server wrote;
  *  - a 400 carrying the weak-password code is the other refusal the parent can
@@ -107,8 +101,7 @@ function renderForm({ acceptTerms = true }: { acceptTerms?: boolean } = {}) {
   if (!form) throw new Error("no form");
 
   // Two checkboxes, both rendered by the shared `CheckboxRow`, which generates
-  // its own ids — so they are found by position rather than by a literal id the
-  // form no longer chooses. **The order is the assertion**: the required
+  // its own ids — so they are found by position rather than by a literal id. **The order is the assertion**: the required
   // acknowledgement is first because it sits directly above the optional
   // marketing row, and a change that swapped them would put the box that gates
   // the form below the one that does not.
@@ -164,8 +157,8 @@ describe("RegisterForm", () => {
 
     expect(mockFetch).toHaveBeenCalledTimes(1);
     expect(mockFetch.mock.calls[0][0]).toBe("/api/auth/register");
-    // The old path. It cannot mint a verification token or send mail, which is
-    // the whole reason this moved.
+    // The browser's own sign-up cannot mint a verification token or send mail,
+    // which is the whole reason registration goes through the route.
     expect(mockSupabaseClient.auth.signUp).not.toHaveBeenCalled();
   });
 

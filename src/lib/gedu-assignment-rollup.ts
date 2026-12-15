@@ -29,20 +29,20 @@ import { INERT_HREF } from "@/lib/constants/routes";
  * Rolling a gedu's assignments up to **one card per assignment** for the
  * dashboard.
  *
- * The dashboard used to enumerate occurrences: a weekly club emitted up to eight
- * near-identical cards, and a camp one per scheduled day, so a gedu with two
- * clubs met a screen of a dozen rows saying almost the same thing. Once per-
- * session detail lives in the product page's feed, that enumeration has exactly
- * one right home — the feed — and the dashboard's job shrinks to "which rooms do
- * I run, which one is next, and where am I behind". This module is that
+ * The dashboard does not enumerate occurrences: a weekly club would emit up to
+ * eight near-identical cards, and a camp one per scheduled day, so a gedu with
+ * two clubs would meet a screen of a dozen rows saying almost the same thing.
+ * Per-session detail lives in the product page's feed, which is that
+ * enumeration's one right home, and the dashboard's job is "which rooms do I
+ * run, which one is next, and where am I behind". This module is that
  * reduction: it consumes the same assignment rows the per-occurrence expansion
  * does, and emits one summary per (product × group).
  *
  * The seat's planned sessions are still read, because the *next* session has to
  * be correct including the case where one is in progress right now — they are
  * just collapsed to their first running element instead of being handed on as
- * a list. A recurring-schedule line replaces the enumerated dates, so the
- * reader still learns the cadence without reading eight rows to infer it.
+ * a list. A recurring-schedule line stands in for the dates, so the reader
+ * learns the cadence without reading eight rows to infer it.
  *
  * **What is gedu-specific is what is left here.** Whether a run has finished and
  * whether it is live are facts about a *product*, and which type noun a product

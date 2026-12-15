@@ -136,9 +136,8 @@ describe("TopicInfoCard", () => {
   it("renders no card at all for a topic without an info block", () => {
     // `programming` is a real registry entry with no info: it names subject
     // matter rather than one piece of software, so there is nothing to rate or
-    // link to and the page renders no card. This used to be a `vi.doMock` of a
-    // manufactured info-less topic, because none existed; now the contract can
-    // be tested against the actual registry.
+    // link to and the page renders no card, so the contract is tested against
+    // the actual registry.
     const { container } = render(<TopicInfoCard topic="programming" />);
     expect(container.innerHTML).toBe("");
   });

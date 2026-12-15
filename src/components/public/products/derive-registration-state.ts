@@ -33,8 +33,7 @@ import type { Product } from "@/types";
 // survives that and can arrive in a response.
 //
 // `ended` cannot, and it does not need to: the detail page calls this same
-// function, and every product stays readable by direct link forever (owner
-// decision, Sep 2026) — so a parent following a link to last spring's club
+// function, and every product stays readable by direct link forever — so a parent following a link to last spring's club
 // opens its page and this branch renders, which is the whole reason that
 // decision was made. The branch is ordinary live code on an ordinary surface.
 //

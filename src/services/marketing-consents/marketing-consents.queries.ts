@@ -34,9 +34,9 @@ export const marketingConsentKeys = {
  * read decide a write: a control rendered *from* server state has to stay
  * disabled until it lands, or it would send the opposite of what is on file.
  *
- * **The settings toggle is now the only such control**, and this read has only
- * that one caller. The signup panel used to seed its optional box from here and
- * does not any more: every optional box on that panel starts unticked on every
+ * **The settings toggle is the only such control**, and this read has only
+ * that one caller. The signup panel does not seed its optional box from here:
+ * every optional box on that panel starts unticked on every
  * enrolment, so a parent decides afresh each time rather than being shown an
  * answer we ticked for them.
  *

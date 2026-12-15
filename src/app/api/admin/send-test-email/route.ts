@@ -44,10 +44,9 @@ export const POST = defineRoute({
   forbiddenMessage: "Only admins can send test emails",
   body: requestSchema,
 
-  // No database calls, so the shared error table never comes into play. What
-  // changes is the catch-all: a provider failure used to be returned to the
-  // admin as a 500 carrying the thrown message, which is the incidental
-  // forwarding shape. It is now logged and answered generically.
+  // No database calls, so the shared error table never comes into play. A
+  // provider failure is logged and answered generically rather than handing
+  // the admin the thrown message.
 
   handler: async ({ body, request }) => {
     const toEmails = parseEmails(body.toEmail);

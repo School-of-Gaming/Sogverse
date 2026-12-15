@@ -12,11 +12,11 @@ import { GeduProductPage } from "./GeduProductPage";
  * The server half of the gedu's group workspace — the one entry point behind
  * `/gedu/clubs|camps|events/[id]`.
  *
- * **Why this exists at all: a direct load of this URL used to paint a skeleton
- * and nothing else.** The two reads behind the page are client queries, and a
- * client query does not run during SSR, so the server's HTML was the loading
- * state by construction and the workspace only assembled itself a round trip
- * after the JavaScript arrived. Doing the same two reads here and handing the
+ * **Why this exists at all: without it, a direct load of this URL would paint a
+ * skeleton and nothing else.** The two reads behind the page are client
+ * queries, and a client query does not run during SSR, so the server's HTML
+ * would be the loading state by construction and the workspace would assemble
+ * itself only a round trip after the JavaScript arrived. Doing the same two reads here and handing the
  * results down as a hydrated cache means the first frame the browser paints is
  * the finished page.
  *

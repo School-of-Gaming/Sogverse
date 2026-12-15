@@ -307,10 +307,9 @@ export interface SignupPanelViewProps {
    * Which of those the reader has ticked here — never a seed, and never a value
    * that arrives after first paint.
    *
-   * The panel used to seed these from the parent's account, which made this the
-   * one value on screen allowed to change on data's own schedule. It does not
-   * any more: every optional box on this panel starts unticked on every
-   * enrolment, so the only thing that ever moves a tick is a click.
+   * Nothing is seeded from the parent's account: every optional box on this
+   * panel starts unticked on every enrolment, so the only thing that ever moves
+   * a tick is a click.
    */
   marketingConsents: ReadonlySet<MarketingConsentType>;
   onMarketingConsentChange: (

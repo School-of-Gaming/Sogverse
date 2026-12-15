@@ -235,9 +235,9 @@ describe("the card is the wide viewport's addition, not the phone's loss", () =>
   });
 
   /**
-   * 360px is the mobile design floor, and the arithmetic that made this change
-   * worth doing: one 16px gutter a side leaves a 328px content column, where
-   * the 20px gutter plus a 32px card padding used to leave 254px.
+   * 360px is the mobile design floor, and the arithmetic is why: one 16px
+   * gutter a side leaves a 328px content column, where a 20px gutter plus a
+   * 32px card padding would leave 254px.
    */
   it("spends one 16px gutter a side, and nothing else, on a phone", () => {
     const html = render();

@@ -354,8 +354,8 @@ design was aiming for.
 
 **The three counters are at zero and stay there.** No handler is unclassified, no JSON
 body is unschema'd, no handler is untested, no route stands off the primitive without a
-written reason. Two of those are now assertions against an empty list rather than
-assertions that were deleted once they emptied — kept deliberately as ratchets, so a
+written reason. Two of those are assertions against an empty list, kept deliberately as
+ratchets rather than deleted once they emptied, so a
 regression fails CI immediately instead of quietly starting a fresh backlog.
 
 **What the sweep changed, and what it deliberately did not.** No route's posture moved.

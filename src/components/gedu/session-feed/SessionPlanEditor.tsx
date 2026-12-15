@@ -79,10 +79,9 @@ interface SessionPlanEditorProps {
  * the writer moves it.
  *
  * **It carries the photo block too, in the same slot and on the same terms as
- * the record editor** *(owner, reversing the plan)*. The block was withheld here
- * on the reasoning that photos document what happened; the owner's answer is
- * that a gedu writing about next Monday can already write notes, and there is no
- * reason a picture should be the one thing they cannot attach. Nothing about the
+ * the record editor**. A gedu writing about next Monday can already write
+ * notes, and there is no reason a picture should be the one thing they cannot
+ * attach. Nothing about the
  * mechanism differs — the same staged semantics, the same Save, the same greying
  * — because the difference between the two editors was never about photos: it is
  * that a session which has not started has no register to take.

@@ -6,7 +6,7 @@ import { POST } from "@/app/api/admin/products/create/route";
 // on the caller's own client, then link the product's catalogue image in a
 // second statement. Three things that shape these tests:
 //
-//   1. **Plain JSON.** No file rides along any more — a picture is a
+//   1. **Plain JSON.** No file rides along — a picture is a
 //      catalogue entry uploaded through its own route, and a product carries
 //      its id. `image_id` is required and nullable, so "I forgot the field"
 //      and "this product has no picture" cannot be the same request.

@@ -78,8 +78,8 @@ describe("isAudible", () => {
  * The full routing projection the provider applies on *every* participant
  * update. The regression it guards: a remote peer changing zones (a `userData`
  * change with no track change) must re-silence them for an observer in another
- * zone. The old code only re-routed on track changes, so the observer kept
- * hearing a peer who had walked into a different zone. `true` = audible.
+ * zone. Re-routing only on track changes would leave the observer hearing a
+ * peer who had walked into a different zone. `true` = audible.
  */
 describe("computeZoneAudibility", () => {
   const lobby = "lobby";

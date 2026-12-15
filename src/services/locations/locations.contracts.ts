@@ -70,9 +70,7 @@ export const locationRow = z.object({
  *
  * Spelled out rather than `*` because `*` drags the generated `search_blob`
  * fold along: it is the longest value on a row, a browse page is 200 rows, and
- * nothing outside the database ever reads it — the index does. It used to ride
- * the wire for exactly that reason, which is also the only reason it was ever
- * in the contract.
+ * nothing outside the database ever reads it — the index does.
  *
  * A literal, not a join of `locationRow`'s keys. The Supabase client infers a
  * response's shape from the *type* of the select string, and any string built

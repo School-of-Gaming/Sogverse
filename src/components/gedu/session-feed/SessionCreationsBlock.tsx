@@ -10,7 +10,7 @@ import type { SessionFeedGamer } from "./types";
  * on the session surface where the rest of that session's work is done.
  *
  * **It exists because a session cannot flag work a gedu has no way to provide
- * from where they were flagged** *(owner)*. The final card of a flagged run goes
+ * from where they were flagged**. The final card of a flagged run goes
  * warning-toned for a fourth reason nobody could see on it: a gedu opened the editor,
  * found the register full and the report written, and had nothing to fix. The
  * itemization was on the roster the whole time — a tone on a button in the rail
@@ -26,7 +26,7 @@ import type { SessionFeedGamer } from "./types";
  *
  * **It lists owed work only: the members the final session owes a creation
  * from**, on the one rule the completeness derivation uses — on the session's
- * register, marked present on it (owner ruling, 2026-12-08), and still in the
+ * register, marked present on it, and still in the
  * group. A member marked absent, or not yet marked, is not on it: they made
  * nothing at this session. A member placed into the group after the final
  * session ended is on neither the register nor this block, so the same name is

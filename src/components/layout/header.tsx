@@ -164,20 +164,20 @@ export function Header({ navRole }: HeaderProps) {
    *     must not become a control that a hurried click could fire before we
    *     know whose account it belongs to;
    *   - signed in with a profile, the avatar is the trigger of the account
-   *     menu, which owns everything that used to hang off this slot (the
-   *     dashboard trip, the family switch, settings, sign-out);
+   *     menu, which owns everything the slot leads to (the dashboard trip,
+   *     the family switch, settings, sign-out);
    *   - signed in with the profile row still in flight, the identicon behind a
    *     link to login. The menu is built entirely from the role, so there is no
    *     menu to offer yet — but the slot is the only account affordance on the
-   *     page and must never be a dead end, so it keeps the exit it had before
-   *     the menu existed. Login is the right one precisely *because* a
+   *     page and must never be a dead end, so it leads to login. Login is the
+   *     right one precisely *because* a
    *     signed-in visitor never arrives there: the proxy looks their role up
    *     and bounces them straight to their own dashboard. What the trip buys is
    *     the repair — it is a full-page navigation, so the RSC reads the profile
    *     again and hands the root layout a header with its menu in place.
    *     Nothing about the session is re-established; the session was never the
    *     thing that failed, the profile read was;
-   *   - signed out, a plain link to login, unchanged.
+   *   - signed out, a plain link to login.
    */
   const accountSlot = isLoading ? (
     <span className="rounded-md">
@@ -399,7 +399,7 @@ export function Header({ navRole }: HeaderProps) {
           <div className="flex items-center gap-2 lg:gap-3">
             <div className="-ml-2 hidden items-center gap-1 lg:flex">
               {/*
-                First in the run, per the owner: the role's own destinations
+                First in the run: the role's own destinations
                 sit left of the public ones.
 
                 That is also where the slack is, which is what makes the one
@@ -462,9 +462,9 @@ export function Header({ navRole }: HeaderProps) {
               ))}
             </div>
 
-            {/* The settings cog used to sit here, ahead of the picker. It is now
-                a row in the account menu: one affordance behind the avatar rather
-                than two icons competing for the narrowest part of the strip. */}
+            {/* Settings is a row in the account menu rather than an icon here:
+                one affordance behind the avatar rather than two icons competing
+                for the narrowest part of the strip. */}
             <div className="flex shrink-0 items-center gap-2 lg:gap-3">
               <LocalePicker />
               {accountSlot}

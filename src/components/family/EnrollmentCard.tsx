@@ -197,11 +197,10 @@ interface EnrollmentCardCommonProps {
    * The seats this viewer has already finished the prep guide for, read from
    * the cookie by whatever rendered the page.
    *
-   * **A set handed down rather than a question the card asks**, and that is the
-   * whole of the fix it belongs to: the answer lives in a cookie precisely so
-   * the *server* can read it, and a card that went looking for it itself could
-   * only find it a tick after hydration — which is how the Join button used to
-   * flash in the slot the guide was about to take.
+   * **A set handed down rather than a question the card asks**: the answer
+   * lives in a cookie precisely so the *server* can read it, and a card that
+   * went looking for it itself could only find it a tick after hydration,
+   * flashing the Join button in the slot the guide was about to take.
    *
    * Required rather than optional: a surface that forgets it would offer every
    * family a guide they have already finished with, and that failure is
@@ -817,9 +816,7 @@ export function EnrollmentCard(props: EnrollmentCardProps) {
               nothing left behind it, "last session 18 Mar" and the Join button
               beside it are describing the same evening, and a parent reading
               the first would have no way to tell that the second is their
-              child's last one. The line says so outright instead — the same
-              distinction the corner badge of the old design drew by swapping
-              its whole label.
+              child's last one. The line says so outright.
 
               **And once nothing is left inside the window, the line names no
               session at all.** The roll-up hands over `lastSessionStart: null`
@@ -879,10 +876,10 @@ export function EnrollmentCard(props: EnrollmentCardProps) {
               cards — and where no branch lands at all, the row itself does not
               render.
 
-              **Every control in here lifts itself, and nothing else does.** The
-              lift used to sit on the row, which also lifted the site name, the
-              ended-on date and the waitlist sentence — none of them a control —
-              and turned the bottom strip of most cards into a dead zone. So the
+              **Every control in here lifts itself, and nothing else does.** A
+              lift on the row would also lift the site name, the ended-on date
+              and the waitlist sentence — none of them a control — and turn the
+              bottom strip of most cards into a dead zone. So the
               `z-10` goes on each thing with a click of its own to receive: the
               Join or the prep affordance holding that slot, and the affordance
               again in the row beneath it. Text takes none of it. */}

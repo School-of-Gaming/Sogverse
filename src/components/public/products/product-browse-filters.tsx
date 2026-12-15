@@ -29,10 +29,7 @@ import { useOfferedBrowseFilters } from "./use-browse-filters";
 //
 // Both places give a row its own line, so both draw the same shape: the
 // label above its chips, and every chip wrapping onto further lines rather
-// than scrolling out of reach. That used to differ — below `lg` the rows were
-// a strip above the cards with their labels beside them and most of them
-// scrolling sideways — and the strip is what the sheet replaced: a stack of
-// rows standing between a phone reader and the first product card.
+// than scrolling out of reach.
 //
 // Type is an inclusive filter, not a choice: selecting nothing shows every
 // category, selecting chips narrows to them, and toggling the last one off

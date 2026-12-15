@@ -6,10 +6,8 @@
  * `ImageResponse` needs the actual bytes — so each card loads the two weights it
  * draws and hands them over as buffers.
  *
- * **The files are vendored, not fetched.** They used to be pulled from a hashed
- * gstatic URL, which was acceptable only while the cards were file-convention
- * images baked at build time. The cards are request-time route handlers now, so
- * a fetch to a third party would sit inside the request a crawler is waiting on:
+ * **The files are vendored, not fetched.** The cards are request-time route
+ * handlers, so a fetch to a third party would sit inside the request a crawler is waiting on:
  * whenever that third party hiccups, the social card is a blank or a 500, on the
  * one surface nobody would notice was broken. Two files of ~150 KB in the repo
  * buy that away. They are the full TTFs (not a latin subset), which is what

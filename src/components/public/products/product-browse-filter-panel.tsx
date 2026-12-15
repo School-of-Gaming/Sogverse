@@ -18,15 +18,15 @@ import { useOfferedBrowseFilters } from "./use-browse-filters";
 // The filters, in whichever of their two places the viewport calls for.
 //
 // From `lg` up nothing here is doing anything: the rows render inline, in the
-// rail the results grid holds open for them, exactly as they always have.
+// rail the results grid holds open for them.
 //
-// Below `lg` there is no rail to render into, and the rows used to stand as a
-// strip above the cards, taking most of a phone's first screen before a single
+// Below `lg` there is no rail to render into, and the rows standing as a strip
+// above the cards would take most of a phone's first screen before a single
 // product appeared. So they move into a bottom sheet, and what stands in their
 // place is a bar: a button that opens the sheet, and beneath it the filters
 // that are currently narrowing the grid, each tappable to drop just that one.
-// The summary is the part that earns the sheet: the strip showed the reader
-// their filters without a tap, and hiding the rows would have taken that away.
+// The summary is the part that earns the sheet: a strip shows the reader their
+// filters without a tap, and hiding the rows must not take that away.
 //
 // **The rows are mounted in one place at a time.** They render inline or in
 // the sheet, never both — two mounted copies would be two writers of the same

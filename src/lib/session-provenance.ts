@@ -17,8 +17,8 @@
  * the whole of what makes a session `family`. It is the switch route's signature
  * on a session it built, rather than an inference about how a session looks.
  *
- * The inference is what this used to be, and it was wrong in the one direction
- * that costs something. The JWT's `amr` records `otp` for a switch-created
+ * An inference from the token is the obvious alternative, and it is wrong in the
+ * one direction that costs something. The JWT's `amr` records `otp` for a switch-created
  * session and `password` for a typed sign-in, so "no password method" reads like
  * "switched in" — except that a password-RECOVERY session records `otp` too.
  * A child in email mode who requests their own reset link, opens it and
@@ -27,11 +27,10 @@
  * for themselves. No claim in the token separates the two cases; only the mint
  * site does, which is why the marker is the primary signal.
  *
- * THE CONSERVATIVE DIRECTION IS NOW `own`, and that is the point of the change.
- * A session we cannot positively identify as a switch is refused the switch
- * outright rather than offered it for four digits — the *stronger* answer, so an
- * unclassifiable session can never be the cheap way in. (The old derivation
- * defaulted to `family`, which was fail-open toward the weaker gate.)
+ * THE CONSERVATIVE DIRECTION IS `own`. A session we cannot positively identify
+ * as a switch is refused the switch outright rather than offered it for four
+ * digits — the *stronger* answer, so an unclassifiable session can never be the
+ * cheap way in. (Defaulting to `family` would fail open toward the weaker gate.)
  *
  * `amr` survives as a second, redundant condition: a session whose token says a
  * password was typed is `own` even if it somehow carries a valid marker. The

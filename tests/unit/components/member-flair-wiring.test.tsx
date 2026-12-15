@@ -1174,7 +1174,7 @@ describe("gedu product page — the final session's creations block", () => {
 
   it("is absent before anybody is marked present on the final session", () => {
     // The block lists owed work only, and a creation is owed only from a member
-    // the register marks present (owner ruling, 2026-12-08). A final session
+    // the register marks present. A final session
     // still ahead has no marks, so there is nobody to list — Oskar's creation
     // included, which stays reachable from his roster row.
     renderUpcomingRun();

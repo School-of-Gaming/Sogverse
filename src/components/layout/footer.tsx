@@ -103,9 +103,8 @@ export function Footer() {
             >
               {t('antiBullying')}
             </Link>
-            {/* The data credits we owe (GeoNames, La Poste, mc-heads) used to be
-                a paragraph of their own down here. Both licences are satisfied
-                by a link to a credits page, so the row carries the link and the
+            {/* The data credits we owe (GeoNames, La Poste, mc-heads): both
+                licences are satisfied by a link to a credits page, so the row carries the link and the
                 page carries the credits — see the attributions page itself for
                 what each licence actually requires. */}
             <Link

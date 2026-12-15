@@ -104,11 +104,10 @@ export function PreviewSignupPanel({
   onLocationPicked,
 }: PreviewSignupPanelProps) {
   const router = useRouter();
-  // The identical argument list the live panel builds, which it did not use to
-  // be: the boxes used to be seeded from an account read the live panel made and
-  // a scene could not (no session, and the read is only correct for a signed-in
-  // customer). Nothing is seeded on either side now, so this demo's boxes are
-  // not an honest approximation of the real panel — they are the real panel.
+  // The identical argument list the live panel builds. Neither side seeds the
+  // boxes from an account read — a scene could not make one (no session, and
+  // the read is only correct for a signed-in customer) — so this demo's boxes
+  // are not an approximation of the real panel: they are the real panel.
   const fields = useSignupPanelFields(
     product,
     authState,

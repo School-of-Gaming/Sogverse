@@ -145,7 +145,7 @@ such a message is read within minutes of the purchase.
 
 ## Link previews (unfurls)
 
-Exactly one link unfurls, the shop link (owner's ruling, 2026-08-23): its card is the
+Exactly one link unfurls, the shop link: its card is the
 real product image and name, built on purpose by the product metadata. The two admin
 links unfurl as nothing, because the proxy answers a signed-out link-preview crawler —
 Slack's, and the other chat apps' — with a 404 on every gated page instead of the

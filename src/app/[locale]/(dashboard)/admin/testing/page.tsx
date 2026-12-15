@@ -496,7 +496,7 @@ export default function TestingPage() {
           <div className="h-[min(720px,70vh)] overflow-hidden rounded-md border border-border bg-background">
             {/* The caught error's own message, rendered — a signed-off
                 exception to the rule that a thrown message never reaches a
-                screen *(owner)*. This page is admin-only developer tooling
+                screen. This page is admin-only developer tooling
                 for composing test mail, and the message here is a zod path
                 naming the parameter that was mistyped, which is the whole of
                 what makes the line useful. A sweep replacing it with our own

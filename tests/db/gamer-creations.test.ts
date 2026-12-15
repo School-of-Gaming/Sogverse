@@ -905,7 +905,7 @@ describe("gamer creations", () => {
 
     /**
      * The other half of who the final session owes a creation FROM: the member
-     * has to be marked PRESENT on its register (owner ruling, 2026-12-08). A
+     * has to be marked PRESENT on its register. A
      * gamer marked absent made nothing at the session the creation is the work
      * of.
      *

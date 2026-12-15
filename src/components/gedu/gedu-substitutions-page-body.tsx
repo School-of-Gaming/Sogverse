@@ -16,7 +16,7 @@ import type { OwnSubstitutionRequestRow } from "@/lib/gedu-own-substitution-requ
  * **The reader's own absences, then the two questions, in the order they
  * matter.** The gedu's own live requests come first where there are any — a
  * gedu who has asked for a substitute comes here to see whether anybody is
- * coming *(owner, 2026-10)* — and the section is not drawn at all where there
+ * coming — and the section is not drawn at all where there
  * are none, because it is about something the reader did rather than a list
  * they are owed an all-clear on. Sessions needing a substitute come next: they
  * are other people's absences, they expire, and a session nobody answers has

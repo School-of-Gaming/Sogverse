@@ -149,27 +149,19 @@ const SELF_SECTION_ID = "self";
  * lets a full-page preview scene render the dashboard exactly as a parent meets
  * it, with fixtures in place of the server reads.
  *
- * Three changes from the page it replaces, and the first drives the other two:
+ * Three choices shape it, and the first drives the other two:
  *
- * - **The page is organised by child, not by kind of thing.** It used to be a
- *   row of gamer tiles, then one flat list of every session in the family, then
- *   billing, then help — so a parent with two children read one column of cards
- *   that alternated between them and carried a name on each card to say which
- *   was which. A parent does not think "what is my family's next session", they
- *   think "what is Aino doing this week". So each child gets a section of their
- *   own, headed by their face and their name, and every card under it is
- *   theirs by position rather than by a label.
- * - **The My Gamers row is absorbed into those headings.** It was a strip of
- *   avatars whose only job was to get you to a child, sitting above a list that
- *   then told you nothing about which child anything belonged to. The headings
- *   do both jobs at once and the strip has nothing left to do. The tile's link
- *   to the child's identity page survives as a quiet Manage affordance on the
- *   heading row, and adding a child — the one other thing the strip owned — is
- *   now a single tile after the last section, where a parent looks when they
- *   have finished reading about the children they already have.
- * - **A card is an enrollment, not an occurrence.** A weekly club used to emit
- *   one card per upcoming session; now it emits one, with the cadence in words
- *   and the next session named by the Join button. A waitlist place is a card in
+ * - **The page is organised by child, not by kind of thing.** A parent does not
+ *   think "what is my family's next session", they think "what is Aino doing
+ *   this week". So each child gets a section of their own, headed by their face
+ *   and their name, and every card under it is theirs by position rather than
+ *   by a label.
+ * - **Those headings are how a parent reaches a child.** The link to the
+ *   child's identity page is a quiet Manage affordance on the heading row, and
+ *   adding a child is a single tile after the last section, where a parent
+ *   looks when they have finished reading about the children they already have.
+ * - **A card is an enrollment, not an occurrence.** A weekly club is one card,
+ *   with the cadence in words and the next session named by the Join button. A waitlist place is a card in
  *   the same list rather than a separate band above it — the family is *in*
  *   something either way, and splitting the page by our own status column asked
  *   the parent to learn it.
@@ -374,8 +366,8 @@ export function ParentDashboardPageBody({
   /**
    * The Steven Brown Rule — see `MAX_GAMERS_PER_PARENT` for the lore.
    *
-   * A UI-only cap the tile strip this page absorbed used to enforce, and which
-   * has to be enforced *here* now that this page owns every add affordance: the
+   * A UI-only cap, enforced *here* because this page owns every add
+   * affordance: the
    * API accepts a child past the cap, so a page that keeps offering the button
    * past the limit has no cap at all.
    */
@@ -693,9 +685,8 @@ export function ParentDashboardPageBody({
 
         {/* Help — the same two pieces every role's section is made
             of, in the same order: the message form, and the role's own FAQ
-            beneath it. The support address used to sit above the form in a card
-            of its own; it is a sentence inside the form's lead paragraph now,
-            so there is one place to write to us rather than a box saying it in
+            beneath it. The support address is a sentence inside the form's lead
+            paragraph rather than a card of its own, so there is one place to write to us rather than a box saying it in
             a second grammar.
 
             Last section gets viewport-height min so clicking its pill can

@@ -1,9 +1,8 @@
 import type { CSSProperties } from "react";
 
 /**
- * Audio-level-driven "speaking glow" applied to participant avatars. Relocated
- * out of the deleted spatial config — it's purely a visual treatment, unrelated
- * to the old canvas geometry. Color is RGB for use inside rgba().
+ * Audio-level-driven "speaking glow" applied to participant avatars — purely a
+ * visual treatment. Color is RGB for use inside rgba().
  *
  * **This is a glow, not a colour at an alpha step.** The alpha here is the audio
  * level itself — the whole point of the construct is that it rises and falls

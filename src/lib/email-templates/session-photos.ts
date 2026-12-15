@@ -9,20 +9,17 @@ import { escapeHtml, framedCell, framedInnerRadius } from "./utils";
  * too, as a column of one, so every content picture a mail carries is boxed by
  * the same arithmetic.
  *
- * **One photo per row, at every width.** It used to be two to a row, with an
- * odd tail spanning and a media query in the shell stacking the pairs on a
- * phone; both are gone. A pair splits the mail's content column in half, and a
- * half of a phone column is a picture nobody can see — while the pairs also
- * bought the shell a second reason to carry a media query, which is a rule a
- * client is entitled to drop. A single column is the same arrangement at every
+ * **One photo per row, at every width.** A pair splits the mail's content
+ * column in half, and a half of a phone column is a picture nobody can see —
+ * and pairs would need a media query in the shell to stack them on a phone,
+ * which is a rule a client is entitled to drop. A single column is the same arrangement at every
  * width, needs nothing from the stylesheet, and gives a photograph all the room
  * the mail has.
  *
- * **It is still a module of its own rather than part of the template**, because
- * a picture's box is arithmetic with rules of its own and the template composes
- * documents. Nothing is exported to the shell any more: the stacking query's
- * class name, breakpoint and gutter went with the pairs, and the well's own
- * ground-following tone is one of the two the whole directory shares through
+ * **It is a module of its own rather than part of the template**, because a
+ * picture's box is arithmetic with rules of its own and the template composes
+ * documents. Nothing is exported to the shell: the well's own ground-following
+ * tone is one of the two the whole directory shares through
  * `framedCell()` — so this module names no selector of its own and the shell
  * imports nothing from it.
  *
@@ -36,8 +33,8 @@ import { escapeHtml, framedCell, framedInnerRadius } from "./utils";
  * the mail opens, and the picture arrives inside a hole that was already the
  * right shape.
  *
- * The one thing that is *not* arithmetic any more is the picture's drawn width,
- * and that is the change: the `<img>` is fluid (`width:100%`, `height:auto`)
+ * The one thing that is *not* arithmetic is the picture's drawn width: the
+ * `<img>` is fluid (`width:100%`, `height:auto`)
  * under a `max-width`, so a landscape photo fills whatever column the client
  * gives it instead of being frozen at a phone's. Mail has no `object-fit`, so a
  * fluid width is also what keeps the picture undistorted — the client derives
@@ -82,11 +79,10 @@ const PHOTO_ROW_GAP = MAIL_SPACE.tight;
  * permits 4096×1, and a degenerate pair must not emit an absurd box into a mail
  * nobody can correct afterwards. The same limit the app's gallery uses.
  *
- * **It is a believability test, not a clamp, and that is a correction.** The
- * box used to be built from the ratio *clamped* to this limit, which quietly
- * produced the worst render available: the box was drawn at 4:1 while the
- * picture is fluid and draws itself at its true ratio, so a stored 1×4096 got a
- * 1px cap and a 4px well holding a 4096px-tall sliver — a hole nothing fills
+ * **It is a believability test, not a clamp.** A box built from the ratio
+ * *clamped* to this limit would be the worst render available: the box drawn
+ * at 4:1 while the picture is fluid and draws itself at its true ratio, so a
+ * stored 1×4096 would get a 1px cap and a 4px well holding a 4096px-tall sliver — a hole nothing fills
  * and a picture nothing contains. A pair this far from square is not a photo we
  * can size; it takes the same square fallback as a pair that cannot make a
  * ratio at all, which reserves a sane rectangle and lets the picture sit in it.

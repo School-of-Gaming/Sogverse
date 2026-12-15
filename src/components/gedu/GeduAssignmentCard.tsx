@@ -39,10 +39,9 @@ interface GeduAssignmentCardProps {
  * One card per **assignment** (a product × the gedu's group in it) on the gedu
  * dashboard.
  *
- * This is a roll-up, not a session. The dashboard used to list every upcoming
- * occurrence, which meant eight nearly identical rows for one weekly club; now
- * that the product page's feed owns per-session detail, the dashboard answers a
- * shorter question — which activities do I run, when does each one run, and
+ * This is a roll-up, not a session. Listing every upcoming occurrence would mean
+ * eight nearly identical rows for one weekly club, and the product page's feed
+ * owns per-session detail, so the dashboard answers a shorter question — which activities do I run, when does each one run, and
  * where am I behind. So the card carries the product's identity, the group's
  * identity as a secondary line, the product's schedule in words rather than as a
  * list of dates, and the outstanding-write-up badge.
@@ -51,9 +50,9 @@ interface GeduAssignmentCardProps {
  * dashboard is read as a grid, and a grid whose cells are different heights
  * because one club happens to owe a write-up and another happens to be live is a
  * grid that reshuffles itself every time a session starts or a register is
- * finished. The first answer to that was to reserve the variable zones and let
- * them stand empty — which bought the uniformity at the cost of two bands of
- * nothing on most cards, and made the common state look like the broken one. So
+ * finished. Reserving the variable zones and letting them stand empty would buy
+ * the uniformity at the cost of two bands of nothing on most cards, and make the
+ * common state look like the broken one. So
  * the zones are uniform because they are *populated*, not because they are
  * padded:
  *
@@ -83,24 +82,23 @@ interface GeduAssignmentCardProps {
  *   every one of those states**, which is the one piece of geometry here that is
  *   reserved rather than filled — and it has to be, because the alternatives are
  *   a button and a line of text, and nothing can make a line of text as tall as
- *   a button. Left to its content, the card whose answer is text stood a
+ *   a button. Left to its content, the card whose answer is text would stand a
  *   button's worth shorter than the card beside it.
  * - **The attention badge overlays the card's top-right corner**, following the
- *   pattern the family session cards already use for a payment problem. It rode
- *   the end of the cadence line for a while, which read fine on one card and
- *   badly across a grid: a gedu opening this page is not reading cards, they
+ *   pattern the family session cards already use for a payment problem. On
+ *   the end of the cadence line it would read fine on one card and badly
+ *   across a grid: a gedu opening this page is not reading cards, they
  *   are sweeping for the one that owes them something, and a pill buried in a
  *   row of small grey type is not findable in a sweep. On the corner it is,
  *   from across a screen of six. **It is a link to the same place the card
  *   opens**, because it sits above the card's stretched anchor rather than
  *   inside it: a mark that swallowed the click on the exact spot the sweep
- *   sends a gedu to tap was a dead zone in the one place that could least
+ *   sends a gedu to tap would be a dead zone in the one place that could least
  *   afford one.
  * - **Liveness is the gradient and a badge in the eyebrow row**, beside the
- *   chevron and across from the product type. It replaced a "session in
- *   progress" line in the middle of the card, which was a whole row spent
- *   restating what the card's own colour already said, and which only ever
- *   existed on one card at a time. **The product name has the row below to
+ *   chevron and across from the product type. A "session in progress" line in
+ *   the middle of the card would be a whole row spent restating what the card's
+ *   own colour already says, on one card at a time. **The product name has the row below to
  *   itself**: sat beside the name, a Finnish "Käynnissä" at phone width
  *   squeezed it and pushed the card past the screen. The badge's
  *   **slot is reserved on every card that could ever wear it**, and the badge is
@@ -114,10 +112,10 @@ interface GeduAssignmentCardProps {
  *
  * **Live is asked once, of one clock.** Whether the session has started and
  * whether its room is open are two answers to the same question and are derived
- * together from the same `now`. They used to come from two places — the window
- * flag baked into the roll-up when it last ran, the in-progress test recomputed
- * on every tick — so the tick that crossed a session's start lit the card up
- * while its Join stayed locked.
+ * together from the same `now`. Taken from two places — a window flag baked
+ * into the roll-up when it last ran, an in-progress test recomputed on every
+ * tick — the tick that crossed a session's start would light the card up while
+ * its Join stayed locked.
  *
  * The **Live badge is green**, and deliberately not the tone of the gradient
  * behind it. The gradient is a wash — it says "this card is different" before a
@@ -127,11 +125,10 @@ interface GeduAssignmentCardProps {
  * feed and would be a lie about something already running, and the brand tone is
  * already spent on the wash itself.
  *
- * **Clickability comes from the card, not from a label.** There used to be an
- * "Open sessions" link in the bottom corner, which was a word doing a job that a
- * chevron, a pointer cursor and a hover state do better and in less space — and
- * which read as *the* target, when the whole card has always been one. Now the
- * chevron ends the eyebrow row, top right, where a "there is more inside this"
+ * **Clickability comes from the card, not from a label.** An "Open sessions"
+ * link would be a word doing a job that a chevron, a pointer cursor and a hover
+ * state do better and in less space — and would read as *the* target, when the
+ * whole card is one. The chevron ends the eyebrow row, top right, where a "there is more inside this"
  * marker belongs, the border brightens and the card lifts on hover or keyboard
  * focus, and the invisible stretched link over the whole card is what is
  * actually being clicked.
@@ -156,8 +153,7 @@ interface GeduAssignmentCardProps {
  * details page show, from the same formatter. The next session is a fact about
  * one imminent evening, and the affordance that acts on it already carries it:
  * the locked Join reads "Opens Thu 12 Feb at 17:00", and once the session starts
- * the corner badge says so. The card used to print that date and time in its own
- * row as well, directly above a button repeating it.
+ * the corner badge says so.
  *
  * Nothing here is relative. A countdown ("starts in 2 days, 5 hours") reads as
  * more precise than a date while being harder to act on: a gedu is deciding what
@@ -173,16 +169,13 @@ interface GeduAssignmentCardProps {
  * and prefetch both behave.
  *
  * **The footer is part of the card.** Lifting the whole footer row rather than
- * the button was the easy version of that and quietly cost a click target: the
- * site name and the ended-on date rode up with it, so the bottom strip of every
- * card without a Join swallowed clicks and did nothing. Nothing in the footer
+ * the button is the easy version of that and quietly costs a click target: the
+ * site name and the ended-on date ride up with it, so the bottom strip of every
+ * card without a Join swallows clicks and does nothing. Nothing in the footer
  * but the button is interactive, so nothing else may sit above the link.
  *
- * **A finished run is quiet history, not a scheduling fault.** This card used to
- * name the next session in the row that now carries the schedule, so a product
- * whose last day was behind it read as the anomaly state — a "no session"
- * line where every other card named a date — when in fact it is the ordinary
- * and permanent end of a perfectly normal run. The row answers what the
+ * **A finished run is quiet history, not a scheduling fault.** It is the
+ * ordinary and permanent end of a perfectly normal run. The row answers what the
  * *product* meets like, which a finished run still has an answer to. Two
  * things change on a finished card, and both are subtractions:
  *
@@ -385,11 +378,11 @@ export function GeduAssignmentCard({
               where" rows use, so a product's schedule reads identically wherever
               it appears, in the viewer's zone wherever it appears.
 
-              **It replaced the next session's own date and time**, which was the
-              card saying twice what the Join button beneath it already said
+              **It is not the next session's own date and time**, which would be
+              the card saying twice what the Join button beneath it already says
               exactly — and saying it in the row a gedu reads first, where the
               question is which of my activities is this rather than when is the
-              very next one. The next session is not lost: on a remote product the
+              very next one. The next session is still on the card: on a remote product the
               locked Join names it ("Opens Thu 12 Feb at 17:00"), and on a live
               one the badge in the corner says it is happening now.
 
@@ -418,15 +411,15 @@ export function GeduAssignmentCard({
               content, so a card whose answer is a line of text — a site, the
               day a run ended — sits a button's worth shorter than the card
               beside it. Inside a grid row that is invisible (the row stretches
-              and the difference lands as padding), which is exactly why it went
-              unnoticed: it shows up on the card that ends up alone on the last
+              and the difference lands as padding), which is why it is easy
+              to miss: it shows up on the card that ends up alone on the last
               row, where there is nothing to stretch against and an ended club
               reads as a clipped version of a real card.
 
               **Nothing in this row is lifted above the card's stretched link
-              except the Join itself.** The lift used to sit on the row, which
-              also lifted the site name and the ended-on date — neither of which
-              is a control — and made the bottom strip of most cards a dead zone
+              except the Join itself.** A lift on the row would also lift the
+              site name and the ended-on date — neither of which is a control —
+              and make the bottom strip of most cards a dead zone
               where a click hit nothing at all. The button is the only thing here
               with a click of its own to receive, so it is the only thing that
               takes the `z-10`. */}

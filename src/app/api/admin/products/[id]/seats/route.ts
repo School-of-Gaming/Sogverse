@@ -34,14 +34,13 @@ export const POST = defineRoute({
   params: z.object({ id: z.string().uuid() }),
   body: adminEnrollParticipantBody,
 
-  // Every code this RPC raises already lands where this route used to put it:
-  // the already-enrolled unique violation on 409, the guard's refusal on 403,
+  // Every code this RPC raises lands on the shared table: the
+  // already-enrolled unique violation on 409, the guard's refusal on 403,
   // and `no_data_found` on 404. That last one is the per-route decision — the
   // product is named by the URL path, so "the product does not exist" is a
   // missing resource rather than a malformed field, and the shared 404 is
-  // right. What changes is the fall-through: an unrecognized code used to be
-  // reported to the admin as a 400 carrying raw Postgres text, and is now a
-  // logged 500, because an error nobody anticipated is a server error.
+  // right. An unrecognized code is a logged 500, because an error nobody
+  // anticipated is a server error.
 
   handler: async ({ supabase, user, params, body }) => {
     const { data, error } = await supabase.rpc("admin_enroll_participant", {

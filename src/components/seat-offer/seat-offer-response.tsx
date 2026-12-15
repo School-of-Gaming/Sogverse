@@ -24,7 +24,7 @@ type Outcome = EmailedSeatOfferRespondResponse["outcome"];
  * The outcomes that end the page.
  *
  * `expired` is excluded on purpose and is the whole shape of this feature: a
- * lapsed offer is not a full stop any more, because the family can still give
+ * lapsed offer is not a full stop, because the family can still give
  * the place back from it. It is a step below, not a card.
  */
 type TerminalOutcome = Exclude<Outcome, "expired">;

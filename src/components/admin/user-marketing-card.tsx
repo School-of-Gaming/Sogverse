@@ -31,8 +31,8 @@ const CONSENT_ORDER = [
  * **One card because they are one subject, not because they share a shape.**
  * They are read together — an admin looking at a campaign's accounts and an
  * admin answering "why am I still getting mail" are the same person on the same
- * page — and the attribution used to sit inside the profile summary card, where
- * it was the only marketing fact on the page filed under identity.
+ * page — and inside the profile summary card the attribution would be the only
+ * marketing fact on the page filed under identity.
  *
  * ---------------------------------------------------------------------------
  * ATTRIBUTION

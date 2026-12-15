@@ -507,8 +507,8 @@ describe("the auth row a sign-up builds on", () => {
 
 /**
  * The hole this closes: the public key lets anyone call GoTrue's sign-up
- * directly, and that used to yield a session on a registered customer that had
- * accepted nothing. Now it yields an auth user with no profile, which every
+ * directly, and that must not yield a session on a registered customer that
+ * has accepted nothing. It yields an auth user with no profile, which every
  * role gate refuses.
  */
 describe("a direct GoTrue sign-up", () => {

@@ -24,29 +24,17 @@ import {
  * blank product name. All three layers have to arrive, and this file asserts
  * all three.
  *
- * **What this file used to be, and why it is smaller now.** It pinned an
- * *enrolled-gamer carve-out* against a public read that
- * closed when a term ended, and its negative controls were half the point: a
- * `reserving` row, no participation, and an anonymous visitor each had to come
- * back empty. There is no carve-out to pin any more — every product stays
- * readable by direct link forever (owner decision, 2026-09-15) — so three cases
- * were deleted rather than inverted:
- *
- *   - "gamer with only a reserving row CANNOT SELECT the closed product"
- *   - "gamer with no participation CANNOT SELECT the closed product"
- *   - "anon CANNOT SELECT a closed product"
- *
- * Each asserted that some caller could not read a product, and no caller
- * cannot. The predicate's own behaviour — every caller gets the same answer for
+ * Every product stays readable by direct link forever, so no caller is refused
+ * one. The predicate's own behaviour — every caller gets the same answer for
  * any product that exists — is proved once, in `exposed-function-scope.test.ts`.
- * The surface claim left here did not move.
+ * What is here is the surface claim.
  */
 
 /**
  * A term that ended long ago, in a zone that cannot argue about it: the
- * fixtures' timezone is UTC and the date is years back. It no longer closes a
- * read — nothing does — but it is still what makes this the *history* read
- * rather than an ordinary one.
+ * fixtures' timezone is UTC and the date is years back. It closes no read —
+ * nothing does — but it is what makes this the *history* read rather than an
+ * ordinary one.
  */
 const CLOSED_END = "2020-01-31";
 

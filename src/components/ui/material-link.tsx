@@ -20,10 +20,7 @@ interface MaterialLinkProps {
  * **One weight: a button.** The link only ever appears on a gedu's own
  * workspace, where it is the thing they came for — a gedu opening the page
  * before a session is going to fetch the material — so it reads as an action
- * rather than as metadata about the product. It once had a quieter chip form
- * for a row of outward links where this one was not the point; no surface
- * renders that row any more, so the variant went with it rather than staying
- * on as a shape nothing asks for.
+ * rather than as metadata about the product.
  *
  * **The visibility rule is the caller's to enforce.** This component renders
  * whatever href it is handed; it has no idea who is looking. It is safe on a

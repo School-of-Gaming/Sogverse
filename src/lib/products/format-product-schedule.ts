@@ -69,7 +69,7 @@ export interface ScheduleTimeGroup {
  * The structural subset of a product row this formatter reads.
  *
  * Spelled out rather than `Pick`ed off the browse row, because the callers are
- * no longer one query's shape: every family surface passes a browse or detail
+ * not one query's shape: every family surface passes a browse or detail
  * row, and the signup confirmation's mail passes a read that selects these five
  * things and nothing else. One rule, whichever query fetched it.
  */

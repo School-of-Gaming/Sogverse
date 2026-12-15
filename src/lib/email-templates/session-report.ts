@@ -333,7 +333,7 @@ function photosSection(
  * The spotlights, each under a hairline of its own: the first one's rule
  * separates them from the closing above, and every later one's from the
  * spotlight before. No heading names them as a group, because a picture and
- * its title already say what each one is (owner's ruling, 2026-10-13), and a
+ * its title already say what each one is, and a
  * group heading read as the first spotlight's alone. None at all draws
  * nothing.
  */

@@ -7,12 +7,11 @@ import {
   trialBookingsOffPlanDates,
 } from "@/services/products/trial-bookings-off-plan";
 
-// The update route is the create route's mirror, and it no longer has a hazard
-// of its own: it used to move blobs in a bucket the caller has no rights to,
-// around an RPC that can fail. A picture is now a catalogue entry a product
-// points at, so all that is gone — no upload, no superseded-object delete, no
-// existing-path read-back, and no path on the wire at all. What is left is one
-// `image_id` write after the RPC and the soft warning when it fails.
+// The update route is the create route's mirror, with no hazard of its own: a
+// picture is a catalogue entry a product points at, so there is no upload, no
+// superseded-object delete, no existing-path read-back, and no path on the
+// wire at all. What there is is one `image_id` write after the RPC and the
+// soft warning when it fails.
 
 // --- Mocks ---
 

@@ -257,8 +257,8 @@ export function InstantVoiceLobby({ code, onJoin, viewer, joining, joinFailed }:
                 The frame is a border and nothing else: the speaking glow is
                 written onto this element's inline `box-shadow` by
                 `useLocalStreamGlow` below, and an inline box-shadow *replaces*
-                a ring's rather than adding to it — so the act ring that used to
-                sit here blinked out on every syllable and back in between them.
+                a ring's rather than adding to it — so an act ring here would
+                blink out on every syllable and back in between them.
                 The shadow belongs to the glow alone; the border carries the
                 frame, and the glow tints that too. */}
             <div className="flex flex-col items-center gap-3">

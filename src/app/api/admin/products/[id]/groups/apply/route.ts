@@ -29,7 +29,7 @@ export const POST = defineRoute({
   // product is named by the URL path — a missing one is a missing resource, so
   // the shared table's 404 stands and no override is needed. Every other code
   // the RPC can raise (constraint violations from a malformed batch) also lands
-  // on the shared table; this route used to collapse all of them to 400.
+  // on the shared table.
   discloseErrorMessages:
     "apply_group_changes raises with a written explanation of which change in the batch was refused, and the groups panel shows it verbatim beside the failed action",
 

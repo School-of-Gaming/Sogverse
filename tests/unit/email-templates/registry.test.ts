@@ -476,10 +476,10 @@ describe("templateRegistry render()", () => {
      * The form as an admin first meets it — nothing typed into anything.
      *
      * This is the one property the whole field design is arranged around, and
-     * the one that silently broke: every calendar field used to be a textarea
-     * whose empty value meant "none", so an untouched Product Confirmation
-     * composed no invitation at all and the mail the template exists to show
-     * was the one nobody saw. It is checked through `untouchedParams`, which
+     * the one that breaks silently: were every calendar field a textarea whose
+     * empty value meant "none", an untouched Product Confirmation would compose
+     * no invitation at all and the mail the template exists to show would be
+     * the one nobody saw. It is checked through `untouchedParams`, which
      * applies the testing page's own rule for what an untouched control posts,
      * so a field switched back to a textarea fails here rather than in an
      * inbox.
@@ -512,9 +512,9 @@ describe("templateRegistry render()", () => {
       });
 
       /**
-       * The three values that come from fields whose "empty for none" label
-       * used to make them unreachable from an untouched form — each asserted
-       * where it actually lands.
+       * The three values an untouched form has to reach, which an "empty for
+       * none" field would leave unreachable — each asserted where it actually
+       * lands.
        *
        * The description and the site note go into the entry's own notes; the
        * schedule goes into the **mail** and nowhere else, because a client
@@ -1493,10 +1493,10 @@ describe("templateRegistry componentsReference", () => {
    */
   it("demonstrates nothing that is known to be wrong", () => {
     const { html } = render();
-    // cta-on-card only: it is the class this branch deleted for breaking light
-    // labels, and the reference is the first place someone would reintroduce it
-    // while copying a button. Absences of things that never existed were removed
-    // from here — an assertion that cannot fail reads as cover.
+    // cta-on-card only: it is a class that breaks light labels, and the
+    // reference is the first place someone would reintroduce it while copying
+    // a button. Nothing that never existed is asserted absent — an assertion
+    // that cannot fail reads as cover.
     expect(html).not.toContain("cta-on-card");
   });
 

@@ -129,7 +129,7 @@ function versionDate(slug: string, version: string): string {
  * - **An acceptance on file** (for this seat's customer, participant and
  *   product) reports the latest one accepted at or before `now`: its version and
  *   when it was accepted.
- * - **None on file** is still consented (an owner decision): an admin moved the
+ * - **None on file** is still consented: an admin moved the
  *   seat, the requirement arrived after it, or it predates acceptance tracking,
  *   and in each an admin acted for the parent. It reports the latest version
  *   published on or before the seat's sign-up day (UTC), else the earliest

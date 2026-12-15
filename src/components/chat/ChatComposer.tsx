@@ -43,7 +43,7 @@ const MENTION_PATTERN = /(^|[^\p{L}\p{N}_@])@([^\s@]{0,32})$/u;
 /**
  * How many lines the field grows to before it scrolls instead of growing.
  *
- * Five *(owner ruling)*. The number has to exist at all because the surface's
+ * Five. The number has to exist at all because the surface's
  * height is fixed and the growth is taken out of the log: a field free to grow
  * without limit would eventually be the whole chat, and somebody writing a long
  * message would have deleted the conversation they were answering.
@@ -229,7 +229,7 @@ export function ChatComposer({
 
   /**
    * Picking a name writes `@Name ` — what the sentence reads as, never the
-   * stored token *(owner ruling)*. A writer watching `@[Aino](3f2b…)` appear in
+   * stored token. A writer watching `@[Aino](3f2b…)` appear in
    * their own half-finished sentence is watching the plumbing, and the cap
    * counts characters they cannot see. The token is put back at send, over the
    * whole draft, so a name typed by hand and a name picked from this list end

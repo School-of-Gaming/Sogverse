@@ -39,7 +39,7 @@ const GATED_PREFIXES = [
  * **The rules are redundant on purpose, and the redundancy is the point.**
  * `*` already admits every one of these agents, so nothing here changes what a
  * crawler is allowed to do today. What it changes is what a future edit can do
- * by accident: letting AI assistants read and cite the public site is an owner
+ * by accident: letting AI assistants read and cite the public site is a
  * decision, not an oversight, and an unstated decision is one a later
  * "let's block the scrapers" pass flips without anyone noticing it was ever
  * made. A named rule per agent is that decision written where the next person

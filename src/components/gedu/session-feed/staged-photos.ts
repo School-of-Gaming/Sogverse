@@ -7,9 +7,7 @@ import type {
  * The photo half of a session card's **draft** — what the gedu has picked and
  * what they have crossed out, held in the browser until Save.
  *
- * Photos used to attach the instant they were picked, which made them the one
- * thing on an open editor that was already stored while everything around it was
- * unsaved. That split is gone *(owner)*: the whole card edit lives in memory and
+ * A photo is not attached the instant it is picked: the whole card edit lives in memory and
  * the backend is touched only by Save, so a photo is exactly as provisional as a
  * line of the write-up until the same button commits both.
  */

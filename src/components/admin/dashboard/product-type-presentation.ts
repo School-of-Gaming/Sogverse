@@ -55,8 +55,8 @@ export type ProductTypeMessageKey =
  * How a Yty family is spent on an admin surface: the glyph's ink, and the edge
  * of the tile the glyph sits on.
  *
- * **The tile behind the glyph is still not a family's ground.** It used to be a
- * 15% wash of the family's own colour, which is a duller colour than the family
+ * **The tile behind the glyph is not a family's ground.** A wash of the
+ * family's own colour would be a duller colour than the family
  * over the dark ground and a second statement of an accent the glyph is already
  * making. The square stays the lifted grey; what says which family it is, twice
  * and at full value, is the mark inside it and the line around it — both roles

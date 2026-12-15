@@ -44,9 +44,9 @@ const TAG_ICON: Record<ProductTag, LucideIcon> = {
 /**
  * A chip that sits on a photograph.
  *
- * **It is a chip, on glass.** It used to be a solid brand fill, on the argument
- * that a fill is the only thing legible over a bright sky and a night scene
- * alike — but a fill is what a hand presses, and neither of these is pressed;
+ * **It is a chip, on glass.** A solid brand fill is the obvious answer, on the
+ * argument that a fill is the only thing legible over a bright sky and a night
+ * scene alike — but a fill is what a hand presses, and neither of these is pressed;
  * each names a fact about the picture it is lying on. So the shape is the
  * figure chip the rest of the app draws — a neutral edge, the word and its
  * glyph in ink or in one colour — and what carries it over a photograph is the
@@ -134,8 +134,8 @@ export function ProductMediaChips({
 /**
  * The tag's icon alone, for the one surface that speaks the tag in running text
  * rather than as a pill: the tag note leads with icon + name inline, because a
- * second pill an inch under the hero's chip read as double-labeling
- * (owner-flagged). Routing it through here keeps the glyph and the chips on the
+ * second pill an inch under the hero's chip read as double-labeling.
+ * Routing it through here keeps the glyph and the chips on the
  * same map — a caller cannot pair a tag with the wrong icon.
  */
 export function TagGlyph({
