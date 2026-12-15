@@ -678,6 +678,10 @@ describe("buildCreateInput", () => {
     const out = buildCreateInput(s, "municipality_club", muniConfig);
     expect(out.prices).toEqual([]);
     expect(out.billing_mode).toBe("external_contract");
+    // An online municipality club is anchored to its municipality, so its
+    // location travels even though gamers attend no site.
+    expect(out.delivery_mode).toBe("online");
+    expect(out.location_id).toBe("muni-id");
   });
 
   it("writes a consumer club's end_date only when one is opted in", () => {
@@ -2052,6 +2056,22 @@ describe("the voice room on the wire", () => {
     expect(out.location_id).toBe("site-1");
     expect(out.voice_room_mode).toBe("sogverse");
     expect(out.external_voice_url).toBeNull();
+  });
+
+  it("drops the hidden site when a hybrid product is turned online", () => {
+    // A clone or an edit of a hybrid club starts with its site in state, and
+    // turning it online only hides the picker: the site must not be sent, or
+    // the row breaks the rule that an online non-municipality product has none.
+    const form = cloneFormState(
+      mockDetailRow({ delivery_mode: "hybrid", location_id: "site-1" }),
+      consumerConfig,
+      "en",
+      " (Copy)",
+    );
+    form.deliveryMode = "online";
+    expect(form.locationId).toBe("site-1");
+    expect(buildCreateInput(form, "consumer_club", consumerConfig).location_id).toBeNull();
+    expect(buildUpdateInput(form, consumerConfig).location_id).toBeNull();
   });
 
   it("loads a stored hybrid product back into the form as hybrid", () => {

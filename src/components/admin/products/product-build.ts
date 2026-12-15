@@ -569,7 +569,15 @@ function buildSharedFields(
     // this id by the database and is never built here.
     image_id: state.imageId,
     material_url: state.materialUrl.trim() || null,
-    location_id: state.locationId,
+    // Sent only while the form asks for it. Turning a hybrid or in-person
+    // product online hides the picker but keeps its site in state, as the
+    // voice room fields keep theirs, so flipping back loses nothing; an online
+    // product outside a municipality club has no location, and the hidden site
+    // must not reach the row.
+    location_id:
+      locationPickerMode(config, state.deliveryMode) !== null
+        ? state.locationId
+        : null,
     delivery_mode: state.deliveryMode,
     ...voice,
     start_date: state.startDate,
