@@ -62,6 +62,7 @@
   },
   "usernameLabel": "Käyttäjätunnus",
   "gamerPasswordFromParent": "Vanhempasi voi asettaa sinulle uuden salasanan Oma SOG -näkymästään.",
+  "gamerNameFromParent": "Vanhempasi voi vaihtaa nimesi.",
   "photoConsent": {
     "title": "Kuvat ja videot",
     "granted": "Vanhempasi on sallinut, että sinusta otettuja kuvia ja videoita saa käyttää kertojen raporteissa ja että School of Gaming, Lynx Educate ja Roblox saavat käyttää niitä. Gedu kysyy silti sinulta ennen kuin ottaa sinusta kuvan.",

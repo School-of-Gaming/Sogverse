@@ -9,13 +9,13 @@ import { useFamily } from "@/services/family/family.queries";
 import type { FamilyMember } from "@/services/family/family.service";
 import {
   seedAge,
-  useMyUpcomingSessionRows,
+  useMyEnrollmentRows,
   useMyWaitlistRows,
-} from "@/services/participations/participations.queries";
+} from "@/services/enrollments/enrollments.queries";
 import {
-  type MyUpcomingSessionRow,
+  type MyEnrollmentRow,
   type MyWaitlistRow,
-} from "@/services/participations/participations.service";
+} from "@/services/enrollments/enrollments.service";
 import type { ProductType } from "@/types";
 import {
   prepWindowEndsForRows,
@@ -64,20 +64,20 @@ import {
  * These close over nothing, so one instance each is all there ever needs to be.
  */
 const parentOpenHref = ({
-  participationId,
+  enrollmentId,
   productType,
 }: {
-  participationId: string;
+  enrollmentId: string;
   productType: ProductType;
-}) => ROUTES.customer.enrollment(productType, participationId);
+}) => ROUTES.customer.enrollment(productType, enrollmentId);
 
 const gamerOpenHref = ({
-  participationId,
+  enrollmentId,
   productType,
 }: {
-  participationId: string;
+  enrollmentId: string;
   productType: ProductType;
-}) => ROUTES.gamer.enrollment(productType, participationId);
+}) => ROUTES.gamer.enrollment(productType, enrollmentId);
 
 /**
  * The rows a family dashboard's route prefetches, as its client shell holds
@@ -93,9 +93,9 @@ const gamerOpenHref = ({
  * as already stale.
  */
 interface FamilyEnrollmentRows {
-  /** Seats held, placed and unplaced alike, and seats that have ended. */
-  initialSessionRows: MyUpcomingSessionRow[] | null;
-  /** `status='waitlisted'` rows, each with its live place in line. */
+  /** Every enrollment, holding a seat (placed or not) or finished. */
+  initialSessionRows: MyEnrollmentRow[] | null;
+  /** Waitlist entries, each with its live place in line. */
   initialWaitlistRows: MyWaitlistRow[] | null;
 }
 
@@ -115,7 +115,7 @@ interface FamilyEnrollmentRows {
 export function useFamilyEnrollments(
   options: FamilyEnrollmentRows & { initialFamily: FamilyMember[] | null },
 ): FamilyDashboardEnrollments {
-  const sessionRows = useMyUpcomingSessionRows("customer", {
+  const sessionRows = useMyEnrollmentRows("customer", {
     initialData: options.initialSessionRows ?? [],
     initialDataUpdatedAt: seedAge(options.initialSessionRows),
   });
@@ -171,7 +171,7 @@ export function useFamilyEnrollments(
  * rows alone, it runs when a refetch actually brings something new.
  */
 function usePrepWindowEnds(
-  sessionRows: readonly MyUpcomingSessionRow[],
+  sessionRows: readonly MyEnrollmentRow[],
 ): ReadonlyMap<string, Date | null> {
   return useMemo(() => prepWindowEndsForRows(sessionRows), [sessionRows]);
 }
@@ -188,7 +188,7 @@ function usePrepWindowEnds(
 export function useGamerEnrollments(
   options: FamilyEnrollmentRows & { gamerId: string },
 ): FamilyEnrollmentSummary[] {
-  const sessionRows = useMyUpcomingSessionRows("gamer", {
+  const sessionRows = useMyEnrollmentRows("gamer", {
     initialData: options.initialSessionRows ?? [],
     initialDataUpdatedAt: seedAge(options.initialSessionRows),
   });

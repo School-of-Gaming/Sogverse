@@ -43,8 +43,8 @@ export function buildTraineeWorkspaceFixture(now: Date): {
     return {
       participant_id: member.participant_id,
       first_name: member.first_name,
-      signed_up_at: member.group_joined_at,
-      group_joined_at: member.group_joined_at,
+      seat_started_at: member.placed_at,
+      placed_at: member.placed_at,
       age: birth === null ? null : computeAge(birth, timeZone),
       gender: member.gender,
       minecraft_username: member.minecraft_username,
@@ -102,6 +102,7 @@ export function buildTraineeWorkspaceFixture(now: Date): {
         ? {
             id: group.id,
             name: group.name,
+            fallback_ordinal: group.fallback_ordinal,
             created_at: group.created_at,
             is_my_group: true as const,
             participant_count: roster.length,
@@ -111,6 +112,7 @@ export function buildTraineeWorkspaceFixture(now: Date): {
         : {
             id: group.id,
             name: group.name,
+            fallback_ordinal: group.fallback_ordinal,
             created_at: group.created_at,
             is_my_group: false as const,
           },
@@ -125,6 +127,7 @@ export function buildTraineeWorkspaceFixture(now: Date): {
     product: {
       id: data.product.id,
       product_type: data.product.product_type,
+      billing_mode: club.billingMode,
       timezone: data.product.timezone,
       start_date: data.product.start_date,
       end_date: data.product.end_date,
@@ -139,6 +142,7 @@ export function buildTraineeWorkspaceFixture(now: Date): {
     group: {
       id: own.id,
       name: own.name,
+      fallback_ordinal: own.fallback_ordinal,
       public_note: club.groupNotes.publicNote,
     },
     site:
@@ -150,7 +154,8 @@ export function buildTraineeWorkspaceFixture(now: Date): {
             address: club.site.address,
             public_note: club.site.publicNote,
           },
-    roster,
+    // Nobody on the fixture is paused.
+    roster: roster.map((member) => ({ ...member, pauses: [] })),
     sessions,
     // The group's assignment periods, as the club fixture's staffing reads them.
     gedus: club.staffingGedus.map((period) => ({

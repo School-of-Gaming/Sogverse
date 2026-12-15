@@ -66,5 +66,6 @@
     "description": "choHmeyLIj pollu’be’. DaH bInarghchugh, luchIllu’.",
     "stay": "yIghItlhtaH",
     "leave": "yIpolbe’ ’ej yInargh"
-  }
+  },
+  "groupFallbackName": "ghom {letter}"
 }

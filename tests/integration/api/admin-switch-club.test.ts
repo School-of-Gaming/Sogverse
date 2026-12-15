@@ -11,8 +11,8 @@ import { NextResponse } from "next/server";
 import {
   GET,
   POST,
-} from "@/app/api/admin/products/[id]/participations/[participationId]/switch/route";
-import { switchClubCommitResponse } from "@/services/participations/switch-club.contracts";
+} from "@/app/api/admin/products/[id]/seats/[seatId]/switch/route";
+import { switchClubCommitResponse } from "@/services/enrollments/switch-club.contracts";
 import { asString } from "../../helpers/json";
 
 /**
@@ -63,15 +63,15 @@ vi.mock("@/lib/supabase/admin", () => ({
  * this route has no opinion about.
  */
 const mockSendProductConfirmationEmail = vi.fn();
-vi.mock("@/services/participations/product-confirmation-email.server", () => ({
+vi.mock("@/services/enrollments/product-confirmation-email.server", () => ({
   sendProductConfirmationEmail: (...args: unknown[]) =>
     mockSendProductConfirmationEmail(...args),
 }));
 
 const mockGetOrCreateSubscriptionPrice = vi.fn();
-vi.mock("@/lib/stripe/participation-prices", async (importOriginal) => {
+vi.mock("@/lib/stripe/product-prices", async (importOriginal) => {
   const actual =
-    await importOriginal<typeof import("@/lib/stripe/participation-prices")>();
+    await importOriginal<typeof import("@/lib/stripe/product-prices")>();
   return {
     ...actual,
     getOrCreateSubscriptionPrice: (...args: unknown[]) =>
@@ -83,10 +83,12 @@ vi.mock("@/lib/stripe/participation-prices", async (importOriginal) => {
 
 const PRODUCT_ID = "11111111-1111-1111-1111-111111111111";
 const TARGET_PRODUCT_ID = "22222222-2222-4222-8222-222222222222";
-const PARTICIPATION_ID = "44444444-4444-4444-4444-444444444444";
+const TARGET_SEAT_ID = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+const TARGET_ENROLLMENT_ID = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+const SEAT_ID = "44444444-4444-4444-4444-444444444444";
 const CUSTOMER_ID = "66666666-6666-4666-8666-666666666666";
 const GAMER_ID = "77777777-7777-4777-8777-777777777777";
-const OTHER_PARTICIPATION_ID = "88888888-8888-4888-8888-888888888888";
+const OTHER_PLACE_ID = "88888888-8888-4888-8888-888888888888";
 /** A group of the target club, and one that belongs to some other product. */
 const TARGET_GROUP_ID = "99999999-9999-4999-8999-999999999999";
 const FOREIGN_GROUP_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
@@ -96,10 +98,7 @@ const SOURCE_PRICE_ID = "price_source_club";
 const TARGET_PRICE_ID = "price_target_club";
 const REQUEST_ID = "dialog-request-0001";
 
-const params = Promise.resolve({
-  id: PRODUCT_ID,
-  participationId: PARTICIPATION_ID,
-});
+const params = Promise.resolve({ id: PRODUCT_ID, seatId: SEAT_ID });
 
 /**
  * One PostgREST chain, answering the same stubbed result however it is
@@ -108,7 +107,7 @@ const params = Promise.resolve({
  */
 function chain(result: unknown) {
   const self: Record<string, unknown> = {};
-  for (const method of ["select", "eq", "neq", "in", "order"]) {
+  for (const method of ["select", "eq", "neq", "in", "is", "order"]) {
     self[method] = () => self;
   }
   self.maybeSingle = () => Promise.resolve(result);
@@ -124,13 +123,17 @@ function chain(result: unknown) {
 
 interface TableReads {
   /**
-   * `participations` is read twice per check — the seat itself, then whether
-   * the participant already holds a row on the target — so it takes a queue.
-   * Every other table answers the same way however often it is asked.
+   * `seats` is read twice per check — the seat itself, then the participant's
+   * seats on the target, to see whether one holds its place — so it takes a
+   * queue. Every other table answers the same way however often it is asked.
    */
-  participations: unknown[];
+  seats: unknown[];
+  /** The participant's place in the target's line, if any. */
+  waitlist_entries: unknown;
   products: unknown;
   family_subscriptions: unknown;
+  /** The seat's pause not ended, if it has one. */
+  seat_pauses: unknown;
   product_prices: unknown;
   /**
    * The placement pre-flight's one read, filtered on group id AND target
@@ -145,21 +148,23 @@ let reads: TableReads;
 const mockRpc = vi.fn();
 
 function userClient() {
-  // Snapshotted per client, so a test that rewrites `reads.participations` has
-  // to do it BEFORE it mocks the gate — which is also how the route sees it.
-  const participations = [...reads.participations];
+  // Snapshotted per client, so a test that rewrites `reads.seats` has to do
+  // it BEFORE it mocks the gate — which is also how the route sees it.
+  const seats = [...reads.seats];
   return {
     rpc: (...args: unknown[]) => mockRpc(...args),
     from: (table: string) => {
       switch (table) {
-        case "participations":
-          return chain(
-            participations.length > 1 ? participations.shift() : participations[0],
-          );
+        case "seats":
+          return chain(seats.length > 1 ? seats.shift() : seats[0]);
+        case "waitlist_entries":
+          return chain(reads.waitlist_entries);
         case "products":
           return chain(reads.products);
         case "family_subscriptions":
           return chain(reads.family_subscriptions);
+        case "seat_pauses":
+          return chain(reads.seat_pauses);
         case "product_prices":
           return chain(reads.product_prices);
         case "product_groups":
@@ -191,11 +196,11 @@ function mockNonAdmin() {
 function activeSeat(overrides: Record<string, unknown> = {}) {
   return {
     data: {
-      id: PARTICIPATION_ID,
+      id: SEAT_ID,
       product_id: PRODUCT_ID,
       participant_id: GAMER_ID,
       customer_id: CUSTOMER_ID,
-      status: "active",
+      ended_at: null,
       ...overrides,
     },
     error: null,
@@ -251,8 +256,20 @@ function stripeSubscription(
     cancelAt?: number | null;
     cancelAtPeriodEnd?: boolean;
     currentPeriodEnd?: number;
+    /** `null` for a subscription that has never raised an invoice. */
+    latestInvoice?: null;
   } = {},
 ) {
+  const latestInvoice =
+    overrides.latestInvoice !== undefined
+      ? overrides.latestInvoice
+      : {
+          id: "in_test_1",
+          status: overrides.invoiceStatus ?? "paid",
+          amount_paid: overrides.amountPaid ?? 4900,
+          total: overrides.invoiceTotal ?? overrides.amountPaid ?? 4900,
+          billing_reason: overrides.billingReason ?? "subscription_cycle",
+        };
   return {
     id: SUB_ID,
     status: overrides.status ?? "active",
@@ -263,21 +280,20 @@ function stripeSubscription(
     currency: overrides.currency ?? "eur",
     cancel_at: overrides.cancelAt ?? null,
     cancel_at_period_end: overrides.cancelAtPeriodEnd ?? false,
-    ...(overrides.currentPeriodEnd !== undefined
-      ? { current_period_end: overrides.currentPeriodEnd }
-      : {}),
+    // A retrieve answers at the pinned outbound version, which carries the
+    // period on each item and none on the subscription.
     items: {
-      data: overrides.items ?? [
-        { id: ITEM_ID, price: { id: SOURCE_PRICE_ID, unit_amount: 4900 } },
-      ],
+      data: (
+        overrides.items ?? [
+          { id: ITEM_ID, price: { id: SOURCE_PRICE_ID, unit_amount: 4900 } },
+        ]
+      ).map((item) =>
+        overrides.currentPeriodEnd !== undefined
+          ? { ...item, current_period_end: overrides.currentPeriodEnd }
+          : item,
+      ),
     },
-    latest_invoice: {
-      id: "in_test_1",
-      status: overrides.invoiceStatus ?? "paid",
-      amount_paid: overrides.amountPaid ?? 4900,
-      total: overrides.invoiceTotal ?? overrides.amountPaid ?? 4900,
-      billing_reason: overrides.billingReason ?? "subscription_cycle",
-    },
+    latest_invoice: latestInvoice,
   };
 }
 
@@ -296,13 +312,13 @@ function updatedSubscription(priceId: string = TARGET_PRICE_ID) {
 
 function checkRequest(target: string = TARGET_PRODUCT_ID): Request {
   return new Request(
-    `http://localhost/api/admin/products/${PRODUCT_ID}/participations/${PARTICIPATION_ID}/switch?target=${target}`,
+    `http://localhost/api/admin/products/${PRODUCT_ID}/seats/${SEAT_ID}/switch?target=${target}`,
   );
 }
 
 function commitRequest(body: unknown): Request {
   return new Request(
-    `http://localhost/api/admin/products/${PRODUCT_ID}/participations/${PARTICIPATION_ID}/switch`,
+    `http://localhost/api/admin/products/${PRODUCT_ID}/seats/${SEAT_ID}/switch`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -322,9 +338,11 @@ const commitBody = {
 beforeEach(() => {
   vi.clearAllMocks();
   reads = {
-    participations: [activeSeat(), { data: null, error: null }],
+    seats: [activeSeat(), { data: [], error: null }],
+    waitlist_entries: { data: null, error: null },
     products: paidClub(TARGET_PRODUCT_ID),
     family_subscriptions: liveSubscription(),
+    seat_pauses: { data: null, error: null },
     product_prices: { data: { price_cents: 5900 }, error: null },
     product_groups: { data: { id: TARGET_GROUP_ID }, error: null },
     profiles: {
@@ -345,7 +363,9 @@ beforeEach(() => {
   });
   mockRpc.mockResolvedValue({
     data: {
-      participation_id: PARTICIPATION_ID,
+      source_seat_id: SEAT_ID,
+      target_seat_id: TARGET_SEAT_ID,
+      target_enrollment_id: TARGET_ENROLLMENT_ID,
       source_product_id: PRODUCT_ID,
       target_product_id: TARGET_PRODUCT_ID,
       group_id: null,
@@ -357,7 +377,7 @@ beforeEach(() => {
   vi.spyOn(console, "error").mockImplementation(() => undefined);
 });
 
-describe("GET …/participations/[participationId]/switch — the check", () => {
+describe("GET …/seats/[seatId]/switch — the check", () => {
   it("refuses a non-admin before reading anything", async () => {
     mockNonAdmin();
 
@@ -507,17 +527,24 @@ describe("GET …/participations/[participationId]/switch — the check", () => 
     expect(body.targetAmountCents).toBeNull();
   });
 
-  it("refuses a participant who already completed the target club", async () => {
-    reads.participations = [
-      activeSeat(),
-      { data: { id: OTHER_PARTICIPATION_ID }, error: null },
-    ];
+  it("refuses a participant who already holds a seat on the target club", async () => {
+    reads.seats = [activeSeat(), { data: [{ id: OTHER_PLACE_ID }], error: null }];
     mockAuthenticatedAdmin();
 
     const response = await GET(checkRequest(), { params });
     const body = await response.json();
 
     expect(body.refusals).toEqual(["already_on_target"]);
+  });
+
+  it("refuses a seat with a pause that has not ended, under way or scheduled", async () => {
+    mockAuthenticatedAdmin();
+    reads.seat_pauses = { data: { id: "pause-1" }, error: null };
+
+    const response = await GET(checkRequest(), { params });
+    const body = await response.json();
+
+    expect(body.refusals).toEqual(["seat_paused"]);
   });
 
   it("refuses a free club as a target", async () => {
@@ -551,11 +578,8 @@ describe("GET …/participations/[participationId]/switch — the check", () => 
     expect(mockSubscriptionRetrieve).not.toHaveBeenCalled();
   });
 
-  it("404s a participation that is not on this product", async () => {
-    reads.participations = [
-      activeSeat({ product_id: TARGET_PRODUCT_ID }),
-      { data: null, error: null },
-    ];
+  it("404s a seat that is not on this product", async () => {
+    reads.seats = [activeSeat({ product_id: TARGET_PRODUCT_ID }), { data: [], error: null }];
     mockAuthenticatedAdmin();
 
     const response = await GET(checkRequest(), { params });
@@ -588,9 +612,12 @@ describe("GET …/participations/[participationId]/switch — the check", () => 
 
   it("states when a cancelling subscription runs out, and refuses nothing for it", async () => {
     mockAuthenticatedAdmin();
+    // The portal on a flexible subscription: the end is the instant in
+    // `cancel_at`, and the period-end boolean stays false.
     mockSubscriptionRetrieve.mockResolvedValue(
       stripeSubscription({
-        cancelAtPeriodEnd: true,
+        cancelAt: 1_800_000_000,
+        cancelAtPeriodEnd: false,
         currentPeriodEnd: 1_800_000_000,
       }),
     );
@@ -605,6 +632,58 @@ describe("GET …/participations/[participationId]/switch — the check", () => 
       new Date(1_800_000_000 * 1000).toISOString(),
     );
     expect(body.refusals).toEqual([]);
+  });
+
+  it("reads the end from cancel_at alone, not the period-end boolean", async () => {
+    mockAuthenticatedAdmin();
+    mockSubscriptionRetrieve.mockResolvedValue(
+      stripeSubscription({
+        cancelAt: 1_790_000_000,
+        cancelAtPeriodEnd: true,
+        currentPeriodEnd: 1_800_000_000,
+      }),
+    );
+
+    const response = await GET(checkRequest(), { params });
+    const body = await response.json();
+
+    expect(body.subscriptionEndsAt).toBe(
+      new Date(1_790_000_000 * 1000).toISOString(),
+    );
+  });
+
+  it("states no end for a subscription with no cancel_at", async () => {
+    mockAuthenticatedAdmin();
+    mockSubscriptionRetrieve.mockResolvedValue(
+      stripeSubscription({ currentPeriodEnd: 1_800_000_000 }),
+    );
+
+    const response = await GET(checkRequest(), { params });
+    const body = await response.json();
+
+    expect(body.subscriptionEndsAt).toBeNull();
+  });
+
+  it("lets a subscription that has never raised an invoice switch with nothing to settle", async () => {
+    mockAuthenticatedAdmin();
+    // A club bought before it starts: the first charge waits for the billing
+    // date, and until then there may be no invoice at all.
+    mockSubscriptionRetrieve.mockResolvedValue(
+      stripeSubscription({
+        latestInvoice: null,
+        currentPeriodEnd: 1_800_000_000,
+      }),
+    );
+
+    const response = await GET(checkRequest(), { params });
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.refusals).toEqual([]);
+    expect(body.settlement).toBe("nothing_paid");
+    expect(body.nextChargeAt).toBe(
+      new Date(1_800_000_000 * 1000).toISOString(),
+    );
   });
 
   it("reports a currency the two records disagree about", async () => {
@@ -624,7 +703,7 @@ describe("GET …/participations/[participationId]/switch — the check", () => 
   });
 });
 
-describe("POST …/participations/[participationId]/switch — the commit", () => {
+describe("POST …/seats/[seatId]/switch — the commit", () => {
   it("refuses a non-admin", async () => {
     mockNonAdmin();
 
@@ -653,6 +732,39 @@ describe("POST …/participations/[participationId]/switch — the commit", () =
     expect(mockSendProductConfirmationEmail).not.toHaveBeenCalled();
   });
 
+  it("refuses to commit a paused seat before Stripe is touched", async () => {
+    mockAuthenticatedAdmin();
+    reads.seat_pauses = { data: { id: "pause-1" }, error: null };
+
+    const response = await POST(commitRequest(commitBody), { params });
+    const body = await response.json();
+
+    expect(response.status).toBe(400);
+    expect(body.refusals).toEqual(["seat_paused"]);
+    expect(mockGetOrCreateSubscriptionPrice).not.toHaveBeenCalled();
+    expect(mockSubscriptionUpdate).not.toHaveBeenCalled();
+    expect(mockRpc).not.toHaveBeenCalled();
+  });
+
+  it("names the pause when one started under the write", async () => {
+    mockAuthenticatedAdmin();
+    mockRpc.mockResolvedValue({
+      data: null,
+      error: {
+        code: "23514",
+        message: "seat … has a pause that has not ended — the seat is paused",
+      },
+    });
+
+    const response = await POST(commitRequest(commitBody), { params });
+    const body = await response.json();
+
+    expect(response.status).toBe(400);
+    expect(body.stripeUpdated).toBe(true);
+    expect(body.refusals).toEqual(["seat_paused"]);
+    expect(asString(body.error)).toContain("paused");
+  });
+
   it("moves Stripe onto the minted price, then the row, and logs the switch", async () => {
     mockAuthenticatedAdmin();
 
@@ -663,7 +775,9 @@ describe("POST …/participations/[participationId]/switch — the commit", () =
     expect(switchClubCommitResponse.safeParse(body).success).toBe(true);
     expect(body).toEqual({
       kind: "subscription",
-      participationId: PARTICIPATION_ID,
+      sourceSeatId: SEAT_ID,
+      targetSeatId: TARGET_SEAT_ID,
+      targetEnrollmentId: TARGET_ENROLLMENT_ID,
       sourceProductId: PRODUCT_ID,
       targetProductId: TARGET_PRODUCT_ID,
       groupId: null,
@@ -695,12 +809,12 @@ describe("POST …/participations/[participationId]/switch — the commit", () =
     );
     expect(updateParams.description).toBe("Minecraft Advanced — Aino");
     expect(options).toEqual({
-      idempotencyKey: `club-switch:${PARTICIPATION_ID}:${TARGET_PRODUCT_ID}:${REQUEST_ID}`,
+      idempotencyKey: `club-switch:${SEAT_ID}:${TARGET_PRODUCT_ID}:${REQUEST_ID}`,
     });
 
     // The database step runs after the money has moved, with the same price id.
-    expect(mockRpc).toHaveBeenCalledWith("admin_move_participation", {
-      p_participation_id: PARTICIPATION_ID,
+    expect(mockRpc).toHaveBeenCalledWith("admin_switch_club", {
+      p_seat_id: SEAT_ID,
       p_target_product_id: TARGET_PRODUCT_ID,
       p_stripe_price_id: TARGET_PRICE_ID,
       // The state the check read, carried into the write: the RPC refuses if
@@ -728,7 +842,7 @@ describe("POST …/participations/[participationId]/switch — the commit", () =
     expect(JSON.parse(attempt ?? "{}")).toMatchObject({
       event: "admin_switch_club_attempt",
       admin_id: "admin-user-id",
-      participation_id: PARTICIPATION_ID,
+      seat_id: SEAT_ID,
       source_product_id: PRODUCT_ID,
       target_product_id: TARGET_PRODUCT_ID,
       stripe_subscription_id: SUB_ID,
@@ -754,7 +868,8 @@ describe("POST …/participations/[participationId]/switch — the commit", () =
     expect(JSON.parse(audit ?? "{}")).toMatchObject({
       event: "admin_switch_club",
       admin_id: "admin-user-id",
-      participation_id: PARTICIPATION_ID,
+      source_seat_id: SEAT_ID,
+      target_seat_id: TARGET_SEAT_ID,
       source_product_id: PRODUCT_ID,
       target_product_id: TARGET_PRODUCT_ID,
       stripe_subscription_id: SUB_ID,
@@ -763,13 +878,13 @@ describe("POST …/participations/[participationId]/switch — the commit", () =
     });
 
     // The family is told, with the purchase confirmation for the TARGET club —
-    // same copy, same calendar invitation, on the unchanged participation id so
-    // the invitation updates the entry they already hold.
+    // same copy, on the NEW seat, whose id makes the calendar invitation a
+    // fresh event: it is a different club.
     expect(mockSendProductConfirmationEmail).toHaveBeenCalledTimes(1);
     expect(mockSendProductConfirmationEmail).toHaveBeenCalledWith(
       expect.objectContaining({
         productId: TARGET_PRODUCT_ID,
-        participationId: PARTICIPATION_ID,
+        seatId: TARGET_SEAT_ID,
         customerId: CUSTOMER_ID,
         participantId: GAMER_ID,
         mode: "subscription",
@@ -806,7 +921,26 @@ describe("POST …/participations/[participationId]/switch — the commit", () =
     // The same key shape as a prorated switch: the settlement changes the
     // body, never the key.
     expect(options).toEqual({
-      idempotencyKey: `club-switch:${PARTICIPATION_ID}:${TARGET_PRODUCT_ID}:${REQUEST_ID}`,
+      idempotencyKey: `club-switch:${SEAT_ID}:${TARGET_PRODUCT_ID}:${REQUEST_ID}`,
+    });
+    expect(mockRpc).toHaveBeenCalledTimes(1);
+  });
+
+  it("commits a subscription that has never raised an invoice with no proration", async () => {
+    mockAuthenticatedAdmin();
+    mockSubscriptionRetrieve.mockResolvedValue(
+      stripeSubscription({
+        latestInvoice: null,
+        currentPeriodEnd: 1_800_000_000,
+      }),
+    );
+
+    const response = await POST(commitRequest(commitBody), { params });
+
+    expect(response.status).toBe(200);
+    expect(mockSubscriptionUpdate).toHaveBeenCalledTimes(1);
+    expect(mockSubscriptionUpdate.mock.calls[0][1]).toMatchObject({
+      proration_behavior: "none",
     });
     expect(mockRpc).toHaveBeenCalledTimes(1);
   });
@@ -839,8 +973,8 @@ describe("POST …/participations/[participationId]/switch — the commit", () =
     );
 
     expect(response.status).toBe(200);
-    expect(mockRpc).toHaveBeenCalledWith("admin_move_participation", {
-      p_participation_id: PARTICIPATION_ID,
+    expect(mockRpc).toHaveBeenCalledWith("admin_switch_club", {
+      p_seat_id: SEAT_ID,
       p_target_product_id: TARGET_PRODUCT_ID,
       p_stripe_price_id: TARGET_PRICE_ID,
       p_expected_source_product_id: PRODUCT_ID,
@@ -955,7 +1089,9 @@ describe("POST …/participations/[participationId]/switch — the commit", () =
     mockAuthenticatedAdmin();
     mockRpc.mockResolvedValue({
       data: {
-        participation_id: PARTICIPATION_ID,
+        source_seat_id: SEAT_ID,
+        target_seat_id: TARGET_SEAT_ID,
+        target_enrollment_id: TARGET_ENROLLMENT_ID,
         source_product_id: PRODUCT_ID,
         target_product_id: TARGET_PRODUCT_ID,
         group_id: null,
@@ -1013,7 +1149,7 @@ describe("POST …/participations/[participationId]/switch — the commit", () =
       .mock.calls.map((call) => asString(call[0]))
       .find((line) => line.includes("admin_switch_club_stripe_not_applied"));
     expect(JSON.parse(logged ?? "{}")).toMatchObject({
-      participation_id: PARTICIPATION_ID,
+      seat_id: SEAT_ID,
       stripe_subscription_id: SUB_ID,
       stripe_price_id: TARGET_PRICE_ID,
       observed_price_ids: [SOURCE_PRICE_ID],
@@ -1027,7 +1163,7 @@ describe("POST …/participations/[participationId]/switch — the commit", () =
       error: {
         code: "23514",
         message:
-          "participation … is on product …, not the … the switch was checked against — the seat has moved",
+          "seat … is on product …, not the … the switch was checked against — the seat has moved",
       },
     });
 
@@ -1113,7 +1249,9 @@ describe("the no-subscription move", () => {
   }
 
   const MOVE_RESULT = {
-    participation_id: PARTICIPATION_ID,
+    source_seat_id: SEAT_ID,
+    target_seat_id: TARGET_SEAT_ID,
+    target_enrollment_id: TARGET_ENROLLMENT_ID,
     source_product_id: PRODUCT_ID,
     target_product_id: TARGET_PRODUCT_ID,
     group_id: TARGET_GROUP_ID,
@@ -1177,20 +1315,17 @@ describe("the no-subscription move", () => {
       [
         "a seat that is not active",
         () => {
-          reads.participations = [
-            activeSeat({ status: "waitlisted" }),
-            { data: null, error: null },
+          reads.seats = [
+            activeSeat({ ended_at: "2026-08-01T00:00:00Z" }),
+            { data: [], error: null },
           ];
         },
-        ["participation_not_active"],
+        ["seat_not_active"],
       ],
       [
         "a participant already on the target",
         () => {
-          reads.participations = [
-            activeSeat(),
-            { data: { id: OTHER_PARTICIPATION_ID }, error: null },
-          ];
+          reads.waitlist_entries = { data: { id: OTHER_PLACE_ID }, error: null };
         },
         ["already_on_target"],
       ],
@@ -1231,11 +1366,8 @@ describe("the no-subscription move", () => {
       expect(body.refusals).toEqual(["same_product"]);
     });
 
-    it("404s a participation that is not on this product", async () => {
-      reads.participations = [
-        activeSeat({ product_id: TARGET_PRODUCT_ID }),
-        { data: null, error: null },
-      ];
+    it("404s a seat that is not on this product", async () => {
+      reads.seats = [activeSeat({ product_id: TARGET_PRODUCT_ID }), { data: [], error: null }];
       mockAuthenticatedAdmin();
 
       const response = await GET(checkRequest(), { params });
@@ -1257,7 +1389,9 @@ describe("the no-subscription move", () => {
       expect(switchClubCommitResponse.safeParse(body).success).toBe(true);
       expect(body).toEqual({
         kind: "no_subscription",
-        participationId: PARTICIPATION_ID,
+        sourceSeatId: SEAT_ID,
+        targetSeatId: TARGET_SEAT_ID,
+        targetEnrollmentId: TARGET_ENROLLMENT_ID,
         sourceProductId: PRODUCT_ID,
         targetProductId: TARGET_PRODUCT_ID,
         groupId: TARGET_GROUP_ID,
@@ -1265,9 +1399,9 @@ describe("the no-subscription move", () => {
 
       expect(mockRpc).toHaveBeenCalledTimes(1);
       expect(mockRpc).toHaveBeenCalledWith(
-        "admin_move_unsubscribed_participation",
+        "admin_move_seat",
         {
-          p_participation_id: PARTICIPATION_ID,
+          p_seat_id: SEAT_ID,
           p_target_product_id: TARGET_PRODUCT_ID,
           p_expected_source_product_id: PRODUCT_ID,
           p_group_id: TARGET_GROUP_ID,
@@ -1279,7 +1413,7 @@ describe("the no-subscription move", () => {
       expect(mockSendProductConfirmationEmail).toHaveBeenCalledWith(
         expect.objectContaining({
           productId: TARGET_PRODUCT_ID,
-          participationId: PARTICIPATION_ID,
+          seatId: TARGET_SEAT_ID,
           customerId: CUSTOMER_ID,
           participantId: GAMER_ID,
           mode: "external",
@@ -1296,7 +1430,8 @@ describe("the no-subscription move", () => {
       expect(JSON.parse(audit ?? "{}")).toMatchObject({
         event: "admin_move_seat",
         admin_id: "admin-user-id",
-        participation_id: PARTICIPATION_ID,
+        source_seat_id: SEAT_ID,
+        target_seat_id: TARGET_SEAT_ID,
         source_product_id: PRODUCT_ID,
         target_product_id: TARGET_PRODUCT_ID,
         group_id: TARGET_GROUP_ID,
@@ -1368,28 +1503,28 @@ describe("the no-subscription move", () => {
     });
 
     it.each([
-      ["P0002", "participation x does not exist", 404, undefined],
+      ["P0002", "seat x does not exist", 404, undefined],
       [
         "23514",
-        "participation x is already on product y — a move needs a different target (same product)",
+        "seat x is already on product y — a move needs a different target (same product)",
         400,
         ["same_product"],
       ],
       [
         "23514",
-        "participation x is on product y, not the z the move was checked against — the seat has moved",
+        "seat x is on product y, not the z the move was checked against — the seat has moved",
         409,
         undefined,
       ],
       [
         "23514",
-        "participation x is waitlisted and not active — only an active seat can be moved",
+        "seat x has ended (admin_removed) and is not active — only an active seat can be moved",
         400,
-        ["participation_not_active"],
+        ["seat_not_active"],
       ],
       [
         "55000",
-        "participation x has the live subscription sub_1 — it moves through the club switch",
+        "seat x has the live subscription sub_1 — it moves through the club switch",
         409,
         undefined,
       ],
@@ -1409,7 +1544,7 @@ describe("the no-subscription move", () => {
       ],
       [
         "23505",
-        'duplicate key value violates unique constraint "participations_product_participant_key"',
+        'duplicate key value violates unique constraint "uq_seats_open_per_enrollment"',
         409,
         ["already_on_target"],
       ],

@@ -24,7 +24,7 @@ COMMENT ON TABLE public.session_attendance IS 'One row per explicit attendance m
 -- Name: COLUMN session_attendance.participant_id; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.session_attendance.participant_id IS 'The profile the mark is about — whoever holds the seat, matching participations.participant_id.';
+COMMENT ON COLUMN public.session_attendance.participant_id IS 'The profile the mark is about — whoever held the seat, matching seats.participant_id. Written only for somebody on the session''s register (group_placements_during), which the mark keeps after they leave the group.';
 
 
 --

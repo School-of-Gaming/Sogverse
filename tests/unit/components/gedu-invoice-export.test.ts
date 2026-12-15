@@ -23,7 +23,11 @@ import {
   geduInvoicingMonthFixture,
 } from "@/components/gedu-invoicing/mock-gedu-invoicing-fixtures";
 import type { SupportedLocale } from "@/lib/constants/locales";
+import type { GroupFallbackFormatter } from "@/lib/group-label";
 import type { Messages } from "@/i18n/messages";
+import enCommon from "../../../messages/en/common.json";
+import fiCommon from "../../../messages/fi/common.json";
+import frCommon from "../../../messages/fr/common.json";
 import enGeduInvoicing from "../../../messages/en/geduInvoicing.json";
 import fiGeduInvoicing from "../../../messages/fi/geduInvoicing.json";
 import frGeduInvoicing from "../../../messages/fr/geduInvoicing.json";
@@ -38,6 +42,20 @@ function translator(locale: SupportedLocale): GeduInvoicingTranslator {
   const messages = CATALOGS[locale];
   if (messages === undefined) throw new Error(`no catalog for ${locale}`);
   return createTranslator({ locale, messages, namespace: "geduInvoicing" });
+}
+
+const COMMON: Partial<Record<SupportedLocale, Pick<Messages, "common">>> = {
+  en: { common: enCommon },
+  fi: { common: fiCommon },
+  fr: { common: frCommon },
+};
+
+/** The shared "Group {letter}" label, as the route builds it. */
+function fallback(locale: SupportedLocale): GroupFallbackFormatter {
+  const messages = COMMON[locale];
+  if (messages === undefined) throw new Error(`no catalog for ${locale}`);
+  const t = createTranslator({ locale, messages, namespace: "common" });
+  return (letter) => t("groupFallbackName", { letter });
 }
 
 /** One gedu's own month, read the way the gedu's page reads it. */
@@ -74,7 +92,7 @@ describe("buildGeduInvoiceCsv", () => {
   const mikael = invoiceOf("stood-in");
 
   it("is UTF-8 with a BOM, semicolon-delimited, with CRLF line ends", () => {
-    const csv = buildGeduInvoiceCsv({ invoice: aino, locale: "en", t: translator("en") });
+    const csv = buildGeduInvoiceCsv({ invoice: aino, locale: "en", t: translator("en"), formatGroupFallback: fallback("en") });
 
     expect(csv.startsWith("\uFEFF")).toBe(true);
     expect(csv.endsWith("\r\n")).toBe(true);
@@ -96,7 +114,7 @@ describe("buildGeduInvoiceCsv", () => {
 
   it("has one row per dated line of every kind, by date then club", () => {
     const rows = records(
-      buildGeduInvoiceCsv({ invoice: aino, locale: "en", t: translator("en") }),
+      buildGeduInvoiceCsv({ invoice: aino, locale: "en", t: translator("en"), formatGroupFallback: fallback("en") }),
     ).slice(1);
     const lineCount = aino.clubs.reduce((n, club) => n + club.lines.length, 0);
 
@@ -115,7 +133,7 @@ describe("buildGeduInvoiceCsv", () => {
 
   it("writes week, segment, location, role and the other gedu", () => {
     const rows = records(
-      buildGeduInvoiceCsv({ invoice: aino, locale: "en", t: translator("en") }),
+      buildGeduInvoiceCsv({ invoice: aino, locale: "en", t: translator("en"), formatGroupFallback: fallback("en") }),
     ).slice(1);
 
     expect(rows[2]).toEqual([
@@ -123,7 +141,7 @@ describe("buildGeduInvoiceCsv", () => {
       "20",
       "Municipality",
       "Pelikerho Kivikko",
-      "Ryhmä A",
+      "",
       "Kivikonrinteen koulu",
       "Primary",
       "Away",
@@ -138,7 +156,7 @@ describe("buildGeduInvoiceCsv", () => {
 
   it("sums the amount column to the invoice total, non-paying lines at 0,00", () => {
     const rows = records(
-      buildGeduInvoiceCsv({ invoice: aino, locale: "en", t: translator("en") }),
+      buildGeduInvoiceCsv({ invoice: aino, locale: "en", t: translator("en"), formatGroupFallback: fallback("en") }),
     ).slice(1);
 
     const sum = rows.reduce((total, row) => total + centsOf(row[10]), 0);
@@ -150,7 +168,7 @@ describe("buildGeduInvoiceCsv", () => {
 
   it("leaves both money cells blank where the fee is unset, and names who was covered", () => {
     const rows = records(
-      buildGeduInvoiceCsv({ invoice: mikael, locale: "en", t: translator("en") }),
+      buildGeduInvoiceCsv({ invoice: mikael, locale: "en", t: translator("en"), formatGroupFallback: fallback("en") }),
     ).slice(1);
 
     const unpriced = rows.filter((row) => row[3] === "Rakentajakerho Mäntyranta");
@@ -167,9 +185,33 @@ describe("buildGeduInvoiceCsv", () => {
     expect(cover?.[10]).toBe("65,00");
   });
 
+  it("writes a group's name, an unnamed one's letter, and nothing for a club's only group", () => {
+    const groupCells = (invoice: GeduInvoice, locale: "en" | "fi") =>
+      new Map(
+        records(
+          buildGeduInvoiceCsv({
+            invoice,
+            locale,
+            t: translator(locale),
+            formatGroupFallback: fallback(locale),
+          }),
+        )
+          .slice(1)
+          .map((row) => [row[3], row[4]]),
+      );
+
+    // Named.
+    expect(groupCells(aino, "en").get("Minecraft adventurers")).toBe("Builders");
+    // The club's only group, never named.
+    expect(groupCells(aino, "en").get("Pelikerho Kivikko")).toBe("");
+    // Never named, the club's second group.
+    expect(groupCells(mikael, "en").get("Minecraft adventurers")).toBe("Group B");
+    expect(groupCells(mikael, "fi").get("Minecraft adventurers")).toBe("Ryhmä B");
+  });
+
   it("labels a holiday with its break, at 0,00, and the CSV's own words for it", () => {
     const rows = records(
-      buildGeduInvoiceCsv({ invoice: aino, locale: "en", t: translator("en") }),
+      buildGeduInvoiceCsv({ invoice: aino, locale: "en", t: translator("en"), formatGroupFallback: fallback("en") }),
     ).slice(1);
     const holiday = rows.find((row) => row[0] === "2026-05-25");
 
@@ -188,7 +230,7 @@ describe("buildGeduInvoiceCsv", () => {
       })),
     };
     const bare = records(
-      buildGeduInvoiceCsv({ invoice: unnamed, locale: "fi", t: translator("fi") }),
+      buildGeduInvoiceCsv({ invoice: unnamed, locale: "fi", t: translator("fi"), formatGroupFallback: fallback("fi") }),
     )
       .slice(1)
       .find((row) => row[0] === "2026-05-25");
@@ -197,7 +239,7 @@ describe("buildGeduInvoiceCsv", () => {
 
   it("words headers and values in the page locale", () => {
     const [header, first] = records(
-      buildGeduInvoiceCsv({ invoice: aino, locale: "fi", t: translator("fi") }),
+      buildGeduInvoiceCsv({ invoice: aino, locale: "fi", t: translator("fi"), formatGroupFallback: fallback("fi") }),
     );
 
     expect(header[0]).toBe("Päivämäärä");
@@ -222,7 +264,7 @@ describe("buildGeduInvoiceCsv", () => {
         })),
       })),
     };
-    const csv = buildGeduInvoiceCsv({ invoice: hostile, locale: "en", t: translator("en") });
+    const csv = buildGeduInvoiceCsv({ invoice: hostile, locale: "en", t: translator("en"), formatGroupFallback: fallback("en") });
     const rows = records(csv).slice(1);
 
     expect(rows[2][3]).toBe("'-Kivikko");
@@ -281,6 +323,7 @@ describe("geduInvoicePdfContent", () => {
       locale,
       now: GEDU_INVOICING_NOW,
       t: translator(locale),
+      formatGroupFallback: fallback(locale),
     });
   }
 
@@ -318,7 +361,7 @@ describe("geduInvoicePdfContent", () => {
       body: null,
       unrecorded: {
         text: "1 past session has nothing recorded, so it is not included:",
-        sessions: ["Tue 12/05/2026 · Minecraft adventurers · Group 1"],
+        sessions: ["Tue 12/05/2026 · Minecraft adventurers · Builders"],
       },
       // The holiday on the 25th is neither: it is settled, and never due.
       upcoming:
@@ -402,10 +445,10 @@ describe("geduInvoicePdfContent", () => {
         heading: "Pelikerho Kivikko · Primary",
         fee: "Fee / session €65.00",
         sessions: [
-          { date: "Mon 04/05/2026", group: "Ryhmä A", status: "Recorded", details: [], amount: "€65.00", pays: true },
-          { date: "Mon 11/05/2026", group: "Ryhmä A", status: "Away — Mikael Rinne substituted", details: [], amount: "€0.00", pays: false },
-          { date: "Mon 18/05/2026", group: "Ryhmä A", status: "Recorded", details: [], amount: "€65.00", pays: true },
-          { date: "Mon 25/05/2026", group: "Ryhmä A", status: "Holiday — Spring break", details: [], amount: "€0.00", pays: false },
+          { date: "Mon 04/05/2026", group: "", status: "Recorded", details: [], amount: "€65.00", pays: true },
+          { date: "Mon 11/05/2026", group: "", status: "Away — Mikael Rinne substituted", details: [], amount: "€0.00", pays: false },
+          { date: "Mon 18/05/2026", group: "", status: "Recorded", details: [], amount: "€65.00", pays: true },
+          { date: "Mon 25/05/2026", group: "", status: "Holiday — Spring break", details: [], amount: "€0.00", pays: false },
         ],
         total: { label: "Total", sessions: "2 sessions", amount: "€130.00" },
       },
@@ -415,17 +458,17 @@ describe("geduInvoicePdfContent", () => {
         heading: "Minecraft adventurers · Primary",
         fee: "Fee / session €50.00",
         sessions: [
-          { date: "Tue 05/05/2026", group: "Group 1", status: "Recorded", details: [], amount: "€50.00", pays: true },
+          { date: "Tue 05/05/2026", group: "Builders", status: "Recorded", details: [], amount: "€50.00", pays: true },
           {
             date: "Tue 12/05/2026",
-            group: "Group 1",
+            group: "Builders",
             status: "Not recorded",
             details: ["No report, note or attendance yet"],
             amount: "€0.00",
             pays: false,
           },
-          { date: "Tue 19/05/2026", group: "Group 1", status: "Recorded", details: [], amount: "€50.00", pays: true },
-          { date: "Tue 26/05/2026", group: "Group 1", status: "Upcoming", details: [], amount: "€0.00", pays: false },
+          { date: "Tue 19/05/2026", group: "Builders", status: "Recorded", details: [], amount: "€50.00", pays: true },
+          { date: "Tue 26/05/2026", group: "Builders", status: "Upcoming", details: [], amount: "€0.00", pays: false },
         ],
         total: { label: "Total", sessions: "2 sessions", amount: "€100.00" },
       },
@@ -482,7 +525,7 @@ describe("geduInvoicePdfContent", () => {
 
     expect(content.completeness.title).toBe("Erittely ei ole vielä valmis");
     expect(content.completeness.unrecorded?.sessions).toEqual([
-      "ti 12.5.2026 · Minecraft adventurers · Group 1",
+      "ti 12.5.2026 · Minecraft adventurers · Builders",
     ]);
     expect(content.footer).toBe("School of Gaming · Aino Kallio · toukokuu 2026");
   });
@@ -519,6 +562,7 @@ describe("renderGeduInvoicePdf", () => {
       locale,
       now: GEDU_INVOICING_NOW,
       t: translator(locale),
+      formatGroupFallback: fallback(locale),
     });
 
     expect(pdf.subarray(0, 5).toString("latin1")).toBe("%PDF-");
@@ -532,6 +576,7 @@ describe("renderGeduInvoicePdf", () => {
       locale: "en",
       now: GEDU_INVOICING_NOW,
       t: translator("en"),
+      formatGroupFallback: fallback("en"),
     });
 
     expect(pdf.subarray(0, 5).toString("latin1")).toBe("%PDF-");

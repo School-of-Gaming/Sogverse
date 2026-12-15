@@ -1,9 +1,10 @@
 import {
   PartialSessionSaveError,
   SessionReportSendError,
+  sessionRegister,
   type SessionEntryDraft,
   type SessionFeedEntry,
-  type SessionFeedGamer,
+  type SessionFeedPlacement,
   type SessionReportSendFailure,
   type SessionReportSendResult,
 } from "@/components/gedu/session-feed";
@@ -86,8 +87,11 @@ export interface SessionEntrySaveArgs extends SessionEntrySaveMutations {
   groupId: string;
   /** The very entries the feed is rendering, so the diff reads what is on screen. */
   entries: readonly SessionFeedEntry[];
-  /** The roster the register was drawn from; only these ids are ever marked. */
-  roster: readonly SessionFeedGamer[];
+  /**
+   * The group's placement periods, which each session's register is placed
+   * from; only the people on an entry's register are ever marked on it.
+   */
+  placements: readonly SessionFeedPlacement[];
 }
 
 export interface SessionEntrySaves {
@@ -105,14 +109,14 @@ export interface SessionEntrySaves {
  * mutations.
  *
  * Called during render on both surfaces, exactly where the inline handlers used
- * to be written: the returned functions close over the entries and roster of
- * *that* render, which is what makes the diff below read the state the editor
+ * to be written: the returned functions close over the entries and placements
+ * of *that* render, which is what makes the diff below read the state the editor
  * was opened against.
  */
 export function createSessionEntrySaves({
   groupId,
   entries,
-  roster,
+  placements,
   setSessionNotes,
   recordAttendance,
   emailSessionReport,
@@ -183,7 +187,7 @@ export function createSessionEntrySaves({
     // somebody is most likely to make mid-session.
     const current =
       entry.kind === "past" || entry.kind === "future" ? entry.attendance : {};
-    const changed = roster.filter(
+    const changed = sessionRegister(entry, placements).filter(
       (gamer) => draft.attendance[gamer.id] !== current[gamer.id],
     );
 

@@ -8,6 +8,7 @@ import {
 } from "@/components/gedu-invoicing/build-gedu-invoicing";
 import { buildGeduInvoiceCsv } from "@/components/gedu-invoicing/gedu-invoice-csv";
 import { getGeduInvoicingTranslator } from "@/components/gedu-invoicing/gedu-invoice-export";
+import { getGroupFallbackFormatter } from "@/lib/group-label.server";
 import {
   GEDU_INVOICE_EXPORT_FORMATS,
   geduInvoiceFileName,
@@ -83,12 +84,22 @@ export const GET = defineRoute({
         email: profile.email,
       });
 
-    const t = await getGeduInvoicingTranslator(locale);
+    const [t, formatGroupFallback] = await Promise.all([
+      getGeduInvoicingTranslator(locale),
+      getGroupFallbackFormatter(locale),
+    ]);
     const body =
       query.format === "csv"
-        ? buildGeduInvoiceCsv({ invoice, locale, t })
+        ? buildGeduInvoiceCsv({ invoice, locale, t, formatGroupFallback })
         : new Uint8Array(
-            await renderGeduInvoicePdf({ invoice, monthStart, locale, now, t }),
+            await renderGeduInvoicePdf({
+              invoice,
+              monthStart,
+              locale,
+              now,
+              t,
+              formatGroupFallback,
+            }),
           );
 
     return new NextResponse(body, {

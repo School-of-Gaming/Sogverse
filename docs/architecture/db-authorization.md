@@ -152,7 +152,7 @@ the verification spine treats each kind differently:
 - **Self-scoping helpers** (the majority): every read/write keyed to `auth.uid()`;
   no raise block, by design. The `get_my_*` family, the PIN functions.
 - **Boolean predicates consumed by RLS policies**: the admin predicate, the product-read
-  predicate, parent-of-gamer, the two party-to-a-participation predicates, and the two
+  predicate, parent-of-gamer, the two party-to-a-live-seat predicates, and the two
   voice-room ones — `STABLE SECURITY DEFINER`, return a boolean, never raise. Each is
   granted to `authenticated` because a policy expression is evaluated as the *querying*
   role, so a predicate a policy composes from must be executable by that role. The
@@ -161,8 +161,8 @@ the verification spine treats each kind differently:
   total boolean** — never NULL. A `USING` clause treats NULL as deny, so a NULL-capable
   predicate is not a hole *there*, but it is a trap for any consumer that is not a policy;
   wrap a disjunction whose first term can be NULL in `COALESCE(…, false)`.
-- **The participation state machine** (the waitlist-join, participation-create,
-  participation-cancel and paid-confirmation functions): granted to **service_role
+- **The seat state machine** (the waitlist-join, booking, seat-end and
+  paid-confirmation functions): granted to **service_role
   only** — not callable by `authenticated` at all. Phase 3 put guarded,
   `authenticated`-facing entry points in front of the ones a signed-in user may
   legitimately drive, and left the engines themselves service_role-only. The ones
@@ -195,9 +195,9 @@ large one.
 
 ### Sensitive tables (grant-locked today)
 
-Writes revoked from `authenticated`, `SELECT` granted only: participations, payments,
-family subscriptions, help requests, gedu group assignments, product groups,
-per-product seat counts. The subscription-price catalog has no `authenticated`
+Writes revoked from `authenticated`, `SELECT` granted only: enrollments, seats, seat
+placements, waitlist entries, payments, family subscriptions, help requests, gedu group
+assignments, product groups, per-product seat counts. The subscription-price catalog has no `authenticated`
 grant at all. When adding a table that holds money, seats, or enrollment state,
 grant-lock it by default.
 
@@ -239,7 +239,8 @@ What the DB test suite covers (don't rebuild this — extend it):
   `pg_proc`. Adding a view without its scope test now fails CI, and so does adding a
   matview at all.
 - **Behavioral, handwritten per-target**: SELECT-side IDOR tests (customer A cannot read
-  customer B's rows) for participations, payments, family subscriptions, groups, and
+  customer B's rows) for enrollments, seats, placements, waitlist entries, payments,
+  family subscriptions, groups, and
   products; the per-RPC happy-path and business-rule tests. These are the fixture-bearing
   coverage the fixture-free matrix cannot replace.
 - **Substrate**: `tests/db/helpers.ts` signs in as any seeded role (admin, customer,
@@ -297,15 +298,15 @@ audited, single-definition predicate already does.
 The "target half" of RLS — "is this caller allowed to reference *this specific
 row*?" — expressed as a small set of reusable `STABLE` predicate functions rather than
 re-derived as an inline `EXISTS` subquery inside each policy. Policies *compose* from
-audited predicates: `is_admin()`, parent-of-gamer, has-active-participation-on, and the
+audited predicates: `is_admin()`, parent-of-gamer, has-a-live-seat-on, and the
 like. The IDOR class of bug exists precisely because the inline subquery is easy to
 write half-right, and the duplication that motivated this — the same "caller has an
-active participation on this product/group" subquery written out in three separate
+live seat on this product/group" subquery written out in three separate
 policies — is gone as of Phase 4.
 
 **A predicate asks about the caller's *relationship* to a row, not about their role.**
 The party-to predicates deliberately treat the purchasing parent and the enrolled gamer
-as one question ("am I a party to this participation") rather than one predicate per
+as one question ("am I a party to this seat") rather than one predicate per
 column. That unification is what makes a predicate reusable across the customer-side
 and gamer-side policies; the role gate, where a policy still wants one, stays in the
 policy where it is visible.
@@ -631,7 +632,7 @@ fourteen routes, the help-request partial, and three non-route modules.
 
 ```csv
 module,model,shape,justification
-src/app/api/participations/waitlist/route.ts,C,1,customer waitlist-join now runs on the user client against a customer-guarded RPC that reads the actor from the session
+src/app/api/waitlist/route.ts,C,1,customer waitlist-join now runs on the user client against a customer-guarded RPC that reads the actor from the session
 src/app/api/help-requests/route.ts,C+A,1,the submission write moved to a self-scoping RPC on the user client; the admin client survives only for the notification's reply-to lookup (a gamer's parent's email) which is not in the submitter's RLS view and must not be returnable from an RPC
 src/app/api/admin/whatsapp/send/route.ts,B,3,contacts upsert + message insert run under the pre-existing admin-only policies; the message policy also pins direction to outbound
 src/app/api/auth/pin/forgot/route.ts,B,3,reads the caller's own PIN hash, already inside their RLS view
@@ -639,8 +640,8 @@ src/app/api/minecraft/account/route.ts,B,3,self-write policies added; the row ke
 src/app/api/user/locale/route.ts,B,3,column-level UPDATE grant on the locale column added; the pre-existing self-update policy scopes it
 src/app/api/admin/locations/create/route.ts,B,3,INSERT grant added so the pre-existing admin-only write policy is reachable
 src/app/api/admin/locations/[id]/route.ts,B,3,as above for UPDATE
-src/app/api/admin/products/[id]/participations/route.ts,C,2,participations is grant-locked; admin comp-enroll became an admin-guarded RPC carrying the product-type gate and parent resolution
-src/app/api/admin/products/[id]/participations/[participationId]/route.ts,C,2,same table; admin un-enroll became an admin-guarded RPC carrying the product-membership pair check and the live-subscription refusal
+src/app/api/admin/products/[id]/seats/route.ts,C,2,seats is grant-locked; admin comp-enroll became an admin-guarded RPC carrying the product-type gate and parent resolution
+src/app/api/admin/products/[id]/seats/[seatId]/route.ts,C,2,same table; admin un-enroll became an admin-guarded RPC carrying the product-membership pair check and the live-subscription refusal
 src/app/api/admin/products/create/route.ts,A,-,admin client is used ONLY for a privileged-bucket storage upload; the data writes already run on the user client
 src/app/api/admin/products/[id]/update/route.ts,A,-,as above, plus storage deletes of superseded images
 src/app/api/auth/forgot-password/route.ts,A,-,Auth Admin API (recovery link generation)

@@ -3,6 +3,7 @@
   "wontRenew": "Won’t renew — last session {date}",
   "wontRenewLastSession": "Won’t renew — this is the last session, {date}",
   "wontRenewAccessEnds": "Won’t renew — access ends {date}",
+  "firstSessionBack": "Back on {date} at {time}",
   "noGamers": "No gamers here yet. Add your first gamer, then pick a club or camp together.",
   "emptyStateCta": "Browse clubs and camps"
 }

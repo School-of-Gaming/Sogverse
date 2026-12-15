@@ -140,10 +140,14 @@ function tokenRequest(body: Record<string, unknown>): Request {
   });
 }
 
+/** Who the last `authAs` signed in — the id a member's row carries. */
+let authedUserId = "";
+
 function authAs(
   userId: string,
   profile: { role: string; first_name: string },
 ) {
+  authedUserId = userId;
   mockRequireRole.mockResolvedValue({
     user: { id: userId },
     profile,
@@ -152,10 +156,11 @@ function authAs(
 }
 
 /**
- * Build the `from(...)` router used by the route. Three tables in order:
- * `product_groups`, `participations` (seat-holders — gamer or customer), and
- * `gedu_group_assignments` (gedu-only) — the mock dispatches by table
- * name and returns the matching thenable shape.
+ * Build the `from(...)` router used by the route — `product_groups`, then
+ * `gedu_group_assignments` and its neighbours for a gedu — dispatched by table
+ * name, and the RPCs: the open session windows, `session_room_placements`,
+ * which seat-holders (gamer or customer) are admitted by when a window is open,
+ * and `group_members_now`, which tells a member from a stranger when none is.
  */
 function mockTables(opts: {
   group: {
@@ -167,7 +172,18 @@ function mockTables(opts: {
     /** How the product is joined. Defaults to the Sogverse room. */
     voice_room_mode?: VoiceRoomMode;
   } | null;
-  participation?: { id: string } | null;
+  /**
+   * Whether the joiner holds a place in the group now. Either way the group has
+   * another member too, so a refusal is the route finding the joiner absent from
+   * a real list rather than reading an empty one.
+   */
+  member?: boolean;
+  /**
+   * Whether the first open window's room admits the joiner — answered only
+   * when the route asks with that window's own bounds. Defaults to `member`:
+   * a club seat holding its place now is admitted to the window too.
+   */
+  placedInWindow?: boolean;
   geduAssignment?: { group_id: string } | null;
   /**
    * The gedu's live substitution on this group, if any, keyed by the session date the
@@ -188,7 +204,37 @@ function mockTables(opts: {
   minecraftAccount?: { minecraft_username: string | null; minecraft_uuid: string | null } | null;
   robloxAccount?: { roblox_username: string | null; roblox_user_id: number | null } | null;
 }) {
-  mockAdminRpc.mockImplementation((fn: string, args: unknown) => {
+  mockAdminRpc.mockImplementation((
+    fn: string,
+    args: { p_group_id: string; p_opens_at?: string; p_closes_at?: string },
+  ) => {
+    if (fn === "session_room_placements") {
+      const window = openWindows.at(0);
+      const askedTheWindow =
+        args.p_group_id === GROUP_ID &&
+        window !== undefined &&
+        args.p_opens_at === window.opens_at &&
+        args.p_closes_at === window.closes_at;
+      const ids = !askedTheWindow
+        ? []
+        : (opts.placedInWindow ?? opts.member) === true
+          ? ["another-member-id", authedUserId]
+          : ["another-member-id"];
+      return Promise.resolve(
+        mockSupabaseSuccess(ids.map((id) => ({ seat_id: `seat-${id}`, participant_id: id }))),
+      );
+    }
+    if (fn === "group_members_now") {
+      const asked = args.p_group_id;
+      const ids = asked !== GROUP_ID
+        ? []
+        : opts.member === true
+          ? ["another-member-id", authedUserId]
+          : ["another-member-id"];
+      return Promise.resolve(
+        mockSupabaseSuccess(ids.map((id) => ({ participant_id: id }))),
+      );
+    }
     if (fn !== "group_open_session_windows") {
       return Promise.resolve({ data: null, error: { message: `unexpected rpc ${fn}` } });
     }
@@ -228,23 +274,6 @@ function mockTables(opts: {
         select: vi.fn().mockReturnValue({
           eq: vi.fn().mockReturnValue({
             maybeSingle: vi.fn().mockResolvedValue(mockSupabaseSuccess(row)),
-          }),
-        }),
-      };
-    }
-    if (table === "participations") {
-      return {
-        select: vi.fn().mockReturnValue({
-          eq: vi.fn().mockReturnValue({
-            eq: vi.fn().mockReturnValue({
-              eq: vi.fn().mockReturnValue({
-                limit: vi.fn().mockReturnValue({
-                  maybeSingle: vi
-                    .fn()
-                    .mockResolvedValue(mockSupabaseSuccess(opts.participation ?? null)),
-                }),
-              }),
-            }),
           }),
         }),
       };
@@ -449,9 +478,46 @@ describe("POST /api/voice/token", () => {
   });
 
   describe("membership gate", () => {
-    it("rejects a gamer with no active participation", async () => {
+    it("rejects a gamer who is not a member of the group now", async () => {
       authAs("gamer-id", { role: "gamer", first_name: "Kid" });
-      mockTables({ group: {}, participation: null });
+      mockTables({ group: {}, member: false });
+      const res = await POST(tokenRequest({ groupId: GROUP_ID }));
+      const data = await res.json();
+      expect(res.status).toBe(403);
+      expect(data.error).toBe("You are not enrolled in this group");
+    });
+
+    it("admits a seat placed in the group for the window, though it holds no place now", async () => {
+      // A trial seat is its one session: at the lead-in it has not started,
+      // and in the five minutes after the session it has ended. Placed during
+      // the window is the question, so the room opens to it for the whole of
+      // it.
+      authAs("gamer-id", { role: "gamer", first_name: "Kid" });
+      mockTables({ group: {}, member: false, placedInWindow: true });
+      const res = await POST(tokenRequest({ groupId: GROUP_ID }));
+      expect(res.status).toBe(200);
+    });
+
+    it("refuses a gamer an admin removed mid-session, though they were placed during the window", async () => {
+      // The register would still list them: their placement overlaps the
+      // window. The room asks whether it admits them now, and a placement
+      // someone ended admits nobody from that instant.
+      authAs("gamer-id", { role: "gamer", first_name: "Kid" });
+      mockTables({ group: {}, member: false, placedInWindow: false });
+      const res = await POST(tokenRequest({ groupId: GROUP_ID }));
+      const data = await res.json();
+      expect(res.status).toBe(403);
+      expect(data.error).toBe("You are not enrolled in this group");
+      const asked = mockAdminRpc.mock.calls.map(([fn]) => fn);
+      expect(asked).toContain("session_room_placements");
+      expect(asked).not.toContain("group_placements_during");
+    });
+
+    it("refuses a seat holding a place in the group that is not placed for this window", async () => {
+      // A trial booked for a later session of the group holds its place now,
+      // and is in that session's room, not this one.
+      authAs("gamer-id", { role: "gamer", first_name: "Kid" });
+      mockTables({ group: {}, member: true, placedInWindow: false });
       const res = await POST(tokenRequest({ groupId: GROUP_ID }));
       const data = await res.json();
       expect(res.status).toBe(403);
@@ -464,16 +530,16 @@ describe("POST /api/voice/token", () => {
       // nothing for the parent and the room is refused. Their route to the
       // child's room is the switch-to-gamer flow, not this one.
       authAs("customer-id", { role: "customer", first_name: "Parent" });
-      mockTables({ group: {}, participation: null });
+      mockTables({ group: {}, member: false });
       const res = await POST(tokenRequest({ groupId: GROUP_ID }));
       const data = await res.json();
       expect(res.status).toBe(403);
       expect(data.error).toBe("You are not enrolled in this group");
     });
 
-    it("admits a customer holding their own active seat, on the same participant-keyed query", async () => {
+    it("admits a customer holding their own seat in the group, on the same participant-keyed question", async () => {
       authAs("customer-id", { role: "customer", first_name: "Parent" });
-      mockTables({ group: {}, participation: { id: "participation-1" } });
+      mockTables({ group: {}, member: true });
       const res = await POST(tokenRequest({ groupId: GROUP_ID }));
       expect(res.status).toBe(200);
       // The query is keyed on the caller's own id — a parent can only ever
@@ -677,7 +743,7 @@ describe("POST /api/voice/token", () => {
       authAs("gamer-id", { role: "gamer", first_name: "Kid" });
       mockTables({
         group: {},
-        participation: { id: "participation-1" },
+        member: true,
       });
       const res = await POST(tokenRequest({ groupId: GROUP_ID }));
       expect(res.status).toBe(200);
@@ -691,7 +757,7 @@ describe("POST /api/voice/token", () => {
         authAs("gamer-id", { role: "gamer", first_name: "Kid" });
         mockTables({
           group: { voice_room_mode: mode },
-          participation: { id: "participation-1" },
+          member: true,
         });
         const res = await POST(tokenRequest({ groupId: GROUP_ID }));
         const data = await res.json();
@@ -715,7 +781,7 @@ describe("POST /api/voice/token", () => {
       authAs("gamer-id", { role: "gamer", first_name: "Kid" });
       mockTables({
         group: { voice_room_mode: "none" },
-        participation: { id: "participation-1" },
+        member: true,
       });
       openWindows = [];
       const res = await POST(tokenRequest({ groupId: GROUP_ID }));
@@ -726,7 +792,7 @@ describe("POST /api/voice/token", () => {
 
     it("refuses a non-member as a non-member, without revealing how the product is joined", async () => {
       authAs("gamer-id", { role: "gamer", first_name: "Kid" });
-      mockTables({ group: { voice_room_mode: "external" }, participation: null });
+      mockTables({ group: { voice_room_mode: "external" }, member: false });
       const res = await POST(tokenRequest({ groupId: GROUP_ID }));
       const data = await res.json();
       expect(res.status).toBe(403);
@@ -794,7 +860,7 @@ describe("POST /api/voice/token", () => {
     it("refuses a member on a cancelled session, and never touches Daily", async () => {
       openWindowFor(new Date(), { cancelled: true });
       authAs("gamer-id", { role: "gamer", first_name: "Kid" });
-      mockTables({ group: {}, participation: { id: "participation-1" } });
+      mockTables({ group: {}, member: true });
       const res = await POST(tokenRequest({ groupId: GROUP_ID }));
       const data = await res.json();
       expect(res.status).toBe(403);
@@ -816,7 +882,7 @@ describe("POST /api/voice/token", () => {
       // The first window is the session being joined; a cancelled one is not
       // skipped for the next.
       authAs("gamer-id", { role: "gamer", first_name: "Kid" });
-      mockTables({ group: {}, participation: { id: "participation-1" } });
+      mockTables({ group: {}, member: true });
       openWindows = [
         windowRow(new Date(Date.now() - 50 * 60_000), { cancelled: true }),
         windowRow(new Date(Date.now() - 60_000)),
@@ -829,7 +895,7 @@ describe("POST /api/voice/token", () => {
 
     it("admits when only a later open window is cancelled", async () => {
       authAs("gamer-id", { role: "gamer", first_name: "Kid" });
-      mockTables({ group: {}, participation: { id: "participation-1" } });
+      mockTables({ group: {}, member: true });
       openWindows = [
         windowRow(new Date(Date.now() - 50 * 60_000)),
         windowRow(new Date(Date.now() - 60_000), { cancelled: true }),
@@ -841,7 +907,7 @@ describe("POST /api/voice/token", () => {
     it("refuses a non-member as a non-member, without revealing the cancellation", async () => {
       openWindowFor(new Date(), { cancelled: true });
       authAs("gamer-id", { role: "gamer", first_name: "Kid" });
-      mockTables({ group: {}, participation: null });
+      mockTables({ group: {}, member: false });
       const res = await POST(tokenRequest({ groupId: GROUP_ID }));
       const data = await res.json();
       expect(res.status).toBe(403);
@@ -854,7 +920,7 @@ describe("POST /api/voice/token", () => {
       authAs("gamer-id", { role: "gamer", first_name: "Kid" });
       mockTables({
         group: {},
-        participation: { id: "participation-1" },
+        member: true,
       });
       openWindowFor(new Date(Date.now() - 60_000));
       const windowClosesAt = new Date(openWindows[0].closes_at);
@@ -901,7 +967,7 @@ describe("POST /api/voice/token", () => {
       // they connect (no leak window). One occupant, in a zone the joiner isn't
       // in → the joiner's token blocks receiving that occupant.
       authAs("gamer-id", { role: "gamer", first_name: "Kid" });
-      mockTables({ group: {}, participation: { id: "participation-1" } });
+      mockTables({ group: {}, member: true });
       occupantEq2.mockResolvedValue({
         data: [{ user_id: "confined-gamer", zone_id: "zone-private" }],
         error: null,
@@ -921,7 +987,7 @@ describe("POST /api/voice/token", () => {
       // The placed gamer's own token: they're co-zoned with themselves, so the
       // projection blocks nobody — base true, no byUserId entries → undefined.
       authAs("gamer-id", { role: "gamer", first_name: "Kid" });
-      mockTables({ group: {}, participation: { id: "participation-1" } });
+      mockTables({ group: {}, member: true });
       occupantEq2.mockResolvedValue({
         data: [{ user_id: "gamer-id", zone_id: "zone-private" }],
         error: null,
@@ -942,7 +1008,7 @@ describe("POST /api/voice/token", () => {
       authAs("gamer-id", { role: "gamer", first_name: "Kid" });
       mockTables({
         group: { topic: "minecraft_java" },
-        participation: { id: "participation-1" },
+        member: true,
         minecraftAccount: {
           minecraft_username: "Steve123",
           minecraft_uuid: "abc-uuid",
@@ -966,7 +1032,7 @@ describe("POST /api/voice/token", () => {
       authAs("gamer-id", { role: "gamer", first_name: "Kid" });
       mockTables({
         group: { topic: "roblox_studio" },
-        participation: { id: "participation-1" },
+        member: true,
         robloxAccount: {
           roblox_username: "BuilderKid",
           roblox_user_id: 1583920471,
@@ -991,7 +1057,7 @@ describe("POST /api/voice/token", () => {
       authAs("gamer-id", { role: "gamer", first_name: "Kid" });
       mockTables({
         group: { topic: "esports" },
-        participation: { id: "participation-1" },
+        member: true,
         minecraftAccount: {
           minecraft_username: "Steve123",
           minecraft_uuid: "abc-uuid",
@@ -1078,7 +1144,7 @@ describe("POST /api/voice/token", () => {
       // false here is also what withholds screen share (see the daily.ts unit
       // test that pins the doubling over the real request body).
       authAs("customer-id", { role: "customer", first_name: "Parent" });
-      mockTables({ group: {}, participation: { id: "participation-1" } });
+      mockTables({ group: {}, member: true });
       const res = await POST(tokenRequest({ groupId: GROUP_ID }));
       const data = await res.json();
       expect(res.status).toBe(200);

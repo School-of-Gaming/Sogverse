@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { SITE_ORIGIN } from "../../mocks/site-origin";
 import { NextResponse } from "next/server";
-import { getString } from "../../helpers/json";
+import { asObject, getString } from "../../helpers/json";
 
 process.env.STRIPE_SECRET_KEY = "sk_test_billing_portal";
 process.env.NEXT_PUBLIC_SITE_URL = SITE_ORIGIN;
@@ -32,11 +32,13 @@ vi.mock("@/lib/stripe/portal-configuration", () => ({
   getPortalConfigurationId: vi.fn(async () => "bpc_test"),
 }));
 
-const mockResolveParticipationStripeCustomerId = vi.fn();
+const mockResolveSeatStripeCustomerId = vi.fn();
 const mockOwnsStripeCustomer = vi.fn();
+const mockSeatPauseIsOverdue = vi.fn();
 vi.mock("@/services/billing/billing.server", () => ({
-  resolveParticipationStripeCustomerId: (...args: unknown[]) =>
-    mockResolveParticipationStripeCustomerId(...args),
+  resolveSeatStripeCustomerId: (...args: unknown[]) =>
+    mockResolveSeatStripeCustomerId(...args),
+  seatPauseIsOverdue: (...args: unknown[]) => mockSeatPauseIsOverdue(...args),
   ownsStripeCustomer: (...args: unknown[]) => mockOwnsStripeCustomer(...args),
 }));
 
@@ -57,7 +59,7 @@ vi.mock("stripe", () => ({
 import { POST } from "@/app/api/parent/billing-portal/route";
 
 const CUSTOMER_ID = "11111111-1111-1111-1111-111111111111";
-const PARTICIPATION_ID = "44444444-4444-4444-4444-444444444444";
+const SEAT_ID = "44444444-4444-4444-4444-444444444444";
 
 function portalRequest(
   body: Record<string, unknown> = {},
@@ -83,6 +85,7 @@ describe("POST /api/parent/billing-portal", () => {
     vi.clearAllMocks();
     mockGetLocale.mockResolvedValue("en");
     mockGetOrCreateStripeCustomer.mockResolvedValue("cus_test123");
+    mockSeatPauseIsOverdue.mockResolvedValue(false);
     mockPortalCreate.mockResolvedValue({
       url: "https://billing.stripe.com/session/test",
     });
@@ -139,7 +142,7 @@ describe("POST /api/parent/billing-portal", () => {
     );
   });
 
-  it("lands on the portal's front page when no participation is named", async () => {
+  it("lands on the portal's front page when no seat is named", async () => {
     mockAuthenticatedCustomer();
 
     await POST(portalRequest());
@@ -180,26 +183,26 @@ describe("POST /api/parent/billing-portal", () => {
     );
   });
 
-  // -- Routing by participation (the payment-problem badge) --
+  // -- Routing by seat (the payment-problem badge) --
   //
   // A parent migrated from the old platform can own several Stripe customers,
-  // and a portal session covers exactly one. The badge names its participation
+  // and a portal session covers exactly one. The badge names its seat
   // so the parent lands on the customer that owns the *failing* subscription
   // rather than whichever one happens to be bound to their profile.
 
-  it("opens the customer that owns the named participation's subscription", async () => {
+  it("opens the customer that owns the named seat's subscription", async () => {
     mockAuthenticatedCustomer();
-    mockResolveParticipationStripeCustomerId.mockResolvedValue("cus_migrated");
+    mockResolveSeatStripeCustomerId.mockResolvedValue("cus_migrated");
 
     const response = await POST(
-      portalRequest({ participationId: PARTICIPATION_ID }),
+      portalRequest({ seatId: SEAT_ID }),
     );
 
     expect(response.status).toBe(200);
-    expect(mockResolveParticipationStripeCustomerId).toHaveBeenCalledWith(
+    expect(mockResolveSeatStripeCustomerId).toHaveBeenCalledWith(
       expect.anything(),
       CUSTOMER_ID,
-      PARTICIPATION_ID,
+      SEAT_ID,
     );
     expect(mockPortalCreate).toHaveBeenCalledWith(
       expect.objectContaining({ customer: "cus_migrated" }),
@@ -208,11 +211,11 @@ describe("POST /api/parent/billing-portal", () => {
     expect(mockGetOrCreateStripeCustomer).not.toHaveBeenCalled();
   });
 
-  it("lands a named participation straight on the card-update flow", async () => {
+  it("lands a named seat straight on the card-update flow", async () => {
     mockAuthenticatedCustomer();
-    mockResolveParticipationStripeCustomerId.mockResolvedValue("cus_migrated");
+    mockResolveSeatStripeCustomerId.mockResolvedValue("cus_migrated");
 
-    await POST(portalRequest({ participationId: PARTICIPATION_ID }));
+    await POST(portalRequest({ seatId: SEAT_ID }));
 
     expect(mockPortalCreate).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -221,17 +224,45 @@ describe("POST /api/parent/billing-portal", () => {
     );
   });
 
-  it("refuses a participation that is not the caller's", async () => {
+  it("opens an overdue pause's seat on the portal's front page, where the unpaid invoice is", async () => {
+    mockAuthenticatedCustomer();
+    mockResolveSeatStripeCustomerId.mockResolvedValue("cus_migrated");
+    mockSeatPauseIsOverdue.mockResolvedValue(true);
+
+    const response = await POST(portalRequest({ seatId: SEAT_ID }));
+
+    expect(response.status).toBe(200);
+    expect(mockSeatPauseIsOverdue).toHaveBeenCalledWith(expect.anything(), SEAT_ID);
+    const params = asObject(mockPortalCreate.mock.calls[0][0]);
+    expect(params.customer).toBe("cus_migrated");
+    expect(params).not.toHaveProperty("flow_data");
+  });
+
+  it("asks about the pause only once the seat is proved the caller's", async () => {
+    mockAuthenticatedCustomer();
+    mockResolveSeatStripeCustomerId.mockResolvedValue(null);
+    mockSeatPauseIsOverdue.mockResolvedValue(true);
+    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    const response = await POST(portalRequest({ seatId: SEAT_ID }));
+
+    expect(response.status).toBe(404);
+    expect(mockSeatPauseIsOverdue).not.toHaveBeenCalled();
+    expect(mockPortalCreate).not.toHaveBeenCalled();
+    spy.mockRestore();
+  });
+
+  it("refuses a seat that is not the caller's", async () => {
     mockAuthenticatedCustomer();
     // The RLS-scoped lookup finds nothing for this caller — another family's
-    // participation and one with no subscription are indistinguishable here,
+    // seat and one with no subscription are indistinguishable here,
     // and both must be refused rather than falling back to the caller's own
     // customer.
-    mockResolveParticipationStripeCustomerId.mockResolvedValue(null);
+    mockResolveSeatStripeCustomerId.mockResolvedValue(null);
     const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     const response = await POST(
-      portalRequest({ participationId: PARTICIPATION_ID }),
+      portalRequest({ seatId: SEAT_ID }),
     );
 
     expect(response.status).toBe(404);
@@ -275,13 +306,13 @@ describe("POST /api/parent/billing-portal", () => {
 
   // -- Failure --
 
-  it("answers 400 for a malformed participation id", async () => {
+  it("answers 400 for a malformed seat id", async () => {
     mockAuthenticatedCustomer();
 
-    const response = await POST(portalRequest({ participationId: "nope" }));
+    const response = await POST(portalRequest({ seatId: "nope" }));
 
     expect(response.status).toBe(400);
-    expect(mockResolveParticipationStripeCustomerId).not.toHaveBeenCalled();
+    expect(mockResolveSeatStripeCustomerId).not.toHaveBeenCalled();
   });
 
   it("answers 502 when Stripe refuses to create the session", async () => {

@@ -385,19 +385,21 @@ export interface FeedbackGroupTarget {
  * **The one rule for linking and naming a group.** A product is the entry
  * point, and its groups are a breakdown only when there is more than one of
  * them: a group of a single-group product *is* the product, so it opens the
- * product's page and is named by the product alone; a group of a multi-group
- * product opens its own page and is named "Product · Group".
+ * product's page; a group of a multi-group product opens its own page. Either
+ * is named "Product · Group" by the group's label, and by the product alone
+ * where the group has none — a product's only group, unnamed.
  */
 export function feedbackGroupTarget(
-  group: Pick<AdminFeedbackGroupRef, "groupId" | "groupName" | "productId" | "productName">,
+  group: Pick<AdminFeedbackGroupRef, "groupId" | "groupLabel" | "productId" | "productName">,
   groupsPerProduct: FeedbackGroupsPerProduct,
 ): FeedbackGroupTarget {
+  const name =
+    group.groupLabel === null
+      ? group.productName
+      : [group.productName, group.groupLabel].join(SCHEDULE_PART_SEPARATOR);
   return (groupsPerProduct.get(group.productId) ?? 0) > 1
-    ? {
-        scope: { kind: "group", id: group.groupId },
-        name: [group.productName, group.groupName].join(SCHEDULE_PART_SEPARATOR),
-      }
-    : { scope: { kind: "product", id: group.productId }, name: group.productName };
+    ? { scope: { kind: "group", id: group.groupId }, name }
+    : { scope: { kind: "product", id: group.productId }, name };
 }
 
 export function feedbackGroupsPerProduct(
@@ -736,7 +738,7 @@ function gamersOf(responses: readonly AdminFeedbackResponse[]): FeedbackGamerEnt
   for (const { respondent } of responses) {
     const entry = gamers.get(respondent.id);
     if (entry === undefined) {
-      gamers.set(respondent.id, { id: respondent.id, name: respondent.name, responses: 1 });
+      gamers.set(respondent.id, { id: respondent.id, name: respondent.firstName, responses: 1 });
     } else {
       entry.responses += 1;
     }
@@ -800,7 +802,7 @@ function nameOf(
         break;
       }
       case "gamer":
-        if ("respondent" in entry && entry.respondent.id === scope.id) return entry.respondent.name;
+        if ("respondent" in entry && entry.respondent.id === scope.id) return entry.respondent.firstName;
         break;
     }
   }

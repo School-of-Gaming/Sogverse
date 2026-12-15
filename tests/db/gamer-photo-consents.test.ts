@@ -10,7 +10,12 @@ import {
   createTestAccount,
 } from "./helpers";
 import { TEST_IDS, TEST_CREDENTIALS } from "./constants";
-import { createTestProduct, deleteTestProducts, eraseParticipations } from "./product-helpers";
+import {
+  createTestProduct,
+  deleteTestProducts,
+  eraseEnrollments,
+  seatFixture,
+} from "./product-helpers";
 import { seedAssignment } from "./assignment-helpers";
 
 /**
@@ -180,14 +185,12 @@ describe("gamer photo consents", () => {
 
     await seedAssignment(admin, { groupId: GROUP_TAUGHT, geduId: TEST_IDS.GEDU, productId: PRODUCT_TAUGHT });
 
-    const seat = await admin.from("participations").insert({
-      product_id: PRODUCT_TAUGHT,
-      group_id: GROUP_TAUGHT,
-      participant_id: TEST_IDS.GAMER,
-      customer_id: TEST_IDS.CUSTOMER,
-      status: "active",
+    await seatFixture(admin, {
+      productId: PRODUCT_TAUGHT,
+      groupId: GROUP_TAUGHT,
+      participantId: TEST_IDS.GAMER,
+      customerId: TEST_IDS.CUSTOMER,
     });
-    expect(seat.error).toBeNull();
 
     outsiderGamerId = await createOutsiderGamer();
   });
@@ -229,7 +232,7 @@ describe("gamer photo consents", () => {
 
   async function deleteOutsiderGamer() {
     if (!outsiderGamerId) return;
-    await eraseParticipations(admin, (q) =>
+    await eraseEnrollments(admin, (q) =>
       q.eq("participant_id", outsiderGamerId),
     );
     await admin.from("parent_gamer").delete().eq("gamer_id", outsiderGamerId);
@@ -545,7 +548,7 @@ describe("gamer photo consents", () => {
       expect(outsider.data).toEqual([]);
     });
 
-    it("stops showing a gedu a child whose seat is no longer active", async () => {
+    it("stops showing a gedu a child whose seat has ended", async () => {
       // Driven with the outsider rather than the seeded child, so both halves
       // are claims about a roster only this file can change: the seeded child
       // may be sitting in another worker's group taught by the same gedu, which
@@ -554,14 +557,12 @@ describe("gamer photo consents", () => {
         (await set(customer, outsiderGamerId, true, "settings")).error,
       ).toBeNull();
 
-      const seat = await admin.from("participations").insert({
-        product_id: PRODUCT_TAUGHT,
-        group_id: GROUP_TAUGHT,
-        participant_id: outsiderGamerId,
-        customer_id: TEST_IDS.CUSTOMER,
-        status: "active",
+      const { seatId } = await seatFixture(admin, {
+        productId: PRODUCT_TAUGHT,
+        groupId: GROUP_TAUGHT,
+        participantId: outsiderGamerId,
+        customerId: TEST_IDS.CUSTOMER,
       });
-      expect(seat.error).toBeNull();
 
       try {
         const joined = await gedu
@@ -571,20 +572,15 @@ describe("gamer photo consents", () => {
         expect(joined.error).toBeNull();
         expect(joined.data).toEqual([{ gamer_id: outsiderGamerId }]);
 
-        const ended = await admin
-          .from("participations")
-          .update({
-            status: "ended",
-            ended_at: "2020-01-01T00:00:00Z",
-            end_reason: "admin_removed",
-          })
-          .eq("group_id", GROUP_TAUGHT)
-          .eq("participant_id", outsiderGamerId);
+        const ended = await admin.rpc("end_seat", {
+          p_seat_id: seatId,
+          p_cause: "admin_removed",
+        });
         expect(ended.error).toBeNull();
 
-        // The roster's own active filter, borrowed rather than restated: a seat
-        // that is no longer active is off the feed's roster, so it is off this
-        // list too.
+        // The roster's own rule, borrowed rather than restated
+        // (group_members_now): a seat that has ended is off the feed's roster,
+        // so it is off this list too.
         const left = await gedu
           .from("gamer_photo_consents")
           .select("gamer_id")
@@ -592,8 +588,8 @@ describe("gamer photo consents", () => {
         expect(left.error).toBeNull();
         expect(left.data).toEqual([]);
       } finally {
-        await eraseParticipations(admin, (q) =>
-          q.eq("group_id", GROUP_TAUGHT).eq("participant_id", outsiderGamerId),
+        await eraseEnrollments(admin, (q) =>
+          q.eq("product_id", PRODUCT_TAUGHT).eq("participant_id", outsiderGamerId),
         );
       }
     });

@@ -69,4 +69,6 @@ export const SEED = {
   ROBLOX_USERNAME_GAMER: "TestGamerRoblox",
   /** TEST_IDS.GAMER's birth, as `gamer_profiles` stores it. */
   GAMER_BIRTH: { birth_year: 2015, birth_month: 6 },
+  /** TEST_IDS.GAMER's first name, as `profiles` stores it. */
+  GAMER_FIRST_NAME: "Test",
 } as const;

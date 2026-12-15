@@ -798,6 +798,50 @@ describe("proxy", () => {
     });
   });
 
+  // --- The emailed cancel link ---
+  //
+  // Not public and not PIN-exempt: the session is the credential, so the
+  // bounces carry the path back to it. It sits outside every role prefix, so
+  // a child's session reaches the page — which asks for the parent — rather
+  // than being sent to the child's own dashboard.
+
+  describe("the emailed cancel link", () => {
+    const path = "/cancel/c27f4e90-1b3d-4a5e-8f6a-2d9c0b1e3f47";
+
+    it("bounces a signed-out reader to sign-in, carrying the path", async () => {
+      mockNoUser();
+      const response = await proxy(createNextRequest(path));
+      expect(response.status).toBe(307);
+      const url = getRedirectUrl(response);
+      expect(url.pathname).toBe("/en/login");
+      expect(url.searchParams.get("redirect")).toBe(`/en${path}`);
+    });
+
+    it("bounces a locked parent to the PIN, carrying the path", async () => {
+      mockUser("customer");
+      const response = await proxy(createNextRequest(path));
+      expect(response.status).toBe(307);
+      const url = getRedirectUrl(response);
+      expect(url.pathname).toBe("/en/parent/unlock");
+      expect(url.searchParams.get("redirect")).toBe(`/en${path}`);
+    });
+
+    it("lets an unlocked parent through", async () => {
+      mockUser("customer");
+      const response = await proxy(await unlockedCustomerRequest(path));
+      expect(response.status).toBe(200);
+    });
+
+    it.each(["gamer", "admin", "gedu"])(
+      "lets a signed-in %s reach the page, which answers them itself",
+      async (role) => {
+        mockUser(role);
+        const response = await proxy(createNextRequest(path));
+        expect(response.status).toBe(200);
+      },
+    );
+  });
+
   // --- A session with no profile ---
   //
   // An account exists only once its profile does. An auth row without one can

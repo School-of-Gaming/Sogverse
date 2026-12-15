@@ -363,10 +363,11 @@ export interface FormState {
   // is a database question and what a form may offer is a product decision.
   gamerPhotoConsentTypes: Set<AttachableGamerPhotoConsentType>;
 
-  // Does every member of this product owe a creation — a link to the thing
-  // they made — by the time it ends? An admin decision, never derived from
-  // `topic`: not every Roblox-Studio product is sponsored, and the obligation
-  // comes from a contract rather than from the subject matter.
+  // Does this product's final session owe a creation — a link to the thing a
+  // gamer made — from every member its register marks present? An admin
+  // decision, never derived from `topic`: not every Roblox-Studio product is
+  // sponsored, and the obligation comes from a contract rather than from the
+  // subject matter.
   //
   // Staff-facing in every direction: a family sees nothing different on a
   // flagged product, and no family document carries the column. What the flag

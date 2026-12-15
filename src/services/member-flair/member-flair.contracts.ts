@@ -124,10 +124,10 @@ export const gamerCreationList = z
  * One member's staff-only marks, as `get_group_staff_overlay` keys them by
  * participant id.
  *
- * `group_joined_at` is never null: every member is a seat in this group, and
- * the schema holds a seat in a group to its stamp. It travels on every product
- * type, because the join stamp is a **fact** and the clubs-only newcomer rule is
- * a presentation rule the client applies. The two nullable fields are nullable
+ * `placed_at` — when the member's open placement in this group began — is
+ * never null: every member is placed in the group now. It travels on every
+ * product type, because the placement stamp is a **fact** and the clubs-only
+ * newcomer rule is a presentation rule the client applies. The two nullable fields are nullable
  * for two different reasons. A null `note` is the absence of a row, which is what "no note" means
  * everywhere. A null `note_updated_by_first_name` alongside a note is an editor
  * whose account is gone (`updated_by` is ON DELETE SET NULL), and the surface
@@ -141,7 +141,7 @@ export const gamerCreationList = z
  * is identical in every mount, the voice room included.
  */
 export const groupStaffOverlayMember = z.object({
-  group_joined_at: z.string(),
+  placed_at: z.string(),
   note: z.string().nullable(),
   note_updated_by_first_name: z.string().nullable(),
   creations: gamerCreationList,
@@ -157,8 +157,8 @@ export const groupStaffOverlayMember = z.object({
  * caller applying the clubs-only rule has to treat "no product type" as "no
  * badge" rather than assume a value is there.
  *
- * `members` covers every **active** participation of the group, note or no note,
- * stamp or no stamp — so the map's own keys are the seat-holder set a note may
+ * `members` covers every member of the group now, note or no note — so the
+ * map's own keys are the seat-holder set a note may
  * be written about. Do not derive a separate ids list beside it; a second list
  * of the same people is a second thing that has to stay true. A participant id
  * absent from the map (a visiting admin, the gedu themselves, a stale peer)
@@ -176,7 +176,7 @@ export const groupStaffOverlay = z.object({
  * sees, and a gamer sees only their own.
  */
 export const traineeGroupOverlayMember = z.object({
-  group_joined_at: z.string(),
+  placed_at: z.string(),
   has_note: z.boolean(),
   creations: gamerCreationList,
 });

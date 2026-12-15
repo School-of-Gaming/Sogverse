@@ -345,7 +345,7 @@ can drift from.
 
 ## Customer Enrollment & Billing
 
-See `docs/architecture/products.md` for the purchase / participation flow and the billing model (monthly family subscriptions for clubs, single upfront payments for camps/events).
+See `docs/architecture/products.md` for the purchase / enrollment flow and the billing model (monthly family subscriptions for clubs, single upfront payments for camps/events).
 
 ## Voice Chat (Daily.co)
 

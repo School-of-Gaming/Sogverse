@@ -16,19 +16,20 @@ import { JoinVoiceButton } from "@/components/voice/JoinVoiceButton";
 import { GamerFlairDialog } from "@/components/member-flair";
 import {
   SessionFeed,
+  creationsMembers,
   entryOwesCreations,
-  isExpectedOnEntry,
   type CreationsObligation,
   type SessionSubstitutionRequestDraft,
   type SessionEntryDraft,
   type DatedSessionFeedEntry,
   type SessionFeedEntry,
-  type SessionFeedGamer,
+  type SessionFeedMembers,
   type SessionReportSendResult,
 } from "@/components/gedu/session-feed";
 import { ROUTES } from "@/lib/constants/routes";
 import { resolveLocale } from "@/lib/constants/locales";
 import { resolveRequiredTranslation } from "@/lib/i18n/resolve-translation";
+import { useGroupLabel } from "@/hooks/use-group-label";
 import { sessionEntryId } from "@/lib/session-occurrence";
 import { cn } from "@/lib/cn";
 import { computeVoiceState, markCancelled } from "@/lib/voice-window";
@@ -44,7 +45,7 @@ import {
   type ProductVoiceRoom,
 } from "@/lib/products/voice-room";
 import type { Withheld } from "@/lib/withheld";
-import type { DeliveryMode, GamerCreation } from "@/types";
+import type { BillingMode, DeliveryMode, GamerCreation } from "@/types";
 import { hasVoiceRoom } from "@/lib/products/delivery-mode";
 import {
   CopyAllEmailsButton,
@@ -85,10 +86,9 @@ import type { AppHref } from "@/lib/constants/routes";
  * - **The title is the product; the group is the line under it.** A gedu holds
  *   at most one group per product, so the two identify the same thing to them —
  *   and only one of the two is worth reading. Products are named by a human
- *   ("Minecraft Monday Club"); groups default to "Group A". Titling the page
- *   with the group meant every workspace a gedu opened was called a letter of
- *   the alphabet, and they had to read the eyebrow to find out which club they
- *   were in. The group's name and size still matter — they are the secondary
+ *   ("Minecraft Monday Club"); a group is often left unnamed, shown as a
+ *   letter or not at all. Titling the page with the group would leave most
+ *   workspaces with no title, or one called a letter of the alphabet. The group's name and size still matter — they are the secondary
  *   identity line — and the type label stays the eyebrow above both.
  * - There is still no "your group" card and no badge announcing which group is
  *   theirs: the gedu arrived by clicking it, and the page *is* it.
@@ -262,8 +262,18 @@ interface GroupWorkspaceProps {
    * stopped.
    */
   feedNow: Date;
-  /** Attendance roster for the feed — same children as the group roster. */
-  feedRoster: readonly SessionFeedGamer[];
+  /**
+   * Who the feed is about: the group's members now — the same people as the
+   * rail's roster — and every placement period the group has had, which is
+   * what each session's register is placed from.
+   */
+  feedMembers: SessionFeedMembers;
+  /**
+   * How the product is paid for, which decides who the feed's sessions ahead
+   * name. Required: a shell that forgot it would quietly hide a trial's
+   * bookings.
+   */
+  billingMode: BillingMode;
   /**
    * Who on the roster may be photographed, keyed by roster id — or `null` on a
    * product that does not ask the photo consent, where every session editor's
@@ -536,7 +546,8 @@ export function GroupWorkspace({
   data,
   entries,
   feedNow,
-  feedRoster,
+  feedMembers,
+  billingMode,
   photoConsents,
   sourceTimeZone,
   materialUrl,
@@ -572,6 +583,7 @@ export function GroupWorkspace({
 }: GroupWorkspaceProps) {
   const t = useTranslations("gedu.sessionDetails");
   const p = useTranslations("productType");
+  const labelGroup = useGroupLabel();
   const locale = useLocale();
   const uiLocale = resolveLocale(locale);
   const timeZone = useTimezone();
@@ -622,6 +634,13 @@ export function GroupWorkspace({
     const peers = data.groups.filter((g) => g.id !== data.my_group_id);
     return { assignedGroup: assigned, peerGroups: peers };
   }, [data.groups, data.my_group_id]);
+
+  const assignedGroupLabel =
+    assignedGroup &&
+    labelGroup({
+      name: assignedGroup.name,
+      fallbackOrdinal: assignedGroup.fallback_ordinal,
+    });
 
   /**
    * Whether this group's roster came redacted. Its creations are then not on
@@ -776,7 +795,7 @@ export function GroupWorkspace({
     finalEntry !== undefined &&
     finalEntry.kind === "past" &&
     finalEntry.owed &&
-    entryOwesCreations(finalEntry, feedRoster, creationsObligation);
+    entryOwesCreations(finalEntry, feedMembers, creationsObligation);
 
   /**
    * The session-level obligation itemized onto the rail's rows: who wears the
@@ -784,10 +803,10 @@ export function GroupWorkspace({
    *
    * Derived here rather than row by row inside the card, because the itemization
    * has to be measured over the same list the obligation itself is — the
-   * members the FINAL session expected, on the shared expectation test. A member
-   * placed into the group after that session ended owes nothing, so a marker on
-   * their row would be the rail asserting a debt the card beside it has already
-   * said does not exist, on a session that does not even draw them.
+   * members the FINAL session owes a creation from: on its register, marked
+   * present on it, and still in the group. A member placed after it, or marked
+   * absent at it, owes nothing, so a marker on their row would be the rail
+   * asserting a debt the card beside it has already said does not exist.
    *
    * An empty set is every case where nothing is owed at all, which is what lets
    * the row read one membership test rather than three conditions.
@@ -800,15 +819,11 @@ export function GroupWorkspace({
       return new Set<string>();
     }
     return new Set(
-      feedRoster
-        .filter(
-          (gamer) =>
-            isExpectedOnEntry(finalEntry, gamer) &&
-            !creationsObligation.withCreations.has(gamer.id),
-        )
+      creationsMembers(finalEntry, feedMembers)
+        .filter((gamer) => !creationsObligation.withCreations.has(gamer.id))
         .map((gamer) => gamer.id),
     );
-  }, [creationsOwedNow, creationsObligation, finalEntry, feedRoster]);
+  }, [creationsOwedNow, creationsObligation, finalEntry, feedMembers]);
 
   /**
    * Where leaving a voice room lands — this workspace, always.
@@ -856,13 +871,23 @@ export function GroupWorkspace({
 
           {assignedGroup && (
             <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-muted-foreground">
-              <span className="font-medium text-foreground">
-                {assignedGroup.name || t("untitledGroup")}
-              </span>
+              {/* A product's only, unnamed group has no label: the product
+                  name above stands for it, and the count stands alone. */}
+              {assignedGroupLabel !== null && (
+                <span className="font-medium text-foreground">
+                  {assignedGroupLabel}
+                </span>
+              )}
               {/* Punctuation between two translated strings, so it is a
                   pseudo-element rather than a text node — it does not belong in
                   the message files. */}
-              <span className="inline-flex items-center gap-1 before:mr-1 before:content-['·']">
+              <span
+                className={cn(
+                  "inline-flex items-center gap-1",
+                  assignedGroupLabel !== null &&
+                    "before:mr-1 before:content-['·']",
+                )}
+              >
                 <Users className="h-4 w-4" aria-hidden />
                 {t("participantCount", {
                   count: assignedGroup.participant_count,
@@ -977,7 +1002,8 @@ export function GroupWorkspace({
             <SessionFeed
               entries={entries}
               now={feedNow}
-              roster={feedRoster}
+              members={feedMembers}
+              billingMode={billingMode}
               creations={creationsObligation}
               // The final session's block is a route into the same dialog the
               // rail's buttons open — one authoring surface, reached from
@@ -1174,6 +1200,7 @@ function OtherGroupsRailCard({
 }) {
   const t = useTranslations("gedu.sessionDetails");
   const g = useTranslations("common");
+  const labelGroup = useGroupLabel();
   const v = useTranslations("voiceButton");
 
   return (
@@ -1189,7 +1216,10 @@ function OtherGroupsRailCard({
             >
               <div className="flex items-baseline justify-between gap-2">
                 <p className="min-w-0 flex-1 truncate text-sm font-medium leading-tight">
-                  {group.name || t("untitledGroup")}
+                  {labelGroup({
+                    name: group.name,
+                    fallbackOrdinal: group.fallback_ordinal,
+                  })}
                 </p>
                 {!isNamedOnlyGroup(group) && (
                   <ParticipantCount count={group.participant_count} />
@@ -1364,9 +1394,9 @@ function GroupRailCard({
   memberFlair: RosterMemberFlair;
   /**
    * Who wears the per-row creations marker — already gated on the final
-   * session being owed at all, and already scoped to the members that session
-   * expected, so a row asks one membership question and cannot re-derive either
-   * half differently. Empty on every unflagged product, on an open-ended one,
+   * session being owed at all, and already scoped to the members on that
+   * session's register who are still in the group, so a row asks one
+   * membership question and cannot re-derive either half differently. Empty on every unflagged product, on an open-ended one,
    * on a flagged run whose last session has not finished yet, and on one that
    * is square.
    */
@@ -1462,9 +1492,9 @@ function GroupRailCard({
                 }
                 // The itemization of the session-level obligation: while the
                 // final session is owed creations, every member that session
-                // EXPECTED who has none wears the marker, and it routes to the
-                // same dialog every other row's button does. The set is built
-                // once by the page above — see its note for why the expectation
+                // owes one from who has none wears the marker, and it routes to
+                // the same dialog every other row's button does. The set is built
+                // once by the page above — see its note for why the register
                 // test belongs in the derivation rather than here.
                 owesCreation={membersOwingCreation.has(member.participant_id)}
                 // Handed to every row, not only the ones already written

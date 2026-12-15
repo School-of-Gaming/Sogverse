@@ -33,11 +33,8 @@ interface SessionRecordEditorProps {
    * edit would still be sitting there the next time it opened.
    */
   open: boolean;
-  /**
-   * The session being written up — read only for its end instant, which is what
-   * decides which of the roster this register is actually for.
-   */
-  entry: Pick<SessionFeedEntry, "endsAt"> & {
+  /** The session being written up. */
+  entry: Pick<SessionFeedEntry, "id"> & {
     /**
      * The stored gedu note, read only to ask whether it was withheld — the
      * editor seeds from {@link SessionRecordEditorProps.initialState}. Absent on
@@ -45,7 +42,11 @@ interface SessionRecordEditorProps {
      */
     staffNote?: string | null | Withheld;
   };
-  roster: readonly SessionFeedGamer[];
+  /**
+   * The session's register — everybody placed in the group during it. The
+   * sheet draws and counts one row each.
+   */
+  register: readonly SessionFeedGamer[];
   initialState: SessionEditorState;
   /**
    * A save is in flight. Every control greys out and stays that way until the
@@ -157,7 +158,7 @@ interface SessionRecordEditorProps {
 export function SessionRecordEditor({
   open,
   entry,
-  roster,
+  register,
   initialState,
   committing,
   error,
@@ -187,16 +188,15 @@ export function SessionRecordEditor({
     }
   }
 
-  // "3 of 5 marked" counts the members this session expected, and so does the
-  // register under it: a member who joined the group after this session ended
-  // is outside both, drawn nowhere and counted nowhere, so the headline is a
-  // statement about exactly the rows it is a headline for.
+  // "3 of 5 marked" counts the session's register, and so does the sheet under
+  // it, so the headline is a statement about exactly the rows it is a headline
+  // for.
   //
   // `total` therefore doubles as the count of rows the register will draw,
   // which is what the zero case below keys on — one derivation, so the block's
   // heading and its list can never disagree about whether there is anything
   // here.
-  const { marked, total } = attendanceTally(entry, roster, draft.attendance);
+  const { marked, total } = attendanceTally(register, draft.attendance);
   const expectsNobody = total === 0;
 
   // `undefined` returns the row to unanswered, and the key is dropped rather
@@ -211,7 +211,7 @@ export function SessionRecordEditor({
     });
   };
 
-  const handleSave = () => onSave(draftFromEditorState(draft, roster));
+  const handleSave = () => onSave(draftFromEditorState(draft));
 
   return (
     // `pb-1` gives the Save row's focus ring somewhere to land: this editor is
@@ -221,28 +221,27 @@ export function SessionRecordEditor({
           radio group with its own accessible name, so the wrapper would only
           add a second grouping announcement around them.
 
-          And the whole register moves as ONE BLOCK when this session expected
-          nobody — heading, count, hint and rows together — rather than the list
-          alone falling silent.
+          And the whole register moves as ONE BLOCK when this session's
+          register is empty — heading, count, hint and rows together — rather
+          than the list alone falling silent.
 
           The case is real and not a curiosity: a group formed mid-term has
-          seats whose join stamps postdate occurrences the schedule still
-          projects, and a gedu opening one of those met an "Attendance" heading,
+          placements that postdate occurrences the schedule still projects, and a gedu opening one of those met an "Attendance" heading,
           "0 of 0 marked", an explanation of how to clear a mark, and then
           nothing. Every one of those four is a promise of a list, so silencing
           only the list left three lines pointing at a hole.
 
           What replaces them is one sentence saying why there is no register,
           because the honest answer is a fact about the group rather than an
-          empty state: nobody on the roster today was in it on the afternoon
-          this card is about. The heading stays, so the editor's sections keep
+          empty state: nobody was placed in it on the afternoon this card is
+          about. The heading stays, so the editor's sections keep
           the order and the names a gedu has learned everywhere else, and the
           count and the hint go, because both describe marking that cannot
           happen here. The two written fields below are untouched — a session
           nobody was enrolled for still gets written up.
 
-          Nothing about this is decided after first paint: the entry and the
-          roster arrive together, so the block is whichever of the two shapes it
+          Nothing about this is decided after first paint: the entry and its
+          register arrive together, so the block is whichever of the two shapes it
           is from the first frame and never swaps under a reader. */}
       <div className="space-y-2">
         <p className="text-sm font-medium leading-none">
@@ -270,8 +269,7 @@ export function SessionRecordEditor({
             </p>
             <div className="pt-1">
               <AttendanceRoster
-                entry={entry}
-                roster={roster}
+                register={register}
                 attendance={draft.attendance}
                 disabled={committing}
                 lock={saveLock}

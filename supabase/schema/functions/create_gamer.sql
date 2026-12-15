@@ -52,14 +52,13 @@ begin
   -- The names are trimmed of whitespace of every kind, which the profiles
   -- CHECKs refuse at either edge.
   insert into public.profiles (
-    id, email, role, first_name, last_name, locale, registration_completed_at
+    id, email, role, first_name, last_name, locale
   )
   values (
     p_gamer_id, v_email, 'gamer',
     regexp_replace(p_first_name, '^[[:space:] ​﻿]+|[[:space:] ​﻿]+$', '', 'g'),
     regexp_replace(p_last_name, '^[[:space:] ​﻿]+|[[:space:] ​﻿]+$', '', 'g'),
-    (select parent.locale from public.profiles parent where parent.id = p_parent_id),
-    now()
+    (select parent.locale from public.profiles parent where parent.id = p_parent_id)
   );
 
   -- `sign_in` rides along rather than being written afterwards: the route has

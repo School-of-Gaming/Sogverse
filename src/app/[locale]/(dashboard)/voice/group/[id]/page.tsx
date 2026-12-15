@@ -40,7 +40,7 @@ export async function generateMetadata(): Promise<Metadata> {
  * seat still goes through `SwitchProfileDialog`, which swaps the session to
  * the gamer first). This page deliberately does no membership check of its
  * own — the token route is the boundary, and it refuses a caller with no
- * active participation on the group whatever their role. A page-level role
+ * live seat in the group whatever their role. A page-level role
  * redirect here would be a second, weaker copy of that gate: it would let a
  * seatless *gamer* through while bouncing a seated parent.
  */

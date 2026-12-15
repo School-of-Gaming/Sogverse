@@ -68,9 +68,9 @@ import { groupChatMessages } from "@/components/chat/chat-grouping";
 import {
   attendanceTally,
   countEntriesNeedingAttention,
-  isExpectedOnEntry,
   entryCompleteness,
   entryNeedsAttention,
+  sessionRegister,
 } from "@/components/gedu/session-feed";
 import { activityTypeOf, type ActivityType } from "@/lib/activity-type";
 import { runEndedOn, runLiveness } from "@/lib/product-run";
@@ -87,7 +87,6 @@ import {
 import { SHOP_BROWSE_SCENARIOS } from "@/components/public/products/mock-detail-fixtures";
 import { PRODUCT_TAG_VALUES } from "@/components/public/products/product-tag";
 import { OPEN_ENDED_OCCURRENCE_CAP } from "@/lib/planned-sessions";
-import { SEAT_OFFER_WINDOW_MS } from "@/lib/constants/seat-offer";
 import { INERT_HREF } from "@/lib/constants/routes";
 
 /**
@@ -296,7 +295,7 @@ describe("registry scenarios match their fixtures", () => {
    * and is why the confirmation surface needs no lock states.
    */
   it("gives every committable scenario a confirmation page to land on", () => {
-    const closed = ["ended", "running_late", "full_closed"];
+    const closed = ["ended", "closed_post", "full_closed"];
     const confirmation = findPreviewScene("confirmation");
     expect(confirmation).not.toBeNull();
     for (const { slug } of PREVIEW_SCENARIOS) {
@@ -323,20 +322,18 @@ describe("registry scenarios match their fixtures", () => {
 /**
  * The seat-offer scene's deadline is derived from the render clock rather than
  * written down, and both ends of that arithmetic matter. A deadline already
- * behind the reader would render the offer panel promising a window that has
- * closed — the exact contradiction the fixture is anchored to `now` to avoid —
- * and one further out than the real window would show a family a promise the
- * product cannot make.
+ * behind the reader would render the offer panel promising a deadline that has
+ * passed — the exact contradiction the fixture is anchored to `now` to avoid —
+ * and one further out than an offer ever stands (five days) would show a
+ * family a promise the product cannot make.
  */
 describe("the seat-offer scene's deadline", () => {
   const now = new Date("2026-02-11T20:00:00Z");
   const deadline = seatOfferFixtureDeadline(now);
 
-  it("lands ahead of the reader and inside the product's own window", () => {
+  it("lands ahead of the reader and inside the longest an offer stands", () => {
     expect(deadline.getTime()).toBeGreaterThan(now.getTime());
-    expect(deadline.getTime() - now.getTime()).toBeLessThan(
-      SEAT_OFFER_WINDOW_MS,
-    );
+    expect(deadline.getTime() - now.getTime()).toBeLessThan(5 * 86_400_000);
   });
 
   it("leaves more than a day on the clock, so the sentence names a real window", () => {
@@ -1116,15 +1113,16 @@ describe("the club scenario stays the kitchen sink", () => {
     // what the attendance model exists for: notes present with nothing marked,
     // and a roster started then abandoned — both render their body *and* their
     // alert, and only the fully-marked ones are clear.
-    const { entries, feedRoster } = buildGroupWorkspaceFixture(now, "club");
+    const { entries, feedMembers } = buildGroupWorkspaceFixture(now, "club");
+    const feedRoster = feedMembers.roster;
     const pastEntries = entries.filter((e) => e.kind === "past");
     const markedCount = (entry: (typeof pastEntries)[number]) =>
       feedRoster.filter((g) => entry.attendance[g.id] !== undefined).length;
-    // Counted over the members the session expected, not over the whole
-    // roster: the fixture group gained a member partway through the run, and
-    // the sessions older than her arrival are fully marked at a smaller number.
+    // Counted over the session's register, not over the whole roster: the
+    // fixture group gained a member partway through the run, and the sessions
+    // older than her placement are fully marked at a smaller number.
     const expectedCount = (entry: (typeof pastEntries)[number]) =>
-      feedRoster.filter((g) => isExpectedOnEntry(entry, g)).length;
+      sessionRegister(entry, feedMembers.placements).length;
 
     expect(
       pastEntries.filter((e) => markedCount(e) === expectedCount(e)).length,
@@ -1182,14 +1180,14 @@ describe("the camp scenario owes exactly its newest day", () => {
   const now = new Date("2026-02-11T09:00:00Z");
 
   it("has one past session still owing its attendance, and only one", () => {
-    const { entries, feedRoster } = buildGroupWorkspaceFixture(now, "camp");
-    expect(countEntriesNeedingAttention(entries, feedRoster)).toBe(1);
+    const { entries, feedMembers } = buildGroupWorkspaceFixture(now, "camp");
+    expect(countEntriesNeedingAttention(entries, feedMembers)).toBe(1);
   });
 
   it("owes its most recent day rather than one buried in the run", () => {
-    const { entries, feedRoster } = buildGroupWorkspaceFixture(now, "camp");
+    const { entries, feedMembers } = buildGroupWorkspaceFixture(now, "camp");
     const past = entries.filter((e) => e.kind !== "future");
-    expect(entryNeedsAttention(past[0], feedRoster)).toBe(true);
+    expect(entryNeedsAttention(past[0], feedMembers)).toBe(true);
   });
 
   it("still runs several days, so the daily cadence is visible", () => {
@@ -1346,14 +1344,14 @@ describe("the club scenario shows every state a past session can wear", () => {
   const now = new Date("2026-02-11T09:00:00Z");
 
   it("carries flagged, complete and silent entries", () => {
-    const { entries, feedRoster } = buildGroupWorkspaceFixture(now, "club");
-    const states = entries.map((e) => entryCompleteness(e, feedRoster));
+    const { entries, feedMembers } = buildGroupWorkspaceFixture(now, "club");
+    const states = entries.map((e) => entryCompleteness(e, feedMembers));
     expect(states).toContain("needs_attention");
     expect(states).toContain("complete");
     // The pre-epoch entry somebody went back and half-wrote-up: unfinished and
     // owed nothing, so it is the one past card on the page that stays neutral.
     const silentPast = entries.filter(
-      (e) => e.kind === "past" && entryCompleteness(e, feedRoster) === null,
+      (e) => e.kind === "past" && entryCompleteness(e, feedMembers) === null,
     );
     expect(silentPast.length).toBeGreaterThan(0);
   });
@@ -1365,18 +1363,18 @@ describe("the club scenario shows every state a past session can wear", () => {
    * without failing anything above.
    */
   it("flags a week for a missing register and a week for a missing report", () => {
-    const { entries, feedRoster } = buildGroupWorkspaceFixture(now, "club");
+    const { entries, feedMembers } = buildGroupWorkspaceFixture(now, "club");
     const flagged = entries.filter(
-      (e) => entryCompleteness(e, feedRoster) === "needs_attention",
+      (e) => entryCompleteness(e, feedMembers) === "needs_attention",
     );
 
     const missingRegister = flagged.filter(
-      (e) => e.kind === "past" && !attendanceTally(e, feedRoster, e.attendance).complete,
+      (e) => e.kind === "past" && !attendanceTally(sessionRegister(e, feedMembers.placements), e.attendance).complete,
     );
     const missingReport = flagged.filter(
       (e) =>
         e.kind === "past" &&
-        attendanceTally(e, feedRoster, e.attendance).complete &&
+        attendanceTally(sessionRegister(e, feedMembers.placements), e.attendance).complete &&
         (e.report ?? "").trim() === "",
     );
 
@@ -1389,13 +1387,13 @@ describe("the club scenario shows every state a past session can wear", () => {
    * date and nothing about why, and nothing owed on the one behind.
    */
   it("draws a cancelled session on each side of the present, as a gedu sees it", () => {
-    const { entries, feedRoster } = buildGroupWorkspaceFixture(now, "club");
+    const { entries, feedMembers } = buildGroupWorkspaceFixture(now, "club");
     const cancelled = entries.filter((e) => e.kind === "cancelled");
 
     expect(cancelled.map((e) => e.upcoming)).toEqual([true, false]);
     for (const entry of cancelled) {
       expect(entry).toMatchObject({ reason: null, cancelledBy: null });
-      expect(entryCompleteness(entry, feedRoster)).toBeNull();
+      expect(entryCompleteness(entry, feedMembers)).toBeNull();
     }
   });
 });

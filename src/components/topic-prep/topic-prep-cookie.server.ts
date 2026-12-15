@@ -17,7 +17,7 @@ import {
  * server cannot read, so every card had to render its *undismissed* state first
  * and correct itself once the browser had answered.
  *
- * Returns participation ids, already scoped to this viewer — a parent and a
+ * Returns seat ids, already scoped to this viewer — a parent and a
  * child share one browser, and the filtering belongs where the reader's id is
  * known for certain.
  *

@@ -25,7 +25,7 @@ import type { VoiceMemberFlair } from "./VoiceMemberFlairProvider";
  * Three rules live here and nowhere else:
  *
  * - **The seat-holder set is the document's own keys.** The RPC emits an entry
- *   for every active participation — note or no note, stamp or no stamp — so
+ *   for every member of the group now — note or no note — so
  *   those keys already name exactly the people a note may be written about. A
  *   second ids array beside the map would be a second list of the same people to
  *   keep true.
@@ -78,7 +78,7 @@ export function deriveVoiceMemberFlair(
   const creations: Record<string, readonly GamerCreation[]> = {};
 
   for (const [userId, member] of Object.entries(overlay.members)) {
-    if (drawsNewcomerBadge) newcomers[userId] = member.group_joined_at;
+    if (drawsNewcomerBadge) newcomers[userId] = member.placed_at;
     if ("has_note" in member) {
       if (member.has_note) notes[userId] = WITHHELD;
     } else {

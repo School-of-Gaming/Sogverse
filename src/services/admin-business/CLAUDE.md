@@ -12,19 +12,34 @@ for a month.
 
 ## A seat is a span of time
 
-Each seat held now or once is a span from the later of its sign-up and its product's first
+Each seat held now or once is a span from the later of its start and its product's first
 day to whichever comes first: its end, or the end of its product's run, both days read in
 the product's zone. **A seat is not held before its product begins**: a camp booked months
 ahead is not held, taught or staffed until it runs, so no figure counts it before then, and
 a seat that ended before its product began was never held at all. **A seat on a product
-whose run is over is not held either**, though its status stays active: camps, events and
-municipality terms keep their seats active after the last day, and counting them would
-make every family that ever bought a camp a paying family. A seat promoted from the
-waitlist is dated from its sign-up, the only booking a seat records. The figures about
-when a family committed (engaged in first week, and first seats by month) take the
-booking, not the span's start. Every figure "now"
+whose run is over is not held either**, though nothing ends it: camps, events and
+municipality terms keep their seats open after the last day, and counting them would
+make every family that ever bought a camp a paying family. A club switch or a move ends
+one seat and starts another, so a family keeps holding a seat across it. The figures about
+when a family committed (engaged in first week, and first seats by month) take when the
+seat was booked, not the span's start: the earlier of when the seat was written and when
+it started, which differ for a trial, written at booking and starting with its session. A
+seat promoted from the waitlist is booked at its promotion, and the line it waited in is
+gone.
+
+**A trial is free, so it is in no money figure**: its seats never make a paying family, no
+payment names one, and its seat ending with its session is not a subscription ending, so
+it is never a stop. Its seat is held for its session, so its gamer is in a seat while the
+session runs and is in front of the gedus who ran it, exactly as a club's. Every figure "now"
 and "at the end of last month" asks which spans cover that instant, so the comparison costs
 nothing; what it cannot see is a change that leaves no timestamp (below).
+
+**A pause is a period on a seat the family still holds.** A seat is paused at an instant
+when one of its pauses started at or before it and had not ended by it; a pause still
+running has no end, and its planned resume decides nothing. A pause never shortens a
+seat's span or a subscription's, so nothing that asks whether a family holds a seat or
+subscribes moves when it pauses or resumes: a pause is never a stop, and a resume is never
+a first seat or a sign-up.
 
 ## The figures
 
@@ -33,7 +48,10 @@ nothing; what it cannot see is a change that leaves no timestamp (below).
   share. It leads the money because municipality invoices dwarf subscriptions, so recurring
   revenue alone reads as the business being a tenth of its size. A month before payments were
   recorded has no total rather than a municipality-only one.
-- **Paying families**: families holding a seat on a product whose billing mode is paid. It is
+- **Paying families**: families holding a seat on a product whose billing mode is paid and
+  not paused at the instant, so a family whose every such seat is paused is not paying then
+  and the count agrees with the money. The tile counts those paused families beside itself
+  ("+12 paused"). It is
   not the subscriber slice (below), and the two differ for real: a family subscribed to a club
   that has not begun holds no seat yet, so it subscribes without paying, and a family at a camp
   pays without subscribing. The tile counts the first kind beside itself ("+2 start a club
@@ -42,14 +60,16 @@ nothing; what it cannot see is a change that leaves no timestamp (below).
   each at the monthly price its seat's product carries today in EUR. Discounts and
   prorations are not in it, and there is no price history, so last month's figure is
   last month's subscriptions at today's prices. A subscription in another currency, or
-  whose product has no EUR price, is counted beside the figure rather than in it.
+  whose product has no EUR price, is counted beside the figure rather than in it. A
+  subscription whose seat is paused at the instant is in neither the figure nor the live
+  count; the paused ones now are counted beside the live count.
 - **Gamers in a seat**: distinct participants in a held seat, never a parent's own seat;
-  those in a municipality club counted apart.
+  those in a municipality club counted apart. A paused gamer still holds a seat and counts.
 - **Engaged in first week**: of the parent accounts created 37 to 7 days ago, so each has
   had its whole week, how many booked any seat (held now or ended, any product, any
   participant) or joined a waitlist within 7 days of creation. A seat counts from its
-  booking, a place from its row's `signed_up_at` (the line position, `waitlisted_at`,
-  moves); a place since left is deleted, so it is not seen. Last month's figure is the
+  start, a place from when it joined the line; a place since left is deleted, and one
+  whose date's session has ended waits for nothing, so neither is seen. Last month's figure is the
   same window measured at its end. Every parent account counts, one still owing its
   registration too.
 - **Families by engagement**: every parent account in exactly one slice, the first it
@@ -57,11 +77,12 @@ nothing; what it cannot see is a change that leaves no timestamp (below).
   club; any other seat (free products, and paid ones nobody was charged for); no seat ever
   but a waitlist place now; no seat ever but a gamer linked; no seat ever and no gamer. A
   gamer link and a waitlist place are read as they stand now, and a parent's own seat is a
-  seat. A waitlist place is not a seat.
+  seat. A waitlist place is not a seat. A paused family still subscribes, so it stays in
+  the first slice.
 - **Revenue by month**: payments by the product they paid for — consumer clubs are
   subscriptions, camps and events their own band, and a payment naming no product
   unattributed. A duplicate charge is left out: it is refunded by hand and bought nothing.
-  Only EUR is summed. Before the month of the first recorded payment the bands are absent,
+  Only EUR is summed. A paused month has no payment, so it shows as none. Before the month of the first recorded payment the bands are absent,
   not zero: nothing was recorded then, which is not the same as nothing being taken.
 - **Municipality revenue is the municipality invoicing page's month total**, read and
   built by that page's own code, never a second formula — clubs without a fee are outside
@@ -82,10 +103,11 @@ nothing; what it cannot see is a change that leaves no timestamp (below).
     counts only once something is recorded for it, never on a cancelled or holiday date, and
     a session no gedu is paid for (nobody was assigned to its group when it started) is left
     out rather than counted as gamers with nobody in front of them.
-  - *A gamer seated*: a gamer's seat (never a parent's own) in that group, held at any moment
-    of the session's product-local day. A seat is in its group from the moment it joined
-    it; a move between groups keeps only the latest, so a gamer who moved counts in their
-    present group from the day they moved, and in the earlier one not at all.
+  - *A gamer seated*: a gamer's seat (never a parent's own) placed in that group, while the
+    seat is held, at any moment of the session's product-local day, unless one pause of the
+    seat covers that whole day (started by its first instant and not ended before its
+    last). Placements are periods, so a gamer who moved counts in each group on the days
+    they were placed in it; a gamer paused for part of the day still counts.
   - Months before the first one with a session in the window are absent; a later month with
     none has no ratio.
   - The figure over the line is the last complete month's point, never a second "now" rule:

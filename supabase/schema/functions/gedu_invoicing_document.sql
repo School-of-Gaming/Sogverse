@@ -85,7 +85,8 @@ BEGIN
        AND r.session_date <= v_month_end
   ),
   seat_group AS (
-    SELECT DISTINCT g.id, g.product_id, g.name
+    SELECT DISTINCT g.id, g.product_id, g.name, g.created_at,
+                    public.fallback_ordinal(g) AS fallback_ordinal
       FROM seat s
       JOIN public.product_groups g ON g.id = s.group_id
   ),
@@ -187,6 +188,10 @@ BEGIN
                         'id',         sg.id,
                         'product_id', sg.product_id,
                         'name',       sg.name,
+                        'fallback_ordinal', sg.fallback_ordinal,
+                        -- When the group was made, which orders a date's
+                        -- groups as every other list of groups does.
+                        'created_at', sg.created_at,
                         -- Stored rows in the month with no cancellation in
                         -- effect: the evidence a session ran. A row kept
                         -- under a cancellation is not one, and is left out

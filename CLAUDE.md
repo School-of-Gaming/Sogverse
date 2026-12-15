@@ -138,7 +138,7 @@ System architecture lives in **colocated `CLAUDE.md` files** next to the code th
 | Admin analytics — the Web Analytics figures and their consent scope, the hourly cache, how a path is matched | `src/services/admin-analytics/` |
 | Admin business figures — paying families, revenue by Helsinki month, engagement, churn and gedu capacity, and what each counts | `src/services/admin-business/` |
 | WhatsApp | `src/services/whatsapp/` |
-| Klaviyo parent sync — the outboxes' drain, the public property, metric and list contract, the one consent send, deletion and the operator setup | `src/lib/klaviyo-sync/` |
+| Klaviyo parent sync — the outboxes' drain, the public property, metric and list contract, the SV Seat custom object, the one consent send, deletion and the operator setup | `src/lib/klaviyo-sync/` |
 | Session feeds — shared gedu/family machinery | `src/components/session-feed/` |
 | Group workspace — shared gedu/admin group page body | `src/components/group-workspace/` |
 | Municipality invoicing — the CFO's monthly invoice page and its Finvoice export | `src/components/admin/municipality-invoicing/` |
@@ -173,6 +173,8 @@ System architecture lives in **colocated `CLAUDE.md` files** next to the code th
 
 All env vars are in `.env.local`. Keys for Supabase, Stripe, and Daily.co — including `SUPABASE_DB_PASSWORD` and `SUPABASE_PROJECT_REF`, which the Supabase CLI commands in `supabase/CLAUDE.md` read from there.
 
+**Rule: whenever a variable or key comes up — added, changed, checked or only discussed — say where `.env.local.example` stands for it** (already listed, added on this branch, or not needed and why). That file is the repo's one tracked list of every variable it needs, so the owner reads its silence as a forgotten update.
+
 ## Database
 
 Migrations in `supabase/migrations/`. The migration workflow, the same in a worktree as
@@ -183,9 +185,10 @@ changed it, never hand-edited), the "read current state from
 patterns, and the access-control rules; that file auto-loads when you work under
 `supabase/`. The always-on tripwires:
 
-- **Agents never write to staging or prod on their own initiative** — a write a piece of
-  work needs goes to a seed file or to a local database. The rule and what authorizes a
-  write are in `supabase/CLAUDE.md`.
+- **Agents never write to prod on their own initiative, and never change staging's schema
+  by hand** — a migration reaches staging only through CI. Staging's data, within the
+  existing schema, is the agent's to change: it is the place to test and break things. The
+  rule and what authorizes a production write are in `supabase/CLAUDE.md`.
 - **`database.types.ts` is purely auto-generated — never hand-edit it.** Convenience
   aliases (`Profile`, `UserRole`, …) live in `src/types/index.ts`; after regenerating, add
   aliases for any new tables/enums.
@@ -275,7 +278,7 @@ is changing, and changing one half never obliges the other.
 3. **Build the CI completeness check**: every element carries exactly one classification, and every classification names its verifier. This is the load-bearing step — allowlist growth is the failure mode of every allowlist design, and the completeness check is what polices it.
 4. **Ship the primitive that makes conforming the cheapest path** — a guard function, a wrapper, a canonical template, giving step 3 a single greppable call site to require.
 
-The first two without the last two is an audit, not a fix: prose decays, a failing test doesn't, and fixing instances leaves the class alive. Keep the scope to one surface and one bug class per pass. Four standing instances show the shape: DB grants + RLS presence (the access-control DB test), DB function bodies (the authorization spine — `docs/architecture/db-authorization.md`), the HTTP route layer (the posture registry — `docs/architecture/route-boundary.md`), and the readers of seats, each classified as meaning the seats held now or the history (the seat reader registry — `supabase/CLAUDE.md`).
+The first two without the last two is an audit, not a fix: prose decays, a failing test doesn't, and fixing instances leaves the class alive. Keep the scope to one surface and one bug class per pass. Four standing instances show the shape: DB grants + RLS presence (the access-control DB test), DB function bodies (the authorization spine — `docs/architecture/db-authorization.md`), the HTTP route layer (the posture registry — `docs/architecture/route-boundary.md`), and the readers of seats and of their group placements, each classified as meaning now, a session or the history (the seat and placement reader registries — `supabase/CLAUDE.md`).
 
 ### A flaw in the model is fixed in the model, not worked around
 

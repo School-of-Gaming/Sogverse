@@ -21,7 +21,7 @@ $$;
 -- Name: FUNCTION klaviyo_family_subscription_changed(); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.klaviyo_family_subscription_changed() IS 'Trigger on family_subscriptions, after an insert, a delete, or an update of status or current_period_end that changes it: files the parent in the Klaviyo profile outbox. It files no event: the seat ending is the event, filed by klaviyo_participation_changed. Granted to nobody.';
+COMMENT ON FUNCTION public.klaviyo_family_subscription_changed() IS 'Trigger on family_subscriptions, after an insert, a delete, or an update of status or current_period_end that changes it: files the parent in the Klaviyo profile outbox. It files no event: the seat ending is the event, filed by klaviyo_seat_changed. Granted to nobody.';
 
 
 --

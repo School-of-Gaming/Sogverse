@@ -1,4 +1,7 @@
 import { describe, it, expect } from "vitest";
+import { createTranslator } from "use-intl/core";
+import enAdmin from "../../../messages/en/admin.json";
+import fiAdmin from "../../../messages/fi/admin.json";
 import {
   mapScheduleSlots,
   type ScheduleSlots,
@@ -88,6 +91,7 @@ function openRequest(args: {
     approved_by_last_name: null,
     group_id: `group-${args.id}`,
     group_name: `Group ${args.id}`,
+    group_fallback_ordinal: null,
     session_date: args.sessionDate,
     ...wireSessionWindow(args.product, args.sessionDate),
     role: "primary",
@@ -344,4 +348,56 @@ describe("the admin Substitutions mapping", () => {
     expect(session.requesterName).toBe("Milo Korhonen");
   });
 
+  it("carries the group's name and place as a pair, for the card to label", () => {
+    const data = build([
+      {
+        ...openRequest({
+          id: "unnamed",
+          sessionDate: "2026-08-17",
+          product: HELSINKI_EVENING,
+        }),
+        group_name: null,
+        group_fallback_ordinal: 2,
+      },
+    ]);
+
+    expect(data.open[0].group).toEqual({ name: null, fallbackOrdinal: 2 });
+  });
+});
+
+/**
+ * The approve and seat confirms name the session as the card does: the
+ * product and its group, or the product alone where the group shows no label.
+ */
+describe("the confirms' sentence about the session", () => {
+  const values = {
+    name: "Saana",
+    absent: "Milo",
+    product: "Minecraft Club",
+    when: "Mon 17 Aug, 17:00–18:00",
+  };
+
+  for (const [locale, admin] of [
+    ["en", enAdmin],
+    ["fi", fiAdmin],
+  ] as const) {
+    const t = createTranslator({
+      locale,
+      messages: { admin },
+      namespace: "admin.substitutions",
+    });
+
+    for (const key of ["approveConfirmBody", "seatConfirmBody"] as const) {
+      it(`${locale} ${key} names the group beside the product where there is one`, () => {
+        const body = t(key, { ...values, grouped: "yes", group: "Group B" });
+        expect(body).toContain("Minecraft Club — Group B");
+      });
+
+      it(`${locale} ${key} names the product alone where the group shows no label`, () => {
+        const body = t(key, { ...values, grouped: "no", group: "" });
+        expect(body).toContain("Minecraft Club");
+        expect(body).not.toContain("—");
+      });
+    }
+  }
 });

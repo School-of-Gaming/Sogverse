@@ -208,6 +208,31 @@ describe("reportAdConversion", () => {
     expect(metadata).not.toHaveProperty("currency");
   });
 
+  // A trial booked is never the enrolment: StartTrial to Meta, Reddit's custom
+  // StartTrial, the product priced as the seat it is.
+  it("tells each platform about a trial booked under its trial name, never the enrolment's", async () => {
+    await reportAdConversion(
+      request(),
+      { event: "start_trial", product: PRODUCT, sourcePath: "/shop/abc-123" },
+      PARENT,
+    );
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const meta = eventSentTo(META_URL);
+    expect(meta.event_name).toBe("StartTrial");
+    expect(meta.custom_data).toEqual(PRODUCT.meta);
+    const reddit = eventSentTo(REDDIT_URL);
+    expect(reddit.type).toEqual({
+      tracking_type: "CUSTOM",
+      custom_event_name: "StartTrial",
+    });
+    expect(asObject(reddit.metadata)).toMatchObject({
+      products: PRODUCT.reddit.products,
+      value: 49,
+      currency: "EUR",
+    });
+  });
+
   // The id is each platform's dedup key against the browser's event for the
   // same moment, so both platforms must carry the one the browser pushed.
   it("hands every platform the event id the browser sent", async () => {

@@ -9,8 +9,10 @@ import {
   emptyTables,
   inList,
   partnerRequest,
+  placeTables,
   postgrestTables,
   readsOf,
+  type PlaceFixture,
 } from "../../mocks/partner-api";
 
 // --- Mocks ---
@@ -48,7 +50,7 @@ interface Seat {
   product_id: string;
   participant_id: string;
   customer_id: string;
-  status: string;
+  status: PlaceFixture["status"];
 }
 
 interface Link {
@@ -72,7 +74,12 @@ interface World {
   roblox: { user_id: string; roblox_username: string | null; roblox_user_id: number | null }[];
 }
 
-function seat(n: number, participant_id: string, customer_id: string, status = "active"): Seat {
+function seat(
+  n: number,
+  participant_id: string,
+  customer_id: string,
+  status: Seat["status"] = "active",
+): Seat {
   return {
     id: `40000000-0000-4000-8000-00000000000${n}`,
     product_id: n % 2 === 0 ? PRODUCT_2 : PRODUCT,
@@ -189,6 +196,16 @@ const chainNode = (id: string, type: string, name: string, parent: unknown = nul
   parent,
 });
 
+/** The world's seats as Programme places, scoped and unplaced. */
+function places(state: World): PlaceFixture[] {
+  return state.seats.map((row) => ({
+    ...row,
+    group_id: null,
+    signed_up_at: "2026-09-01T10:00:00+00:00",
+    programme: { programme_terms: [{ document_slug: "roblox-programme-terms" }] },
+  }));
+}
+
 /**
  * The fixture database, answering each read as PostgREST would for the filters
  * the read sends: scoped seats as they are, keyed reads by their `in` list, and
@@ -196,13 +213,10 @@ const chainNode = (id: string, type: string, name: string, parent: unknown = nul
  */
 function tables(state: World, { locations = true } = {}) {
   return postgrestTables({
-    participations: () =>
-      state.seats.map((row) => ({
-        ...row,
-        group_id: null,
-        signed_up_at: "2026-09-01T10:00:00+00:00",
-        programme: { programme_terms: [{ document_slug: "roblox-programme-terms" }] },
-      })),
+    // The scoped places as they are, whichever table each lives in; read per
+    // request, so a test that changes the world is answered from the new one.
+    seats: (url) => placeTables(places(state)).seats(url),
+    waitlist_entries: (url) => placeTables(places(state)).waitlist_entries(url),
     parent_gamer: (url) => {
       const gamers = inList(url, "gamer_id");
       return state.links.filter((link) => gamers.includes(link.gamer_id));

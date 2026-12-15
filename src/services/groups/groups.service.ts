@@ -8,12 +8,25 @@ import {
   readErrorMessage,
 } from "@/lib/api/json-response";
 import {
-  addParticipationResponse,
+  addSeatResponse,
   applyGroupChangesResult,
   productGroupsSnapshot,
+  productSessionsBoard,
+  sessionSeatCounts,
   type ApplyGroupChangesResult,
   type GroupChangeSet,
+  type MoveDatedSeatBody,
+  type ProductSessionsBoard,
+  type SessionSeatCount,
 } from "./groups.contracts";
+import {
+  adminAddToWaitlistResponse,
+  type AdminAddToWaitlistBody,
+  type AdminAddToWaitlistResponse,
+  type AdminEnrollParticipantBody,
+  type SeatActionBody,
+  type WaitlistEntryActionBody,
+} from "@/services/enrollments/enrollments.contracts";
 
 /**
  * `GroupChangeSet` — a set of group-structure changes applied atomically by
@@ -25,7 +38,7 @@ import {
  *
  * tempIds in addedGroups serve two purposes:
  *  - the RPC returns a tempId → realUuid map so the client can resolve them
- *  - geduAssignmentsAdded.groupId and participationMoves.toGroupId can reference
+ *  - geduAssignmentsAdded.groupId and seatMoves.toGroupId can reference
  *    a tempId from the same set (the RPC resolves them server-side)
  *
  * Prefer the intent-named methods below (createGroup, renameGroup, …) over
@@ -44,7 +57,7 @@ function emptyChangeSet(): GroupChangeSet {
     deletedGroupIds: [],
     geduAssignmentsAdded: [],
     geduAssignmentsRemoved: [],
-    participationMoves: [],
+    seatMoves: [],
     traineesAdded: [],
     traineesRemoved: [],
   };
@@ -62,6 +75,46 @@ export class GroupsService {
     if (error) throw error;
     // The RPC returns `Json`; the contract schema is the structure.
     return productGroupsSnapshot.parse(data);
+  }
+
+  /**
+   * The dates a product selling seats by session can be booked for, soonest
+   * first — its sessions not yet ended, a running one included, to the booking
+   * horizon — each with the seats held on that date: what the admin enrols a
+   * gamer onto and what the product page counts bookings by. `weeksPastHorizon`
+   * runs the list that many weeks further, for the admin, who has no horizon.
+   * Empty for a product that sells open-ended seats.
+   */
+  async getSessionSeatCounts(
+    productId: string,
+    weeksPastHorizon = 0,
+  ): Promise<SessionSeatCount[]> {
+    const { data, error } = await this.supabase.rpc(
+      "get_session_seat_counts",
+      { p_product_id: productId, p_weeks_past_horizon: weeksPastHorizon },
+    );
+    if (error) throw error;
+    return sessionSeatCounts.parse(data);
+  }
+
+  /**
+   * The admin's sessions board of a product selling seats by session: each
+   * date an admin can book, soonest first, with who is booked on it and its
+   * open waitlist in line order. `weeksPastHorizon` runs it past the booking
+   * horizon, as for `getSessionSeatCounts`. Empty for a product that sells
+   * open-ended seats.
+   */
+  async getProductSessionsBoard(
+    productId: string,
+    weeksPastHorizon = 0,
+  ): Promise<ProductSessionsBoard> {
+    const { data, error } = await this.supabase.rpc(
+      "get_product_sessions_board",
+      { p_product_id: productId, p_weeks_past_horizon: weeksPastHorizon },
+    );
+    if (error) throw error;
+    // The RPC returns `Json`; the contract schema is the structure.
+    return productSessionsBoard.parse(data);
   }
 
   /**
@@ -98,29 +151,29 @@ export class GroupsService {
   }
 
   /**
-   * Creates a group (optionally pre-assigning Gedus) and returns its real id.
-   * The RPC resolves the throwaway tempId to a real UUID and hands it back in
+   * Creates an unnamed group (optionally pre-assigning Gedus) and returns its
+   * real id. A group starts unnamed and is named by a rename, if ever. The RPC
+   * resolves the throwaway tempId to a real UUID and hands it back in
    * `tempMap`; we surface just that id so the caller can swap its optimistic
    * placeholder for the persisted row.
    */
   async createGroup(
     productId: string,
-    name: string,
     gedus: GroupChangeSet["addedGroups"][number]["gedus"] = [],
   ): Promise<string> {
     const tempId = `temp-${crypto.randomUUID()}`;
     const { tempMap } = await this.applyChanges(productId, {
       ...emptyChangeSet(),
-      addedGroups: [{ tempId, name, gedus }],
+      addedGroups: [{ tempId, name: null, gedus }],
     });
     return tempMap[tempId];
   }
 
-  /** Renames an existing group. */
+  /** Renames an existing group; a null name clears it. */
   async renameGroup(
     productId: string,
     groupId: string,
-    name: string,
+    name: string | null,
   ): Promise<void> {
     await this.applyChanges(productId, {
       ...emptyChangeSet(),
@@ -129,10 +182,9 @@ export class GroupsService {
   }
 
   /**
-   * Deletes a group. The RPC's transaction cascades gamers in the group back to
-   * unassigned (participations.group_id → NULL) and drops the group's Gedu
-   * assignments — which is why this goes through the atomic change set rather
-   * than a bare DELETE.
+   * Deletes a group. Its seat placements go with it, which leaves its members
+   * in the unassigned inbox, and its Gedu assignments go too — which is why
+   * this goes through the atomic change set rather than a bare DELETE.
    */
   async deleteGroup(productId: string, groupId: string): Promise<void> {
     await this.applyChanges(productId, {
@@ -142,17 +194,17 @@ export class GroupsService {
   }
 
   /**
-   * Moves a participation into a group, or to the unassigned inbox when
-   * `toGroupId` is null.
+   * Moves a seat into a group, or to the unassigned inbox when `toGroupId` is
+   * null: its live placement ends and the next starts at one instant.
    */
-  async moveParticipation(
+  async moveSeat(
     productId: string,
-    participationId: string,
+    seatId: string,
     toGroupId: string | null,
   ): Promise<void> {
     await this.applyChanges(productId, {
       ...emptyChangeSet(),
-      participationMoves: [{ participationId, toGroupId }],
+      seatMoves: [{ seatId, toGroupId }],
     });
   }
 
@@ -220,36 +272,33 @@ export class GroupsService {
   }
 
   /**
-   * Admin comp-enrollment: drops a participant directly into the product as an
-   * active participation, bypassing payment, seat caps, registration windows,
-   * and the effective-status gate. The participant is a child or, on a
-   * for-parents product, an adult taking a seat on their own account; the RPC
-   * decides which by their role and refuses a wrong-audience pick. Blocked
-   * server-side on subscription-billed clubs — recurring billing makes a
-   * no-payment comp awkward and we don't model it.
+   * Admin comp-enrollment: starts a seat for a participant directly on the
+   * product, in their enrollment there, bypassing payment, seat caps,
+   * registration windows, and the effective-status gate. The participant is a
+   * child or, on a for-parents product, an adult taking a seat on their own
+   * account; the RPC decides which by their role and refuses a wrong-audience
+   * pick. On a trial the body also names the session they are booked onto.
+   * Blocked server-side on subscription-billed clubs — recurring billing
+   * makes a no-payment comp awkward and we don't model it.
    *
-   * This deliberately does NOT go through `apply_group_changes`: creating a
-   * participation is an enrollment-lifecycle action (its domain siblings are
-   * create_booking / end_participation), distinct from mutating group
-   * structure. On success the caller should invalidate
-   * `groupsKeys.byProduct(productId)` so the new chip appears — in the product's
-   * only group when the product charges nothing and has exactly one, and in
-   * Unassigned in every other case. Which of the two is the database's decision,
-   * taken inside the enrollment RPC under the product lock; nothing here picks a
-   * group or can predict one.
+   * This deliberately does NOT go through `apply_group_changes`: starting a
+   * seat is an enrollment-lifecycle action (its domain siblings are
+   * create_booking / end_seat), distinct from mutating group structure. On
+   * success the caller should invalidate `groupsKeys.byProduct(productId)` so
+   * the new chip appears — in the product's only group when the product
+   * charges nothing and has exactly one, and in Unassigned in every other case.
+   * Which of the two is the database's decision, taken inside the enrollment
+   * RPC under the product lock; nothing here picks a group or can predict one.
    */
   async addParticipantToProduct(
     productId: string,
-    participantId: string,
-  ): Promise<{ participation_id: string }> {
-    const response = await fetch(
-      `/api/admin/products/${productId}/participations`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ participantId }),
-      },
-    );
+    body: AdminEnrollParticipantBody,
+  ): Promise<{ seat_id: string; enrollment_id: string }> {
+    const response = await fetch(`/api/admin/products/${productId}/seats`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
     if (!response.ok) {
       throw new Error(
         await readErrorMessage(
@@ -258,16 +307,15 @@ export class GroupsService {
         ),
       );
     }
-    return parseJsonResponse(response, addParticipationResponse);
+    return parseJsonResponse(response, addSeatResponse);
   }
 
   /**
    * Offers a waitlisted family the seat that opened — the panel's Invite
-   * control. Calls the same PATCH waitlist-transition route as promote and
-   * demote, with the third action, which runs `send_seat_offer` and mails the
-   * family.
+   * control. Calls the waitlist entry's PATCH route with `invite`, which runs
+   * `send_seat_offer` and mails the family.
    *
-   * **It grants nothing.** The row stays waitlisted and only the offer stamp
+   * **It grants nothing.** The entry stays in line and only the offer stamp
    * changes, so there is no optimistic placement to make and nothing moves on
    * the board; what the settle refetch brings back is the stamp, and the
    * waitlist row redraws with the offer's standing on it.
@@ -279,10 +327,10 @@ export class GroupsService {
    */
   async sendSeatOffer(
     productId: string,
-    participationId: string,
+    waitlistEntryId: string,
   ): Promise<void> {
     const response = await fetch(
-      `/api/admin/products/${productId}/participations/${participationId}`,
+      `/api/admin/products/${productId}/waitlist/${waitlistEntryId}`,
       {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -300,24 +348,58 @@ export class GroupsService {
   }
 
   /**
-   * Promotes a waitlisted gamer to an active seat, placing them in `toGroupId`
-   * (null = unassigned inbox). Calls the PATCH waitlist-transition route, which
-   * runs promote_from_waitlist — no seat-count gate, a deliberate admin override
-   * (see the route). On success the caller should invalidate
-   * groupsKeys.byProduct(productId) so the chip moves from the waitlist into its
-   * new home and the seat-count bar updates.
+   * Puts a gamer in one date's line on a product that sells seats by session,
+   * as an admin: the sessions board's Add to waitlist. Calls the product's
+   * waitlist POST route, which runs admin_add_to_waitlist. On success the
+   * caller should invalidate groupsKeys.byProduct(productId).
+   */
+  async addToWaitlist(
+    productId: string,
+    body: AdminAddToWaitlistBody,
+  ): Promise<AdminAddToWaitlistResponse> {
+    const response = await fetch(`/api/admin/products/${productId}/waitlist`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (!response.ok) {
+      throw new Error(
+        await readErrorMessage(
+          response,
+          `Failed to add to the waitlist (${response.status})`,
+        ),
+      );
+    }
+    return parseJsonResponse(response, adminAddToWaitlistResponse);
+  }
+
+  /**
+   * Promotes a waitlist entry to a seat, placing it in `toGroupId` (null = the
+   * unassigned inbox). On a product that sells seats by session `sessionDate`
+   * names the date the seat is booked onto — the entry's own or another — and
+   * the seat goes in the product's one group. Calls the waitlist entry's PATCH
+   * route with `promote`, which runs promote_from_waitlist — no seat-count
+   * gate, a deliberate admin override (see the route). On success the caller
+   * should invalidate groupsKeys.byProduct(productId) so the chip moves from
+   * the waitlist into its new home and the seat-count bar updates.
    */
   async promoteFromWaitlist(
     productId: string,
-    participationId: string,
+    waitlistEntryId: string,
     toGroupId: string | null,
+    sessionDate?: string,
   ): Promise<void> {
+    const body: WaitlistEntryActionBody = {
+      action: "promote",
+      groupId: toGroupId,
+      sessionDate,
+    };
     const response = await fetch(
-      `/api/admin/products/${productId}/participations/${participationId}`,
+      `/api/admin/products/${productId}/waitlist/${waitlistEntryId}`,
       {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "promote", groupId: toGroupId }),
+        body: JSON.stringify(body),
       },
     );
     if (!response.ok) {
@@ -331,21 +413,54 @@ export class GroupsService {
   }
 
   /**
-   * Demotes an active gamer to the BACK of the waitlist (status→waitlisted,
-   * group cleared). Calls the PATCH waitlist-transition route, which runs
-   * demote_to_waitlist. On success the caller should invalidate
-   * groupsKeys.byProduct(productId).
+   * Moves a place in one date's line to the back of another date's, on a
+   * product that sells seats by session. Calls the waitlist entry's PATCH route
+   * with `move`, which runs admin_move_waitlist_entry. On success the caller
+   * should invalidate groupsKeys.byProduct(productId).
    */
-  async demoteToWaitlist(
+  async moveWaitlistEntry(
     productId: string,
-    participationId: string,
+    waitlistEntryId: string,
+    sessionDate: string,
   ): Promise<void> {
+    const body: WaitlistEntryActionBody = { action: "move", sessionDate };
     const response = await fetch(
-      `/api/admin/products/${productId}/participations/${participationId}`,
+      `/api/admin/products/${productId}/waitlist/${waitlistEntryId}`,
       {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "demote" }),
+        body: JSON.stringify(body),
+      },
+    );
+    if (!response.ok) {
+      throw new Error(
+        await readErrorMessage(
+          response,
+          `Failed to move the place in line (${response.status})`,
+        ),
+      );
+    }
+  }
+
+  /**
+   * Demotes a seat to the BACK of the waitlist: the seat and its placement end,
+   * and a waitlist entry is filed. On a product that sells seats by session
+   * `sessionDate` names the date whose line the gamer joins; elsewhere it is
+   * omitted. Calls the seat's PATCH route, which runs demote_to_waitlist. On
+   * success the caller should invalidate groupsKeys.byProduct(productId).
+   */
+  async demoteToWaitlist(
+    productId: string,
+    seatId: string,
+    sessionDate?: string,
+  ): Promise<void> {
+    const body: SeatActionBody = { action: "demote", sessionDate };
+    const response = await fetch(
+      `/api/admin/products/${productId}/seats/${seatId}`,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
       },
     );
     if (!response.ok) {
@@ -359,20 +474,70 @@ export class GroupsService {
   }
 
   /**
-   * Admin un-enrollment: ends a participation (a waitlisted one is deleted) —
-   * the inverse of addParticipantToProduct. Hits the DELETE participations
-   * route, which calls admin_remove_participation, ending the seat through
-   * end_participation with reason 'admin_removed'. No refund is issued (see
-   * the route). Blocked server-side on consumer_club, same as the add path. On
+   * Admin un-enrollment: ends a seat — the inverse of addParticipantToProduct.
+   * Hits the seat's DELETE route, which calls admin_remove_seat, ending the
+   * seat with cause 'admin_removed'. No refund is issued (see the route). On
    * success the caller should invalidate groupsKeys.byProduct(productId) so the
    * chip leaves the panel.
    */
-  async removeGamerFromProduct(
+  async removeSeat(productId: string, seatId: string): Promise<void> {
+    const response = await fetch(
+      `/api/admin/products/${productId}/seats/${seatId}`,
+      { method: "DELETE" },
+    );
+    if (!response.ok) {
+      throw new Error(
+        await readErrorMessage(
+          response,
+          `Failed to remove gamer (${response.status})`,
+        ),
+      );
+    }
+  }
+
+  /**
+   * Moves a booking on a product selling seats by session to another of its
+   * dates: the seat's date route calls admin_move_dated_seat, which ends the
+   * old date's seat and starts one on the new date in the same enrollment,
+   * placed in the product's one group, as every dated seat is. No seat cap and no booking horizon: an admin
+   * overrides both. On success the caller should invalidate
+   * groupsKeys.byProduct(productId), under which the sessions board sits.
+   */
+  async moveDatedSeat(
     productId: string,
-    participationId: string,
+    seatId: string,
+    sessionDate: string,
+  ): Promise<void> {
+    const body: MoveDatedSeatBody = { sessionDate };
+    const response = await fetch(
+      `/api/admin/products/${productId}/seats/${seatId}/date`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      },
+    );
+    if (!response.ok) {
+      throw new Error(
+        await readErrorMessage(
+          response,
+          `Failed to move the booking (${response.status})`,
+        ),
+      );
+    }
+  }
+
+  /**
+   * Takes a waitlist entry out of the line: the entry's DELETE route calls
+   * admin_remove_waitlist_entry, which deletes it. On success the caller should
+   * invalidate groupsKeys.byProduct(productId) so the chip leaves the panel.
+   */
+  async removeWaitlistEntry(
+    productId: string,
+    waitlistEntryId: string,
   ): Promise<void> {
     const response = await fetch(
-      `/api/admin/products/${productId}/participations/${participationId}`,
+      `/api/admin/products/${productId}/waitlist/${waitlistEntryId}`,
       { method: "DELETE" },
     );
     if (!response.ok) {

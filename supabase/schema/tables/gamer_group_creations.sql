@@ -31,7 +31,7 @@ COMMENT ON COLUMN public.gamer_group_creations.group_id IS 'The group the list i
 -- Name: COLUMN gamer_group_creations.participant_id; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.gamer_group_creations.participant_id IS 'The person the creations belong to — whoever holds the seat, adult or child, the same subject participations.participant_id names. References profiles rather than participations so a seat rewritten in place does not take the list with it; membership is asserted by the write RPC''s target check instead.';
+COMMENT ON COLUMN public.gamer_group_creations.participant_id IS 'The person the creations belong to — whoever holds the seat, adult or child, the same subject seats.participant_id names. References profiles rather than seats so the list outlives the seat and its placement; that the person is in the group now is asserted by the write RPC''s target check.';
 
 
 --

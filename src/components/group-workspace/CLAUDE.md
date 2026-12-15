@@ -226,10 +226,14 @@ ban, and the ESLint config says so.
   three things — the session feed's completeness, the block on the final session's own
   card, and the roster's per-row marker — so a row can never be marked while the card
   beside it reads finished, and whenever the card's block is warning-toned the rail
-  marks the same people. Only that direction holds: before the run's final session
-  ends nothing is owed yet, so the block states the obligation informationally — every
-  member chipped, nobody marked on the rail — and a card naming somebody the rail
-  leaves unmarked is that state rather than a disagreement.
+  marks the same people. A creation is owed only from a member on the final session's
+  register **whom it marks present** (owner ruling, 2026-12-08) and who is still in the
+  group: one marked absent, or not yet marked, owes nothing and is not in the block,
+  though their dialog still takes a creation from the roster. Only that direction holds: while
+  the final session is still running nothing is owed yet, so the block lists the
+  members marked present so far in its neutral tone and the rail marks nobody — a
+  card naming somebody the rail leaves unmarked is that state rather than a
+  disagreement.
 - **`types.ts` / `roster-helpers.tsx`** — the roster row alias and the two questions every
   roster consumer has to answer identically (which address, which game account).
 - **`BackLink.tsx`** — the workspace's default back link, which is the gedu shell's.

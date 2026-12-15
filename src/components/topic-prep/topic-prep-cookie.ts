@@ -66,13 +66,14 @@ const ENTRY_SEPARATOR = ",";
 const ANONYMOUS_VIEWER = "anonymous";
 
 /**
- * One viewer's answer about one enrolment.
+ * One viewer's answer about one seat.
  *
  * **The viewer half is not decoration.** A parent and a child routinely share
  * one computer and one browser profile, so a parent clicking "I'm ready" on the
  * family PC must not take the guide away from the child who has not read it.
- * The enrolment half is per participation rather than per product, because a
- * second child in the same club is a second setup on a second machine.
+ * The seat half is per seat rather than per product, because a second child in
+ * the same club is a second setup on a second machine, and a child rejoining a
+ * club starts a new seat whose first sessions the guide is for again.
  *
  * Exported because both ends spell it — the server filtering the cookie down to
  * the reader, and the browser appending to it — and a key spelled twice is a
@@ -80,9 +81,9 @@ const ANONYMOUS_VIEWER = "anonymous";
  */
 export function topicPrepReadyKey(
   viewerId: string | null,
-  participationId: string,
+  seatId: string,
 ): string {
-  return `${viewerId ?? ANONYMOUS_VIEWER}:${participationId}`;
+  return `${viewerId ?? ANONYMOUS_VIEWER}:${seatId}`;
 }
 
 /**
@@ -169,12 +170,12 @@ export function serialiseTopicPrepReady(keys: readonly string[]): string {
 }
 
 /**
- * The **enrolments this viewer has finished with**, out of an already-decoded
+ * The **seats this viewer has finished with**, out of an already-decoded
  * cookie value.
  *
  * The viewer half is resolved here rather than carried onward, so what travels
- * to a card is a plain set of participation ids that is already about the
- * person reading the page. A card asking `has(participationId)` cannot then
+ * to a card is a plain set of seat ids that is already about the
+ * person reading the page. A card asking `has(seatId)` cannot then
  * accidentally answer for the other person sharing the browser.
  */
 export function topicPrepReadyFor(

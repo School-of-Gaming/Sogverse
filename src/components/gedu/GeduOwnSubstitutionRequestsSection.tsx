@@ -5,6 +5,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { OwnSubstitutionRequestPanel } from "@/components/session-substitution/OwnSubstitutionRequestPanel";
 import { SubstitutionSessionFacts } from "@/components/session-substitution/SubstitutionSessionFacts";
 import type { OwnSubstitutionRequestRow } from "@/lib/gedu-own-substitution-requests";
+import { useGroupLabel } from "@/hooks/use-group-label";
 import { useNow } from "@/providers";
 
 /**
@@ -41,41 +42,47 @@ export function GeduOwnSubstitutionRequestsSection({
   onWithdraw: (requestId: string) => Promise<void>;
 }) {
   const p = useTranslations("productType");
+  const labelGroup = useGroupLabel();
   const now = useNow();
 
   return (
     <div className="grid items-stretch gap-4 sm:grid-cols-2 xl:grid-cols-3">
-      {rows.map((row) => (
-        <Card key={row.requestId} className="h-full">
-          <CardContent className="flex h-full flex-col gap-3 p-5">
-            <div className="min-w-0 space-y-1">
-              <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                {p(row.session.productType)}
-              </p>
-              <p className="text-base font-semibold leading-tight">
-                {row.session.productName}
-              </p>
-              <p className="text-sm text-muted-foreground">{row.groupName}</p>
-            </div>
+      {rows.map((row) => {
+        const group = labelGroup(row.group);
+        return (
+          <Card key={row.requestId} className="h-full">
+            <CardContent className="flex h-full flex-col gap-3 p-5">
+              <div className="min-w-0 space-y-1">
+                <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                  {p(row.session.productType)}
+                </p>
+                <p className="text-base font-semibold leading-tight">
+                  {row.session.productName}
+                </p>
+                {group !== null && (
+                  <p className="text-sm text-muted-foreground">{group}</p>
+                )}
+              </div>
 
-            <SubstitutionSessionFacts
-              facts={row.session}
-              variant="card"
-              howSoon={{ now, urgent: false }}
-              tags={false}
-            />
-
-            {/* At the foot, where the pool's cards carry their answer, so the
-                two grids line their actions up. */}
-            <div className="mt-auto pt-1">
-              <OwnSubstitutionRequestPanel
-                request={row.request}
-                onWithdraw={onWithdraw}
+              <SubstitutionSessionFacts
+                facts={row.session}
+                variant="card"
+                howSoon={{ now, urgent: false }}
+                tags={false}
               />
-            </div>
-          </CardContent>
-        </Card>
-      ))}
+
+              {/* At the foot, where the pool's cards carry their answer, so the
+                  two grids line their actions up. */}
+              <div className="mt-auto pt-1">
+                <OwnSubstitutionRequestPanel
+                  request={row.request}
+                  onWithdraw={onWithdraw}
+                />
+              </div>
+            </CardContent>
+          </Card>
+        );
+      })}
     </div>
   );
 }

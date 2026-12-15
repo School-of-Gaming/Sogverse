@@ -27,6 +27,7 @@ vi.mock("stripe", async () =>
 const mockConstructEvent = stripeMock.webhooks.constructEvent;
 const mockSubscriptionsRetrieve = stripeMock.subscriptions.retrieve;
 const mockSubscriptionsCancel = stripeMock.subscriptions.cancel;
+const mockInvoicesRetrieve = stripeMock.invoices.retrieve;
 
 const mockAdminFrom = vi.fn();
 const mockAdminRpc = vi.fn();
@@ -45,7 +46,8 @@ vi.mock("@/lib/supabase/admin", () => ({
 
 // --- Fixtures ---
 
-const PARTICIPATION_ID = "11111111-1111-1111-1111-111111111111";
+const ENROLLMENT_ID = "abababab-abab-4bab-8bab-abababababab";
+const SEAT_ID = "11111111-1111-1111-1111-111111111111";
 const SESSION_ID = "cs_test_session_1";
 const PRODUCT_ID = "22222222-2222-2222-2222-222222222222";
 const GAMER_ID = "33333333-3333-3333-3333-333333333333";
@@ -118,16 +120,15 @@ function bookingFacts(purchaseShape: string) {
 /** `confirm_booking`'s answer for a seat this Session bought. */
 function settled(
   purchaseShape = "single_payment",
-  overrides: { idempotent?: boolean; participationId?: string | null } = {},
+  overrides: { idempotent?: boolean; seatId?: string | null } = {},
 ) {
+  const seatId = overrides.seatId === undefined ? SEAT_ID : overrides.seatId;
   return {
     data: {
       kind: "settled",
       ...bookingFacts(purchaseShape),
-      participation_id:
-        overrides.participationId === undefined
-          ? PARTICIPATION_ID
-          : overrides.participationId,
+      seat_id: seatId,
+      enrollment_id: seatId === null ? null : ENROLLMENT_ID,
       idempotent: overrides.idempotent ?? false,
     },
     error: null,
@@ -137,38 +138,47 @@ function settled(
 /** `confirm_booking`'s answer for a payment refused because the seat was already held. */
 function duplicate(
   purchaseShape = "single_payment",
-  existingParticipationId: string | null = PARTICIPATION_ID,
+  existingSeatId: string | null = SEAT_ID,
 ) {
   return {
     data: {
       kind: "duplicate_payment",
       ...bookingFacts(purchaseShape),
-      existing_participation_id: existingParticipationId,
-      existing_status: existingParticipationId === null ? null : "active",
+      existing_seat_id: existingSeatId,
+      existing_waitlist_entry_id: null,
     },
     error: null,
   };
 }
 
 // Which payload shape a delivery arrives in is decided by the API version pinned
-// on the webhook *endpoint*, not by the version our own client sends outbound. The
-// placement below is named for **where the field sits** rather than for an era: at
-// the version this codebase pins to (`2025-02-24.acacia`) an invoice arrives in the
-// *earlier* of its two shapes, so an "old"/"new" axis would read backwards.
+// on the webhook *endpoint*, not by the version our own client sends outbound.
+// Each placement below is named for **where the field sits**, and both are live:
+// an endpoint pinned to `2025-02-24.acacia` or earlier delivers one, an endpoint
+// pinned to `2025-03-31.basil` or later — the outbound pin, `2026-11-18.endive`,
+// included — delivers the other. Outbound responses are always the later shape,
+// so a retrieved subscription in a fixture carries its period on the item.
 
 /**
  * Where an invoice carries its subscription id.
  *
- *   `top-level` — `subscription`, up to and including `2025-02-24.acacia`. **This
- *                 is what will actually arrive once the endpoint is pinned**, so
- *                 it is the live case, not a legacy one.
- *   `parent`    — `parent.subscription_details.subscription`, from
- *                 `2025-03-31.basil` on, where the top-level field is gone. Not
- *                 delivered at our pin; covered because replayed historical events
- *                 keep their creation-time shape forever and because the pin will
- *                 eventually move.
+ *   `top-level` — `subscription`, delivered by an endpoint pinned to
+ *                 `2025-02-24.acacia` or earlier.
+ *   `parent`    — `parent.subscription_details.subscription`, delivered by an
+ *                 endpoint pinned to `2025-03-31.basil` or later, where the
+ *                 top-level field is gone.
  */
 type InvoiceSubscriptionPlacement = "top-level" | "parent";
+
+/**
+ * Where a subscription carries `current_period_end`.
+ *
+ *   `item`         — on each subscription item, delivered by an endpoint pinned
+ *                    to `2025-03-31.basil` or later.
+ *   `subscription` — on the subscription itself, delivered by an endpoint
+ *                    pinned to `2025-02-24.acacia` or earlier.
+ */
+type PeriodEndPlacement = "item" | "subscription";
 
 /**
  * An `invoice.paid` renewal.
@@ -208,39 +218,151 @@ function createInvoicePaidEvent(overrides: {
  *
  * `status` is deliberately a plain string: the point of several of these tests is
  * a status the route's mapping table does not know, which Stripe's own union type
- * would refuse to express. `current_period_end` sits at the top level (the older
- * placement) while the item carries none, which also exercises the route reading
- * whichever side has it.
+ * would refuse to express. `current_period_end` sits in exactly one of its two
+ * places, on the item unless the test asks otherwise, for the same reason the
+ * invoice fixture carries its subscription in exactly one.
  */
 function createSubscriptionUpdatedEvent(overrides: {
   status: string;
   id?: string;
   subscription?: string;
   cancelAtPeriodEnd?: boolean;
+  /** The scheduled end in unix seconds; null (the default) when none is. */
+  cancelAt?: number | null;
   currentPeriodEnd?: number;
+  periodEndPlacement?: PeriodEndPlacement;
   /** An update whose payload carries no subscription item at all. */
   withoutItems?: boolean;
   /** When Stripe built this payload, in unix seconds. */
   created?: number;
+  /** The subscription schedule's id, as the payload carries it; null by default. */
+  schedule?: string | null;
+  /** What the change replaced, as Stripe reports it; none by default. */
+  previousAttributes?: Record<string, unknown>;
+  /** The latest invoice's id, as the payload carries it; null by default. */
+  latestInvoice?: string | null;
 }) {
+  const currentPeriodEnd = overrides.currentPeriodEnd ?? 1900000000;
+  const onSubscription = overrides.periodEndPlacement === "subscription";
   return {
     id: overrides.id ?? "evt_sub_updated_1",
     type: "customer.subscription.updated",
     created: overrides.created,
     data: {
+      ...(overrides.previousAttributes
+        ? { previous_attributes: overrides.previousAttributes }
+        : {}),
       object: {
         id: overrides.subscription ?? SUB_ID,
         status: overrides.status,
+        schedule: overrides.schedule ?? null,
+        latest_invoice: overrides.latestInvoice ?? null,
         cancel_at_period_end: overrides.cancelAtPeriodEnd ?? false,
-        current_period_end: overrides.currentPeriodEnd ?? 1900000000,
+        cancel_at: overrides.cancelAt ?? null,
+        ...(onSubscription ? { current_period_end: currentPeriodEnd } : {}),
         items: {
           data: overrides.withoutItems
             ? []
-            : [{ id: "si_1", price: { id: "price_test_1" } }],
+            : [
+                {
+                  id: "si_1",
+                  price: { id: "price_test_1" },
+                  ...(onSubscription
+                    ? {}
+                    : { current_period_end: currentPeriodEnd }),
+                },
+              ],
         },
       },
     },
   };
+}
+
+/**
+ * Our row for the subscription, as the update handler reads it: the seat it
+ * pays for, that seat's product and its payer, for the pause and the
+ * resumption payment. The invoice handler's read is answered by the same row.
+ */
+const UPDATED_FAM_SUB = {
+  id: FAM_SUB_ROW_ID,
+  ended_at: null,
+  updated_at: "2026-01-01T00:00:00Z",
+  customer_id: CUSTOMER_ID,
+  seat_id: SEAT_ID,
+  seat: { product_id: PRODUCT_ID },
+};
+
+// --- Pause fixtures ---
+//
+// Cut from Stripe test mode (API 2026-11-18.endive) through a portal pause
+// scheduled, taking effect, resumed, and a resumption payment failing. Ids are
+// fake; the field layout and values are Stripe's.
+
+const PAUSE_AT = 1799920206;
+const RESUME_AT = 1802598606;
+const isoOf = (unixSeconds: number) => new Date(unixSeconds * 1000).toISOString();
+const SCHEDULE_ID = "sub_sched_fake_1";
+const RESUMPTION_INVOICE_ID = "in_resumption_fake_1";
+
+const PAUSED_DETAILS = {
+  paused: {
+    subscription: { type: "pause_requested" },
+    transitioned_at: PAUSE_AT,
+    type: "subscription",
+  },
+};
+
+/** The schedule the portal attaches for a pause, expanded, with its one entry. */
+function pauseSchedule(pauseStatus: "scheduled" | "succeeded") {
+  return {
+    id: SCHEDULE_ID,
+    status: "active",
+    pause_schedules: [
+      {
+        key: "pause_schedule_fake",
+        pause: { pause_at: PAUSE_AT, status: { type: pauseStatus } },
+        resume: {
+          resume_at: RESUME_AT,
+          settings: { payment_behavior: "resume_on_payment_success" },
+          status: { type: "scheduled" },
+        },
+      },
+    ],
+  };
+}
+
+/** The resumption invoice: charged at the resume, already paid. */
+function resumptionInvoice(overrides: { id?: string; status?: string } = {}) {
+  return {
+    id: overrides.id ?? RESUMPTION_INVOICE_ID,
+    status: overrides.status ?? "paid",
+    amount_paid: 4900,
+    currency: "eur",
+    billing_reason: "subscription_cycle",
+  };
+}
+
+/** The subscription as retrieved fresh, its schedule expanded. */
+function freshSubscription(overrides: {
+  status?: string;
+  statusDetails?: unknown;
+  schedule?: unknown;
+} = {}) {
+  return {
+    id: SUB_ID,
+    status: overrides.status ?? "active",
+    status_details: overrides.statusDetails ?? null,
+    schedule: overrides.schedule ?? null,
+    cancel_at: null,
+    items: {
+      data: [{ id: "si_1", price: { id: "price_test_1" }, current_period_end: RESUME_AT }],
+    },
+  };
+}
+
+/** `sync_seat_pause`'s answer. */
+function syncAnswer(kind: string) {
+  return { data: { kind, seat_id: SEAT_ID }, error: null };
 }
 
 // --- Mock builder for the admin client ---
@@ -295,6 +417,16 @@ type AdminMockOptions = {
    * line at all rather than a blank one.
    */
   productPrice?: { price_cents: number } | null;
+  /** Stripe invoice ids a payments row already carries before the delivery. */
+  recordedInvoiceIds?: string[];
+  /**
+   * Stripe invoice ids another delivery is recording at this same moment: the
+   * already-recorded read does not see its row, not yet committed, and the
+   * insert meets the unique index on the invoice id (23505).
+   */
+  concurrentInvoiceIds?: string[];
+  /** Whether the seat holds a pause not yet ended. */
+  openPause?: boolean;
 };
 
 function mockAdmin(opts: AdminMockOptions = {}) {
@@ -326,11 +458,37 @@ function mockAdmin(opts: AdminMockOptions = {}) {
       };
     }
     if (table === "payments") {
-      // Written, never read: the payment row records money and nothing else.
+      // Read only for whether an invoice is already recorded: the rows written
+      // during the test count, so a second delivery sees the first one's row.
       return {
+        select: () => ({
+          eq: (_column: string, invoiceId: string) => ({
+            limit: () => ({
+              maybeSingle: () =>
+                Promise.resolve({
+                  data:
+                    (opts.recordedInvoiceIds ?? []).includes(invoiceId) ||
+                    inserts.payments.some(
+                      (p) => p.stripe_invoice_id === invoiceId,
+                    )
+                      ? { id: "pay_recorded" }
+                      : null,
+                  error: null,
+                }),
+            }),
+          }),
+        }),
         insert: (row: Record<string, unknown>) => {
           if (opts.paymentInsertError) {
             return Promise.resolve({ error: opts.paymentInsertError });
+          }
+          if (
+            typeof row.stripe_invoice_id === "string" &&
+            (opts.concurrentInvoiceIds ?? []).includes(row.stripe_invoice_id)
+          ) {
+            return Promise.resolve({
+              error: { code: "23505", message: "duplicate key value violates unique constraint \"uq_payments_invoice\"" },
+            });
           }
           inserts.payments.push(row);
           return Promise.resolve({ error: null });
@@ -349,7 +507,7 @@ function mockAdmin(opts: AdminMockOptions = {}) {
               ),
           }),
         }),
-        // One per-participation row per subscription; the route inserts and
+        // One row per subscribed seat; the route inserts and
         // swallows 23505 on replay. On a forced insert error, don't capture the
         // row — mirrors a real failed write so tests can assert neither the
         // payment row nor the processed mark was reached.
@@ -462,8 +620,25 @@ function mockAdmin(opts: AdminMockOptions = {}) {
         }),
       };
     }
-    // `participations` deliberately has no entry: the handler reaches that
-    // table only through confirm_booking, never with a direct write.
+    if (table === "seat_pauses") {
+      // Read only for whether the seat holds a pause not yet ended; the pause
+      // itself is written through sync_seat_pause.
+      return {
+        select: () => ({
+          eq: () => ({
+            is: () => ({
+              maybeSingle: () =>
+                Promise.resolve({
+                  data: opts.openPause ? { id: "pause_open" } : null,
+                  error: null,
+                }),
+            }),
+          }),
+        }),
+      };
+    }
+    // `seats` deliberately has no entry: the handler reaches that table only
+    // through confirm_booking and end_seat, never with a direct read or write.
     // A table appearing here that shouldn't should fail loudly.
     throw new Error(`Unexpected table in admin mock: ${table}`);
   });
@@ -499,7 +674,7 @@ describe("POST /api/webhooks/stripe/products", () => {
   });
 
   describe("checkout.session.completed — happy path", () => {
-    it("creates the participation and writes a payments row for a single_payment", async () => {
+    it("starts the seat and writes a payments row for a single_payment", async () => {
       mockConstructEvent.mockReturnValue(createCompletedEvent());
       const inserts = mockAdmin();
       mockAdminRpc.mockResolvedValue(settled());
@@ -518,7 +693,7 @@ describe("POST /api/webhooks/stripe/products", () => {
         amount_cents: 10000,
         currency: "eur",
         purpose: "single_payment",
-        participation_id: PARTICIPATION_ID,
+        seat_id: SEAT_ID,
         product_id: PRODUCT_ID,
         stripe_payment_intent_id: "pi_test_1",
       });
@@ -535,11 +710,11 @@ describe("POST /api/webhooks/stripe/products", () => {
       expect(inserts.payments[0].metadata).toMatchObject({
         gamerId: GAMER_ID,
         productId: PRODUCT_ID,
-        participationId: PARTICIPATION_ID,
+        participationId: SEAT_ID,
       });
     });
 
-    it("writes a per-participation family_subscriptions row on subscription completion", async () => {
+    it("writes the seat's family_subscriptions row on subscription completion", async () => {
       mockConstructEvent.mockReturnValue(
         createCompletedEvent({
           paymentIntent: null,
@@ -553,6 +728,7 @@ describe("POST /api/webhooks/stripe/products", () => {
       mockSubscriptionsRetrieve.mockResolvedValue({
         id: "sub_new_1",
         status: "active",
+        cancel_at: null,
         items: {
           data: [
             {
@@ -567,16 +743,55 @@ describe("POST /api/webhooks/stripe/products", () => {
       const res = await POST(createWebhookRequest());
       expect(res.status).toBe(200);
 
-      // One sub row, keyed to the participation, with the Price snapshot. There
+      // One sub row, keyed to the seat, with the Price snapshot. There
       // is no separate item join row anymore — the sub IS the (gamer, club) link.
       expect(inserts.family_subscriptions).toHaveLength(1);
       expect(inserts.family_subscriptions[0]).toMatchObject({
         customer_id: CUSTOMER_ID,
-        participation_id: PARTICIPATION_ID,
+        seat_id: SEAT_ID,
         stripe_subscription_id: "sub_new_1",
         stripe_price_id: "price_test_1",
         currency: "eur",
         status: "active",
+        // Not scheduled to end.
+        cancel_at: null,
+      });
+    });
+
+    it("stores the scheduled end of a subscription already set to end, beside canceling", async () => {
+      // A subscription cancelled before its checkout's event arrives: the row is
+      // born canceling, and the instant Stripe ends it travels with the status.
+      mockConstructEvent.mockReturnValue(
+        createCompletedEvent({
+          paymentIntent: null,
+          subscription: "sub_new_1",
+          invoice: "in_first_1",
+          mode: "subscription",
+        }),
+      );
+      const inserts = mockAdmin();
+      mockAdminRpc.mockResolvedValue(settled("subscription_monthly"));
+      mockSubscriptionsRetrieve.mockResolvedValue({
+        id: "sub_new_1",
+        status: "active",
+        cancel_at: 1905000000,
+        items: {
+          data: [
+            {
+              id: "si_1",
+              price: { id: "price_test_1" },
+              current_period_end: 1900000000,
+            },
+          ],
+        },
+      });
+
+      const res = await POST(createWebhookRequest());
+      expect(res.status).toBe(200);
+      expect(inserts.family_subscriptions[0]).toMatchObject({
+        status: "canceling",
+        current_period_end: new Date(1900000000 * 1000).toISOString(),
+        cancel_at: new Date(1905000000 * 1000).toISOString(),
       });
     });
   });
@@ -588,7 +803,7 @@ describe("POST /api/webhooks/stripe/products", () => {
    * prorations, so the Checkout Session totals zero and Stripe reports
    * `payment_status: "no_payment_required"`. The handler used to require
    * `"paid"` and returned 200 having created nothing — a silent failure that
-   * would have made the whole feature produce no participations at all. The
+   * would have made the whole feature produce no seats at all. The
    * widening is keyed on the session's **mode**, not on any deferral marker, so
    * it also covers a 100%-off promotion code on a club starting today.
    */
@@ -608,6 +823,7 @@ describe("POST /api/webhooks/stripe/products", () => {
       mockSubscriptionsRetrieve.mockResolvedValue({
         id: "sub_deferred_1",
         status: "active",
+        cancel_at: null,
         items: {
           data: [
             {
@@ -621,7 +837,7 @@ describe("POST /api/webhooks/stripe/products", () => {
       });
     }
 
-    it("creates the participation and the subscription row", async () => {
+    it("starts the seat and writes the subscription row", async () => {
       zeroDueSubscription("subscription");
       const inserts = mockAdmin();
 
@@ -634,7 +850,7 @@ describe("POST /api/webhooks/stripe/products", () => {
       });
       expect(inserts.family_subscriptions).toHaveLength(1);
       expect(inserts.family_subscriptions[0]).toMatchObject({
-        participation_id: PARTICIPATION_ID,
+        seat_id: SEAT_ID,
         stripe_subscription_id: "sub_deferred_1",
         // `active` from purchase, not `trialing`: an anchored subscription is
         // live, the seat is held, and the sessions show.
@@ -707,6 +923,7 @@ describe("POST /api/webhooks/stripe/products", () => {
       mockSubscriptionsRetrieve.mockResolvedValue({
         id: "sub_new_1",
         status: "active",
+        cancel_at: null,
         items: {
           data: [
             { id: "si_1", price: { id: "price_test_1" }, current_period_end: 1900000000 },
@@ -807,11 +1024,11 @@ describe("POST /api/webhooks/stripe/products", () => {
   });
 
   describe("checkout.session.completed — duplicate_payment", () => {
-    const EXISTING_PARTICIPATION_ID = "55555555-5555-5555-5555-555555555555";
+    const EXISTING_SEAT_ID = "55555555-5555-5555-5555-555555555555";
 
     function duplicatePayment(purchaseShape = "single_payment") {
       mockAdminRpc.mockResolvedValue(
-        duplicate(purchaseShape, EXISTING_PARTICIPATION_ID),
+        duplicate(purchaseShape, EXISTING_SEAT_ID),
       );
     }
 
@@ -830,7 +1047,8 @@ describe("POST /api/webhooks/stripe/products", () => {
       expect(errorSpy).toHaveBeenCalledWith(
         expect.stringContaining("duplicate payment detected"),
         expect.objectContaining({
-          existingParticipationId: EXISTING_PARTICIPATION_ID,
+          existingSeatId: EXISTING_SEAT_ID,
+          existingWaitlistEntryId: null,
           eventId: "evt_completed_2",
           customerId: CUSTOMER_ID,
           participantId: GAMER_ID,
@@ -847,11 +1065,11 @@ describe("POST /api/webhooks/stripe/products", () => {
         stripe_payment_intent_id: "pi_dup_1",
         customer_id: CUSTOMER_ID,
         // It bought no seat; the one already held is in the metadata.
-        participation_id: null,
+        seat_id: null,
         product_id: PRODUCT_ID,
       });
       expect(inserts.payments[0].metadata).toMatchObject({
-        existingParticipationId: EXISTING_PARTICIPATION_ID,
+        existingParticipationId: EXISTING_SEAT_ID,
       });
 
       // One-off charge: nothing recurring to stop, so no Stripe call. The
@@ -1011,11 +1229,16 @@ describe("POST /api/webhooks/stripe/products", () => {
       };
     }
 
-    it("ends the seat via end_participation when we own the sub", async () => {
+    it("ends the seat via end_seat when we own the sub", async () => {
       mockConstructEvent.mockReturnValue(createDeletedEvent("sub_live_1"));
-      mockAdmin({ famSubRow: { participation_id: PARTICIPATION_ID } });
+      mockAdmin({ famSubRow: { seat_id: SEAT_ID } });
       mockAdminRpc.mockResolvedValue({
-        data: { kind: "cancelled" },
+        data: {
+          kind: "cancelled",
+          product_id: PRODUCT_ID,
+          stripe_subscription_id: "sub_live_1",
+          reason: "subscription_cancelled",
+        },
         error: null,
       });
 
@@ -1024,17 +1247,17 @@ describe("POST /api/webhooks/stripe/products", () => {
 
       // Stripe already cancelled the sub — we only end the seat in our DB,
       // which keeps it and its family_subscriptions row.
-      expect(mockAdminRpc).toHaveBeenCalledWith("end_participation", {
-        p_participation_id: PARTICIPATION_ID,
-        p_reason: "subscription_cancelled",
+      expect(mockAdminRpc).toHaveBeenCalledWith("end_seat", {
+        p_seat_id: SEAT_ID,
+        p_cause: "subscription_cancelled",
       });
     });
 
     it("answers a replayed deletion with a clean 200 once the seat has ended", async () => {
       // The ended seat's row is still there, so the replay reaches the RPC
-      // again; end_participation answers noop for a seat already ended.
+      // again; end_seat answers noop for a seat already ended.
       mockConstructEvent.mockReturnValue(createDeletedEvent("sub_live_1"));
-      mockAdmin({ famSubRow: { participation_id: PARTICIPATION_ID } });
+      mockAdmin({ famSubRow: { seat_id: SEAT_ID } });
       mockAdminRpc.mockResolvedValue({ data: { kind: "noop" }, error: null });
 
       const res = await POST(createWebhookRequest());
@@ -1074,8 +1297,8 @@ describe("POST /api/webhooks/stripe/products", () => {
     // moment the endpoint's version moves — silently, with a 200.
     const RENEWAL_FAM_SUB = {
       customer_id: CUSTOMER_ID,
-      participation_id: PARTICIPATION_ID,
-      participations: { product_id: PRODUCT_ID },
+      seat_id: SEAT_ID,
+      seat: { product_id: PRODUCT_ID },
     };
 
     it("records the renewal payment when the subscription id is top-level", async () => {
@@ -1100,7 +1323,7 @@ describe("POST /api/webhooks/stripe/products", () => {
         currency: "eur",
         purpose: "subscription_invoice",
         // The seat the family-sub row names, and that seat's product now.
-        participation_id: PARTICIPATION_ID,
+        seat_id: SEAT_ID,
         product_id: PRODUCT_ID,
         stripe_invoice_id: "in_renewal_1",
         metadata: { stripeSubscriptionId: SUB_ID, billingReason: "subscription_cycle" },
@@ -1236,7 +1459,7 @@ describe("POST /api/webhooks/stripe/products", () => {
     // translated before it is written. Passing one through verbatim used to
     // produce a rejected write whose error was dropped: the row kept its old
     // status and the route answered 200.
-    const OURS = { id: FAM_SUB_ROW_ID, ended_at: null };
+    const OURS = UPDATED_FAM_SUB;
 
     it("never writes a subscription that ended with its seat", async () => {
       // A late update must not revive an ended subscription: the row's trigger
@@ -1309,21 +1532,41 @@ describe("POST /api/webhooks/stripe/products", () => {
       });
     });
 
-    it("maps paused onto past_due", async () => {
-      // A judgment call, and the one worth stating in a test: we never pause a
-      // subscription ourselves, so this only arrives from a hand action in the
-      // dashboard. `past_due` keeps the seat and raises the parent's
-      // payment-problem surface, which is the visible outcome we want for a sub
-      // that has quietly stopped billing.
+    it("maps paused onto active", async () => {
+      // A paused subscription is alive, holds its seat, and is not a payment
+      // problem: that it is paused is the seat's pause period, not a status.
       mockConstructEvent.mockReturnValue(
         createSubscriptionUpdatedEvent({ status: "paused" }),
       );
       const inserts = mockAdmin({ famSubRow: OURS });
+      mockSubscriptionsRetrieve.mockResolvedValue(
+        freshSubscription({ status: "paused", statusDetails: PAUSED_DETAILS }),
+      );
+      mockAdminRpc.mockResolvedValue(syncAnswer("started"));
 
       const res = await POST(createWebhookRequest());
       expect(res.status).toBe(200);
       expect(inserts.familySubscriptionUpdates[0]).toMatchObject({
-        status: "past_due",
+        status: "active",
+      });
+    });
+
+    it("reads paused + cancel_at as canceling", async () => {
+      // Staff can set an end on a paused subscription; with paused mapping to
+      // active, the ending badge would otherwise be lost.
+      mockConstructEvent.mockReturnValue(
+        createSubscriptionUpdatedEvent({ status: "paused", cancelAt: 1900000000 }),
+      );
+      const inserts = mockAdmin({ famSubRow: OURS });
+      mockSubscriptionsRetrieve.mockResolvedValue(
+        freshSubscription({ status: "paused", statusDetails: PAUSED_DETAILS }),
+      );
+      mockAdminRpc.mockResolvedValue(syncAnswer("started"));
+
+      const res = await POST(createWebhookRequest());
+      expect(res.status).toBe(200);
+      expect(inserts.familySubscriptionUpdates[0]).toMatchObject({
+        status: "canceling",
       });
     });
 
@@ -1342,13 +1585,50 @@ describe("POST /api/webhooks/stripe/products", () => {
       });
     });
 
-    it("keeps active + cancel_at_period_end as canceling", async () => {
-      // The pre-existing special case: Stripe draws this distinction with a
-      // boolean, we draw it with a status, and the parent's "ending soon" badge
-      // keys on ours.
+    it("reads active + cancel_at with the boolean false as canceling", async () => {
+      // The customer portal on a flexible subscription: it schedules the end
+      // as an instant in `cancel_at` and leaves `cancel_at_period_end` false.
+      // Stripe draws the distinction with that instant, we draw it with a
+      // status, and the parent's "ending soon" badge keys on ours.
       mockConstructEvent.mockReturnValue(
         createSubscriptionUpdatedEvent({
           status: "active",
+          cancelAt: 1900000000,
+          cancelAtPeriodEnd: false,
+        }),
+      );
+      const inserts = mockAdmin({ famSubRow: OURS });
+
+      const res = await POST(createWebhookRequest());
+      expect(res.status).toBe(200);
+      expect(inserts.familySubscriptionUpdates[0]).toMatchObject({
+        status: "canceling",
+        cancel_at: new Date(1900000000 * 1000).toISOString(),
+      });
+    });
+
+    it("stores a cancel_at staff set past the period end, not the period end", async () => {
+      // An end date set in Stripe's dashboard: the family's access runs to it,
+      // while the period end moves a month on at every renewal.
+      mockConstructEvent.mockReturnValue(
+        createSubscriptionUpdatedEvent({ status: "active", cancelAt: 1905000000 }),
+      );
+      const inserts = mockAdmin({ famSubRow: OURS });
+
+      const res = await POST(createWebhookRequest());
+      expect(res.status).toBe(200);
+      expect(inserts.familySubscriptionUpdates[0]).toMatchObject({
+        status: "canceling",
+        current_period_end: new Date(1900000000 * 1000).toISOString(),
+        cancel_at: new Date(1905000000 * 1000).toISOString(),
+      });
+    });
+
+    it("reads active + cancel_at with the boolean true as canceling", async () => {
+      mockConstructEvent.mockReturnValue(
+        createSubscriptionUpdatedEvent({
+          status: "active",
+          cancelAt: 1900000000,
           cancelAtPeriodEnd: true,
         }),
       );
@@ -1361,7 +1641,22 @@ describe("POST /api/webhooks/stripe/products", () => {
       });
     });
 
-    it("keeps trialing + cancel_at_period_end as canceling, not active", async () => {
+    it("reads active with no cancel_at as active", async () => {
+      mockConstructEvent.mockReturnValue(
+        createSubscriptionUpdatedEvent({ status: "active", cancelAt: null }),
+      );
+      const inserts = mockAdmin({ famSubRow: OURS });
+
+      const res = await POST(createWebhookRequest());
+      expect(res.status).toBe(200);
+      // A cancellation taken back clears the stored end with the status.
+      expect(inserts.familySubscriptionUpdates[0]).toMatchObject({
+        status: "active",
+        cancel_at: null,
+      });
+    });
+
+    it("keeps trialing + cancel_at as canceling, not active", async () => {
       // Stripe leaves a cancelling subscription at `trialing` for the rest of its
       // trial rather than moving it to `active`, so a special case that only
       // checks `active` misses it entirely — and with `trialing` mapping to
@@ -1371,7 +1666,7 @@ describe("POST /api/webhooks/stripe/products", () => {
       mockConstructEvent.mockReturnValue(
         createSubscriptionUpdatedEvent({
           status: "trialing",
-          cancelAtPeriodEnd: true,
+          cancelAt: 1900000000,
         }),
       );
       const inserts = mockAdmin({ famSubRow: OURS });
@@ -1383,14 +1678,14 @@ describe("POST /api/webhooks/stripe/products", () => {
       });
     });
 
-    it("leaves past_due + cancel_at_period_end as past_due", async () => {
+    it("leaves past_due + cancel_at as past_due", async () => {
       // Deliberately not folded into the canceling rule: the parent-facing badges
       // treat "ending soon" and "payment problem" as mutually exclusive, and a
       // failing card is the more urgent of the two.
       mockConstructEvent.mockReturnValue(
         createSubscriptionUpdatedEvent({
           status: "past_due",
-          cancelAtPeriodEnd: true,
+          cancelAt: 1900000000,
         }),
       );
       const inserts = mockAdmin({ famSubRow: OURS });
@@ -1436,11 +1731,12 @@ describe("POST /api/webhooks/stripe/products", () => {
 
       const res = await POST(createWebhookRequest());
       expect(res.status).toBe(200);
-      // Status and period still travel: those are properties of the
-      // subscription's own lifecycle, and a late arrival there is corrected by
-      // the next event rather than pointing the row at the wrong club.
+      // Status, period and scheduled end still travel: those are properties of
+      // the subscription's own lifecycle, and a late arrival there is corrected
+      // by the next event rather than pointing the row at the wrong club.
       expect(inserts.familySubscriptionUpdates[0]).toMatchObject({
         status: "active",
+        cancel_at: null,
       });
       expect(inserts.familySubscriptionUpdates[0]).not.toHaveProperty(
         "stripe_price_id",
@@ -1537,6 +1833,428 @@ describe("POST /api/webhooks/stripe/products", () => {
     });
   });
 
+  describe("customer.subscription.updated — a pause, from Stripe's current state", () => {
+    // Every pause transition arrives as this one event. The payload decides
+    // only whether to look; what is written comes from the subscription
+    // retrieved fresh, because Stripe delivers out of order.
+
+    function syncCalls() {
+      return mockAdminRpc.mock.calls.filter(([name]) => name === "sync_seat_pause");
+    }
+
+    beforeEach(() => {
+      mockAdminRpc.mockResolvedValue(syncAnswer("noop"));
+    });
+
+    it("reports a pause the portal scheduled, with its dates from the schedule", async () => {
+      mockConstructEvent.mockReturnValue(
+        createSubscriptionUpdatedEvent({
+          status: "active",
+          schedule: SCHEDULE_ID,
+          previousAttributes: { schedule: null },
+        }),
+      );
+      mockAdmin({ famSubRow: UPDATED_FAM_SUB });
+      mockSubscriptionsRetrieve.mockResolvedValue(
+        freshSubscription({ schedule: pauseSchedule("scheduled") }),
+      );
+      mockAdminRpc.mockResolvedValue(syncAnswer("scheduled"));
+
+      const res = await POST(createWebhookRequest());
+      expect(res.status).toBe(200);
+      expect(mockSubscriptionsRetrieve).toHaveBeenCalledWith(SUB_ID, {
+        expand: ["schedule"],
+      });
+      // It did not leave a pause, so no invoice is looked at.
+      expect(mockInvoicesRetrieve).not.toHaveBeenCalled();
+      expect(syncCalls()).toEqual([
+        [
+          "sync_seat_pause",
+          {
+            p_seat_id: SEAT_ID,
+            p_paused_since: undefined,
+            p_scheduled_for: isoOf(PAUSE_AT),
+            p_resumes_at: isoOf(RESUME_AT),
+          },
+        ],
+      ]);
+    });
+
+    it("reports no pause once a scheduled one is removed", async () => {
+      mockConstructEvent.mockReturnValue(
+        createSubscriptionUpdatedEvent({
+          status: "active",
+          previousAttributes: { schedule: SCHEDULE_ID },
+        }),
+      );
+      mockAdmin({ famSubRow: UPDATED_FAM_SUB });
+      mockSubscriptionsRetrieve.mockResolvedValue(freshSubscription());
+
+      const res = await POST(createWebhookRequest());
+      expect(res.status).toBe(200);
+      expect(syncCalls()).toEqual([
+        [
+          "sync_seat_pause",
+          {
+            p_seat_id: SEAT_ID,
+            p_paused_since: undefined,
+            p_scheduled_for: undefined,
+            p_resumes_at: undefined,
+          },
+        ],
+      ]);
+    });
+
+    it("reports a pause taking effect, since Stripe's transition, with its planned resume", async () => {
+      mockConstructEvent.mockReturnValue(
+        createSubscriptionUpdatedEvent({
+          status: "paused",
+          schedule: SCHEDULE_ID,
+          previousAttributes: { status: "active", status_details: null },
+        }),
+      );
+      const inserts = mockAdmin({ famSubRow: UPDATED_FAM_SUB });
+      mockSubscriptionsRetrieve.mockResolvedValue(
+        freshSubscription({
+          status: "paused",
+          statusDetails: PAUSED_DETAILS,
+          schedule: pauseSchedule("succeeded"),
+        }),
+      );
+      mockAdminRpc.mockResolvedValue(syncAnswer("started"));
+
+      const res = await POST(createWebhookRequest());
+      expect(res.status).toBe(200);
+      expect(syncCalls()[0][1]).toEqual({
+        p_seat_id: SEAT_ID,
+        p_paused_since: isoOf(PAUSE_AT),
+        p_scheduled_for: undefined,
+        p_resumes_at: isoOf(RESUME_AT),
+      });
+      // A pause raises no invoice and records no payment.
+      expect(inserts.payments).toEqual([]);
+    });
+
+    it("reports a pause with no resume once a failed resumption payment releases the schedule", async () => {
+      mockConstructEvent.mockReturnValue(
+        createSubscriptionUpdatedEvent({
+          status: "paused",
+          latestInvoice: RESUMPTION_INVOICE_ID,
+          previousAttributes: {
+            latest_invoice: "in_prior_fake",
+            pending_update: null,
+            schedule: SCHEDULE_ID,
+          },
+        }),
+      );
+      const inserts = mockAdmin({ famSubRow: UPDATED_FAM_SUB, openPause: true });
+      mockSubscriptionsRetrieve.mockResolvedValue(
+        freshSubscription({ status: "paused", statusDetails: PAUSED_DETAILS }),
+      );
+
+      const res = await POST(createWebhookRequest());
+      expect(res.status).toBe(200);
+      expect(syncCalls()[0][1]).toEqual({
+        p_seat_id: SEAT_ID,
+        p_paused_since: isoOf(PAUSE_AT),
+        p_scheduled_for: undefined,
+        p_resumes_at: undefined,
+      });
+      expect(inserts.payments).toEqual([]);
+    });
+
+    describe("the resume", () => {
+      /** The update leaving `paused`; its payload names the resumption invoice. */
+      function resumeEvent(latestInvoice: string | null = RESUMPTION_INVOICE_ID) {
+        return createSubscriptionUpdatedEvent({
+          id: "evt_resumed_1",
+          status: "active",
+          latestInvoice,
+          previousAttributes: {
+            latest_invoice: "in_prior_fake",
+            schedule: SCHEDULE_ID,
+            status: "paused",
+            status_details: PAUSED_DETAILS,
+          },
+        });
+      }
+
+      it("reports no pause, and records the resumption payment Stripe sent no invoice.paid for", async () => {
+        mockConstructEvent.mockReturnValue(resumeEvent());
+        const inserts = mockAdmin({ famSubRow: UPDATED_FAM_SUB, openPause: true });
+        mockSubscriptionsRetrieve.mockResolvedValue(freshSubscription());
+        mockInvoicesRetrieve.mockResolvedValue(resumptionInvoice());
+        mockAdminRpc.mockResolvedValue(syncAnswer("resumed"));
+
+        const res = await POST(createWebhookRequest());
+        expect(res.status).toBe(200);
+        expect(mockInvoicesRetrieve).toHaveBeenCalledWith(RESUMPTION_INVOICE_ID);
+        expect(syncCalls()[0][1]).toEqual({
+          p_seat_id: SEAT_ID,
+          p_paused_since: undefined,
+          p_scheduled_for: undefined,
+          p_resumes_at: undefined,
+        });
+        expect(inserts.payments).toEqual([
+          expect.objectContaining({
+            stripe_event_id: "evt_resumed_1",
+            customer_id: CUSTOMER_ID,
+            amount_cents: 4900,
+            currency: "eur",
+            purpose: "subscription_invoice",
+            seat_id: SEAT_ID,
+            product_id: PRODUCT_ID,
+            stripe_invoice_id: RESUMPTION_INVOICE_ID,
+            metadata: {
+              stripeSubscriptionId: SUB_ID,
+              billingReason: "subscription_cycle",
+            },
+          }),
+        ]);
+        expect(inserts.processedEvents).toHaveLength(1);
+      });
+
+      it("records nothing twice when the resume is delivered again", async () => {
+        // A redelivery whose first attempt recorded the payment and died before
+        // its mark: the invoice is found recorded.
+        mockConstructEvent.mockReturnValue(resumeEvent());
+        const inserts = mockAdmin({ famSubRow: UPDATED_FAM_SUB, openPause: true });
+        mockSubscriptionsRetrieve.mockResolvedValue(freshSubscription());
+        mockInvoicesRetrieve.mockResolvedValue(resumptionInvoice());
+
+        expect((await POST(createWebhookRequest())).status).toBe(200);
+        expect((await POST(createWebhookRequest())).status).toBe(200);
+        expect(inserts.payments).toHaveLength(1);
+        // Found recorded before the second delivery asks Stripe for it.
+        expect(mockInvoicesRetrieve).toHaveBeenCalledTimes(1);
+      });
+
+      it("records the resumption invoice when the resume is processed after a later renewal", async () => {
+        // A delivery delayed past the next billing date: the subscription's
+        // latest invoice is by then the renewal, which invoice.paid recorded.
+        // The payload still names the invoice that resumed it.
+        mockConstructEvent.mockReturnValue(resumeEvent());
+        const inserts = mockAdmin({
+          famSubRow: UPDATED_FAM_SUB,
+          recordedInvoiceIds: ["in_next_renewal_fake"],
+        });
+        mockSubscriptionsRetrieve.mockResolvedValue(freshSubscription());
+        mockInvoicesRetrieve.mockResolvedValue(resumptionInvoice());
+
+        expect((await POST(createWebhookRequest())).status).toBe(200);
+        expect(inserts.payments).toEqual([
+          expect.objectContaining({
+            stripe_event_id: "evt_resumed_1",
+            stripe_invoice_id: RESUMPTION_INVOICE_ID,
+          }),
+        ]);
+      });
+
+      it("answers 200 and adds no row when invoice.paid records the invoice at the same moment", async () => {
+        // Both deliveries passed the already-recorded read before either
+        // committed; the unique index on the invoice id lets one row in, and
+        // the other's insert answers 23505, which reads as recorded.
+        mockConstructEvent.mockReturnValue(resumeEvent());
+        const inserts = mockAdmin({
+          famSubRow: UPDATED_FAM_SUB,
+          openPause: true,
+          concurrentInvoiceIds: [RESUMPTION_INVOICE_ID],
+        });
+        mockSubscriptionsRetrieve.mockResolvedValue(freshSubscription());
+        mockInvoicesRetrieve.mockResolvedValue(resumptionInvoice());
+        mockAdminRpc.mockResolvedValue(syncAnswer("resumed"));
+
+        expect((await POST(createWebhookRequest())).status).toBe(200);
+        expect(inserts.payments).toEqual([]);
+        expect(inserts.processedEvents).toHaveLength(1);
+      });
+
+      it("has invoice.paid answer 200 and add no row when the resume records the invoice at the same moment", async () => {
+        mockConstructEvent.mockReturnValue(
+          createInvoicePaidEvent({ placement: "parent", id: "evt_invoice_race" }),
+        );
+        const inserts = mockAdmin({
+          famSubRow: UPDATED_FAM_SUB,
+          concurrentInvoiceIds: ["in_renewal_1"],
+        });
+
+        expect((await POST(createWebhookRequest())).status).toBe(200);
+        expect(inserts.payments).toEqual([]);
+        expect(inserts.processedEvents).toHaveLength(1);
+      });
+
+      it("records nothing when invoice.paid already recorded the resumption invoice", async () => {
+        // A failed resumption payment retried: Stripe sends invoice.paid, then
+        // the update leaving paused.
+        mockConstructEvent.mockReturnValueOnce(
+          createInvoicePaidEvent({ placement: "parent", id: "evt_invoice_retry" }),
+        );
+        const inserts = mockAdmin({ famSubRow: UPDATED_FAM_SUB, openPause: true });
+        expect((await POST(createWebhookRequest())).status).toBe(200);
+        expect(inserts.payments).toHaveLength(1);
+
+        mockConstructEvent.mockReturnValueOnce(resumeEvent("in_renewal_1"));
+        mockSubscriptionsRetrieve.mockResolvedValue(freshSubscription());
+        expect((await POST(createWebhookRequest())).status).toBe(200);
+
+        expect(inserts.payments).toEqual([
+          expect.objectContaining({ stripe_event_id: "evt_invoice_retry" }),
+        ]);
+        expect(mockInvoicesRetrieve).not.toHaveBeenCalled();
+      });
+
+      it("has invoice.paid record nothing when the resume recorded the invoice first", async () => {
+        mockConstructEvent.mockReturnValueOnce(resumeEvent("in_renewal_1"));
+        const inserts = mockAdmin({ famSubRow: UPDATED_FAM_SUB, openPause: true });
+        mockSubscriptionsRetrieve.mockResolvedValue(freshSubscription());
+        mockInvoicesRetrieve.mockResolvedValue(
+          resumptionInvoice({ id: "in_renewal_1" }),
+        );
+        expect((await POST(createWebhookRequest())).status).toBe(200);
+
+        mockConstructEvent.mockReturnValueOnce(
+          createInvoicePaidEvent({ placement: "parent", id: "evt_invoice_retry" }),
+        );
+        expect((await POST(createWebhookRequest())).status).toBe(200);
+
+        expect(inserts.payments).toEqual([
+          expect.objectContaining({ stripe_event_id: "evt_resumed_1" }),
+        ]);
+        expect(inserts.processedEvents).toHaveLength(2);
+      });
+
+      it("records nothing for a resumption invoice that is not paid", async () => {
+        mockConstructEvent.mockReturnValue(resumeEvent());
+        const inserts = mockAdmin({ famSubRow: UPDATED_FAM_SUB, openPause: true });
+        mockSubscriptionsRetrieve.mockResolvedValue(freshSubscription());
+        mockInvoicesRetrieve.mockResolvedValue(resumptionInvoice({ status: "open" }));
+
+        expect((await POST(createWebhookRequest())).status).toBe(200);
+        expect(inserts.payments).toEqual([]);
+      });
+
+      it("records nothing when the payload names no invoice", async () => {
+        // A subscription that never raised one, such as a club whose first
+        // charge is still ahead.
+        mockConstructEvent.mockReturnValue(resumeEvent(null));
+        const inserts = mockAdmin({ famSubRow: UPDATED_FAM_SUB, openPause: true });
+        mockSubscriptionsRetrieve.mockResolvedValue(freshSubscription());
+
+        expect((await POST(createWebhookRequest())).status).toBe(200);
+        expect(mockInvoicesRetrieve).not.toHaveBeenCalled();
+        expect(inserts.payments).toEqual([]);
+      });
+    });
+
+    it("lets the fresh state win over a stale paused payload arriving after the resume", async () => {
+      mockConstructEvent.mockReturnValue(
+        createSubscriptionUpdatedEvent({
+          id: "evt_paused_late",
+          status: "paused",
+          schedule: SCHEDULE_ID,
+          previousAttributes: { status: "active", status_details: null },
+        }),
+      );
+      const inserts = mockAdmin({ famSubRow: UPDATED_FAM_SUB });
+      mockSubscriptionsRetrieve.mockResolvedValue(freshSubscription());
+
+      const res = await POST(createWebhookRequest());
+      expect(res.status).toBe(200);
+      expect(mockInvoicesRetrieve).not.toHaveBeenCalled();
+      expect(syncCalls()[0][1]).toEqual({
+        p_seat_id: SEAT_ID,
+        p_paused_since: undefined,
+        p_scheduled_for: undefined,
+        p_resumes_at: undefined,
+      });
+      // It did not leave a pause, so it records no payment either.
+      expect(inserts.payments).toEqual([]);
+    });
+
+    it("makes no Stripe call and no sync on an ordinary renewal", async () => {
+      mockConstructEvent.mockReturnValue(
+        createSubscriptionUpdatedEvent({
+          status: "active",
+          previousAttributes: { current_period_end: 1897000000, latest_invoice: "in_prior_fake" },
+        }),
+      );
+      const inserts = mockAdmin({ famSubRow: UPDATED_FAM_SUB });
+
+      const res = await POST(createWebhookRequest());
+      expect(res.status).toBe(200);
+      expect(mockAdminFrom).toHaveBeenCalledWith("seat_pauses");
+      expect(mockSubscriptionsRetrieve).not.toHaveBeenCalled();
+      expect(syncCalls()).toEqual([]);
+      expect(inserts.familySubscriptionUpdates).toHaveLength(1);
+      expect(inserts.processedEvents).toHaveLength(1);
+    });
+
+    it("looks at Stripe on an update with no pause signal while the seat holds a pause", async () => {
+      mockConstructEvent.mockReturnValue(
+        createSubscriptionUpdatedEvent({
+          status: "active",
+          previousAttributes: { default_payment_method: null },
+        }),
+      );
+      mockAdmin({ famSubRow: UPDATED_FAM_SUB, openPause: true });
+      mockSubscriptionsRetrieve.mockResolvedValue(freshSubscription());
+
+      const res = await POST(createWebhookRequest());
+      expect(res.status).toBe(200);
+      expect(mockSubscriptionsRetrieve).toHaveBeenCalledTimes(1);
+      expect(syncCalls()).toHaveLength(1);
+    });
+
+    it("answers 500 and marks nothing when sync_seat_pause fails, so Stripe retries", async () => {
+      mockConstructEvent.mockReturnValue(
+        createSubscriptionUpdatedEvent({
+          status: "paused",
+          previousAttributes: { status: "active" },
+        }),
+      );
+      const inserts = mockAdmin({ famSubRow: UPDATED_FAM_SUB });
+      mockSubscriptionsRetrieve.mockResolvedValue(
+        freshSubscription({ status: "paused", statusDetails: PAUSED_DETAILS }),
+      );
+      mockAdminRpc.mockResolvedValue({
+        data: null,
+        error: { code: "22023", message: "invalid parameter" },
+      });
+      const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+      const res = await POST(createWebhookRequest());
+      expect(res.status).toBe(500);
+      expect(inserts.processedEvents).toHaveLength(0);
+      errorSpy.mockRestore();
+    });
+  });
+
+  describe("customer.subscription.updated — the period end, from either placement", () => {
+    // The two placements are the same event as delivered by two webhook
+    // endpoint versions. Reading only one does not stop the handler: it writes a
+    // null period end, and the parent's access-until date quietly disappears.
+    const OURS = UPDATED_FAM_SUB;
+
+    for (const placement of ["item", "subscription"] as const) {
+      it(`writes the period end when it sits on the ${placement}`, async () => {
+        mockConstructEvent.mockReturnValue(
+          createSubscriptionUpdatedEvent({
+            status: "active",
+            currentPeriodEnd: 1912345678,
+            periodEndPlacement: placement,
+          }),
+        );
+        const inserts = mockAdmin({ famSubRow: OURS });
+
+        const res = await POST(createWebhookRequest());
+        expect(res.status).toBe(200);
+        expect(inserts.familySubscriptionUpdates[0]).toMatchObject({
+          current_period_end: new Date(1912345678 * 1000).toISOString(),
+        });
+      });
+    }
+  });
+
   describe("checkout.session.completed — subscription status is mapped too", () => {
     function subscriptionCheckout(subId: string) {
       mockConstructEvent.mockReturnValue(
@@ -1560,6 +2278,7 @@ describe("POST /api/webhooks/stripe/products", () => {
         id: "sub_trial_1",
         status: "trialing",
         cancel_at_period_end: false,
+        cancel_at: null,
         items: {
           data: [
             { id: "si_1", price: { id: "price_test_1" }, current_period_end: 1900000000 },
@@ -1583,7 +2302,7 @@ describe("POST /api/webhooks/stripe/products", () => {
       // retry, the retry would read the same unmapped status and fail again
       // forever, and the subscription would be left with NO family_subscriptions
       // row: renewals drop in the invoice handler and a cancellation finds nothing
-      // to tear the participation down with. That is exactly the state the
+      // to end the seat by. That is exactly the state the
       // write-ordering in this handler exists to prevent, so an untranslated
       // status degrades instead: log it, store the safe corner of the vocabulary,
       // let the payment land, and leave a human a small correction rather than an
@@ -1594,6 +2313,7 @@ describe("POST /api/webhooks/stripe/products", () => {
         id: "sub_unmapped_1",
         status: "hibernating",
         cancel_at_period_end: false,
+        cancel_at: null,
         items: {
           data: [
             { id: "si_1", price: { id: "price_test_1" }, current_period_end: 1900000000 },
@@ -1710,6 +2430,7 @@ describe("POST /api/webhooks/stripe/products", () => {
         id: SUB_ID,
         status: "active",
         cancel_at_period_end: false,
+        cancel_at: null,
         items: { data: [{ id: "si_1", price: { id: "price_1" }, current_period_end: 1900000000 }] },
       });
 
@@ -1741,6 +2462,7 @@ describe("POST /api/webhooks/stripe/products", () => {
         id: SUB_ID,
         status: "active",
         cancel_at_period_end: false,
+        cancel_at: null,
         items: { data: [{ id: "si_1", price: { id: "price_1" }, current_period_end: 1900000000 }] },
       });
 
@@ -1767,7 +2489,7 @@ describe("POST /api/webhooks/stripe/products", () => {
     // The guard that matters. A redelivery whose first attempt died before
     // writing the payment row gets past the dedup check at the top of the
     // handler and calls the RPC again — which answers `settled` with the same
-    // participation id, distinguishable from the first answer only by this flag.
+    // seat id, distinguishable from the first answer only by this flag.
     it("sends nothing when the RPC reports it recognised its own earlier row", async () => {
       mockConstructEvent.mockReturnValue(createCompletedEvent());
       mockAdmin();
@@ -1837,8 +2559,10 @@ describe("POST /api/webhooks/stripe/products — the facts confirm_booking answe
       id: SUB_ID,
       status: "active",
       cancel_at_period_end: false,
-      current_period_end: 1900000000,
-      items: { data: [{ price: { id: "price_test_1" } }] },
+      cancel_at: null,
+      items: {
+        data: [{ price: { id: "price_test_1" }, current_period_end: 1900000000 }],
+      },
     });
     mockConstructEvent.mockReturnValue(
       createCompletedEvent({ mode: "subscription", subscription: SUB_ID }),
@@ -1866,7 +2590,7 @@ describe("POST /api/webhooks/stripe/products — the facts confirm_booking answe
     expect(inserts.family_subscriptions).toEqual([
       expect.objectContaining({
         customer_id: CUSTOMER_ID,
-        participation_id: PARTICIPATION_ID,
+        seat_id: SEAT_ID,
         stripe_subscription_id: SUB_ID,
         currency: "eur",
       }),
@@ -1876,13 +2600,13 @@ describe("POST /api/webhooks/stripe/products — the facts confirm_booking answe
         customer_id: CUSTOMER_ID,
         currency: "eur",
         purpose: "subscription_invoice",
-        participation_id: PARTICIPATION_ID,
+        seat_id: SEAT_ID,
         product_id: PRODUCT_ID,
         metadata: {
           gamerId: GAMER_ID,
           productId: PRODUCT_ID,
           purchaseShape: "subscription_monthly",
-          participationId: PARTICIPATION_ID,
+          participationId: SEAT_ID,
         },
       }),
     ]);
@@ -1917,7 +2641,7 @@ describe("POST /api/webhooks/stripe/products — the facts confirm_booking answe
         customer_id: CUSTOMER_ID,
         purpose: "reservation_duplicate",
         metadata: expect.objectContaining({
-          existingParticipationId: PARTICIPATION_ID,
+          existingParticipationId: SEAT_ID,
         }),
       }),
     ]);
@@ -1940,7 +2664,7 @@ describe("POST /api/webhooks/stripe/products — the facts confirm_booking answe
     const inserts = mockAdmin();
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
     mockAdminRpc.mockResolvedValueOnce(
-      settled("subscription_monthly", { participationId: null, idempotent: true }),
+      settled("subscription_monthly", { seatId: null, idempotent: true }),
     );
 
     const res = await POST(createWebhookRequest());
@@ -1952,7 +2676,7 @@ describe("POST /api/webhooks/stripe/products — the facts confirm_booking answe
     expect(inserts.payments).toEqual([
       expect.objectContaining({
         customer_id: CUSTOMER_ID,
-        participation_id: null,
+        seat_id: null,
         product_id: PRODUCT_ID,
         metadata: expect.objectContaining({ participationId: null }),
       }),

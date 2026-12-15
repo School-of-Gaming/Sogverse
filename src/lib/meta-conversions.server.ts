@@ -58,7 +58,7 @@ import { clickIdFromCookieHeader, type ClickId } from "@/lib/utm";
  * privacy policy makes; a field added here is a policy edit.
  *
  * **Every event kind carries the parent's details when there is a parent** —
- * the five conversions, and a page view, product view or checkout start a
+ * the six conversions, and a page view, product view or checkout start a
  * signed-in parent's browser made. An anonymous visitor's events carry none.
  *
  * **What is sent about the enrolment** is `outcome`, one of two fixed words,
@@ -68,6 +68,10 @@ import { clickIdFromCookieHeader, type ClickId } from "@/lib/utm";
  * learns that an identifiable parent signed up for that named club, camp or
  * event — which the privacy policy states. Nothing about the child goes with
  * it: not their name, age, account or anything else.
+ *
+ * **What is sent about a trial booked** is what an enrolment sends but its
+ * outcome — the product, valued at nothing since a trial is free — under
+ * `StartTrial` in place of the enrolment's name.
  *
  * **What is sent about a purchase**, a paid seat reported beside its
  * enrolment, is the same product fields with the amount Stripe charged at
@@ -183,6 +187,12 @@ export type MetaConversion =
       eventId: string;
     }
   | {
+      event: "start_trial";
+      product: MetaProductDetails;
+      sourcePath: string;
+      eventId: string;
+    }
+  | {
       event: "purchase";
       product: PurchasedProductDetails["meta"];
       sourcePath: string;
@@ -245,6 +255,8 @@ function eventNameFor(conversion: MetaConversion): string {
       return META_CONVERSION_EVENTS.childAdded;
     case "enrolment":
       return META_CONVERSION_EVENTS.enrolment;
+    case "start_trial":
+      return META_CONVERSION_EVENTS.startTrial;
     case "purchase":
       return META_CONVERSION_EVENTS.purchase;
     case "page_view":
@@ -275,6 +287,9 @@ function unpriced(product: MetaProductDetails): Record<string, unknown> {
  * a new child is revenue. Decided here rather than by each caller, so no route can get it
  * wrong.
  *
+ * A trial booked names its product with its price, which is nothing: it is
+ * the seat itself, as an enrolment's is.
+ *
  * A product view and a checkout start name their product with its price, as
  * the browser's own pushes of them do — the price the page shows anyone, on a
  * moment that is not a conversion. A page view names nothing.
@@ -299,6 +314,7 @@ function customDataFor(
     }
     case "page_view":
       return undefined;
+    case "start_trial":
     case "purchase":
     case "product_view":
     case "checkout_start":

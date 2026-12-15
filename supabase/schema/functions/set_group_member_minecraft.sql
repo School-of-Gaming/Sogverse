@@ -16,9 +16,9 @@ BEGIN
     CASE WHEN public.is_admin() THEN 'admin' ELSE 'gedu' END::public.user_role
   );
 
-  -- Actor AND target: the participant must be actively participating in a group
-  -- the caller is currently assigned to. A gedu may fix a username for the people
-  -- they teach and for nobody else.
+  -- Actor AND target: the participant must be in a group now
+  -- (group_members_now) that the caller is currently assigned to. A gedu may
+  -- fix a username for the people they teach and for nobody else.
   --
   -- An admin passes this outright. The admin group details page renders
   -- the gedu workspace's roster body — this editor included — for any group of
@@ -26,25 +26,28 @@ BEGIN
   -- so the group question was never a statement about them.
   IF NOT public.is_admin() AND NOT EXISTS (
     SELECT 1
-      FROM public.participations part
-      JOIN public.gedu_group_assignments ga ON ga.group_id = part.group_id
-     WHERE part.participant_id = p_participant_id
-       AND part.status   = 'active'::public.participation_status
-       AND ga.gedu_id    = (SELECT auth.uid())
-       AND ga.ended_at IS NULL
-  )
-  -- The substitution branch: the participant sits in a group the caller holds a live
-  -- substitution on. Group-wide within the window, exactly as the assignment arm is
-  -- product-wide within the assignment — a sub who is running the session is
-  -- the person who has the child in front of them and can read the handle off
-  -- their screen.
-  AND NOT EXISTS (
-    SELECT 1
-      FROM public.participations part2
-     WHERE part2.participant_id = p_participant_id
-       AND part2.status = 'active'::public.participation_status
-       AND part2.group_id IS NOT NULL
-       AND public.gedu_substitutes_group(part2.group_id)
+      -- The groups the participant has ever been placed in, each asked whether
+      -- they are in it now.
+      FROM (SELECT DISTINCT pl.group_id
+              FROM public.seat_placements pl
+              JOIN public.seats s ON s.id = pl.seat_id
+             WHERE s.participant_id = p_participant_id) g
+     WHERE EXISTS (SELECT 1
+                     FROM public.group_members_now(g.group_id) m
+                    WHERE m.participant_id = p_participant_id)
+       AND (
+         EXISTS (SELECT 1
+                   FROM public.gedu_group_assignments ga
+                  WHERE ga.group_id = g.group_id
+                    AND ga.gedu_id  = (SELECT auth.uid())
+                    AND ga.ended_at IS NULL)
+         -- The substitution branch: the participant sits in a group the caller
+         -- holds a live substitution on. Group-wide within the window, exactly
+         -- as the assignment arm is group-wide within the assignment — a sub
+         -- who is running the session is the person who has the child in front
+         -- of them and can read the handle off their screen.
+         OR public.gedu_substitutes_group(g.group_id)
+       )
   ) THEN
     RAISE EXCEPTION 'Forbidden' USING ERRCODE = '42501';
   END IF;
@@ -91,7 +94,7 @@ $$;
 -- Name: FUNCTION set_group_member_minecraft(p_participant_id uuid, p_minecraft_username text, p_minecraft_uuid text); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.set_group_member_minecraft(p_participant_id uuid, p_minecraft_username text, p_minecraft_uuid text) IS 'Set a group member''s Minecraft username + resolved UUID, scoped to participants actively enrolled in a group the calling gedu holds a current assignment period on. The Mojang lookup happens in the calling route, so a successful edit lands verified. In practice this is always a child: an adult seat carries no linked game account and the roster row shows that slot empty by design. Open to an ADMIN as well as to the currently assigned gedu, guard-first on assert_role with the group question as a second 42501 — the same shape the session writers and the group feed take. The admin caller is the product page''s per-group GROUP DETAILS page, which renders the gedu workspace''s roster body unchanged, inline editor included; an admin already holds this exact edit on /admin/users/[id], so admitting them here aligns two surfaces on one action rather than granting a power. An admin passes the group half outright and is exempt from nothing else: the target must be a gamer (23514), and a customer or a gamer is refused on the first statement. The group half also admits a LIVE SUBSTITUTION: the participant sits in a group the caller holds a substitution on, window open and certification intact. A sub running the session is the person with the child in front of them and is exactly who can read a handle off their screen.';
+COMMENT ON FUNCTION public.set_group_member_minecraft(p_participant_id uuid, p_minecraft_username text, p_minecraft_uuid text) IS 'Set a group member''s Minecraft username + resolved UUID, scoped to participants in a group now (group_members_now) that the calling gedu holds a current assignment period on. The Mojang lookup happens in the calling route, so a successful edit lands verified. In practice this is always a child: an adult seat carries no linked game account and the roster row shows that slot empty by design. Open to an ADMIN as well as to the currently assigned gedu, guard-first on assert_role with the group question as a second 42501 — the same shape the session writers and the group feed take. The admin caller is the product page''s per-group GROUP DETAILS page, which renders the gedu workspace''s roster body unchanged, inline editor included; an admin already holds this exact edit on /admin/users/[id], so admitting them here aligns two surfaces on one action rather than granting a power. An admin passes the group half outright and is exempt from nothing else: the target must be a gamer (23514), and a customer or a gamer is refused on the first statement. The group half also admits a LIVE SUBSTITUTION: the participant sits in a group the caller holds a substitution on, window open and certification intact. A sub running the session is the person with the child in front of them and is exactly who can read a handle off their screen.';
 
 
 --

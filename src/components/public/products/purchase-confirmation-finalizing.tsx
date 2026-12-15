@@ -5,8 +5,8 @@ import { useRouter } from "@/i18n/navigation";
 import {
   isCheckoutResolved,
   useCheckoutConfirmation,
-} from "@/services/participations/participations.queries";
-import { CONFIRMATION_POLL_TIMEOUT_MS } from "@/lib/constants/participations";
+} from "@/services/enrollments/enrollments.queries";
+import { CONFIRMATION_POLL_TIMEOUT_MS } from "@/lib/constants/enrollments";
 import { PurchaseConfirmationNotice } from "./purchase-confirmation-view";
 
 /**

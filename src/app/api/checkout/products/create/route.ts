@@ -3,7 +3,11 @@ import type Stripe from "stripe";
 import { defineRoute } from "@/lib/api/define-route";
 import { ApiError } from "@/lib/api/api-error";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { consentRefusalError } from "@/services/participations/consent-refusal";
+import { consentRefusalError } from "@/services/enrollments/consent-refusal";
+import {
+  trialBookingRefusalError,
+  trialSessionRequiredError,
+} from "@/services/enrollments/trial-booking-refusal";
 import type { SupportedCurrency } from "@/lib/constants/currency";
 import {
   DEFAULT_LOCALE,
@@ -15,19 +19,19 @@ import {
   CHECKOUT_ALREADY_PAID_CODE,
   createBookingRpcResult,
   createCheckoutBody,
-  createParticipationResponse,
-} from "@/services/participations/participations.contracts";
-import { sendProductConfirmationEmail } from "@/services/participations/product-confirmation-email.server";
+  createBookingResponse,
+} from "@/services/enrollments/enrollments.contracts";
+import { sendProductConfirmationEmail } from "@/services/enrollments/product-confirmation-email.server";
 import { ROUTES } from "@/lib/constants/routes";
 import {
   computeSinglePaymentAmount,
   ensureStripeProductForProduct,
   getOrCreateSubscriptionPrice,
-} from "@/lib/stripe/participation-prices";
+} from "@/lib/stripe/product-prices";
 import { getOrCreateStripeCustomer } from "@/lib/stripe/customer";
 import { firstChargeAnchor } from "@/lib/stripe/first-charge-anchor";
 import { stripe } from "@/lib/stripe/client";
-import { CHECKOUT_SESSION_LIFETIME_MINUTES } from "@/lib/constants/participations";
+import { CHECKOUT_SESSION_LIFETIME_MINUTES } from "@/lib/constants/enrollments";
 import {
   advertisedProductDetails,
   isAdvertisedProduct,
@@ -35,9 +39,10 @@ import {
 import { readAdProfile } from "@/lib/ad-account.server";
 import { reportAdConversion } from "@/lib/ad-conversions.server";
 import { getOrigin } from "@/lib/url";
+import { sellsSeatsBySession } from "@/lib/products/seat-shape";
 import { parseConsentCookieHeader } from "@/lib/consent";
 import { utmFromCookieHeader } from "@/lib/utm";
-import { seatAnswerArgs } from "@/services/participations/seat-answers";
+import { seatAnswerArgs } from "@/services/enrollments/seat-answers";
 
 /**
  * POST /api/checkout/products/create
@@ -49,9 +54,10 @@ import { seatAnswerArgs } from "@/services/participations/seat-answers";
  *                        card — for the trust/safety moment. Each subscription
  *                        is its own Stripe sub (one per gamer x club), so there
  *                        is no inline add.
- *   free_confirmed     — any product billed free (event, club, camp); no
- *                        Stripe involvement. Keyed on billing_mode, never on
- *                        product_type.
+ *   free_confirmed     — any product billed free (event, club, camp, trial);
+ *                        no Stripe involvement. Keyed on billing_mode, never
+ *                        on product_type. A trial names the session it books
+ *                        by `sessionDate`.
  *   external_confirmed — municipality club; invoiced off-platform, no Stripe.
  *   full               — seat gone; UI flips to the waitlist CTA.
  */
@@ -66,7 +72,7 @@ export const POST = defineRoute({
   // `currency` arrive as the supported enums rather than as strings the handler
   // has to re-test.
   body: createCheckoutBody,
-  response: createParticipationResponse,
+  response: createBookingResponse,
 
   // `no_data_found`: the RPC raises it for a product that does not exist, which
   // is the same call the waitlist route makes and gets the same answer — the
@@ -166,6 +172,16 @@ export const POST = defineRoute({
       );
     }
 
+    // A product selling seats by session — a trial — is booked one session at
+    // a time, so a booking that names none is answered here with a code the
+    // panel has words for, rather than with the RPC's sentence about the
+    // product's id. The RPC refuses it too; this is the same fact said in the
+    // reader's terms, from the type the row already carries.
+    const bySession = sellsSeatsBySession(product.product_type);
+    if (bySession && body.sessionDate === undefined) {
+      throw trialSessionRequiredError();
+    }
+
     const isSubscription = purchaseShape.startsWith("subscription_");
     const isSinglePayment = purchaseShape === "single_payment";
 
@@ -223,14 +239,27 @@ export const POST = defineRoute({
         // would put a second copy of the rule outside the lock, where it could
         // read a requirement set that changed a moment later.
         p_consented_documents: body.consentedDocuments,
+        // The session a trial is booked for. Any other product names none, and
+        // the argument is left off rather than sent as null.
+        ...(body.sessionDate !== undefined && {
+          p_session_date: body.sessionDate,
+        }),
         ...seatAnswers,
       },
     );
 
-    // Every refusal but one travels on to be disclosed verbatim. The consent
+    // Every refusal but these travels on to be disclosed verbatim. The consent
     // refusal is swapped for a generic message and a code the panel can act on
-    // — see `consent-refusal.ts` for why this one is not the parent's to read.
-    if (rpcErr) throw consentRefusalError(rpcErr) ?? rpcErr;
+    // — see `consent-refusal.ts` for why this one is not the parent's to read —
+    // and so are a trial's refusals about its session, which the panel puts in
+    // its own words (`trial-booking-refusal.ts`).
+    if (rpcErr) {
+      throw (
+        consentRefusalError(rpcErr) ??
+        (bySession ? trialBookingRefusalError(rpcErr) : null) ??
+        rpcErr
+      );
+    }
 
     const rpcParsed = createBookingRpcResult.safeParse(rpcResult);
     if (!rpcParsed.success) {
@@ -275,7 +304,7 @@ export const POST = defineRoute({
           customerId: user.id,
           participantId,
           productId,
-          participationId: rpcJson.participation_id,
+          seatId: rpcJson.seat_id,
           mode: rpcJson.kind === "external_active" ? "external" : "free",
         }),
       );
@@ -294,19 +323,34 @@ export const POST = defineRoute({
       // The helper decides for itself whether to send: it refuses unless this
       // request carried marketing consent. No role check is needed on this side
       // — the route is customer-only, so a gamer cannot reach it at all.
+      //
+      // **A trial booked is `start_trial`, never an enrolment** (owner and CEO
+      // ruling, Dec 2026): a free trial is not a registration for the thing
+      // itself, so it is reported to each platform under its trial name, under
+      // the same id, and the panel pushes `start_trial` in place of
+      // `enrolment` to match.
       if (rpcJson.kind === "free_active" && isAdvertisedProduct(product)) {
+        const advertisedProduct = advertisedProductDetails(product, currency);
+        const sourcePath = ROUTES.shopProductPath(productId);
         after(async () =>
           reportAdConversion(
             request,
-            {
-              event: "enrolment",
-              outcome: "enrolled",
-              product: advertisedProductDetails(product, currency),
-              sourcePath: ROUTES.shopProductPath(productId),
-              // The id the panel pushes its own `enrolment` under once this
-              // answers, so the two are one conversion to each platform.
-              eventId: body.eventId,
-            },
+            // Either way under the id the panel pushes its own event under once
+            // this answers, so the two are one conversion to each platform.
+            bySession
+              ? {
+                  event: "start_trial",
+                  product: advertisedProduct,
+                  sourcePath,
+                  eventId: body.eventId,
+                }
+              : {
+                  event: "enrolment",
+                  outcome: "enrolled",
+                  product: advertisedProduct,
+                  sourcePath,
+                  eventId: body.eventId,
+                },
             // The signed-in customer's own account, read on their own
             // session — never the participant's.
             (await readAdProfile(supabase, user.id)).account,
@@ -315,16 +359,16 @@ export const POST = defineRoute({
       }
 
       // Municipality clubs are invoiced off-platform, so like the free flow the
-      // participation is already active and we never touch Stripe. Both land on
+      // seat has already started and we never touch Stripe. Both land on
       // the same confirmation page.
       return rpcJson.kind === "free_active"
         ? {
             status: "free_confirmed" as const,
-            participationId: rpcJson.participation_id,
+            seatId: rpcJson.seat_id,
           }
         : {
             status: "external_confirmed" as const,
-            participationId: rpcJson.participation_id,
+            seatId: rpcJson.seat_id,
           };
     }
 
@@ -353,7 +397,7 @@ export const POST = defineRoute({
 
       const origin = getOrigin(request);
       // Success lands on the confirmation page keyed by the Checkout Session,
-      // not by a participation — there is no participation yet.
+      // not by a seat — there is no seat yet.
       // `{CHECKOUT_SESSION_ID}` is Stripe's literal placeholder, substituted at
       // redirect time; it must reach Stripe unencoded. The page reads the booking
       // that holds this session id, and shows a finalizing state until the
@@ -460,7 +504,7 @@ export const POST = defineRoute({
       // event isn't even handled. It bounds a *stale tab*: the Session
       // freezes the amount at creation, so leaving it payable for Stripe's
       // 24h default means a forgotten tab can pay yesterday's price and create
-      // a participation long after the parent last looked at the product.
+      // a seat long after the parent last looked at the product.
       const expiresAt =
         Math.floor(Date.now() / 1000) + CHECKOUT_SESSION_LIFETIME_MINUTES * 60;
 

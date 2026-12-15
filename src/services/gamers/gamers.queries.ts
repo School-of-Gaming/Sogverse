@@ -17,6 +17,7 @@ import {
 import { minecraftKeys } from "@/services/minecraft/minecraft.queries";
 import { robloxKeys } from "@/services/roblox/roblox.queries";
 import { familyKeys } from "@/services/family/family.queries";
+import { userKeys } from "@/services/users/users.queries";
 import type { CreateGamerInput, GamerProfile } from "@/types";
 import type { GamerBirthMonthYear } from "@/lib/gamer-birth";
 
@@ -251,18 +252,22 @@ export function useGamerProfile(
 }
 
 /**
- * An admin correcting the birth year and month / gender on a gamer's profile row.
+ * An admin correcting a gamer's name, birth year and month and gender.
  *
- * The write returns the stored row, so the cache is *set* from it before being
- * invalidated: the card reads its values back from this key, and seeding it
- * means the saved state is on screen in the same tick the save resolves rather
- * than a refetch later. The invalidate that follows is what keeps any other
- * mounted reader of the same key honest.
+ * The write returns both stored rows, so each cache is *set* from its row before
+ * being invalidated: the admin page's name heading and its age line read their
+ * values back from these keys, and seeding them means the saved state is on
+ * screen in the same tick the save resolves rather than a refetch later. The
+ * invalidates that follow are what keep any other mounted reader honest.
  *
- * Scope stops at the profile key on purpose. Age also appears on the group and
- * roster surfaces, but those read it through their own RPC-backed keys on pages
- * this admin is not looking at; dragging them into a refetch from here would
- * cost every one of those queries for a value nobody is reading.
+ * The people lists are marked stale too, because a name is what a person is
+ * listed and found by; nothing holding one is mounted on the page this runs
+ * from, so that costs a stale mark rather than a refetch.
+ *
+ * Scope stops there on purpose. Age and name also appear on the group and
+ * roster surfaces, but those read them through their own RPC-backed keys on
+ * pages this admin is not looking at; dragging them into a refetch from here
+ * would cost every one of those queries for a value nobody is reading.
  */
 export function useUpdateGamerProfile() {
   const queryClient = useQueryClient();
@@ -277,14 +282,14 @@ export function useUpdateGamerProfile() {
       gamerId: string;
       edit: GamerProfileEdit;
     }) => service.updateGamerProfile(gamerId, edit),
-    onSuccess: (profile, variables) => {
-      queryClient.setQueryData(
-        gamerKeys.gamerProfile(variables.gamerId),
-        profile,
-      );
+    onSuccess: ({ gamerProfile, account }, { gamerId }) => {
+      queryClient.setQueryData(gamerKeys.gamerProfile(gamerId), gamerProfile);
+      queryClient.setQueryData(userKeys.detail(gamerId), account);
       queryClient.invalidateQueries({
-        queryKey: gamerKeys.gamerProfile(variables.gamerId),
+        queryKey: gamerKeys.gamerProfile(gamerId),
       });
+      queryClient.invalidateQueries({ queryKey: userKeys.detail(gamerId) });
+      queryClient.invalidateQueries({ queryKey: userKeys.lists() });
     },
   });
 }

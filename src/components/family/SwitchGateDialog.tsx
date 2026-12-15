@@ -85,6 +85,14 @@ interface SwitchGateBodyProps {
    * nothing should look like it is. Production passes nothing.
    */
   onSignOutSubmit?: (event: React.FormEvent<HTMLFormElement>) => void;
+  /**
+   * Where the sign-in that follows a sign-out should land, for a host that
+   * exists to reach one page as the other person: the emailed cancel link
+   * hands its own path, so the parent signs in and is back on it. It must be
+   * a path the post-sign-in allowlist admits, or the sign-in lands on the
+   * dashboard as it does when this is omitted.
+   */
+  signInRedirect?: string;
 }
 
 /**
@@ -128,6 +136,7 @@ export function SwitchGateBody({
   onClose,
   initialPinNotSet = false,
   onSignOutSubmit,
+  signInRedirect,
 }: SwitchGateBodyProps) {
   const t = useTranslations("family");
   const c = useTranslations("common");
@@ -259,6 +268,7 @@ export function SwitchGateBody({
       viewerFirstName={viewerFirstName}
       onClose={onClose}
       onSignOutSubmit={onSignOutSubmit}
+      signInRedirect={signInRedirect}
     />
   );
 }
@@ -287,11 +297,13 @@ function SignOutToSwitch({
   viewerFirstName,
   onClose,
   onSignOutSubmit,
+  signInRedirect,
 }: {
   target: FamilyMember;
   viewerFirstName: string;
   onClose: () => void;
   onSignOutSubmit?: (event: React.FormEvent<HTMLFormElement>) => void;
+  signInRedirect?: string;
 }) {
   const t = useTranslations("family");
   const c = useTranslations("common");
@@ -375,7 +387,15 @@ function SignOutToSwitch({
             sign in as someone else, so it asks the route for the login page.
             The route resolves the value as an internal path and falls back to
             home for anything else. */}
-        <input type="hidden" name="next" value={ROUTES.login} />
+        <input
+          type="hidden"
+          name="next"
+          value={
+            signInRedirect === undefined
+              ? ROUTES.login
+              : `${ROUTES.login}?${new URLSearchParams({ redirect: signInRedirect })}`
+          }
+        />
         <DialogFooter>
           <Button
             type="button"
@@ -402,11 +422,14 @@ interface SwitchGateDialogProps {
   viewerFirstName: string;
   mode: SwitchGateMode;
   onCommit: (credentials: SwitchAccountCredentials) => Promise<void>;
+  /** See `SwitchGateBody`. */
+  signInRedirect?: string;
 }
 
 /**
  * The gate on its own, for the surfaces that had nothing to confirm first: the
- * header account menu's rows and the /select-profile tiles. Clicking a name
+ * header account menu's rows, the /select-profile tiles, and the emailed cancel
+ * link's page asking a child's session for the parent's account. Clicking a name
  * there *is* the confirmation, so the gate is the whole dialog.
  *
  * `SwitchProfileDialog` does not use this wrapper — it already has a dialog
@@ -420,6 +443,7 @@ export function SwitchGateDialog({
   viewerFirstName,
   mode,
   onCommit,
+  signInRedirect,
 }: SwitchGateDialogProps) {
   const [committing, setCommitting] = useState(false);
 
@@ -442,6 +466,7 @@ export function SwitchGateDialog({
           onCommittingChange={setCommitting}
           onCommit={onCommit}
           onClose={() => onOpenChange(false)}
+          signInRedirect={signInRedirect}
         />
       </DialogContent>
     </Dialog>

@@ -1,6 +1,7 @@
 import type { SessionFeedbackResult } from "@/components/voice/feedback/session-feedback-items";
 import type { SessionFeedbackInitialState } from "@/components/voice/feedback/SessionFeedbackScreen";
 import type { SupportedLocale } from "@/lib/constants/locales";
+import type { GroupFallbackFormatter } from "@/lib/group-label";
 import { VOICE_CONFIG } from "@/lib/constants/voice";
 import type { AppSupabaseClient, SessionFeedbackRowInsert } from "@/types";
 import {
@@ -103,7 +104,7 @@ export class SessionFeedbackService {
    * range of session days (`YYYY-MM-DD`), for the admin feedback page.
    * Admin-only: the function is guard-first on `assert_admin`, so this is
    * called with the signed-in admin's own client. Product names are resolved
-   * in `locale`.
+   * in `locale`, and group labels with `formatFallback`.
    *
    * The voice window is passed from its one home: a row is keyed by the
    * instant the window opened, and the function reads the session day from the
@@ -112,6 +113,7 @@ export class SessionFeedbackService {
   async getAdminDataset(
     range: { from: string; to: string },
     locale: SupportedLocale,
+    formatFallback: GroupFallbackFormatter,
   ): Promise<AdminFeedbackDataset> {
     const { data, error } = await this.supabase.rpc("get_admin_session_feedback", {
       p_from: range.from,
@@ -119,7 +121,7 @@ export class SessionFeedbackService {
       p_window_before_minutes: VOICE_CONFIG.SESSION_WINDOW_BEFORE_MINUTES,
     });
     if (error) throw error;
-    return adminFeedbackDatasetFromRpc(data, locale);
+    return adminFeedbackDatasetFromRpc(data, locale, formatFallback);
   }
 
   /**

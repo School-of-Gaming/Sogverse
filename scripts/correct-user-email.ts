@@ -79,7 +79,10 @@ import path from "path";
 import { createClient } from "@supabase/supabase-js";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 
-import { deletedLeftoverAuthUser } from "@/lib/auth-rows.contracts";
+import {
+  authUserHoldingEmail,
+  deletedLeftoverAuthUser,
+} from "@/lib/auth-rows.contracts";
 import type { Database } from "@/types";
 
 // ---------------------------------------------------------------------------
@@ -170,25 +173,16 @@ function identityEmails(user: User): string[] {
     .filter((email): email is string => typeof email === "string");
 }
 
+/** The auth user other than `selfId` holding `email`, case ignored, or null. */
 async function findConflict(
   admin: SupabaseClient<Database>,
   email: string,
   selfId: string,
-): Promise<User | null> {
-  // listUsers pages; the address is unique in auth, so one match is the most
-  // there can be, but scan rather than trust the first page's ordering.
-  let page = 1;
-  for (;;) {
-    const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 200 });
-    if (error) throw new Error(`listUsers failed: ${error.message}`);
-    if (data.users.length === 0) return null;
-    const hit = data.users.find(
-      (u) => u.email?.toLowerCase() === email.toLowerCase() && u.id !== selfId,
-    );
-    if (hit) return hit;
-    if (data.users.length < 200) return null;
-    page += 1;
-  }
+): Promise<string | null> {
+  const { data, error } = await admin.rpc("auth_user_for_email", { p_email: email });
+  if (error) throw new Error(`holder lookup failed: ${error.message}`);
+  const holder = authUserHoldingEmail.parse(data);
+  return holder === selfId ? null : holder;
 }
 
 async function main() {
@@ -248,15 +242,15 @@ async function main() {
   if (leftoverError) {
     throw new Error(`leftover lookup failed: ${leftoverError.message}`);
   }
-  const conflictIsLeftover = conflict !== null && conflict.id === leftoverId;
+  const conflictIsLeftover = conflict !== null && conflict === leftoverId;
   if (conflictIsLeftover) {
     console.log(
-      `${newEmail} is held by auth user ${conflict.id}, which has no profile: a leftover\n` +
+      `${newEmail} is held by auth user ${conflict}, which has no profile: a leftover\n` +
         "sign-in that never became an account. It will be deleted (never adopted) before the move.\n",
     );
   } else if (conflict) {
     throw new Error(
-      `REFUSING: ${newEmail} already belongs to auth user ${conflict.id}.\n` +
+      `REFUSING: ${newEmail} already belongs to auth user ${conflict}.\n` +
         "That is the duplicate-account case. Decide what happens to that account's data\n" +
         "first (see the correct-user-email skill); this script will not free the address for you.",
     );
@@ -273,7 +267,7 @@ async function main() {
     console.log("--- deleting the leftover auth user ---");
     const { data, error: deleteError } = await admin.rpc(
       "delete_leftover_auth_user_by_id",
-      { p_user_id: conflict.id },
+      { p_user_id: conflict },
     );
     if (deleteError) {
       throw new Error(`leftover delete failed, nothing else written: ${deleteError.message}`);
@@ -281,7 +275,7 @@ async function main() {
     const deletedId = deletedLeftoverAuthUser.parse(data);
     if (deletedId === null) {
       throw new Error(
-        `REFUSING: auth user ${conflict.id} is no longer a leftover — it became an account,\n` +
+        `REFUSING: auth user ${conflict} is no longer a leftover — it became an account,\n` +
           "or was removed, since the report. Nothing was deleted and nothing was written.\n" +
           "Re-run the report to see what holds the address now.",
       );

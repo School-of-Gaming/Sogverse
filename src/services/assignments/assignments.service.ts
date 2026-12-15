@@ -133,7 +133,10 @@ export interface MyAssignedProductSessionRow {
   lastSessionDate: string | null;
   /** Total number of groups in the product (every `product_groups` row). */
   groupCount: number;
-  /** Active participations summed across every group in the product. */
+  /**
+   * The register of the session the row's card names, in the row's group: the
+   * group's next session on a standing seat, the dated one otherwise.
+   */
   participantCount: number;
   slots: ScheduleSlots<{
     weekday: number;
@@ -143,12 +146,12 @@ export interface MyAssignedProductSessionRow {
 }
 
 /**
- * The columns both halves of the admin seat read take: the group by id and
- * name, and the product by id, type and the translation names a row shows.
+ * The columns both halves of the admin seat read take: the group by id, name
+ * and fallback ordinal, and the product by id, type and the translation names a row shows.
  * One string, so the two halves cannot drift into different shapes.
  */
 const ADMIN_SEAT_EMBEDS =
-  "created_at, group:product_groups!inner(id, name), product:products!inner(id, product_type, product_translations(locale, name))";
+  "created_at, group:product_groups!inner(id, name, fallback_ordinal), product:products!inner(id, product_type, product_translations(locale, name))";
 
 function buildAdminAssignmentSeatsQuery(
   supabase: AppSupabaseClient,

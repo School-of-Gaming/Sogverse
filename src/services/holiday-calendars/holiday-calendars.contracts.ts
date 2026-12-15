@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { Constants } from "@/types";
+import { groupFallbackOrdinal } from "@/lib/group-label";
 import { plannedSessionRow } from "@/lib/planned-sessions";
 
 /**
@@ -41,14 +42,14 @@ export type HolidayBreakInput = z.infer<typeof holidayBreakInput>;
 const affectedRecord = z
   .object({
     group_id: z.string(),
-    group_name: z.string(),
+    group_name: z.string().nullable(),
+    group_fallback_ordinal: groupFallbackOrdinal,
     session_date: isoDate,
     effect: z.enum(["hidden", "shown"]),
   })
   .strict()
   .transform((row) => ({
     groupId: row.group_id,
-    groupName: row.group_name,
     date: row.session_date,
     effect: row.effect,
   }));
@@ -62,7 +63,8 @@ const affectedRequest = z
   .object({
     request_id: z.string(),
     group_id: z.string(),
-    group_name: z.string(),
+    group_name: z.string().nullable(),
+    group_fallback_ordinal: groupFallbackOrdinal,
     session_date: isoDate,
     status: z.enum(Constants.public.Enums.substitution_request_status),
     effect: z.enum(["no_session", "reopened"]),
@@ -71,7 +73,6 @@ const affectedRequest = z
   .transform((row) => ({
     requestId: row.request_id,
     groupId: row.group_id,
-    groupName: row.group_name,
     date: row.session_date,
     status: row.status,
     effect: row.effect,

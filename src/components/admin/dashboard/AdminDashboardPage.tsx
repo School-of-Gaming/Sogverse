@@ -18,7 +18,7 @@ import {
 import { useSetGeduCertified } from "@/services/gedu/gedu-profiles.queries";
 import {
   useSeatOfferSweepOnMount,
-} from "@/services/participations/participations.queries";
+} from "@/services/enrollments/enrollments.queries";
 import { AdminDashboardPageBody } from "./admin-dashboard-page-body";
 import {
   buildAdminDashboardData,

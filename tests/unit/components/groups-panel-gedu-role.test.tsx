@@ -74,6 +74,7 @@ const SNAPSHOT: ProductGroupsSnapshot = {
     {
       id: IDS.group,
       name: "Ryhmä A",
+      fallback_ordinal: null,
       created_at: "2026-01-01T00:00:00Z",
       gedus: [
         {
@@ -84,7 +85,7 @@ const SNAPSHOT: ProductGroupsSnapshot = {
         },
       ],
       trainees: [],
-      participations: [],
+      members: [],
     },
   ],
   unassigned: [],
@@ -102,10 +103,11 @@ const NO_PENDING = {
 };
 
 const INERT_ACTIONS = {
-  onMove: () => {},
+  onMoveSeat: () => {},
   onPromote: () => {},
   onDemote: () => {},
-  onRemoveParticipant: () => {},
+  onRemoveSeat: () => {},
+  onRemoveWaitlistEntry: () => {},
   onRenameGroup: () => {},
   onDeleteGroup: () => {},
   onCreateGroup: () => {},
@@ -179,7 +181,7 @@ describe("the panel's role intent", () => {
         snapshot={SNAPSHOT}
         isLoading={false}
         pending={NO_PENDING}
-        switchingParticipationId={null}
+        switchingSeatId={null}
         productType="consumer_club"
         billingMode="paid"
         topic="minecraft_java"
@@ -215,7 +217,7 @@ describe("the panel's role intent", () => {
         snapshot={SNAPSHOT}
         isLoading={false}
         pending={NO_PENDING}
-        switchingParticipationId={null}
+        switchingSeatId={null}
         productType="consumer_club"
         billingMode="paid"
         topic="minecraft_java"

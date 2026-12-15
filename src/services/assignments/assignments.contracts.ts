@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { groupFallbackOrdinal } from "@/lib/group-label";
 import { SAVED_PRODUCT_SLOTS } from "@/lib/products/format-product-schedule";
 import { plannedSessionRows } from "@/lib/planned-sessions";
 import {
@@ -49,6 +50,11 @@ const myAssignedProductRow = z.object({
   product: sessionProductDocument,
   group_id: z.string(),
   group_count: z.number(),
+  /**
+   * The register of the session the row's card names, in this row's group: the
+   * group's next session on a standing seat, the dated one on a substitution or
+   * an ended assignment. 0 when the row names no session.
+   */
   participant_count: z.number(),
   /**
    * Which kind of seat the row is: a current `assignment`, a live
@@ -127,9 +133,14 @@ export const geduAssignedProduct = z.object({
   groups: z.array(
     z.object({
       id: z.string(),
-      name: z.string(),
+      name: z.string().nullable(),
+      fallback_ordinal: groupFallbackOrdinal,
       created_at: z.string(),
       is_my_group: z.boolean(),
+      /**
+       * The register of the group's next session — the one its Join names —
+       * so on a trial the bookings for that date; 0 with no session ahead.
+       */
       participant_count: z.number(),
       /**
        * The group's educators, each with the assignment role they hold —
@@ -170,13 +181,13 @@ export const geduAssignedProduct = z.object({
              * The staff-only flair, emitted for every roster row — note
              * or no note, stamp or no stamp.
              *
-             * `group_joined_at` is when this seat entered **this group**, as
-             * against the product-wide signup date: a move between two groups of
-             * one product resets it. It is emitted unconditionally because a
-             * timestamp is a *fact* and the clubs-only newcomer rule is a
-             * *presentation* rule the client applies through
-             * `showsNewcomerBadge`. Never null: a roster row is a seat in this
-             * group, and the schema holds a seat in a group to its stamp.
+             * `placed_at` is when the member's open placement in **this
+             * group** began, as against when their seat on the product began:
+             * a move between two groups of one product resets it. It is emitted
+             * unconditionally because a timestamp is a *fact* and the clubs-only
+             * newcomer rule is a *presentation* rule the client applies through
+             * `showsNewcomerBadge`. Never null: a roster row is a member of the
+             * group now, which is an open placement.
              *
              * `note` is the (group, member) staff note, null when no row exists
              * — the absence of a row is what "no note" means everywhere.
@@ -187,7 +198,7 @@ export const geduAssignedProduct = z.object({
              * Kept in parity with the gedu feed's roster entry, which is the
              * copy every rendered roster actually comes from.
              */
-            group_joined_at: z.string(),
+            placed_at: z.string(),
             note: z.string().nullable(),
             note_updated_by_first_name: z.string().nullable(),
             /**
@@ -231,7 +242,8 @@ export const traineeAssignedProduct = z.object({
     z.discriminatedUnion("is_my_group", [
       z.object({
         id: z.string(),
-        name: z.string(),
+        name: z.string().nullable(),
+        fallback_ordinal: groupFallbackOrdinal,
         created_at: z.string(),
         is_my_group: z.literal(true),
         participant_count: z.number(),
@@ -240,7 +252,8 @@ export const traineeAssignedProduct = z.object({
       }),
       z.object({
         id: z.string(),
-        name: z.string(),
+        name: z.string().nullable(),
+        fallback_ordinal: groupFallbackOrdinal,
         created_at: z.string(),
         is_my_group: z.literal(false),
       }),

@@ -53,15 +53,66 @@ const gamer = z.object({
   roblox: z.boolean(),
 });
 
-const participation = z.object({
+/** A seat the parent pays for that holds its place now, started or still to start. */
+const seat = z.object({
   id: z.string(),
-  status: z.enum(enums.participation_status),
+  enrollment_id: z.string(),
+  product: klaviyoProduct,
+});
+
+/**
+ * A seat the parent or one of their gamers has ever held, ended ones included:
+ * one Klaviyo SV Seat record each. A move ends one seat and starts another, so
+ * it is two records. A seat deleted before its session — a trial booking
+ * cancelled, moved to another date or demoted into a date's line — is in none.
+ */
+const seatRecord = z.object({
+  id: z.string(),
+  enrollment_id: z.string(),
+  /** Who holds the seat: a gamer, or the parent on their own. Recorded beside the record for an erasure to find it by; never sent. */
+  participant_id: z.string(),
+  started_at: z.string(),
+  /** As stored: null on an open seat, an instant still to come on a trial whose day has not ended. */
+  ended_at: z.string().nullable(),
+  product: klaviyoProduct,
+  /** The gamer holding the seat: a first name, never a last name or a birth month. Null on the parent's own seat. */
+  gamer: z
+    .object({
+      first_name: z.string(),
+      birth_year: z.number(),
+    })
+    .nullable(),
+  /** Whether the seat holds its place and has a placement holding one, started or still to start; never true of an ended seat. */
+  placed: z.boolean(),
+  /**
+   * The seat's first session: on a trial, the session of the date it was
+   * booked for; otherwise the first planned session not cancelled for a group
+   * the seat was placed in during it, so a regroup or an end since never moves
+   * it. Null when its product plans none, or none before the seat ended.
+   */
+  first_session: z
+    .object({
+      /** Its date in the product's zone, `YYYY-MM-DD`. */
+      session_date: z.string(),
+      /** Its start, an ISO instant. */
+      starts_at: z.string(),
+      /** Its start on the product's wall clock, `YYYY-MM-DDTHH:MM:SS` with no offset. */
+      local_start: z.string(),
+    })
+    .nullable(),
+});
+
+export type KlaviyoSeatRecord = z.infer<typeof seatRecord>;
+
+/** A place in a product's waitlist the parent holds for one of their family. */
+const waitlistEntry = z.object({
+  id: z.string(),
   product: klaviyoProduct,
 });
 
 /** A family subscription: the seat it renews, and how far it is paid. */
 const subscription = z.object({
-  participation_id: z.string(),
+  seat_id: z.string(),
   current_period_end: z.string().nullable(),
 });
 
@@ -95,7 +146,11 @@ export const klaviyoParentSnapshot = z.object({
     registration_marketing_consent: z.boolean().nullable(),
   }),
   gamers: z.array(gamer),
-  participations: z.array(participation),
+  /** Seats holding their place only: an ended seat is history, which the lists, the events and `seat_records` keep. */
+  seats: z.array(seat),
+  /** Every seat ever held, ended ones included: the SV Seat records. */
+  seat_records: z.array(seatRecord),
+  waitlist_entries: z.array(waitlistEntry),
   subscriptions: z.array(subscription),
   /** Refunded duplicate payments are left out of all three. */
   payments: z.object({
@@ -131,12 +186,22 @@ const eventProperties = {
   product: klaviyoProduct.nullable(),
 };
 
-/** Who holds the seat an event is about. The gamer facts are null on a parent's own seat. */
+/**
+ * Who holds the seat, or the place in line, an event is about. The gamer facts
+ * are null on a parent's own.
+ */
 const seatHolderFacts = {
   seat_holder: z.enum(["parent", "gamer"]),
+  gamer_first_name: z.string().nullable(),
   gamer_birth_year: z.number().nullable(),
   gamer_gender: z.enum(enums.gender_type).nullable(),
 };
+
+/** What an enrolment, a cancellation and a session say of their seat: who holds it, and its SV Seat record's id. */
+const seatFacts = { ...seatHolderFacts, seat_id: z.string() };
+
+/** A waitlist join and a seat offer come before any seat, so they name none. */
+const placeInLineFacts = { ...seatHolderFacts, seat_id: z.null() };
 
 /**
  * The UTM tag of the visit that led to the booking or the waitlist join, as
@@ -152,11 +217,17 @@ const bookingUtmFacts = {
 };
 
 /**
- * The reason a cancellation carries when the seat did not end but moved to
- * another product: the event names the product it left, and an enrolment on
- * the product it joined is filed at the same moment.
+ * The reason a cancellation carries: the seat's end cause, except that a club
+ * switch and a move both go out as `moved` — the seat moved off the product,
+ * and the seat started on the other product files its own enrolment at the
+ * same moment. A demotion goes out as `demoted_to_waitlist`, beside the
+ * `waitlisted` event its waitlist entry files. A trial seat whose session ran
+ * its course files no cancellation, so `session_over` is never a reason.
  */
-const SEAT_MOVED_REASON = "moved";
+const cancellationReason = z.union([
+  z.enum(enums.seat_end_cause).exclude(["club_switched", "moved", "session_over"]),
+  z.literal("moved"),
+]);
 
 /**
  * One row of `get_klaviyo_events`. A claimed id with no row belongs to a parent
@@ -165,8 +236,14 @@ const SEAT_MOVED_REASON = "moved";
 export const klaviyoEventRow = z.discriminatedUnion("kind", [
   z.object({
     ...eventBase,
-    kind: z.enum(["account_created", "seat_offered"]),
+    kind: z.literal("account_created"),
     properties: z.object(eventProperties),
+  }),
+  z.object({
+    ...eventBase,
+    /** A seat offered to a place in line. */
+    kind: z.literal("seat_offered"),
+    properties: z.object({ ...eventProperties, ...placeInLineFacts }),
   }),
   z.object({
     ...eventBase,
@@ -174,12 +251,18 @@ export const klaviyoEventRow = z.discriminatedUnion("kind", [
     kind: z.literal("waitlisted"),
     properties: z.object({
       ...eventProperties,
+      ...placeInLineFacts,
       ...bookingUtmFacts,
       /**
        * The answer to the product's School of Gaming mailing ask, given with
        * the waitlist join; null when it did not ask, and on a demotion.
        */
       marketing_opt_in: z.boolean().nullable(),
+      /**
+       * On a place waiting for a trial's date, that session's start, an ISO
+       * instant; null on every other entry.
+       */
+      session_starts_at: z.string().nullable(),
     }),
   }),
   z.object({
@@ -188,10 +271,12 @@ export const klaviyoEventRow = z.discriminatedUnion("kind", [
     kind: z.literal("enrolled"),
     properties: z.object({
       ...eventProperties,
-      ...seatHolderFacts,
+      ...seatFacts,
       ...bookingUtmFacts,
       /** The answer to the product's School of Gaming mailing ask; null when it did not ask. */
       marketing_opt_in: z.boolean().nullable(),
+      /** On a trial, the booked session's start, an ISO instant; null on every other product. */
+      session_starts_at: z.string().nullable(),
     }),
   }),
   z.object({
@@ -200,7 +285,7 @@ export const klaviyoEventRow = z.discriminatedUnion("kind", [
     kind: z.literal("session"),
     properties: z.object({
       ...eventProperties,
-      ...seatHolderFacts,
+      ...seatFacts,
       attended: z.boolean(),
       /** The session's date in the product's zone, `YYYY-MM-DD`. */
       session_date: z.string(),
@@ -214,9 +299,9 @@ export const klaviyoEventRow = z.discriminatedUnion("kind", [
     kind: z.literal("cancelled"),
     properties: z.object({
       ...eventProperties,
-      ...seatHolderFacts,
+      ...seatFacts,
       /** Why the seat ended, or that it moved to another product. */
-      reason: z.union([z.enum(enums.participation_end_reason), z.literal(SEAT_MOVED_REASON)]),
+      reason: cancellationReason,
     }),
   }),
 ]);

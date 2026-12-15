@@ -236,6 +236,65 @@ describe("buildSubstitutionAcceptedDm", () => {
     const message = buildSubstitutionAcceptedDm({ copy: en, logoUrl: null, session: session(), mySogUrl: null });
     expect(buttons(message)).toEqual([]);
   });
+
+  it("names the product alone when the product's only group was never named", () => {
+    const message = buildSubstitutionAcceptedDm({
+      copy: en,
+      logoUrl: null,
+      session: substitutionDmSession(
+        notificationSnapshot({ request: { group_name: null, group_fallback_ordinal: null } }),
+        "en",
+      ),
+      mySogUrl: null,
+    });
+    expect(texts(message)).toContain("substitute for Minecraft Club on Wed 14 Oct");
+  });
+});
+
+describe("the group a DM names", () => {
+  const unnamed = (fallbackOrdinal: number | null, copy: DiscordSubOfferCopy) =>
+    substitutionDmSession(
+      notificationSnapshot({ request: { group_name: null, group_fallback_ordinal: fallbackOrdinal } }),
+      copy.locale,
+    );
+
+  it("labels an unnamed group among several by its letter, in the recipient's language", () => {
+    const offer = (copy: DiscordSubOfferCopy) =>
+      texts(
+        buildSubstitutionOfferDm({
+          copy,
+          logoUrl: null,
+          session: unnamed(2, copy),
+          response: null,
+          state: "open",
+        }),
+      );
+    expect(offer(en)).toContain("Minecraft Club — Group B");
+    expect(offer(finnish)).toContain("Minecraft-klubi — Ryhmä B");
+
+    const accepted = buildSubstitutionAcceptedDm({
+      copy: en,
+      logoUrl: null,
+      session: unnamed(2, en),
+      mySogUrl: null,
+    });
+    expect(texts(accepted)).toContain("Minecraft Club – Group B on Wed 14 Oct");
+  });
+
+  it("names no group when the product's only group was never named", () => {
+    const body = texts(
+      buildSubstitutionOfferDm({
+        copy: en,
+        logoUrl: null,
+        session: unnamed(null, en),
+        response: null,
+        state: "open",
+      }),
+    );
+    // The product's own line, with no separator left behind.
+    expect(body.split("\n")).toContain("Minecraft Club");
+    expect(body).not.toContain("Minecraft Club —");
+  });
 });
 
 describe("buildSubstitutionRequesterFilledDm", () => {

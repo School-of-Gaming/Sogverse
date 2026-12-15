@@ -98,9 +98,9 @@ function adminTableStub(table: string) {
   };
 }
 
-function claimedRow(participationId: string) {
+function claimedRow(waitlistEntryId: string) {
   return {
-    participation_id: participationId,
+    waitlist_entry_id: waitlistEntryId,
     product_id: PRODUCT_ID,
     customer_id: CUSTOMER_ID,
     participant_id: GAMER_ID,
@@ -167,7 +167,7 @@ describe("POST /api/admin/seat-offers/sweep", () => {
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ claimed: 0 });
-    // No participation id: the admin sweep is the one caller entitled to claim
+    // No waitlist entry id: the admin sweep is the one caller entitled to claim
     // platform-wide. Every family-triggered observation names its own row.
     expect(mockAdminRpc).toHaveBeenCalledWith(
       "claim_expired_seat_offer_notifications",

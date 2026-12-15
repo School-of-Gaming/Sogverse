@@ -58,27 +58,31 @@
       "consumer_club": "{participantName} är anmäld till {productName}",
       "municipality_club": "{participantName} är registrerad för {productName}",
       "camp": "{participantName} är anmäld till {productName}",
-      "event": "{participantName} har gått med i {productName}"
+      "event": "{participantName} har gått med i {productName}",
+      "trial": "{participantName} är bokad på {productName}"
     },
     "heading": "Välkommen med!",
     "subheading": {
       "consumer_club": "{participantName} är anmäld till {productName}.",
       "municipality_club": "{participantName} är registrerad för {productName}.",
       "camp": "{participantName} är anmäld till {productName}.",
-      "event": "{participantName} har gått med i {productName}."
+      "event": "{participantName} har gått med i {productName}.",
+      "trial": "{participantName} är bokad på {productName}."
     },
     "self": {
       "subject": {
         "consumer_club": "Du är anmäld till {productName}",
         "municipality_club": "Du är registrerad för {productName}",
         "camp": "Du är anmäld till {productName}",
-        "event": "Du har gått med i {productName}"
+        "event": "Du har gått med i {productName}",
+        "trial": "Du är bokad på {productName}"
       },
       "subheading": {
         "consumer_club": "Du är anmäld till {productName}.",
         "municipality_club": "Du är registrerad för {productName}.",
         "camp": "Du är anmäld till {productName}.",
-        "event": "Du har gått med i {productName}."
+        "event": "Du har gått med i {productName}.",
+        "trial": "Du är bokad på {productName}."
       },
       "waitlist": {
         "subheading": "Du står på väntelistan för {productName}. Vi hör av oss så snart en plats blir ledig.",
@@ -86,7 +90,8 @@
           "consumer_club": "Du behåller din plats i kön under hela terminen.",
           "municipality_club": "Du behåller din plats i kön under hela terminen.",
           "camp": "Du behåller din plats i kön under hela lägret.",
-          "event": "Du behåller din plats i kön fram till evenemanget."
+          "event": "Du behåller din plats i kön fram till evenemanget.",
+          "trial": "Du behåller din plats i kön fram till passet."
         }
       }
     },
@@ -124,7 +129,8 @@
         "consumer_club": "{participantName} behåller sin plats i kön under hela terminen.",
         "municipality_club": "{participantName} behåller sin plats i kön under hela terminen.",
         "camp": "{participantName} behåller sin plats i kön under hela lägret.",
-        "event": "{participantName} behåller sin plats i kön fram till evenemanget."
+        "event": "{participantName} behåller sin plats i kön fram till evenemanget.",
+        "trial": "{participantName} behåller sin plats i kön fram till passet."
       },
       "next3": "Du kan följa din plats i kön när som helst i Min SOG."
     },
@@ -177,14 +183,15 @@
   "sessionReport": {
     "subject": "Rapport från passet – {productName}, {sessionDate}",
     "title": "Rapport från passet",
-    "intro": "Hej! Här är {geduName}s rapport från {gamerName}s pass i {productName}.",
-    "gamerIntro": "Hej {gamerName}! Här är {geduName}s rapport från ditt pass i {productName}.",
+    "intro": "Hej! Gruppen som {gamerName} går i har haft ett pass i {productName}, och här är rapporten som {geduName} skrev.",
+    "gamerIntro": "Hej {gamerName}! Här är rapporten som {geduName} skrev från din grupps pass i {productName}.",
+    "staffIntro": "Hej! Här är rapporten som {geduName} skrev från passet med gruppen {groupName} i {productName}.",
+    "staffIntroWithoutGroup": "Hej! Här är {geduName}s rapport från passet i {productName}.",
     "groupLabel": "Grupp",
     "dateLabel": "Datum",
     "timeLabel": "Tid",
     "photosHeading": "Bilder från passet",
     "productButton": "Öppna i Min SOG",
-    "closing": "Den här rapporten, de tidigare och de kommande passen finns alla på sidan för {productName} i Min SOG.",
     "staffCopyLabel": "Kopia till Geduer och administratörer",
     "staffCopyBody": "Det här är en kopia av rapporten som skickades till gruppens familjer. Du får den som avsändare eller som administratör, inte som förälder.",
     "staffCopyPrivacy": "Varje familj fick ett eget separat mejl, adresserat enbart till dem. Adresserna till Geduer och administratörer i den här kopians Till- och Kopia-fält finns bara på den här kopian: ingen förälder ser dem, och ingen familj ser en annan familj."

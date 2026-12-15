@@ -7,7 +7,13 @@ import {
 
 // Test fixtures only need the columns the deriver reads. Default to a consumer
 // club whose term is under way, with registration already open and no caps, so
-// each test only has to override the columns it cares about.
+// each test only has to override the columns it cares about. Its booking window
+// closes when its last session, on its end date, ends at 17:30 Helsinki (UTC+2
+// in winter), so a test moving the end date moves the close with it.
+//
+// The deriver reads neither the product type nor the schedule — the database
+// has already folded both into `booking_closes_at` — so every type takes the
+// same branch at the same point of its window, and one case stands for all.
 function product(
   over: Partial<RegistrationStateInputs>,
 ): RegistrationStateInputs {
@@ -18,53 +24,46 @@ function product(
     registration_opens_at: "2026-01-01T00:00:00Z",
     seat_count: null,
     waitlist_enabled: false,
-    product_type: "consumer_club",
-    schedule_slots: [{ start_time: "16:00:00", duration_minutes: 90 }],
+    booking_closes_at: "2026-12-31T15:30:00Z",
     ...over,
   };
 }
 
 const NOW = new Date("2026-04-29T12:00:00Z");
 
-// A single 18:00–20:00 Helsinki slot on 2026-04-29 (a Wednesday, weekday 2 in
-// the 0=Mon schema — the deriver doesn't read weekday, but the fixture stays
-// truthful). Helsinki is UTC+3 in April, so the event runs
-// 15:00Z → 17:00Z and its end instant is 2026-04-29T17:00:00Z. Every `now`
-// below is written as an explicit UTC instant so the assertions don't depend
-// on the machine's zone.
+// An 18:00–20:00 Helsinki event on 2026-04-29. Helsinki is UTC+3 in April, so
+// its session ends at 17:00Z, which is when the database closes its booking
+// window. Every `now` below is written as an explicit UTC instant so the
+// assertions don't depend on the machine's zone.
 const EVENT_DATE = "2026-04-29";
-const EVENT_SLOT = [
-  { weekday: 2, start_time: "18:00:00", duration_minutes: 120 },
-] as const;
+const EVENT_CLOSES_AT = "2026-04-29T17:00:00Z";
 
 function event(over: Partial<RegistrationStateInputs> = {}) {
   return product({
-    product_type: "event",
     start_date: EVENT_DATE,
     end_date: EVENT_DATE,
-    schedule_slots: EVENT_SLOT,
+    booking_closes_at: EVENT_CLOSES_AT,
+    ...over,
+  });
+}
+
+// A two-week camp whose last session, on 2026-05-08, ends at 14:00 Helsinki.
+function camp(over: Partial<RegistrationStateInputs> = {}) {
+  return product({
+    start_date: "2026-04-27",
+    end_date: "2026-05-08",
+    booking_closes_at: "2026-05-08T11:00:00Z",
     ...over,
   });
 }
 
 describe("deriveRegistrationState", () => {
-  it("ended → completed product (end_date in past)", () => {
+  it("ended → a club whose end date is over, and its booking window with it", () => {
     const state = deriveRegistrationState({
       product: product({
         start_date: "2026-01-01",
         end_date: "2026-02-01",
-      }),
-      now: NOW,
-      participationsCount: 0,
-    });
-    expect(state.kind).toBe("ended");
-  });
-
-  it("ended → effectiveStatus rolls running into completed once end_date passes", () => {
-    const state = deriveRegistrationState({
-      product: product({
-        start_date: "2026-01-01",
-        end_date: "2026-02-01",
+        booking_closes_at: "2026-02-01T15:30:00Z",
       }),
       now: NOW,
       participationsCount: 0,
@@ -161,32 +160,25 @@ describe("deriveRegistrationState", () => {
     });
   });
 
-  it("running_late → camp that already started locks late joins", () => {
-    const state = deriveRegistrationState({
-      product: product({
-        product_type: "camp",
-        start_date: "2026-04-01",
-        end_date: "2026-05-30",
-      }),
+  it("a camp under way is full as its seats say", () => {
+    // Stands for an event during its window too.
+    const withWaitlist = deriveRegistrationState({
+      product: camp({ seat_count: 12, waitlist_enabled: true }),
       now: NOW,
-      participationsCount: 0,
+      participationsCount: 12,
     });
-    expect(state).toEqual({ kind: "running_late", phase: "underway" });
+    expect(withWaitlist.kind).toBe("full_waitlist");
+    const without = deriveRegistrationState({
+      product: camp({ seat_count: 12, waitlist_enabled: false }),
+      now: NOW,
+      participationsCount: 12,
+    });
+    expect(without.kind).toBe("full_closed");
   });
 
-  it("event stays open on its own day before the session starts", () => {
-    // 09:00Z = 12:00 Helsinki, six hours before the 18:00 doors. The old
-    // date-only lock closed this at local midnight.
-    const state = deriveRegistrationState({
-      product: event(),
-      now: new Date("2026-04-29T09:00:00Z"),
-      participationsCount: 0,
-    });
-    expect(state.kind).toBe("open");
-  });
-
-  it("event stays open while the session is running", () => {
-    // 16:00Z = 19:00 Helsinki — one hour into an 18:00–20:00 event.
+  it("open → an event while its session is running", () => {
+    // 16:00Z = 19:00 Helsinki — one hour into an 18:00–20:00 event. Stands for
+    // an event earlier on its day and a camp under way too.
     const state = deriveRegistrationState({
       product: event(),
       now: new Date("2026-04-29T16:00:00Z"),
@@ -195,36 +187,26 @@ describe("deriveRegistrationState", () => {
     expect(state.kind).toBe("open");
   });
 
-  it("a full event during its window is full_closed, not open", () => {
-    const state = deriveRegistrationState({
-      product: event({ seat_count: 10, waitlist_enabled: false }),
-      now: new Date("2026-04-29T16:00:00Z"),
-      participationsCount: 10,
-    });
-    expect(state.kind).toBe("full_closed");
-  });
-
-  it("a full event during its window offers the waitlist when enabled", () => {
-    const state = deriveRegistrationState({
-      product: event({ seat_count: 10, waitlist_enabled: true }),
-      now: new Date("2026-04-29T16:00:00Z"),
-      participationsCount: 10,
-    });
-    expect(state.kind).toBe("full_waitlist");
-  });
-
-  it("event locks at exactly its end instant", () => {
-    // 18:00 Helsinki + 120 min = 20:00 Helsinki = 17:00Z. The boundary is
-    // inclusive: at the end instant the event is over.
+  it("open → an event one millisecond before its close", () => {
     const state = deriveRegistrationState({
       product: event(),
-      now: new Date("2026-04-29T17:00:00Z"),
+      now: new Date(new Date(EVENT_CLOSES_AT).getTime() - 1),
       participationsCount: 0,
     });
-    expect(state).toEqual({ kind: "running_late", phase: "over" });
+    expect(state.kind).toBe("open");
   });
 
-  it("event is a dead end after it ends, still on its own day", () => {
+  it("closed_post → an event at exactly its booking_closes_at", () => {
+    // The boundary is inclusive: the server refuses at the instant itself.
+    const state = deriveRegistrationState({
+      product: event(),
+      now: new Date(EVENT_CLOSES_AT),
+      participationsCount: 0,
+    });
+    expect(state).toEqual({ kind: "closed_post" });
+  });
+
+  it("closed_post → an event after it ends, still on its own day", () => {
     // 20:00Z = 23:00 Helsinki — the event is over but end_date hasn't passed
     // locally, so effectiveStatus is still `running` (not `completed`).
     const state = deriveRegistrationState({
@@ -232,60 +214,61 @@ describe("deriveRegistrationState", () => {
       now: new Date("2026-04-29T20:00:00Z"),
       participationsCount: 0,
     });
-    expect(state).toEqual({ kind: "running_late", phase: "over" });
+    expect(state).toEqual({ kind: "closed_post" });
   });
 
-  it("camps ignore schedule slots — locked from midnight on start_date", () => {
-    // Same 18:00 slot, same "before doors" instant as the open-event case
-    // above; a camp is a cohort that starts together, so it stays locked.
+  it("closed_post → a club after its last session, before the local midnight after its end date", () => {
+    // 18:00Z = 20:00 Helsinki on 12-31: the club's last session ended at
+    // 17:30, and its end date is still running locally.
     const state = deriveRegistrationState({
-      product: product({
-        product_type: "camp",
-        start_date: EVENT_DATE,
-        end_date: "2026-05-03",
-        schedule_slots: EVENT_SLOT,
-      }),
-      now: new Date("2026-04-29T09:00:00Z"),
+      product: product({}),
+      now: new Date("2026-12-31T18:00:00Z"),
       participationsCount: 0,
     });
-    expect(state).toEqual({ kind: "running_late", phase: "underway" });
+    expect(state).toEqual({ kind: "closed_post" });
   });
 
-  it("an event whose slot crosses local midnight closes at midnight, not at its end instant", () => {
-    // 23:00 Helsinki + 180 min ends at 02:00 the NEXT local day, but
-    // `effectiveStatus` compares end_date date-only, so the row is already
-    // `completed` by then and the CTA is `ended` — the end-instant window is
-    // clipped at midnight. The server-side gate stops at the same moment, so
-    // both ends agree. Pinned here because the doc claims it.
-    const lateNightSlot = [
-      { weekday: 2, start_time: "23:00:00", duration_minutes: 180 },
-    ] as const;
-    const lateNight = event({ schedule_slots: lateNightSlot });
-    // 21:00Z = 00:00 Helsinki on 04-30 — one hour into the session, two hours
-    // before its end instant.
+  it("closed_post wins over full: a closed window has no waitlist to offer", () => {
     const state = deriveRegistrationState({
+      product: event({ seat_count: 10, waitlist_enabled: true }),
+      now: new Date("2026-04-29T20:00:00Z"),
+      participationsCount: 10,
+    });
+    expect(state).toEqual({ kind: "closed_post" });
+  });
+
+  it("closed_post wins over closed_pre: a window that closed before it opened stays closed", () => {
+    const state = deriveRegistrationState({
+      product: event({ registration_opens_at: "2026-04-30T00:00:00Z" }),
+      now: new Date("2026-04-29T20:00:00Z"),
+      participationsCount: 0,
+    });
+    expect(state).toEqual({ kind: "closed_post" });
+  });
+
+  it("an event whose session crosses local midnight stays open until it ends, then is ended", () => {
+    // A 23:00–02:00 Helsinki event on 04-29 is `completed` from local midnight
+    // (21:00Z), but the server books it until its session ends at 02:00 (23:00Z).
+    const lateNight = event({ booking_closes_at: "2026-04-29T23:00:00Z" });
+    // 22:00Z = 01:00 Helsinki on 04-30, an hour into the next local day.
+    const afterMidnight = deriveRegistrationState({
       product: lateNight,
-      now: new Date("2026-04-29T21:00:00Z"),
+      now: new Date("2026-04-29T22:00:00Z"),
       participationsCount: 0,
     });
-    expect(state.kind).toBe("ended");
-  });
-
-  it("an event whose end_date has passed is ended, not running_late", () => {
-    const state = deriveRegistrationState({
-      product: event(),
-      now: new Date("2026-04-30T09:00:00Z"),
+    expect(afterMidnight.kind).toBe("open");
+    const atClose = deriveRegistrationState({
+      product: lateNight,
+      now: new Date("2026-04-29T23:00:00Z"),
       participationsCount: 0,
     });
-    expect(state.kind).toBe("ended");
+    expect(atClose).toEqual({ kind: "ended" });
   });
 
-  it("clubs do NOT lock late joins when running — drop in any time", () => {
+  it("an open-ended club never closes", () => {
     const state = deriveRegistrationState({
-      product: product({
-        product_type: "consumer_club",
-      }),
-      now: NOW,
+      product: product({ end_date: null, booking_closes_at: null }),
+      now: new Date("2031-06-01T12:00:00Z"),
       participationsCount: 0,
     });
     expect(state.kind).toBe("open");
@@ -299,6 +282,7 @@ describe("deriveRegistrationState", () => {
       product: product({
         start_date: "2026-06-01",
         end_date: "2026-08-30",
+        booking_closes_at: "2026-08-30T14:30:00Z",
       }),
       now: NOW,
       participationsCount: 2,
@@ -364,6 +348,7 @@ describe("deriveRegistrationState", () => {
   });
 
   it("open → no cap, just available", () => {
+    // A club under way: late joiners are taken like anyone else.
     const state = deriveRegistrationState({
       product: product({
         seat_count: null,
@@ -409,30 +394,12 @@ describe("deriveRegistrationState", () => {
       expect(state.waitlistEnabled).toBe(true);
     }
   });
-
-  it("ended takes precedence over running_late (a finished camp is just ended)", () => {
-    const state = deriveRegistrationState({
-      product: product({
-        product_type: "camp",
-        start_date: "2026-01-01",
-        end_date: "2026-02-01",
-      }),
-      now: NOW,
-      participationsCount: 0,
-    });
-    expect(state.kind).toBe("ended");
-  });
-
 });
 
+
 describe("registrationCtaKind", () => {
-  it("running_late → disabled, whichever phase (started camp / finished event)", () => {
-    expect(
-      registrationCtaKind({ kind: "running_late", phase: "underway" }),
-    ).toBe("disabled");
-    expect(registrationCtaKind({ kind: "running_late", phase: "over" })).toBe(
-      "disabled",
-    );
+  it("closed_post → disabled (a product whose last session is over)", () => {
+    expect(registrationCtaKind({ kind: "closed_post" })).toBe("disabled");
   });
 
   it("full_closed → disabled (full with no waitlist is a dead end too)", () => {

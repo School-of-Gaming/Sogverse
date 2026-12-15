@@ -169,7 +169,10 @@ function pickerSeats(now: Date): GeduAssignmentRow[] {
   const seat = (opts: {
     id: string;
     name: string;
-    group: string;
+    /** The seat's group: a name, or its fallback ordinal when unnamed. */
+    group: string | { name: null; fallbackOrdinal: number | null };
+    /** How many groups the product has; two unless it is said. */
+    groupCount?: number;
     slots: GeduAssignmentRow["slots"];
     endsInDays: number | null;
     deliveryMode: DeliveryMode;
@@ -209,9 +212,12 @@ function pickerSeats(now: Date): GeduAssignmentRow[] {
     substitutionStartsAt: null,
     substitutionEndsAt: null,
     lastSessionDate: null,
-    groupCount: 2,
+    groupCount: opts.groupCount ?? 2,
     participantCount: 9,
-    groupName: opts.group,
+    groupNaming:
+      typeof opts.group === "string"
+        ? { name: opts.group, fallbackOrdinal: null }
+        : opts.group,
     groupParticipantCount: 9,
     slots: opts.slots,
     };
@@ -256,7 +262,8 @@ function pickerSeats(now: Date): GeduAssignmentRow[] {
     seat({
       id: "mock-picker-friday",
       name: "Minecraft Bedrock Club",
-      group: "Bedrock D",
+      // Never named, the fourth of its product's groups: "Group D".
+      group: { name: null, fallbackOrdinal: 4 },
       slots: slot(5, "17:30", 90),
       endsInDays: null,
       // Hybrid: the gedu joins online, so the row says so and names the site
@@ -267,7 +274,9 @@ function pickerSeats(now: Date): GeduAssignmentRow[] {
     seat({
       id: "mock-picker-camp",
       name: "Winter Build Camp",
-      group: "Reds",
+      // The camp's only group, never named: the row names the camp alone.
+      group: { name: null, fallbackOrdinal: null },
+      groupCount: 1,
       productType: "camp",
       // Two blocks in one weekend, which is what puts two sessions from one
       // seat in a single week heading.
@@ -323,7 +332,8 @@ function ownLiveRequests(
     return {
       ...fields,
       group_id: session.groupId,
-      group_name: seat.groupName ?? "",
+      group_name: seat.groupNaming.name,
+      group_fallback_ordinal: seat.groupNaming.fallbackOrdinal,
       session_date: session.sessionDate,
       starts_at: session.startsAt.toISOString(),
       ends_at: session.endsAt.toISOString(),
@@ -429,7 +439,9 @@ function openRequestsWithoutInstants(
     {
       request_id: "mock-pool-request-soon",
       group_id: "mock-pool-group-soon",
-      group_name: "Tuesday B",
+      // Unnamed among its product's groups: labelled "Group B".
+      group_name: null,
+      group_fallback_ordinal: 2,
       session_date: soon.sessionDate,
       role: "primary",
       fee_cents: 6500,
@@ -457,6 +469,7 @@ function openRequestsWithoutInstants(
       request_id: "mock-pool-request-today",
       group_id: "mock-pool-group-today",
       group_name: "Greens",
+      group_fallback_ordinal: null,
       session_date: laterToday.sessionDate,
       role: "assistant",
       // Unset, which is the ordinary state of an assistant fee: the card simply
@@ -486,7 +499,9 @@ function openRequestsWithoutInstants(
     {
       request_id: "mock-pool-request-tomorrow",
       group_id: "mock-pool-group-tomorrow",
-      group_name: "Thursday A",
+      // Its product's only group, never named: the card names no group.
+      group_name: null,
+      group_fallback_ordinal: null,
       session_date: calendarDate(now, 1, SESSION_FEED_TIMEZONE),
       role: "primary",
       fee_cents: 7500,
@@ -516,6 +531,7 @@ function openRequestsWithoutInstants(
       request_id: "mock-pool-request-midweek",
       group_id: "mock-pool-group-midweek",
       group_name: "Builders blue",
+      group_fallback_ordinal: null,
       session_date: calendarDate(now, 3, SESSION_FEED_TIMEZONE),
       role: "primary",
       fee_cents: 7000,
@@ -545,6 +561,7 @@ function openRequestsWithoutInstants(
       request_id: "mock-pool-request-next-week",
       group_id: "mock-pool-group-next-week",
       group_name: "Monday C",
+      group_fallback_ordinal: null,
       session_date: calendarDate(now, 7, SESSION_FEED_TIMEZONE),
       role: "assistant",
       fee_cents: 4500,
@@ -572,6 +589,7 @@ function openRequestsWithoutInstants(
       request_id: "mock-pool-request-far",
       group_id: "mock-pool-group-far",
       group_name: "Saturday A",
+      group_fallback_ordinal: null,
       session_date: calendarDate(now, 12, SESSION_FEED_TIMEZONE),
       role: "primary",
       fee_cents: 6500,

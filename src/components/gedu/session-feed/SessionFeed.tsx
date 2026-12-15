@@ -6,6 +6,7 @@ import { useTimezone } from "@/providers";
 import { lockOf, type Locked } from "@/components/ui/locked-control";
 import { cn } from "@/lib/cn";
 import { formatDate } from "@/lib/date-format";
+import type { BillingMode } from "@/types";
 import {
   SessionFeedShell,
   SessionHolidayLine,
@@ -18,8 +19,12 @@ import { CancelledSessionItem } from "./CancelledSessionItem";
 import { SessionFeedItem } from "./SessionFeedItem";
 import type { SessionSubstitutionRequestDraft } from "./SessionSubstitutionRequestDialog";
 import {
+  creationsMembers,
   entryCompleteness,
   entryOwesCreations,
+  expectedAtSession,
+  sessionNotComing,
+  sessionRegister,
   type CreationsObligation,
   type SessionCompleteness,
 } from "./entry-state";
@@ -45,7 +50,7 @@ import type {
   DatedSessionFeedEntry,
   SessionEntryDraft,
   SessionFeedEntry,
-  SessionFeedGamer,
+  SessionFeedMembers,
 } from "./types";
 
 interface SessionFeedProps {
@@ -75,8 +80,18 @@ interface SessionFeedProps {
    * own `useNow()` and loses nothing.
    */
   now: Date;
-  /** The group's current roster, for the attendance summary and checklist. */
-  roster: readonly SessionFeedGamer[];
+  /**
+   * The group's members now and every placement period it has had. Each
+   * session's register is placed from the periods; the members now are who a
+   * creation can still be owed for.
+   */
+  members: SessionFeedMembers;
+  /**
+   * How the product is paid for, which decides who a session ahead names: its
+   * whole register on a low-commitment product, otherwise only who has said
+   * they will not come.
+   */
+  billingMode: BillingMode;
   /**
    * What the run's final session owes in creations, on a product that requires
    * them — the fourth thing a session can be incomplete for.
@@ -275,7 +290,8 @@ interface SessionFeedProps {
 export function SessionFeed({
   entries,
   now,
-  roster,
+  members,
+  billingMode,
   creations = null,
   onOpenMemberFlair,
   sourceTimeZone,
@@ -469,20 +485,19 @@ export function SessionFeed({
    * What each entry still owes, walked once per data change.
    *
    * Two things read it — the marker on the rail and the card's own badge — and
-   * it costs a walk of the roster, so it is resolved here rather than twice per
-   * row while rendering.
+   * it costs a walk of the placements, so it is resolved here rather than twice
+   * per row while rendering.
    */
   const completenessById = useMemo(
     () =>
       new Map<string, SessionCompleteness | null>(
         entries.map((entry) => [
           entry.id,
-          entryCompleteness(entry, roster, creations),
+          entryCompleteness(entry, members, creations),
         ]),
       ),
-    [entries, roster, creations],
+    [entries, members, creations],
   );
-
   if (entries.length === 0) {
     return (
       <p className={cn("text-sm text-muted-foreground", className)}>
@@ -732,13 +747,12 @@ export function SessionFeed({
    *
    * **The obligation belongs to a single entry and the feed is what knows
    * which**, so a card never asks whether it is the last session of the run.
-   * Two things are decided here and both matter. Whether the block renders at
-   * all is the *flag*, not the clock: a flagged run's final session carries it
-   * from the day it is scheduled, which is what makes the work findable while
-   * there is still time to do it. Whether the block is **owed** is the same
-   * test the header's warning tone is derived from — finished, owed at all, and
-   * somebody still missing — so the block and the line above it can never
-   * disagree about the state of one card.
+   * Two things are decided here and both matter. Whether the card is handed
+   * the block is the *flag*, not the clock — what it then lists is the members
+   * the session's register marks present, so it fills as the register does.
+   * Whether the block is **owed** is the same test the header's warning tone is
+   * derived from — finished, owed at all, and somebody still missing — so the
+   * block and the line above it can never disagree about the state of one card.
    */
   const creationsFor = (
     entry: SessionFeedEntry,
@@ -746,11 +760,12 @@ export function SessionFeed({
     if (creations === null || onOpenMemberFlair === undefined) return null;
     if (creations.finalEntryId !== entry.id) return null;
     return {
+      members: creationsMembers(entry, members),
       withCreations: creations.withCreations,
       owed:
         entry.kind === "past" &&
         entry.owed &&
-        entryOwesCreations(entry, roster, creations),
+        entryOwesCreations(entry, members, creations),
       onOpenMember: onOpenMemberFlair,
     };
   };
@@ -810,10 +825,23 @@ export function SessionFeed({
           );
         }
         const editing = editingEntryId === entry.id;
+        // The session's register, placed from the group's placement periods —
+        // the list every block on the card draws its people from.
+        const register = sessionRegister(entry, members.placements);
         return (
           <SessionFeedItem
             entry={entry}
-            roster={roster}
+            register={register}
+            // A session ahead names the members who will not come — a planned
+            // absence, from a pause covering the whole session — or, on a
+            // product selling seats by session, everybody booked.
+            expected={expectedAtSession(
+              entry,
+              register,
+              sessionNotComing(entry, members.placements),
+              billingMode,
+              now,
+            )}
             prominent={prominent}
             // The feed's clock, handed to every row so the whole page answers
             // off one instant. It is what puts the record editor on the session

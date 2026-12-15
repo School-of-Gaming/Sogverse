@@ -8,8 +8,10 @@ import {
   emptyTables,
   inList,
   partnerRequest,
+  placeTables,
   postgrestTables,
   readsOf,
+  type PlaceFixture,
 } from "../../mocks/partner-api";
 
 // --- Mocks ---
@@ -100,8 +102,8 @@ const BIRTHS: Record<string, string> = {
   [C(8)]: "2008-08", // 18 whatever day of August they were born
 };
 
-/** Live Programme seats, by participant. */
-const SEATS = [
+/** Live Programme places — seats and a waitlist entry — by participant. */
+const SEATS: Pick<PlaceFixture, "participant_id" | "customer_id" | "status">[] = [
   { participant_id: C(2), customer_id: A(1), status: "active" },
   { participant_id: A(2), customer_id: A(2), status: "active" },
   { participant_id: C(4), customer_id: A(3), status: "active" },
@@ -153,19 +155,16 @@ function tables(
         const [birth_year, birth_month] = births[user_id].split("-").map(Number);
         return { user_id, birth_year, birth_month };
       }),
-    participations: (url) => {
-      const participants = inList(url, "participant_id");
-      return SEATS.filter((row) => participants.includes(row.participant_id)).map(
-        (row, i) => ({
-          ...row,
-          id: id("4", i + 1),
-          product_id: PRODUCT,
-          group_id: null,
-          signed_up_at: "2026-09-01T10:00:00+00:00",
-          programme: { programme_terms: [{ document_slug: "roblox-programme-terms" }] },
-        }),
-      );
-    },
+    ...placeTables(
+      SEATS.map((row, i) => ({
+        ...row,
+        id: id("4", i + 1),
+        product_id: PRODUCT,
+        group_id: null,
+        signed_up_at: "2026-09-01T10:00:00+00:00",
+        programme: { programme_terms: [{ document_slug: "roblox-programme-terms" }] },
+      })),
+    ),
   });
 }
 

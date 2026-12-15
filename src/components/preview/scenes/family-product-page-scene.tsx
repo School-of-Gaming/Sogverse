@@ -54,7 +54,7 @@ export function FamilyProductPageScene({
       deliveryMode={fixture.deliveryMode}
       voiceRoom={fixture.voiceRoom}
       participant={fixture.participant}
-      groupName={fixture.groupName}
+      group={fixture.group}
       // Passed on both audiences deliberately: the body is what decides a child
       // never sees a billing notice, and a scene that withheld the props would
       // be proving the scene's own conditional rather than the page's.

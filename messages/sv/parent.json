@@ -56,6 +56,14 @@
       "confirm": "Gå till fakturering",
       "dismiss": "Behåll platsen"
     },
+    "trialBooking": {
+      "title": "Vill du avboka passet för {child}?",
+      "titleSelf": "Vill du avboka ditt pass?",
+      "body": "{child} är inte längre bokad på {product}.",
+      "bodySelf": "Du är inte längre bokad på {product}.",
+      "confirm": "Avboka",
+      "dismiss": "Behåll bokningen"
+    },
     "reason": {
       "label": "Varför slutar ni?",
       "labelSelf": "Varför slutar du?",
@@ -79,7 +87,46 @@
       "detailPlaceholder": "Några ord, om du vill"
     },
     "tryAgainShortly": "Platsen går inte att avanmäla riktigt än. Försök igen om en minut.",
-    "error": "Något gick fel. Försök igen eller skriv till oss på {supportEmail}."
+    "sessionStarted": "Provpasset har redan börjat, så det går inte att avboka nu.",
+    "error": "Något gick fel. Försök igen eller skriv till oss på {supportEmail}.",
+    "done": {
+      "place": {
+        "title": "{child} är avanmäld",
+        "titleSelf": "Du är avanmäld",
+        "body": "{child} har inte längre någon plats i {product}.",
+        "bodySelf": "Du har inte längre någon plats i {product}."
+      },
+      "booking": {
+        "title": "Passet för {child} är avbokat",
+        "titleSelf": "Ditt pass är avbokat",
+        "body": "{child} är inte längre bokad på {product}.",
+        "bodySelf": "Du är inte längre bokad på {product}."
+      },
+      "close": "OK"
+    },
+    "page": {
+      "endsOn": {
+        "title": "Platsen för {child} upphör {date}",
+        "titleSelf": "Din plats upphör {date}",
+        "body": "Platsen i {product} är redan avanmäld, så du behöver inte göra något mer."
+      },
+      "over": {
+        "title": "Det finns inget att avanmäla",
+        "body": "Platsen för {child} i {product} går inte längre att avanmäla.",
+        "bodySelf": "Din plats i {product} går inte längre att avanmäla."
+      },
+      "unavailable": {
+        "title": "Länken hör inte till det här kontot",
+        "body": "Den matchar ingen plats på kontot du är inloggad på. Alla din familjs platser hittar du i Min SOG."
+      },
+      "switchToParent": {
+        "title": "Byt till {parent} för att fortsätta",
+        "bodyPin": "Den här enheten är inloggad på ditt barns konto. Byt till {parent} med din PIN-kod så kommer du direkt tillbaka hit.",
+        "bodySignOut": "Den här enheten är inloggad på ditt barns konto. Logga ut och logga in som {parent} så kommer du direkt tillbaka hit.",
+        "action": "Byt till {parent}"
+      },
+      "toMySog": "Gå till Min SOG"
+    }
   },
   "billing": {
     "manage": {
@@ -94,6 +141,7 @@
     },
     "alert": {
       "tooltip": "Betalningsproblem – uppdatera ditt kort för att behålla klubben aktiv",
+      "pausedTooltip": "Betalningen gick inte igenom. Betala här för att starta klubben igen",
       "gamerTooltip": "Något är fel – be en förälder att kolla det här"
     }
   },

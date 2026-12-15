@@ -46,6 +46,20 @@ CREATE INDEX idx_schedule_slots_product ON public.schedule_slots USING btree (pr
 
 
 --
+-- Name: schedule_slots schedule_slots_klaviyo_changed; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER schedule_slots_klaviyo_changed AFTER UPDATE OF product_id, weekday, start_time, duration_minutes ON public.schedule_slots FOR EACH ROW WHEN (((old.product_id IS DISTINCT FROM new.product_id) OR (old.weekday IS DISTINCT FROM new.weekday) OR (old.start_time IS DISTINCT FROM new.start_time) OR (old.duration_minutes IS DISTINCT FROM new.duration_minutes))) EXECUTE FUNCTION public.klaviyo_product_changed();
+
+
+--
+-- Name: schedule_slots schedule_slots_klaviyo_written; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER schedule_slots_klaviyo_written AFTER INSERT OR DELETE ON public.schedule_slots FOR EACH ROW EXECUTE FUNCTION public.klaviyo_product_changed();
+
+
+--
 -- Name: schedule_slots schedule_slots_updated_at; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -53,17 +67,17 @@ CREATE TRIGGER schedule_slots_updated_at BEFORE UPDATE ON public.schedule_slots 
 
 
 --
--- Name: schedule_slots trg_schedule_slots_keep_one_per_product; Type: TRIGGER; Schema: public; Owner: -
+-- Name: schedule_slots trg_schedule_slots_keep_a_session_planned; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE CONSTRAINT TRIGGER trg_schedule_slots_keep_one_per_product AFTER DELETE OR UPDATE OF product_id ON public.schedule_slots DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ensure_product_has_a_schedule_slot();
+CREATE CONSTRAINT TRIGGER trg_schedule_slots_keep_a_session_planned AFTER DELETE OR UPDATE OF product_id, weekday ON public.schedule_slots DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ensure_product_plans_a_session();
 
 
 --
--- Name: TRIGGER trg_schedule_slots_keep_one_per_product ON schedule_slots; Type: COMMENT; Schema: public; Owner: -
+-- Name: TRIGGER trg_schedule_slots_keep_a_session_planned ON schedule_slots; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON TRIGGER trg_schedule_slots_keep_one_per_product ON public.schedule_slots IS 'Refuses, at commit, a transaction that deletes a product''s last schedule slot or moves it to another product, unless the product itself is deleted in the same transaction. Deferred, so a wipe-and-replace of the whole set (update_product) passes when the new set is in by commit.';
+COMMENT ON TRIGGER trg_schedule_slots_keep_a_session_planned ON public.schedule_slots IS 'Refuses, at commit, a transaction that deletes a product''s slot, moves it to another weekday or another product, and leaves the product it left planning no session (with an end date) or with no slot (without one), unless the product itself is deleted in the same transaction. Deferred, so a replacement of slots (update_product deletes the ones a save drops before it inserts the ones it adds) passes when the new set plans a session by commit.';
 
 
 --

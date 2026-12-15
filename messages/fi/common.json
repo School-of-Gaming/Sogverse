@@ -66,5 +66,6 @@
     "description": "Muutoksiasi ei ole tallennettu. Jos poistut sivulta nyt, ne menetetään.",
     "stay": "Jatka muokkaamista",
     "leave": "Poistu tallentamatta"
-  }
+  },
+  "groupFallbackName": "Ryhmä {letter}"
 }

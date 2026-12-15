@@ -1,4 +1,4 @@
-import type { ParticipationCounts } from "@/services/participations/participations.service";
+import type { SeatCounts } from "@/services/enrollments/enrollments.service";
 import type { ProductBrowseRow } from "@/types";
 
 /**
@@ -28,6 +28,7 @@ export function browseRow(
     seat_count: 10,
     waitlist_enabled: true,
     registration_opens_at: "2026-01-01T00:00:00Z",
+    booking_closes_at: null,
     start_date: "2026-09-01",
     end_date: null,
     timezone: "Europe/Helsinki",
@@ -40,6 +41,12 @@ export function browseRow(
 }
 
 /** Seat counts for a product, nobody seated. */
-export function emptyCounts(productId: string): ParticipationCounts {
-  return { productId, activeCount: 0, waitlistCount: 0, myGamerStates: {} };
+export function emptyCounts(productId: string): SeatCounts {
+  return {
+    productId,
+    activeCount: 0,
+    heldAgainstCap: 0,
+    waitlistCount: 0,
+    myGamerStates: {},
+  };
 }

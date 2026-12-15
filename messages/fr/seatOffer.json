@@ -23,7 +23,7 @@
   },
   "expired": {
     "title": "Cette proposition a expiré",
-    "body": "Une proposition de place reste ouverte {days} jours, et celle-ci s’est refermée avant que nous ayons de vos nouvelles.",
+    "body": "Cette proposition de place s’est refermée avant que nous ayons de vos nouvelles.",
     "declinePrompt": "Vous restez sur la liste d’attente. Si votre famille n’a plus besoin de place du tout, vous pouvez nous le dire maintenant et la libérer pour quelqu’un d’autre.",
     "declineAction": "Renoncer à notre place",
     "confirmTitle": "Renoncer à votre place ?",

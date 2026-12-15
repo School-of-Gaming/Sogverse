@@ -49,7 +49,7 @@ export interface VoiceMemberFlair {
    * group has neither, and every one of them can still be written about.
    */
   members: ReadonlySet<string>;
-  /** `group_joined_at` per participant `userId`, for those still inside the window. */
+  /** `placed_at` per participant `userId`, for those still inside the window. */
   newcomers: Readonly<Record<string, string>>;
   /**
    * The Gedu note per participant `userId`, for those who have one.

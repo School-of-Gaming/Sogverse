@@ -15,7 +15,7 @@ import { InertHelpRequestCard } from "@/components/preview/inert-help-request-ca
 import { NO_TOPIC_PREP_READY } from "@/components/topic-prep/topic-prep-cookie";
 import { resolveLocale } from "@/lib/constants/locales";
 import { useNow, useTimezone } from "@/providers";
-import type { CancelEnrolmentResponse } from "@/services/participations/participations.contracts";
+import type { CancelEnrollmentResponse } from "@/services/enrollments/enrollments.contracts";
 
 /**
  * The parent dashboard as a parent meets it: a section per child, then the
@@ -157,6 +157,6 @@ function acceptedForever() {
 }
 
 /** Never answers — see the prop's note above. */
-function committedForever(): Promise<CancelEnrolmentResponse> {
+function committedForever(): Promise<CancelEnrollmentResponse> {
   return new Promise(() => {});
 }

@@ -12,7 +12,13 @@ import {
   uniqueSuffix,
 } from "./helpers";
 import { TEST_IDS, TEST_CREDENTIALS } from "./constants";
-import { createTestProduct, everyWeekday, deleteTestProducts } from "./product-helpers";
+import {
+  createTestProduct,
+  everyWeekday,
+  deleteTestProducts,
+  seatFixture,
+  waitlistEntryFixture,
+} from "./product-helpers";
 import { addCalendarDays, addCalendarMonths } from "@/lib/calendar-date";
 import {
   adminDashboardSnapshot,
@@ -48,6 +54,8 @@ import { seedAssignment } from "./assignment-helpers";
  *   - a run that ended months ago is in neither product section
  *   - each schedule product's planned sessions, clipped to the window and to
  *     the term, each date naming the groups that cancelled it
+ *   - each planned session's seat count, a trial's its own bookings and a
+ *     club's the product's held seats
  *
  * **Every assertion is scoped to this file's own fixtures.** CI carries the
  * migrations' data *and* `seed.sql` *and* whatever other test files have seeded
@@ -56,7 +64,7 @@ import { seedAssignment } from "./assignment-helpers";
  * read once, after seeding, and each test looks up its own row in it.
  *
  * Product UUIDs 620-629, plus 80d-80f for the invoice-customer fixtures and
- * 880-883 for the plan fixtures (see the allocation registry in
+ * 880-884 for the plan fixtures (see the allocation registry in
  * product-helpers.ts).
  */
 
@@ -112,6 +120,12 @@ const P_PLANNED = "00000000-0000-0000-0000-000000000880";
 const GROUP_PLANNED_A = "00000000-0000-0000-0000-000000000881";
 const GROUP_PLANNED_B = "00000000-0000-0000-0000-000000000882";
 const P_PLANNED_OPEN = "00000000-0000-0000-0000-000000000883";
+/**
+ * A daily trial with one booking on each of two sessions, so a session's count
+ * can be told from the product's: each booked session holds one seat, the
+ * product two.
+ */
+const P_TRIAL = "00000000-0000-0000-0000-000000000884";
 
 /**
  * A contract version this file adds so it can seed an acceptance of something
@@ -145,6 +159,7 @@ const ALL_PRODUCTS = [
   P_MUNI_INVOICEABLE,
   P_PLANNED,
   P_PLANNED_OPEN,
+  P_TRIAL,
 ];
 
 /**
@@ -342,6 +357,15 @@ describe("get_admin_dashboard", () => {
       startDate: utcDayOffset(DB_NOW, 5),
       slots: daily,
     });
+    await createTestProduct({
+      id: P_TRIAL,
+      productType: "trial",
+      billingMode: "free",
+      seatCount: 4,
+      waitlistEnabled: false,
+      startDate: utcDayOffset(DB_NOW, -7),
+      slots: daily,
+    });
 
     // The buyer. Deleted by id AND by number first, because the number is
     // UNIQUE and a run that died before its teardown would otherwise leave a
@@ -442,35 +466,55 @@ describe("get_admin_dashboard", () => {
       endedAt: "2001-01-01T00:00:00Z",
     });
 
-    // --- participations -----------------------------------------------------
-    const participations = await admin.from("participations").insert([
-      // An active seat in no group at all.
-      {
-        product_id: P_UNASSIGNED,
-        group_id: null,
-        participant_id: TEST_IDS.GAMER,
-        customer_id: TEST_IDS.CUSTOMER,
-        status: "active",
-      },
-      // A group with a member and no educator assigned to it.
-      {
-        product_id: P_VOLUNTEER,
-        group_id: GROUP_NO_GEDU,
-        participant_id: TEST_IDS.GAMER_2,
-        customer_id: TEST_IDS.CUSTOMER,
-        status: "active",
-      },
-      // Somebody queueing on a product with both its seats free.
-      {
-        product_id: P_WAITLIST,
-        group_id: null,
-        participant_id: TEST_IDS.GAMER,
-        customer_id: TEST_IDS.CUSTOMER,
-        status: "waitlisted",
-        waitlisted_at: "2020-01-01T00:00:00Z",
-      },
-    ]);
-    expect(participations.error).toBeNull();
+    // --- seats and the waitlist ---------------------------------------------
+    // A live seat in no group at all.
+    await seatFixture(admin, {
+      productId: P_UNASSIGNED,
+      participantId: TEST_IDS.GAMER,
+      customerId: TEST_IDS.CUSTOMER,
+    });
+    // A group with a member and no educator assigned to it.
+    await seatFixture(admin, {
+      productId: P_VOLUNTEER,
+      groupId: GROUP_NO_GEDU,
+      participantId: TEST_IDS.GAMER_2,
+      customerId: TEST_IDS.CUSTOMER,
+    });
+    // A seat that ended in no group: history, which counts for nothing now.
+    const ended = await seatFixture(admin, {
+      productId: P_UNASSIGNED,
+      participantId: TEST_IDS.GAMER_2,
+      customerId: TEST_IDS.CUSTOMER,
+      startedAt: "2020-01-01T00:00:00Z",
+    });
+    const endedSeat = await admin
+      .from("seats")
+      .update({ ended_at: "2020-02-01T00:00:00Z", end_cause: "admin_removed" })
+      .eq("id", ended.seatId);
+    expect(endedSeat.error).toBeNull();
+    // Somebody queueing on a product with both its seats free.
+    await waitlistEntryFixture(admin, {
+      productId: P_WAITLIST,
+      participantId: TEST_IDS.GAMER,
+      customerId: TEST_IDS.CUSTOMER,
+      waitlistedAt: "2020-01-01T00:00:00Z",
+    });
+    // One trial booking on each of two sessions, through the family's path.
+    for (const [participantId, days] of [
+      [TEST_IDS.GAMER, 2],
+      [TEST_IDS.GAMER_2, 3],
+    ] as const) {
+      const booked = await admin.rpc("create_booking", {
+        p_product_id: P_TRIAL,
+        p_participant_id: participantId,
+        p_customer_id: TEST_IDS.CUSTOMER,
+        p_purchase_shape: "free",
+        p_currency: "eur",
+        p_session_date: utcDayOffset(DB_NOW, days),
+      });
+      expect(booked.error).toBeNull();
+      expect(booked.data).toMatchObject({ kind: "free_active" });
+    }
 
     // --- the plan -----------------------------------------------------------
     const plannedGroups = await admin.from("product_groups").insert([
@@ -794,7 +838,7 @@ describe("get_admin_dashboard", () => {
     it("names a group that has members and no educator now, its ended period aside", () => {
       const product = attention(P_VOLUNTEER);
       expect(product?.groups_without_gedu).toEqual([
-        { id: GROUP_NO_GEDU, name: "Orphaned group" },
+        { id: GROUP_NO_GEDU, name: "Orphaned group", fallback_ordinal: null },
       ]);
       // Somebody is in it, so it is in one array and not the other. The two
       // halves are told apart by membership and nothing else.
@@ -807,7 +851,7 @@ describe("get_admin_dashboard", () => {
       // mistake sets the line's rank on the page instead of hiding the group.
       const product = attention(P_EMPTY_GROUP);
       expect(product?.empty_groups_without_gedu).toEqual([
-        { id: GROUP_EMPTY, name: "Empty group" },
+        { id: GROUP_EMPTY, name: "Empty group", fallback_ordinal: null },
       ]);
       expect(product?.groups_without_gedu).toEqual([]);
     });
@@ -913,6 +957,29 @@ describe("get_admin_dashboard", () => {
       expect(product?.seat_count).toBe(2);
       expect(product?.active_count).toBe(0);
       expect(product?.waitlist_count).toBe(1);
+    });
+
+    it("counts a trial's bookings per session, against its per-session cap", () => {
+      const product = scheduled(P_TRIAL);
+      expect(product?.seat_count).toBe(4);
+      expect(product?.active_count).toBe(2);
+      const heldOn = (days: number) =>
+        product?.planned_sessions.find(
+          (s) => s.session_date === utcDayOffset(DB_NOW, days),
+        )?.held_count;
+      expect(heldOn(2)).toBe(1);
+      expect(heldOn(3)).toBe(1);
+      expect(heldOn(4)).toBe(0);
+      expect(heldOn(-1)).toBe(0);
+    });
+
+    it("counts a club's held seats on every session, as it always has", () => {
+      const product = scheduled(P_UNASSIGNED);
+      expect(product?.active_count).toBe(1);
+      expect(product?.planned_sessions.length).toBeGreaterThan(0);
+      expect(
+        new Set(product?.planned_sessions.map((s) => s.held_count)),
+      ).toEqual(new Set([1]));
     });
 
     it("omits a run that ended months ago", () => {

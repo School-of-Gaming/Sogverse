@@ -11,15 +11,15 @@ import { useFamilyEnrollments } from "@/components/family/use-family-enrollments
 import { HelpRequestCard } from "@/components/help/help-request-card";
 import type { FamilyMember } from "@/services/family/family.service";
 import {
-  useCancelEnrolment,
+  useCancelEnrollment,
   useLeaveWaitlist,
   useRespondToSeatOffer,
-} from "@/services/participations/participations.queries";
-import type { CancelEnrolmentFeedback } from "@/components/family/CancelEnrolmentDialog";
+} from "@/services/enrollments/enrollments.queries";
+import type { CancelEnrolmentFeedback } from "@/components/family/CancelEnrolmentForm";
 import {
-  type MyUpcomingSessionRow,
+  type MyEnrollmentRow,
   type MyWaitlistRow,
-} from "@/services/participations/participations.service";
+} from "@/services/enrollments/enrollments.service";
 import {
   ParentDashboardPageBody,
   type ParentEnrollmentAction,
@@ -64,11 +64,11 @@ export function ParentDashboardShell({
    * nothing" from "we could not find out" — and the dashboard would settle on
    * the first while meaning the second.
    */
-  initialSessionRows: MyUpcomingSessionRow[] | null;
+  initialSessionRows: MyEnrollmentRow[] | null;
   initialWaitlistRows: MyWaitlistRow[] | null;
   initialFamily: FamilyMember[] | null;
   /**
-   * The enrolments this parent has already finished the prep guide for, parsed
+   * The seats this parent has already finished the prep guide for, parsed
    * from the cookie by the server component above.
    *
    * **Not a query and not a hook**, which is the point of it arriving this way:
@@ -94,7 +94,7 @@ export function ParentDashboardShell({
   });
   const leaveWaitlist = useLeaveWaitlist();
   const respondToSeatOffer = useRespondToSeatOffer();
-  const cancelEnrolment = useCancelEnrolment();
+  const cancelEnrollment = useCancelEnrollment();
 
   const [addGamerOpen, setAddGamerOpen] = useState(false);
 
@@ -145,11 +145,11 @@ export function ParentDashboardShell({
    * card that has since unmounted) from pushing a pointless re-render through
    * every card on the page.
    */
-  function stopLeaving(participationId: string) {
+  function stopLeaving(waitlistEntryId: string) {
     setLeavingIds((prev) => {
-      if (!prev.has(participationId)) return prev;
+      if (!prev.has(waitlistEntryId)) return prev;
       const next = new Set(prev);
-      next.delete(participationId);
+      next.delete(waitlistEntryId);
       return next;
     });
   }
@@ -176,20 +176,22 @@ export function ParentDashboardShell({
   function handleLeaveWaitlist({ enrollment }: ParentEnrollmentAction) {
     // The card has already asked. This fires past its confirm dialog, so there
     // is nothing left to check — only to do.
-    const { participationId } = enrollment;
-    setLeavingIds((prev) => new Set(prev).add(participationId));
+    // A place in line's card is keyed by its waitlist entry, which is what the
+    // leave names.
+    const waitlistEntryId = enrollment.id;
+    setLeavingIds((prev) => new Set(prev).add(waitlistEntryId));
     leaveWaitlist.mutate(
-      { participationId },
+      { waitlistEntryId },
       {
         // Runs after the hook's invalidation has settled, so by here the row is
         // normally gone and this card with it. It matters when the refetch
         // failed and the card is still standing — see `stopLeaving`.
-        onSuccess: () => stopLeaving(participationId),
+        onSuccess: () => stopLeaving(waitlistEntryId),
         // Un-dim in place, and only this card — a sibling's leave may still be
         // in flight. With no toast anywhere in the app there is nothing else to
         // say what happened, so the card simply comes back to life where it
         // already was and stays clickable.
-        onError: () => stopLeaving(participationId),
+        onError: () => stopLeaving(waitlistEntryId),
       },
     );
   }
@@ -200,7 +202,7 @@ export function ParentDashboardShell({
    * **The only action on this page that hands an answer back to the card**, and
    * there is no in-flight set beside `leavingIds` for it. Both differences come
    * from the same fact: this action has four outcomes rather than two, and half
-   * of them ("the five days ran out", "this offer was already answered") are
+   * of them ("the offer ran out", "this offer was already answered") are
    * ordinary answers that the offer block has to draw as a lapsed offer — in
    * place, without the card moving. Only the block knows it is showing them, so
    * only the block can decide when to stop looking committed, and it holds that
@@ -217,22 +219,26 @@ export function ParentDashboardShell({
     accept: boolean,
   ) {
     return respondToSeatOffer
-      .mutateAsync({ participationId: enrollment.participationId, accept })
+      // An offer is made to a place in line, whose card is keyed by its entry.
+      .mutateAsync({ waitlistEntryId: enrollment.id, accept })
       .then(({ outcome }) => outcome);
   }
 
   /**
-   * A parent's cancel, past the card's dialog. `mutateAsync` for the reason the
+   * A parent's cancel, past the cancel dialog. `mutateAsync` for the reason the
    * seat-offer answer uses it: the dialog hears the outcome only once the
    * hook's invalidation has refetched the rows, so on `ended` the card already
-   * shows the finished seat, without its `⋯`, by the time the dialog closes.
+   * shows the finished seat, without its `⋯`, behind the dialog's
+   * confirmation.
    */
   function handleCancelEnrolment(
     { enrollment }: ParentEnrollmentAction,
     feedback: CancelEnrolmentFeedback,
   ) {
-    return cancelEnrolment.mutateAsync({
-      participationId: enrollment.participationId,
+    // Only an enrollment's card offers a cancel, and it is keyed by the
+    // enrollment.
+    return cancelEnrollment.mutateAsync({
+      enrollmentId: enrollment.id,
       ...feedback,
     });
   }
@@ -254,11 +260,11 @@ export function ParentDashboardShell({
         helpForm={<HelpRequestCard audience="adult" />}
         onAddGamer={() => setAddGamerOpen(true)}
         // No `onOpenPortal`: the payment badge opens the portal session for the
-        // failing participation itself, which is the behaviour this page wants.
+        // failing seat itself, which is the behaviour this page wants.
         // The prop exists for surfaces that must not reach a backend at all.
         onJoinClick={handleJoinClick}
         onLeaveWaitlist={handleLeaveWaitlist}
-        leavingParticipationIds={leavingIds}
+        leavingIds={leavingIds}
         onRespondToSeatOffer={handleRespondToSeatOffer}
         onCancelEnrolment={handleCancelEnrolment}
       />

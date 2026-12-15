@@ -395,7 +395,8 @@ export function formatProductSchedule({
 
   switch (product.product_type) {
     case "consumer_club":
-    case "municipality_club": {
+    case "municipality_club":
+    case "trial": {
       // Recurring: anchor each slot to its next occurrence from `now` (no
       // concrete date exists for an open-ended weekly schedule).
       const entries = mapScheduleSlots(slots, (s) => ({
@@ -441,15 +442,44 @@ export function formatProductSchedule({
       // boundary.
       const slot = slots[0];
       const instant = dateTimeInstant(product.start_date, slot.start_time, sourceTz);
-      const endInstant = new Date(instant.getTime() + slot.duration_minutes * 60_000);
-      return {
-        kind: "single",
-        tzAbbrev: zoneAbbrev(instant, locale, timeZone),
-        tzAdjusted,
-        date: formatDate(instant, locale, { dateStyle: "medium", timeZone }),
-        weekday: formatDate(instant, locale, { weekday: "long", timeZone }),
-        time: { start: clockFace(instant, timeZone), end: clockFace(endInstant, timeZone) },
-      };
+      return formatSingleSession({
+        startsAt: instant,
+        endsAt: new Date(instant.getTime() + slot.duration_minutes * 60_000),
+        sourceTimeZone: sourceTz,
+        locale,
+        timeZone,
+      });
     }
   }
+}
+
+/**
+ * One session by its own instants, as the event's schedule states its one
+ * date — the same summary, so `scheduleCardLines` prints it as the same line.
+ * For a seat booked for one date, whose session is the plan's row for that
+ * date: its card names the session it holds, not the product's cadence.
+ */
+export function formatSingleSession({
+  startsAt,
+  endsAt,
+  sourceTimeZone,
+  locale,
+  timeZone,
+}: {
+  startsAt: Date;
+  endsAt: Date;
+  /** The zone the product was authored in, to say whether the times moved. */
+  sourceTimeZone: string;
+  locale: string;
+  /** Viewer's IANA zone — the date and the clock faces are stated in it. */
+  timeZone: string;
+}): Extract<ProductScheduleSummary, { kind: "single" }> {
+  return {
+    kind: "single",
+    tzAbbrev: zoneAbbrev(startsAt, locale, timeZone),
+    tzAdjusted: timeZone !== sourceTimeZone,
+    date: formatDate(startsAt, locale, { dateStyle: "medium", timeZone }),
+    weekday: formatDate(startsAt, locale, { weekday: "long", timeZone }),
+    time: { start: clockFace(startsAt, timeZone), end: clockFace(endsAt, timeZone) },
+  };
 }

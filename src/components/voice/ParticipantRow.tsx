@@ -139,7 +139,7 @@ export interface ParticipantRowProps {
      overlay existed. */
 
   /**
-   * The member's `group_joined_at`, for the fading newcomer badge. Omitted
+   * The member's `placed_at`, for the fading newcomer badge. Omitted
    * draws nothing, as does a stamp past the newcomer window.
    */
   newcomerJoinedAt?: string;

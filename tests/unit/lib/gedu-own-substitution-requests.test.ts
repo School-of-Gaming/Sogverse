@@ -21,6 +21,7 @@ function request(
     Partial<LiveSubstitutionRequest> = {
     group_id: "5b7d9f1a-3c5e-4a7b-8c9d-0e1f2a3b4c5d",
     group_name: "Ryhmä A",
+    group_fallback_ordinal: null,
     session_date: "2026-10-12",
     role: "primary",
     status: "open",
@@ -79,7 +80,16 @@ describe("buildOwnSubstitutionRequestRows", () => {
     expect(rows[0].session.startsAt?.toISOString()).toBe(
       "2026-10-12T13:00:00.000Z",
     );
-    expect(rows[0].groupName).toBe("Ryhmä A");
+    expect(rows[0].group).toEqual({ name: "Ryhmä A", fallbackOrdinal: null });
+  });
+
+  it("carries an unnamed group's place beside its missing name, for the card to label", () => {
+    const [row] = buildOwnSubstitutionRequestRows(
+      [request({ id: "unnamed", group_name: null, group_fallback_ordinal: 2 })],
+      "en",
+    );
+
+    expect(row.group).toEqual({ name: null, fallbackOrdinal: 2 });
   });
 
   it("hands the panel the state a session card hands it", () => {

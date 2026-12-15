@@ -37,7 +37,7 @@ beforeAll(async () => {
 });
 
 const DASHBOARD_URL = `${SITE_ORIGIN}/parent`;
-const PARTICIPATION_ID = "3f9c2b7e-5d14-4a8e-9c61-0b2f7e8d4a15";
+const SEAT_ID = "3f9c2b7e-5d14-4a8e-9c61-0b2f7e8d4a15";
 
 /** Monday 4 January 2027, 10:00 in Helsinki. */
 const NOW = new Date("2027-01-04T08:00:00Z");
@@ -48,7 +48,7 @@ const NOW = new Date("2027-01-04T08:00:00Z");
  * waitlist join gets.
  */
 const SCHEDULE: ProductConfirmationInvitationInput = {
-  participationId: PARTICIPATION_ID,
+  seatId: SEAT_ID,
   participantName: "Aino",
   isSelfSeat: false,
   productName: "Minecraft 101",
@@ -911,8 +911,8 @@ describe("buildProductConfirmationEmail", () => {
 
         expect(mine.name).toBe("invite.ics");
         expect(parent.name).toBe("invite.ics");
-        expect(mine.text).toContain(`UID:${PARTICIPATION_ID}@sogverse`);
-        expect(parent.text).toContain(`UID:${PARTICIPATION_ID}@sogverse`);
+        expect(mine.text).toContain(`UID:${SEAT_ID}@sogverse`);
+        expect(parent.text).toContain(`UID:${SEAT_ID}@sogverse`);
       });
 
       it("names the child as the attendee, and only the child", () => {
@@ -997,7 +997,7 @@ describe("the calendar invitation", () => {
     const [attachment] = productConfirmationAttachments(resolve({ invitation: SCHEDULE }));
 
     expect(attachment.name).toBe("invite.ics");
-    expect(attachment.text).toContain(`UID:${PARTICIPATION_ID}@sogverse`);
+    expect(attachment.text).toContain(`UID:${SEAT_ID}@sogverse`);
     expect(attachment.text).toContain("BEGIN:VCALENDAR");
     // What is sent is the base64; the decoded copy exists for the preview.
     expect(atob(attachment.contentBase64)).toContain("BEGIN:VCALENDAR");

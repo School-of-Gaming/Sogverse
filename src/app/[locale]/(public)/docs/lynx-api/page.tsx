@@ -742,7 +742,8 @@ const PRODUCTS_EXAMPLE = `{
   "timezone": "Europe/Paris",
   "age_range": { "min": 13, "max": 17 },
   "groups": [
-    { "id": "0e2b6a7e-6d2a-4f6c-b3a1-3f1f9c8e5a21", "name": "Group A" }
+    { "id": "0e2b6a7e-6d2a-4f6c-b3a1-3f1f9c8e5a21", "name": "Matins" },
+    { "id": "7c4d1f3a-2b9e-4e8d-a6f0-5d3c2b1a9e47", "name": null }
   ],
   "created_at": "2026-08-20T09:12:44Z"
 }`;

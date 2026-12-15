@@ -19,6 +19,7 @@ CREATE FUNCTION public.gedu_live_substitution_requests(p_gedu_id uuid) RETURNS j
              public.substitution_request_document(r, false, p_gedu_id)
                || jsonb_build_object(
                     'group_name',        g.name,
+                    'group_fallback_ordinal', public.fallback_ordinal(g),
                     'product',           public.session_product_document(p),
                     'starts_at',         lower(sw.session_window),
                     'ends_at',           upper(sw.session_window),

@@ -23,9 +23,11 @@ import type { AppHrefObject } from "@/lib/constants/routes";
 import {
   groupSessionsByWeek,
   initiallyShownWeeks,
+  upcomingSessionWhat,
   weekHeadingKind,
   type GeduUpcomingSession,
 } from "@/lib/gedu-upcoming-sessions";
+import type { GroupFallbackFormatter } from "@/lib/group-label";
 import { useNow, useTimezone } from "@/providers";
 import {
   substitutionRequestFailureKey,
@@ -345,6 +347,7 @@ function SessionPicker({
   onPick: (session: GeduUpcomingSession) => void;
 }) {
   const t = useTranslations("gedu.substitution");
+  const c = useTranslations("common");
   const locale = useLocale();
   const timeZone = useTimezone();
   const now = useNow();
@@ -359,7 +362,9 @@ function SessionPicker({
    */
   const revealFocusRef = useRef<string | null>(null);
 
-  const groups = pickerGroups(sessions);
+  const groups = pickerGroups(sessions, (letter) =>
+    c("groupFallbackName", { letter }),
+  );
   const filtered =
     groupFilter === ""
       ? sessions
@@ -502,15 +507,14 @@ function SessionPicker({
 /** The groups the filter offers, in the order their next session runs. */
 function pickerGroups(
   sessions: readonly GeduUpcomingSession[],
+  formatGroupFallback: GroupFallbackFormatter,
 ): Array<{ groupId: string; label: string }> {
   const seen = new Map<string, string>();
   for (const session of sessions) {
     if (seen.has(session.groupId)) continue;
     seen.set(
       session.groupId,
-      session.groupName === null
-        ? session.productName
-        : `${session.productName} — ${session.groupName}`,
+      upcomingSessionWhat(session, formatGroupFallback),
     );
   }
   return [...seen.entries()].map(([groupId, label]) => ({ groupId, label }));
@@ -576,6 +580,7 @@ function SessionPickerRow({
  * the form's context line is one line of prose.
  */
 function SessionSummaryLine({ session }: { session: GeduUpcomingSession }) {
+  const c = useTranslations("common");
   const locale = useLocale();
   const timeZone = useTimezone();
 
@@ -585,9 +590,9 @@ function SessionSummaryLine({ session }: { session: GeduUpcomingSession }) {
         {sessionWhen(session, locale, timeZone)}
       </span>
       <span className="block text-sm text-muted-foreground">
-        {session.groupName === null
-          ? session.productName
-          : `${session.productName} — ${session.groupName}`}
+        {upcomingSessionWhat(session, (letter) =>
+          c("groupFallbackName", { letter }),
+        )}
       </span>
     </>
   );

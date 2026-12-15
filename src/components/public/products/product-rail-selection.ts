@@ -1,4 +1,4 @@
-import type { ParticipationCounts } from "@/services/participations/participations.service";
+import type { SeatCounts } from "@/services/enrollments/enrollments.service";
 import type { ProductBrowseRow } from "@/types";
 import { filterProducts, type BrowseFilters } from "./filter-products";
 
@@ -60,7 +60,7 @@ export function selectRailProducts(
  */
 export interface ProductRailPrefetch {
   listing: ProductBrowseRow[];
-  counts: ParticipationCounts[];
+  counts: SeatCounts[];
 }
 
 /**
@@ -72,7 +72,7 @@ export interface ProductRailPrefetch {
  */
 export interface ProductRailSeed {
   initialListing?: ProductBrowseRow[];
-  initialCounts?: ParticipationCounts[];
+  initialCounts?: SeatCounts[];
 }
 
 export function productRailSeed(

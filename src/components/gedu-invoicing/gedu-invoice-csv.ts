@@ -1,8 +1,10 @@
 import { formattingLocale, type SupportedLocale } from "@/lib/constants/locales";
-import type {
-  GeduInvoice,
-  GeduInvoiceClub,
-  GeduInvoiceLine,
+import { groupLabel, type GroupFallbackFormatter } from "@/lib/group-label";
+import {
+  compareGroupCreation,
+  type GeduInvoice,
+  type GeduInvoiceClub,
+  type GeduInvoiceLine,
 } from "./build-gedu-invoicing";
 import {
   holidayLabel,
@@ -34,11 +36,14 @@ export function buildGeduInvoiceCsv({
   invoice,
   locale,
   t,
+  formatGroupFallback,
 }: {
   invoice: GeduInvoice;
   /** For ordering club names on a shared date the way the reader sorts them. */
   locale: SupportedLocale;
   t: GeduInvoicingTranslator;
+  /** Labels an unnamed group among several, in the page's locale. */
+  formatGroupFallback: GroupFallbackFormatter;
 }): string {
   const header = [
     t("export.columnDate"),
@@ -59,7 +64,8 @@ export function buildGeduInvoiceCsv({
     String(line.isoWeek),
     t(SEGMENT_LABEL_KEY[club.segment]),
     csvText(club.name),
-    csvText(line.groupName),
+    // Empty for a club's only, unnamed group, which has no label to give.
+    csvText(groupLabel(line.groupNaming, formatGroupFallback) ?? ""),
     csvText(club.locationName ?? ""),
     t(ROLE_LABEL_KEY[club.role]),
     line.kind === "holiday"
@@ -92,7 +98,7 @@ export function csvLines(
         // ISO dates order as strings.
         compare(a.line.date, b.line.date) ||
         a.club.name.localeCompare(b.club.name, formattingLocale(locale)) ||
-        a.line.groupName.localeCompare(b.line.groupName, formattingLocale(locale)) ||
+        compareGroupCreation(a.line, b.line) ||
         // Primary before assistant, as the page orders a club's two lines.
         ROLE_RANK[a.club.role] - ROLE_RANK[b.club.role] ||
         compare(a.club.productId, b.club.productId),

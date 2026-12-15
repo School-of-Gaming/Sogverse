@@ -20,18 +20,22 @@ BEGIN
     RAISE EXCEPTION 'Forbidden' USING ERRCODE = '42501';
   END IF;
 
-  -- Authorize the TARGET as well as the actor: the person must actually be on
-  -- this group's roster. Without this, an assigned gedu could aim a mark at any
-  -- profile id in the system. It binds an ADMIN identically — the privilege
-  -- granted above is a gedu's, not a licence to write a record a gedu could
-  -- not. The predicate has never cared who the participant is, which is why an
-  -- adult seat is markable with no branch here.
+  -- Authorize the TARGET as well as the actor: the person must be on this
+  -- session's register — placed in the group at some point during the session
+  -- (group_placements_during), whether or not they are in it now. Without
+  -- this, an assigned gedu could aim a mark at any profile id in the system.
+  -- It binds an ADMIN identically — the privilege granted above is a gedu's,
+  -- not a licence to write a record a gedu could not. The predicate does not
+  -- care who the participant is, which is why an adult seat is markable with
+  -- no branch here.
   IF NOT EXISTS (
     SELECT 1
-      FROM public.participations part
-     WHERE part.group_id = p_group_id
-       AND part.participant_id = p_participant_id
-       AND part.status   = 'active'::public.participation_status
+      FROM public.group_placements_during(
+             p_group_id,
+             public.group_session_starts_at(p_group_id, p_session_date),
+             public.group_session_ends_at(p_group_id, p_session_date)
+           ) r
+     WHERE r.participant_id = p_participant_id
   ) THEN
     RAISE EXCEPTION 'Forbidden' USING ERRCODE = '42501';
   END IF;
@@ -95,7 +99,7 @@ $$;
 -- Name: FUNCTION record_attendance(p_group_id uuid, p_session_date date, p_participant_id uuid, p_status text); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.record_attendance(p_group_id uuid, p_session_date date, p_participant_id uuid, p_status text) IS 'Record (or, with a NULL status, clear) ONE participant''s attendance mark for one session. Per-mark so concurrent writers cannot clobber each other; marks open at the session''s scheduled start (roll call during the session is the standard pattern) and never before. Open to an ADMIN or to the gedu assigned to the group — the guard admits either role and only the assignment half of the gate is skipped for an admin. The TARGET check is not: both callers must aim the mark at somebody who actually holds an active seat in the group, and both are refused before the session starts. The target is whoever holds the seat — an adult is marked present exactly as a child is, with no branch for it.';
+COMMENT ON FUNCTION public.record_attendance(p_group_id uuid, p_session_date date, p_participant_id uuid, p_status text) IS 'Record (or, with a NULL status, clear) ONE participant''s attendance mark for one session. Per-mark so concurrent writers cannot clobber each other; marks open at the session''s scheduled start (roll call during the session is the standard pattern) and never before. Open to an ADMIN or to the gedu assigned to the group — the guard admits either role and only the assignment half of the gate is skipped for an admin. The TARGET check is not: both callers must aim the mark at somebody on the session''s register — placed in the group at some point during the session (group_placements_during over group_session_starts_at and group_session_ends_at), so a member who has since left or moved is still markable on the sessions they were placed for, and one placed after a session is not markable on it — and both are refused before the session starts. The target is whoever holds the seat — an adult is marked present exactly as a child is, with no branch for it.';
 
 
 --

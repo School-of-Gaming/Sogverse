@@ -3,7 +3,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/database.types";
 import { createAdminTestClient, createAuthenticatedClient } from "./helpers";
 import { TEST_IDS, TEST_CREDENTIALS } from "./constants";
-import { createTestProduct, deleteTestProducts, eraseParticipations } from "./product-helpers";
+import { createTestProduct, deleteTestProducts, eraseEnrollments,
+  seatFixture, sessionRunningNow } from "./product-helpers";
 import { getStringRecord } from "../helpers/json";
 import { seedAssignment } from "./assignment-helpers";
 
@@ -12,8 +13,9 @@ import { seedAssignment } from "./assignment-helpers";
  *
  * The persisted half of the discrete-zone voice model. The security contract
  * (see src/components/voice/CLAUDE.md):
- *   - SELECT: any group *member* (active-participation gamer, assigned gedu,
- *     admin) can read zones + private-zone occupancy.
+ *   - SELECT: any group *member* (a gamer placed in the group during the
+ *     session window open now, assigned gedu, admin) can read zones +
+ *     private-zone occupancy.
  *   - WRITE:  only a *moderator* (assigned gedu, admin) can create/edit/delete
  *     zones or write/clear private-zone occupancy. A gamer can NEVER write —
  *     that is what makes "only a mod confines you to a private zone" real, and
@@ -21,7 +23,8 @@ import { seedAssignment } from "./assignment-helpers";
  *     mod placing a gamer, a mod recording their own entry) are "a moderator
  *     writes a row".
  *
- * Test layout (mirrors group-rls.test.ts):
+ * Test layout (mirrors group-rls.test.ts), both products with a session
+ * running while the file runs, so a window is open on each:
  *   - PRODUCT_X: GAMER participates (active) in group X1; GEDU assigned to X1.
  *   - PRODUCT_Y: group Y1, none of our users are members (control).
  */
@@ -57,8 +60,14 @@ describe("voice_zones + voice_private_zone_occupants RLS", () => {
     );
 
     await deleteTestProducts(admin, ALL_PRODUCTS);
+    const running = await sessionRunningNow();
     for (const id of ALL_PRODUCTS) {
-      await createTestProduct({ id, seatCount: 50 });
+      await createTestProduct({
+        id,
+        seatCount: 50,
+        startDate: running.startDate,
+        slots: [running.slot],
+      });
     }
 
     const x = await adminAuth.rpc("apply_group_changes", {
@@ -67,13 +76,7 @@ describe("voice_zones + voice_private_zone_occupants RLS", () => {
     });
     groupX1 = getStringRecord(x.data, "tempMap").tX1;
 
-    await admin.from("participations").insert({
-      product_id: PRODUCT_X,
-      participant_id: TEST_IDS.GAMER,
-      customer_id: TEST_IDS.CUSTOMER,
-      status: "active",
-      group_id: groupX1,
-    });
+    await seatFixture(admin, { productId: PRODUCT_X, participantId: TEST_IDS.GAMER, customerId: TEST_IDS.CUSTOMER, groupId: groupX1 });
 
     const y = await adminAuth.rpc("apply_group_changes", {
       p_product_id: PRODUCT_Y,
@@ -152,7 +155,7 @@ describe("voice_zones + voice_private_zone_occupants RLS", () => {
     // failed run doesn't leak rows that outlive the product teardown.
     await admin.from("voice_private_zone_occupants").delete().in("group_id", [groupX1, groupY1]);
     await admin.from("voice_zones").delete().in("group_id", [groupX1, groupY1]);
-    await eraseParticipations(admin, (q) => q.in("product_id", ALL_PRODUCTS));
+    await eraseEnrollments(admin, (q) => q.in("product_id", ALL_PRODUCTS));
     await deleteTestProducts(admin, ALL_PRODUCTS);
   });
 

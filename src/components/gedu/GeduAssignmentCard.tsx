@@ -21,6 +21,7 @@ import { cn } from "@/lib/cn";
 import { formatDate, formatDateOnly, formatTime } from "@/lib/date-format";
 import { runEndedOn, runLiveness } from "@/lib/product-run";
 import type { GeduAssignmentSummary } from "@/lib/gedu-assignment-rollup";
+import { useGroupLabel } from "@/hooks/use-group-label";
 import { INERT_HREF } from "@/lib/constants/routes";
 
 interface GeduAssignmentCardProps {
@@ -137,8 +138,9 @@ interface GeduAssignmentCardProps {
  *
  * **The product's name is the card's title and the group's is the line under
  * it.** A gedu holds at most one group per product, so the pair identifies one
- * thing — and "Group A" identifies it to nobody, while "Minecraft Monday Club"
- * identifies it immediately.
+ * thing — and "Monday B" identifies it to nobody, while "Minecraft Monday Club"
+ * identifies it immediately. A product's only group, never named, has no label
+ * at all, and the gamer count stands alone under the product's name.
  *
  * **A trainee seat is this same card with a "Trainee" badge in the eyebrow**,
  * after the product type. Trainee status is per seat, so one gedu may hold
@@ -209,6 +211,7 @@ export function GeduAssignmentCard({
   const c = useTranslations("activityCard");
   const b = useTranslations("sessionBadge");
   const d = useTranslations("gedu.sessionDetails");
+  const labelGroup = useGroupLabel();
   const locale = useLocale();
   const timeZone = useTimezone();
   const now = useNow();
@@ -216,7 +219,7 @@ export function GeduAssignmentCard({
   const {
     productName,
     productType,
-    groupName,
+    groupNaming,
     groupParticipantCount,
     nextSessionStart,
     nextSessionEnd,
@@ -227,6 +230,7 @@ export function GeduAssignmentCard({
     attentionCount,
     siteName,
   } = assignment;
+  const groupName = labelGroup(groupNaming);
 
   const hasNext = nextSessionStart !== null && nextSessionEnd !== null;
   // The day the run finished, or `null` while it is still going. Non-null *is*
@@ -340,18 +344,25 @@ export function GeduAssignmentCard({
                 badge sitting next to real ones, and a roster size is not a
                 status. */}
             <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-muted-foreground">
-              <span
-                className={cn(
-                  "font-medium",
-                  endedOn === null && "text-foreground",
-                )}
-              >
-                {groupName ?? d("untitledGroup")}
-              </span>
+              {groupName !== null && (
+                <span
+                  className={cn(
+                    "font-medium",
+                    endedOn === null && "text-foreground",
+                  )}
+                >
+                  {groupName}
+                </span>
+              )}
               {/* The separator is a pseudo-element, not a text node: it is
                   punctuation between two translated strings rather than copy of
                   its own, so it has no business in the message files. */}
-              <span className="inline-flex items-center gap-1 tabular-nums before:mr-1 before:content-['·']">
+              <span
+                className={cn(
+                  "inline-flex items-center gap-1 tabular-nums",
+                  groupName !== null && "before:mr-1 before:content-['·']",
+                )}
+              >
                 <Users className="h-3.5 w-3.5" aria-hidden />
                 {d("participantCount", { count: groupParticipantCount })}
               </span>

@@ -7,10 +7,13 @@ import type {
   FamilySubscription,
   GeduGroupAssignment,
   GeduProfile,
-  Participation,
   Payment,
   Product,
   ProductType,
+  Seat,
+  SeatPause,
+  SeatPlacement,
+  WaitlistEntry,
 } from "@/types";
 import {
   helsinkiMonthOf,
@@ -63,25 +66,27 @@ export type BusinessProductRow = Pick<
   "id" | "product_type" | "billing_mode" | "start_date" | "end_date" | "timezone"
 >;
 export type BusinessSeatRow = Pick<
-  Participation,
-  | "id"
-  | "customer_id"
-  | "participant_id"
-  | "product_id"
-  | "group_id"
-  | "group_joined_at"
-  | "signed_up_at"
-  | "ended_at"
+  Seat,
+  "id" | "customer_id" | "participant_id" | "product_id" | "created_at" | "started_at" | "ended_at"
+>;
+/** One period of a seat in one group. */
+export type BusinessPlacementRow = Pick<
+  SeatPlacement,
+  "seat_id" | "group_id" | "started_at" | "ended_at"
 >;
 /**
- * A waitlist place held now: the family waiting, on any product, for any gamer,
- * and when it joined the line — `signed_up_at` is stamped when the row is
- * written and never moved, unlike the line position.
+ * One pause of a seat, as it ran: from its start until it ended, or on while
+ * it has not. Its planned resume decides nothing here.
  */
-export type BusinessWaitlistPlaceRow = Pick<Participation, "customer_id" | "signed_up_at">;
+export type BusinessPauseRow = Pick<SeatPause, "seat_id" | "started_at" | "ended_at">;
+/**
+ * A waitlist place held now: the family waiting, on any product, for any gamer,
+ * and when it joined the line.
+ */
+export type BusinessWaitlistPlaceRow = Pick<WaitlistEntry, "customer_id" | "waitlisted_at">;
 export type BusinessSubscriptionRow = Pick<
   FamilySubscription,
-  "customer_id" | "participation_id" | "currency" | "status" | "created_at" | "ended_at"
+  "customer_id" | "seat_id" | "currency" | "status" | "created_at" | "ended_at"
 >;
 export type BusinessPriceRow = {
   product_id: string;
@@ -128,8 +133,12 @@ export interface BusinessFacts {
   /** Every parent–gamer link. */
   gamerLinks: readonly BusinessGamerLinkRow[];
   products: readonly BusinessProductRow[];
-  /** Every seat held now or once — active and ended, never waitlisted. */
+  /** Every seat held now or once — live and ended; a waitlist place is not one. */
   seats: readonly BusinessSeatRow[];
+  /** Every placement of a seat in a group, now or once. */
+  placements: readonly BusinessPlacementRow[];
+  /** Every pause of a seat, ended, running or scheduled ahead. */
+  pauses: readonly BusinessPauseRow[];
   /** Every waitlist place held now; a place is not a seat, and keeps no history. */
   waitlistPlaces: readonly BusinessWaitlistPlaceRow[];
   subscriptions: readonly BusinessSubscriptionRow[];
@@ -172,9 +181,17 @@ export interface MonthRevenueTotal extends RevenueMonth {
 export interface BusinessHeadline {
   revenueLastMonth: MonthRevenueTotal;
   payingFamilies: BusinessFigure;
+  /**
+   * Families that would be paying families now but for a pause: they hold a
+   * paid seat now, and every one of them is paused.
+   */
+  pausedFamilies: number;
   /** In EUR cents. */
   monthlyRecurringRevenueCents: BusinessFigure;
+  /** Live subscriptions whose seat is not paused at the instant. */
   liveSubscriptions: BusinessFigure;
+  /** Live subscriptions now whose seat is paused, left out of the figure. */
+  pausedSubscriptions: number;
   /** Live subscriptions now that are not in the revenue figure: not EUR, or no price. */
   subscriptionsOutsideRevenue: number;
   gamersInSeat: BusinessFigure;
@@ -303,25 +320,33 @@ export interface BusinessOverview {
 // ---------------------------------------------------------------------------
 
 /**
- * When a seat was held: from the later of its sign-up and its product's first
+ * When a seat was held: from the later of its start and its product's first
  * day, until it ended or its product's run did, whichever came first — both
  * days in the product's zone. `end` is null for a seat still open-ended.
- * `signedUpAt` is the booking, kept apart for the figures that measure when a
- * family committed rather than when the seat was in use.
+ * `bookedAt` is when the family booked it (`bookedAtOf`), kept apart for the
+ * figures that measure when a family committed rather than when the seat was
+ * in use.
  */
 export interface SeatSpan {
   seatId: string;
   customerId: string;
   participantId: string;
-  /** The seat's group now, or the one it ended in; null for a seat in none. */
-  groupId: string | null;
-  /** When the seat entered that group; null exactly when `groupId` is. */
-  groupJoinedAt: number | null;
   productType: ProductType;
   billingMode: BillingMode;
-  signedUpAt: number;
+  bookedAt: number;
   start: number;
   end: number | null;
+}
+
+/**
+ * When a seat was booked: the earlier of when it was written and when it
+ * started. They are one instant for every seat but two. A trial's seat is
+ * written at booking and starts when its session does, weeks later perhaps; a
+ * seat carried over from before the platform was written on the day it was
+ * carried and starts on the day it began.
+ */
+function bookedAtOf(seat: BusinessSeatRow): number {
+  return Math.min(Date.parse(seat.created_at), Date.parse(seat.started_at));
 }
 
 /**
@@ -338,9 +363,8 @@ export function seatSpans(
     if (product === undefined) {
       throw new Error(`Seat ${seat.id} names product ${seat.product_id}, which was not read`);
     }
-    const signedUpAt = Date.parse(seat.signed_up_at);
     const runStart = fromZonedTime(`${product.start_date}T00:00:00`, product.timezone).getTime();
-    const start = Math.max(signedUpAt, runStart);
+    const start = Math.max(Date.parse(seat.started_at), runStart);
     const ended = seat.ended_at === null ? null : Date.parse(seat.ended_at);
     const runEnd = endDateToCutoff(product.end_date, product.timezone);
     // The cutoff is the run's last millisecond; the span ends just after it.
@@ -353,11 +377,9 @@ export function seatSpans(
         seatId: seat.id,
         customerId: seat.customer_id,
         participantId: seat.participant_id,
-        groupId: seat.group_id,
-        groupJoinedAt: seat.group_joined_at === null ? null : Date.parse(seat.group_joined_at),
         productType: product.product_type,
         billingMode: product.billing_mode,
-        signedUpAt,
+        bookedAt: bookedAtOf(seat),
         start,
         end,
       },
@@ -367,10 +389,6 @@ export function seatSpans(
 
 function heldAt(span: SeatSpan, at: number): boolean {
   return span.start <= at && (span.end === null || span.end > at);
-}
-
-function overlaps(span: SeatSpan, from: number, to: number): boolean {
-  return span.start < to && (span.end === null || span.end > from);
 }
 
 /**
@@ -406,19 +424,75 @@ function groupBy<T>(items: readonly T[], key: (item: T) => string): Map<string, 
 }
 
 // ---------------------------------------------------------------------------
+// Pauses as intervals
+// ---------------------------------------------------------------------------
+
+/**
+ * Each seat's pauses as they ran: from the start until the pause ended, or on
+ * while it has not. A pause is a period on a seat the family still holds, so
+ * it never touches a seat's span; it decides only whether the seat counts
+ * toward the money and the gamers in front of a gedu.
+ */
+type PausesBySeat = ReadonlyMap<string, readonly { start: number; end: number | null }[]>;
+
+function pausesBySeat(pauses: readonly BusinessPauseRow[]): PausesBySeat {
+  const bySeat = new Map<string, { start: number; end: number | null }[]>();
+  for (const pause of pauses) {
+    const period = {
+      start: Date.parse(pause.started_at),
+      end: pause.ended_at === null ? null : Date.parse(pause.ended_at),
+    };
+    const periods = bySeat.get(pause.seat_id);
+    if (periods === undefined) bySeat.set(pause.seat_id, [period]);
+    else periods.push(period);
+  }
+  return bySeat;
+}
+
+/** Whether a pause of the seat has started by `at` and not ended. */
+function pausedAt(pauses: PausesBySeat, seatId: string, at: number): boolean {
+  return (pauses.get(seatId) ?? []).some(
+    (pause) => pause.start <= at && (pause.end === null || pause.end > at),
+  );
+}
+
+/** Whether one pause of the seat covers the whole of `[from, to)`. */
+function pausedThroughout(pauses: PausesBySeat, seatId: string, from: number, to: number): boolean {
+  return (pauses.get(seatId) ?? []).some(
+    (pause) => pause.start <= from && (pause.end === null || pause.end >= to),
+  );
+}
+
+// ---------------------------------------------------------------------------
 // The headline
 // ---------------------------------------------------------------------------
 
-function payingFamilySet(spans: readonly SeatSpan[], at: number): Set<string> {
+function paidSeatsHeldAt(spans: readonly SeatSpan[], at: number): SeatSpan[] {
+  return spans.filter((span) => span.billingMode === "paid" && heldAt(span, at));
+}
+
+/** Families holding a paid seat at `at`, paused or not. */
+function holdingPaidSeatSet(spans: readonly SeatSpan[], at: number): Set<string> {
+  return new Set(paidSeatsHeldAt(spans, at).map((span) => span.customerId));
+}
+
+/** Families holding a paid seat at `at` that is not paused then. */
+function payingFamilySet(spans: readonly SeatSpan[], pauses: PausesBySeat, at: number): Set<string> {
   return new Set(
-    spans
-      .filter((span) => span.billingMode === "paid" && heldAt(span, at))
+    paidSeatsHeldAt(spans, at)
+      .filter((span) => !pausedAt(pauses, span.seatId, at))
       .map((span) => span.customerId),
   );
 }
 
-function payingFamiliesAt(spans: readonly SeatSpan[], at: number): number {
-  return payingFamilySet(spans, at).size;
+function payingFamiliesAt(spans: readonly SeatSpan[], pauses: PausesBySeat, at: number): number {
+  return payingFamilySet(spans, pauses, at).size;
+}
+
+/** Families holding a paid seat at `at`, every one of them paused then. */
+function pausedFamiliesAt(spans: readonly SeatSpan[], pauses: PausesBySeat, at: number): number {
+  const paying = payingFamilySet(spans, pauses, at);
+  return [...holdingPaidSeatSet(spans, at)].filter((id) => !paying.has(id)).length;
 }
 
 /** A seat the parent holds themselves is not a gamer's. */
@@ -454,31 +528,46 @@ function subscriptionLiveAt(sub: BusinessSubscriptionRow, at: number): boolean {
 
 interface RecurringRevenue {
   cents: number;
+  /** Live and not paused. */
   live: number;
+  /** Live, not paused, and not summed: not EUR, or no price. */
   outside: number;
+  /** Live, with its seat paused at the instant. */
+  paused: number;
 }
 
 /**
- * Live subscriptions at `at`, priced at the monthly price their seat's product
- * carries today in the subscription's own currency. Only EUR is summed.
+ * Live subscriptions at `at` whose seat is not paused then, priced at the
+ * monthly price their seat's product carries today in the subscription's own
+ * currency. Only EUR is summed.
  */
-function recurringRevenueAt(facts: BusinessFacts, at: number): RecurringRevenue {
+function recurringRevenueAt(
+  facts: BusinessFacts,
+  pauses: PausesBySeat,
+  at: number,
+): RecurringRevenue {
   const seatProduct = new Map(facts.seats.map((seat) => [seat.id, seat.product_id]));
   const price = new Map(
     facts.prices.map((row) => [`${row.product_id}:${row.currency}`, row.price_cents]),
   );
-  const live = facts.subscriptions.filter((sub) => subscriptionLiveAt(sub, at));
+  const liveAt = facts.subscriptions.filter((sub) => subscriptionLiveAt(sub, at));
+  const live = liveAt.filter((sub) => !pausedAt(pauses, sub.seat_id, at));
   const priced: number[] = [];
   let outside = 0;
   for (const sub of live) {
     const amount =
       sub.currency === "eur"
-        ? price.get(`${seatProduct.get(sub.participation_id)}:eur`)
+        ? price.get(`${seatProduct.get(sub.seat_id)}:eur`)
         : undefined;
     if (amount === undefined) outside++;
     else priced.push(amount);
   }
-  return { cents: sumCents(priced), live: live.length, outside };
+  return {
+    cents: sumCents(priced),
+    live: live.length,
+    outside,
+    paused: liveAt.length - live.length,
+  };
 }
 
 /**
@@ -526,12 +615,13 @@ function engagementOf(
   const withGamer = new Set(facts.gamerLinks.map((link) => link.parent_id));
   const waiting = new Set(facts.waitlistPlaces.map((place) => place.customer_id));
   const spanBySeat = new Map(spans.map((span) => [span.seatId, span]));
-  const paying = payingFamilySet(spans, now);
+  // A paused family holds its seat, so it is not one waiting for a club to begin.
+  const holding = holdingPaidSeatSet(spans, now);
   // A live subscription whose seat's club has not begun: its span starts later.
   const awaitingStart = new Set(
     facts.subscriptions
       .filter((sub) => {
-        const span = spanBySeat.get(sub.participation_id);
+        const span = spanBySeat.get(sub.seat_id);
         return subscriptionLiveAt(sub, now) && span !== undefined && span.start > now;
       })
       .map((sub) => sub.customer_id),
@@ -561,7 +651,7 @@ function engagementOf(
     slices: ENGAGEMENT_SLICES.map((slice) => ({ slice, families: counts.get(slice) ?? 0 })),
     totalFamilies: facts.families.length,
     subscribersNotYetBegun: [...subscribers].filter(
-      (id) => !paying.has(id) && awaitingStart.has(id),
+      (id) => !holding.has(id) && awaitingStart.has(id),
     ).length,
   };
 }
@@ -572,6 +662,11 @@ function engagementOf(
 
 type RevenueBand = "subscription" | "campsAndEvents" | "unattributed";
 
+/**
+ * The band a payment for a product of this type falls in. A trial is free by
+ * the schema's CHECK, so no payment can name one, and one that did would be a
+ * broken invariant rather than money to file somewhere.
+ */
 function bandOf(productType: ProductType | undefined): RevenueBand {
   switch (productType) {
     case "consumer_club":
@@ -579,7 +674,10 @@ function bandOf(productType: ProductType | undefined): RevenueBand {
     case "camp":
     case "event":
       return "campsAndEvents";
-    default:
+    case "trial":
+      throw new Error("A payment names a trial, which is free by the schema");
+    case "municipality_club":
+    case undefined:
       return "unattributed";
   }
 }
@@ -662,6 +760,7 @@ function countByMonth(instants: readonly number[], months: readonly string[]): M
 function familiesByMonth(
   facts: BusinessFacts,
   spans: readonly SeatSpan[],
+  pauses: PausesBySeat,
   firstSeatByFamily: ReadonlyMap<string, number>,
   months: readonly string[],
   now: number,
@@ -674,7 +773,8 @@ function familiesByMonth(
 
   // Each time a family's live subscriptions, merged, run out is one stop: a
   // family that subscribed again and left again stopped twice. A stretch still
-  // going has not. Camps and events are never subscriptions, so never a stop.
+  // going has not. Camps and events are never subscriptions, so never a stop;
+  // a pause leaves its subscription live, so it is never one either.
   const subscriptionsByFamily = groupBy(facts.subscriptions, (sub) => sub.customer_id);
   const stops = [...subscriptionsByFamily.values()].flatMap((familySubs) =>
     mergeSpans(
@@ -694,7 +794,7 @@ function familiesByMonth(
       index === months.length - 1 ? now : helsinkiMonthStart(months[index + 1]).getTime() - 1;
     return {
       month,
-      payingFamilies: payingFamiliesAt(spans, at),
+      payingFamilies: payingFamiliesAt(spans, pauses, at),
       signups: signups.get(month) ?? 0,
       firstSeats: firstSeats.get(month) ?? 0,
       stoppedPaying: stopped.get(month) ?? 0,
@@ -718,17 +818,60 @@ function nextDate(date: string): string {
   return `${next.getUTCFullYear()}-${pad(next.getUTCMonth() + 1)}-${pad(next.getUTCDate())}`;
 }
 
+/** A gamer's placement in a group: one period of a child's seat there. */
+interface GamerPlacement {
+  seatId: string;
+  participantId: string;
+  start: number;
+  end: number | null;
+}
+
 /**
- * The gamers seated in a group on a session's date: a gamer's seat in that
- * group held at any moment of the product-local day. A seat is in its group
- * from when it joined it, and a move between groups keeps only the latest, so
- * a gamer who moved counts in their present group from the day they moved and
- * in their earlier one not at all.
+ * Every placement of a gamer's seat (never a parent's own), by group, held
+ * only while its seat is: clipped to the seat's span, so nobody is in front of
+ * a gedu before the product begins or after its run is over. A placement names
+ * a seat that was read, so a miss is a read that went wrong.
+ */
+function gamerPlacementsByGroup(
+  facts: BusinessFacts,
+  spans: readonly SeatSpan[],
+): Map<string, GamerPlacement[]> {
+  const seatIds = new Set(facts.seats.map((seat) => seat.id));
+  const spanBySeat = new Map(spans.map((span) => [span.seatId, span]));
+  const byGroup = new Map<string, GamerPlacement[]>();
+  for (const placement of facts.placements) {
+    if (!seatIds.has(placement.seat_id)) {
+      throw new Error(`Placement names seat ${placement.seat_id}, which was not read`);
+    }
+    // A seat with no span was never held, so neither was its placement.
+    const span = spanBySeat.get(placement.seat_id);
+    if (span === undefined || span.participantId === span.customerId) continue;
+    const placedEnd = placement.ended_at === null ? null : Date.parse(placement.ended_at);
+    const ends = [placedEnd, span.end].filter((ms): ms is number => ms !== null);
+    const entry: GamerPlacement = {
+      seatId: span.seatId,
+      participantId: span.participantId,
+      start: Math.max(Date.parse(placement.started_at), span.start),
+      end: ends.length === 0 ? null : Math.min(...ends),
+    };
+    const group = byGroup.get(placement.group_id);
+    if (group === undefined) byGroup.set(placement.group_id, [entry]);
+    else group.push(entry);
+  }
+  return byGroup;
+}
+
+/**
+ * The gamers seated in a group on a session's date: a gamer placed in that
+ * group at any moment of the product-local day, less one whose seat a single
+ * pause covers for the whole of that day. A gamer who moved between groups
+ * counts in each group on the days they were placed in it.
  */
 function gamersAtSession(
   session: HeldSession,
-  spansByGroup: ReadonlyMap<string, readonly SeatSpan[]>,
+  placementsByGroup: ReadonlyMap<string, readonly GamerPlacement[]>,
   products: ReadonlyMap<string, BusinessProductRow>,
+  pauses: PausesBySeat,
 ): number {
   const product = products.get(session.productId);
   if (product === undefined) {
@@ -736,30 +879,24 @@ function gamersAtSession(
   }
   const from = fromZonedTime(`${session.date}T00:00:00`, product.timezone).getTime();
   const to = fromZonedTime(`${nextDate(session.date)}T00:00:00`, product.timezone).getTime();
-  const seated = (spansByGroup.get(session.groupId) ?? []).filter(
-    (span) =>
-      span.participantId !== span.customerId &&
-      span.groupJoinedAt !== null &&
-      span.groupJoinedAt < to &&
-      overlaps(span, from, to),
+  const seated = (placementsByGroup.get(session.groupId) ?? []).filter(
+    (placement) =>
+      placement.start < to &&
+      (placement.end === null || placement.end > from) &&
+      !pausedThroughout(pauses, placement.seatId, from, to),
   );
-  return new Set(seated.map((span) => span.participantId)).size;
+  return new Set(seated.map((placement) => placement.participantId)).size;
 }
 
 function gedusOf(
   facts: BusinessFacts,
   spans: readonly SeatSpan[],
+  pauses: PausesBySeat,
   months: readonly string[],
   now: Date,
 ): BusinessGedus {
   const products = new Map(facts.products.map((product) => [product.id, product]));
-  const spansByGroup = new Map<string, SeatSpan[]>();
-  for (const span of spans) {
-    if (span.groupId === null) continue;
-    const group = spansByGroup.get(span.groupId);
-    if (group === undefined) spansByGroup.set(span.groupId, [span]);
-    else group.push(span);
-  }
+  const placementsByGroup = gamerPlacementsByGroup(facts, spans);
   const sessionsByMonth = new Map(facts.geduMonths.map((m) => [m.month, m.sessions]));
   const recordsBeginMonth =
     months.find((month) => (sessionsByMonth.get(month)?.length ?? 0) > 0) ?? null;
@@ -786,7 +923,7 @@ function gedusOf(
       let gamers = 0;
       let gedus = 0;
       for (const session of sessions) {
-        gamers += gamersAtSession(session, spansByGroup, products);
+        gamers += gamersAtSession(session, placementsByGroup, products, pauses);
         gedus += session.geduIds.length;
       }
       return {
@@ -817,23 +954,31 @@ export function buildBusinessOverview(facts: BusinessFacts, now: Date): Business
   const lastMonthEnd = helsinkiMonthStart(currentMonth).getTime() - 1;
 
   const spans = seatSpans(facts.seats, facts.products);
-  // A family's first seat is dated by its booking, not by when the product
-  // began: it measures when the family committed.
+  const pauses = pausesBySeat(facts.pauses);
+  // A family's first seat is dated by when it was booked, not by when the
+  // product began: it measures when the family committed.
   const firstSeatByFamily = new Map<string, number>();
   for (const span of spans) {
     const first = firstSeatByFamily.get(span.customerId);
-    if (first === undefined || span.signedUpAt < first) {
-      firstSeatByFamily.set(span.customerId, span.signedUpAt);
+    if (first === undefined || span.bookedAt < first) {
+      firstSeatByFamily.set(span.customerId, span.bookedAt);
     }
   }
 
-  // A family's first booking or line joined, by when it was made. Every seat
-  // row counts, one with no span included: booking it was the commitment.
+  // A family's first seat or line joined, by when it was booked or joined.
+  // Every seat counts, one with no span included: booking it was the
+  // commitment.
   const firstCommitByFamily = new Map<string, number>();
-  for (const row of [...facts.seats, ...facts.waitlistPlaces]) {
-    const at = Date.parse(row.signed_up_at);
-    const first = firstCommitByFamily.get(row.customer_id);
-    if (first === undefined || at < first) firstCommitByFamily.set(row.customer_id, at);
+  const commits = [
+    ...facts.seats.map((seat) => ({ customerId: seat.customer_id, at: bookedAtOf(seat) })),
+    ...facts.waitlistPlaces.map((place) => ({
+      customerId: place.customer_id,
+      at: Date.parse(place.waitlisted_at),
+    })),
+  ];
+  for (const { customerId, at } of commits) {
+    const first = firstCommitByFamily.get(customerId);
+    if (first === undefined || at < first) firstCommitByFamily.set(customerId, at);
   }
 
   const revenue = revenueOf(facts, months);
@@ -845,8 +990,8 @@ export function buildBusinessOverview(facts: BusinessFacts, now: Date): Business
     throw new Error(`A window of ${BUSINESS_MONTH_COUNT} months holds no two complete months`);
   }
 
-  const mrrNow = recurringRevenueAt(facts, nowMs);
-  const mrrThen = recurringRevenueAt(facts, lastMonthEnd);
+  const mrrNow = recurringRevenueAt(facts, pauses, nowMs);
+  const mrrThen = recurringRevenueAt(facts, pauses, lastMonthEnd);
 
   return {
     readAt: now.toISOString(),
@@ -854,11 +999,13 @@ export function buildBusinessOverview(facts: BusinessFacts, now: Date): Business
     headline: {
       revenueLastMonth: { ...lastComplete, monthBeforeCents: monthBefore.totalCents },
       payingFamilies: {
-        now: payingFamiliesAt(spans, nowMs),
-        endOfLastMonth: payingFamiliesAt(spans, lastMonthEnd),
+        now: payingFamiliesAt(spans, pauses, nowMs),
+        endOfLastMonth: payingFamiliesAt(spans, pauses, lastMonthEnd),
       },
+      pausedFamilies: pausedFamiliesAt(spans, pauses, nowMs),
       monthlyRecurringRevenueCents: { now: mrrNow.cents, endOfLastMonth: mrrThen.cents },
       liveSubscriptions: { now: mrrNow.live, endOfLastMonth: mrrThen.live },
+      pausedSubscriptions: mrrNow.paused,
       subscriptionsOutsideRevenue: mrrNow.outside,
       gamersInSeat: {
         now: gamersAt(spans, nowMs, false),
@@ -875,7 +1022,7 @@ export function buildBusinessOverview(facts: BusinessFacts, now: Date): Business
     },
     engagement: engagementOf(facts, spans, nowMs),
     revenue,
-    families: familiesByMonth(facts, spans, firstSeatByFamily, months, nowMs),
-    gedus: gedusOf(facts, spans, months, now),
+    families: familiesByMonth(facts, spans, pauses, firstSeatByFamily, months, nowMs),
+    gedus: gedusOf(facts, spans, pauses, months, now),
   };
 }

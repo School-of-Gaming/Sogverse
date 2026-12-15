@@ -283,7 +283,7 @@ describe("POST /api/admin/send-test-email", () => {
       // The calendar half of the form, which the schema requires whole: one
       // slot, the fewest a product has, online so no site is named — what is
       // checked here is the route's param handling.
-      participationId: "",
+      seatId: "",
       attendeeName: "Marja Virtanen",
       attendeeEmail: "marja@example.com",
       shortDescription: "",
@@ -381,6 +381,33 @@ describe("POST /api/admin/send-test-email", () => {
         replyToEmail: "help@sog.gg",
       }),
     );
+  });
+
+  it("accepts `none` for a session report's group and mentions no group", async () => {
+    mockAuthenticatedWithRole("admin");
+
+    const response = await POST(createRequest({
+      toEmail: "test@example.com",
+      template: "sessionReport",
+      params: {
+        gamerName: "Aino",
+        geduName: "Marianne",
+        productName: "Minecraft: Cozy Adventures",
+        groupName: "none",
+        copy: "family",
+        photoCount: "0",
+        spotlights: "none",
+        sample: "en",
+        viewerTimezone: "Europe/Helsinki",
+        reportMarkdown: "",
+        productUrl: `${SITE_ORIGIN}/parent/clubs/3f9c2b7e-5d14-4a8e-9c61-0b2f7e8d4a15`,
+      },
+    }));
+
+    expect(response.status).toBe(200);
+    const [{ htmlContent }] = mockSendTransactionalEmail.mock.calls[0];
+    expect(htmlContent).not.toContain(">Group</td>");
+    expect(htmlContent).toContain("Lanterns over the Harbour");
   });
 
   /**

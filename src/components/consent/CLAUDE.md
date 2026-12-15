@@ -121,6 +121,7 @@ names and why each).
 | `sign_up`, `child_added` | `ecommerce` and `meta` only when the server's report names an advertised product, otherwise `ecommerce: null`; no `advertised`, since the server reports every one |
 | `generate_lead` | `lead_source` (`newsletter` or `guide`) and `guide_id` (`null` for the newsletter), for GA4; `meta` with the same `lead_source` and, for a guide, `guide_id` — what the server's report carries as `custom_data`, so whichever copy Meta keeps has them — every post a landing page's email form makes that the route accepts, the newsletter sign-up's and a signed-out guide claim's alike; `page_path` is the landing page. Meta's and Reddit's `Lead`, the names `sign_up` also takes |
 | `enrolment` | `ecommerce`, `meta`, `advertised`, `outcome` (`enrolled` or `waitlisted`) |
+| `start_trial` | `ecommerce`, `meta`, `advertised` — a free trial session booked, pushed **instead of** `enrolment`; no `outcome`. Meta's `StartTrial`, Reddit's `Custom` named `StartTrial` |
 | `begin_checkout` | as `enrolment`, `outcome: sent_to_checkout` — handed to Stripe; analytics only, no vendor names |
 | `purchase` | `ecommerce` with `transaction_id` (the booking's id, also its `event_id`), and `value`, `currency` and the item's `price` all the amount Stripe charged at checkout; `meta`, `advertised` — from the confirmation page after payment, beside the seat's `enrolment`, only when the server claimed the report and the checkout charged more than nothing (below) |
 
@@ -161,8 +162,14 @@ the consent gate, so one failing leaves the other untouched. A new platform is a
 there, never at a call site.
 
 - **Committed outcomes** — an account created, an address left on a landing page's email
-  form, a child added, an enrolment or waitlist place — are reported by the route that
-  commits them, after the response, under the id the browser sent with the request.
+  form, a child added, an enrolment or waitlist place, a trial session booked — are
+  reported by the route that commits them, after the response, under the id the browser
+  sent with the request.
+- **A trial booked is `StartTrial`, never a registration** (owner and CEO ruling, Dec
+  2026): a free trial is neither a purchase nor a sign-up for the thing itself, so the
+  booking route reports it to Meta as `StartTrial` and to Reddit as its custom
+  `StartTrial`, in place of `CompleteRegistration` and `SIGN_UP`, with the product valued
+  at nothing.
 - **A landing page's lead** is reported from `/api/landing-pages/subscribe`, a public route,
   so it gates the session as `/api/page-events` does: an anonymous reader reports with no
   account, a signed-in parent with their own, anyone else not at all. To Meta it carries

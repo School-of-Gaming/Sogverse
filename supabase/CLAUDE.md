@@ -7,20 +7,25 @@ generated TypeScript that mirrors the schema lives outside this dir at
 `src/types/database.types.ts`, with convenience aliases in `src/types/index.ts` — they
 move in lockstep with what's here.
 
-## Agents do not write to staging or prod
+## What an agent may write on staging and prod
 
-**Rule: an agent never writes to staging or production on its own initiative. It reads
-them to investigate; every write a piece of work needs goes to a seed file or to a local
-database.** A shared mutable database makes one branch's write everybody's problem, and
-the failures are silent ones: two branches claim the same migration version and the second
-is skipped without a word; a version recorded on staging whose file lives on an unmerged
-branch makes `db push` refuse for everyone; a migration applied there before the code that
-needs it breaks staging for every other branch until that code deploys.
+**Rule: staging's schema changes only through CI's `db push` from `dev`; an agent never
+applies a migration or any other schema change to staging by hand.** The migration history
+is shared, and a hand-applied change breaks it for everyone, silently: two branches claim
+the same version and the second is skipped without a word; a version recorded on staging
+whose file lives on an unmerged branch makes `db push` refuse for everyone; a migration
+applied before the code that needs it breaks staging for every other branch until that code
+deploys.
 
-One thing authorizes a write, and nothing else: **a procedure skill in `.claude/skills/`,
-run at the owner's explicit instruction** — creating an admin account, correcting an
-email, putting test data on staging. The instruction is the authorization; the skill is
-how the write is carried out safely.
+**Data on staging, within the existing schema, is the agent's to change.** Staging is the
+place to test and break things: an agent writes, edits and deletes rows there whenever the
+work calls for it, and the same goes for staging's third-party accounts (Klaviyo, Stripe
+test mode).
+
+**Production is never written on an agent's own initiative.** One thing authorizes a
+write there: **a procedure skill in `.claude/skills/`, run at the owner's explicit
+instruction** — creating an admin account, correcting an email. The instruction is the
+authorization; the skill is how the write is carried out safely.
 
 ## Current state lives in the generated files, not migrations
 
@@ -546,22 +551,176 @@ spine, and each browser read re-routed through a server route. Reopen it only on
 fact, such as reads no longer being browser-direct, not on the observation that there are
 a lot of functions.
 
-## A seat ends; it is not deleted
+## A seat is a period; once started, it ends and is not deleted
 
-**Rule: a seat (a `participations` row) that a participant held ends and stays, with its
-subscription beside it — so every read of either table says whether it means the seats
-held now or the history.** A read that never asks about status sees the families who left
-as well as the ones still there, and treats a left family as a current one. Live means
-an explicit `status = 'active'` filter or `is_live_seat()` in SQL, and the participation
-status constants in TypeScript; an ended seat
-leaves the participant free to enrol on the product again. Each reader — a function, view
-or policy in `schema/`, or a read under `src/` — is classified in
-`tests/helpers/seat-reader-registry.ts`, and a unit test fails on one that is missing and
-on an entry whose read is gone. The only deletion of a seat that is held or ended is
-`erase_participations()`, for erasure; a trigger refuses any other. A waitlisted row is
-deleted when it leaves the line, and that includes a seat an admin demoted to the
-waitlist: the demote already gave up its placement, and its history goes with it when it
-leaves (owner ruling, 2026-11-05). A payment that named it keeps its product.
+**Rule: a participant's place on a product is four tables, and the seat and its placements
+are periods, `[started_at, ended_at)`, that end and stay once started — so every read says
+whether it means now, a session, or the history.**
+
+- An **enrollment** is one participant on one product, ever: what a family's My SOG card
+  and the family product page are about. Leaving and rejoining adds a seat to the same
+  enrollment, never a second one. Whether it is live is derived from its seats, never
+  stored. Its card shows while it holds a seat, and once it holds none only if its
+  participant was seated at a session: the computed field `was_seated_at_a_session`, true
+  when a placement of one of its seats is on the register of a session that has started
+  and was not cancelled or a holiday — so a place given up, removed or demoted before its
+  first session leaves no card.
+- A **seat** is a period within an enrollment, and who pays for it is on the seat. A seat
+  never changes product: a club switch or a move ends it and starts one on the target
+  product's enrollment. Its subscription, payments and leaving feedback name the seat. On
+  a product that sells seats by session — a trial; the shape is `sells_seats_by_session()`,
+  twinned by the app's seat-shape map — a seat is one date: it carries `session_date` and
+  holds that date's product-local day, from its start, or from the moment it is written
+  when that is on the day itself, to its end. It is the one seat whose end is set when it
+  starts. Whether it can still be booked, cancelled or removed asks its session — the
+  plan's row for the date — never the seat's own instants: it is cancelled (deleted)
+  until the session starts, holds a gamer's next booking or place in line up until the
+  session ends, and is left to end with its day after that — unless the gamer books or
+  waits for another date first, which ends it then, so a gamer holds at most one seat
+  that holds its place and never one beside a place in line. Booking a date closes when
+  its session ends, or when its day does if the session runs past midnight
+  (`dated_booking_closes_at()`). A dated seat is never switched or moved to
+  another product; an admin moves it only to another date of its product, or
+  demotes it into the line of a date they name.
+  **A product that sells seats by session has exactly one group**, created with it and
+  never added to or removed. Its sessions, not groups, are how its gamers are divided,
+  so its admin page shows a sessions board instead of a groups panel; the group still
+  carries the gedu staffing, the voice room and the group page, and every dated seat
+  starts placed in it. No group management on such a product is intentional, not a
+  gap: the database refuses any other count at commit, whoever writes, and the group
+  editor refuses adding or deleting one there by name.
+- A **placement** is a period of one seat in one group of its product. A regroup ends one
+  placement and starts the next at one instant, the next running to the seat's end; one that
+  has not started yet is replaced instead, having no history, and one written to run to its
+  seat's end has that end brought forward — the one way an end moves. A seat's end ends its
+  placement at the same instant. A held seat with no placement holding a place is in the
+  unassigned inbox.
+- A **pause** is a period of one seat during which its participant is paused: a parent
+  paused the club subscription in Stripe's customer portal. Only the Stripe webhook
+  writes it, through `sync_seat_pause()`, from what Stripe says of the subscription
+  now; a seat's end ends it. The seat stays held and still counts toward capacity —
+  pauses are no part of the seat predicates or the count. Two questions read it: paused
+  now, `is_seat_paused()` — started and not ended, which the room asks; and paused at a
+  session, `seat_paused_throughout()` — one pause covering the whole session, which the
+  register asks. While a pause has not ended its planned resume (`resumes_at`) bounds it
+  only while still ahead: one that passed means the resumption payment failed, and every
+  session from then on is paused until the pause ends. "Passed" allows a grace,
+  `seat_pause_resume_grace()`, because an on-time resume reaches us only once Stripe has
+  charged and the webhook has run, after the planned instant. That effective end depends on the
+  database's clock, so it is stated once, `seat_pause_effective_end()`, and handed to the
+  client as each pause's `until` rather than rebuilt in TypeScript. A pause scheduled ahead is a row
+  whose start is still to come, and one removed before it starts is deleted, having no
+  history. Who is shown what follows who thinks in payments: a parent sees "paused",
+  with the first session back, `seat_first_session_back_at()` — the first running
+  session of the seat's group after the pause starts that the pause does not cover, none
+  while it has no planned resume, or once that and its grace have passed — and never a
+  billing date; the child sees themselves "away"; an educator and an admin see a planned
+  absence on the session cards, the child named as not coming on each session ahead the
+  pause covers; and an admin sees the pause itself, its return and a failed restart
+  payment, on the admin user page, on the status chip of the club in the gamer's places.
+  No roster and no gamer chip says anything of a pause. So no educator's document carries
+  a pause except as each placement's `pauses` (with its `until`, the planned resume while
+  it is ahead), from which the client rebuilds the registers and who is not coming. A
+  pause past both and not ended is a payment problem, `is_seat_pause_overdue()`, derived
+  when read and shown to the family and to an admin, never to an educator.
+- A **waitlist entry** is a place in line and holds no seat. A demote ends the seat and
+  files an entry; a promotion or an accepted offer deletes the entry and starts a seat. On
+  a product selling seats by session an entry waits for one date (`session_date`), which
+  never moves — an admin moving a place to another date's line deletes it and files a
+  new one at the back, and an admin's promotion may book it onto another date — and is
+  ranked in that date's line; once the date can no longer be booked — booking it has
+  closed, the plan no longer holds it, or its group has cancelled it — it is **dead**, read so by
+  `waitlist_entry_is_open()` (in TypeScript the computed field `is_open`), and the
+  participant's next join, booking or enrolment deletes it. Each reader of
+  `waitlist_entries` is classified in `tests/helpers/waitlist-reader-registry.ts`, and an
+  `open` reader carries that mark.
+
+Every period records who started and ended it (NULL when the system acted) and why, as one
+enum per end with one value per writer; a writer names its `started_at`, since there is no
+default. A period's start never moves and its end is set once, except that an end still to
+come may be brought forward to the writer's `now()` — a regroup, or an admin removing a
+gamer from a dated session under way; no two seats of one enrollment, nor two placements of
+one seat, overlap, and a placement lies within its seat.
+
+**Two seat predicates, because a writer under the product lock cannot ask about now.**
+`is_live_seat()` — started and not yet ended, both at `now()` — is what a reader asks
+when it means a seat under way this instant: who may join a game server now, the places a
+partner sees. `is_held_seat()` — not ended by the clock when asked, started or not — is
+what capacity and every gate a writer checks under the product lock ask, and what a reader
+asks when it means holding a seat on the product: who staffs it, the parent's Klaviyo
+profile. A dated seat is written at booking with its day ahead, so only
+the held reading counts it from then; a club's starts when it is written, so for a
+club the two are one set. `now()` is the transaction's start, which predates the lock, and writers date a
+seat's start and end with their own `now()`, so to a writer that queued, a seat another
+writer started meanwhile is not yet live and yet holds its place, and a seat another writer
+ended meanwhile ends after its `now()`. So the held predicate asks nothing of the start and
+reads the end against `clock_timestamp()`, which is past every end a committed writer or
+this transaction stamped; read against `now()`, that ended seat would still hold its place,
+and a paid booking would be confirmed as a duplicate. Never `ended_at IS NULL` alone, since
+a period may start or end at an instant still to come. **Capacity is held seats
+overlapping the new seat's period**, through `count_held_seats()`: every held seat overlaps
+a club's open-ended one, and only one date's seats overlap a dated seat's day. **No count of
+seats is stored**: one would be right only until an end passed by the clock with nobody
+writing, so a count is derived when read, and what a live view subscribes to is a per-product
+change stamp the seat and waitlist triggers write. **A TypeScript read never decides either against its own clock**: a seat's
+instants are the database's `now()`, and the app's clock runs apart from it, so a seat
+ended a moment ago would still read as held. It selects or filters on the seat's computed
+fields `is_live` and `is_held`, which ask the two predicates on the database's clock.
+
+**Now and at a session are different questions, each with one helper.** In the group now is
+`group_members_now()` (and the inbox `unplaced_seats_now()`): a placement holding its place,
+`is_held_placement()` — not ended by the clock, **whether it has started or is still to
+start** — of a seat holding its place. A dated seat and its placement are its booked day,
+written at booking with both ends ahead, so asking for a started placement would leave a
+gamer out of their group, their card and their gedu's reach until the day began; a club's
+start at booking, so for a club the two readings are one set. A gamer is on a session's
+register when a placement of theirs in the group **overlaps** the session —
+`group_placements_during()` asked with `group_session_starts_at()` and
+`group_session_ends_at()`, less a seat a pause covers for the whole of it — because a
+gamer who arrives late or leaves early still attended. The overlap alone, paused or not,
+is the group's membership over the session, `group_members_during()`, which the register
+narrows; the session report mail asks it rather than the register, because the report goes
+to every family in the group, not to those who came. That is deliberately not the gedu rule below, the period holding the session's
+start, because a gedu runs the session and must be there when it starts. Neither is
+restated inline, in SQL or in TypeScript, where one helper twins the overlap. The feedback
+left on a session asks the register's rule of the session's voice window, five minutes
+either side, so a child keeps the feedback of a session they were on after their seat has
+ended. A session's voice room and its chat ask `session_room_placements()` of that window:
+the register less any placement someone ended before now and any seat paused now, so an
+admin removing a gamer, or a pause starting, cuts them off at once, while a dated seat whose day ended inside the window — a session
+running past midnight — keeps the room to the window's close, and a booked one is in from
+the lead-in.
+
+Each reader of seats or subscriptions, and each reader of placements — a function, view or
+policy in `schema/`, or a read under `src/` — is classified in
+`tests/helpers/seat-reader-registry.ts` or `tests/helpers/placement-reader-registry.ts` by
+what it means (now, at a session, the history, one row by id, or a writer), and a unit test
+fails on one that is missing, on an entry whose read is gone, and on a now or at-session
+read that does not carry its class's mark: a call to its helper, or in TypeScript the
+computed field selected or filtered on — `is_held_placement()` for a placement now,
+`is_live` or `is_held` for a seat now,
+`was_seated_at_a_session` for at a session. Each reader of pauses is classified the same
+way in `tests/helpers/pause-reader-registry.ts`, its marks `is_seat_paused()` for now and
+`seat_paused_throughout()` or the register for at a session; a TypeScript read cannot
+mark itself now, since it would decide on its own clock, so one that means paused now
+selects the seat's computed field `pause_state` — paused now, overdue, and the start and
+first session back of the seat's pause not ended, under way or scheduled ahead — which
+answers an admin and is NULL for anyone else.
+
+**Who deletes what.** A seat is deleted by erasure, `erase_enrollments()`, which takes
+the enrollment and everything under it, and otherwise only a dated seat whose session has
+not started by the deleting writer's `now()`: a booking cancelled before its session, which
+held no place anybody was taught in, so `end_seat` deletes the seat and its placement and
+the booking records the cancellation (`cancelled_at`, `cancelled_by`); a move of a dated
+seat to another date (`admin_move_dated_seat`) or a demotion into a date's line deletes it
+the same way but leaves its booking uncancelled, since the seat on the new date or the
+place in line carries it. A trigger refuses
+every other deletion, the cascade from a product or a profile included. A placement goes with its seat or its group, which
+leaves a deleted group's live members unassigned. A pause goes with its seat, and is
+otherwise deleted only before it starts. A waitlist entry is deleted when it
+leaves the line — left, declined, promoted, accepted, removed, moved to another date's
+line, the waitlist turned off, or,
+dead, given way to its participant's next join or seat — and its history goes with it. A payment that named a seat keeps its product.
 
 ## An assignment ends; it is not deleted
 
@@ -574,7 +733,8 @@ At a session means the period holding that session's start instant, through
 `group_assignments_at()` asked at `group_session_starts_at()` — the one containment rule
 and the one start rule, never restated inline. Adding a gedu again starts a new row and
 the gap belongs to neither; a role change ends one period and starts the next, so a past
-session keeps the role it was taught in. A period's start never moves and its end is set
+session keeps the role it was taught in. Each period records who started and ended it and
+why — assigned or unassigned, or a role change. A period's start never moves and its end is set
 once; one gedu's periods on a product never overlap, and only one of them is current. A
 writer names `started_at` (there is no default), and `apply_group_changes` stamps every
 period of a batch with one `clock_timestamp()`. A period is never backdated: a gedu added
@@ -590,11 +750,12 @@ product, or for erasure.
 **Rule: When a timestamp is an ordering/sequence key compared across concurrent
 transactions, stamp it with `clock_timestamp()`, not `now()`.** `now()` is
 `transaction_timestamp()` — fixed at transaction start and identical for every statement
-in that transaction. Transactions serialized on a row lock (e.g. the participation
+in that transaction. Transactions serialized on a row lock (e.g. the seat writers'
 product-gate lock) still have independent start times, so `now()` stamps can tie or
 invert relative to lock-acquisition order: two concurrent `join_waitlist` calls each
 derived waitlist rank 1 this way. `clock_timestamp()` reads the wall clock at the
 statement — run under the lock it executes after the prior transaction committed, so
 stamps follow real serialization order (keep an `id` tiebreaker for sub-tick ties).
-`now()` stays correct for deadlines and defaults (`signed_up_at`) where cross-row
-ordering doesn't matter.
+`now()` stays correct for deadlines and defaults where cross-row ordering doesn't matter,
+and for a seat's `started_at`, which `is_live_seat()` compares with `now()` so the seat is
+live inside the transaction that started it.

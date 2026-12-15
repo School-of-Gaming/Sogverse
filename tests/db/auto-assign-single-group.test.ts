@@ -3,11 +3,10 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/database.types";
 import { createAdminTestClient, createAuthenticatedClient } from "./helpers";
 import { TEST_CREDENTIALS, TEST_IDS } from "./constants";
-import { createTestProduct, deleteTestProducts, eraseParticipations } from "./product-helpers";
-import {
-  adminEnrollParticipantRpcResult,
-  createBookingRpcResult,
-} from "@/services/participations/participations.contracts";
+import { createTestProduct, deleteTestProducts, eraseEnrollments } from "./product-helpers";
+import { enrolled, kindOnly } from "./seat-rpc-results";
+
+const kindOf = (data: unknown) => kindOnly.parse(data).kind;
 
 /**
  * Automatic placement into a product's single group.
@@ -15,8 +14,8 @@ import {
  * The rule under test is one predicate with two halves, and every case below
  * moves exactly one of them: the product charges nothing (billing_mode 'free'
  * or 'external_contract') AND it has exactly one group. Both true and the new
- * seat lands in that group; either false and it lands in the unassigned inbox
- * (group_id NULL), which is what every enrollment did before.
+ * seat is placed in that group; either false and it lands in the unassigned
+ * inbox (no placement).
  *
  * Both instant-active writers are covered, because they are separate bodies
  * that have to agree: `create_booking` (the family self-enrollment path)
@@ -25,10 +24,9 @@ import {
  * all for a paid shape, it returns kind='pending' and leaves the seat to the
  * Stripe webhook — so that is where the paid-stays-unassigned case lives.
  *
- * `group_joined_at` is asserted on an auto-placed row: nothing here writes that
- * column, so a stamp on it proves the BEFORE INSERT trigger saw the group_id
- * arrive with the INSERT rather than the placement having been bolted on
- * afterwards.
+ * The placement's start is asserted equal to the seat's on an auto-placed
+ * seat: the seat is placed from its first instant, in the step that started
+ * it, rather than having the placement bolted on afterwards.
  *
  * **`public.is_no_charge` is not called directly here, and that is the design.**
  * Both writers delegate their billing gate to it, but it is granted to nobody:
@@ -81,15 +79,31 @@ describe("automatic placement into a single group", () => {
   let admin: SupabaseClient<Database>;
   let adminAuth: SupabaseClient<Database>;
 
-  /** The seat a participant holds on a product, read past RLS. */
+  /**
+   * The seat a participant holds on a product, read past RLS, with the group
+   * its placement puts it in (NULL in the unassigned inbox) and when that
+   * placement started.
+   */
   async function seatOn(productId: string, participantId: string) {
     const { data } = await admin
-      .from("participations")
-      .select("group_id, group_joined_at, status")
+      .from("seats")
+      .select("started_at, ended_at, seat_placements(group_id, started_at, start_cause)")
       .eq("product_id", productId)
       .eq("participant_id", participantId)
       .single();
-    return data;
+    if (!data) return null;
+    const placement = data.seat_placements.at(0);
+    if (placement) {
+      expect(placement.start_cause).toBe("with_seat");
+      expect(new Date(placement.started_at).getTime()).toBe(
+        new Date(data.started_at).getTime(),
+      );
+    }
+    return {
+      status: data.ended_at === null ? "held" : "ended",
+      group_id: placement?.group_id ?? null,
+      group_joined_at: placement?.started_at ?? null,
+    };
   }
 
   beforeAll(async () => {
@@ -163,7 +177,7 @@ describe("automatic placement into a single group", () => {
   });
 
   beforeEach(async () => {
-    await eraseParticipations(admin, (q) => q.in("product_id", ALL_PRODUCTS));
+    await eraseEnrollments(admin, (q) => q.in("product_id", ALL_PRODUCTS));
   });
 
   afterAll(async () => {
@@ -188,15 +202,13 @@ describe("automatic placement into a single group", () => {
     it("places a free signup into the product's only group", async () => {
       const res = await register(FREE_ONE_GROUP, "free");
       expect(res.error).toBeNull();
-      expect(createBookingRpcResult.parse(res.data).kind).toBe(
+      expect(kindOf(res.data)).toBe(
         "free_active",
       );
 
       const seat = await seatOn(FREE_ONE_GROUP, TEST_IDS.GAMER);
-      expect(seat?.status).toBe("active");
+      expect(seat?.status).toBe("held");
       expect(seat?.group_id).toBe(GROUP_OF_FREE);
-      // Nothing in the RPC writes this column — the BEFORE INSERT trigger does,
-      // and only because group_id arrived with the row.
       expect(seat?.group_joined_at).not.toBeNull();
     });
 
@@ -205,7 +217,7 @@ describe("automatic placement into a single group", () => {
       expect(res.error).toBeNull();
 
       const seat = await seatOn(FREE_NO_GROUPS, TEST_IDS.GAMER);
-      expect(seat?.status).toBe("active");
+      expect(seat?.status).toBe("held");
       expect(seat?.group_id).toBeNull();
       expect(seat?.group_joined_at).toBeNull();
     });
@@ -217,7 +229,7 @@ describe("automatic placement into a single group", () => {
       expect(res.error).toBeNull();
 
       const seat = await seatOn(FREE_TWO_GROUPS, TEST_IDS.GAMER);
-      expect(seat?.status).toBe("active");
+      expect(seat?.status).toBe("held");
       expect(seat?.group_id).toBeNull();
     });
 
@@ -227,7 +239,7 @@ describe("automatic placement into a single group", () => {
       // landing in the inbox to be dragged into the single column by hand.
       const res = await register(MUNI_ONE_GROUP, "external");
       expect(res.error).toBeNull();
-      expect(createBookingRpcResult.parse(res.data).kind).toBe(
+      expect(kindOf(res.data)).toBe(
         "external_active",
       );
 
@@ -254,9 +266,9 @@ describe("automatic placement into a single group", () => {
       // genuinely placed, which is what stops the refusal below from passing on
       // a product where placement is simply broken. The second is AT the cap: it
       // answers 'full', and the product afterwards is exactly what the first
-      // signup left — one row, one placement, one `group_joined_at`. So the
-      // refusal wrote nothing and placed nobody, which is the whole of what the
-      // gate sitting above the group read is observable as.
+      // signup left — one seat, one placement. So the refusal wrote nothing and
+      // placed nobody, which is the whole of what the gate sitting above the
+      // group read is observable as.
       const firstRes = await register(
         CAPPED_FREE_ONE_GROUP,
         "free",
@@ -273,25 +285,25 @@ describe("automatic placement into a single group", () => {
         TEST_IDS.GAMER_2,
       );
       expect(secondRes.error).toBeNull();
-      expect(createBookingRpcResult.parse(secondRes.data).kind).toBe(
+      expect(kindOf(secondRes.data)).toBe(
         "full",
       );
 
-      // Every row on the product, read past RLS. Asserted as the whole set
-      // rather than as a count: a count of one would also be satisfied by the
-      // refused signup having placed itself and the seated row having lost its
-      // group, and this way the placement stamp is pinned to the one signup
-      // that was entitled to it.
+      // Every placement on the product, read past RLS. Asserted as the whole
+      // set rather than as a count: a count of one would also be satisfied by
+      // the refused signup having placed itself and the seated one having lost
+      // its group, and this way the placement is pinned to the one signup that
+      // was entitled to it.
       const { data: rows, error } = await admin
-        .from("participations")
-        .select("participant_id, group_id, group_joined_at")
+        .from("seat_placements")
+        .select("group_id, started_at, seats(participant_id)")
         .eq("product_id", CAPPED_FREE_ONE_GROUP);
       expect(error).toBeNull();
       expect(rows).toEqual([
         {
-          participant_id: TEST_IDS.GAMER,
           group_id: GROUP_OF_CAPPED_FREE,
-          group_joined_at: seat!.group_joined_at,
+          started_at: seat!.group_joined_at,
+          seats: { participant_id: TEST_IDS.GAMER },
         },
       ]);
     });
@@ -308,12 +320,10 @@ describe("automatic placement into a single group", () => {
     it("places a comp-enrollment into a free product's only group", async () => {
       const { data, error } = await enroll(FREE_ONE_GROUP);
       expect(error).toBeNull();
-      expect(
-        adminEnrollParticipantRpcResult.parse(data).participation_id,
-      ).toBeTruthy();
+      expect(enrolled.parse(data).seat_id).toBeTruthy();
 
       const seat = await seatOn(FREE_ONE_GROUP, TEST_IDS.GAMER);
-      expect(seat?.status).toBe("active");
+      expect(seat?.status).toBe("held");
       expect(seat?.group_id).toBe(GROUP_OF_FREE);
       expect(seat?.group_joined_at).not.toBeNull();
     });
@@ -352,7 +362,7 @@ describe("automatic placement into a single group", () => {
       expect(error).toBeNull();
 
       const seat = await seatOn(PAID_CAMP_ONE_GROUP, TEST_IDS.GAMER);
-      expect(seat?.status).toBe("active");
+      expect(seat?.status).toBe("held");
       expect(seat?.group_id).toBeNull();
       expect(seat?.group_joined_at).toBeNull();
     });

@@ -1,8 +1,9 @@
 import { z } from "zod";
+import { groupFallbackOrdinal } from "@/lib/group-label";
 import { SAVED_PRODUCT_SLOTS } from "@/lib/products/format-product-schedule";
 import { Constants } from "@/types";
 import { holidayBreakRows } from "@/lib/holiday-breaks";
-import { plannedSessionRows } from "@/lib/planned-sessions";
+import { seatPlannedSessionRows } from "@/lib/planned-sessions";
 import {
   voiceJoinInstructionsWireField,
   voiceRoomWireFields,
@@ -61,7 +62,7 @@ import { gamerCreationList } from "@/services/member-flair/member-flair.contract
  *   SECURITY DEFINER RPC admitting an admin or a gedu assigned to the group's
  *   product. No family member, and no gamer, can put a link into this field.
  * - **Only the gamer's own family reads it.** It is a TOP-LEVEL array on a
- *   document already scoped to one participation, never a map keyed by
+ *   document already scoped to one enrollment, never a map keyed by
  *   participant — so another child's creations have nowhere to live here BY
  *   TYPE, and no downstream filter can be forgotten.
  * - **An unparseable value degrades to text, never to an anchor.** The URL is
@@ -99,7 +100,7 @@ import { gamerCreationList } from "@/services/member-flair/member-flair.contract
  * database, not a per-document choice. A second copy here would be a second
  * source of truth for one fact. What stays this file's own decision is the
  * thing that actually carries the privacy: the *shape* of the key on this
- * document, which is a flat array for one participation and never a map.
+ * document, which is a flat array for one enrollment and never a map.
  */
 
 const productTranslationSummary = z
@@ -293,7 +294,9 @@ export const familyProductFeed = z
     group: z
       .object({
         id: z.string(),
-        name: z.string(),
+        /** NULL when the group was never named — `src/lib/group-label.ts`. */
+        name: z.string().nullable(),
+        fallback_ordinal: groupFallbackOrdinal,
         public_note: z.string().nullable(),
       })
       // Likewise: `gedu_note` is a group-level column sitting one key away from
@@ -339,10 +342,12 @@ export const familyProductFeed = z
      * this group — on an open-ended product the eighth session that has not
      * ended and that the group has not cancelled — raised to the date a cancelled membership is
      * paid through, so the plan reaches the last session the family may
-     * attend. Soonest first, plain plan rows: `cancelled` is always `false`,
-     * and the cancellations above are laid over them by date.
+     * attend, and to the first session back from a pause. Soonest first, plain
+     * plan rows: `cancelled` is always `false`, and the cancellations above
+     * are laid over them by date; `paused` is true where a pause of the page's
+     * seat covers the whole session, which is shown as paused and not joined.
      */
-    planned_sessions: plannedSessionRows,
+    planned_sessions: seatPlannedSessionRows,
     /**
      * The holiday breaks over the plan's span, each with the sessions it
      * withdrew from the plan above. A holiday date carries its break and

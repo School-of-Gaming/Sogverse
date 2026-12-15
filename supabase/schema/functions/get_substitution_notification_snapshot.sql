@@ -30,6 +30,7 @@ BEGIN
       'status',       v_row.status,
       'group_id',     v_row.group_id,
       'group_name',   v_group.name,
+      'group_fallback_ordinal', public.fallback_ordinal(v_group),
       'session_date', v_row.session_date,
       'starts_at',    lower(v_window),
       'ends_at',      upper(v_window),

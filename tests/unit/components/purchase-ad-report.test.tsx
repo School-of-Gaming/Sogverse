@@ -23,7 +23,7 @@ import { PurchaseAdReport } from "@/components/public/products/purchase-ad-repor
 
 const SESSION_ID = "cs_test_abc123";
 const BOOKING_ID = "55555555-5555-4555-8555-555555555555";
-const PARTICIPATION_ID = "44444444-4444-4444-8444-444444444444";
+const SEAT_ID = "44444444-4444-4444-8444-444444444444";
 const PRODUCT_ID = "22222222-2222-4222-8222-222222222222";
 const PAGE = `/fi/kauppa/vahvistus?session_id=${SESSION_ID}`;
 
@@ -68,7 +68,7 @@ function renderReport(product: typeof PRODUCT = PRODUCT) {
     <PurchaseAdReport
       checkoutSessionId={SESSION_ID}
       bookingId={BOOKING_ID}
-      participationId={PARTICIPATION_ID}
+      seatId={SEAT_ID}
       currency="eur"
       product={product}
     />,
@@ -118,7 +118,7 @@ describe("PurchaseAdReport", () => {
     // The enrolment describes the product at its listed price.
     expect(pushed).toHaveBeenNthCalledWith(2, {
       event: "enrolment",
-      event_id: PARTICIPATION_ID,
+      event_id: SEAT_ID,
       page_path: "/shop/confirmation",
       outcome: "enrolled",
       ecommerce: { items: [ITEM], value: 49, currency: "EUR" },
@@ -130,7 +130,7 @@ describe("PurchaseAdReport", () => {
       <PurchaseAdReport
         checkoutSessionId={SESSION_ID}
         bookingId={BOOKING_ID}
-        participationId={PARTICIPATION_ID}
+        seatId={SEAT_ID}
         currency="eur"
         product={{ ...PRODUCT }}
       />,
@@ -171,7 +171,7 @@ describe("PurchaseAdReport", () => {
 
     expect(pushed).toHaveBeenCalledWith({
       event: "enrolment",
-      event_id: PARTICIPATION_ID,
+      event_id: SEAT_ID,
       page_path: "/shop/confirmation",
       outcome: "enrolled",
       ecommerce: { items: [ITEM], value: 49, currency: "EUR" },

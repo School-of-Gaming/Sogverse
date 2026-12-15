@@ -1,6 +1,6 @@
 import "server-only";
 import { formatInTimeZone } from "date-fns-tz";
-import { getLocale } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import { wireErrorMessage } from "@/lib/api/wire-error-message";
 import { DEFAULT_TIMEZONE, resolveLocale } from "@/lib/constants/locales";
 import { createClient } from "@/lib/supabase/server";
@@ -45,13 +45,15 @@ export async function loadFeedback(): Promise<FeedbackLoad> {
   // be reported as a failed read.
   const supabase = await createClient();
   const service = new SessionFeedbackService(supabase);
-  // Product names come back in the reader's locale.
+  // Product names and group labels come back in the reader's language.
   const locale = resolveLocale(await getLocale());
+  const c = await getTranslations("common");
 
   try {
     const dataset = await service.getAdminDataset(
       { from: FEEDBACK_HISTORY_FLOOR, to: today },
       locale,
+      (letter) => c("groupFallbackName", { letter }),
     );
     return { ok: true, source, dataset, history: feedbackHistory(dataset, source, today) };
   } catch (error) {

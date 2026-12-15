@@ -33,7 +33,9 @@ CREATE FUNCTION public.holiday_change_impact(p_product_id uuid, p_before dateran
   -- is not running, since the cancellation stays in force wherever the plan
   -- projects the date or a record is stored on it.
   stored AS (
-    SELECT gs.group_id, g.name AS group_name, gs.session_date
+    SELECT gs.group_id, g.name AS group_name,
+           public.fallback_ordinal(g) AS group_fallback_ordinal,
+           g.created_at AS group_created_at, gs.session_date
       FROM public.product_groups g
       JOIN public.group_sessions gs ON gs.group_id = g.id
      WHERE g.product_id = p_product_id
@@ -46,6 +48,8 @@ CREATE FUNCTION public.holiday_change_impact(p_product_id uuid, p_before dateran
   ),
   requested AS (
     SELECT r.id AS request_id, r.group_id, g.name AS group_name,
+           public.fallback_ordinal(g) AS group_fallback_ordinal,
+           g.created_at AS group_created_at,
            r.session_date, r.status
       FROM public.product_groups g
       JOIN public.session_substitution_requests r ON r.group_id = g.id
@@ -106,10 +110,11 @@ CREATE FUNCTION public.holiday_change_impact(p_product_id uuid, p_before dateran
                  jsonb_build_object(
                    'group_id',     s.group_id,
                    'group_name',   s.group_name,
+                   'group_fallback_ordinal', s.group_fallback_ordinal,
                    'session_date', s.session_date,
                    'effect',       CASE WHEN d.is_holiday THEN 'hidden' ELSE 'shown' END
                  )
-                 ORDER BY s.session_date, s.group_name, s.group_id
+                 ORDER BY s.session_date, s.group_created_at, s.group_id
                )
           FROM stored s
           JOIN dates d USING (session_date)
@@ -121,11 +126,12 @@ CREATE FUNCTION public.holiday_change_impact(p_product_id uuid, p_before dateran
                    'request_id',   q.request_id,
                    'group_id',     q.group_id,
                    'group_name',   q.group_name,
+                   'group_fallback_ordinal', q.group_fallback_ordinal,
                    'session_date', q.session_date,
                    'status',       q.status,
                    'effect',       CASE WHEN d.is_holiday THEN 'no_session' ELSE 'reopened' END
                  )
-                 ORDER BY q.session_date, q.group_name, q.request_id
+                 ORDER BY q.session_date, q.group_created_at, q.group_id, q.request_id
                )
           FROM requested q
           JOIN dates d USING (session_date)

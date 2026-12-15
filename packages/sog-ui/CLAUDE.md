@@ -280,6 +280,24 @@ takes the raw value and formats it itself; the formatters are also exported for 
 contexts. The viewer's locale, zone and a request-stable now come from one library
 provider that the consumer feeds from its session.
 
+## Interaction
+
+**An admin surface assumes a desktop and a mouse, so the cursor is one of its signals,
+and a thing on it is drawn with an affordance only where the cursor cannot speak for
+it.** An admin works at a desk, so what the cursor shows on hover reaches every reader of
+the page. It says one thing about what is under it, and that splits two kinds of action:
+
+- **A thing that can be dragged says so through the cursor and carries no handle.** The
+  hand opens over it on hover and closes on the copy being carried. A grip icon repeats
+  that on every object, in width a dense board does not have, and pressing it does
+  nothing that pressing the object does not.
+- **A thing that has an action menu says so with a `⋯` that is always shown.** A menu
+  has no cursor of its own to announce it, so an object that opens one when clicked
+  looks exactly like one that opens nothing, and a trigger revealed only on hover is
+  invisible until the pointer happens to find it. This was learned from experience: a
+  card whose menu opened only on a click of the card had that menu forgotten within
+  months.
+
 ## The API
 
 **A grammar-bearing component takes named meanings, never colours, and facts, never

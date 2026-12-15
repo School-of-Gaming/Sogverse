@@ -35,6 +35,12 @@ const FREE = [
   "KLAVIYO_REVISION",
   "isKlaviyoConfigured",
   "addKlaviyoProfileToList",
+  // A custom object record relates to its profile by the Klaviyo id its
+  // document carries, which the data source maps as a `klaviyo-id`.
+  "createKlaviyoObjectRecord",
+  // Deletes object records by their own ids, naming no person.
+  "deleteKlaviyoObjectRecords",
+  "KLAVIYO_OBJECT_RECORD_DELETE_LIMIT",
   "createKlaviyoProfileEvent",
   "readKlaviyoProfile",
   "requestKlaviyoProfileDeletion",

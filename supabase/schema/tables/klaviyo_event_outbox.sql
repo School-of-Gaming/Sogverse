@@ -39,7 +39,7 @@ COMMENT ON COLUMN public.klaviyo_event_outbox.id IS 'The outbox row''s own id, w
 -- Name: COLUMN klaviyo_event_outbox.source_id; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.klaviyo_event_outbox.source_id IS 'The row the event is about: the parent''s profile id for account_created, a participation for enrolled, waitlisted, seat_offered and cancelled, a session_attendance row for session.';
+COMMENT ON COLUMN public.klaviyo_event_outbox.source_id IS 'The row the event is about: the parent''s profile id for account_created, a seat for enrolled and cancelled, a waitlist entry for waitlisted and seat_offered, a session_attendance row for session.';
 
 
 --
@@ -60,14 +60,14 @@ COMMENT ON COLUMN public.klaviyo_event_outbox.product_id IS 'The product the eve
 -- Name: COLUMN klaviyo_event_outbox.occurred_at; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.klaviyo_event_outbox.occurred_at IS 'When it happened, taken from the source row: the profile''s creation, the participation''s activation, waitlisting, seat offer or ended_at, the attendance mark''s recorded_at — and, for the pair a seat''s move to another product files, the moment of the move.';
+COMMENT ON COLUMN public.klaviyo_event_outbox.occurred_at IS 'When it happened, taken from the source row: the profile''s creation, the seat''s start or end, the waitlist entry''s waitlisting or seat offer, the attendance mark''s recorded_at — and, for the pair a seat''s move to another product files, the moment of the move.';
 
 
 --
 -- Name: COLUMN klaviyo_event_outbox.facts; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.klaviyo_event_outbox.facts IS 'The facts of the moment, as they stood when the event was filed. enrolled: seat_holder (parent or gamer), gamer_birth_year and gamer_gender (null on a parent''s own seat), the utm_source, utm_medium, utm_campaign, utm_content and utm_term of the seat''s booking, and marketing_opt_in (its school_of_gaming_marketing_opt_in on the booking itself, null on every later activation and on a move). session: attended, session_date, session_starts_at, and the same seat_holder, gamer_birth_year and gamer_gender. cancelled: the same seat_holder, gamer_birth_year and gamer_gender, and reason (the seat''s end_reason, or moved when a held seat moved to another product and the event names the product it left). waitlisted: the utm_source, utm_medium, utm_campaign, utm_content and utm_term of the row''s booking, and marketing_opt_in (its school_of_gaming_marketing_opt_in on the waitlist join itself, null when a seat is demoted onto the waitlist). Empty for account_created and seat_offered.';
+COMMENT ON COLUMN public.klaviyo_event_outbox.facts IS 'The facts of the moment, as they stood when the event was filed. enrolled: seat_holder (parent or gamer), gamer_first_name, gamer_birth_year and gamer_gender (null on a parent''s own seat), seat_id (the seat''s), the utm_source, utm_medium, utm_campaign, utm_content and utm_term of the seat''s booking, marketing_opt_in (its school_of_gaming_marketing_opt_in on the booking itself, null on every later activation and on a move), and session_starts_at (the seat''s start on a trial, its booked session''s start; null on every other product). session: attended, session_date, session_starts_at, seat_id (the seat that put the participant on the session''s register), and the same seat_holder, gamer_first_name, gamer_birth_year and gamer_gender. cancelled: the same seat_holder, gamer_first_name, gamer_birth_year and gamer_gender, seat_id (the seat''s), and reason (the seat''s end_reason, or moved when a held seat moved to another product and the event names the product it left). waitlisted: the same seat_holder, gamer_first_name, gamer_birth_year and gamer_gender of the participant in line, seat_id null (a place in line holds no seat), the utm_source, utm_medium, utm_campaign, utm_content and utm_term of the row''s booking, marketing_opt_in (its school_of_gaming_marketing_opt_in on the waitlist join itself, null when a seat is demoted onto the waitlist), and session_starts_at (on an entry waiting for a date, that date''s session''s start; null on every other entry). seat_offered: the same seat_holder, gamer_first_name, gamer_birth_year and gamer_gender, and seat_id null. Empty for account_created.';
 
 
 --

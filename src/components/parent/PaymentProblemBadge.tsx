@@ -19,13 +19,13 @@ import { BADGE_FRAME } from "@/components/ui/card-corner-badge";
  *   (plus an alert icon on prominent cards via `showAlert`), and clicking opens
  *   Stripe's Customer Portal so they can fix the card on file.
  *
- *   It opens the portal *for this participation*, not for the parent generally.
+ *   It opens the portal *for this seat*, not for the parent generally.
  *   That matters because a parent migrated from the old platform can own
  *   several Stripe customers, and a portal session covers exactly one: routed
  *   by parent, the badge would announce a payment problem and then open a page
  *   where the failing subscription isn't listed, so they'd update a card that
  *   wasn't failing and the real one would go on to involuntary cancellation.
- *   The route resolves the participation's own customer, and — since the badge
+ *   The route resolves the seat's own customer, and — since the badge
  *   only ever renders for a failing card — lands them straight on Stripe's
  *   card-update form. A caller may intercept that click with `onOpenPortal`,
  *   the same shape `JoinVoiceButton` uses for its own navigation: a fixture page
@@ -62,16 +62,22 @@ const BADGE_BASE = cn(
 
 export function PaymentProblemBadge({
   /**
-   * The participation whose subscription is failing. Sent to the portal route
-   * so it opens the Stripe customer that actually owns this subscription. The
+   * The seat whose subscription is failing. Sent to the portal route so it
+   * opens the Stripe customer that actually owns this subscription. The
    * gamer variant never uses it — billing is the parent's job — but it's
    * required so a card can't render the parent variant without one.
    */
-  participationId,
+  seatId,
   /** Whose dashboard this renders on. Drives interactivity + icon. */
   audience = "customer",
   /** Parent only: show an alert icon next to the card icon (prominent cards). */
   showAlert = false,
+  /**
+   * Parent only: the problem is a paused club whose restart payment did not
+   * go through, rather than a failing card on a running one. Changes only the
+   * words: the portal session the route opens already lands on what is owed.
+   */
+  paused = false,
   /**
    * Handle the click instead of opening a portal session. When present the
    * badge calls it and does nothing else — no fetch, no committing state, no
@@ -81,9 +87,10 @@ export function PaymentProblemBadge({
   onOpenPortal,
   className,
 }: {
-  participationId: string;
+  seatId: string;
   audience?: SessionAudience;
   showAlert?: boolean;
+  paused?: boolean;
   onOpenPortal?: () => void;
   className?: string;
 }) {
@@ -105,6 +112,8 @@ export function PaymentProblemBadge({
     );
   }
 
+  const label = t(paused ? "pausedTooltip" : "tooltip");
+
   const handleClick = async () => {
     if (opening) return;
     // An intercepting caller owns the outcome entirely, so nothing here spins:
@@ -116,7 +125,7 @@ export function PaymentProblemBadge({
     setOpening(true);
     try {
       const url = await new BillingService().createPortalSession({
-        participationId,
+        seatId,
       });
       // Leave `opening` set — the document unloads on navigation.
       window.location.href = url;
@@ -130,8 +139,8 @@ export function PaymentProblemBadge({
       type="button"
       onClick={handleClick}
       disabled={opening}
-      title={t("tooltip")}
-      aria-label={t("tooltip")}
+      title={label}
+      aria-label={label}
       className={cn(
         BADGE_BASE,
         showAlert ? "gap-1 px-2" : "w-7",

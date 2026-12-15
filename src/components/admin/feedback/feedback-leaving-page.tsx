@@ -103,7 +103,7 @@ function LeavingRow({ row }: { row: AdminLeavingFeedback }) {
       {row.comment !== null && (
         <div role="row">
           <div role="cell" aria-colspan={COLUMNS.length}>
-            <blockquote className="whitespace-pre-wrap border-l-2 border-world pl-3 text-sm">
+            <blockquote className="whitespace-pre-wrap wrap-anywhere border-l-2 border-world pl-3 text-sm">
               {row.comment}
             </blockquote>
           </div>
@@ -123,7 +123,7 @@ function PlaceText({ place }: { place: LeavingPlace }) {
     case "ended":
       return t("ended", { date: date(place.at) });
     case "ending":
-      return place.at === null ? t("ending") : t("endsOn", { date: date(place.at) });
+      return t("endsOn", { date: date(place.at) });
     case "waitlisted":
       return t("waitlisted");
     case "held":

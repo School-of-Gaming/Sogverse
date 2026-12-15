@@ -66,5 +66,6 @@
     "description": "Vos modifications n’ont pas été enregistrées. Si vous quittez cette page maintenant, elles seront perdues.",
     "stay": "Continuer la modification",
     "leave": "Quitter sans enregistrer"
-  }
+  },
+  "groupFallbackName": "Groupe {letter}"
 }

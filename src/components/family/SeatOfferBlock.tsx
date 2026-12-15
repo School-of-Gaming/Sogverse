@@ -10,7 +10,7 @@ import { SUPPORT_EMAIL } from "@/lib/constants/brand";
 import { formatDate } from "@/lib/date-format";
 import { useTimezone } from "@/providers";
 import type { SeatOfferState } from "@/lib/seat-offer-state";
-import type { SeatOfferRespondResponse } from "@/services/participations/seat-offer.contracts";
+import type { SeatOfferRespondResponse } from "@/services/enrollments/seat-offer.contracts";
 
 /** What answering did, as far as this block is concerned. */
 type Outcome = SeatOfferRespondResponse["outcome"];

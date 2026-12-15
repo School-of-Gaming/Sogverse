@@ -5,6 +5,7 @@ import {
   AlertTriangle,
   CalendarDays,
   MapPin,
+  Pause,
   RefreshCwOff,
   type LucideIcon,
 } from "lucide-react";
@@ -17,12 +18,16 @@ import { PersonChipList } from "@/components/ui/person-chip";
 import { JoinVoiceButton } from "@/components/voice/JoinVoiceButton";
 import {
   formatProductSchedule,
+  formatSingleSession,
   renderScheduleLinesForDetail,
   type ScheduleSlots,
 } from "@/lib/products/format-product-schedule";
+import { sellsSeatsBySession } from "@/lib/products/seat-shape";
 import { cn } from "@/lib/cn";
-import { formatDate } from "@/lib/date-format";
-import type { PlannedSession } from "@/lib/planned-sessions";
+import { formatDate, formatTime } from "@/lib/date-format";
+import type { GroupNaming } from "@/lib/group-label";
+import { useGroupLabel } from "@/hooks/use-group-label";
+import type { SeatPlannedSession } from "@/lib/planned-sessions";
 import { computeVoiceState, markCancelled } from "@/lib/voice-window";
 import { useNow, useTimezone } from "@/providers";
 import type { DeliveryMode, SessionAudience } from "@/types";
@@ -99,7 +104,7 @@ import type { ProductVoiceRoom } from "@/lib/products/voice-room";
  * attendance marks, the "for Alex" attribution and the billing notices, with the
  * empty states in their own voice; the parent's own copy is the parent's copy
  * with the attribution and two of the notices moved into the second person. The
- * group name is on all of them, under the product name that is the page's
+ * group's label, when it has one, is on all of them, under the product name that is the page's
  * primary identity either way. That is a handful of small conditionals against
  * three near-identical forks, and the fork is how they drift.
  */
@@ -126,9 +131,12 @@ export interface FamilyProductPageBodyProps {
   schedule: FamilyProductSchedule;
   /**
    * The product's planned sessions as the family document carries them,
-   * soonest first and unmarked — what the Join reads the next session from.
+   * soonest first and unmarked — what the Join reads the next session from. On
+   * a product sold a date at a time it is the enrollment's own dates alone,
+   * and the masthead's schedule names them. A session flagged `paused` is
+   * one the participant cannot join, so the Join never names it.
    */
-  plannedSessions: readonly PlannedSession[];
+  plannedSessions: readonly SeatPlannedSession[];
   /**
    * How the product is delivered. The Join is drawn where it has a voice room
    * (online or hybrid); the site comes separately, and a hybrid page shows both.
@@ -148,10 +156,10 @@ export interface FamilyProductPageBodyProps {
   participant: { id: string; firstName: string };
   /**
    * The group they are in — a secondary identity line on both copies of the
-   * page. A default name ("Group A") is expected and fine: it is still the
-   * word a gedu will use on the phone.
+   * page, drawn only when the group has a label: a product's only, unnamed
+   * group has none.
    */
-  groupName: string;
+  group: GroupNaming;
   /**
    * Whether the subscription behind this enrollment is failing (`past_due`).
    *
@@ -164,6 +172,19 @@ export interface FamilyProductPageBodyProps {
    * than silence.
    */
   paymentProblem?: boolean;
+  /**
+   * The participant is paused now: the place is kept and nothing is joined
+   * until the pause ends. Every audience is told — the child too, in their own
+   * words — and the page draws no Join. With `paymentProblem` it is a pause
+   * whose restart payment did not go through, which the parent's copy words as
+   * such. A pause only scheduled ahead is not this.
+   */
+  paused?: boolean;
+  /**
+   * While `paused`, the start of the first session the participant can join
+   * again, or `null` when there is none to name.
+   */
+  firstSessionBackAt?: Date | null;
   /**
    * Set when the parent has cancelled this club's subscription. The
    * parent-side variants only, for the same reason as above.
@@ -246,7 +267,7 @@ function routeAudience(
 /**
  * A subscription the parent has cancelled, as this page reads it.
  *
- * It is the participation-level half of what the dashboard's corner badge
+ * It is the enrollment-level half of what the dashboard's corner badge
  * carries — the badge additionally knows whether *that card* is the final
  * session, which is a per-occurrence fact and means nothing on a page about the
  * whole enrollment.
@@ -268,7 +289,7 @@ export interface FamilyProductCancellation {
  * product type, so the live page's query shape and a fixture satisfy it alike.
  */
 export interface FamilyProductSchedule {
-  product_type: "consumer_club" | "municipality_club" | "camp" | "event";
+  product_type: "consumer_club" | "municipality_club" | "camp" | "event" | "trial";
   /** IANA zone the slots were authored in. */
   timezone: string;
   start_date: string;
@@ -287,8 +308,10 @@ export function FamilyProductPageBody({
   plannedSessions,
   deliveryMode,
   participant,
-  groupName,
+  group,
   paymentProblem = false,
+  paused = false,
+  firstSessionBackAt = null,
   cancellation = null,
   gedus,
   groupPublicNote,
@@ -303,6 +326,7 @@ export function FamilyProductPageBody({
   const t = useTranslations("familyProduct");
   const p = useTranslations("productType");
   const g = useTranslations("common");
+  const labelGroup = useGroupLabel();
   const locale = useLocale();
   const timeZone = useTimezone();
   const now = useNow();
@@ -314,17 +338,38 @@ export function FamilyProductPageBody({
   /** The parent is the person in the seat — attribution moves to second person. */
   const isSelf = audience === "self";
 
+  // A product sold a date at a time states the sessions this enrollment was
+  // booked for, never the product's cadence: the family comes on their date,
+  // and a weekly line would read as every week. Its plan here is exactly those
+  // dates, each in the line an event states its one date in.
   const scheduleLines = useMemo(
     () =>
-      renderScheduleLinesForDetail(
-        formatProductSchedule({ product: schedule, locale, timeZone, now }),
-      ),
-    [schedule, locale, timeZone, now],
+      sellsSeatsBySession(schedule.product_type)
+        ? plannedSessions.flatMap((session) =>
+            renderScheduleLinesForDetail(
+              formatSingleSession({
+                startsAt: session.startsAt,
+                endsAt: session.endsAt,
+                sourceTimeZone: schedule.timezone,
+                locale,
+                timeZone,
+              }),
+            ),
+          )
+        : renderScheduleLinesForDetail(
+            formatProductSchedule({ product: schedule, locale, timeZone, now }),
+          ),
+    [schedule, plannedSessions, locale, timeZone, now],
   );
 
-  // A cancelled session opens no room, so the Join names the soonest one that
-  // is going to run. The feed carries every cancelled date the room could land
-  // on: it holds the same cut of the plan the room looks across.
+  // A session the participant is paused for opens no room to them, so it is
+  // taken out of the plan before anything else is asked of it — before the
+  // open-ended cut, as the My SOG card does, so a pause longer than the horizon
+  // still leaves the Join naming the first session after it. That is also how
+  // a pause only scheduled ahead leaves the Join naming the session before it.
+  // A cancelled session opens no room either, so the Join names the soonest
+  // one that is going to run. The feed carries every cancelled date up to
+  // that one: its list always reaches the next session the seat can join.
   const cancelledDates = useMemo(
     () =>
       new Set(
@@ -337,7 +382,10 @@ export function FamilyProductPageBody({
   const voiceState = useMemo(
     () =>
       computeVoiceState({
-        plan: markCancelled(plannedSessions, cancelledDates),
+        plan: markCancelled(
+          plannedSessions.filter((session) => !session.paused),
+          cancelledDates,
+        ),
         openEnded: schedule.end_date === null,
         now,
         locale,
@@ -349,8 +397,12 @@ export function FamilyProductPageBody({
   // A room only exists on a remote product, and only while the product still
   // has a session to come. A finished remote club has neither a Join nor a
   // locked button: locked promises an unlock that will never happen.
-  const showJoin = hasVoiceRoom(deliveryMode) && voiceState.hasUpcomingSession;
+  // Nor while the participant is paused: there is nothing to join until the
+  // first session back, which the notice under the masthead names.
+  const showJoin =
+    hasVoiceRoom(deliveryMode) && voiceState.hasUpcomingSession && !paused;
 
+  const shownGroupLabel = labelGroup(group);
   const groupNote = nonEmpty(groupPublicNote);
   const siteNote = nonEmpty(site?.publicNote ?? null);
 
@@ -386,13 +438,12 @@ export function FamilyProductPageBody({
             stranger who happens to share their name.
             A gamer is on their own page and has only ever one, so there is
             nothing to disambiguate and the line is dropped entirely.
-            **Both then name the group.** It is the other identity this page
-            has, it is what a gedu says on the phone ("Aino is in Builders A"),
-            and a default like "Group A" is an acceptable answer — a line that
-            says little is not the same as a line that misleads, and a parent
-            who has never seen the name is exactly who needs to. It sits under
-            the child rather than beside her: two facts on one line would have
-            made an avatar, a name and a group read as one long sentence. */}
+            **Both then name the group, when it has a label.** It is the other
+            identity this page has, and it is what a gedu says on the phone
+            ("Aino is in Builders A"). A product's only group, never named, has
+            nothing to tell apart and gets no line. It sits under the child
+            rather than beside her: two facts on one line would have made an
+            avatar, a name and a group read as one long sentence. */}
         {isParent && (
           <p className="mt-2 flex items-center gap-2 text-sm text-muted-foreground">
             <Avatar className="h-6 w-6">
@@ -405,14 +456,16 @@ export function FamilyProductPageBody({
             </span>
           </p>
         )}
-        <p
-          className={cn(
-            "text-sm font-medium text-muted-foreground",
-            isParent ? "mt-1" : "mt-2",
-          )}
-        >
-          {groupName}
-        </p>
+        {shownGroupLabel !== null && (
+          <p
+            className={cn(
+              "text-sm font-medium text-muted-foreground",
+              isParent ? "mt-1" : "mt-2",
+            )}
+          >
+            {shownGroupLabel}
+          </p>
+        )}
 
         {/* Icon plus a screen-reader label rather than a visible one: on a
             360px viewport a "When" label above two schedule lines costs a line
@@ -473,11 +526,29 @@ export function FamilyProductPageBody({
           Nothing here is a control. The card's corner badge owns the portal;
           this page states the fact and names where the fix lives, which keeps
           the page presentational and keeps one action in one place. */}
-      {isParent && paymentProblem ? (
+      {isParent && paymentProblem && paused ? (
+        // A pause whose restart payment did not go through: still a payment
+        // to make, but not a failing card on a running club, so it says so.
+        <ProblemNotice tone="destructive" icon={AlertTriangle}>
+          {isSelf
+            ? t("paymentProblemPausedNoticeSelf")
+            : t("paymentProblemPausedNotice", { name: participant.firstName })}
+        </ProblemNotice>
+      ) : isParent && paymentProblem ? (
         <ProblemNotice tone="destructive" icon={AlertTriangle}>
           {isSelf
             ? t("paymentProblemNoticeSelf")
             : t("paymentProblemNotice", { name: participant.firstName })}
+        </ProblemNotice>
+      ) : paused ? (
+        // Every audience, the child included: the page draws no Join while
+        // paused, and this says why and when they are back. A session, never
+        // a billing date. Neutral, because nothing needs fixing.
+        <ProblemNotice tone="muted" icon={Pause}>
+          <PausedNoticeText
+            isParent={isParent}
+            firstSessionBackAt={firstSessionBackAt}
+          />
         </ProblemNotice>
       ) : isParent && cancellation !== null ? (
         <ProblemNotice tone="muted" icon={RefreshCwOff}>
@@ -574,6 +645,7 @@ export function FamilyProductPageBody({
           sourceTimeZone={sourceTimeZone}
           showAttendance={isParent}
           audience={routeAudience(audience)}
+          paused={paused}
         />
       </section>
     </div>
@@ -601,6 +673,33 @@ function noticeDate(instant: Date, locale: string, timeZone: string): string {
     day: "numeric",
     timeZone,
   });
+}
+
+/**
+ * The paused notice's sentence: the adult's or the child's, with the first
+ * session back when there is one to name. The adult's names nobody, so a
+ * parent reading about their child and about their own seat share it.
+ */
+function PausedNoticeText({
+  isParent,
+  firstSessionBackAt,
+}: {
+  isParent: boolean;
+  firstSessionBackAt: Date | null;
+}) {
+  const t = useTranslations("familyProduct");
+  const locale = useLocale();
+  const timeZone = useTimezone();
+  if (firstSessionBackAt === null) {
+    return t(isParent ? "pausedNoticeNoDate" : "pausedNoticeGamerNoDate");
+  }
+  const when = {
+    date: noticeDate(firstSessionBackAt, locale, timeZone),
+    time: formatTime(firstSessionBackAt, locale, timeZone),
+  };
+  return isParent
+    ? t("pausedNotice", when)
+    : t("pausedNoticeGamer", when);
 }
 
 /**

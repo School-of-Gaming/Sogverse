@@ -57,7 +57,7 @@ function session(
     productId: groupId,
     productName: "Minecraft Club",
     productType: "consumer_club",
-    groupName: "A",
+    groupNaming: { name: "A", fallbackOrdinal: null },
     deliveryMode: "in_person",
     siteName: "Kallio School",
     ...overrides,
@@ -147,7 +147,7 @@ describe("parseSubCustomId", () => {
 describe("buildSessionPickerMessage", () => {
   const sessions = [
     session(GROUP_A, "2026-10-06"),
-    session(GROUP_B, "2026-10-08", { deliveryMode: "online", siteName: null, groupName: null, productName: "Roblox Studio" }),
+    session(GROUP_B, "2026-10-08", { deliveryMode: "online", siteName: null, groupNaming: { name: null, fallbackOrdinal: null }, productName: "Roblox Studio" }),
     session(GROUP_A, "2026-10-13"),
     session(GROUP_A, "2026-11-03"),
   ];
@@ -194,6 +194,19 @@ describe("buildSessionPickerMessage", () => {
     expect(texts(message).some((line) => line.startsWith("**"))).toBe(false);
   });
 
+  it("labels an unnamed group among several by its letter, in the gedu's language", () => {
+    const unnamed = session(GROUP_B, "2026-10-08", {
+      groupNaming: { name: null, fallbackOrdinal: 2 },
+    });
+    const descriptionIn = (copy: typeof en) =>
+      options(
+        selects(buildSessionPickerMessage({ copy, logoUrl: LOGO, sessions: [unnamed] }))[0],
+      )[0].description;
+
+    expect(descriptionIn(en)).toBe("Minecraft Club — Group B · Kallio School");
+    expect(descriptionIn(fi)).toMatch(/^Minecraft Club — Ryhmä B · /);
+  });
+
   it("offers exactly 25 sessions when there are 25", () => {
     const message = buildSessionPickerMessage({ copy: en, logoUrl: LOGO, sessions: daily(25) });
 
@@ -214,7 +227,7 @@ describe("buildSessionPickerMessage", () => {
   it("stays inside Discord's caps on every id and option", () => {
     const long = session(GROUP_A, "2026-10-06", {
       productName: "A product name long enough that the row would run past a hundred characters",
-      groupName: "and a group name to push it further still",
+      groupNaming: { name: "and a group name to push it further still", fallbackOrdinal: null },
     });
     const message = buildSessionPickerMessage({ copy: en, logoUrl: LOGO, sessions: [long] });
 

@@ -4,13 +4,12 @@ import { WaitlistCard } from "@/components/admin/products/groups/waitlist-card";
 import { EnrollmentCard } from "@/components/family/EnrollmentCard";
 import { NO_TOPIC_PREP_READY } from "@/components/topic-prep/topic-prep-cookie";
 import type { FamilyEnrollmentSummary } from "@/components/family/enrollment-rollup";
-import { SEAT_OFFER_WINDOW_MS } from "@/lib/constants/seat-offer";
-import type { ProductGroupsSnapshot } from "@/types";
+import { groupWaitlistEntry } from "../../mocks/groups-panel";
 
 /**
  * What an offer looks like on the two cards that draw one.
  *
- * The arithmetic behind it is tested on its own (`seat-offer-state.test.ts`);
+ * The comparison behind it is tested on its own (`seat-offer-state.test.ts`);
  * this file is about the decisions only a rendered card makes, and there are
  * five of them worth pinning:
  *
@@ -63,25 +62,51 @@ vi.mock("@/providers", () => ({
 vi.mock("@dnd-kit/core", () => ({
   useDroppable: () => ({ setNodeRef: () => {}, isOver: false }),
 }));
-vi.mock("@/components/admin/products/groups/participant-chip", () => ({
-  ParticipantChip: ({ firstName }: { firstName: string }) => (
-    <div>{firstName}</div>
+vi.mock("@/components/admin/products/board/board-card", () => ({
+  BoardCard: ({ card }: { card: { firstName: string } }) => (
+    <div>{card.firstName}</div>
   ),
 }));
 
 const NOW = new Date("2026-08-26T12:00:00.000Z");
-const OFFERED_TWO_DAYS_AGO = new Date(
-  NOW.getTime() - 2 * 24 * 60 * 60 * 1000,
-).toISOString();
-/** Stamped so its window closes one minute from `NOW`. */
-const OFFERED_ALMOST_OUT = new Date(
-  NOW.getTime() + 60_000 - SEAT_OFFER_WINDOW_MS,
-).toISOString();
-const OFFERED_AND_LAPSED = new Date(
-  NOW.getTime() - SEAT_OFFER_WINDOW_MS - 60_000,
-).toISOString();
+const DAY = 24 * 60 * 60 * 1000;
 
-const PARTICIPATION_ID = "0d4dd1e6-2e0b-4ee6-8f6f-6d3d3f7d3f0b";
+/**
+ * An offer as the database hands it back: the stamp, and the deadline its
+ * `seat_offer_deadline` computed field states. The cards read the deadline and
+ * never work one out from the stamp.
+ */
+interface Offer {
+  sentAt: string;
+  deadline: string;
+}
+
+function offer(sentAtMs: number, deadlineMs: number): Offer {
+  return {
+    sentAt: new Date(sentAtMs).toISOString(),
+    deadline: new Date(deadlineMs).toISOString(),
+  };
+}
+
+const OFFERED_TWO_DAYS_AGO = offer(
+  NOW.getTime() - 2 * DAY,
+  NOW.getTime() + 3 * DAY,
+);
+/**
+ * Sent an hour ago on an event whose booking closes one minute from `NOW` —
+ * a deadline far short of five days after the stamp, so a card that worked the
+ * deadline out from the stamp would read days left where there is a minute.
+ */
+const OFFERED_ALMOST_OUT = offer(
+  NOW.getTime() - 60 * 60 * 1000,
+  NOW.getTime() + 60_000,
+);
+const OFFERED_AND_LAPSED = offer(
+  NOW.getTime() - 5 * DAY - 60_000,
+  NOW.getTime() - 60_000,
+);
+
+const WAITLIST_ENTRY_ID = "0d4dd1e6-2e0b-4ee6-8f6f-6d3d3f7d3f0b";
 const PARTICIPANT_ID = "a3a1d0f9-6b3f-4c3d-9a1e-2f0b7c5d8e41";
 
 beforeEach(() => {
@@ -92,46 +117,24 @@ beforeEach(() => {
 // The admin waitlist card
 // ---------------------------------------------------------------------------
 
-type Participation = ProductGroupsSnapshot["unassigned"][number];
-
-function queued(seatOfferSentAt: string | null): Participation {
-  return {
-    id: PARTICIPATION_ID,
+function queued(seatOffer: Offer | null) {
+  return groupWaitlistEntry(WAITLIST_ENTRY_ID, {
     participant_id: PARTICIPANT_ID,
-    participant_first_name: "Aino",
-    participant_birth_year: null,
-    participant_birth_month: null,
-    participant_gender: null,
-    participant_minecraft_username: null,
-    participant_minecraft_uuid: null,
-    participant_roblox_username: null,
-    participant_roblox_user_id: null,
-    parent_first_name: null,
-    parent_last_name: null,
-    parent_email: null,
-    participant_email: null,
-    status: "waitlisted",
-    signed_up_at: "2026-01-01T00:00:00Z",
-    has_live_subscription: false,
-    has_payment_marker: false,
-    group_joined_at: null,
-    note: null,
-    note_updated_by_first_name: null,
-    seat_offer_sent_at: seatOfferSentAt,
-    seat_offer_expiry_notified_at: null,
-  };
+    seat_offer_sent_at: seatOffer?.sentAt ?? null,
+    seat_offer_deadline: seatOffer?.deadline ?? null,
+  });
 }
 
 function renderWaitlist(
-  seatOfferSentAt: string | null,
+  seatOffer: Offer | null,
   seatOffers: Parameters<typeof WaitlistCard>[0]["seatOffers"] = {
     kind: "available",
   },
-  onSendSeatOffer?: (participationId: string) => Promise<void>,
+  onSendSeatOffer?: (waitlistEntryId: string) => Promise<void>,
 ) {
   render(
     <WaitlistCard
-      participations={[queued(seatOfferSentAt)]}
+      entries={[queued(seatOffer)]}
       pendingChipIds={new Set()}
       gamePlatform={null}
       robloxRenders={undefined}
@@ -160,7 +163,7 @@ describe("WaitlistCard — the offer states", () => {
     expect(screen.queryByText(`${PANEL}.inviteAgain`)).toBeNull();
   });
 
-  it("stops counting inside the last hour", () => {
+  it("counts down to the deadline it is handed, and stops inside the last hour", () => {
     renderWaitlist(OFFERED_ALMOST_OUT, { kind: "available" }, vi.fn());
     expect(screen.getByText(`${PANEL}.leftLastHour`)).toBeTruthy();
   });
@@ -183,7 +186,7 @@ describe("WaitlistCard — the offer states", () => {
       button?.click();
     });
 
-    expect(send).toHaveBeenCalledWith(PARTICIPATION_ID);
+    expect(send).toHaveBeenCalledWith(WAITLIST_ENTRY_ID);
     expect(
       screen.getByText(`${PANEL}.invite`).closest("button")?.disabled,
     ).toBe(true);
@@ -215,10 +218,11 @@ describe("WaitlistCard — the offer states", () => {
 const FAMILY = "parent.waitlist.seatOffer";
 
 function waitlistedEnrollment(
-  seatOfferSentAt: string | null,
+  seatOffer: Offer | null,
 ): FamilyEnrollmentSummary {
   return {
-    participationId: PARTICIPATION_ID,
+    id: WAITLIST_ENTRY_ID,
+    liveSeatId: null,
     productName: "Fortnite Creative Club",
     productType: "consumer_club",
     topic: "fortnite",
@@ -238,9 +242,12 @@ function waitlistedEnrollment(
     timezone: "Europe/Helsinki",
     seatEndedOn: null,
     waitlistPosition: 3,
-    seatOfferSentAt,
+    seatOfferSentAt: seatOffer?.sentAt ?? null,
+    seatOfferDeadline: seatOffer?.deadline ?? null,
     awaiting: false,
     paymentProblem: false,
+    paused: false,
+    firstSessionBackAt: null,
     cancellation: null,
     cancelCase: null,
     scheduleLines: [],
@@ -248,14 +255,14 @@ function waitlistedEnrollment(
 }
 
 function renderFamilyCard(
-  seatOfferSentAt: string | null,
+  seatOffer: Offer | null,
   onRespondToSeatOffer?: (
     accept: boolean,
   ) => Promise<"accepted" | "declined" | "expired">,
 ) {
   return render(
     <EnrollmentCard
-      enrollment={waitlistedEnrollment(seatOfferSentAt)}
+      enrollment={waitlistedEnrollment(seatOffer)}
       prepDismissed={NO_TOPIC_PREP_READY}
       audience="customer"
       gamerFirstName="Aino"

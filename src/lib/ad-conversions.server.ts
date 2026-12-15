@@ -39,6 +39,10 @@ import { reportRedditConversion } from "@/lib/reddit-conversions.server";
  * `account` the session carries — the address typed into the form is not an
  * account and is never sent.
  *
+ * A `start_trial` is a free trial session booked, reported by the booking
+ * route in place of the `enrolment` that seat would otherwise be: the product
+ * as an enrolment names it, and no outcome.
+ *
  * A `purchase` is a paid seat, reported beside that seat's `enrolment` from
  * the confirmation page the parent lands on after paying
  * (`/api/purchase-events`). Its product always states the amount Stripe
@@ -72,6 +76,12 @@ export type AdConversion =
   | {
       event: "enrolment";
       outcome: ReportedEnrolmentOutcome;
+      product: AdvertisedProductDetails;
+      sourcePath: string;
+      eventId?: string;
+    }
+  | {
+      event: "start_trial";
       product: AdvertisedProductDetails;
       sourcePath: string;
       eventId?: string;
@@ -148,6 +158,13 @@ function forPlatform<Platform extends keyof AdvertisedProductDetails>(
       };
     case "page_view":
       return { event: conversion.event, sourcePath, eventId };
+    case "start_trial":
+      return {
+        event: conversion.event,
+        product: conversion.product[platform],
+        sourcePath,
+        eventId,
+      };
     case "purchase":
       return {
         event: conversion.event,

@@ -31,7 +31,7 @@ import type { AppHref } from "@/lib/constants/routes";
 //
 // We deliberately keep the action *async with a spinner*, even though the demo
 // has nothing to wait for. In production that spinner covers the mutation that
-// writes the participation row, and the await is load-bearing for correctness,
+// starts the seat or files the waitlist entry, and the await is load-bearing for correctness,
 // not just UX: the summary reads the row by id, so navigating before the write
 // commits would race it (a blank / "not found" summary). Faking the wait keeps
 // the demo honest about the brief "Signing up…" state a real parent sees before

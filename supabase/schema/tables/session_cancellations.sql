@@ -42,6 +42,13 @@ ALTER TABLE ONLY public.session_cancellations
 
 
 --
+-- Name: session_cancellations session_cancellations_klaviyo; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER session_cancellations_klaviyo AFTER INSERT OR DELETE ON public.session_cancellations FOR EACH ROW EXECUTE FUNCTION public.klaviyo_session_cancellation_changed();
+
+
+--
 -- Name: session_cancellations session_cancellations_notify; Type: TRIGGER; Schema: public; Owner: -
 --
 

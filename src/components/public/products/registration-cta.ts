@@ -9,7 +9,7 @@ import {
 // CTA derivation for the browse-card layer. Returns `null` when the card
 // should hide its CTA entirely (ended). Returns `{ kind: "disabled" }` for
 // states where the action exists conceptually but isn't usable (full_closed,
-// running_late). Otherwise returns a primary "View" CTA regardless of which
+// closed_post). Otherwise returns a primary "View" CTA regardless of which
 // actionable state we're in.
 //
 // `kind` tells the card whether this is an offer or a statement of fact — the
@@ -34,17 +34,12 @@ export function useRegistrationCta(
   if (kind === null) return null;
   if (kind === "disabled") {
     // Two states share the muted dead-end label; the words say which —
-    // "Full" (no seats) vs. a timing lock. The timing lock reads differently
-    // per product: a camp is mid-term ("Already started"), whereas an event
-    // stays joinable until its session ends, so by the time it locks the
-    // event is finished ("Already over").
-    if (state.kind !== "running_late") {
-      return { kind, labelText: t("fullDisabled") };
-    }
+    // "Full" (no seats) vs. a closed booking window, which closes only once
+    // the last session has ended ("Already over").
     return {
       kind,
       labelText:
-        state.phase === "over" ? t("alreadyEnded") : t("alreadyStarted"),
+        state.kind === "closed_post" ? t("alreadyEnded") : t("fullDisabled"),
     };
   }
   return { kind, labelText: t("viewDetails") };

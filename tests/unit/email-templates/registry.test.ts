@@ -41,7 +41,7 @@ const PRODUCT_CONFIRMATION_SCHEDULE = {
   audience: "gamers",
   spokenLanguageCode: "fi",
   holidayBreaks: "Autumn break 2026-10-19 2026-10-23; Christmas break 2026-12-21 2027-01-06",
-  participationId: "3f9c2b7e-5d14-4a8e-9c61-0b2f7e8d4a15",
+  seatId: "3f9c2b7e-5d14-4a8e-9c61-0b2f7e8d4a15",
   attendeeName: "Marja Virtanen",
   attendeeEmail: "marja@example.com",
   shortDescription: "Build, explore and survive together.",
@@ -436,14 +436,14 @@ describe("templateRegistry render()", () => {
         expect(attachments?.[0].name).toBe("invite.ics");
         expect(attachments?.[0].text).toContain("BEGIN:VCALENDAR");
         expect(attachments?.[0].text).toContain(
-          `UID:${PRODUCT_CONFIRMATION_SCHEDULE.participationId}@sogverse`,
+          `UID:${PRODUCT_CONFIRMATION_SCHEDULE.seatId}@sogverse`,
         );
         expect(text).toContain("Monday · 16:00–17:00");
       });
 
       it("mints an identifier when the form names none", () => {
         const { attachments } = templateRegistry.productConfirmation.render(
-          { ...signup, isSelfSeat: false, participationId: "" },
+          { ...signup, isSelfSeat: false, seatId: "" },
           t,
           "en",
         );
@@ -820,6 +820,37 @@ describe("templateRegistry sessionReport", () => {
     expect(family.html).toContain(styledName("Aino"));
     expect(staff.html).not.toContain(styledName("Aino"));
     expect(staff.html).toContain(styledName("Usvalaakso: Kettukallio"));
+  });
+
+  /**
+   * The form renders all three ways a group shows: a name, a lettered label
+   * (which reaches the builder as a label, just as a name does), and `none` for
+   * a product's only, unnamed group — which the mail does not mention.
+   */
+  it("renders a named, a lettered and an unmentioned group", () => {
+    const named = templateRegistry.sessionReport.render(params, t, "en");
+    const lettered = templateRegistry.sessionReport.render(
+      { ...params, groupName: "Group B" },
+      t,
+      "en",
+    );
+    const none = templateRegistry.sessionReport.render(
+      { ...params, groupName: "none" },
+      t,
+      "en",
+    );
+    const noneStaff = templateRegistry.sessionReport.render(
+      { ...params, groupName: "None", copy: "staff" },
+      t,
+      "en",
+    );
+
+    expect(named.html).toContain(">Usvalaakso: Kettukallio</td>");
+    expect(lettered.html).toContain(">Group B</td>");
+    expect(none.html).not.toContain(">Group</td>");
+    expect(none.html).toContain(styledName("Aino"));
+    expect(noneStaff.html).not.toContain(">Group</td>");
+    expect(noneStaff.html).toContain("’s report from the ");
   });
 
   /**

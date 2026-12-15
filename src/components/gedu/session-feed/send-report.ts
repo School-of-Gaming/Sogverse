@@ -11,7 +11,7 @@
  */
 
 /**
- * What one fan-out did, counted in **participations**: one seat on the roster,
+ * What one fan-out did, counted in **seats**: one seat on the session's register,
  * one line in this tally, whoever the mail for it was addressed to.
  *
  * `skipped` is a seat with nobody to write to. It is not a failure: nothing

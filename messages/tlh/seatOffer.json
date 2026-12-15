@@ -23,7 +23,7 @@
   },
   "expired": {
     "title": "rInpu’ poH",
-    "body": "{days} jaj neH poStaH quS nob, ’ej bIjangpa’ SoQchoHpu’.",
+    "body": "bIjangpa’ SoQchoHpu’ quS nob.",
     "declinePrompt": "loS tetlhDaq SoHtaH. quS DaHechbe’chugh, DaH maHvaD yIja’ — vaj latlhvaD poSchoH.",
     "declineAction": "quS vIlon",
     "confirmTitle": "loS DaqlIj Danobqu’’a’?",

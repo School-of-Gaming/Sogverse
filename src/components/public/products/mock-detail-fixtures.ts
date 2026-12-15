@@ -3,6 +3,7 @@ import {
   type ScheduleSlots,
 } from "@/lib/products/format-product-schedule";
 import { formatInTimeZone } from "date-fns-tz";
+import { dateTimeInstant } from "@/lib/schedule-occurrence";
 import type {
   BrowseRowLocation,
   DeliveryMode,
@@ -13,13 +14,13 @@ import { SUPPORTED_CURRENCIES } from "@/lib/constants/currency";
 import { holidayBreakRows, type HolidayBreak } from "@/lib/holiday-breaks";
 import type { ProductDetailRow } from "@/services/products/products.service";
 import type {
-  ParticipationCounts,
-} from "@/services/participations/participations.service";
+  SeatCounts,
+} from "@/services/enrollments/enrollments.service";
 import type { RegistrationState } from "./derive-registration-state";
 import type { ProductTag } from "./product-tag";
 import type {
   AuthState,
-  MyParticipationState,
+  MySignupState,
   SignupParticipantChoice,
 } from "./signup-panel-view";
 import type {
@@ -44,12 +45,9 @@ import type {
 //   • Municipality club — the full seat-fill range, plus the pre-launch
 //     countdown across the three auth states a parent can be in, one of them
 //     with places already comped away.
-//   • Camp — one not yet started, one full with no waitlist, one underway, and
-//     one finished. Camps and events lock late joins at different moments (a
-//     camp from local midnight on its start date, an event only once its
-//     session has finished) and say so differently — "Already started" vs.
-//     "Already over" — so both labels need somewhere to be looked at.
-//   • Event — a free product, plus the same event once it's over.
+//   • Camp — one not yet started, one full with no waitlist, and one finished.
+//   • Event — a free product, plus the same event once its session is over and
+//     signups have closed, before its day is out.
 //
 // Three of them exist for the **audience** axis rather than for a registration
 // state, because a product sold to parents is otherwise unreachable: no such
@@ -98,7 +96,6 @@ export type PreviewScenario =
   | "muni-opens-with-gamers"
   | "camp-open"
   | "camp-full-closed"
-  | "camp-running"
   | "camp-ended"
   | "free-event"
   | "event-parents-only"
@@ -150,7 +147,7 @@ interface ScenarioBase {
    * exists to show the lockout on a self seat. Only meaningful when the
    * audience includes parents.
    */
-  selfSignupState?: MyParticipationState;
+  selfSignupState?: MySignupState;
   /**
    * Online municipality club: delivered online with a municipality-typed location
    * (no school site), so the card/detail render the "online — {city}" location
@@ -553,18 +550,6 @@ const SCENARIOS: Record<PreviewScenario, ScenarioConfig> = {
     auth: "signed-in-with-gamers",
     state: { kind: "full_closed", seatCount: 20 },
   },
-  "camp-running": {
-    // Camps lock late joins once running — the card states "Already started"
-    // as muted text, carries no chevron, and has no detail page to open.
-    label: "Already started",
-    productType: "camp",
-    billingMode: "paid",
-    seatCount: null,
-    waitlistEnabled: false,
-    priceCentsEur: 25000,
-    auth: "signed-in-with-gamers",
-    state: { kind: "running_late", phase: "underway" },
-  },
   "camp-ended": {
     // A parent cannot reach this from a fetch — the browse query and the
     // service filter between them exclude every status that produces `ended` —
@@ -644,24 +629,23 @@ const SCENARIOS: Record<PreviewScenario, ScenarioConfig> = {
     },
   },
   "event-over": {
-    // The same evening event after it finished. An event stays joinable right
-    // through its session, so the only late-join lock it ever shows is this
-    // one — hence a different label from the camp above ("Already over", not
-    // "Already started"). Same dead-end treatment: a muted label, no chevron,
-    // no detail page behind it. It stays on the browse grid until its end_date
-    // rolls over, which is the window this card represents — after that it
-    // becomes `camp-ended`'s state, which looks quite different.
+    // The same evening event after it finished. A product takes signups until
+    // its last session ends, so this is the closed booking window a card
+    // shows: a muted "Already over", no chevron, no detail page
+    // behind it. It stays on the browse grid until its end_date rolls over,
+    // which is the window this card represents — after that it becomes
+    // `camp-ended`'s state, which looks quite different.
     label: "Already over",
     productType: "event",
     billingMode: "free",
     // No cap, like its open sibling: `scenarioFilledSeats` only derives a
-    // filled count from open/full states, so a capped fixture in a late-join
+    // filled count from open/full states, so a capped fixture in a closed
     // state would draw an empty seat bar on a finished event.
     seatCount: null,
     waitlistEnabled: false,
     priceCentsEur: null,
     auth: "signed-in-with-gamers",
-    state: { kind: "running_late", phase: "over" },
+    state: { kind: "closed_post" },
   },
 };
 
@@ -688,7 +672,6 @@ const SCENARIO_ORDER: PreviewScenario[] = [
   "muni-opens-with-gamers",
   "camp-open",
   "camp-full-closed",
-  "camp-running",
   "camp-ended",
   "free-event",
   "event-parents-only",
@@ -702,6 +685,7 @@ const GROUP_LABELS: Record<ProductType, string> = {
   municipality_club: "Municipality club",
   camp: "Camp",
   event: "Event",
+  trial: "Trial",
 };
 
 // The list (with subsection grouping) the UI Components page iterates over.
@@ -990,10 +974,12 @@ export function buildBrowseFixture(
   // registration instant on the live clock and are left alone.
   const config = SCENARIOS[slug];
   const dayShift = Math.floor((now.getTime() - STATIC_REF_MS) / DAY_MS);
+  const endDate = shiftDateOnly(product.end_date, dayShift);
   return {
     ...product,
     start_date: addDaysToDateOnly(product.start_date, dayShift),
-    end_date: shiftDateOnly(product.end_date, dayShift),
+    end_date: endDate,
+    booking_closes_at: fixtureBookingClosesAt(endDate, product.schedule_slots),
     registration_opens_at:
       "opensInMs" in config
         ? product.registration_opens_at
@@ -1021,6 +1007,22 @@ function shiftDateOnly(date: string | null, days: number): string | null {
 }
 
 /**
+ * The row's `booking_closes_at`, as the database answers it for these
+ * fixtures: a product closes when its last session ends, which is on its end
+ * date in its last slot, because `pickSchedule` brackets every run with
+ * sessions; an open-ended club never closes.
+ */
+function fixtureBookingClosesAt(
+  endDate: string | null,
+  slots: ScheduleSlots<{ start_time: string; duration_minutes: number }>,
+): string | null {
+  if (endDate === null) return null;
+  const last = slots[slots.length - 1];
+  const start = dateTimeInstant(endDate, last.start_time, FIXTURE_TIMEZONE);
+  return new Date(start.getTime() + last.duration_minutes * 60_000).toISOString();
+}
+
+/**
  * The counts row the browse scene feeds beside each fixture card. The card
  * derives fullness from live counts, so a full-waitlist scenario handed no
  * count would derive "open" and mislabel itself — the same authored state the
@@ -1029,13 +1031,15 @@ function shiftDateOnly(date: string | null, days: number): string | null {
 export function buildBrowseCounts(
   slug: PreviewScenario,
   productId: string,
-): ParticipationCounts {
+): SeatCounts {
   const config = SCENARIOS[slug];
   const isFullWaitlist =
     !("opensInMs" in config) && config.state.kind === "full_waitlist";
+  const filled = scenarioFilledSeats(slug);
   return {
     productId,
-    activeCount: scenarioFilledSeats(slug),
+    activeCount: filled,
+    heldAgainstCap: filled,
     // A short queue, not zero: a full-waitlist card whose queue is empty is a
     // state the shop can produce but not an interesting one to preview.
     waitlistCount: isFullWaitlist ? 3 : 0,
@@ -1079,7 +1083,7 @@ export const CONFIRMATION_NOTICE_SCENARIOS = [
  */
 const NON_COMMITTING_STATE_KINDS: readonly RegistrationState["kind"][] = [
   "ended",
-  "running_late",
+  "closed_post",
   "full_closed",
 ];
 
@@ -1313,7 +1317,7 @@ function buildAuthState(
   const hasGamers = config.auth === "signed-in-with-gamers";
   // The middle child already participates — on a full product with a waitlist
   // they hold a waitlist spot; otherwise they hold a seat.
-  const childState: MyParticipationState =
+  const childState: MySignupState =
     state.kind === "full_waitlist" ? "waitlisted" : "active";
   const outOfBandOnly = config.outOfBandRosterOnly === true;
   const gamerRows: SignupParticipantChoice[] =
@@ -1447,6 +1451,7 @@ function buildBaseProduct(
     seat_count: config.seatCount,
     waitlist_enabled: config.waitlistEnabled,
     registration_opens_at: registrationOpensAt,
+    booking_closes_at: fixtureBookingClosesAt(endDate, scheduleSlots),
     // Demo art under `public/preview-art/`, reached through ordinary image
     // resolution: `catalogueImageUrl` passes a root-relative path through
     // untouched, so a fixture needs no image seam anywhere. Null renders the
@@ -1580,6 +1585,12 @@ const COPY: Record<ProductType, TypeCopy> = {
       "Bring your A-game for a bracket-style Mario Kart night — fast races, friendly rivalries, and snacks on us. One evening only, so come hang out with the crew and see who takes the crown.",
     deliveryMode: "in_person",
   },
+  trial: {
+    name: "Minecraft Redstone Club: try a session",
+    description:
+      "Come and build with us for one evening, free. Your child joins a real club session with a gedu and a small group, and you both find out whether the club is for them.",
+    deliveryMode: "online",
+  },
 };
 
 /**
@@ -1645,9 +1656,11 @@ function pickSchedule(productType: ProductType): {
   switch (productType) {
     case "consumer_club":
     case "municipality_club":
+    case "trial":
       return {
         startDate: "2026-01-13",
-        endDate: "2026-05-30",
+        // A Tuesday, so the term ends on its last session like every run here.
+        endDate: "2026-05-26",
         // Tuesday afternoons (weekday 1 = Tue under 0=Mon convention).
         scheduleSlots: [
           { weekday: 1, start_time: "15:30:00", duration_minutes: 90 },
@@ -1727,7 +1740,8 @@ function pickLocationFixture(
 ): BrowseRowLocation | null {
   switch (productType) {
     case "consumer_club":
-      // Online consumer club, no muni — no joined location.
+    case "trial":
+      // Online, no muni — no joined location.
       return null;
     case "municipality_club":
       return MOCK_LOC_TAPIOLA;

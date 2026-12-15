@@ -12,13 +12,17 @@
       "productsHeading": "Produkter",
       "issues": {
         "unassignedGamers": "{count, plural, one {# oplacerad spelare} other {# oplacerade spelare}}",
-        "groupWithoutGedu": "Gruppen {group} har ingen Gedu",
-        "emptyGroupWithoutGedu": "Den tomma gruppen {group} har ingen Gedu",
+        "groupWithoutGedu": "{group} har ingen Gedu",
+        "onlyGroupWithoutGedu": "Ingen Gedu än",
+        "emptyGroupWithoutGedu": "{group} är tom och har ingen Gedu",
+        "emptyOnlyGroupWithoutGedu": "Tom, ingen Gedu än",
         "waitlistOpenSeats": "{waiting} i kö · {open, plural, one {# plats} other {# platser}} lediga",
+        "datedWaitlistOpenSeats": "{when}: {waiting} i kö · {open, plural, one {# plats} other {# platser}} lediga",
         "missingGeduFee": "Gedu-arvode saknas",
         "missingMunicipalityFee": "Kommunavgift saknas",
         "missingInvoiceCustomer": "Faktureringskund saknas",
-        "waitlistOpenSeatsWithOffers": "{waiting} i kö · {open, plural, one {# plats} other {# platser}} lediga · {offers} väntar på svar"
+        "waitlistOpenSeatsWithOffers": "{waiting} i kö · {open, plural, one {# plats} other {# platser}} lediga · {offers} väntar på svar",
+        "datedWaitlistOpenSeatsWithOffers": "{when}: {waiting} i kö · {open, plural, one {# plats} other {# platser}} lediga · {offers} väntar på svar"
       }
     },
     "gedus": {
@@ -63,19 +67,22 @@
           "consumerClub": "{count, plural, one {# konsumentklubb startar} other {# konsumentklubbar startar}}",
           "municipalityClub": "{count, plural, one {# kommunklubb startar} other {# kommunklubbar startar}}",
           "camp": "{count, plural, one {# läger startar} other {# läger startar}}",
-          "event": "{count, plural, one {# evenemang startar} other {# evenemang startar}}"
+          "event": "{count, plural, one {# evenemang startar} other {# evenemang startar}}",
+          "trial": "{count, plural, one {# provpass startar} other {# provpass startar}}"
         },
         "runs": {
           "consumerClub": "{count, plural, one {# konsumentklubb hålls} other {# konsumentklubbar hålls}}",
           "municipalityClub": "{count, plural, one {# kommunklubb hålls} other {# kommunklubbar hålls}}",
           "camp": "{count, plural, one {# läger hålls} other {# läger hålls}}",
-          "event": "{count, plural, one {# evenemang hålls} other {# evenemang hålls}}"
+          "event": "{count, plural, one {# evenemang hålls} other {# evenemang hålls}}",
+          "trial": "{count, plural, one {# provpass hålls} other {# provpass hålls}}"
         },
         "ends": {
           "consumerClub": "{count, plural, one {# konsumentklubb slutar} other {# konsumentklubbar slutar}}",
           "municipalityClub": "{count, plural, one {# kommunklubb slutar} other {# kommunklubbar slutar}}",
           "camp": "{count, plural, one {# läger slutar} other {# läger slutar}}",
-          "event": "{count, plural, one {# evenemang slutar} other {# evenemang slutar}}"
+          "event": "{count, plural, one {# evenemang slutar} other {# evenemang slutar}}",
+          "trial": "{count, plural, one {# provpass slutar} other {# provpass slutar}}"
         }
       },
       "itemVerb": {
@@ -644,12 +651,16 @@
       "event": {
         "label": "Evenemang",
         "plural": "Evenemang"
+      },
+      "trial": {
+        "label": "Provpass",
+        "plural": "Provpass"
       }
     },
     "list": {
       "subtitle": "Hantera de klubbar, läger och evenemang som administratörer har skapat.",
-      "new": "{type, select, consumerClub {Ny konsumentklubb} municipalityClub {Ny kommunklubb} camp {Nytt läger} other {Nytt evenemang}}",
-      "empty": "{type, select, consumerClub {Inga konsumentklubbar än. Klicka på Ny konsumentklubb för att skapa en.} municipalityClub {Inga kommunklubbar än. Klicka på Ny kommunklubb för att skapa en.} camp {Inga läger än. Klicka på Nytt läger för att skapa ett.} other {Inga evenemang än. Klicka på Nytt evenemang för att skapa ett.}}",
+      "new": "{type, select, consumerClub {Ny konsumentklubb} municipalityClub {Ny kommunklubb} camp {Nytt läger} trial {Nytt provpass} other {Nytt evenemang}}",
+      "empty": "{type, select, consumerClub {Inga konsumentklubbar än. Klicka på Ny konsumentklubb för att skapa en.} municipalityClub {Inga kommunklubbar än. Klicka på Ny kommunklubb för att skapa en.} camp {Inga läger än. Klicka på Nytt läger för att skapa ett.} trial {Inga provpass än. Klicka på Nytt provpass för att skapa ett.} other {Inga evenemang än. Klicka på Nytt evenemang för att skapa ett.}}",
       "emptyAll": "Inga klubbar, läger eller evenemang än.",
       "ageRange": "{min}–{max} år",
       "seats": "{count} platser",
@@ -671,8 +682,8 @@
       "hint": "Lägg till de språk du vill att föräldrar ska kunna läsa detta på. Minst ett krävs. Föräldrar ser produkten på sitt eget språk om det finns; annars på engelska, eller på det språk som är ifyllt."
     },
     "newPage": {
-      "back": "Tillbaka till {type, select, consumerClub {konsumentklubbarna} municipalityClub {kommunklubbarna} camp {lägren} other {evenemangen}}",
-      "title": "{type, select, consumerClub {Ny konsumentklubb} municipalityClub {Ny kommunklubb} camp {Nytt läger} other {Nytt evenemang}}"
+      "back": "Tillbaka till {type, select, consumerClub {konsumentklubbarna} municipalityClub {kommunklubbarna} camp {lägren} trial {provpassen} other {evenemangen}}",
+      "title": "{type, select, consumerClub {Ny konsumentklubb} municipalityClub {Ny kommunklubb} camp {Nytt läger} trial {Nytt provpass} other {Nytt evenemang}}"
     },
     "detailsPage": {
       "title": "Produktuppgifter",
@@ -747,12 +758,12 @@
     },
     "editPage": {
       "back": "Tillbaka till produkten",
-      "kicker": "Redigera {type, select, consumerClub {konsumentklubb} municipalityClub {kommunklubb} camp {läger} other {evenemang}}",
+      "kicker": "Redigera {type, select, consumerClub {konsumentklubb} municipalityClub {kommunklubb} camp {läger} trial {provpass} other {evenemang}}",
       "title": "Redigera {name}"
     },
     "clonePage": {
       "back": "Tillbaka till produkten",
-      "kicker": "Klona {type, select, consumerClub {konsumentklubb} municipalityClub {kommunklubb} camp {läger} other {evenemang}}",
+      "kicker": "Klona {type, select, consumerClub {konsumentklubb} municipalityClub {kommunklubb} camp {läger} trial {provpass} other {evenemang}}",
       "title": "Klonar {name}",
       "copySuffix": " (kopia)"
     },
@@ -766,21 +777,24 @@
         "consumerClub": "Online eller på plats. Klubbar på plats körs i en specifik lokal.",
         "municipalityClub": "Bekostas av en specifik kommun. Onlineklubbar väljer kommunen direkt; klubbar på plats väljer en lokal inom den.",
         "camp": "Online eller på plats. Läger på plats körs i en specifik lokal.",
-        "event": "Online eller på plats. Evenemang på plats körs i en specifik lokal."
+        "event": "Online eller på plats. Evenemang på plats körs i en specifik lokal.",
+        "trial": "Online eller på plats. Provpass på plats körs i en specifik lokal."
       },
       "when": "När",
       "whenDescription": {
         "consumerClub": "En dag i veckan, en tid. Lämna slutdatumet tomt för en pågående klubb.",
         "municipalityClub": "En dag i veckan, en tid. Pågår mellan start- och slutdatum.",
         "camp": "Flera dagar i veckan, var och en med egen starttid och längd.",
-        "event": "Ett enda datum och en starttid."
+        "event": "Ett enda datum och en starttid.",
+        "trial": "En dag i veckan, en tid. Familjer bokar ett pass. Lämna slutdatumet tomt för ett pågående provpass."
       },
       "billing": "Kapacitet och fakturering",
       "billingDescription": {
         "consumerClub": "Föräldrar betalar för varje tillfälle barnet deltar. Faktureringen sker automatiskt varje vecka.",
         "municipalityClub": "School of Gaming fakturerar kommunen direkt. Föräldrar anmäler sitt barn gratis upp till platsgränsen.",
         "camp": "Läger kan vara gratis (med eller utan platsgräns) eller förbetalda. Ett betalt läger betalas i sin helhet vid anmälan och återbetalas fram till en gräns.",
-        "event": "Evenemang kan vara gratis (med eller utan platsgräns) eller förbetalda."
+        "event": "Evenemang kan vara gratis (med eller utan platsgräns) eller förbetalda.",
+        "trial": "Provpass är gratis. Platsgränsen och väntelistan gäller varje pass för sig."
       },
       "registration": "Registreringstid",
       "registrationDescription": "Välj när föräldrar kan börja anmäla sig.",
@@ -869,13 +883,15 @@
         "consumerClub": "t.ex. Minecraft Redstone-klubb",
         "municipalityClub": "t.ex. Tapiola Minecraft-klubb · Vår 2026",
         "camp": "t.ex. Speldesignläger · Höstlovet",
-        "event": "t.ex. Pokémon GO-promenad · Helsingfors"
+        "event": "t.ex. Pokémon GO-promenad · Helsingfors",
+        "trial": "t.ex. Minecraft Redstone-klubb, gratis provpass"
       },
       "description": {
         "consumerClub": "Vad som händer varje vecka, vem det är för, vad de lär sig.",
         "municipalityClub": "På vilken skola, under vilken termin, på vilket språk.",
         "camp": "Dagar, totalt antal timmar, veckans tema.",
-        "event": "En kort sammanfattning av evenemanget — vad, var, för vem."
+        "event": "En kort sammanfattning av evenemanget — vad, var, för vem.",
+        "trial": "Vad som händer under passet, vem det är för, vad de får prova."
       }
     },
     "longDescription": {
@@ -977,7 +993,7 @@
       "voiceJoinInstructionsHint": "Hur familjerna ansluter till träffarna, skrivet för det här språket. Offentligt: vem som helst kan läsa det, även besökare som inte är inloggade.",
       "topicHint": "Vad produkten handlar om. Familjer ser det som Ämne-filtret i butiken och på produktsidans infokort.",
       "materialUrlHint": "Valfritt. Endast för Geduer — familjer ser aldrig detta.",
-      "requiresGamerCreationsHint": "För produkter där ett avtal kräver det. Det sista tillfället är markerat som att det behöver åtgärd tills varje spelare i gruppen har en skapelse registrerad. Familjer ser ingen skillnad.",
+      "requiresGamerCreationsHint": "För produkter där ett avtal kräver det. Det sista tillfället är markerat som att det behöver åtgärd tills varje spelare som markerats som närvarande vid tillfället har en skapelse registrerad. Familjer ser ingen skillnad.",
       "seatAudienceHint": "Välj minst ett. Väljer du båda blir det en produkt som en förälder och hens spelare deltar i tillsammans – i butiken märks den ”För familjer”.",
       "forGamersHint": "En förälder anmäler sin spelare och spelaren tar platsen. Kräver ett åldersintervall.",
       "forParentsHint": "En förälder tar en plats åt sig själv och deltar. Inget åldersintervall – ålder beskriver barn, inte vuxna.",
@@ -1001,6 +1017,8 @@
       "pricingUpfront": "Debiteras en gång vid anmälan. Samma totalbelopp oavsett längd.",
       "seatHintWaitlist": "När fullt går nya anmälningar till väntelistan.",
       "seatHintNoWaitlist": "När fullt nekas nya anmälningar.",
+      "seatHintWaitlistPerSession": "När ett pass är fullt går nya bokningar till dess väntelista.",
+      "seatHintNoWaitlistPerSession": "När ett pass är fullt nekas nya bokningar.",
       "visibleHint": "Utan bocken visas produkten inte på någon publik sida, men den som har direktlänken kan ändå öppna den och köpa en plats. Det är just det som gör den lämplig för oannonserade produkter, inbjudningar och kampanjer. Det är inget sätt att stoppa anmälningar, och det påverkar aldrig föräldrar och gamers som redan deltar.",
       "seatLimitHint": "Begränsa antalet deltagare eller kör utan gräns.",
       "startDateBillingAnchor": "Datumet då klubben börjar, och då familjerna debiteras första gången. Att ändra det i efterhand flyttar inte första betalningen för dem som redan har anmält sig — rätta de prenumerationerna i Stripe.",
@@ -1036,7 +1054,7 @@
     },
     "actions": {
       "cancel": "Avbryt",
-      "createLabel": "Skapa {type, select, consumerClub {konsumentklubb} municipalityClub {kommunklubb} camp {läger} other {evenemang}}"
+      "createLabel": "Skapa {type, select, consumerClub {konsumentklubb} municipalityClub {kommunklubb} camp {läger} trial {provpass} other {evenemang}}"
     },
     "status": {
       "pending": "Väntar på start",
@@ -1211,7 +1229,7 @@
       "searchPlaceholder": "Sök på namn eller id…",
       "showing": "Visar {count} av {total}",
       "clear": "Rensa",
-      "noMatches": "Inga {type, select, consumerClub {konsumentklubbar} municipalityClub {kommunklubbar} camp {läger} other {evenemang}} matchar sökningen och de valda filtren.",
+      "noMatches": "Inga {type, select, consumerClub {konsumentklubbar} municipalityClub {kommunklubbar} camp {läger} trial {provpass} other {evenemang}} matchar sökningen och de valda filtren.",
       "noMatchesAll": "Inget matchar sökningen och de valda filtren."
     },
     "geduPicker": {
@@ -1234,6 +1252,8 @@
     "participantPicker": {
       "title": "Lägg till en deltagare",
       "description": "Lägg till ett barn eller en förälder direkt i denna produkt, förbi betalningen. En förälder kan bara ta en plats på en produkt som är öppen för föräldrar.",
+      "waitlistTitle": "Lägg till på väntelistan",
+      "waitlistDescription": "Sätt ett barn eller en förälder på ett tillfälles väntelista.",
       "searchPlaceholder": "Sök en förälder eller spelare på namn, e-post, telefon eller spelanvändarnamn…",
       "searchHint": "Skriv minst 2 tecken för att söka.",
       "noParents": "Inga föräldrar ännu.",
@@ -1242,7 +1262,11 @@
       "adding": "Lägger till…",
       "added": "Tillagd",
       "alreadyAdded": "Redan tillagd",
-      "addFailed": "Det gick inte att lägga till deltagaren."
+      "addFailed": "Det gick inte att lägga till deltagaren.",
+      "waitingFor": "Väntar på {date}",
+      "bookOnto": "Boka {name} på…",
+      "waitlistFor": "Sätt {name} på väntelistan för…",
+      "lineSize": "{count, plural, =0 {Ingen väntar} other {# väntar}}"
     },
     "groupsPanel": {
       "title": "Grupper",
@@ -1250,14 +1274,6 @@
       "subtitle": "Dra varje deltagare till gruppen de ska spela med. Lägg till Geduer som leder varje grupp.",
       "addGroup": "Lägg till grupp",
       "loading": "Laddar…",
-      "genderBoy": "pojke",
-      "genderGirl": "flicka",
-      "genderNonBinary": "ickebinär",
-      "chip": {
-        "age": "{age}å",
-        "parent": "Förälder: {name}",
-        "participantEmail": "Kontakt: {email}"
-      },
       "unassigned": {
         "title": "Otilldelade",
         "subtitle": "Personer som ännu inte är i en grupp. Dra dem in i en för att placera dem.",
@@ -1270,14 +1286,13 @@
         "addFirst": "Lägg till din första grupp"
       },
       "group": {
-        "defaultName": "Grupp {letter}",
         "nameLabel": "Gruppnamn",
         "namePlaceholder": "Namnge gruppen",
-        "nameRequired": "Ge gruppen ett namn.",
         "editAria": "Byt namn på {name}",
         "saveNameAria": "Spara namn",
         "cancelEditAria": "Avbryt",
         "deleteAria": "Ta bort {name}",
+        "deleteAriaUnnamed": "Ta bort den här gruppen",
         "participantCount": "{count, plural, =0 {Inga deltagare} =1 {1 deltagare} other {# deltagare}}",
         "assignedGedus": "Geduer",
         "noGedus": "Inga Geduer än.",
@@ -1285,6 +1300,7 @@
         "participantsLabel": "Deltagare",
         "empty": "Ingen här än — dra in någon.",
         "deleteConfirmTitle": "Ta bort {name}?",
+        "deleteConfirmTitleUnnamed": "Ta bort den här gruppen?",
         "deleteConfirmEmpty": "Ingen är i den här gruppen, så att ta bort den rensar bara Gedu-tilldelningarna.",
         "deleteConfirmWithParticipants": "{count, plural, =1 {1 deltagare finns i denna grupp} other {# deltagare finns i denna grupp}}. De flyttas till Otilldelade."
       },
@@ -1324,9 +1340,7 @@
           "needsOneGroup": "För att bjuda in måste produkten ha exakt en grupp, så att familjen som tackar ja har någonstans att placeras. Nu finns det {count, plural, =0 {inga grupper} one {# grupp} other {# grupper}}."
         }
       },
-      "seatsOverfilled": "{count} av {total} platser – {over} över",
       "blockedMove": {
-        "acknowledge": "Okej",
         "promoteUnpaid": {
           "title": "Platsen kräver en prenumeration",
           "description": "{name} står på väntelistan utan prenumeration, och en plats i den här klubben faktureras varje månad. Att ge platsen nu skulle skriva in hen gratis.",
@@ -1376,8 +1390,9 @@
           "latestInvoiceNotPaid": "Familjens senaste faktura är inte betald, så det finns ingen betald tid att flytta. Red ut det i Stripe först.",
           "subscriptionNotSingleItem": "Prenumerationen har mer än en rad, så det finns inget enskilt pris att byta. Red ut det i Stripe först.",
           "noTargetPriceInCurrency": "Den här klubben har inget pris i den valuta prenumerationen faktureras i. Klubbar prissätts i euro, så en prenumeration som Stripe skapade i en annan valuta kan inte bytas här — red ut det i Stripe först.",
-          "participationNotActive": "Den här platsen är inte aktiv, så det finns inget att flytta.",
+          "seatNotActive": "Den här platsen är inte aktiv, så det finns inget att flytta.",
           "noLiveSubscription": "Ingen aktiv prenumeration står bakom den här platsen, så det här är fel verktyg: ta bort platsen och skriv in spelaren på den andra klubben i stället.",
+          "seatPaused": "Platsens prenumeration är pausad eller har en paus inplanerad. Byt klubb när pausen har tagit slut eller tagits bort.",
           "targetNotPaidSubscriptionClub": "Den produkten är ingen klubb som faktureras varje månad, så en prenumeration kan inte följa med platsen dit.",
           "sameProduct": "Det är klubben spelaren redan går i.",
           "alreadyOnTarget": "{name} har redan en plats i den produkten.",
@@ -1417,8 +1432,6 @@
         "action": "Tilldela ändå"
       },
       "seatMenu": {
-        "label": "Åtgärder för {name}",
-        "goToUser": "Gå till användarsidan för {name}",
         "switchClub": "Byt klubb…",
         "move": "Flytta till en annan produkt…",
         "remove": "Ta bort från den här produkten…",
@@ -1426,6 +1439,59 @@
           "subscriptionLive": "Familjen säger upp prenumerationen på Min SOG, och platsen upphör med den."
         }
       }
+    },
+    "sessionsPanel": {
+      "title": "Tillfällen",
+      "subtitle": "Bokningar och väntelistor, datum för datum.",
+      "addParticipant": "Lägg till deltagare",
+      "addToWaitlist": "Lägg till på väntelistan",
+      "noBookings": "Inga bokningar än.",
+      "seatMenu": {
+        "demote": "Flytta till väntelistan",
+        "removeSeat": "Ta bort från det här tillfället…",
+        "removeEntry": "Ta bort från väntelistan…"
+      },
+      "removeParticipant": {
+        "seatTitle": "Ta bort {name} från det här tillfället?",
+        "seatDescription": "{name} är inte längre bokad till {when}.",
+        "entryTitle": "Ta bort {name} från väntelistan?",
+        "entryDescription": "{name} förlorar sin plats i kön till {when}.",
+        "confirmCta": "Ta bort deltagare"
+      },
+      "refused": {
+        "moveTitle": "{name} kan inte flyttas till det datumet",
+        "promoteTitle": "{name} kan inte bokas det här datumet",
+        "demoteTitle": "{name} kan inte sättas på den väntelistan",
+        "moveEntryTitle": "{name} kan inte flyttas till den väntelistan",
+        "sessionCancelled": "Det tillfället är inställt.",
+        "notNow": "Det går inte just nu. Försök igen om en stund."
+      },
+      "staff": {
+        "addGeduTitle": "Lägg till Gedu",
+        "addGeduDescription": "De som redan finns på provpasset är gråa.",
+        "addTraineeTitle": "Lägg till praktikant",
+        "addTraineeDescription": "En praktikant behöver inte vara certifierad. De som redan finns på provpasset är gråa."
+      }
+    },
+    "board": {
+      "menu": {
+        "label": "Åtgärder för {name}",
+        "goToUser": "Gå till användarsidan för {name}"
+      },
+      "card": {
+        "age": "{age}å",
+        "parent": "Förälder: {name}",
+        "participantEmail": "Kontakt: {email}",
+        "genderBoy": "pojke",
+        "genderGirl": "flicka",
+        "genderNonBinary": "ickebinär"
+      },
+      "refusedDrop": {
+        "acknowledge": "Okej"
+      }
+    },
+    "seatCapacity": {
+      "overfilled": "{count} av {total} platser – {over} över"
     },
     "seatLimitModes": {
       "limited": "Begränsat antal platser",
@@ -1507,10 +1573,25 @@
       "recordKept": "Anteckningar, foton och närvaro som redan registrerats för tillfället sparas. Familjerna ser dem inte medan tillfället är inställt, och de kommer tillbaka om tillfället återställs.",
       "recordKeptEmailed": "Anteckningar, foton och närvaro som redan registrerats för tillfället sparas. Familjerna ser dem inte medan tillfället är inställt, och de kommer tillbaka om tillfället återställs. Rapporten har redan mejlats till familjerna, och det mejlet kan inte återkallas.",
       "cancelFailed": "Det gick inte att spara. Försök igen.",
+      "trialBookingsOffPlan": "Det här passet har provbokningar. Avboka dem först.",
+      "trialSessionAlreadyRun": "Det här passet har redan hållits, så det kan ställas in från och med i morgon.",
       "restoreTitle": "Återställa det här tillfället?",
       "restoreBody": "{date}. Familjer och Geduer ser tillfället som schemalagt igen, och det kan registreras som vanligt. Ingen meddelas.",
       "restoreConfirm": "Återställ tillfället",
       "restoreFailed": "Tillfället kunde inte återställas. Försök igen."
+    },
+    "trialSessions": {
+      "seatsPerSession": "{count} platser per tillfälle",
+      "when": "{date} kl. {time}",
+      "seatsLeft": "{count, plural, one {# plats kvar} other {# platser kvar}}",
+      "full": "Fullt",
+      "bookedUncapped": "{booked} bokade",
+      "cancelled": "Inställt",
+      "none": "Inga kommande tillfällen",
+      "showLaterDates": "Visa senare datum",
+      "offPlanUpcoming": "Ändringen skulle ta bort bokade provdatum: {dates}. Avboka de bokningarna först.",
+      "offPlanAlreadyRun": "Dagens pass ({dates}) har redan hållits, så ändringen kan göras från och med i morgon.",
+      "offPlanBoth": "Ändringen skulle ta bort bokade provdatum: {upcoming}. Avboka de bokningarna och gör ändringen i morgon – dagens pass ({alreadyRun}) har redan hållits."
     }
   },
   "users": {
@@ -1541,6 +1622,7 @@
       "genderLabel": "Kön",
       "genderUnset": "Ej angivet",
       "saveError": "Det gick inte att spara uppgifterna. Försök igen.",
+      "firstNameRequired": "Ange ett förnamn.",
       "gender": {
         "boy": "Pojke",
         "girl": "Flicka",
@@ -1552,10 +1634,10 @@
       "usernameInvalid": "Använd 3–20 bokstäver eller siffror, utan mellanslag.",
       "usernameTaken": "Användarnamnet är redan upptaget. Prova ett annat.",
       "usernameSaveError": "Det gick inte att byta användarnamnet, så inget sparades. Försök igen.",
-      "usernameSavedDetailsFailed": "Användarnamnet byttes, men födelsedatum och kön sparades inte. Försök igen.",
+      "usernameSavedDetailsFailed": "Användarnamnet byttes, men övriga uppgifter sparades inte. Försök igen.",
       "emailHint": "Från och med nu loggar barnet in med den nya adressen. Den visas som overifierad tills den har bekräftats.",
       "emailSaveError": "Det gick inte att byta e-postadressen, så inget sparades. Försök igen.",
-      "emailSavedDetailsFailed": "E-postadressen byttes, men födelsedatum och kön sparades inte. Försök igen."
+      "emailSavedDetailsFailed": "E-postadressen byttes, men övriga uppgifter sparades inte. Försök igen."
     },
     "emailEdit": {
       "edit": "Byt e-postadress",
@@ -1596,6 +1678,10 @@
     "participationStatus": {
       "active": "Aktiv",
       "waitlisted": "På väntelista",
+      "paused": "Pausad",
+      "pausedPaymentFailed": "Pausad · betalningen misslyckades",
+      "pausedBack": "Tillbaka {date}",
+      "pausingFrom": "Pausas från {date}",
       "ended": "Avslutad"
     },
     "emailVerified": "E-postadress verifierad",
@@ -1733,13 +1819,13 @@
     "loadError": "Vikariaten kunde inte laddas.",
     "loadErrorWithReason": "Vikariaten kunde inte laddas: {reason}",
     "approveConfirmTitle": "Godkänn {name} som vikarie?",
-    "approveConfirmBody": "{name} tar {product} — {group} den {when}, i stället för {absent}. Tillfället syns på hens Vikariat-sida och på Min SOG direkt, och gruppens arbetsyta öppnas för hen 48 timmar innan det börjar. Om hens Discord-konto är kopplat får hen besked där också. Tillfället försvinner från de andra frivilligas lista, meddelandet i Slack visar vem som tog det, och på kortet står nu att {name} vikarierar för {absent}.",
+    "approveConfirmBody": "{name} tar {grouped, select, yes {{product} — {group}} other {{product}}} den {when}, i stället för {absent}. Tillfället syns på hens Vikariat-sida och på Min SOG direkt, och gruppens arbetsyta öppnas för hen 48 timmar innan det börjar. Om hens Discord-konto är kopplat får hen besked där också. Tillfället försvinner från de andra frivilligas lista, meddelandet i Slack visar vem som tog det, och på kortet står nu att {name} vikarierar för {absent}.",
     "approveFailedOfferGone": "{name} har tagit tillbaka sitt erbjudande, så det finns inget att godkänna.",
     "approveFailedAlreadySettled": "Någon annan har redan löst det här tillfället.",
     "approveFailedSeatGone": "{absent} har inte längre det här tillfället, så det finns inget att vikariera för.",
     "approveFailedIneligible": "{name} kan inte längre ta det här tillfället.",
     "seatConfirmTitle": "Sätt in {name} som vikarie?",
-    "seatConfirmBody": "{name} tar {product} — {group} den {when}, i stället för {absent}. Tillfället syns på hens Vikariat-sida och på Min SOG direkt, och gruppens arbetsyta öppnas för hen 48 timmar innan det börjar. Om hens Discord-konto är kopplat får hen besked där också. Tillfället försvinner från listan där Geduer erbjuder sig, meddelandet i Slack visar vem som tog det, och på kortet står nu att {name} vikarierar för {absent}.",
+    "seatConfirmBody": "{name} tar {grouped, select, yes {{product} — {group}} other {{product}}} den {when}, i stället för {absent}. Tillfället syns på hens Vikariat-sida och på Min SOG direkt, och gruppens arbetsyta öppnas för hen 48 timmar innan det börjar. Om hens Discord-konto är kopplat får hen besked där också. Tillfället försvinner från listan där Geduer erbjuder sig, meddelandet i Slack visar vem som tog det, och på kortet står nu att {name} vikarierar för {absent}.",
     "seatConfirm": "Sätt in vikarien",
     "seatReasonLabel": "Angiven orsak",
     "seatFailed": "Vikarien kunde inte sättas in – försök igen.",
@@ -1883,7 +1969,6 @@
       "place": {
         "ended": "Avslutades {date}",
         "endsOn": "Slutar {date}",
-        "ending": "Avslutas",
         "waitlisted": "På väntelistan",
         "held": "Fortfarande med"
       }
@@ -2000,11 +2085,13 @@
       "subscriptions": {
         "label": "Prenumerationer per månad",
         "live": "{count, plural, one {# aktiv prenumeration} other {# aktiva prenumerationer}}",
-        "outside": "{count, plural, other {# ingår inte, inget pris i euro}}"
+        "outside": "{count, plural, other {# ingår inte, inget pris i euro}}",
+        "paused": "{count, plural, one {# pausad} other {# pausade}}"
       },
       "payingFamilies": {
         "label": "Betalande familjer",
-        "startingLater": "{count, plural, other {+# börjar en klubb senare}}"
+        "startingLater": "{count, plural, other {+# börjar en klubb senare}}",
+        "paused": "{count, plural, one {+# pausad} other {+# pausade}}"
       },
       "gamers": {
         "label": "Gamers med plats",

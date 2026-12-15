@@ -56,6 +56,14 @@
       "confirm": "Continue to billing",
       "dismiss": "Keep the place"
     },
+    "trialBooking": {
+      "title": "Cancel {child}’s free session?",
+      "titleSelf": "Cancel your free session?",
+      "body": "{child} will no longer be booked in for {product}.",
+      "bodySelf": "You’ll no longer be booked in for {product}.",
+      "confirm": "Cancel the booking",
+      "dismiss": "Keep the booking"
+    },
     "reason": {
       "label": "Why are you leaving?",
       "labelSelf": "Why are you leaving?",
@@ -79,7 +87,46 @@
       "detailPlaceholder": "A few words, if you like"
     },
     "tryAgainShortly": "This place can’t be cancelled just yet. Please try again in a minute.",
-    "error": "Something went wrong. Please try again, or write to us at {supportEmail}."
+    "sessionStarted": "The free session has already started, so it can’t be cancelled now.",
+    "error": "Something went wrong. Please try again, or write to us at {supportEmail}.",
+    "done": {
+      "place": {
+        "title": "{child}’s place is cancelled",
+        "titleSelf": "Your place is cancelled",
+        "body": "{child} no longer has a place in {product}.",
+        "bodySelf": "You no longer have a place in {product}."
+      },
+      "booking": {
+        "title": "{child}’s free session is cancelled",
+        "titleSelf": "Your free session is cancelled",
+        "body": "{child} is no longer booked in for {product}.",
+        "bodySelf": "You’re no longer booked in for {product}."
+      },
+      "close": "OK"
+    },
+    "page": {
+      "endsOn": {
+        "title": "{child}’s place ends on {date}",
+        "titleSelf": "Your place ends on {date}",
+        "body": "The place in {product} is already cancelled, so there’s nothing more to do."
+      },
+      "over": {
+        "title": "There’s nothing to cancel",
+        "body": "{child}’s place in {product} can’t be cancelled any more.",
+        "bodySelf": "Your place in {product} can’t be cancelled any more."
+      },
+      "unavailable": {
+        "title": "This link isn’t for this account",
+        "body": "It doesn’t match any place on the account you’re signed in to. You’ll find all your family’s places in My SOG."
+      },
+      "switchToParent": {
+        "title": "Switch to {parent} to continue",
+        "bodyPin": "This device is signed in to your child’s account. Switch to {parent} with your PIN and you’ll come straight back here.",
+        "bodySignOut": "This device is signed in to your child’s account. Sign out, sign in as {parent} and you’ll come straight back here.",
+        "action": "Switch to {parent}"
+      },
+      "toMySog": "Go to My SOG"
+    }
   },
   "billing": {
     "manage": {
@@ -94,6 +141,7 @@
     },
     "alert": {
       "tooltip": "Payment problem — update your card to keep this club active",
+      "pausedTooltip": "Payment didn’t go through. Pay here to start this club again",
       "gamerTooltip": "Something’s not right — ask a parent to check this"
     }
   },

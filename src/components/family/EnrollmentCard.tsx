@@ -27,15 +27,11 @@ import { cn } from "@/lib/cn";
 import { formatDate, formatDateOnly, formatTime } from "@/lib/date-format";
 import { PaymentProblemBadge } from "@/components/parent/PaymentProblemBadge";
 import { seatOfferState, type SeatOfferState } from "@/lib/seat-offer-state";
-import type { SeatOfferRespondResponse } from "@/services/participations/seat-offer.contracts";
-import type { CancelEnrolmentResponse } from "@/services/participations/participations.contracts";
+import type { SeatOfferRespondResponse } from "@/services/enrollments/seat-offer.contracts";
 import { CancelledAheadNotice } from "@/components/session-feed/CancelledAheadNotice";
 import { CardMenu } from "@/components/ui/card-menu";
 import { SeatOfferBlock } from "./SeatOfferBlock";
-import {
-  CancelEnrolmentDialog,
-  type CancelEnrolmentFeedback,
-} from "./CancelEnrolmentDialog";
+import type { CancelEnrolmentPlace } from "./CancelEnrolmentForm";
 import {
   enrollmentEndedOn,
   enrollmentLiveness,
@@ -173,10 +169,10 @@ import {
  * anchor.
  *
  * **Cancelling sits behind the `⋯`, and only the seat's own adult meets it.**
- * One item, "Cancel enrolment", opening a dialog whose form depends on how
- * money touches the seat — or, on a seat whose subscription is already set to
- * stop, a disabled "Already cancelled" that opens nothing. It is drawn only on
- * the adult arms, only on a held
+ * One item, "Cancel enrolment", opening the page's cancel dialog, whose form
+ * depends on how money touches the seat — or, on a seat whose subscription is
+ * already set to stop, a disabled "Already cancelled" that opens nothing. It
+ * is drawn only on the adult arms, only on a held
  * seat — placed in a group or not — and only where the summary carries a
  * cancel form, which the read gives exactly the adult the seat is billed to.
  * Never on a finished run, never on a place in line (it has its own leave),
@@ -186,12 +182,20 @@ import {
  * drop a tone, its gradient can never light, and the footer names the day it
  * ended — while the card keeps its hover, its focus ring and its link at full
  * strength, because the record behind it is the whole reason it is still here.
+ *
+ * **A paused seat keeps its card and says when the child is back.** A quiet
+ * "Paused" marker joins the eyebrow row, and the Join's slot names the first
+ * session back instead — a session, never a billing date, because My SOG is
+ * about sessions and billing lives in the portal. There is no Join and no Live
+ * badge while paused, exactly as on any seat that cannot join. A pause whose
+ * restart payment failed keeps all of that and wears the payment badge too,
+ * worded for that case. The child's own card says the same, minus the badge.
  */
 interface EnrollmentCardCommonProps {
   enrollment: FamilyEnrollmentSummary;
   /**
-   * The enrolments this viewer has already finished the prep guide for, read
-   * from the cookie by whatever rendered the page.
+   * The seats this viewer has already finished the prep guide for, read from
+   * the cookie by whatever rendered the page.
    *
    * **A set handed down rather than a question the card asks**, and that is the
    * whole of the fix it belongs to: the answer lives in a cookie precisely so
@@ -256,18 +260,21 @@ interface EnrollmentCardBillingProps {
     accept: boolean,
   ) => Promise<SeatOfferRespondResponse["outcome"]>;
   /**
-   * Cancel this seat, with whatever the parent said about why, and hand back
-   * the server's answer once the reads behind the page have refetched. The
-   * card owns the `⋯` menu, the dialog and its committed state; the shell owns
-   * the mutation, as with the two above.
+   * Open the cancel dialog for this seat, handed the place as the card states
+   * it. The card owns only the `⋯` menu; the **page** hosts the dialog,
+   * because the cancel's refetch takes the `⋯` off this card, or the card off
+   * the page, while the dialog still has its confirmation to show.
    *
    * Absent means no menu. Present, the menu is still drawn only where the
    * summary names a cancel form — a held seat on the adult's own read, never a
    * place in line, and never a finished run.
    */
-  onCancelEnrolment?: (
-    feedback: CancelEnrolmentFeedback,
-  ) => Promise<CancelEnrolmentResponse>;
+  onCancelEnrolment?: (place: CancelEnrolmentPlace) => void;
+  /**
+   * The dialog this card's `⋯` opened is up, so the menu hands focus back to
+   * the `⋯` when it closes — where the `⋯` is still there to take it.
+   */
+  cancelFlowOpen?: boolean;
 }
 
 /**
@@ -391,7 +398,7 @@ export function EnrollmentCard(props: EnrollmentCardProps) {
   const now = useNow();
 
   const {
-    participationId,
+    liveSeatId,
     productName,
     productType,
     topic,
@@ -406,8 +413,11 @@ export function EnrollmentCard(props: EnrollmentCardProps) {
     openHref,
     waitlistPosition,
     seatOfferSentAt,
+    seatOfferDeadline,
     awaiting,
     paymentProblem,
+    paused,
+    firstSessionBackAt,
     cancellation,
     scheduleLines,
   } = enrollment;
@@ -430,7 +440,7 @@ export function EnrollmentCard(props: EnrollmentCardProps) {
    * arriving after an old one lapsed is recognised as new rather than swallowed
    * by a latch that is already set.
    */
-  const offer = seatOfferState(seatOfferSentAt, now);
+  const offer = seatOfferState(seatOfferDeadline, now);
   const [liveOfferSeen, setLiveOfferSeen] = useState<string | null>(
     offer.kind === "live" ? seatOfferSentAt : null,
   );
@@ -462,7 +472,7 @@ export function EnrollmentCard(props: EnrollmentCardProps) {
    * feed and no page, so a lit Join or a Live badge would be describing
    * something that does not exist yet.
    */
-  const running = seated && !awaiting;
+  const running = seated && !awaiting && !paused;
   /**
    * Whether the Join is lit. Only a seat in a group has a room to open, so an
    * unplaced seat's Join stays locked whatever the clock says.
@@ -500,8 +510,8 @@ export function EnrollmentCard(props: EnrollmentCardProps) {
    */
   const prepPlan = seated ? resolveTopicPrep(topic, deliveryMode) : null;
   const prepDismissal = useTopicPrepDismissal(
-    participationId,
-    prepDismissed.has(participationId),
+    liveSeatId,
+    liveSeatId !== null && prepDismissed.has(liveSeatId),
   );
   /**
    * **Is the offer still this family's to take** — the fourth question, and the
@@ -537,7 +547,14 @@ export function EnrollmentCard(props: EnrollmentCardProps) {
    * uses, named once so the two cannot drift apart. A seat not yet in a group
    * draws one too, locked: the family sees the same button any seat shows.
    */
-  const hasJoin = seated && hasVoiceRoom && hasNext;
+  const hasJoin = seated && hasVoiceRoom && hasNext && !paused;
+  /**
+   * The first session back, where the Join would be: a paused seat has no
+   * Join, so the line naming the session it joins again takes that slot.
+   * Absent on a pause with no return to name, which the eyebrow's marker
+   * alone says.
+   */
+  const backLine = seated && paused && firstSessionBackAt !== null;
   /**
    * The locked Join's slot, taken over while there is a guide to read — and
    * given back the moment the window closes, on the live clock, because a
@@ -596,6 +613,7 @@ export function EnrollmentCard(props: EnrollmentCardProps) {
     endedOn !== null ||
     showsWaitlistPosition ||
     hasJoin ||
+    backLine ||
     (seated && siteName !== null) ||
     prepUnderSentence;
   /** The won't-renew line under the schedule — adults only, on a held seat. */
@@ -603,11 +621,13 @@ export function EnrollmentCard(props: EnrollmentCardProps) {
   /**
    * What this card's `⋯` offers, or `null` for no menu at all.
    *
-   * The summary names a case only on the adult's own read of a held seat —
-   * the read is keyed to the seat's customer, so whoever sees the menu is the
-   * one adult the cancel will accept. The card then withholds it from a run
-   * that has finished by its dates and from a place in line, which has its own
-   * leave, and draws nothing where the surface passed no cancel at all.
+   * The summary names a case only on the adult's own read of a held seat in a
+   * run still going — the read is keyed to the seat's customer, so whoever sees
+   * the menu is the one adult the cancel will accept. The card still asks its
+   * own `seated` too, the test every seat-only part of it shares, because not
+   * every summary it is handed comes from the roll-up: the preview fixtures
+   * build theirs by hand, and a finished card there must not grow a menu
+   * either. Nothing is drawn where the surface passed no cancel at all.
    */
   const onCancelEnrolment = billing?.onCancelEnrolment;
   const cancelCase: EnrollmentCancelCase | null =
@@ -624,6 +644,7 @@ export function EnrollmentCard(props: EnrollmentCardProps) {
     | "prep"
     | "site"
     | "join"
+    | "back"
     | "ended"
     | "cancellation"
     | "schedule"
@@ -635,11 +656,13 @@ export function EnrollmentCard(props: EnrollmentCardProps) {
         ? "site"
         : hasJoin
           ? "join"
-          : endedOn !== null
-            ? "ended"
-            : showsCancellation
-              ? "cancellation"
-              : "schedule";
+          : backLine
+            ? "back"
+            : endedOn !== null
+              ? "ended"
+              : showsCancellation
+                ? "cancellation"
+                : "schedule";
 
   return (
     // A plain `relative` shell so the corner badge can hang off the card's edge
@@ -688,20 +711,38 @@ export function EnrollmentCard(props: EnrollmentCardProps) {
                     {b("live")}
                   </Badge>
                 )}
+                {/* Never beside the Live badge — a paused seat is not live —
+                    and it arrives with the card, so it takes the same slack
+                    the Live badge would. */}
+                {seated && paused && (
+                  <Badge
+                    variant="outline"
+                    className="px-2 py-0 text-[10px] uppercase tracking-wide text-info"
+                  >
+                    {/* The word alone, with no glyph beside it. "Away" to the
+                        child: a pause is their parent's
+                        payment word, and to them it is time off. */}
+                    {b(audience === "gamer" ? "away" : "paused")}
+                  </Badge>
+                )}
                 {cancelCase !== null && onCancelEnrolment !== undefined && (
-                  <CancelEnrolmentAffordance
-                    // Keyed on the case, so a case that changes under an open
-                    // dialog (the subscription cancelled from another tab)
-                    // starts closed rather than reopening by itself later.
-                    key={cancelCase.kind}
-                    cancelCase={cancelCase}
+                  <CancelEnrolmentMenu
                     productName={productName}
-                    // `null` is the parent's own seat: nobody to name, so the
-                    // dialog says "you" instead.
-                    gamerFirstName={childSeat?.gamerFirstName ?? null}
-                    hasOnlinePart={hasVoiceRoom}
                     clearsCornerBadge={paymentProblem}
-                    onCancel={onCancelEnrolment}
+                    flowOpen={billing?.cancelFlowOpen ?? false}
+                    onOpen={
+                      cancelCase.kind === "alreadyCancelled"
+                        ? null
+                        : () =>
+                            onCancelEnrolment({
+                              cancelCase,
+                              productName,
+                              // `null` is the parent's own seat: nobody to
+                              // name, so the dialog says "you" instead.
+                              gamerFirstName: childSeat?.gamerFirstName ?? null,
+                              hasOnlinePart: hasVoiceRoom,
+                            })
+                    }
                   />
                 )}
               </div>
@@ -741,7 +782,9 @@ export function EnrollmentCard(props: EnrollmentCardProps) {
               session is a fact about one imminent evening, and the affordance
               that acts on it already carries it — the locked Join reads "Opens
               Thu 12 Feb at 17:00", and once it starts the corner badge says so.
-              The row is always here: every product has a schedule. */}
+              A seat booked for one date is the exception: its schedule *is*
+              that one session, so the row names it as an event's card names
+              its date. The row is always here: every product has a schedule. */}
           <div
             className={cn(
               "flex min-w-0 items-start gap-1.5 text-sm text-muted-foreground",
@@ -936,6 +979,27 @@ export function EnrollmentCard(props: EnrollmentCardProps) {
                     {chevronLine === "join" && <OpensAPageChevron />}
                   </span>
                 )}
+                {/* The Join's slot on a paused seat: the session the child
+                    comes back to, stated as the locked Join states its
+                    session — weekday, date and time, in the viewer's zone.
+                    Never drawn with a Join, so the two never share the row. */}
+                {backLine && (
+                  <span className="flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground">
+                    <CalendarClock className="h-4 w-4 shrink-0" aria-hidden />
+                    <span className="truncate tabular-nums">
+                      {f("firstSessionBack", {
+                        date: formatDate(firstSessionBackAt, locale, {
+                          weekday: "short",
+                          month: "short",
+                          day: "numeric",
+                          timeZone,
+                        }),
+                        time: formatTime(firstSessionBackAt, locale, timeZone),
+                      })}
+                    </span>
+                    {chevronLine === "back" && <OpensAPageChevron />}
+                  </span>
+                )}
                 {/* The site is the product's, so a seat not yet in a group
                     names it like any other. It is carried exactly when the
                     gamers attend one, so a hybrid card names it after its
@@ -1073,14 +1137,17 @@ export function EnrollmentCard(props: EnrollmentCardProps) {
           the card body. The corner carries exactly one thing: an alarm the
           parent can act on. Information — the waitlist position, the
           won't-renew line — lives in the card body instead. */}
-      {billing !== null && paymentProblem && (
+      {/* A failing card is a live seat's subscription, so a badged card
+          always holds the seat the portal session is opened for. */}
+      {billing !== null && paymentProblem && liveSeatId !== null && (
         <PaymentProblemBadge
-          participationId={participationId}
+          seatId={liveSeatId}
           // The badge's own audience is about who may open a portal, which is
           // the account holder in both adult cases — a parent's own seat is
           // billed to exactly the same Stripe customer as their child's.
           audience="customer"
           showAlert
+          paused={paused}
           onOpenPortal={billing.onOpenPortal}
           // 2px higher over a card with a `⋯`, so the badge ends where the
           // `⋯`'s tap area begins rather than over it.
@@ -1128,78 +1195,59 @@ function OpensAPageChevron({ onLastLine = false }: { onLastLine?: boolean }) {
 const CANCEL_MENU_ITEM_KEY = "cancel";
 
 /**
- * The `⋯` and the cancel dialog it opens — the card's half of cancelling.
+ * The `⋯` and its one row — the card's half of cancelling. The dialog the row
+ * opens is the page's (`onCancelEnrolment`).
  *
- * **A seat already cancelled gets a disabled row and no dialog.** Its
+ * **A seat already cancelled gets a disabled row that opens nothing.** Its
  * subscription is already set to stop, so there is nothing left to cancel: the
  * row says "Already cancelled", muted and announced as unavailable, and
  * choosing it only closes the menu. The label is the whole of what it says.
  *
- * Private to the card for the same reason the leave link is: the copy names the
- * product and, on a child's seat, the child, and where the trigger sits is a
- * statement about the card's own top row.
+ * Private to the card for the same reason the leave link is: the menu's name
+ * carries the product, and where the trigger sits is a statement about the
+ * card's own top row.
  */
-function CancelEnrolmentAffordance({
-  cancelCase,
+function CancelEnrolmentMenu({
   productName,
-  gamerFirstName,
-  hasOnlinePart,
   clearsCornerBadge,
-  onCancel,
+  flowOpen,
+  onOpen,
 }: {
-  cancelCase: EnrollmentCancelCase;
   productName: string;
-  /** Whose place it is, or `null` when it is the reader's own. */
-  gamerFirstName: string | null;
-  /** The place can be joined online (online or hybrid). */
-  hasOnlinePart: boolean;
   /** The card wears the payment badge over its corner. */
   clearsCornerBadge: boolean;
-  onCancel: (
-    feedback: CancelEnrolmentFeedback,
-  ) => Promise<CancelEnrolmentResponse>;
+  /** The dialog the row opened is up. */
+  flowOpen: boolean;
+  /** Open the cancel dialog, or `null` where the place is already cancelled. */
+  onOpen: (() => void) | null;
 }) {
   const t = useTranslations("parent.cancelEnrolment");
-  const [open, setOpen] = useState(false);
 
   return (
-    <>
-      <CardMenu
-        label={t("menu.moreOptions", { product: productName })}
-        items={[
-          cancelCase.kind === "alreadyCancelled"
-            ? {
-                key: CANCEL_MENU_ITEM_KEY,
-                label: t("menu.alreadyCancelled"),
-                disabled: true,
-              }
-            : {
-                key: CANCEL_MENU_ITEM_KEY,
-                label: t("menu.trigger"),
-                onSelect: () => setOpen(true),
-              },
-        ]}
-        flowOpen={open}
-        // The top row is a 20px line, and the payment badge hangs over the
-        // card's corner when there is one.
-        trigger={clearsCornerBadge ? "lineUnderCornerBadge" : "line"}
-        // The card clips its own overflow, so a panel hanging inside it would
-        // be cut off at the card's edge.
-        portal
-        aboveStretchedLink
-      />
-      {cancelCase.kind !== "alreadyCancelled" && (
-        <CancelEnrolmentDialog
-          open={open}
-          onOpenChange={setOpen}
-          cancelCase={cancelCase}
-          productName={productName}
-          gamerFirstName={gamerFirstName}
-          hasOnlinePart={hasOnlinePart}
-          onCancel={onCancel}
-        />
-      )}
-    </>
+    <CardMenu
+      label={t("menu.moreOptions", { product: productName })}
+      items={[
+        onOpen === null
+          ? {
+              key: CANCEL_MENU_ITEM_KEY,
+              label: t("menu.alreadyCancelled"),
+              disabled: true,
+            }
+          : {
+              key: CANCEL_MENU_ITEM_KEY,
+              label: t("menu.trigger"),
+              onSelect: onOpen,
+            },
+      ]}
+      flowOpen={flowOpen}
+      // The top row is a 20px line, and the payment badge hangs over the
+      // card's corner when there is one.
+      trigger={clearsCornerBadge ? "lineUnderCornerBadge" : "line"}
+      // The card clips its own overflow, so a panel hanging inside it would
+      // be cut off at the card's edge.
+      portal
+      aboveStretchedLink
+    />
   );
 }
 

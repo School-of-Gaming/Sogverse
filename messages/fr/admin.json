@@ -12,13 +12,17 @@
       "productsHeading": "Produits",
       "issues": {
         "unassignedGamers": "{count, plural, one {# gamer non placé} other {# gamers non placés}}",
-        "groupWithoutGedu": "Le groupe {group} n’a pas de Gedu",
-        "emptyGroupWithoutGedu": "Le groupe vide {group} n’a pas de Gedu",
+        "groupWithoutGedu": "{group} n’a pas de Gedu",
+        "onlyGroupWithoutGedu": "Pas encore de Gedu",
+        "emptyGroupWithoutGedu": "{group} est vide et n’a pas de Gedu",
+        "emptyOnlyGroupWithoutGedu": "Vide, pas encore de Gedu",
         "waitlistOpenSeats": "{waiting} en liste d’attente · {open, plural, one {# place libre} other {# places libres}}",
+        "datedWaitlistOpenSeats": "{when} : {waiting} en liste d’attente · {open, plural, one {# place libre} other {# places libres}}",
         "missingGeduFee": "Rémunération Gedu manquante",
         "missingMunicipalityFee": "Montant commune manquant",
         "missingInvoiceCustomer": "Client de facturation manquant",
-        "waitlistOpenSeatsWithOffers": "{waiting} en liste d’attente · {open, plural, one {# place libre} other {# places libres}} · {offers} en attente de réponse"
+        "waitlistOpenSeatsWithOffers": "{waiting} en liste d’attente · {open, plural, one {# place libre} other {# places libres}} · {offers} en attente de réponse",
+        "datedWaitlistOpenSeatsWithOffers": "{when} : {waiting} en liste d’attente · {open, plural, one {# place libre} other {# places libres}} · {offers} en attente de réponse"
       }
     },
     "gedus": {
@@ -63,19 +67,22 @@
           "consumerClub": "{count, plural, one {# club grand public commence} other {# clubs grand public commencent}}",
           "municipalityClub": "{count, plural, one {# club municipal commence} other {# clubs municipaux commencent}}",
           "camp": "{count, plural, one {# stage commence} other {# stages commencent}}",
-          "event": "{count, plural, one {# événement commence} other {# événements commencent}}"
+          "event": "{count, plural, one {# événement commence} other {# événements commencent}}",
+          "trial": "{count, plural, one {# essai commence} other {# essais commencent}}"
         },
         "runs": {
           "consumerClub": "{count, plural, one {# club grand public a lieu} other {# clubs grand public ont lieu}}",
           "municipalityClub": "{count, plural, one {# club municipal a lieu} other {# clubs municipaux ont lieu}}",
           "camp": "{count, plural, one {# stage a lieu} other {# stages ont lieu}}",
-          "event": "{count, plural, one {# événement a lieu} other {# événements ont lieu}}"
+          "event": "{count, plural, one {# événement a lieu} other {# événements ont lieu}}",
+          "trial": "{count, plural, one {# essai a lieu} other {# essais ont lieu}}"
         },
         "ends": {
           "consumerClub": "{count, plural, one {# club grand public se termine} other {# clubs grand public se terminent}}",
           "municipalityClub": "{count, plural, one {# club municipal se termine} other {# clubs municipaux se terminent}}",
           "camp": "{count, plural, one {# stage se termine} other {# stages se terminent}}",
-          "event": "{count, plural, one {# événement se termine} other {# événements se terminent}}"
+          "event": "{count, plural, one {# événement se termine} other {# événements se terminent}}",
+          "trial": "{count, plural, one {# essai se termine} other {# essais se terminent}}"
         }
       },
       "itemVerb": {
@@ -644,12 +651,16 @@
       "event": {
         "label": "Événement",
         "plural": "Événements"
+      },
+      "trial": {
+        "label": "Essai",
+        "plural": "Essais"
       }
     },
     "list": {
       "subtitle": "Gérez les clubs, stages et événements créés par les administrateurs.",
-      "new": "Ajouter un {type, select, consumerClub {club grand public} municipalityClub {club municipal} camp {stage} other {événement}}",
-      "empty": "{type, select, consumerClub {Pas encore de clubs grand public. Cliquez sur « Ajouter un club grand public » pour en créer un.} municipalityClub {Pas encore de clubs municipaux. Cliquez sur « Ajouter un club municipal » pour en créer un.} camp {Pas encore de stages. Cliquez sur « Ajouter un stage » pour en créer un.} other {Pas encore d’événements. Cliquez sur « Ajouter un événement » pour en créer un.}}",
+      "new": "Ajouter un {type, select, consumerClub {club grand public} municipalityClub {club municipal} camp {stage} trial {essai} other {événement}}",
+      "empty": "{type, select, consumerClub {Pas encore de clubs grand public. Cliquez sur « Ajouter un club grand public » pour en créer un.} municipalityClub {Pas encore de clubs municipaux. Cliquez sur « Ajouter un club municipal » pour en créer un.} camp {Pas encore de stages. Cliquez sur « Ajouter un stage » pour en créer un.} trial {Pas encore d’essais. Cliquez sur « Ajouter un essai » pour en créer un.} other {Pas encore d’événements. Cliquez sur « Ajouter un événement » pour en créer un.}}",
       "emptyAll": "Pas encore de clubs, de stages ni d’événements.",
       "ageRange": "{min}–{max} ans",
       "seats": "{count} places",
@@ -671,8 +682,8 @@
       "hint": "Ajoutez les langues dans lesquelles vous voulez que les parents puissent lire ce contenu. Au moins une est requise. Les parents voient ce produit dans la langue de leur interface si elle est disponible, sinon en anglais, puis dans la langue qui est renseignée."
     },
     "newPage": {
-      "back": "Retour aux {type, select, consumerClub {clubs grand public} municipalityClub {clubs municipaux} camp {stages} other {événements}}",
-      "title": "Ajouter un {type, select, consumerClub {club grand public} municipalityClub {club municipal} camp {stage} other {événement}}"
+      "back": "Retour aux {type, select, consumerClub {clubs grand public} municipalityClub {clubs municipaux} camp {stages} trial {essais} other {événements}}",
+      "title": "Ajouter un {type, select, consumerClub {club grand public} municipalityClub {club municipal} camp {stage} trial {essai} other {événement}}"
     },
     "detailsPage": {
       "title": "Détails du produit",
@@ -747,12 +758,12 @@
     },
     "editPage": {
       "back": "Retour au produit",
-      "kicker": "Modifier {type, select, consumerClub {le club grand public} municipalityClub {le club municipal} camp {le stage} other {l’événement}}",
+      "kicker": "Modifier {type, select, consumerClub {le club grand public} municipalityClub {le club municipal} camp {le stage} trial {l’essai} other {l’événement}}",
       "title": "Modifier {name}"
     },
     "clonePage": {
       "back": "Retour au produit",
-      "kicker": "Dupliquer {type, select, consumerClub {le club grand public} municipalityClub {le club municipal} camp {le stage} other {l’événement}}",
+      "kicker": "Dupliquer {type, select, consumerClub {le club grand public} municipalityClub {le club municipal} camp {le stage} trial {l’essai} other {l’événement}}",
       "title": "Duplication de {name}",
       "copySuffix": " (copie)"
     },
@@ -766,21 +777,24 @@
         "consumerClub": "En ligne ou en présentiel. Les clubs en présentiel se déroulent sur un site précis.",
         "municipalityClub": "Financé par une commune précise. Les clubs en ligne choisissent directement la commune ; les clubs en présentiel choisissent un site situé sur son territoire.",
         "camp": "En ligne ou en présentiel. Les stages en présentiel se déroulent sur un site précis.",
-        "event": "En ligne ou en présentiel. Les événements en présentiel se déroulent sur un site précis."
+        "event": "En ligne ou en présentiel. Les événements en présentiel se déroulent sur un site précis.",
+        "trial": "En ligne ou en présentiel. Les essais en présentiel se déroulent sur un site précis."
       },
       "when": "Quand",
       "whenDescription": {
         "consumerClub": "Un jour par semaine, à une heure fixe. Laissez la date de fin vide pour un club sans terme.",
         "municipalityClub": "Un jour par semaine, à une heure fixe. Se déroule entre la date de début et la date de fin.",
         "camp": "Plusieurs jours par semaine, chacun avec son heure de début et sa durée.",
-        "event": "Une seule date et une heure de début."
+        "event": "Une seule date et une heure de début.",
+        "trial": "Un jour par semaine, à une heure fixe. Les familles réservent une séance. Laissez la date de fin vide pour un essai sans terme."
       },
       "billing": "Capacité et facturation",
       "billingDescription": {
         "consumerClub": "Les parents paient pour chaque session à laquelle leur enfant participe. La facturation est automatique chaque semaine.",
         "municipalityClub": "School of Gaming facture directement la commune. Les parents inscrivent leur enfant gratuitement, dans la limite des places disponibles.",
         "camp": "Les stages peuvent être gratuits (avec ou sans limite de places) ou payés à l’avance. Un stage payant est réglé en totalité à l’inscription, remboursable jusqu’à une date limite.",
-        "event": "Les événements peuvent être gratuits (avec ou sans limite de places) ou payés à l’avance."
+        "event": "Les événements peuvent être gratuits (avec ou sans limite de places) ou payés à l’avance.",
+        "trial": "Les essais sont gratuits. La limite de places et la liste d’attente s’appliquent à chaque séance."
       },
       "registration": "Ouverture des inscriptions",
       "registrationDescription": "Choisissez à partir de quand les parents peuvent s’inscrire.",
@@ -869,13 +883,15 @@
         "consumerClub": "ex. Club Minecraft Redstone",
         "municipalityClub": "ex. Club Minecraft de Montreuil · Printemps 2026",
         "camp": "ex. Stage de game design · Vacances d’automne",
-        "event": "ex. Balade communautaire Pokémon GO · Paris"
+        "event": "ex. Balade communautaire Pokémon GO · Paris",
+        "trial": "ex. Club Minecraft Redstone, séance d’essai gratuite"
       },
       "description": {
         "consumerClub": "Ce qui se passe chaque semaine, à qui cela s’adresse, ce qu’ils vont apprendre.",
         "municipalityClub": "Dans quelle école, pendant quelle période, dans quelle langue.",
         "camp": "Jours, nombre total d’heures, thème de la semaine.",
-        "event": "Une phrase d’accroche pour l’événement — quoi, où, pour qui."
+        "event": "Une phrase d’accroche pour l’événement — quoi, où, pour qui.",
+        "trial": "Ce qui se passe pendant la séance, à qui elle s’adresse, ce qu’ils vont découvrir."
       }
     },
     "longDescription": {
@@ -977,7 +993,7 @@
       "voiceJoinInstructionsHint": "Comment les familles rejoignent les séances, rédigé pour cette langue. Public : n’importe qui peut le lire, y compris les visiteurs non connectés.",
       "topicHint": "Ce dont parle ce produit. Les familles le voient comme filtre « Univers » dans la boutique et sur la carte d’info de la page produit.",
       "materialUrlHint": "Facultatif. Réservé aux Gedus — les familles ne le voient jamais.",
-      "requiresGamerCreationsHint": "Pour les produits dont un contrat l’exige. La dernière séance reste signalée comme nécessitant une action tant que chaque gamer du groupe n’a pas de création enregistrée. Les familles ne voient aucune différence.",
+      "requiresGamerCreationsHint": "Pour les produits dont un contrat l’exige. La dernière séance reste signalée comme nécessitant une action tant que chaque gamer marqué présent à cette séance n’a pas de création enregistrée. Les familles ne voient aucune différence.",
       "seatAudienceHint": "Choisissez-en au moins un. Les deux désignent un produit auquel un parent et son gamer participent ensemble — la boutique l'affiche « Pour les familles ».",
       "forGamersHint": "Un parent inscrit son gamer et le gamer occupe la place. Nécessite une tranche d’âge.",
       "forParentsHint": "Un parent occupe une place pour lui-même et y participe. Pas de tranche d’âge — l’âge décrit les enfants, pas les adultes.",
@@ -1001,6 +1017,8 @@
       "pricingUpfront": "Prélevé une seule fois à l’inscription. Même montant total quelle que soit la durée.",
       "seatHintWaitlist": "Une fois complet, les nouvelles inscriptions passent en liste d’attente.",
       "seatHintNoWaitlist": "Une fois complet, les nouvelles inscriptions sont refusées.",
+      "seatHintWaitlistPerSession": "Quand une séance est complète, les nouvelles réservations passent sur sa liste d’attente.",
+      "seatHintNoWaitlistPerSession": "Quand une séance est complète, les nouvelles réservations sont refusées.",
       "visibleHint": "Sans la case cochée, le produit n’apparaît sur aucune page publique, mais toute personne disposant du lien direct peut l’ouvrir et acheter une place. C’est précisément ce qui le rend adapté aux produits non annoncés, réservés sur invitation ou liés à une campagne. Ce n’est pas un moyen d’arrêter les inscriptions, et cela n’affecte jamais les parents et les gamers déjà inscrits.",
       "seatLimitHint": "Plafonnez le nombre de participants, ou fonctionnez sans limite.",
       "startDateBillingAnchor": "La date de début du club, et celle du premier prélèvement pour les familles. La modifier ensuite ne déplace pas le premier prélèvement des familles déjà inscrites — corrigez ces abonnements dans Stripe.",
@@ -1036,7 +1054,7 @@
     },
     "actions": {
       "cancel": "Annuler",
-      "createLabel": "Créer un {type, select, consumerClub {club grand public} municipalityClub {club municipal} camp {stage} other {événement}}"
+      "createLabel": "Créer un {type, select, consumerClub {club grand public} municipalityClub {club municipal} camp {stage} trial {essai} other {événement}}"
     },
     "status": {
       "pending": "En attente de démarrage",
@@ -1211,7 +1229,7 @@
       "searchPlaceholder": "Rechercher par nom ou identifiant…",
       "showing": "Affichage de {count} sur {total}",
       "clear": "Effacer",
-      "noMatches": "Aucun {type, select, consumerClub {club grand public} municipalityClub {club municipal} camp {stage} other {événement}} ne correspond à la recherche et aux filtres sélectionnés.",
+      "noMatches": "Aucun {type, select, consumerClub {club grand public} municipalityClub {club municipal} camp {stage} trial {essai} other {événement}} ne correspond à la recherche et aux filtres sélectionnés.",
       "noMatchesAll": "Rien ne correspond à la recherche et aux filtres sélectionnés."
     },
     "geduPicker": {
@@ -1234,6 +1252,8 @@
     "participantPicker": {
       "title": "Ajouter un participant",
       "description": "Ajoutez un enfant ou un parent directement à ce produit, sans passer par le paiement. Un parent ne peut prendre une place que sur un produit ouvert aux parents.",
+      "waitlistTitle": "Ajouter à la liste d’attente",
+      "waitlistDescription": "Placez un enfant ou un parent sur la liste d’attente d’une séance.",
       "searchPlaceholder": "Rechercher un parent ou un gamer par nom, e-mail, téléphone ou nom d’utilisateur de jeu…",
       "searchHint": "Saisissez au moins 2 caractères pour lancer la recherche.",
       "noParents": "Aucun parent pour l’instant.",
@@ -1242,7 +1262,11 @@
       "adding": "Ajout…",
       "added": "Ajouté",
       "alreadyAdded": "Déjà ajouté",
-      "addFailed": "Échec de l’ajout du participant."
+      "addFailed": "Échec de l’ajout du participant.",
+      "waitingFor": "En attente pour le {date}",
+      "bookOnto": "Inscrire {name} à la séance du…",
+      "waitlistFor": "Mettre {name} en liste d’attente pour…",
+      "lineSize": "{count, plural, =0 {Personne en attente} other {# en attente}}"
     },
     "groupsPanel": {
       "title": "Groupes",
@@ -1250,14 +1274,6 @@
       "subtitle": "Faites glisser chaque participant dans le groupe avec lequel il jouera. Ajoutez des Gedus pour animer chaque groupe.",
       "addGroup": "Ajouter un groupe",
       "loading": "Chargement…",
-      "genderBoy": "garçon",
-      "genderGirl": "fille",
-      "genderNonBinary": "non binaire",
-      "chip": {
-        "age": "{age} ans",
-        "parent": "Parent : {name}",
-        "participantEmail": "Contact : {email}"
-      },
       "unassigned": {
         "title": "Sans groupe",
         "subtitle": "Personnes qui ne sont pas encore dans un groupe. Faites-les glisser dans un groupe pour les placer.",
@@ -1270,14 +1286,13 @@
         "addFirst": "Ajouter votre premier groupe"
       },
       "group": {
-        "defaultName": "Groupe {letter}",
         "nameLabel": "Nom du groupe",
         "namePlaceholder": "Nommez ce groupe",
-        "nameRequired": "Donnez un nom à ce groupe.",
         "editAria": "Renommer {name}",
         "saveNameAria": "Enregistrer le nom",
         "cancelEditAria": "Annuler",
         "deleteAria": "Supprimer {name}",
+        "deleteAriaUnnamed": "Supprimer ce groupe",
         "participantCount": "{count, plural, =0 {Aucun participant} =1 {1 participant} other {# participants}}",
         "assignedGedus": "Gedus",
         "noGedus": "Pas encore de Gedu.",
@@ -1285,6 +1300,7 @@
         "participantsLabel": "Participants",
         "empty": "Personne ici pour l’instant — faites-en glisser un.",
         "deleteConfirmTitle": "Supprimer {name} ?",
+        "deleteConfirmTitleUnnamed": "Supprimer ce groupe ?",
         "deleteConfirmEmpty": "Personne n’est dans ce groupe : le supprimer efface simplement les affectations de Gedus.",
         "deleteConfirmWithParticipants": "{count, plural, =1 {1 participant est dans ce groupe} other {# participants sont dans ce groupe}}. Ils passeront dans Non attribués."
       },
@@ -1324,9 +1340,7 @@
           "needsOneGroup": "Pour inviter, le produit doit compter exactement un groupe, afin que la famille qui accepte ait une place où aller. Il en compte actuellement {count, plural, =0 {aucun} one {#} other {#}}."
         }
       },
-      "seatsOverfilled": "{count} places sur {total} – {over} en trop",
       "blockedMove": {
-        "acknowledge": "Compris",
         "promoteUnpaid": {
           "title": "Cette place nécessite un abonnement",
           "description": "{name} est sur la liste d’attente sans abonnement, et une place dans ce club est facturée chaque mois. Lui donner une place maintenant l’inscrirait gratuitement.",
@@ -1376,8 +1390,9 @@
           "latestInvoiceNotPaid": "La dernière facture de la famille n’est pas payée, il n’y a donc pas de temps payé à déplacer. Réglez cela dans Stripe d’abord.",
           "subscriptionNotSingleItem": "L’abonnement comporte plus d’une ligne, il n’y a donc pas de prix unique à échanger. Réglez cela dans Stripe d’abord.",
           "noTargetPriceInCurrency": "Ce club n’a pas de prix dans la devise de facturation de l’abonnement. Les clubs sont tarifés en euros, donc un abonnement créé par Stripe dans une autre devise ne peut pas être basculé ici — réglez cela dans Stripe d’abord.",
-          "participationNotActive": "Cette place n’est pas active, il n’y a donc rien à déplacer.",
+          "seatNotActive": "Cette place n’est pas active, il n’y a donc rien à déplacer.",
           "noLiveSubscription": "Aucun abonnement actif ne se trouve derrière cette place : ce n’est pas le bon outil. Retirez la place et inscrivez le gamer sur l’autre club.",
+          "seatPaused": "L’abonnement de cette place est en pause, ou une pause est programmée. Changez-la de club une fois la pause terminée ou supprimée.",
           "targetNotPaidSubscriptionClub": "Ce produit n’est pas un club facturé chaque mois, un abonnement ne peut donc pas suivre la place jusque-là.",
           "sameProduct": "C’est le club où le gamer se trouve déjà.",
           "alreadyOnTarget": "{name} a déjà une place dans ce produit.",
@@ -1417,8 +1432,6 @@
         "action": "Affecter quand même"
       },
       "seatMenu": {
-        "label": "Actions pour {name}",
-        "goToUser": "Aller à la page utilisateur de {name}",
         "switchClub": "Changer de club…",
         "move": "Déplacer vers un autre produit…",
         "remove": "Retirer de ce produit…",
@@ -1426,6 +1439,59 @@
           "subscriptionLive": "La famille résilie l’abonnement depuis Mon SOG, et la place prend fin avec lui."
         }
       }
+    },
+    "sessionsPanel": {
+      "title": "Séances",
+      "subtitle": "Réservations et listes d’attente, date par date.",
+      "addParticipant": "Ajouter un participant",
+      "addToWaitlist": "Ajouter à la liste d’attente",
+      "noBookings": "Aucune réservation pour l’instant.",
+      "seatMenu": {
+        "demote": "Placer sur la liste d’attente",
+        "removeSeat": "Retirer de cette séance…",
+        "removeEntry": "Retirer de la liste d’attente…"
+      },
+      "removeParticipant": {
+        "seatTitle": "Retirer {name} de cette séance ?",
+        "seatDescription": "{name} ne sera plus inscrit pour {when}.",
+        "entryTitle": "Retirer {name} de la liste d’attente ?",
+        "entryDescription": "{name} perd sa place dans la file pour {when}.",
+        "confirmCta": "Retirer le participant"
+      },
+      "refused": {
+        "moveTitle": "Impossible de déplacer {name} à cette date",
+        "promoteTitle": "Impossible de réserver {name} sur cette date",
+        "demoteTitle": "Impossible de placer {name} sur cette liste d’attente",
+        "moveEntryTitle": "Impossible de déplacer {name} vers cette liste d’attente",
+        "sessionCancelled": "Cette séance est annulée.",
+        "notNow": "Ce n’est pas possible pour le moment. Réessayez dans un instant."
+      },
+      "staff": {
+        "addGeduTitle": "Ajouter un Gedu",
+        "addGeduDescription": "Les personnes déjà présentes sur cet essai apparaissent en grisé.",
+        "addTraineeTitle": "Ajouter un stagiaire",
+        "addTraineeDescription": "Un stagiaire n’a pas besoin d’être certifié. Les personnes déjà présentes sur cet essai apparaissent en grisé."
+      }
+    },
+    "board": {
+      "menu": {
+        "label": "Actions pour {name}",
+        "goToUser": "Aller à la page utilisateur de {name}"
+      },
+      "card": {
+        "age": "{age} ans",
+        "parent": "Parent : {name}",
+        "participantEmail": "Contact : {email}",
+        "genderBoy": "garçon",
+        "genderGirl": "fille",
+        "genderNonBinary": "non binaire"
+      },
+      "refusedDrop": {
+        "acknowledge": "Compris"
+      }
+    },
+    "seatCapacity": {
+      "overfilled": "{count} places sur {total} – {over} en trop"
     },
     "seatLimitModes": {
       "limited": "Places limitées",
@@ -1507,10 +1573,25 @@
       "recordKept": "Les notes, photos et présences déjà enregistrées pour cette séance sont conservées. Les familles ne les voient pas tant que la séance est annulée, et elles réapparaissent si la séance est rétablie.",
       "recordKeptEmailed": "Les notes, photos et présences déjà enregistrées pour cette séance sont conservées. Les familles ne les voient pas tant que la séance est annulée, et elles réapparaissent si la séance est rétablie. Le compte rendu a déjà été envoyé aux familles par e-mail, et cet e-mail ne peut pas être rappelé.",
       "cancelFailed": "L’enregistrement n’a pas abouti. Réessayez.",
+      "trialBookingsOffPlan": "Cette séance a des réservations d’essai. Annulez-les d’abord.",
+      "trialSessionAlreadyRun": "Cette séance a déjà eu lieu : elle pourra être annulée à partir de demain.",
       "restoreTitle": "Rétablir cette séance ?",
       "restoreBody": "{date}. Les familles et les Gedus verront à nouveau cette séance au programme, et elle pourra être enregistrée comme d’habitude. Personne n’est prévenu.",
       "restoreConfirm": "Rétablir la séance",
       "restoreFailed": "La séance n’a pas pu être rétablie. Réessayez."
+    },
+    "trialSessions": {
+      "seatsPerSession": "{count} places par séance",
+      "when": "{date} à {time}",
+      "seatsLeft": "{count, plural, one {# place restante} other {# places restantes}}",
+      "full": "Complète",
+      "bookedUncapped": "Réservations : {booked}",
+      "cancelled": "Annulée",
+      "none": "Aucune séance à venir",
+      "showLaterDates": "Afficher les dates suivantes",
+      "offPlanUpcoming": "Cette modification supprimerait des dates d’essai réservées : {dates}. Annulez d’abord ces réservations.",
+      "offPlanAlreadyRun": "La séance d’aujourd’hui ({dates}) a déjà eu lieu : cette modification sera possible à partir de demain.",
+      "offPlanBoth": "Cette modification supprimerait des dates d’essai réservées : {upcoming}. Annulez ces réservations, puis faites la modification demain : la séance d’aujourd’hui ({alreadyRun}) a déjà eu lieu."
     }
   },
   "users": {
@@ -1541,6 +1622,7 @@
       "genderLabel": "Genre",
       "genderUnset": "Non précisé",
       "saveError": "Impossible d’enregistrer ces informations. Veuillez réessayer.",
+      "firstNameRequired": "Saisissez un prénom.",
       "gender": {
         "boy": "Garçon",
         "girl": "Fille",
@@ -1552,10 +1634,10 @@
       "usernameInvalid": "Utilisez de 3 à 20 lettres ou chiffres, sans espaces.",
       "usernameTaken": "Ce nom d’utilisateur est déjà pris. Essayez-en un autre.",
       "usernameSaveError": "Impossible de modifier le nom d’utilisateur : rien n’a été enregistré. Veuillez réessayer.",
-      "usernameSavedDetailsFailed": "Le nom d’utilisateur a été modifié, mais la date de naissance et le genre n’ont pas été enregistrés. Veuillez réessayer.",
+      "usernameSavedDetailsFailed": "Le nom d’utilisateur a été modifié, mais les autres informations n’ont pas été enregistrées. Veuillez réessayer.",
       "emailHint": "Désormais, l’enfant se connecte avec la nouvelle adresse. Elle apparaît comme non vérifiée jusqu’à ce qu’elle soit confirmée.",
       "emailSaveError": "Impossible de modifier l’adresse e-mail : rien n’a été enregistré. Veuillez réessayer.",
-      "emailSavedDetailsFailed": "L’adresse e-mail a été modifiée, mais la date de naissance et le genre n’ont pas été enregistrés. Veuillez réessayer."
+      "emailSavedDetailsFailed": "L’adresse e-mail a été modifiée, mais les autres informations n’ont pas été enregistrées. Veuillez réessayer."
     },
     "emailEdit": {
       "edit": "Modifier l’adresse e-mail",
@@ -1596,6 +1678,10 @@
     "participationStatus": {
       "active": "Actif",
       "waitlisted": "En liste d’attente",
+      "paused": "En pause",
+      "pausedPaymentFailed": "En pause · paiement échoué",
+      "pausedBack": "Retour {date}",
+      "pausingFrom": "En pause à partir du {date}",
       "ended": "Terminé"
     },
     "emailVerified": "Adresse e-mail vérifiée",
@@ -1733,13 +1819,13 @@
     "loadError": "Impossible de charger les remplacements.",
     "loadErrorWithReason": "Impossible de charger les remplacements : {reason}",
     "approveConfirmTitle": "Valider {name} pour ce remplacement ?",
-    "approveConfirmBody": "{name} prend {product} — {group} le {when}, à la place de {absent}. La séance apparaît aussitôt sur sa page Remplacements et sur Mon SOG, et l’espace de travail du groupe lui est ouvert 48 heures avant le début. Si son compte Discord est associé, un message l’en informe aussi sur Discord. La séance disparaît de la liste des autres volontaires, son message dans Slack indique qui l’a prise, et sa fiche indique désormais que {name} remplace {absent}.",
+    "approveConfirmBody": "{name} prend {grouped, select, yes {{product} — {group}} other {{product}}} le {when}, à la place de {absent}. La séance apparaît aussitôt sur sa page Remplacements et sur Mon SOG, et l’espace de travail du groupe lui est ouvert 48 heures avant le début. Si son compte Discord est associé, un message l’en informe aussi sur Discord. La séance disparaît de la liste des autres volontaires, son message dans Slack indique qui l’a prise, et sa fiche indique désormais que {name} remplace {absent}.",
     "approveFailedOfferGone": "{name} a retiré sa proposition, il n’y a donc rien à valider.",
     "approveFailedAlreadySettled": "Quelqu’un d’autre a déjà réglé cette séance.",
     "approveFailedSeatGone": "{absent} n’a plus cette séance, il n’y a donc personne à remplacer.",
     "approveFailedIneligible": "{name} ne peut plus prendre cette séance.",
     "seatConfirmTitle": "Désigner {name} pour ce remplacement ?",
-    "seatConfirmBody": "{name} prend {product} — {group} le {when}, à la place de {absent}. La séance apparaît aussitôt sur sa page Remplacements et sur Mon SOG, et l’espace de travail du groupe lui est ouvert 48 heures avant le début. Si son compte Discord est associé, un message l’en informe aussi sur Discord. La séance disparaît de la liste où les Gedus proposent un remplacement, son message dans Slack indique qui l’a prise, et sa fiche indique désormais que {name} remplace {absent}.",
+    "seatConfirmBody": "{name} prend {grouped, select, yes {{product} — {group}} other {{product}}} le {when}, à la place de {absent}. La séance apparaît aussitôt sur sa page Remplacements et sur Mon SOG, et l’espace de travail du groupe lui est ouvert 48 heures avant le début. Si son compte Discord est associé, un message l’en informe aussi sur Discord. La séance disparaît de la liste où les Gedus proposent un remplacement, son message dans Slack indique qui l’a prise, et sa fiche indique désormais que {name} remplace {absent}.",
     "seatConfirm": "Confirmer le remplacement",
     "seatReasonLabel": "Motif indiqué",
     "seatFailed": "Le remplacement n’a pas pu être enregistré – réessayez.",
@@ -1883,7 +1969,6 @@
       "place": {
         "ended": "Fin le {date}",
         "endsOn": "Fin prévue le {date}",
-        "ending": "Fin prévue",
         "waitlisted": "Sur la liste d’attente",
         "held": "Toujours en cours"
       }
@@ -2000,11 +2085,13 @@
       "subscriptions": {
         "label": "Abonnements par mois",
         "live": "{count, plural, one {# abonnement actif} other {# abonnements actifs}}",
-        "outside": "{count, plural, one {# non compté, sans prix en euros} other {# non comptés, sans prix en euros}}"
+        "outside": "{count, plural, one {# non compté, sans prix en euros} other {# non comptés, sans prix en euros}}",
+        "paused": "{count, plural, other {# en pause}}"
       },
       "payingFamilies": {
         "label": "Familles payantes",
-        "startingLater": "{count, plural, one {+# commence un club plus tard} other {+# commencent un club plus tard}}"
+        "startingLater": "{count, plural, one {+# commence un club plus tard} other {+# commencent un club plus tard}}",
+        "paused": "{count, plural, other {+# en pause}}"
       },
       "gamers": {
         "label": "Gamers ayant une place",

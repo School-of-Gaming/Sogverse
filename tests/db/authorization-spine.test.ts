@@ -261,18 +261,30 @@ const ROLE_GATED_RPCS: Record<string, RoleGatedRpc> = {
   // themselves. Past the admin guard, all-NULL arguments are refused with
   // `check_violation`.
   set_notification_preference: { permittedRoles: ["admin"] },
-  // Phase 3's new-RPC conversions. Past the admin guard, all-NULL arguments hit
-  // "no such product" / "no such participation" — an error, but not 42501.
+  // The admin comp-enroll and the two un-enrolls. Past the admin guard,
+  // all-NULL arguments hit "no such product" / "no such seat" / "no such
+  // waitlist entry" — an error, but not 42501.
   admin_enroll_participant: { permittedRoles: ["admin"] },
-  admin_remove_participation: { permittedRoles: ["admin"] },
+  admin_remove_seat: { permittedRoles: ["admin"] },
+  admin_remove_waitlist_entry: { permittedRoles: ["admin"] },
   // The database half of the admin club switch. Past the admin guard,
-  // an all-NULL call hits "no such participation" — an error, but not 42501 —
+  // an all-NULL call hits "no such seat" — an error, but not 42501 —
   // so the positive half of the matrix is assertable here with no fixture,
-  // exactly as it is for the two RPCs above.
-  admin_move_participation: { permittedRoles: ["admin"] },
+  // exactly as it is for the RPCs above.
+  admin_switch_club: { permittedRoles: ["admin"] },
   // Its sibling for a seat with nothing to bill, the same shape: past the
-  // admin guard an all-NULL call hits "no such participation".
-  admin_move_unsubscribed_participation: { permittedRoles: ["admin"] },
+  // admin guard an all-NULL call hits "no such seat".
+  admin_move_seat: { permittedRoles: ["admin"] },
+  // A booked date moved to another date of its product. Past the admin guard
+  // an all-NULL call hits "no such seat".
+  admin_move_dated_seat: { permittedRoles: ["admin"] },
+  // A place in one date's line moved to another date's. Past the admin guard
+  // an all-NULL call hits "no such waitlist entry".
+  admin_move_waitlist_entry: { permittedRoles: ["admin"] },
+  admin_add_to_waitlist: { permittedRoles: ["admin"] },
+  // The sessions board of a product selling seats by session. Past the admin
+  // guard a NULL product is an unknown one, refused with P0002.
+  get_product_sessions_board: { permittedRoles: ["admin"] },
 
   // --- the admin half of session substitutions -----------------------------
   //
@@ -736,13 +748,73 @@ const SELF_SCOPING: Record<string, { scopeTest: string; why: string }> = {
     scopeTest: "tests/db/exposed-function-scope.test.ts",
     why: "read predicate behind the product policies; anon-reachable on purpose, and it answers TRUE for any product that exists and false only for an id no product has. Every product stays readable by direct link forever (owner decision 2026-09-15), because a parent following an old link should land on the product's page and read that it has ended rather than meet a not-found. That makes it self-scoping by the widest reading the category admits — the same one search_locations and the fold primitives sit on: it names no user, reads no uid, takes no argument that could be aimed at somebody else, and answers every caller identically. There is no scope to leak because there is no per-caller answer, and the scope test is what proves that rather than assumes it: an anonymous caller and a privileged one are asked the same ids and get the same answers. It stays a function rather than a USING (true) in each of the seven policies that call it — products plus its six satellite tables — so a future tightening is one edit; the arms it used to carry (admin, a party to an active or waitlisted participation, an assigned gedu, and the term test that bounded the public one) are removed rather than dormant, because with existence answering true none of them could decide anything. is_visible is not tested here either and never was — that column decides LISTING on the browse pages, which is a query filter, not a read rule",
   },
-  has_active_participation_on_product: {
+  holds_place_on_product: {
     scopeTest: "tests/db/exposed-function-scope.test.ts",
-    why: "answers only 'am I a party to an active participation on X', bounded to the caller's uid; consumed by the customer-side assignment policy",
+    why: "answers only 'do I pay for or hold a seat holding its place on X, started or still to start', bounded to the caller's uid; consumed by the customer-side assignment policy",
   },
-  has_active_participation_in_group: {
+  holds_place_in_group: {
     scopeTest: "tests/db/exposed-function-scope.test.ts",
-    why: "the group-level sibling of the above; consumed by the customer- and gamer-side group policies",
+    why: "the group-level sibling of the above — a seat holding a place in the group now, started or still to start (group_members_now); consumed by the customer- and gamer-side group policies",
+  },
+  is_placed_in_planned_session_window: {
+    scopeTest: "tests/db/exposed-function-scope.test.ts",
+    why: "answers only 'was I placed in this group during the planned session window opening at this instant', bounded to the caller's uid as the seat's occupant; the session_feedback policies' gate",
+  },
+  // A seat's two computed fields and the predicates they delegate to. None of
+  // the four reads a table: the fields decide from the seat row PostgREST hands
+  // them, which the caller's own RLS on `seats` already let through, and the
+  // predicates from the instants they are handed and the database's clock.
+  // They are exposed so every TypeScript read takes whether a seat is live, or
+  // holds its place, from the database rather than from its own clock.
+  is_live: {
+    scopeTest: "tests/db/seat-answers.test.ts",
+    why: "SECURITY INVOKER computed field on `seats`, read as a column beside the row's own: it decides from the row it is handed and reads nothing, so it can say nothing about a seat the caller's own RLS did not already show them. The scope test reads it as one parent and shows another family's seat never comes back",
+  },
+  is_held: {
+    scopeTest: "tests/db/seat-answers.test.ts",
+    why: "the is_held_seat sibling of is_live, by the same reading: a computed field deciding from the row the caller's own RLS handed it, reading nothing",
+  },
+  // The third computed field, which does read a table: the seat's pauses,
+  // an admin's alone. Keyed to is_admin() rather than guarded: a computed
+  // field that raised would fail every non-admin select naming it, so a
+  // non-admin is answered NULL — not theirs to ask — never false.
+  pause_state: {
+    scopeTest: "tests/db/seat-pauses.test.ts",
+    why: "a computed field on `seats`, read beside rows the caller's own RLS hands it. SECURITY DEFINER because seat_pauses is an admin's read alone, so it is keyed to is_admin() itself: an admin is answered the pause of the seat of the row it is handed — {paused, overdue, first_session_back_at} (is_seat_paused, is_seat_pause_overdue, seat_first_session_back_at) — and every other caller NULL, so a non-admin read can neither learn of a pause nor mistake the answer for not paused. It reads no uid beyond is_admin(). The scope test reads it as an admin, paused and not, and as the seat's parent, its gamer, a gedu and another family, who all read NULL",
+  },
+  seat_offer_deadline: {
+    scopeTest: "tests/db/seat-offer.test.ts",
+    why: "SECURITY INVOKER computed field on `waitlist_entries`, read as a column beside the row's own: it decides from the row the caller's RLS already handed it and from catalogue facts every caller, anon included, reads alike (products, schedule_slots and holiday breaks, through planned_session_dates), so it can say nothing about an entry the caller could not already see. The scope test reads it as one parent and shows another family's entry never comes back",
+  },
+  // A waitlist entry's computed field and the predicate it delegates to, the
+  // twins of a seat's is_held and is_held_seat.
+  is_open: {
+    scopeTest: "tests/db/trial-waitlist.test.ts",
+    why: "SECURITY INVOKER computed field on `waitlist_entries`, read as a column beside the row's own: it decides from the row the caller's RLS already handed it, from the plan every caller, anon included, reads alike (planned_session_dates), and from whether its group has the date cancelled (product_session_is_cancelled), so it can say nothing about an entry the caller could not already see. The scope test reads it as one parent and shows another family's entry never comes back",
+  },
+  waitlist_entry_is_open: {
+    scopeTest: "tests/db/trial-waitlist.test.ts",
+    why: "pure predicate over the product and date it is handed, the plan every caller reads alike, whether its group has the date cancelled and the clock; it reads no entry, names no user and reads no uid. Reachable because the is_open computed field runs as its caller and asks it",
+  },
+  product_session_is_cancelled: {
+    scopeTest: "tests/db/trial-waitlist.test.ts",
+    why: "one boolean about a product's date — whether its group has its session cancelled — over the staff-only cancellations, which is why it is SECURITY DEFINER; get_session_seat_counts already hands anon the same flag as `cancelled`. It returns nothing of who cancelled or why, names no user and reads no uid; its arguments only pick a product and a date. Reachable because the is_open computed field runs as its caller and asks it. The scope test proves a parent and an admin read the same answer",
+  },
+  was_seated_at_a_session: {
+    scopeTest: "tests/db/enrollment-seated-at-a-session.test.ts",
+    why: "a computed field on `enrollments`, read only beside rows the caller's own RLS hands it. SECURITY DEFINER because the register rule, the stored sessions and the cancellations it asks are not the caller's to read, so it is keyed to auth.uid() itself: it answers about an enrollment only while the caller holds or pays for a seat of it, and false about any other. It hands back one boolean and nothing of the sessions, the group or anybody else on the register. The scope test reads it as the seat's child, as the paying parent and as another family's parent",
+  },
+  fallback_ordinal: {
+    scopeTest: "tests/db/group-fallback-ordinal.test.ts",
+    why: "a computed field on `product_groups`, read only beside rows the caller's own RLS hands it. SECURITY DEFINER because it counts the group's sibling groups, which a family cannot read; it hands back one number, the group's place among them, and nothing of the siblings. It reads the stored group by the id of the row it is handed and trusts none of that row's other fields, and it names nobody, so its answer is the same for every caller who holds the group — the widest reading of self-scoping, as can_read_product. The scope test reads it as an admin, as the seated child, as the paying parent, who sees one group of several and still gets its true place, and as another family's parent, who gets no row",
+  },
+  is_live_seat: {
+    scopeTest: "tests/db/seat-answers.test.ts",
+    why: "pure predicate over the two instants it is handed and now(), reading no table; reachable because the is_live computed field runs as its caller and asks it",
+  },
+  is_held_seat: {
+    scopeTest: "tests/db/seat-answers.test.ts",
+    why: "pure predicate over the instant it is handed and now(), reading no table; reachable because the is_held computed field runs as its caller and asks it",
   },
   get_my_gamers: {
     scopeTest: "tests/db/exposed-function-scope.test.ts",
@@ -776,7 +848,7 @@ const SELF_SCOPING: Record<string, { scopeTest: string; why: string }> = {
   },
   gedu_teaches_gamer: {
     scopeTest: "tests/db/gamer-photo-consents.test.ts",
-    why: "boolean about the CALLER — is this gamer on a roster I can open — and the predicate behind the gedu read policy on gamer_photo_consents. Exposed only because an RLS policy evaluates its USING clause as the querying role, so a policy cannot call a private helper. Deliberately composed from the roster's own two halves (gedu_teaches_group, plus the active-participation filter get_gedu_group_feed applies) rather than computed afresh, so the set of children a gedu may see a photo answer for cannot drift away from the set already on their rosters. Total: an unknown gamer id is false, never NULL, so a USING clause is never handed a three-valued answer",
+    why: "boolean about the CALLER — is this gamer on a roster I can open — and the predicate behind the gedu read policy on gamer_photo_consents. Exposed only because an RLS policy evaluates its USING clause as the querying role, so a policy cannot call a private helper. Deliberately composed from the roster's own two halves (gedu_teaches_group, plus group_members_now, the rule get_gedu_group_feed's roster applies) rather than computed afresh, so the set of children a gedu may see a photo answer for cannot drift away from the set already on their rosters. Total: an unknown gamer id is false, never NULL, so a USING clause is never handed a three-valued answer",
   },
 
   // --- chat ----------------------------------------------------------------
@@ -847,17 +919,21 @@ const SELF_SCOPING: Record<string, { scopeTest: string; why: string }> = {
     scopeTest: "tests/db/chat-rpcs.test.ts",
     why: "the asymmetric half of the moderation principle, and the one entry here whose scope has two halves worth naming. The ACTOR half is keyed to auth.uid() through is_chat_channel_moderator; the TARGET half refuses anybody whose role moderates — between colleagues a lock is not moderation but one member of staff silencing another in front of children they are both responsible for — and refuses anybody not on the channel's roster, so a moderator may lock people in this room rather than write lock rows about arbitrary accounts",
   },
-  get_my_participation_subscription_states: {
-    scopeTest: "tests/db/get-my-participation-subscription-states.test.ts",
-    why: "billing-state signals for participations the caller is party to",
+  get_my_enrollment_subscription_states: {
+    scopeTest: "tests/db/get-my-enrollment-subscription-states.test.ts",
+    why: "billing-state signals for the live seats the caller pays for or holds: takes no argument, and every row is filtered on customer_id or participant_id = auth.uid()",
   },
   get_my_planned_sessions: {
     scopeTest: "tests/db/my-planned-sessions.test.ts",
-    why: "takes no argument at all: the seats it answers for are the active participations whose customer_id or participant_id is auth.uid(), so a caller reads the planned sessions of their own seats and of nobody else's. SECURITY DEFINER only to fold in which dates the seat's group cancelled, and it carries that as a bare flag — never the reason, the stamp or the author, which stay admin-only. The scope test asks it as the seat's child, as the paying parent and as another family's parent, requires the third to see nothing of the first family's seats, and asks the reverse for the second family's own seat",
+    why: "takes no argument at all: the seats it answers for are the live seats whose customer_id or participant_id is auth.uid(), so a caller reads the planned sessions of their own enrollments and of nobody else's. SECURITY DEFINER only to fold in which dates the seat's group cancelled, and it carries that as a bare flag — never the reason, the stamp or the author, which stay admin-only. The scope test asks it as the seat's child, as the paying parent and as another family's parent, requires the third to see nothing of the first family's seats, and asks the reverse for the second family's own seat",
   },
   get_my_family_product_feed: {
     scopeTest: "tests/db/family-product-feed.test.ts",
-    why: "the family club/camp/event page, keyed on ONE participation. Two roles reach the same document — the participation's participant, and any parent linked to them — so a role guard could only name both and would prove nothing; the real gate is the ownership predicate, which is keyed entirely to auth.uid(). That participant may be an adult holding a seat of their own, in which case the first arm of the same predicate matches directly and the parent-link fallback is never reached. A row that does not exist and a row belonging to another family are refused identically, so it cannot be used as an oracle for enrollment ids. The scope test is where the interesting half lives: a sibling in the SAME group is refused (the key is the participation, not the group), a parent of another family is refused, a child cannot read their own parent's seat in the group they share, and the document's attendance field carries one answer — the named participant's — rather than a roster map",
+    why: "the family club/camp/event page, keyed on ONE enrollment. Two roles reach the same document — the enrollment's participant, and any parent linked to them — so a role guard could only name both and would prove nothing; the real gate is the ownership predicate, which is keyed entirely to auth.uid(). That participant may be an adult holding a seat of their own, in which case the first arm of the same predicate matches directly and the parent-link fallback is never reached. A row that does not exist and a row belonging to another family are refused identically, so it cannot be used as an oracle for enrollment ids. The scope test is where the interesting half lives: a sibling in the SAME group is refused (the key is the enrollment, not the group), a parent of another family is refused, a child cannot read their own parent's seat in the group they share, and the document's attendance field carries one answer — the named participant's — rather than a roster map",
+  },
+  resolve_my_enrollment: {
+    scopeTest: "tests/db/family-product-feed.test.ts",
+    why: "turns an id from a family page's URL — an enrollment id, or the seat id an old link carries — into the enrollment, under get_my_family_product_feed's own ownership predicate keyed to auth.uid(): the participant or a parent linked to them. An id that is nothing and another family's are refused identically, so it is no oracle for ids; it returns only the enrollment id the caller could already read",
   },
   submit_my_help_request: {
     scopeTest: "tests/db/help-request.test.ts",
@@ -879,13 +955,13 @@ const SELF_SCOPING: Record<string, { scopeTest: string; why: string }> = {
     scopeTest: "tests/db/waitlist-self-service.test.ts",
     why: "takes no argument at all: the set it answers with is defined by auth.uid() on the row's two owner columns, so rows ahead of the caller in a queue are counted but never returned",
   },
-  cancel_my_enrolment: {
-    scopeTest: "tests/db/cancel-my-enrolment.test.ts",
-    why: "both reads of the seat carry customer_id = auth.uid(), so another family's seat is answered not_found exactly like one that does not exist; the feedback row it writes names the caller as given_by, and the seat it ends or reports a subscription for is the one that read proved theirs. A gamer is never a seat's customer, so a gamer is refused the same way",
+  cancel_my_enrollment: {
+    scopeTest: "tests/db/cancel-my-enrollment.test.ts",
+    why: "both reads carry customer_id = auth.uid(): the enrollment is found only through a seat of it the caller pays for, so another family's enrollment is answered not_found exactly like one that does not exist, and the seat it ends or reports a subscription for is the one of that enrollment the caller holds now; the feedback row it writes names the caller as given_by. A gamer is never a seat's customer, so a gamer is refused the same way",
   },
   leave_my_waitlist_spot: {
     scopeTest: "tests/db/waitlist-self-service.test.ts",
-    why: "the only write here: both the lookup and the DELETE carry customer_id = auth.uid(), and a row belonging to someone else is answered identically to one that does not exist",
+    why: "the only write here: both the lookup and the DELETE of the waitlist entry carry customer_id = auth.uid(), and an entry belonging to someone else is answered identically to one that does not exist",
   },
   set_my_pin: {
     scopeTest: "tests/db/parent-pin.test.ts",
@@ -907,9 +983,33 @@ const SELF_SCOPING: Record<string, { scopeTest: string; why: string }> = {
     scopeTest: "tests/db/location-lineage.test.ts",
     why: "SECURITY INVOKER climb of `locations`, a table of public reference data whose policies grant every row to anon and authenticated alike, so it can answer with nothing a plain read of the table would not already return — a place's id and those of the places above it. It names no user and reads no uid; its one argument picks the place to climb from. Reachable because search_locations runs as its caller and climbs with it, and because the loop trigger an admin's write to locations fires climbs with it as that admin. The scope test proves an anonymous caller and the service role get the identical answer",
   },
+  get_product_seat_counts: {
+    scopeTest: "tests/db/product-seat-counts.test.ts",
+    why: "the parent-facing seat counter: an aggregate over other families' seats and waitlist entries, which no caller may read, so it is SECURITY DEFINER and hands back two numbers per product and nothing about whose they are. It names no user and reads no uid; its argument only picks products. Public as the rollup it replaced was, and the scope test proves anon, a signed-in admin and the service role get identical answers",
+  },
+  get_session_seat_counts: {
+    scopeTest: "tests/db/trial-bookings.test.ts",
+    why: "the dates of a product selling seats by session a family may book, each with the seats held on it and whether it is cancelled: the plan anon already reads through planned_session_dates, plus an aggregate over other families' seats and a flag from the staff-only cancellations, which is why it is SECURITY DEFINER. It hands back the dates, instants, a count and a boolean per session, nothing about whose the seats are. It names no user and reads no uid; its arguments only pick a product and how many weeks past the booking horizon the list runs, a span planned_session_dates clamps. The scope test proves anon and an admin get identical rows",
+  },
+  sells_seats_by_session: {
+    scopeTest: "tests/db/seat-shape.test.ts",
+    why: "a pure function of its argument — whether a product type sells its seats by session — stated once in the database so every rule about the shape asks it and the app's mirror of the map can be held equal to it. It reads no table, names no user and reads no uid, so it answers every caller identically, which the scope test proves for anon and an admin",
+  },
+  trial_booking_horizon: {
+    scopeTest: "tests/db/trial-bookings.test.ts",
+    why: "a constant — how far ahead a family may book a trial session — stated once in the database so the family UI reads the same number create_booking refuses by. It reads no table, names no user and takes no argument, so it answers every caller identically, which the scope test proves for anon and an admin",
+  },
+  dated_booking_closes_at: {
+    scopeTest: "tests/db/trial-bookings.test.ts",
+    why: "public catalogue facts, identical for every caller: the instant booking a date of a product selling seats by session closes — the earlier of the plan's session on it ending and the date's product-local day ending. SECURITY INVOKER over `products` and planned_session_dates, which every caller, anon included, reads alike, so it can answer with nothing a plain read of them would not already return. It names no user and reads no uid; its arguments only pick a product and a date. The scope test proves anon and an admin read identical instants",
+  },
   planned_session_dates: {
     scopeTest: "tests/db/planned-sessions.test.ts",
     why: "public catalogue facts over two anon-readable tables, identical for every caller. SECURITY INVOKER over `products` and `schedule_slots`, whose read policies admit every row to anon and authenticated alike, so it can answer with nothing a plain read of the two would not already return — it only expands a product's term and weekly slots into dated sessions. It names no user and reads no uid; its arguments only pick a product and narrow a date span, clamped to 3660 days. The scope test proves an anonymous caller and the service role get identical rows",
+  },
+  booking_closes_at: {
+    scopeTest: "tests/db/booking-close.test.ts",
+    why: "public catalogue facts, identical for every caller: the instant a product stops taking bookings, as a computed field on `products` read beside the row's own columns. SECURITY INVOKER: it decides from the row the caller's own RLS handed it, and asks planned_session_dates as its caller for the last session, over `products`, `schedule_slots` and the product's holiday breaks, which every caller reads alike. It names no user and reads no uid. The scope test proves an anonymous caller and the service role read identical values",
   },
   product_holiday_breaks: {
     scopeTest: "tests/db/holiday-calendars.test.ts",
@@ -1048,7 +1148,19 @@ const SELF_SCOPING_VIEWS: Record<string, { scopeTest: string; why: string }> = {
  * returns only breaks anon may already select from the breaks table.
  * `holiday_breaks_document` is those breaks with their names and the plan rows
  * each withdrew, the shape every session document carries beside its plan,
- * built as its caller from the same anon-readable rows.
+ * built as its caller from the same anon-readable rows. `booking_closes_at` is
+ * the shop's booking window, a computed field on `products` that a public
+ * product page selects: it decides from the row anon already read, and asks
+ * `planned_session_dates` as its caller for the product's last session, and
+ * on a product selling seats by session `dated_booking_closes_at` for when
+ * booking its last date closes — the same plan, cut at the end of the date's
+ * day.
+ *
+ * `get_product_seat_counts` is the seat counter a public product page shows,
+ * and `get_session_seat_counts` with `trial_booking_horizon` are the
+ * bookable dates of a public trial page: counts and a cancelled flag per
+ * date, never whose seats they are. `sells_seats_by_session` is the shape a
+ * product type sells its seats in, a pure function of the type.
  *
  * `list_landing_page_testimonials` is a live landing page's quotes: the
  * testimonials its published copy places, their words alone, and never the
@@ -1062,7 +1174,13 @@ const ANON_ALLOWLIST = new Set([
   "location_lineage",
   "planned_session_dates",
   "product_holiday_breaks",
+  "get_product_seat_counts",
+  "get_session_seat_counts",
+  "trial_booking_horizon",
+  "sells_seats_by_session",
   "holiday_breaks_document",
+  "booking_closes_at",
+  "dated_booking_closes_at",
   "immutable_unaccent",
   "location_search_separator",
   "list_public_team_profiles",
@@ -1093,9 +1211,6 @@ const PRIVILEGE_COLUMN_DENYLIST: readonly (readonly [string, string])[] = [
   // says only that they wanted it to say something, so the column is written
   // exclusively by the service-role verify route.
   ["profiles", "email_verified_at"],
-  // When the account was created complete. Stamped by the create functions
-  // alone and never written after; no caller has any business changing it.
-  ["profiles", "registration_completed_at"],
   // Certification gates gedu group assignment and voice-room moderation; the
   // audit columns are stamped server-side by set_gedu_certified.
   ["gedu_profiles", "certified"],
@@ -1108,26 +1223,34 @@ const PRIVILEGE_COLUMN_DENYLIST: readonly (readonly [string, string])[] = [
   ["gedu_profiles", "criminal_record_check_passed"],
   ["gedu_profiles", "criminal_record_check_at"],
   ["gedu_profiles", "criminal_record_check_by"],
-  // Enrollment state — a writable status is a free seat.
-  ["participations", "status"],
-  ["participations", "customer_id"],
-  ["participations", "participant_id"],
-  ["participations", "group_id"],
+  // Enrollment state — a writable period end, or a writable owner, is a free
+  // seat; a writable placement is a seat in a group nobody put it in.
+  ["enrollments", "participant_id"],
+  ["seats", "started_at"],
+  ["seats", "ended_at"],
+  ["seats", "customer_id"],
+  ["seats", "participant_id"],
+  ["seat_placements", "group_id"],
+  ["seat_placements", "ended_at"],
+  // A writable pause is a child cut off from, or let back into, sessions.
+  ["seat_pauses", "started_at"],
+  ["seat_pauses", "resumes_at"],
+  ["seat_pauses", "ended_at"],
+  ["waitlist_entries", "waitlisted_at"],
+  ["waitlist_entries", "customer_id"],
   // The Checkout Session that paid for the seat: writable, it would let one
   // family point a seat at another family's payment — and it is what the paid
   // confirmation page and the webhook's own replay check both key on.
-  ["participations", "booking_id"],
+  ["seats", "booking_id"],
   // Money.
   ["payments", "amount_cents"],
   ["family_subscriptions", "status"],
   ["family_subscriptions", "current_period_end"],
+  ["family_subscriptions", "cancel_at"],
   // Not money, but a capability: the billing-portal route turns this id into a
   // Stripe session with saved cards and invoice history, so a writable column
   // would let a parent repoint their own row at another family's customer.
   ["family_subscriptions", "stripe_customer_id"],
-  // Seat accounting — the rollup the capacity gate reads.
-  ["product_seat_counts", "active_count"],
-  ["product_seat_counts", "waitlist_count"],
   // The parent PIN hash.
   ["customer_profiles", "pin_hash"],
   // How a child reaches their own account. Writable, a gamer could hand

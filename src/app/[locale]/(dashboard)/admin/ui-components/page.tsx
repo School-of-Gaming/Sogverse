@@ -20,6 +20,9 @@ import {
   AlertTriangle,
   Info,
   Eye,
+  CircleCheck,
+  Heart,
+  SearchX,
 } from "lucide-react";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -27,6 +30,7 @@ import { Badge } from "@/components/ui/badge";
 import { ROLE_BADGE_STYLES } from "@/lib/constants/roles";
 import { ROUTES } from "@/lib/constants/routes";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { OutcomeCard } from "@/components/ui/outcome-card";
 import { Input } from "@/components/ui/input";
 import { DatePicker } from "@/components/ui/date-picker";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -151,8 +155,12 @@ import {
   CATALOGUE_DEMO_UNUSED_IMAGE_ID,
   CATALOGUE_DEMO_USAGE,
 } from "@/components/admin/products/image-catalogue-fixtures";
-import { ParticipantChip } from "@/components/admin/products/groups/participant-chip";
-import type { ChipGameIdentity } from "@/components/admin/products/groups/panel-rules";
+import { BoardCard } from "@/components/admin/products/board/board-card";
+import type {
+  BoardCardIdentity,
+  BoardMenu,
+} from "@/components/admin/products/board/board-data";
+import { BoardMenuContext } from "@/components/admin/products/board/board-menu";
 import { DndContext } from "@dnd-kit/core";
 import { AddGamerFormCard } from "@/components/family";
 import { AdminHub } from "@/components/admin/hubs/admin-hub";
@@ -1578,26 +1586,41 @@ function EnrollmentCardDemo() {
     return {
       live: build({
         ...remoteClub,
-        participationId: "demo-enrollment-live",
+        id: "demo-enrollment-live",
         productName: "Minecraft Explorers Club",
         slots: [liveNowSlot(now, 90, FIXTURE_TIMEZONE)],
       }),
       locked: build({
         ...remoteClub,
-        participationId: "demo-enrollment-locked",
+        id: "demo-enrollment-locked",
         productName: "Rocket League Club",
         slots: [futureSlot(now, 3, "17:00", 90, FIXTURE_TIMEZONE)],
       }),
       badged: build({
         ...remoteClub,
-        participationId: "demo-enrollment-badged",
+        id: "demo-enrollment-badged",
         productName: "Roblox Studio Club",
         slots: [futureSlot(now, 2, "16:30", 90, FIXTURE_TIMEZONE)],
         paymentProblem: true,
       }),
+      paused: build({
+        ...remoteClub,
+        id: "demo-enrollment-paused",
+        productName: "Fortnite Creative Club",
+        slots: [futureSlot(now, 2, "17:30", 90, FIXTURE_TIMEZONE)],
+        pausedSessions: 3,
+      }),
+      pausedOverdue: build({
+        ...remoteClub,
+        id: "demo-enrollment-paused-overdue",
+        productName: "Fortnite Creative Club",
+        slots: [futureSlot(now, 2, "17:30", 90, FIXTURE_TIMEZONE)],
+        pausedSessions: "all",
+        paymentProblem: true,
+      }),
       cancelled: build({
         ...remoteClub,
-        participationId: "demo-enrollment-cancelled",
+        id: "demo-enrollment-cancelled",
         productName: "Stardew Valley Co-op Club",
         slots: [futureSlot(now, 4, "16:00", 90, FIXTURE_TIMEZONE)],
         cancelledAccessInDays: 12,
@@ -1608,7 +1631,7 @@ function EnrollmentCardDemo() {
       // have projected backwards, so it states when access ends instead.
       cancelledNoDate: build({
         ...remoteClub,
-        participationId: "demo-enrollment-cancelled-no-date",
+        id: "demo-enrollment-cancelled-no-date",
         productName: "Stardew Valley Co-op Club",
         slots: [futureSlot(now, 4, "16:00", 90, FIXTURE_TIMEZONE)],
         cancelledAccessInDays: 5,
@@ -1616,7 +1639,7 @@ function EnrollmentCardDemo() {
       }),
       awaiting: build({
         ...remoteClub,
-        participationId: "demo-enrollment-awaiting",
+        id: "demo-enrollment-awaiting",
         productName: "Terraria Builders Club",
         slots: [futureSlot(now, 5, "18:00", 90, FIXTURE_TIMEZONE)],
         startedDaysAgo: 1,
@@ -1624,7 +1647,7 @@ function EnrollmentCardDemo() {
       }),
       waitlisted: build({
         ...remoteClub,
-        participationId: "demo-enrollment-waitlisted",
+        id: "demo-enrollment-waitlisted",
         productName: "Valheim Survival Club",
         slots: [futureSlot(now, 6, "15:00", 90, FIXTURE_TIMEZONE)],
         waitlistPosition: 3,
@@ -1636,14 +1659,14 @@ function EnrollmentCardDemo() {
       // child's copy has no way to answer it.
       seatOffered: build({
         ...remoteClub,
-        participationId: "demo-enrollment-seat-offered",
+        id: "demo-enrollment-seat-offered",
         productName: "Valheim Survival Club",
         slots: [futureSlot(now, 6, "15:00", 90, FIXTURE_TIMEZONE)],
         waitlistPosition: 3,
         seatOfferedHoursAgo: 30,
       }),
       inPerson: build({
-        participationId: "demo-enrollment-in-person",
+        id: "demo-enrollment-in-person",
         productName: "Cosmic Builders Camp",
         productType: "camp",
         deliveryMode: "in_person",
@@ -1653,7 +1676,7 @@ function EnrollmentCardDemo() {
         siteName: ENROLLMENT_DEMO_SITE,
       }),
       finished: build({
-        participationId: "demo-enrollment-finished",
+        id: "demo-enrollment-finished",
         productName: "Summer Speedrun Camp",
         productType: "camp",
         deliveryMode: "online",
@@ -1669,7 +1692,7 @@ function EnrollmentCardDemo() {
       // back once the family says they are ready.
       prepOffered: build({
         ...remoteClub,
-        participationId: "demo-enrollment-prep-offered",
+        id: "demo-enrollment-prep-offered",
         productName: "Roblox Studio Club",
         topic: "roblox_studio",
         slots: [futureSlot(now, 3, "17:00", 90, FIXTURE_TIMEZONE)],
@@ -1702,7 +1725,9 @@ function EnrollmentCardDemo() {
           cards.badged,
           cards.cancelled,
           cards.cancelledNoDate,
-        ].map((card) => card.participationId),
+          cards.paused,
+          cards.pausedOverdue,
+        ].flatMap((card) => card.liveSeatId ?? []),
       ),
     [cards],
   );
@@ -1792,6 +1817,8 @@ function EnrollmentCardDemo() {
       note: "The locked Join is inert and repeats the schedule row above it, so while there is a guide to read it gives that slot up — button for button, and it takes the slot straight back when the family answers the dialog. Answering here dismisses it in this browser, which is the feature; reloading the page offers this demo again.",
     },
     { label: "Failing card", enrollment: cards.badged },
+    { label: "Paused", enrollment: cards.paused },
+    { label: "Paused, restart payment failed", enrollment: cards.pausedOverdue },
     { label: "Cancelled", enrollment: cards.cancelled },
     { label: "Cancelled, window used up", enrollment: cards.cancelledNoDate },
     { label: "In person", enrollment: cards.inPerson },
@@ -1836,7 +1863,7 @@ function EnrollmentCardDemo() {
         </div>
 
         {compared.map(({ label, enrollment }) => (
-          <div key={enrollment.participationId} className="space-y-3">
+          <div key={enrollment.id} className="space-y-3">
             <DemoCaption>{label}</DemoCaption>
             <div className="grid items-start gap-6 lg:grid-cols-3">
               {ENROLLMENT_AUDIENCES.map((audience) => (
@@ -1853,7 +1880,7 @@ function EnrollmentCardDemo() {
         </p>
         <div className="grid items-start gap-x-6 gap-y-8 lg:grid-cols-2">
           {customerOnly.map(({ label, enrollment, note }) => (
-            <div key={enrollment.participationId} className="space-y-3">
+            <div key={enrollment.id} className="space-y-3">
               <DemoCaption>{label}</DemoCaption>
               {note !== undefined && (
                 <p className="text-sm text-muted-foreground">{note}</p>
@@ -1871,7 +1898,7 @@ function EnrollmentCardDemo() {
         </p>
         <div className="grid items-start gap-x-6 gap-y-8 lg:grid-cols-2">
           {selfOnly.map(({ label, enrollment }) => (
-            <div key={enrollment.participationId} className="space-y-3">
+            <div key={enrollment.id} className="space-y-3">
               <DemoCaption>{label}</DemoCaption>
               {cell("self", enrollment)}
             </div>
@@ -2615,6 +2642,30 @@ function StyleGuide() {
               {label}
             </Badge>
           ))}
+        </div>
+      </Section>
+
+      <Section title="Outcome card">
+        <div className="grid gap-10 md:grid-cols-3">
+          <OutcomeCard
+            icon={SearchX}
+            title="There's nothing to cancel"
+            body="This link no longer leads to a place. Your places are all in My SOG."
+            actions={<Button>Go to My SOG</Button>}
+          />
+          <OutcomeCard
+            icon={CircleCheck}
+            tone="success"
+            title="Aino's place is cancelled"
+            body="Aino's place at Minecraft Club is cancelled."
+            actions={<Button>OK</Button>}
+          />
+          <OutcomeCard
+            icon={Heart}
+            tone="act"
+            title="Thanks for letting us know"
+            body="We've offered the place to the next family in the queue."
+          />
         </div>
       </Section>
 
@@ -3392,8 +3443,8 @@ function StyleGuide() {
 
       <Section title="Family — Enrollment Card">
         <p className="text-sm text-muted-foreground -mt-2">
-          One card per <em>enrollment</em> &mdash; a family&rsquo;s
-          participation in one product.
+          One card per <em>enrollment</em> &mdash; one participant on
+          one product, however many times they left and came back.
         </p>
         <p className="text-sm text-muted-foreground">
           <strong>Two states have nothing behind them</strong> &mdash; a queue
@@ -4714,7 +4765,9 @@ function GameAccountDemo() {
           so the chip drops them rather than drawing blanks, and carries the one
           thing a child&rsquo;s chip has no room for &mdash; the address &mdash;
           where the parent&rsquo;s name would be. Drag is live &mdash; the chips
-          below are real, and there is nowhere to drop them.
+          below are real, and there is nowhere to drop them. The &hellip; opens
+          the chip&rsquo;s menu, and so does a click on the chip; a row does
+          nothing here.
         </p>
         <p className="text-sm text-muted-foreground">
           <strong className="font-medium text-foreground">
@@ -4728,7 +4781,7 @@ function GameAccountDemo() {
           placeholder, because a fixture surface must not reach a third-party
           image host on load.
         </p>
-        <ParticipantChipDemo />
+        <BoardCardDemo />
       </SubSection>
     </div>
   );
@@ -4756,19 +4809,43 @@ const CHIP_PEOPLE = {
   marja: "37cbff02-0866-4259-9586-20d91010007a",
 } as const;
 
-function ParticipantChipDemo() {
+/**
+ * The chips' menu, handed down the way a board hands its adapter's down, so the
+ * `⋯` and its panel are the real ones. The rows are the groups panel's.
+ */
+const CHIP_MENU: BoardMenu = {
+  itemsFor: () => [
+    { id: "move", label: "Move to another product…", disabledNote: null },
+    { id: "remove", label: "Remove from this product…", disabledNote: null },
+  ],
+  onSelect: () => {},
+};
+
+function BoardCardDemo() {
   // dnd-kit derives its accessibility ids from a module-level counter unless the
   // context is given an explicit `id`, so the server's and the client's differ
   // and React logs a hydration mismatch on `aria-describedby`. `useId()` is
   // stable across both, so pin it.
   const dndId = useId();
+  // The menu leads with a real link to the person's admin user page, and the
+  // fixture people have none, so the demo keeps the press to itself.
+  const keepUserPageLink = (event: React.MouseEvent<HTMLDivElement>) => {
+    const target = event.target;
+    if (target instanceof Element && target.closest("a[role='menuitem']")) {
+      event.preventDefault();
+    }
+  };
   return (
     // The chip is a dnd-kit draggable, so it needs the context its real parents
     // give it. There are no droppables here — picking one up and letting go puts
     // it back, which is all this demo needs.
-    <DndContext id={dndId}>
-      <ParticipantChipRow />
-    </DndContext>
+    <div onClickCapture={keepUserPageLink}>
+      <DndContext id={dndId}>
+        <BoardMenuContext.Provider value={CHIP_MENU}>
+          <BoardCardRow />
+        </BoardMenuContext.Provider>
+      </DndContext>
+    </div>
   );
 }
 
@@ -4821,67 +4898,79 @@ const CHIP_IDENTITY = {
     gameExternalId: null,
     gameAvatarUrl: null,
   },
-} as const satisfies Record<string, ChipGameIdentity>;
+} as const satisfies Record<string, BoardCardIdentity>;
 
-function ParticipantChipRow() {
+function BoardCardRow() {
   return (
     <div className="flex flex-wrap items-start gap-6">
       {/* The real rail width in the groups panel, so the chip is judged at the
           size it actually renders at rather than stretched across the page. */}
       <div className="w-64 space-y-2 rounded-lg border border-border p-3">
         <DemoCaption>On a Minecraft product</DemoCaption>
-        <ParticipantChip
-          participationId="demo-1"
-          participantId={CHIP_PEOPLE.aino}
-          firstName="Aino"
-          birthYear={2014}
-          birthMonth={3}
-          gender="girl"
-          parentFirstName="Sanna"
-          parentLastName="Virtanen"
-          {...CHIP_IDENTITY.minecraftVerified}
-          participantEmail={null}
+        <BoardCard
+          card={{
+            id: "demo-1",
+            personId: CHIP_PEOPLE.aino,
+            firstName: "Aino",
+            birthYear: 2014,
+            birthMonth: 3,
+            gender: "girl",
+            parentFirstName: "Sanna",
+            parentLastName: "Virtanen",
+            ...CHIP_IDENTITY.minecraftVerified,
+            email: null,
+          }}
+          busy={false}
         />
-        <ParticipantChip
-          participationId="demo-2"
-          participantId={CHIP_PEOPLE.joonas}
-          firstName="Joonas"
-          birthYear={2012}
-          birthMonth={9}
-          gender="boy"
-          parentFirstName="Petra"
-          parentLastName="Nieminen"
-          {...CHIP_IDENTITY.minecraftUnverified}
-          participantEmail={null}
+        <BoardCard
+          card={{
+            id: "demo-2",
+            personId: CHIP_PEOPLE.joonas,
+            firstName: "Joonas",
+            birthYear: 2012,
+            birthMonth: 9,
+            gender: "boy",
+            parentFirstName: "Petra",
+            parentLastName: "Nieminen",
+            ...CHIP_IDENTITY.minecraftUnverified,
+            email: null,
+          }}
+          busy={false}
         />
-        <ParticipantChip
-          participationId="demo-3"
-          participantId={CHIP_PEOPLE.petra}
-          firstName="Petra"
-          birthYear={null}
-          birthMonth={null}
-          gender={null}
-          parentFirstName={null}
-          parentLastName={null}
-          {...CHIP_IDENTITY.minecraftUnknown}
-          participantEmail={null}
+        <BoardCard
+          card={{
+            id: "demo-3",
+            personId: CHIP_PEOPLE.petra,
+            firstName: "Petra",
+            birthYear: null,
+            birthMonth: null,
+            gender: null,
+            parentFirstName: null,
+            parentLastName: null,
+            ...CHIP_IDENTITY.minecraftUnknown,
+            email: null,
+          }}
+          busy={false}
         />
         {/* The adult variant, deliberately last in the same column: the thing
             worth seeing is how it sits against three child chips at the real
             rail width, not how it looks alone. Three lines become one, the
             badge carries the difference at a glance, and the address takes the
             line the parent's name had. */}
-        <ParticipantChip
-          participationId="demo-5"
-          participantId={CHIP_PEOPLE.marja}
-          firstName="Marja"
-          birthYear={null}
-          birthMonth={null}
-          gender={null}
-          parentFirstName={null}
-          parentLastName={null}
-          {...CHIP_IDENTITY.none}
-          participantEmail="marja.korhonen@example.com"
+        <BoardCard
+          card={{
+            id: "demo-5",
+            personId: CHIP_PEOPLE.marja,
+            firstName: "Marja",
+            birthYear: null,
+            birthMonth: null,
+            gender: null,
+            parentFirstName: null,
+            parentLastName: null,
+            ...CHIP_IDENTITY.none,
+            email: "marja.korhonen@example.com",
+          }}
+          busy={false}
         />
       </div>
 
@@ -4890,29 +4979,35 @@ function ParticipantChipRow() {
           both square — so only the handle and the platform behind it differ. */}
       <div className="w-64 space-y-2 rounded-lg border border-border p-3">
         <DemoCaption>On a Roblox product</DemoCaption>
-        <ParticipantChip
-          participationId="demo-6"
-          participantId={CHIP_PEOPLE.aino}
-          firstName="Aino"
-          birthYear={2014}
-          birthMonth={3}
-          gender="girl"
-          parentFirstName="Sanna"
-          parentLastName="Virtanen"
-          {...CHIP_IDENTITY.robloxVerified}
-          participantEmail={null}
+        <BoardCard
+          card={{
+            id: "demo-6",
+            personId: CHIP_PEOPLE.aino,
+            firstName: "Aino",
+            birthYear: 2014,
+            birthMonth: 3,
+            gender: "girl",
+            parentFirstName: "Sanna",
+            parentLastName: "Virtanen",
+            ...CHIP_IDENTITY.robloxVerified,
+            email: null,
+          }}
+          busy={false}
         />
-        <ParticipantChip
-          participationId="demo-7"
-          participantId={CHIP_PEOPLE.joonas}
-          firstName="Joonas"
-          birthYear={2012}
-          birthMonth={9}
-          gender="boy"
-          parentFirstName="Petra"
-          parentLastName="Nieminen"
-          {...CHIP_IDENTITY.robloxUnverified}
-          participantEmail={null}
+        <BoardCard
+          card={{
+            id: "demo-7",
+            personId: CHIP_PEOPLE.joonas,
+            firstName: "Joonas",
+            birthYear: 2012,
+            birthMonth: 9,
+            gender: "boy",
+            parentFirstName: "Petra",
+            parentLastName: "Nieminen",
+            ...CHIP_IDENTITY.robloxUnverified,
+            email: null,
+          }}
+          busy={false}
         />
       </div>
 
@@ -4921,46 +5016,54 @@ function ParticipantChipRow() {
           exactly the row it does not draw, and holds no gap where one was. */}
       <div className="w-64 space-y-2 rounded-lg border border-border p-3">
         <DemoCaption>On a topic with no game account</DemoCaption>
-        <ParticipantChip
-          participationId="demo-8"
-          participantId={CHIP_PEOPLE.aino}
-          firstName="Aino"
-          birthYear={2014}
-          birthMonth={3}
-          gender="girl"
-          parentFirstName="Sanna"
-          parentLastName="Virtanen"
-          {...CHIP_IDENTITY.none}
-          participantEmail={null}
+        <BoardCard
+          card={{
+            id: "demo-8",
+            personId: CHIP_PEOPLE.aino,
+            firstName: "Aino",
+            birthYear: 2014,
+            birthMonth: 3,
+            gender: "girl",
+            parentFirstName: "Sanna",
+            parentLastName: "Virtanen",
+            ...CHIP_IDENTITY.none,
+            email: null,
+          }}
+          busy={false}
         />
-        <ParticipantChip
-          participationId="demo-9"
-          participantId={CHIP_PEOPLE.petra}
-          firstName="Petra"
-          birthYear={null}
-          birthMonth={null}
-          gender={null}
-          parentFirstName={null}
-          parentLastName={null}
-          {...CHIP_IDENTITY.none}
-          participantEmail={null}
+        <BoardCard
+          card={{
+            id: "demo-9",
+            personId: CHIP_PEOPLE.petra,
+            firstName: "Petra",
+            birthYear: null,
+            birthMonth: null,
+            gender: null,
+            parentFirstName: null,
+            parentLastName: null,
+            ...CHIP_IDENTITY.none,
+            email: null,
+          }}
+          busy={false}
         />
       </div>
 
       <div className="w-64 space-y-2 rounded-lg border border-border p-3">
         <DemoCaption>Mid-save</DemoCaption>
-        <ParticipantChip
-          participationId="demo-4"
-          participantId={CHIP_PEOPLE.aino}
-          firstName="Aino"
-          birthYear={2014}
-          birthMonth={3}
-          gender="girl"
-          parentFirstName="Sanna"
-          parentLastName="Virtanen"
-          {...CHIP_IDENTITY.minecraftVerified}
-          participantEmail={null}
-          isPending
+        <BoardCard
+          card={{
+            id: "demo-4",
+            personId: CHIP_PEOPLE.aino,
+            firstName: "Aino",
+            birthYear: 2014,
+            birthMonth: 3,
+            gender: "girl",
+            parentFirstName: "Sanna",
+            parentLastName: "Virtanen",
+            ...CHIP_IDENTITY.minecraftVerified,
+            email: null,
+          }}
+          busy={true}
         />
       </div>
     </div>

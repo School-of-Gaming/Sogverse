@@ -16,7 +16,8 @@ import {
   createTestProduct,
   everyWeekday,
   deleteTestProducts,
-  eraseParticipations,
+  eraseEnrollments,
+  seatFixture,
 } from "./product-helpers";
 import { seedAssignment } from "./assignment-helpers";
 
@@ -177,13 +178,7 @@ describe("session photos", () => {
 
     await seedAssignment(admin, { groupId: GROUP_MINE, geduId: TEST_IDS.GEDU, productId: PRODUCT_MINE });
 
-    await admin.from("participations").insert({
-      product_id: PRODUCT_MINE,
-      group_id: GROUP_MINE,
-      participant_id: TEST_IDS.GAMER,
-      customer_id: TEST_IDS.CUSTOMER,
-      status: "active",
-    });
+    await seatFixture(admin, { productId: PRODUCT_MINE, groupId: GROUP_MINE, participantId: TEST_IDS.GAMER, customerId: TEST_IDS.CUSTOMER });
 
     // The second gedu on the SAME group. Unique per run: CI's database carries
     // the seed fixtures and whatever a previous run left behind, so a fixed
@@ -206,7 +201,7 @@ describe("session photos", () => {
     // go before the account does.
     await admin.from("gedu_group_assignments").delete().eq("gedu_id", peerId);
     await admin.auth.admin.deleteUser(peerId);
-    await eraseParticipations(admin, (q) => q.in("product_id", ALL_PRODUCTS));
+    await eraseEnrollments(admin, (q) => q.in("product_id", ALL_PRODUCTS));
     await deleteTestProducts(admin, ALL_PRODUCTS);
   });
 

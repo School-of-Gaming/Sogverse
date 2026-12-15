@@ -42,6 +42,8 @@ interface Schedule {
   slots?: { weekday: number; startTime: string; durationMinutes: number }[];
   startDate?: string;
   endDate?: string | null;
+  /** The dates the page's seat is paused for, as the document flags them. */
+  pausedDates?: string[];
 }
 
 function build(
@@ -52,6 +54,7 @@ function build(
     slots = [MONDAY_SLOT],
     startDate = "2026-01-05",
     endDate = null,
+    pausedDates = [],
     ...rest
   } = overrides;
   const now = rest.now ?? NOW;
@@ -63,7 +66,10 @@ function build(
       startDate,
       endDate,
       now,
-    }),
+    }).map((session) => ({
+      ...session,
+      paused: pausedDates.includes(session.date),
+    })),
     openEnded: endDate === null,
     sessions: [],
     cancellations: [],
@@ -694,7 +700,7 @@ describe("buildFamilySessionFeed — holiday breaks", () => {
       startDate: "2026-01-05",
       endDate: null,
       now: NOW,
-    });
+    }).map((session) => ({ ...session, paused: false }));
     const inside = (spec: BreakSpec, date: string) =>
       spec.startDate <= date && date <= spec.endDate;
     return buildFamilySessionFeed({
@@ -801,5 +807,57 @@ describe("buildFamilySessionFeed — holiday breaks", () => {
     // Still named by the break's own dates, placed by the one Monday kept.
     expect(line).toMatchObject({ startDate: "2026-03-23", endDate: "2026-04-10" });
     expect(line?.endsAt).toEqual(new Date("2026-03-23T16:00:00.000Z"));
+  });
+});
+
+describe("buildFamilySessionFeed — a paused seat", () => {
+  // Paused for the next two Mondays; back on 6 April.
+  const pausedDates = ["2026-03-16", "2026-03-23", "2026-03-30"];
+
+  it("lists the sessions ahead inside the pause, marked paused", () => {
+    const entries = build({ pausedDates });
+    expect(byDate(entries, "2026-03-23")).toMatchObject({
+      kind: "future",
+      paused: true,
+    });
+    expect(byDate(entries, "2026-03-30")).toMatchObject({
+      kind: "future",
+      paused: true,
+    });
+    expect(byDate(entries, "2026-04-06")).toMatchObject({
+      kind: "future",
+      paused: false,
+    });
+  });
+
+  it("never makes a paused session the next one: the first session back is", () => {
+    const { nextSession, soonerNotRunning } = partitionFeedEntries(
+      build({ pausedDates }),
+    );
+    expect(nextSession?.id).toBe(sessionEntryId(GROUP, "2026-04-06"));
+    // The skipped ones stay on screen, between the next session and the past.
+    expect(soonerNotRunning.map((entry) => entry.id)).toEqual([
+      sessionEntryId(GROUP, "2026-03-30"),
+      sessionEntryId(GROUP, "2026-03-23"),
+    ]);
+  });
+
+  it("keeps every report readable, ahead of now and behind it", () => {
+    const entries = build({
+      pausedDates,
+      sessions: [
+        row("2026-03-16", { report: "Written during the pause" }),
+        row("2026-03-23", { report: "A plan for next week" }),
+      ],
+    });
+    expect(byDate(entries, "2026-03-16")).toMatchObject({
+      kind: "past",
+      report: "Written during the pause",
+    });
+    expect(byDate(entries, "2026-03-23")).toMatchObject({
+      kind: "future",
+      paused: true,
+      report: "A plan for next week",
+    });
   });
 });

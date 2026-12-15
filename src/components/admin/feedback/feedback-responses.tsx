@@ -202,7 +202,9 @@ function ResponseTable({
             {response.note.trim() !== "" && (
               <div role="row">
                 <div role="cell" aria-colspan={statements.length + 1}>
-                  <blockquote className="whitespace-pre-wrap border-l-2 border-world pl-3 text-sm">
+                  {/* A gamer's note can be one long unbroken word; `wrap-anywhere`
+                      breaks it inside the card instead of widening the page. */}
+                  <blockquote className="whitespace-pre-wrap wrap-anywhere border-l-2 border-world pl-3 text-sm">
                     {response.note}
                   </blockquote>
                 </div>
@@ -357,10 +359,10 @@ function AnswerCell({
 }
 
 /**
- * The gamer, where they answered and the date; then, quietly, the Gedus —
- * each a way into its own page. Where they answered is named and linked by
- * `feedbackGroupTarget`: the product alone, or "Product · Group" where the
- * product ran more than one.
+ * The gamer, by first name alone, where they answered and the date; then,
+ * quietly, the Gedus — each a way into its own page. Where they answered is
+ * named and linked by `feedbackGroupTarget`: "Product · Group" by the group's
+ * label, or the product alone where the group has none.
  */
 function ResponseFacts({
   response,
@@ -383,7 +385,7 @@ function ResponseFacts({
           href={feedbackHref({ view: "detail", scope: { kind: "gamer", id: response.respondent.id }, origin })}
           className={`font-medium ${linkClass}`}
         >
-          {response.respondent.name}
+          {response.respondent.firstName}
         </Link>
         {SCHEDULE_PART_SEPARATOR}
         <Link href={feedbackHref({ view: "detail", scope: where.scope, origin })} className={linkClass}>

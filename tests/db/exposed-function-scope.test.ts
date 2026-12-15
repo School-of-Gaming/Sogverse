@@ -7,7 +7,12 @@ import {
   createAuthenticatedClient,
 } from "./helpers";
 import { TEST_CREDENTIALS, TEST_IDS } from "./constants";
-import { createTestProduct, deleteTestProducts } from "./product-helpers";
+import {
+  createTestProduct,
+  deleteTestProducts,
+  seatFixture,
+  sessionRunningNow,
+} from "./product-helpers";
 import { seedAssignment } from "./assignment-helpers";
 
 /**
@@ -24,7 +29,7 @@ import { seedAssignment } from "./assignment-helpers";
  * The others are covered where they already were:
  * parent-pin.test.ts (set_my_pin / verify_my_pin / pin_is_set),
  * waitlist-admin.test.ts (get_waitlist_position), and
- * get-my-participation-subscription-states.test.ts.
+ * get-my-enrollment-subscription-states.test.ts.
  *
  * Product UUIDs 5a1, 5a2, 5aa and 5af (see the product-helpers allocation
  * registry).
@@ -62,6 +67,13 @@ const UNLISTED_PRODUCT = "00000000-0000-0000-0000-0000000005aa";
  * registry) so no other suite can create a product underneath it.
  */
 const NO_SUCH_PRODUCT = "00000000-0000-0000-0000-0000000005af";
+/**
+ * A club with a session running while the file runs, its gamer placed and its
+ * gedu assigned: the voice room's seat arm admits only during a window, and
+ * ENROLLED_PRODUCT, long finished, has none.
+ */
+const LIVE_PRODUCT = "00000000-0000-0000-0000-0000000005ab";
+const LIVE_GROUP = "00000000-0000-0000-0000-0000000005ac";
 
 describe("self-scoping exposed functions", () => {
   let admin: SupabaseClient<Database>;
@@ -100,8 +112,16 @@ describe("self-scoping exposed functions", () => {
       PUBLIC_PRODUCT,
       ENROLLED_PRODUCT,
       UNLISTED_PRODUCT,
+      LIVE_PRODUCT,
     ]);
 
+    const running = await sessionRunningNow();
+    await createTestProduct({
+      id: LIVE_PRODUCT,
+      seatCount: null,
+      startDate: running.startDate,
+      slots: [running.slot],
+    });
     await createTestProduct({
       id: PUBLIC_PRODUCT,
       isVisible: true,
@@ -141,12 +161,22 @@ describe("self-scoping exposed functions", () => {
       .from("product_groups")
       .insert({ id: GROUP_ID, product_id: ENROLLED_PRODUCT, name: "Scope" });
     await seedAssignment(admin, { groupId: GROUP_ID, geduId: TEST_IDS.GEDU, productId: ENROLLED_PRODUCT });
-    await admin.from("participations").insert({
-      product_id: ENROLLED_PRODUCT,
-      group_id: GROUP_ID,
-      participant_id: TEST_IDS.GAMER,
-      customer_id: TEST_IDS.CUSTOMER,
-      status: "active",
+    await seatFixture(admin, {
+      productId: ENROLLED_PRODUCT,
+      groupId: GROUP_ID,
+      participantId: TEST_IDS.GAMER,
+      customerId: TEST_IDS.CUSTOMER,
+    });
+
+    await admin
+      .from("product_groups")
+      .insert({ id: LIVE_GROUP, product_id: LIVE_PRODUCT, name: "Live" });
+    await seedAssignment(admin, { groupId: LIVE_GROUP, geduId: TEST_IDS.GEDU, productId: LIVE_PRODUCT });
+    await seatFixture(admin, {
+      productId: LIVE_PRODUCT,
+      groupId: LIVE_GROUP,
+      participantId: TEST_IDS.GAMER,
+      customerId: TEST_IDS.CUSTOMER,
     });
   });
 
@@ -155,8 +185,19 @@ describe("self-scoping exposed functions", () => {
       PUBLIC_PRODUCT,
       ENROLLED_PRODUCT,
       UNLISTED_PRODUCT,
+      LIVE_PRODUCT,
     ]);
   });
+
+  /** The instant the session window open now on LIVE_GROUP opens. */
+  async function liveWindowOpensAt(): Promise<string> {
+    const { data, error } = await admin.rpc("group_open_session_windows", {
+      p_group_id: LIVE_GROUP,
+    });
+    expect(error).toBeNull();
+    expect(data).toHaveLength(1);
+    return data![0].opens_at;
+  }
 
   describe("get_user_role", () => {
     it("returns the caller's own role and no one else's", async () => {
@@ -342,15 +383,15 @@ describe("self-scoping exposed functions", () => {
 
   /**
    * The two §3.2 party-to predicates. They unify the customer and gamer columns
-   * into one question — "am I a party to an active participation here" — which
+   * into one question — "do I pay for or hold a seat holding its place here" — which
    * is what makes them reusable across the customer-side and gamer-side
    * policies that used to inline the subquery separately. So the scoping claim
    * has two halves: both parties get `true`, and nobody else does.
    */
-  describe("has_active_participation_on_product", () => {
-    it("is true for both parties to the participation and no one else", async () => {
+  describe("holds_place_on_product", () => {
+    it("is true for both parties to the seat and no one else", async () => {
       for (const client of [customer, gamer]) {
-        const { data } = await client.rpc("has_active_participation_on_product", {
+        const { data } = await client.rpc("holds_place_on_product", {
           p_product_id: ENROLLED_PRODUCT,
         });
         expect(data).toBe(true);
@@ -361,7 +402,7 @@ describe("self-scoping exposed functions", () => {
       // is not the same question as can_read_product (which now answers true
       // for all three of them, and for everybody else).
       for (const client of [customer2, gedu, adminAuth]) {
-        const { data } = await client.rpc("has_active_participation_on_product", {
+        const { data } = await client.rpc("holds_place_on_product", {
           p_product_id: ENROLLED_PRODUCT,
         });
         expect(data).toBe(false);
@@ -369,24 +410,24 @@ describe("self-scoping exposed functions", () => {
     });
 
     it("is false for a product the caller is a party to nothing on", async () => {
-      const { data } = await customer.rpc("has_active_participation_on_product", {
+      const { data } = await customer.rpc("holds_place_on_product", {
         p_product_id: PUBLIC_PRODUCT,
       });
       expect(data).toBe(false);
     });
   });
 
-  describe("has_active_participation_in_group", () => {
-    it("is true for both parties to the participation and no one else", async () => {
+  describe("holds_place_in_group", () => {
+    it("is true for both parties to the seat and no one else", async () => {
       for (const client of [customer, gamer]) {
-        const { data } = await client.rpc("has_active_participation_in_group", {
+        const { data } = await client.rpc("holds_place_in_group", {
           p_group_id: GROUP_ID,
         });
         expect(data).toBe(true);
       }
 
       for (const client of [customer2, gedu, adminAuth]) {
-        const { data } = await client.rpc("has_active_participation_in_group", {
+        const { data } = await client.rpc("holds_place_in_group", {
           p_group_id: GROUP_ID,
         });
         expect(data).toBe(false);
@@ -394,11 +435,40 @@ describe("self-scoping exposed functions", () => {
     });
   });
 
+  describe("is_placed_in_planned_session_window", () => {
+    it("is true for the seat's occupant on the window they were placed during, and no one else", async () => {
+      const opensAt = await liveWindowOpensAt();
+      const { data: own } = await gamer.rpc("is_placed_in_planned_session_window", {
+        p_group_id: LIVE_GROUP,
+        p_opens_at: opensAt,
+      });
+      expect(own).toBe(true);
+
+      // The paying parent is not placed anywhere: the seat is the gamer's.
+      for (const client of [customer, customer2, gedu, adminAuth]) {
+        const { data } = await client.rpc("is_placed_in_planned_session_window", {
+          p_group_id: LIVE_GROUP,
+          p_opens_at: opensAt,
+        });
+        expect(data).toBe(false);
+      }
+    });
+
+    it("is false for an instant no planned window opens at", async () => {
+      const opensAt = await liveWindowOpensAt();
+      const { data } = await gamer.rpc("is_placed_in_planned_session_window", {
+        p_group_id: LIVE_GROUP,
+        p_opens_at: new Date(Date.parse(opensAt) + 60_000).toISOString(),
+      });
+      expect(data).toBe(false);
+    });
+  });
+
   describe("is_voice_group_member", () => {
-    it("is true only for the admin, the enrolled gamer and the assigned gedu", async () => {
+    it("is true only for the admin, the gamer placed for the open window and the assigned gedu", async () => {
       for (const client of [adminAuth, gamer, gedu]) {
         const { data } = await client.rpc("is_voice_group_member", {
-          p_group_id: GROUP_ID,
+          p_group_id: LIVE_GROUP,
         });
         expect(data).toBe(true);
       }
@@ -407,10 +477,23 @@ describe("self-scoping exposed functions", () => {
       // not the family's.
       for (const client of [customer, customer2]) {
         const { data } = await client.rpc("is_voice_group_member", {
-          p_group_id: GROUP_ID,
+          p_group_id: LIVE_GROUP,
         });
         expect(data).toBe(false);
       }
+    });
+
+    it("admits a seat-holder only while a window is open", async () => {
+      // GROUP_ID's product finished long ago, so no window opens on it: the
+      // gamer placed there is in no room, while the staff arms still answer.
+      const { data: seat } = await gamer.rpc("is_voice_group_member", {
+        p_group_id: GROUP_ID,
+      });
+      expect(seat).toBe(false);
+      const { data: staff } = await gedu.rpc("is_voice_group_member", {
+        p_group_id: GROUP_ID,
+      });
+      expect(staff).toBe(true);
     });
   });
 

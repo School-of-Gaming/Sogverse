@@ -48,7 +48,8 @@ export type ProductTypeMessageKey =
   | "consumerClub"
   | "municipalityClub"
   | "camp"
-  | "event";
+  | "event"
+  | "trial";
 
 /**
  * How a Yty family is spent on an admin surface: the glyph's ink, and the edge
@@ -80,13 +81,13 @@ const FAMILY_CLASSES: Record<YtyFamilyId, FamilyClasses> = {
  * The library's table, re-keyed by Sogverse's own enum — and the first half of
  * the check that the two agree.
  *
- * SOG-UI depends on nothing in Sogverse, so it spells the four kinds as a
+ * SOG-UI depends on nothing in Sogverse, so it spells the five kinds as a
  * string-literal union of its own rather than importing the generated
  * `product_type`. This annotation is what stops the two drifting: a kind added
  * to the database enum and not to the grammar fails to compile here. The
  * mirror-image direction — a grammar key the enum does not have — is caught by
  * `MESSAGE_KEYS` below, which is keyed by the library's union and holds the
- * same four literals `PRODUCT_TYPE_PRESENTATION` is checked against.
+ * same five literals `PRODUCT_TYPE_PRESENTATION` is checked against.
  */
 const GRAMMAR: Record<ProductType, GrammarRow> = PRODUCT_KIND_GRAMMAR;
 
@@ -96,6 +97,7 @@ const MESSAGE_KEYS: Record<ProductKindId, ProductTypeMessageKey> = {
   municipality_club: "municipalityClub",
   camp: "camp",
   event: "event",
+  trial: "trial",
 };
 
 export interface ProductTypePresentation extends FamilyClasses {
@@ -129,6 +131,11 @@ export const PRODUCT_TYPE_PRESENTATION: Record<
     icon: GRAMMAR.event.glyph,
     ...FAMILY_CLASSES[GRAMMAR.event.family],
   },
+  trial: {
+    i18nKey: MESSAGE_KEYS.trial,
+    icon: GRAMMAR.trial.glyph,
+    ...FAMILY_CLASSES[GRAMMAR.trial.family],
+  },
 };
 
 /** The order the key, the filter chips and the cohort sort all use. */
@@ -137,4 +144,5 @@ export const PRODUCT_TYPE_ORDER: readonly ProductType[] = [
   "municipality_club",
   "camp",
   "event",
+  "trial",
 ];

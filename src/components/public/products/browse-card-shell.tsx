@@ -158,7 +158,7 @@ export interface BrowseCardShell {
  * Whether this card opens, and everything that follows from the answer.
  *
  * `registrationCtaKind` decides it: only a "primary" state has somewhere worth
- * going, while full-no-waitlist, a camp underway and an ended run are
+ * going, while full-no-waitlist, a closed booking window and an ended run are
  * deliberate dead ends ("the detail page has nothing actionable, so the parent
  * isn't sent on a round-trip").
  *

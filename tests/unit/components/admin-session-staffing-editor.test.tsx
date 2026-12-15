@@ -78,7 +78,6 @@ function candidate(id: string): UserListEntry {
     registration_marketing_consent: null,
     signup_intent_kind: null,
     signup_intent_id: null,
-    registration_completed_at: "2026-01-01T00:00:00.000Z",
     utm_medium: null,
     utm_source: null,
     certified: true,

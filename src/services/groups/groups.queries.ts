@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  keepPreviousData,
   useMutation,
   useMutationState,
   useQuery,
@@ -18,11 +19,31 @@ import type {
   ProductGroupsSnapshot,
   ProductGroupWithDetails,
 } from "@/types";
+import type {
+  GroupMemberDetail,
+  GroupPanelPerson,
+  GroupSeatDetail,
+  GroupWaitlistEntryDetail,
+} from "./groups.contracts";
+import type {
+  AdminAddToWaitlistBody,
+  AdminEnrollParticipantBody,
+} from "@/services/enrollments/enrollments.contracts";
 
 export const groupsKeys = {
   all: ["groups"] as const,
   byProduct: (productId: string) =>
     [...groupsKeys.all, "product", productId] as const,
+  /**
+   * Under the product's snapshot on purpose: every panel action invalidates
+   * that key, and a prefix match carries the refetch here, so a seat added,
+   * moved or removed is counted on its session without a list of its own.
+   */
+  sessions: (productId: string, weeksPastHorizon = 0) =>
+    [...groupsKeys.byProduct(productId), "sessions", weeksPastHorizon] as const,
+  /** Under the product's snapshot, for the same reason as `sessions`. */
+  sessionsBoard: (productId: string, weeksPastHorizon = 0) =>
+    [...groupsKeys.byProduct(productId), "sessions-board", weeksPastHorizon] as const,
 };
 
 export function useProductGroups(productId: string) {
@@ -32,7 +53,49 @@ export function useProductGroups(productId: string) {
   return useQuery({
     queryKey: groupsKeys.byProduct(productId),
     queryFn: () => service.getProductGroups(productId),
-    enabled: !!productId,
+  });
+}
+
+/**
+ * The bookable dates of a product selling seats by session, with the seats
+ * held on each, to the booking horizon or `weeksPastHorizon` weeks further for
+ * an admin looking past it. Read only for such a product: `enabled` is the
+ * caller's knowledge of its shape. A longer
+ * list keeps the shorter one on screen while it loads, so the sessions already
+ * offered stay where they are.
+ */
+export function useSessionSeatCounts(
+  productId: string,
+  enabled: boolean,
+  weeksPastHorizon = 0,
+) {
+  const service = new GroupsService(getClient());
+
+  return useQuery({
+    queryKey: groupsKeys.sessions(productId, weeksPastHorizon),
+    queryFn: () => service.getSessionSeatCounts(productId, weeksPastHorizon),
+    enabled: enabled && !!productId,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/**
+ * The admin's sessions board of a product selling seats by session: each
+ * bookable date with its register and its open waitlist. Read only for such a
+ * product: `enabled` is the caller's knowledge of its shape.
+ */
+export function useProductSessionsBoard(
+  productId: string,
+  enabled: boolean,
+  weeksPastHorizon = 0,
+) {
+  const service = new GroupsService(getClient());
+
+  return useQuery({
+    queryKey: groupsKeys.sessionsBoard(productId, weeksPastHorizon),
+    queryFn: () => service.getProductSessionsBoard(productId, weeksPastHorizon),
+    enabled: enabled && !!productId,
+    placeholderData: keepPreviousData,
   });
 }
 
@@ -91,98 +154,201 @@ export function invalidateGroupChange(
 }
 
 // Display order is owned by the server: get_product_groups_with_details orders
-// participations by updated_at and group Gedus by their assignment time, so the
-// most-recently-touched row is last. A move bumps updated_at (DB trigger) and a
-// new Gedu gets a fresh assignment row — exactly where the optimistic patches
-// below append the row. So the optimistic order and the settle-refetch order
-// agree by construction: the client just renders the array it's given and
-// appends on a move, with no client-side re-sort and no comparing browser vs
-// server clocks (that mismatch was the source of the chip-reorder flicker).
+// a group's members by placed_at, the unassigned inbox by seat_started_at, the
+// waitlist by waitlisted_at, and group Gedus by their assignment time, so the
+// most recently arrived item is last. A move starts a placement, a promote a
+// seat, a demote a waitlist entry, and a new Gedu gets a fresh assignment row —
+// each stamped now, exactly where the optimistic patches below append the item.
+// So the optimistic order and the settle-refetch order agree by construction:
+// the client just renders the array it's given and appends, with no client-side
+// re-sort and no comparing browser vs server clocks (that mismatch was the
+// source of the chip-reorder flicker).
 
-type Participation = ProductGroupsSnapshot["unassigned"][number];
+type SeatItem = GroupSeatDetail;
+type WaitlistItem = GroupWaitlistEntryDetail;
 
 // ─── Optimistic cache patches (pure) ─────────────────────────────────────────
 
-/** Where a dragged participation lands: a group, the unassigned inbox, or the waitlist. */
-type Placement =
-  | { area: "group"; groupId: string }
-  | { area: "unassigned" }
-  | { area: "waitlist" };
-
-/** A group/unassigned drop target keyed by `toGroupId` (null = unassigned inbox). */
-function groupPlacement(toGroupId: string | null): Placement {
-  return toGroupId === null
-    ? { area: "unassigned" }
-    : { area: "group", groupId: toGroupId };
+/**
+ * The person half of an item, field by field — what a promote or a demote
+ * carries across when one kind of item becomes the other.
+ */
+function personOf(item: GroupPanelPerson): GroupPanelPerson {
+  return {
+    participant_id: item.participant_id,
+    participant_first_name: item.participant_first_name,
+    participant_birth_year: item.participant_birth_year,
+    participant_birth_month: item.participant_birth_month,
+    participant_gender: item.participant_gender,
+    participant_minecraft_username: item.participant_minecraft_username,
+    participant_minecraft_uuid: item.participant_minecraft_uuid,
+    participant_roblox_username: item.participant_roblox_username,
+    participant_roblox_user_id: item.participant_roblox_user_id,
+    parent_first_name: item.parent_first_name,
+    parent_last_name: item.parent_last_name,
+    parent_email: item.parent_email,
+    participant_email: item.participant_email,
+  };
 }
 
-/**
- * The one optimistic cache patch behind every participation drag — move,
- * promote, and demote are all the same operation: pull the chip out of wherever
- * it currently sits (group, unassigned, or waitlist — taking from all three is
- * safe since it's only ever in one), optionally re-stamp its status (promote →
- * active, demote → waitlisted), and append it to the destination.
- *
- * Append-to-end is load-bearing: the server orders each list by a key the
- * mutation bumps to "now" (updated_at for the active lists, waitlisted_at for
- * the waitlist), so the row lands last on refetch too — optimistic and settle
- * agree and nothing reorders. Returns the snapshot untouched if id isn't found.
- */
-function withParticipationRelocated(
+/** A seat's destination: a group, or the unassigned inbox when null. */
+function withSeatLanded(
   snapshot: ProductGroupsSnapshot,
-  participationId: string,
-  to: Placement,
-  status?: Participation["status"],
+  seat: SeatItem,
+  toGroupId: string | null,
+  now: string,
 ): ProductGroupsSnapshot {
-  let moved: Participation | undefined;
-  const take = (list: Participation[]): Participation[] =>
-    list.filter((p) => {
-      if (p.id === participationId) {
-        moved = p;
+  if (toGroupId === null) {
+    return { ...snapshot, unassigned: [...snapshot.unassigned, seat] };
+  }
+  // The new placement starts now; the note on the (group, member) pair is not
+  // drawn by the panel, so the settle refetch is what fills it in.
+  const member: GroupMemberDetail = {
+    ...seat,
+    placed_at: now,
+    note: null,
+    note_updated_by_first_name: null,
+  };
+  return {
+    ...snapshot,
+    groups: snapshot.groups.map((g) =>
+      g.id === toGroupId ? { ...g, members: [...g.members, member] } : g,
+    ),
+  };
+}
+
+/** The snapshot without one seat, and the seat taken out (undefined if absent). */
+function withoutSeat(
+  snapshot: ProductGroupsSnapshot,
+  seatId: string,
+): { rest: ProductGroupsSnapshot; seat: SeatItem | undefined } {
+  let seat: SeatItem | undefined;
+  const take = <T extends SeatItem>(list: T[]): T[] =>
+    list.filter((item) => {
+      if (item.seat_id === seatId) {
+        seat = item;
         return false;
       }
       return true;
     });
-
-  const stripped: ProductGroupsSnapshot = {
+  const rest: ProductGroupsSnapshot = {
     ...snapshot,
-    groups: snapshot.groups.map((g) => ({
-      ...g,
-      participations: take(g.participations),
-    })),
+    groups: snapshot.groups.map((g) => ({ ...g, members: take(g.members) })),
     unassigned: take(snapshot.unassigned),
-    waitlist: take(snapshot.waitlist),
   };
+  return { rest, seat };
+}
 
-  if (!moved) return snapshot;
-  const landed: Participation = status ? { ...moved, status } : moved;
+/**
+ * The optimistic patches behind every chip drag. Each pulls the item out of
+ * where it sits and appends it to its destination.
+ *
+ * Append-to-end is load-bearing: the server orders each list by a stamp the
+ * action writes as "now" (see above), so the item lands last on refetch too —
+ * optimistic and settle agree and nothing reorders. Each returns the snapshot
+ * untouched if the id isn't found.
+ *
+ * A promote and a demote turn one kind of item into the other, and the new
+ * item's id is minted by the database. Until the settle refetch brings it, the
+ * optimistic item carries the id of the item it came from — which is also the
+ * id the pending registry greys, so the chip stays greyed and undraggable
+ * under the borrowed id, and no action can be taken on it.
+ */
+function withSeatMoved(
+  snapshot: ProductGroupsSnapshot,
+  seatId: string,
+  toGroupId: string | null,
+): ProductGroupsSnapshot {
+  const { rest, seat } = withoutSeat(snapshot, seatId);
+  if (!seat) return snapshot;
+  return withSeatLanded(rest, seat, toGroupId, new Date().toISOString());
+}
 
-  switch (to.area) {
-    case "unassigned":
-      return { ...stripped, unassigned: [...stripped.unassigned, landed] };
-    case "waitlist":
-      return { ...stripped, waitlist: [...stripped.waitlist, landed] };
-    case "group":
-      return {
-        ...stripped,
-        groups: stripped.groups.map((g) =>
-          g.id === to.groupId
-            ? { ...g, participations: [...g.participations, landed] }
-            : g,
-        ),
-      };
-  }
+function withEntryPromoted(
+  snapshot: ProductGroupsSnapshot,
+  waitlistEntryId: string,
+  toGroupId: string | null,
+): ProductGroupsSnapshot {
+  const entry = snapshot.waitlist.find(
+    (w) => w.waitlist_entry_id === waitlistEntryId,
+  );
+  if (!entry) return snapshot;
+  const now = new Date().toISOString();
+  const seat: SeatItem = {
+    ...personOf(entry),
+    seat_id: entry.waitlist_entry_id,
+    enrollment_id: entry.waitlist_entry_id,
+    seat_started_at: now,
+    // A promotion creates no subscription, and it carries the entry's booking
+    // onto the seat, so the payment marker travels with it.
+    has_live_subscription: false,
+    has_payment_marker: entry.has_payment_marker,
+  };
+  return withSeatLanded(
+    {
+      ...snapshot,
+      waitlist: snapshot.waitlist.filter((w) => w !== entry),
+    },
+    seat,
+    toGroupId,
+    now,
+  );
+}
+
+function withSeatDemoted(
+  snapshot: ProductGroupsSnapshot,
+  seatId: string,
+): ProductGroupsSnapshot {
+  const { rest, seat } = withoutSeat(snapshot, seatId);
+  if (!seat) return snapshot;
+  // A demote files the ended seat's booking on the entry, so the payment
+  // marker travels with it, and a new entry has no offer.
+  const entry: WaitlistItem = {
+    ...personOf(seat),
+    waitlist_entry_id: seat.seat_id,
+    // The groups panel demotes a seat with no date: a dated seat's demote is
+    // the sessions board's (useDemoteDatedSeat), so this entry waits for none.
+    session_date: null,
+    waitlisted_at: new Date().toISOString(),
+    has_payment_marker: seat.has_payment_marker,
+    seat_offer_sent_at: null,
+    seat_offer_expiry_notified_at: null,
+    seat_offer_deadline: null,
+  };
+  return { ...rest, waitlist: [...rest.waitlist, entry] };
+}
+
+/**
+ * The groups with every `fallback_ordinal` predicted as the database's
+ * `fallback_ordinal` will compute it, for the two optimistic patches that can
+ * change one: an add, which can turn a product's lone unnamed group into one of
+ * several, and a rename, which can name or unname a group. Each card then
+ * reads its label off its own row the same way before and after the settle
+ * refetch.
+ *
+ * The snapshot's groups are in creation order — the database sends them so,
+ * and an optimistic add appends the newest last — so a group's place in the
+ * array is its place in that order.
+ */
+function withFallbackOrdinals(
+  groups: ProductGroupWithDetails[],
+): ProductGroupWithDetails[] {
+  const several = groups.length > 1;
+  return groups.map((g, index) => ({
+    ...g,
+    fallback_ordinal: g.name === null && several ? index + 1 : null,
+  }));
 }
 
 function withGroupRenamed(
   snapshot: ProductGroupsSnapshot,
   groupId: string,
-  name: string,
+  name: string | null,
 ): ProductGroupsSnapshot {
   return {
     ...snapshot,
-    groups: snapshot.groups.map((g) =>
-      g.id === groupId ? { ...g, name } : g,
+    groups: withFallbackOrdinals(
+      snapshot.groups.map((g) => (g.id === groupId ? { ...g, name } : g)),
     ),
   };
 }
@@ -237,36 +403,35 @@ function withGroupAdded(
   snapshot: ProductGroupsSnapshot,
   group: ProductGroupWithDetails,
 ): ProductGroupsSnapshot {
-  return { ...snapshot, groups: [...snapshot.groups, group] };
+  return {
+    ...snapshot,
+    groups: withFallbackOrdinals([...snapshot.groups, group]),
+  };
 }
 
 // ─── Mutation hooks ──────────────────────────────────────────────────────────
 
 interface MoveVars {
-  participationId: string;
+  seatId: string;
   toGroupId: string | null;
 }
 
-export function useMoveParticipation(productId: string) {
+export function useMoveSeat(productId: string) {
   const queryClient = useQueryClient();
   const service = new GroupsService(getClient());
   const key = groupsKeys.byProduct(productId);
 
   return useMutation({
     mutationKey: [...groupMutationBase(productId), "move"],
-    mutationFn: ({ participationId, toGroupId }: MoveVars) =>
-      service.moveParticipation(productId, participationId, toGroupId),
-    onMutate: async ({ participationId, toGroupId }) => {
+    mutationFn: ({ seatId, toGroupId }: MoveVars) =>
+      service.moveSeat(productId, seatId, toGroupId),
+    onMutate: async ({ seatId, toGroupId }) => {
       await queryClient.cancelQueries({ queryKey: key });
       const previous = queryClient.getQueryData<ProductGroupsSnapshot>(key);
       if (previous) {
         queryClient.setQueryData(
           key,
-          withParticipationRelocated(
-            previous,
-            participationId,
-            groupPlacement(toGroupId),
-          ),
+          withSeatMoved(previous, seatId, toGroupId),
         );
       }
       return { previous };
@@ -282,7 +447,8 @@ export function useMoveParticipation(productId: string) {
 
 interface RenameVars {
   groupId: string;
-  name: string;
+  /** Null clears the group's name. */
+  name: string | null;
 }
 
 export function useRenameGroup(productId: string) {
@@ -311,10 +477,6 @@ export function useRenameGroup(productId: string) {
   });
 }
 
-interface CreateVars {
-  name: string;
-}
-
 export function useCreateGroup(productId: string) {
   const queryClient = useQueryClient();
   const service = new GroupsService(getClient());
@@ -322,20 +484,23 @@ export function useCreateGroup(productId: string) {
 
   return useMutation({
     mutationKey: [...groupMutationBase(productId), "create"],
-    mutationFn: ({ name }: CreateVars) => service.createGroup(productId, name),
-    onMutate: async ({ name }) => {
+    mutationFn: () => service.createGroup(productId),
+    onMutate: async () => {
       await queryClient.cancelQueries({ queryKey: key });
       const previous = queryClient.getQueryData<ProductGroupsSnapshot>(key);
       if (previous) {
         // The temp id is throwaway — the settle refetch replaces this card with
-        // the persisted row (real id, server-assigned created_at).
+        // the persisted row (real id, server-assigned created_at). A new group
+        // is unnamed, and last in creation order; its fallback ordinal is set
+        // with every other group's as it is added.
         const optimistic: ProductGroupWithDetails = {
           id: `temp-${crypto.randomUUID()}`,
-          name,
+          name: null,
+          fallback_ordinal: null,
           created_at: new Date().toISOString(),
           gedus: [],
           trainees: [],
-          participations: [],
+          members: [],
         };
         queryClient.setQueryData(key, withGroupAdded(previous, optimistic));
       }
@@ -521,24 +686,23 @@ export function useDeleteGroup(productId: string) {
 }
 
 /**
- * Admin comp-enrollment mutation — drops a participant (a child, or an adult on
- * a for-parents product) directly into a product (status='active'). The seat's
- * group is the enrollment RPC's decision, not this mutation's: a product that
- * charges nothing and has exactly one group seats them in it, everything else
- * lands group_id=NULL. So the invalidated snapshot is also how the caller finds
- * out where the chip went — it may appear in a group column rather than in the
- * Unassigned card. Kept as a plain mutation: it doesn't go
- * through apply_group_changes (enrollment lifecycle, not group structure) and
- * the picker lacks the full participation row to optimistically insert, so it
- * just refetches on success.
+ * Admin comp-enrollment mutation — starts a seat for a participant (a child, or
+ * an adult on a for-parents product) directly on a product. The seat's group is
+ * the enrollment RPC's decision, not this mutation's: a product that charges
+ * nothing and has exactly one group places it there, everything else leaves it
+ * unplaced. So the invalidated snapshot is also how the caller finds out where
+ * the chip went — it may appear in a group column rather than in the Unassigned
+ * card. Kept as a plain mutation: it doesn't go through apply_group_changes
+ * (enrollment lifecycle, not group structure) and the picker lacks the full
+ * seat item to optimistically insert, so it just refetches on success.
  */
 export function useAdminAddParticipantToProduct(productId: string) {
   const queryClient = useQueryClient();
   const service = new GroupsService(getClient());
 
   return useMutation({
-    mutationFn: (participantId: string) =>
-      service.addParticipantToProduct(productId, participantId),
+    mutationFn: (body: AdminEnrollParticipantBody) =>
+      service.addParticipantToProduct(productId, body),
     onSuccess: () => {
       invalidateGroupChange(queryClient, groupsKeys.byProduct(productId));
     },
@@ -546,34 +710,145 @@ export function useAdminAddParticipantToProduct(productId: string) {
 }
 
 /**
- * Admin un-enrollment mutation — ends a participation (inverse of
- * useAdminAddParticipantToProduct). Destructive, so no optimistic removal: the chip
- * greys via the pending registry (`removes`) while in flight and disappears on
- * the settle refetch, matching the delete-group / remove-Gedu model (shared
- * `destructiveSettle` config, which also documents the flicker it avoids).
- * Keyed into groupMutationBase so the pending registry can surface it.
+ * Admin waitlist add — a gamer put in one date's line on a product that sells
+ * seats by session. A plain mutation like the comp-enrollment beside it: the
+ * picker has no full entry to insert optimistically, so the board refetches.
  */
-export function useAdminRemoveParticipantFromProduct(productId: string) {
+export function useAdminAddToWaitlist(productId: string) {
+  const queryClient = useQueryClient();
+  const service = new GroupsService(getClient());
+
+  return useMutation({
+    mutationFn: (body: AdminAddToWaitlistBody) =>
+      service.addToWaitlist(productId, body),
+    onSuccess: () => {
+      invalidateGroupChange(queryClient, groupsKeys.byProduct(productId));
+    },
+  });
+}
+
+/**
+ * Admin un-enrollment mutation — ends a seat (inverse of
+ * useAdminAddParticipantToProduct). Destructive, so no optimistic removal: the
+ * chip greys via the pending registry (`removes`) while in flight and
+ * disappears on the settle refetch, matching the delete-group / remove-Gedu
+ * model (shared `destructiveSettle` config, which also documents the flicker it
+ * avoids). Keyed into groupMutationBase so the pending registry can surface it.
+ */
+export function useAdminRemoveSeat(productId: string) {
   const queryClient = useQueryClient();
   const service = new GroupsService(getClient());
   const key = groupsKeys.byProduct(productId);
 
   return useMutation({
-    mutationKey: [...groupMutationBase(productId), "removeGamer"],
-    ...destructiveSettle(
-      queryClient,
-      key,
-      ({ participationId }: { participationId: string }) =>
-        service.removeGamerFromProduct(productId, participationId),
+    mutationKey: [...groupMutationBase(productId), "removeSeat"],
+    ...destructiveSettle(queryClient, key, ({ seatId }: { seatId: string }) =>
+      service.removeSeat(productId, seatId),
     ),
   });
 }
 
 /**
- * Promote a waitlisted gamer into a group/unassigned (status→active). Uses the
- * same optimistic-then-settle shape as useMoveParticipation — the chip lands in
- * its destination immediately (append-to-end, matching the server's updated_at
- * order) so there's no grey-then-jump and no reconcile flicker as it crosses the
+ * Takes a waitlist entry out of the line. The same destructive shape as
+ * {@link useAdminRemoveSeat}: greyed while in flight, gone on the refetch.
+ */
+export function useAdminRemoveWaitlistEntry(productId: string) {
+  const queryClient = useQueryClient();
+  const service = new GroupsService(getClient());
+  const key = groupsKeys.byProduct(productId);
+
+  return useMutation({
+    mutationKey: [...groupMutationBase(productId), "removeWaitlistEntry"],
+    ...destructiveSettle(
+      queryClient,
+      key,
+      ({ waitlistEntryId }: { waitlistEntryId: string }) =>
+        service.removeWaitlistEntry(productId, waitlistEntryId),
+    ),
+  });
+}
+
+/**
+ * Move a booking on a product selling seats by session to another of its
+ * dates — the sessions board's drag of a booked card onto another date.
+ *
+ * **No optimistic patch.** The move ends one seat and starts another, so the
+ * card on the new date is a different seat with an id only the server knows;
+ * an invented one would be swapped out under the admin's eye on the refetch.
+ * It takes the destructive shape instead: the card greys where it is (the
+ * pending registry's `moves`, under the same `move` key as a group move) and
+ * the invalidation is awaited inside the mutation, so it stays grey until the
+ * board with the card on its new date has landed. The promise rejects with the
+ * route's sentence on a refusal, for the board to say why nothing moved.
+ */
+export function useMoveDatedSeat(productId: string) {
+  const queryClient = useQueryClient();
+  const service = new GroupsService(getClient());
+  const key = groupsKeys.byProduct(productId);
+
+  return useMutation({
+    mutationKey: [...groupMutationBase(productId), "move"],
+    ...destructiveSettle(
+      queryClient,
+      key,
+      ({ seatId, sessionDate }: { seatId: string; sessionDate: string }) =>
+        service.moveDatedSeat(productId, seatId, sessionDate),
+    ),
+  });
+}
+
+/**
+ * The sessions board's demote: a booked date sent to the back of one date's
+ * line. Not optimistic, like the board's move: the card greys where it is and
+ * lands in the line when the refetch does, awaited inside the mutation so it
+ * never flickers back to its old lane first.
+ */
+export function useDemoteDatedSeat(productId: string) {
+  const queryClient = useQueryClient();
+  const service = new GroupsService(getClient());
+  const key = groupsKeys.byProduct(productId);
+
+  return useMutation({
+    mutationKey: [...groupMutationBase(productId), "demote"],
+    ...destructiveSettle(
+      queryClient,
+      key,
+      ({ seatId, sessionDate }: { seatId: string; sessionDate: string }) =>
+        service.demoteToWaitlist(productId, seatId, sessionDate),
+    ),
+  });
+}
+
+/**
+ * The sessions board's move of a place in one date's line to the back of
+ * another date's, settled the way the board's other moves are.
+ */
+export function useMoveWaitlistEntry(productId: string) {
+  const queryClient = useQueryClient();
+  const service = new GroupsService(getClient());
+  const key = groupsKeys.byProduct(productId);
+
+  return useMutation({
+    mutationKey: [...groupMutationBase(productId), "move"],
+    ...destructiveSettle(
+      queryClient,
+      key,
+      ({
+        waitlistEntryId,
+        sessionDate,
+      }: {
+        waitlistEntryId: string;
+        sessionDate: string;
+      }) => service.moveWaitlistEntry(productId, waitlistEntryId, sessionDate),
+    ),
+  });
+}
+
+/**
+ * Promote a waitlist entry to a seat in a group or the unassigned inbox. Uses
+ * the same optimistic-then-settle shape as useMoveSeat — the chip lands in its
+ * destination immediately (append-to-end, matching the server's order) so
+ * there's no grey-then-jump and no reconcile flicker as it crosses the
  * waitlist boundary. Rolls back on error; settle refetch is the source of truth.
  */
 export function usePromoteFromWaitlist(productId: string) {
@@ -584,24 +859,28 @@ export function usePromoteFromWaitlist(productId: string) {
   return useMutation({
     mutationKey: [...groupMutationBase(productId), "promote"],
     mutationFn: ({
-      participationId,
+      waitlistEntryId,
       toGroupId,
+      sessionDate,
     }: {
-      participationId: string;
+      waitlistEntryId: string;
       toGroupId: string | null;
-    }) => service.promoteFromWaitlist(productId, participationId, toGroupId),
-    onMutate: async ({ participationId, toGroupId }) => {
+      /** On a product selling seats by session, the date the seat is for. */
+      sessionDate?: string;
+    }) =>
+      service.promoteFromWaitlist(
+        productId,
+        waitlistEntryId,
+        toGroupId,
+        sessionDate,
+      ),
+    onMutate: async ({ waitlistEntryId, toGroupId }) => {
       await queryClient.cancelQueries({ queryKey: key });
       const previous = queryClient.getQueryData<ProductGroupsSnapshot>(key);
       if (previous) {
         queryClient.setQueryData(
           key,
-          withParticipationRelocated(
-            previous,
-            participationId,
-            groupPlacement(toGroupId),
-            "active",
-          ),
+          withEntryPromoted(previous, waitlistEntryId, toGroupId),
         );
       }
       return { previous };
@@ -635,7 +914,7 @@ export function usePromoteFromWaitlist(productId: string) {
  * the control is replaced.
  *
  * Settling through `invalidateGroupChange` so the dashboard's attention queue —
- * which now subtracts live offers from a product's open seats — stops nagging
+ * which subtracts live offers from a product's open seats — stops nagging
  * about a seat that has just been offered.
  */
 export function useSendSeatOffer(productId: string) {
@@ -654,8 +933,8 @@ export function useSendSeatOffer(productId: string) {
     // the moment the write returns, before the snapshot carrying the new stamp
     // has landed — would re-enable the button for the frame or two before the
     // control it belongs to is replaced.
-    mutationFn: async ({ participationId }: { participationId: string }) => {
-      await service.sendSeatOffer(productId, participationId);
+    mutationFn: async ({ waitlistEntryId }: { waitlistEntryId: string }) => {
+      await service.sendSeatOffer(productId, waitlistEntryId);
       await invalidateGroupChange(queryClient, key);
     },
     // The offer did not go out — reconcile with server truth so the row shows
@@ -667,10 +946,9 @@ export function useSendSeatOffer(productId: string) {
 }
 
 /**
- * Demote an active gamer to the back of the waitlist (status→waitlisted). Same
- * optimistic-then-settle shape as promote: the chip moves to the end of the
- * waitlist immediately (matching the server's waitlisted_at = now() order), so
- * crossing the boundary doesn't flicker.
+ * Demote a seat to the back of the waitlist. Same optimistic-then-settle shape
+ * as promote: the chip moves to the end of the waitlist immediately (matching
+ * the server's waitlisted_at order), so crossing the boundary doesn't flicker.
  */
 export function useDemoteToWaitlist(productId: string) {
   const queryClient = useQueryClient();
@@ -679,21 +957,13 @@ export function useDemoteToWaitlist(productId: string) {
 
   return useMutation({
     mutationKey: [...groupMutationBase(productId), "demote"],
-    mutationFn: ({ participationId }: { participationId: string }) =>
-      service.demoteToWaitlist(productId, participationId),
-    onMutate: async ({ participationId }) => {
+    mutationFn: ({ seatId }: { seatId: string }) =>
+      service.demoteToWaitlist(productId, seatId),
+    onMutate: async ({ seatId }) => {
       await queryClient.cancelQueries({ queryKey: key });
       const previous = queryClient.getQueryData<ProductGroupsSnapshot>(key);
       if (previous) {
-        queryClient.setQueryData(
-          key,
-          withParticipationRelocated(
-            previous,
-            participationId,
-            { area: "waitlist" },
-            "waitlisted",
-          ),
-        );
+        queryClient.setQueryData(key, withSeatDemoted(previous, seatId));
       }
       return { previous };
     },
@@ -714,7 +984,8 @@ export function useDemoteToWaitlist(productId: string) {
 // mutation's `isPending`.
 
 interface PendingVars {
-  participationId?: string;
+  /** The chip's id: a seat id, or a waitlist entry id. */
+  chipId?: string;
   groupId?: string;
   geduId?: string;
 }
@@ -728,11 +999,14 @@ interface PendingVars {
 function toPendingVars(variables: unknown): PendingVars | undefined {
   if (typeof variables !== "object" || variables === null) return undefined;
   const vars: PendingVars = {};
+  if ("seatId" in variables && typeof variables.seatId === "string") {
+    vars.chipId = variables.seatId;
+  }
   if (
-    "participationId" in variables &&
-    typeof variables.participationId === "string"
+    "waitlistEntryId" in variables &&
+    typeof variables.waitlistEntryId === "string"
   ) {
-    vars.participationId = variables.participationId;
+    vars.chipId = variables.waitlistEntryId;
   }
   if ("groupId" in variables && typeof variables.groupId === "string") {
     vars.groupId = variables.groupId;
@@ -744,9 +1018,9 @@ function toPendingVars(variables: unknown): PendingVars | undefined {
 }
 
 export interface GroupPending {
-  /** participation ids with an in-flight move */
+  /** chip ids (seat or waitlist entry) with an in-flight move, promote or demote */
   moves: Set<string>;
-  /** participation ids with an in-flight admin removal */
+  /** chip ids (seat or waitlist entry) with an in-flight admin removal */
   removes: Set<string>;
   /** group ids with an in-flight rename */
   renames: Set<string>;
@@ -783,13 +1057,18 @@ export function useGroupPending(productId: string): GroupPending {
   for (const { action, vars } of entries) {
     if (
       (action === "move" || action === "promote" || action === "demote") &&
-      vars?.participationId
+      vars?.chipId
     ) {
       // Promote/demote grey the chip the same way a move does — it's in flight
-      // and shouldn't be re-dragged until the snapshot settles.
-      moves.add(vars.participationId);
-    } else if (action === "removeGamer" && vars?.participationId) {
-      removes.add(vars.participationId);
+      // and shouldn't be re-dragged until the snapshot settles. The optimistic
+      // item of a promote or demote borrows this same id (see the patches
+      // above), so it is the chip in its new place that greys.
+      moves.add(vars.chipId);
+    } else if (
+      (action === "removeSeat" || action === "removeWaitlistEntry") &&
+      vars?.chipId
+    ) {
+      removes.add(vars.chipId);
     } else if (action === "rename" && vars?.groupId) {
       renames.add(vars.groupId);
     } else if (action === "delete" && vars?.groupId) {

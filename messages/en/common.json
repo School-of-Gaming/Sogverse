@@ -66,5 +66,6 @@
     "description": "Your changes haven’t been saved. If you leave this page now, they’ll be lost.",
     "stay": "Keep editing",
     "leave": "Leave without saving"
-  }
+  },
+  "groupFallbackName": "Group {letter}"
 }

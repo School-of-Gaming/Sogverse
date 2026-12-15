@@ -2,8 +2,8 @@
 
 import type { ProductBrowseRow } from "@/types";
 import type {
-  ParticipationCounts,
-} from "@/services/participations/participations.service";
+  SeatCounts,
+} from "@/services/enrollments/enrollments.service";
 import { ProductBrowsePage } from "./product-browse-page";
 import { visibleCategories } from "./shop-categories";
 import { useShopCategories } from "./use-shop-categories";
@@ -25,7 +25,7 @@ import { useShopCategories } from "./use-shop-categories";
 // every shop type at once, so they stay valid across category toggles.
 interface ShopBrowseProps {
   initialProducts: ProductBrowseRow[];
-  initialCounts: ParticipationCounts[];
+  initialCounts: SeatCounts[];
 }
 
 export function ShopBrowse({

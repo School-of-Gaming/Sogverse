@@ -10,6 +10,8 @@ import {
 import type { SessionReportPhoto } from "@/lib/email-templates/session-photos";
 import { sessionImageUrl } from "@/lib/images/session-image-url";
 import { getEmailTranslator } from "@/lib/email-templates/translator";
+import { groupLabel, type GroupNaming } from "@/lib/group-label";
+import { getGroupFallbackFormatter } from "@/lib/group-label.server";
 import { SENDER_EMAIL, SENDER_NAME, SUPPORT_EMAIL } from "@/lib/constants/brand";
 import { ROUTES } from "@/lib/constants/routes";
 import { resolveLocale, type SupportedLocale } from "@/lib/constants/locales";
@@ -39,9 +41,10 @@ const ROUTE_LABEL = "/api/gedu/sessions/email-report";
 type AdminClient = ReturnType<typeof createAdminClient>;
 
 /**
- * One family mail to send — a seat, and one of the people it resolved to.
- * `participationId` is what the link is keyed by and what a failure is logged
- * against; the address itself never reaches a log line.
+ * One family mail to send — a seat in the group over the session, and one of the
+ * people it resolved to. `enrollmentId` is what the link is keyed by and
+ * `seatId` what a failure is logged against; the address itself never reaches
+ * a log line.
  *
  * A seat produces one of these per recipient: always the parent (or the adult
  * on their own seat), plus the child when they hold a mailbox of their own. The parent's is the *outcome* — it is what the tally counts and
@@ -49,7 +52,8 @@ type AdminClient = ReturnType<typeof createAdminClient>;
  * it: logged if it fails, never counted, never a reason to retry the send.
  */
 interface SeatMail {
-  participationId: string;
+  seatId: string;
+  enrollmentId: string;
   /** The child, or the adult holding their own seat: whoever the mail is about. */
   gamerName: string;
   recipient: FamilyRecipient;
@@ -61,7 +65,12 @@ interface SessionFacts {
   startsAt: string;
   endsAt: string;
   reportMarkdown: string;
-  groupName: string;
+  /**
+   * Resolved to a label per reader, in their locale (`src/lib/group-label.ts`):
+   * its name, its letter among several, or `null` for a product's only,
+   * unnamed group — which the mail then does not mention.
+   */
+  group: GroupNaming;
   /**
    * Whoever pressed the button, by first name — the gedu who taught the
    * session, or the admin who sent on their behalf. It is the *sender*, not the
@@ -179,10 +188,15 @@ function failureName(reason: unknown): string {
  * POST /api/gedu/sessions/email-report
  *
  * The gedu presses **Send to parents** on a past session's card, and this route
- * mails that session's report to every family in the group — one mail per active
- * participation, each in its reader's locale, each linking that child's own page
- * in My SOG — and then one copy to the sender, with every admin who opted into
- * session report copies in CC.
+ * mails that session's report to the family of every child who was a member of
+ * the group at some point during the session (`group_members_during`) — each
+ * in its reader's locale, each linking that child's own page in My SOG — and
+ * then one copy to the sender, with every admin who opted into session report
+ * copies in CC. **It is the group's report, not a record of who came:** no
+ * attendance mark decides who gets it, and a paused child, whom the session's
+ * register leaves off, is still a member of the group and their family is
+ * mailed. The mail's wording says as much — it is the report from the child's
+ * group, and claims nothing about the child being there.
  *
  * **A child with a mailbox of their own gets their own copy too**, beside the
  * parent's and never instead of it. Who that is, is decided by the shared
@@ -323,7 +337,7 @@ export const POST = defineRoute({
       const { data: group, error: groupError } = await adminClient
         .from("product_groups")
         .select(
-          "name, product:products!inner(id, product_type, timezone, product_translations(locale, name))",
+          "name, fallback_ordinal, product:products!inner(id, product_type, timezone, product_translations(locale, name))",
         )
         .eq("id", claim.group_id)
         .single();
@@ -350,20 +364,28 @@ export const POST = defineRoute({
 
       if (adminsError) throw adminsError;
 
-      const { data: participations, error: participationsError } =
-        await adminClient
-          .from("participations")
-          // The participant's sign-in mode rides along because it decides
-          // whether the child gets a copy of their own; `gamer_profiles` is
-          // one-to-one off `profiles`, so the embed is an object or null (an
-          // adult on their own seat has none).
-          .select(
-            "id, participant_id, customer_id, participant:profiles!participations_participant_id_fkey!inner(first_name, email, role, locale, gamer_profiles(sign_in))",
-          )
-          .eq("group_id", claim.group_id)
-          .eq("status", "active");
+      // The group's members over the session: every seat placed in the group
+      // at some point during it, paused or not, whether or not it is in the
+      // group now. Not the register: the mail is about belonging to the group,
+      // so a paused child's family gets it, and so does a family whose child
+      // was absent or not yet marked. A family
+      // whose child left the group since still gets the report of a session
+      // the child was a member for, and one placed after it does not.
+      const { data: members, error: membersError } = await adminClient.rpc(
+        "group_members_during",
+        {
+          p_group_id: claim.group_id,
+          p_starts_at: claim.starts_at,
+          p_ends_at: claim.ends_at,
+        },
+      );
 
-      if (participationsError) throw participationsError;
+      if (membersError) throw membersError;
+
+      const seats = await readMemberSeats(
+        adminClient,
+        members.map((member) => member.seat_id),
+      );
 
       // The session's photos, in the order every surface shows them —
       // `(created_at, id)`, the same ordering the feed RPCs apply, with the id
@@ -394,11 +416,11 @@ export const POST = defineRoute({
       // of rows — and not at all when there are no seats: an `IN ()` over an
       // empty list is a round trip whose answer is already known.
       const parentLinks =
-        participations.length === 0
+        seats.length === 0
           ? []
           : await readParentLinks(
               adminClient,
-              participations.map((participation) => participation.participant_id),
+              seats.map((seat) => seat.participant_id),
             );
 
       const earliestParent = new Map<string, (typeof parentLinks)[number]>();
@@ -413,8 +435,8 @@ export const POST = defineRoute({
       const mails: SeatMail[] = [];
       let skipped = 0;
 
-      for (const participation of participations) {
-        const participant = participation.participant;
+      for (const seat of seats) {
+        const participant = seat.enrollment.participant;
 
         // The roster RPC's exact test for "an adult holding their own seat",
         // role check included. Id equality alone would let a row with a gamer's
@@ -423,10 +445,10 @@ export const POST = defineRoute({
         // roster also shows the gedu which contact each seat resolves to, so
         // the two resolutions have to be one.
         const isSelfSeat =
-          participation.participant_id === participation.customer_id &&
+          seat.participant_id === seat.customer_id &&
           participant.role === "customer";
 
-        const parentLink = earliestParent.get(participation.participant_id);
+        const parentLink = earliestParent.get(seat.participant_id);
 
         // The parent first, always; the child only behind the resolver's
         // own-mailbox gate; nobody at all when there is no parent.
@@ -468,7 +490,8 @@ export const POST = defineRoute({
 
         for (const recipient of recipients) {
           mails.push({
-            participationId: participation.id,
+            seatId: seat.id,
+            enrollmentId: seat.enrollment_id,
             gamerName: participant.first_name,
             recipient,
           });
@@ -481,7 +504,7 @@ export const POST = defineRoute({
         startsAt: claim.starts_at,
         endsAt: claim.ends_at,
         reportMarkdown: claim.report,
-        groupName: group.name,
+        group: { name: group.name, fallbackOrdinal: group.fallback_ordinal },
         geduName: profile.first_name,
         productId: group.product.id,
         productType: group.product.product_type,
@@ -520,7 +543,7 @@ export const POST = defineRoute({
       let sent = 0;
       let failed = 0;
       outcomes.forEach((outcome, index) => {
-        const { recipient, participationId } = mails[index];
+        const { recipient, seatId } = mails[index];
         if (outcome.status === "fulfilled") {
           if (recipient.kind === "parent") sent += 1;
           return;
@@ -532,7 +555,7 @@ export const POST = defineRoute({
         // full provider reply is already in the log — the Brevo wrapper prints
         // the response body itself before it throws.
         console.error(
-          `[${ROUTE_LABEL}] family mail (${recipient.kind}) failed for session ${facts.sessionId}, participation ${participationId}: ${failureName(outcome.reason)}`,
+          `[${ROUTE_LABEL}] family mail (${recipient.kind}) failed for session ${facts.sessionId}, seat ${seatId}: ${failureName(outcome.reason)}`,
         );
       });
 
@@ -611,6 +634,37 @@ export const POST = defineRoute({
 });
 
 /**
+ * The seats that were members of the group over the session, each with its
+ * enrollment and its participant — one per enrollment. A participant can hold
+ * two seats over one session in one group (removed and seated again while it
+ * ran); both are on one enrollment, whose page the mail links, so the family is
+ * mailed once, about the later seat. A function rather than an inline read so
+ * an empty group skips the round trip without the call site naming the row
+ * shape.
+ *
+ * The participant's sign-in mode rides along because it decides whether the
+ * child gets a copy of their own; `gamer_profiles` is one-to-one off
+ * `profiles`, so the embed is an object or null (an adult on their own seat has
+ * none).
+ */
+async function readMemberSeats(adminClient: AdminClient, seatIds: string[]) {
+  if (seatIds.length === 0) return [];
+  const { data, error } = await adminClient
+    .from("seats")
+    .select(
+      "id, enrollment_id, participant_id, customer_id, started_at, enrollment:enrollments!inner(participant:profiles!enrollments_participant_id_fkey!inner(first_name, email, role, locale, gamer_profiles(sign_in)))",
+    )
+    .in("id", seatIds)
+    .order("started_at", { ascending: true });
+
+  if (error) throw error;
+
+  const byEnrollment = new Map<string, (typeof data)[number]>();
+  for (const seat of data) byEnrollment.set(seat.enrollment_id, seat);
+  return [...byEnrollment.values()];
+}
+
+/**
  * Every parent link for a set of children, with the parent profile embedded.
  * A function rather than an inline read so the empty-roster case can skip it
  * without the call site having to name the row shape the select produces.
@@ -685,10 +739,14 @@ function spotlightsFor(
  * the photos are the same in both.
  */
 async function sendFamilyMail(
-  { participationId, gamerName, recipient }: SeatMail,
+  { enrollmentId, gamerName, recipient }: SeatMail,
   facts: SessionFacts,
 ): Promise<void> {
-  const t = await getEmailTranslator(recipient.locale);
+  const [t, formatGroupFallback] = await Promise.all([
+    getEmailTranslator(recipient.locale),
+    getGroupFallbackFormatter(recipient.locale),
+  ]);
+  const groupName = groupLabel(facts.group, formatGroupFallback);
   const productName = resolveRequiredTranslation(
     facts.productTranslations,
     recipient.locale,
@@ -699,7 +757,7 @@ async function sendFamilyMail(
     gamerName,
     geduName: facts.geduName,
     productName,
-    groupName: facts.groupName,
+    groupName,
     sessionDate: formatDate(facts.startsAt, recipient.locale, {
       dateStyle: "full",
       timeZone: facts.productTimezone,
@@ -716,14 +774,14 @@ async function sendFamilyMail(
     // draws no spotlights on it either way — none are resolved for it, so
     // nothing here implies they would show.
     spotlights: gamerCopy ? [] : spotlightsFor(facts.spotlights, recipient.locale),
-    // Keyed by participation, not by product: two siblings in one club have two
+    // Keyed by enrollment, not by product: two siblings in one club have two
     // pages, and this mail is about one of them. The root follows the reader —
     // `/parent` for the parent or an adult on their own seat, `/gamer` for the
     // child's own copy, because role routing bounces a child off the other.
     productUrl: `${facts.origin}${
       gamerCopy
-        ? ROUTES.gamer.enrollmentPath(facts.productType, participationId)
-        : ROUTES.customer.enrollmentPath(facts.productType, participationId)
+        ? ROUTES.gamer.enrollmentPath(facts.productType, enrollmentId)
+        : ROUTES.customer.enrollmentPath(facts.productType, enrollmentId)
     }`,
     gamerCopy,
   };
@@ -744,9 +802,10 @@ async function sendFamilyMail(
 }
 
 /**
- * The same template once more, for the people who sent it. The group's name
+ * The same template once more, for the people who sent it. The group's label
  * takes the child's slot in the intro ("here's Marianne's report from
- * Kettukallio"), and the link is whichever product surface the sender can open
+ * Kettukallio"), and a group with none leaves the intro naming only the
+ * product's session. The link is whichever product surface the sender can open
  * — the gedu workspace for an educator (keyed by product; the page resolves
  * their own group), the admin product page for an admin. The caller decides
  * that, because the caller is what knows who sent it.
@@ -774,14 +833,19 @@ async function sendStaffCopy({
   /** Path (not URL) to the sender's own view of this product. */
   workspacePath: string;
 }): Promise<void> {
-  const t = await getEmailTranslator(senderLocale);
+  const [t, formatGroupFallback] = await Promise.all([
+    getEmailTranslator(senderLocale),
+    getGroupFallbackFormatter(senderLocale),
+  ]);
+  const groupName = groupLabel(facts.group, formatGroupFallback);
   const productName = resolveRequiredTranslation(facts.productTranslations, senderLocale).name;
 
+  // No child's name: the copy is about the group, and the builder names it
+  // where a family's mail names the child.
   const params = {
-    gamerName: facts.groupName,
     geduName: facts.geduName,
     productName,
-    groupName: facts.groupName,
+    groupName,
     sessionDate: formatDate(facts.startsAt, senderLocale, {
       dateStyle: "full",
       timeZone: facts.productTimezone,
@@ -799,7 +863,7 @@ async function sendStaffCopy({
     // The sender's version of the same spotlights the families were sent.
     spotlights: spotlightsFor(facts.spotlights, senderLocale),
     productUrl: `${facts.origin}${workspacePath}`,
-    staffCopy: true,
+    staffCopy: true as const,
   };
 
   await sendTransactionalEmail({

@@ -81,7 +81,7 @@ export function audienceLabelKey(
  * states**, which is worth knowing before trusting this as a mirror of the
  * server. The admin enrollment function branches on `customer` and sends every
  * other role down the parent-link path, so a linked staff profile is something
- * it would seat; the participation and waitlist functions do not consult role
+ * it would seat; the booking and waitlist functions do not consult role
  * at all. Nothing reaches that today — the only caller lists families, and a
  * family block holds none — so the strictness costs nobody an action. It is
  * spelled out rather than defaulted so a new role has to be answered for here.

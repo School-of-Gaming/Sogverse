@@ -193,7 +193,10 @@ function toSubstitutionSession(
   return {
     id: request.id,
     groupId: request.group_id,
-    groupName: request.group_name,
+    group: {
+      name: request.group_name,
+      fallbackOrdinal: request.group_fallback_ordinal,
+    },
     facts,
     viewerTimeZone,
     // A weekday beside the date, because what an admin is staffing is a

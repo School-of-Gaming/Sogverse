@@ -1,8 +1,12 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import {
   addKlaviyoProfileToList,
+  createKlaviyoObjectRecord,
   createKlaviyoProfileEvent,
+  deleteKlaviyoObjectRecords,
   isKlaviyoConfigured,
+  KLAVIYO_OBJECT_RECORD_DELETE_LIMIT,
   klaviyoProfileId,
   readKlaviyoProfile,
   requestKlaviyoProfileDeletion,
@@ -18,9 +22,15 @@ import {
   klaviyoEventFor,
   klaviyoListsFor,
   klaviyoProfileFor,
+  klaviyoSeatRecordDocument,
   subscriptionSourceOnSend,
 } from "./contract";
-import { listIdsFor, marketingConsentListId } from "./lists.server";
+import {
+  listIdsFor,
+  marketingConsentListId,
+  seatDataSourceId,
+  seatObjectTypeId,
+} from "./lists.server";
 import {
   klaviyoEventRow,
   klaviyoParentSnapshotRow,
@@ -43,7 +53,8 @@ import {
  * changed while their profile syncs has their row's seq bumped, so the finish
  * hands it back due and a later claim syncs them again. Every Klaviyo call is
  * idempotent — a profile write, a list membership, an event Klaviyo keeps once
- * per unique id, a subscription — so a retry repeats harmlessly.
+ * per unique id, a subscription, a seat record written over its own id — so a
+ * retry repeats harmlessly.
  *
  * **One row's failure is that row's.** It is recorded on the row through the
  * finish, as a label carrying no address or name, and the outbox retries it
@@ -304,11 +315,15 @@ async function syncProfile(
     }
     // A parent deleted from Klaviyo has no address left to carry consent to.
     if (carry.owed) await carry.settle();
+    // Their SV Seat records stay, and so do the rows saying which were sent:
+    // those rows are the inventory an erasure deletes the records by.
     return "deleted";
   }
 
-  // Read before any write, so a list nobody configured fails the row first.
+  // Read before any write, so a list, a data source or an object type nobody
+  // configured fails the row first.
   const listIds = listIdsFor(klaviyoListsFor(snapshot));
+  const seatObject = { dataSourceId: seatDataSourceId(), objectTypeId: seatObjectTypeId() };
   let profileId = boundId;
   if (profileId !== undefined && (await writeProfile(profileId, snapshot, carry)) === "missing") {
     // Deleted in Klaviyo by hand, or merged into another profile.
@@ -317,7 +332,110 @@ async function syncProfile(
   }
   profileId ??= await bindParent(supabase, snapshot, carry);
   for (const listId of listIds) await addKlaviyoProfileToList(listId, profileId);
+  await writeSeatRecords(supabase, customerId, snapshot, profileId, seatObject);
   return "synced";
+}
+
+/** Where this deployment's SV Seat records live in Klaviyo. */
+interface SeatObject {
+  /** The data source a record is written through. */
+  dataSourceId: string;
+  /** The object type, which names a record to delete. */
+  objectTypeId: string;
+}
+
+/**
+ * **Bring the parent's SV Seat records up to date: write the ones that changed
+ * since they were last sent, and delete the ones whose seat no longer
+ * exists.** Every seat ever held is a record, so sending them all on every
+ * profile sync would grow with the family's whole history; instead each send
+ * stores a hash of what was sent, and a record whose document hashes the same
+ * is skipped. The hash covers the whole document — the parent's bound Klaviyo
+ * id included, so a parent bound afresh has every record rewritten onto the
+ * new profile — and the data source, so a deployment pointed at another
+ * account sends them all again.
+ *
+ * A seat is deleted only before its session — a trial booking cancelled,
+ * moved to another date or demoted into a date's line — or by erasure, so a
+ * stored row of this parent's whose seat no longer exists is a record Klaviyo
+ * should not keep: it is deleted there, and the row is stamped `deleted_at`
+ * and kept. Klaviyo runs the delete later than it accepts it, so an earlier
+ * write of the record landing after it brings the record back, and the row is
+ * then the only inventory an erasure can find it by. A stamped row is neither
+ * compared nor deleted again, unless a write lands on it: a drain still
+ * running from a stale snapshot after its lease lapsed can send the record of
+ * a seat this one found gone, and that write clears the stamp, so the
+ * parent's next sync finds the seat still gone and deletes the record again.
+ * A row the snapshot does not
+ * name is only a candidate, checked against `seats` at the delete, since a
+ * sync running alongside may have stored it for a seat booked after this
+ * snapshot was read. A parent who is gone never reaches here, so the rows an
+ * erasure works from stay. A failed call fails the row; what was done before
+ * it is stored, and the retry does only the rest.
+ */
+async function writeSeatRecords(
+  supabase: AdminClient,
+  customerId: string,
+  snapshot: KlaviyoParentSnapshot,
+  profileId: KlaviyoProfileId,
+  seatObject: SeatObject,
+): Promise<void> {
+  const read = await supabase
+    .from("klaviyo_seat_records")
+    .select("seat_id, document_hash")
+    .eq("customer_id", customerId)
+    .is("deleted_at", null);
+  if (read.error) throw read.error;
+  const sent = new Map(read.data.map((row) => [row.seat_id, row.document_hash]));
+
+  for (const record of snapshot.seat_records) {
+    const document = klaviyoSeatRecordDocument(record, snapshot, profileId);
+    const digest = createHash("sha256")
+      .update(JSON.stringify({ dataSourceId: seatObject.dataSourceId, document }))
+      .digest("hex");
+    if (sent.get(record.id) === digest) continue;
+
+    await createKlaviyoObjectRecord(seatObject.dataSourceId, document);
+    const stored = await supabase.from("klaviyo_seat_records").upsert({
+      seat_id: record.id,
+      customer_id: customerId,
+      participant_id: record.participant_id,
+      document_hash: digest,
+      sent_at: new Date().toISOString(),
+      deleted_at: null,
+    });
+    if (stored.error) throw stored.error;
+  }
+
+  const held = new Set(snapshot.seat_records.map((record) => record.id));
+  const unnamed = [...sent.keys()].filter((seatId) => !held.has(seatId));
+  for (let at = 0; at < unnamed.length; at += KLAVIYO_OBJECT_RECORD_DELETE_LIMIT) {
+    const batch = await stillGone(
+      supabase,
+      unnamed.slice(at, at + KLAVIYO_OBJECT_RECORD_DELETE_LIMIT),
+    );
+    if (batch.length === 0) continue;
+    await deleteKlaviyoObjectRecords(seatObject.objectTypeId, batch);
+    const stamped = await supabase
+      .from("klaviyo_seat_records")
+      .update({ deleted_at: new Date().toISOString() })
+      .in("seat_id", batch);
+    if (stamped.error) throw stamped.error;
+  }
+}
+
+/**
+ * The seats of these ids that no longer exist, asked of the database now. A
+ * snapshot is read at the batch's start, so a sync running alongside —
+ * another drain taking the row once this one's lease lapsed — can have stored
+ * the row of a seat booked since, which this snapshot does not name. A deleted
+ * seat never comes back, so one absent from `seats` now is gone for good.
+ */
+async function stillGone(supabase: AdminClient, seatIds: string[]): Promise<string[]> {
+  const read = await supabase.from("seats").select("id").in("id", seatIds);
+  if (read.error) throw read.error;
+  const existing = new Set(read.data.map((seat) => seat.id));
+  return seatIds.filter((seatId) => !existing.has(seatId));
 }
 
 /**

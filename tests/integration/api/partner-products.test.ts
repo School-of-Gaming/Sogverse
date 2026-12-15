@@ -179,7 +179,8 @@ function tables(catalogue: ProductRow[] = CATALOGUE, { names = true } = {}) {
       inList(url, "product_id").includes(RUNNING)
         ? [
             { id: GROUP_A, product_id: RUNNING, name: "Group A" },
-            { id: GROUP_B, product_id: RUNNING, name: "Group B" },
+            // Never named: the record carries its name as null.
+            { id: GROUP_B, product_id: RUNNING, name: null },
           ]
         : [],
   });
@@ -234,7 +235,7 @@ describe("GET /api/partner/v1/products", () => {
       age_range: { min: 13, max: 17 },
       groups: [
         { id: GROUP_A, name: "Group A" },
-        { id: GROUP_B, name: "Group B" },
+        { id: GROUP_B, name: null },
       ],
       created_at: "2026-08-20T09:12:44.500Z",
     });

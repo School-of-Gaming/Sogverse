@@ -10,11 +10,11 @@ import { FamilyProductBackLink } from "./BackLink";
  * What a family gets when the page behind this URL cannot be shown.
  *
  * **Three different situations, one answer, and that is the settled decision.**
- * The read refuses a participation that is not the caller's (which is also what
- * a participation id that does not exist looks like, deliberately — an error
+ * The read refuses an enrollment that is not the caller's (which is also what
+ * an enrollment id that does not exist looks like, deliberately — an error
  * that told them apart would answer "does this id exist" for any id anyone
- * cared to try), and it refuses one that is genuinely theirs but has not been
- * placed in a group yet. The service keeps those two apart because the
+ * cared to try), and it refuses one that is genuinely theirs but has never
+ * been placed in a group. The service keeps those two apart because the
  * distinction is real and cheap to carry; this surface collapses them, because
  * a family has nothing to *do* with either answer and there is no version of
  * "you may not read this" worth showing somebody who did not choose to ask.

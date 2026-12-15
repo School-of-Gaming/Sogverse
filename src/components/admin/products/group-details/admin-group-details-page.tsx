@@ -17,8 +17,9 @@ import type { GroupNotesDraft } from "@/components/group-workspace/GroupNotesPan
 import { createSessionEntrySaves } from "@/components/group-workspace/session-entry-saves";
 import type { SiteNotesDraft } from "@/components/group-workspace/SitePanel";
 import {
-  resolveInGroupSince,
-  type SessionFeedGamer,
+  nextSessionRegisterSize,
+  resolveFeedMembers,
+  resolvePlacements,
 } from "@/components/gedu/session-feed";
 import { showsNewcomerBadge } from "@/components/member-flair";
 import type { SetSessionSubstitutionDraft } from "@/components/admin/products/session-staffing-editor";
@@ -29,6 +30,7 @@ import {
 } from "@/components/admin/products/session-cancellation";
 import { buildGeduSessionFeed } from "@/lib/gedu-session-feed";
 import { sessionEntryId } from "@/lib/session-occurrence";
+import { markCancelled } from "@/lib/voice-window";
 import { ROUTES } from "@/lib/constants/routes";
 import { useNow } from "@/providers";
 import {
@@ -506,21 +508,15 @@ function Workspace({
     [product],
   );
 
-  // The attendance checklist takes id + first name and the instant from which
-  // the seat counts as being in this group — the last of the three because a
-  // register has to know which sessions it is for. The family contact data
-  // stays on this side of the map, most deliberately of all.
-  const feedRoster = useMemo<SessionFeedGamer[]>(
-    () =>
-      feed.roster.map((member) => ({
-        id: member.participant_id,
-        firstName: member.first_name,
-        // Through the shared resolver, on every surface that builds this
-        // roster, so no surface can decide who a register is for differently
-        // from the others.
-        inGroupSince: resolveInGroupSince(member.group_joined_at),
-      })),
-    [feed.roster],
+  // The attendance checklist takes id + first name, and beside the members now
+  // travel the group's placement periods, which each session's register is
+  // placed from — through the shared resolver the gedu shell uses, so no
+  // surface can decide who a register is for differently from the others. The
+  // family contact data stays on this side of the map, most deliberately of
+  // all.
+  const feedMembers = useMemo(
+    () => resolveFeedMembers(feed.roster, feed.placements),
+    [feed.roster, feed.placements],
   );
 
   /**
@@ -535,8 +531,8 @@ function Workspace({
     sessions.product.id,
   );
   const rosterIds = useMemo(
-    () => feedRoster.map((member) => member.id),
-    [feedRoster],
+    () => feedMembers.roster.map((member) => member.id),
+    [feedMembers],
   );
   const { data: photoConsentRows } = useGamerPhotoConsentsForGamers(rosterIds, {
     enabled: (askedPhotoConsents?.length ?? 0) > 0,
@@ -555,10 +551,11 @@ function Workspace({
    *
    * - The **groups and their order** are the session record's, which is already
    *   ordered the way the groups panel orders them.
-   * - **This group's roster and headcount** are the feed's, and they are the
-   *   same array so the two cannot disagree: a rail saying "8 gamers" over a
-   *   list of seven is a discrepancy in the one place somebody goes to check
-   *   exactly that. A peer group's count is its own thin roster's length.
+   * - **This group's roster** is the feed's.
+   * - **Every group's headcount** is the register of the session its Join
+   *   names, counted from the session record's placements, plan and that
+   *   group's cancellations by the rule the database counts a gedu's groups by,
+   *   on the live clock the Join reads.
    * - The **gedus** are the snapshot's, because no other document here knows
    *   who teaches a group.
    *
@@ -597,12 +594,17 @@ function Workspace({
       groups: sessions.groups.map((candidate) => ({
         id: candidate.id,
         name: candidate.name,
+        fallback_ordinal: candidate.fallback_ordinal,
         created_at: candidate.created_at,
         is_my_group: candidate.id === groupId,
-        participant_count:
-          candidate.id === groupId
-            ? feed.roster.length
-            : candidate.roster.length,
+        participant_count: nextSessionRegisterSize(
+          markCancelled(
+            sessions.planned_sessions,
+            new Set(candidate.cancellations.map((c) => c.session_date)),
+          ),
+          resolvePlacements(candidate.placements),
+          liveNow,
+        ),
         gedus: (gedusByGroup.get(candidate.id) ?? []).map((gedu) => ({
           id: gedu.id,
           first_name: gedu.first_name,
@@ -626,6 +628,7 @@ function Workspace({
       feed.roster,
       groupId,
       gedusByGroup,
+      liveNow,
     ],
   );
 
@@ -689,7 +692,7 @@ function Workspace({
     createSessionEntrySaves({
       groupId,
       entries,
-      roster: feedRoster,
+      placements: feedMembers.placements,
       setSessionNotes,
       recordAttendance,
       emailSessionReport,
@@ -852,7 +855,8 @@ function Workspace({
       // open. Anything fresher would step around the freeze and reclassify a
       // card under somebody typing into it.
       feedNow={now}
-      feedRoster={feedRoster}
+      feedMembers={feedMembers}
+      billingMode={product.billing_mode}
       // The same answer the gedu shell hands the same body: `null` on a product
       // that asks no photo consent, and the roster's permissions on one that
       // does.

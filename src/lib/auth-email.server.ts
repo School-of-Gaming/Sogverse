@@ -1,12 +1,16 @@
 import "server-only";
 
-import type {
-  AdminUserAttributes,
-  User,
-  UserResponse,
+import {
+  AuthApiError,
+  type AdminUserAttributes,
+  type User,
+  type UserResponse,
 } from "@supabase/supabase-js";
 
-import { deletedLeftoverAuthUser } from "@/lib/auth-rows.contracts";
+import {
+  authUserHoldingEmail,
+  deletedLeftoverAuthUser,
+} from "@/lib/auth-rows.contracts";
 import type { createAdminClient } from "@/lib/supabase/admin";
 
 type ServiceRoleClient = ReturnType<typeof createAdminClient>;
@@ -89,57 +93,96 @@ async function deleteLeftoverHolding(
   return true;
 }
 
+/** The id of the auth user holding `email`, profile or not, or null. */
+async function authUserHolding(
+  admin: AdminClient,
+  email: string,
+): Promise<string | null> {
+  const { data, error } = await admin.rpc("auth_user_for_email", {
+    p_email: email,
+  });
+  if (error) throw error;
+  return authUserHoldingEmail.parse(data);
+}
+
+/**
+ * Run a GoTrue write that sets `email`, freeing the address from a leftover
+ * and reporting it as taken when another auth user holds it.
+ *
+ * **GoTrue's error is not trusted to say whether the address is taken.** Its
+ * own duplicate check can miss a holder — an auth user signed in only through a
+ * provider is one it has missed — and the unique index on the address then
+ * refuses the write with a generic server error. So any failure of the write
+ * is followed by asking the database: a profile-less holder is deleted and the
+ * write tried once more; an auth user that is somebody else still holding the
+ * address turns the failure into the `email_exists` refusal that
+ * {@link isEmailAlreadyRegistered} recognises, whatever GoTrue said; and with
+ * no other holder, GoTrue's error is returned as it came.
+ */
+async function writeFreeingAddress(
+  admin: AdminClient,
+  email: string | undefined,
+  writingUserId: string | null,
+  write: () => Promise<UserResponse>,
+): Promise<UserResponse> {
+  const first = await write();
+  if (first.error === null || email === undefined) return first;
+  if (await deleteLeftoverHolding(admin, email)) return write();
+  if (isEmailAlreadyRegistered(first.error)) return first;
+
+  const holder = await authUserHolding(admin, email);
+  if (holder === null || holder === writingUserId) return first;
+  console.warn(
+    `[auth-email] GoTrue failed a write to an address auth user ${holder} holds (code ${first.error.code ?? "none"}, status ${first.error.status ?? "none"}: ${first.error.message}); reporting the address as taken`,
+  );
+  return {
+    data: { user: null },
+    error: new AuthApiError(
+      "A user with this email address has already been registered",
+      422,
+      "email_exists",
+    ),
+  };
+}
+
 /**
  * `admin.auth.admin.createUser`, but an address held only by a **leftover** —
  * an auth user with no profile, which is a sign-in that never became an
  * account — does not refuse it: the leftover is deleted and the create is tried
- * once more. An address held by an account still refuses, with GoTrue's own
- * error, exactly as a bare `createUser` would.
+ * once more. An address held by an account refuses as already registered,
+ * whether or not GoTrue's own error said so.
  *
  * **The leftover is deleted, never adopted.** Setting a password on it, or
  * creating the profile on it, would hand whatever identity it carries — a
  * provider sign-in by somebody else who typed this address — to the account
  * being created. A fresh row carries only what this create gives it.
  *
- * Throws when the delete fails: that is no refusal the caller can phrase for a
- * person, and answering "already registered" then would be untrue.
+ * Throws when the delete or the lookup of the holder fails: that is no refusal
+ * the caller can phrase for a person, and answering "already registered" then
+ * would be untrue.
  */
 export async function createAuthUserReplacingLeftover(
   admin: AdminClient,
   attributes: AdminUserAttributes,
 ): Promise<UserResponse> {
-  const first = await admin.auth.admin.createUser(attributes);
-  if (
-    first.error === null ||
-    attributes.email === undefined ||
-    !isEmailAlreadyRegistered(first.error)
-  ) {
-    return first;
-  }
-  if (!(await deleteLeftoverHolding(admin, attributes.email))) return first;
-  return admin.auth.admin.createUser(attributes);
+  return writeFreeingAddress(admin, attributes.email, null, () =>
+    admin.auth.admin.createUser(attributes),
+  );
 }
 
 /**
  * `admin.auth.admin.updateUserById` for an address change, on the same terms
  * as {@link createAuthUserReplacingLeftover}: when the new address is held by a
  * leftover auth user with no profile, that row is deleted and the update tried
- * once more — never adopted, never merged. An address held by an account still
- * refuses with GoTrue's own error.
+ * once more — never adopted, never merged. An address held by another account
+ * refuses as already registered, whether or not GoTrue's own error said so.
  */
 export async function updateAuthUserReplacingLeftover(
   admin: AdminClient,
   userId: string,
   attributes: AdminUserAttributes,
 ): Promise<UserResponse> {
-  const first = await admin.auth.admin.updateUserById(userId, attributes);
-  if (
-    first.error === null ||
-    attributes.email === undefined ||
-    !isEmailAlreadyRegistered(first.error)
-  ) {
-    return first;
-  }
-  if (!(await deleteLeftoverHolding(admin, attributes.email))) return first;
-  return admin.auth.admin.updateUserById(userId, attributes);
+  return writeFreeingAddress(admin, attributes.email, userId, () =>
+    admin.auth.admin.updateUserById(userId, attributes),
+  );
 }

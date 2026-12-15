@@ -31,7 +31,7 @@ COMMENT ON COLUMN public.gamer_group_notes.group_id IS 'The group the note is fi
 -- Name: COLUMN gamer_group_notes.participant_id; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.gamer_group_notes.participant_id IS 'The person the note is about — whoever holds the seat, adult or child, the same subject participations.participant_id names. References profiles rather than participations so a seat rewritten in place does not take the note with it; membership is asserted by the write RPC''s target check instead.';
+COMMENT ON COLUMN public.gamer_group_notes.participant_id IS 'The person the note is about — whoever holds the seat, adult or child, the same subject seats.participant_id names. References profiles rather than seats so the note outlives the seat and its placement; that the person is in the group now is asserted by the write RPC''s target check.';
 
 
 --

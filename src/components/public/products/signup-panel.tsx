@@ -16,6 +16,7 @@ import { useAdEventPush } from "@/components/consent/google-tag-manager";
 import { GTM_EVENTS } from "@/lib/gtm-events";
 import { gtmEcommerce, isAdvertisedProduct } from "@/lib/marketing-events";
 import { localizedLocationName } from "@/lib/locations/localized-name";
+import { sellsSeatsBySession } from "@/lib/products/seat-shape";
 import { useAuth } from "@/providers/auth-provider";
 import {
   useSetMarketingConsent,
@@ -24,14 +25,18 @@ import {
   useSetGamerPhotoConsent,
 } from "@/services/gamer-photo-consents/gamer-photo-consents.queries";
 import {
-  useCreateParticipation,
+  useCreateBooking,
   useJoinWaitlist,
-} from "@/services/participations/participations.queries";
+} from "@/services/enrollments/enrollments.queries";
 import {
-  type CreateParticipationInput,
-} from "@/services/participations/participations.service";
-import { isConsentRefusal } from "@/services/participations/consent-refusal";
-import { CHECKOUT_ALREADY_PAID_CODE } from "@/services/participations/participations.contracts";
+  type CreateBookingInput,
+} from "@/services/enrollments/enrollments.service";
+import { isConsentRefusal } from "@/services/enrollments/consent-refusal";
+import {
+  trialBookingRefusalCode,
+  type TrialBookingRefusalCode,
+} from "@/services/enrollments/trial-booking-refusal";
+import { CHECKOUT_ALREADY_PAID_CODE } from "@/services/enrollments/enrollments.contracts";
 import { useUpdateProfile } from "@/services/users/users.queries";
 import { purchaseShapeFor } from "./pricing-options";
 import type { RegionGate } from "./region-lock/region-gate";
@@ -47,7 +52,7 @@ import type { RegistrationState } from "./derive-registration-state";
 
 // Production adapter: takes the shared view fields from `useSignupPanelFields`
 // (gamer / agreed / pricing — the same hook the preview panel uses) and adds the
-// live create-participation / join-waitlist mutations on top. Every paid signup
+// live create-booking / join-waitlist mutations on top. Every paid signup
 // goes through Stripe Checkout (one Stripe sub per gamer×club for
 // subscriptions), so there's no "add to existing sub" branch to detect.
 
@@ -137,14 +142,35 @@ function failureMessage(error: unknown, fallback: string): string {
 }
 
 /**
- * The one checkout refusal with a sentence of its own: an earlier Session for
- * this seat has completed, so there is nothing to retry and the parent is told to
- * wait for it.
+ * The panel's own words for each way a trial booking is refused — the
+ * database says them about a product id and a date, the reader is told about
+ * the session they chose.
  */
-function signupErrorMessage(error: unknown, alreadyPaid: string): string {
+const TRIAL_REFUSAL_KEY = {
+  trial_session_required: "trialRefusal.sessionRequired",
+  trial_no_session: "trialRefusal.noSession",
+  trial_session_ended: "trialRefusal.sessionEnded",
+  trial_session_beyond_horizon: "trialRefusal.beyondHorizon",
+  trial_session_cancelled: "trialRefusal.sessionCancelled",
+  trial_already_attended: "trialRefusal.alreadyAttended",
+  trial_already_booked: "trialRefusal.alreadyBooked",
+  trial_previous_session_unmarked: "trialRefusal.previousSessionUnmarked",
+} as const satisfies Record<TrialBookingRefusalCode, `trialRefusal.${string}`>;
+
+/**
+ * The checkout refusals with sentences of their own: an earlier Session for
+ * this seat has completed, so there is nothing to retry and the parent is told
+ * to wait for it; and a trial's, each about the session chosen.
+ */
+function signupErrorMessage(
+  error: unknown,
+  t: (key: "checkoutAlreadyPaid" | (typeof TRIAL_REFUSAL_KEY)[TrialBookingRefusalCode]) => string,
+): string {
   if (error instanceof ApiError && error.code === CHECKOUT_ALREADY_PAID_CODE) {
-    return alreadyPaid;
+    return t("checkoutAlreadyPaid");
   }
+  const trialRefusal = trialBookingRefusalCode(error);
+  if (trialRefusal !== null) return t(TRIAL_REFUSAL_KEY[trialRefusal]);
   return failureMessage(error, "Could not sign up");
 }
 
@@ -190,7 +216,7 @@ export function SignupPanel({
   const [addGamerOpen, setAddGamerOpen] = useState(false);
   const [locationDialogOpen, setLocationDialogOpen] = useState(false);
 
-  const createMutation = useCreateParticipation();
+  const createMutation = useCreateBooking();
   const waitlistMutation = useJoinWaitlist();
   const updateProfile = useUpdateProfile();
   const setMarketingConsent = useSetMarketingConsent();
@@ -208,7 +234,7 @@ export function SignupPanel({
   //
   // The await behind this spinner is also load-bearing for correctness, not
   // just UX: for 'free_confirmed' and the waitlist join we router.push to the
-  // summary, which reads the participation row by id — so we must wait for the
+  // summary, which reads the seat or waitlist entry by id — so we must wait for the
   // create/join mutation to commit that row before navigating, or the summary
   // races the write and 404s. (The preview panel fakes this wait to match.)
   const [committing, setCommitting] = useState(false);
@@ -370,7 +396,7 @@ export function SignupPanel({
     // One id per attempt, shared by the route's conversion report and the push
     // below, so each platform counts the seat once; a retry is a new attempt.
     const eventId = crypto.randomUUID();
-    const input: CreateParticipationInput = {
+    const input: CreateBookingInput = {
       productId: product.id,
       // The parent's own id when they picked their own row. The route pins
       // `p_customer_id` to the session user either way and the RPC's audience
@@ -384,6 +410,9 @@ export function SignupPanel({
       // writes: its answer is stored on the row this request creates.
       schoolOfGamingMarketingOptIn: fields.schoolOfGamingMarketingOptIn,
       eventId,
+      // The panel offers no session to choose, so a trial booked from here
+      // names none and is answered with the sentence asking for one.
+      sessionDate: null,
     };
     createMutation.mutate(input, {
       onSuccess: (response) => {
@@ -415,8 +444,8 @@ export function SignupPanel({
           response.status === "free_confirmed" ||
           response.status === "external_confirmed"
         ) {
-          // No-charge signups skip Stripe — the participation is already
-          // active. That is any product whose billing is free (a club as
+          // No-charge signups skip Stripe — the seat has already
+          // started. That is any product whose billing is free (a club as
           // readily as an event; this branch has never read product_type) plus
           // the externally-contracted municipality clubs. Send the parent to
           // the same confirmation page the paid flow lands on. Keep
@@ -439,22 +468,38 @@ export function SignupPanel({
           //
           // This path is a soft navigation, so the document survives the push
           // and a tag has as long as it likes.
-          pushAdEvent({
-            event: GTM_EVENTS.enrolment,
-            // The id the route's report of this seat went out under, when it
-            // made one — a free seat on an advertised product.
-            event_id: eventId,
-            outcome: "enrolled",
-            ecommerce: ecommerceFor(true),
-            advertised,
-            page_path: productPagePath,
-          });
-          router.push(ROUTES.shopConfirmation(response.participationId));
+          //
+          // **A trial booked pushes `start_trial` in place of the enrolment**,
+          // matching the route's report of it: a free trial is not a
+          // registration for the thing itself. Same product, same id, no
+          // outcome, and the same question of the seat shape the route asks,
+          // so the two always name one event.
+          pushAdEvent(
+            sellsSeatsBySession(product.product_type)
+              ? {
+                  event: GTM_EVENTS.startTrial,
+                  event_id: eventId,
+                  ecommerce: ecommerceFor(true),
+                  advertised,
+                  page_path: productPagePath,
+                }
+              : {
+                  event: GTM_EVENTS.enrolment,
+                  // The id the route's report of this seat went out under,
+                  // when it made one — a free seat on an advertised product.
+                  event_id: eventId,
+                  outcome: "enrolled",
+                  ecommerce: ecommerceFor(true),
+                  advertised,
+                  page_path: productPagePath,
+                },
+          );
+          router.push(ROUTES.shopConfirmation(response.seatId));
           return;
         }
         // Only 'full' remains: the seat went between the click and the
         // server-side check. The panel will swap to FullWaitlistPanel once
-        // participation queries refetch — release so the new "Join the
+        // enrollment queries refetch — release so the new "Join the
         // waitlist" button is clickable.
         setCommitting(false);
       },
@@ -462,7 +507,7 @@ export function SignupPanel({
         // Released on every error outcome, which is what makes the retry the
         // refetch below sets up actually clickable.
         setCommitting(false);
-        setSubmitError(signupErrorMessage(err, t("checkoutAlreadyPaid")));
+        setSubmitError(signupErrorMessage(err, t));
       },
     });
   };
@@ -511,8 +556,15 @@ export function SignupPanel({
             });
           }
           // Mirror the free-signup branch: land the parent on the summary
-          // (waitlist variant). Keep `committing` set — the panel unmounts on nav.
-          router.push(ROUTES.shopConfirmation(response.participationId));
+          // (waitlist variant), or on the seat a second parent found already
+          // held. Keep `committing` set — the panel unmounts on nav.
+          router.push(
+            ROUTES.shopConfirmation(
+              response.status === "waitlisted"
+                ? response.waitlistEntryId
+                : response.seatId,
+            ),
+          );
         },
         onError: (err) => {
           setCommitting(false);

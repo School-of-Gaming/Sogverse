@@ -80,6 +80,8 @@ import { PRODUCT_TYPE_CONFIG } from "./product-type-config";
 import type { ProductType } from "@/types";
 import type { AppHref } from "@/lib/constants/routes";
 import { sessionRequirements } from "@/lib/products/session-requirements";
+import { sellsSeatsBySession } from "@/lib/products/seat-shape";
+import { SessionsPanel } from "./sessions/sessions-panel";
 
 interface ProductDetailsPageProps {
   productType: ProductType;
@@ -243,21 +245,48 @@ export function ProductDetailsPage({
           beside it, nor the other way round. */}
       <div className={PAGE_COLUMNS}>
         <div className={MAIN_COLUMN}>
-          <GroupsPanel
-            productId={productId}
-            productType={productType}
-            requirements={sessionRequirements(product, product.locations?.name ?? null)}
-            billingMode={product.billing_mode}
-            topic={product.topic}
-            audience={productAudience(product)}
-            seatCount={product.seat_count}
-            waitlistEnabled={product.waitlist_enabled}
-            voiceAvailable={voiceAvailable}
-            voiceRoom={voiceRoom}
-            voiceIsOpen={voice.voiceIsOpen}
-            opensDate={voice.opensDate}
-            opensTime={voice.opensTime}
-          />
+          {/* A product selling its seats one date at a time is run date by
+              date, so its board is its sessions; every other product's is its
+              groups. Such a product has exactly one group, created with it and
+              never managed by an admin: the sessions board replaces the groups
+              panel and carries only that group's staffing, voice room and
+              page. No group management here is by design, not a gap. */}
+          {sellsSeatsBySession(product.product_type) ? (
+            <SessionsPanel
+              productId={productId}
+              productType={productType}
+              billingMode={product.billing_mode}
+              topic={product.topic}
+              audience={productAudience(product)}
+              seatCount={product.seat_count}
+              productTimeZone={product.timezone}
+              waitlistEnabled={product.waitlist_enabled}
+              requirements={sessionRequirements(product, product.locations?.name ?? null)}
+              voice={{
+                voiceAvailable,
+                voiceRoom,
+                voiceIsOpen: voice.voiceIsOpen,
+                opensDate: voice.opensDate,
+                opensTime: voice.opensTime,
+              }}
+            />
+          ) : (
+            <GroupsPanel
+              productId={productId}
+              productType={productType}
+              requirements={sessionRequirements(product, product.locations?.name ?? null)}
+              billingMode={product.billing_mode}
+              topic={product.topic}
+              audience={productAudience(product)}
+              seatCount={product.seat_count}
+              waitlistEnabled={product.waitlist_enabled}
+              voiceAvailable={voiceAvailable}
+              voiceRoom={voiceRoom}
+              voiceIsOpen={voice.voiceIsOpen}
+              opensDate={voice.opensDate}
+              opensTime={voice.opensTime}
+            />
+          )}
         </div>
 
         <ProductDetailsCard
@@ -544,10 +573,13 @@ function ProductDetailsCard({
       : t("ageGate.above.soft", { age: end.age }),
   );
 
+  // A cap on a product selling seats by date is per date, so its line says so.
   const seatsLine =
-    product.seat_count !== null
-      ? t("list.seats", { count: product.seat_count })
-      : t("detailsPage.uncapped");
+    product.seat_count === null
+      ? t("detailsPage.uncapped")
+      : sellsSeatsBySession(product.product_type)
+        ? t("trialSessions.seatsPerSession", { count: product.seat_count })
+        : t("list.seats", { count: product.seat_count });
 
   const waitlistSuffix = product.waitlist_enabled
     ? ` · ${t("detailsPage.waitlistOn")}`

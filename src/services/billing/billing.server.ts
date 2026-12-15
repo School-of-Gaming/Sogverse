@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { AppSupabaseClient } from "@/types";
+import { myEnrollmentSubscriptionStates } from "@/services/enrollments/enrollments.contracts";
 import type { BillingAccount } from "./billing.service";
 
 /**
@@ -58,9 +59,9 @@ export async function resolveBillingAccountsViaRls(
       .select("stripe_customer_id")
       .eq("user_id", userId)
       .maybeSingle(),
-    // `!inner` on both embeds mirrors the schema (`participation_id` and
-    // `participant_id` are NOT-NULL FKs), so the inferred row treats them as
-    // non-null. Ordered so the button order is stable across renders.
+    // `!inner` on every embed mirrors the schema (`seat_id`, the seat's
+    // enrollment and the enrollment's participant and product are NOT-NULL
+    // FKs), so the inferred row treats them as non-null. Ordered so the button order is stable across renders.
     //
     // The translation embed names its columns rather than taking `*`: these
     // rows are serialized into the dashboard's RSC payload for every parent,
@@ -71,9 +72,11 @@ export async function resolveBillingAccountsViaRls(
       .select(
         `
           stripe_customer_id, ended_at,
-          participation:participations!inner(
-            participant:profiles!participations_participant_id_fkey!inner(first_name),
-            product:products!inner(product_translations(locale, name))
+          seat:seats!inner(
+            enrollment:enrollments!seats_enrollment_fkey!inner(
+              participant:profiles!enrollments_participant_id_fkey!inner(first_name),
+              product:products!inner(product_translations(locale, name))
+            )
           )
         `,
       )
@@ -107,8 +110,8 @@ export async function resolveBillingAccountsViaRls(
     // stays, because its invoices and cards are still the family's to manage.
     if (row.ended_at !== null) continue;
     account.covers.push({
-      participantFirstName: row.participation.participant.first_name,
-      productTranslations: row.participation.product.product_translations,
+      participantFirstName: row.seat.enrollment.participant.first_name,
+      productTranslations: row.seat.enrollment.product.product_translations,
     });
   }
 
@@ -116,8 +119,8 @@ export async function resolveBillingAccountsViaRls(
 }
 
 /**
- * The Stripe customer billing one of the caller's participations, or `null`
- * when the participation is not theirs or carries no subscription.
+ * The Stripe customer billing one of the caller's seats, or `null` when the
+ * seat is not theirs or carries no subscription.
  *
  * This IS the authorization for the payment-problem badge's request: the id
  * arrives from the browser, and RLS plus the explicit `customer_id` filter are
@@ -126,20 +129,43 @@ export async function resolveBillingAccountsViaRls(
  * promised a specific failing subscription, and silently opening a different
  * portal is the exact confusion this whole feature exists to remove.
  */
-export async function resolveParticipationStripeCustomerId(
+export async function resolveSeatStripeCustomerId(
   supabase: AppSupabaseClient,
   userId: string,
-  participationId: string,
+  seatId: string,
 ): Promise<string | null> {
   const { data, error } = await supabase
     .from("family_subscriptions")
     .select("stripe_customer_id")
-    .eq("participation_id", participationId)
+    .eq("seat_id", seatId)
     .eq("customer_id", userId)
     .maybeSingle();
 
   if (error) throw error;
   return data?.stripe_customer_id ?? null;
+}
+
+/**
+ * Whether the caller's seat is paused past its planned resume: Stripe keeps
+ * the subscription paused until the resumption invoice is paid, and that
+ * invoice — not a card — is what the payment-problem badge then means. Asked
+ * of `get_my_enrollment_subscription_states`, which decides it on the
+ * database's clock and answers only about the caller's own seats, so a seat
+ * that is not theirs reads as not overdue. Called after the seat's ownership
+ * has been proved, never instead of it.
+ */
+export async function seatPauseIsOverdue(
+  supabase: AppSupabaseClient,
+  seatId: string,
+): Promise<boolean> {
+  const { data, error } = await supabase.rpc(
+    "get_my_enrollment_subscription_states",
+  );
+  if (error) throw error;
+  const state = myEnrollmentSubscriptionStates
+    .parse(data)
+    .find((row) => row.seat_id === seatId);
+  return state !== undefined && state.paused && state.payment_problem;
 }
 
 /**

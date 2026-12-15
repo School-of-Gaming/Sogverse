@@ -2,7 +2,10 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import type { Database } from "@/types/database.types";
-import { geduAssignmentSummaries } from "@/services/gedu-sessions/gedu-sessions.contracts";
+import {
+  geduAssignmentSummaries,
+  traineeGroupFeed,
+} from "@/services/gedu-sessions/gedu-sessions.contracts";
 import { myAssignedProductRows } from "@/services/assignments/assignments.contracts";
 import { chatChannelRoster } from "@/services/chat/chat.contracts";
 import { productGroupsSnapshot } from "@/services/groups/groups.contracts";
@@ -24,7 +27,8 @@ import {
   createTestProduct,
   everyWeekday,
   deleteTestProducts,
-  eraseParticipations,
+  eraseEnrollments,
+  seatFixture,
 } from "./product-helpers";
 import { seedAssignment } from "./assignment-helpers";
 
@@ -111,15 +115,21 @@ const TRAINEE_ROSTER_KEYS = [
   "creations",
   "first_name",
   "gender",
-  "group_joined_at",
   "has_note",
   "minecraft_username",
   "minecraft_uuid",
   "participant_id",
+  "placed_at",
   "roblox_user_id",
   "roblox_username",
-  "signed_up_at",
+  "seat_started_at",
 ].sort();
+
+/**
+ * The feed's roster row: the redacted row plus each member's seat's pauses, for
+ * the registers the trainee's page builds from the members now.
+ */
+const TRAINEE_FEED_ROSTER_KEYS = [...TRAINEE_ROSTER_KEYS, "pauses"].sort();
 
 /** The sentinels a trainee must never receive, anywhere in either document. */
 const TRAINEE_SECRETS = [
@@ -140,7 +150,7 @@ describe("trainee gedus", () => {
   let traineeAuth: Admin;
   let traineeId = "";
   let traineeEmail = "";
-  let participationId = "";
+  let enrollmentId = "";
   let channelId = "";
 
   async function applyChanges(
@@ -197,31 +207,22 @@ describe("trainee gedus", () => {
     ]);
     await seedAssignment(admin, { groupId: GROUP_MINE, geduId: TEST_IDS.GEDU, productId: PRODUCT_MAIN });
 
-    const { data: seats } = await admin
-      .from("participations")
-      .insert([
-        {
-          product_id: PRODUCT_MAIN,
-          group_id: GROUP_MINE,
-          participant_id: TEST_IDS.GAMER,
-          customer_id: TEST_IDS.CUSTOMER,
-          status: "active",
-        },
-        {
-          product_id: PRODUCT_MAIN,
-          group_id: GROUP_SIBLING,
-          participant_id: TEST_IDS.GAMER_2,
-          customer_id: TEST_IDS.CUSTOMER,
-          status: "active",
-        },
-      ])
-      .select("id, participant_id");
-    participationId = seats?.find((s) => s.participant_id === TEST_IDS.GAMER)?.id ?? "";
-    expect(participationId).toBeTruthy();
-    await admin
-      .from("participations")
-      .update({ group_joined_at: `${utcDayOffset(DB_NOW, -30)}T00:00:00.000Z` })
-      .in("product_id", ALL_PRODUCTS);
+    // Both seats start, placed, a month back, so the past sessions below
+    // have them on their registers.
+    ({ enrollmentId } = await seatFixture(admin, {
+      productId: PRODUCT_MAIN,
+      groupId: GROUP_MINE,
+      participantId: TEST_IDS.GAMER,
+      customerId: TEST_IDS.CUSTOMER,
+      startedAt: `${utcDayOffset(DB_NOW, -30)}T00:00:00.000Z`,
+    }));
+    await seatFixture(admin, {
+      productId: PRODUCT_MAIN,
+      groupId: GROUP_SIBLING,
+      participantId: TEST_IDS.GAMER_2,
+      customerId: TEST_IDS.CUSTOMER,
+      startedAt: `${utcDayOffset(DB_NOW, -30)}T00:00:00.000Z`,
+    });
 
     await admin.from("gamer_group_notes").insert({
       group_id: GROUP_MINE,
@@ -275,7 +276,7 @@ describe("trainee gedus", () => {
     await admin.from("group_sessions").delete().in("group_id", ALL_GROUPS);
     await admin.from("gedu_group_trainees").delete().in("product_id", ALL_PRODUCTS);
     await admin.from("gedu_group_assignments").delete().in("product_id", ALL_PRODUCTS);
-    await eraseParticipations(admin, (q) => q.in("product_id", ALL_PRODUCTS));
+    await eraseEnrollments(admin, (q) => q.in("product_id", ALL_PRODUCTS));
     await deleteTestProducts(admin, ALL_PRODUCTS);
     if (traineeId) await admin.auth.admin.deleteUser(traineeId);
   });
@@ -393,11 +394,11 @@ describe("trainee gedus", () => {
       }
 
       expect(doc.product.material_url).toBe(MATERIAL_URL);
-      expect(Object.keys(doc.group).sort()).toEqual(["id", "name", "public_note"]);
+      expect(Object.keys(doc.group).sort()).toEqual(["fallback_ordinal", "id", "name", "public_note"]);
 
       const roster = doc.roster;
       expect(roster).toHaveLength(1);
-      expect(Object.keys(roster[0]).sort()).toEqual(TRAINEE_ROSTER_KEYS);
+      expect(Object.keys(roster[0]).sort()).toEqual(TRAINEE_FEED_ROSTER_KEYS);
       expect(roster[0].participant_id).toBe(TEST_IDS.GAMER);
       // The age on the day the feed was read: either clock read's, should
       // midnight pass during the call — the age moves at the birth month's first.
@@ -406,6 +407,10 @@ describe("trainee gedus", () => {
       expect(roster[0].gender).toBe("boy");
       expect(roster[0].has_note).toBe(true);
       expect(roster[0].creations).toEqual([]);
+      // Not paused: no pause to leave them off a register with.
+      expect(roster[0].pauses).toEqual([]);
+      // And the feed reads through its contract, pauses included.
+      traineeGroupFeed.parse(data);
 
       const sessions = doc.sessions;
       expect(sessions).toHaveLength(1);
@@ -459,11 +464,11 @@ describe("trainee gedus", () => {
       const raw = z.object({ members: z.record(z.string(), record) }).parse(data);
       expect(Object.keys(raw.members[TEST_IDS.GAMER]).sort()).toEqual([
         "creations",
-        "group_joined_at",
         "has_note",
+        "placed_at",
       ]);
       expect(doc.members[TEST_IDS.GAMER]).toEqual({
-        group_joined_at: expect.any(String),
+        placed_at: expect.any(String),
         has_note: true,
         creations: [],
       });
@@ -518,7 +523,7 @@ describe("trainee gedus", () => {
 
       const own = doc.groups.find((g) => g.id === GROUP_MINE);
       expect(Object.keys(own ?? {}).sort()).toEqual(
-        ["created_at", "gedus", "id", "is_my_group", "name", "participant_count", "roster"].sort(),
+        ["created_at", "fallback_ordinal", "gedus", "id", "is_my_group", "name", "participant_count", "roster"].sort(),
       );
       expect(own?.is_my_group).toBe(true);
       expect(own?.participant_count).toBe(1);
@@ -528,7 +533,7 @@ describe("trainee gedus", () => {
 
       const sibling = doc.groups.find((g) => g.id === GROUP_SIBLING);
       expect(Object.keys(sibling ?? {}).sort()).toEqual(
-        ["created_at", "id", "is_my_group", "name"].sort(),
+        ["created_at", "fallback_ordinal", "id", "is_my_group", "name"].sort(),
       );
       expect(sibling).toMatchObject({ name: "Cohort Sibling", is_my_group: false });
     });
@@ -639,7 +644,7 @@ describe("trainee gedus", () => {
       }
 
       const family = await customerAuth.rpc("get_my_family_product_feed", {
-        p_participation_id: participationId,
+        p_enrollment_id: enrollmentId,
       });
       expect(family.error).toBeNull();
       const wire = JSON.stringify(family.data);
@@ -746,6 +751,7 @@ describe("trainee gedus", () => {
         gedu_id: traineeId,
         product_id: PRODUCT_MAIN,
         started_at: "2000-01-01T00:00:00Z",
+        start_cause: "assigned",
       });
       expect(direct.error?.code).toBe("23505");
     });

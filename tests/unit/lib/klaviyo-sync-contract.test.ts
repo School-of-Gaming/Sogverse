@@ -7,7 +7,9 @@ import {
   klaviyoEventFor,
   klaviyoListsFor,
   klaviyoProfileFor,
+  klaviyoSeatRecordDocument,
   newsletterProperties,
+  SEAT_OBJECT,
   subscriptionSourceOnSend,
 } from "@/lib/klaviyo-sync/contract";
 import {
@@ -15,7 +17,9 @@ import {
   type KlaviyoEventRow,
   type KlaviyoParentSnapshot,
   type KlaviyoProduct,
+  type KlaviyoSeatRecord,
 } from "@/lib/klaviyo-sync/snapshot.contracts";
+import { klaviyoProfileId } from "@/lib/klaviyo";
 
 // An enrolment's `product_url` is the locale-prefixed, translated address the
 // real path builder makes, which the setup's stub flattens; `next/navigation`
@@ -110,15 +114,32 @@ const FULL: KlaviyoParentSnapshot = {
     registration_marketing_consent: true,
   },
   gamers: [{ birth_year: 2016, gender: "boy", minecraft: true, roblox: false }],
-  participations: [
-    { id: "p1", status: "active", product: CLUB },
-    { id: "p2", status: "active", product: CAMP },
-    { id: "p3", status: "waitlisted", product: EVENT },
-    { id: "p4", status: "active", product: MUNICIPAL },
+  seats: [
+    { id: "p1", enrollment_id: "e1", product: CLUB },
+    { id: "p2", enrollment_id: "e2", product: CAMP },
+    { id: "p4", enrollment_id: "e4", product: MUNICIPAL },
   ],
+  seat_records: [
+    {
+      id: "p1",
+      enrollment_id: "e1",
+      participant_id: "g1",
+      started_at: "2026-08-20T10:00:00+00:00",
+      ended_at: null,
+      product: CLUB,
+      gamer: { first_name: "Eetu", birth_year: 2016 },
+      placed: true,
+      first_session: {
+        session_date: "2026-09-02",
+        starts_at: "2026-09-02T14:00:00+00:00",
+        local_start: "2026-09-02T17:00:00",
+      },
+    },
+  ],
+  waitlist_entries: [{ id: "w3", product: EVENT }],
   subscriptions: [
     // 23:30 UTC is already the next day in Helsinki.
-    { participation_id: "p1", current_period_end: "2026-11-02T23:30:00+00:00" },
+    { seat_id: "p1", current_period_end: "2026-11-02T23:30:00+00:00" },
   ],
   payments: {
     first_at: "2026-05-02T10:00:00+00:00",
@@ -141,7 +162,9 @@ const EMPTY: KlaviyoParentSnapshot = {
     registration_marketing_consent: null,
   },
   gamers: [],
-  participations: [],
+  seats: [],
+  seat_records: [],
+  waitlist_entries: [],
   subscriptions: [],
   payments: { first_at: null, last_at: null, lifetime_cents: {} },
 };
@@ -237,7 +260,7 @@ describe("the profile", () => {
   it("is paid until an event without an end date's first day", () => {
     const { properties } = klaviyoProfileFor({
       ...FULL,
-      participations: [{ id: "p3", status: "active", product: EVENT }],
+      seats: [{ id: "p3", enrollment_id: "e3", product: EVENT }],
     });
     expect(properties.sog_paid_until).toBe("2026-12-12");
   });
@@ -245,7 +268,7 @@ describe("the profile", () => {
   it("is paid until nothing on free seats alone", () => {
     const { properties } = klaviyoProfileFor({
       ...FULL,
-      participations: [{ id: "p3", status: "active", product: { ...EVENT, billing_mode: "free" } }],
+      seats: [{ id: "p3", enrollment_id: "e3", product: { ...EVENT, billing_mode: "free" } }],
     });
     expect(properties.sog_paid_until).toBeNull();
     expect(properties.sog_product_types).toEqual(["event"]);
@@ -298,30 +321,20 @@ describe("the lists", () => {
     expect(
       klaviyoListsFor({
         ...FULL,
-        participations: [
-          { id: "p1", status: "active", product: { ...CLUB, billing_mode: "free" } },
-          { id: "p3", status: "active", product: { ...EVENT, billing_mode: "free" } },
+        seats: [
+          { id: "p1", enrollment_id: "e1", product: { ...CLUB, billing_mode: "free" } },
+          { id: "p3", enrollment_id: "e3", product: { ...EVENT, billing_mode: "free" } },
         ],
       }),
     ).toEqual(["account", "club", "event"]);
   });
 
-  it("does not count a waitlisted seat", () => {
+  it("does not count a place in a waitlist", () => {
     expect(
       klaviyoListsFor({
         ...FULL,
-        participations: [{ id: "p2", status: "waitlisted", product: CAMP }],
-      }),
-    ).toEqual(["account"]);
-  });
-
-  it("does not count a seat that has ended", () => {
-    // The snapshot leaves ended seats out; were one to arrive, it is not a
-    // seat held now.
-    expect(
-      klaviyoListsFor({
-        ...FULL,
-        participations: [{ id: "p2", status: "ended", product: CAMP }],
+        seats: [],
+        waitlist_entries: [{ id: "w2", product: CAMP }],
       }),
     ).toEqual(["account"]);
   });
@@ -333,11 +346,14 @@ describe("the events", () => {
     customer_id: PARENT,
     occurred_at: "2026-10-01T09:00:00+00:00",
   };
-  const gamerSeat = {
+  const gamer = {
     seat_holder: "gamer" as const,
+    gamer_first_name: "Eetu",
     gamer_birth_year: 2016,
     gamer_gender: "boy" as const,
   };
+  const gamerSeat = { ...gamer, seat_id: "p1" };
+  const gamerInLine = { ...gamer, seat_id: null };
   const enrolled = {
     ...base,
     kind: "enrolled",
@@ -352,6 +368,7 @@ describe("the events", () => {
       utm_content: "",
       utm_term: "",
       marketing_opt_in: true,
+      session_starts_at: null,
     },
   } satisfies KlaviyoEventRow;
   const rows: KlaviyoEventRow[] = [
@@ -382,19 +399,21 @@ describe("the events", () => {
       properties: {
         source_id: "p3",
         product: EVENT,
+        ...gamerInLine,
         utm_source: "meta",
         utm_medium: "paid",
         utm_campaign: "autumn",
         utm_content: "",
         utm_term: "",
         marketing_opt_in: true,
+        session_starts_at: null,
       },
     },
     {
       ...base,
       kind: "seat_offered",
       unique_id: "seat_offered:p3",
-      properties: { source_id: "p3", product: EVENT },
+      properties: { source_id: "p3", product: EVENT, ...gamerInLine },
     },
     {
       ...base,
@@ -436,18 +455,21 @@ describe("the events", () => {
         "SV Cancelled": {
           "billing_mode": "string",
           "gamer_birth_year": "number",
+          "gamer_first_name": "string",
           "gamer_gender": "string",
           "product_id": "string",
           "product_name": "string",
           "product_type": "string",
           "reason": "string",
           "seat_holder": "string",
+          "seat_id": "string",
           "topic": "string",
         },
         "SV Enrolled": {
           "billing_mode": "string",
           "delivery_mode": "string",
           "gamer_birth_year": "number",
+          "gamer_first_name": "string",
           "gamer_gender": "string",
           "location": "string",
           "product_id": "string",
@@ -455,6 +477,8 @@ describe("the events", () => {
           "product_type": "string",
           "product_url": "string",
           "seat_holder": "string",
+          "seat_id": "string",
+          "session_starts_at": "null",
           "spoken_language": "string",
           "topic": "string",
           "utm_campaign": "string",
@@ -464,28 +488,41 @@ describe("the events", () => {
           "utm_term": "string",
         },
         "SV Seat Offered": {
+          "gamer_birth_year": "number",
+          "gamer_first_name": "string",
+          "gamer_gender": "string",
           "product_id": "string",
           "product_name": "string",
           "product_type": "string",
+          "seat_holder": "string",
+          "seat_id": "null",
           "topic": "string",
         },
         "SV Session": {
           "attended": "boolean",
           "billing_mode": "string",
           "gamer_birth_year": "number",
+          "gamer_first_name": "string",
           "gamer_gender": "string",
           "product_id": "string",
           "product_name": "string",
           "product_type": "string",
           "seat_holder": "string",
+          "seat_id": "string",
           "session_date": "string",
           "session_starts_at": "string",
           "topic": "string",
         },
         "SV Waitlisted": {
+          "gamer_birth_year": "number",
+          "gamer_first_name": "string",
+          "gamer_gender": "string",
           "product_id": "string",
           "product_name": "string",
           "product_type": "string",
+          "seat_holder": "string",
+          "seat_id": "null",
+          "session_starts_at": "null",
           "topic": "string",
           "utm_campaign": "string",
           "utm_content": "string",
@@ -509,18 +546,63 @@ describe("the events", () => {
         topic: "minecraft_java",
         billing_mode: "paid",
         seat_holder: "gamer",
+        gamer_first_name: "Eetu",
         gamer_birth_year: 2016,
         gamer_gender: "boy",
+        seat_id: "p1",
         delivery_mode: "in_person",
         location: "Espoo",
         spoken_language: "fi",
         product_url: `${SITE_ORIGIN}/fi/kauppa/${CLUB.id}`,
+        session_starts_at: null,
         utm_source: "meta",
         utm_medium: "paid",
         utm_campaign: "autumn",
         utm_content: "",
         utm_term: "",
       },
+    });
+  });
+
+  // What a "your free session is tomorrow" flow is built on: the booked
+  // session's start, an ISO instant, and null on every seat but a trial's.
+  it("sends a trial enrolment's booked session start", () => {
+    const trial = klaviyoEventFor(
+      {
+        ...enrolled,
+        properties: {
+          ...enrolled.properties,
+          product: { ...CLUB, product_type: "trial", billing_mode: "free" },
+          session_starts_at: "2026-10-08T14:00:00+00:00",
+        },
+      },
+      FULL,
+    );
+    expect(trial.properties).toMatchObject({
+      product_type: "trial",
+      session_starts_at: "2026-10-08T14:00:00+00:00",
+    });
+  });
+
+  // A place in a trial date's line is a place for that one session, so a
+  // flow can be built on its start as on an enrolment's.
+  it("sends the session a trial date's place in line waits for", () => {
+    const waitlisted = rows.find((row) => row.kind === "waitlisted");
+    if (waitlisted?.kind !== "waitlisted") throw new Error("fixture has no waitlisted row");
+    const trial = klaviyoEventFor(
+      {
+        ...waitlisted,
+        properties: {
+          ...waitlisted.properties,
+          product: { ...EVENT, product_type: "trial", billing_mode: "free" },
+          session_starts_at: "2026-10-08T14:00:00+00:00",
+        },
+      },
+      FULL,
+    );
+    expect(trial.properties).toMatchObject({
+      product_type: "trial",
+      session_starts_at: "2026-10-08T14:00:00+00:00",
     });
   });
 
@@ -580,6 +662,7 @@ describe("the events", () => {
           ...enrolled.properties,
           product: null,
           seat_holder: "parent",
+          gamer_first_name: null,
           gamer_birth_year: null,
           gamer_gender: null,
         },
@@ -591,8 +674,10 @@ describe("the events", () => {
       billing_mode: null,
       product_url: null,
       seat_holder: "parent",
+      gamer_first_name: null,
       gamer_birth_year: null,
       gamer_gender: null,
+      seat_id: "p1",
     });
   });
 
@@ -628,14 +713,20 @@ describe("the events", () => {
     expect(ADDRESS_CHANGE_CUSTOM_SOURCE).toBe("Sogverse address change");
   });
 
-  it("reads a cancellation's reason as an end reason or a move, and nothing else", () => {
+  it("reads a cancellation's reason as an end cause or a move, and nothing else", () => {
     const cancelled = rows.find((row) => row.kind === "cancelled");
     if (cancelled === undefined) throw new Error("fixture has no cancelled row");
     const withReason = (reason: string) => ({
       ...cancelled,
       properties: { ...cancelled.properties, reason },
     });
-    for (const reason of ["subscription_cancelled", "admin_removed", "moved"]) {
+    for (const reason of [
+      "subscription_cancelled",
+      "admin_removed",
+      "parent_left",
+      "demoted_to_waitlist",
+      "moved",
+    ]) {
       const row = klaviyoEventRow.parse(withReason(reason));
       expect(klaviyoEventFor(row, FULL)).toMatchObject({
         metric: "SV Cancelled",
@@ -643,12 +734,189 @@ describe("the events", () => {
       });
     }
     expect(klaviyoEventRow.safeParse(withReason("expired")).success).toBe(false);
+    // A switch and a move both go out as `moved`; their own causes never do.
+    expect(klaviyoEventRow.safeParse(withReason("club_switched")).success).toBe(false);
   });
 
   it("never sends the waitlist join's answer as an event property", () => {
     const waitlisted = rows.find((row) => row.kind === "waitlisted");
     if (waitlisted === undefined) throw new Error("fixture has no waitlisted row");
     expect(klaviyoEventFor(waitlisted, FULL).properties).not.toHaveProperty("marketing_opt_in");
+  });
+});
+
+describe("the SV Seat object", () => {
+  const PROFILE_ID = klaviyoProfileId.parse("01KLAVIYOPROFILE");
+  const [seat] = FULL.seat_records;
+  const document = (record: Partial<KlaviyoSeatRecord>, snapshot = FULL) =>
+    klaviyoSeatRecordDocument({ ...seat, ...record }, snapshot, PROFILE_ID);
+
+  it("names the object, its relationship, the document's id fields and every property's id and type", () => {
+    expect(SEAT_OBJECT).toMatchInlineSnapshot(`
+      {
+        "profileIdField": "parent_klaviyo_id",
+        "profileRelationship": "parent",
+        "properties": {
+          "billing_mode": {
+            "id": 12,
+            "type": "string",
+          },
+          "cancel_url": {
+            "id": 16,
+            "type": "string",
+          },
+          "delivery_mode": {
+            "id": 13,
+            "type": "string",
+          },
+          "ended_at": {
+            "id": 4,
+            "type": "timestamp",
+          },
+          "gamer_birth_year": {
+            "id": 6,
+            "type": "int",
+          },
+          "gamer_first_name": {
+            "id": 5,
+            "type": "string",
+          },
+          "local_start": {
+            "id": 3,
+            "type": "string",
+          },
+          "location": {
+            "id": 14,
+            "type": "string",
+          },
+          "my_sog_url": {
+            "id": 15,
+            "type": "string",
+          },
+          "product_id": {
+            "id": 8,
+            "type": "string",
+          },
+          "product_name": {
+            "id": 9,
+            "type": "string",
+          },
+          "product_type": {
+            "id": 10,
+            "type": "string",
+          },
+          "start_date": {
+            "id": 1,
+            "type": "timestamp",
+          },
+          "starts_at": {
+            "id": 2,
+            "type": "timestamp",
+          },
+          "topic": {
+            "id": 11,
+            "type": "string",
+          },
+        },
+        "recordIdField": "id",
+        "retiredPropertyIds": [
+          7,
+        ],
+        "title": "SV Seat",
+      }
+    `);
+  });
+
+  describe("its property ids, which Klaviyo and the mapping know each property by", () => {
+    const ids = Object.values(SEAT_OBJECT.properties).map((p) => p.id);
+    const retired: readonly number[] = SEAT_OBJECT.retiredPropertyIds;
+
+    it("are positive integers, each property's its own", () => {
+      for (const id of ids) {
+        expect(Number.isInteger(id) && id > 0, `id ${id}`).toBe(true);
+      }
+      expect(new Set(ids).size).toBe(ids.length);
+    });
+
+    it("never reuse a retired id", () => {
+      expect(ids.filter((id) => retired.includes(id))).toEqual([]);
+    });
+
+    it("stay within the fifteen properties Klaviyo's plan allows an object", () => {
+      expect(ids.length).toBeLessThanOrEqual(15);
+    });
+  });
+
+  it("sends every property and nothing else, the id and the parent's Klaviyo id beside them", () => {
+    expect(Object.keys(document({})).sort()).toEqual(
+      ["id", "parent_klaviyo_id", ...Object.keys(SEAT_OBJECT.properties)].sort(),
+    );
+  });
+
+  it("dates a gamer's placed club seat by its first session, and links to the parent's pages for its enrollment", () => {
+    expect(document({})).toEqual({
+      id: "p1",
+      parent_klaviyo_id: "01KLAVIYOPROFILE",
+      start_date: "2026-09-02",
+      starts_at: "2026-09-02T14:00:00+00:00",
+      local_start: "2026-09-02T17:00:00",
+      ended_at: null,
+      gamer_first_name: "Eetu",
+      gamer_birth_year: 2016,
+      product_id: CLUB.id,
+      product_name: "Minecraft-kerho Espoo",
+      product_type: "consumer_club",
+      topic: "minecraft_java",
+      billing_mode: "paid",
+      delivery_mode: "in_person",
+      location: "Espoo",
+      // The bare path: the site picks the reader's language, as for a mailed link.
+      my_sog_url: `${SITE_ORIGIN}/parent/clubs/e1`,
+      cancel_url: `${SITE_ORIGIN}/cancel/e1`,
+    });
+  });
+
+  it("links a camp, an event and a municipality club to the page of their own kind", () => {
+    expect(document({ product: CAMP }).my_sog_url).toBe(`${SITE_ORIGIN}/parent/camps/e1`);
+    expect(document({ product: EVENT }).my_sog_url).toBe(`${SITE_ORIGIN}/parent/events/e1`);
+    expect(document({ product: MUNICIPAL })).toMatchObject({
+      product_type: "municipality_club",
+      billing_mode: "external_contract",
+      my_sog_url: `${SITE_ORIGIN}/parent/clubs/e1`,
+    });
+  });
+
+  it("names the product in the parent's locale", () => {
+    const english = { ...FULL, profile: { ...FULL.profile, locale: "en" } };
+    expect(document({}, english).product_name).toBe("Minecraft Club Espoo");
+  });
+
+  it("says nothing of a gamer on the parent's own seat", () => {
+    expect(document({ gamer: null })).toMatchObject({
+      gamer_first_name: null,
+      gamer_birth_year: null,
+    });
+  });
+
+  it("keeps an ended seat, with its end and no link", () => {
+    expect(document({ ended_at: "2026-11-30T22:00:00+00:00", placed: false })).toMatchObject({
+      ended_at: "2026-11-30T22:00:00+00:00",
+      start_date: "2026-09-02",
+      my_sog_url: null,
+      cancel_url: null,
+    });
+  });
+
+  it("links nowhere until the seat is placed", () => {
+    expect(document({ placed: false })).toMatchObject({ my_sog_url: null, cancel_url: null });
+  });
+
+  it("clears the dates of a seat whose product plans no session", () => {
+    expect(document({ first_session: null })).toMatchObject({
+      start_date: null,
+      starts_at: null,
+      local_start: null,
+    });
   });
 });
 

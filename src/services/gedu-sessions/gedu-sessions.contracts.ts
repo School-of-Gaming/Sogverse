@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { groupFallbackOrdinal } from "@/lib/group-label";
 import { SAVED_PRODUCT_SLOTS } from "@/lib/products/format-product-schedule";
 import { Constants } from "@/types";
 import { MAX_IMAGE_EDGE } from "@/lib/images/image-purposes";
@@ -84,12 +85,10 @@ export const geduFeedRosterEntry = z.object({
   participant_id: z.string(),
   first_name: z.string(),
   /**
-   * When the seat was taken on the **product** — not when it entered this
-   * group, which is `group_joined_at` below. The feed renders neither; the
-   * distinction matters because it is the bound the historical `group_joined_at`
-   * rows were backfilled from.
+   * When the member's seat on the **product** began — not when it entered this
+   * group, which is `placed_at` below. The feed renders neither.
    */
-  signed_up_at: z.string(),
+  seat_started_at: z.string(),
   /**
    * The child-shaped facts, null together on an adult seat: an adult has no
    * `gamer_profiles` row and no linked game account on either platform. The row
@@ -129,20 +128,17 @@ export const geduFeedRosterEntry = z.object({
    * note, stamp or no stamp — and in deliberate parity with the assigned-product
    * RPC's roster, because this is the copy the page renders.
    *
-   * `group_joined_at` answers a different question from `signed_up_at` above it:
-   * that one is when the seat was taken on the **product**, this one is when it
-   * entered **this group**, and a member moved between two groups of one product
-   * has a fresh second and an unchanged first. It travels unconditionally
-   * because a timestamp is a *fact* while the clubs-only newcomer rule is a
-   * *presentation* rule the client applies through `showsNewcomerBadge` — so
-   * null here never means "not a club".
+   * `placed_at` answers a different question from `seat_started_at` above it:
+   * that one is when the seat on the **product** began, this one is when the
+   * member's open placement in **this group** began, and a member moved between
+   * two groups of one product has a fresh second and an unchanged first. It
+   * travels unconditionally because a timestamp is a *fact* while the clubs-only
+   * newcomer rule is a *presentation* rule the client applies through
+   * `showsNewcomerBadge` — so null here never means "not a club". Never null: a
+   * roster row is a member of the group now, which is an open placement.
    *
-   * That distinction is also what the **session register** now measures itself
-   * against: a member is expected on a session only if this stamp is at or
-   * before the session's end instant. Never null: a roster row is a seat in
-   * the group, and the schema holds a seat in a group to its stamp. The rows
-   * that predated the column carry one backfilled from their own
-   * `signed_up_at`, a provable lower bound on the true join.
+   * It is not what a session's register is measured against — that is the
+   * document's `placements`, which keeps the periods that have ended too.
    *
    * `note` is the (group, member) staff note, null when no row exists — the
    * absence of a row is what "no note" means everywhere.
@@ -150,7 +146,7 @@ export const geduFeedRosterEntry = z.object({
    * account is gone (`updated_by` is ON DELETE SET NULL), and the surface then
    * shows the note with no editor line.
    */
-  group_joined_at: z.string(),
+  placed_at: z.string(),
   note: z.string().nullable(),
   note_updated_by_first_name: z.string().nullable(),
   /**
@@ -168,6 +164,39 @@ export const geduFeedRosterEntry = z.object({
    */
   creations: gamerCreationList,
 });
+
+/**
+ * One placement period of the group: a member placed in it from `started_at`
+ * until `ended_at`, or still placed when that is null. Every period the group
+ * has had travels, ended ones included, ordered by `started_at`; a member
+ * placed in the group twice appears twice.
+ *
+ * It is what each session's **register** is placed from — everybody whose
+ * period overlaps the session, whether or not they are in the group now — by
+ * the overlap rule the session feed's register helper states, the twin of the
+ * database's register.
+ *
+ * `pauses` is every pause of the placement's seat, ended ones and ones
+ * scheduled ahead included, ordered by `started_at`: a member a pause covers
+ * for the whole of a session is not on its register. `until` is where the
+ * pause effectively ends by the database's clock — its end once it has ended,
+ * else its planned resume while that is ahead — and null when no end is in
+ * sight, so the register is placed without asking the app's clock.
+ */
+export const groupPlacementPause = z.object({
+  started_at: z.string(),
+  until: z.string().nullable(),
+});
+
+export const groupPlacementEntry = z.object({
+  participant_id: z.string(),
+  first_name: z.string(),
+  started_at: z.string(),
+  ended_at: z.string().nullable(),
+  pauses: z.array(groupPlacementPause),
+});
+
+export type GroupPlacementEntry = z.infer<typeof groupPlacementEntry>;
 
 /**
  * One photo attached to a session's report, as the gedu document carries it.
@@ -316,6 +345,11 @@ export const geduGroupFeed = z.object({
   product: z.object({
     id: z.string(),
     product_type: z.enum(Constants.public.Enums.product_type),
+    /**
+     * Whether the product is low-commitment, which decides who a session
+     * ahead names on its card — `src/components/session-feed/CLAUDE.md`.
+     */
+    billing_mode: z.enum(Constants.public.Enums.billing_mode),
     timezone: z.string(),
     start_date: z.string(),
     end_date: z.string().nullable(),
@@ -340,12 +374,19 @@ export const geduGroupFeed = z.object({
   }),
   group: z.object({
     id: z.string(),
-    name: z.string(),
+    name: z.string().nullable(),
+    fallback_ordinal: groupFallbackOrdinal,
     public_note: z.string().nullable(),
     gedu_note: z.string().nullable(),
   }),
   site: geduFeedSite.nullable(),
+  /** The members of the group now. */
   roster: z.array(geduFeedRosterEntry),
+  /**
+   * Every placement period the group has had — who each session's register is
+   * for, including members who have since left or moved.
+   */
+  placements: z.array(groupPlacementEntry),
   sessions: z.array(geduFeedSession),
   /**
    * Every assignment period the group has had, ended ones included, with its
@@ -455,8 +496,8 @@ export type GroupTrainee = z.infer<typeof groupTrainee>;
 export const traineeRosterEntry = z.object({
   participant_id: z.string(),
   first_name: z.string(),
-  signed_up_at: z.string(),
-  group_joined_at: z.string(),
+  seat_started_at: z.string(),
+  placed_at: z.string(),
   /**
    * Whole years on the product's own calendar day, a year older from the 1st
    * of the birth month; null on an adult seat, which has no birth on file.
@@ -472,6 +513,17 @@ export const traineeRosterEntry = z.object({
 });
 
 export type TraineeRosterEntry = z.infer<typeof traineeRosterEntry>;
+
+/**
+ * A trainee feed's roster row: {@link traineeRosterEntry} with the member's
+ * seat's `pauses`, in the shape a placement carries them
+ * ({@link groupPlacementPause}). The feed carries no placement history, so
+ * the trainee's registers are built from the members now, and their pauses are
+ * what leaves a paused member off a session.
+ */
+export const traineeFeedRosterEntry = traineeRosterEntry.extend({
+  pauses: z.array(groupPlacementPause),
+});
 
 /**
  * One stored session as a trainee reads it: the family-facing record and who
@@ -508,7 +560,8 @@ export const traineeGroupFeed = z.object({
   product: geduGroupFeed.shape.product,
   group: z.object({
     id: z.string(),
-    name: z.string(),
+    name: z.string().nullable(),
+    fallback_ordinal: groupFallbackOrdinal,
     public_note: z.string().nullable(),
   }),
   site: z
@@ -519,7 +572,7 @@ export const traineeGroupFeed = z.object({
       public_note: z.string().nullable(),
     })
     .nullable(),
-  roster: z.array(traineeRosterEntry),
+  roster: z.array(traineeFeedRosterEntry),
   sessions: z.array(traineeFeedSession),
   gedus: z.array(sessionStaffPeriod),
   cancellations: z.array(sessionCancellation),
@@ -536,19 +589,20 @@ export type TraineeGroupFeed = z.infer<typeof traineeGroupFeed>;
  *
  * `attention_count` is computed server-side against the same weekday
  * expansion the client uses, floored at `max(product start, epoch)`, and
- * counts a finished session until **all four** parts are in: every roster
- * member the session EXPECTED marked, a non-empty report written, that report
- * emailed to the families, and — on the run's FINAL session of a product with
- * `requires_gamer_creations` set — every roster member THAT session expected
- * holding at least one creation. The dashboard deliberately never fetches a
- * feed to derive it — a page of cards would otherwise be a page of history
- * downloads.
+ * counts a finished session until **all four** parts are in: everybody on the
+ * session's register marked, a non-empty report written, that report emailed
+ * to the families, and — on the run's FINAL session of a product with
+ * `requires_gamer_creations` set — every member on THAT session's register who
+ * is still in the group holding at least one creation. The dashboard
+ * deliberately never fetches a feed to derive it — a page of cards would
+ * otherwise be a page of history downloads.
  *
- * "Expected" is one rule applied to both per-member parts: a member is expected
- * on a session only if their group-join stamp is at or before that session's
- * end instant. Growing a group therefore reopens neither the register of a
+ * The register is one rule applied to both per-member parts: everybody whose
+ * placement in the group overlaps the session, whether or not they are in the
+ * group now. Growing a group therefore reopens neither the register of a
  * session that finished before the newcomer arrived nor the creations owed for
- * it. The report and the mail are unscoped — a session owes those whoever was
+ * it, and a member who has since left stays on the registers they were placed
+ * for. The report and the mail are unscoped — a session owes those whoever was
  * in the room.
  *
  * The fourth part fires on exactly one occurrence per run, and an open-ended
@@ -570,7 +624,8 @@ export type TraineeGroupFeed = z.infer<typeof traineeGroupFeed>;
 export const geduAssignmentSummary = z.object({
   product_id: z.string(),
   group_id: z.string(),
-  group_name: z.string(),
+  group_name: z.string().nullable(),
+  group_fallback_ordinal: groupFallbackOrdinal,
   /**
    * Which kind of seat this row is. An `assignment` row is one per
    * standing assignment; a `substitution` row is
@@ -600,7 +655,11 @@ export const geduAssignmentSummary = z.object({
    * occurrence rather than a second computation.
    */
   substitution_date: z.string().nullable(),
-  /** Active participations in THIS group, not across the product. */
+  /**
+   * The register of the session the card's Join names — this group's next
+   * session, or the date a substitution or an ended assignment is for — not a
+   * count across the product. 0 when the row names no session.
+   */
   group_participant_count: z.number(),
   /** The site name on in-person products; `null` when there is no building. */
   site_name: z.string().nullable(),
@@ -727,8 +786,7 @@ export type EmailSessionReportBody = z.infer<typeof emailSessionReportBody>;
 
 /**
  * Response body of `POST /api/gedu/sessions/email-report` — the tally of one
- * fan-out, counted in **participations**, which is the same unit the confirm
- * dialog counts in so the two cannot disagree.
+ * fan-out, counted in **seats** on the session's register.
  *
  * `skipped` is a seat with no address to mail (neither a linked parent nor an
  * adult holding their own seat). It is counted rather than treated as a failure

@@ -182,7 +182,7 @@ Drawing the negative as a lesser button of its own is what lets a family leave w
 claiming a setup they have not finished.
 
 **Rule: the dismissal is remembered in a cookie, keyed by the viewer *and* the
-enrolment.** It is deliberately not a profile column: no migration, no route, no write
+seat.** It is deliberately not a profile column: no migration, no route, no write
 path from a child's session, and the whole feature stays a rendering decision. A cookie
 rather than browser storage for one reason, and it is the reason the whole design turns
 on: **a cookie is the only store the machine drawing the page can read.** The dashboards
@@ -192,17 +192,18 @@ has already finished with, and then corrects itself under them.
 
 What the key buys is the case a family actually hits — a parent and a child sharing one
 computer, where a parent finishing with the guide must not take it away from the child
-who has not read it — and, per enrolment, a second child in the same club being a second
-setup on a second machine. What it costs is that a second device is offered the guide
+who has not read it — and, per seat, a second child in the same club being a second
+setup on a second machine, and a child who left and came back starting their first
+sessions again. What it costs is that a second device is offered the guide
 again, which is a click.
 
 **Rule: the value is read on the server and written by the browser, and neither end owns
 the format.** The parse, the serialise and the key's spelling live in one isomorphic
 module that both ends import; the server helper beside it is a thin wrapper over the
 request's cookie jar. A dashboard route resolves the reader's id, filters the cookie down
-to that person, and hands its page body a plain set of participation ids — so what
-travels through the page is already about the reader, and a card asking whether *this*
-enrolment is finished with cannot accidentally answer for the other person sharing the
+to that person, and hands its page body a plain set of seat ids — so what
+travels through the page is already about the reader, and a card asking whether *its*
+seat is finished with cannot accidentally answer for the other person sharing the
 browser. The write is a read-modify-write against the live cookie on every answer,
 because one dashboard draws many cards and a value captured at render time would let the
 second answer of a visit overwrite the first.
@@ -247,20 +248,19 @@ working on Monday is precisely the family who wants the steps again before Wedne
 **Sessions, not days**, because a weekly club and a daily camp are the same amount of
 experience at wildly different distances from the purchase.
 
-**Rule: the moment the seat became theirs is the later of when they signed up and when
-they were placed in a group.** A family promoted off a waitlist joined the queue weeks
-before the seat was theirs, and counting from the day they queued would hand them a
-window that closed before they had anything to prepare for. A family who bought outright
-is placed within a day or two, where the two stamps are near enough that either would do
-— so the later one is right in both cases and needs no branch.
+**Rule: the moment the seat became theirs is the later of when the seat started and when
+it was placed in its group.** A seat bought outright is placed within a day or two, where
+the two stamps are near enough that either would do; a seat placed later than that counts
+from the placement, when the family's run in that group begins — so the later one is
+right in both cases and needs no branch.
 
 **A move between groups re-stamps the placement and so reopens the window, and it never
 re-asks a family who has already answered.** Reopening is the right half: a child moved to
 another group meets a new gedu, a new room and often a new day, which is a beginning worth
 offering the steps for again. The other half costs nothing to hold, because the dismissal
-is written against the **seat, not the group** — a move leaves the participation exactly
-where it was, so the reopened window finds the answer already there and the card offers
-nothing.
+is written against the **seat, not the group** — a move ends one placement and starts
+the next on the same seat, so the reopened window finds the answer already there and the
+card offers nothing.
 
 **Only occurrences that *start* after that moment count.** A family placed mid-session
 did not attend that one, so it teaches them nothing and must not spend half their window.

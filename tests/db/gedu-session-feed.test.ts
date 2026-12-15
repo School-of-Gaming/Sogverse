@@ -30,7 +30,8 @@ import {
   createTestProduct,
   everyWeekday,
   deleteTestProducts,
-  eraseParticipations,
+  eraseEnrollments,
+  seatFixture,
 } from "./product-helpers";
 import { seedAssignment, seedAssignments } from "./assignment-helpers";
 
@@ -129,27 +130,16 @@ const DB_NOW = await dbNow();
 const TODAY = utcDayOffset(DB_NOW, 0);
 
 /**
- * When these seats entered their groups — the products' own start date, so
- * every fixture occurrence in this file falls inside their membership.
+ * When these seats started, placed in their groups — the products' own start
+ * date, so every fixture occurrence in this file falls inside their placement.
  *
- * **This has to be said out loud, because the default is wrong here.**
- * `group_joined_at` is stamped `now()` by its trigger, which puts an
- * unadorned fixture seat into its group TODAY — after every past occurrence
- * these tests talk about. The register is only FOR the members who
- * had joined before a session ended, on both halves of the derivation, so a
- * seat stamped today is expected on none of them and the summaries' first
- * condition can never fire: nought marks against nought expected members is a
- * finished register, on a session nobody has touched.
- *
- * The block at the foot of this file would still have been green. It would
- * simply have been measuring the report and the send and nothing else, with two
- * of its cases — the untouched register, and the count falling to zero once
- * everything is done — passing without the register contributing anything at
- * all. Backdating is what keeps those two about their own subject.
- *
- * Written directly rather than through a placement RPC because an UPDATE that
- * does not name `group_id` never fires the stamping trigger, which is the same
- * property the schema's own join-date backfill relies on.
+ * **This has to be said out loud, because the default is wrong here.** A
+ * fixture seat starts and is placed at the database's clock, TODAY — after
+ * every past occurrence these tests talk about. A session's register is the
+ * members placed in the group during it, on both halves of the derivation, so a
+ * seat placed today is on none of them: record_attendance refuses its marks on
+ * past sessions, and the summaries' first condition can never fire, nought
+ * marks against nought expected members being a finished register.
  */
 const JOINED_AT_BACKDATE = `${utcDayOffset(DB_NOW, -30)}T00:00:00.000Z`;
 const YESTERDAY = utcDayOffset(DB_NOW, -1);
@@ -162,6 +152,34 @@ describe("gedu session feed", () => {
   let customerAuth: SupabaseClient<Database>;
   let gamerAuth: SupabaseClient<Database>;
   let geduAuth: SupabaseClient<Database>;
+
+  /** Replaces GAMER's placement in GROUP_MINE with one open from `startedAt`. */
+  async function placeGamerInMineFrom(startedAt: string): Promise<void> {
+    const seat = await admin
+      .from("seats")
+      .select("id")
+      .eq("product_id", PRODUCT_MINE)
+      .eq("participant_id", TEST_IDS.GAMER)
+      .single();
+    if (seat.error) throw new Error(`seat lookup failed: ${seat.error.message}`);
+    const removed = await admin
+      .from("seat_placements")
+      .delete()
+      .eq("seat_id", seat.data.id);
+    if (removed.error) {
+      throw new Error(`placement delete failed: ${removed.error.message}`);
+    }
+    const placed = await admin.from("seat_placements").insert({
+      seat_id: seat.data.id,
+      group_id: GROUP_MINE,
+      product_id: PRODUCT_MINE,
+      started_at: startedAt,
+      start_cause: "with_seat",
+    });
+    if (placed.error) {
+      throw new Error(`placement insert failed: ${placed.error.message}`);
+    }
+  }
 
   beforeAll(async () => {
     admin = createAdminTestClient();
@@ -223,34 +241,28 @@ describe("gedu session feed", () => {
 
     // GAMER is on the roster; GAMER_2 is on the OTHER product entirely, so
     // aiming a mark at them is the target-authorization case.
-    await admin.from("participations").insert([
-      {
-        product_id: PRODUCT_MINE,
-        group_id: GROUP_MINE,
-        participant_id: TEST_IDS.GAMER,
-        customer_id: TEST_IDS.CUSTOMER,
-        status: "active",
-      },
-      {
-        product_id: PRODUCT_OTHER,
-        group_id: GROUP_OTHER,
-        participant_id: TEST_IDS.GAMER_2,
-        customer_id: TEST_IDS.CUSTOMER,
-        status: "active",
-      },
-    ]);
-
-    // Both seats join at the start of the run rather than at the instant the
-    // fixture was built — see JOINED_AT_BACKDATE, which is load-bearing for the
-    // summaries block and harmless everywhere else.
-    await admin
-      .from("participations")
-      .update({ group_joined_at: JOINED_AT_BACKDATE })
-      .in("product_id", ALL_PRODUCTS);
+    //
+    // Both seats start, placed, at the start of the run rather than at the
+    // instant the fixture was built — see JOINED_AT_BACKDATE, which is
+    // load-bearing for the registers and harmless everywhere else.
+    await seatFixture(admin, {
+      productId: PRODUCT_MINE,
+      groupId: GROUP_MINE,
+      participantId: TEST_IDS.GAMER,
+      customerId: TEST_IDS.CUSTOMER,
+      startedAt: JOINED_AT_BACKDATE,
+    });
+    await seatFixture(admin, {
+      productId: PRODUCT_OTHER,
+      groupId: GROUP_OTHER,
+      participantId: TEST_IDS.GAMER_2,
+      customerId: TEST_IDS.CUSTOMER,
+      startedAt: JOINED_AT_BACKDATE,
+    });
   });
 
   afterAll(async () => {
-    await eraseParticipations(admin, (q) => q.in("product_id", ALL_PRODUCTS));
+    await eraseEnrollments(admin, (q) => q.in("product_id", ALL_PRODUCTS));
     await deleteTestProducts(admin, ALL_PRODUCTS);
     await admin
       .from("site_details")
@@ -979,7 +991,7 @@ describe("gedu session feed", () => {
       // Tightened to non-null in the contract, and this is what backs that
       // claim: every gamer account is created by a parent who signed up.
       expect(feed.roster[0].parent_email).toBeTruthy();
-      expect(feed.roster[0].signed_up_at).toBeTruthy();
+      expect(feed.roster[0].seat_started_at).toBeTruthy();
 
       const session = feed.sessions.find((s) => s.session_date === YESTERDAY);
       expect(session?.report).toContain("castle");
@@ -1091,7 +1103,7 @@ describe("gedu session feed", () => {
       // that passed because both sides were empty would prove nothing.
       expect(adminFeed.group.gedu_note).toContain("projector");
       expect(adminFeed.roster).toHaveLength(1);
-      expect(adminFeed.roster[0].group_joined_at).not.toBeNull();
+      expect(adminFeed.roster[0].placed_at).not.toBeNull();
       expect(
         adminFeed.sessions.find((s) => s.session_date === YESTERDAY)?.report,
       ).toContain("east tower");
@@ -1241,10 +1253,10 @@ describe("gedu session feed", () => {
         p_group_id: GROUP_MINE,
       });
       const unmarked = geduGroupFeed.parse(before.data).roster[0];
-      // Stamped by the trigger when the seat was inserted into a group, and it
-      // answers a different question from signed_up_at beside it: when this seat
-      // entered THIS GROUP, as against when it was taken on the product.
-      expect(unmarked.group_joined_at).not.toBeNull();
+      // The start of the seat's open placement in the group, which answers a
+      // different question from seat_started_at beside it: when this seat
+      // entered THIS GROUP, as against when it began on the product.
+      expect(unmarked.placed_at).not.toBeNull();
       expect(unmarked.note).toBeNull();
       expect(unmarked.note_updated_by_first_name).toBeNull();
 
@@ -1261,7 +1273,7 @@ describe("gedu session feed", () => {
       const marked = geduGroupFeed.parse(after.data).roster[0];
       expect(marked.note).toBe("Works best with a job to be in charge of.");
       expect(marked.note_updated_by_first_name).toBeTruthy();
-      expect(marked.group_joined_at).toBe(unmarked.group_joined_at);
+      expect(marked.placed_at).toBe(unmarked.placed_at);
 
       // Clear it again, so nothing downstream reads a roster this seeded.
       await geduAuth.rpc("set_gamer_group_note", {
@@ -1449,11 +1461,10 @@ describe("gedu session feed", () => {
      * can be observed on its own.
      */
     async function markWholeRoster(dates: readonly string[]): Promise<void> {
-      // The marks only count towards the register condition because the seat is
-      // backdated into the run (JOINED_AT_BACKDATE). Left on the trigger's
-      // `now()` stamp, GAMER is expected on none of these dates, every register
-      // here reads as finished before a single mark is made, and the two tests
-      // that turn on marking silently stop testing it.
+      // The marks are only accepted, and only count towards the register
+      // condition, because the seat is placed from the start of the run
+      // (JOINED_AT_BACKDATE). Placed at the fixture's own clock, GAMER is on
+      // none of these dates' registers.
       for (const date of dates) {
         const { error } = await geduAuth.rpc("record_attendance", {
           p_group_id: GROUP_MINE,
@@ -1659,23 +1670,19 @@ describe("gedu session feed", () => {
      * register, and not the report or the send either, which are unscoped by
      * who joined and would otherwise keep it on the list.
      *
-     * GAMER is moved to join at noon yesterday: after two days ago's session
-     * ended (at midnight), before yesterday's did. The group has a roster the
-     * whole time, so a guard reading the current roster would count both; the
-     * one reading who each occurrence expected counts yesterday's alone.
+     * GAMER's placement is replaced by one beginning at noon yesterday: after
+     * two days ago's session ended (at midnight), before yesterday's did. The
+     * group has a member the whole time, so a guard reading the group now
+     * would count both; the one reading each occurrence's register counts
+     * yesterday's alone. Replaced rather than moved, because a placement's
+     * start never moves; the original goes back afterwards.
      */
-    it("owes nothing for a session that ran before anybody in the group had joined", async () => {
-      await admin
-        .from("participations")
-        .update({ group_joined_at: `${YESTERDAY}T12:00:00.000Z` })
-        .eq("group_id", GROUP_MINE);
+    it("owes nothing for a session that ran before anybody in the group had been placed", async () => {
+      await placeGamerInMineFrom(`${YESTERDAY}T12:00:00.000Z`);
       try {
         await expectOwedFrom(TWO_DAYS_AGO, 1);
       } finally {
-        await admin
-          .from("participations")
-          .update({ group_joined_at: JOINED_AT_BACKDATE })
-          .eq("group_id", GROUP_MINE);
+        await placeGamerInMineFrom(JOINED_AT_BACKDATE);
       }
     });
 

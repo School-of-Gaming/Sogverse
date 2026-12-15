@@ -2,6 +2,7 @@ import { fromZonedTime } from "date-fns-tz";
 import type { SupportedLocale } from "@/lib/constants/locales";
 import { VOICE_CONFIG } from "@/lib/constants/voice";
 import { resolveRequiredTranslation } from "@/lib/i18n/resolve-translation";
+import type { GroupNaming } from "@/lib/group-label";
 import { runEndedOn } from "@/lib/product-run";
 import {
   buildSessionFacts,
@@ -71,14 +72,17 @@ import { INERT_HREF } from "@/lib/constants/routes";
  *
  * The per-occurrence expansion never needed either, so the RPC behind the live
  * dashboard does not return them yet: promotion adds the gedu's own group name
- * and that group's active participation count to its output. Until then a
+ * and the size of that group's next-session register to its output. Until then a
  * fixture supplies them, which is also why they are modelled as part of the
  * *input* rather than invented inside this module.
  */
 export interface GeduAssignmentRow extends MyAssignedProductSessionRow {
-  /** Display name of the gedu's own group, or `null` when unnamed. */
-  groupName: string | null;
-  /** Active participations in the gedu's own group — not the product total. */
+  /** The gedu's own group's name and fallback ordinal, for `groupLabel()`. */
+  groupNaming: GroupNaming;
+  /**
+   * The register of the session the card's Join names, in the gedu's own group
+   * — not the product total.
+   */
   groupParticipantCount: number;
 }
 
@@ -113,8 +117,8 @@ export interface GeduAssignmentSummary {
   /** Translated product name. */
   productName: string;
   productType: ProductType;
-  groupName: string | null;
-  /** Gamers in the gedu's own group. */
+  groupNaming: GroupNaming;
+  /** How many are on the register of the group's next session. */
   groupParticipantCount: number;
   /**
    * The product's last day as a bare `YYYY-MM-DD` calendar date, or `null` on an
@@ -264,7 +268,7 @@ export function rollUpGeduAssignments({
       productName:
         resolveRequiredTranslation(row.product.translations, locale).name,
       productType: row.product.productType,
-      groupName: row.groupName,
+      groupNaming: row.groupNaming,
       groupParticipantCount: row.groupParticipantCount,
       endDate: row.product.endDate,
       timezone: row.product.timezone,
@@ -375,7 +379,7 @@ export interface GeduSubstitutionSummary {
   seat: "substitution" | "ended_assignment";
   groupId: string;
   productId: string;
-  groupName: string | null;
+  groupNaming: GroupNaming;
   /**
    * The session — when, where, what — described exactly as the pool and the
    * admin page describe it. Its `sessionDate` is the other half of this card's
@@ -642,7 +646,7 @@ function temporarySeatCard({
     seat,
     groupId: row.groupId,
     productId: row.product.id,
-    groupName: row.groupName,
+    groupNaming: row.groupNaming,
     session,
     accessOpensAt: new Date(
       substitutionAccessAnchor(session).getTime() - SUBSTITUTION_ACCESS_LEAD_MS,

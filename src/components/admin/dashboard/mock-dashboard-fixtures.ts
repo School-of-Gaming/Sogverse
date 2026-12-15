@@ -2,6 +2,7 @@ import { ROUTES } from "@/lib/constants/routes";
 import type { SupportedLocale } from "@/lib/constants/locales";
 import { formatDate } from "@/lib/date-format";
 import type { ProductType } from "@/types";
+import type { GroupNaming } from "@/lib/group-label";
 import type {
   AdminDashboardData,
   ComingUpCohort,
@@ -610,15 +611,35 @@ function quietCatalogue(): ProductSpec[] {
  * different path than the live page — the one place a scene must not differ —
  * and would quietly stop exercising the plural rules the cards depend on.
  */
+/**
+ * An issue as the fixture writes it: an unstaffed-group line names only its
+ * group, and the product it is on is filled in from the catalogue, as the live
+ * builder fills it from the row.
+ */
+type UnstaffedGroupKind = "group-without-gedu" | "empty-group-without-gedu";
+type FixtureIssue =
+  | Exclude<ProductIssueFact, { kind: UnstaffedGroupKind }>
+  | { kind: UnstaffedGroupKind; group: GroupNaming };
+
+/** A group with a name an admin gave it. */
+const named = (name: string): GroupNaming => ({ name, fallbackOrdinal: null });
+/** An unnamed group among several, labelled by its place. */
+const lettered = (fallbackOrdinal: number): GroupNaming => ({
+  name: null,
+  fallbackOrdinal,
+});
+/** A product's only group, unnamed: the line names the product alone. */
+const onlyGroup: GroupNaming = { name: null, fallbackOrdinal: null };
+
 const PRODUCT_ISSUE_SPECS: readonly {
   productId: string;
-  issues: readonly ProductIssueFact[];
+  issues: readonly FixtureIssue[];
 }[] = [
   {
     productId: "consumer-club-1",
     issues: [
       { kind: "unassigned-gamers", values: { count: 4 } },
-      { kind: "group-without-gedu", values: { group: "Tiistai A" } },
+      { kind: "group-without-gedu", group: named("Tiistai A") },
       { kind: "missing-gedu-fee" },
     ],
   },
@@ -630,7 +651,7 @@ const PRODUCT_ISSUE_SPECS: readonly {
     productId: "municipality-club-2",
     issues: [
       { kind: "unassigned-gamers", values: { count: 3 } },
-      { kind: "group-without-gedu", values: { group: "Kerho 1" } },
+      { kind: "group-without-gedu", group: named("Kerho 1") },
     ],
   },
   {
@@ -648,7 +669,7 @@ const PRODUCT_ISSUE_SPECS: readonly {
     productId: "camp-2",
     issues: [
       { kind: "unassigned-gamers", values: { count: 2 } },
-      { kind: "group-without-gedu", values: { group: "Builders red" } },
+      { kind: "group-without-gedu", group: named("Builders red") },
     ],
   },
   {
@@ -660,8 +681,8 @@ const PRODUCT_ISSUE_SPECS: readonly {
   {
     productId: "consumer-club-7",
     issues: [
-      { kind: "group-without-gedu", values: { group: "Keskiviikko B" } },
-      { kind: "group-without-gedu", values: { group: "Keskiviikko C" } },
+      { kind: "group-without-gedu", group: lettered(2) },
+      { kind: "group-without-gedu", group: lettered(3) },
     ],
   },
   {
@@ -670,14 +691,14 @@ const PRODUCT_ISSUE_SPECS: readonly {
     // only checkable with the two of them adjacent.
     productId: "municipality-club-5",
     issues: [
-      { kind: "group-without-gedu", values: { group: "Kerho 1" } },
-      { kind: "empty-group-without-gedu", values: { group: "Kerho 2" } },
+      { kind: "group-without-gedu", group: named("Kerho 1") },
+      { kind: "empty-group-without-gedu", group: named("Kerho 2") },
     ],
   },
   {
     productId: "camp-5",
     issues: [
-      { kind: "group-without-gedu", values: { group: "Builders sininen" } },
+      { kind: "group-without-gedu", group: named("Builders sininen") },
       { kind: "missing-gedu-fee" },
     ],
   },
@@ -699,7 +720,7 @@ const PRODUCT_ISSUE_SPECS: readonly {
     // the shape that made this kind worth adding, because before it existed this
     // product was absent from the queue altogether.
     productId: "municipality-club-17",
-    issues: [{ kind: "empty-group-without-gedu", values: { group: "Ryhmä" } }],
+    issues: [{ kind: "empty-group-without-gedu", group: onlyGroup }],
   },
   {
     productId: "consumer-club-6",
@@ -896,12 +917,16 @@ function buildProductAttention(
       name: spec.name,
       productType: spec.productType,
       href: ROUTES.admin.product(spec.productType, spec.id),
-      issues: issues.map(
-        (issue, index): ProductIssue => ({
-          id: `${spec.id}-${issue.kind}-${index}`,
-          ...issue,
-        }),
-      ),
+      issues: issues.map((issue, index): ProductIssue => {
+        const id = `${spec.id}-${issue.kind}-${index}`;
+        return "group" in issue
+          ? {
+              id,
+              kind: issue.kind,
+              values: { group: issue.group },
+            }
+          : { id, ...issue };
+      }),
     };
   });
 }

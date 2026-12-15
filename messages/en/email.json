@@ -58,27 +58,31 @@
       "consumer_club": "{participantName} is enrolled in {productName}",
       "municipality_club": "{participantName} is registered for {productName}",
       "camp": "{participantName} is signed up for {productName}",
-      "event": "{participantName} is joining {productName}"
+      "event": "{participantName} is joining {productName}",
+      "trial": "{participantName} is booked in for {productName}"
     },
     "heading": "You’re in!",
     "subheading": {
       "consumer_club": "{participantName} is enrolled in {productName}.",
       "municipality_club": "{participantName} is registered for {productName}.",
       "camp": "{participantName} is signed up for {productName}.",
-      "event": "{participantName} is joining {productName}."
+      "event": "{participantName} is joining {productName}.",
+      "trial": "{participantName} is booked in for {productName}."
     },
     "self": {
       "subject": {
         "consumer_club": "You are enrolled in {productName}",
         "municipality_club": "You are registered for {productName}",
         "camp": "You are signed up for {productName}",
-        "event": "You are joining {productName}"
+        "event": "You are joining {productName}",
+        "trial": "You are booked in for {productName}"
       },
       "subheading": {
         "consumer_club": "You’re enrolled in {productName}.",
         "municipality_club": "You’re registered for {productName}.",
         "camp": "You’re signed up for {productName}.",
-        "event": "You’re joining {productName}."
+        "event": "You’re joining {productName}.",
+        "trial": "You’re booked in for {productName}."
       },
       "waitlist": {
         "subheading": "You’re on the waitlist for {productName}. We’ll let you know if a seat opens.",
@@ -86,7 +90,8 @@
           "consumer_club": "You keep your place in line for the whole term.",
           "municipality_club": "You keep your place in line for the whole term.",
           "camp": "You keep your place in line for the camp.",
-          "event": "You keep your place in line for the event."
+          "event": "You keep your place in line for the event.",
+          "trial": "You keep your place in line for the session."
         }
       }
     },
@@ -124,7 +129,8 @@
         "consumer_club": "{participantName} keeps their place in line for the whole term.",
         "municipality_club": "{participantName} keeps their place in line for the whole term.",
         "camp": "{participantName} keeps their place in line for the camp.",
-        "event": "{participantName} keeps their place in line for the event."
+        "event": "{participantName} keeps their place in line for the event.",
+        "trial": "{participantName} keeps their place in line for the session."
       },
       "next3": "You can keep track of your waitlist spot anytime in My SOG."
     },
@@ -177,14 +183,15 @@
   "sessionReport": {
     "subject": "Session report – {productName}, {sessionDate}",
     "title": "Session report",
-    "intro": "Hi! Here’s {geduName}’s report from {gamerName}’s {productName} session.",
-    "gamerIntro": "Hi {gamerName}! Here’s {geduName}’s report from your {productName} session.",
+    "intro": "Hi! Here’s {geduName}’s report from the session of {gamerName}’s group in {productName}.",
+    "gamerIntro": "Hi {gamerName}! Here’s {geduName}’s report from your group’s {productName} session.",
+    "staffIntro": "Hi! Here’s {geduName}’s report from {groupName}’s {productName} session.",
+    "staffIntroWithoutGroup": "Hi! Here’s {geduName}’s report from the {productName} session.",
     "groupLabel": "Group",
     "dateLabel": "Date",
     "timeLabel": "Time",
     "photosHeading": "Photos from this session",
     "productButton": "View in My SOG",
-    "closing": "This report, the earlier ones and the upcoming sessions are all on the {productName} page in My SOG.",
     "staffCopyLabel": "Gedu and Admin copy",
     "staffCopyBody": "This is a copy of the session report that went to the group’s families. You are reading it as the person who sent it, or as an admin, not as a parent.",
     "staffCopyPrivacy": "Every family received their own separate email, addressed to them alone. The Gedu and admin addresses in this copy’s To and Cc lines appear on this copy only: no parent sees them, and no family sees another family."

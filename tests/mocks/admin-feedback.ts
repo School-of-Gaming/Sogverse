@@ -14,7 +14,7 @@ import type {
 
 export const FEEDBACK_CLUB_A: AdminFeedbackGroupRef = {
   groupId: "group-a1",
-  groupName: "A1",
+  groupLabel: "A1",
   productId: "product-a",
   productName: "Club A",
   productType: "consumer_club",
@@ -23,11 +23,12 @@ export const FEEDBACK_CLUB_A: AdminFeedbackGroupRef = {
 export const FEEDBACK_CLUB_A2: AdminFeedbackGroupRef = {
   ...FEEDBACK_CLUB_A,
   groupId: "group-a2",
-  groupName: "A2",
+  groupLabel: "A2",
 };
+/** Club B's only group, unnamed: it has no label, and is named by its product. */
 export const FEEDBACK_CLUB_B: AdminFeedbackGroupRef = {
   groupId: "group-b1",
-  groupName: "B1",
+  groupLabel: null,
   productId: "product-b",
   productName: "Club B",
   productType: "municipality_club",
@@ -53,7 +54,7 @@ export function feedbackResponse(overrides: Partial<AdminFeedbackResponse> = {})
     ...FEEDBACK_CLUB_A,
     source: "gamer_online",
     sessionDate: "2026-09-08",
-    respondent: { id: `gamer-${nextGamer}`, name: `Gamer ${nextGamer}` },
+    respondent: { id: `gamer-${nextGamer}`, firstName: `Gamer ${nextGamer}` },
     gedus: [FEEDBACK_GEDU_AINO],
     answers: {},
     note: "",

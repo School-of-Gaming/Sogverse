@@ -4,14 +4,16 @@
     "consumer_club": "{product} QujmeH ghItlhlu’pu’ {gamer}.",
     "municipality_club": "{product} QujmeH ghItlhlu’pu’ {gamer}.",
     "camp": "{product} QujmeH ghItlhlu’pu’ {gamer}.",
-    "event": "{product}Daq jeSpu’ {gamer}."
+    "event": "{product}Daq jeSpu’ {gamer}.",
+    "trial": "{product} waHmeH ghItlhlu’pu’ {gamer}."
   },
   "self": {
     "subheading": {
       "consumer_club": "{product} QujmeH ghItlhlu’pu’ SoH.",
       "municipality_club": "{product} QujmeH ghItlhlu’pu’ SoH.",
       "camp": "{product} QujmeH ghItlhlu’pu’ SoH.",
-      "event": "{product}Daq bIjeSpu’."
+      "event": "{product}Daq bIjeSpu’.",
+      "trial": "{product} waHmeH ghItlhlu’pu’ SoH."
     },
     "nextSessions": "jIH SOGDaq Qu’meylIj Dalegh.",
     "waitlist": {

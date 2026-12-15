@@ -47,7 +47,7 @@ const emptyBatch: GroupChangeSet = {
   deletedGroupIds: [],
   geduAssignmentsAdded: [],
   geduAssignmentsRemoved: [],
-  participationMoves: [],
+  seatMoves: [],
   traineesAdded: [],
   traineesRemoved: [],
 };
@@ -107,9 +107,9 @@ describe("POST /api/admin/products/[id]/groups/apply", () => {
         { groupId: "G1", geduId: "g3", role: "assistant" },
       ],
       geduAssignmentsRemoved: [{ groupId: "G1", geduId: "g4" }],
-      participationMoves: [
-        { participationId: "p1", toGroupId: "G1" },
-        { participationId: "p2", toGroupId: null },
+      seatMoves: [
+        { seatId: "s1", toGroupId: "G1" },
+        { seatId: "s2", toGroupId: null },
       ],
       traineesAdded: [{ groupId: "G1", geduId: "g5" }],
       traineesRemoved: [{ groupId: "G1", geduId: "g6" }],
@@ -128,10 +128,32 @@ describe("POST /api/admin/products/[id]/groups/apply", () => {
       p_deleted_group_ids: batch.deletedGroupIds,
       p_gedu_assignments_added: batch.geduAssignmentsAdded,
       p_gedu_assignments_removed: batch.geduAssignmentsRemoved,
-      p_participation_moves: batch.participationMoves,
+      p_seat_moves: batch.seatMoves,
       p_trainees_added: batch.traineesAdded,
       p_trainees_removed: batch.traineesRemoved,
     });
+  });
+
+  it("passes a null name through, adding an unnamed group and clearing a name", async () => {
+    mockAuthenticatedAdmin();
+    mockRpc.mockResolvedValue({ data: { tempMap: {} }, error: null });
+
+    const response = await POST(
+      createRequest({
+        ...emptyBatch,
+        addedGroups: [{ tempId: "t1", name: null, gedus: [] }],
+        renamedGroups: [{ groupId: "G1", name: null }],
+      }),
+      { params },
+    );
+    expect(response.status).toBe(200);
+    expect(mockRpc).toHaveBeenCalledWith(
+      "apply_group_changes",
+      expect.objectContaining({
+        p_added_groups: [{ tempId: "t1", name: null, gedus: [] }],
+        p_renamed_groups: [{ groupId: "G1", name: null }],
+      }),
+    );
   });
 
   it("returns the tempMap from the RPC unchanged", async () => {

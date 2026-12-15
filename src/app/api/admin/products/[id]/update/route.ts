@@ -2,6 +2,7 @@ import { z } from "zod";
 import { defineRoute } from "@/lib/api/define-route";
 import { ApiError } from "@/lib/api/api-error";
 import { updateProductData } from "@/services/products/products.contracts";
+import { TRIAL_BOOKINGS_OFF_PLAN_SQLSTATE } from "@/services/products/trial-bookings-off-plan";
 import type { Database } from "@/types";
 
 type RpcArgs = Database["public"]["Functions"]["update_product"]["Args"];
@@ -163,6 +164,12 @@ export const POST = defineRoute({
     );
 
     if (rpcError) {
+      // An edit that would move or remove a booked trial session keeps its
+      // code and its words, which carry the count: the form says it in the
+      // admin's language.
+      if (rpcError.code === TRIAL_BOOKINGS_OFF_PLAN_SQLSTATE) {
+        throw new ApiError(rpcError.message, 409, rpcError.code);
+      }
       throw new ApiError(friendlyRpcError(rpcError), 400);
     }
     if (!productId) {

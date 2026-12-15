@@ -5,6 +5,11 @@ import { GroupsPanel } from "@/components/admin/products/groups/groups-panel";
 import type { GeduPickerSheet } from "@/components/admin/products/gedu-picker-sheet";
 import { TimezoneProvider } from "@/providers";
 import type { UserListEntry } from "@/services/users/users.contracts";
+import {
+  groupMember,
+  groupSeat,
+  groupWaitlistEntry,
+} from "../../mocks/groups-panel";
 import type {
   BillingMode,
   ProductGroupsSnapshot,
@@ -94,12 +99,14 @@ vi.mock("next-intl", () => ({
 // The unassigned card is the one exception, and also deliberate: it is the
 // cheapest place to see a real chip, and which identity a chip draws is a panel
 // decision that only the rendered chip can prove. Every drag case below uses a
-// grouped or waitlisted participation, so the real card changes nothing for
+// group member or a waitlist entry, so the real card changes nothing for
 // them.
 // It records the one intent the gedu-assignment cases press: asking for the
 // picker on its group.
 vi.mock("@/components/admin/products/groups/group-column", () => ({
-  GroupColumn: (props: { onAddGedu: (groupId: string) => void }) => {
+  GroupColumn: (props: {
+    staffing: { onRequestAddGedu: (groupId: string) => void };
+  }) => {
     groupColumn.props = props;
     return <div data-testid="group-column" />;
   },
@@ -111,7 +118,7 @@ vi.mock("@/components/admin/products/groups/group-column", () => ({
 vi.mock("@/components/admin/products/groups/waitlist-card", () => ({
   WaitlistCard: (props: {
     seatOffers: { kind: string; groupCount?: number };
-    onSendSeatOffer?: (participationId: string) => Promise<void>;
+    onSendSeatOffer?: (waitlistEntryId: string) => Promise<void>;
   }) => {
     waitlistCard.props = props;
     return <div data-testid="waitlist-card" />;
@@ -122,26 +129,25 @@ vi.mock("@/components/admin/products/groups/waitlist-card", () => ({
 // the platform's whole club catalogue and talks to Stripe through the check
 // route, none of which the panel knows anything about. The stub renders
 // whatever it is handed, open or not — the sheet is always mounted, so "opened"
-// is a prop here rather than a mount.
+// is a prop here rather than a mount. What the sheet does with the seat once it
+// has one is `switch-club-sheet-seat.test.tsx`'s.
 vi.mock("@/components/admin/products/groups/switch-club-sheet", () => ({
   SwitchClubSheet: ({
     open,
-    participationId,
-    mode,
-    holderIsAdult,
+    request,
   }: {
     open: boolean;
-    participationId: string;
-    mode: string;
-    holderIsAdult: boolean;
+    request: {
+      seat: { seatId: string; mode: string; isAdult: boolean };
+    } | null;
   }) => (
     <div
       data-testid="switch-club-sheet"
       data-open={String(open)}
-      data-mode={mode}
-      data-adult={String(holderIsAdult)}
+      data-mode={request?.seat.mode}
+      data-adult={request === null ? undefined : String(request.seat.isAdult)}
     >
-      {participationId}
+      {request?.seat.seatId}
     </div>
   ),
 }));
@@ -167,7 +173,8 @@ const mutations = vi.hoisted(() => ({
   move: vi.fn(),
   promote: vi.fn(),
   demote: vi.fn(),
-  removeGamer: vi.fn(),
+  removeSeat: vi.fn(),
+  removeWaitlistEntry: vi.fn(),
   addGamer: vi.fn(),
   addGedu: vi.fn(),
   other: vi.fn(),
@@ -177,7 +184,9 @@ type GeduPickerProps = ComponentProps<typeof GeduPickerSheet>;
 
 // What the group column and the gedu picker were last rendered with.
 const groupColumn = vi.hoisted(() => ({
-  props: null as { onAddGedu: (groupId: string) => void } | null,
+  props: null as {
+    staffing: { onRequestAddGedu: (groupId: string) => void };
+  } | null,
 }));
 const geduPicker = vi.hoisted(() => ({
   props: null as GeduPickerProps | null,
@@ -188,7 +197,7 @@ const geduPicker = vi.hoisted(() => ({
 const waitlistCard = vi.hoisted(() => ({
   props: null as {
     seatOffers: { kind: string; groupCount?: number };
-    onSendSeatOffer?: (participationId: string) => Promise<void>;
+    onSendSeatOffer?: (waitlistEntryId: string) => Promise<void>;
   } | null,
 }));
 
@@ -197,7 +206,7 @@ const waitlistCard = vi.hoisted(() => ({
 // asserts; it is stubbed so the panel does not reach for a Supabase client.
 const seatOffer = vi.hoisted(() => ({ send: vi.fn() }));
 
-vi.mock("@/services/participations/participations.queries", () => ({
+vi.mock("@/services/enrollments/enrollments.queries", () => ({
   useSeatOfferSweepOnMount: () => {},
 }));
 
@@ -237,7 +246,7 @@ vi.mock("@/services/groups/groups.queries", () => {
       trainees: new Set<string>(),
       creating: false,
     }),
-    useMoveParticipation: stub(() => mutations.move),
+    useMoveSeat: stub(() => mutations.move),
     usePromoteFromWaitlist: stub(() => mutations.promote),
     useDemoteToWaitlist: stub(() => mutations.demote),
     useSendSeatOffer: () => ({
@@ -245,7 +254,8 @@ vi.mock("@/services/groups/groups.queries", () => {
       mutateAsync: seatOffer.send,
       isPending: false,
     }),
-    useAdminRemoveParticipantFromProduct: stub(() => mutations.removeGamer),
+    useAdminRemoveSeat: stub(() => mutations.removeSeat),
+    useAdminRemoveWaitlistEntry: stub(() => mutations.removeWaitlistEntry),
     useAdminAddParticipantToProduct: stub(() => mutations.addGamer),
     useRenameGroup: stub(() => mutations.other),
     useCreateGroup: stub(() => mutations.other),
@@ -264,46 +274,14 @@ vi.mock("@/services/groups/groups.queries", () => {
 // --------------------------------------------------------------------------
 const IDS = {
   group: "2cf1cb0b-e2d5-4f50-9da9-4c3172a88d80",
-  queuedParticipation: "c6ea0b42-1ecf-45a1-9602-4d49cdf2f6c4",
-  subscribedParticipation: "afc496e5-57fa-4c19-9eb9-55300b9ddc54",
+  queuedEntry: "c6ea0b42-1ecf-45a1-9602-4d49cdf2f6c4",
+  subscribedSeat: "afc496e5-57fa-4c19-9eb9-55300b9ddc54",
   gamer: "373fc20a-a548-41a8-9af9-44eb67e34c0e",
 } as const;
 
-type Participation = ProductGroupsSnapshot["unassigned"][number];
-
-function participation(
-  id: string,
-  overrides: Partial<Participation> = {},
-): Participation {
-  return {
-    id,
-    participant_id: IDS.gamer,
-    participant_first_name: "Aino",
-    participant_birth_year: null,
-    participant_birth_month: null,
-    participant_gender: null,
-    participant_minecraft_username: null,
-    participant_minecraft_uuid: null,
-    participant_roblox_username: null,
-    participant_roblox_user_id: null,
-    parent_first_name: null,
-    parent_last_name: null,
-    parent_email: null,
-    participant_email: null,
-    status: "active",
-    signed_up_at: "2026-01-01T00:00:00Z",
-    has_live_subscription: false,
-    has_payment_marker: false,
-    // The staff-only flair. The groups panel draws neither mark — a
-    // chip there is a drag handle — so these ride the snapshot for shape parity
-    // and every fixture here carries the null shape.
-    group_joined_at: null,
-    note: null,
-    note_updated_by_first_name: null,
-    seat_offer_sent_at: null,
-    seat_offer_expiry_notified_at: null,
-    ...overrides,
-  };
+/** A seat in the unassigned inbox, held by the one gamer every case is about. */
+function seat(seatId: string, overrides: Parameters<typeof groupSeat>[1] = {}) {
+  return groupSeat(seatId, { participant_id: IDS.gamer, ...overrides });
 }
 
 const snapshot: ProductGroupsSnapshot = {
@@ -312,11 +290,13 @@ const snapshot: ProductGroupsSnapshot = {
     {
       id: IDS.group,
       name: "Group A",
+      fallback_ordinal: null,
       created_at: "2026-01-01T00:00:00Z",
       gedus: [],
       trainees: [],
-      participations: [
-        participation(IDS.subscribedParticipation, {
+      members: [
+        groupMember(IDS.subscribedSeat, {
+          participant_id: IDS.gamer,
           has_live_subscription: true,
           has_payment_marker: true,
         }),
@@ -324,9 +304,7 @@ const snapshot: ProductGroupsSnapshot = {
     },
   ],
   unassigned: [],
-  waitlist: [
-    participation(IDS.queuedParticipation, { status: "waitlisted" }),
-  ],
+  waitlist: [groupWaitlistEntry(IDS.queuedEntry, { participant_id: IDS.gamer })],
 };
 
 // The snapshot a single test wants instead — the identity cases need a chip in
@@ -371,10 +349,10 @@ function renderPanel(
 }
 
 /** Delivers the drop dnd-kit would have delivered. */
-function drop(participationId: string, over: Record<string, unknown>) {
+function drop(cardId: string, over: Record<string, unknown>) {
   act(() => {
     dnd.onDragEnd?.({
-      active: { data: { current: { participationId, firstName: "Aino" } } },
+      active: { data: { current: { cardId, firstName: "Aino" } } },
       over: { data: { current: over } },
     });
   });
@@ -402,7 +380,7 @@ beforeEach(() => {
 describe("GroupsPanel — the product's shape reaches the rule", () => {
   it("blocks a never-paid promotion on a paid consumer club", () => {
     renderPanel("consumer_club", "paid");
-    drop(IDS.queuedParticipation, { toGroupId: IDS.group });
+    drop(IDS.queuedEntry, { toGroupId: IDS.group });
 
     noMutationFired();
     expect(
@@ -417,10 +395,10 @@ describe("GroupsPanel — the product's shape reaches the rule", () => {
     // never reached the rule this case would block too, and the failure would
     // be invisible to the rules suite.
     renderPanel("consumer_club", "free");
-    drop(IDS.queuedParticipation, { toGroupId: IDS.group });
+    drop(IDS.queuedEntry, { toGroupId: IDS.group });
 
     expect(mutations.promote).toHaveBeenCalledWith({
-      participationId: IDS.queuedParticipation,
+      waitlistEntryId: IDS.queuedEntry,
       toGroupId: IDS.group,
     });
   });
@@ -430,7 +408,7 @@ describe("GroupsPanel — the product's shape reaches the rule", () => {
     // type: a camp's seat is a one-off settled out of band, so the drag is
     // trusted. Only the pair (consumer_club, paid) refuses.
     renderPanel("camp", "paid");
-    drop(IDS.queuedParticipation, { toGroupId: IDS.group });
+    drop(IDS.queuedEntry, { toGroupId: IDS.group });
 
     expect(mutations.promote).toHaveBeenCalledTimes(1);
   });
@@ -439,7 +417,7 @@ describe("GroupsPanel — the product's shape reaches the rule", () => {
 describe("GroupsPanel — a subscribed member, and the switch sheet at rest", () => {
   it("refuses to demote a subscribed member, and writes nothing", () => {
     renderPanel("consumer_club", "paid");
-    drop(IDS.subscribedParticipation, { waitlist: true });
+    drop(IDS.subscribedSeat, { waitlist: true });
 
     noMutationFired();
     expect(
@@ -455,9 +433,11 @@ describe("GroupsPanel — a subscribed member, and the switch sheet at rest", ()
     // enter nor its exit animation.
     renderPanel("consumer_club", "paid");
 
-    expect(
-      screen.getByTestId("switch-club-sheet").dataset.open,
-    ).toBe("false");
+    const sheet = screen.getByTestId("switch-club-sheet");
+    expect(sheet.dataset.open).toBe("false");
+    // And about no seat at all — never a stand-in for one.
+    expect(sheet.dataset.mode).toBeUndefined();
+    expect(sheet.textContent).toBe("");
   });
 });
 
@@ -486,7 +466,7 @@ describe("GroupsPanel — the inbox says the placement rule by being absent", ()
     // invisible, so their presence alone brings the card back.
     snapshotOverride = {
       ...snapshot,
-      unassigned: [participation("0a4c9f2e-8b71-4a3d-9f60-5c2e1d7b4a83")],
+      unassigned: [seat("0a4c9f2e-8b71-4a3d-9f60-5c2e1d7b4a83")],
     };
     renderPanel("consumer_club", "free");
 
@@ -507,24 +487,29 @@ describe("GroupsPanel — the seat menu", () => {
   // what gets pressed.
   const INBOX_SEAT = "9d1e7b40-3c5a-4f2e-8a61-0b7c4d2e9f15";
   const MENU = "admin.products.groupsPanel.seatMenu";
+  // The user page link is the board's own row, in the board's words.
+  const BOARD_MENU = "admin.products.board.menu";
 
-  function seatInInbox(overrides: Partial<Participation> = {}) {
+  function seatInInbox(overrides: Parameters<typeof seat>[1] = {}) {
     snapshotOverride = {
       ...snapshot,
-      unassigned: [participation(INBOX_SEAT, overrides)],
+      unassigned: [seat(INBOX_SEAT, overrides)],
     };
   }
 
+  /** The chip's `⋯`, named for the person whose menu it opens. */
+  function trigger() {
+    return screen.getByRole("button", { name: `${BOARD_MENU}.label` });
+  }
+
   function openMenu() {
-    const chip = screen.getByText("Aino").closest('[aria-haspopup="menu"]');
-    expect(chip).not.toBeNull();
-    fireEvent.click(chip!);
+    fireEvent.click(trigger());
   }
 
   function expectUserLinkFirst() {
     const [first] = screen.getAllByRole("menuitem");
     expect(first.tagName).toBe("A");
-    expect(first.textContent).toBe(`${MENU}.goToUser`);
+    expect(first.textContent).toBe(`${BOARD_MENU}.goToUser`);
     // The seat holder's page — the participant, not the parent.
     expect(first.getAttribute("href")).toBe(`/admin/users/${IDS.gamer}`);
   }
@@ -583,10 +568,18 @@ describe("GroupsPanel — the seat menu", () => {
 
     fireEvent.click(screen.getByRole("menuitem", { name: `${MENU}.remove` }));
 
-    expect(mutations.removeGamer).not.toHaveBeenCalled();
+    expect(mutations.removeSeat).not.toHaveBeenCalled();
     expect(
       screen.getByText("admin.products.groupsPanel.removeParticipant.confirmCta"),
     ).toBeTruthy();
+
+    // Confirmed, it ends the seat — through the seat's own route, never the
+    // waitlist entry's.
+    fireEvent.click(
+      screen.getByText("admin.products.groupsPanel.removeParticipant.confirmCta"),
+    );
+    expect(mutations.removeSeat).toHaveBeenCalledWith({ seatId: INBOX_SEAT });
+    expect(mutations.removeWaitlistEntry).not.toHaveBeenCalled();
   });
 
   it("opens the no-subscription move from a paid camp's seat too", () => {
@@ -630,14 +623,13 @@ describe("GroupsPanel — the seat menu", () => {
   it("opens from the keyboard, and Escape closes it", () => {
     seatInInbox();
     renderPanel("consumer_club", "free");
-    const chip = screen.getByText("Aino").closest('[aria-haspopup="menu"]')!;
 
-    fireEvent.keyDown(chip, { key: "Enter" });
+    fireEvent.keyDown(trigger(), { key: "Enter" });
     const menu = screen.getByRole("menu");
     // The user page link is the first row the keyboard lands on, and the arrow
     // keys carry on from it into the actions.
     expect(document.activeElement).toBe(
-      screen.getByRole("menuitem", { name: `${MENU}.goToUser` }),
+      screen.getByRole("menuitem", { name: `${BOARD_MENU}.goToUser` }),
     );
     fireEvent.keyDown(menu, { key: "ArrowDown" });
     expect(document.activeElement).toBe(
@@ -651,6 +643,7 @@ describe("GroupsPanel — the seat menu", () => {
 
     fireEvent.keyDown(document, { key: "Escape" });
     expect(screen.queryByRole("menu")).toBeNull();
+    expect(document.activeElement).toBe(trigger());
   });
 });
 
@@ -664,7 +657,7 @@ describe("GroupsPanel — the topic decides which identity a chip draws", () => 
     snapshotOverride = {
       ...snapshot,
       unassigned: [
-        participation("6ff4a1c1-5b0a-4a58-9d2f-1e0a7c9b3d51", {
+        seat("6ff4a1c1-5b0a-4a58-9d2f-1e0a7c9b3d51", {
           participant_minecraft_username: "Notch",
           participant_minecraft_uuid: "8f3a1c92-77de-4b01-9c2e-a1b2c3d4e5f6",
           participant_roblox_username: "AinoBuilds",
@@ -777,10 +770,10 @@ describe("GroupsPanel — the seat offer's two preconditions reach the waitlist"
     // The one action on this panel that returns something: the row's Invite
     // button needs to know whether to let the admin press again.
     const result = waitlistCard.props?.onSendSeatOffer?.(
-      IDS.queuedParticipation,
+      IDS.queuedEntry,
     );
     expect(seatOffer.send).toHaveBeenCalledWith({
-      participationId: IDS.queuedParticipation,
+      waitlistEntryId: IDS.queuedEntry,
     });
     await expect(result).resolves.toBeUndefined();
 
@@ -831,7 +824,6 @@ describe("GroupsPanel — a missing requirement is confirmed, never refused", ()
     registration_marketing_consent: null,
     signup_intent_kind: null,
     signup_intent_id: null,
-    registration_completed_at: "2026-01-01T00:00:00.000Z",
     spoken_languages: [],
     created_at: "2026-01-01T00:00:00.000Z",
     updated_at: "2026-01-01T00:00:00.000Z",
@@ -843,7 +835,7 @@ describe("GroupsPanel — a missing requirement is confirmed, never refused", ()
 
   /** Open the staff picker on the group, then make the pick it hands back. */
   function assign(missing: readonly MissingRequirement[]) {
-    act(() => groupColumn.props?.onAddGedu(IDS.group));
+    act(() => groupColumn.props?.staffing.onRequestAddGedu(IDS.group));
     act(() => geduPicker.props?.onSelect(GEDU, missing));
   }
 
@@ -916,5 +908,62 @@ describe("GroupsPanel — a missing requirement is confirmed, never refused", ()
     expect(
       screen.queryByText("admin.products.groupsPanel.requirementGaps.title"),
     ).toBeNull();
+  });
+});
+
+describe("GroupsPanel — groups are added unnamed and named by their label", () => {
+  const OTHER_GROUP = "5d0c8a71-2e9b-4f36-a1d4-7b3e9c6f2a58";
+
+  /** The snapshot's group with the naming a case is about, and any siblings. */
+  function withNaming(
+    name: string | null,
+    fallbackOrdinal: number | null,
+    siblings = 0,
+  ): ProductGroupsSnapshot {
+    const [group] = snapshot.groups;
+    return {
+      ...snapshot,
+      groups: [
+        { ...group, name, fallback_ordinal: fallbackOrdinal },
+        ...Array.from({ length: siblings }, () => ({
+          ...group,
+          id: OTHER_GROUP,
+          name: "Ryhmä B",
+          fallback_ordinal: null,
+          members: [],
+        })),
+      ],
+    };
+  }
+
+  it("adds a group with no name of its own", () => {
+    renderPanel("consumer_club", "paid");
+    fireEvent.click(
+      screen.getByRole("button", { name: "admin.products.groupsPanel.addGroup" }),
+    );
+    // No name is minted: what the group is called is its label's.
+    expect(mutations.other).toHaveBeenCalledTimes(1);
+    expect(mutations.other).toHaveBeenCalledWith();
+  });
+
+  it("titles the gedu picker with a named group's name", () => {
+    snapshotOverride = withNaming("Ryhmä A", null, 1);
+    renderPanel("consumer_club", "paid");
+    act(() => groupColumn.props?.staffing.onRequestAddGedu(IDS.group));
+    expect(geduPicker.props?.title).toBe("admin.products.groupsPanel.picker.addTitle");
+  });
+
+  it("titles the gedu picker with an unnamed group's letter among several", () => {
+    snapshotOverride = withNaming(null, 1, 1);
+    renderPanel("consumer_club", "paid");
+    act(() => groupColumn.props?.staffing.onRequestAddGedu(IDS.group));
+    expect(geduPicker.props?.title).toBe("admin.products.groupsPanel.picker.addTitle");
+  });
+
+  it("titles the gedu picker with no group name on a product's only group, unnamed", () => {
+    snapshotOverride = withNaming(null, null);
+    renderPanel("consumer_club", "paid");
+    act(() => groupColumn.props?.staffing.onRequestAddGedu(IDS.group));
+    expect(geduPicker.props?.title).toBe("admin.products.groupsPanel.group.addGedu");
   });
 });

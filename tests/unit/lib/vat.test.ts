@@ -32,6 +32,11 @@ describe("VAT_BY_PRODUCT_TYPE", () => {
         taxCode: "txcd_10000000",
         displayRate: 0.255,
       },
+      trial: {
+        treatment: "standard",
+        taxCode: "txcd_10000000",
+        displayRate: 0.255,
+      },
     });
   });
 

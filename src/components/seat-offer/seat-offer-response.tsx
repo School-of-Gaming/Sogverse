@@ -8,14 +8,14 @@ import { Heading } from "@sog/ui";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { OutcomeCard } from "@/components/ui/outcome-card";
 import { SUPPORT_EMAIL } from "@/lib/constants/brand";
 import { ROUTES } from "@/lib/constants/routes";
-import { SEAT_OFFER_WINDOW_DAYS } from "@/lib/constants/seat-offer";
 import { parseJsonResponse } from "@/lib/api/json-response";
 import {
   emailedSeatOfferRespondResponse,
   type EmailedSeatOfferRespondResponse,
-} from "@/services/participations/seat-offer.contracts";
+} from "@/services/enrollments/seat-offer.contracts";
 
 /** What answering did — the wire's own word for it. */
 type Outcome = EmailedSeatOfferRespondResponse["outcome"];
@@ -98,7 +98,7 @@ interface SeatOfferResponseProps {
  * declining deletes a place in a queue that took months to reach. A stray tap
  * on a phone should not be able to spend that.
  *
- * **A lapsed offer still has one answer in it.** The five-day window stops a
+ * **A lapsed offer still has one answer in it.** The deadline stops a
  * seat being *claimed* after we have offered it elsewhere; none of that
  * reasoning reaches a family telling us they cannot come, and that is the one
  * piece of news we most want. So the expired panel is a step of this component
@@ -238,7 +238,7 @@ export function SeatOfferResponse({
         <div className="space-y-2">
           <Heading level={1} step="section" align="center">{t("expired.title")}</Heading>
           <p className="text-muted-foreground">
-            {t("expired.body", { days: SEAT_OFFER_WINDOW_DAYS })}
+            {t("expired.body")}
           </p>
           <p className="text-sm text-muted-foreground">
             {t("expired.declinePrompt")}
@@ -327,22 +327,25 @@ export function SeatOfferOutcomeCard({
 
   if (outcome === "accepted") {
     return (
-      <Outcome
-        icon={<CircleCheck className="h-12 w-12 text-success" aria-hidden />}
+      <OutcomeCard
+        icon={CircleCheck}
+        tone="success"
         title={t("accepted.title")}
         body={t("accepted.body")}
-      >
-        <Link href={ROUTES.login} className={buttonVariants()}>
-          {t("accepted.action")}
-        </Link>
-      </Outcome>
+        actions={
+          <Link href={ROUTES.login} className={buttonVariants()}>
+            {t("accepted.action")}
+          </Link>
+        }
+      />
     );
   }
 
   if (outcome === "declined") {
     return (
-      <Outcome
-        icon={<Heart className="h-12 w-12 text-act" aria-hidden />}
+      <OutcomeCard
+        icon={Heart}
+        tone="act"
         title={t("declined.title")}
         body={t("declined.body")}
       />
@@ -351,24 +354,25 @@ export function SeatOfferOutcomeCard({
 
   if (outcome === "used") {
     return (
-      <Outcome
-        icon={<CircleCheck className="h-12 w-12 text-muted-foreground" aria-hidden />}
+      <OutcomeCard
+        icon={CircleCheck}
         title={t("used.title")}
         body={t("used.body")}
-      >
-        {/* The one thing worth doing from here, and the reason this card can
-            afford to say so little: whatever became of the offer, My SOG is
-            where it is written down. */}
-        <Link href={ROUTES.login} className={buttonVariants()}>
-          {t("used.action")}
-        </Link>
-      </Outcome>
+        // The one thing worth doing from here, and the reason this card can
+        // afford to say so little: whatever became of the offer, My SOG is
+        // where it is written down.
+        actions={
+          <Link href={ROUTES.login} className={buttonVariants()}>
+            {t("used.action")}
+          </Link>
+        }
+      />
     );
   }
 
   return (
-    <Outcome
-      icon={<MailX className="h-12 w-12 text-muted-foreground" aria-hidden />}
+    <OutcomeCard
+      icon={MailX}
       title={t("invalid.title")}
       body={t("invalid.body", { supportEmail: SUPPORT_EMAIL })}
     />
@@ -394,30 +398,6 @@ async function postAnswer(token: string, accept: boolean): Promise<Outcome> {
     emailedSeatOfferRespondResponse,
   );
   return outcome;
-}
-
-/** One terminal card: a mark, a sentence, and at most one thing to do next. */
-function Outcome({
-  icon,
-  title,
-  body,
-  children,
-}: {
-  icon: React.ReactNode;
-  title: string;
-  body: string;
-  children?: React.ReactNode;
-}) {
-  return (
-    <div className="flex w-full max-w-sm flex-col items-center gap-6 text-center">
-      {icon}
-      <div className="space-y-2">
-        <Heading level={1} step="section" align="center">{title}</Heading>
-        <p className="text-muted-foreground">{body}</p>
-      </div>
-      {children}
-    </div>
-  );
 }
 
 function Failure({ message }: { message: string }) {

@@ -3,7 +3,7 @@ import { MCP_TEST_ORIGIN as ORIGIN, callTool, resultText } from "../../helpers/m
 
 /**
  * **The product tool, through the real endpoint.** The real gate, SDK and tool
- * module, with the products and participations services mocked: what is under
+ * module, with the products and enrollments services mocked: what is under
  * test is that the tool pages the admin product list — its filters and its
  * keyset cursor, on the admin's token — hands each product over with what an
  * AI app needs to write about it and pick it for a landing page, says whether
@@ -15,7 +15,8 @@ import { MCP_TEST_ORIGIN as ORIGIN, callTool, resultText } from "../../helpers/m
  *
  * The registrations tool is shown the same way, over the groups and photo
  * consent services: the snapshot reaches the answer whole, the consents are
- * read for exactly the people holding its seats, and a refusal is a tool error.
+ * read for exactly the people holding its seats, each seat carries its pause as
+ * the enrollments service reads it, and a refusal is a tool error.
  */
 
 const mockGetClaims = vi.fn();
@@ -36,12 +37,16 @@ vi.mock("@/services/products/products.service", () => ({
   ProductsService: vi.fn(() => products),
 }));
 
-const participations = { getParticipationCounts: vi.fn() };
-vi.mock("@/services/participations/participations.service", () => ({
-  ParticipationsService: vi.fn(() => participations),
+const enrollments = { getSeatCounts: vi.fn(), getPauseStatesForSeats: vi.fn() };
+vi.mock("@/services/enrollments/enrollments.service", () => ({
+  EnrollmentsService: vi.fn(() => enrollments),
 }));
 
-const groups = { getProductGroups: vi.fn() };
+const groups = {
+  getProductGroups: vi.fn(),
+  getSessionSeatCounts: vi.fn(),
+  getProductSessionsBoard: vi.fn(),
+};
 vi.mock("@/services/groups/groups.service", () => ({
   GroupsService: vi.fn(() => groups),
 }));
@@ -56,16 +61,57 @@ vi.mock("@/services/gamer-photo-consents/product-gamer-photo-consents.service", 
   ProductGamerPhotoConsentsService: vi.fn(() => productPhotoConsents),
 }));
 
-/** The counts read's answer: every id asked about, none taken unless given. */
-function countsFor(taken: Partial<Record<string, { active: number; waitlist?: number }>> = {}) {
-  return (ids: string[]) =>
+/**
+ * The counts read's answer: every id asked about, none taken unless given. The
+ * count against the cap is the seats held unless given apart, as a trial's is.
+ */
+function countsFor(
+  taken: Partial<
+    Record<string, { active: number; againstCap?: number; waitlist?: number }>
+  > = {},
+) {
+  return (products: readonly { id: string }[]) =>
     Promise.resolve(
-      ids.map((productId) => ({
+      products.map(({ id: productId }) => ({
         productId,
         activeCount: taken[productId]?.active ?? 0,
+        heldAgainstCap:
+          taken[productId]?.againstCap ?? taken[productId]?.active ?? 0,
         waitlistCount: taken[productId]?.waitlist ?? 0,
         myGamerStates: {},
       })),
+    );
+}
+
+/**
+ * The pause read's answer: every seat asked about, not paused unless given.
+ */
+function pausesFor(
+  given: Partial<
+    Record<
+      string,
+      {
+        paused: boolean;
+        overdue: boolean;
+        startsAt: string | null;
+        firstSessionBackAt: string | null;
+      }
+    >
+  > = {},
+) {
+  return (seatIds: readonly string[]) =>
+    Promise.resolve(
+      new Map(
+        seatIds.map((seatId) => [
+          seatId,
+          given[seatId] ?? {
+            paused: false,
+            overdue: false,
+            startsAt: null,
+            firstSessionBackAt: null,
+          },
+        ]),
+      ),
     );
 }
 
@@ -154,11 +200,16 @@ beforeEach(() => {
   mockMaybeSingle.mockResolvedValue({ data: { role: "admin" }, error: null });
   products.getAdminListPage.mockReset();
   products.listVisibleListingAmong.mockReset();
-  participations.getParticipationCounts.mockReset();
-  participations.getParticipationCounts.mockImplementation(countsFor());
+  enrollments.getSeatCounts.mockReset();
+  enrollments.getSeatCounts.mockImplementation(countsFor());
+  enrollments.getPauseStatesForSeats.mockReset();
+  enrollments.getPauseStatesForSeats.mockImplementation(pausesFor());
   mockRpc.mockReset();
   mockRpc.mockResolvedValue({ data: [], error: null });
   groups.getProductGroups.mockReset();
+  groups.getSessionSeatCounts.mockReset();
+  groups.getProductSessionsBoard.mockReset();
+  groups.getProductSessionsBoard.mockResolvedValue({ product_id: "", sessions: [] });
   photoConsents.getForGamers.mockReset();
   productPhotoConsents.getForProduct.mockReset();
 });
@@ -210,11 +261,23 @@ describe("list_products", () => {
       { cursor: undefined },
     );
     const [types, ids] = products.listVisibleListingAmong.mock.calls[0];
-    expect([...types].sort()).toEqual(["camp", "consumer_club", "event", "municipality_club"]);
+    expect([...types].sort()).toEqual([
+      "camp",
+      "consumer_club",
+      "event",
+      "municipality_club",
+      "trial",
+    ]);
     expect(ids).toEqual([CLUB, CAMP, MUNI, HIDDEN]);
-    // The seat counts are read once, for the whole page.
-    expect(participations.getParticipationCounts).toHaveBeenCalledTimes(1);
-    expect(participations.getParticipationCounts).toHaveBeenCalledWith([CLUB, CAMP, MUNI, HIDDEN]);
+    // The seat counts are read once, for the whole page, handed the page's own
+    // rows, whose types and caps they need.
+    expect(enrollments.getSeatCounts).toHaveBeenCalledTimes(1);
+    expect(enrollments.getSeatCounts).toHaveBeenCalledWith([
+      expect.objectContaining({ id: CLUB, product_type: "consumer_club" }),
+      expect.objectContaining({ id: CAMP, product_type: "camp" }),
+      expect.objectContaining({ id: MUNI, product_type: "municipality_club" }),
+      expect.objectContaining({ id: HIDDEN, product_type: "consumer_club" }),
+    ]);
     expect(result.isError).toBeUndefined();
     expect(result.structuredContent).toEqual({
       total: 4,
@@ -252,7 +315,7 @@ describe("list_products", () => {
           registrationOpensAt: "2026-08-01T09:00:00+00:00",
           billingMode: "free",
           prices: [],
-          seats: { capacity: null, taken: 0, waitlisted: 0, waitlistEnabled: true },
+          seats: { capacity: null, taken: 0, waitlisted: 0, waitlistEnabled: true, sessions: null },
           registration: { kind: "open", seatCount: null, seatsLeft: null, waitlistEnabled: true },
           pageLink: `${ORIGIN}/en/shop/${CLUB}`,
           publiclyListed: true,
@@ -445,7 +508,7 @@ describe("list_products", () => {
       ],
     });
     products.listVisibleListingAmong.mockResolvedValue([]);
-    participations.getParticipationCounts.mockImplementation(
+    enrollments.getSeatCounts.mockImplementation(
       countsFor({
         [open]: { active: 9 },
         [full]: { active: 10, waitlist: 3 },
@@ -457,13 +520,107 @@ describe("list_products", () => {
     expect(result.structuredContent?.products).toEqual([
       expect.objectContaining({
         productId: open,
-        seats: { capacity: 10, taken: 9, waitlisted: 0, waitlistEnabled: true },
+        seats: { capacity: 10, taken: 9, waitlisted: 0, waitlistEnabled: true, sessions: null },
         registration: { kind: "open", seatCount: 10, seatsLeft: 1, waitlistEnabled: true },
       }),
       expect.objectContaining({
         productId: full,
-        seats: { capacity: 10, taken: 10, waitlisted: 3, waitlistEnabled: false },
+        seats: { capacity: 10, taken: 10, waitlisted: 3, waitlistEnabled: false, sessions: null },
         registration: { kind: "full_closed", seatCount: 10 },
+      }),
+    ]);
+  });
+
+  it("counts a trial's bookings and its line per session, as its admin page reads them, and reads none for any other type", async () => {
+    const trial = "c3000000-0000-4000-8000-000000000023";
+    products.getAdminListPage.mockResolvedValue({
+      total: 2,
+      rows: [
+        adminRow(trial, { product_type: "trial", seat_count: 6, waitlist_enabled: false }),
+        adminRow(CLUB),
+      ],
+    });
+    products.listVisibleListingAmong.mockResolvedValue([]);
+    groups.getSessionSeatCounts.mockResolvedValue([
+      {
+        session: {
+          date: "2026-11-02",
+          startsAt: new Date("2026-11-02T14:00:00Z"),
+          endsAt: new Date("2026-11-02T15:30:00Z"),
+          cancelled: false,
+        },
+        bookedCount: 6,
+        waitlistCount: 2,
+      },
+    ]);
+
+    const result = await tool();
+
+    expect(groups.getSessionSeatCounts).toHaveBeenCalledTimes(1);
+    expect(groups.getSessionSeatCounts).toHaveBeenCalledWith(trial);
+    expect(result.structuredContent?.products).toEqual([
+      expect.objectContaining({
+        productId: trial,
+        seats: {
+          capacity: 6,
+          taken: 0,
+          waitlisted: 0,
+          waitlistEnabled: false,
+          sessions: [
+            {
+              date: "2026-11-02",
+              startsAt: "2026-11-02T14:00:00.000Z",
+              endsAt: "2026-11-02T15:30:00.000Z",
+              booked: 6,
+              waitlisted: 2,
+              cancelled: false,
+            },
+          ],
+        },
+      }),
+      expect.objectContaining({
+        productId: CLUB,
+        seats: expect.objectContaining({ sessions: null }),
+      }),
+    ]);
+  });
+
+  // A trial's cap is per session, so its sign-up state is the shop's: open
+  // while any session it may be booked on has room, full when none has —
+  // never every booking ahead measured against one session's cap.
+  it("reads a trial's sign-up state from its roomiest session", async () => {
+    const open = "c3000000-0000-4000-8000-000000000024";
+    const full = "c3000000-0000-4000-8000-000000000025";
+    const trial = { product_type: "trial", seat_count: 6, waitlist_enabled: false };
+    products.getAdminListPage.mockResolvedValue({
+      total: 2,
+      rows: [adminRow(open, trial), adminRow(full, trial)],
+    });
+    products.listVisibleListingAmong.mockResolvedValue([]);
+    groups.getSessionSeatCounts.mockResolvedValue([]);
+    enrollments.getSeatCounts.mockImplementation(
+      countsFor({
+        [open]: { active: 9, againstCap: 3 },
+        [full]: { active: 12, againstCap: 6 },
+      }),
+    );
+
+    const result = await tool();
+
+    expect(result.structuredContent?.products).toEqual([
+      expect.objectContaining({
+        productId: open,
+        seats: expect.objectContaining({ capacity: 6, taken: 9 }),
+        registration: {
+          kind: "open",
+          seatCount: 6,
+          seatsLeft: 3,
+          waitlistEnabled: false,
+        },
+      }),
+      expect.objectContaining({
+        productId: full,
+        registration: { kind: "full_closed", seatCount: 6 },
       }),
     ]);
   });
@@ -538,10 +695,9 @@ describe("get_product_registrations", () => {
   const QUEUED = "e1000000-0000-4000-8000-000000000003";
   const ADULT = "e1000000-0000-4000-8000-000000000004";
 
-  /** A seat as the snapshot carries it: a child's, any field overridden. */
-  function seat(participantId: string, overrides: Record<string, unknown> = {}) {
+  /** The person a place is about: a child's, any field overridden. */
+  function person(participantId: string) {
     return {
-      id: `f${participantId.slice(1)}`,
       participant_id: participantId,
       participant_first_name: "Aino",
       participant_birth_year: 2016,
@@ -555,15 +711,43 @@ describe("get_product_registrations", () => {
       parent_last_name: "Virtanen",
       parent_email: "maija@example.com",
       participant_email: null,
-      status: "active",
-      signed_up_at: "2026-10-20T08:00:00+00:00",
+    };
+  }
+
+  /** A seat as the snapshot carries it. */
+  function seat(participantId: string, overrides: Record<string, unknown> = {}) {
+    return {
+      ...person(participantId),
+      seat_id: `f${participantId.slice(1)}`,
+      enrollment_id: `d${participantId.slice(1)}`,
+      seat_started_at: "2026-10-20T08:00:00+00:00",
       has_live_subscription: false,
       has_payment_marker: true,
-      group_joined_at: null,
+      ...overrides,
+    };
+  }
+
+  /** A seat placed in a group, as the snapshot carries it. */
+  function member(participantId: string, overrides: Record<string, unknown> = {}) {
+    return {
+      ...seat(participantId),
+      placed_at: "2026-10-21T08:00:00+00:00",
       note: null,
       note_updated_by_first_name: null,
+      ...overrides,
+    };
+  }
+
+  /** A waitlist entry as the snapshot carries it. */
+  function entry(participantId: string, overrides: Record<string, unknown> = {}) {
+    return {
+      ...person(participantId),
+      waitlist_entry_id: `f${participantId.slice(1)}`,
+      waitlisted_at: "2026-10-20T08:00:00+00:00",
+      has_payment_marker: false,
       seat_offer_sent_at: null,
       seat_offer_expiry_notified_at: null,
+      seat_offer_deadline: null,
       ...overrides,
     };
   }
@@ -584,7 +768,7 @@ describe("get_product_registrations", () => {
           },
         ],
         trainees: [],
-        participations: [seat(GROUPED, { group_joined_at: "2026-10-21T08:00:00+00:00" })],
+        members: [member(GROUPED)],
       },
     ],
     unassigned: [
@@ -602,7 +786,15 @@ describe("get_product_registrations", () => {
         participant_email: "liisa@example.com",
       }),
     ],
-    waitlist: [seat(QUEUED, { status: "waitlisted", has_payment_marker: false })],
+    waitlist: [entry(QUEUED)],
+  };
+
+  /** The pause fields a seat not paused carries in the answer. */
+  const NOT_PAUSED = {
+    paused: false,
+    pause_starts_at: null,
+    pause_overdue: false,
+    first_session_back_at: null,
   };
 
   const registrations = (productId: string = EVENT) =>
@@ -638,6 +830,14 @@ describe("get_product_registrations", () => {
     expect(result.isError).toBeUndefined();
     expect(result.structuredContent).toEqual({
       ...SNAPSHOT,
+      groups: [
+        {
+          ...SNAPSHOT.groups[0],
+          members: [{ ...SNAPSHOT.groups[0].members[0], ...NOT_PAUSED }],
+        },
+      ],
+      unassigned: SNAPSHOT.unassigned.map((seat) => ({ ...seat, ...NOT_PAUSED })),
+      sessions: [],
       photoConsentTypesAsked: ["lynx_educate"],
       photoConsents: rows,
       // The group page's verdict: an answer on file names the gamer, and a
@@ -645,6 +845,147 @@ describe("get_product_registrations", () => {
       photoAllowed: { [GROUPED]: true, [QUEUED]: false },
     });
     expect(JSON.parse(resultText(result))).toEqual(result.structuredContent);
+  });
+
+  it("leaves out a seat deleted between the snapshot and the pause read", async () => {
+    groups.getProductGroups.mockResolvedValue(SNAPSHOT);
+    productPhotoConsents.getForProduct.mockResolvedValue([]);
+    // The unplaced child's seat is gone by the time its pause is asked for.
+    const gone = seat(UNPLACED).seat_id;
+    enrollments.getPauseStatesForSeats.mockImplementation(async (seatIds) => {
+      const states = await pausesFor()(seatIds);
+      states.delete(gone);
+      return states;
+    });
+
+    const result = await registrations();
+
+    expect(result.structuredContent).toMatchObject({
+      groups: [{ members: [{ seat_id: seat(GROUPED).seat_id }] }],
+      unassigned: [{ ...SNAPSHOT.unassigned[1], ...NOT_PAUSED }],
+    });
+  });
+
+  it("says of every seat whether it is paused, when its pause starts, whether it is overdue and when the person is back, and nothing of a place in line", async () => {
+    groups.getProductGroups.mockResolvedValue(SNAPSHOT);
+    productPhotoConsents.getForProduct.mockResolvedValue([]);
+    enrollments.getPauseStatesForSeats.mockImplementation(
+      pausesFor({
+        [seat(GROUPED).seat_id]: {
+          paused: true,
+          overdue: false,
+          startsAt: "2026-10-16T14:00:00+00:00",
+          firstSessionBackAt: "2026-11-16T14:00:00+00:00",
+        },
+        [seat(UNPLACED).seat_id]: {
+          paused: true,
+          overdue: true,
+          startsAt: "2026-09-16T14:00:00+00:00",
+          firstSessionBackAt: null,
+        },
+        // A pause only scheduled ahead: not paused now, its start and the
+        // session back both named.
+        [seat(ADULT).seat_id]: {
+          paused: false,
+          overdue: false,
+          startsAt: "2026-12-01T14:00:00+00:00",
+          firstSessionBackAt: "2027-01-05T14:00:00+00:00",
+        },
+      }),
+    );
+
+    const result = await registrations();
+
+    // Asked once, for exactly the seats: grouped and unassigned, not the line.
+    expect(enrollments.getPauseStatesForSeats).toHaveBeenCalledTimes(1);
+    const [seatIds] = enrollments.getPauseStatesForSeats.mock.calls[0];
+    expect([...seatIds].sort()).toEqual(
+      [seat(GROUPED).seat_id, seat(UNPLACED).seat_id, seat(ADULT).seat_id].sort(),
+    );
+    // Paused with a date back, overdue with none to name, scheduled ahead; the
+    // waiting-list entry, which holds no seat, carries none of the fields.
+    expect(result.structuredContent).toEqual({
+      ...SNAPSHOT,
+      groups: [
+        {
+          ...SNAPSHOT.groups[0],
+          members: [
+            {
+              ...SNAPSHOT.groups[0].members[0],
+              paused: true,
+              pause_starts_at: "2026-10-16T14:00:00+00:00",
+              pause_overdue: false,
+              first_session_back_at: "2026-11-16T14:00:00+00:00",
+            },
+          ],
+        },
+      ],
+      unassigned: [
+        {
+          ...SNAPSHOT.unassigned[0],
+          paused: true,
+          pause_starts_at: "2026-09-16T14:00:00+00:00",
+          pause_overdue: true,
+          first_session_back_at: null,
+        },
+        {
+          ...SNAPSHOT.unassigned[1],
+          paused: false,
+          pause_starts_at: "2026-12-01T14:00:00+00:00",
+          pause_overdue: false,
+          first_session_back_at: "2027-01-05T14:00:00+00:00",
+        },
+      ],
+      waitlist: [entry(QUEUED)],
+      sessions: [],
+      photoConsentTypesAsked: [],
+      photoConsents: [],
+      photoAllowed: null,
+    });
+  });
+
+  it("says which date each seat and place in line of a trial is for", async () => {
+    groups.getProductGroups.mockResolvedValue(SNAPSHOT);
+    productPhotoConsents.getForProduct.mockResolvedValue([]);
+    groups.getProductSessionsBoard.mockResolvedValue({
+      product_id: EVENT,
+      sessions: [
+        {
+          session_date: "2026-11-02",
+          starts_at: "2026-11-02T14:00:00+00:00",
+          ends_at: "2026-11-02T15:30:00+00:00",
+          seat_count: 6,
+          cancelled: false,
+          held_count: 1,
+          waitlist_count: 1,
+          live_offer_count: 0,
+          register: [{ ...seat(UNPLACED), start_cause: "booked", group_id: null }],
+          waitlist: [
+            {
+              ...entry(QUEUED),
+              session_date: "2026-11-02",
+              waitlist_position: 1,
+            },
+          ],
+        },
+      ],
+    });
+
+    const result = await registrations();
+
+    expect(groups.getProductSessionsBoard).toHaveBeenCalledWith(EVENT);
+    expect(result.structuredContent).toMatchObject({
+      sessions: [
+        {
+          date: "2026-11-02",
+          startsAt: "2026-11-02T14:00:00+00:00",
+          endsAt: "2026-11-02T15:30:00+00:00",
+          cancelled: false,
+          seatIds: [seat(UNPLACED).seat_id],
+          waitlistEntryIds: [entry(QUEUED).waitlist_entry_id],
+        },
+      ],
+    });
   });
 
   it("reads no consents on a product that asks for none", async () => {

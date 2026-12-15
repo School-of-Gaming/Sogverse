@@ -24,12 +24,13 @@ import type { GamerCreation } from "@/types";
 
 /**
  * The product document the body renders: the trainee's product read with its
- * own group's roster — **and headcount** — replaced by the feed's.
+ * own group's roster replaced by the feed's.
  *
  * The same swap the gedu shell makes, for the same reason: the feed is the copy
- * a refetch refreshes, so the rail's roster and the count above it come out of
- * one array and cannot disagree. Sibling groups pass through as they came — by
- * name only.
+ * a refetch refreshes. The headcount stays the product read's — the register of
+ * the group's next session — because the trainee's feed carries no placements
+ * to count a register from. Sibling groups pass through as they came — by name
+ * only.
  */
 export function traineeWorkspaceData(
   product: TraineeAssignedProduct,
@@ -40,11 +41,7 @@ export function traineeWorkspaceData(
     my_group_id: product.my_group_id,
     groups: product.groups.map((group) =>
       group.is_my_group && group.id === product.my_group_id
-        ? {
-            ...group,
-            roster: feed.roster,
-            participant_count: feed.roster.length,
-          }
+        ? { ...group, roster: feed.roster }
         : group,
     ),
     planned_sessions: product.planned_sessions,
@@ -64,7 +61,7 @@ export interface TraineeFlairMaps {
  * The redacted roster turned into the flair maps.
  *
  * - **Newcomers** follow the staff rule exactly — clubs only, gated by the
- *   caller — because a join stamp is on the trainee's roster and the badge is
+ *   caller — because a placement stamp is on the trainee's roster and the badge is
  *   something a gamer on the group would notice too.
  * - **Notes** are keyed only for members with one, and the value is withheld:
  *   the row's button lights (the owner allows the trainee to know a note
@@ -79,7 +76,7 @@ export function traineeFlairMaps(
   const notes: Record<string, Withheld> = {};
   for (const member of roster) {
     if (drawsNewcomerBadge) {
-      newcomers[member.participant_id] = member.group_joined_at;
+      newcomers[member.participant_id] = member.placed_at;
     }
     if (member.has_note) notes[member.participant_id] = WITHHELD;
   }

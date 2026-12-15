@@ -50,7 +50,7 @@ function member(
   flair: Partial<GroupStaffOverlayMember> = {},
 ): GroupStaffOverlayMember {
   return {
-    group_joined_at: JOINED_LONG_AGO,
+    placed_at: JOINED_LONG_AGO,
     note: null,
     note_updated_by_first_name: null,
     // Never null on the wire: a list has a real empty value where a note does
@@ -65,7 +65,7 @@ function overlayFor(productType: ProductType | null): GroupStaffOverlay {
     product_type: productType,
     members: {
       [IDS.siiri]: member({
-        group_joined_at: JOINED_RECENTLY,
+        placed_at: JOINED_RECENTLY,
         note: STORED_NOTE,
         note_updated_by_first_name: "Sanna",
       }),
@@ -73,7 +73,7 @@ function overlayFor(productType: ProductType | null): GroupStaffOverlay {
       // note, because the row's button is lit by either and a fixture where the
       // same person had both could never show that.
       [IDS.oskar]: member({ creations: [CASTLE] }),
-      [IDS.emil]: member({ group_joined_at: JOINED_RECENTLY }),
+      [IDS.emil]: member({ placed_at: JOINED_RECENTLY }),
       [IDS.hilda]: member(),
     },
   };
@@ -279,17 +279,17 @@ describe("deriveVoiceMemberFlair — a trainee's redacted overlay", () => {
     product_type: "consumer_club",
     members: {
       [IDS.siiri]: {
-        group_joined_at: JOINED_RECENTLY,
+        placed_at: JOINED_RECENTLY,
         has_note: true,
         creations: [],
       },
       [IDS.emil]: {
-        group_joined_at: JOINED_RECENTLY,
+        placed_at: JOINED_RECENTLY,
         has_note: false,
         creations: [],
       },
       [IDS.hilda]: {
-        group_joined_at: JOINED_LONG_AGO,
+        placed_at: JOINED_LONG_AGO,
         has_note: false,
         creations: [],
       },

@@ -88,6 +88,15 @@
 
 - [ ] **A sentence that ends on a formatted date can print two full stops.** Finnish writes a short date as "la 24.10." and French abbreviates months as "oct.", so a message ending `{date}.` renders "la 24.10.." or "sam. 24 oct..". Seen in the My SOG cancelled-sessions notice (`activityCard.cancelledAhead`), whose full stop arrived on 2026-09-28 when the line became a sentence; English and Swedish escape it only because their sentence ends on a verb. In all three languages the rule is one full stop: the abbreviation's own also ends the sentence. It is a class rather than one string — about twenty Finnish admin strings end in `{date}.` too, and whether each doubles depends on the format its date is given — so the fix wants deciding once: either no message ends on a date, or the full stop is added only when the formatted date does not already end with one.
 
+- [ ] **Six more pages hand-build the centred end-state card that `OutcomeCard` (`src/components/ui/`) now draws.** The cancel-link page and seat-offer use it; these still carry a private copy of the same icon, title, body and full-width button, so the look can drift between them:
+  - the PIN notice (`src/components/pin/`), shared by the change, reset and unlock flows — the easiest to fold in;
+  - OAuth consent's unavailable and refused outcomes (`src/components/oauth-consent/`);
+  - the Discord and Slack link outcomes (`src/components/discord-link/`, `src/components/slack-link/`), which show a brand mark rather than a lucide icon, so the card's icon has to accept one first;
+  - the verify-email page;
+  - the two not-found pages.
+
+  When SOG-UI's empty-state adoption comes up, the card is its input and this sweep is its call-site list.
+
 ### Locations: one seeded table, browsed and searched on the server
 
 Every supported country is seeded complete from GeoNames and admins never hand-type a place name: everything above a `site` is seed data, and a site is the only row the app creates (see `src/services/locations/CLAUDE.md`). Follow-ups:
@@ -140,8 +149,6 @@ The seam exists *because* Stripe subscriptions must reference a persistent Price
   **Warning — A2 reverses a deliberate decision and can reintroduce a VAT bug.** The finance-data work moved *away* from inline products precisely so every product carries an explicit `tax_code`; without one, Stripe falls back to the account default and camps get billed at the standard 25.5% instead of the reduced 13.5% — which is the bug that shipped once already and cost real margin. If A2 is adopted, the inline product **must** set `product_data.tax_code` from the same mapping (verified to work: an inline product retains its tax code, its inclusive tax behaviour and its localized name). Two further costs: **every subscription becomes its own Stripe Product** (Products scale with subscribers, not products), which *removes Stripe's native per-product reporting* — club rollups would need Stripe Sigma grouping by metadata, or our own DB — and a product only exists once someone has bought it, which removes the pre-sale "is this camp categorised correctly?" check that finance relies on.
 
 **Stripe limits checked (not a blocker):** Stripe imposes **no cap** on the number of Products/Prices; only rate limits (25 req/s endpoint, 20/s Search) and a 20-items-**per-subscription** cap (irrelevant — our subs are single-item). So A2's object proliferation won't break anything; its real costs are the VAT and reporting ones above. Note the Search-call arithmetic: *every* paid checkout now performs a `products.search`, one-off and subscription alike, so A2 would drop that call rather than avoid adding one.
-
-**Reporting prerequisite for A2 (also a standalone bug):** subscription **renewal** payments (`handleInvoicePaid`) write metadata `{ stripeSubscriptionId, billingReason }` with **no `productId`** — club attribution relies on joining `stripe_subscription_id → family_subscriptions → participation_id → participations.product_id`, a chain that's **hard-deleted on cancellation**. So renewals of cancelled subs are already un-attributable to a club from our DB. A2 removes the Stripe-native fallback, so before adopting it we'd need to stamp `productId` (+ `gamerId`) onto renewal payment metadata. Worth doing regardless of the locale decision.
 
 **Deferred deliberately** — the customer base is small enough that the English line item is an acceptable edge for now. That judgement was made when this affected subscriptions only; it now affects camps and events too, so the surface is wider than when it was first accepted, and camps are the products families buy in a burst each spring. Recorded so the tradeoff (A1 keeps product-level reporting and the tax code; A2 is less code but trades reporting away and must carry the tax code by hand) is captured when someone revisits.
 
@@ -238,7 +245,7 @@ than built.
 
 **If we pick it up, the investigation is already done — don't redo it.** The
 approach that works keeps the `backHref` prop and changes what callers pass; no
-database work is needed, because every call site already holds the participation
+database work is needed, because every call site already holds the enrollment
 id and product type that the destination is built from. Three of the five
 in-scope call sites are already correct (both product-page bodies pass or
 default to their own page; the gedu dashboard card already passes the
@@ -246,7 +253,7 @@ workspace), so the change is essentially one prop on the family enrollment card
 plus the two items below. The alternative — deriving the destination server-side
 in the voice route — was rejected: it needs a group-to-product lookup on a page
 that does no database work today, and the family product page is keyed by
-participation id rather than product id, so it needs a second query on top.
+enrollment id rather than product id, so it needs a second query on top.
 
 - [ ] Pass the family product page as `backHref` from the enrollment card on the
       parent and gamer dashboards (the card already carries the href it links to)
@@ -255,7 +262,7 @@ participation id rather than product id, so it needs a second query on top.
       redirects to a bare voice URL — so that child always falls back to the
       gamer dashboard on leave, whatever we decide here. The fix can't reuse the
       card's own href (that one points into the parent's root); it has to be the
-      gamer's copy of the same participation
+      gamer's copy of the same enrollment
 - [ ] Consider making `backHref` required and deleting the current-pathname
       default, so the rule is enforced by the type system rather than by each
       call site happening to pass the right thing. Without this the change is a
@@ -280,6 +287,8 @@ question is still open, not that the work is owed.
 - [ ] **`cursor-not-allowed` is written on our disabled controls and shown by none of them.** The global interactive-cursor rule in `globals.css` decides the cursor for every button, link, label-with-checkbox and checkbox, and its disabled half sets the plain arrow; both halves are more specific than a Tailwind cursor utility on the element, so the `cursor-not-allowed` / `disabled:cursor-not-allowed` classes on inputs, textareas, the date picker, the password input, the rich-text editor and the enrolment picker's refused rows are dead — the arrow is the app's real disabled cursor. That is fine as behaviour and a trap as code: the classes read as though they do something, a future component will copy them expecting the not-allowed cursor, and the day someone lowers the global rule's specificity every disabled control changes cursor at once. Pick one — the arrow, which is what ships — and make the stylesheet the only place the disabled cursor is decided: delete the utilities, and fail lint on a `cursor-*` utility outside `globals.css` so the two cannot disagree again.
 
 - [ ] **Alignment by pixel nudge is the app's prevailing idiom, and it is wrong at every size but the one it was tuned for.** (Owner-raised 2026-09-10.) A 2026-09-10 sweep found roughly fifty sites lining an element up with a text line by offset: ~38 icons beside text carrying `mt-0.5` inside `flex items-start` (the same 2px on 14px to 28px glyphs against three text sizes, so most are already off, just not visibly — `ui/alert.tsx`'s status line branches the number per size, which is the tell); six checkbox/radio rows hand-assembling the shape `CheckboxRow` exists to stop, sanctioned by `ui/checkbox.tsx`'s own docblock, which names `mt-0.5` as the way to position it; inline glyphs raised onto a baseline with `align-[-1px]` or a negative margin; five docs-page badges pinned to a paragraph line; and four `min-h-[20px]`-style heights reserving "one line" as a number. Two primitives retire nearly all of it: a leading-glyph slot — a column one line tall that the glyph centres in (`flex h-[1lh] shrink-0 items-center`, what `CheckboxRow` now does for its box) — and `align-middle` for inline glyphs. Order of value: the checkbox docblock (it teaches the nudge), `ui/alert.tsx` (one edit corrects dozens of renders), `CheckboxRow`'s own hint icon and the FAQ chevron, then the family-facing cluster (`EnrollmentCard`, `SeatOfferBlock`, `FamilyProductPageBody`, the signup panel, the gamer sign-in radios, marketing preferences); the admin one-offs fall out for free once the slot exists. Regenerate the surface with `grep -rnE '\b-?(mt|mb|ml|mr|pt|pb|pl|pr)-(0\.5|px|\[[^]]+\])' src --include=*.tsx` plus the `top|translate|align-\[|leading-\[|(min-)?h-\[[0-9]+px\]` variants, and finish per the correctness-by-mechanism rule: a lint check that fails a sub-unit margin on an `svg` or a checkbox, so the pattern cannot return.
+
+- [ ] **A URL that matches no route sends a signed-out visitor to the login page instead of a 404.** The proxy decides "public" from its public-route list, so a path on no list at all — a mistyped link, or an old SOGGA `/blog/<slug>` or `/lessons/<slug>` URL search engines still send people to — is treated as a protected page and redirected to `/login?redirect=…` (verified on prod 2026-12-04, `/en/this-page-does-not-exist` included). That contradicts the locale rule that an unknown path gets a 404 in the reader's language, and it did harm: in the Google sign-up investigation, about 10 of 52 abandoned sign-ups were search visitors bounced to login from old article links who pressed "Continue with Google" to read on. The fix is in `src/proxy.ts`: use the route-template match it already computes to tell "exists but needs sign-in" (still the login redirect, real protected pages unchanged) from "exists nowhere" (the localized 404), with proxy tests for both. Decide with the owner whether the old SOGGA article URLs should instead 301 to the Library or the shop.
 
 ### Multi-Parent Gamer Linking
 
@@ -457,3 +466,33 @@ through our Stripe account.
   our account, and the subscriptions were created by our own key. Archiving the Stripe
   gateway inside Chargebee is not a substitute: Chargebee's docs do not say what that does
   to the saved cards, and the same cards pay the migrated families' Stripe subscriptions.
+
+## A promo code with an end date fails on a club that has not started
+
+- [ ] **Stripe Checkout refuses a promo code whose expiry falls before the purchase's first
+  charge, and a club bought before it starts is first charged on its start date.** Checkout
+  measures the coupon's redeem-by date and the code's expiry date against the first charge, not
+  against the purchase, so a dated code reads as already expired on every club that has not
+  started yet. The parent sees only "Something went wrong, please try again"; the API names it
+  `coupon_expired`. It has caught us twice, the second time with NOEL50 on 10 December 2026
+  (reproduced in test mode that day). The workaround is to create the coupon and the code with no
+  end date at all and deactivate the code by hand in Stripe on the day it should end, since
+  neither date can be changed once set. A family who redeemed it keeps the discount for their
+  first charge after the code is deactivated (checked with a test clock the same day). **Make it
+  impossible to repeat:** promo codes are created by admins through their own AI apps and the
+  Stripe dashboard, never through this repo, so the lesson has to live where they work: create,
+  list and end promo codes through tools on the admin MCP server (`src/lib/mcp/`), offering no end
+  date to fill in and limiting a code to Sogverse products by picking them; say in the server's
+  instructions that a club's code carries no end date, for an AI app that goes to Stripe
+  directly; and add the consequence to the deferred first charge in
+  `docs/architecture/products.md`.
+
+## Families book a trial from the shop
+
+- [ ] **A trial's public page offers a sign-up that cannot succeed yet.** The shop has no date
+  picker, so `create_booking` gets no date and refuses every trial booking. Until this ships,
+  admins create no live trials. Build it as part of the shop redesign: the dates as the server
+  lists them (never derived from the viewer's zone), each with seats left or a waitlist join,
+  and the refusal copy the page already has (`trialRefusal.*`). **Then, on staging, confirm the
+  ad events a family booking fires:** `StartTrial` arrives in Meta's and Reddit's event
+  managers, and `start_trial` shows in GA4 so it can be starred as a key event.

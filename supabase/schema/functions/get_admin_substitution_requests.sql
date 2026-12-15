@@ -20,6 +20,7 @@ BEGIN
                  'status',       r.status,
                  'group_id',     r.group_id,
                  'group_name',   g.name,
+                 'group_fallback_ordinal', public.fallback_ordinal(g),
                  'session_date', r.session_date,
                  -- The session's instants from the plan; NULL on a date the
                  -- plan no longer has, which the page sorts on its day.

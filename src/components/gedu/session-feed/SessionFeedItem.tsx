@@ -44,6 +44,8 @@ import { SessionSubstitutionMenu } from "./SessionSubstitutionMenu";
 import type { SessionSubstitutionRequestDraft } from "./SessionSubstitutionRequestDialog";
 import { StaffNoteBlock } from "./StaffNoteBlock";
 import type {
+  AttendanceMarks,
+  ExpectedAtSession,
   SessionEntryDraft,
   ScheduledSessionFeedEntry,
   SessionFeedGamer,
@@ -51,7 +53,10 @@ import type {
 
 interface SessionFeedItemProps {
   entry: ScheduledSessionFeedEntry;
-  roster: readonly SessionFeedGamer[];
+  /** This session's register — who it was for, from the group's placements. */
+  register: readonly SessionFeedGamer[];
+  /** Who this card names before the session starts, or `null` once it has. */
+  expected: ExpectedAtSession | null;
   labels: SessionLabels;
   /**
    * Whether this is the soonest session still ahead of us. It changes the
@@ -140,7 +145,7 @@ interface SessionFeedItemProps {
    */
   photoEditing: SessionPhotoEditing;
   /**
-   * Who on the roster may be photographed, or `null` on a product that does not
+   * Who on the register may be photographed, or `null` on a product that does not
    * ask the question. Handed straight to the photo block on whichever editor
    * this card opens; the card itself has no other use for it.
    */
@@ -259,10 +264,10 @@ interface SessionFeedItemProps {
  * means to discharge it.** The final session's card draws the creations block
  * under its register, in the collapsed state and in the open editor alike, so a
  * gedu who opens the session to fix what it is flagged for finds out who it is
- * waiting on and gets to that member's dialog from there. It renders before the
- * run ends as well as after — informational then, warning-toned once the session
- * has ended owing something — because work that only announces itself after the
- * last chance to do it has passed is a complaint rather than a queue.
+ * waiting on and gets to that member's dialog from there. It lists the members
+ * the session owes a creation from — those its register marks present — so it
+ * appears as the register fills, neutral while the session runs and
+ * warning-toned once it has ended owing something.
  *
  * **The report counts as owed work, and that reverses an earlier call.** A
  * marked-off session with nothing written used to be deliberately silent, on the
@@ -311,7 +316,8 @@ interface SessionFeedItemProps {
  */
 export function SessionFeedItem({
   entry,
-  roster,
+  register,
+  expected,
   labels,
   prominent = false,
   now,
@@ -392,11 +398,11 @@ export function SessionFeedItem({
       // Greyed with everything else while the card commits: what is staged here
       // is part of what this Save is carrying.
       disabled={committing}
-      // The roster travels with the answers rather than beside them: the block
-      // draws one row per roster member and marks it from the map, so the two
-      // are one datum and a card could not render either half alone.
+      // The register travels with the answers rather than beside them: the
+      // block draws one row per person on it and marks it from the map, so the
+      // two are one datum and a card could not render either half alone.
       consent={
-        photoConsents === null ? null : { roster, allowed: photoConsents }
+        photoConsents === null ? null : { roster: register, allowed: photoConsents }
       }
       lock={photoLock}
       {...photoEditing}
@@ -418,11 +424,7 @@ export function SessionFeedItem({
   const creationsBlock = (inEditor: boolean) =>
     creations === null ? null : (
       <SessionCreationsBlock
-        // The entry is what tells the block who this session expected — the
-        // same scoping the register above it applies, so one card cannot omit a
-        // member from its register and bill them for a creation on it.
-        entry={entry}
-        roster={roster}
+        members={creations.members}
         withCreations={creations.withCreations}
         owed={creations.owed}
         disabled={inEditor && committing}
@@ -470,8 +472,8 @@ export function SessionFeedItem({
       <SessionRecordEditor
         open={editing}
         entry={entry}
-        roster={roster}
-        initialState={editorStateFromEntry(entry, roster)}
+        register={register}
+        initialState={editorStateFromEntry(entry)}
         committing={committing}
         error={saveError}
         photoStrip={photoStrip}
@@ -662,7 +664,8 @@ export function SessionFeedItem({
       <CollapsibleRegion open={!editing} instant>
         <SessionEntryBody
           entry={entry}
-          roster={roster}
+          register={register}
+          expected={expected}
           live={live}
           clampReport={clampReport}
           reportAction={reportSend}
@@ -745,14 +748,16 @@ function SessionDateLine({
 
 function SessionEntryBody({
   entry,
-  roster,
+  register,
+  expected,
   live,
   clampReport,
   reportAction,
   creationsBlock,
 }: {
   entry: ScheduledSessionFeedEntry;
-  roster: readonly SessionFeedGamer[];
+  register: readonly SessionFeedGamer[];
+  expected: ExpectedAtSession | null;
   /** Whether this is the session in progress — see the attendance note below. */
   live: boolean;
   clampReport: boolean;
@@ -782,9 +787,10 @@ function SessionEntryBody({
         hasText(entry.staffNote) ||
         isWithheld(entry.staffNote);
       /*
-       * **A live session shows its register; a session still ahead has none to
-       * show.** Both are `future` entries — the kind flips at the session's end
-       * — so the difference is the clock, not the shape.
+       * **A live session shows its register; a session still ahead has no
+       * marks to show**, only who is expected, above. Both are `future` entries
+       * — the kind flips at the session's end — so the difference is the
+       * clock, not the shape.
        *
        * The attendance line is conditional here rather than unconditional as it
        * is on a past entry, and each half of that is deliberate. On a session
@@ -810,15 +816,15 @@ function SessionEntryBody({
        */
       const marks = entry.attendance;
       const showAttendance =
-        live && roster.some((gamer) => marks[gamer.id] !== undefined);
+        live && register.some((gamer) => marks[gamer.id] !== undefined);
       return (
         <div className="space-y-3 pb-1 pt-3">
+          {/* Before the start, who is expected takes the slot the register's
+              chips take once it opens — the two never share a card. An empty
+              list draws nothing. */}
+          {expected !== null && <ExpectedChips expected={expected} />}
           {showAttendance && (
-            <AttendanceSummary
-              entry={entry}
-              roster={roster}
-              attendance={marks}
-            />
+            <AttendanceSummary register={register} attendance={marks} />
           )}
           {creationsBlock}
           <WrittenFields entry={entry} clampReport={clampReport} />
@@ -847,8 +853,7 @@ function SessionEntryBody({
       return (
         <div className="space-y-3 pb-1 pt-3">
           <AttendanceSummary
-            entry={entry}
-            roster={roster}
+            register={register}
             attendance={entry.attendance}
           />
           {creationsBlock}
@@ -865,6 +870,31 @@ function SessionEntryBody({
       return null;
   }
 }
+
+/**
+ * Who a session ahead names, in the register's own chips: unmarked on a
+ * low-commitment product, where it is everybody booked, and marked absent
+ * where it is the members with a planned absence, who will not come.
+ */
+function ExpectedChips({ expected }: { expected: ExpectedAtSession }) {
+  const t = useTranslations("gedu.sessionFeed");
+  const notComing = expected.kind === "not_coming";
+  return (
+    <AttendanceSummary
+      register={expected.gamers}
+      attendance={
+        notComing
+          ? Object.fromEntries(
+              expected.gamers.map((gamer) => [gamer.id, "absent" as const]),
+            )
+          : NO_MARKS
+      }
+      label={notComing ? t("notComingLegend") : t("bookedLegend")}
+    />
+  );
+}
+
+const NO_MARKS: AttendanceMarks = {};
 
 /**
  * What an entry has to show for itself — the family-facing report, the photos

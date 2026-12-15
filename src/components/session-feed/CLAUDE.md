@@ -50,6 +50,13 @@ family whose next date is off has to see it without opening anything. The reason
 cancelled travel only in the staff document's admin fields, so a gedu's line and a family's
 read the same.
 
+**Rule: on the family feed, a session still ahead that the reader's seat is paused for
+stays a session, marked paused, and is never the next one.** It keeps its card and
+whatever is written on it, with a quiet "Paused" tag ("Away" on the child's own page) where "Next"/"Upcoming" would be; the
+partition steps over it for the next session, so the first session back takes the tag and
+the skipped ones sit between it and the past. Only the family feed carries the flag, and a
+session behind the present reads as any past one.
+
 **Rule: a cancelled date still ahead is drawn as the kit's warning panel; one already
 behind stays a muted line.** A family who misses an upcoming cancellation turns up for a
 session that is not running, so the entry becomes the same warning panel, with the same
@@ -179,8 +186,10 @@ shared feed.
 ## What a session owes
 
 **Rule: an owed session owes three things, and the third is that its report
-reached the families.** Every roster member the session *expected* marked, a
-report written, and that report emailed to the group's parents. Any one of them missing leaves
+reached the families.** Everybody on the session's register marked, a
+report written, and that report emailed to the group's parents — every family with a place
+in the group over the session, whatever the attendance marks and including a paused child's,
+since the mail is about belonging to the group and not about who came. Any one of them missing leaves
 the session outstanding on the staff feed and in the dashboard count behind it;
 all three present is the finished state. The third exists because a write-up
 nobody was told about is a write-up nobody reads — the report is the main thing
@@ -188,12 +197,15 @@ a family gets back between payments, and a family that never learns it is there
 gets nothing.
 
 **Rule: exactly one session of a run can owe a fourth thing, and it is the last
-one.** On a product flagged as requiring a creation from every member, the run's
-**final session** — the last date of the plan on or before the end date that
-the group has not cancelled, which the feed document names — is not finished until every roster
-member that session EXPECTED has
-at least one (the join-date rule below scopes this exactly as it scopes the
-register).
+one.** On a product flagged as requiring creations, the run's **final session**
+— the last date of the plan on or before the end date that the group has not
+cancelled, which the feed document names — is not finished until every member it
+owes a creation from has at least one. It owes one from a member on its register
+(the register rule below) whom that register marks present and who is still in
+the group, and from nobody else: a gamer marked absent made nothing at the
+session the creation is the work of, and an unmarked one owes nothing either.
+That opens no hole, because a member still unmarked already keeps the session
+owed through the register.
 The framing is what makes it fit: creations are that session's work, so they
 ride the owed pattern the other three already have rather than inventing a
 second one, and the badge's unit is unchanged — the final session simply has one
@@ -206,21 +218,22 @@ it — the fourth obligation is itemized on the card itself.** The other three a
 provided from the session surface: the register in the editor, the write-up in
 the editor, the send under the report. A fourth that could only be *diagnosed*
 from a rail card elsewhere on the page left a gedu opening the editor, finding
-every field full, and having nothing to fix. So the final session's card carries
-the roster with each member marked done or still wanted, and each name opens
-that member's per-gamer dialog — the one authoring surface, reached from the
-place the obligation is stated rather than duplicated at it. The roster's own
-per-row marker stays: it answers the same question from the other end of the
-page, off the same derivation, so the two can never disagree.
+every field full, and having nothing to fix. So the final session's card lists
+the members it owes a creation from, each marked done or still wanted, and each
+name opens that member's per-gamer dialog — the one authoring surface, reached
+from the place the obligation is stated rather than duplicated at it. The
+roster's own per-row marker stays: it answers the same question from the other
+end of the page, off the same derivation, so the two can never disagree.
 
-**Rule: that block renders from the day the final session is scheduled, not from
-the moment it is owed.** Before the session ends it is informational — this is
-the last session, here is what it will want — and it takes the warning tone
-exactly when the card's needs-attention line fires. Work that only announces
-itself after the last chance to do it has passed is a complaint rather than a
-queue. **Nothing about the completeness derivation moved with it**: what is
-*owed* still flips at the final session's end instant like every other thing a
-session owes, and only the block's rendering runs ahead of it.
+**Rule: the block is for owed work only, so it lists nobody the session does not
+owe a creation from.** A member marked absent or not yet marked is not on it,
+and a gedu adds a creation for them from that member's roster row instead. The
+block therefore appears as the register marks people present — which can only
+happen once the session has started — and renders nothing before that, or on a
+final session nobody attended. While the session runs it is neutral, and it
+takes the warning tone exactly when the card's needs-attention line fires: what
+is *owed* still flips at the final session's end instant, like every other thing
+a session owes.
 
 **Rule: the send is asked of *owed* sessions only, and the other two are asked
 of every past one.** What is owed is dated from the recording epoch, and the
@@ -272,61 +285,82 @@ genuinely unsent — nothing delivered, or no report left to deliver — hands t
 button back with one short line under it, cleared the moment the next attempt
 starts.
 
-**Rule: a register expects only the members who had joined the group before the
-session ENDED.** A child placed into a group in week six was never on week two's
-register, so growing a group must not reopen sessions that finished before they
-arrived — the alternative, which shipped and which a gedu reported, was a card
-demanding an answer that could only be cleared by recording an absence that never
-happened. There is no unanswered question about somebody who was not in the
-group. The comparison is against the session's end rather than its start and its
-boundary is inclusive, both generous on purpose: somebody who joined while the
-club was running may well have walked in. The datum is the seat's group-join
-stamp, which every grouped seat carries.
+**Rule: a session's register is everybody placed in the group at some point during it
+(owner, 2026-12-08).** A gamer is on it when one of their placement periods overlaps the
+session — placed before it ended, and not moved out or gone before it started — because a
+gamer can arrive late or leave early and still have attended. Both intervals are half-open;
+a session whose end equals its start is that one instant, held or not. One helper in the
+workspace's entry-state module says it, the twin of the database's `group_placements_during`,
+and nothing restates it inline: the card, the editor, the completeness derivation and the
+save all ask it. The report mail does not: it goes to the group's members over the session,
+paused or not ("What a session owes", above). The feed document carries every placement period of the
+group for it, ended ones included. A member one of their seat's pauses covers for the whole
+session is off it (the twin of `seat_paused_throughout`), asked by the same helper; each
+pause's end arrives already decided on the database's clock, so the client never consults
+its own. A paused member stays on the roster, which says nothing about the pause; the
+sessions they miss name them instead (below). Gedus keep their own rule — the assignment period holding
+the session's start — because a gedu runs the session.
 
-**Rule: a member outside the expected set is omitted from that session entirely
-— no register row, no attendance chip, no creations chip.** The first cut of the
-rule kept the row, muted and labelled "joined later", so a stored mark would
-have somewhere to show itself; the owner removed it, because a card telling a
-gedu that Juha joined late on a session that ran six months before Juha arrived
-is a sentence with nothing behind it, repeated on every card older than that
-member's placement. A session's register is for the people the session was for.
+Two consequences are the point. **Growing a group never reopens a finished session**: a child
+placed into a group in week six was never on week two's register — the alternative, which
+shipped once, demanded an answer that could only be cleared by recording an absence that
+never happened. **Past registers stay accurate after moves and departures**: a member who
+has since left or moved is still drawn on the sessions they were placed for, so their mark
+can be corrected and the session can be finished.
 
-**Corollary: the omission is rendering and expectation only — storage keeps
-everything.** The marks a save writes are scoped to the FULL current roster, so
-a mark legitimately made for a late joiner (a trial visit, or one of the false
-absences gedus were forced to record before this rule existed) is kept and
-survives every reopen-and-save of that session. Not being asked about is not the
-same as not being in the group, and only the second is grounds for dropping a
-mark. Two rosters that visibly differ invite being collapsed into one; that
-collapse is the bug this corollary exists to prevent.
+**Rule: somebody off the register is omitted from that session entirely — no register row,
+no attendance chip, no creations chip.** A first cut kept a muted "joined later" row; the
+owner removed it, because a card telling a gedu that Juha joined late on a session that ran
+six months before Juha arrived is a sentence with nothing behind it.
 
-**Corollary: a session that expected NOBODY drops the whole register block, not
-just its rows.** A group formed mid-term has sessions every seat postdates,
-and the editor there used to draw an "Attendance" heading, "0 of 0 marked", the
-hint explaining how to clear a mark, and then an empty list — four promises of a
-list and no list. The heading stays, because the editor's sections keep one
-order and one set of names; the count and the hint go, because both describe
-marking that cannot happen; and one line says why there is nothing to mark. The
-read side falls silent on the same test, so the card and the editor agree. The
-two written fields are untouched: a session nobody was enrolled for is still
-written up.
+**Corollary: the omission is rendering, counting and writing only — storage keeps
+everything.** The editor seeds every stored mark and carries it through its draft, and a
+save writes only the register's marks that changed, which is also all the database accepts.
+So a stored mark for somebody off the register — one of the false absences gedus were forced
+to record before the register followed placements — is never sent and never cleared by a
+reopen-and-save.
 
-**Rule: the final session's CREATIONS obligation is scoped by the same test.**
-The owner's principle: if a gamer was in the group at the time of the last
-session then that gedu owes that gamer a creation. So a member placed into the
-group after the final session ended owes nothing and cannot reopen a finished
-run, and one card cannot omit somebody from its register while itemizing them as
-owing a creation for the very same session. Only the JOIN half of the principle
-is implemented: a member who was there and has SINCE LEFT owes nothing, because
-a roster carries only active seats and a departure leaves no trace to measure
-against. That is a limit of the data, not a decision.
+**Corollary: a session whose register is empty drops the whole register block, not just its
+rows.** A group formed mid-term has sessions every placement postdates, and the editor there
+used to draw an "Attendance" heading, "0 of 0 marked", the hint explaining how to clear a
+mark, and then an empty list — four promises of a list and no list. The heading stays,
+because the editor's sections keep one order and one set of names; the count and the hint
+go; and one line says why there is nothing to mark. The read side falls silent on the same
+test, so the card and the editor agree. The two written fields are untouched: a session
+nobody was enrolled for is still written up.
+
+**Rule: a staff card for a session that has not started names who is expected, and what that
+means follows the product's commitment, read from its billing mode, never its type.** A free
+product, every trial included, is low-commitment: families book it lightly and no-shows are
+expected, so nobody is assumed to be coming and the card lists the session's whole register,
+unmarked. On a trial that is exactly who booked that date. Every other product (paid,
+subscription, external contract) assumes the whole group is coming, so the card lists only the
+gamers who will not come, marked absent, under "Not coming": the members with a place in the
+group during the session who are off its register because their seat is paused for the
+whole of it — the twin of `group_members_during` less `group_placements_during`, stated once
+in the entry-state module. To the staff who run the session this is a **planned absence**:
+nothing on a gedu's or a trainee's screen says "paused" or why, because a pause is a payment
+fact and they have no payment context. A session in progress or past names nobody — the
+away gamer is simply off its register. An empty list draws nothing. The list takes the slot the register's chips take once the session starts, and
+it arrives with the feed, so nothing shifts. Never on the family feed: it names other
+people's children.
+
+**Rule: the final session's CREATIONS obligation is scoped by the same register, narrowed to
+the members marked present on it and still in the group.** The owner's principle: if a gamer
+was in the group at the time of the last session then that gedu owes that gamer a creation.
+So a member placed into the group after the final session ended owes nothing and cannot
+reopen a finished run, and one card cannot omit somebody from its register while itemizing
+them as owing a creation for the very same session. The present mark is the fourth
+obligation's own rule above. A member who was there and has since left owes nothing either,
+because a creation can be filed only for a member of the group.
 
 **Rule: this derivation exists twice — in TypeScript for the card and in SQL for
 the dashboard badge — and a change to one is a change to both, in the same
 commit.** They answer the same question for two surfaces, and a badge counting a
 session the card calls finished is worse than either being wrong alone. The two
 places already share the whitespace-trimmed test for "has a report"; they also
-share the emailed test and its epoch gate, and now the creations condition. Which
+share the emailed test and its epoch gate, and the creations condition with its
+present mark. Which
 session is a run's last is *not* derived twice: the database answers it once, the
 count reads that answer and the card reads it from its document, so the two
 cannot name different final sessions. A cancelled date is never owed on either

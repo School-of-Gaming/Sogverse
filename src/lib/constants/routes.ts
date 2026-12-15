@@ -85,12 +85,14 @@ export type MaybeInertHrefObject = AppHrefObject | typeof INERT_HREF;
  * Picks the gedu session-details URL prefix from a product's type. All three
  * routes (`/gedu/clubs/[id]`, `/gedu/camps/[id]`, `/gedu/events/[id]`) render
  * the same page; the prefix matches the gedu's mental model of what they're
- * about to teach. Consumer + municipality clubs collapse into `/clubs/`.
+ * about to teach. Consumer + municipality clubs collapse into `/clubs/`, and
+ * so does a trial: a gedu runs it exactly as a club.
  */
 function geduProductSegment(productType: ProductType): "clubs" | "camps" | "events" {
   switch (productType) {
     case "consumer_club":
     case "municipality_club":
+    case "trial":
       return "clubs";
     case "camp":
       return "camps";
@@ -137,7 +139,7 @@ function geduAssignedProductPath(
  */
 function familyEnrollmentSegment(
   productType: ProductType,
-): "clubs" | "camps" | "events" {
+): "clubs" | "camps" | "events" | "trials" {
   switch (productType) {
     case "consumer_club":
     case "municipality_club":
@@ -146,30 +148,34 @@ function familyEnrollmentSegment(
       return "camps";
     case "event":
       return "events";
+    case "trial":
+      return "trials";
   }
 }
 
 /**
  * A family's page for **one enrollment**, under the given role root.
  *
- * **Keyed by participation id, not product id** — the load-bearing difference
+ * **Keyed by enrollment id, not product id** — the load-bearing difference
  * from every other product href in this file. A family product page is
  * gamer-scoped: two siblings in one club get two pages, because everything the
  * page carries (attendance today, per-child notes tomorrow) is per-child. The
- * participation row *is* the (gamer × product) pair, so it is the only id that
- * names the page unambiguously — and it is what the dashboard card already
- * holds.
+ * enrollment *is* the (gamer × product) pair, so it is the only id that names
+ * the page unambiguously — and it is what the dashboard card already holds.
  *
- * Only a **placed** enrollment has a page behind this URL. A waitlist place and
- * an unplaced seat have no group, so they have no feed and nothing to render;
- * both render no link at all rather than one landing on a not-found card.
+ * Only an enrollment that has been **placed** has a page behind this URL. A
+ * waitlist place and an unplaced seat have no group, so they have no feed and
+ * nothing to render; both render no link at all rather than one landing on a
+ * not-found card. A link naming one of the enrollment's seat ids instead — an
+ * older email's — still lands: the route resolves it to the enrollment and
+ * redirects there.
  */
 function familyEnrollmentHref(
   root: "/parent" | "/gamer",
   productType: ProductType,
-  participationId: string,
+  enrollmentId: string,
 ) {
-  const params = { id: participationId };
+  const params = { id: enrollmentId };
   const segment = familyEnrollmentSegment(productType);
   if (root === "/parent") {
     switch (segment) {
@@ -179,6 +185,8 @@ function familyEnrollmentHref(
         return { pathname: "/parent/camps/[id]", params } as const;
       case "events":
         return { pathname: "/parent/events/[id]", params } as const;
+      case "trials":
+        return { pathname: "/parent/trials/[id]", params } as const;
     }
   }
   switch (segment) {
@@ -188,6 +196,8 @@ function familyEnrollmentHref(
       return { pathname: "/gamer/camps/[id]", params } as const;
     case "events":
       return { pathname: "/gamer/events/[id]", params } as const;
+    case "trials":
+      return { pathname: "/gamer/trials/[id]", params } as const;
   }
 }
 
@@ -195,9 +205,9 @@ function familyEnrollmentHref(
 function familyEnrollmentPath(
   root: "/parent" | "/gamer",
   productType: ProductType,
-  participationId: string,
+  enrollmentId: string,
 ): string {
-  return `${root}/${familyEnrollmentSegment(productType)}/${participationId}`;
+  return `${root}/${familyEnrollmentSegment(productType)}/${enrollmentId}`;
 }
 
 /**
@@ -217,8 +227,8 @@ function publicProductHref(productId: string) {
  * reads there as a selection of one. The `category` query param name and values
  * mirror `shop-categories.ts` (the parser) — keep the two in sync.
  *
- * `municipality_club` is the one type the shop doesn't surface, so it falls back
- * to the bare `/shop`. A muni club opened from its `/schools/<slug>` listing
+ * `municipality_club` and `trial` are the types the shop has no category for,
+ * so they fall back to the bare `/shop`. A muni club opened from its `/schools/<slug>` listing
  * overrides the back link to return there (see the municipality branch in
  * `product-detail-page-body.tsx`); this fallback only applies to a muni club
  * reached by a bare `/shop/<id>` link with no municipality context.
@@ -232,6 +242,7 @@ function shopBrowseHref(productType: ProductType) {
     case "event":
       return { pathname: "/shop", query: { category: "events" } } as const;
     case "municipality_club":
+    case "trial":
       return { pathname: "/shop" } as const;
   }
 }
@@ -254,6 +265,8 @@ function adminProductHref(productType: ProductType, productId: string) {
       return { pathname: "/admin/camps/[id]", params } as const;
     case "events":
       return { pathname: "/admin/events/[id]", params } as const;
+    case "trials":
+      return { pathname: "/admin/trials/[id]", params } as const;
   }
 }
 
@@ -271,6 +284,8 @@ function adminProductEditHref(productType: ProductType, productId: string) {
       return { pathname: "/admin/camps/[id]/edit", params } as const;
     case "events":
       return { pathname: "/admin/events/[id]/edit", params } as const;
+    case "trials":
+      return { pathname: "/admin/trials/[id]/edit", params } as const;
   }
 }
 
@@ -288,6 +303,8 @@ function adminProductCloneHref(
       return { pathname: "/admin/camps/new", query } as const;
     case "events":
       return { pathname: "/admin/events/new", query } as const;
+    case "trials":
+      return { pathname: "/admin/trials/new", query } as const;
   }
 }
 
@@ -313,6 +330,11 @@ function adminProductGroupHref(
     case "events":
       return {
         pathname: "/admin/events/[id]/groups/[groupId]",
+        params,
+      } as const;
+    case "trials":
+      return {
+        pathname: "/admin/trials/[id]/groups/[groupId]",
         params,
       } as const;
   }
@@ -363,6 +385,7 @@ const ADMIN_PRODUCT_NEW_PATHNAMES = {
   "municipality-clubs": "/admin/municipality-clubs/new",
   camps: "/admin/camps/new",
   events: "/admin/events/new",
+  trials: "/admin/trials/new",
 } as const satisfies Record<AdminProductSlug, string>;
 
 /** Centralized route paths — import and reference instead of hardcoding string literals. */
@@ -374,19 +397,23 @@ export const ROUTES = {
   /** The string form, for absolute URLs built server-side (Stripe, email). */
   shopProductPath: (productId: string) => `/shop/${productId}`,
   /**
-   * Post-signup confirmation page, keyed by a participation that already
-   * exists — free events, municipality registrations, and waitlist joins. The
+   * Post-signup confirmation page, keyed by the seat or waitlist entry the
+   * signup already made — free events, municipality registrations, and
+   * waitlist joins. The
    * static `/shop/confirmation` segment outranks the `/shop/[id]` dynamic
    * route in the App Router, so the opaque product ids it serves never collide.
    */
-  shopConfirmation: (participationId: string) =>
-    ({ pathname: "/shop/confirmation", query: { p: participationId } }) as const,
+  shopConfirmation: (seatOrWaitlistEntryId: string) =>
+    ({
+      pathname: "/shop/confirmation",
+      query: { p: seatOrWaitlistEntryId },
+    }) as const,
   /**
    * The same page for a paid signup, keyed by the Stripe Checkout Session
-   * instead. A paid participation is created only once payment is confirmed, so
-   * there is no participation id to put in `success_url` at the moment the
-   * session is built — the session id is the only handle that exists then, and
-   * the page resolves it back to the row. Build the `success_url` with Stripe's
+   * instead. A paid seat starts only once payment is confirmed, so there is no
+   * seat id to put in `success_url` at the moment the session is built — the
+   * session id is the only handle that exists then, and the page resolves it
+   * back to the seat. Build the `success_url` with Stripe's
    * literal `{CHECKOUT_SESSION_ID}` placeholder, which Stripe substitutes on
    * redirect.
    */
@@ -435,6 +462,21 @@ export const ROUTES = {
    * never take a seat on a family's behalf.
    */
   seatOffer: "/seat-offer",
+  /**
+   * Landing page for the emailed cancel link, keyed by the enrollment it
+   * cancels. Not public: it requires sign-in as the parent who holds the
+   * enrollment, and the parent PIN (it is not PIN-exempt in the proxy). It sits
+   * outside the role prefixes on purpose, so a parent signed in as their own
+   * child reaches it — and is asked to switch back — rather than being bounced
+   * to the child's dashboard. The id is in the path, not the query, because the
+   * proxy's login and unlock bounces keep only the pathname.
+   *
+   * Nothing happens on the GET; cancelling is a POST behind a button.
+   */
+  cancelEnrollment: (enrollmentId: string) =>
+    ({ pathname: "/cancel/[id]", params: { id: enrollmentId } }) as const,
+  /** The string form, for the absolute URL synced to Klaviyo. */
+  cancelEnrollmentPath: (enrollmentId: string) => `/cancel/${enrollmentId}`,
   selectProfile: "/select-profile",
   /**
    * Where Supabase Auth's OAuth server sends an admin to approve an AI app
@@ -901,23 +943,23 @@ export const ROUTES = {
     changePin: "/parent/change-pin",
     /**
      * The parent's page for one of their children's enrollments
-     * (`/parent/{clubs,camps,events}/[participationId]`). See
-     * `familyEnrollmentHref` for why it is keyed by participation.
+     * (`/parent/{clubs,camps,events}/[id]`, the enrollment's id). See
+     * `familyEnrollmentHref` for why it is keyed by enrollment.
      */
-    enrollment: (productType: ProductType, participationId: string) =>
-      familyEnrollmentHref("/parent", productType, participationId),
+    enrollment: (productType: ProductType, enrollmentId: string) =>
+      familyEnrollmentHref("/parent", productType, enrollmentId),
     /** The string form, for absolute URLs built server-side (email). */
-    enrollmentPath: (productType: ProductType, participationId: string) =>
-      familyEnrollmentPath("/parent", productType, participationId),
+    enrollmentPath: (productType: ProductType, enrollmentId: string) =>
+      familyEnrollmentPath("/parent", productType, enrollmentId),
   },
   gamer: {
     dashboard: "/gamer",
     /** The same page in the child's own root — their copy of one enrollment. */
-    enrollment: (productType: ProductType, participationId: string) =>
-      familyEnrollmentHref("/gamer", productType, participationId),
+    enrollment: (productType: ProductType, enrollmentId: string) =>
+      familyEnrollmentHref("/gamer", productType, enrollmentId),
     /** The string form, for absolute URLs built server-side (email). */
-    enrollmentPath: (productType: ProductType, participationId: string) =>
-      familyEnrollmentPath("/gamer", productType, participationId),
+    enrollmentPath: (productType: ProductType, enrollmentId: string) =>
+      familyEnrollmentPath("/gamer", productType, enrollmentId),
   },
   gedu: {
     dashboard: "/gedu",

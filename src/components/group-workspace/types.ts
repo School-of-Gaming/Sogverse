@@ -31,8 +31,8 @@ export type ParticipantSessionRow = GeduAssignedProductRosterEntry;
 export interface RedactedRosterMember {
   participant_id: string;
   first_name: string;
-  signed_up_at: string;
-  group_joined_at: string;
+  seat_started_at: string;
+  placed_at: string;
   age: number | null;
   gender: GenderType | null;
   minecraft_username: string | null;
@@ -75,7 +75,8 @@ export type WorkspaceGroup = Omit<GeduAssignedProductGroup, "roster"> & {
  */
 export interface NamedOnlyGroup {
   id: string;
-  name: string;
+  name: string | null;
+  fallback_ordinal: number | null;
   created_at: string;
   is_my_group: false;
 }

@@ -58,27 +58,31 @@
       "consumer_club": "{participantName} on ilmoitettu kerhoon {productName}",
       "municipality_club": "{participantName} on ilmoitettu kerhoon {productName}",
       "camp": "{participantName} on ilmoitettu leirille {productName}",
-      "event": "{participantName} osallistuu tapahtumaan {productName}"
+      "event": "{participantName} osallistuu tapahtumaan {productName}",
+      "trial": "{participantName} on ilmoitettu kokeilukerralle {productName}"
     },
     "heading": "Tervetuloa mukaan!",
     "subheading": {
       "consumer_club": "{participantName} on ilmoitettu toimintaan {productName}.",
       "municipality_club": "{participantName} on ilmoitettu toimintaan {productName}.",
       "camp": "{participantName} on ilmoitettu toimintaan {productName}.",
-      "event": "{participantName} on liittynyt toimintaan {productName}."
+      "event": "{participantName} on liittynyt toimintaan {productName}.",
+      "trial": "{participantName} on ilmoitettu kokeilukerralle {productName}."
     },
     "self": {
       "subject": {
         "consumer_club": "Sinut on ilmoitettu kerhoon {productName}",
         "municipality_club": "Sinut on ilmoitettu kerhoon {productName}",
         "camp": "Sinut on ilmoitettu leirille {productName}",
-        "event": "Osallistut tapahtumaan {productName}"
+        "event": "Osallistut tapahtumaan {productName}",
+        "trial": "Sinut on ilmoitettu kokeilukerralle {productName}"
       },
       "subheading": {
         "consumer_club": "Sinut on ilmoitettu toimintaan {productName}.",
         "municipality_club": "Sinut on ilmoitettu toimintaan {productName}.",
         "camp": "Sinut on ilmoitettu toimintaan {productName}.",
-        "event": "Olet liittynyt toimintaan {productName}."
+        "event": "Olet liittynyt toimintaan {productName}.",
+        "trial": "Sinut on ilmoitettu kokeilukerralle {productName}."
       },
       "waitlist": {
         "subheading": "Olet jonotuslistalla – {productName}. Ilmoitamme heti, kun paikka vapautuu.",
@@ -86,7 +90,8 @@
           "consumer_club": "Säilytät paikkasi jonossa koko kauden ajan.",
           "municipality_club": "Säilytät paikkasi jonossa koko kauden ajan.",
           "camp": "Säilytät paikkasi jonossa koko leirin ajan.",
-          "event": "Säilytät paikkasi jonossa koko tapahtuman ajan."
+          "event": "Säilytät paikkasi jonossa koko tapahtuman ajan.",
+          "trial": "Säilytät paikkasi jonossa kokeilukertaan asti."
         }
       }
     },
@@ -124,7 +129,8 @@
         "consumer_club": "{participantName} säilyttää paikkansa jonossa koko kauden ajan.",
         "municipality_club": "{participantName} säilyttää paikkansa jonossa koko kauden ajan.",
         "camp": "{participantName} säilyttää paikkansa jonossa koko leirin ajan.",
-        "event": "{participantName} säilyttää paikkansa jonossa koko tapahtuman ajan."
+        "event": "{participantName} säilyttää paikkansa jonossa koko tapahtuman ajan.",
+        "trial": "{participantName} säilyttää paikkansa jonossa kokeilukertaan asti."
       },
       "next3": "Voit seurata jonotustilannetta milloin tahansa Oma SOG -sivulla."
     },
@@ -177,14 +183,15 @@
   "sessionReport": {
     "subject": "Raportti kerrasta – {productName}, {sessionDate}",
     "title": "Raportti kerrasta",
-    "intro": "Hei! {productName} kokoontui jälleen, ja {geduName} kirjoitti kerrasta raportin. Mukana oli {gamerName}.",
-    "gamerIntro": "Hei {gamerName}! {productName} kokoontui jälleen, ja {geduName} kirjoitti kerrasta raportin. Tässä se on.",
+    "intro": "Hei! {productName} kokoontui jälleen, ja {geduName} kirjoitti kerrasta raportin ryhmälle, johon {gamerName} kuuluu.",
+    "gamerIntro": "Hei {gamerName}! {productName} kokoontui jälleen, ja {geduName} kirjoitti ryhmäsi kerrasta raportin. Tässä se on.",
+    "staffIntro": "Hei! {productName} kokoontui jälleen, ja {geduName} kirjoitti kerrasta raportin ryhmälle {groupName}.",
+    "staffIntroWithoutGroup": "Hei! {productName} kokoontui jälleen, ja {geduName} kirjoitti kerrasta raportin.",
     "groupLabel": "Ryhmä",
     "dateLabel": "Päivä",
     "timeLabel": "Aika",
     "photosHeading": "Kuvia tästä kerrasta",
     "productButton": "Avaa Oma SOG",
-    "closing": "Tämä raportti, aiemmat raportit ja tulevat kerrat löytyvät kaikki Oma SOG -sivulta kohdasta {productName}.",
     "staffCopyLabel": "Kopio Geduille ja ylläpitäjille",
     "staffCopyBody": "Tämä on kopio raportista, joka lähetettiin ryhmän perheille. Saat sen lähettäjänä tai ylläpitäjänä, et vanhempana.",
     "staffCopyPrivacy": "Jokainen perhe sai oman erillisen viestinsä, joka oli osoitettu vain sen omalle perheelle. Gedujen ja ylläpitäjien osoitteet näkyvät vain tämän viestin vastaanottaja- ja kopiokentissä: yksikään vanhempi ei näe niitä eikä muiden perheiden osoitteita."

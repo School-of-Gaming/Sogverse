@@ -16,32 +16,34 @@ import { callServiceRoleRpcRaw, dbNow, dbTime } from "./helpers";
  *
  * Allocation registry — keep this current when adding a v2 db test. The
  * suffix is the last byte of the UUID (`...0000000005XX`):
- *   5a1–5a3, 5aa,  exposed-function-scope.test.ts (5a3 is its product_groups
- *   5af            id; 5aa is its unlisted-but-published product; 5af is an id
+ *   5a1–5a3, 5aa–  exposed-function-scope.test.ts (5a3 is its product_groups
+ *   5ac, 5af       id; 5aa is its unlisted-but-published product; 5ab is a
+ *                  club with a session running while the file runs, and 5ac
+ *                  its group; 5af is an id
  *                  no product may ever hold, backing the one case
  *                  `can_read_product` still answers false for — declared here
  *                  for the same reason 6ee and 6ff below are)
  *   5a4–5a9        write-idor.test.ts (5a4 is the product; 5a5, 5a6 and 5a9
  *                  are the group / zone / slot fixtures it seeds)
- *   5b1–5b5        participations-race.test.ts (5b2 is its soft-cap product)
- *   5b6–5b7        participations-rls.test.ts
- *   5b8–5b9        participations-external.test.ts
+ *   5b1–5b5        seat-race.test.ts (5b2 is its soft-cap product)
+ *   5b6–5b7        enrollments-rls.test.ts (its groups are 6f3–6f4)
+ *   5b8–5b9        booking-external-contract.test.ts
  *   5ba–5bf        bookings.test.ts
  *   5c1            product-seat-counts-trigger.test.ts
- *   5c2            end-participation.test.ts (15c2 is its product_groups id)
- *   5c3–5c6        get-my-participation-subscription-states.test.ts
+ *   5c2            end-seat.test.ts (15c2 is its product_groups id)
+ *   5c3–5c6        get-my-enrollment-subscription-states.test.ts
  *   5c7            waitlist-admin.test.ts (its muni product; see also 5f6)
- *   5c8–5ca        admin-participation-rpcs.test.ts (5ca is its free club)
+ *   5c8–5ca        admin-seat-rpcs.test.ts (5ca is its free club)
  *   5d1–5da        session-credits-cron.test.ts
  *   5e1–5e4        products-gamer-rls.test.ts (5e3 and 5e4 are FREE: they held
  *                  the reserving-row and the no-participation products, the
  *                  negative controls for a carve-out that stopped existing when
  *                  every product became readable by direct link)
- *   5e5–5e8        products-purchaser-rls.test.ts (5e7 and 5e8 are FREE, for
- *                  the same reason as 5e3 and 5e4)
+ *   5e5–5e8        products-purchaser-rls.test.ts (5e7 is its ended-seat
+ *                  product; 5e8 is FREE, for the same reason as 5e3 and 5e4)
  *   5f1, 5f2, 5f7, 5f8, 5ff
  *                  update-product.test.ts (5f7 is the product its
- *                  waitlist-deletion cases seed participations on, kept apart
+ *                  waitlist-deletion cases seed seats and entries on, kept apart
  *                  from 5f1 so the wipe-and-replace cases never see them;
  *                  5f8 is the decoy whose queue pins the delete's product
  *                  scoping)
@@ -96,7 +98,7 @@ import { callServiceRoleRpcRaw, dbNow, dbTime } from "./helpers";
  *                  per row of the matrix, because the thing under test is how
  *                  many groups a product has and no single product can hold
  *                  three answers)
- *   670-678        seat-offer.test.ts (670 is the offerable club — free, capped
+ *   670-67f        seat-offer.test.ts (670 is the offerable club — free, capped
  *                  and with exactly ONE group, 671, because "exactly one" is
  *                  the condition the offer exists to depend on; 672/673 are a
  *                  PAID club and its group, 674 with groups 675/676 is the
@@ -107,9 +109,14 @@ import { callServiceRoleRpcRaw, dbNow, dbTime } from "./helpers";
  *                  attention product: capped, queued, no groups and its gedu
  *                  fee set, so the waitlist flag is the ONLY issue it can
  *                  raise and "the product dropped out of the list" is
- *                  assertable rather than merely likely. 679 and 67a are FREE:
- *                  they held a cancelled club and its group until product
- *                  cancellation was removed from the schema)
+ *                  assertable rather than merely likely. 679 and 67a are two
+ *                  no-charge events, one whose session is running when the
+ *                  suite starts (its group 67b) and one whose session ended a
+ *                  second before, 67c with group 67d an event that is over, and
+ *                  67e a four-day camp starting that day, and 67f a club
+ *                  with an end date meeting on the camp's days: the dated
+ *                  shapes whose booking closing cuts an offer's five days
+ *                  short)
  *   680-683        required-consents.test.ts (four products, because the thing
  *                  under test is what a product REQUIRES and no single product
  *                  can hold four answers: 680 is a free club requiring both
@@ -151,7 +158,7 @@ import { callServiceRoleRpcRaw, dbNow, dbTime } from "./helpers";
  *                  product id, backing the case that the ask-set writer refuses
  *                  an unknown product even on a call that clears; declared here
  *                  for the same reason 6ee and 6ff are)
- *   6d0-6d4, 6df   admin-move-participation.test.ts (two PAID consumer clubs
+ *   6d0-6d4, 6df   admin-switch-club.test.ts (two PAID consumer clubs
  *                  6d0 and 6d1 — the switch needs a source and a target, and
  *                  the pair is also what the opposite-directions deadlock case
  *                  moves between — plus a FREE club 6d2, the no-charge target
@@ -164,18 +171,42 @@ import { callServiceRoleRpcRaw, dbNow, dbTime } from "./helpers";
  *                  a group id that must NEVER exist, backing the case that an
  *                  unknown group is refused exactly as a foreign one is —
  *                  declared here for the same reason 6ee and 6ff are)
- *   6e0-6e7        admin-move-unsubscribed-participation.test.ts (five
+ *   6e0-6e7        admin-move-seat.test.ts (five
  *                  products: 6e0 the free source open to gamers and parents,
  *                  6e1 a free target with one group and required consents, 6e2
  *                  a paid camp with one group, 6e3 the refused subscription
  *                  club, 6e4 a parents-only camp. 6e5 and 6e6 are the groups
  *                  on 6e1 and 6e2, 6e7 a group of the source)
+ *   6f0-6f2        session-registers.test.ts (6f0 the club, 6f1 and 6f2 its
+ *                  two groups)
+ *   6f3-6f4        enrollments-rls.test.ts (its two groups, one on each of
+ *                  5b6 and 5b7)
+ *   6f5            seat-filters.test.ts
+ *   6f7-6fc        enrollment-seated-at-a-session.test.ts (6f7 a club ten days
+ *                  into its run, 6f9 one starting the day after tomorrow and
+ *                  6fb one whose session is under way, with their groups 6f8,
+ *                  6fa and 6fc: no single product holds sessions past, ahead
+ *                  and running at once)
  *   6ee            marketing-consents.test.ts's must-NOT-exist product id,
  *                  backing the case that the ask-set writer refuses an unknown
  *                  product even on a call that clears. Declared here for the
  *                  same reason 6ff is: allocate it to a real fixture and that
  *                  case quietly starts pointing at a row that exists, which is
  *                  the one thing it must never do
+ *   71a1-71af      trial-bookings.test.ts (71a1 the trial with its one group
+ *                  71a2, 71a3 a club with its two groups 71a7 and 71a8; 71a4 a
+ *                  five-seat trial with its one group 71a5, for the regroup
+ *                  out of the group and back (71a6 held a second group once
+ *                  and is unused); 71a9 with group 71aa
+ *                  and 71ab with group 71ac, two trials in a zone where it is
+ *                  midday, whose session today is under way and over; 71ad
+ *                  with group 71ae, a Helsinki trial meeting early on its
+ *                  local Monday, for a viewer far to the west)
+ *   71b1-71b6      trial-waitlist.test.ts (71b1 a one-seat trial with a
+ *                  waitlist and its one group 71b2; 71b3 with group 71b4 a
+ *                  trial in a zone where it is midday, whose session today is
+ *                  under way; 71b5 a two-seat trial for the dashboard's
+ *                  per-date flag; 71b6 a club, which takes no date)
  *   7e1-7e2        chat-rpcs.test.ts (7e1 is the club whose schedule slot is
  *                  placed so its session window is OPEN while the file runs —
  *                  which is what lets ensure_chat_channel find one — and 7e2 is
@@ -353,10 +384,11 @@ import { callServiceRoleRpcRaw, dbNow, dbTime } from "./helpers";
  *                  open-ended weekly club 873 with group 874, the seeded
  *                  family's cancelled-membership seat 875 and the second
  *                  family's unplaced seat 876)
- *   880-883        admin-dashboard.test.ts's plan fixtures (the daily club 880
+ *   880-884        admin-dashboard.test.ts's plan fixtures (the daily club 880
  *                  whose term the window clips at both ends, with groups 881
  *                  and 882 so a date can be cancelled by one or by both; the
- *                  open-ended daily club 883). Apart from that file's 620-629
+ *                  open-ended daily club 883; the daily trial 884 booked on two
+ *                  sessions). Apart from that file's 620-629
  *                  block because the block was full when they arrived
  *   890-895        holiday-calendars.test.ts (the dated Monday club 890 with
  *                  its group 891, which follows the file's two overlapping
@@ -416,28 +448,61 @@ import { callServiceRoleRpcRaw, dbNow, dbTime } from "./helpers";
  *                  kept live, 922 a draft never published, and 923 a guide id
  *                  that must NEVER exist. Its guides are minted by the RPC and
  *                  found by a label prefix only that file uses
- *   930-934        klaviyo-sync.test.ts (930 a club the seeded parent's gamer
+ *   930-939        klaviyo-sync.test.ts (930 a club the seeded parent's gamer
  *                  holds a seat in, 931 one that ended long ago, 932 a free
- *                  club, 933 a municipality club on an external contract;
- *                  934 is not a product but 930's group, where attendance is
- *                  marked)
+ *                  club, 933 a municipality club on an external contract,
+ *                  935 a Helsinki club meeting on Mondays whose seat records'
+ *                  first session is known; 934 is not a product but 930's
+ *                  group, where attendance is marked, 936 and 939 are 935's
+ *                  groups, and 937 and 938 are 930's groups for the placement
+ *                  cases. Its
+ *                  holiday calendar is minted by the RPC and found by a name
+ *                  prefix only that file uses)
  *   940-949        gedu-invoicing.test.ts's assignment-period cases (the clubs
  *                  940, 942, 944, 946 and 948, each with the next id as its
  *                  one group: a removal through apply_group_changes, a
  *                  handover after and before a removal-day session, a role
  *                  change, and a removal and re-add with a gap)
- *   950-952        product-schedule-slots-required.test.ts (950 and 952 are
- *                  built by the fixture; 951 is the id a raw insert without
- *                  slots is refused for, so it never exists after that case)
- *   960-963, 9ff   cancel-my-enrolment.test.ts (960 a free club, 961 a
+ *   950-957        products-plan-a-session.test.ts (950 and 952 are built by
+ *                  the fixture; 951 is the id a raw insert without slots is
+ *                  refused for, so it never exists after that case; 953 the
+ *                  event refused for a slot off its date's weekday, so it never
+ *                  exists either; 954 the camp whose slots, dates and update
+ *                  are refused one at a time; 955 and 956 the dated clubs a
+ *                  calendar's break would empty, by a new follow and by a new
+ *                  or extended break; 957 the open-ended club a long break
+ *                  leaves alone. Its calendars are minted by the RPC and found
+ *                  by a name prefix only that file uses)
+ *   960-963, 9ff   cancel-my-enrollment.test.ts (960 a free club, 961 a
  *                  municipality club on an external contract, 962 a paid club,
  *                  963 a paid camp; 9ff is not a product but a seat id that
  *                  must NEVER exist)
+ *   970-97d        booking-close.test.ts (one product per answer to when booking
+ *                  closes: events 970/971 with their session under way and
+ *                  over, camps 972/973 likewise for their last session, clubs
+ *                  974-976 with their last session over today, ended and
+ *                  open-ended, the waitlist's open and closed events 977/978,
+ *                  and 979, whose session is moved to close it while its
+ *                  Checkout is open; 97b the club whose last session is under
+ *                  way, and 97d the club following the file's holiday
+ *                  calendar, whose break takes its final week. 97a and 97c are
+ *                  FREE: they held an event and a club that planned no
+ *                  session, until the database stopped admitting one. The
+ *                  calendar is minted by the RPC and found by a name prefix
+ *                  only that file uses)
  *   ae0-ae2        gedu-assignment-periods.test.ts (the every-day club ae0 with
  *                  its two groups ae1 and ae2)
  *   af0-af3        ended-assignment-window.test.ts (the every-day club af0 with
  *                  its two groups af1 and af2; af3 is not a product but the
  *                  seeded gamer's seat in af1)
+ *   c01-c02        seat-writers.test.ts (c01 a free club with its one group
+ *                  c02)
+ *   d01-d02        seat-pauses.test.ts (d01 a free club with its one group
+ *                  d02)
+ *   d03-d05        seat-pause-reads.test.ts (d03 a paid club meeting every
+ *                  day with its one group d04, d05 the paid club its switch
+ *                  is aimed at. Its holiday calendar is minted by the RPC and
+ *                  found by a name prefix only that file uses)
  *
  * One file reserves no PRODUCT id and is listed anyway, so nobody goes looking
  * for its range: **create-product.test.ts**. It is the only file that calls
@@ -494,10 +559,16 @@ export interface ProductOptions {
   /**
    * The product's weekly schedule slots, written in the same transaction as
    * the product, since the database refuses a product with no slot at commit.
-   * Default: one, `DEFAULT_TEST_SLOT`, and `createScheduleSlot` then refuses
+   * Default: one, `defaultTestSlot`'s, and `createScheduleSlot` then refuses
    * the product, so a test that wants its own slots names them all here.
    */
   slots?: readonly TestSlot[];
+  /**
+   * The id of the one group a product selling seats by session (a trial) is
+   * born with, which the database otherwise mints. Refused for any other
+   * product, which is born with no group: give it groups as rows of their own.
+   */
+  groupId?: string;
   /**
    * Any other `products` columns, merged over the defaults above and winning
    * over the options that name the same column: the fees, the picture, an
@@ -519,14 +590,18 @@ export interface TestSlot {
 }
 
 /**
- * The slot a test product gets when the caller names none: Saturday at 10:00
- * for an hour. Saturday because the suite's own slots use it least.
+ * The slot a test product gets when the caller names none: 10:00 for an hour,
+ * on Saturday for an open-ended club, because the suite's own slots use it
+ * least, and on its first day's weekday for a product with an end date, which
+ * the database refuses unless it plans a session.
  */
-export const DEFAULT_TEST_SLOT: TestSlot = {
-  weekday: 5,
-  startTime: "10:00",
-  durationMinutes: 60,
-};
+function defaultTestSlot(product: { start_date: string; end_date?: string | null }): TestSlot {
+  const weekday =
+    product.end_date == null
+      ? 5
+      : (new Date(`${product.start_date}T00:00:00.000Z`).getUTCDay() + 6) % 7;
+  return { weekday, startTime: "10:00", durationMinutes: 60 };
+}
 
 /**
  * A schedule slot on each of the seven weekdays at one time, for the tests
@@ -538,6 +613,30 @@ export function everyWeekday(startTime: string, durationMinutes = 60): TestSlot[
     startTime,
     durationMinutes,
   }));
+}
+
+/**
+ * A weekly slot whose session started `minutesAgo` minutes ago by the
+ * database's clock and runs an hour, with a term that began a week ago — for a
+ * test that needs a session window open while it runs. In UTC, the zone
+ * `createTestProduct` defaults to, so pass it no other.
+ */
+export async function sessionRunningNow(
+  minutesAgo = 20,
+): Promise<{ slot: TestSlot; startDate: string }> {
+  const now = await dbNow();
+  const started = new Date(now.getTime() - minutesAgo * 60_000);
+  const hh = String(started.getUTCHours()).padStart(2, "0");
+  const mm = String(started.getUTCMinutes()).padStart(2, "0");
+  return {
+    // getUTCDay() is 0 = Sunday; a slot's weekday is 0 = Monday.
+    slot: {
+      weekday: (started.getUTCDay() + 6) % 7,
+      startTime: `${hh}:${mm}`,
+      durationMinutes: 60,
+    },
+    startDate: new Date(now.getTime() - 7 * 86_400_000).toISOString().slice(0, 10),
+  };
 }
 
 /**
@@ -559,7 +658,7 @@ async function tomorrow(timeZone: string): Promise<string> {
 }
 
 /**
- * The products this file's `createTestProduct` gave `DEFAULT_TEST_SLOT`, which
+ * The products this file's `createTestProduct` gave `defaultTestSlot`'s, which
  * `createScheduleSlot` refuses. Each test file loads its own copy of this
  * module, so the set covers exactly the products that file created.
  */
@@ -581,8 +680,7 @@ const productsWithDefaultSlot = new Set<string>();
  *
  * `options.columns` carries any other `products` column the caller needs.
  *
- * The caller is responsible for deletion (CASCADE handles participations,
- * the slots and the seat-count rollup row).
+ * The caller is responsible for deletion, through `deleteTestProducts`.
  */
 export async function createTestProduct(options: ProductOptions = {}): Promise<string> {
   const product = await testProductRow(options);
@@ -591,7 +689,7 @@ export async function createTestProduct(options: ProductOptions = {}): Promise<s
   } else {
     productsWithDefaultSlot.delete(product.id);
   }
-  const slots = (options.slots ?? [DEFAULT_TEST_SLOT]).map((slot) => ({
+  const slots = (options.slots ?? [defaultTestSlot(product)]).map((slot) => ({
     weekday: slot.weekday,
     start_time: slot.startTime,
     duration_minutes: slot.durationMinutes ?? 60,
@@ -600,6 +698,7 @@ export async function createTestProduct(options: ProductOptions = {}): Promise<s
   const created = await callServiceRoleRpcRaw("_test_create_product", {
     p_product: product,
     p_slots: slots,
+    ...(options.groupId === undefined ? {} : { p_group_id: options.groupId }),
   });
   if (created !== product.id) {
     throw new Error(
@@ -615,7 +714,7 @@ export async function createTestProduct(options: ProductOptions = {}): Promise<s
  * that inserts a product without slots to prove the database refuses it.
  */
 export async function testProductRow(
-  options: Omit<ProductOptions, "slots"> = {},
+  options: Omit<ProductOptions, "slots" | "groupId"> = {},
 ): Promise<TablesInsert<"products"> & { id: string }> {
   const forGamers = options.forGamers ?? true;
   // Resolved once: the default start date is a calendar date in this zone, so
@@ -650,7 +749,7 @@ export async function testProductRow(
 
 /**
  * Adds a schedule slot to a product that already has its own. A product
- * `createTestProduct` gave `DEFAULT_TEST_SLOT` is refused on every day of the
+ * `createTestProduct` gave its default slot is refused on every day of the
  * week, since the added slot would collide with the default whenever the two
  * share a weekday: pass that product's slots to `createTestProduct({ slots })`.
  */
@@ -661,7 +760,7 @@ export async function createScheduleSlot(
 ): Promise<void> {
   if (productsWithDefaultSlot.has(productId)) {
     throw new Error(
-      `createScheduleSlot: product ${productId} was created with DEFAULT_TEST_SLOT, ` +
+      `createScheduleSlot: product ${productId} was created with the default slot, ` +
         "so a slot added to it collides with that one whenever the weekdays agree. " +
         "Pass its slots to createTestProduct({ slots }) instead.",
     );
@@ -677,61 +776,179 @@ export async function createScheduleSlot(
   }
 }
 
-/** The query `eraseParticipations` narrows: every participation's id. */
-function participationIds(admin: SupabaseClient<Database>) {
-  return admin.from("participations").select("id");
+/** The query `eraseEnrollments` narrows: every enrollment's id. */
+function enrollmentIds(admin: SupabaseClient<Database>) {
+  return admin.from("enrollments").select("id");
 }
 
 /**
- * Deletes the participations a filter selects, whatever their status. A seat
- * that has been held is history, and the table's delete guard refuses an
- * ordinary DELETE of it, so teardown goes through `erase_participations`, the
- * service-role door the GDPR erasure uses. Their family_subscriptions rows
- * cascade with them. Errors throw, for the reason `deleteTestProducts` gives.
+ * Deletes the enrollments a filter selects, with every seat of them. A seat
+ * that has been held is history, and its delete guard refuses an ordinary
+ * DELETE of it, so teardown goes through `erase_enrollments`, the
+ * service-role door the GDPR erasure uses. Their seats' placements and
+ * family_subscriptions rows cascade with them. Errors throw, for the reason
+ * `deleteTestProducts` gives.
  */
-export async function eraseParticipations(
+export async function eraseEnrollments(
   admin: SupabaseClient<Database>,
   filter: (
-    query: ReturnType<typeof participationIds>,
-  ) => ReturnType<typeof participationIds>,
+    query: ReturnType<typeof enrollmentIds>,
+  ) => ReturnType<typeof enrollmentIds>,
 ): Promise<void> {
-  const { data, error } = await filter(participationIds(admin));
+  const { data, error } = await filter(enrollmentIds(admin));
   if (error) {
-    throw new Error(`eraseParticipations (select) failed: ${error.message}`);
+    throw new Error(`eraseEnrollments (select) failed: ${error.message}`);
   }
   if (data.length === 0) return;
-  const erased = await admin.rpc("erase_participations", {
-    p_participation_ids: data.map((row) => row.id),
+  const erased = await admin.rpc("erase_enrollments", {
+    p_enrollment_ids: data.map((row) => row.id),
   });
   if (erased.error) {
-    throw new Error(`eraseParticipations failed: ${erased.error.message}`);
+    throw new Error(`eraseEnrollments failed: ${erased.error.message}`);
   }
 }
 
 /**
- * Hard-deletes v2 products by id, participations first. Every FK from
- * products cascades, but the AFTER DELETE trigger on participations
- * re-inserts a product_seat_counts row for the product mid-cascade —
- * which violates its FK once the product row is gone and aborts the
- * whole delete. Deleting participations as their own statement lets the
- * trigger run while the product still exists (family_subscriptions
- * cascade from participations, so they go too). Errors throw: a cleanup
- * that silently fails leaves the id occupied, and the next
- * createTestProduct in the same CI run dies on a duplicate key with no
- * hint of why.
+ * Hard-deletes v2 products by id, their waitlist entries and enrollments
+ * first. Every FK from products cascades, but a seat refuses any delete
+ * outside an erasure, so the enrollments go through one first. Errors throw:
+ * a cleanup that silently fails leaves the id occupied, and the next
+ * createTestProduct in the same CI run dies on a duplicate key with no hint of
+ * why.
  */
 export async function deleteTestProducts(
   admin: SupabaseClient<Database>,
   productIds: string[],
 ): Promise<void> {
   if (productIds.length === 0) return;
-  await eraseParticipations(admin, (q) => q.in("product_id", productIds));
+  const entries = await admin
+    .from("waitlist_entries")
+    .delete()
+    .in("product_id", productIds);
+  if (entries.error) {
+    throw new Error(
+      `deleteTestProducts (waitlist_entries) failed: ${entries.error.message}`,
+    );
+  }
+  await eraseEnrollments(admin, (q) => q.in("product_id", productIds));
   const products = await admin.from("products").delete().in("id", productIds);
   if (products.error) {
     throw new Error(
       `deleteTestProducts (products) failed: ${products.error.message}`,
     );
   }
+}
+
+/**
+ * A seat held now, written straight into the tables as fixture: the
+ * participant's enrollment on the product (inserted if it is their first), a
+ * seat in it started at the database's clock — or at `startedAt`, for a seat
+ * that has to precede past sessions — and a placement in `groupId` from the
+ * same instant when one is given. For tests whose subject is not the writer
+ * that starts seats; a test of a writer calls the writer.
+ */
+export async function seatFixture(
+  admin: SupabaseClient<Database>,
+  seat: {
+    productId: string;
+    participantId: string;
+    customerId: string;
+    groupId?: string | null;
+    bookingId?: string | null;
+    startCause?: Database["public"]["Enums"]["seat_start_cause"];
+    startedAt?: string;
+    /** A fixed seat id, for a test that names the seat in a constant. */
+    id?: string;
+  },
+): Promise<{ seatId: string; enrollmentId: string }> {
+  const enrollment = await admin
+    .from("enrollments")
+    .upsert(
+      { product_id: seat.productId, participant_id: seat.participantId },
+      { onConflict: "participant_id,product_id" },
+    )
+    .select("id")
+    .single();
+  if (enrollment.error) {
+    throw new Error(`seatFixture (enrollment) failed: ${enrollment.error.message}`);
+  }
+  // The clock's own text, microseconds and all: a Date floors them, and a
+  // start floored below the end of a seat this enrollment just ended would
+  // overlap it.
+  let startedAt = seat.startedAt;
+  if (startedAt === undefined) {
+    const clock = await admin.rpc("db_clock");
+    if (clock.error) {
+      throw new Error(`seatFixture (clock) failed: ${clock.error.message}`);
+    }
+    startedAt = clock.data;
+  }
+  const inserted = await admin
+    .from("seats")
+    .insert({
+      ...(seat.id === undefined ? {} : { id: seat.id }),
+      enrollment_id: enrollment.data.id,
+      product_id: seat.productId,
+      participant_id: seat.participantId,
+      customer_id: seat.customerId,
+      booking_id: seat.bookingId ?? null,
+      started_at: startedAt,
+      start_cause: seat.startCause ?? "admin_enrolled",
+    })
+    .select("id")
+    .single();
+  if (inserted.error) {
+    throw new Error(`seatFixture (seat) failed: ${inserted.error.message}`);
+  }
+  if (seat.groupId) {
+    const placed = await admin.from("seat_placements").insert({
+      seat_id: inserted.data.id,
+      group_id: seat.groupId,
+      product_id: seat.productId,
+      started_at: startedAt,
+      start_cause: "with_seat",
+    });
+    if (placed.error) {
+      throw new Error(`seatFixture (placement) failed: ${placed.error.message}`);
+    }
+  }
+  return { seatId: inserted.data.id, enrollmentId: enrollment.data.id };
+}
+
+/**
+ * A place in a product's waitlist, written straight into the table as
+ * fixture. `waitlistedAt` orders the line; it defaults to the database's
+ * clock.
+ */
+export async function waitlistEntryFixture(
+  admin: SupabaseClient<Database>,
+  entry: {
+    productId: string;
+    participantId: string;
+    customerId: string;
+    waitlistedAt?: string;
+    bookingId?: string | null;
+    seatOfferSentAt?: string | null;
+    seatOfferExpiryNotifiedAt?: string | null;
+  },
+): Promise<string> {
+  const { data, error } = await admin
+    .from("waitlist_entries")
+    .insert({
+      product_id: entry.productId,
+      participant_id: entry.participantId,
+      customer_id: entry.customerId,
+      booking_id: entry.bookingId ?? null,
+      waitlisted_at: entry.waitlistedAt ?? (await dbNow()).toISOString(),
+      seat_offer_sent_at: entry.seatOfferSentAt ?? null,
+      seat_offer_expiry_notified_at: entry.seatOfferExpiryNotifiedAt ?? null,
+    })
+    .select("id")
+    .single();
+  if (error) {
+    throw new Error(`waitlistEntryFixture failed: ${error.message}`);
+  }
+  return data.id;
 }
 
 /**

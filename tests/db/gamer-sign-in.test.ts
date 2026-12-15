@@ -7,7 +7,8 @@ import {
   createTestProduct,
   everyWeekday,
   deleteTestProducts,
-  eraseParticipations,
+  eraseEnrollments,
+  seatFixture,
 } from "./product-helpers";
 import { seedAssignment } from "./assignment-helpers";
 
@@ -133,17 +134,16 @@ describe("gamer sign-in mode", () => {
     });
     expect(createError).toBeNull();
 
-    await admin.from("participations").insert({
-      product_id: PRODUCT,
-      group_id: GROUP,
-      participant_id: childId,
-      customer_id: parentId,
-      status: "active",
+    await seatFixture(admin, {
+      productId: PRODUCT,
+      groupId: GROUP,
+      participantId: childId,
+      customerId: parentId,
     });
   });
 
   afterAll(async () => {
-    await eraseParticipations(admin, (q) => q.eq("product_id", PRODUCT));
+    await eraseEnrollments(admin, (q) => q.eq("product_id", PRODUCT));
     await deleteTestProducts(admin, [PRODUCT]);
     for (const userId of [childId, parentId]) {
       if (!userId) continue;

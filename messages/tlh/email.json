@@ -58,27 +58,31 @@
       "consumer_club": "{productName} ghom’a’Daq ghItlhlu’pu’ {participantName}",
       "municipality_club": "{productName} veng ghom’a’Daq ghItlhlu’pu’ {participantName}",
       "camp": "{productName} raghDaq ghItlhlu’pu’ {participantName}",
-      "event": "{productName}Daq jeSpu’ {participantName}"
+      "event": "{productName}Daq jeSpu’ {participantName}",
+      "trial": "{productName} waHmeH ghItlhlu’pu’ {participantName}"
     },
     "heading": "bImuvpu’!",
     "subheading": {
       "consumer_club": "{productName} QujmeH ghItlhlu’pu’ {participantName}.",
       "municipality_club": "{productName} QujmeH ghItlhlu’pu’ {participantName}.",
       "camp": "{productName} QujmeH ghItlhlu’pu’ {participantName}.",
-      "event": "{productName}Daq jeSpu’ {participantName}."
+      "event": "{productName}Daq jeSpu’ {participantName}.",
+      "trial": "{productName} waHmeH ghItlhlu’pu’ {participantName}."
     },
     "self": {
       "subject": {
         "consumer_club": "{productName} ghom’a’Daq ghItlhlu’pu’ SoH",
         "municipality_club": "{productName} veng ghom’a’Daq ghItlhlu’pu’ SoH",
         "camp": "{productName} raghDaq ghItlhlu’pu’ SoH",
-        "event": "{productName}Daq bIjeSpu’"
+        "event": "{productName}Daq bIjeSpu’",
+        "trial": "{productName} waHmeH ghItlhlu’pu’ SoH"
       },
       "subheading": {
         "consumer_club": "{productName} QujmeH ghItlhlu’pu’ SoH.",
         "municipality_club": "{productName} QujmeH ghItlhlu’pu’ SoH.",
         "camp": "{productName} QujmeH ghItlhlu’pu’ SoH.",
-        "event": "{productName}Daq bIjeSpu’."
+        "event": "{productName}Daq bIjeSpu’.",
+        "trial": "{productName} waHmeH ghItlhlu’pu’ SoH."
       },
       "waitlist": {
         "subheading": "bIloS tetlhDaq: {productName}. quS poSDI’, SoH wIja’.",
@@ -86,7 +90,8 @@
           "consumer_club": "DIS naQ tetlhDaq Daq DaqaD.",
           "municipality_club": "DIS naQ tetlhDaq Daq DaqaD.",
           "camp": "ragh naQ tetlhDaq Daq DaqaD.",
-          "event": "wanI’ tetlhDaq Daq DaqaD."
+          "event": "wanI’ tetlhDaq Daq DaqaD.",
+          "trial": "waHghach tetlhDaq Daq DaqaD."
         }
       }
     },
@@ -124,7 +129,8 @@
         "consumer_club": "DIS naQ tetlhDaq {participantName} Daq qaD.",
         "municipality_club": "DIS naQ tetlhDaq {participantName} Daq qaD.",
         "camp": "ragh naQ tetlhDaq {participantName} Daq qaD.",
-        "event": "wanI’ tetlhDaq {participantName} Daq qaD."
+        "event": "wanI’ tetlhDaq {participantName} Daq qaD.",
+        "trial": "waHghach tetlhDaq {participantName} Daq qaD."
       },
       "next3": "reH jIH SOGDaq loS DaqlIj DaleghlaH."
     },
@@ -177,14 +183,15 @@
   "sessionReport": {
     "subject": "poH ja’ghItlh – {productName}, {sessionDate}",
     "title": "poH ja’ghItlh",
-    "intro": "nuqneH! {productName} poH {gamerName} ghompu’. {geduName} ja’ghItlh ghItlhpu’.",
-    "gamerIntro": "nuqneH {gamerName}! {productName} poHlIj ghompu’. {geduName} ja’ghItlh ghItlhpu’ — SoHvaD.",
+    "intro": "nuqneH! {productName} poH ghompu’ {gamerName} ghom. {geduName} ja’ghItlh ghItlhpu’.",
+    "gamerIntro": "nuqneH {gamerName}! {productName} poH ghompu’ ghomlIj. {geduName} ja’ghItlh ghItlhpu’, SoHvaD.",
+    "staffIntro": "nuqneH! {productName} poH ghompu’ {groupName} ghom. {geduName} ja’ghItlh ghItlhpu’.",
+    "staffIntroWithoutGroup": "nuqneH! {productName} poH ghompu’. {geduName} ja’ghItlh ghItlhpu’.",
     "groupLabel": "ghom",
     "dateLabel": "jaj",
     "timeLabel": "poH",
     "photosHeading": "poHvam mIlloghmey",
     "productButton": "jIH SOGDaq yIlegh",
-    "closing": "ja’ghItlhvam, ja’ghItlhmey ngo’ je, poHmey veb je: Hoch {productName} DaqDaq jIH SOGDaq.",
     "staffCopyLabel": "Gedupu’vaD che’wI’pu’vaD je ja’ghItlh",
     "staffCopyBody": "ja’ghItlhvam luHevpu’ ghom qorDu’pu’. ngeHwI’ SoH pagh che’wI’ SoH; vav SoHbe’.",
     "staffCopyPrivacy": "QIn nIteb Hevpu’ qorDu’ Hoch, ghaHvaD neH. QInvamDaq neH tu’lu’ Gedupu’ che’wI’pu’ je Daqmey: legh pagh vav, legh pagh qorDu’ latlh qorDu’ Daq je."

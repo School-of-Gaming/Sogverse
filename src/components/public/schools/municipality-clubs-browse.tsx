@@ -8,11 +8,11 @@ import {
   useVisibleProductsByTypes,
 } from "@/services/products/products.queries";
 import {
-  useParticipationCounts,
-} from "@/services/participations/participations.queries";
+  useSeatCounts,
+} from "@/services/enrollments/enrollments.queries";
 import {
-  type ParticipationCounts,
-} from "@/services/participations/participations.service";
+  type SeatCounts,
+} from "@/services/enrollments/enrollments.service";
 import type { ProductBrowseRow } from "@/types";
 import { ProductBrowseResults } from "@/components/public/products/product-browse-results";
 import { Heading } from "@sog/ui";
@@ -50,7 +50,7 @@ interface MunicipalityClubsBrowseProps {
   /** Every visible municipality club (server-prefetched), not just this one's. */
   initialProducts: ProductBrowseRow[];
   /** Seat counts for *this* municipality's clubs (server-prefetched). */
-  initialCounts: ParticipationCounts[];
+  initialCounts: SeatCounts[];
 }
 
 export function MunicipalityClubsBrowse({
@@ -70,8 +70,7 @@ export function MunicipalityClubsBrowse({
     [allClubs, municipalityId],
   );
 
-  const productIds = useMemo(() => clubs.map((p) => p.id), [clubs]);
-  const { data: counts } = useParticipationCounts(productIds, {
+  const { data: counts } = useSeatCounts(clubs, {
     initialData: initialCounts,
   });
 

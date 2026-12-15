@@ -9,8 +9,7 @@ import {
 } from "@/components/ui/locked-control";
 import { cn } from "@/lib/cn";
 import type { AttendanceMark } from "@/components/session-feed";
-import { isExpectedOnEntry } from "./entry-state";
-import type { AttendanceMarks, SessionFeedEntry, SessionFeedGamer } from "./types";
+import type { AttendanceMarks, SessionFeedGamer } from "./types";
 
 /**
  * The per-gamer attendance sheet: one row per child, each with an explicit
@@ -39,48 +38,32 @@ import type { AttendanceMarks, SessionFeedEntry, SessionFeedGamer } from "./type
  * still hears whose attendance they are on; what they lose against a radiogroup
  * is arrow-key traversal, which costs one extra Tab per child.
  *
- * **A member who joined the group after this session ended gets no row at all.**
- * The register shipped once with such a row present, muted and labelled "joined
- * later", on the argument that a stored mark for that member needed somewhere
- * to show itself. The owner ruled that out: telling a gedu that Juha joined
- * late, on a session that ran six months before Juha existed on the roster, is
- * a sentence with nothing behind it. A session's register is for the people the
- * session was for, and a name that was never on it is noise on every card older
- * than that member's arrival — which, on a group that has grown, is most of the
- * feed.
+ * **The rows are the session's register** — everybody placed in the group at
+ * some point during it, from `sessionRegister` — and nobody else. A member
+ * placed after the session ended gets no row: a session's register is for the
+ * people the session was for, and a name that was never on it is noise on every
+ * card older than that member's arrival. A member who has since left or moved
+ * keeps their row on the sessions they were placed for, so their mark can still
+ * be corrected.
  *
- * **The omission is a rendering decision and stops here.** It must never travel
- * into `rosterScopedMarks`, which the editor calls on the way *into* storage
- * with the FULL roster: narrowing that one to the expected members would delete
- * a mark a gedu legitimately made for a late joiner — a trial visit, or one of
- * the false absences gedus were forced to record before this rule existed — on
- * the next save of the session. Not being asked about is not the same as not
- * being in the group, and only the second is grounds for dropping a mark. Do
- * not "simplify" the two rosters into one.
- *
- * **A session that expected nobody draws no list at all**, rather than an empty
+ * **A session with an empty register draws no list at all**, rather than an empty
  * one. That is reachable — a group formed mid-term has occurrences every seat
  * postdates — and the caller pairs it with a line saying why, because a silent
  * gap under a heading is not an answer.
  *
- * Nothing here is decided after first paint: the roster and the session arrive
- * together, so the rows are the rows from the first frame and none of them
- * moves under a gedu who is marking.
+ * Nothing here is decided after first paint: the register and the session
+ * arrive together, so the rows are the rows from the first frame and none of
+ * them moves under a gedu who is marking.
  */
 export function AttendanceRoster({
-  entry,
-  roster,
+  register,
   attendance,
   disabled = false,
   lock,
   onMark,
 }: {
-  /**
-   * The session this register is for — read only for its end instant, which is
-   * what decides who it expected.
-   */
-  entry: Pick<SessionFeedEntry, "endsAt">;
-  roster: readonly SessionFeedGamer[];
+  /** The session's register, one row each. */
+  register: readonly SessionFeedGamer[];
   attendance: AttendanceMarks;
   /**
    * Lock every pill while the sheet is being saved. The marks stay on screen
@@ -102,14 +85,8 @@ export function AttendanceRoster({
   // mark on it is the same locked write.
   const explanation = useLockExplanation(lock);
 
-  // The rows are the members this session expected, and this list is used for
-  // nothing else — the caller keeps handing the full roster to the draft's
-  // storage scoping, which is what preserves a late joiner's stored mark. See
-  // the note above the component.
-  const expected = roster.filter((gamer) => isExpectedOnEntry(entry, gamer));
-
-  // No rows, no list. A group formed mid-term can have a session every seat
-  // postdates, and a `<ul>` with no children is a zero-height element that
+  // No rows, no list. A group formed mid-term can have a session every
+  // placement postdates, and a `<ul>` with no children is a zero-height element that
   // still reads to assistive technology as an empty list — a heading's worth of
   // structure standing for nothing.
   //
@@ -118,13 +95,13 @@ export function AttendanceRoster({
   // half: the editor drops the count and the hint above this and says in one
   // line why there is no register, which is the sentence a gedu can act on and
   // is not this component's to write.
-  if (expected.length === 0) return null;
+  if (register.length === 0) return null;
 
   return (
     <>
     {explanation.dialog}
     <ul className="space-y-1.5">
-      {expected.map((gamer) => {
+      {register.map((gamer) => {
         const mark = attendance[gamer.id];
         /** Pressing the pill that is already on clears the row. */
         const toggle = (value: AttendanceMark) =>

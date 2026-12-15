@@ -54,6 +54,7 @@ function row(overrides: {
     tag: overrides.tag ?? null,
     product_type: overrides.productType ?? "consumer_club",
     registration_opens_at: "2026-01-01T00:00:00.000Z",
+    booking_closes_at: null,
     seat_count: null,
     spoken_language_code: overrides.spokenLanguageCode ?? "en",
     timezone: "Europe/Helsinki",

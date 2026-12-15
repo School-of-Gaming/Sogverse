@@ -18,6 +18,9 @@ const REQUIRES_CONSUMER_PRODUCTS = {
   consumer_club: true,
   camp: true,
   event: true,
+  // A trial is free, but it is the consumer club tried once: the same families,
+  // run by gedus cleared for consumer products.
+  trial: true,
   municipality_club: false,
 } as const satisfies Record<ProductType, boolean>;
 

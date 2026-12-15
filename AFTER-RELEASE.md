@@ -14,169 +14,76 @@ pointer to what that release makes possible.
 - **Every item has the same shape:**
   - **What:** one line, what to do.
   - **Why:** one line, why it waits for a release.
-  - **Kind:** `check` (a read-only verification) or `follow-up` (a small branch to cut).
+  - **Kind:** `check` (a read-only verification), `follow-up` (a small branch to cut) or
+    `operation` (a hand change to a production system outside the repo, made at the
+    owner's instruction).
   - **Waits on:** a commit of the feature the item belongs to, which the release commands
     test for: a release makes the item possible when that commit is on `origin/dev` and
     not yet on `origin/main`.
 
-## Find the auth rows the deploy window left without a profile
+## Items
 
-- **What:** list the `auth.users` rows created between the migration applying and the new
-  code going live that have no profile, and bring the list to the owner, who decides what
-  to do with each. The window opens when the release's migrations ran on prod and closes
-  when its production deployment went live; widen it by a few minutes at each end.
+- **What:** Re-pin production's Stripe products webhook to the app's `STRIPE_API_VERSION`,
+  by the `stripe-webhook-setup` skill: new endpoint, new signing secret in Vercel
+  production, redeploy, delete the old endpoint.
+- **Why:** The code in production before this release reads only the old event format, so
+  the endpoint cannot move first. The released code reads both, so the old endpoint works
+  for as long as it is left.
+- **Kind:** `operation`
+- **Waits on:** `e7942e46b`
 
-  ```sql
-  SELECT u.id, u.email, u.created_at,
-         u.encrypted_password IS NOT NULL AND u.encrypted_password <> '' AS has_password,
-         ARRAY(SELECT i.provider FROM auth.identities i WHERE i.user_id = u.id) AS providers
-    FROM auth.users u
-   WHERE u.created_at BETWEEN '<window opens>' AND '<window closes>'
-     AND NOT EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = u.id)
-   ORDER BY u.created_at;
-  ```
+- **What:** Once the first trial booking reaches production Klaviyo, tell marketing they
+  can build trial flows: `trial` appears in `sog_product_types`, `SV Enrolled` and
+  `SV Waitlisted` carry the date's `session_starts_at`, and a moved booking sends
+  `SV Cancelled` with reason `moved` before its new `SV Enrolled`.
+- **Why:** Production Klaviyo sees no trial events or properties until the trial product
+  is released and a family books one.
+- **Kind:** `check`
+- **Waits on:** `650b67da7`
 
-  A row with a password is the casualty: the old register code made it and reported a
-  registration that never happened. A row with one Google identity and no password is a
-  provider sign-up still pending, which needs nothing.
-- **Why:** while the old code was still serving, a password registration created its auth
-  user, found no trigger to make the profile, and told the parent it had succeeded.
-- **Kind:** check
-- **Waits on:** `3eb051012`
+- **What:** With Claude, go through production's group names and clear back to unnamed
+  (NULL) every one that was never really meant as a name — a placeholder like a bare
+  "Ryhmä" or "Group", or a lettered default like "Ryhmä A" on a product's only group —
+  judging each group rather than matching a pattern, since some placeholders were edited
+  and some default-looking names are deliberate. The owner confirms the list before
+  anything is written, and the clearing goes through the admin rename, never a migration.
+  On 2026-12-11, 131 of the 159 running single-group products had such a name, 118 of
+  them a bare "Ryhmä" on a municipality club.
+- **Why:** Before the release a group cannot be unnamed, so every one of these still
+  shows its placeholder to families and staff until it is cleared.
+- **Kind:** `operation`
+- **Waits on:** `aa58cfade`
 
-## Delete the customer profiles still owing their registration
+- **What:** Migrate production's Stripe subscriptions to flexible billing mode with
+  `scripts/migrate-subscriptions-to-flexible.ts`: the report first, then `--apply --live`,
+  then check any subscription it lists as already flexible and scheduled to end.
+- **Why:** Each migration makes Stripe send the subscription to the webhook again, and only
+  the released code stores its cancel date. Run before the release, a subscription with an
+  end date staff set in Stripe would stay recorded as active.
+- **Kind:** `operation`
+- **Waits on:** `2181de80d`
 
-- **What:** a one-off data clean, not a branch: delete the customer profiles with
-  `registration_completed_at IS NULL`, once a read-only check shows nothing references
-  them and the owner has seen the list. Their auth rows stay, as leftovers a later
-  sign-up builds on or deletes.
+- **What:** Set the Stripe dashboard's default billing mode to flexible with classic hidden
+  (Settings, Billing, Subscriptions and emails), in live mode and in the sandbox.
+- **Why:** The code in production before this release reads only the period-end flag, which
+  a cancellation in Stripe's portal leaves false on a flexible subscription.
+- **Kind:** `operation`
+- **Waits on:** `e5ff5b5e0`
 
-  The list, and every foreign key into `profiles` or `customer_profiles` that names one
-  of them (read-only; the second must report nothing):
+- **What:** file every parent who holds or held a seat for a Klaviyo profile sync on prod
+  (`SELECT public.enqueue_klaviyo_profiles(ARRAY(SELECT DISTINCT customer_id FROM public.seats));`,
+  with the owner's say), so their SV Seat records are written now rather than at their
+  next change.
+- **Why:** a parent's SV Seat records are first written by their next profile sync, and
+  only production's code writes them; left alone they heal as each family next changes,
+  but a family with an upcoming free event may not change before it.
+- **Kind:** `operation`
+- **Waits on:** `b2da211a7`
 
-  ```sql
-  SELECT p.id, p.email, p.created_at
-    FROM public.profiles p
-   WHERE p.registration_completed_at IS NULL AND p.role = 'customer'
-   ORDER BY p.created_at;
-
-  DO $$
-  DECLARE
-    v_ids uuid[] := ARRAY(SELECT p.id FROM public.profiles p
-                           WHERE p.registration_completed_at IS NULL AND p.role = 'customer');
-    v_fk record;
-    v_count bigint;
-  BEGIN
-    FOR v_fk IN
-      SELECT c.conrelid::regclass AS referencing, a.attname AS column_name
-        FROM pg_constraint c
-        JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
-       WHERE c.contype = 'f'
-         AND c.confrelid IN ('public.profiles'::regclass, 'public.customer_profiles'::regclass)
-         AND c.conrelid <> 'public.customer_profiles'::regclass
-    LOOP
-      EXECUTE format('SELECT count(*) FROM %s WHERE %I = ANY ($1)', v_fk.referencing, v_fk.column_name)
-        INTO v_count USING v_ids;
-      IF v_count > 0 THEN
-        RAISE NOTICE '%.% references % of them', v_fk.referencing, v_fk.column_name, v_count;
-      END IF;
-    END LOOP;
-  END $$;
-  ```
-
-  The clean, in one transaction (the profile delete takes the `customer_profiles` row
-  with it and files each in the Klaviyo profile outbox; none was ever synced, so those
-  rows go too):
-
-  ```sql
-  BEGIN;
-  CREATE TEMP TABLE owing ON COMMIT DROP AS
-    SELECT p.id FROM public.profiles p
-     WHERE p.registration_completed_at IS NULL AND p.role = 'customer';
-  DELETE FROM public.profiles p USING owing o WHERE p.id = o.id;
-  DELETE FROM public.klaviyo_profile_outbox k USING owing o WHERE k.customer_id = o.id;
-  COMMIT;
-  ```
-- **Why:** half-finished Google sign-ups from before this release; the new code neither
-  makes them nor holds them on a finish page, and the migration changes no account data.
-- **Kind:** follow-up
-- **Waits on:** `3eb051012`
-
-## Check that Sogverse and Klaviyo match 1:1 for parents
-
-- **What:** after the owing-profiles clean above, and never before it, confirm three
-  things against prod and bring every mismatch to the owner, who decides what to do with
-  it; nothing here writes. Run it while the profile outbox holds nothing due (the first
-  query's `due` is 0), since a parent mid-sync is neither side's final answer.
-  1. Every parent the sync keeps in Klaviyo has a profile there: the parents
-     `get_klaviyo_parent_snapshots` answers for (role `customer` with
-     `registration_completed_at` set) are each bound in `klaviyo_profile_links`, and the
-     bound Klaviyo profile exists and carries the parent's id as its `external_id`.
-  2. No Klaviyo profile Sogverse made or bound lacks an account: every Klaviyo profile
-     whose `external_id` is a Sogverse-shaped uuid names a parent in that set, and every
-     binding names one.
-  3. Nothing maps one to many: no `external_id` sits on two Klaviyo profiles, and no
-     bound profile carries another parent's `external_id`. The Sogverse side holds itself
-     to 1:1 already (`klaviyo_profile_links` is keyed by parent and its Klaviyo id is
-     unique), so this half is Klaviyo's.
-
-  The Sogverse side, read-only over psql (the `remote-supabase` skill):
-
-  ```sql
-  SELECT count(*) FILTER (WHERE next_attempt_at <= now()) AS due, count(*) AS filed
-    FROM public.klaviyo_profile_outbox;
-
-  -- Parents the sync keeps in Klaviyo with no binding (condition 1).
-  SELECT p.id, p.email
-    FROM public.profiles p
-   WHERE p.role = 'customer' AND p.registration_completed_at IS NOT NULL
-     AND NOT EXISTS (SELECT 1 FROM public.klaviyo_profile_links l WHERE l.customer_id = p.id);
-
-  -- Bindings naming no such parent (condition 2); a gone parent's is deleted
-  -- with its Klaviyo profile by the next sync, so one here is a sync that failed.
-  SELECT l.customer_id, l.klaviyo_profile_id
-    FROM public.klaviyo_profile_links l
-   WHERE NOT EXISTS (SELECT 1 FROM public.profiles p
-                      WHERE p.id = l.customer_id AND p.role = 'customer'
-                        AND p.registration_completed_at IS NOT NULL);
-
-  -- The bindings themselves, to compare with Klaviyo's side.
-  SELECT customer_id, klaviyo_profile_id FROM public.klaviyo_profile_links;
-  ```
-
-  The Klaviyo side, read-only: page through `GET https://a.klaviyo.com/api/profiles` with
-  `fields[profile]=external_id,email` and `page[size]=100`, following `links.next`, with
-  the headers `Authorization: Klaviyo-API-Key <key>` and `revision:` the value of
-  `KLAVIYO_REVISION` in `src/lib/klaviyo.ts`. The key is prod's private key,
-  `KLAVIYO_PRIVATE_API_KEY_PRODUCTION` in `.env.local`; it can write, so send only GETs.
-  Keep the profiles whose `external_id` is a uuid (the binder's own test,
-  case-insensitive `^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`), then
-  compare: each binding's Klaviyo id is a profile whose `external_id` is that binding's
-  parent (1, 3); each such profile's `external_id` is a parent from the first query's set,
-  and the profile is that parent's bound one (2); no `external_id` appears twice (3).
-
-  What a mismatch means: an unbound parent is most likely a quiet one synced before the
-  binding existed, which looking binds (filing them is a write); a profile whose bound id
-  Klaviyo no longer holds was deleted or merged in Klaviyo by hand; an `external_id` with
-  no account, or on two profiles, is a profile Sogverse can no longer reach, which an
-  erasure would miss. The owner decides each.
-- **Why:** the owing-profiles clean is the last change to who is a parent, and this
-  release is the first where every parent is created complete, so the two sides should
-  now agree exactly.
-- **Kind:** check
-- **Waits on:** `3eb051012`
-
-## Drop `profiles.registration_completed_at`
-
-- **What:** drop the column and its last readers: the `IS NOT NULL` filters in
-  `get_klaviyo_parent_snapshots`, `enqueue_klaviyo_parents_of_location` and
-  `file_unbound_klaviyo_parents`, its entry in the Klaviyo profile trigger's `WHEN` list,
-  the `user_list_entries` view's column, `src/services/users/users.contracts.ts`,
-  `tests/mocks/supabase.ts` and the component fixtures, the authorization spine's
-  `PRIVILEGE_COLUMN_DENYLIST` entry, the `now()` stamp in the create functions and in the
-  `create-admin-account` skill's insert, and the seeds' values for it. Do it after the
-  owing-profiles clean and the 1:1 check above, whose queries read the column.
-- **Why:** it was kept one release because the old proxy reads it while the deploy is
-  rolling out; once the new code is live nothing needs it.
-- **Kind:** follow-up
-- **Waits on:** `3eb051012`
+- **What:** Turn the pause on in the parents' Stripe portal: add the pause (1, 2 and 3
+  months) to the code-owned portal configuration and bump its version, on a small branch.
+- **Why:** Once it is on, the portal offers Pause plan to every subscription, so
+  production's subscriptions have to be flexible first and the released code has to be
+  handling a paused subscription already.
+- **Kind:** `follow-up`
+- **Waits on:** `7b17ed290`

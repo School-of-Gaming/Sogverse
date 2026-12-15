@@ -41,7 +41,7 @@ export const POST = defineRoute({
       p_deleted_group_ids: body.deletedGroupIds,
       p_gedu_assignments_added: body.geduAssignmentsAdded,
       p_gedu_assignments_removed: body.geduAssignmentsRemoved,
-      p_participation_moves: body.participationMoves,
+      p_seat_moves: body.seatMoves,
       p_trainees_added: body.traineesAdded,
       p_trainees_removed: body.traineesRemoved,
     });

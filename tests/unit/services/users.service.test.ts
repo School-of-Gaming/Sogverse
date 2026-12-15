@@ -48,7 +48,6 @@ function profileRows(count: number, offset = 0): Profile[] {
     signup_intent_id: null,
     locale: "en",
     spoken_languages: [],
-    registration_completed_at: "2026-01-01T00:00:00.000Z",
     created_at: "2026-01-01T00:00:00.000Z",
     updated_at: "2026-01-01T00:00:00.000Z",
   }));

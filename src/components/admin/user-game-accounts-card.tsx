@@ -27,7 +27,7 @@ import type { MinecraftAccount, RobloxAccount } from "@/types";
  * wait on and nothing that arrives late enough to move anything. After a save
  * the mutation invalidates that platform's account query and the island refetches
  * itself — deliberately not `router.refresh()`, which would re-run every read on
- * the page (participations, linked accounts, the lot) to update two lines, and
+ * the page (enrollments, linked accounts, the lot) to update two lines, and
  * would put a route transition between the click and the answer.
  *
  * This card is a *composition* and owns no save logic of its own: each field is

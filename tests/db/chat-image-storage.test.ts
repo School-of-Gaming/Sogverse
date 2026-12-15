@@ -15,7 +15,8 @@ import { TEST_IDS, TEST_CREDENTIALS } from "./constants";
 import {
   createTestProduct,
   deleteTestProducts,
-  eraseParticipations,
+  eraseEnrollments,
+  seatFixture,
 } from "./product-helpers";
 import { getStringRecord } from "../helpers/json";
 
@@ -169,16 +170,7 @@ describe("chat image storage policy", () => {
     if (groupError) throw new Error(`seed group failed: ${groupError.message}`);
     liveGroup = getStringRecord(groups, "tempMap").tLive;
 
-    const seat = await admin.from("participations").insert({
-      product_id: PRODUCT_LIVE,
-      participant_id: TEST_IDS.GAMER,
-      customer_id: TEST_IDS.CUSTOMER,
-      status: "active",
-      group_id: liveGroup,
-    });
-    if (seat.error) {
-      throw new Error(`seed participation failed: ${seat.error.message}`);
-    }
+    await seatFixture(admin, { productId: PRODUCT_LIVE, participantId: TEST_IDS.GAMER, customerId: TEST_IDS.CUSTOMER, groupId: liveGroup });
 
     const channel = await gamerAuth.rpc("ensure_chat_channel", {
       p_group_id: liveGroup,
@@ -253,7 +245,7 @@ describe("chat image storage policy", () => {
       .from(CHAT_IMAGES_BUCKET)
       .remove([liveImageId, expiredImageId, ORPHAN_OBJECT_NAME]);
     await admin.from("chat_channels").delete().eq("group_id", liveGroup);
-    await eraseParticipations(admin, (q) => q.eq("product_id", PRODUCT_LIVE));
+    await eraseEnrollments(admin, (q) => q.eq("product_id", PRODUCT_LIVE));
     await deleteTestProducts(admin, [PRODUCT_LIVE]);
   });
 

@@ -6,34 +6,34 @@
 // signed out, or signed in as somebody else on a shared family device — so it
 // must be unforgeable (HMAC).
 //
-// BOUND TO THE OFFER, NOT JUST THE PARTICIPATION
+// BOUND TO THE OFFER, NOT JUST THE WAITLIST ENTRY
 //
-// The signed payload carries the participation id AND the exact
-// `participations.seat_offer_sent_at` the offer was stamped with, and the
-// responding RPC compares that instant against the one the row holds now. That
-// binding is what makes the token single-use, with no revocation table and no
-// cleanup job — every way an offer can end also moves or removes the stamp:
+// The signed payload carries the waitlist entry id AND the exact
+// `waitlist_entries.seat_offer_sent_at` the offer was stamped with, and the
+// responding RPC compares that instant against the one the entry holds now.
+// That binding is what makes the token single-use, with no revocation table and
+// no cleanup job — every way an offer can end also moves or removes the stamp:
 //
-//   - accept  → the row goes active and the offer columns are cleared, so
-//               `seat_offer_sent_at` is NULL and nothing matches
-//   - decline → the row is deleted outright
+//   - accept  → a seat starts and the entry is deleted, so nothing matches
+//   - decline → the entry is deleted outright
 //   - re-offer after expiry → a fresh stamp, so yesterday's link is stale
 //
 // A stale link is answered as "no longer valid" rather than as an error: it is
 // the ordinary outcome of a family clicking the same mail twice.
 //
-// EXPIRY IS DERIVED, NOT CARRIED
+// THE TOKEN CARRIES NO EXPIRY
 //
-// The window is `SEAT_OFFER_WINDOW_DAYS` from the stamp, so the deadline is a
-// function of a value already in the payload — there is no separate `expiresAt`
-// to disagree with the database's own `interval '5 days'`. The token expiring
-// and the RPC refusing an out-of-window offer are two statements of one rule,
-// and this file's copy is the one that lets the landing page say "expired"
-// without a round trip. The RPC still checks for itself, because the in-app
-// path (a parent pressing Accept in My SOG) carries no token at all.
+// Whether an offer is still live is the database's to say, through its
+// `seat_offer_deadline` computed field on the entry: five days after the stamp,
+// or the moment the product's booking closes, the end of its last planned
+// session, when that is sooner. The token says which offer it answers for and nothing about when
+// that offer lapses, so there is no second deadline here to disagree with the
+// database's. The landing page reads the entry's deadline, and the respond RPC
+// decides accept-versus-expired from the same function, exactly as it does for
+// the in-app path, which carries no token at all.
 //
-// Format: `${participationId}.${sentAtMs}.${hexHmac}`. The participation id is
-// a UUID (no dots) and `sentAtMs` is a base-10 integer, so splitting on "." is
+// Format: `${waitlistEntryId}.${sentAtMs}.${hexHmac}`. The entry id is a UUID
+// (no dots) and `sentAtMs` is a base-10 integer, so splitting on "." is
 // unambiguous. Nothing about the family or the product is in the token.
 //
 // SECRET: this reuses PIN_COOKIE_SECRET, the third flow to do so, for the
@@ -44,8 +44,6 @@
 //
 // Web Crypto (not node:crypto), matching the two flows beside it: this has to
 // keep working if the check ever moves to the Edge runtime.
-
-import { SEAT_OFFER_WINDOW_MS } from "@/lib/constants/seat-offer";
 
 function getSecret(): string {
   const secret = process.env.PIN_COOKIE_SECRET;
@@ -75,7 +73,7 @@ function constantTimeEqual(a: string, b: string): boolean {
 }
 
 async function offerSignature(
-  participationId: string,
+  waitlistEntryId: string,
   sentAtMs: number,
 ): Promise<string> {
   const encoder = new TextEncoder();
@@ -89,14 +87,14 @@ async function offerSignature(
   const signature = await crypto.subtle.sign(
     "HMAC",
     key,
-    encoder.encode(`seat-offer:${participationId}:${sentAtMs}`),
+    encoder.encode(`seat-offer:${waitlistEntryId}:${sentAtMs}`),
   );
   return toHex(signature);
 }
 
 /** What a token says, once its signature has been checked. */
 export interface SeatOfferTokenClaims {
-  participationId: string;
+  waitlistEntryId: string;
   /** The `seat_offer_sent_at` the offer was stamped with, as epoch ms. */
   sentAtMs: number;
 }
@@ -109,12 +107,12 @@ export interface SeatOfferTokenClaims {
  * a token signed over a value the row does not hold cannot ever be redeemed.
  */
 export async function createSeatOfferToken(
-  participationId: string,
+  waitlistEntryId: string,
   sentAt: Date,
 ): Promise<string> {
   const sentAtMs = sentAt.getTime();
-  const signature = await offerSignature(participationId, sentAtMs);
-  return `${participationId}.${sentAtMs}.${signature}`;
+  const signature = await offerSignature(waitlistEntryId, sentAtMs);
+  return `${waitlistEntryId}.${sentAtMs}.${signature}`;
 }
 
 /**
@@ -124,8 +122,8 @@ export async function createSeatOfferToken(
  * because "expired" and "invalid" are two different answers and the landing
  * page shows different copy for each: an expired offer is a real offer the
  * family missed, and the page says so; a forged or corrupted token is answered
- * generically, naming nothing. Ask {@link isSeatOfferTokenExpired} for the
- * other half.
+ * generically, naming nothing. The other half is the entry's own
+ * `seat_offer_deadline`, read from the database.
  */
 export async function readSeatOfferToken(
   token: string | null | undefined,
@@ -134,8 +132,8 @@ export async function readSeatOfferToken(
 
   const parts = token.split(".");
   if (parts.length !== 3) return null;
-  const [participationId, sentAtRaw, signature] = parts;
-  if (!participationId) return null;
+  const [waitlistEntryId, sentAtRaw, signature] = parts;
+  if (!waitlistEntryId) return null;
 
   const sentAtMs = Number(sentAtRaw);
   // `Number("")` is 0 and `Number(" 1 ")` is 1, so the round-trip back to a
@@ -145,24 +143,8 @@ export async function readSeatOfferToken(
     return null;
   }
 
-  const expected = await offerSignature(participationId, sentAtMs);
+  const expected = await offerSignature(waitlistEntryId, sentAtMs);
   if (!constantTimeEqual(signature, expected)) return null;
 
-  return { participationId, sentAtMs };
-}
-
-/**
- * Whether the response window has closed on these claims, at `nowMs`.
- *
- * The same arithmetic the three RPCs do with `interval '5 days'` — see
- * `SEAT_OFFER_WINDOW_DAYS` for why the number lives in both places. The
- * boundary is exclusive at the far end: an offer is live while
- * `sentAt + window > now`, so the instant the window elapses it is expired,
- * which is the way the SQL predicates are written too.
- */
-export function isSeatOfferTokenExpired(
-  claims: SeatOfferTokenClaims,
-  nowMs: number,
-): boolean {
-  return claims.sentAtMs + SEAT_OFFER_WINDOW_MS <= nowMs;
+  return { waitlistEntryId, sentAtMs };
 }

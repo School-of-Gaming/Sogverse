@@ -5,6 +5,7 @@ import {
   buildGeduUpcomingSessions,
   groupSessionsByWeek,
   initiallyShownWeeks,
+  upcomingSessionWhat,
   viewerWeekStart,
   weekHeadingKind,
   type GeduUpcomingSession,
@@ -108,7 +109,7 @@ function row(overrides: {
     slots: overrides.slots,
     groupCount: 1,
     participantCount: 8,
-    groupName: `Group ${overrides.groupId}`,
+    groupNaming: { name: `Group ${overrides.groupId}`, fallbackOrdinal: null },
     groupParticipantCount: 8,
   };
 }
@@ -373,11 +374,33 @@ function session(key: string, startsAt: string): GeduUpcomingSession {
     productId: `product-${key}`,
     productName: `Product ${key}`,
     productType: "consumer_club",
-    groupName: "A",
+    groupNaming: { name: "A", fallbackOrdinal: null },
     deliveryMode: "online",
     siteName: null,
   };
 }
+
+describe("what a session is called", () => {
+  const fallback = (letter: string) => `Group ${letter}`;
+  const what = (groupNaming: GeduUpcomingSession["groupNaming"]) =>
+    upcomingSessionWhat({ productName: "Minecraft Club", groupNaming }, fallback);
+
+  it("names a named group after the product", () => {
+    expect(what({ name: "Mondays", fallbackOrdinal: null })).toBe(
+      "Minecraft Club — Mondays",
+    );
+  });
+
+  it("labels an unnamed group among several by its letter", () => {
+    expect(what({ name: null, fallbackOrdinal: 2 })).toBe(
+      "Minecraft Club — Group B",
+    );
+  });
+
+  it("is the product alone for its only, unnamed group", () => {
+    expect(what({ name: null, fallbackOrdinal: null })).toBe("Minecraft Club");
+  });
+});
 
 describe("the week a session falls in", () => {
   it("is the one the viewer is living in, not UTC's", () => {

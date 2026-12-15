@@ -170,7 +170,28 @@ if ($DryRun) { Write-Host "  MODE      dry run - nothing will change" -Foregroun
 Write-Host ""
 
 # --- Guard: uncommitted work -------------------------------------------------
-$dirty = git -C $target status --porcelain
+# A teardown stopped part-way through the delete (a process holding a file) can
+# leave the folder without the .git file that makes it a worktree. Git run there
+# then walks up to the main checkout and reports ITS changes as the worktree's,
+# so the rerun blocks on work that is not in the worktree at all. A folder without
+# its .git file has nothing git can check, and teardown is what deletes that file,
+# so an earlier run already passed this guard. Any other reason git cannot read
+# the worktree as itself is not that case, and stops rather than skip the guard.
+if (-not (Test-Path -LiteralPath (Join-Path $target '.git'))) {
+  $dirty = $null
+  Warn "the worktree has lost its .git file (a teardown stopped part-way?) - nothing for git to check"
+}
+else {
+  # Under 'Stop', Windows PowerShell turns a failing native command's stderr into
+  # a terminating error even with 2>$null, so the failure is caught to reach the
+  # Block below rather than end the run with a raw error.
+  $top = try { git -C $target rev-parse --show-toplevel 2>$null } catch { $null }
+  if (-not $top -or (Resolve-Path -LiteralPath ($top -replace '/', '\')).Path -ne $target) {
+    $dirty = $null
+    Block "git cannot read $target as its own working tree (it resolved to '$top'), so it cannot be checked for uncommitted work."
+  }
+  else { $dirty = git -C $target status --porcelain }
+}
 if ($dirty -and -not $Force) {
   Write-Host ($dirty | Select-Object -First 20 | Out-String)
   Block "the worktree has uncommitted changes (above). Commit them, or pass -Force to discard."

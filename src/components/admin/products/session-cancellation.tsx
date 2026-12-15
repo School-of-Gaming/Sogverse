@@ -18,6 +18,7 @@ import { StatusLine } from "@/components/ui/alert";
 import { Textarea } from "@/components/ui/textarea";
 import { CardMenu, type CardMenuItem } from "@/components/ui/card-menu";
 import { formatDateOnly } from "@/lib/date-format";
+import { trialBookingsOffPlanDates } from "@/services/products/trial-bookings-off-plan";
 import {
   SessionStaffingEditor,
   type SessionStaffingEditorProps,
@@ -203,9 +204,18 @@ function CancelSessionDialog({
     onSubmit(reason.trim()).then(
       // Left set on success: the dialog unmounts with the close.
       onClose,
-      () => {
+      (failure: unknown) => {
         setCommitting(false);
-        setError(t("cancelFailed"));
+        // The one date it can name is the session's own, already on screen:
+        // either its bookings are still to cancel, or it has already run.
+        const stranded = trialBookingsOffPlanDates(failure);
+        setError(
+          stranded === null
+            ? t("cancelFailed")
+            : stranded.alreadyRun.length > 0
+              ? t("trialSessionAlreadyRun")
+              : t("trialBookingsOffPlan"),
+        );
       },
     );
   };

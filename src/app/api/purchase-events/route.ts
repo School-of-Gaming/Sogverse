@@ -20,7 +20,7 @@ import {
 } from "@/lib/purchase-events.contracts";
 import { stripe } from "@/lib/stripe/client";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { ParticipationsService } from "@/services/participations/participations.service";
+import { EnrollmentsService } from "@/services/enrollments/enrollments.service";
 import type { AppSupabaseClient } from "@/types";
 
 /** The confirmation page's internal path, the only page a purchase is on. */
@@ -98,7 +98,7 @@ export const POST = defineRoute({
 
     // The caller's own booking, through their own session: someone else's
     // session id reads as nothing.
-    const booking = await new ParticipationsService(
+    const booking = await new EnrollmentsService(
       supabase,
     ).getConfirmationByCheckoutSession(body.checkoutSessionId);
     if (booking === null) throw new ApiError("Booking not found", 404);
@@ -120,7 +120,7 @@ export const POST = defineRoute({
       try {
         await reportPurchase(request, supabase, user.id, {
           bookingId: booking.bookingId,
-          participationId: booking.confirmation.participationId,
+          seatId: booking.confirmation.seatId,
           productId: booking.confirmation.productId,
           currency: booking.currency,
           paid,
@@ -174,7 +174,7 @@ async function reportPurchase(
   customerId: string,
   purchase: {
     bookingId: string;
-    participationId: string;
+    seatId: string;
     productId: string;
     currency: SupportedCurrency;
     paid: ReportedAmount | null;
@@ -216,7 +216,7 @@ async function reportPurchase(
         outcome: "enrolled",
         product: details,
         sourcePath,
-        eventId: purchase.participationId,
+        eventId: purchase.seatId,
       },
       account,
     ),

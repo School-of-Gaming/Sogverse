@@ -38,7 +38,7 @@ vi.mock("@/lib/brevo", () => ({ sendTransactionalEmail }));
 // CPU contention that alone took longer than the clock, and the test timed
 // out on a machine running lint and type-check beside it. The mock above is
 // hoisted over this import either way, so nothing else changes.
-import { sendProductConfirmationEmail } from "@/services/participations/product-confirmation-email.server";
+import { sendProductConfirmationEmail } from "@/services/enrollments/product-confirmation-email.server";
 
 describe("sendProductConfirmationEmail's product read", () => {
   let fetchMock: FetchMock;
@@ -60,7 +60,7 @@ describe("sendProductConfirmationEmail's product read", () => {
       customerId: "11111111-1111-1111-1111-111111111111",
       participantId: "22222222-2222-2222-2222-222222222222",
       productId: "33333333-3333-3333-3333-333333333333",
-      participationId: "44444444-4444-4444-4444-444444444444",
+      seatId: "44444444-4444-4444-4444-444444444444",
       mode: "free",
     });
 
@@ -103,13 +103,23 @@ describe("sendProductConfirmationEmail's plan read", () => {
       breakBodies = [],
       breaks = [],
       endDate = "2027-05-31",
-    }: { breakBodies?: unknown[]; breaks?: unknown[]; endDate?: string | null } = {},
+      childEmail = null,
+      plan = [],
+    }: {
+      /** What `planned_session_dates` answers; without a session there is no invitation. */
+      plan?: unknown[];
+      breakBodies?: unknown[];
+      breaks?: unknown[];
+      endDate?: string | null;
+      /** A real address under the email sign-in, so the child gets a copy of their own. */
+      childEmail?: string | null;
+    } = {},
   ): FetchMock {
     return vi.fn<typeof fetch>(async (input, init) => {
       const url = requestedUrl(input);
       if (url.pathname === "/rest/v1/rpc/planned_session_dates") {
         planBodies.push(JSON.parse(String(init?.body)));
-        return postgrestJson([]);
+        return postgrestJson(plan);
       }
       if (url.pathname === "/rest/v1/rpc/holiday_breaks_document") {
         breakBodies.push(JSON.parse(String(init?.body)));
@@ -118,7 +128,9 @@ describe("sendProductConfirmationEmail's plan read", () => {
       if (url.pathname === "/rest/v1/profiles") {
         return postgrestJson([
           { id: PARENT, first_name: "Marja", last_name: "Virtanen", email: "marja@example.com", locale: "en", gamer_profiles: null },
-          { id: CHILD, first_name: "Aino", last_name: "Virtanen", email: null, locale: "en", gamer_profiles: { sign_in: "parent" } },
+          childEmail === null
+            ? { id: CHILD, first_name: "Aino", last_name: "Virtanen", email: null, locale: "en", gamer_profiles: { sign_in: "parent" } }
+            : { id: CHILD, first_name: "Aino", last_name: "Virtanen", email: childEmail, locale: "en", gamer_profiles: { sign_in: "email" } },
         ]);
       }
       const select = url.searchParams.get("select") ?? "";
@@ -161,7 +173,7 @@ describe("sendProductConfirmationEmail's plan read", () => {
       customerId: PARENT,
       participantId: CHILD,
       productId: PRODUCT,
-      participationId: "44444444-4444-4444-4444-444444444444",
+      seatId: "44444444-4444-4444-4444-444444444444",
       mode: "free",
     });
 
@@ -193,10 +205,51 @@ describe("sendProductConfirmationEmail's plan read", () => {
       customerId: PARENT,
       participantId: CHILD,
       productId: PRODUCT,
-      participationId: "44444444-4444-4444-4444-444444444444",
+      seatId: "44444444-4444-4444-4444-444444444444",
       mode: "free",
     });
   }
+
+  /** The ATTENDEE line naming one address in a sent invitation, unfolded. */
+  function attendeeLine(toEmail: string): string {
+    const call = sendTransactionalEmail.mock.calls.find(([args]) => args.toEmail === toEmail);
+    if (!call) throw new Error(`no mail went to ${toEmail}`);
+    const ics: string = call[0].attachments[0].text;
+    const line = ics
+      .replace(/\r\n[ \t]/g, "")
+      .split("\r\n")
+      .find((l) => l.startsWith("ATTENDEE") && l.endsWith(`mailto:${toEmail}`));
+    if (!line) throw new Error(`no ATTENDEE line for ${toEmail}`);
+    return line;
+  }
+
+  it("names a child by first name alone on their own invitation, and the parent in full", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2027-01-10T23:30:00Z"));
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", SITE_ORIGIN);
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await send(
+      respondTo([], {
+        childEmail: "aino@example.com",
+        plan: [
+          {
+            session_date: "2027-01-11",
+            starts_at: "2027-01-11T14:00:00Z",
+            ends_at: "2027-01-11T15:00:00Z",
+          },
+        ],
+      }),
+    );
+
+    expect(sendTransactionalEmail).toHaveBeenCalledTimes(2);
+    const child = attendeeLine("aino@example.com");
+    expect(child).toContain("Aino");
+    expect(child).not.toContain("Virtanen");
+    expect(attendeeLine("marja@example.com")).toContain("Marja Virtanen");
+    expect(errors).not.toHaveBeenCalled();
+    errors.mockRestore();
+  });
 
   it("reads a dated club's holiday breaks from product-local today to its end and lists those that took a session", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });

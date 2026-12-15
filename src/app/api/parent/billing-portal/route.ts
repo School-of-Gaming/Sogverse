@@ -12,7 +12,8 @@ import {
 } from "@/services/billing/billing.contracts";
 import {
   ownsStripeCustomer,
-  resolveParticipationStripeCustomerId,
+  resolveSeatStripeCustomerId,
+  seatPauseIsOverdue,
 } from "@/services/billing/billing.server";
 import type { AppSupabaseClient } from "@/types";
 
@@ -40,21 +41,25 @@ async function resolvePortalTarget(
   userId: string,
   body: BillingPortalBody,
 ): Promise<PortalTarget> {
-  if (body.participationId) {
-    const customerId = await resolveParticipationStripeCustomerId(
+  if (body.seatId) {
+    const customerId = await resolveSeatStripeCustomerId(
       supabase,
       userId,
-      body.participationId,
+      body.seatId,
     );
     if (!customerId) {
       throw new ApiError(
-        `participation ${body.participationId} is not the caller's, or has no subscription`,
+        `seat ${body.seatId} is not the caller's, or has no subscription`,
         404,
       );
     }
-    // Only the payment-problem badge names a participation, and it only renders
-    // for a `past_due` subscription — the intent is already "this card failed",
-    // so skip the portal's front page and open the card form directly.
+    // Only the payment-problem badge names a seat. For a failing card the
+    // intent is already known, so the portal opens on the card form. For a
+    // pause past its planned resume the problem is the unpaid resumption
+    // invoice, which the portal's front page lists with its Pay now: no flow.
+    if (await seatPauseIsOverdue(supabase, body.seatId)) {
+      return { customerId };
+    }
     return { customerId, flowData: { type: "payment_method_update" } };
   }
 
@@ -103,6 +108,7 @@ export const POST = defineRoute({
         url: await createParentPortalSessionUrl(
           request,
           target.customerId,
+          "/parent#billing",
           target.flowData,
         ),
       };

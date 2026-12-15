@@ -17,7 +17,9 @@ import {
 } from "@/lib/constants/locales";
 import { formatCurrencyFromCents } from "@/lib/money";
 import { formatDate, formatDateOnly } from "@/lib/date-format";
+import { groupLabel, type GroupFallbackFormatter } from "@/lib/group-label";
 import {
+  compareGroupCreation,
   fullName,
   type GeduInvoice,
   type GeduInvoiceClub,
@@ -72,6 +74,8 @@ export interface GeduInvoicePdfArgs {
   /** When the figures were read — the statement's own timestamp. */
   now: Date;
   t: GeduInvoicingTranslator;
+  /** Labels an unnamed group among several, in the statement's locale. */
+  formatGroupFallback: GroupFallbackFormatter;
 }
 
 export interface GeduInvoicePdfSession {
@@ -158,7 +162,12 @@ export function geduInvoicePdfContent({
   locale,
   now,
   t,
+  formatGroupFallback,
 }: GeduInvoicePdfArgs): GeduInvoicePdfContent {
+  // Null for a club's only, unnamed group: its cell stays empty and the
+  // incomplete list names the date and the club alone.
+  const group = (line: GeduInvoiceLine) =>
+    groupLabel(line.groupNaming, formatGroupFallback);
   const money = (cents: number | null) =>
     cents === null
       ? NO_FIGURE
@@ -222,7 +231,7 @@ export function geduInvoicePdfContent({
       fee: `${t("columnFee")} ${money(club.feeCents)}`,
       sessions: club.lines.map((line) => ({
         date: sessionDate(line.date),
-        group: line.groupName,
+        group: group(line) ?? "",
         status: sessionStatus(line),
         details: sessionDetails(line),
         // Mirrors the CSV: zero where the line pays nothing, a dash on every
@@ -250,7 +259,7 @@ export function geduInvoicePdfContent({
       (a, b) =>
         a.line.date.localeCompare(b.line.date) ||
         a.club.name.localeCompare(b.club.name, formattingLocale(locale)) ||
-        a.line.groupName.localeCompare(b.line.groupName, formattingLocale(locale)),
+        compareGroupCreation(a.line, b.line),
     );
   const upcomingCount = invoice.clubs.reduce(
     (count, club) =>
@@ -300,9 +309,9 @@ export function geduInvoicePdfContent({
                 count: unrecorded.length,
               }),
               sessions: unrecorded.map(({ club, line }) =>
-                [sessionDate(line.date), club.name, line.groupName].join(
-                  HEADING_SEPARATOR,
-                ),
+                [sessionDate(line.date), club.name, group(line)]
+                  .filter((part) => part !== null)
+                  .join(HEADING_SEPARATOR),
               ),
             },
       upcoming:

@@ -37,7 +37,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export interface HolidayBreaksProduct {
   product_type: ProductType;
   start_date: string;
-  /** Null only on a consumer club, whose run is open-ended. */
+  /** Null only on a consumer club or a trial, whose run is open-ended. */
   end_date: string | null;
   timezone: string;
 }

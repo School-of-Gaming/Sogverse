@@ -121,6 +121,17 @@ describe("resolveSafeRedirect", () => {
     expect(resolveSafeRedirect("/en/discover/../admin")).toBe(null);
   });
 
+  it("admits the emailed cancel link's page, in any locale, and nothing beside it", () => {
+    // Signed out, the link bounces to sign-in; the parent comes back to the
+    // place they set out to cancel.
+    const id = "c27f4e90-1b3d-4a5e-8f6a-2d9c0b1e3f47";
+    expect(resolveSafeRedirect(`/cancel/${id}`)).toBe(`/cancel/${id}`);
+    expect(resolveSafeRedirect(`/fi/cancel/${id}`)).toBe(`/fi/cancel/${id}`);
+    expect(resolveSafeRedirect("/en/cancel")).toBe(null);
+    expect(resolveSafeRedirect(`/en/cancel/${id}/more`)).toBe(null);
+    expect(resolveSafeRedirect(`/en/cancel/${id}/../../admin`)).toBe(null);
+  });
+
   it("normalizes in-allowlist traversal to the real path", () => {
     // A `..` that stays within /shop/ is harmless; it collapses and is
     // returned as the normalized path the browser would actually visit.

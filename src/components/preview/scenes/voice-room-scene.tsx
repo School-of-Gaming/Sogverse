@@ -110,7 +110,7 @@ function traineeOverlayFrom(
       [...SEATED_MEMBER_IDS].map((id) => [
         id,
         {
-          group_joined_at: fixture.newcomers[id] ?? LONG_SEATED,
+          placed_at: fixture.newcomers[id] ?? LONG_SEATED,
           has_note: id in fixture.notes,
           creations: [],
         },

@@ -9,7 +9,7 @@ import type { Database } from "@/types";
  * Caches the new Stripe customer id back onto `customer_profiles.stripe_customer_id`
  * so subsequent checkouts — and the billing portal — reuse it.
  *
- * Lives here (not in participation-prices) because it's a customer concern,
+ * Lives here (not in product-prices) because it's a customer concern,
  * not a pricing one: both checkout (`api/checkout/products/create`) and the
  * billing portal (`api/parent/billing-portal`) depend on it.
  */

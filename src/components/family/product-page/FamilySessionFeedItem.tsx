@@ -14,6 +14,7 @@ import {
   type SessionLabels,
 } from "@/components/session-feed";
 import { cn } from "@/lib/cn";
+import type { SessionAudience } from "@/types";
 import type { FamilyFutureSessionEntry, FamilyPastSessionEntry } from "./types";
 
 interface FamilySessionFeedItemProps {
@@ -46,6 +47,12 @@ interface FamilySessionFeedItemProps {
    * what differs, so this is a rendering decision rather than a data one.
    */
   showAttendance: boolean;
+  /**
+   * Who is reading. A session inside a pause is tagged "Paused" for a parent,
+   * who paused the club, and "Away" for the child, who has no payment context
+   * and is simply not coming for a while.
+   */
+  audience: SessionAudience;
 }
 
 /**
@@ -86,6 +93,7 @@ export function FamilySessionFeedItem({
   prominent,
   live,
   showAttendance,
+  audience,
 }: FamilySessionFeedItemProps) {
   const t = useTranslations("familyProduct");
   const b = useTranslations("sessionBadge");
@@ -162,7 +170,19 @@ export function FamilySessionFeedItem({
           </p>
         </div>
 
-        {entry.kind === "future" && (
+        {/* A session the child is paused for keeps its place in the list
+            with a quiet tag in the status slot, and no Live or Next: it is
+            not one they come to. Whatever is written on it still shows. */}
+        {entry.kind === "future" && entry.paused && (
+          <Badge
+            variant="outline"
+            className="shrink-0 text-[10px] uppercase tracking-wide text-info"
+          >
+            {b(audience === "gamer" ? "away" : "paused")}
+          </Badge>
+        )}
+
+        {entry.kind === "future" && !entry.paused && (
           // FUTURE FEED ROW — not permanently read-only.
           //
           // A parent-facing **planned absence** ("she has a dentist

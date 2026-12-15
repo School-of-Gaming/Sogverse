@@ -23,7 +23,7 @@
   },
   "expired": {
     "title": "This offer has run out",
-    "body": "A seat offer stays open for {days} days, and this one closed before we heard from you.",
+    "body": "This seat offer closed before we heard from you.",
     "declinePrompt": "You are still on the waitlist. If your family no longer needs a place at all, you can tell us now and free it for someone else.",
     "declineAction": "Give up our place",
     "confirmTitle": "Give up your place?",

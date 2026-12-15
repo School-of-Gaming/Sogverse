@@ -27,8 +27,10 @@ import {
 } from "@/lib/substitution-session-facts";
 import { formatCurrencyFromCents } from "@/lib/money";
 import { formatDate, formatDateOnly, formatTimeRange } from "@/lib/date-format";
+import { groupLabel, type GroupNaming } from "@/lib/group-label";
 import type { Messages } from "@/i18n/messages";
 import { loadNamespace } from "@/i18n/namespace-loader";
+import { commonMessages } from "@/i18n/namespaces/common";
 import { discordSubOfferMessages } from "@/i18n/namespaces/discordSubOffer";
 import { geduMessages } from "@/i18n/namespaces/gedu";
 import { sessionFactsMessages } from "@/i18n/namespaces/sessionFacts";
@@ -103,32 +105,39 @@ function declineId(prefix: SubReqPrefix, requestId: string): string {
 /**
  * The translators the DMs read, in the recipient's locale. The DM's own lines
  * live under `discordSubOffer`; the answers and the role's chips are the pool
- * card's own keys, so the DM and the card say them in the same words.
+ * card's own keys, so the DM and the card say them in the same words, and an
+ * unnamed group's label is the app's shared one.
  */
 export interface DiscordSubOfferCopy {
   locale: SupportedLocale;
   offer: ReturnType<typeof createTranslator<DiscordSubOfferMessages, "discordSubOffer">>;
   pool: ReturnType<typeof createTranslator<DiscordSubOfferMessages, "gedu.substitution">>;
   facts: ReturnType<typeof createTranslator<DiscordSubOfferMessages, "sessionFacts">>;
+  common: ReturnType<typeof createTranslator<DiscordSubOfferMessages, "common">>;
 }
 
 /** The namespaces the DMs read, and no others. */
-type DiscordSubOfferMessages = Pick<Messages, "discordSubOffer" | "gedu" | "sessionFacts">;
+type DiscordSubOfferMessages = Pick<
+  Messages,
+  "common" | "discordSubOffer" | "gedu" | "sessionFacts"
+>;
 
 export async function loadDiscordSubOfferCopy(
   locale: SupportedLocale,
 ): Promise<DiscordSubOfferCopy> {
-  const [discordSubOffer, gedu, sessionFacts] = await Promise.all([
+  const [common, discordSubOffer, gedu, sessionFacts] = await Promise.all([
+    loadNamespace(commonMessages, locale),
     loadNamespace(discordSubOfferMessages, locale),
     loadNamespace(geduMessages, locale),
     loadNamespace(sessionFactsMessages, locale),
   ]);
-  const messages: DiscordSubOfferMessages = { discordSubOffer, gedu, sessionFacts };
+  const messages: DiscordSubOfferMessages = { common, discordSubOffer, gedu, sessionFacts };
   return {
     locale,
     offer: createTranslator({ locale, messages, namespace: "discordSubOffer" }),
     pool: createTranslator({ locale, messages, namespace: "gedu.substitution" }),
     facts: createTranslator({ locale, messages, namespace: "sessionFacts" }),
+    common: createTranslator({ locale, messages, namespace: "common" }),
   };
 }
 
@@ -137,7 +146,8 @@ export async function loadDiscordSubOfferCopy(
 /** The session a DM is about — the pool card's facts and its frame. */
 export interface SubstitutionDmSession {
   requestId: string;
-  groupName: string;
+  /** The group's name and place, for its label — `src/lib/group-label.ts`. */
+  group: GroupNaming;
   /** The shared session facts, in the recipient's locale. */
   facts: SessionFacts;
   /** The role being substituted — the absent gedu's. */
@@ -157,7 +167,10 @@ export function substitutionDmSession(
 ): SubstitutionDmSession {
   return {
     requestId: snapshot.request.id,
-    groupName: snapshot.request.group_name,
+    group: {
+      name: snapshot.request.group_name,
+      fallbackOrdinal: snapshot.request.group_fallback_ordinal,
+    },
     facts: buildSessionFacts({
       product: sessionFactsProduct(snapshot.product),
       sessionDate: snapshot.request.session_date,
@@ -190,6 +203,14 @@ export function substitutionDmWhen(facts: SessionFacts, locale: SupportedLocale)
 }
 
 /**
+ * The group's label in the recipient's language, or `null` where the session
+ * names no group — a product's only group, never named.
+ */
+function dmGroupLabel(copy: DiscordSubOfferCopy, session: SubstitutionDmSession): string | null {
+  return groupLabel(session.group, (letter) => copy.common("groupFallbackName", { letter }));
+}
+
+/**
  * The session as lines: when, what, then where, topic, language and — for a
  * gedu who could take it — the role's terms.
  */
@@ -199,6 +220,7 @@ function sessionLines(
   { withTerms = true }: { withTerms?: boolean } = {},
 ): DiscordComponent {
   const { facts } = session;
+  const group = dmGroupLabel(copy, session);
   const where = sessionWhereLabel(sessionWhere(facts), {
     remote: copy.facts("remote"),
     hybrid: (site) => copy.facts("hybrid", { site }),
@@ -213,7 +235,7 @@ function sessionLines(
   return text(
     [
       `**${substitutionDmWhen(facts, copy.locale)}**`,
-      `${facts.productName} — ${session.groupName}`,
+      group === null ? facts.productName : `${facts.productName} — ${group}`,
       `-# ${where} · ${PRODUCT_TOPICS[facts.topic].label} · ${languageNameIn(facts.spokenLanguageCode, copy.locale)}`,
       ...(withTerms ? [`-# ${terms}`] : []),
     ].join("\n"),
@@ -295,12 +317,14 @@ export function buildSubstitutionAcceptedDm({
   /** The gedu's My SOG, absolute, or `null` for no button. */
   mySogUrl: string | null;
 }): DiscordComponentsMessage {
+  const group = dmGroupLabel(copy, session);
   const body: DiscordComponent[] = [
     divider(),
     text(
       copy.offer("acceptedBody", {
         product: session.facts.productName,
-        group: session.groupName,
+        grouped: group === null ? "no" : "yes",
+        group: group ?? "",
         when: substitutionDmWhen(session.facts, copy.locale),
       }),
     ),
@@ -372,7 +396,9 @@ export function buildSubstitutionPreviewSession(
   const startsAt = fromZonedTime(`${sessionDate}T16:00:00`, DEFAULT_TIMEZONE);
   return {
     requestId: PREVIEW_REQUEST_ID,
-    groupName: "A",
+    // An unnamed group among several, so the preview shows the label in the
+    // reader's language.
+    group: { name: null, fallbackOrdinal: 1 },
     facts: buildSessionFacts({
       product: {
         productType: "consumer_club",

@@ -1,4 +1,5 @@
 import type { SupportedLocale } from "@/lib/constants/locales";
+import type { GroupNaming } from "@/lib/group-label";
 import { toSubstitutionRequestInput } from "@/lib/gedu-session-feed";
 import { sortSubstitutionPoolRows } from "@/lib/gedu-substitution-pool";
 import { toRequestState, type SubstitutionRequestState } from "@/lib/session-staffing";
@@ -30,7 +31,8 @@ import type { GeduAssignmentRole } from "@/types";
 export interface OwnSubstitutionRequestRow {
   requestId: string;
   groupId: string;
-  groupName: string;
+  /** The group's name and place, for its label — `src/lib/group-label.ts`. */
+  group: GroupNaming;
   session: SessionFacts;
   /** The role the reader filed in — what the session is paid as. */
   role: GeduAssignmentRole;
@@ -57,7 +59,10 @@ export function buildOwnSubstitutionRequestRows(
       (request): OwnSubstitutionRequestRow => ({
         requestId: request.id,
         groupId: request.group_id,
-        groupName: request.group_name,
+        group: {
+          name: request.group_name,
+          fallbackOrdinal: request.group_fallback_ordinal,
+        },
         session: buildSessionFacts({
           product: sessionFactsProduct(request.product),
           sessionDate: request.session_date,

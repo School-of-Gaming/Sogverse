@@ -2,7 +2,8 @@
 
 Every parent account has a Klaviyo profile that says who they are, their gamers, what
 seats they hold and what they have paid; Klaviyo lists that record what kinds of seat they
-have ever held; and Klaviyo hears of what happens to them — an account opened, a seat
+have ever held; an SV Seat record for every seat they or their gamers have ever held; and
+Klaviyo hears of what happens to them — an account opened, a seat
 taken, a session attended or missed, a waitlist joined, a seat offered, a seat ended — as
 events. One way only:
 nothing Klaviyo holds is ever read back but what keeps the writes on the right profile — a
@@ -23,9 +24,10 @@ to enqueue the parent. Once per transaction the database kicks the sync route wi
 Vault-gated `pg_net` call after commit; with no Vault secrets — every local stack and CI —
 the outboxes fill and nothing is sent.
 
-**A snapshot carries no gamer's name and no birth month** — a gamer is their birth year,
-their gender and which game accounts are linked. Adding a child's name or birth date back
-is a decision about children's data, not a new property.
+**A gamer is sent by first name, birth year and gender (owner ruling, 2026-12-11)** — the
+first name on the SV Seat records and on the events about a seat or a place in line, so a
+mail can say whose seat it is. Never a last name or a birth month: adding either is a
+decision about children's data, not a new property.
 
 **Every parent is filed at creation.** `create_parent` writes the profile, the terms
 (whose trigger files `account_created`) and the parent's own filing in one transaction,
@@ -87,7 +89,7 @@ parent, made once and never overwritten; a Klaviyo id is never two parents'.
   their events, which wait for it. A profile deleted or merged in Klaviyo by hand is
   answered this way.
 - **Nothing is backfilled; an unbound parent is filed when something needs the binding.**
-  A registered parent bound by nobody yet is filed for a profile sync, which binds them,
+  A parent bound by nobody yet is filed for a profile sync, which binds them,
   at three places: by the drain before each claim of events, for one with an event
   waiting; by their email marketing in Settings, which answers a retry meanwhile; and by
   the admin user page's read of their Klaviyo id. A quiet parent synced before the binding
@@ -97,8 +99,9 @@ parent, made once and never overwritten; a Klaviyo id is never two parents'.
 ## The contract is public
 
 `contract.ts` is the only place a name Klaviyo sees is written: every profile property,
-every metric and every event property, the newsletter form's properties and the guide
-claim's event, and which lists a parent belongs to. **A name there is a dependency marketing
+every metric and every event property, the SV Seat object and its properties, the
+newsletter form's properties and the guide claim's event, and which lists a parent
+belongs to. **A name there is a dependency marketing
 has built on in Klaviyo**, where this repo cannot see it, so a rename is a breaking change:
 add the new name, send both, tell marketing, and drop the old only once nothing uses it.
 The unit test pins every name and its value type and fails on any change, so the change is
@@ -118,35 +121,60 @@ always deliberate.
   that wants paying families asks for it. Only `sog_paid_until` reads paid seats alone:
   the latest date any of them runs to, a club's subscription paid period end as a date in
   the club's zone, and a camp's or event's last day. The profile describes the seats held
-  now: an ended seat, and the subscription that ended with it, are kept in the database
-  but left out of the snapshot, so the lists and the events are what keep history.
-- `SV Enrolled` is one event per held seat, and one more each time a seat moves to another
-  product, with no money value: renewals reach Klaviyo
+  now, from booking: a seat counts while it holds its place, started or still to start, so
+  a trial booked weeks ahead is on the profile at once. An ended seat, and the subscription
+  that ended with it, are kept in the database but left out of the profile, so the lists,
+  the events and the SV Seat records are what keep history. A trial whose session ran its
+  course ended by the clock with nobody writing, so it leaves the profile at the parent's
+  next profile sync.
+- `SV Enrolled` is one event per seat that starts, with no money value: renewals reach Klaviyo
   through Stripe's own integration, and payments are profile totals
   (`sog_first_payment_at`, `sog_last_payment_at`, `sog_total_paid_eur`), never events.
   They count money actually charged: a €0 checkout or invoice records nothing. It
-  says who holds the seat and, on a gamer's, the child's birth year and gender, and it
+  says who holds the seat and, on a gamer's, the child's first name, birth year and
+  gender, and it
   carries the UTM tag the browser's attribution cookie held at booking — stored on the
   booking, read through the seat's link to it, and only under marketing cookie consent, the
   same gate as the account's own tag. A seat with no booking (an admin's, a partner's) files
-  it with no tag.
-  `SV Waitlisted` carries the waitlist join's tag under the same five names.
+  it with no tag, and so does an admin's trial enrolment, whose booking is the admin's
+  request and carries none. On a trial it also carries `session_starts_at`, the booked
+  session's start, which a reminder before the session is built on; it is null on every
+  other product.
+  `SV Waitlisted` carries the waitlist join's tag under the same five names, and
+  `session_starts_at` as `SV Enrolled` does: on a place waiting for a trial's date, that
+  date's session's start; null on every other entry. A place an admin adds to a trial
+  date's line carries no tag and no marketing answer, as an admin's enrolment does.
 - `SV Cancelled` is `SV Enrolled`'s counterpart: one event per seat that ends, whatever
-  its product's type or billing mode, at the moment it ended, and one each time a seat
-  moves off a product. It carries the same seat facts — product, `billing_mode`, who
-  holds it — and `reason`, why it ended (`subscription_cancelled`, `admin_removed` or
-  `parent_left`, or `moved` for a move), but not the booking's UTM tag, which
-  belongs to the moment of booking. A subscription set to cancel at the end of its period
-  sends nothing until the seat actually ends.
-- **A seat an admin moves to another product sends a pair, and does not end.** At the
-  moment of the move it sends `SV Cancelled` for the product it left, with `reason`
-  `moved`, and `SV Enrolled` for the product it joined, carrying the booking's UTM tag and
-  never its marketing answer, so a move subscribes nobody. That `SV Enrolled` is the seat
-  being new to the product it joined, and nothing on it marks a move: `SV Cancelled`'s
-  `reason` is what tells a move apart. A seat moves back and forth, so
-  each of the pair's unique ids names the event, the seat, the product and the moment of
-  the move in UTC to the microsecond, and every move is its own pair. A segment counting
-  seats that ended leaves `moved` out.
+  its product's type or billing mode, at the moment it ended, except a trial seat whose
+  session ran its course, which is nobody leaving. A trial booking cancelled before its
+  session sends it too, at the cancel, whether the family or an admin booked it: its seat is deleted rather than ended, so the
+  function deleting it files the event, since the row is not there to announce it; a move
+  to another date that deletes it files it with `reason` `moved`, and a demotion into a
+  date's line with `reason` `demoted_to_waitlist`. It carries the same seat
+  facts — product, `billing_mode`, who holds it — and `reason`, the seat's end cause
+  (`subscription_cancelled`, `admin_removed`, `parent_left` or `demoted_to_waitlist`, or
+  `moved` for a club switch or a move), but not the booking's UTM tag, which belongs to
+  the moment of booking. A subscription set to cancel at the end of its period sends
+  nothing until the seat actually ends. A demotion sends `SV Cancelled` and the
+  `SV Waitlisted` of the entry it files, and a later promotion a fresh `SV Enrolled` —
+  on a trial, with the start of the date it books, which an admin may name. A
+  place an admin moves to another date's line is a new entry, and sends its own
+  `SV Waitlisted` with the new date's `session_starts_at`.
+- **A seat an admin switches or moves to another product ends, and a new seat starts on the
+  other product at the same instant**, and a trial booking an admin moves to another date
+  goes and a seat on that date starts, so the pair is the ordinary pair: `SV Cancelled`
+  for the seat on the product it left, with `reason` `moved`, and `SV Enrolled` for the
+  seat on the product it joined — on a trial, with the new date's `session_starts_at` —
+  carrying the booking's UTM tag (the new seat carries the
+  old one's booking) and never its marketing answer, so a move subscribes nobody. Nothing
+  on that `SV Enrolled` marks a move: `SV Cancelled`'s `reason` is what tells a move
+  apart. Each event's unique id is `<kind>:<seat id>`, and every move starts a new seat,
+  so every move is its own pair. A segment counting seats that ended leaves `moved` out.
+- **`SV Enrolled`, `SV Cancelled` and `SV Session` carry `seat_id`**, the id of the
+  seat's SV Seat record, which ties the event to the record — on the `SV Cancelled` of a
+  trial booking cancelled before its session, a record the next profile sync deletes. `SV Waitlisted`
+  and `SV Seat Offered` say who holds the place in line, the same facts as a seat's, with
+  `seat_id` null: no seat exists yet.
 - `SV Session` is one event per attendance mark a gedu writes, present or absent. A mark
   changed to the other status is a new event, keyed by session, gamer and status, so a
   mark set back to what it was is the earlier event again and Klaviyo does not count it
@@ -202,6 +230,97 @@ answers "ever had", which the snapshot alone cannot, since it holds only the sea
 written by the same code, so every deployment needs every list id. The ids are deployment
 configuration (`lists.server.ts`), and an unset id fails the row, naming the variable,
 before anything is written.
+
+## SV Seat: a custom object record per seat
+
+**Every seat a parent or one of their gamers holds or has held is one record of the
+`SV Seat` custom object**, the seat's id as the record's id, related to the parent's
+profile by the Klaviyo id they are bound to, never by address or external id: a
+relationship by those creates a profile when it finds none. An ended seat keeps its
+record, with `ended_at` set; a club switch or a move ends one seat and starts another, so
+it is two records. A seat that no longer exists has none: a trial booking cancelled before
+its session, moved to another date or demoted into a date's line deletes its seat, and the
+parent's next profile sync deletes the record in Klaviyo.
+It is what lets marketing time a flow against a seat's own dates, which a profile
+property cannot do for a family holding several seats.
+
+- **`start_date` is the flow trigger**: the first session's date in the product's zone.
+  A flow is triggered on that date property and offset in days ("3 days before"). An
+  instant would land on another day in the account's zone, so the instant is
+  `starts_at`, and `local_start` is the start on the product's wall clock for a template
+  to print as it reads in the club. A trial's first session is the one of the date it was
+  booked for. Any other seat's skips a session cancelled for the group it was placed in
+  at that session, so a regroup or an end later never moves the date back. A seat ended
+  before its first session has no `start_date`; one that ran keeps the date it had.
+- **A reminder already scheduled is dropped when its seat's date goes.** Before each step
+  a date-triggered flow re-checks the date it was triggered on, and skips the profile
+  ("Date Property Value Changed") when the record is gone or its `start_date` changed or
+  cleared — checked on staging on 2026-12-14. So a cancelled or moved trial booking, a
+  seat ended before its first session and a moved date all leave a reminder flow on their
+  own, and the flow needs no filter for them; the date trigger offers only profile
+  filters anyway, never one on an `SV Seat` property.
+- **`ended_at` is sent as stored**, and a trial's is set from booking: the end of its
+  booked day, an instant still to come. A seat has ended when `ended_at` is in the past,
+  never merely because it is set.
+- **`my_sog_url` is null until the seat is placed, and again once it ends**: only a
+  placed enrollment has a family page. A trial is placed in its product's one group at
+  booking, so its record carries the page from then. A trial's day ends by the clock
+  with nobody writing, so its record keeps `placed` and `my_sog_url` until the parent's
+  next profile sync; its date is past by then, so no reminder reads them.
+- **`cancel_url` is the seat's cancel page, null exactly when `my_sog_url` is**, absolute
+  on the bare path like it. A monthly seat already set to stop still carries it: the page
+  answers such a click with the date the seat ends.
+- **Siblings each enter a flow**, one record each, so two children in one club make two
+  reminder emails on the same day. Smart Sending must be off on a reminder email, or
+  Klaviyo drops the second as a repeat.
+- **A flow built after its records exist does not see them** unless it is started with
+  "Add past profiles".
+- **A record reaches Klaviyo about 30 minutes after it is written**, and the write is
+  answered before Klaviyo has read it: a record its mapping cannot read is refused only
+  in the object type's ingestion log, never to the sync.
+- **The profile sync writes a record only when it changed.** Every seat ever held is a
+  record, so sending them all on every sync would grow with the family's history. Each
+  send stores a hash of what was sent in `klaviyo_seat_records`, and a record that hashes
+  the same is skipped. The hash covers the parent's bound Klaviyo id, so a parent bound
+  afresh has every record rewritten onto the new profile, and the data source, so a
+  deployment pointed at another account sends them all again. A failed send fails the
+  row like any other call; the records sent before it stay stored, and the retry sends
+  the rest.
+- **A record Klaviyo rejects after its 204 is not resent until its content changes**,
+  because the hash is stored on the 204 and the rejection shows only in the object type's
+  ingestion log. To resend: `UPDATE klaviyo_seat_records SET document_hash = '' WHERE …`,
+  then file the affected parents. Never delete the rows: they are the erasure inventory.
+- **`klaviyo_seat_records` is the erasure inventory.** It has no foreign keys and outlives
+  the parent. Each row names the parent and the seat's holder, so an erased gamer's
+  records are found under a guardian who stays even once the seat is gone. The sync deletes a gone parent's profile but never their records or these
+  rows, and Klaviyo is not documented to take a profile's records with it, so an erasure
+  deletes the records by these rows (the `gdpr-erasure` skill).
+- **A parent still there has the records of their vanished seats deleted.** A profile sync
+  reads the parent's rows, and a row whose seat the snapshot no longer names is deleted
+  in Klaviyo — by `<object type id>:::<seat id>`, as one bulk delete job — and the row is
+  kept, stamped `deleted_at`, and neither sent nor deleted again. Klaviyo runs the job after
+  answering it, so an earlier write of the record landing late can bring the record back,
+  and the row is then the only inventory an erasure can find it by. That rare ghost record
+  is accepted, though its future date can fire one stray reminder. A write after the
+  stamp — a drain whose lease lapsed, sending from a snapshot read before the seat went —
+  clears it, so the parent's next sync finds the seat still gone and deletes the record
+  again. A failed delete fails
+  the row and leaves the rows unstamped, so the retry deletes them.
+  Whether the seat is gone is asked of `seats` at the delete, not read off the snapshot,
+  which is as old as the batch: a sync running alongside may have stored the row of a
+  seat booked since, and only a deleted seat, which never returns, loses its record.
+- **Below Klaviyo's Advanced plan an account allows one object type of fifteen
+  properties**, and `SV Seat` uses all fifteen: a new property means retiring one by
+  agreement with marketing. Klaviyo refuses to remove a property from the object
+  (refused on staging, 2026-12-14), so retiring one means deleting the object and
+  creating it again in each account (Operator setup, below).
+- **A property's id is permanent.** Klaviyo identifies an object property by its id, a
+  positive integer the contract chooses, and the mapping names each property by that id,
+  so an id given to another property renames it in place in the account. Removing a
+  property retires its id, kept in the contract's retired list so it is never given
+  again, and a new property takes the next id never used, retired ones counted. The ids
+  need not be contiguous. A unit test holds them unique, clear of the retired list and
+  within fifteen properties.
 
 ## Consent rides on the event that recorded it
 
@@ -310,8 +429,10 @@ that latency is accepted. A parked row waits for its own parent to change.
 
 ## Operator setup
 
-These are writes to a hosted project, its deployments and the Klaviyo accounts, made by the
-owner or with the owner's say — never by a session on its own initiative. Each environment
+These are writes to a hosted project, its deployments and the Klaviyo accounts. On
+production they are made by the owner or with the owner's say, never by a session on its
+own initiative; staging, its Klaviyo account included, is the place to try them and break
+things first (`supabase/CLAUDE.md`). Each environment
 has its own Klaviyo account: `School of Gaming Staging` for the local server and Vercel
 Preview, `School of Gaming` for Production. Every value below comes as a pair in
 `.env.local` — the unsuffixed name holds staging's, `…_PRODUCTION` holds production's — and
@@ -320,8 +441,8 @@ other. The code reads only the unsuffixed names.
 
 - **The key.** `KLAVIYO_PRIVATE_API_KEY`, a private key for that environment's account,
   full access, or custom with at least Profiles read and write, Lists write, Subscriptions
-  write, Events write and Data Privacy write. A key missing a scope fails every call that
-  needs it.
+  write, Events write, Data Privacy write and Custom Objects read and write. A key missing
+  a scope fails every call that needs it.
 - **The lists**, the same six in both accounts, all single opt-in, their ids from Lists &
   segments → the list → Settings: `KLAVIYO_MARKETING_CONSENT_LIST_ID`
   (`SV Marketing consent`), `KLAVIYO_ACCOUNT_LIST_ID` (`SV Account`),
@@ -331,6 +452,27 @@ other. The code reads only the unsuffixed names.
   `KLAVIYO_MARKETING_CONSENT_LIST_ID`, every profile row fails without
   `KLAVIYO_ACCOUNT_LIST_ID`, and without a type's list every parent holding a seat of
   that type fails their profile row until it is set.
+- **The SV Seat object.** `npx tsx scripts/klaviyo-seat-object.ts` creates it in the
+  account of `KLAVIYO_PRIVATE_API_KEY` (`--production` for the `_PRODUCTION` key; add
+  `--dry-run` to see the writes first): the data source, the object type, its
+  relationship to Profile, the mapping and the activation, each only if missing; the
+  object reports publishing for a while before it is active. It prints the data source's
+  id for `KLAVIYO_SEAT_DATA_SOURCE_ID` and the object type's for
+  `KLAVIYO_SEAT_OBJECT_TYPE_ID`, which names a record to delete; without either every
+  profile row fails. Every property and its mapping entry go under the contract's id for
+  it. An object already active is checked instead: its properties matched by id, its
+  mapping's data source, and whether a draft is open on it. Any difference from the
+  contract fails the run, each named by name and id, and means deleting the object and
+  creating it again: at fifteen properties every contract change retires one to add
+  another, and Klaviyo refuses to remove a property from the object, even in a draft
+  (refused on staging, 2026-12-14). A draft left open on it counts as a difference too,
+  since the API offers no way to discard one. Deleting the object is the operator's act,
+  in Klaviyo (Data → Custom objects) or with `DELETE /api/object-types/{id}`; the next
+  run creates it fresh. It costs a new object type id, to set in `.env.local` and on
+  Vercel; Klaviyo rebuilds the records from the data already ingested; and every flow,
+  segment and template built on the object stops working until rebuilt on the new one. A
+  record is rewritten in the new shape only by its parent's next profile sync, so after
+  recreating the object file every parent who holds or held a seat.
 - **The secret.** `KLAVIYO_SYNC_SECRET`, one random value per environment, sensitive,
   then a redeploy. An unset secret refuses every call to the sync route.
 - **A deployment pointed at an account it has never written to starts with that account

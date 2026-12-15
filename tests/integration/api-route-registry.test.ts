@@ -178,7 +178,7 @@ const TESTS = {
   billingPortal: "tests/integration/api/billing-portal.test.ts",
   parentEmailMarketing: "tests/integration/api/parent-email-marketing.test.ts",
   callback: "tests/integration/auth/callback.test.ts",
-  cancelEnrolment: "tests/integration/api/participations-cancel.test.ts",
+  cancelEnrollment: "tests/integration/api/enrollments-cancel.test.ts",
   chatImageRead: "tests/integration/api/chat-image-read.test.ts",
   chatImageUpload: "tests/integration/api/chat-image-upload.test.ts",
   checkout: "tests/integration/api/checkout-products-create.test.ts",
@@ -238,12 +238,14 @@ const TESTS = {
   catalogueImagesUpload: "tests/integration/api/catalogue-images-upload.test.ts",
   productsCreate: "tests/integration/api/products-create.test.ts",
   productsGroupsApply: "tests/integration/api/products-groups-apply.test.ts",
-  productsParticipations: "tests/integration/api/products-participations.test.ts",
-  productsParticipationsDelete:
-    "tests/integration/api/products-participations-delete.test.ts",
-  productsParticipationsTransition:
-    "tests/integration/api/products-participations-transition.test.ts",
-  productsParticipationsSwitch: "tests/integration/api/admin-switch-club.test.ts",
+  productsSeats: "tests/integration/api/products-seats.test.ts",
+  productsSeatsAndWaitlistDelete:
+    "tests/integration/api/products-seats-and-waitlist-delete.test.ts",
+  productsSeatsAndWaitlistTransition:
+    "tests/integration/api/products-seats-and-waitlist-transition.test.ts",
+  productsSeatsDate: "tests/integration/api/products-seats-date.test.ts",
+  productsSeatsSwitch: "tests/integration/api/admin-switch-club.test.ts",
+  productsWaitlistAdd: "tests/integration/api/products-waitlist-add.test.ts",
   productsUpdate: "tests/integration/api/products-update.test.ts",
   register: "tests/integration/auth/register.test.ts",
   adminUserEmail: "tests/integration/api/admin-user-email.test.ts",
@@ -253,7 +255,7 @@ const TESTS = {
   robloxVerify: "tests/integration/api/roblox-verify.test.ts",
   seatOfferRespond: "tests/integration/api/seat-offer-respond.test.ts",
   seatOfferSweep: "tests/integration/api/admin-seat-offers-sweep.test.ts",
-  seatOfferInApp: "tests/integration/api/participations-seat-offer.test.ts",
+  seatOfferInApp: "tests/integration/api/waitlist-seat-offer.test.ts",
   teamPhotos: "tests/integration/api/team-photos.test.ts",
   teamPhotoUpload: "tests/integration/api/team-photo-upload.test.ts",
   sendTestDiscordMessage: "tests/integration/api/send-test-discord-message.test.ts",
@@ -277,7 +279,7 @@ const TESTS = {
   voiceInstantExists: "tests/integration/api/voice-instant-exists.test.ts",
   voiceInstantToken: "tests/integration/api/voice-instant-token.test.ts",
   voiceToken: "tests/integration/api/voice-token.test.ts",
-  waitlist: "tests/integration/api/participations-waitlist.test.ts",
+  waitlist: "tests/integration/api/waitlist.test.ts",
   whatsappSend: "tests/integration/api/whatsapp-send.test.ts",
   whatsappWebhook: "tests/integration/api/whatsapp-webhook.test.ts",
 } as const;
@@ -365,22 +367,44 @@ const ROUTE_REGISTRY: Record<string, RouteEntry> = {
     },
   },
 
-  "src/app/api/admin/products/[id]/participations/[participationId]/route.ts": {
-    adminClient:
-      "the `invite` action alone; send_seat_offer is granted to service_role only because its two siblings answer a family with no session at all, and the three seat-offer functions share one authorization model. The admin's identity is established by this route's own role gate, and the promote/demote actions still run on the user client",
+  "src/app/api/admin/products/[id]/seats/[seatId]/route.ts": {
     handlers: {
       DELETE: {
         posture: ADMIN_ONLY,
         body: { kind: "none" },
-        test: TESTS.productsParticipationsDelete,
+        test: TESTS.productsSeatsAndWaitlistDelete,
       },
       PATCH: {
         posture: ADMIN_ONLY,
-        body: { kind: "json", schema: "waitlistTransitionBody" },
-        // The handler that was untested while its file-mate was covered — the
-        // shape a per-file view of coverage hides, and the reason check 4 is
-        // per handler rather than per file.
-        test: TESTS.productsParticipationsTransition,
+        body: { kind: "json", schema: "seatActionBody" },
+        test: TESTS.productsSeatsAndWaitlistTransition,
+      },
+    },
+  },
+
+  "src/app/api/admin/products/[id]/seats/[seatId]/date/route.ts": {
+    handlers: {
+      POST: {
+        posture: ADMIN_ONLY,
+        body: { kind: "json", schema: "moveDatedSeatBody" },
+        test: TESTS.productsSeatsDate,
+      },
+    },
+  },
+
+  "src/app/api/admin/products/[id]/waitlist/[waitlistEntryId]/route.ts": {
+    adminClient:
+      "the `invite` action alone; send_seat_offer is granted to service_role only because its two siblings answer a family with no session at all, and the three seat-offer functions share one authorization model. The admin's identity is established by this route's own role gate, and the promote action and the removal still run on the user client",
+    handlers: {
+      DELETE: {
+        posture: ADMIN_ONLY,
+        body: { kind: "none" },
+        test: TESTS.productsSeatsAndWaitlistDelete,
+      },
+      PATCH: {
+        posture: ADMIN_ONLY,
+        body: { kind: "json", schema: "waitlistEntryActionBody" },
+        test: TESTS.productsSeatsAndWaitlistTransition,
       },
     },
   },
@@ -390,22 +414,22 @@ const ROUTE_REGISTRY: Record<string, RouteEntry> = {
   // handlers read on the CALLER's client — every table involved carries an
   // admin-full-access policy, and both move RPCs re-check the role internally,
   // so a service-role call would have no auth.uid() to read.
-  "src/app/api/admin/products/[id]/participations/[participationId]/switch/route.ts":
+  "src/app/api/admin/products/[id]/seats/[seatId]/switch/route.ts":
     {
       adminClient:
-        "the subscription price cache alone, on the commit: getOrCreateSubscriptionPrice writes product_subscription_prices and reconciles the Stripe Product behind it, and takes the service-role client by signature. The check mints nothing and touches it not at all, and the RPC that moves the seat runs on the user client",
+        "the subscription price cache alone, on the commit: getOrCreateSubscriptionPrice writes product_subscription_prices and reconciles the Stripe Product behind it, and takes the service-role client by signature. The check mints nothing and touches it not at all, and the RPC that ends the seat and starts the next runs on the user client",
       handlers: {
         GET: {
           posture: ADMIN_ONLY,
           // The check takes its target as a query parameter, not a body: it is
           // a read the dialog re-runs per picked target.
           body: { kind: "none" },
-          test: TESTS.productsParticipationsSwitch,
+          test: TESTS.productsSeatsSwitch,
         },
         POST: {
           posture: ADMIN_ONLY,
           body: { kind: "json", schema: "switchClubCommitBody" },
-          test: TESTS.productsParticipationsSwitch,
+          test: TESTS.productsSeatsSwitch,
         },
       },
     },
@@ -424,12 +448,22 @@ const ROUTE_REGISTRY: Record<string, RouteEntry> = {
     },
   },
 
-  "src/app/api/admin/products/[id]/participations/route.ts": {
+  "src/app/api/admin/products/[id]/waitlist/route.ts": {
+    handlers: {
+      POST: {
+        posture: ADMIN_ONLY,
+        body: { kind: "json", schema: "adminAddToWaitlistBody" },
+        test: TESTS.productsWaitlistAdd,
+      },
+    },
+  },
+
+  "src/app/api/admin/products/[id]/seats/route.ts": {
     handlers: {
       POST: {
         posture: ADMIN_ONLY,
         body: { kind: "json", schema: "adminEnrollParticipantBody" },
-        test: TESTS.productsParticipations,
+        test: TESTS.productsSeats,
       },
     },
   },
@@ -1478,19 +1512,19 @@ const ROUTE_REGISTRY: Record<string, RouteEntry> = {
     },
   },
 
-  // --- Participations ------------------------------------------------------
+  // --- Enrollments and the waitlist -----------------------------------------
 
-  "src/app/api/participations/cancel/route.ts": {
+  "src/app/api/enrollments/cancel/route.ts": {
     handlers: {
       POST: {
         posture: { kind: "role-gated", roles: ["customer"] },
-        body: { kind: "json", schema: "cancelEnrolmentBody" },
-        test: TESTS.cancelEnrolment,
+        body: { kind: "json", schema: "cancelEnrollmentBody" },
+        test: TESTS.cancelEnrollment,
       },
     },
   },
 
-  "src/app/api/participations/waitlist/route.ts": {
+  "src/app/api/waitlist/route.ts": {
     handlers: {
       POST: {
         posture: { kind: "role-gated", roles: ["customer"] },
@@ -1510,9 +1544,9 @@ const ROUTE_REGISTRY: Record<string, RouteEntry> = {
   // round, and they are two routes on purpose: one handler taking either would
   // be one handler where a missing token can be read as "must be the session
   // path".
-  "src/app/api/participations/seat-offer/route.ts": {
+  "src/app/api/waitlist/seat-offer/route.ts": {
     adminClient:
-      "respond_seat_offer is service_role-only because its public sibling has no session to guard on; the caller's ownership of the row is established first, on the caller's own client under their own RLS, and the staff mail reads a product and profiles they hold no policy on",
+      "respond_seat_offer is service_role-only because its public sibling has no session to guard on; the caller's ownership of the waitlist entry is established first, on the caller's own client under their own RLS, and the staff mail reads a product and profiles they hold no policy on",
     handlers: {
       POST: {
         posture: { kind: "role-gated", roles: ["customer"] },
@@ -1526,13 +1560,13 @@ const ROUTE_REGISTRY: Record<string, RouteEntry> = {
 
   "src/app/api/seat-offer/respond/route.ts": {
     adminClient:
-      "there is no session on this path at all — the signed token is the authorization — so every read and the write behind it run on the service-role client, and the token's compare-and-swap inside respond_seat_offer is what narrows that to one participation and one offer",
+      "there is no session on this path at all — the signed token is the authorization — so every read and the write behind it run on the service-role client, and the token's compare-and-swap inside respond_seat_offer is what narrows that to one waitlist entry and one offer",
     handlers: {
       POST: {
         posture: {
           kind: "public",
           reason:
-            "a family answers a seat offer from the link in their inbox, and the person clicking has no usable session: on a shared family tablet a parent is as likely to be signed in as their own child as as themselves, and bouncing them would simply lose the link. The signed token names one participation and one exact offer instant, both HMAC'd under PIN_COOKIE_SECRET with a `seat-offer:` domain prefix, and the RPC behind it compares that instant against the row before writing — so possession of the link authorizes exactly one answer to exactly one offer. THE DISCLOSURE BOUNDARY IS THE SIGNATURE, and this route is deliberately less uniform than it looks: a token whose HMAC does not verify is answered `invalid` and told nothing else, which is what keeps an unauthenticated prober from confirming that any participation id exists. A token whose HMAC does verify is one we minted for one exact offer, so its holder may be told that offer is spent — every consumed shape (accepted, admin-promoted, declined, withdrawn, superseded by a re-offer) comes back as the single `used`, which never says WHICH, and the page points at My SOG rather than narrating a family's history from a page with no session on it. Nothing acts on a GET: the emailed buttons land on a page that only renders, and this POST is what that page's own buttons call, so a mail scanner following the link cannot take a seat. Note the token's expiry now gates ACCEPT alone — a decline is honoured for as long as the row exists, and a late one deliberately mails nobody",
+            "a family answers a seat offer from the link in their inbox, and the person clicking has no usable session: on a shared family tablet a parent is as likely to be signed in as their own child as as themselves, and bouncing them would simply lose the link. The signed token names one waitlist entry and one exact offer instant, both HMAC'd under PIN_COOKIE_SECRET with a `seat-offer:` domain prefix, and the RPC behind it compares that instant against the entry before writing — so possession of the link authorizes exactly one answer to exactly one offer. THE DISCLOSURE BOUNDARY IS THE SIGNATURE, and this route is deliberately less uniform than it looks: a token whose HMAC does not verify is answered `invalid` and told nothing else, which is what keeps an unauthenticated prober from confirming that any waitlist entry id exists. A token whose HMAC does verify is one we minted for one exact offer, so its holder may be told that offer is spent — every consumed shape (accepted, admin-promoted, declined, withdrawn, superseded by a re-offer) comes back as the single `used`, which never says WHICH, and the page points at My SOG rather than narrating a family's history from a page with no session on it. Nothing acts on a GET: the emailed buttons land on a page that only renders, and this POST is what that page's own buttons call, so a mail scanner following the link cannot take a seat. Note the token's expiry now gates ACCEPT alone — a decline is honoured for as long as the entry exists, and a late one deliberately mails nobody",
         },
         body: { kind: "json", schema: "seatOfferRespondBody" },
         test: TESTS.seatOfferRespond,
@@ -1845,7 +1879,7 @@ const NON_ROUTE_ADMIN_CLIENT_SITES: Record<string, string> = {
   "src/lib/pending-sign-up.server.ts":
     "reads the auth row a pending sign-up cookie names, for the sign-up page and its submit route alike: auth_user_sign_up_state and the auth user itself, neither readable by any API role, and no session exists to read with since the callback signed it out. It deletes that row when it is not clean, through delete_leftover_auth_user_by_id, which keeps one that has gained a profile",
   "src/lib/auth-email.server.ts":
-    "names the service-role client's type only: the helpers that create or move an auth user, deleting a profile-less leftover holding the address, take the caller's service-role client as an argument and construct none of their own",
+    "names the service-role client's type only: the helpers that create or move an auth user, deleting a profile-less leftover holding the address and asking auth_user_for_email who holds it when GoTrue's error does not say, take the caller's service-role client as an argument and construct none of their own",
   "src/lib/password-reset.server.ts":
     "mints the recovery link and mails it, for a caller who by definition cannot sign in — and for the verify page, acting on a token it just validated rather than on a session. The route that used to hold this import now delegates to it",
   "src/lib/gamer-welcome.server.ts":
@@ -1868,6 +1902,8 @@ const NON_ROUTE_ADMIN_CLIENT_SITES: Record<string, string> = {
     "the shared family resolver — a gamer legitimately reads siblings beyond their own view",
   "src/app/[locale]/select-profile/page.tsx":
     "the profile chooser prefetch, through the same family resolver as the family-list route",
+  "src/lib/cancel-enrolment-link.server.ts":
+    "the emailed cancel link's page, reached on a child's session, names the parent to switch to through the same family resolver the profile chooser uses: a gamer's own view does not reach their parent's profile. It reads the verified session's own family and nothing else; a parent's state is read on their own client, and the page writes nothing",
   "src/lib/mcp/image-uploader.ts":
     "the MCP picture uploader stores the admin's JPEG in its purpose's bucket, which only the service role writes — the same split as the catalogue's upload route, through the same shared find-or-create: the bytes on the service-role client, the catalogue row on the admin's own token-bound client. It is reachable only behind the MCP endpoint's admin gate, and only after the upload passed the catalogue's own size, type and exact-dimension checks. Its app-only `upload_guide` tool stores a guide's PDF the same way, in the private guides bucket the service role alone writes, through storeGuideFile — the one store the admin upload route shares: the object on the service-role client, the guide's rows through the admin-guarded functions on the token-bound client, after the PDF and size checks",
   "src/services/partner/partner-shared-db.server.ts":

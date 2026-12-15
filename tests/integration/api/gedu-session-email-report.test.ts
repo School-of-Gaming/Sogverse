@@ -64,8 +64,9 @@ vi.mock("@/lib/brevo", () => ({
 const mockRpc = vi.fn();
 
 const mockFrom = vi.fn();
+const mockAdminRpc = vi.fn();
 vi.mock("@/lib/supabase/admin", () => ({
-  createAdminClient: () => ({ from: mockFrom }),
+  createAdminClient: () => ({ from: mockFrom, rpc: mockAdminRpc }),
 }));
 
 // The spotlights read is the service's, and its own query shape is the service
@@ -97,13 +98,32 @@ const REPORT = "## We built a castle\n\nEveryone finished their tower.";
 
 const ORIGIN = SITE_ORIGIN;
 
-/** Participation ids, so a link assertion can name the seat it belongs to. */
+/** Seat ids, so a failure log can name the seat it belongs to. */
 const SEATS = {
   aino: "1a2b3c4d-5e6f-4708-9a1b-2c3d4e5f6071",
   vaino: "2b3c4d5e-6f70-4819-8b2c-3d4e5f607182",
   adult: "3c4d5e6f-7081-492a-9c3d-4e5f60718293",
   noContact: "4d5e6f70-8192-4a3b-8d4e-5f6071829304",
 } as const;
+
+/** Each seat's enrollment, which is what a mail's link is keyed by. */
+const ENROLLMENTS = {
+  aino: "e1a2b3c4-5e6f-4708-9a1b-2c3d4e5f6071",
+  vaino: "e2b3c4d5-6f70-4819-8b2c-3d4e5f607182",
+  adult: "e3c4d5e6-7081-492a-9c3d-4e5f60718293",
+  noContact: "e4d5e6f7-8192-4a3b-8d4e-5f6071829304",
+} as const;
+
+/** A second seat of Aino's on her one enrollment — seated again after a removal. */
+const AINO_SECOND_SEAT = "5a2b3c4d-5e6f-4708-9a1b-2c3d4e5f6071";
+
+const ENROLLMENT_OF_SEAT: Record<string, string> = {
+  [SEATS.aino]: ENROLLMENTS.aino,
+  [AINO_SECOND_SEAT]: ENROLLMENTS.aino,
+  [SEATS.vaino]: ENROLLMENTS.vaino,
+  [SEATS.adult]: ENROLLMENTS.adult,
+  [SEATS.noContact]: ENROLLMENTS.noContact,
+};
 
 const PEOPLE = {
   aino: "5e6f7081-9203-4b4c-9e5f-607182930415",
@@ -125,7 +145,8 @@ const CLAIM = {
 };
 
 const GROUP_ROW = {
-  name: "Kettukallio",
+  name: "Kettukallio" as string | null,
+  fallback_ordinal: null as number | null,
   product: {
     id: PRODUCT_ID,
     product_type: "consumer_club",
@@ -156,8 +177,12 @@ const ADMIN_PREFERENCES: AdminPreferenceFixture[] = [
   { email: "opted-out@test.local", kind: "session_report_copy", channel: "email", enabled: false },
 ];
 
-/** One row of the participations read, exactly as the route's select shapes it. */
-interface ParticipationFixture {
+/**
+ * One seat in the group over the session. The mock hands the route the group's
+ * members from these, and the seats read in the route's own select shape: the
+ * participant under the seat's enrollment, which carries the enrollment id.
+ */
+interface MemberSeatFixture {
   id: string;
   participant_id: string;
   customer_id: string;
@@ -222,7 +247,7 @@ interface ParentLinkFixture {
 }
 
 /** Two children and an adult on their own seat — the three mailable shapes. */
-const PARTICIPATIONS: ParticipationFixture[] = [
+const MEMBERS: MemberSeatFixture[] = [
   {
     id: SEATS.aino,
     participant_id: PEOPLE.aino,
@@ -266,10 +291,10 @@ const PARTICIPATIONS: ParticipationFixture[] = [
  * the whole of what earns a child their own copy. Nothing here says whether
  * she has verified the address, because the route no longer asks.
  */
-const EMAIL_CHILD: ParticipationFixture = {
-  ...PARTICIPATIONS[0],
+const EMAIL_CHILD: MemberSeatFixture = {
+  ...MEMBERS[0],
   participant: {
-    ...PARTICIPATIONS[0].participant,
+    ...MEMBERS[0].participant,
     email: "aino@example.test",
     locale: "en",
     gamer_profiles: { sign_in: "email" },
@@ -306,8 +331,8 @@ interface AdminData {
   group?: typeof GROUP_ROW | null;
   groupError?: { code: string; message: string } | null;
   adminPreferences?: AdminPreferenceFixture[];
-  participations?: ParticipationFixture[];
-  participationsError?: { code: string; message: string } | null;
+  members?: MemberSeatFixture[];
+  membersError?: { code: string; message: string } | null;
   parentLinks?: ParentLinkFixture[];
   images?: typeof IMAGES;
   imagesError?: { code: string; message: string } | null;
@@ -323,20 +348,22 @@ const release: {
  * Every `(column, value)` the reads were filtered by, per table.
  *
  * Recorded rather than discarded because a filter is the whole meaning of these
- * reads: a participations query that forgets `status` mails the families of
- * seats that left the group, and a mock that swallowed the arguments would let
- * that ship green. The route's own filters are asserted against these, so
+ * reads: members asked about the wrong instants mail the families of
+ * children who were not in the group then, and a mock that swallowed the
+ * arguments would let that ship green. The route's own filters are asserted against these, so
  * dropping one from the route fails a test rather than changing nothing.
  */
 const reads: {
   productGroups: [string, unknown][];
   notificationPreferences: [string, unknown][];
-  participations: [string, unknown][];
+  members: unknown[];
+  seats: string[][];
   sessionImages: [string, unknown][];
 } = {
   productGroups: [],
   notificationPreferences: [],
-  participations: [],
+  members: [],
+  seats: [],
   sessionImages: [],
 };
 
@@ -351,12 +378,32 @@ function setupAdminClient(data: AdminData = {}) {
     group = GROUP_ROW,
     groupError = null,
     adminPreferences = ADMIN_PREFERENCES,
-    participations = PARTICIPATIONS,
-    participationsError = null,
+    members = MEMBERS,
+    membersError = null,
     parentLinks = PARENT_LINKS,
     images = IMAGES,
     imagesError = null,
   } = data;
+
+  // The group's members over the session: every seat placed in it during the
+  // session, paused or not.
+  mockAdminRpc.mockImplementation((fn: string, args: unknown) => {
+    if (fn !== "group_members_during") {
+      return Promise.resolve({ data: null, error: { message: `unexpected rpc ${fn}` } });
+    }
+    reads.members.push(args);
+    return Promise.resolve(
+      membersError
+        ? { data: null, error: membersError }
+        : {
+            data: members.map((seat) => ({
+              seat_id: seat.id,
+              participant_id: seat.participant_id,
+            })),
+            error: null,
+          },
+    );
+  });
 
   // The chains are spelled out to the exact depth the route calls them, so this
   // mock doubles as a statement of the query shapes it depends on.
@@ -399,19 +446,25 @@ function setupAdminClient(data: AdminData = {}) {
       };
       return { select: () => chain() };
     }
-    if (table === "participations") {
+    if (table === "seats") {
       return {
         select: () => ({
-          eq: (columnA: string, valueA: unknown) => {
-            reads.participations.push([columnA, valueA]);
+          in: (column: string, ids: string[]) => {
+            if (column !== "id") throw new Error(`seats read by ${column}`);
+            reads.seats.push(ids);
             return {
-              eq: (columnB: string, valueB: unknown) => {
-                reads.participations.push([columnB, valueB]);
-                return Promise.resolve({
-                  data: participationsError ? null : participations,
-                  error: participationsError,
-                });
-              },
+              order: () =>
+                Promise.resolve({
+                  data: members
+                    .filter((seat) => ids.includes(seat.id))
+                    .map(({ participant, ...seat }) => ({
+                      ...seat,
+                      enrollment_id: ENROLLMENT_OF_SEAT[seat.id],
+                      started_at: "2026-01-01T09:00:00Z",
+                      enrollment: { participant },
+                    })),
+                  error: null,
+                }),
             };
           },
         }),
@@ -567,7 +620,8 @@ describe("POST /api/gedu/sessions/email-report", () => {
     release.filters = [];
     reads.productGroups = [];
     reads.notificationPreferences = [];
-    reads.participations = [];
+    reads.members = [];
+    reads.seats = [];
     reads.sessionImages = [];
     imageOrder.length = 0;
     parentLinkLookups.length = 0;
@@ -682,14 +736,54 @@ describe("POST /api/gedu/sessions/email-report", () => {
   // A filter is the whole meaning of each of these reads, so each one is named
   // here once. Drop one from the route and the matching case fails.
 
-  it("reads only this group's active participations", async () => {
+  it("asks for the group's members over the claimed session, and reads exactly their seats", async () => {
     await POST(createRequest());
 
-    // Both filters, in the order the route applies them. A read that forgot
-    // `status` would mail the families of children who have left the group.
-    expect(reads.participations).toEqual([
-      ["group_id", GROUP_ID],
-      ["status", "active"],
+    // The claimed session's group and its own two instants: the members are
+    // whoever was placed in the group during it, not who is in the group now.
+    expect(reads.members).toEqual([
+      {
+        p_group_id: CLAIM.group_id,
+        p_starts_at: CLAIM.starts_at,
+        p_ends_at: CLAIM.ends_at,
+      },
+    ]);
+    expect(reads.seats).toEqual([[SEATS.aino, SEATS.vaino, SEATS.adult]]);
+  });
+
+  // The report is the group's, so who it reaches is membership alone: no
+  // attendance mark decides it, and a paused member, whom the register leaves
+  // off, is asked for by the membership read like any other. The mock answers
+  // `group_members_during` and nothing else, so asking the register instead
+  // fails every case that mails anybody.
+  it("mails every member whatever their attendance, and reads no attendance marks", async () => {
+    const response = await POST(createRequest());
+
+    expect(await response.json()).toEqual({ sent: 3, failed: 0, skipped: 0 });
+    expect(mockAdminRpc.mock.calls.map(([fn]) => fn)).toEqual(["group_members_during"]);
+    expect(mockFrom.mock.calls.map(([table]) => table)).not.toContain("session_attendance");
+  });
+
+  it("reads no seats when the group had no members over the session", async () => {
+    setupAdminClient({ members: [], parentLinks: [] });
+
+    await POST(createRequest());
+
+    expect(reads.seats).toEqual([]);
+  });
+
+  it("mails a family once when their child held two seats of one enrollment over the session", async () => {
+    // Removed and seated again while the session ran: two member seats over
+    // the session, one enrollment, one page — so one mail.
+    const reseated = { ...MEMBERS[0], id: AINO_SECOND_SEAT };
+    setupAdminClient({ members: [MEMBERS[0], reseated] });
+
+    const response = await POST(createRequest());
+    const data = await response.json();
+
+    expect(data).toEqual({ sent: 1, failed: 0, skipped: 0 });
+    expect(familyMails().map((mail) => mail.toEmail)).toEqual([
+      "aino-parent@test.local",
     ]);
   });
 
@@ -713,7 +807,7 @@ describe("POST /api/gedu/sessions/email-report", () => {
 
   // -- The family fan-out --
 
-  it("sends one mail per active participation with a contact", async () => {
+  it("sends one mail per member seat with a contact", async () => {
     const response = await POST(createRequest());
     const data = await response.json();
 
@@ -739,16 +833,16 @@ describe("POST /api/gedu/sessions/email-report", () => {
     }
   });
 
-  it("links each mail to that participation's own /parent page", async () => {
+  it("links each mail to that enrollment's own /parent page", async () => {
     await POST(createRequest());
 
-    // Keyed by participation, not by product: two children in one group get two
+    // Keyed by enrollment, not by product: two children in one group get two
     // different links, each landing on their own page.
     expect(mailTo("aino-parent@test.local").htmlContent).toContain(
-      `${ORIGIN}/parent/clubs/${SEATS.aino}`,
+      `${ORIGIN}/parent/clubs/${ENROLLMENTS.aino}`,
     );
     expect(mailTo("vaino-parent@test.local").htmlContent).toContain(
-      `${ORIGIN}/parent/clubs/${SEATS.vaino}`,
+      `${ORIGIN}/parent/clubs/${ENROLLMENTS.vaino}`,
     );
   });
 
@@ -765,7 +859,7 @@ describe("POST /api/gedu/sessions/email-report", () => {
     await POST(createRequest());
 
     const mail = mailTo("sylvie@test.local");
-    expect(mail.htmlContent).toContain(`${ORIGIN}/parent/clubs/${SEATS.adult}`);
+    expect(mail.htmlContent).toContain(`${ORIGIN}/parent/clubs/${ENROLLMENTS.adult}`);
     expect(mail.htmlContent).toContain("Sylvie");
     // The synthetic gamer handle is not a mailbox and must never be a recipient.
     expect(
@@ -815,11 +909,11 @@ describe("POST /api/gedu/sessions/email-report", () => {
 
   it("carries the report itself, and escapes what a person typed", async () => {
     setupAdminClient({
-      participations: [
+      members: [
         {
-          ...PARTICIPATIONS[2],
+          ...MEMBERS[2],
           participant: {
-            ...PARTICIPATIONS[2].participant,
+            ...MEMBERS[2].participant,
             first_name: "<script>alert(1)</script>",
           },
         },
@@ -942,7 +1036,7 @@ describe("POST /api/gedu/sessions/email-report", () => {
   it("leaves the spotlights out of a child's own copy, and keeps them in the parent's and the staff copy", async () => {
     mockListEnabledSpotlights.mockResolvedValue(SPOTLIGHTS);
     setupAdminClient({
-      participations: [EMAIL_CHILD, PARTICIPATIONS[1], PARTICIPATIONS[2]],
+      members: [EMAIL_CHILD, MEMBERS[1], MEMBERS[2]],
     });
 
     const response = await POST(createRequest());
@@ -1022,8 +1116,8 @@ describe("POST /api/gedu/sessions/email-report", () => {
 
   it("skips and counts a seat with neither a parent nor an address of its own", async () => {
     setupAdminClient({
-      participations: [
-        ...PARTICIPATIONS,
+      members: [
+        ...MEMBERS,
         {
           id: SEATS.noContact,
           participant_id: PEOPLE.noContact,
@@ -1052,7 +1146,7 @@ describe("POST /api/gedu/sessions/email-report", () => {
     // it would leave such a session owing attention forever), and this is how
     // staff find out the group has seats with no contact.
     setupAdminClient({
-      participations: [PARTICIPATIONS[0], PARTICIPATIONS[1]],
+      members: [MEMBERS[0], MEMBERS[1]],
       parentLinks: [],
     });
 
@@ -1067,7 +1161,7 @@ describe("POST /api/gedu/sessions/email-report", () => {
   });
 
   it("asks for no parent links at all when the group has no active seats", async () => {
-    setupAdminClient({ participations: [], parentLinks: [] });
+    setupAdminClient({ members: [], parentLinks: [] });
 
     const response = await POST(createRequest());
     const data = await response.json();
@@ -1090,7 +1184,7 @@ describe("POST /api/gedu/sessions/email-report", () => {
 
   it("sends an email-mode child their own copy, beside the parent's", async () => {
     setupAdminClient({
-      participations: [EMAIL_CHILD, PARTICIPATIONS[1], PARTICIPATIONS[2]],
+      members: [EMAIL_CHILD, MEMBERS[1], MEMBERS[2]],
     });
 
     const response = await POST(createRequest());
@@ -1105,7 +1199,7 @@ describe("POST /api/gedu/sessions/email-report", () => {
     const child = mailTo("aino@example.test");
     // Their own root — a `/parent` link bounces a signed-in child — and their
     // own framing sentence; no CC, no BCC, reply to support like the parent's.
-    expect(child.htmlContent).toContain(`${ORIGIN}/gamer/clubs/${SEATS.aino}`);
+    expect(child.htmlContent).toContain(`${ORIGIN}/gamer/clubs/${ENROLLMENTS.aino}`);
     expect(child.htmlContent).not.toContain(`${ORIGIN}/parent/clubs/`);
     expect(child.htmlContent).toContain("report from your ");
     expect(child.htmlContent).not.toContain(`color:${STATUS.info}`);
@@ -1115,12 +1209,12 @@ describe("POST /api/gedu/sessions/email-report", () => {
 
     // The parent's mail is exactly what it was.
     const parent = mailTo("aino-parent@test.local");
-    expect(parent.htmlContent).toContain(`${ORIGIN}/parent/clubs/${SEATS.aino}`);
+    expect(parent.htmlContent).toContain(`${ORIGIN}/parent/clubs/${ENROLLMENTS.aino}`);
     expect(parent.htmlContent).not.toContain("report from your ");
   });
 
   it("writes the child's copy in the child's locale, not the parent's", async () => {
-    setupAdminClient({ participations: [EMAIL_CHILD] });
+    setupAdminClient({ members: [EMAIL_CHILD] });
 
     await POST(createRequest());
 
@@ -1141,7 +1235,7 @@ describe("POST /api/gedu/sessions/email-report", () => {
     ],
   ])("mails the parent alone for a child with a %s", async (_label, participant) => {
     setupAdminClient({
-      participations: [
+      members: [
         { ...EMAIL_CHILD, participant: { ...EMAIL_CHILD.participant, ...participant } },
       ],
     });
@@ -1157,7 +1251,7 @@ describe("POST /api/gedu/sessions/email-report", () => {
   });
 
   it("writes to nobody for a child with no parent — never to a child alone", async () => {
-    setupAdminClient({ participations: [EMAIL_CHILD], parentLinks: [] });
+    setupAdminClient({ members: [EMAIL_CHILD], parentLinks: [] });
 
     const response = await POST(createRequest());
     const data = await response.json();
@@ -1168,7 +1262,7 @@ describe("POST /api/gedu/sessions/email-report", () => {
   });
 
   it("neither counts nor retries over a child's copy that throws", async () => {
-    setupAdminClient({ participations: [EMAIL_CHILD] });
+    setupAdminClient({ members: [EMAIL_CHILD] });
     mockSendTransactionalEmail.mockImplementation((options: SentMail) =>
       options.toEmail === "aino@example.test"
         ? Promise.reject(new Error("mailbox full"))
@@ -1228,6 +1322,33 @@ describe("POST /api/gedu/sessions/email-report", () => {
     // The group's name stands in the child's slot, so the copy reads as a record
     // of what the group was sent rather than as one child's mail.
     expect(copy.htmlContent).toContain("Kettukallio");
+  });
+
+  // -- The group's label --
+  //
+  // A named group is named; an unnamed one among several is lettered in each
+  // reader's own language; a product's only, unnamed group is not mentioned.
+
+  it("letters an unnamed group among several in each reader's language", async () => {
+    setupAdminClient({ group: { ...GROUP_ROW, name: null, fallback_ordinal: 2 } });
+    await POST(createRequest());
+
+    expect(mailTo("aino-parent@test.local").htmlContent).toContain(">Ryhmä B</td>");
+    expect(mailTo("vaino-parent@test.local").htmlContent).toContain(">Group B</td>");
+    // The staff copy names it in the child's slot as well as in the facts.
+    expect(staffCopies()[0].htmlContent.split("Group B").length - 1).toBe(2);
+  });
+
+  it("mentions no group for a product's only, unnamed group", async () => {
+    setupAdminClient({ group: { ...GROUP_ROW, name: null, fallback_ordinal: null } });
+    await POST(createRequest());
+
+    expect(mailTo("aino-parent@test.local").htmlContent).not.toContain(">Ryhmä</td>");
+    expect(mailTo("vaino-parent@test.local").htmlContent).not.toContain(">Group</td>");
+    const copy = staffCopies()[0].htmlContent;
+    expect(copy).not.toContain(">Group</td>");
+    // The intro names the product's session alone, with nothing in the slot.
+    expect(copy).toContain("’s report from the ");
   });
 
   /**
@@ -1367,7 +1488,7 @@ describe("POST /api/gedu/sessions/email-report", () => {
     // between them would otherwise leave the session stamped as emailed with
     // nobody mailed — and the next press told it had already gone out.
     setupAdminClient({
-      participationsError: {
+      membersError: {
         code: "57014",
         message: "canceling statement due to statement timeout",
       },

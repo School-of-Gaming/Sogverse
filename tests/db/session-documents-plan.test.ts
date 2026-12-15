@@ -25,6 +25,7 @@ import {
   createTestProduct,
   everyWeekday,
   deleteTestProducts,
+  seatFixture,
 } from "./product-helpers";
 import { seedAssignment } from "./assignment-helpers";
 
@@ -117,7 +118,8 @@ describe("the session documents carry the plan", () => {
   let adminAuth: SupabaseClient<Database>;
   let customerAuth: SupabaseClient<Database>;
   let geduAuth: SupabaseClient<Database>;
-  let participationId = "";
+  let seatId = "";
+  let enrollmentId = "";
 
   beforeAll(async () => {
     admin = createAdminTestClient();
@@ -171,22 +173,15 @@ describe("the session documents carry the plan", () => {
     ]);
     expect(cancellations.error).toBeNull();
 
-    const seat = await admin
-      .from("participations")
-      .insert({
-        product_id: OPEN,
-        group_id: OPEN_GROUP,
-        participant_id: TEST_IDS.GAMER,
-        customer_id: TEST_IDS.CUSTOMER,
-        status: "active",
-      })
-      .select("id")
-      .single();
-    expect(seat.error).toBeNull();
-    participationId = seat.data?.id ?? "";
+    ({ seatId, enrollmentId } = await seatFixture(admin, {
+      productId: OPEN,
+      groupId: OPEN_GROUP,
+      participantId: TEST_IDS.GAMER,
+      customerId: TEST_IDS.CUSTOMER,
+    }));
 
     const subscription = await admin.from("family_subscriptions").insert({
-      participation_id: participationId,
+      seat_id: seatId,
       customer_id: TEST_IDS.CUSTOMER,
       stripe_subscription_id: "sub_session_documents_plan",
       stripe_customer_id: "cus_session_documents_plan",
@@ -310,17 +305,25 @@ describe("the session documents carry the plan", () => {
         result: { data, error },
         reads,
       } = await dbInterval(async () =>
-        customerAuth.rpc("get_my_family_product_feed", { p_participation_id: participationId }),
+        customerAuth.rpc("get_my_family_product_feed", { p_enrollment_id: enrollmentId }),
       );
       expect(error).toBeNull();
       return { plan: familyProductFeed.parse(data).planned_sessions, reads };
     }
 
+    /**
+     * A canceling subscription ends at a date staff set in Stripe, ten days
+     * past its current period's end.
+     */
     async function setSubscriptionStatus(status: "active" | "canceling") {
       const { error } = await admin
         .from("family_subscriptions")
-        .update({ status })
-        .eq("participation_id", participationId);
+        .update({
+          status,
+          cancel_at:
+            status === "canceling" ? `${utcDayOffset(DB_NOW, 50)}T12:00:00.000Z` : null,
+        })
+        .eq("seat_id", seatId);
       expect(error).toBeNull();
     }
 
@@ -330,13 +333,13 @@ describe("the session documents carry the plan", () => {
       expectDailyPlanTo(plan, openGroupHorizons(reads));
     });
 
-    it("plans a cancelled membership through the date it is paid until", async () => {
+    it("plans a cancelled membership through the date Stripe ends it", async () => {
       await setSubscriptionStatus("canceling");
       try {
-        // The paid-until date is past the group's horizon on either side of a
-        // midnight, so it alone is the end.
+        // The cancel_at date is past the group's horizon on either side of a
+        // midnight, so it alone is the end — not the period's end before it.
         const { plan } = await familyPlan();
-        expectDailyPlanTo(plan, [utcDayOffset(DB_NOW, 40)]);
+        expectDailyPlanTo(plan, [utcDayOffset(DB_NOW, 50)]);
       } finally {
         await setSubscriptionStatus("active");
       }

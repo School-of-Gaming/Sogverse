@@ -272,7 +272,9 @@ export function buildGeduDashboardFixture(
       endsInDays: null,
       groupCount: 4,
       participantCount: 28,
-      groupName: "Wednesday C",
+      // Never named, the third of four: the card reads "Group C".
+      groupName: null,
+      groupFallbackOrdinal: 3,
       groupParticipantCount: 6,
       // An admin called off this week's session: the locked Join names the
       // one after it, and the card says which date is off.
@@ -289,7 +291,8 @@ export function buildGeduDashboardFixture(
       endsInDays: null,
       groupCount: 1,
       participantCount: 6,
-      groupName: "Friday A",
+      // The club's only group, never named: the card names no group.
+      groupName: null,
       groupParticipantCount: 6,
     }),
     assignmentRow({
@@ -459,7 +462,8 @@ export function buildGeduDashboardFixture(
       endsInDays: null,
       groupCount: 1,
       participantCount: 9,
-      groupName: "Explorers",
+      // The club's only group, never named: the card names no group.
+      groupName: null,
       groupParticipantCount: 9,
       kind: "substitution",
       substitutionDate: calendarDate(now, 6, SESSION_FEED_TIMEZONE),
@@ -666,11 +670,11 @@ function sceneBackedFacts(now: Date): {
   const attention: Record<string, number> = {};
   const siteNames: Record<string, string | null> = {};
   for (const [productId, scenario] of Object.entries(SCENE_BY_PRODUCT)) {
-    const { entries, feedRoster, site } = buildGroupWorkspaceFixture(
+    const { entries, feedMembers, site } = buildGroupWorkspaceFixture(
       now,
       scenario,
     );
-    attention[productId] = countEntriesNeedingAttention(entries, feedRoster);
+    attention[productId] = countEntriesNeedingAttention(entries, feedMembers);
     siteNames[productId] = site?.name ?? null;
   }
   return { attention, siteNames };
@@ -710,7 +714,10 @@ function assignmentRow(opts: {
   endsInDays: number | null;
   groupCount: number;
   participantCount: number;
-  groupName: string;
+  /** Null on a group never named; see `groupFallbackOrdinal`. */
+  groupName: string | null;
+  /** An unnamed group's place among several; absent when named or alone. */
+  groupFallbackOrdinal?: number;
   groupParticipantCount: number;
   /** The site, on in-person and hybrid products. Online products have no building. */
   siteName?: string | null;
@@ -782,7 +789,10 @@ function assignmentRow(opts: {
     lastSessionDate: null,
     groupCount: opts.groupCount,
     participantCount: opts.participantCount,
-    groupName: opts.groupName,
+    groupNaming: {
+      name: opts.groupName,
+      fallbackOrdinal: opts.groupFallbackOrdinal ?? null,
+    },
     groupParticipantCount: opts.groupParticipantCount,
     slots: opts.slots,
   };
