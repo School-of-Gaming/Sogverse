@@ -89,11 +89,12 @@ stripe webhook_endpoints create --live --confirm \
 # Capture the live whsec_... and store it in Vercel production
 printf '%s' 'whsec_...' | vercel env add STRIPE_PRODUCTS_WEBHOOK_SECRET production --sensitive
 
-# Redeploy production so the env var binds
+# Redeploy production so the env var binds. `vercel redeploy` takes --target, not the
+# --prod that `vercel deploy` takes: CLI 64.5.0 refused --prod here (2026-12-15).
 vercel redeploy <prod-deployment-url> --target production
 ```
 
-**Verification:** after cut-over, send one real `$0.50`-class purchase through to confirm the live webhook is wired before announcing. When an existing endpoint is being replaced and there is nothing to buy, resend the latest event the old endpoint already delivered to the new endpoint alone (`stripe events resend <evt_id> --webhook-endpoint <new we_id> --live --confirm`), then check that the event's `pending_webhooks` returns to 0 and that production's request log shows Stripe's POST answered 200. The handlers record an event once, so the replay changes nothing; a wrong secret answers 400 instead. Delete the old endpoint only after that.
+**Verification:** after cut-over, send one real `$0.50`-class purchase through to confirm the live webhook is wired before announcing. When an existing endpoint is being replaced and there is nothing to buy, resend the latest event the old endpoint already delivered to the new endpoint alone (`stripe events resend <evt_id> --webhook-endpoint <new we_id> --live --confirm`), then check that the event's `pending_webhooks` returns to 0 and that production's request log shows Stripe's POST answered 200. An event already processed is answered before any handler runs, so the replay changes nothing; a wrong secret answers 400 instead. That proves the secret and the redeploy, not the pin: a resent event keeps the shape it was created with, so also check that `stripe webhook_endpoints retrieve <new we_id> --live` reports the `api_version` the app pins. Delete the old endpoint only after that.
 
 ## Local development
 
