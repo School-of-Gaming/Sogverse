@@ -79,11 +79,3 @@ pointer to what that release makes possible.
   but a family with an upcoming free event may not change before it.
 - **Kind:** `operation`
 - **Waits on:** `b2da211a7`
-
-- **What:** Turn the pause on in the parents' Stripe portal: add the pause (1, 2 and 3
-  months) to the code-owned portal configuration and bump its version, on a small branch.
-- **Why:** Once it is on, the portal offers Pause plan to every subscription, so
-  production's subscriptions have to be flexible first and the released code has to be
-  handling a paused subscription already.
-- **Kind:** `follow-up`
-- **Waits on:** `7b17ed290`
