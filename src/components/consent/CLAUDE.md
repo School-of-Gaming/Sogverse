@@ -6,7 +6,7 @@ Google Ads are tags inside it. Our servers report the same moments to Meta and R
 through their Conversions APIs. The strip's own layout rules live in
 `src/components/layout/`.
 
-## Who holds what (owner's ruling, 2026-11-30)
+## Who holds what
 
 **The ad platforms are used as their vendors design them, and the ad team — our marketing
 staff and the agency that runs our campaigns — is trusted with Tag Manager the way admins
@@ -41,7 +41,7 @@ joins its token-page list; nothing else needs to.
 **Children.** Nothing runs in a gamer's session, and the app never pushes or reports a
 fact about a child: a child-added event says only that a parent added one. The address of
 the page travels with every event, and a parent's page address can carry a record's id (a
-child's profile, a seat); an id is not treated as a secret (owner's ruling, 2026-11-30),
+child's profile, a seat); an id is not treated as a secret,
 and a name never appears in an address or a page title. What a tag
 reads off a page is the ad team's responsibility. Automatic matching (form scraping) is a
 switch in the vendors' dashboards that they are asked to leave off, because a child's first
@@ -73,8 +73,7 @@ container in a document that did not get the open one.**
   refreshes it. The one place a pattern is refused is Meta's hosted Conversions API, a
   dataset setting the ad team switches on in Meta's dashboard, after which the pixel
   posts a copy of every event to a server Meta runs for that dataset: its two hosts sit
-  on public clouds, so the connect list names them exactly and never by wildcard (owner
-  ruling, 2026-12-01). Meta chooses them per dataset, and the pixel's own settings file
+  on public clouds, so the connect list names them exactly and never by wildcard. Meta chooses them per dataset, and the pixel's own settings file
   states the current pair.
 - **Strict**, for everyone else and for any response issued before the role is known: no
   `'unsafe-eval'` and no ad host in those lists. That blocks images, connections, frames,
@@ -165,8 +164,7 @@ there, never at a call site.
   form, a child added, an enrolment or waitlist place, a trial session booked — are
   reported by the route that commits them, after the response, under the id the browser
   sent with the request.
-- **A trial booked is `StartTrial`, never a registration** (owner and CEO ruling, Dec
-  2026): a free trial is neither a purchase nor a sign-up for the thing itself, so the
+- **A trial booked is `StartTrial`, never a registration**: a free trial is neither a purchase nor a sign-up for the thing itself, so the
   booking route reports it to Meta as `StartTrial` and to Reddit as its custom
   `StartTrial`, in place of `CompleteRegistration` and `SIGN_UP`, with the product valued
   at nothing.
@@ -200,7 +198,7 @@ there, never at a call site.
   every gate from what the server can see: the consent cookie, the role, the scope rule, and
   for a product event an advertised product read from its row. It always answers 204, so
   neither its status nor its timing says whether anything was reported.
-- **A twin does not depend on the container** (owner's ruling, 2026-11-30: the banner
+- **A twin does not depend on the container** (the banner
   answer is the answer). It is sent whenever the gate holds, so a blocker that stops Tag
   Manager does not stop the server copy.
 - **A twin is held until the vendors' browser-id cookies exist, a few seconds pass, or the
@@ -231,7 +229,7 @@ by the product row, never by the page they were reached from.
 
 ## Adding an ad platform
 
-**Adding one is engineering work, once (owner's ruling, 2026-11-30); then its dashboard and
+**Adding one is engineering work, once; then its dashboard and
 Tag Manager hold the controls.** Nothing else joins the places it touches:
 
 - the privacy policy names the recipient, in every locale (inside the existing purpose that
@@ -268,7 +266,7 @@ when it is one of the public marketing pages (`src/lib/marketing-pages.ts`, a li
 exists for this tally alone, and feeds a partner API and admin analytics), never the query,
 and no page otherwise; the route vets it from the body itself and trusts nothing else in it.
 
-**It is the one request a refusal makes, and that is fine (owner's ruling, 2026-11-06).**
+**It is the one request a refusal makes, and that is fine.**
 It carries the answer and the path, no cookies, and nothing that identifies anyone, and the
 table holds no IP, user agent, cookie, session or account, so the tally needs no consent of
 its own. The privacy policy says so in a sentence. A field added to it that could single out
@@ -384,7 +382,7 @@ during consent is usable only while the request storing or reporting it still ca
 marketing consent, so a cookie that outlived its consent stores and reports nothing, even
 before a document has mounted to remove it.
 
-**It did not change the question (owner's ruling, 2026-10-30).** Marketing consent already
+**It did not change the question.** Marketing consent already
 governed storing the tag, so the cookie is a change in how that is kept: the banner names
 no cookie, the privacy policy describes it, and the consent version stayed where it was.
 

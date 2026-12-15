@@ -13,7 +13,7 @@ STAGING_ADMIN_EMAIL=...      STAGING_ADMIN_PASSWORD=...
 STAGING_PARENT_EMAIL=...     STAGING_PARENT_PASSWORD=...     STAGING_PARENT_PIN=...
 ```
 
-- **Not in `.env.local.example`, by the owner's ruling (2026-09-10).** They are a local
+- **Not in `.env.local.example`.** They are a local
   convenience for driving a browser, not something anyone needs to run the project. A
   worktree gets a copy of `.env.local`; lines added inside one are copied back to the main
   checkout's file before it is removed. Never print the values.

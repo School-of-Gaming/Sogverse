@@ -969,7 +969,7 @@ writes in the transaction that makes the account, so no account exists without t
 it was opened with. The id is resolved there, not asserted: one that names no `locations`
 row is stored as NULL rather than failing the creation, because the field is optional and
 a stale id from a form loaded before a location was removed must not strand someone
-mid-sign-up (owner's ruling, 2026-12-04). Settings changes it later on the column grant and
+mid-sign-up. Settings changes it later on the column grant and
 the self-scoped RLS policy.
 
 ### The product picker

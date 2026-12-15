@@ -147,7 +147,6 @@ never put countdown pressure on children.
   currencies in one piece, and never convert for the reader.
 - **Link text names the destination**: a reader who sees only the link should know where it
   goes.
-- **Dates and times are written in the reader's own conventions** (owner ruling, 13 Oct
-  2026): English as UK English ("Monday 3 November", "4pm", "from 4pm to 6pm"), Finnish as
+- **Dates and times are written in the reader's own conventions**: English as UK English ("Monday 3 November", "4pm", "from 4pm to 6pm"), Finnish as
   Finnish ("ma 3.11.", "klo 16", "klo 16–18"), and Swedish and French as theirs.
 - **No LaTeX or doubled dollar signs anywhere**, and currency symbols only for money.

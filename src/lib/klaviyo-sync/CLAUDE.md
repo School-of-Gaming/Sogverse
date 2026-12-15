@@ -24,7 +24,7 @@ to enqueue the parent. Once per transaction the database kicks the sync route wi
 Vault-gated `pg_net` call after commit; with no Vault secrets — every local stack and CI —
 the outboxes fill and nothing is sent.
 
-**A gamer is sent by first name, birth year and gender (owner ruling, 2026-12-11)** — the
+**A gamer is sent by first name, birth year and gender** — the
 first name on the SV Seat records and on the events about a seat or a place in line, so a
 mail can say whose seat it is. Never a last name or a birth month: adding either is a
 decision about children's data, not a new property.

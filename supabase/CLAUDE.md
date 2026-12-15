@@ -738,8 +738,7 @@ why — assigned or unassigned, or a role change. A period's start never moves a
 once; one gedu's periods on a product never overlap, and only one of them is current. A
 writer names `started_at` (there is no default), and `apply_group_changes` stamps every
 period of a batch with one `clock_timestamp()`. A period is never backdated: a gedu added
-after some of a group's sessions ran is neither staffed on nor paid for any of them (owner
-ruling, 2026-11-24) — admins assign before the first session. Each reader — a function, view or policy
+after some of a group's sessions ran is neither staffed on nor paid for any of them — admins assign before the first session. Each reader — a function, view or policy
 in `schema/`, or a read under `src/` — is classified in
 `tests/helpers/assignment-reader-registry.ts`, and a unit test fails on one that is
 missing and on an entry whose read is gone. A row is deleted only with its group or

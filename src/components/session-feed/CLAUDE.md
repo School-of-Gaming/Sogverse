@@ -285,8 +285,8 @@ genuinely unsent — nothing delivered, or no report left to deliver — hands t
 button back with one short line under it, cleared the moment the next attempt
 starts.
 
-**Rule: a session's register is everybody placed in the group at some point during it
-(owner, 2026-12-08).** A gamer is on it when one of their placement periods overlaps the
+**Rule: a session's register is everybody placed in the group at some point during it.**
+A gamer is on it when one of their placement periods overlaps the
 session — placed before it ended, and not moved out or gone before it started — because a
 gamer can arrive late or leave early and still have attended. Both intervals are half-open;
 a session whose end equals its start is that one instant, held or not. One helper in the

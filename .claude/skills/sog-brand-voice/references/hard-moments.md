@@ -172,7 +172,7 @@ advertising" / "ei datankeräystä mainontaa varten" is not true as a blanket li
 child half, which is the one that matters to a worried parent: "Nothing about your child is
 ever shared with an advertising platform."
 
-**"A Gedu is in every lesson" is a promise we make to parents** (the owner, 3 Nov 2026), for
+**"A Gedu is in every lesson" is a promise we make to parents**, for
 clubs, camps and events alike, and the shortest, strongest safety sentence we own: use it.
 It is a staffing commitment rather than something the product enforces (checked against the
 code, 2 Nov 2026): a group has Gedus assigned, an absent Gedu's lesson is covered by a

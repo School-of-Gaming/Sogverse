@@ -67,7 +67,7 @@ it. A *pending* one still has an outcome coming and stays excluded.
 
 **Rule: per-person moderation acts are symmetric — any moderator may apply them to
 anyone, fellow moderators and admins included. Lock-class acts are not.** A
-platform-wide principle *(owner ruling, 2026-09-01)*, stated in full in the module's own
+platform-wide principle, stated in full in the module's own
 header and applying wherever there are moderator controls, the voice room included.
 Removing a message acts on one thing that was said, in front of the people who saw it: it
 is reversible, recorded, and takes nothing away from the person it lands on — and a rule
@@ -446,7 +446,7 @@ downloads the object ON THE VIEWER'S OWN session — so membership, the family t
 (a participant can read a channel only around its own session window; staff have none,
 because after-the-fact review is the point of keeping the rows) and the hidden state are
 all enforced by one predicate, re-answered on every fetch, on a path nobody has to
-remember to call. **No signed URLs exist on this surface** *(owner decision, 2026-09-01)*:
+remember to call. **No signed URLs exist on this surface**:
 a signed URL is a bearer token any viewer could copy out of
 devtools and share for its whole lifetime, which is why the bytes are read through the
 authenticated route instead. The route's path is a pure function of the message id, with

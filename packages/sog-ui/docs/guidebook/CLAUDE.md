@@ -37,11 +37,11 @@ defect.
 Dropped because it governs a channel or a document outside this repo: **B.1 Photography**
 and **B.3 Social post templates** — shooting and campaign-asset rules.
 
-Overruled by the owner, 2026-09-08: **the Yty-Element strong/soft colour pairs** (the A.2
+Left out because SOG-UI does not follow it: **the Yty-Element strong/soft colour pairs** (the A.2
 table). SOG-UI holds one colour per element, the accepted one, typed in its token source;
 Valor's orange is a declared departure.
 
-Overruled by the owner, 2026-09-08: **Space Mono as the world's voice** (the A.3 paragraph
+Left out because SOG-UI does not follow it: **Space Mono as the world's voice** (the A.3 paragraph
 placing it in in-platform UI and anything meant to feel like it comes from inside the game
 world). It was put to the strongest cases the product has and not taken: SOG-UI holds
 Space Mono as the machine face and nothing else — a room code, a password, an id, a log, a

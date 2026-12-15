@@ -338,7 +338,7 @@ and answers a new address and a known one identically. **The names are anyone's 
 accepted risk**: anyone can submit any address, and the import overwrites the names
 Klaviyo holds for it, so a mail that prints a subscriber's name may print a stranger's
 text. The owner accepted that over dropping the names. The route has no honeypot and no
-rate limit, by the owner's ruling of 2026-10-23: anyone can submit any address, accepted.
+rate limit: anyone can submit any address, accepted.
 
 **A guide section's signed-out reader gets the same form, posted to the same route.** The
 two section types stay separate; the form takes a guide offer, whose consent sentence names

@@ -67,7 +67,7 @@ version Stripe creates a classic one and refuses the `billing_mode` parameter ou
   p_last_name => '<Last>', p_locale => '<locale>', p_consent_document_slugs => '{}')`.
   It writes the `customer` profile, its `customer_profiles` row and the parent's filing
   with Klaviyo in one transaction. **No consents, and they are still filed with Klaviyo
-  at creation** (owner's ruling, 2026-12-04): these parents never saw our sign-up form,
+  at creation**: these parents never saw our sign-up form,
   so there is no tick to record. `p_marketing_consent` is left out, so the answer is
   stored as NULL, "never asked", which is the truth: they never saw the question. The
   parent sets their PIN on first sign-in.
@@ -86,8 +86,8 @@ version Stripe creates a classic one and refuses the `billing_mode` parameter ou
   `supabase/schema/functions/create_gamer.sql`: insert the `gamer` profile (the address
   from `auth.users`, the parent's surname, and the parent's `locale` — a child starts in
   the parent's language), insert `gamer_profiles` (`birth_year`, `birth_month`,
-  `sign_in = 'parent'`), insert `parent_gamer`. The owner ruled
-  this safe (2026-10-05): until the parent sets a PIN, switching out of the child is
+  `sign_in = 'parent'`), insert `parent_gamer`. This is
+  safe: until the parent sets a PIN, switching out of the child is
   refused outright, and the parent's first sign-in forces PIN creation. The child is left
   with no guardian declaration on record. Without the go-ahead, the alternative is the
   parent adding the child themselves after setting their PIN.
@@ -105,7 +105,7 @@ version Stripe creates a classic one and refuses the `billing_mode` parameter ou
 - **Minecraft:** resolve `https://api.mojang.com/users/profiles/minecraft/<name>` to a
   dashed UUID; store the username as given plus the UUID (null if unresolved).
   `minecraft_uuid` is UNIQUE — collision-check first.
-- **Names:** a child always takes the parent's surname (owner's ruling, 2026-08-17), which
+- **Names:** a child always takes the parent's surname, which
   is what the gamer-create route does; another system naming the child differently is not a
   discrepancy. The few existing families that differ are real families' names — leave
   them. What still needs asking is a first-name field holding something surname-shaped:
@@ -339,7 +339,7 @@ the clipboard UTF-8-safely (€, –, ä reach a real person).
 
 Nothing ever links a pre-existing sub to a family who self-registers later, and a family
 parked for a missing birth month and year is never re-checked. **The remaining unbound subs
-are not worked proactively** (owner's ruling, 2026-10-12): a family whose sub is unbound
+are not worked proactively**: a family whose sub is unbound
 contacts support if something is wrong, and is adopted then. Run the sweep only when the
 owner asks for a count: **from the Stripe side**, page every live sub (`active`,
 `trialing`, `past_due`, `unpaid`, `paused`, paginating on `--starting-after`) and diff the
