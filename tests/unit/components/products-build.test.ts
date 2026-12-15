@@ -2054,6 +2054,22 @@ describe("the voice room on the wire", () => {
     expect(out.external_voice_url).toBeNull();
   });
 
+  it("drops the hidden site when a hybrid product is turned online", () => {
+    // A clone or an edit of a hybrid club starts with its site in state, and
+    // turning it online only hides the picker: the site must not be sent, or
+    // the row breaks the rule that an online non-municipality product has none.
+    const form = cloneFormState(
+      mockDetailRow({ delivery_mode: "hybrid", location_id: "site-1" }),
+      consumerConfig,
+      "en",
+      " (Copy)",
+    );
+    form.deliveryMode = "online";
+    expect(form.locationId).toBe("site-1");
+    expect(buildCreateInput(form, "consumer_club", consumerConfig).location_id).toBeNull();
+    expect(buildUpdateInput(form, consumerConfig).location_id).toBeNull();
+  });
+
   it("loads a stored hybrid product back into the form as hybrid", () => {
     const form = existingFormState(
       mockDetailRow({ delivery_mode: "hybrid", location_id: "site-1" }),
