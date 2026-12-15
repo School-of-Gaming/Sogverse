@@ -97,6 +97,8 @@
 
   When SOG-UI's empty-state adoption comes up, the card is its input and this sweep is its call-site list.
 
+- [ ] **The Stripe webhook still reads two shapes of an event, and since the re-pin only two things send the old one.** Production's and staging's products endpoints are both pinned to the app's API version (production since 2026-12-15), so a live event arrives in the shape the SDK's types describe. The readers for an invoice's subscription and a subscription's period end still accept the earlier placement, for the Stripe CLI's local listener, which forwards at the account's default version, and for an event created before the re-pin that is retried or resent. Remove the earlier placement once the retry window for those events has passed (not before 2026-12-22): switch the local listener to `--latest` (in CLI 1.56.1 it delivers events in the latest API version, which can run ahead of the pin), delete the either-shape types and the fixtures that exercise them, and accept that a pre-re-pin event resent by hand then fails. Fetching the object from Stripe by id, as the pause handling does, is the alternative that makes the payload's shape irrelevant.
+
 ### Locations: one seeded table, browsed and searched on the server
 
 Every supported country is seeded complete from GeoNames and admins never hand-type a place name: everything above a `site` is seed data, and a site is the only row the app creates (see `src/services/locations/CLAUDE.md`). Follow-ups:

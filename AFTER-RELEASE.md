@@ -23,15 +23,6 @@ pointer to what that release makes possible.
 
 ## Items
 
-- **What:** Re-pin production's Stripe products webhook to the app's `STRIPE_API_VERSION`,
-  by the `stripe-webhook-setup` skill: new endpoint, new signing secret in Vercel
-  production, redeploy, delete the old endpoint.
-- **Why:** The code in production before this release reads only the old event format, so
-  the endpoint cannot move first. The released code reads both, so the old endpoint works
-  for as long as it is left.
-- **Kind:** `operation`
-- **Waits on:** `e7942e46b`
-
 - **What:** Once the first trial booking reaches production Klaviyo, tell marketing they
   can build trial flows: `trial` appears in `sog_product_types`, `SV Enrolled` and
   `SV Waitlisted` carry the date's `session_starts_at`, and a moved booking sends
@@ -41,27 +32,19 @@ pointer to what that release makes possible.
 - **Kind:** `check`
 - **Waits on:** `650b67da7`
 
-- **What:** With Claude, go through production's group names and clear back to unnamed
-  (NULL) every one that was never really meant as a name — a placeholder like a bare
-  "Ryhmä" or "Group", or a lettered default like "Ryhmä A" on a product's only group —
-  judging each group rather than matching a pattern, since some placeholders were edited
-  and some default-looking names are deliberate. The owner confirms the list before
-  anything is written, and the clearing goes through the admin rename, never a migration.
-  On 2026-12-11, 131 of the 159 running single-group products had such a name, 118 of
-  them a bare "Ryhmä" on a municipality club.
+- **What:** With Claude, clear back to unnamed (NULL) the hand-typed group names their
+  products' admins say were never meant as names, once they answer the owner's question
+  of 2026-12-15: "Trial Session" and "Kokeilutunti" on a free trial event's only group,
+  "Webinaari", "Minecraft", "Roblox Studio", "Minecraft Adventures" and "Sun"; and correct
+  "Picleshire Adventurers" if they confirm it is a misspelling. The owner confirms the
+  list before anything is written, and the clearing goes through the admin rename, never
+  a migration. The 166 bare and lettered placeholders ("Ryhmä", "Group", "Groupe",
+  "Group A") on a product's only group were cleared on 2026-12-15, and their old names
+  are in `scripts/output/clear-placeholder-group-names/` on the owner's machine.
 - **Why:** Before the release a group cannot be unnamed, so every one of these still
   shows its placeholder to families and staff until it is cleared.
 - **Kind:** `operation`
 - **Waits on:** `aa58cfade`
-
-- **What:** Migrate production's Stripe subscriptions to flexible billing mode with
-  `scripts/migrate-subscriptions-to-flexible.ts`: the report first, then `--apply --live`,
-  then check any subscription it lists as already flexible and scheduled to end.
-- **Why:** Each migration makes Stripe send the subscription to the webhook again, and only
-  the released code stores its cancel date. Run before the release, a subscription with an
-  end date staff set in Stripe would stay recorded as active.
-- **Kind:** `operation`
-- **Waits on:** `2181de80d`
 
 - **What:** Set the Stripe dashboard's default billing mode to flexible with classic hidden
   (Settings, Billing, Subscriptions and emails), in live mode and in the sandbox.
@@ -69,13 +52,3 @@ pointer to what that release makes possible.
   a cancellation in Stripe's portal leaves false on a flexible subscription.
 - **Kind:** `operation`
 - **Waits on:** `e5ff5b5e0`
-
-- **What:** file every parent who holds or held a seat for a Klaviyo profile sync on prod
-  (`SELECT public.enqueue_klaviyo_profiles(ARRAY(SELECT DISTINCT customer_id FROM public.seats));`,
-  with the owner's say), so their SV Seat records are written now rather than at their
-  next change.
-- **Why:** a parent's SV Seat records are first written by their next profile sync, and
-  only production's code writes them; left alone they heal as each family next changes,
-  but a family with an upcoming free event may not change before it.
-- **Kind:** `operation`
-- **Waits on:** `b2da211a7`

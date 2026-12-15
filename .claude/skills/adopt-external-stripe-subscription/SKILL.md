@@ -345,7 +345,7 @@ owner asks for a count: **from the Stripe side**, page every live sub (`active`,
 `trialing`, `past_due`, `unpaid`, `paused`, paginating on `--starting-after`) and diff the
 ids against `family_subscriptions`. The Sogverse-side query (profiles with no customer and no
 seat) finds only families who already registered — 5 where the real number was 26.
-Last count 2026-10-12: 167 live subs, 13 unbound (11 Chargebee-migrated, 2 hand-made).
+Last count 2026-12-15: 186 live subs, 11 unbound (9 Chargebee-migrated, 2 hand-made).
 
 ## Verification
 
